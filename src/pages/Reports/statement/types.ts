@@ -115,7 +115,8 @@ export interface DeriveStatementInput {
   destinations?: StatementDestinations
   /**
    * Redondeo de efectivo (27-nov): `summary.cashRounding`, pesos con signo. The SERVIDOR's destinations carry the exact sale; the
-   * drawer holds the sale plus this adjustment. Absent (old SERVIDOR, no rounding) ⇒ 0.
+   * drawer holds the sale plus this adjustment. `destinations.drawer.cashRounding` wins when sent (it also counts payments on
+   * bills still open); absent (old SERVIDOR, no rounding) ⇒ this one, else 0.
    */
   cashRounding?: number
   calendar: SettlementCalendarDay[]

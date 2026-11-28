@@ -304,6 +304,34 @@ describe('deriveStatement — devoluciones, en línea y comisión de terceros', 
     expect([viejo.cash.amount, viejo.youKeep, viejo.cashRounding]).toEqual([39.92, 39.92, 0])
   })
 
+  it('🔴 Codex código r2 #2 · abono de $98.98 con −$0.48 en una cuenta que sigue debiendo: «Ya en tu mano» $98.50 con el ajuste del cajón', () => {
+    const abono = (drawerRounding: number | undefined, summaryRounding: number | undefined) =>
+      deriveStatement({
+        buckets: [bucket({ bucket: 'CASH', amount: 98.98, count: 1, chargedAmount: 98.98, chargedCount: 1 })],
+        merchants: [],
+        destinations: destinations({
+          drawer: dest({
+            collected: 98.98,
+            netToReceive: 98.98,
+            transactionCount: 1,
+            ...(drawerRounding !== undefined ? { cashRounding: drawerRounding } : {}),
+          }),
+        }),
+        cashRounding: summaryRounding,
+        calendar: [],
+        todayKey: TODAY,
+      })
+    // El Resumen excluye las cuentas abiertas (su cashRounding es 0); el destino «cajón» sí trae el −0.48.
+    const m = abono(-0.48, 0)
+    expect([m.cashRounding, m.cash.amount, m.youKeep, m.commissions]).toEqual([-0.48, 98.5, 98.5, 0])
+    expectIdentity(m)
+    // SERVIDOR sin el campo en el destino: cae a summary.cashRounding, como hoy.
+    const viejo = abono(undefined, -0.48)
+    expect([viejo.cashRounding, viejo.cash.amount, viejo.youKeep]).toEqual([-0.48, 98.5, 98.5])
+    expectIdentity(viejo)
+    expect(abono(undefined, undefined).cash.amount).toBe(98.98)
+  })
+
   it('D10 con un servidor viejo (sin campos nuevos): mismo «Te queda», nada negativo en la barra', () => {
     const m = deriveStatement({
       buckets: [

@@ -161,6 +161,11 @@ export interface MoneyDestination {
   platformFee: number
   netToReceive: number
   transactionCount: number
+  /**
+   * Aditivo (redondeo de efectivo, sólo en `drawer`): el redondeo en pesos con signo de los mismos cobros que este destino,
+   * incluidos los abonos de cuentas aún abiertas. NO viene sumado a `netToReceive`.
+   */
+  cashRounding?: number
 }
 
 /**

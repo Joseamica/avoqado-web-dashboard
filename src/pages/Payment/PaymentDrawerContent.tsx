@@ -390,7 +390,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             <h2 className="text-3xl font-semibold tracking-tight">
               {payment.type === 'REFUND'
                 ? `${Currency(Math.abs(total))} ${t('detail.status.refunded', { defaultValue: 'Reembolsado' }).toLowerCase()}`
-                : `${Currency(total)} ${t('detail.paid', { defaultValue: 'pagado' })}`}
+                : // Con redondeo, el encabezado dice lo que entró en efectivo, igual que el renglón «Efectivo» de abajo.
+                  `${Currency(total + redondeo)} ${t('detail.paid', { defaultValue: 'pagado' })}`}
             </h2>
             <p className="text-sm text-muted-foreground">{dateShort}</p>
           </div>

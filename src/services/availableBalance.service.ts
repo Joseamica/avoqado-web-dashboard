@@ -30,7 +30,9 @@ export interface CardTypeBreakdown {
   cardType: TransactionCardType
   baseSales: number // Venta (monto sin propina)
   tips: number // Propina
-  totalSales: number // monto + propina
+  /** Sólo en CASH y sólo si ≠ 0: redondeo de efectivo en pesos con signo; ya está sumado en totalSales y netAmount. */
+  cashRounding?: number
+  totalSales: number // monto + propina (+ redondeo en CASH)
   fees: number
   netAmount: number // totalSales - fees
   settlementDays: number | null

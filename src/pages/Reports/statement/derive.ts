@@ -32,7 +32,9 @@ const pctOf = (part: number, whole: number) => (whole > 0 ? Math.min(100, Math.m
  */
 export function deriveStatement(input: DeriveStatementInput): StatementModel {
   const { buckets, merchants, destinations, calendar, todayKey } = input
-  const cashRounding = r2(input.cashRounding ?? 0)
+  // Redondeo de efectivo (Codex código r2 #2): the one on the drawer's own charges (it counts the payment on a bill still open);
+  // a SERVIDOR without that field: `summary.cashRounding`, as before.
+  const cashRounding = r2(destinations?.drawer.cashRounding ?? input.cashRounding ?? 0)
 
   const cashBucket = buckets.find(b => b.bucket === 'CASH')
   const cardBucket = buckets.find(b => b.bucket === 'CARD')

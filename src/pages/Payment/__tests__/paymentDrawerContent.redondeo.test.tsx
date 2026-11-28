@@ -74,6 +74,8 @@ describe('PaymentDrawerContent · redondeo de efectivo', () => {
     expect(importeDe('Total')).toBe('$39.92')
     expect(importeDe('Redondeo de efectivo')).toBe('+$0.08')
     expect(importeDe('Efectivo')).toBe('$40.00')
+    // El encabezado dice lo que entró al cajón, no la venta exacta (Codex código r2 #5).
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('$40.00 pagado')
     await waitFor(() => expect(m.sheetProps?.maxRefundable).toBe(39.92))
     expect(m.sheetProps.remainingSaleAmount).toBe(39.92)
   })
@@ -84,5 +86,6 @@ describe('PaymentDrawerContent · redondeo de efectivo', () => {
     await screen.findByText('Total')
     expect(screen.queryByText('Redondeo de efectivo')).not.toBeInTheDocument()
     expect(screen.queryByText('Efectivo')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('$39.92 pagado')
   })
 })
