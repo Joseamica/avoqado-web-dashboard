@@ -6,6 +6,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FormEvent } from 'react'
 import es from '@/locales/es/venue.json'
 
 const h = vi.hoisted(() => ({
@@ -56,13 +57,10 @@ const PREVIEW = {
   ],
 }
 
-function pintar(stored?: 'OFF' | 'DOWN' | 'NEAREST' | 'UP') {
+function pintar(stored?: 'OFF' | 'DOWN' | 'NEAREST' | 'UP', onSubmit?: (e: FormEvent) => void) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <CashRoundingSetting venueId="venue-1" storedMode={stored} />
-    </QueryClientProvider>,
-  )
+  const ajuste = <CashRoundingSetting venueId="venue-1" storedMode={stored} />
+  return render(<QueryClientProvider client={client}>{onSubmit ? <form onSubmit={onSubmit}>{ajuste}</form> : ajuste}</QueryClientProvider>)
 }
 
 const opcion = (nombre: RegExp) => screen.getByRole('radio', { name: nombre })
@@ -165,5 +163,22 @@ describe('CashRoundingSetting', () => {
     expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
     expect(screen.getByText('Necesitas permiso para actualizar la configuración del local.')).toBeInTheDocument()
     expect(h.gets).toEqual([])
+  })
+
+  it('🔴 dentro del formulario general (BasicInfo): Guardar, Reintentar y las opciones NO lo envían', async () => {
+    const enviar = vi.fn((e: FormEvent) => e.preventDefault())
+    h.preview = new Error('500')
+    pintar('OFF', enviar)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(h.gets).toHaveLength(2))
+
+    fireEvent.click(opcion(/^Hacia arriba/))
+    expect(opcion(/^Hacia arriba/)).toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.puts).toEqual([{ url: '/api/v1/dashboard/venues/venue-1/settings', body: { cashRoundingMode: 'UP' } }]))
+
+    expect(enviar).not.toHaveBeenCalled()
   })
 })

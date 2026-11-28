@@ -137,7 +137,7 @@ export function CashRoundingSetting({ venueId, storedMode }: CashRoundingSetting
 
         {canUpdate ? (
           <div className="flex justify-end">
-            <Button size="sm" onClick={() => guardar.mutate(elegido)} disabled={elegido === guardado || guardar.isPending}>
+            <Button type="button" size="sm" onClick={() => guardar.mutate(elegido)} disabled={elegido === guardado || guardar.isPending}>
               {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('edit.cashRounding.save')}
             </Button>
@@ -161,7 +161,7 @@ function VistaPrevia({ query, modo }: { query: UseQueryResult<CashRoundingPrevie
       ) : !data ? (
         <div className="flex items-center gap-3">
           <p className="text-destructive">{t('edit.cashRounding.preview.error')}</p>
-          <Button size="sm" variant="outline" onClick={() => query.refetch()}>
+          <Button type="button" size="sm" variant="outline" onClick={() => query.refetch()}>
             {t('edit.cashRounding.preview.retry')}
           </Button>
         </div>
