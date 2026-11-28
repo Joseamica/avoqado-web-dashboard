@@ -114,7 +114,7 @@ export interface StatusLogEntry {
 }
 
 /** Cómo se demostró una llegada (espejo del enum del servidor `ReservationCheckInMethod`). */
-export type CheckInMethod = 'QR' | 'PHONE' | 'STAFF' | 'KIOSK_LIST' | 'PASS'
+export type CheckInMethod = 'QR' | 'PHONE' | 'STAFF' | 'KIOSK_LIST' | 'KIOSK_CODE' | 'PASS'
 
 /** Lo que una persona tiene que resolver después de «Sí llegó» (los textos viven en `undoNoShow.pending.*`). */
 export type NoShowPending = 'CREDIT_NOT_RECONSUMED' | 'CLASS_UNPAID' | 'FEE_CAPTURED'

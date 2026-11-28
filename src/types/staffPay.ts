@@ -38,6 +38,8 @@ export type MotivoExcepcion = 'SIN_COACH' | 'COACH_SIN_NIVEL' | 'SIN_TABLA' | 'S
  */
 export interface LlegadasDto {
   qr: number
+  /** Llegó con su código del kiosco (opcional: un servidor previo no lo manda). */
+  code?: number
   phone: number
   staff: number
   list: number
