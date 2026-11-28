@@ -226,6 +226,20 @@ describe('PeriodBreakdownTable · redondeo de efectivo (27-nov)', () => {
     expect(celda('cashRounding', 1)).toBe('$0.00')
   })
 
+  it('🔴 Codex código r1 #6 · +$0.08 un día y −$0.08 otro: el renglón sale aunque el Total neto sea $0.00', () => {
+    render(
+      <PeriodBreakdownTable
+        periods={[periodo({ cashRounding: 0.08 }, 20), periodo({ cashRounding: -0.08 }, 21)]}
+        total={{ ...BASE, cashRounding: 0 }}
+        selectedMetrics={['grossSales']}
+        reportType="days"
+      />,
+    )
+    expect(celda('cashRounding', 0)).toBe('$0.08')
+    expect(celda('cashRounding', 1)).toBe('-$0.08')
+    expect(celda('cashRounding', 2)).toBe('$0.00')
+  })
+
   it('control · con todo en 0 (o sin el campo) no sale, ni con todas las métricas', () => {
     render(<PeriodBreakdownTable periods={[periodo({ cashRounding: 0 }), periodo({}, 22)]} selectedMetrics={[]} reportType="days" />)
     expect(screen.queryByText('salesSummary.rows.cashRounding')).not.toBeInTheDocument()

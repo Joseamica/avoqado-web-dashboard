@@ -855,6 +855,7 @@
         "cancelledRefunds": "Includes {{amount}} refunded from cancelled accounts: subtracted here because the money did leave; not in «Net sales», because those sales are not counted either.",
         "bankRowNegative": "Deducted from your bank",
         "bankRefunds": "already deducts {{amount}} of refunds",
+        "cashRounding": "Cash rounding (in the drawer, not a sale)",
         "tenderRow": "Platform and payment-type commissions",
         "otherTypesToggle": "View by payment type",
         "otherTypeCommission": "platform commission {{amount}}",

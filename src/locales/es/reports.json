@@ -855,6 +855,7 @@
         "cancelledRefunds": "Incluye {{amount}} devueltos de cuentas canceladas: aquí se restan porque el dinero sí salió; en «Ventas netas» no, porque esas ventas tampoco se cuentan.",
         "bankRowNegative": "Se descuenta de tu banco",
         "bankRefunds": "ya descuenta {{amount}} de devoluciones",
+        "cashRounding": "Redondeo de efectivo (en el cajón, no es venta)",
         "tenderRow": "Comisión de plataformas y tipos de pago",
         "otherTypesToggle": "Ver por tipo de pago",
         "otherTypeCommission": "comisión de la plataforma {{amount}}",

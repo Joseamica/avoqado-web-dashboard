@@ -34,21 +34,29 @@ const recibo = (cashRoundingAmount?: number): DigitalReceipt =>
   }) as unknown as DigitalReceipt
 
 describe('ModernReceiptDesign · redondeo de efectivo', () => {
-  it('con redondeo: la venta exacta y el renglón «Redondeo +$0.08»', () => {
+  /** El importe del mismo renglón que la etiqueta. */
+  const importeDe = (etiqueta: string) => screen.getByText(etiqueta).closest('.justify-between')?.lastElementChild?.textContent
+
+  it('🔴 Codex código r1 #7 · con redondeo: «Total $39.92», «Redondeo +$0.08» y «Pagado en efectivo $40.00»; nada dice «Total pagado»', () => {
     render(<ModernReceiptDesign receipt={recibo(0.08)} showActions={false} />)
-    expect(screen.getByText('receipt.labels.cashRounding')).toBeInTheDocument()
-    expect(screen.getByText('+$0.08')).toBeInTheDocument()
-    expect(screen.getAllByText('$39.92').length).toBeGreaterThan(0)
+    expect(importeDe('receipt.labels.total')).toBe('$39.92')
+    expect(importeDe('receipt.labels.cashRounding')).toBe('+$0.08')
+    expect(importeDe('receipt.labels.paidInCash')).toBe('$40.00')
+    expect(screen.queryByText('receipt.labels.totalPaid')).not.toBeInTheDocument()
   })
 
-  it('hacia abajo lleva el signo menos', () => {
+  it('hacia abajo lleva el signo menos y lo pagado es menos que la venta', () => {
     render(<ModernReceiptDesign receipt={recibo(-0.42)} showActions={false} />)
-    expect(screen.getByText('−$0.42')).toBeInTheDocument()
+    expect(importeDe('receipt.labels.total')).toBe('$39.92')
+    expect(importeDe('receipt.labels.cashRounding')).toBe('−$0.42')
+    expect(importeDe('receipt.labels.paidInCash')).toBe('$39.50')
   })
 
   it('sin el campo (o en 0) no sale el renglón', () => {
     const { unmount } = render(<ModernReceiptDesign receipt={recibo()} showActions={false} />)
     expect(screen.queryByText('receipt.labels.cashRounding')).not.toBeInTheDocument()
+    expect(screen.queryByText('receipt.labels.paidInCash')).not.toBeInTheDocument()
+    expect(importeDe('receipt.labels.totalPaid')).toBe('$39.92')
     unmount()
     render(<ModernReceiptDesign receipt={recibo(0)} showActions={false} />)
     expect(screen.queryByText('receipt.labels.cashRounding')).not.toBeInTheDocument()

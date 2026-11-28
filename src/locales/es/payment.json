@@ -280,6 +280,8 @@
       "taxIncludedWhenApplies": "IVA incluido cuando aplica",
       "tips": "Propina",
       "totalPaid": "Total pagado",
+      "total": "Total",
+      "paidInCash": "Pagado en efectivo",
       "totalRefunded": "Total reembolsado",
       "shareThisReceipt": "Compartir este recibo",
       "cashRounding": "Redondeo"

@@ -80,7 +80,9 @@ export interface StatementModel {
   cancelledOrderRefunds: number
   /** Rappi/Uber or own payment types' frozen commission (D1): its own deduction, not taken from any destination. */
   tenderCommissions: number
-  /** Where the money is: in the drawer. youKeep = cash.amount + cardNet + other.net − tenderCommissions. */
+  /** Cash rounding (signed): not a sale nor a fee, but it IS in the drawer. youKeep = collected − refunds − fees − tender + this. */
+  cashRounding: number
+  /** Where the money is: in the drawer (with the rounding). youKeep = cash.amount + cardNet + other.net − tenderCommissions. */
   cash: { amount: number; count: number }
   /** Where the money is: what lands in the bank (terminal merchants + online collections). */
   cardNet: number
@@ -111,6 +113,11 @@ export interface DeriveStatementInput {
   merchants: MerchantAccountBreakdown[]
   /** Absent with an old SERVIDOR: the statement falls back to the figures it showed before (carril C). */
   destinations?: StatementDestinations
+  /**
+   * Redondeo de efectivo (27-nov): `summary.cashRounding`, pesos con signo. The SERVIDOR's destinations carry the exact sale; the
+   * drawer holds the sale plus this adjustment. Absent (old SERVIDOR, no rounding) ⇒ 0.
+   */
+  cashRounding?: number
   calendar: SettlementCalendarDay[]
   /** Today as YYYY-MM-DD in the venue timezone (see todayInVenue). */
   todayKey: string

@@ -242,7 +242,7 @@ describe('deriveStatement — devoluciones, en línea y comisión de terceros', 
   })
   const expectIdentity = (m: ReturnType<typeof deriveStatement>) => {
     expect(cents(m.cash.amount + m.cardNet + m.other.net - m.tenderCommissions)).toBe(cents(m.youKeep))
-    expect(cents(m.collectedTotal - m.refunds.amount - m.commissions - m.tenderCommissions)).toBe(cents(m.youKeep))
+    expect(cents(m.collectedTotal - m.refunds.amount - m.commissions - m.tenderCommissions + m.cashRounding)).toBe(cents(m.youKeep))
     for (const s of m.segments) {
       expect(s.pct).toBeGreaterThanOrEqual(0)
       expect(s.pct).toBeLessThanOrEqual(100)
@@ -281,6 +281,27 @@ describe('deriveStatement — devoluciones, en línea y comisión de terceros', 
     expect([r.collectedOnCard, r.refunds, r.transactionCount, r.netToReceive]).toEqual([0, 30, 0, -29.1])
     expect(r.effectiveRatePct).toBeNull()
     expectIdentity(m)
+  })
+
+  it('🔴 Codex código r1 #2 · $39.92 en efectivo cobrados en $40.00: «Ya en tu mano» y «Te queda» $40.00; «Cobraste» y «Comisiones» no se mueven', () => {
+    const conRedondeo = (cashRounding?: number) =>
+      deriveStatement({
+        buckets: [bucket({ bucket: 'CASH', amount: 39.92, count: 1, chargedAmount: 39.92, chargedCount: 1 })],
+        merchants: [],
+        destinations: destinations({ drawer: dest({ collected: 39.92, netToReceive: 39.92, transactionCount: 1 }) }),
+        cashRounding,
+        calendar: [],
+        todayKey: TODAY,
+      })
+    const m = conRedondeo(0.08)
+    expect([m.collectedTotal, m.commissions, m.cashRounding, m.cash.amount, m.youKeep]).toEqual([39.92, 0, 0.08, 40, 40])
+    expectIdentity(m)
+    const abajo = conRedondeo(-0.42)
+    expect([abajo.commissions, abajo.cash.amount, abajo.youKeep]).toEqual([0, 39.5, 39.5])
+    expectIdentity(abajo)
+    // Servidor viejo (sin el campo): como siempre.
+    const viejo = conRedondeo()
+    expect([viejo.cash.amount, viejo.youKeep, viejo.cashRounding]).toEqual([39.92, 39.92, 0])
   })
 
   it('D10 con un servidor viejo (sin campos nuevos): mismo «Te queda», nada negativo en la barra', () => {

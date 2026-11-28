@@ -19,6 +19,8 @@ interface Props {
   merchants: MerchantAccountBreakdown[]
   /** Where each charge went (carril C); absent with an old SERVIDOR. */
   destinations?: StatementDestinations
+  /** Redondeo de efectivo: `summary.cashRounding` (pesos con signo). */
+  cashRounding?: number
   calendar: SettlementCalendarDay[]
   /** IANA venue timezone — decides past/upcoming for payout dates. */
   venueTimezone: string
@@ -33,12 +35,12 @@ interface Props {
  * All money math is derived once here (pure) and flows down to three parts that
  * reconcile visibly with each other.
  */
-export function StatementSection({ buckets, merchants, destinations, calendar, venueTimezone, formatCurrency, className }: Props) {
+export function StatementSection({ buckets, merchants, destinations, cashRounding, calendar, venueTimezone, formatCurrency, className }: Props) {
   const { t } = useTranslation('reports')
   const todayKey = useMemo(() => todayInVenue(venueTimezone), [venueTimezone])
   const model = useMemo(
-    () => deriveStatement({ buckets, merchants, destinations, calendar, todayKey }),
-    [buckets, merchants, destinations, calendar, todayKey],
+    () => deriveStatement({ buckets, merchants, destinations, cashRounding, calendar, todayKey }),
+    [buckets, merchants, destinations, cashRounding, calendar, todayKey],
   )
 
   const showMerchants = model.merchants.length > 0

@@ -280,6 +280,8 @@
       "taxIncludedWhenApplies": "Tax included where applicable",
       "tips": "Tip",
       "totalPaid": "Total Paid",
+      "total": "Total",
+      "paidInCash": "Paid in cash",
       "totalRefunded": "Total Refunded",
       "shareThisReceipt": "Share this receipt",
       "cashRounding": "Rounding"

@@ -2660,6 +2660,7 @@ export default function SalesSummary() {
             buckets={detailedBuckets}
             merchants={merchantBreakdown}
             destinations={statementDestinations}
+            cashRounding={apiResponse?.summary?.cashRounding}
             calendar={settlementCalendar}
             venueTimezone={venueTimezone}
             formatCurrency={pesos}
