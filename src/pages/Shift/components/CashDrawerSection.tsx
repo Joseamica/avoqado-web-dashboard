@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 
@@ -36,6 +37,8 @@ interface DrawerSession {
   closedAt: string | null
   startingAmount: number
   cashSales: number
+  /** Redondeo de efectivo de la sesión (27-nov), pesos con signo; YA va dentro de `cashSales`. Opcional: servidor viejo o conteo ciego. */
+  cashRounding?: number
   payIns: number
   payOuts: number
   expectedAmount: number
@@ -56,6 +59,9 @@ interface DrawerSessions {
 }
 
 const PAGE_SIZE = 10
+
+/** «Ventas en efectivo» es la venta exacta: el SERVIDOR suma el redondeo en `cashSales` (lo que entró al cajón) y lo manda aparte. */
+const ventasEnEfectivo = (s: DrawerSession) => (s.cashRounding == null ? s.cashSales : s.cashSales - redondeoDe(s.cashRounding))
 
 export function CashDrawerSection() {
   const { t } = useTranslation('shifts')
@@ -81,6 +87,7 @@ export function CashDrawerSection() {
   const anomalies = status.data?.anomalies ?? []
   const sessions = history.data?.sessions ?? []
   const totalPages = history.data?.pagination.totalPages ?? 1
+  const hayRedondeo = sessions.some(s => redondeoDe(s.cashRounding) !== 0)
 
   const diffBadge = useMemo(
     () => (s: DrawerSession) => {
@@ -139,7 +146,10 @@ export function CashDrawerSection() {
               <Item label={t('drawer.openedBy')} value={`${open.openedByName} · ${formatDateTime(open.openedAt)}`} wide />
               <Item label={t('drawer.device')} value={open.deviceName ?? '—'} />
               <Item label={t('drawer.starting')} value={Currency(open.startingAmount)} />
-              <Item label={t('drawer.cashSales')} value={Currency(open.cashSales)} />
+              <Item label={t('drawer.cashSales')} value={Currency(ventasEnEfectivo(open))} />
+              {redondeoDe(open.cashRounding) !== 0 && (
+                <Item label={t('drawer.cashRounding')} value={conSigno(redondeoDe(open.cashRounding))} />
+              )}
               <Item label={t('drawer.payIns')} value={Currency(open.payIns)} />
               <Item label={t('drawer.payOuts')} value={Currency(open.payOuts)} />
               <Item label={t('drawer.expected')} value={Currency(open.expectedAmount)} strong />
@@ -176,6 +186,7 @@ export function CashDrawerSection() {
                     <th className="px-4 py-2 font-medium">{t('drawer.col.by')}</th>
                     <th className="px-4 py-2 text-right font-medium">{t('drawer.starting')}</th>
                     <th className="px-4 py-2 text-right font-medium">{t('drawer.cashSales')}</th>
+                    {hayRedondeo && <th className="px-4 py-2 text-right font-medium">{t('drawer.cashRounding')}</th>}
                     <th className="px-4 py-2 text-right font-medium">{t('drawer.expected')}</th>
                     <th className="px-4 py-2 text-right font-medium">{t('drawer.col.counted')}</th>
                     <th className="px-4 py-2 font-medium">{t('drawer.col.result')}</th>
@@ -190,7 +201,12 @@ export function CashDrawerSection() {
                       </td>
                       <td className="px-4 py-2">{s.closedByName ?? s.openedByName}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{Currency(s.startingAmount)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{Currency(s.cashSales)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{Currency(ventasEnEfectivo(s))}</td>
+                      {hayRedondeo && (
+                        <td className="px-4 py-2 text-right tabular-nums">
+                          {redondeoDe(s.cashRounding) !== 0 ? conSigno(redondeoDe(s.cashRounding)) : '—'}
+                        </td>
+                      )}
                       <td className="px-4 py-2 text-right tabular-nums">{Currency(s.expectedAmount)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{s.counted && s.actualAmount !== null ? Currency(s.actualAmount) : '—'}</td>
                       <td className="px-4 py-2">{s.status === 'OPEN' ? '' : diffBadge(s)}</td>

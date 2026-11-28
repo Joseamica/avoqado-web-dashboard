@@ -625,6 +625,49 @@
         "cancel": "Cancel",
         "confirm": "Confirm"
       }
+    },
+    "cashRounding": {
+      "title": "Cash rounding",
+      "description": "When charging in cash, the point of sale rounds the total to 50 cents so nobody handles small coins. The sale stays exact and the difference is recorded separately.",
+      "groupLabel": "How cash charges are rounded",
+      "options": {
+        "OFF": {
+          "label": "Off",
+          "hint": "Charge the exact amount, cents included."
+        },
+        "DOWN": {
+          "label": "Round down",
+          "hint": "The customer pays a little less: $39.92 → $39.50."
+        },
+        "NEAREST": {
+          "label": "To the nearest",
+          "hint": "Sometimes up, sometimes down: $39.92 → $40.00."
+        },
+        "UP": {
+          "label": "Round up",
+          "hint": "The customer pays a little more: $39.92 → $40.00."
+        }
+      },
+      "upWarning": "Raising the charge without asking the customer can lead to complaints before Profeco.",
+      "save": "Save",
+      "savedTitle": "Cash rounding saved",
+      "saved": "The setting was saved successfully.",
+      "readOnly": "You need permission to update the venue settings.",
+      "errorTitle": "The change was not saved",
+      "permissionError": "You don't have permission to change this setting.",
+      "saveError": "Something went wrong while saving the setting.",
+      "preview": {
+        "loading": "Calculating with your payments…",
+        "error": "Could not calculate with your payments.",
+        "retry": "Retry",
+        "empty": "You had no cash payments in the last 30 days.",
+        "count_one": "{{odd}} of your only cash payment in the last 30 days had cents.",
+        "count_other": "{{odd}} of your {{count}} cash payments in the last 30 days had cents.",
+        "chooseOne": "Pick an option to see how they would have turned out.",
+        "total": "With this option, the difference over those days would have been {{amount}}.",
+        "example": "{{due}} → {{rounded}}",
+        "approx": "Approximate: counts all your cash payments from the last 30 days, including terminal payments and partial payments."
+      }
     }
   },
   "attendance": {

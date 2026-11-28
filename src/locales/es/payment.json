@@ -281,7 +281,8 @@
       "tips": "Propina",
       "totalPaid": "Total pagado",
       "totalRefunded": "Total reembolsado",
-      "shareThisReceipt": "Compartir este recibo"
+      "shareThisReceipt": "Compartir este recibo",
+      "cashRounding": "Redondeo"
     },
     "actions": {
       "copied": "¡Copiado!",
@@ -628,7 +629,9 @@
       "method": "Método",
       "table": "Mesa",
       "source": "Fuente"
-    }
+    },
+    "cashRounding": "Redondeo de efectivo",
+    "cashReceived": "Efectivo"
   },
   "paymentProviders": {
     "title": "Proveedores de Pago",

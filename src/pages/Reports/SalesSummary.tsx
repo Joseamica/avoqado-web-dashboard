@@ -1273,6 +1273,8 @@ export default function SalesSummary() {
         reservationDepositsCount: apiResponse.summary.reservationDepositsCount ?? 0,
         reservationDepositsRefunded: apiResponse.summary.reservationDepositsRefunded ?? 0,
         packagesSoldOnlineOtherCurrencies: apiResponse.summary.packagesSoldOnlineOtherCurrencies ?? [],
+        // Redondeo de efectivo (27-nov): aparte, no es venta. Un servidor viejo no lo manda.
+        cashRounding: apiResponse.summary.cashRounding ?? 0,
       },
       transactions: {
         total: apiResponse.summary.transactionCount,
@@ -2120,7 +2122,9 @@ export default function SalesSummary() {
   // El renglón «Tarjetas de regalo cargadas»: sin filtro de pago y si no es cero. Sin él, el tooltip no lo menciona (lote ⭐).
   const hayRenglonDeCargas =
     !isFiltered && typeof data.summary.giftCardLoads === 'number' && (data.summary.giftCardLoads !== 0 || enComparado('giftCardLoads'))
-  const hayAparte = mostrarSinCobrar || hayRenglonDeCargas || hayPaquetes || hayDepositos
+  // Redondeo de efectivo (27-nov): lo que entró de más o de menos a la caja al redondear el efectivo. Sólo si hubo.
+  const hayRedondeo = sinMedioCentavo(data.summary.cashRounding) !== 0 || enComparado('cashRounding')
+  const hayAparte = mostrarSinCobrar || hayRenglonDeCargas || hayPaquetes || hayDepositos || hayRedondeo
   /** Las partes de «Ventas brutas»: bajo su renglón (sangría 1) o solas si «Ventas brutas» no está elegida (sangría 0). */
   const renglonesDeVentasBrutas = (indent: 0 | 1) => (
     <>
@@ -2524,6 +2528,17 @@ export default function SalesSummary() {
                   <div className="h-px bg-border/50 mx-4 mt-3" />
                   <p className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">{t('salesSummary.apart')}</p>
                 </>
+              )}
+
+              {/* Redondeo de efectivo (27-nov): la venta queda exacta y lo redondeado al $0.50 va aquí; no entra a «Neto cobrado». */}
+              {hayRedondeo && (
+                <SummaryRow
+                  label={t('salesSummary.rows.cashRounding')}
+                  value={data.summary.cashRounding}
+                  type="neutral"
+                  tooltip={t('salesSummary.tooltips.cashRounding')}
+                  antes={antesDe('cashRounding', 'neutro')}
+                />
               )}
 
               {/* «Sin cobrar» (D6, base de caja): cuentas abiertas o pagadas a medias, sin propina. NO es venta. Order-derived → hidden

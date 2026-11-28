@@ -640,6 +640,49 @@
         "cancel": "Cancelar",
         "confirm": "Confirmar"
       }
+    },
+    "cashRounding": {
+      "title": "Redondeo de efectivo",
+      "description": "Al cobrar en efectivo, el punto de venta redondea el total a los 50 centavos para no manejar monedas chicas. La venta queda exacta y la diferencia se anota aparte.",
+      "groupLabel": "Cómo se redondea el cobro en efectivo",
+      "options": {
+        "OFF": {
+          "label": "Apagado",
+          "hint": "Se cobra exacto, con centavos."
+        },
+        "DOWN": {
+          "label": "Hacia abajo",
+          "hint": "El cliente paga un poco menos: $39.92 → $39.50."
+        },
+        "NEAREST": {
+          "label": "Al más cercano",
+          "hint": "A veces sube y a veces baja: $39.92 → $40.00."
+        },
+        "UP": {
+          "label": "Hacia arriba",
+          "hint": "El cliente paga un poco más: $39.92 → $40.00."
+        }
+      },
+      "upWarning": "Subir el cobro sin preguntarle al cliente puede causar quejas ante Profeco.",
+      "save": "Guardar",
+      "savedTitle": "Redondeo de efectivo guardado",
+      "saved": "La configuración se guardó correctamente.",
+      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "errorTitle": "No se guardó el cambio",
+      "permissionError": "No tienes permiso para cambiar esta configuración.",
+      "saveError": "Ocurrió un error al guardar la configuración.",
+      "preview": {
+        "loading": "Calculando con tus cobros…",
+        "error": "No se pudo calcular con tus cobros.",
+        "retry": "Reintentar",
+        "empty": "No tuviste cobros en efectivo en los últimos 30 días.",
+        "count_one": "{{odd}} de tu único cobro en efectivo de los últimos 30 días tenía centavos.",
+        "count_other": "{{odd}} de tus {{count}} cobros en efectivo de los últimos 30 días tenían centavos.",
+        "chooseOne": "Elige una opción para ver cómo habrían quedado.",
+        "total": "Con esta opción, la diferencia en esos días habría sido de {{amount}}.",
+        "example": "{{due}} → {{rounded}}",
+        "approx": "Aproximado: cuenta todos tus cobros en efectivo de los últimos 30 días, también los de la terminal y los abonos."
+      }
     }
   },
   "venueSuspended": {

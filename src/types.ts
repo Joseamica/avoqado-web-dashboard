@@ -670,6 +670,8 @@ export interface VenueSettings {
   discountReasonRequired?: boolean
   /** La lista de motivos del negocio (≤ 30, ≤ 60 letras). */
   discountReasons?: string[]
+  /** Redondeo de efectivo al $0.50 (27-nov). Core, nace OFF; el POS lo aplica y la venta queda exacta. Sin el campo = OFF. */
+  cashRoundingMode?: 'OFF' | 'DOWN' | 'NEAREST' | 'UP'
 
   // Auto Clock-Out (HR automation)
   autoClockOutEnabled: boolean
@@ -1207,6 +1209,8 @@ export interface Payment {
   amount: number
   tipAmount: number
   total: number
+  /** Redondeo de efectivo (pesos con signo, Decimal en texto o número); fuera de `amount`. Sin el campo = 0. */
+  cashRoundingAmount?: number | string
 
   // Payment details
   method: PaymentMethod

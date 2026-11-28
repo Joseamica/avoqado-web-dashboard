@@ -216,3 +216,18 @@ describe('PeriodBreakdownTable · comparar con otro periodo (carril F2, hz:fefa1
     expect(screen.queryAllByTestId('comparado')).toHaveLength(0)
   })
 })
+
+describe('PeriodBreakdownTable · redondeo de efectivo (27-nov)', () => {
+  it('«Redondeo de efectivo» sale solo si algún periodo lo tuvo, con su importe por periodo', () => {
+    render(
+      <PeriodBreakdownTable periods={[periodo({ cashRounding: 0.08 }, 20), periodo({ cashRounding: 0 }, 21)]} selectedMetrics={['grossSales']} reportType="days" />,
+    )
+    expect(celda('cashRounding', 0)).toBe('$0.08')
+    expect(celda('cashRounding', 1)).toBe('$0.00')
+  })
+
+  it('control · con todo en 0 (o sin el campo) no sale, ni con todas las métricas', () => {
+    render(<PeriodBreakdownTable periods={[periodo({ cashRounding: 0 }), periodo({}, 22)]} selectedMetrics={[]} reportType="days" />)
+    expect(screen.queryByText('salesSummary.rows.cashRounding')).not.toBeInTheDocument()
+  })
+})

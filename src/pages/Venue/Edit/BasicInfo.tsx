@@ -41,6 +41,7 @@ import { useVenueEditActions } from '../VenueEditLayout'
 import { BusinessType } from '@/types'
 import type { FieldErrors } from 'react-hook-form'
 import { CashReconciliationSetting } from './components/CashReconciliationSetting'
+import { CashRoundingSetting } from './components/CashRoundingSetting'
 import { ExchangesSetting, StoreCreditSetting } from './components/ExchangesSetting'
 import { ManagerPinOverrideSetting } from './components/ManagerPinOverrideSetting'
 import { DiscountReasonsSetting } from './components/DiscountReasonsSetting'
@@ -1199,6 +1200,12 @@ export default function BasicInfo() {
                     {venueId && (
                       <div className="mt-3">
                         <ManagerPinOverrideSetting venueId={venueId} storedSetting={venue.settings?.managerPinOverrideEnabled ?? false} />
+                      </div>
+                    )}
+                    {/* Redondeo de efectivo (27-nov): core, todos los planes, nace «Apagado»; el POS sólo lo lee. */}
+                    {venueId && (
+                      <div className="mt-3">
+                        <CashRoundingSetting venueId={venueId} storedMode={venue.settings?.cashRoundingMode} />
                       </div>
                     )}
                     {/* Motivo obligatorio en los descuentos (encargo f998c8): misma familia que el PIN (control de descuentos). */}

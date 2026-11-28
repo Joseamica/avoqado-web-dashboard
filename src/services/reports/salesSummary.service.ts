@@ -76,6 +76,11 @@ export interface SalesSummaryMetrics {
   reservationDepositsCount?: number
   /** Lo devuelto de depósitos en el rango. */
   reservationDepositsRefunded?: number
+  /**
+   * Redondeo de efectivo (27-nov): lo que el POS redondeó al $0.50 en los cobros en efectivo, pesos con signo, con la misma hora y
+   * filtros que los pagos. NO es venta ni entra a `totalCollected`. Un servidor viejo no lo manda.
+   */
+  cashRounding?: number
 }
 
 /**

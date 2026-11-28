@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { RECEIPT_PATHS } from '@/constants/receipt'
 import type { Order, Payment } from '@/types'
+import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { Currency } from '@/utils/currency'
 import getIcon from '@/utils/getIcon'
 import { getOrderStatusConfig } from '@/utils/orderStatus'
@@ -76,6 +77,8 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
   const [open, setOpen] = useState(false)
   const isRefund = (p as any).type === 'REFUND'
   const total = Number((p as any).amount ?? 0) + Number((p as any).tipAmount ?? 0)
+  // Redondeo de efectivo (27-nov): el importe de arriba es la venta exacta; lo redondeado va en su renglón.
+  const redondeo = isRefund ? 0 : redondeoDe(p.cashRoundingAmount)
   const date = DateTime.fromISO(p.createdAt, { zone: 'utc' }).setZone(venueTimezone).toFormat("d LLL, HH:mm", { locale: 'es' })
   const statusCfg = getOrderStatusConfig((p as any).status)
   const last4 = (p as any).maskedPan?.slice(-4)
@@ -101,6 +104,12 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
               {Currency(Math.abs(total))}
             </span>
           </div>
+          {redondeo !== 0 && (
+            <div className="flex justify-between mt-0.5 text-xs text-muted-foreground">
+              <span>{t('drawer.payments.cashRounding')}</span>
+              <span className="tabular-nums">{conSigno(redondeo)}</span>
+            </div>
+          )}
           <div className="flex justify-between mt-0.5">
             <span className="text-xs text-muted-foreground">{date}</span>
             <Badge variant="outline" className={`${statusCfg.bg} ${statusCfg.color} ${statusCfg.border} text-[10px] py-0`}>
