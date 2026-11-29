@@ -116,6 +116,15 @@ export function StatementFlow({ model, formatCurrency }: Props) {
             </span>
           </div>
         )}
+        {/* Redondeo de efectivo: suma (o resta) a lo que te queda; no es venta ni comisión. */}
+        {hay(model.cashRounding) && (
+          <div className="flex items-baseline justify-between gap-4">
+            <span className="text-sm text-muted-foreground">{t('salesSummary.statement.flow.cashRounding')}</span>
+            <span className="shrink-0 whitespace-nowrap text-sm font-medium tabular-nums text-muted-foreground" data-testid="statement-cash-rounding">
+              {`${model.cashRounding > 0 ? '+' : '−'}${formatCurrency(Math.abs(model.cashRounding))}`}
+            </span>
+          </div>
+        )}
         {hay(model.cancelledOrderRefunds) && (
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="statement-cancelled-refunds">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />

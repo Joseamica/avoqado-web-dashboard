@@ -564,7 +564,8 @@
         "tipAmount": "Propina",
         "totalAmount": "Total",
         "status": "Estatus",
-        "source": "Origen"
+        "source": "Origen",
+        "cashRounding": "Redondeo de efectivo"
       },
       "format": {
         "label": "Formato",
@@ -623,7 +624,8 @@
       "paidWithGiftCardBalance": "Pagado con saldo",
       "packagesSoldOnline": "Paquetes vendidos en línea",
       "reservationDeposits": "Depósitos de reservas",
-      "chargedAmount": "Cobrado"
+      "chargedAmount": "Cobrado",
+      "cashRounding": "Redondeo de efectivo"
     },
     "tooltips": {
       "grossSales": "Lo vendido en cuentas ya cobradas (artículos y cargos por servicio), antes de descuentos y devoluciones. Las cuentas abiertas van en «Sin cobrar»",
@@ -655,7 +657,8 @@
       "reservationDeposits": "Depósitos que tus clientes pagaron en línea para apartar una reserva, por el día en que Avoqado confirmó el cobro, menos los que devolviste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
       "totalCollectedVsStatement": "Puede no dar lo mismo que «Te queda» del estado del periodo: aquí cuentan las ventas ya cobradas, en el día de la venta; allá, cada cobro y cada devolución en el día en que pasó (también los abonos de cuentas abiertas).",
       "chargedAmount": "Los cobros de este filtro en el periodo, con propina, sin las devoluciones. Cobrado − devoluciones − comisiones = Neto cobrado",
-      "tipsMovements": "Las propinas de estos cobros, menos las devueltas. Ya vienen dentro de «Cobrado» y de «Devoluciones»: no se suman otra vez"
+      "tipsMovements": "Las propinas de estos cobros, menos las devueltas. Ya vienen dentro de «Cobrado» y de «Devoluciones»: no se suman otra vez",
+      "cashRounding": "Lo que de más o de menos entró a la caja al redondear los cobros en efectivo. No es venta: las ventas y «Neto cobrado» quedan exactos."
     },
     "giftBalanceLine_one": "Además, {{amount}} se pagó con saldo de tarjetas de regalo (1 cobro). Ese dinero entró cuando se vendieron.",
     "giftBalanceLine_other": "Además, {{amount}} se pagó con saldo de tarjetas de regalo ({{count}} cobros). Ese dinero entró cuando se vendieron.",
@@ -852,6 +855,7 @@
         "cancelledRefunds": "Incluye {{amount}} devueltos de cuentas canceladas: aquí se restan porque el dinero sí salió; en «Ventas netas» no, porque esas ventas tampoco se cuentan.",
         "bankRowNegative": "Se descuenta de tu banco",
         "bankRefunds": "ya descuenta {{amount}} de devoluciones",
+        "cashRounding": "Redondeo de efectivo (en el cajón, no es venta)",
         "tenderRow": "Comisión de plataformas y tipos de pago",
         "otherTypesToggle": "Ver por tipo de pago",
         "otherTypeCommission": "comisión de la plataforma {{amount}}",

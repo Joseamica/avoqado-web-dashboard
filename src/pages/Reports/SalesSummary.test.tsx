@@ -1199,3 +1199,29 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     expect(h.pedidos.every(p => p.compareTo === undefined)).toBe(true)
   })
 })
+
+describe('SalesSummary · redondeo de efectivo (27-nov)', () => {
+  it('🔴 un día con una venta 39.92/+0.08: las ventas no cambian y «Redondeo de efectivo» sale aparte, debajo de «Ganancia neta»', async () => {
+    h.response = respuesta({ summary: { ...SUMMARY, cashRounding: 0.08 } })
+    pintar()
+    const fila = await screen.findByText('salesSummary.rows.cashRounding')
+    expect(montoDe('salesSummary.rows.cashRounding')).toBe('$0.08')
+    expect(montoDe('salesSummary.rows.totalCollected')).toBe('$10,500.00')
+    expect(antes(screen.getByText('salesSummary.rows.netProfit'), fila)).toBe(true)
+    expect(screen.getByText('salesSummary.tooltips.cashRounding')).toBeInTheDocument()
+  })
+
+  it('con el filtro de efectivo también sale (el SERVIDOR lo filtra igual que los pagos)', async () => {
+    h.response = respuesta({ summary: { ...SUMMARY, cashRounding: -0.42 }, filtered: true })
+    pintar()
+    await screen.findByText('salesSummary.rows.cashRounding')
+    expect(montoDe('salesSummary.rows.cashRounding')).toBe('-$0.42')
+  })
+
+  it('control · en 0 o sin el campo (servidor viejo) no sale', async () => {
+    h.response = respuesta({ summary: { ...SUMMARY, cashRounding: 0 } })
+    pintar()
+    await screen.findByText('salesSummary.rows.netSales')
+    expect(screen.queryByText('salesSummary.rows.cashRounding')).not.toBeInTheDocument()
+  })
+})

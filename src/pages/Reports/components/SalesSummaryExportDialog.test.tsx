@@ -4,7 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 // Funciones normales, no vi.fn: `mockReset: true` vaciaría un vi.fn() del factory antes de cada prueba.
-const h = vi.hoisted(() => ({ gets: [] as Array<{ url: string; params: Record<string, string> }>, detallado: true }))
+const h = vi.hoisted(() => ({
+  gets: [] as Array<{ url: string; params: Record<string, string> }>,
+  detallado: true,
+  pedidos: [] as Array<{ tipo: string; cuerpo: { columns?: string[] } }>,
+}))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -16,7 +20,15 @@ vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/hooks/use-export-run', () => ({ useExportRun: () => ({ status: undefined }), useExporteVivo: () => null }))
 vi.mock('@/components/export-run-progress', () => ({ ExportRunProgress: () => null }))
-vi.mock('@/services/exportRuns.service', () => ({ exportRunsService: { pedir: () => Promise.resolve({ kind: 'run', runId: 'r1' }) }, descargarBlob: () => {} }))
+vi.mock('@/services/exportRuns.service', () => ({
+  exportRunsService: {
+    pedir: (_venueId: string, tipo: string, cuerpo: { columns?: string[] }) => {
+      h.pedidos.push({ tipo, cuerpo })
+      return Promise.resolve({ kind: 'run', runId: 'r1' })
+    },
+  },
+  descargarBlob: () => {},
+}))
 vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: () => Promise.resolve({ data: [] }) } }))
 vi.mock('@/api', () => ({
   default: {
@@ -69,6 +81,7 @@ const casilla = (texto: string) => screen.getByText(texto).closest('label')!.que
 
 beforeEach(() => {
   h.gets = []
+  h.pedidos = []
   h.detallado = true
 })
 
@@ -191,5 +204,17 @@ describe('QR anterior (un negocio que lo tuvo)', () => {
     fireEvent.click(casilla('salesSummary.export.sections.merchantAccounts'))
     fireEvent.click(casilla('salesSummary.export.sections.totals'))
     expect(screen.getByRole('button', { name: /salesSummary\.export\.button/ })).toBeDisabled()
+  })
+})
+
+describe('Redondeo de efectivo (27-nov)', () => {
+  it('«Ventas detalladas» pide la columna «Redondeo de efectivo» (cashRounding) al SERVIDOR', async () => {
+    pintar(base({ open: true }))
+    fireEvent.click(document.getElementById('mode-detailed')!)
+    expect(screen.getByText('salesSummary.export.columns.cashRounding')).toBeInTheDocument()
+    exportar()
+    await waitFor(() => expect(h.pedidos).toHaveLength(1))
+    expect(h.pedidos[0].tipo).toBe('ventas-detalladas')
+    expect(h.pedidos[0].cuerpo.columns).toContain('cashRounding')
   })
 })

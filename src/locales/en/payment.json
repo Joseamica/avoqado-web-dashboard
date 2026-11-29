@@ -280,8 +280,11 @@
       "taxIncludedWhenApplies": "Tax included where applicable",
       "tips": "Tip",
       "totalPaid": "Total Paid",
+      "total": "Total",
+      "paidInCash": "Paid in cash",
       "totalRefunded": "Total Refunded",
-      "shareThisReceipt": "Share this receipt"
+      "shareThisReceipt": "Share this receipt",
+      "cashRounding": "Rounding"
     },
     "actions": {
       "copied": "Copied!",
@@ -628,7 +631,9 @@
       "method": "Method",
       "table": "Table",
       "source": "Source"
-    }
+    },
+    "cashRounding": "Cash rounding",
+    "cashReceived": "Cash"
   },
   "paymentProviders": {
     "title": "Payment Providers",

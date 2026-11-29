@@ -144,7 +144,8 @@
       "reason": "Reason",
       "noPayments": "No payments recorded",
       "pendingBalance": "Amount due",
-      "noPaymentsPayLater": "No payments — amount due"
+      "noPaymentsPayLater": "No payments — amount due",
+      "cashRounding": "Cash rounding"
     },
     "refundReasons": {
       "RETURNED_GOODS": "Returned goods",

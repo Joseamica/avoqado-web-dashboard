@@ -18,6 +18,8 @@ export interface ReceiptPayment {
   referenceNumber?: string
   splitType?: string
   processorData?: Record<string, unknown>
+  /** Redondeo de efectivo (27-nov): pesos con signo, fuera de `amount`; ausente si es 0. */
+  cashRoundingAmount?: number
 }
 
 export interface ReceiptVenue {

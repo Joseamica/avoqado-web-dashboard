@@ -568,6 +568,7 @@ function AvailableBalanceContent() {
             cardType: c.cardType,
             baseSales: c.baseSales,
             tips: c.tips,
+            cashRounding: c.cashRounding,
             netAmount: c.netAmount,
             fees: c.fees,
             transactionCount: c.transactionCount,

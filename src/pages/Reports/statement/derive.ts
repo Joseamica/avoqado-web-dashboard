@@ -25,13 +25,16 @@ const pctOf = (part: number, whole: number) => (whole > 0 ? Math.min(100, Math.m
  * the totals reconcile visibly in the UI.
  *
  * Reconciliation (carril C, 21-nov-2026), to the cent:
- *   youKeep = collected − refunds − commissions − tenderCommissions            (the «Cobraste» block)
+ *   youKeep = collected − refunds − commissions − tenderCommissions + cashRounding   (the «Cobraste» block)
  *           = cash.amount + cardNet + other.net − tenderCommissions             (the «where is it» block)
  * The second line holds by construction when the SERVIDOR sends `statementDestinations` (each charge in ONE destination,
  * read with the buckets). Without it (old SERVIDOR) the figures are the ones shown before this change.
  */
 export function deriveStatement(input: DeriveStatementInput): StatementModel {
   const { buckets, merchants, destinations, calendar, todayKey } = input
+  // Redondeo de efectivo (Codex código r2 #2): the one on the drawer's own charges (it counts the payment on a bill still open);
+  // a SERVIDOR without that field: `summary.cashRounding`, as before.
+  const cashRounding = r2(destinations?.drawer.cashRounding ?? input.cashRounding ?? 0)
 
   const cashBucket = buckets.find(b => b.bucket === 'CASH')
   const cardBucket = buckets.find(b => b.bucket === 'CARD')
@@ -85,6 +88,12 @@ export function deriveStatement(input: DeriveStatementInput): StatementModel {
     commissions = feesFromBuckets
     youKeep = buckets.reduce((s, b) => s + b.amount, 0) - commissions - tenderCommissions
     hasCardActivity = (cardBucket?.count ?? 0) > 0 || merchants.length > 0
+  }
+  // Redondeo de efectivo (Codex código r1 #2): the sale stays exact, but the drawer holds what the customer handed over ($39.92 sale +
+  // $0.08 = $40.00). Added AFTER «Comisiones» closes the block, so the rounding never hides inside the fees.
+  if (cashRounding !== 0) {
+    cash = { ...cash, amount: r2(cash.amount + cashRounding) }
+    youKeep = r2(youKeep + cashRounding)
   }
   const bankRefunds = merchants.reduce((s, m) => s + (m.refunds ?? 0), 0) + (online?.refunds ?? 0)
   const other = { amount: otherCharged, count: otherCount, net: otherNet }
@@ -251,6 +260,7 @@ export function deriveStatement(input: DeriveStatementInput): StatementModel {
     refunds,
     cancelledOrderRefunds,
     tenderCommissions,
+    cashRounding,
     cash,
     cardNet,
     bankRefunds,

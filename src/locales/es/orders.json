@@ -145,7 +145,8 @@
       "reason": "Motivo",
       "noPayments": "Sin pagos registrados",
       "pendingBalance": "Pendiente de cobrar",
-      "noPaymentsPayLater": "Sin pagos — pendiente de cobrar"
+      "noPaymentsPayLater": "Sin pagos — pendiente de cobrar",
+      "cashRounding": "Redondeo de efectivo"
     },
     "refundReasons": {
       "RETURNED_GOODS": "Productos devueltos",

@@ -564,7 +564,8 @@
         "tipAmount": "Tip",
         "totalAmount": "Total",
         "status": "Status",
-        "source": "Source"
+        "source": "Source",
+        "cashRounding": "Cash rounding"
       },
       "format": {
         "label": "Format",
@@ -623,7 +624,8 @@
       "paidWithGiftCardBalance": "Paid with gift balance",
       "packagesSoldOnline": "Packages sold online",
       "reservationDeposits": "Reservation deposits",
-      "chargedAmount": "Charged"
+      "chargedAmount": "Charged",
+      "cashRounding": "Cash rounding"
     },
     "tooltips": {
       "grossSales": "What was sold on checks already collected (items and service charges), before discounts and refunds. Open checks go in «Unpaid»",
@@ -655,7 +657,8 @@
       "reservationDeposits": "Deposits your customers paid online to hold a reservation, on the day Avoqado confirmed the payment, minus the ones you refunded in the period. It is not a sale and is not in «Net collected»: it is an advance.",
       "totalCollectedVsStatement": "It may not match «You keep» in the period statement: here it counts sales already paid, on the day of the sale; there, every payment and refund on the day it happened (open-tab deposits included).",
       "chargedAmount": "This filter’s payments in the period, tips included, without refunds. Charged − refunds − fees = Net collected",
-      "tipsMovements": "Tips on these payments, minus refunded tips. They are already inside «Charged» and «Refunds»: not added again"
+      "tipsMovements": "Tips on these payments, minus refunded tips. They are already inside «Charged» and «Refunds»: not added again",
+      "cashRounding": "What came into the drawer above or below the sale when rounding cash payments. It is not a sale: sales and «Net collected» stay exact."
     },
     "giftBalanceLine_one": "Also, {{amount}} was paid with gift card balance (1 payment). That money came in when the cards were sold.",
     "giftBalanceLine_other": "Also, {{amount}} was paid with gift card balance ({{count}} payments). That money came in when the cards were sold.",
@@ -852,6 +855,7 @@
         "cancelledRefunds": "Includes {{amount}} refunded from cancelled accounts: subtracted here because the money did leave; not in «Net sales», because those sales are not counted either.",
         "bankRowNegative": "Deducted from your bank",
         "bankRefunds": "already deducts {{amount}} of refunds",
+        "cashRounding": "Cash rounding (in the drawer, not a sale)",
         "tenderRow": "Platform and payment-type commissions",
         "otherTypesToggle": "View by payment type",
         "otherTypeCommission": "platform commission {{amount}}",

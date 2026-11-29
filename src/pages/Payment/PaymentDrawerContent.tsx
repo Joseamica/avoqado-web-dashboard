@@ -34,6 +34,7 @@ import { refundableItemsFromOrder } from './refundAmount'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
+import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 
 interface PaymentDrawerContentProps {
   paymentId: string
@@ -178,6 +179,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const amount = Number(payment.amount) || 0
   const tip = Number(payment.tipAmount) || 0
   const total = amount + tip
+  // Redondeo de efectivo (27-nov): fuera de la venta. Se enseña aparte con el efectivo que entró; el reembolso sigue sobre `total`.
+  const redondeo = payment.type === 'REFUND' ? 0 : redondeoDe(payment.cashRoundingAmount)
   const methodLabel = formatMethod(payment.method, t, payment.tenderSystemKind)
   const createdAt = DateTime.fromISO(payment.createdAt, { zone: 'utc' }).setZone(venueTimezone)
   const dateShort = createdAt.toFormat("d 'de' LLL. yyyy HH:mm", { locale: 'es' })
@@ -387,7 +390,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             <h2 className="text-3xl font-semibold tracking-tight">
               {payment.type === 'REFUND'
                 ? `${Currency(Math.abs(total))} ${t('detail.status.refunded', { defaultValue: 'Reembolsado' }).toLowerCase()}`
-                : `${Currency(total)} ${t('detail.paid', { defaultValue: 'pagado' })}`}
+                : // Con redondeo, el encabezado dice lo que entró en efectivo, igual que el renglón «Efectivo» de abajo.
+                  `${Currency(total + redondeo)} ${t('detail.paid', { defaultValue: 'pagado' })}`}
             </h2>
             <p className="text-sm text-muted-foreground">{dateShort}</p>
           </div>
@@ -507,6 +511,18 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
                 <span>{Currency(total)}</span>
               </div>
+              {redondeo !== 0 && (
+                <>
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>{t('detail.cashRounding', { defaultValue: 'Redondeo de efectivo' })}</span>
+                    <span>{conSigno(redondeo)}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-medium text-foreground">
+                    <span>{t('detail.cashReceived', { defaultValue: 'Efectivo' })}</span>
+                    <span>{Currency(total + redondeo)}</span>
+                  </div>
+                </>
+              )}
               {primaryReceipt?.accessKey && receiptLabel && (
                 <a
                   href={`${RECEIPT_PATHS.PUBLIC}/${primaryReceipt.accessKey}`}

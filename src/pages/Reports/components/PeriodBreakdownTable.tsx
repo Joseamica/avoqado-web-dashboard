@@ -81,10 +81,14 @@ const METRIC_ROWS: MetricRowConfig[] = [
 
   // Aparte: no es venta (D6)
   { key: 'deferredSales', translationKey: 'deferredSales', type: 'neutral' },
+  // Redondeo de efectivo (27-nov): lo redondeado al $0.50 en los cobros en efectivo; tampoco es venta. Sólo si hubo.
+  { key: 'cashRounding', translationKey: 'cashRounding', type: 'neutral' },
 ]
 
 /** Renglones que salen aunque no estén en «Métricas» cuando algún periodo trae algo (como en el Resumen). */
-const SALEN_SI_HAY: MetricKey[] = ['tenderCommissions', 'serviceCosts']
+const SALEN_SI_HAY: MetricKey[] = ['tenderCommissions', 'serviceCosts', 'cashRounding']
+/** Renglones que SÓLO salen si algún periodo trae algo, aunque «Métricas» esté vacía (no son métricas que se elijan). */
+const SOLO_SI_HAY: MetricKey[] = ['cashRounding']
 
 /** Menos de medio centavo es cero: una comisión de 4 decimales o un residuo no se pintan «−$0.00» (Codex r1 #3 del carril F). */
 const sinMedioCentavo = (n: number) => (Math.abs(n) < 0.005 ? 0 : n)
@@ -160,6 +164,7 @@ export function PeriodBreakdownTable({
       const saleSola =
         SALEN_SI_HAY.includes(row.key) &&
         (periods.some(p => Number(p.metrics[row.key] ?? 0) !== 0) || Number(comparado?.metrics[row.key] ?? 0) !== 0)
+      if (SOLO_SI_HAY.includes(row.key)) return saleSola
       return tieneValor && (selectedMetrics.length === 0 || selectedMetrics.includes(row.key) || hayCuentasAbiertas || saleSola)
     })
   }, [selectedMetrics, periods, comparado])

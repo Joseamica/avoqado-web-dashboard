@@ -37,6 +37,7 @@ import { nombreCompleto } from '@/lib/nombreCompleto'
 import { Currency } from '@/utils/currency'
 import { totalesDelRecibo } from '@/components/receipts/totalesDelRecibo'
 import { productosDelRecibo } from '@/components/receipts/productosDelRecibo'
+import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 
 // Component Props
 interface ModernReceiptDesignProps {
@@ -204,6 +205,8 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
   const tipoCongelado = data.ticketTotals && typeof data.ticketTotals.total === 'number' ? data.ticketTotals.kind : null
   const esDevolucion = tipoCongelado ? tipoCongelado === 'DEVOLUCION' : isRefund || totales.kind === 'DEVOLUCION'
   const venueTimezone = (venue as { timezone?: string })?.timezone || 'America/Mexico_City'
+  const redondeo = redondeoDe(payment?.cashRoundingAmount)
+  const conRedondeo = !esDevolucion && redondeo !== 0
 
   // Format helpers
   const formatDate = (dateString: string) => {
@@ -568,13 +571,34 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
 
                 {/* <Separator /> */}
 
+                {/* Redondeo de efectivo (27-nov; Codex código r1 #7): la venta exacta NO es «Total pagado». Queda «Total $39.92»,
+                    «Redondeo +$0.08» y, resaltado, «Pagado en efectivo $40.00» (lo que entregó el cliente). */}
+                {conRedondeo && (
+                  <>
+                    <div className="flex justify-between text-base">
+                      <span className="text-muted-foreground">{t('receipt.labels.total')}</span>
+                      <span className="font-medium">{Currency(totales.total)}</span>
+                    </div>
+                    <div className="flex justify-between text-base">
+                      <span className="text-muted-foreground">{t('receipt.labels.cashRounding')}</span>
+                      <span className="font-medium">{conSigno(redondeo)}</span>
+                    </div>
+                  </>
+                )}
+
                 <div className={`flex justify-between items-center text-xl font-bold p-4 rounded-xl ${
                   esDevolucion
                     ? 'bg-linear-to-r from-red-100 dark:from-red-950/50 to-red-50 dark:to-red-950/30'
                     : 'bg-linear-to-r from-primary/10 to-primary/5'
                 }`}>
                   <div className="flex flex-col items-start">
-                    <span>{esDevolucion ? t('receipt.labels.totalRefunded', { defaultValue: t('receipt.labels.totalPaid') }) : t('receipt.labels.totalPaid')}</span>
+                    <span>
+                      {esDevolucion
+                        ? t('receipt.labels.totalRefunded', { defaultValue: t('receipt.labels.totalPaid') })
+                        : conRedondeo
+                          ? t('receipt.labels.paidInCash')
+                          : t('receipt.labels.totalPaid')}
+                    </span>
                     {esDevolucion && (
                       <span className="text-xs font-normal text-red-500 dark:text-red-400 flex items-center gap-1 mt-0.5">
                         <RotateCcw className="w-3 h-3" />
@@ -583,8 +607,9 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                     )}
                   </div>
                   {/* Sin «−» (Codex r2, #2): la devolución la dicen la etiqueta, el ícono y el color */}
-                  <span className={esDevolucion ? 'text-red-600 dark:text-red-400' : 'text-primary'}>{Currency(totales.total)}</span>
+                  <span className={esDevolucion ? 'text-red-600 dark:text-red-400' : 'text-primary'}>{Currency(conRedondeo ? totales.total + redondeo : totales.total)}</span>
                 </div>
+
               </div>
 
               {/* Payment Method */}

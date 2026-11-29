@@ -235,4 +235,19 @@ describe('StatementFlow', () => {
     expect(screen.queryByTestId('statement-refunds')).not.toBeInTheDocument()
     expect(screen.getByTestId('statement-hero-net')).toHaveTextContent('$100.00')
   })
+
+  it('🔴 redondeo de efectivo: «Redondeo de efectivo +$0.08» en el bloque de «Cobraste» y el cajón con $40.00', () => {
+    const m = model({ buckets: [bucket({ bucket: 'CASH', amount: 39.92, count: 1 })], merchants: [], cashRounding: 0.08, calendar: [], todayKey: '2026-07-04' })
+    render(<StatementFlow model={m} formatCurrency={fmt} />)
+    expect(screen.getByTestId('statement-collected')).toHaveTextContent('$39.92')
+    expect(screen.getByTestId('statement-cash-rounding')).toHaveTextContent('+$0.08')
+    expect(screen.getByTestId('statement-cash-row')).toHaveTextContent('$40.00')
+    expect(screen.getByTestId('statement-hero-net')).toHaveTextContent('$40.00')
+  })
+
+  it('control · sin redondeo no sale el renglón', () => {
+    const m = model({ buckets: [bucket({ bucket: 'CASH', amount: 39.92, count: 1 })], merchants: [], calendar: [], todayKey: '2026-07-04' })
+    render(<StatementFlow model={m} formatCurrency={fmt} />)
+    expect(screen.queryByTestId('statement-cash-rounding')).not.toBeInTheDocument()
+  })
 })

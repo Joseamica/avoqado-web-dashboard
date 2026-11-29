@@ -2,12 +2,14 @@ import { useMemo } from 'react'
 import { GlassCard } from '@/components/ui/glass-card'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 
 export interface CardTypeBreakdownItem {
   cardType: string
   baseSales: number // Venta (monto sin propina)
   tips: number // Propina
-  netAmount: number // venta + propina - comisión
+  cashRounding?: number // Redondeo de efectivo (pesos con signo, sólo CASH); ya va dentro de netAmount
+  netAmount: number // venta + propina + redondeo - comisión
   fees: number
   transactionCount: number
   settlementDays: number | null
@@ -48,11 +50,14 @@ export function CardTypeBreakdownStrip({
     () => ({
       base: items.reduce((s, c) => s + c.baseSales, 0),
       tips: items.reduce((s, c) => s + c.tips, 0),
+      rounding: redondeoDe(items.reduce((s, c) => s + redondeoDe(c.cashRounding), 0)),
       fees: items.reduce((s, c) => s + c.fees, 0),
       txns: items.reduce((s, c) => s + c.transactionCount, 0),
     }),
     [items],
   )
+  // La columna del redondeo sólo aparece si algún método lo trae: sin redondeo la tabla queda como siempre.
+  const conRedondeo = items.some(c => redondeoDe(c.cashRounding) !== 0)
   const sorted = useMemo(() => [...items].sort((a, b) => b.netAmount - a.netAmount), [items])
 
   if (items.length === 0) return null
@@ -127,6 +132,7 @@ export function CardTypeBreakdownStrip({
             <th className="py-2 pr-2 text-left font-medium">Método</th>
             <th className="hidden py-2 px-2 text-right font-medium lg:table-cell">Venta</th>
             <th className="hidden py-2 px-2 text-right font-medium lg:table-cell">Propina</th>
+            {conRedondeo && <th className="hidden py-2 px-2 text-right font-medium lg:table-cell">Redondeo de efectivo</th>}
             <th className="hidden py-2 px-2 text-right font-medium md:table-cell">Comisiones</th>
             <th className="py-2 px-2 text-right font-medium">Neto</th>
             <th className="hidden py-2 px-2 text-right font-medium sm:table-cell">%</th>
@@ -155,6 +161,11 @@ export function CardTypeBreakdownStrip({
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground lg:table-cell">
                   {card.tips > 0 ? `+${formatCurrency(card.tips)}` : '—'}
                 </td>
+                {conRedondeo && (
+                  <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground lg:table-cell">
+                    {redondeoDe(card.cashRounding) !== 0 ? conSigno(redondeoDe(card.cashRounding)) : '—'}
+                  </td>
+                )}
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground md:table-cell">
                   {isCash ? '—' : `-${formatCurrency(card.fees)}`}
                 </td>
@@ -171,13 +182,18 @@ export function CardTypeBreakdownStrip({
               </tr>
             )
           })}
-          {/* TOTAL — deja explícito que Venta + Propina − Comisiones = Neto */}
+          {/* TOTAL — deja explícito que Venta + Propina (+ Redondeo) − Comisiones = Neto */}
           <tr className="border-t border-border/40 font-semibold">
             <td className="py-2 pr-2 text-left">Total</td>
             <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">{formatCurrency(totals.base)}</td>
             <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">
               {totals.tips > 0 ? `+${formatCurrency(totals.tips)}` : '—'}
             </td>
+            {conRedondeo && (
+              <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">
+                {totals.rounding !== 0 ? conSigno(totals.rounding) : '—'}
+              </td>
+            )}
             <td className="hidden py-2 px-2 text-right tabular-nums md:table-cell">-{formatCurrency(totals.fees)}</td>
             <td className="py-2 px-2 text-right tabular-nums">{formatCurrency(total)}</td>
             <td className="hidden py-2 px-2 text-right tabular-nums sm:table-cell">100%</td>

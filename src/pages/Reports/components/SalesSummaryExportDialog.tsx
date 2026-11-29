@@ -47,7 +47,7 @@ const SUMMARY_SECTIONS = ['totals', 'paymentMethods', 'cardTypes', 'merchantAcco
 const NEEDS_NO_METHOD_FILTER = new Set<string>(['paymentMethods', 'cardTypes'])
 const DETAIL_COLUMNS = [
   'createdAt', 'paymentId', 'waiterName', 'merchantAccount', 'method',
-  'cardBrand', 'last4', 'international', 'amount', 'tipAmount', 'totalAmount', 'status', 'source',
+  'cardBrand', 'last4', 'international', 'amount', 'tipAmount', 'totalAmount', 'cashRounding', 'status', 'source',
 ] as const
 const REQUIRED_COLUMNS = new Set<string>(['createdAt', 'amount'])
 
