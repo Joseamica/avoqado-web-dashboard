@@ -77,7 +77,11 @@ export function FeatureGate({ feature, requiredTier, children }: FeatureGateProp
           <p className={cn('text-[11px] font-bold uppercase tracking-wide', ACCENT[def.accent])}>
             {t('featureGate.tierTag', { tier: tierName })}
           </p>
-          <p className="mx-auto mb-3 mt-3 max-w-[30ch] text-sm text-muted-foreground">{t('featureGate.body', { tier: tierName })}</p>
+          {/* Con el plan fuera de venta no se invita a «mejorar»: se contrata con nosotros (hz:83dff21c:D1). Sin permiso de contratar,
+              la frase de siempre y abajo «pídesela al dueño». */}
+          <p className="mx-auto mb-3 mt-3 max-w-[30ch] text-sm text-muted-foreground">
+            {t(planFueraDeVenta && canPurchase ? 'featureGate.bodyNotOnSale' : 'featureGate.body', { tier: tierName })}
+          </p>
           {/* 🔴 Los precios y el botón sólo para quien puede contratar. A los demás se les dice a
               quién pedírselo — nunca se esconde la pantalla ni se les manda a un 403. */}
           {canSeePrices ? (

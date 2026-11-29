@@ -538,5 +538,29 @@ describe('FeatureGate', () => {
       expect(screen.queryByText(/featureGate\.upgrade/)).not.toBeInTheDocument()
       expect(screen.getByText('featureGate.includedIn:Premium')).toBeInTheDocument()
     })
+
+    it('🔴 hz:83dff21c:D1: con el plan fuera de venta, la frase no invita a «mejorar»: dice «escríbenos para activarla»', () => {
+      ofertaActual.valor = OFERTA_V3_PREMIUM_FUERA
+      mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })
+      renderGate()
+      expect(screen.getByText('featureGate.bodyNotOnSale:Premium')).toBeInTheDocument()
+      expect(screen.queryByText('featureGate.body:Premium')).not.toBeInTheDocument()
+    })
+
+    it('con el plan a la venta, la frase de siempre («Mejora para empezar a usarla»)', () => {
+      ofertaActual.valor = OFERTA_V2_PLUS
+      renderPro()
+      expect(screen.getByText('featureGate.body:Plus')).toBeInTheDocument()
+      expect(screen.queryByText(/featureGate\.bodyNotOnSale/)).not.toBeInTheDocument()
+    })
+
+    it('fuera de venta y sin permiso de contratar, no se le dice «escríbenos» (se le dice «pídesela al dueño»)', () => {
+      ofertaActual.valor = OFERTA_V3_PREMIUM_FUERA
+      mockCan.mockImplementation((permiso: string) => permiso.endsWith(':read'))
+      mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })
+      renderGate()
+      expect(screen.queryByText(/featureGate\.bodyNotOnSale/)).not.toBeInTheDocument()
+      expect(screen.getByText('featureGate.askOwner')).toBeInTheDocument()
+    })
   })
 })
