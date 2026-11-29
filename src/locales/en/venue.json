@@ -629,6 +629,7 @@
     "cashRounding": {
       "title": "Cash rounding",
       "description": "When charging in cash, the point of sale rounds the total to 50 cents so nobody handles small coins. The sale stays exact and the difference is recorded separately.",
+      "iosNotice": "The iPad POS doesn't round yet: it charges the exact amount.",
       "groupLabel": "How cash charges are rounded",
       "options": {
         "OFF": {

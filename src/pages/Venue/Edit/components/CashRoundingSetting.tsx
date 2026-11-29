@@ -98,6 +98,8 @@ export function CashRoundingSetting({ venueId, storedMode }: CashRoundingSetting
         <div className="min-w-0 space-y-0.5">
           <p className="text-base font-medium text-foreground">{t('edit.cashRounding.title')}</p>
           <p className="text-sm leading-relaxed text-muted-foreground">{t('edit.cashRounding.description')}</p>
+          {/* iOS va después (docs/proyectos/ios-por-hacer.md, «Mientras iOS espera» 6): el iPad todavía cobra exacto. */}
+          <p className="text-xs text-muted-foreground">{t('edit.cashRounding.iosNotice')}</p>
         </div>
       </div>
 

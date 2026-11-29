@@ -644,6 +644,7 @@
     "cashRounding": {
       "title": "Redondeo de efectivo",
       "description": "Al cobrar en efectivo, el punto de venta redondea el total a los 50 centavos para no manejar monedas chicas. La venta queda exacta y la diferencia se anota aparte.",
+      "iosNotice": "El POS de iPad todavía no redondea: cobra exacto.",
       "groupLabel": "Cómo se redondea el cobro en efectivo",
       "options": {
         "OFF": {

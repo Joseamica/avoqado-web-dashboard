@@ -84,6 +84,11 @@ describe('CashRoundingSetting', () => {
     expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
   })
 
+  it('dice que el POS de iPad todavía no redondea (iOS va después)', () => {
+    pintar()
+    expect(screen.getByText('El POS de iPad todavía no redondea: cobra exacto.')).toBeInTheDocument()
+  })
+
   it('🔴 el aviso de Profeco sale sólo en «Hacia arriba»', () => {
     pintar()
     fireEvent.click(opcion(/^Hacia abajo/))
