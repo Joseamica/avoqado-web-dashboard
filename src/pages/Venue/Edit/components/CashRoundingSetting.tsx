@@ -153,6 +153,8 @@ export function CashRoundingSetting({ venueId, storedMode }: CashRoundingSetting
 function VistaPrevia({ query, modo }: { query: UseQueryResult<CashRoundingPreview>; modo: CashRoundingMode }) {
   const { t } = useTranslation('venue')
   const data = query.data
+  // Sólo los ejemplos que esta opción SÍ cambia («nunca a $0» o ya en $0.50 dan ajuste 0: «$0.10 → $0.10» no enseña nada).
+  const ejemplos = modo === 'OFF' ? [] : (data?.examples ?? []).filter(e => e[modo] !== 0).slice(0, MAX_EJEMPLOS)
 
   return (
     <div className="space-y-1.5 rounded-lg bg-muted/50 p-3 text-sm" data-tour="cash-rounding-preview">
@@ -174,9 +176,9 @@ function VistaPrevia({ query, modo }: { query: UseQueryResult<CashRoundingPrevie
             <p className="text-muted-foreground">{t('edit.cashRounding.preview.chooseOne')}</p>
           ) : (
             <>
-              {data.examples.length > 0 && (
+              {ejemplos.length > 0 && (
                 <ul className="space-y-0.5 tabular-nums text-foreground">
-                  {data.examples.slice(0, MAX_EJEMPLOS).map((e, i) => (
+                  {ejemplos.map((e, i) => (
                     <li key={i}>
                       {t('edit.cashRounding.preview.example', {
                         due: Currency(e.dueCents / 100),

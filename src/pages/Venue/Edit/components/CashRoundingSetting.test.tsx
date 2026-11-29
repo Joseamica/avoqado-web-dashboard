@@ -115,10 +115,35 @@ describe('CashRoundingSetting', () => {
   })
 
   it('a lo más 3 ejemplos, aunque el servidor mande más', async () => {
-    h.preview = { ...PREVIEW, examples: [3992, 3962, 1001, 2003].map(d => ({ dueCents: d, DOWN: 0, NEAREST: 0, UP: 0 })) }
+    h.preview = { ...PREVIEW, examples: [3992, 3962, 1001, 2003].map(d => ({ dueCents: d, DOWN: 0, NEAREST: 0, UP: 10 })) }
     pintar('UP')
-    await screen.findByText('$39.92 → $39.92')
-    expect(screen.queryByText('$20.03 → $20.03')).not.toBeInTheDocument()
+    await screen.findByText('$39.92 → $40.02')
+    expect(screen.queryByText('$20.03 → $20.13')).not.toBeInTheDocument()
+  })
+
+  it('sólo enseña los ejemplos que SÍ cambian con la opción elegida (y ninguna lista si ninguno cambia)', async () => {
+    h.preview = {
+      ...PREVIEW,
+      examples: [
+        { dueCents: 10, DOWN: 0, NEAREST: 0, UP: 40 },
+        { dueCents: 3992, DOWN: -42, NEAREST: 8, UP: 8 },
+      ],
+    }
+    const { unmount } = pintar('DOWN')
+    expect(await screen.findByText('$39.92 → $39.50')).toBeInTheDocument()
+    expect(screen.queryByText('$0.10 → $0.10')).not.toBeInTheDocument()
+
+    fireEvent.click(opcion(/^Hacia arriba/))
+    expect(screen.getByText('$0.10 → $0.50')).toBeInTheDocument()
+    expect(screen.getByText('$39.92 → $40.00')).toBeInTheDocument()
+
+    unmount()
+
+    // Ninguno cambia en «Al más cercano»: sin lista, el resto de la vista previa igual.
+    h.preview = { ...PREVIEW, examples: [{ dueCents: 10, DOWN: 0, NEAREST: 0, UP: 40 }] }
+    pintar('NEAREST')
+    expect(await screen.findByText('Con esta opción, la diferencia en esos días habría sido de −$0.04.')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 
   it('sin cobros en efectivo lo dice, y un error se distingue del vacío', async () => {
