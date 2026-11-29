@@ -680,6 +680,8 @@
         "count_one": "{{odd}} de tu único cobro en efectivo de los últimos 30 días tenía centavos.",
         "count_other": "{{odd}} de tus {{count}} cobros en efectivo de los últimos 30 días tenían centavos.",
         "chooseOne": "Elige una opción para ver cómo habrían quedado.",
+        "changed_one": "Con esta opción cambiaría 1 cobro.",
+        "changed_other": "Con esta opción cambiarían {{count}} cobros.",
         "total": "Con esta opción, la diferencia en esos días habría sido de {{amount}}.",
         "example": "{{due}} → {{rounded}}",
         "approx": "Aproximado: cuenta todos tus cobros en efectivo de los últimos 30 días, también los de la terminal y los abonos."

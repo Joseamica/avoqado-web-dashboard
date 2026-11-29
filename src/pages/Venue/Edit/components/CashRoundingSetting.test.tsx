@@ -151,6 +151,44 @@ describe('CashRoundingSetting', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 
+  // Codex final #3: los cobros más comunes son de $0.10, $0.15 y $0.20, que «Hacia abajo» no cambia (nunca a $0). Con los ejemplos
+  // del modo que manda el SERVIDOR, «Hacia abajo» enseña el de $39.92 y dice cuántos cobros cambiarían.
+  it('🔴 usa los ejemplos y el conteo del modo elegido: «Hacia abajo» enseña $39.92 → $39.50 y «cambiaría 1 cobro»', async () => {
+    h.preview = {
+      days: 30,
+      cashPayments: 25,
+      withOddCents: 25,
+      byMode: {
+        DOWN: { sum: -0.42, changed: 1, examples: [{ dueCents: 3992, r: -42 }] },
+        NEAREST: { sum: 0.08, changed: 1, examples: [{ dueCents: 3992, r: 8 }] },
+        UP: {
+          sum: 9.08,
+          changed: 25,
+          examples: [
+            { dueCents: 10, r: 40 },
+            { dueCents: 15, r: 35 },
+            { dueCents: 20, r: 30 },
+          ],
+        },
+      },
+      examples: [10, 15, 20].map(d => ({ dueCents: d, DOWN: 0, NEAREST: 0, UP: 50 - d })),
+    }
+    pintar('DOWN')
+    expect(await screen.findByText('$39.92 → $39.50')).toBeInTheDocument()
+    expect(screen.getByText('Con esta opción cambiaría 1 cobro.')).toBeInTheDocument()
+
+    fireEvent.click(opcion(/^Hacia arriba/))
+    expect(screen.getByText('$0.10 → $0.50')).toBeInTheDocument()
+    expect(screen.queryByText('$39.92 → $40.00')).not.toBeInTheDocument()
+    expect(screen.getByText('Con esta opción cambiarían 25 cobros.')).toBeInTheDocument()
+  })
+
+  it('con un SERVIDOR que no manda el conteo por modo, no dice cuántos cambian', async () => {
+    pintar('DOWN')
+    expect(await screen.findByText('$39.92 → $39.50')).toBeInTheDocument()
+    expect(screen.queryByText(/^Con esta opción cambiar/)).not.toBeInTheDocument()
+  })
+
   it('sin cobros en efectivo lo dice, y un error se distingue del vacío', async () => {
     h.preview = { ...PREVIEW, cashPayments: 0, withOddCents: 0, examples: [] }
     const { unmount } = pintar()

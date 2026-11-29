@@ -665,6 +665,8 @@
         "count_one": "{{odd}} of your only cash payment in the last 30 days had cents.",
         "count_other": "{{odd}} of your {{count}} cash payments in the last 30 days had cents.",
         "chooseOne": "Pick an option to see how they would have turned out.",
+        "changed_one": "With this option, 1 payment would change.",
+        "changed_other": "With this option, {{count}} payments would change.",
         "total": "With this option, the difference over those days would have been {{amount}}.",
         "example": "{{due}} → {{rounded}}",
         "approx": "Approximate: counts all your cash payments from the last 30 days, including terminal payments and partial payments."

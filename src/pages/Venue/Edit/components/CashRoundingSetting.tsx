@@ -21,7 +21,11 @@ interface CashRoundingPreview {
   days: number
   cashPayments: number
   withOddCents: number
-  byMode: Record<ModoQueRedondea, { sum: number }>
+  /**
+   * `changed` y `examples` (Codex final #3, aditivos): cuántos cobros cambian con ESE modo y hasta 3 que ESE modo sí cambia, con su
+   * ajuste `r` en centavos. Sin ellos (SERVIDOR de antes), se filtra `examples` como siempre y no se dice cuántos cambian.
+   */
+  byMode: Record<ModoQueRedondea, { sum: number; changed?: number; examples?: Array<{ dueCents: number; r: number }> }>
   examples: Array<{ dueCents: number } & Record<ModoQueRedondea, number>>
 }
 
@@ -155,8 +159,15 @@ export function CashRoundingSetting({ venueId, storedMode }: CashRoundingSetting
 function VistaPrevia({ query, modo }: { query: UseQueryResult<CashRoundingPreview>; modo: CashRoundingMode }) {
   const { t } = useTranslation('venue')
   const data = query.data
-  // Sólo los ejemplos que esta opción SÍ cambia («nunca a $0» o ya en $0.50 dan ajuste 0: «$0.10 → $0.10» no enseña nada).
-  const ejemplos = modo === 'OFF' ? [] : (data?.examples ?? []).filter(e => e[modo] !== 0).slice(0, MAX_EJEMPLOS)
+  // Sólo los ejemplos que esta opción SÍ cambia («nunca a $0» o ya en $0.50 dan ajuste 0: «$0.10 → $0.10» no enseña nada). Los del
+  // modo, si el SERVIDOR los manda (Codex final #3: los comunes de un modo pueden no ser los de otro); si no, los de siempre filtrados.
+  const delModo = modo === 'OFF' ? undefined : data?.byMode[modo]
+  const ejemplos =
+    modo === 'OFF'
+      ? []
+      : (delModo?.examples ?? (data?.examples ?? []).map(e => ({ dueCents: e.dueCents, r: e[modo] })))
+          .filter(e => e.r !== 0)
+          .slice(0, MAX_EJEMPLOS)
 
   return (
     <div className="space-y-1.5 rounded-lg bg-muted/50 p-3 text-sm" data-tour="cash-rounding-preview">
@@ -184,13 +195,16 @@ function VistaPrevia({ query, modo }: { query: UseQueryResult<CashRoundingPrevie
                     <li key={i}>
                       {t('edit.cashRounding.preview.example', {
                         due: Currency(e.dueCents / 100),
-                        rounded: Currency((e.dueCents + e[modo]) / 100),
+                        rounded: Currency((e.dueCents + e.r) / 100),
                       })}
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="text-foreground">{t('edit.cashRounding.preview.total', { amount: conSigno(data.byMode[modo]?.sum ?? 0) })}</p>
+              {typeof delModo?.changed === 'number' && (
+                <p className="text-foreground">{t('edit.cashRounding.preview.changed', { count: delModo.changed })}</p>
+              )}
+              <p className="text-foreground">{t('edit.cashRounding.preview.total', { amount: conSigno(delModo?.sum ?? 0) })}</p>
             </>
           )}
           <p className="text-xs text-muted-foreground">{t('edit.cashRounding.preview.approx')}</p>
