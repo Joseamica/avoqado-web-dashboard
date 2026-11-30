@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useToast } from '@/hooks/use-toast'
 import { includesNormalized } from '@/lib/utils'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 import {
   useOrgVenueAccessCandidates,
   useGrantOrgVenueAccess,
@@ -105,7 +106,7 @@ export default function OrgStaffAccessStep({
       candidates
         .filter(c => !addedIds.has(c.staffId))
         .filter(c => !search || includesNormalized(`${c.name} ${c.email}`, search))
-        .map(c => ({ id: c.staffId, label: c.name, description: c.email })),
+        .map(c => ({ id: c.staffId, label: c.name, description: correoParaMostrar(c.email) })),
     [candidates, addedIds, search],
   )
 
@@ -206,7 +207,7 @@ export default function OrgStaffAccessStep({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-sm font-medium truncate">{row.name}</p>
-                  <p className="text-xs text-muted-foreground truncate">{row.email}</p>
+                  <p className="text-xs text-muted-foreground truncate">{correoParaMostrar(row.email)}</p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {row.alreadyAtDestination && (

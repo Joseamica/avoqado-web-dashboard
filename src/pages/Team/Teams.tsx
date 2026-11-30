@@ -56,6 +56,7 @@ import InviteTeamMemberDialog from './components/InviteTeamMemberDialog'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 // Columnas de RH: en marca blanca no se pintan (ni se ofrecen en «Columnas»).
 const COLUMNAS_RH = ['position', 'checks', 'relation']
@@ -596,7 +597,7 @@ function TeamsContent() {
               <div className="font-medium">
                 {row.original.firstName} {row.original.lastName}
               </div>
-              <div className="text-sm text-muted-foreground">{row.original.email}</div>
+              <div className="text-sm text-muted-foreground">{correoParaMostrar(row.original.email, !!row.original.pin)}</div>
             </div>
           </div>
         ),

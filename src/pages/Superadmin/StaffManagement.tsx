@@ -81,6 +81,7 @@ import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/s
 import { MultiSelectCombobox } from '@/components/multi-select-combobox'
 import { FilterPill, CheckboxFilterContent } from '@/components/filters'
 import { motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 // ===========================================
 // CONSTANTS
@@ -445,7 +446,7 @@ const EditStaffDialog: React.FC<{
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Editar usuario</DialogTitle>
-          <DialogDescription>{staff?.email}</DialogDescription>
+          <DialogDescription>{correoParaMostrar(staff?.email)}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -736,7 +737,7 @@ const ResetPasswordDialog: React.FC<{
         <DialogHeader>
           <DialogTitle>Cambiar contraseña</DialogTitle>
           <DialogDescription>
-            {staff?.firstName} {staff?.lastName} ({staff?.email})
+            {staff?.firstName} {staff?.lastName} ({correoParaMostrar(staff?.email)})
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -809,7 +810,7 @@ const StaffDetailDialog: React.FC<{
         <DialogHeader>
           <DialogTitle>Detalle de usuario</DialogTitle>
           <DialogDescription>
-            {detail ? `${detail.firstName} ${detail.lastName} — ${detail.email}` : ''}
+            {detail ? `${detail.firstName} ${detail.lastName} — ${correoParaMostrar(detail.email)}` : ''}
           </DialogDescription>
         </DialogHeader>
 
@@ -1284,7 +1285,7 @@ const StaffManagement: React.FC = () => {
                     )}
                   </TableCell>
                   <TableCell className="py-2.5">
-                    <span className="text-sm text-muted-foreground">{s.email}</span>
+                    <span className="text-sm text-muted-foreground">{correoParaMostrar(s.email)}</span>
                   </TableCell>
                   <TableCell className="py-2.5 text-center">
                     <span className={cn(
@@ -1397,7 +1398,7 @@ const StaffManagement: React.FC = () => {
             <AlertDialogDescription>
               Esta acción no se puede deshacer. Se eliminará el usuario{' '}
               <strong>{selectedStaff?.firstName} {selectedStaff?.lastName}</strong>{' '}
-              ({selectedStaff?.email}) y todos sus accesos.
+              ({correoParaMostrar(selectedStaff?.email)}) y todos sus accesos.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

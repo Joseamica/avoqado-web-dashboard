@@ -41,6 +41,7 @@ import { useToast } from '@/hooks/use-toast'
 import { StaffRole } from '@/types'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { cn, includesNormalized } from '@/lib/utils'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 /** Max venue badges visible in the table before showing "+N" */
 const MAX_VISIBLE_VENUES = 2
@@ -406,7 +407,7 @@ const OrganizationTeam: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="font-medium text-sm truncate">{row.original.name}</p>
-                <p className="text-xs text-muted-foreground truncate">{row.original.email}</p>
+                <p className="text-xs text-muted-foreground truncate">{correoParaMostrar(row.original.email)}</p>
               </div>
             </div>
           )
@@ -630,7 +631,7 @@ const OrganizationTeam: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Mail className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{selectedOrgMember.email}</span>
+                        <span className="truncate">{correoParaMostrar(selectedOrgMember.email)}</span>
                       </span>
                       {selectedOrgMember.phone && (
                         <span className="flex items-center gap-1">

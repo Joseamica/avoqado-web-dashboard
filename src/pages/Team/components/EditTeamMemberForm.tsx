@@ -21,6 +21,7 @@ import teamService, { TeamMember, UpdateTeamMemberRequest } from '@/services/tea
 import permissionSetService from '@/services/permissionSet.service'
 import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissions'
 import { soloDigitosDePin } from '@/utils/pin'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 type EditTeamMemberFormData = {
   role?: StaffRole
@@ -205,7 +206,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
           <h3 className="font-semibold text-foreground">
             {teamMember.firstName} {teamMember.lastName}
           </h3>
-          <p className="text-sm text-muted-foreground">{teamMember.email}</p>
+          <p className="text-sm text-muted-foreground">{correoParaMostrar(teamMember.email, !!teamMember.pin)}</p>
         </div>
         <Badge variant="soft" className={getRoleBadgeColor(teamMember.role, staffInfo?.role)}>
           {getRoleLabel(teamMember.role)}

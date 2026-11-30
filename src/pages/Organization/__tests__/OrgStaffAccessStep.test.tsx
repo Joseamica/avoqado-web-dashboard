@@ -50,13 +50,14 @@ vi.mock('@/components/search-combobox', () => ({
     items,
     onSelect,
   }: {
-    items: { id: string; label: string }[]
+    items: { id: string; label: string; description?: string }[]
     onSelect: (item: { id: string }) => void
   }) => (
     <div data-testid="picker">
       {items.map(item => (
         <button key={item.id} type="button" onClick={() => onSelect(item)}>
           add:{item.label}
+          <small>{item.description}</small>
         </button>
       ))}
     </div>
@@ -213,5 +214,18 @@ describe('OrgStaffAccessStep', () => {
     // Now added as a row; already-at-destination badge shown.
     expect(screen.getByText('Maria Gerente')).toBeInTheDocument()
     expect(screen.getByText('terminals.staffAccess.alreadyHasAccess')).toBeInTheDocument()
+  })
+
+  it('no enseña el correo de relleno ni en la fila ni en el buscador', () => {
+    const relleno = 'tpv-un-negocio-1764500000000-ab12cd@internal.avoqado.io'
+    mockCandidates([
+      { ...sourcePerson, email: relleno },
+      { ...otherPerson, staffId: 'staff-3', name: 'Sin Correo', email: relleno.replace('ab12cd', 'zz99yy'), alreadyAtDestination: false },
+    ])
+    const { container } = render(
+      <OrgStaffAccessStep orgId="org-1" destVenueId="v-d" sourceVenueId="v-s" destVenueName="Centro" onDone={vi.fn()} onSkip={vi.fn()} />,
+    )
+    expect(container.textContent).not.toContain('@internal.avoqado.io')
+    expect(screen.getAllByText('Sin correo').length).toBeGreaterThanOrEqual(2)
   })
 })
