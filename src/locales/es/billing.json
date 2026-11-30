@@ -358,6 +358,7 @@
   "featureGate": {
     "tierTag": "Incluido en {{tier}}",
     "body": "Esta función es parte del plan {{tier}}. Mejora para empezar a usarla en tu local.",
+    "bodyNotOnSale": "Esta función es parte del plan {{tier}}. Escríbenos para activarla en tu local.",
     "upgrade": "Mejora a {{tier}}",
     "seeAll": "Ver todos los planes",
     "includedIn": "Incluida en {{tier}}",

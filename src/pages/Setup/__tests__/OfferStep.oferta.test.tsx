@@ -960,3 +960,24 @@ describe('A22: el subtítulo del paso de planes sale de la versión', () => {
     expect(await subtitulo()).toBe('Pro y Premium: 30 días gratis. Cancela antes y no se te cobra.')
   })
 })
+
+describe('«¿No tienes tarjeta? Escríbenos» sólo si algún plan a la venta pide tarjeta (hz:83dff21c:D1)', () => {
+  const sinTarjeta = () => screen.queryByRole('button', { name: '¿No tienes tarjeta? Escríbenos' })
+
+  it('🔴 ningún plan a la venta pide tarjeta (Pro sin tarjeta, Premium fuera de venta): no sale', async () => {
+    pintar(quoteCon(ofertaCon({ PREMIUM: FUERA_DE_VENTA('Premium') })))
+    expect(await screen.findByRole('button', { name: 'Elegir Pro' })).toBeInTheDocument()
+    expect(sinTarjeta()).not.toBeInTheDocument()
+  })
+
+  it('Premium a la venta con tarjeta (aunque Pro no la pida): sale', async () => {
+    pintar(quoteCon(ofertaCon()))
+    expect(await screen.findByRole('button', { name: 'Elegir Pro' })).toBeInTheDocument()
+    expect(sinTarjeta()).toBeInTheDocument()
+  })
+
+  it('sin versión del editor (todos piden tarjeta): sale como hoy', async () => {
+    pintar(QUOTE_DE_HOY)
+    expect(await screen.findByRole('button', { name: '¿No tienes tarjeta? Escríbenos' })).toBeInTheDocument()
+  })
+})

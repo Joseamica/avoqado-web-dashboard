@@ -295,6 +295,8 @@ export function OfferStep({
     !ofertaDelAlta ||
     (mostrarOferta && tier === oferta!.planTier) ||
     (ofertaDelAlta.planes[tier]?.requiresCard === true && !!opcionDelAlta(planQuote, tier, 'monthly'))
+  /** «¿No tienes tarjeta? Escríbenos» sólo si algún plan a la venta la pide (hz:83dff21c:D1). Sin versión del editor, siempre. */
+  const algunPlanPideTarjeta = (['PRO', 'PREMIUM'] as const).some(ventanaPideTarjeta)
   // 🔴 b2-r1 #4: con una versión del editor el SetupIntent se pide la PRIMERA vez que se abre una ventana que pide tarjeta (y
   // después se reusa, como hoy), nunca al montar: elegir un plan sin tarjeta no le pide nada a Stripe. Sin versión, al montar.
   const [tarjetaPedida, setTarjetaPedida] = useState(false)
@@ -1126,13 +1128,15 @@ export function OfferStep({
           >
             {t('plans.compare')}
           </button>
-          <button
-            type="button"
-            className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
-            onClick={() => abrirWhatsApp(t('plans.noCardWhatsApp'))}
-          >
-            {t('plans.noCard')}
-          </button>
+          {algunPlanPideTarjeta && (
+            <button
+              type="button"
+              className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              onClick={() => abrirWhatsApp(t('plans.noCardWhatsApp'))}
+            >
+              {t('plans.noCard')}
+            </button>
+          )}
           <HybridOnboardingButton
             initialSlug={data?.hybridOfferSlug}
             venueId={venueId ?? ''}

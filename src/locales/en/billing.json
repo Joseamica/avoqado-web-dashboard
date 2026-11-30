@@ -358,6 +358,7 @@
   "featureGate": {
     "tierTag": "Included in {{tier}}",
     "body": "This feature is part of the {{tier}} plan. Upgrade to start using it.",
+    "bodyNotOnSale": "This feature is part of the {{tier}} plan. Write to us to turn it on.",
     "upgrade": "Upgrade to {{tier}}",
     "seeAll": "See all plans",
     "includedIn": "Included in {{tier}}",
