@@ -740,7 +740,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                 placeholder={t('invite.pinPlaceholder', { defaultValue: '4-10 dígitos' })}
                 className="h-12 text-base"
                 autoComplete="off"
-                {...register('pin', { onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
+                {...register('pin', { setValueAs: soloDigitosDePin, onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
               />
               {errors.pin && <p className="text-sm text-destructive">{errors.pin.message}</p>}
               <p className="text-xs text-muted-foreground">{t('invite.una.pinHelp')}</p>
@@ -963,7 +963,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                       placeholder={t('invite.pinPlaceholder', { defaultValue: '4-10 dígitos' })}
                       className="h-12 text-base"
                       autoComplete="off"
-                      {...register('pin', { onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
+                      {...register('pin', { setValueAs: soloDigitosDePin, onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
                     />
                     {errors.pin && <p className="text-sm text-destructive">{errors.pin.message}</p>}
                     <p className="text-xs text-muted-foreground">

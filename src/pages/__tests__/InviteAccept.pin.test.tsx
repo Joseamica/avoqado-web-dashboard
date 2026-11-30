@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -64,5 +64,32 @@ describe('InviteAccept — campo PIN', () => {
     await userEvent.type(campo, 'ab12')
 
     expect(campo.value).toBe('12')
+  })
+
+  it('pegar «12-34» manda pin 1234 al aceptar', async () => {
+    mockedApi.post.mockResolvedValue({ data: {} })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/invite/tok-123']}>
+          <Routes>
+            <Route path="/invite/:token" element={<InviteAccept />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const campo = (await screen.findByLabelText(/labels.pinRequired/i)) as HTMLInputElement
+    await userEvent.type(document.querySelector('#firstName') as HTMLElement, 'Ana')
+    await userEvent.type(document.querySelector('#lastName') as HTMLElement, 'López')
+    await userEvent.type(document.querySelector('#password') as HTMLElement, 'Contrasena-Larga-123')
+    await userEvent.type(document.querySelector('#confirmPassword') as HTMLElement, 'Contrasena-Larga-123')
+    await userEvent.click(campo)
+    await userEvent.paste('12-34')
+    expect(campo.value).toBe('1234')
+    const enviar = document.querySelector('button[type="submit"]') as HTMLButtonElement
+    await waitFor(() => expect(enviar).toBeEnabled())
+    await userEvent.click(enviar)
+    await waitFor(() => expect(mockedApi.post).toHaveBeenCalled())
+    expect(mockedApi.post.mock.calls[0][1]).toMatchObject({ pin: '1234' })
   })
 })

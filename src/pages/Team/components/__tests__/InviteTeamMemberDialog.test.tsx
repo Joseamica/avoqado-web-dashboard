@@ -145,6 +145,28 @@ describe('Agregar al equipo: una sola forma', () => {
     expect(boton('Agregar al equipo')).toBeDisabled()
   })
 
+  it('pegar «12-34» deja «1234» en el valor del formulario: botón listo y la petición lleva pin 1234', async () => {
+    montar()
+    await datos()
+    await userEvent.click(campo('pin'))
+    await userEvent.paste('12-34')
+    expect(campo('pin').value).toBe('1234')
+    await waitFor(() => expect(boton('Agregar al equipo')).toBeEnabled())
+    await userEvent.click(boton('Agregar al equipo'))
+    await waitFor(() => expect(m.invitar).toHaveBeenCalledTimes(1))
+    expect(m.invitar.mock.calls[0][1]).toStrictEqual({ firstName: 'Ana', lastName: 'López', role: 'WAITER', type: 'tpv-only', pin: '1234' })
+  })
+
+  it('una letra suelta en el PIN y luego un correo NO dicen «Escribe sólo uno»', async () => {
+    montar()
+    await datos()
+    await userEvent.click(campo('pin'))
+    await userEvent.paste('a')
+    await escribir('email', 'ana@example.com')
+    expect(screen.queryByText(AMBOS)).not.toBeInTheDocument()
+    await waitFor(() => expect(boton('Mandar invitación')).toBeEnabled())
+  })
+
   it('mientras envía el botón está apagado y un doble clic manda UNA petición', async () => {
     let liberar: (v: unknown) => void = () => undefined
     m.invitar.mockReturnValue(new Promise(r => (liberar = r)))

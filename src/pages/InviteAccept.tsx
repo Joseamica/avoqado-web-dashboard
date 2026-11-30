@@ -710,7 +710,7 @@ export default function InviteAccept() {
                 placeholder={t('placeholders.pin')}
                 maxLength={10}
                 autoComplete="off"
-                {...register('pin', { onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
+                {...register('pin', { setValueAs: soloDigitosDePin, onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
               />
               {errors.pin && <p className="text-sm text-red-600">{errors.pin.message}</p>}
               <p className="text-xs text-muted-foreground">

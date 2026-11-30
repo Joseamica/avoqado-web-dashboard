@@ -67,6 +67,7 @@ vi.mock('@/components/search-combobox', () => ({
 // ─── Import component under test (AFTER all vi.mock calls) ────
 
 import OrgStaffAccessStep from '../components/OrgStaffAccessStep'
+import { PIN_DE_8_MOTIVO } from '@/utils/pin'
 
 const mockedCandidates = vi.mocked(useOrgVenueAccessCandidates)
 const mockedGrant = vi.mocked(useGrantOrgVenueAccess)
@@ -227,5 +228,20 @@ describe('OrgStaffAccessStep', () => {
     )
     expect(container.textContent).not.toContain('@internal.avoqado.io')
     expect(screen.getAllByText('Sin correo').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('un PIN de 8 muestra su motivo y apaga «Dar acceso»; con uno bueno se vuelve a poder', () => {
+    mockCandidates([{ ...sourcePerson, suggestedPin: '12345678' }])
+    render(
+      <OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />,
+    )
+    const boton = screen.getByText('terminals.staffAccess.grantAndContinue').closest('button') as HTMLButtonElement
+    expect(screen.getByText(PIN_DE_8_MOTIVO)).toBeInTheDocument()
+    expect(boton).toBeDisabled()
+
+    const campo = screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholder')
+    fireEvent.change(campo, { target: { value: '4821' } })
+    expect(screen.queryByText(PIN_DE_8_MOTIVO)).not.toBeInTheDocument()
+    expect(boton).toBeEnabled()
   })
 })
