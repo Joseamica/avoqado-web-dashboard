@@ -48,6 +48,7 @@
     "lastNameMax": "Last name must be at most 50 characters",
     "passwordMin": "Password must be at least 8 characters",
     "pinFormat": "PIN must be 4-10 digits",
+    "pinOcho": "An 8-digit PIN cannot be used: the terminal reserves it for support access. Use 4 to 7, 9 or 10 digits.",
     "passwordMatch": "Passwords do not match"
   },
   "errors": {

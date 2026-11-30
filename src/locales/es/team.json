@@ -41,6 +41,7 @@
     "validation": {
       "pinMinLength": "El PIN debe tener al menos 4 dígitos",
       "pinMaxLength": "El PIN no puede tener más de 10 dígitos",
+      "pinOcho": "Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10.",
       "pinOnlyDigits": "El PIN debe contener solo números",
       "pinUnavailable": "PIN no disponible. Por favor, elige otro diferente."
     }
@@ -82,7 +83,8 @@
       "lastNameMax": "El apellido no puede exceder 50 caracteres",
       "roleRequired": "El rol es requerido",
       "messageMax": "El mensaje no puede exceder 500 caracteres",
-      "pinFormat": "El PIN debe tener entre 4 y 10 dígitos"
+      "pinFormat": "El PIN debe tener entre 4 y 10 dígitos",
+      "pinOcho": "Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10."
     },
     "invitationError": "Error al enviar la invitación",
     "invitationNotFound": "No se encontró la invitación pendiente",

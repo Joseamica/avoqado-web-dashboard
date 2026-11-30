@@ -47,6 +47,7 @@ import { resetPassword as fijarContrasenaComoSuperadmin } from '@/services/super
 import { cn } from '@/lib/utils'
 import { useWhiteLabelConfig } from '@/hooks/useWhiteLabelConfig'
 import { RoleAccessPreview } from './RoleAccessPreview'
+import { motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 
 type InviteTeamMemberFormData = InviteTeamMemberRequest
 
@@ -152,7 +153,10 @@ const createInviteSchema = (t: (key: string) => string, inviteType: InviteType, 
     lastName: z.string().min(1, t('invite.validation.lastNameRequired')).max(50, t('invite.validation.lastNameMax')),
     role: z.nativeEnum(StaffRole, { required_error: t('invite.validation.roleRequired') }),
     message: z.string().max(500, t('invite.validation.messageMax')).optional(),
-    pin: inviteType === 'tpv-only' ? z.string().regex(/^\d{4,10}$/, t('invite.validation.pinFormat')) : z.string().optional(),
+    pin: inviteType === 'tpv-only' ? z.string().superRefine((pin, ctx) => {
+          const motivo = motivoPinInvalido(pin, { formato: t('invite.validation.pinFormat'), ocho: t('invite.validation.pinOcho') })
+          if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
+        }) : z.string().optional(),
     type: z.enum(['email', 'tpv-only']).optional(),
     inviteToAllVenues: z.boolean().optional(),
   })
@@ -736,7 +740,8 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                     maxLength={10}
                     placeholder={t('invite.pinPlaceholder', { defaultValue: '4-10 dígitos' })}
                     className="h-12 text-base"
-                    {...register('pin')}
+                    autoComplete="off"
+                    {...register('pin', { onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
                   />
                   {errors.pin && <p className="text-sm text-destructive">{errors.pin.message}</p>}
                   <p className="text-xs text-muted-foreground">
@@ -855,18 +860,19 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                         inputMode="numeric"
                         pattern="[0-9]*"
                         maxLength={10}
+                        autoComplete="off"
                         placeholder={t('invite.pinConflicts.newPinPlaceholder', { defaultValue: 'Nuevo PIN' })}
                         className="h-9 text-sm flex-1"
                         value={conflict.newPin}
                         onChange={e => {
-                          const val = e.target.value.replace(/\D/g, '')
+                          const val = soloDigitosDePin(e.target.value)
                           setPinConflicts(prev => prev.map((c, i) => (i === idx ? { ...c, newPin: val } : c)))
                         }}
                       />
                       <Button
                         size="sm"
                         className="rounded-full cursor-pointer"
-                        disabled={!/^\d{4,10}$/.test(conflict.newPin) || conflict.saving}
+                        disabled={motivoPinInvalido(conflict.newPin) !== null || conflict.saving}
                         onClick={async () => {
                           setPinConflicts(prev => prev.map((c, i) => (i === idx ? { ...c, saving: true } : c)))
                           try {

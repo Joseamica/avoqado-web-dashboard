@@ -80,6 +80,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select'
 import { MultiSelectCombobox } from '@/components/multi-select-combobox'
 import { FilterPill, CheckboxFilterContent } from '@/components/filters'
+import { motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 
 // ===========================================
 // CONSTANTS
@@ -182,6 +183,7 @@ const CreateStaffDialog: React.FC<CreateStaffDialogProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const actualVenueId = venueId && venueId !== 'none' ? venueId : undefined
+    if (actualVenueId && pin && motivoPinInvalido(pin)) return
     onSave({
       email,
       firstName,
@@ -368,11 +370,14 @@ const CreateStaffDialog: React.FC<CreateStaffDialogProps> = ({
                   <Input
                     value={pin}
                     onChange={e =>
-                      setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                      setPin(soloDigitosDePin(e.target.value))
                     }
-                    placeholder="4-6 dígitos"
-                    maxLength={6}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="4-10 dígitos (no de 8)"
+                    maxLength={10}
                   />
+                  {pin && motivoPinInvalido(pin) && <p className="text-sm text-destructive mt-1">{motivoPinInvalido(pin)}</p>}
                 </div>
               )}
             </div>

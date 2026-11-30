@@ -1,0 +1,68 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import InviteAccept from '@/pages/InviteAccept'
+import { useAuth } from '@/context/AuthContext'
+import api from '@/api'
+
+// El PIN de la invitación sólo acepta números: lo que no es dígito ni entra al campo.
+
+vi.mock('@/context/AuthContext', () => ({ useAuth: vi.fn() }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/api', () => ({ __esModule: true, default: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('@/services/auth.service', () => ({
+  authService: { getAuthStatus: vi.fn().mockResolvedValue({ authenticated: false, user: null }) },
+}))
+vi.mock('react-i18next', () => {
+  const t = (key: string) => key
+  const translation = { t, i18n: { language: 'es' } }
+  return { useTranslation: () => translation }
+})
+
+const mockedApi = vi.mocked(api) as unknown as { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> }
+
+const INVITATION = {
+  id: 'inv-1',
+  email: 'invited@test.com',
+  role: 'WAITER',
+  roleDisplayName: null,
+  organizationName: 'Org de prueba',
+  venueName: 'Sucursal',
+  inviterName: 'Ana López',
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  status: 'PENDING',
+  firstName: null,
+  lastName: null,
+  userAlreadyHasPassword: false,
+  existsInDifferentOrg: false,
+  requirePin: true,
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  sessionStorage.clear()
+  mockedApi.get.mockResolvedValue({ data: INVITATION })
+  vi.mocked(useAuth).mockReturnValue({ isAuthenticated: false, user: null, loginWithGoogle: vi.fn() } as any)
+})
+
+describe('InviteAccept — campo PIN', () => {
+  it('teclear ab12 deja 12', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/invite/tok-123']}>
+          <Routes>
+            <Route path="/invite/:token" element={<InviteAccept />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const campo = (await screen.findByLabelText(/labels.pinRequired/i)) as HTMLInputElement
+
+    await userEvent.type(campo, 'ab12')
+
+    expect(campo.value).toBe('12')
+  })
+})

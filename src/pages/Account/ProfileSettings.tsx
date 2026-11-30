@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { useVenueDateTime } from '@/utils/datetime'
 import googleCalendarService from '@/services/googleCalendar.service'
 import { getSupportStatus } from '@/services/supportWhatsapp.service'
+import { motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 import { GoogleCalendarConnectionCard } from '@/pages/GoogleCalendar/components/GoogleCalendarConnectionCard'
 
 export default function ProfileSettings() {
@@ -64,7 +65,8 @@ export default function ProfileSettings() {
       if (formValues.lastName) payload.lastName = formValues.lastName
       if (formValues.email) payload.email = formValues.email
       if (formValues.phone) payload.phone = formValues.phone
-      if (formValues.pin !== undefined) payload.pin = formValues.pin || null
+      // Sólo se manda el PIN si la persona lo cambió: quien trae un PIN viejo de 8 números debe poder cambiar su teléfono.
+      if (formValues.pin !== undefined && formValues.pin !== currentPin) payload.pin = formValues.pin || null
       const response = await api.patch(`/api/v1/dashboard/${venueId}/account`, payload)
       return response.data
     },
@@ -175,7 +177,11 @@ export default function ProfileSettings() {
             </CardHeader>
             <CardContent>
               <Form {...profileForm}>
-                <form onSubmit={profileForm.handleSubmit(v => editProfile.mutate(v))} className="space-y-6">
+                <form onSubmit={profileForm.handleSubmit(v => {
+                  const motivo = v.pin !== currentPin && v.pin ? motivoPinInvalido(v.pin) : null
+                  if (motivo) return profileForm.setError('pin', { type: 'validate', message: motivo })
+                  editProfile.mutate(v)
+                })} className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <FormField
                       control={profileForm.control}
@@ -242,10 +248,12 @@ export default function ProfileSettings() {
                         <FormControl>
                           <Input
                             {...field}
+                            onChange={e => field.onChange(soloDigitosDePin(e.target.value))}
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"
                             maxLength={10}
+                            autoComplete="off"
                             placeholder={t('editProfile.pinPlaceholder', { defaultValue: '4-10 dígitos' })}
                             disabled={editProfile.isPending}
                           />

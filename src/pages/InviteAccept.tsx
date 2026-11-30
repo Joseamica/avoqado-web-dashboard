@@ -24,8 +24,15 @@ import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation
 import api from '@/api'
 import { authService } from '@/services/auth.service'
 import { descartarIntentoDeAltaGoogle } from '@/lib/googleSignupIntent'
+import { PIN_DE_8_MOTIVO, motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 
 // Schema will be created inside the component to access t() function
+// Un PIN de 8 números no sirve (la terminal lo usa para soporte): mismo motivo que da el SERVIDOR.
+const validarPin = (t: any) => (pin: string, ctx: z.RefinementCtx) => {
+  const motivo = motivoPinInvalido(pin, { formato: t('validation.pinFormat'), ocho: t('validation.pinOcho') })
+  if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
+}
+
 const createAcceptInvitationSchema = (t: any, requirePin = false) =>
   z
     .object({
@@ -34,12 +41,8 @@ const createAcceptInvitationSchema = (t: any, requirePin = false) =>
       password: contrasenaNuevaZod(t),
       confirmPassword: z.string(),
       pin: requirePin
-        ? z.string().regex(/^\d{4,10}$/, t('validation.pinFormat'))
-        : z
-            .string()
-            .regex(/^\d{4,10}$/, t('validation.pinFormat'))
-            .optional()
-            .or(z.literal('')),
+        ? z.string().superRefine(validarPin(t))
+        : z.string().superRefine(validarPin(t)).optional().or(z.literal('')),
     })
     .refine(data => data.password === data.confirmPassword, {
       message: t('validation.passwordMatch'),
@@ -706,7 +709,8 @@ export default function InviteAccept() {
                 pattern="[0-9]*"
                 placeholder={t('placeholders.pin')}
                 maxLength={10}
-                {...register('pin')}
+                autoComplete="off"
+                {...register('pin', { onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
               />
               {errors.pin && <p className="text-sm text-red-600">{errors.pin.message}</p>}
               <p className="text-xs text-muted-foreground">
@@ -784,15 +788,18 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
   // PIN lives on StaffVenue (per venue), so an existing account still needs a
   // PIN for the NEW venue when the inviter required one
   const pinRequired = invitationDetails.requirePin === true
-  const isPinValid = !pinRequired || /^\d{4,10}$/.test(pin)
+  const isPinValid = !pinRequired || motivoPinInvalido(pin) === null
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setPinError(null)
 
-    if (pinRequired && !/^\d{4,10}$/.test(pin)) {
-      setPinError(t('validation.pinFormat', 'El PIN debe tener entre 4 y 10 dígitos'))
+    const motivoPin = pinRequired
+      ? motivoPinInvalido(pin, { formato: t('validation.pinFormat', 'El PIN debe tener entre 4 y 10 dígitos'), ocho: t('validation.pinOcho', PIN_DE_8_MOTIVO) })
+      : null
+    if (motivoPin) {
+      setPinError(motivoPin)
       return
     }
 
@@ -878,8 +885,9 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                   pattern="[0-9]*"
                   placeholder={t('placeholders.pin', '4-10 dígitos para acceso rápido')}
                   maxLength={10}
+                  autoComplete="off"
                   value={pin}
-                  onChange={e => setPin(e.target.value.replace(/\D/g, ''))}
+                  onChange={e => setPin(soloDigitosDePin(e.target.value))}
                   disabled={isSubmitting}
                 />
                 {pinError && <p className="text-sm text-red-600">{pinError}</p>}

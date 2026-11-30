@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { soloDigitosDePin } from '@/utils/pin'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Plus, ShieldCheck, Trash2, UserCheck, Users } from 'lucide-react'
 
@@ -245,13 +246,15 @@ export default function OrgStaffAccessStep({
                 <div className="space-y-1">
                   <label className="text-xs text-muted-foreground">{t('terminals.staffAccess.pinLabel')}</label>
                   <Input
-                    type="number"
+                    type="text"
                     inputMode="numeric"
+                    maxLength={10}
+                    autoComplete="off"
                     placeholder={t('terminals.staffAccess.pinPlaceholder')}
                     className="h-9"
                     value={row.pin ?? ''}
                     onChange={e => {
-                      const raw = e.target.value.replace(/[^0-9]/g, '').slice(0, 6)
+                      const raw = soloDigitosDePin(e.target.value)
                       setPin(row.staffId, raw === '' ? undefined : raw)
                     }}
                   />
