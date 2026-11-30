@@ -1,13 +1,12 @@
 // Quien se agregó sólo con PIN trae un correo interno de relleno: la lista de Equipo no lo enseña. Con PIN conocido dice
-// «Sin correo · entra con PIN»; un correo real se queda igual. Mismas piezas fingidas que Teams.rh.test.
-// los formularios); la tabla, los filtros y el debounce son los de verdad. Los textos son los reales de es/*.json.
+// «Sin correo · entra con PIN»; sin PIN sólo «Sin correo»; un correo real se queda igual. Se finge lo que está fuera de la
+// pantalla (servicio, sesión, permisos y formularios); la tabla es la de verdad y los textos son los reales de es/*.json.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TeamMember } from '@/services/team.service'
 import { StaffRole } from '@/types'
-import type { Asignacion, Puesto } from '@/types/rh'
 import Teams from '../Teams'
 
 const m = vi.hoisted(() => ({

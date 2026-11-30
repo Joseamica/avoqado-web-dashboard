@@ -22,6 +22,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { StaffRole } from '@/types'
 import type { EligibleTarget } from '@/services/impersonation.service'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 const REASON_MIN_LENGTH = 10
 
@@ -172,7 +173,7 @@ export function ImpersonationPicker({ onImpersonationStarted }: ImpersonationPic
                                 {u.role}
                               </Badge>
                             </div>
-                            <div className="truncate text-xs text-muted-foreground">{u.email}</div>
+                            <div className="truncate text-xs text-muted-foreground">{correoParaMostrar(u.email)}</div>
                           </div>
                         </button>
                       </li>

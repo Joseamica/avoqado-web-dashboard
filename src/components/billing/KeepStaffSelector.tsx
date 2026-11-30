@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { DowngradePreview } from '@/services/features.service'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 /** The owners of a roster: always kept, and the seed of every selection. */
 // eslint-disable-next-line react-refresh/only-export-components -- pure helper shared with the dialog
@@ -74,7 +75,7 @@ export function KeepStaffSelector({
                   </Badge>
                 )}
               </div>
-              <p className="truncate text-xs text-muted-foreground">{row.email}</p>
+              <p className="truncate text-xs text-muted-foreground">{correoParaMostrar(row.email)}</p>
             </div>
             {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" />}
           </div>

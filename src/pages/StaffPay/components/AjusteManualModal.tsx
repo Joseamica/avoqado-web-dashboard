@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useAddAdjustment, useAdjustmentPreview, useStaffPayAccess, useStaffPayReport } from '@/hooks/useStaffPay'
 import { teamService } from '@/services/team.service'
 import { Currency } from '@/utils/currency'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 import { useVenueDateTime } from '@/utils/datetime'
 import { cn } from '@/lib/utils'
 import { useNombreSede } from '../useNombreSede'
@@ -97,7 +98,7 @@ export function AjusteManualModal({ open, onOpenChange, sedes, fecha, etiqueta }
       (equipo.data?.data ?? []).map((p: { staffId: string; firstName: string; lastName: string; email?: string }) => ({
         id: p.staffId,
         label: `${p.firstName} ${p.lastName}`.trim(),
-        description: p.email || undefined,
+        description: correoParaMostrar(p.email) || undefined,
       })),
     [equipo.data],
   )
@@ -289,7 +290,7 @@ export function AjusteManualModal({ open, onOpenChange, sedes, fecha, etiqueta }
             {persona && (
               <p className="flex items-center gap-2 text-sm">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span>{t('manualAdjust.selected', { persona: persona.email ? `${persona.nombre} (${persona.email})` : persona.nombre })}</span>
+                <span>{t('manualAdjust.selected', { persona: persona.email ? `${persona.nombre} (${correoParaMostrar(persona.email)})` : persona.nombre })}</span>
               </p>
             )}
             {equipo.isError ? (

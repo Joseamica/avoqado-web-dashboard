@@ -23,6 +23,7 @@ import { ChevronDown, ClipboardCheck, Mail, Phone, Store, TrendingUp, User, User
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { StoreAssignmentTable } from './components'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 export function ManagersDashboard() {
   const { t } = useTranslation(['playtelecom', 'common'])
@@ -233,7 +234,7 @@ export function ManagersDashboard() {
                 <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Mail className="w-3.5 h-3.5" />
-                    {managerDashboard.manager.email}
+                    {correoParaMostrar(managerDashboard.manager.email)}
                   </span>
                   {managerDashboard.manager.phone && (
                     <span className="flex items-center gap-1">
