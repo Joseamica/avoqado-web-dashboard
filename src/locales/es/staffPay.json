@@ -674,6 +674,8 @@
   "arrivals": {
     "qr_one": "{{count}} con celular",
     "qr_other": "{{count}} con celular",
+    "code_one": "{{count}} con código del kiosco",
+    "code_other": "{{count}} con código del kiosco",
     "phone_one": "{{count}} con teléfono",
     "phone_other": "{{count}} con teléfono",
     "byHand_one": "{{count}} a mano",

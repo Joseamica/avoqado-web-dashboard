@@ -13,6 +13,7 @@ export function textoDeLlegadas(t: T, l: LlegadasDto | null | undefined): string
     : t('arrivals.byHand', { count: l.staff })
   const partes = [
     l.qr ? t('arrivals.qr', { count: l.qr }) : null,
+    l.code ? t('arrivals.code', { count: l.code }) : null,
     l.phone ? t('arrivals.phone', { count: l.phone }) : null,
     l.staff ? aMano : null,
     l.list

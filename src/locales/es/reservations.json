@@ -209,6 +209,7 @@
       "PHONE": "Llegó tecleando su teléfono en el kiosco",
       "STAFF": "Llegada marcada a mano",
       "KIOSK_LIST": "Llegada tocando su nombre en la lista del kiosco",
+      "KIOSK_CODE": "Llegó con código del kiosco",
       "PASS": "Llegada con su pase"
     },
     "checkInMethodBy": {

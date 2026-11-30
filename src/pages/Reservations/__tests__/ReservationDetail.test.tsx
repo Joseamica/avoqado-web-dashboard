@@ -873,3 +873,16 @@ describe('ReservationDetail — D6: el historial dice QUIÉN', () => {
     expect(historial.textContent).not.toMatch(/cmtwfpan|cmzzzzzzz|service:kiosk/)
   })
 })
+
+describe('ReservationDetail — llegada con código del kiosco', () => {
+  beforeEach(() => vi.clearAllMocks())
+  it('encabezado e historial traducen KIOSK_CODE, nunca la clave cruda', async () => {
+    mockReservation = {
+      ...createTestReservation('CHECKED_IN'),
+      checkInMethod: 'KIOSK_CODE',
+      statusLog: [{ status: 'CHECKED_IN', at: '2026-03-15T14:05:00.000Z', by: 'service:kiosk', method: 'KIOSK_CODE' }],
+    } as any
+    await renderDetail()
+    expect(screen.getAllByText('detail.checkInMethod.KIOSK_CODE').length).toBe(2)
+  })
+})

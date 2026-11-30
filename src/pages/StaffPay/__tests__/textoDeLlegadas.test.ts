@@ -12,6 +12,12 @@ const t = (k: string, o: Record<string, unknown> = {}) => {
 }
 
 describe('textoDeLlegadas — asistencia verificada (16-nov-2026)', () => {
+  it('nombra la llegada con código del kiosco, en el mismo orden que el servidor; sin `code` no truena', () => {
+    const base = { phone: 0, staff: 0, list: 0, pass: 0, sinMetodo: 0 }
+    expect(textoDeLlegadas(t, { qr: 1, code: 3, ...base })).toBe('1 con celular, 3 con código del kiosco')
+    expect(textoDeLlegadasDelTotal(t, { qr: 0, code: 3, ...base })).toContain('3 con código del kiosco')
+    expect(textoDeLlegadas(t, { qr: 1, ...base })).toBe('1 con celular')
+  })
   it('dice cómo llegó cada lugar y quién marcó a mano; lo que vale 0 no se dice', () => {
     expect(textoDeLlegadas(t, { qr: 6, phone: 1, staff: 1, list: 0, pass: 0, sinMetodo: 0, aMano: ['Ana P.'] })).toBe(
       '6 con celular, 1 con teléfono, 1 a mano por Ana P.',
