@@ -93,7 +93,7 @@
       "ambos": "Remplissez un seul champ. Avec un PIN, elle utilise le terminal et le POS dès aujourd'hui, sans e-mail. Avec un e-mail, elle reçoit une invitation pour accéder au tableau de bord.",
       "quitarCorreo": "Retirer l'e-mail",
       "quitarPin": "Retirer le PIN",
-      "ninguno": "Saisissez un PIN ou un e-mail pour qu'elle puisse se connecter.",
+      "ninguno": "Saisissez un PIN ou un e-mail pour pouvoir l'ajouter.",
       "mensajeLabel": "Message dans l'e-mail (facultatif)",
       "pedirPin": "Lui demander un PIN à l'acceptation",
       "resumenTitulo": "Comment {{name}} se connectera",

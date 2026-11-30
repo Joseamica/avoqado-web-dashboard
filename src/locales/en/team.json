@@ -108,7 +108,7 @@
       "ambos": "Fill in only one. With a PIN they use the terminal and the POS today, no email. With an email they receive an invitation to enter the dashboard.",
       "quitarCorreo": "Remove the email",
       "quitarPin": "Remove the PIN",
-      "ninguno": "Enter a PIN or an email so they can sign in.",
+      "ninguno": "Enter a PIN or an email so you can add them.",
       "mensajeLabel": "Message in the email (optional)",
       "pedirPin": "Ask them for a PIN when they accept",
       "resumenTitulo": "How {{name}} will sign in",

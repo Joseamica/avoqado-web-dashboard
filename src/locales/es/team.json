@@ -108,7 +108,7 @@
       "ambos": "Escribe sólo uno. Con PIN entra hoy a la terminal y al POS, sin correo. Con correo le llega una invitación para entrar al panel.",
       "quitarCorreo": "Quitar el correo",
       "quitarPin": "Quitar el PIN",
-      "ninguno": "Escribe un PIN o un correo para que pueda entrar.",
+      "ninguno": "Escribe un PIN o un correo para poder agregarlo.",
       "mensajeLabel": "Mensaje en el correo (opcional)",
       "pedirPin": "Pedirle PIN al aceptar",
       "resumenTitulo": "Así va a entrar {{name}}",

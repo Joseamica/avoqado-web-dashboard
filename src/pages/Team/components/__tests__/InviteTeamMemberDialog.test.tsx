@@ -74,7 +74,7 @@ describe('Agregar al equipo: una sola forma', () => {
     expect(screen.queryByText('Con correo')).not.toBeInTheDocument()
     expect(screen.queryByText('Solo TPV')).not.toBeInTheDocument()
     await datos()
-    expect(screen.getByText('Escribe un PIN o un correo para que pueda entrar.')).toBeInTheDocument()
+    expect(screen.getByText('Escribe un PIN o un correo para poder agregarlo.')).toBeInTheDocument()
     expect(boton('Agregar al equipo')).toBeDisabled()
     expect(screen.getAllByText('Agregar al equipo').length).toBeGreaterThan(0)
   })
