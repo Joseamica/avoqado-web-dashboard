@@ -519,7 +519,7 @@ const OrganizationTeam: React.FC = () => {
         {contextVenueId && (
           <Button onClick={() => setShowInviteDialog(true)} className="h-9 gap-1.5 shrink-0 cursor-pointer px-4">
             <UserPlus className="w-4 h-4" />
-            {t('organization:team.invite', { defaultValue: 'Invitar' })}
+            {t('organization:team.invite', { defaultValue: 'Agregar al equipo' })}
           </Button>
         )}
       </div>

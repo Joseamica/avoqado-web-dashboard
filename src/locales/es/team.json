@@ -123,7 +123,7 @@
   "header": {
     "title": "Personas",
     "subtitle": "Tu gente en esta sucursal: invítala, dale su puesto y decide qué puede hacer",
-    "inviteButton": "Invitar Miembro",
+    "inviteButton": "Agregar al equipo",
     "inviteDialog": {
       "title": "Invitar Nuevo Miembro",
       "desc": "Envía una invitación a un nuevo miembro para unirse a tu venue"

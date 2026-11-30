@@ -123,7 +123,7 @@
   "header": {
     "title": "People",
     "subtitle": "Your people at this location: invite them, give them a position and decide what they can do",
-    "inviteButton": "Invite Member",
+    "inviteButton": "Add to team",
     "inviteDialog": {
       "title": "Invite Team Member",
       "desc": "Send an invitation to a new team member to join your venue"

@@ -37,6 +37,7 @@
     },
     "validation": {
       "pinFormat": "Le PIN doit contenir exactement 4 chiffres",
+      "pinOcho": "Un PIN de 8 chiffres n'est pas valide : le terminal le réserve à l'accès du support. Utilisez 4 à 7, 9 ou 10 chiffres.",
       "pinUnavailable": "PIN non disponible. Veuillez en choisir un autre."
     }
   },
@@ -76,7 +77,9 @@
       "lastNameRequired": "Le nom est requis",
       "lastNameMax": "Le nom ne peut pas dépasser 50 caractères",
       "roleRequired": "Le rôle est requis",
-      "messageMax": "Le message ne peut pas dépasser 500 caractères"
+      "messageMax": "Le message ne peut pas dépasser 500 caractères",
+      "pinFormat": "Le PIN doit contenir entre 4 et 10 chiffres",
+      "pinOcho": "Un PIN de 8 chiffres n'est pas valide : le terminal le réserve à l'accès du support. Utilisez 4 à 7, 9 ou 10 chiffres."
     },
     "invitationError": "Échec de l'envoi de l'invitation",
     "una": {
@@ -108,7 +111,7 @@
   "header": {
     "title": "Membres de l'Équipe",
     "subtitle": "Gérez votre équipe et invitez de nouveaux membres",
-    "inviteButton": "Inviter un Membre",
+    "inviteButton": "Ajouter à l'équipe",
     "inviteDialog": {
       "title": "Inviter un Nouveau Membre",
       "desc": "Envoyez une invitation à un nouveau membre pour rejoindre votre venue"
