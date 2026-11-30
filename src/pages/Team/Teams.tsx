@@ -777,7 +777,7 @@ function TeamsContent() {
         header: t('columns.email'),
         cell: ({ row }) => (
           <div>
-            <div className="font-medium">{row.original.email}</div>
+            <div className="font-medium">{correoParaMostrar(row.original.email)}</div>
             <div className="text-sm text-muted-foreground">{t('columns.invitedBy', { name: row.original.invitedBy.name })}</div>
           </div>
         ),

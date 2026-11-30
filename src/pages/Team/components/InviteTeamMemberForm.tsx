@@ -182,12 +182,16 @@ const createSchemaUnaForma = (t: (key: string) => string, allowFakeEmail: boolea
       firstName: z.string().min(1, t('invite.validation.firstNameRequired')).max(50, t('invite.validation.firstNameMax')),
       lastName: z.string().min(1, t('invite.validation.lastNameRequired')).max(50, t('invite.validation.lastNameMax')),
       role: z.nativeEnum(StaffRole, { required_error: t('invite.validation.roleRequired') }),
-      message: z.string().max(500, t('invite.validation.messageMax')).optional(),
+      message: z.string().optional(),
       pin: z.string().optional(),
       type: z.enum(['email', 'tpv-only']).optional(),
       inviteToAllVenues: z.boolean().optional(),
     })
     .superRefine((datos, ctx) => {
+      // El mensaje viaja sólo en la invitación por correo: sin correo no se valida (quedaba escondido y apagaba el botón).
+      if (datos.email && (datos.message?.length ?? 0) > 500) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['message'], message: t('invite.validation.messageMax') })
+      }
       if (datos.pin) {
         const motivo = motivoPinInvalido(datos.pin, { formato: t('invite.validation.pinFormat'), ocho: t('invite.validation.pinOcho') })
         if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pin'], message: motivo })
@@ -664,8 +668,8 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
             </div>
           )}
 
-          {/* Invite to all venues option - for MANAGER+ roles with multiple venues */}
-          {selectedRole && [StaffRole.OWNER, StaffRole.ADMIN, StaffRole.MANAGER].includes(selectedRole) && allVenues.length > 1 && (
+          {/* Todas las sucursales: sólo dueño o administrador, que es desde donde el SERVIDOR la aplica (con gerente no surtía efecto) */}
+          {selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && allVenues.length > 1 && (
             <div className="mt-4 p-4 rounded-xl border border-primary/20 bg-primary/5">
               <div className="flex items-start gap-3">
                 <Checkbox
@@ -1127,6 +1131,10 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                         )}
                       </Button>
                     </div>
+                  )}
+                  {/* El de 8 se explica en cuanto se escribe: «Asignar» ya está apagado y sin esto no se sabía por qué */}
+                  {!conflict.resolved && conflict.newPin.length === 8 && (
+                    <p className="text-xs text-destructive">{motivoPinInvalido(conflict.newPin, { ocho: t('invite.validation.pinOcho') })}</p>
                   )}
                 </div>
               ))}

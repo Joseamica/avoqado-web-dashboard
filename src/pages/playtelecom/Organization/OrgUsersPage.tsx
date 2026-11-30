@@ -39,6 +39,7 @@ import {
 } from '@/services/organizationConfig.service'
 import { StaffRole } from '@/types'
 import { getRoleBadgeColor } from '@/utils/role-permissions'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import {
@@ -584,7 +585,7 @@ export default function OrgUsersPage() {
                   </Badge>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground truncate">{row.original.email}</p>
+              <p className="text-xs text-muted-foreground truncate">{correoParaMostrar(row.original.email)}</p>
             </div>
           </div>
         ),
@@ -854,7 +855,7 @@ export default function OrgUsersPage() {
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Mail className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{selectedMember.email}</span>
+                        <span className="truncate">{correoParaMostrar(selectedMember.email)}</span>
                       </span>
                       {selectedMember.phone && (
                         <span className="flex items-center gap-1">

@@ -92,4 +92,26 @@ describe('InviteAccept — campo PIN', () => {
     await waitFor(() => expect(mockedApi.post).toHaveBeenCalled())
     expect(mockedApi.post.mock.calls[0][1]).toMatchObject({ pin: '1234' })
   })
+
+  it('cuenta con contraseña: un PIN de 8 dice por qué en cuanto se escribe, no sólo al enviar', async () => {
+    mockedApi.get.mockResolvedValue({ data: { ...INVITATION, userAlreadyHasPassword: true } })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/invite/tok-123']}>
+          <Routes>
+            <Route path="/invite/:token" element={<InviteAccept />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const campo = (await waitFor(() => {
+      const el = document.querySelector('#verify-pin')
+      if (!el) throw new Error('sin campo')
+      return el
+    })) as HTMLInputElement
+    await userEvent.type(campo, '12345678')
+    expect(screen.getByText('validation.pinOcho')).toBeInTheDocument()
+    expect(document.querySelector('button[type="submit"]')).toBeDisabled()
+  })
 })

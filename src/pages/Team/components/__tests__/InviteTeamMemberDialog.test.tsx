@@ -12,7 +12,7 @@ Element.prototype.setPointerCapture = () => {}
 Element.prototype.releasePointerCapture = () => {}
 Element.prototype.scrollIntoView = () => {}
 
-const m = vi.hoisted(() => ({ invitar: vi.fn() }))
+const m = vi.hoisted(() => ({ invitar: vi.fn(), sucursales: [] as { id: string }[] }))
 
 vi.mock('react-i18next', async () => {
   const es = (await import('@/locales/es/team.json')).default as Record<string, unknown>
@@ -24,7 +24,7 @@ vi.mock('react-i18next', async () => {
   return { useTranslation: () => ({ t, i18n: { language: 'es' } }), initReactI18next: { type: '3rdParty', init: () => {} } }
 })
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ user: { role: 'OWNER' }, staffInfo: { role: 'OWNER' }, allVenues: [] }),
+  useAuth: () => ({ user: { role: 'OWNER' }, staffInfo: { role: 'OWNER' }, allVenues: m.sucursales }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-role-config', () => ({
@@ -50,9 +50,9 @@ function montar() {
 }
 const campo = (id: string) => document.querySelector(`#${id}`) as HTMLInputElement
 const escribir = (id: string, texto: string) => userEvent.type(campo(id), texto)
-const rol = async () => {
+const rol = async (nombre = 'WAITER') => {
   await userEvent.click(document.querySelector('[data-tour="team-invite-role"]') as HTMLElement)
-  await userEvent.click(await screen.findByRole('option', { name: /WAITER/ }))
+  await userEvent.click(await screen.findByRole('option', { name: nombre }))
 }
 const datos = async () => {
   await rol()
@@ -64,6 +64,7 @@ const boton = (nombre: string) => screen.getByRole('button', { name: nombre })
 describe('Agregar al equipo: una sola forma', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    m.sucursales = []
     m.invitar.mockResolvedValue({ isTPVOnly: true, invitation: { email: '' } })
   })
 
@@ -180,5 +181,50 @@ describe('Agregar al equipo: una sola forma', () => {
     liberar({ isTPVOnly: true, invitation: { email: '' } })
     await new Promise(r => setTimeout(r, 0))
     expect(m.invitar).toHaveBeenCalledTimes(1)
+  })
+
+  it('«Dar acceso a todos los establecimientos» sólo para dueño o administrador (el SERVIDOR lo aplica desde ADMIN)', async () => {
+    m.sucursales = [{ id: 'v1' }, { id: 'v2' }]
+    montar()
+    await rol('MANAGER')
+    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
+    await rol('ADMIN')
+    expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+    await rol('OWNER')
+    expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+  })
+
+  it('un mensaje de más de 500 escrito con correo no bloquea el alta por PIN después de «Quitar el correo»', async () => {
+    montar()
+    await datos()
+    await escribir('email', 'ana@example.com')
+    await userEvent.click(await screen.findByLabelText('Mensaje en el correo (opcional)'))
+    await userEvent.paste('x'.repeat(501))
+    await escribir('pin', '4821')
+    await userEvent.click(await screen.findByRole('button', { name: 'Quitar el correo' }))
+    await waitFor(() => expect(boton('Agregar al equipo')).toBeEnabled())
+    await userEvent.click(boton('Agregar al equipo'))
+    await waitFor(() => expect(m.invitar).toHaveBeenCalledTimes(1))
+    expect(m.invitar.mock.calls[0][1]).toStrictEqual({ firstName: 'Ana', lastName: 'López', role: 'WAITER', type: 'tpv-only', pin: '4821' })
+  })
+
+  it('«Nuevo PIN» de un conflicto: con 8 números dice por qué en cuanto se escribe', async () => {
+    m.invitar.mockResolvedValue({
+      isTPVOnly: true,
+      invitation: { email: '' },
+      venuesAssigned: 2,
+      pinConflicts: [{ venueId: 'v2', venueName: 'Sucursal Norte', staffVenueId: 'sv2', conflictWith: 'Luis Pérez' }],
+    })
+    montar()
+    await datos()
+    await escribir('pin', '4821')
+    await waitFor(() => expect(boton('Agregar al equipo')).toBeEnabled())
+    await userEvent.click(boton('Agregar al equipo'))
+    const nuevo = await screen.findByPlaceholderText('Nuevo PIN')
+    await userEvent.type(nuevo, '12345678')
+    expect(
+      screen.getByText('Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Asignar' })).toBeDisabled()
   })
 })

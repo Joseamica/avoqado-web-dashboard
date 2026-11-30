@@ -19,6 +19,7 @@ const m = vi.hoisted(() => ({
   marcaBlanca: false,
   // El `enabled` con que Teams llamó a usePositions en cada pintada (false = no hay petición de puestos).
   puestosEnabled: [] as boolean[],
+  invitaciones: [] as unknown[],
 }))
 
 // Textos reales de es/*.json (el espacio de nombres por omisión es `common`). Un traductor estable por espacio: Teams los usa en
@@ -71,7 +72,7 @@ vi.mock('@/hooks/useRh', async importOriginal => ({
 vi.mock('@/services/team.service', () => ({
   default: {
     getTeamMembers: (...a: unknown[]) => m.getTeamMembers(...a),
-    getPendingInvitations: async () => ({ data: [] }),
+    getPendingInvitations: async () => ({ data: m.invitaciones }),
     updateTeamMember: (...a: unknown[]) => m.updateTeamMember(...a),
   },
 }))
@@ -106,6 +107,7 @@ const miembro = (o: Partial<TeamMember>): TeamMember => ({
 beforeEach(() => {
   m.rol = 'OWNER'
   m.puestos = []
+  m.invitaciones = []
   m.getTeamMembers.mockResolvedValue({
     data: [
       miembro({ id: 'm1', firstName: 'Con', lastName: 'Pin', email: RELLENO, pin: '1234' }),
@@ -129,6 +131,30 @@ describe('Equipo: el correo de relleno no se enseña', () => {
     await screen.findByText('real@example.com')
     expect(container.textContent).not.toContain('@internal.avoqado.io')
     expect(screen.getByText('Sin correo · entra con PIN')).toBeInTheDocument()
+    expect(screen.getByText('Sin correo')).toBeInTheDocument()
+  })
+
+  it('Invitaciones pendientes: una que quedó con el relleno (alta con PIN a medias) dice «Sin correo»', async () => {
+    const invitacion = (id: string, email: string) => ({
+      id,
+      email,
+      role: StaffRole.WAITER,
+      status: 'PENDING',
+      expiresAt: '2026-12-31T00:00:00.000Z',
+      createdAt: '2026-11-30T00:00:00.000Z',
+      invitedBy: { name: 'Dueño' },
+    })
+    m.invitaciones = [invitacion('i1', RELLENO), invitacion('i2', 'real@example.com')]
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = render(
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter initialEntries={['/venues/demo/team#invitations']}>
+          <Teams />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByText('real@example.com')
+    expect(container.textContent).not.toContain('@internal.avoqado.io')
     expect(screen.getByText('Sin correo')).toBeInTheDocument()
   })
 })

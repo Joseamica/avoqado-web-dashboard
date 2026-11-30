@@ -890,7 +890,10 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                   onChange={e => setPin(soloDigitosDePin(e.target.value))}
                   disabled={isSubmitting}
                 />
-                {pinError && <p className="text-sm text-red-600">{pinError}</p>}
+                {/* El de 8 se explica en cuanto se escribe: el botón ya está apagado y sin esto no se sabía por qué */}
+                {(pinError || pin.length === 8) && (
+                  <p className="text-sm text-red-600">{pinError ?? t('validation.pinOcho', PIN_DE_8_MOTIVO)}</p>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {t('pinHelpRequired', 'El administrador requiere que crees un PIN para acceder a las terminales de cobro.')}
                 </p>
