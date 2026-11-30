@@ -12,7 +12,7 @@ Element.prototype.setPointerCapture = () => {}
 Element.prototype.releasePointerCapture = () => {}
 Element.prototype.scrollIntoView = () => {}
 
-const m = vi.hoisted(() => ({ invitar: vi.fn(), sucursales: [] as { id: string }[] }))
+const m = vi.hoisted(() => ({ invitar: vi.fn(), sucursales: [] as { id: string; organizationId: string }[] }))
 
 vi.mock('react-i18next', async () => {
   const es = (await import('@/locales/es/team.json')).default as Record<string, unknown>
@@ -110,6 +110,19 @@ describe('Agregar al equipo: una sola forma', () => {
     })
   })
 
+  it('el resumen con correo dice cuándo tiene PIN y que sirve sólo en esta sucursal', async () => {
+    montar()
+    await datos()
+    await escribir('email', 'ana@example.com')
+    expect(
+      await screen.findByText(
+        'Terminal y POS: el PIN no es obligatorio; si no lo crea al aceptar, se lo pones en «Editar». Sirve sólo en esta sucursal.',
+      ),
+    ).toBeInTheDocument()
+    await userEvent.click(document.querySelector('#requirePin') as HTMLElement)
+    expect(screen.getByText('Terminal y POS: crea su PIN al aceptar. Sirve sólo en esta sucursal.')).toBeInTheDocument()
+  })
+
   it('los dos → aviso, botón apagado; «Quitar el correo» deja sólo el PIN', async () => {
     montar()
     await datos()
@@ -184,7 +197,10 @@ describe('Agregar al equipo: una sola forma', () => {
   })
 
   it('«Dar acceso a todos los establecimientos» sólo para dueño o administrador (el SERVIDOR lo aplica desde ADMIN)', async () => {
-    m.sucursales = [{ id: 'v1' }, { id: 'v2' }]
+    m.sucursales = [
+      { id: 'v1', organizationId: 'org-a' },
+      { id: 'v2', organizationId: 'org-a' },
+    ]
     montar()
     await rol('MANAGER')
     expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
@@ -192,6 +208,29 @@ describe('Agregar al equipo: una sola forma', () => {
     expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
     await rol('OWNER')
     expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+  })
+
+  it('«todos los establecimientos» cuenta sólo las sucursales de la organización de esta (el SERVIDOR asigna ésas)', async () => {
+    // Dueño de dos organizaciones: la de esta sucursal (v1) tiene una sola; la otra, dos.
+    m.sucursales = [
+      { id: 'v1', organizationId: 'org-a' },
+      { id: 'v2', organizationId: 'org-b' },
+      { id: 'v3', organizationId: 'org-b' },
+    ]
+    montar()
+    await rol('OWNER')
+    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
+  })
+
+  it('con dos sucursales en esta organización y una en otra, la casilla dice 2', async () => {
+    m.sucursales = [
+      { id: 'v1', organizationId: 'org-a' },
+      { id: 'v4', organizationId: 'org-a' },
+      { id: 'v2', organizationId: 'org-b' },
+    ]
+    montar()
+    await rol('OWNER')
+    expect(screen.getByText(/a los 2 establecimientos de la organización/)).toBeInTheDocument()
   })
 
   it('un mensaje de más de 500 escrito con correo no bloquea el alta por PIN después de «Quitar el correo»', async () => {

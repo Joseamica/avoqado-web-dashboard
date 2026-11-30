@@ -104,8 +104,8 @@
       "resumenPinPos": "POS : avec son PIN.",
       "resumenPinPanel": "Tableau de bord : pas d'accès (sans e-mail).",
       "resumenCorreoPanel": "Tableau de bord : une invitation est envoyée à {{email}}.",
-      "resumenCorreoConPin": "Terminal et POS : elle crée son PIN en acceptant l'invitation.",
-      "resumenCorreoSinPin": "Terminal et POS : pas de PIN pour l'instant."
+      "resumenCorreoConPin": "Terminal et POS : elle crée son PIN en acceptant. Il ne sert que dans cet établissement.",
+      "resumenCorreoSinPin": "Terminal et POS : le PIN n'est pas obligatoire ; si elle ne le crée pas en acceptant, ajoutez-le dans « Modifier ». Il ne sert que dans cet établissement."
     }
   },
   "header": {

@@ -887,7 +887,11 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                   maxLength={10}
                   autoComplete="off"
                   value={pin}
-                  onChange={e => setPin(soloDigitosDePin(e.target.value))}
+                  onChange={e => {
+                    setPin(soloDigitosDePin(e.target.value))
+                    // El «PIN no disponible» era del PIN anterior: al cambiarlo se borra y se ve el aviso del nuevo.
+                    setPinError(null)
+                  }}
                   disabled={isSubmitting}
                 />
                 {/* El de 8 se explica en cuanto se escribe: el botón ya está apagado y sin esto no se sabía por qué */}

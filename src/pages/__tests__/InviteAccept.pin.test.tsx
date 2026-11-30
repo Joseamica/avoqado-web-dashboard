@@ -114,4 +114,36 @@ describe('InviteAccept — campo PIN', () => {
     expect(screen.getByText('validation.pinOcho')).toBeInTheDocument()
     expect(document.querySelector('button[type="submit"]')).toBeDisabled()
   })
+
+  it('cuenta con contraseña: tras «PIN no disponible», cambiar a uno de 8 quita el aviso viejo y dice por qué no sirve', async () => {
+    mockedApi.get.mockResolvedValue({ data: { ...INVITATION, userAlreadyHasPassword: true } })
+    mockedApi.post.mockRejectedValueOnce({
+      response: { status: 409, data: { message: 'PIN no disponible. Por favor, elige otro diferente.' } },
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/invite/tok-123']}>
+          <Routes>
+            <Route path="/invite/:token" element={<InviteAccept />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const campo = (await waitFor(() => {
+      const el = document.querySelector('#verify-pin')
+      if (!el) throw new Error('sin campo')
+      return el
+    })) as HTMLInputElement
+    await userEvent.type(document.querySelector('#verify-password') as HTMLElement, 'Contrasena-Larga-123')
+    await userEvent.type(campo, '4821')
+    await userEvent.click(document.querySelector('button[type="submit"]') as HTMLButtonElement)
+    expect(await screen.findByText('PIN no disponible. Por favor, elige otro diferente.')).toBeInTheDocument()
+
+    await userEvent.clear(campo)
+    await userEvent.type(campo, '12345678')
+    expect(screen.queryByText('PIN no disponible. Por favor, elige otro diferente.')).not.toBeInTheDocument()
+    expect(screen.getByText('validation.pinOcho')).toBeInTheDocument()
+    expect(document.querySelector('button[type="submit"]')).toBeDisabled()
+  })
 })

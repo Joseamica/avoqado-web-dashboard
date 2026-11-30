@@ -11,6 +11,7 @@ import LanguageSwitcher from '@/components/language-switcher'
 import { EmailVerificationForm } from './components/EmailVerificationForm'
 import * as authService from '@/services/auth.service'
 import api from '@/api'
+import { esCorreoDeRelleno } from '@/utils/correoDeRelleno'
 
 export default function EmailVerification() {
   const { t } = useTranslation(['auth', 'common'])
@@ -221,6 +222,23 @@ export default function EmailVerification() {
               {t('verification.goToSignup')}
             </Button>
           </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  // Cuenta dada de alta sólo con PIN: su correo es de relleno (no existe). No se enseña ni se finge que se le mandó un código.
+  if (esCorreoDeRelleno(effectiveEmail)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+              <Mail className="h-6 w-6 text-primary" />
+            </div>
+            <CardTitle>{t('verification.sinCorreoTitle')}</CardTitle>
+            <CardDescription>{t('verification.sinCorreoDescription')}</CardDescription>
+          </CardHeader>
         </Card>
       </div>
     )

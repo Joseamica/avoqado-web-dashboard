@@ -208,6 +208,10 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
     const { toast } = useToast()
     const queryClient = useQueryClient()
     const { user, staffInfo, allVenues } = useAuth()
+    // «Todos los establecimientos» el SERVIDOR lo aplica a las sucursales de la organización de ESTA, no a las de otras
+    // organizaciones del mismo dueño: la casilla cuenta sólo ésas.
+    const orgDeEsta = allVenues.find(v => v.id === venueId)?.organizationId
+    const sucursalesDeLaOrg = allVenues.filter(v => v.organizationId === orgDeEsta)
     const [selectedRole, setSelectedRole] = useState<StaffRole | undefined>()
     const [showResendDialog, setShowResendDialog] = useState(false)
     const [pendingResendEmail, setPendingResendEmail] = useState<string | null>(null)
@@ -669,7 +673,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
           )}
 
           {/* Todas las sucursales: sólo dueño o administrador, que es desde donde el SERVIDOR la aplica (con gerente no surtía efecto) */}
-          {selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && allVenues.length > 1 && (
+          {selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && sucursalesDeLaOrg.length > 1 && (
             <div className="mt-4 p-4 rounded-xl border border-primary/20 bg-primary/5">
               <div className="flex items-start gap-3">
                 <Checkbox
@@ -687,7 +691,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                     {t('invite.inviteToAllVenuesDesc', {
                       defaultValue: 'El miembro tendrá acceso como {{role}} a los {{count}} establecimientos de la organización.',
                       role: getRoleDisplayName(selectedRole),
-                      count: allVenues.length,
+                      count: sucursalesDeLaOrg.length,
                     })}
                   </p>
                   {selectedRole !== StaffRole.OWNER && (

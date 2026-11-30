@@ -40,6 +40,7 @@ import {
 import { StaffRole } from '@/types'
 import { getRoleBadgeColor } from '@/utils/role-permissions'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
+import { motivoPinInvalido, PIN_DE_8_MOTIVO, PIN_FORMATO_MOTIVO, soloDigitosDePin } from '@/utils/pin'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import {
@@ -536,6 +537,15 @@ export default function OrgUsersPage() {
     })
   }, [])
 
+  // Mismo PIN que acepta el SERVIDOR (4 a 10 números, nunca 8). Sólo se revisa uno nuevo: vacío o el mismo no se guarda.
+  const motivoPin =
+    editPin && editPin !== (selectedMember?.venues[0]?.pin || '')
+      ? motivoPinInvalido(editPin, {
+          formato: t('team:invite.validation.pinFormat', { defaultValue: PIN_FORMATO_MOTIVO }),
+          ocho: t('team:invite.validation.pinOcho', { defaultValue: PIN_DE_8_MOTIVO }),
+        })
+      : null
+
   const isSaving =
     updateRoleMutation.isPending ||
     updateStatusMutation.isPending ||
@@ -808,7 +818,12 @@ export default function OrgUsersPage() {
                 <RotateCcw className="w-3 h-3 mr-1" />
                 {t('common:reset', { defaultValue: 'Restablecer' })}
               </Button>
-              <Button size="sm" onClick={handleSave} disabled={!hasChanges || isSaving} className="h-8 text-xs cursor-pointer">
+              <Button
+                size="sm"
+                onClick={handleSave}
+                disabled={!hasChanges || isSaving || !!motivoPin}
+                className="h-8 text-xs cursor-pointer"
+              >
                 <Save className="w-3 h-3 mr-1" />
                 {isSaving
                   ? t('common:saving', { defaultValue: 'Guardando...' })
@@ -1036,12 +1051,11 @@ export default function OrgUsersPage() {
                       type={showPin ? 'text' : 'password'}
                       inputMode="numeric"
                       pattern="[0-9]*"
-                      maxLength={6}
-                      placeholder={t('playtelecom:users.pinPlaceholder', { defaultValue: 'Ingresa PIN (4-6 digitos)' })}
+                      maxLength={10}
+                      placeholder={t('playtelecom:users.pinPlaceholder', { defaultValue: 'Ingresa PIN (4 a 10 dígitos, no 8)' })}
                       value={editPin}
                       onChange={e => {
-                        const val = e.target.value.replace(/\D/g, '').slice(0, 6)
-                        setEditPin(val)
+                        setEditPin(soloDigitosDePin(e.target.value))
                         setHasChanges(true)
                       }}
                       disabled={!canEditSelectedUser}
@@ -1065,6 +1079,7 @@ export default function OrgUsersPage() {
                     })}
                   </p>
                 </div>
+                {motivoPin && <p className="mt-2 text-xs text-destructive">{motivoPin}</p>}
               </GlassCard>
             </div>
 

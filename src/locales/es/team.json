@@ -116,8 +116,8 @@
       "resumenPinPos": "POS: con su PIN.",
       "resumenPinPanel": "Panel: no entra (sin correo).",
       "resumenCorreoPanel": "Panel: le llega una invitación a {{email}}.",
-      "resumenCorreoConPin": "Terminal y POS: crea su PIN al aceptar la invitación.",
-      "resumenCorreoSinPin": "Terminal y POS: sin PIN por ahora."
+      "resumenCorreoConPin": "Terminal y POS: crea su PIN al aceptar. Sirve sólo en esta sucursal.",
+      "resumenCorreoSinPin": "Terminal y POS: el PIN no es obligatorio; si no lo crea al aceptar, se lo pones en «Editar». Sirve sólo en esta sucursal."
     }
   },
   "header": {

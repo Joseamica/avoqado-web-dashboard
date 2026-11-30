@@ -116,8 +116,8 @@
       "resumenPinPos": "POS: with their PIN.",
       "resumenPinPanel": "Dashboard: no access (no email).",
       "resumenCorreoPanel": "Dashboard: an invitation is sent to {{email}}.",
-      "resumenCorreoConPin": "Terminal and POS: they create their PIN when accepting the invitation.",
-      "resumenCorreoSinPin": "Terminal and POS: no PIN for now."
+      "resumenCorreoConPin": "Terminal and POS: they create their PIN when accepting. It only works at this location.",
+      "resumenCorreoSinPin": "Terminal and POS: a PIN is not required; if they do not create one when accepting, set it in «Edit». It only works at this location."
     }
   },
   "header": {
