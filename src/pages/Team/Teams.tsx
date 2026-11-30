@@ -2,7 +2,7 @@ import api from '@/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Clock, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
-import { useState, useCallback, useMemo, useRef } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import DataTable from '@/components/data-table'
@@ -52,7 +52,7 @@ import { useTranslation } from 'react-i18next'
 import { useVenueDateTime } from '@/utils/datetime'
 
 import EditTeamMemberForm from './components/EditTeamMemberForm'
-import InviteTeamMemberForm, { type InviteTeamMemberFormRef } from './components/InviteTeamMemberForm'
+import InviteTeamMemberDialog from './components/InviteTeamMemberDialog'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
@@ -176,9 +176,6 @@ function TeamsContent() {
     pageSize: 20,
   })
   const [showInviteDialog, setShowInviteDialog] = useState(false)
-  const [isInviteSubmitting, setIsInviteSubmitting] = useState(false)
-  const [isInviteFormValid, setIsInviteFormValid] = useState(false)
-  const inviteFormRef = useRef<InviteTeamMemberFormRef>(null)
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null)
   const [removingMember, setRemovingMember] = useState<TeamMember | null>(null)
 
@@ -911,55 +908,29 @@ function TeamsContent() {
             {seatCapReached ? <Lock className="h-4 w-4 mr-2" /> : <UserPlus className="h-4 w-4 mr-2" />}
             {t('header.inviteButton')}
           </Button>
-          <FullScreenModal
+          <InviteTeamMemberDialog
             open={showInviteDialog}
             onClose={() => setShowInviteDialog(false)}
-            title={t('header.inviteDialog.title')}
-            contentClassName="bg-muted/30"
-            actions={
-              <Button
-                data-tour="team-invite-submit"
-                onClick={() => inviteFormRef.current?.submit()}
-                disabled={!isInviteFormValid || isInviteSubmitting}
-              >
-                {isInviteSubmitting ? (
-                  <>
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2" />
-                    {t('invite.sending')}
-                  </>
-                ) : (
-                  t('invite.sendButton')
-                )}
-              </Button>
-            }
-          >
-            <div className="max-w-2xl mx-auto px-6 py-8">
-              <InviteTeamMemberForm
-                ref={inviteFormRef}
-                venueId={venueId}
-                onSuccess={() => {
-                  setShowInviteDialog(false)
-                  queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
-                  queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
-                  queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
-                }}
-                onLoadingChange={setIsInviteSubmitting}
-                onValidChange={setIsInviteFormValid}
-                onSeatCapReached={() => {
-                  // Reactive fallback: the backend rejected at the cap (raced past
-                  // the proactive gate). Close the form, refresh the gate, upsell.
-                  setShowInviteDialog(false)
-                  queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
-                  toast({
-                    title: t('seatCap.title'),
-                    description: t('seatCap.desc'),
-                    variant: 'destructive',
-                  })
-                  setShowSeatCapUpsell(true)
-                }}
-              />
-            </div>
-          </FullScreenModal>
+            venueId={venueId}
+            onSuccess={() => {
+              setShowInviteDialog(false)
+              queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
+              queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
+              queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+            }}
+            onSeatCapReached={() => {
+              // Reactive fallback: the backend rejected at the cap (raced past
+              // the proactive gate). Close the form, refresh the gate, upsell.
+              setShowInviteDialog(false)
+              queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+              toast({
+                title: t('seatCap.title'),
+                description: t('seatCap.desc'),
+                variant: 'destructive',
+              })
+              setShowSeatCapUpsell(true)
+            }}
+          />
         </PermissionGate>
       </div>
 

@@ -78,7 +78,32 @@
       "roleRequired": "Le rôle est requis",
       "messageMax": "Le message ne peut pas dépasser 500 caractères"
     },
-    "invitationError": "Échec de l'envoi de l'invitation"
+    "invitationError": "Échec de l'envoi de l'invitation",
+    "una": {
+      "title": "Ajouter à l'équipe",
+      "submitPin": "Ajouter à l'équipe",
+      "submitEmail": "Envoyer l'invitation",
+      "sectionPersona": "Informations de la personne",
+      "sectionAcceso": "Comment elle se connecte",
+      "laPersona": "la personne",
+      "pinLabel": "PIN",
+      "pinHelp": "Avec un PIN, elle utilise le terminal et le POS dès aujourd'hui, sans e-mail.",
+      "emailLabel": "E-mail (facultatif)",
+      "emailHelp": "Pour accéder au tableau de bord : elle reçoit une invitation.",
+      "ambos": "Remplissez un seul champ. Avec un PIN, elle utilise le terminal et le POS dès aujourd'hui, sans e-mail. Avec un e-mail, elle reçoit une invitation pour accéder au tableau de bord.",
+      "quitarCorreo": "Retirer l'e-mail",
+      "quitarPin": "Retirer le PIN",
+      "ninguno": "Saisissez un PIN ou un e-mail pour qu'elle puisse se connecter.",
+      "mensajeLabel": "Message dans l'e-mail (facultatif)",
+      "pedirPin": "Lui demander un PIN à l'acceptation",
+      "resumenTitulo": "Comment {{name}} se connectera",
+      "resumenPinTerminal": "Terminal : avec son PIN.",
+      "resumenPinPos": "POS : avec son PIN.",
+      "resumenPinPanel": "Tableau de bord : pas d'accès (sans e-mail).",
+      "resumenCorreoPanel": "Tableau de bord : une invitation est envoyée à {{email}}.",
+      "resumenCorreoConPin": "Terminal et POS : elle crée son PIN en acceptant l'invitation.",
+      "resumenCorreoSinPin": "Terminal et POS : pas de PIN pour l'instant."
+    }
   },
   "header": {
     "title": "Membres de l'Équipe",

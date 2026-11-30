@@ -93,6 +93,31 @@
       "description": "Ya existe una invitación pendiente para {{email}}. ¿Deseas reenviar la invitación?",
       "resend": "Reenviar invitación",
       "resending": "Reenviando..."
+    },
+    "una": {
+      "title": "Agregar al equipo",
+      "submitPin": "Agregar al equipo",
+      "submitEmail": "Mandar invitación",
+      "sectionPersona": "Datos de la persona",
+      "sectionAcceso": "Cómo va a entrar",
+      "laPersona": "la persona",
+      "pinLabel": "PIN",
+      "pinHelp": "Con PIN entra hoy a la terminal y al POS, sin correo.",
+      "emailLabel": "Correo (opcional)",
+      "emailHelp": "Para que entre al panel: le llega una invitación.",
+      "ambos": "Escribe sólo uno. Con PIN entra hoy a la terminal y al POS, sin correo. Con correo le llega una invitación para entrar al panel.",
+      "quitarCorreo": "Quitar el correo",
+      "quitarPin": "Quitar el PIN",
+      "ninguno": "Escribe un PIN o un correo para que pueda entrar.",
+      "mensajeLabel": "Mensaje en el correo (opcional)",
+      "pedirPin": "Pedirle PIN al aceptar",
+      "resumenTitulo": "Así va a entrar {{name}}",
+      "resumenPinTerminal": "Terminal: con su PIN.",
+      "resumenPinPos": "POS: con su PIN.",
+      "resumenPinPanel": "Panel: no entra (sin correo).",
+      "resumenCorreoPanel": "Panel: le llega una invitación a {{email}}.",
+      "resumenCorreoConPin": "Terminal y POS: crea su PIN al aceptar la invitación.",
+      "resumenCorreoSinPin": "Terminal y POS: sin PIN por ahora."
     }
   },
   "header": {

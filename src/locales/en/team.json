@@ -93,6 +93,31 @@
       "description": "A pending invitation already exists for {{email}}. Would you like to resend the invitation?",
       "resend": "Resend invitation",
       "resending": "Resending..."
+    },
+    "una": {
+      "title": "Add to the team",
+      "submitPin": "Add to the team",
+      "submitEmail": "Send invitation",
+      "sectionPersona": "Person details",
+      "sectionAcceso": "How they will sign in",
+      "laPersona": "the person",
+      "pinLabel": "PIN",
+      "pinHelp": "With a PIN they can use the terminal and the POS today, no email needed.",
+      "emailLabel": "Email (optional)",
+      "emailHelp": "So they can enter the dashboard: they receive an invitation.",
+      "ambos": "Fill in only one. With a PIN they use the terminal and the POS today, no email. With an email they receive an invitation to enter the dashboard.",
+      "quitarCorreo": "Remove the email",
+      "quitarPin": "Remove the PIN",
+      "ninguno": "Enter a PIN or an email so they can sign in.",
+      "mensajeLabel": "Message in the email (optional)",
+      "pedirPin": "Ask them for a PIN when they accept",
+      "resumenTitulo": "How {{name}} will sign in",
+      "resumenPinTerminal": "Terminal: with their PIN.",
+      "resumenPinPos": "POS: with their PIN.",
+      "resumenPinPanel": "Dashboard: no access (no email).",
+      "resumenCorreoPanel": "Dashboard: an invitation is sent to {{email}}.",
+      "resumenCorreoConPin": "Terminal and POS: they create their PIN when accepting the invitation.",
+      "resumenCorreoSinPin": "Terminal and POS: no PIN for now."
     }
   },
   "header": {

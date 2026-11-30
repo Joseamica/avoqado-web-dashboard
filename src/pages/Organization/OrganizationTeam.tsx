@@ -10,7 +10,7 @@
  * Access: OWNER+ only (guarded by OwnerProtectedRoute in router)
  */
 
-import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -30,7 +30,7 @@ import { FilterPill, FilterPillBar, CheckboxFilterContent } from '@/components/f
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import InviteTeamMemberForm, { type InviteTeamMemberFormRef } from '@/pages/Team/components/InviteTeamMemberForm'
+import InviteTeamMemberDialog from '@/pages/Team/components/InviteTeamMemberDialog'
 import { AuditLogTerminal, type AuditLogEntry } from '@/pages/playtelecom/Users/components/AuditLogTerminal'
 import { Users, Store, X, Search, UserPlus, Mail, Phone, KeyRound, UserCheck, Ban, ShieldAlert } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
@@ -115,9 +115,6 @@ const OrganizationTeam: React.FC = () => {
 
   // Invite modal state
   const [showInviteDialog, setShowInviteDialog] = useState(false)
-  const [isInviteSubmitting, setIsInviteSubmitting] = useState(false)
-  const [isInviteFormValid, setIsInviteFormValid] = useState(false)
-  const inviteFormRef = useRef<InviteTeamMemberFormRef>(null)
 
   // Reset password dialog
 
@@ -815,38 +812,12 @@ const OrganizationTeam: React.FC = () => {
 
       {/* Invite Modal */}
       {contextVenueId && (
-        <FullScreenModal
+        <InviteTeamMemberDialog
           open={showInviteDialog}
           onClose={() => setShowInviteDialog(false)}
-          title={t('team:header.inviteDialog.title', { defaultValue: 'Invitar Miembro' })}
-          contentClassName="bg-muted/30"
-          actions={
-            <Button
-              onClick={() => inviteFormRef.current?.submit()}
-              disabled={!isInviteFormValid || isInviteSubmitting}
-              className="cursor-pointer"
-            >
-              {isInviteSubmitting ? (
-                <>
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2" />
-                  {t('team:invite.sending', { defaultValue: 'Enviando...' })}
-                </>
-              ) : (
-                t('team:invite.sendButton', { defaultValue: 'Enviar Invitación' })
-              )}
-            </Button>
-          }
-        >
-          <div className="max-w-2xl mx-auto px-6 py-8">
-            <InviteTeamMemberForm
-              ref={inviteFormRef}
-              venueId={contextVenueId}
-              onSuccess={handleInviteSuccess}
-              onLoadingChange={setIsInviteSubmitting}
-              onValidChange={setIsInviteFormValid}
-            />
-          </div>
-        </FullScreenModal>
+          venueId={contextVenueId}
+          onSuccess={handleInviteSuccess}
+        />
       )}
     </div>
   )
