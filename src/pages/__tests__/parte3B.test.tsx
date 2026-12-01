@@ -124,6 +124,13 @@ import { ShopifyIssueList } from '@/pages/Settings/components/shopify/ShopifyIss
 import { ListaPaginada } from '@/pages/Settings/components/shopify/ShopifyListStates'
 import VenueActivityLog from '@/pages/Venue/VenueActivityLog'
 import { TpvConfiguration } from '@/pages/playtelecom/TpvConfig/TpvConfiguration'
+import { DateTime } from 'luxon'
+import { rangoRapido } from '@/pages/AvailableBalance/settlementReportColumns'
+
+// El diálogo abre con el «mes pasado» de HOY y acepta hasta 92 días: un inicio fijo (antes, 2026-08-05) deja de caber cuando
+// cambia el mes. Este inicio cae siempre dentro: el día 5 del mes pasado.
+const otroInicioValido = () =>
+  DateTime.fromISO(rangoRapido('mesPasado', 'America/Mexico_City').startDate).plus({ days: 4 }).toFormat('yyyy-LL-dd')
 
 // Radix los pide y jsdom no los trae.
 Element.prototype.hasPointerCapture = () => false
@@ -460,7 +467,7 @@ describe('Reporte de liquidaciones', () => {
     await screen.findByText('settlementReport.estimated')
     await sinConsultasEnCamino()
     onlineManager.setOnline(false)
-    fireEvent.change(screen.getByTestId('date-start'), { target: { value: '2026-08-05' } })
+    fireEvent.change(screen.getByTestId('date-start'), { target: { value: otroInicioValido() } })
     await screen.findByText(/settlementReport\.block\.errorConteo/)
     expect(seVe('settlementReport.block.contando')).toBe(false)
     expect(descargar()).toBeDisabled()
