@@ -48,6 +48,7 @@
     "lastNameMax": "El apellido debe tener como máximo 50 caracteres",
     "passwordMin": "La contraseña debe tener al menos 8 caracteres",
     "pinFormat": "El PIN debe tener entre 4 y 10 dígitos",
+    "pinOcho": "Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10.",
     "passwordMatch": "Las contraseñas no coinciden"
   },
   "errors": {

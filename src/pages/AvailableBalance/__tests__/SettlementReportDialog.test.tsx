@@ -15,6 +15,13 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 import { SettlementReportDialog } from '@/pages/AvailableBalance/SettlementReportDialog'
+import { DateTime } from 'luxon'
+import { rangoRapido } from '@/pages/AvailableBalance/settlementReportColumns'
+
+// El diálogo abre con el «mes pasado» de HOY y acepta hasta 92 días: un inicio fijo (antes, 2026-08-05) deja de caber cuando
+// cambia el mes. Este inicio cae siempre dentro: el día 5 del mes pasado.
+const otroInicioValido = () =>
+  DateTime.fromISO(rangoRapido('mesPasado', 'America/Mexico_City').startDate).plus({ days: 4 }).toFormat('yyyy-LL-dd')
 
 const newQc = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 const tree = (qc: QueryClient, venueId = 'v1', open = true) => (
@@ -113,7 +120,7 @@ describe('SettlementReportDialog', () => {
     await screen.findByText('settlementReport.estimated:3464')
     expect((screen.getByTestId('settlement-report-submit') as HTMLButtonElement).disabled).toBe(false)
     count.mockReturnValue(new Promise(() => {}))
-    fireEvent.change(screen.getByTestId('date-start'), { target: { value: '2026-08-05' } })
+    fireEvent.change(screen.getByTestId('date-start'), { target: { value: otroInicioValido() } })
     expect((screen.getByTestId('settlement-report-submit') as HTMLButtonElement).disabled).toBe(true)
     await waitFor(() => expect(count).toHaveBeenCalledTimes(2))
     expect(screen.getByText('settlementReport.block.contando')).toBeTruthy()

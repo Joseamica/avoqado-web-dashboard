@@ -33,3 +33,10 @@ export function getCompatibleBrandsFor(providerCode: string): string[] | null {
   const list = PROVIDER_DEVICE_COMPATIBILITY[providerCode]
   return list && list.length > 0 ? list : null
 }
+
+/** MIRROR of the server's `isProviderCompatibleWithBrand`: exact brand match, and no constraint for unknown providers or a null brand. */
+export function isProviderCompatibleWithBrand(providerCode: string, brand: string | null | undefined): boolean {
+  const compatible = PROVIDER_DEVICE_COMPATIBILITY[providerCode]
+  if (!compatible?.length || !brand) return true
+  return compatible.includes(brand)
+}

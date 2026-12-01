@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Plus, ShieldCheck, Trash2, UserCheck, Users } from 'lucide-react'
 
@@ -9,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useToast } from '@/hooks/use-toast'
 import { includesNormalized } from '@/lib/utils'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 import {
   useOrgVenueAccessCandidates,
   useGrantOrgVenueAccess,
@@ -104,7 +106,7 @@ export default function OrgStaffAccessStep({
       candidates
         .filter(c => !addedIds.has(c.staffId))
         .filter(c => !search || includesNormalized(`${c.name} ${c.email}`, search))
-        .map(c => ({ id: c.staffId, label: c.name, description: c.email })),
+        .map(c => ({ id: c.staffId, label: c.name, description: correoParaMostrar(c.email) })),
     [candidates, addedIds, search],
   )
 
@@ -160,6 +162,8 @@ export default function OrgStaffAccessStep({
   }
 
   const isSubmitting = grantMutation.isPending
+  // Un PIN escrito que no sirve (formato o de 8) frena «Dar acceso»; sin PIN se vale (el SERVIDOR asigna uno).
+  const hayPinInvalido = rows.some(r => !!r.pin && !!motivoPinInvalido(r.pin))
 
   return (
     <div className="space-y-4">
@@ -205,7 +209,7 @@ export default function OrgStaffAccessStep({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-sm font-medium truncate">{row.name}</p>
-                  <p className="text-xs text-muted-foreground truncate">{row.email}</p>
+                  <p className="text-xs text-muted-foreground truncate">{correoParaMostrar(row.email)}</p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {row.alreadyAtDestination && (
@@ -245,16 +249,18 @@ export default function OrgStaffAccessStep({
                 <div className="space-y-1">
                   <label className="text-xs text-muted-foreground">{t('terminals.staffAccess.pinLabel')}</label>
                   <Input
-                    type="number"
+                    type="text"
                     inputMode="numeric"
+                    autoComplete="off"
                     placeholder={t('terminals.staffAccess.pinPlaceholder')}
                     className="h-9"
                     value={row.pin ?? ''}
                     onChange={e => {
-                      const raw = e.target.value.replace(/[^0-9]/g, '').slice(0, 6)
+                      const raw = soloDigitosDePin(e.target.value)
                       setPin(row.staffId, raw === '' ? undefined : raw)
                     }}
                   />
+                  {row.pin && motivoPinInvalido(row.pin) && <p className="text-xs text-destructive">{motivoPinInvalido(row.pin)}</p>}
                 </div>
               </div>
 
@@ -275,7 +281,7 @@ export default function OrgStaffAccessStep({
         <Button variant="outline" className="cursor-pointer" disabled={isSubmitting} onClick={onSkip}>
           {t('terminals.staffAccess.skip')}
         </Button>
-        <Button className="cursor-pointer gap-1.5" disabled={isSubmitting} onClick={handleGrant}>
+        <Button className="cursor-pointer gap-1.5" disabled={isSubmitting || hayPinInvalido} onClick={handleGrant}>
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
           {t('terminals.staffAccess.grantAndContinue')}
         </Button>

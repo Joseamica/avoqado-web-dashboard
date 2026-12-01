@@ -168,9 +168,14 @@
     "source": "Origen",
     "allSources": "Todos los Orígenes",
     "waiter": "Mesero",
-    "allWaiters": "Todos el personal"
+    "allWaiters": "Todos el personal",
+    "noDevice": "Sin aparato (en línea o panel)",
+    "movedDevice": "Aparato trasladado",
+    "searchDevice": "Buscar aparato...",
+    "filterByDevice": "Filtrar por aparato"
   },
   "columns": {
+    "device": "Aparato",
     "date": "Fecha",
     "waiter": "Mesero",
     "merchantAccount": "Cuenta Comercial",

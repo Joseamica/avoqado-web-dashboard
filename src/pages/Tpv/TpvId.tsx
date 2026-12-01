@@ -109,9 +109,13 @@ import {
   getDeviceIdentifier,
   getDevicePerformance,
   getDeviceRole,
+  asignadasQueBloquean,
+  llaveDeAngelPayEnOtroNegocio,
   looksLikeWindows,
+  sePuedeVincular,
   type DeviceListInput,
 } from './deviceListPresentation'
+import { isProviderCompatibleWithBrand } from '@/lib/providerDeviceCompatibility'
 
 /** Cada cuánto se refresca sola la ficha de una computadora con el POS de Windows (hz:a5fa2439:D2). */
 const WINDOWS_DETAIL_REFETCH_MS = 15_000
@@ -481,7 +485,18 @@ function TpvIdContent() {
   // Get assigned merchant accounts (full objects)
   const assignedMerchantIds = cuentasLeidas ?? []
   const assignedMerchantAccounts = merchantAccounts.filter((m: MerchantAccount) => assignedMerchantIds.includes(m.id))
-  const availableMerchantAccounts = merchantAccounts.filter((m: MerchantAccount) => !assignedMerchantIds.includes(m.id))
+  // Sólo lo que el SERVIDOR aceptaría vincular a ESTA terminal (marca y negocio del usuario de AngelPay).
+  const sinAsignar = merchantAccounts.filter((m: MerchantAccount) => !assignedMerchantIds.includes(m.id))
+  // El SERVIDOR revisa la lista completa: con una asignada que no pasa, cualquier vínculo nuevo fallaría.
+  const bloqueadoras = terminalDetails ? asignadasQueBloquean(assignedMerchantAccounts, terminalDetails) : []
+  const availableMerchantAccounts =
+    terminalDetails && bloqueadoras.length === 0 ? sinAsignar.filter((m: MerchantAccount) => sePuedeVincular(m, terminalDetails)) : []
+  const hayAngelPayDeOtroNegocio =
+    !!terminalDetails &&
+    sinAsignar.some(
+      (m: MerchantAccount) =>
+        isProviderCompatibleWithBrand(m.provider?.code ?? '', terminalDetails.brand) && llaveDeAngelPayEnOtroNegocio(m, terminalDetails),
+    )
 
   useEffect(() => {
     if (tpvId && tpv?.name) {
@@ -509,11 +524,13 @@ function TpvIdContent() {
         description: 'La cuenta de comercio se ha asignado a la terminal',
       })
       setMerchantAccountToLink('')
-    } catch (_error) {
+    } catch (error) {
       toast({
         variant: 'destructive',
         title: 'Error',
-        description: 'No se pudo vincular la cuenta de comercio',
+        // La razón del SERVIDOR (p. ej. «La llave de AngelPay … es de otro negocio»), no un «no se pudo» sin causa.
+        description:
+          (error as { response?: { data?: { message?: string } } })?.response?.data?.message || 'No se pudo vincular la cuenta de comercio',
       })
     } finally {
       setIsLinkingMerchant(false)
@@ -1509,7 +1526,7 @@ function TpvIdContent() {
                                         merchantAccounts.length === 0
                                           ? 'No hay cuentas en el venue'
                                           : availableMerchantAccounts.length === 0
-                                            ? 'Todas las cuentas ya están asignadas'
+                                            ? 'No hay cuentas que se puedan vincular a esta terminal'
                                             : 'Seleccionar cuenta...'
                                       }
                                     />
@@ -1545,6 +1562,23 @@ function TpvIdContent() {
                                       Crear cuenta de comercio
                                     </Link>{' '}
                                     para poder vincularla
+                                  </p>
+                                )}
+                                {bloqueadoras.length > 0 && (
+                                  <p className="text-center text-xs text-destructive">
+                                    Antes de vincular otra, quita{' '}
+                                    {bloqueadoras.map(m => `«${m.displayName || m.externalMerchantId}»`).join(', ')}: no puede cobrar en esta
+                                    terminal.
+                                  </p>
+                                )}
+                                {hayAngelPayDeOtroNegocio && (
+                                  <p className="text-center text-xs text-muted-foreground" data-tour="tpv-angelpay-otro-negocio">
+                                    Las cuentas de AngelPay de otra sucursal no aparecen: cada sucursal cobra con su propia cuenta de
+                                    AngelPay.{' '}
+                                    <Link to={`${fullBasePath}/merchant-accounts`} className="text-amber-600 underline dark:text-amber-400">
+                                      Dala de alta aquí
+                                    </Link>
+                                    .
                                   </p>
                                 )}
                               </div>

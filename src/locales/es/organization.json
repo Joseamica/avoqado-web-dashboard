@@ -369,6 +369,7 @@
   },
   "team": {
     "title": "Equipo",
+    "invite": "Agregar al equipo",
     "subtitle": "{{count}} miembros del equipo en todas las sucursales",
     "searchPlaceholder": "Buscar miembros del equipo...",
     "allVenues": "Todas las Sucursales",

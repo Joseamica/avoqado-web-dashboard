@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+
+// «Mi perfil»: el PIN sólo viaja si la persona lo cambió; quien trae un PIN histórico de 8 debe poder cambiar su teléfono.
+
+const patch = vi.fn()
+vi.mock('@/api', () => ({ __esModule: true, default: { patch: (...a: any[]) => patch(...a), get: vi.fn() } }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/v1' }) }))
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({
+    user: { id: 'u1', email: 'ana@example.com', firstName: 'Ana', lastName: 'López', phone: '5511111111', venues: [{ id: 'v1', pin: '12345678' }] },
+  }),
+}))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: () => '', formatDateTime: () => '' }) }))
+vi.mock('@/services/googleCalendar.service', () => ({ default: { listConnections: vi.fn().mockResolvedValue({ connections: [] }) } }))
+vi.mock('@/services/supportWhatsapp.service', () => ({ getSupportStatus: vi.fn().mockResolvedValue({}) }))
+vi.mock('@/pages/GoogleCalendar/components/GoogleCalendarConnectionCard', () => ({ GoogleCalendarConnectionCard: () => null }))
+vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: () => null }))
+
+import ProfileSettings from '../ProfileSettings'
+
+const montar = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ProfileSettings />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+describe('Mi perfil: PIN', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    patch.mockResolvedValue({ data: {} })
+  })
+
+  it('con un PIN guardado de 8, cambiar sólo el teléfono no manda pin ni da error de PIN', async () => {
+    montar()
+    const tel = await screen.findByDisplayValue('5511111111')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5522222222')
+    await userEvent.click(screen.getByRole('button', { name: 'common:save' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalled())
+    const cuerpo = patch.mock.calls[0][1]
+    expect(cuerpo.phone).toBe('5522222222')
+    expect('pin' in cuerpo).toBe(false)
+  })
+
+  it('cambiar el PIN a 1234567 sí lo manda', async () => {
+    montar()
+    const pin = await screen.findByDisplayValue('12345678')
+    await userEvent.clear(pin)
+    await userEvent.type(pin, '1234567')
+    await userEvent.click(screen.getByRole('button', { name: 'common:save' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalled())
+    expect(patch.mock.calls[0][1].pin).toBe('1234567')
+  })
+
+  it('pegar «1234-567890» manda los 10 dígitos (el guion no cuenta para el tope)', async () => {
+    montar()
+    const pin = (await screen.findByDisplayValue('12345678')) as HTMLInputElement
+    await userEvent.clear(pin)
+    await userEvent.paste('1234-567890')
+    expect(pin.value).toBe('1234567890')
+    await userEvent.click(screen.getByRole('button', { name: 'common:save' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalled())
+    expect(patch.mock.calls[0][1].pin).toBe('1234567890')
+  })
+})

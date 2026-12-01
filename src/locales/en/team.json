@@ -41,6 +41,7 @@
     "validation": {
       "pinMinLength": "PIN must be at least 4 digits",
       "pinMaxLength": "PIN cannot exceed 10 digits",
+      "pinOcho": "An 8-digit PIN cannot be used: the terminal reserves it for support access. Use 4 to 7, 9 or 10 digits.",
       "pinOnlyDigits": "PIN must contain only numbers",
       "pinUnavailable": "PIN unavailable. Please choose a different one."
     }
@@ -82,7 +83,8 @@
       "lastNameMax": "Last name cannot exceed 50 characters",
       "roleRequired": "Role is required",
       "messageMax": "Message cannot exceed 500 characters",
-      "pinFormat": "PIN must be 4-10 digits"
+      "pinFormat": "PIN must be 4-10 digits",
+      "pinOcho": "An 8-digit PIN cannot be used: the terminal reserves it for support access. Use 4 to 7, 9 or 10 digits."
     },
     "invitationError": "Failed to send invitation",
     "invitationNotFound": "Pending invitation not found",
@@ -91,12 +93,38 @@
       "description": "A pending invitation already exists for {{email}}. Would you like to resend the invitation?",
       "resend": "Resend invitation",
       "resending": "Resending..."
+    },
+    "una": {
+      "title": "Add to the team",
+      "submitPin": "Add to the team",
+      "submitEmail": "Send invitation",
+      "sectionPersona": "Person details",
+      "sectionAcceso": "How they will sign in",
+      "laPersona": "the person",
+      "pinLabel": "PIN",
+      "pinHelp": "With a PIN they can use the terminal and the POS today, no email needed.",
+      "emailLabel": "Email (optional)",
+      "emailHelp": "So they can enter the dashboard: they receive an invitation.",
+      "ambos": "Fill in only one. With a PIN they use the terminal and the POS today, no email. With an email they receive an invitation to enter the dashboard.",
+      "quitarCorreo": "Remove the email",
+      "quitarPin": "Remove the PIN",
+      "ninguno": "Enter a PIN or an email so you can add them.",
+      "mensajeLabel": "Message in the email (optional)",
+      "pedirPin": "Ask them for a PIN when they accept",
+      "resumenTitulo": "How {{name}} will sign in",
+      "resumenPinTerminal": "Terminal: with their PIN.",
+      "resumenPinPos": "POS: with their PIN.",
+      "resumenPinPanel": "Dashboard: no access (no email).",
+      "resumenCorreoPanel": "Dashboard: an invitation is sent to {{email}}.",
+      "resumenCorreoConPin": "Terminal and POS: they create their PIN when accepting. It only works at this location.",
+      "resumenCorreoSinPin": "Terminal and POS: a PIN is not required; if they end up without a PIN here, set it in «Edit». It only works at this location.",
+      "resumenCorreoPinesPrevios": "If they were already on the team: if they choose a new PIN when accepting, that is the one that works at this location. Otherwise, where their access is still active they keep their PIN; where it was inactive (removed or suspended by the plan limit), they come back without a PIN."
     }
   },
   "header": {
     "title": "People",
     "subtitle": "Your people at this location: invite them, give them a position and decide what they can do",
-    "inviteButton": "Invite Member",
+    "inviteButton": "Add to team",
     "inviteDialog": {
       "title": "Invite Team Member",
       "desc": "Send an invitation to a new team member to join your venue"

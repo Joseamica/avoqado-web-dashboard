@@ -32,6 +32,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useAccess } from '@/hooks/use-access'
 import { useWhiteLabelConfig } from '@/hooks/useWhiteLabelConfig'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 import { StaffDocuments } from './components/StaffDocuments'
 import { WorkScheduleSection } from './components/WorkScheduleSection'
 import { NivelDePagoSection } from './components/NivelDePagoSection'
@@ -152,7 +153,7 @@ export default function TeamId() {
       [],
       ['Información Personal'],
       ['Nombre', `${m.firstName} ${m.lastName}`],
-      ['Email', m.email],
+      ['Email', correoParaMostrar(m.email, !!m.pin)],
       ['Rol', getCustomRoleDisplayName(m.role)],
       ['Estado', m.active ? 'Activo' : 'Inactivo'],
       ['PIN', m.pin ? 'Asignado' : 'No asignado'],
@@ -307,7 +308,7 @@ export default function TeamId() {
             <div className="flex items-center gap-4 mt-1.5 text-sm text-muted-foreground flex-wrap">
               <span className="flex items-center gap-1.5">
                 <Mail className="h-3.5 w-3.5" />
-                {memberDetails.email}
+                {correoParaMostrar(memberDetails.email, !!memberDetails.pin)}
               </span>
               <span className="flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5" />
