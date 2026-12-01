@@ -168,9 +168,14 @@
     "source": "Source",
     "allSources": "All Sources",
     "waiter": "Waiter",
-    "allWaiters": "All Waiters"
+    "allWaiters": "All Waiters",
+    "noDevice": "No device (online or dashboard)",
+    "movedDevice": "Moved device",
+    "searchDevice": "Search device...",
+    "filterByDevice": "Filter by device"
   },
   "columns": {
+    "device": "Device",
     "date": "Date",
     "waiter": "Waiter",
     "merchantAccount": "Merchant Account",

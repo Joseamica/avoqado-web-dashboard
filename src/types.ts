@@ -1177,6 +1177,8 @@ export interface Payment {
   exchange?: ExchangeLinks
   /** Medio de sistema (`STORE_CREDIT`, `GIFT_CARD`…), opcional: un servidor viejo no lo manda. */
   tenderSystemKind?: string | null
+  /** Aparato que hizo el cobro (terminal o POS); null = sin aparato; `name` null = terminal trasladada. Opcional: servidor viejo. */
+  device?: { id: string; name: string | null } | null
   id: string
   venueId: string
   venue?: Venue
