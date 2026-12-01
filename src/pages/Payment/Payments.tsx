@@ -55,7 +55,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { cloneElement, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -106,6 +106,21 @@ const formatCardBrandLabel = (brand: string): string => {
     default:
       return brand.charAt(0) + brand.slice(1).toLowerCase().replace(/_/g, ' ')
   }
+}
+
+/**
+ * Vuelve a pedir las opciones de un filtro cada vez que se abre su píldora: el contenido sólo se monta al abrir. Le pasa al hijo
+ * lo que la píldora le inyecta (`onClose`).
+ */
+function ConOpcionesFrescas({
+  refrescar,
+  children,
+  ...inyectado
+}: { refrescar: () => unknown; children: ReactElement } & Record<string, unknown>) {
+  useEffect(() => {
+    void refrescar()
+  }, [refrescar])
+  return cloneElement(children, inyectado)
 }
 
 export default function Payments() {
@@ -423,17 +438,8 @@ export default function Payments() {
     ],
     [filterOptionsData, t],
   )
-  // La primera venta de una caja nueva llega por el socket a la tabla; sin esto, el selector no la ofrecía hasta recargar.
+  // Una caja nueva aparece en el selector sin recargar: se vuelve a pedir cada vez que se abre «Aparato» (ver `ConOpcionesFrescas`).
   const { refetch: refetchFilterOptions } = filterOptionsQuery
-  const hayAparatoNuevo = useMemo(
-    () =>
-      filterOptionsData !== undefined &&
-      paymentsLoaded.some(p => p.device && !(filterOptionsData.devices ?? []).some(d => d.id === p.device!.id)),
-    [paymentsLoaded, filterOptionsData],
-  )
-  useEffect(() => {
-    if (hayAparatoNuevo) void refetchFilterOptions()
-  }, [hayAparatoNuevo, refetchFilterOptions])
 
   // Reset all filters
   const resetFilters = useCallback(() => {
@@ -1445,17 +1451,19 @@ export default function Payments() {
                   isActive={deviceFilter.length > 0}
                   onClear={() => setDeviceFilter([])}
                 >
-                  <CheckboxFilterContent
-                    fuente={filterOptionsQuery}
-                    title={t('filters.filterByDevice')}
-                    options={deviceOptions}
-                    selectedValues={deviceFilter}
-                    onApply={setDeviceFilter}
-                    searchable={deviceOptions.length > 5}
-                    searchPlaceholder={t('filters.searchDevice')}
-                    applyLabel={tCommon('apply')}
-                    clearLabel={tCommon('clear')}
-                  />
+                  <ConOpcionesFrescas refrescar={refetchFilterOptions}>
+                    <CheckboxFilterContent
+                      fuente={filterOptionsQuery}
+                      title={t('filters.filterByDevice')}
+                      options={deviceOptions}
+                      selectedValues={deviceFilter}
+                      onApply={setDeviceFilter}
+                      searchable={deviceOptions.length > 5}
+                      searchPlaceholder={t('filters.searchDevice')}
+                      applyLabel={tCommon('apply')}
+                      clearLabel={tCommon('clear')}
+                    />
+                  </ConOpcionesFrescas>
                 </FilterPill>
 
                 {/* Subtotal Filter Pill */}
