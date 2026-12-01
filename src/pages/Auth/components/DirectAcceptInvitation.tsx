@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -29,7 +30,6 @@ interface DirectAcceptInvitationProps {
   requirePin?: boolean
 }
 
-const PIN_PATTERN = /^\d{4,10}$/
 
 export function DirectAcceptInvitation({
   invitationDetails,
@@ -40,8 +40,8 @@ export function DirectAcceptInvitation({
   const { t } = useTranslation(['inviteAccept', 'common'])
   const [pin, setPin] = useState('')
 
-  const pinValid = !requirePin || PIN_PATTERN.test(pin)
-  const showPinError = requirePin && pin.length > 0 && !PIN_PATTERN.test(pin)
+  const pinValid = !requirePin || motivoPinInvalido(pin) === null
+  const showPinError = requirePin && pin.length > 0 ? motivoPinInvalido(pin, { formato: t('validation.pinFormat'), ocho: t('validation.pinOcho') }) : null
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background py-12 px-4 sm:px-6 lg:px-8">
@@ -84,12 +84,11 @@ export function DirectAcceptInvitation({
                 id="direct-accept-pin"
                 inputMode="numeric"
                 autoComplete="off"
-                maxLength={10}
                 placeholder={t('placeholders.pin')}
                 value={pin}
-                onChange={e => setPin(e.target.value.replace(/\D/g, ''))}
+                onChange={e => setPin(soloDigitosDePin(e.target.value))}
               />
-              {showPinError && <p className="text-sm text-red-600">{t('validation.pinFormat')}</p>}
+              {showPinError && <p className="text-sm text-red-600">{showPinError}</p>}
             </div>
           )}
 

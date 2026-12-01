@@ -20,6 +20,8 @@ import { StaffRole } from '@/types'
 import teamService, { TeamMember, UpdateTeamMemberRequest } from '@/services/team.service'
 import permissionSetService from '@/services/permissionSet.service'
 import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissions'
+import { soloDigitosDePin } from '@/utils/pin'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 type EditTeamMemberFormData = {
   role?: StaffRole
@@ -55,6 +57,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       .min(4, t('edit.validation.pinMinLength'))
       .max(10, t('edit.validation.pinMaxLength'))
       .regex(/^\d+$/, t('edit.validation.pinOnlyDigits'))
+      .refine(pin => pin.length !== 8, t('edit.validation.pinOcho'))
       .optional()
       .or(z.literal('')),
   })
@@ -203,7 +206,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
           <h3 className="font-semibold text-foreground">
             {teamMember.firstName} {teamMember.lastName}
           </h3>
-          <p className="text-sm text-muted-foreground">{teamMember.email}</p>
+          <p className="text-sm text-muted-foreground">{correoParaMostrar(teamMember.email, !!teamMember.pin)}</p>
         </div>
         <Badge variant="soft" className={getRoleBadgeColor(teamMember.role, staffInfo?.role)}>
           {getRoleLabel(teamMember.role)}
@@ -307,8 +310,9 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
             type={showPin ? 'text' : 'password'}
             placeholder={t('edit.newPin')}
             className="pr-10"
-            maxLength={10}
-            {...register('pin')}
+            inputMode="numeric"
+            autoComplete="off"
+            {...register('pin', { setValueAs: soloDigitosDePin, onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
           />
           <button
             type="button"

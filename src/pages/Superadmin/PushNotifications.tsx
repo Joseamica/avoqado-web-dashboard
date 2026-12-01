@@ -15,6 +15,7 @@ import { Bell, CheckCircle2, RefreshCw, Search, Send, Smartphone, Users } from '
 import { useState } from 'react'
 import api from '@/api'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { correoParaMostrar } from '@/utils/correoDeRelleno'
 
 interface DeviceToken {
   id: string
@@ -304,7 +305,7 @@ function PushNotifications() {
                     <TableCell className="font-medium">
                       {staff.firstName} {staff.lastName}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{staff.email}</TableCell>
+                    <TableCell className="text-muted-foreground">{correoParaMostrar(staff.email)}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {staff.venues.slice(0, 2).map(v => (

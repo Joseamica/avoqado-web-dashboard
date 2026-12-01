@@ -73,20 +73,20 @@ export function useTeamInvitationTour() {
       steps: [
         {
           popover: {
-            title: t('tour.welcome.title', { defaultValue: '👥 Invita a tu equipo' }),
+            title: t('tour.welcome.title', { defaultValue: '👥 Agrega a tu equipo' }),
             description: t('tour.welcome.description', {
               defaultValue:
-                'Te voy a guiar para que invites a tu primer miembro. Cada persona puede tener un rol distinto (Mesero, Cajero, Gerente…) y el sistema controla qué puede ver y hacer.',
+                'Te voy a guiar para que agregues a tu primer miembro. Cada persona puede tener un rol distinto (Mesero, Cajero, Gerente…) y el sistema controla qué puede ver y hacer.',
             }),
           },
         },
         {
           element: '[data-tour="team-invite-btn"]',
           popover: {
-            title: t('tour.invite.title', { defaultValue: 'Botón "Invitar miembro"' }),
+            title: t('tour.invite.title', { defaultValue: 'Botón "Agregar al equipo"' }),
             description: t('tour.invite.description', {
               defaultValue:
-                'Haz clic aquí para abrir el formulario. Le mandamos un correo a la persona con el link para crear su cuenta y entrar a tu negocio.',
+                'Haz clic aquí para abrir el formulario. Puedes darle un PIN (entra a la terminal y al POS, sin correo) o un correo (le mandamos una invitación para entrar al panel).',
             }),
             side: 'bottom',
             align: 'end',
@@ -102,10 +102,10 @@ export function useTeamInvitationTour() {
         {
           element: '[data-tour="team-invite-email"]',
           popover: {
-            title: t('tour.email.title', { defaultValue: 'Correo del invitado' }),
+            title: t('tour.email.title', { defaultValue: 'Correo (opcional)' }),
             description: t('tour.email.description', {
               defaultValue:
-                'Escribe el correo de la persona. Le llegará un email con el link para aceptar la invitación.',
+                'Escribe el correo sólo si va a entrar al panel: le llegará una invitación. Si va a entrar con PIN, déjalo vacío y escribe el PIN. Es uno o el otro.',
             }),
             side: 'bottom',
             align: 'start',
@@ -126,10 +126,10 @@ export function useTeamInvitationTour() {
         {
           element: '[data-tour="team-invite-submit"]',
           popover: {
-            title: t('tour.submit.title', { defaultValue: 'Enviar invitación' }),
+            title: t('tour.submit.title', { defaultValue: 'Agregar al equipo' }),
             description: t('tour.submit.description', {
               defaultValue:
-                'Listo. Cuando la persona acepte, aparecerá en tu tabla de miembros y podrá entrar al dashboard con sus permisos.',
+                'Listo. Con PIN, la persona aparece de inmediato en tu tabla y entra a la terminal y al POS. Con correo, aparece cuando acepte la invitación.',
             }),
             side: 'top',
             align: 'end',

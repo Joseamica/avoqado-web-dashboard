@@ -41,6 +41,7 @@
     "validation": {
       "pinMinLength": "El PIN debe tener al menos 4 dígitos",
       "pinMaxLength": "El PIN no puede tener más de 10 dígitos",
+      "pinOcho": "Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10.",
       "pinOnlyDigits": "El PIN debe contener solo números",
       "pinUnavailable": "PIN no disponible. Por favor, elige otro diferente."
     }
@@ -82,7 +83,8 @@
       "lastNameMax": "El apellido no puede exceder 50 caracteres",
       "roleRequired": "El rol es requerido",
       "messageMax": "El mensaje no puede exceder 500 caracteres",
-      "pinFormat": "El PIN debe tener entre 4 y 10 dígitos"
+      "pinFormat": "El PIN debe tener entre 4 y 10 dígitos",
+      "pinOcho": "Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10."
     },
     "invitationError": "Error al enviar la invitación",
     "invitationNotFound": "No se encontró la invitación pendiente",
@@ -91,12 +93,38 @@
       "description": "Ya existe una invitación pendiente para {{email}}. ¿Deseas reenviar la invitación?",
       "resend": "Reenviar invitación",
       "resending": "Reenviando..."
+    },
+    "una": {
+      "title": "Agregar al equipo",
+      "submitPin": "Agregar al equipo",
+      "submitEmail": "Mandar invitación",
+      "sectionPersona": "Datos de la persona",
+      "sectionAcceso": "Cómo va a entrar",
+      "laPersona": "la persona",
+      "pinLabel": "PIN",
+      "pinHelp": "Con PIN entra hoy a la terminal y al POS, sin correo.",
+      "emailLabel": "Correo (opcional)",
+      "emailHelp": "Para que entre al panel: le llega una invitación.",
+      "ambos": "Escribe sólo uno. Con PIN entra hoy a la terminal y al POS, sin correo. Con correo le llega una invitación para entrar al panel.",
+      "quitarCorreo": "Quitar el correo",
+      "quitarPin": "Quitar el PIN",
+      "ninguno": "Escribe un PIN o un correo para poder agregarlo.",
+      "mensajeLabel": "Mensaje en el correo (opcional)",
+      "pedirPin": "Pedirle PIN al aceptar",
+      "resumenTitulo": "Así va a entrar {{name}}",
+      "resumenPinTerminal": "Terminal: con su PIN.",
+      "resumenPinPos": "POS: con su PIN.",
+      "resumenPinPanel": "Panel: no entra (sin correo).",
+      "resumenCorreoPanel": "Panel: le llega una invitación a {{email}}.",
+      "resumenCorreoConPin": "Terminal y POS: crea su PIN al aceptar. Sirve sólo en esta sucursal.",
+      "resumenCorreoSinPin": "Terminal y POS: el PIN no es obligatorio; si se queda sin PIN aquí, se lo pones en «Editar». Sirve sólo en esta sucursal.",
+      "resumenCorreoPinesPrevios": "Si ya estaba en el equipo: si elige un PIN nuevo al aceptar, ése es el que sirve en esta sucursal. En lo demás, donde su acceso sigue activo conserva su PIN; donde estaba inactivo (dado de baja o suspendido por el límite del plan), vuelve sin PIN."
     }
   },
   "header": {
     "title": "Personas",
     "subtitle": "Tu gente en esta sucursal: invítala, dale su puesto y decide qué puede hacer",
-    "inviteButton": "Invitar Miembro",
+    "inviteButton": "Agregar al equipo",
     "inviteDialog": {
       "title": "Invitar Nuevo Miembro",
       "desc": "Envía una invitación a un nuevo miembro para unirse a tu venue"

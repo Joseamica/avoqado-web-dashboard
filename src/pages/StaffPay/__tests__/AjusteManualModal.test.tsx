@@ -334,3 +334,13 @@ describe('AjusteManualModal', () => {
     expect(screen.queryByText(/manualAdjust\.pending/)).toBeNull()
   })
 })
+
+describe('AjusteManualModal: correo de relleno', () => {
+  it('quien se agregó con PIN no enseña su correo interno, ni en la lista ni ya elegido', () => {
+    m.equipo.mockReturnValue({ data: { data: [persona('s1', 'Carla', 'QA', 'tpv-abc-1700000000-x1@internal.avoqado.io')] } })
+    const { container } = render(<AjusteManualModal open onOpenChange={() => {}} sedes={['v1']} />)
+    expect(screen.getByRole('button', { name: 'Carla QA - Sin correo' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Carla QA/ }))
+    expect(container.textContent).not.toContain('internal.avoqado.io')
+  })
+})

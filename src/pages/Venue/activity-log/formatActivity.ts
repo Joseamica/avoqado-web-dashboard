@@ -6,6 +6,8 @@
  * la lista por días.
  */
 
+import { esCorreoDeRelleno, SIN_CORREO } from '@/utils/correoDeRelleno'
+
 // ── Identificadores ───────────────────────────────────────────────────────────
 
 const CUID_RE = /^c[a-z0-9]{20,32}$/i
@@ -59,6 +61,9 @@ export type WordFn = (word: 'yes' | 'no' | 'empty') => string
 
 const isOpaqueIdString = (v: unknown): v is string => typeof v === 'string' && isOpaqueId(v)
 
+// Un correo interno de relleno (persona agregada sólo con PIN) nunca se enseña: ni suelto, ni en una lista, ni dentro de un objeto.
+const sinRelleno = (_k: string, v: unknown) => (typeof v === 'string' && esCorreoDeRelleno(v) ? SIN_CORREO : v)
+
 export function formatDetailValue(value: unknown, word: WordFn): string {
   if (value === null || value === undefined || value === '') return word('empty')
   if (typeof value === 'boolean') return value ? word('yes') : word('no')
@@ -66,16 +71,16 @@ export function formatDetailValue(value: unknown, word: WordFn): string {
     if (value.length === 0) return word('empty')
     // hz:nube0000:na9a2722: una lista de ids internos (`orderDiscountIds`) no le dice nada a una persona; cuántos son, sí.
     if (value.every(isOpaqueIdString)) return String(value.length)
-    if (value.every(v => typeof v === 'string' || typeof v === 'number')) return value.join(', ')
-    return JSON.stringify(value)
+    if (value.every(v => typeof v === 'string' || typeof v === 'number')) return value.map(v => sinRelleno('', v)).join(', ')
+    return JSON.stringify(value, sinRelleno)
   }
   if (typeof value === 'object') {
     // Lo mismo con un mapa por id (`porDescuento: { <id>: 2 }`): se dice de cuántos es.
     const keys = Object.keys(value as Record<string, unknown>)
     if (keys.length > 0 && keys.every(isOpaqueId)) return String(keys.length)
-    return JSON.stringify(value)
+    return JSON.stringify(value, sinRelleno)
   }
-  return String(value)
+  return String(sinRelleno('', value))
 }
 
 export interface DetailRow {
