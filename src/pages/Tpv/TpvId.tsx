@@ -1549,10 +1549,10 @@ function TpvIdContent() {
                                 )}
                                 {hayAngelPayDeOtroNegocio && (
                                   <p className="text-center text-xs text-muted-foreground" data-tour="tpv-angelpay-otro-negocio">
-                                    Las cuentas de AngelPay cuyo usuario es de otra sucursal no aparecen. Para cobrar aquí con la misma
-                                    afiliación, pide a AngelPay otro usuario para esta sucursal y{' '}
+                                    Las cuentas de AngelPay de otra sucursal no aparecen: cada sucursal cobra con su propia cuenta de
+                                    AngelPay.{' '}
                                     <Link to={`${fullBasePath}/merchant-accounts`} className="text-amber-600 underline dark:text-amber-400">
-                                      dalo de alta aquí
+                                      Dala de alta aquí
                                     </Link>
                                     .
                                   </p>

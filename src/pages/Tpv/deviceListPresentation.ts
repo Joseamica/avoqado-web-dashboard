@@ -73,7 +73,9 @@ export function getDeviceRole(device: Pick<DeviceListInput, 'type'>): DeviceRole
  * lo que ya tiene (`actuales` sin definir), no hay lista que mandar, porque le quitaría sus otras cuentas.
  */
 export function cuentasAlVincular(actuales: string[] | undefined, cuenta: string): string[] | null {
-  return actuales ? [...actuales, cuenta] : null
+  // Sin repetidas: el SERVIDOR cuenta las cuentas que encuentra contra las que llegan, y una repetida (de altas viejas que la
+  // agregaron dos veces) le hacía rechazar cualquier vínculo nuevo.
+  return actuales ? [...new Set([...actuales, cuenta])] : null
 }
 export function cuentasAlQuitar(actuales: string[] | undefined, cuenta: string): string[] | null {
   return actuales ? actuales.filter(id => id !== cuenta) : null
