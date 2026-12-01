@@ -28,9 +28,9 @@ export interface BasicMetricsData {
   legacyUnavailable?: true
   /**
    * Aditivo (Asana 1221065540549451, 1-dic): las ventas del Resumen de ventas para el mismo rango, para «Ventas netas», «Ventas
-   * brutas», descuentos y devoluciones del Inicio. Ausente con un server viejo.
+   * brutas», descuentos y devoluciones del Inicio. Ausente con un server viejo; `null` si el Resumen falló o le faltaron cobros.
    */
-  ventas?: { grossSales: number | null; discounts: number | null; refunds: number; netSales: number | null }
+  ventas?: { grossSales: number | null; discounts: number | null; refunds: number; netSales: number | null } | null
 }
 
 export interface ChartData {
