@@ -1053,7 +1053,8 @@
       "locked": "Bloqueada: nadie puede usarla hasta que la desbloquees."
     },
     "tabs": {
-      "messages": "Mensajes"
+      "messages": "Mensajes",
+      "security": "Seguridad"
     },
     "sections": {
       "thisDevice": "Este dispositivo",
@@ -1262,5 +1263,30 @@
     "menusCargados": "{{cargados}} de {{total}} menús",
     "mostrarMasMenus": "Mostrar más menús",
     "menusDelAparato": "Menús de {{aparato}}: {{menus}}"
+  },
+  "screenLock": {
+    "title": "Bloqueo de pantalla con PIN",
+    "description": "Si nadie toca la pantalla de este aparato, se tapa y pide PIN. Viene apagado.",
+    "comingSoon": "Muy pronto",
+    "minutesLabel": "Se bloquea después de",
+    "minutes_one": "{{count}} minuto",
+    "minutes_other": "{{count}} minutos",
+    "coverage": "Se tapa sólo la pantalla del POS, sea la chica o la grande. La del cliente y el kiosco nunca se tapan.",
+    "activation": "Se activa cuando quien usa el aparato escribe su PIN una vez.",
+    "needsUpdate": "Este aparato necesita actualizar la app para bloquearse.",
+    "readOnly": "Sólo un administrador o propietario puede cambiarlo.",
+    "whoTitle": "Quién lo puede cambiar",
+    "whoBody": "Administradores, propietarios y superadmin. Los demás lo ven sin poder moverlo.",
+    "howTitle": "Cómo se entra",
+    "howBody": "Cada quien con su propio PIN: el sistema reconoce quién es y entra con su nombre y sus permisos. Sin internet, sólo quien tiene la sesión en ese aparato.",
+    "savedOn": "Bloqueo de pantalla prendido",
+    "savedOff": "Bloqueo de pantalla apagado",
+    "savedMinutes": "Se bloquea después de {{minutes}}",
+    "saveError": "No se guardó el bloqueo de pantalla",
+    "forbidden": "Sólo un administrador o propietario puede cambiar el bloqueo de pantalla.",
+    "movedVenue": "Este aparato cambió de sucursal: recarga la página.",
+    "uncertainTitle": "Revisando si se guardó",
+    "uncertain": "No hubo respuesta clara del servidor. Volvemos a leer cómo quedó.",
+    "loadError": "No se pudo cargar el bloqueo de pantalla."
   }
 }

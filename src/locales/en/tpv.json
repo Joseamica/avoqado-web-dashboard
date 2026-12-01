@@ -1032,7 +1032,8 @@
       "locked": "Locked: nobody can use it until you unlock it."
     },
     "tabs": {
-      "messages": "Messages"
+      "messages": "Messages",
+      "security": "Security"
     },
     "sections": {
       "thisDevice": "This device",
@@ -1241,5 +1242,30 @@
     "menusCargados": "{{cargados}} of {{total}} menus",
     "mostrarMasMenus": "Show more menus",
     "menusDelAparato": "Menus for {{aparato}}: {{menus}}"
+  },
+  "screenLock": {
+    "title": "Screen lock with PIN",
+    "description": "If nobody touches this device's screen, it gets covered and asks for a PIN. Off by default.",
+    "comingSoon": "Coming soon",
+    "minutesLabel": "Locks after",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "coverage": "Only the POS screen is covered, whether it is the small or the large one. The customer screen and the kiosk are never covered.",
+    "activation": "It turns on once the person using the device types their PIN.",
+    "needsUpdate": "This device needs to update the app to lock.",
+    "readOnly": "Only an administrator or owner can change it.",
+    "whoTitle": "Who can change it",
+    "whoBody": "Administrators, owners and superadmin. Everyone else sees it without being able to change it.",
+    "howTitle": "How people get in",
+    "howBody": "Each person with their own PIN: the system recognizes who they are and signs them in with their name and permissions. Without internet, only the person who has the session on that device.",
+    "savedOn": "Screen lock turned on",
+    "savedOff": "Screen lock turned off",
+    "savedMinutes": "Locks after {{minutes}}",
+    "saveError": "The screen lock was not saved",
+    "forbidden": "Only an administrator or owner can change the screen lock.",
+    "movedVenue": "This device moved to another location: reload the page.",
+    "uncertainTitle": "Checking whether it was saved",
+    "uncertain": "The server did not answer clearly. We are reading again how it ended up.",
+    "loadError": "The screen lock could not be loaded."
   }
 }
