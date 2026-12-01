@@ -103,6 +103,14 @@ export function sePuedeVincular(cuenta: CuentaParaVincular, terminal: TerminalPa
   return isProviderCompatibleWithBrand(cuenta.provider?.code ?? '', terminal.brand) && !llaveDeAngelPayEnOtroNegocio(cuenta, terminal)
 }
 
+/**
+ * El SERVIDOR revisa la lista COMPLETA al vincular (las que ya tiene + la nueva): una cuenta ya asignada que no pasa hace fallar
+ * cualquier vínculo nuevo. Mientras haya una, no se ofrece vincular y se dice cuál quitar.
+ */
+export function asignadasQueBloquean<T extends CuentaParaVincular>(asignadas: T[], terminal: TerminalParaVincular): T[] {
+  return asignadas.filter(cuenta => !sePuedeVincular(cuenta, terminal))
+}
+
 export type ActivationRoute = 'bindSerial' | 'generateCode'
 
 export function getActivationRoute(device: Pick<DeviceListInput, 'status' | 'serialNumber'>): ActivationRoute {

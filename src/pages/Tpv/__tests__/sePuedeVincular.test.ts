@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { llaveDeAngelPayEnOtroNegocio, sePuedeVincular } from '../deviceListPresentation'
+import { asignadasQueBloquean, llaveDeAngelPayEnOtroNegocio, sePuedeVincular } from '../deviceListPresentation'
 
 // Caso real (30-nov-2026): la N86 de una segunda sucursal ofrecía la cuenta de AngelPay de la primera, y el SERVIDOR la
 // rechazaba con ANGELPAY_LOGIN_EN_OTRO_NEGOCIO.
@@ -45,5 +45,21 @@ describe('sePuedeVincular (lo mismo que acepta el SERVIDOR)', () => {
 
   it('la marca se compara exacta, como el SERVIDOR (una marca cruda no pasa)', () => {
     expect(sePuedeVincular(angelpayDeA, { brand: 'Nexgo', venueId: SUCURSAL_A })).toBe(false)
+  })
+})
+
+describe('asignadasQueBloquean (el SERVIDOR revisa la lista completa)', () => {
+  it('una PAX que ya trae una cuenta de AngelPay: bloquea cualquier vínculo nuevo, aunque la candidata sea Blumon', () => {
+    const pax = { brand: 'PAX', venueId: SUCURSAL_A }
+    expect(sePuedeVincular(blumon, pax)).toBe(true)
+    expect(asignadasQueBloquean([angelpayDeA], pax)).toEqual([angelpayDeA])
+  })
+
+  it('una N86 de B con la cuenta de AngelPay de A ya asignada (estado viejo): también bloquea', () => {
+    expect(asignadasQueBloquean([angelpayDeA], { brand: 'NEXGO', venueId: SUCURSAL_B })).toEqual([angelpayDeA])
+  })
+
+  it('con todas las asignadas en regla no bloquea nada', () => {
+    expect(asignadasQueBloquean([angelpayDeA, angelpayLegacy], { brand: 'NEXGO', venueId: SUCURSAL_A })).toEqual([])
   })
 })

@@ -53,7 +53,7 @@ import { TpvCommandType } from '@/types/tpv-commands'
 import { useTranslation } from 'react-i18next'
 import { ActivationCodeDialog } from './ActivationCodeDialog'
 import { ActivateTerminalModal } from './components/ActivateTerminalModal'
-import { cuentasAlQuitar, cuentasAlVincular, getActivationRoute, sePuedeVincular } from './deviceListPresentation'
+import { asignadasQueBloquean, cuentasAlQuitar, cuentasAlVincular, getActivationRoute, sePuedeVincular } from './deviceListPresentation'
 import {
   DeviceAppVersionCell,
   DeviceBatteryCell,
@@ -593,9 +593,11 @@ export default function Tpvs() {
               }
               const assignedAccounts = merchantAccounts.filter((m: MerchantAccount) => assignedIds.includes(m.id))
               const paraVincular = terminalParaVincularMap.get(terminal.id)
-              const availableAccounts = paraVincular
-                ? merchantAccounts.filter((m: MerchantAccount) => !assignedIds.includes(m.id) && sePuedeVincular(m, paraVincular))
-                : []
+              // El SERVIDOR revisa la lista completa: con una asignada que no pasa, cualquier vínculo nuevo fallaría.
+              const availableAccounts =
+                paraVincular && asignadasQueBloquean(assignedAccounts, paraVincular).length === 0
+                  ? merchantAccounts.filter((m: MerchantAccount) => !assignedIds.includes(m.id) && sePuedeVincular(m, paraVincular))
+                  : []
 
               // Check if venue has any merchant accounts at all
               const hasNoMerchantAccounts = merchantAccounts.length === 0

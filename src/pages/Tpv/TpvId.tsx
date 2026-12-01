@@ -107,6 +107,7 @@ import {
   getDeviceIdentifier,
   getDevicePerformance,
   getDeviceRole,
+  asignadasQueBloquean,
   llaveDeAngelPayEnOtroNegocio,
   looksLikeWindows,
   sePuedeVincular,
@@ -471,7 +472,10 @@ function TpvIdContent() {
   const assignedMerchantAccounts = merchantAccounts.filter((m: MerchantAccount) => assignedMerchantIds.includes(m.id))
   // Sólo lo que el SERVIDOR aceptaría vincular a ESTA terminal (marca y negocio del usuario de AngelPay).
   const sinAsignar = merchantAccounts.filter((m: MerchantAccount) => !assignedMerchantIds.includes(m.id))
-  const availableMerchantAccounts = terminalDetails ? sinAsignar.filter((m: MerchantAccount) => sePuedeVincular(m, terminalDetails)) : []
+  // El SERVIDOR revisa la lista completa: con una asignada que no pasa, cualquier vínculo nuevo fallaría.
+  const bloqueadoras = terminalDetails ? asignadasQueBloquean(assignedMerchantAccounts, terminalDetails) : []
+  const availableMerchantAccounts =
+    terminalDetails && bloqueadoras.length === 0 ? sinAsignar.filter((m: MerchantAccount) => sePuedeVincular(m, terminalDetails)) : []
   const hayAngelPayDeOtroNegocio =
     !!terminalDetails &&
     sinAsignar.some(
@@ -1534,6 +1538,13 @@ function TpvIdContent() {
                                       Crear cuenta de comercio
                                     </Link>{' '}
                                     para poder vincularla
+                                  </p>
+                                )}
+                                {bloqueadoras.length > 0 && (
+                                  <p className="text-center text-xs text-destructive">
+                                    Antes de vincular otra, quita{' '}
+                                    {bloqueadoras.map(m => `«${m.displayName || m.externalMerchantId}»`).join(', ')}: no puede cobrar en esta
+                                    terminal.
                                   </p>
                                 )}
                                 {hayAngelPayDeOtroNegocio && (
