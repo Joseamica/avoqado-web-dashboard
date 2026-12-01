@@ -48,6 +48,11 @@ describe('la selección del editor sigue la regla de la lista exacta (hz:e255fb6
     for (const d of PERMISSION_DEPENDENCIES['orders:update'] ?? []) expect(sel).toContain(d)
   })
 
+  it('🔴 (v4-r2 #4) la cadena se recorre completa aunque una intermedia ya esté marcada', () => {
+    const sel = marcarConLoQueNecesita(['orders:update'], 'orders:merge')
+    for (const d of PERMISSION_DEPENDENCIES['orders:update'] ?? []) expect(sel).toContain(d)
+  })
+
   it('«viene incluido en» sólo bloquea casillas MARCADAS (una apagada se puede marcar)', () => {
     expect(incluidosEn(['orders:merge', 'orders:update']).get('orders:update')).toBe('orders:merge')
     expect(incluidosEn(['orders:merge']).has('orders:update')).toBe(false)
@@ -72,5 +77,10 @@ describe('la selección del editor sigue la regla de la lista exacta (hz:e255fb6
     expect(quitables).toEqual(expect.arrayContaining(['orders:merge', 'tables:read']))
     expect(quitables).not.toContain('orders:read')
   })
-})
 
+  it('🔴 (v4-r2 #5) lo que necesita un permiso que el editor no enseña no se quita en bloque', () => {
+    const bloqueos = new Map([['inventory:org-manage', 'serialized-inventory:change-category']])
+    const sel = ['inventory:org-manage', 'serialized-inventory:change-category', 'inventory:read']
+    expect(quitablesJuntos(sel, ['inventory:org-manage'], bloqueos)).toEqual([])
+  })
+})

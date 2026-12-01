@@ -227,14 +227,10 @@ function PermissionGroupSection({
     if (disabled) return
 
     const shouldEnable = !allEnabled
-    allGroupPermissions.forEach(p => {
-      if (isOwnRole && CRITICAL_PERMISSIONS.includes(p)) return
-      if (shouldEnable && !selectedPermissions.has(p)) {
-        onChange(p, true)
-      } else if (!shouldEnable && selectedPermissions.has(p)) {
-        onChange(p, false)
-      }
-    })
+    const candidatos = allGroupPermissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)))
+    if (shouldEnable) candidatos.forEach(p => !selectedPermissions.has(p) && onChange(p, true))
+    // Apagar el grupo: sólo lo que se puede quitar junto (hz:e255fb63:D3).
+    else quitablesJuntos([...selectedPermissions], candidatos, impliedMap).forEach(p => onChange(p, false))
   }
 
   return (
@@ -384,13 +380,13 @@ export function PermissionDetailPanel({
     if (isFullyEnabled) {
       // Sólo lo que se puede quitar junto: lo que necesita una casilla que se queda, se queda (hz:e255fb63:D3).
       const candidatos = categoryPermissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)))
-      quitablesJuntos([...selectedPermissions], candidatos).forEach(permission => onChange(permission, false))
+      quitablesJuntos([...selectedPermissions], candidatos, impliedMap).forEach(permission => onChange(permission, false))
     } else {
       categoryPermissions.forEach(permission => {
         if (!selectedPermissions.has(permission)) onChange(permission, true)
       })
     }
-  }, [disabled, categoryPermissions, isFullyEnabled, selectedPermissions, onChange, isOwnRole])
+  }, [disabled, categoryPermissions, isFullyEnabled, selectedPermissions, onChange, isOwnRole, impliedMap])
 
   if (!category) return null
 

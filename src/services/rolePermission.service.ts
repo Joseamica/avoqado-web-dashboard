@@ -17,6 +17,11 @@ export interface RolePermission {
    * Opcional: un backend viejo no lo manda.
    */
   deniedPermissions?: string[]
+  /**
+   * Para cada permiso que el rol tiene, uno que lo necesita (hz:e255fb63:D3). Sirve para bloquear casillas que necesita un
+   * permiso que este editor no enseña. Opcional: un SERVIDOR viejo no lo manda.
+   */
+  incluidoEn?: Record<string, string>
   isCustom: boolean
   modifiedBy: {
     id: string

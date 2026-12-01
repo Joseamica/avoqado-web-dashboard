@@ -36,16 +36,17 @@ const mutuos = (a: string, b: string) => necesita(a, b) && necesita(b, a)
 
 /** Marcar `p` marca también lo que necesita, en cadena: así se guarda en el SERVIDOR (lista exacta, regla del 18-ago). */
 export function marcarConLoQueNecesita(seleccion: readonly string[], p: string): string[] {
-  const visto = new Set([...seleccion, p])
+  // La cadena se recorre COMPLETA aunque una intermedia ya esté marcada: el SERVIDOR también lo hace (Codex v4-r2 #4).
+  const recorrido = new Set([p])
   const porVer = [p]
   while (porVer.length > 0) {
     for (const d of PERMISSION_DEPENDENCIES[porVer.pop()!] ?? []) {
-      if (visto.has(d)) continue
-      visto.add(d)
+      if (recorrido.has(d)) continue
+      recorrido.add(d)
       porVer.push(d)
     }
   }
-  return [...visto]
+  return [...new Set([...seleccion, ...recorrido])]
 }
 
 /** Desmarcar `p` desmarca también su pareja mutua: una sola no se puede quitar (el SERVIDOR la rechazaría). */
@@ -70,14 +71,20 @@ export function incluidosEn(seleccion: readonly string[]): Map<string, string> {
  * «Deseleccionar todo» de una categoría: lo que se puede quitar sin dejar a una casilla que SIGUE marcada sin algo que
  * necesita (lo que necesita una de fuera de la categoría se queda).
  */
-export function quitablesJuntos(seleccion: readonly string[], candidatos: readonly string[]): string[] {
+export function quitablesJuntos(
+  seleccion: readonly string[],
+  candidatos: readonly string[],
+  /** «viene incluido en» que avisa el SERVIDOR (incluye permisos que este editor no enseña). */
+  incluidoEn?: ReadonlyMap<string, string>,
+): string[] {
   const marcados = new Set(seleccion)
   const quitar = new Set(candidatos.filter(p => marcados.has(p)))
   let cambio = true
   while (cambio) {
     cambio = false
     for (const p of [...quitar]) {
-      if (seleccion.some(x => !quitar.has(x) && necesita(x, p))) {
+      const quien = incluidoEn?.get(p)
+      if (seleccion.some(x => !quitar.has(x) && necesita(x, p)) || (quien !== undefined && !quitar.has(quien))) {
         quitar.delete(p)
         cambio = true
       }

@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { permisoCoincide, permisosQueCoinciden, type SuperCategory, type AccentColor } from '@/lib/permissions/permissionGroups'
 import PermissionToggle from './PermissionToggle'
+import { quitablesJuntos } from '@/lib/permissions/cambiosDelRol'
 
 // Icon mapping for super-categories
 const ICON_MAP: Record<string, React.ReactNode> = {
@@ -132,22 +133,14 @@ function PermissionCategoryGroup({
   const toggleAll = () => {
     if (disabled) return
 
+    if (allSelected) {
+      // Deseleccionar todo: sólo lo que se puede quitar junto, sin los críticos del rol propio (hz:e255fb63:D3).
+      const candidatos = category.permissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)))
+      quitablesJuntos([...selectedPermissions], candidatos, impliedMap).forEach(permission => onChange(permission, false))
+      return
+    }
     category.permissions.forEach(permission => {
-      // Skip critical permissions when deselecting
-      if (!allSelected) {
-        // Selecting all
-        if (!selectedPermissions.has(permission)) {
-          onChange(permission, true)
-        }
-      } else {
-        // Deselecting all - skip critical permissions for own role
-        if (isOwnRole && CRITICAL_PERMISSIONS.includes(permission)) {
-          return
-        }
-        if (selectedPermissions.has(permission)) {
-          onChange(permission, false)
-        }
-      }
+      if (!selectedPermissions.has(permission)) onChange(permission, true)
     })
   }
 

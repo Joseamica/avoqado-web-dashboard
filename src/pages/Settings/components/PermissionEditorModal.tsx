@@ -101,11 +101,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   const selectedPermissionsSet = useMemo(() => new Set(modifiedPermissions), [modifiedPermissions])
 
-  /**
-   * Para cada casilla MARCADA, cuál marcada la necesita: aviso «viene incluido en X» y casilla bloqueada (el SERVIDOR
-   * rechaza quitarla sola). Una casilla apagada no se bloquea: se puede marcar (hz:e255fb63:D3).
-   */
-  const impliedMap = useMemo(() => incluidosEn(modifiedPermissions), [modifiedPermissions])
 
   // Fetch role permissions
   const rolePermissionsQuery = useQuery({
@@ -115,6 +110,22 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   })
 
   const currentRolePermission = rolePermissionsQuery.data?.data.find(rp => rp.role === role)
+  const incluidoEnDelServidor = useMemo(() => currentRolePermission?.incluidoEn ?? {}, [currentRolePermission])
+
+  /**
+   * Para cada casilla MARCADA, cuál marcada la necesita: aviso «viene incluido en X» y casilla bloqueada (el SERVIDOR
+   * rechaza quitarla sola). Una casilla apagada no se bloquea: se puede marcar (hz:e255fb63:D3).
+   */
+  const impliedMap = useMemo(() => {
+    const m = incluidosEn(modifiedPermissions)
+    // Lo que necesita un permiso que este editor no enseña (no se puede quitar aquí): lo avisa el SERVIDOR.
+    const catalogo = new Set<string>(allPermissions)
+    const marcados = new Set(modifiedPermissions)
+    for (const [dep, quien] of Object.entries(incluidoEnDelServidor)) {
+      if (!catalogo.has(quien) && marcados.has(quien) && marcados.has(dep) && !m.has(dep)) m.set(dep, quien)
+    }
+    return m
+  }, [modifiedPermissions, incluidoEnDelServidor, allPermissions])
   // Sin la lectura no hay qué marcar: lo no marcado viaja como «quitado» y el rol perdería casi todos sus permisos.
   const permisosListos = currentRolePermission !== undefined
   // Es otra lectura: guardar la apariencia sin ella pondría el nombre de fábrica encima del propio.
