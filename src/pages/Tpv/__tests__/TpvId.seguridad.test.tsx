@@ -75,7 +75,7 @@ const POS = {
 let aparato: Record<string, unknown>
 let ajustes: Record<string, unknown>
 
-async function pintar(datos: Partial<typeof POS> = {}, lng: 'es' | 'en' = 'es') {
+async function pintar(datos: Partial<typeof POS> & { screenLock?: unknown } = {}, lng: 'es' | 'en' = 'es') {
   aparato = { ...POS, ...datos }
   const i18n = i18next.createInstance()
   await i18n.use(initReactI18next).init({
@@ -217,6 +217,38 @@ describe('ficha del POS — pestaña «Seguridad» (bloqueo de pantalla con PIN)
     expect(screen.queryByText('Este aparato necesita actualizar la app para bloquearse.')).not.toBeInTheDocument()
   })
 
+  it('dice el último cambio de la bitácora: cuándo (hora del negocio), quién y desde dónde', async () => {
+    await pintar({ screenLock: { lastChange: { at: '2026-12-01T03:15:00.000Z', by: 'Ana Prueba', source: 'POS' } } })
+    await abrirSeguridad()
+    const linea = screen.getByText(/^Último cambio:/)
+    // 03:15 UTC del 1-dic = 9:15 p. m. del 30-nov en la Ciudad de México.
+    expect(linea.textContent).toMatch(/^Último cambio: 30 nov 2026,? 9:15\sp\.\s?m\. · Ana Prueba · desde el POS$/)
+  })
+
+  it.each([
+    ['DASHBOARD', 'desde el panel'],
+    ['MCP', 'desde el asistente de IA'],
+  ])('el cambio hecho desde %s se nombra en llano', async (source, texto) => {
+    await pintar({ screenLock: { lastChange: { at: '2026-12-01T03:15:00.000Z', by: 'Ana Prueba', source } } })
+    await abrirSeguridad()
+    expect(screen.getByText(/^Último cambio:/).textContent).toContain(`· ${texto}`)
+  })
+
+  it('sin quién ni procedencia, sólo dice cuándo', async () => {
+    await pintar({ screenLock: { lastChange: { at: '2026-12-01T03:15:00.000Z', by: null, source: null } } })
+    await abrirSeguridad()
+    expect(screen.getByText(/^Último cambio:/).textContent).not.toContain('·')
+  })
+
+  it.each([
+    ['sin cambios todavía', { screenLock: { lastChange: null } }],
+    ['un SERVIDOR que no manda el campo', {}],
+  ])('%s: no dice nada del último cambio', async (_caso, extra) => {
+    await pintar(extra)
+    await abrirSeguridad()
+    expect(screen.queryByText(/Último cambio/)).not.toBeInTheDocument()
+  })
+
   it.each(['POS_IOS', 'TPV_ANDROID'])('%s no ve la pestaña', async type => {
     await pintar({ type })
     expect(screen.queryByRole('button', { name: 'Seguridad' })).not.toBeInTheDocument()
@@ -243,5 +275,11 @@ describe('ficha del POS — pestaña «Seguridad» (bloqueo de pantalla con PIN)
     expect(screen.getByText('It turns on once the person using the device types their PIN.')).toBeInTheDocument()
     expect(screen.getByText('Only an administrator or owner can change it.')).toBeInTheDocument()
     expect(screen.getByText('This device needs to update the app to lock.')).toBeInTheDocument()
+  })
+
+  it('en inglés el último cambio también se lee en llano', async () => {
+    await pintar({ screenLock: { lastChange: { at: '2026-12-01T03:15:00.000Z', by: 'Ana Prueba', source: 'POS' } } }, 'en')
+    await abrirSeguridad('Security')
+    expect(screen.getByText(/^Last change:/).textContent).toMatch(/^Last change: Nov 30, 2026,? 9:15\sPM · Ana Prueba · from the POS$/)
   })
 })

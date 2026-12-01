@@ -1266,6 +1266,12 @@
     "movedVenue": "This device moved to another location: reload the page.",
     "uncertainTitle": "Checking whether it was saved",
     "uncertain": "The server did not answer clearly. We are reading again how it ended up.",
-    "loadError": "The screen lock could not be loaded."
+    "loadError": "The screen lock could not be loaded.",
+    "lastChange": "Last change: {{detail}}",
+    "lastChangeSource": {
+      "DASHBOARD": "from the dashboard",
+      "POS": "from the POS",
+      "MCP": "from the AI assistant"
+    }
   }
 }

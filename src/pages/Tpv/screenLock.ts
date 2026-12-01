@@ -9,6 +9,12 @@ export function muestraBloqueoDePantalla(type: string | null | undefined): boole
   return type === 'POS_ANDROID' || type === 'POS_DESKTOP'
 }
 
+/** Desde dónde se cambió (`source` de la bitácora del SERVIDOR); otro valor no se nombra. */
+export const SCREEN_LOCK_SOURCES = ['DASHBOARD', 'POS', 'MCP'] as const
+
+/** `screenLock.lastChange` de la ficha del aparato: el último cambio de la bitácora. */
+export type ScreenLockLastChange = { at: string; by: string | null; source: string | null }
+
 /** Los únicos minutos que acepta el SERVIDOR (`Terminal.screenLockMinutes`). */
 export const SCREEN_LOCK_MINUTES = [1, 2, 5, 10] as const
 

@@ -13,18 +13,29 @@ import { getRoleHierarchyLevel, ROLE_HIERARCHY } from '@/lib/permissions/roleHie
 import { tpvSettingsService, type TpvSettings, type TpvSettingsUpdate } from '@/services/tpv-settings.service'
 import { StaffRole } from '@/types'
 import { textoDelServidor } from '@/utils/apiError'
+import { useVenueDateTime } from '@/utils/datetime'
 import { resultadoIncierto } from '../customer-display/errores'
 import { clavesDeLaPantalla, usePasosDelCobro } from '../customer-display/queries'
 import type { DeviceListInput } from '../deviceListPresentation'
-import { bloqueoNecesitaActualizar, SCREEN_LOCK_MINUTES } from '../screenLock'
+import { bloqueoNecesitaActualizar, SCREEN_LOCK_MINUTES, SCREEN_LOCK_SOURCES, type ScreenLockLastChange } from '../screenLock'
 
 /**
  * Pestaña «Seguridad» de la ficha de un POS de ANDROID o de WINDOWS: el bloqueo de pantalla con PIN (hz:5e806e4b).
  * Lee y guarda por la ruta de ajustes del aparato (misma caché que `TpvSettingsForm` y los pasos del cobro). Cada cambio
  * se guarda al tocarlo, sólo con su llave. El SERVIDOR decide el permiso (403) y la sucursal (409); aquí sólo se refleja.
  */
-export function ScreenLockSection({ tpvId, device }: { tpvId: string; device: DeviceListInput }) {
+export function ScreenLockSection({
+  tpvId,
+  device,
+  lastChange,
+}: {
+  tpvId: string
+  device: DeviceListInput
+  /** El renglón más nuevo de la bitácora (lo manda la ficha del aparato); `null`/ausente = no se dice nada. */
+  lastChange?: ScreenLockLastChange | null
+}) {
   const { t } = useTranslation('tpv')
+  const { formatDateTime } = useVenueDateTime()
   const { role } = useAccess()
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -41,6 +52,8 @@ export function ScreenLockSection({ tpvId, device }: { tpvId: string; device: De
       if (antes) queryClient.setQueryData<TpvSettings>(clave, { ...antes, ...cambio })
       return { antes }
     },
+    // «Último cambio» viene de la ficha del aparato (`['tpv', venueId, tpvId]`): se relee para que no siga diciendo el anterior.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['tpv'], predicate: q => q.queryKey[2] === tpvId }),
     onSuccess: (_respuesta, cambio) => {
       void queryClient.invalidateQueries({ queryKey: clave, exact: true })
       toast({
@@ -78,6 +91,15 @@ export function ScreenLockSection({ tpvId, device }: { tpvId: string; device: De
   const disponible = datos?.screenLockEnabled !== undefined
   const bloqueado = !puedeCambiar || !disponible || guardar.isPending
   const necesitaActualizar = bloqueoNecesitaActualizar(device)
+  const ultimoCambio = lastChange
+    ? [
+        formatDateTime(lastChange.at),
+        lastChange.by,
+        SCREEN_LOCK_SOURCES.find(s => s === lastChange.source) && t(`screenLock.lastChangeSource.${lastChange.source}`),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-tour="device-screen-lock">
@@ -164,6 +186,7 @@ export function ScreenLockSection({ tpvId, device }: { tpvId: string; device: De
         <section className="space-y-2 rounded-2xl border border-input bg-card p-5">
           <h3 className="text-sm font-semibold">{t('screenLock.whoTitle')}</h3>
           <p className="text-sm text-muted-foreground">{t('screenLock.whoBody')}</p>
+          {ultimoCambio && <p className="text-xs text-muted-foreground">{t('screenLock.lastChange', { detail: ultimoCambio })}</p>}
         </section>
         <section className="space-y-2 rounded-2xl border border-input bg-card p-5">
           <h3 className="text-sm font-semibold">{t('screenLock.howTitle')}</h3>

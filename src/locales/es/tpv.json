@@ -1287,6 +1287,12 @@
     "movedVenue": "Este aparato cambió de sucursal: recarga la página.",
     "uncertainTitle": "Revisando si se guardó",
     "uncertain": "No hubo respuesta clara del servidor. Volvemos a leer cómo quedó.",
-    "loadError": "No se pudo cargar el bloqueo de pantalla."
+    "loadError": "No se pudo cargar el bloqueo de pantalla.",
+    "lastChange": "Último cambio: {{detail}}",
+    "lastChangeSource": {
+      "DASHBOARD": "desde el panel",
+      "POS": "desde el POS",
+      "MCP": "desde el asistente de IA"
+    }
   }
 }

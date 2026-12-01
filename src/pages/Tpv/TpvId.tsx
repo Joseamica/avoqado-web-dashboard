@@ -100,7 +100,7 @@ import { canActivate, canConfigurePayments, canSendCommand, getDeviceActionPolic
 import { DeviceBatteryCell, DeviceIcon, DeviceIdCell, DeviceStatusPill, DeviceSystemCell } from './components/DeviceListCells'
 import { RenameDeviceDialog } from './components/RenameDeviceDialog'
 import { ScreenLockSection } from './components/ScreenLockSection'
-import { muestraBloqueoDePantalla } from './screenLock'
+import { muestraBloqueoDePantalla, type ScreenLockLastChange } from './screenLock'
 import { useDeviceSubtitle } from './components/useDeviceListLabels'
 import {
   cuentasAlQuitar,
@@ -169,6 +169,8 @@ interface TpvData {
   fulfillmentArea?: AreaDeLaFicha | null
   areaTicketsEnabled?: boolean
   deviceMenus?: DeviceMenusDeLaFicha
+  // Bloqueo de pantalla: el último cambio de la bitácora (hz:5e806e4b). Un SERVIDOR viejo no lo manda.
+  screenLock?: { lastChange: ScreenLockLastChange | null }
   // Sólo el POS de Windows lo manda (hz:a5fa2439:D2); se valida campo por campo en `getDevicePerformance`.
   deviceDiagnostics?: unknown
   systemInfo?: {
@@ -1665,7 +1667,7 @@ function TpvIdContent() {
             {showScreenLock && (
               <TabsContent value="security" className="space-y-6">
                 <PermissionGate permission="tpv-settings:read">
-                  <ScreenLockSection tpvId={tpvId!} device={deviceForCells} />
+                  <ScreenLockSection tpvId={tpvId!} device={deviceForCells} lastChange={tpv?.screenLock?.lastChange} />
                 </PermissionGate>
               </TabsContent>
             )}
