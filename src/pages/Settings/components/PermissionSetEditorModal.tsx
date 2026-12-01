@@ -134,9 +134,14 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     setSelectedCategoryKey(actual => categoriaTrasBuscar(filteredAllCategories, actual, debouncedSearchTerm))
   }, [filteredAllCategories, debouncedSearchTerm])
 
-  const handlePermissionChange = useCallback((permission: string, enabled: boolean) => {
-    setSelectedPermissions(prev => (enabled ? [...prev, permission] : prev.filter(p => p !== permission)))
-  }, [])
+  const handlePermissionChange = useCallback(
+    (permission: string, enabled: boolean) => {
+      // Lo que concede un comodín no se toca: ni su casilla ni las acciones en bloque («Deseleccionar todo»).
+      if (concedidos.has(permission)) return
+      setSelectedPermissions(prev => (enabled ? [...prev, permission] : prev.filter(p => p !== permission)))
+    },
+    [concedidos],
+  )
 
   const getCategoryStatus = useCallback(
     (categoryKey: keyof typeof PERMISSION_CATEGORIES) => {

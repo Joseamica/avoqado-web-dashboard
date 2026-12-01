@@ -21,16 +21,16 @@ export function expandirComodines(permisos: Iterable<string>, catalogo: readonly
 }
 
 /**
- * Para cada permiso del catálogo que un COMODÍN de la lista concede (y que no está escrito tal cual), cuál comodín es. El editor
- * de conjuntos lo pinta marcado y bloqueado («incluido en…»): apagarlo sin quitar el comodín no tendría efecto.
+ * Para cada permiso del catálogo que un COMODÍN de la lista concede, cuál comodín es (también si además está escrito tal cual).
+ * El editor de conjuntos lo pinta marcado y bloqueado («incluido en…») y NO lo toca ni una casilla ni «Deseleccionar todo»:
+ * apagarlo sin quitar el comodín no tendría efecto, y quitar su línea escrita le quitaría sus dependencias (lo que la línea
+ * arrastra y el comodín no).
  */
 export function concedidosPorComodin(lista: readonly string[], catalogo: readonly string[]): Map<string, string> {
-  const escritos = new Set(lista)
   const comodines = lista.filter(p => p.includes('*'))
   const m = new Map<string, string>()
   if (comodines.length === 0) return m
   for (const permiso of catalogo) {
-    if (escritos.has(permiso)) continue
     const [recurso, accion] = permiso.split(':')
     const quien = comodines.find(c => c === '*:*' || c === `${recurso}:*` || c === `*:${accion}`)
     if (quien) m.set(permiso, quien)

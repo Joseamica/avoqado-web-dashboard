@@ -20,8 +20,12 @@ describe('concedidosPorComodin', () => {
     const m = concedidosPorComodin(['orders:*', 'menu:read'], CATALOGO)
     expect(m.get('orders:read-all')).toBe('orders:*')
     expect(m.get('orders:read')).toBe('orders:*')
-    expect(m.has('menu:read')).toBe(false) // está escrito, no lo concede un comodín
+    expect(m.has('menu:read')).toBe(false) // está escrito y ningún comodín lo concede
     expect(m.has('payments:read')).toBe(false)
+  })
+
+  it('🔴 también lo escrito que un comodín ya concede queda bloqueado (si no, «Deseleccionar todo» borra su línea)', () => {
+    expect(concedidosPorComodin(['orders:*', 'orders:create'], CATALOGO).get('orders:create')).toBe('orders:*')
   })
 
   it('`*:*` concede todo y `*:read` sólo la acción `read` exacta', () => {
