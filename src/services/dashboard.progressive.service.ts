@@ -26,6 +26,11 @@ export interface BasicMetricsData {
   }
   /** Aditivo (D15): el servidor no pudo leer todos los cobros del sistema anterior de QR; estas cifras pueden estar incompletas. */
   legacyUnavailable?: true
+  /**
+   * Aditivo (Asana 1221065540549451, 1-dic): las ventas del Resumen de ventas para el mismo rango, para «Ventas netas», «Ventas
+   * brutas», descuentos y devoluciones del Inicio. Ausente con un server viejo.
+   */
+  ventas?: { grossSales: number | null; discounts: number | null; refunds: number; netSales: number | null }
 }
 
 export interface ChartData {

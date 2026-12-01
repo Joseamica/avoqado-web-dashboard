@@ -56,6 +56,9 @@ import { getProducts } from '@/services/menu.service'
 import { getTpvs } from '@/services/tpv.service'
 import { cn } from '@/lib/utils'
 
+/** Un importe del Resumen de ventas; sin él (server viejo) «—», nunca un $0 inventado. */
+const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n, false))
+
 export default function Home() {
   const { t, i18n } = useTranslation('home')
   const dashboardData = useDashboardData()
@@ -282,13 +285,16 @@ export default function Home() {
   const compareDateLabel = useMemo(() => formatRangeLabel(compareRange), [compareRange, formatRangeLabel])
   const selectedDateLabel = useMemo(() => formatRangeLabel(selectedRange), [selectedRange, formatRangeLabel])
 
+  // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
+  // netas). «% de mano de obra» se quitó: el servidor nunca mandó ese dato y siempre decía 0.00 %. Server viejo: «—», no $0.
+  const { ventas, compareVentas, ventasChange } = dashboardData
   const detailRows = useMemo(
     () => [
       {
         label: t('newHome.performance.details.grossSales'),
-        value: Currency(dashboardData.totalAmount, false),
-        change: dashboardData.amountChangePercentage,
-        compareBase: compareAmount,
+        value: dinero(ventas?.grossSales),
+        change: ventasChange.grossSales,
+        compareBase: compareVentas?.grossSales ?? 0,
       },
       {
         label: t('newHome.performance.details.transactions'),
@@ -297,10 +303,11 @@ export default function Home() {
         compareBase: compareTransactions,
       },
       {
-        label: t('newHome.performance.details.laborShare'),
-        value: `${Number(dashboardData.laborStats?.totalLaborHours || 0).toFixed(2)} %`,
-        change: 0,
-        compareBase: 0,
+        label: t('newHome.performance.details.refunds'),
+        value: dinero(ventas?.refunds),
+        change: ventasChange.refunds,
+        compareBase: compareVentas?.refunds ?? 0,
+        neutral: true,
       },
       {
         label: t('newHome.performance.details.avgSale'),
@@ -310,9 +317,10 @@ export default function Home() {
       },
       {
         label: t('newHome.performance.details.discounts'),
-        value: Currency(dashboardData.orderStats?.totalDiscounts || 0, false),
-        change: 0,
-        compareBase: 0,
+        value: dinero(ventas?.discounts),
+        change: ventasChange.discounts,
+        compareBase: compareVentas?.discounts ?? 0,
+        neutral: true,
       },
       {
         label: t('newHome.performance.details.tips'),
@@ -321,7 +329,7 @@ export default function Home() {
         compareBase: compareTips,
       },
     ],
-    [dashboardData, compareAmount, compareTransactions, compareTips, t],
+    [dashboardData, ventas, compareVentas, ventasChange, compareAmount, compareTransactions, compareTips, t],
   )
 
   return (
@@ -503,11 +511,13 @@ export default function Home() {
                   <div className="grid gap-6 md:grid-cols-[220px_1fr]">
                     <div className="flex flex-col">
                       <p className="text-sm text-muted-foreground">{t('newHome.performance.netSales')}</p>
-                      <p className="mt-1 text-4xl font-bold tracking-tight">{Currency(dashboardData.totalAmount, false)}</p>
+                      <p className="mt-1 text-4xl font-bold tracking-tight">
+                        {Currency(ventas?.netSales ?? dashboardData.totalAmount, false)}
+                      </p>
                       <div className="mt-3">
                         <TrendBadge
-                          value={dashboardData.amountChangePercentage}
-                          compareBase={compareAmount}
+                          value={ventas ? ventasChange.netSales : dashboardData.amountChangePercentage}
+                          compareBase={ventas ? (compareVentas?.netSales ?? 0) : compareAmount}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                         />
@@ -554,6 +564,7 @@ export default function Home() {
                           compareBase={row.compareBase}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
+                          neutral={row.neutral}
                         />
                       </div>
                     ))}
@@ -685,11 +696,14 @@ function TrendBadge({
   compareBase,
   tooltipLabel,
   ndLabel,
+  neutral = false,
 }: {
   value: number
   compareBase: number
   tooltipLabel: string
   ndLabel: string
+  /** Más descuentos o más devoluciones no es «bueno» ni «malo»: sin verde ni rojo. */
+  neutral?: boolean
 }) {
   const hasComparison = compareBase > 0
   if (!hasComparison) {
@@ -708,7 +722,8 @@ function TrendBadge({
     )
   }
 
-  const colorClass = value < 0 ? 'text-destructive' : value > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+  const colorClass =
+    neutral || value === 0 ? 'text-muted-foreground' : value < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">

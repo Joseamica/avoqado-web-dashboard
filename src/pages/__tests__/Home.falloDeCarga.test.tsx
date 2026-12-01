@@ -194,3 +194,38 @@ describe('Inicio si falla la carga', () => {
     expect(document.body.textContent).not.toMatch(/100\s?%/)
   })
 })
+
+/**
+ * Asana 1221065540549451 (1-dic): «Ventas netas» y «Ventas brutas» salían con el mismo número (lo cobrado), los
+ * descuentos siempre en $0 y la mano de obra en 0.00 %. Ahora los cuatro números son los del Resumen de ventas.
+ */
+describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
+  const valorDe = (etiqueta: string) => screen.getByText(etiqueta).nextElementSibling?.textContent ?? ''
+  const conVentas = {
+    ...ventas,
+    summary: { ...ventas.summary, totalAmount: 1050 },
+    ventas: { grossSales: 1100, discounts: 50, refunds: 50, netSales: 1000 },
+  }
+
+  it('brutas − descuentos − devoluciones = netas, cada una en su renglón; sin «mano de obra»', async () => {
+    m.actual = () => Promise.resolve(conVentas)
+    m.compara = () => Promise.resolve({ ...conVentas, ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    expect(valorDe('newHome.performance.details.grossSales')).toMatch(/1,100/)
+    expect(valorDe('newHome.performance.details.discounts')).toMatch(/50/)
+    expect(valorDe('newHome.performance.details.refunds')).toMatch(/50/)
+    expect(screen.queryByText('newHome.performance.details.laborShare')).toBeNull()
+    // La flecha de «Ventas netas» compara netas contra netas: 1,000 contra 800.
+    await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
+  })
+
+  it('servidor viejo (sin el desglose): netas como antes y los demás sin inventar un $0', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    expect(valorDe('newHome.performance.details.grossSales')).toBe('—')
+    expect(valorDe('newHome.performance.details.discounts')).toBe('—')
+    expect(valorDe('newHome.performance.details.refunds')).toBe('—')
+  })
+})

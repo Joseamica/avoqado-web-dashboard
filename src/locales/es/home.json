@@ -393,7 +393,7 @@
       "details": {
         "grossSales": "Ventas brutas",
         "transactions": "Transacciones",
-        "laborShare": "% de mano de obra de ventas netas",
+        "refunds": "Devoluciones",
         "avgSale": "Venta media",
         "discounts": "Artículos de cortesía y descuentos",
         "tips": "Propinas"

@@ -281,6 +281,20 @@ export const useDashboardData = () => {
     return getComparisonPercentage(totalTransactions, compareTotalTransactions)
   }, [totalTransactions, compareTotalTransactions])
 
+  // Asana 1221065540549451: «Ventas netas», «Ventas brutas», descuentos y devoluciones del Inicio son los del Resumen de
+  // ventas. Con un server viejo no llegan (`null`): el Inicio no inventa un $0.
+  const ventas = basicData?.ventas ?? null
+  const compareVentas = compareData?.ventas ?? null
+  const ventasChange = useMemo(
+    () => ({
+      netSales: getComparisonPercentage(ventas?.netSales ?? 0, compareVentas?.netSales ?? 0),
+      grossSales: getComparisonPercentage(ventas?.grossSales ?? 0, compareVentas?.grossSales ?? 0),
+      discounts: getComparisonPercentage(ventas?.discounts ?? 0, compareVentas?.discounts ?? 0),
+      refunds: getComparisonPercentage(ventas?.refunds ?? 0, compareVentas?.refunds ?? 0),
+    }),
+    [ventas, compareVentas],
+  )
+
   const avgTicketChangePercentage = useMemo(() => {
     return getComparisonPercentage(avgTicket, compareAvgTicket)
   }, [avgTicket, compareAvgTicket])
@@ -400,6 +414,9 @@ export const useDashboardData = () => {
     avgTicket,
     transactionsChangePercentage,
     avgTicketChangePercentage,
+    ventas,
+    compareVentas,
+    ventasChange,
     // New engine-driven values
     orderStats,
     laborStats,

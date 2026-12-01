@@ -393,7 +393,7 @@
       "details": {
         "grossSales": "Gross sales",
         "transactions": "Transactions",
-        "laborShare": "% labor of net sales",
+        "refunds": "Refunds",
         "avgSale": "Average sale",
         "discounts": "Complimentary items and discounts",
         "tips": "Tips"
