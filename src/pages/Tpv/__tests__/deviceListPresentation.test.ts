@@ -221,6 +221,10 @@ describe('cuentas de una terminal: el SERVIDOR reemplaza la lista completa', () 
     expect(cuentasAlVincular([], 'c')).toEqual(['c'])
     expect(cuentasAlQuitar(['a', 'b'], 'a')).toEqual(['b'])
   })
+  it('al vincular no manda repetidas: el SERVIDOR rechaza una lista con la misma cuenta dos veces', () => {
+    expect(cuentasAlVincular(['a', 'a', 'b'], 'c')).toEqual(['a', 'b', 'c'])
+    expect(cuentasAlVincular(['a'], 'a')).toEqual(['a'])
+  })
 })
 
 describe('getDevicePerformance — cómo dibuja el POS de Windows (hz:a5fa2439:D2)', () => {

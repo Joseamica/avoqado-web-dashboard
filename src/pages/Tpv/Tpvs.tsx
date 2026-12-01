@@ -53,7 +53,7 @@ import { TpvCommandType } from '@/types/tpv-commands'
 import { useTranslation } from 'react-i18next'
 import { ActivationCodeDialog } from './ActivationCodeDialog'
 import { ActivateTerminalModal } from './components/ActivateTerminalModal'
-import { cuentasAlQuitar, cuentasAlVincular, getActivationRoute } from './deviceListPresentation'
+import { asignadasQueBloquean, cuentasAlQuitar, cuentasAlVincular, getActivationRoute, sePuedeVincular } from './deviceListPresentation'
 import {
   DeviceAppVersionCell,
   DeviceBatteryCell,
@@ -327,6 +327,14 @@ export default function Tpvs() {
     })
     return map
   }, [superadminTerminals])
+  // Marca y negocio de cada terminal (del SERVIDOR), para ofrecer sólo las cuentas que aceptaría vincular.
+  const terminalParaVincularMap = useMemo(() => {
+    const map = new Map<string, { brand?: string | null; venueId?: string | null }>()
+    superadminTerminals.forEach((t: any) => {
+      map.set(t.id, { brand: t.brand, venueId: t.venueId })
+    })
+    return map
+  }, [superadminTerminals])
 
   // State for merchant account popover
   const [openPopoverId, setOpenPopoverId] = useState<string | null>(null)
@@ -353,11 +361,12 @@ export default function Tpvs() {
         title: 'Cuenta vinculada',
         description: 'La cuenta se ha asignado a la terminal',
       })
-    } catch (_error) {
+    } catch (error) {
       toast({
         variant: 'destructive',
         title: 'Error',
-        description: 'No se pudo vincular la cuenta',
+        // La razón del SERVIDOR, no un «no se pudo» sin causa.
+        description: (error as { response?: { data?: { message?: string } } })?.response?.data?.message || 'No se pudo vincular la cuenta',
       })
     } finally {
       setLinkingMerchant(null)
@@ -583,7 +592,12 @@ export default function Tpvs() {
                 return <span className="text-xs text-muted-foreground">—</span>
               }
               const assignedAccounts = merchantAccounts.filter((m: MerchantAccount) => assignedIds.includes(m.id))
-              const availableAccounts = merchantAccounts.filter((m: MerchantAccount) => !assignedIds.includes(m.id))
+              const paraVincular = terminalParaVincularMap.get(terminal.id)
+              // El SERVIDOR revisa la lista completa: con una asignada que no pasa, cualquier vínculo nuevo fallaría.
+              const availableAccounts =
+                paraVincular && asignadasQueBloquean(assignedAccounts, paraVincular).length === 0
+                  ? merchantAccounts.filter((m: MerchantAccount) => !assignedIds.includes(m.id) && sePuedeVincular(m, paraVincular))
+                  : []
 
               // Check if venue has any merchant accounts at all
               const hasNoMerchantAccounts = merchantAccounts.length === 0
