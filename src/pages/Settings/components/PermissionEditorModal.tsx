@@ -23,6 +23,7 @@ import rolePermissionService from '@/services/rolePermission.service'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
+import { expandirComodines } from '@/lib/permissions/comodines'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -100,8 +101,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
    * o sea que reintroduciría el congelamiento que este diseño existe para evitar.
    */
   const defaultEfectivos = useMemo(
-    () => Array.from(resolvePermissions(DEFAULT_PERMISSIONS[role] || [])),
-    [role]
+    // Abiertos igual que llegan los del rol (`expandWildcards` del SERVIDOR): si no, desmarcar un permiso de un rol con
+    // comodín mandaba a negar el comodín entero, que el SERVIDOR no aplica.
+    () => expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[role] || []), allPermissions),
+    [role, allPermissions]
   )
 
   /**
@@ -182,7 +185,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       'LOYALTY': 'LOYALTY_PROGRAM',
       'TABLES': 'RESERVATIONS',
       'RESERVATIONS': 'RESERVATIONS',
-      'ORDERS': 'ONLINE_ORDERING',
+      // «Pedidos» (cuentas del POS) NO depende de los pedidos en línea: escondida, el dueño no podía apagar permisos como
+      // «Ver el historial de ventas de todo el equipo» en un negocio sin tienda en línea.
     }
 
     return filterCategoriesByModules(superCategories, checkModuleAccess)

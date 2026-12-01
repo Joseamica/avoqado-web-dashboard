@@ -416,6 +416,7 @@
       "menu_delete": "Delete products and categories",
       "menu_import": "Import menu",
       "orders_read": "View orders",
+      "orders_read-all": "View the whole team's sales history (POS and terminal)",
       "orders_create": "Create orders",
       "orders_update": "Update orders",
       "orders_cancel": "Cancel orders",
@@ -660,7 +661,13 @@
       "marketing_manage": "Edit the privacy notice",
       "marketing_send": "Send email campaigns"
     },
+    "comodin": {
+      "todo": "Full access",
+      "recurso": "Everything in “{{categoria}}”",
+      "accion": "“{{accion}}” everywhere"
+    },
     "permissionDescriptions": {
+      "orders_read-all": "Without this permission, on the POS and the terminal the person sees everyone's pending checks, but only the paid ones in their name or that they charged. Whoever refunds or reprints other people's checks needs it. Reports and the web dashboard have their own permissions.",
       "tpv_command": "Enables the specific remote command options below.",
       "tpv_command_wipe": "Permanently deletes all data on the device. This action cannot be undone.",
       "tpv_command_shutdown": "The device will need to be physically powered on to use again.",
