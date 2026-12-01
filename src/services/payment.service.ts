@@ -11,10 +11,17 @@ export interface PaymentListFilters {
   methods?: string[]
   sources?: string[]
   staffIds?: string[]
+  /** Filtro «Aparato»: ids de terminal/POS y/o `SIN_APARATO`. */
+  deviceIds?: string[]
   search?: string
   startDate?: string
   endDate?: string
 }
+
+/** El valor del filtro «Aparato» que pide los cobros sin aparato (ligas de pago, el panel). */
+export const SIN_APARATO = 'none'
+/** Un aparato como lo ve este negocio; `name` null = terminal ya trasladada a otro negocio. */
+export type PaymentDevice = { id: string; name: string | null }
 
 /**
  * Los filtros que la pantalla aplicaba en el navegador sobre 10,000 filas y que ahora
@@ -34,6 +41,8 @@ export interface PaymentFilterOptions {
   sources: string[]
   waiters: Array<{ id: string; firstName: string; lastName: string }>
   cardBrands: string[]
+  /** Opcional: un servidor viejo no lo manda. */
+  devices?: PaymentDevice[]
 }
 
 export const getPayments = async (venueId: string, page: number, pageSize: number, filters: PaymentListFilters = {}) => {
@@ -58,6 +67,7 @@ export function listFilterParams(filters: PaymentListFilters): Record<string, st
     ...(filters.methods && filters.methods.length > 0 && { methods: filters.methods.join(',') }),
     ...(filters.sources && filters.sources.length > 0 && { sources: filters.sources.join(',') }),
     ...(filters.staffIds && filters.staffIds.length > 0 && { staffIds: filters.staffIds.join(',') }),
+    ...(filters.deviceIds && filters.deviceIds.length > 0 && { deviceIds: filters.deviceIds.join(',') }),
     ...(filters.search && { search: filters.search }),
     ...(filters.startDate && { startDate: filters.startDate }),
     ...(filters.endDate && { endDate: filters.endDate }),

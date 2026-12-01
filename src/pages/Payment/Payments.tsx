@@ -55,7 +55,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -64,7 +64,7 @@ import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaym
 import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
 import { useAccess } from '@/hooks/use-access'
-import { getPaymentFilterOptions, getPayments, getPaymentsSummary } from '@/services/payment.service'
+import { getPaymentFilterOptions, getPayments, getPaymentsSummary, SIN_APARATO } from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
 import { paymentCardsForTab, paymentRowMatchesTab, paymentTabCounts } from './paymentSummary'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
@@ -154,6 +154,8 @@ export default function Payments() {
   const [methodFilter, setMethodFilter] = useState<string[]>([])
   const [sourceFilter, setSourceFilter] = useState<string[]>([])
   const [waiterFilter, setWaiterFilter] = useState<string[]>([])
+  // Filtro «Aparato» (terminal o POS; SIN_APARATO = ligas de pago y panel): con él, las tarjetas dicen cuánto cobró ese aparato.
+  const [deviceFilter, setDeviceFilter] = useState<string[]>([])
   // Date range state — defaults to last 365 days.
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>(() => {
     const now = DateTime.now().setZone(venueTimezone)
@@ -185,6 +187,7 @@ export default function Payments() {
     'merchantAccount',
     'method',
     'source',
+    'device',
     'international',
     'amount',
     'totalTipAmount',
@@ -212,6 +215,7 @@ export default function Payments() {
       methodFilter,
       sourceFilter,
       waiterFilter,
+      deviceFilter,
       debouncedSearchTerm,
     ],
     initialPageParam: 1,
@@ -222,6 +226,7 @@ export default function Payments() {
         methods: methodFilter,
         sources: sourceFilter,
         staffIds: waiterFilter,
+        deviceIds: deviceFilter,
         search: debouncedSearchTerm || undefined,
       })
     },
@@ -366,6 +371,7 @@ export default function Payments() {
       methodFilter,
       sourceFilter,
       waiterFilter,
+      deviceFilter,
       debouncedSearchTerm,
       subtotalFilter,
       tipFilter,
@@ -382,6 +388,7 @@ export default function Payments() {
           methods: methodFilter,
           sources: sourceFilter,
           staffIds: waiterFilter,
+          deviceIds: deviceFilter,
           search: debouncedSearchTerm || undefined,
         },
         { subtotal: subtotalFilter, tip: tipFilter, total: totalFilter, international: internationalFilter, cardBrands: cardBrandFilter },
@@ -407,6 +414,26 @@ export default function Payments() {
     }),
     [filterOptionsData],
   )
+  // Los aparatos que aparecen en los cobros, y siempre «Sin aparato» al final. Una terminal trasladada sale sin su nombre de allá,
+  // con la cola de su id para distinguir dos (lo mismo que el archivo exportado).
+  const deviceOptions = useMemo(
+    () => [
+      ...(filterOptionsData?.devices ?? []).map(d => ({ value: d.id, label: d.name ?? `${t('filters.movedDevice')} · ${d.id.slice(-4)}` })),
+      { value: SIN_APARATO, label: t('filters.noDevice') },
+    ],
+    [filterOptionsData, t],
+  )
+  // La primera venta de una caja nueva llega por el socket a la tabla; sin esto, el selector no la ofrecía hasta recargar.
+  const { refetch: refetchFilterOptions } = filterOptionsQuery
+  const hayAparatoNuevo = useMemo(
+    () =>
+      filterOptionsData !== undefined &&
+      paymentsLoaded.some(p => p.device && !(filterOptionsData.devices ?? []).some(d => d.id === p.device!.id)),
+    [paymentsLoaded, filterOptionsData],
+  )
+  useEffect(() => {
+    if (hayAparatoNuevo) void refetchFilterOptions()
+  }, [hayAparatoNuevo, refetchFilterOptions])
 
   // Reset all filters
   const resetFilters = useCallback(() => {
@@ -414,6 +441,7 @@ export default function Payments() {
     setMethodFilter([])
     setSourceFilter([])
     setWaiterFilter([])
+    setDeviceFilter([])
     setInternationalFilter([])
     setCardBrandFilter([])
     setSubtotalFilter(null)
@@ -717,6 +745,21 @@ export default function Payments() {
               <PaymentSourceBadge source={payment.source} externalSource={payment.externalSource} orderSource={payment.order?.source} />
               <ChannelBadge source={payment.order?.source ?? payment.source} />
             </div>
+          )
+        },
+      },
+      {
+        // Aparato que hizo el cobro (terminal o POS), del servidor. Sin aparato: ligas de pago, el panel o ventas del POS de antes de que existiera el campo.
+        accessorFn: row => row.device?.id ?? '',
+        id: 'device',
+        meta: { label: t('columns.device') },
+        header: t('columns.device'),
+        cell: ({ row }) => {
+          const device = row.original.device
+          return (
+            <span className="text-sm text-muted-foreground dark:text-foreground">
+              {device ? (device.name ?? `${t('filters.movedDevice')} · ${device.id.slice(-4)}`) : '—'}
+            </span>
           )
         },
       },
@@ -1079,6 +1122,7 @@ export default function Payments() {
       { id: 'merchantAccount', label: t('columns.merchantAccount'), defaultSelected: true },
       { id: 'method', label: t('columns.method'), defaultSelected: true },
       { id: 'source', label: t('columns.source'), defaultSelected: true },
+      { id: 'device', label: t('columns.device'), defaultSelected: true },
       { id: 'international', label: t('columns.international', { defaultValue: 'Internacional' }), defaultSelected: false },
       { id: 'cardBrand', label: t('columns.cardBrand', { defaultValue: 'Marca' }), defaultSelected: false },
       { id: 'last4', label: t('columns.last4', { defaultValue: 'Últimos 4' }), defaultSelected: false },
@@ -1098,9 +1142,10 @@ export default function Payments() {
       ...(methodFilter.length > 0 && { methods: methodFilter.join(',') }),
       ...(sourceFilter.length > 0 && { sources: sourceFilter.join(',') }),
       ...(waiterFilter.length > 0 && { staffIds: waiterFilter.join(',') }),
+      ...(deviceFilter.length > 0 && { deviceIds: deviceFilter.join(',') }),
       ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
     }
-  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, debouncedSearchTerm])
+  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, debouncedSearchTerm])
 
   // Read-only summary of active filters surfaced in the dialog.
   const exportFilterSummary = useMemo<Array<{ label: string; value: string }>>(() => {
@@ -1109,9 +1154,15 @@ export default function Payments() {
     if (methodFilter.length > 0) out.push({ label: t('columns.method'), value: methodFilter.join(', ') })
     if (sourceFilter.length > 0) out.push({ label: t('columns.source'), value: sourceFilter.join(', ') })
     if (waiterFilter.length > 0) out.push({ label: t('columns.waiter'), value: `${waiterFilter.length}` })
+    if (deviceFilter.length > 0) {
+      out.push({
+        label: t('columns.device'),
+        value: deviceFilter.map(id => deviceOptions.find(o => o.value === id)?.label ?? id).join(', '),
+      })
+    }
     if (debouncedSearchTerm) out.push({ label: t('search', { defaultValue: 'Búsqueda' }), value: debouncedSearchTerm })
     return out
-  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, debouncedSearchTerm, t])
+  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, deviceOptions, debouncedSearchTerm, t])
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
@@ -1387,6 +1438,26 @@ export default function Payments() {
                   />
                 </FilterPill>
 
+                {/* Device Filter Pill — terminal o POS; con él, las tarjetas de arriba dicen cuánto cobró ese aparato */}
+                <FilterPill
+                  label={t('columns.device')}
+                  activeValue={getFilterDisplayLabel(deviceFilter, deviceOptions)}
+                  isActive={deviceFilter.length > 0}
+                  onClear={() => setDeviceFilter([])}
+                >
+                  <CheckboxFilterContent
+                    fuente={filterOptionsQuery}
+                    title={t('filters.filterByDevice')}
+                    options={deviceOptions}
+                    selectedValues={deviceFilter}
+                    onApply={setDeviceFilter}
+                    searchable={deviceOptions.length > 5}
+                    searchPlaceholder={t('filters.searchDevice')}
+                    applyLabel={tCommon('apply')}
+                    clearLabel={tCommon('clear')}
+                  />
+                </FilterPill>
+
                 {/* Subtotal Filter Pill */}
                 <FilterPill
                   label={t('columns.subtotal')}
@@ -1439,6 +1510,7 @@ export default function Payments() {
                   { id: 'createdAt', label: t('columns.date'), visible: visibleColumns.includes('createdAt') },
                   { id: 'merchantAccount', label: t('columns.merchantAccount'), visible: visibleColumns.includes('merchantAccount') },
                   { id: 'source', label: t('columns.source'), visible: visibleColumns.includes('source') },
+                  { id: 'device', label: t('columns.device'), visible: visibleColumns.includes('device') },
                   {
                     id: 'international',
                     label: t('columns.international', { defaultValue: 'Internacional' }),
