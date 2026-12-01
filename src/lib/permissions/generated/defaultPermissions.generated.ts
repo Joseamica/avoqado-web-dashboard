@@ -20,8 +20,8 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella 0b9264e852f52e55.
- * ADMIN 121 · CASHIER 44 · HOST 18 · KITCHEN 9 · MANAGER 144 · OWNER 125 · SUPERADMIN 5 · VIEWER 16 · WAITER 44
+ * 9 roles · huella de4435a139be0aa3.
+ * ADMIN 121 · CASHIER 45 · HOST 19 · KITCHEN 10 · MANAGER 145 · OWNER 125 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
@@ -152,6 +152,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'home:read',
     'menu:read',
     'orders:read',
+    'orders:read-all',
     'orders:update',
     'delivery-channels:snooze',
     'payments:read',
@@ -198,6 +199,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'home:read',
     'menu:read',
     'orders:read',
+    'orders:read-all',
     'tables:read',
     'tables:update',
     'reservations:read',
@@ -216,6 +218,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   KITCHEN: [
     'home:read',
     'orders:read',
+    'orders:read-all',
     'orders:update',
     'menu:read',
     'area-tickets:issue',
@@ -253,6 +256,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'menu:update',
     'menu:delete',
     'orders:read',
+    'orders:read-all',
     'orders:create',
     'orders:update',
     'orders:cancel',
@@ -510,6 +514,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'analytics:read',
     'menu:read',
     'orders:read',
+    'orders:read-all',
     'payments:read',
     'shifts:read',
     'reviews:read',
@@ -528,6 +533,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'home:read',
     'menu:read',
     'orders:read',
+    'orders:read-all',
     'orders:create',
     'orders:update',
     'orders:cancel-unpaid',
@@ -570,4 +576,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = '0b9264e852f52e55'
+export const DEFAULT_PERMISSIONS_DIGEST = 'de4435a139be0aa3'

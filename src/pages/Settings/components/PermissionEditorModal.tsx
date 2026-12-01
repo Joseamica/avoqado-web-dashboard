@@ -176,7 +176,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       'LOYALTY': 'LOYALTY_PROGRAM',
       'TABLES': 'RESERVATIONS',
       'RESERVATIONS': 'RESERVATIONS',
-      'ORDERS': 'ONLINE_ORDERING',
+      // «Pedidos» (cuentas del POS) NO depende de los pedidos en línea: escondida, el dueño no podía apagar permisos como
+      // «Ver el historial de ventas de todo el equipo» en un negocio sin tienda en línea.
     }
 
     return filterCategoriesByModules(superCategories, checkModuleAccess)

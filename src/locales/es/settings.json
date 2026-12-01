@@ -421,6 +421,7 @@
       "menu_delete": "Eliminar productos y categorías",
       "menu_import": "Importar menú",
       "orders_read": "Ver pedidos",
+      "orders_read-all": "Ver el historial de ventas de todo el equipo (POS y terminal)",
       "orders_create": "Crear pedidos",
       "orders_update": "Actualizar pedidos",
       "orders_cancel": "Cancelar pedidos",
@@ -665,7 +666,13 @@
       "marketing_manage": "Editar el aviso de privacidad",
       "marketing_send": "Enviar campañas de correo"
     },
+    "comodin": {
+      "todo": "Acceso completo",
+      "recurso": "Todo en «{{categoria}}»",
+      "accion": "«{{accion}}» en todo"
+    },
     "permissionDescriptions": {
+      "orders_read-all": "Sin este permiso, en el POS y en la terminal la persona ve las cuentas pendientes de todos, pero de las ya pagadas sólo las que están a su nombre o que ella cobró. Quien reembolsa o reimprime cuentas de otros lo necesita. Los reportes y el panel web tienen sus propios permisos.",
       "tpv_command": "Habilita las opciones de comandos remotos específicos a continuación.",
       "tpv_command_wipe": "Borra permanentemente todos los datos del dispositivo. Esta acción no se puede deshacer.",
       "tpv_command_shutdown": "Será necesario encender el dispositivo físicamente para volver a usarlo.",
