@@ -14,9 +14,12 @@ vi.mock('@/api', () => ({ __esModule: true, default: { get: vi.fn(), post: vi.fn
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/components/theme-toggle', () => ({ ThemeToggle: () => null }))
 vi.mock('@/components/language-switcher', () => ({ default: () => null }))
+// Llaves de texto que la pantalla pidió en algún render (para ver si hubo un parpadeo de otra tarjeta).
+const pedidas = vi.hoisted(() => [] as string[])
 vi.mock('react-i18next', async () => {
   const es = (await import('@/locales/es/auth.json')).default as Record<string, unknown>
   const t = (key: string) => {
+    pedidas.push(key)
     const v = key
       .replace(/^auth:/, '')
       .split('.')
@@ -45,5 +48,24 @@ describe('Verifica tu correo: cuenta sin correo (sólo PIN)', () => {
     expect(screen.queryByText('Reenviar código de verificación')).not.toBeInTheDocument()
     // La salida sigue ahí: sin ella, quien llegó aquí se queda atorado.
     expect(screen.getByRole('button', { name: 'Volver al inicio de sesión' })).toBeInTheDocument()
+  })
+
+  it('sin correo en la dirección (así llega al impersonar) toma el de la sesión y nunca pinta «Correo No Encontrado»', async () => {
+    pedidas.length = 0
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/auth/verify-email']}>
+          <Routes>
+            <Route path="/auth/verify-email" element={<EmailVerification />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Esta cuenta no tiene correo')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('@internal.avoqado.io')
+    expect(screen.getByRole('button', { name: 'Volver al inicio de sesión' })).toBeInTheDocument()
+    // Ni un instante la tarjeta de «no hay correo» con «Ir a Registro»: la sesión sí trae uno (de relleno).
+    expect(pedidas).not.toContain('verification.noEmailTitle')
+    expect(pedidas).not.toContain('verification.goToSignup')
   })
 })

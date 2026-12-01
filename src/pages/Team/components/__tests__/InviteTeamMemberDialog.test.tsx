@@ -12,7 +12,12 @@ Element.prototype.setPointerCapture = () => {}
 Element.prototype.releasePointerCapture = () => {}
 Element.prototype.scrollIntoView = () => {}
 
-const m = vi.hoisted(() => ({ invitar: vi.fn(), sucursales: [] as { id: string; organizationId: string }[] }))
+const m = vi.hoisted(() => ({
+  invitar: vi.fn(),
+  sucursales: [] as { id: string; organizationId: string }[],
+  // Detalle del negocio (`GET /dashboard/venues/:id`): trae cuántas sucursales tiene SU organización.
+  detalleDelNegocio: vi.fn(),
+}))
 
 vi.mock('react-i18next', async () => {
   const es = (await import('@/locales/es/team.json')).default as Record<string, unknown>
@@ -35,6 +40,7 @@ vi.mock('@/services/team.service', () => ({ default: { inviteTeamMember: (...a: 
 vi.mock('@/services/storesAnalysis.service', () => ({ getTeam: vi.fn() }))
 vi.mock('@/services/superadmin-staff.service', () => ({ resetPassword: vi.fn() }))
 vi.mock('../RoleAccessPreview', () => ({ RoleAccessPreview: () => null }))
+vi.mock('@/api', () => ({ __esModule: true, default: { get: (...a: unknown[]) => m.detalleDelNegocio(...a) } }))
 
 import InviteTeamMemberDialog from '../InviteTeamMemberDialog'
 
@@ -66,6 +72,7 @@ describe('Agregar al equipo: una sola forma', () => {
     vi.clearAllMocks()
     m.sucursales = []
     m.invitar.mockResolvedValue({ isTPVOnly: true, invitation: { email: '' } })
+    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1', organizationVenueCount: 1 } })
   })
 
   it('título «Agregar al equipo», sin tarjetas y, sin PIN ni correo, botón apagado con su aviso', async () => {
@@ -202,27 +209,61 @@ describe('Agregar al equipo: una sola forma', () => {
   })
 
   it('«Dar acceso a todos los establecimientos» sólo para dueño o administrador (el SERVIDOR lo aplica desde ADMIN)', async () => {
-    m.sucursales = [
-      { id: 'v1', organizationId: 'org-a' },
-      { id: 'v2', organizationId: 'org-a' },
-    ]
+    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1', organizationVenueCount: 2 } })
     montar()
     await rol('MANAGER')
     expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
     await rol('ADMIN')
-    expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+    expect(await screen.findByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
     await rol('OWNER')
     expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+    expect(m.detalleDelNegocio).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1')
   })
 
-  it('con una sucursal aquí y otra en otra organización, la casilla sigue apareciendo (el SERVIDOR asigna todas las de la organización)', async () => {
+  it('la organización de ESTA sucursal tiene 3 aunque la sesión sólo vea 1: aparece y dice 3 (las que asigna el SERVIDOR)', async () => {
+    m.sucursales = [{ id: 'v1', organizationId: 'org-a' }]
+    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1', organizationVenueCount: 3 } })
+    montar()
+    await rol('ADMIN')
+    expect(await screen.findByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+    expect(document.body.textContent).toContain('a los 3 establecimientos de la organización')
+  })
+
+  it('la sesión ve sucursales de dos organizaciones pero ésta sólo tiene 1: no aparece', async () => {
     m.sucursales = [
       { id: 'v1', organizationId: 'org-a' },
       { id: 'v2', organizationId: 'org-b' },
     ]
+    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1', organizationVenueCount: 1 } })
     montar()
     await rol('ADMIN')
-    expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+    await waitFor(() => expect(m.detalleDelNegocio).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 0))
+    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
+  })
+
+  it('mientras no se sabe cuántas tiene la organización (cargando o servidor viejo), no aparece', async () => {
+    m.sucursales = [
+      { id: 'v1', organizationId: 'org-a' },
+      { id: 'v2', organizationId: 'org-a' },
+    ]
+    m.detalleDelNegocio.mockReturnValue(new Promise(() => undefined))
+    montar()
+    await rol('ADMIN')
+    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
+  })
+
+  it('un SERVIDOR que todavía no manda el conteo no hace aparecer la casilla', async () => {
+    m.sucursales = [
+      { id: 'v1', organizationId: 'org-a' },
+      { id: 'v2', organizationId: 'org-a' },
+    ]
+    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1' } })
+    montar()
+    await rol('ADMIN')
+    await waitFor(() => expect(m.detalleDelNegocio).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 0))
+    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
   })
 
   it('un mensaje de más de 500 escrito con correo no bloquea el alta por PIN después de «Quitar el correo»', async () => {

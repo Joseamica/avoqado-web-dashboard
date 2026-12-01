@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useImperativeHandle, forwardRef, useCallback } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -45,6 +45,7 @@ import teamService, { InviteTeamMemberRequest, InviteType, PinConflict } from '@
 import { getTeam } from '@/services/storesAnalysis.service'
 import { resetPassword as fijarContrasenaComoSuperadmin } from '@/services/superadmin-staff.service'
 import { cn } from '@/lib/utils'
+import api from '@/api'
 import { useWhiteLabelConfig } from '@/hooks/useWhiteLabelConfig'
 import { RoleAccessPreview } from './RoleAccessPreview'
 import { motivoPinInvalido, soloDigitosDePin } from '@/utils/pin'
@@ -207,7 +208,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
     const { t: tCommon } = useTranslation()
     const { toast } = useToast()
     const queryClient = useQueryClient()
-    const { user, staffInfo, allVenues } = useAuth()
+    const { user, staffInfo } = useAuth()
     const [selectedRole, setSelectedRole] = useState<StaffRole | undefined>()
     const [showResendDialog, setShowResendDialog] = useState(false)
     const [pendingResendEmail, setPendingResendEmail] = useState<string | null>(null)
@@ -231,6 +232,16 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
     const [requirePin, setRequirePin] = useState(false)
     const { isWhiteLabelEnabled, enabledFeatures } = useWhiteLabelConfig()
     const isSuperadmin = (staffInfo?.role || user?.role) === StaffRole.SUPERADMIN
+    // «Dar acceso a todos los establecimientos»: el SERVIDOR asigna TODAS las sucursales de la organización de ESTA sucursal,
+    // así que se cuentan ésas y no las de la sesión (que pueden ser de otra organización o no incluir todas las de ésta).
+    // Misma llave que Teams: ahí ya está en caché. Sin el conteo (cargando, error o SERVIDOR viejo) la casilla no sale.
+    const rolConTodas = !!selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole)
+    const { data: detalleDelNegocio } = useQuery({
+      queryKey: ['get-venue-data', venueId],
+      queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}`)).data,
+      enabled: !!venueId && rolConTodas,
+    })
+    const sucursalesDeLaOrg: unknown = detalleDelNegocio?.organizationVenueCount
     const allowFakeEmailForSuperadmin = isSuperadmin && (unaSolaForma || tipoManual === 'email')
 
     // Only OWNER and SUPERADMIN can invite as OWNER
@@ -669,7 +680,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
           )}
 
           {/* Todas las sucursales: sólo dueño o administrador, que es desde donde el SERVIDOR la aplica (con gerente no surtía efecto) */}
-          {selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && allVenues.length > 1 && (
+          {rolConTodas && typeof sucursalesDeLaOrg === 'number' && sucursalesDeLaOrg > 1 && (
             <div className="mt-4 p-4 rounded-xl border border-primary/20 bg-primary/5">
               <div className="flex items-start gap-3">
                 <Checkbox
@@ -687,7 +698,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                     {t('invite.inviteToAllVenuesDesc', {
                       defaultValue: 'El miembro tendrá acceso como {{role}} a los {{count}} establecimientos de la organización.',
                       role: getRoleDisplayName(selectedRole),
-                      count: allVenues.length,
+                      count: sucursalesDeLaOrg,
                     })}
                   </p>
                   {selectedRole !== StaffRole.OWNER && (

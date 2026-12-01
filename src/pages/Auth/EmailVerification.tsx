@@ -206,7 +206,9 @@ export default function EmailVerification() {
 
   // Security Check 3: Only show "no email" error if we've finished loading and there's truly no email
   // Skip this check if user comes from signup (email is in navigation state)
-  if (!userEmail && !emailFromUrl && !isCheckingAuth && !isRecentSignup) {
+  // Con `effectiveEmail` y no con `userEmail`: éste se llena un render después, y sin `?email=` (el de relleno no viaja en la
+  // dirección) parpadeaba «Correo No Encontrado» con «Ir a Registro» antes de la tarjeta correcta.
+  if (!effectiveEmail && !isCheckingAuth && !isRecentSignup) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <Card className="w-full max-w-md">

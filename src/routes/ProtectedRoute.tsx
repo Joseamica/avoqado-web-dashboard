@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
 import { StaffRole } from '@/types'
+import { rutaVerificarCorreo } from '@/utils/correoDeRelleno'
 import { LogOut } from 'lucide-react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -25,7 +26,7 @@ export const ProtectedRoute = () => {
 
   // FAANG Pattern: Validate email verification FIRST (before venue check)
   if (isAuthenticated && user && !user.emailVerified) {
-    return <Navigate to={`/auth/verify-email?email=${encodeURIComponent(user.email)}`} replace />
+    return <Navigate to={rutaVerificarCorreo(user.email)} replace />
   }
 
   // Then check if user has venues assigned (only for non-OWNER/SUPERADMIN)

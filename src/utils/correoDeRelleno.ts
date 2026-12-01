@@ -16,3 +16,11 @@ export function correoParaMostrar(correo: string | null | undefined, conPin?: bo
   if (esCorreoDeRelleno(correo)) return conPin === true ? SIN_CORREO_CON_PIN : SIN_CORREO
   return correo ?? ''
 }
+
+/**
+ * A dónde manda «Verifica tu correo». El de relleno NO va en la dirección (se ve en la barra y queda en el historial, p. ej. al
+ * impersonar): sin `?email=` la pantalla lo toma de la sesión y enseña «Esta cuenta no tiene correo».
+ */
+export function rutaVerificarCorreo(correo: string): string {
+  return esCorreoDeRelleno(correo) ? '/auth/verify-email' : `/auth/verify-email?email=${encodeURIComponent(correo)}`
+}
