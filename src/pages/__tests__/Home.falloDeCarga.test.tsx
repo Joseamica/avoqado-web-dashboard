@@ -220,6 +220,18 @@ describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
     await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
   })
 
+  // Codex r2 #1 y #2: el servidor no pudo leer el Resumen (`ventas: null`): no se enseña lo cobrado como «Ventas netas» ni un
+  // «-100 %» contra el periodo anterior; lo demás de la tarjeta sigue.
+  it('desglose vacío (null): netas «—», sin flecha inventada y lo demás sigue', async () => {
+    m.actual = () => Promise.resolve({ ...conVentas, ventas: null })
+    m.compara = () => Promise.resolve(conVentas)
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toBe('—'))
+    expect(valorDe('newHome.performance.details.grossSales')).toBe('—')
+    expect(valorDe('newHome.performance.details.transactions')).toBe('3')
+    expect(document.body.textContent).not.toMatch(/-100%/)
+  })
+
   it('servidor viejo (sin el desglose): netas como antes y los demás sin inventar un $0', async () => {
     m.actual = () => Promise.resolve(ventas)
     pintar()

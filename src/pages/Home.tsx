@@ -59,6 +59,11 @@ import { cn } from '@/lib/utils'
 /** Un importe del Resumen de ventas; sin él (server viejo) «—», nunca un $0 inventado. */
 const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n, false))
 
+type Desglose = { grossSales: number | null; discounts: number | null; refunds: number; netSales: number | null }
+/** Codex r2 #2: sin el dato de hoy o sin el del periodo anterior no hay flecha (N/D), nunca un «-100 %» contra un «—». */
+const baseDe = (hoy: Desglose | null | undefined, antes: Desglose | null | undefined, k: keyof Desglose) =>
+  hoy?.[k] != null && antes ? (antes[k] ?? 0) : 0
+
 export default function Home() {
   const { t, i18n } = useTranslation('home')
   const dashboardData = useDashboardData()
@@ -294,7 +299,7 @@ export default function Home() {
         label: t('newHome.performance.details.grossSales'),
         value: dinero(ventas?.grossSales),
         change: ventasChange.grossSales,
-        compareBase: compareVentas?.grossSales ?? 0,
+        compareBase: baseDe(ventas, compareVentas, 'grossSales'),
       },
       {
         label: t('newHome.performance.details.transactions'),
@@ -306,7 +311,7 @@ export default function Home() {
         label: t('newHome.performance.details.refunds'),
         value: dinero(ventas?.refunds),
         change: ventasChange.refunds,
-        compareBase: compareVentas?.refunds ?? 0,
+        compareBase: baseDe(ventas, compareVentas, 'refunds'),
         neutral: true,
       },
       {
@@ -319,7 +324,7 @@ export default function Home() {
         label: t('newHome.performance.details.discounts'),
         value: dinero(ventas?.discounts),
         change: ventasChange.discounts,
-        compareBase: compareVentas?.discounts ?? 0,
+        compareBase: baseDe(ventas, compareVentas, 'discounts'),
         neutral: true,
       },
       {
@@ -512,12 +517,14 @@ export default function Home() {
                     <div className="flex flex-col">
                       <p className="text-sm text-muted-foreground">{t('newHome.performance.netSales')}</p>
                       <p className="mt-1 text-4xl font-bold tracking-tight">
-                        {Currency(ventas?.netSales ?? dashboardData.totalAmount, false)}
+                        {/* Server viejo (sin el campo): lo cobrado, como antes. Codex r2 #1: si el server no pudo leer el
+                            Resumen (null), «—» y no lo cobrado con la etiqueta de netas. */}
+                        {ventas === undefined ? Currency(dashboardData.totalAmount, false) : dinero(ventas?.netSales)}
                       </p>
                       <div className="mt-3">
                         <TrendBadge
-                          value={ventas ? ventasChange.netSales : dashboardData.amountChangePercentage}
-                          compareBase={ventas ? (compareVentas?.netSales ?? 0) : compareAmount}
+                          value={ventas === undefined ? dashboardData.amountChangePercentage : ventasChange.netSales}
+                          compareBase={ventas === undefined ? compareAmount : baseDe(ventas, compareVentas, 'netSales')}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                         />

@@ -282,8 +282,8 @@ export const useDashboardData = () => {
   }, [totalTransactions, compareTotalTransactions])
 
   // Asana 1221065540549451: «Ventas netas», «Ventas brutas», descuentos y devoluciones del Inicio son los del Resumen de
-  // ventas. Con un server viejo no llegan (`null`): el Inicio no inventa un $0.
-  const ventas = basicData?.ventas ?? null
+  // ventas. `undefined` = server viejo (no las manda); `null` = el server no pudo leerlas. Ninguno inventa un $0.
+  const ventas = basicData?.ventas
   const compareVentas = compareData?.ventas ?? null
   const ventasChange = useMemo(
     () => ({
