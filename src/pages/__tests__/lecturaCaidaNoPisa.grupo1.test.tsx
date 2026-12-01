@@ -186,8 +186,8 @@ const CASOS: Caso[] = [
       toca(screen.queryAllByRole('checkbox').find(c => !(c as HTMLButtonElement).disabled) ?? screen.queryAllByRole('switch', { name: 'rolePermissions.selectAll' })[0])
       toca(boton('rolePermissions.saveChanges'))
     },
-    // Marcar una casilla no le quita al rol lo que ya tenía.
-    conservaLoReal: cuerpo => expect(cuerpo.deniedPermissions.length).toBeLessThan(5),
+    // Tocar una casilla manda SÓLO esa casilla: no le quita al rol lo que ya tenía (tarjeta hz:e255fb63:D3).
+    conservaLoReal: cuerpo => expect(cuerpo.cambios.marcar.length + cuerpo.cambios.desmarcar.length).toBe(1),
   },
   {
     nombre: 'Receta (editar)',
