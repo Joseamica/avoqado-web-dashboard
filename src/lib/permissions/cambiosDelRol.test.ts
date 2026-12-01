@@ -35,9 +35,23 @@ describe('cambiosDeCasillas — el editor manda SÓLO lo que el admin movió', (
     })
   })
 
-  it('«Acceso total» prendido sobre un rol parcial agrega `*:*`; sin cambios no manda nada', () => {
-    expect(cambiosDeCasillas({ catalogo, inicial: ['orders:read'], final: catalogo, accesoTotal: true })!.marcar).toContain('*:*')
-    expect(cambiosDeCasillas({ catalogo, inicial: catalogo, final: catalogo, accesoTotal: true })).toBeNull()
+  it('«Todos los permisos» prendido manda `*:*`, también si las casillas ya estaban todas marcadas (v4-r3 #5)', () => {
+    expect(cambiosDeCasillas({ catalogo, inicial: ['orders:read'], final: catalogo, accesoTotal: 'prender' })!.marcar).toContain('*:*')
+    expect(cambiosDeCasillas({ catalogo, inicial: catalogo, final: catalogo, accesoTotal: 'prender' })).toEqual({ marcar: ['*:*'], desmarcar: [] })
+  })
+
+  it('«Todos los permisos» apagado quita `*:*` y manda marcar lo que quedó', () => {
+    expect(cambiosDeCasillas({ catalogo, inicial: catalogo, final: ['teams:read'], accesoTotal: 'apagar' })).toMatchObject({
+      marcar: ['teams:read'],
+      desmarcar: expect.arrayContaining(['*:*', 'orders:read']),
+    })
+  })
+
+  it('sin tocar el interruptor, una casilla nunca quita el comodín', () => {
+    expect(cambiosDeCasillas({ catalogo, inicial: catalogo, final: catalogo.filter(p => p !== 'orders:merge') })).toEqual({
+      marcar: [],
+      desmarcar: ['orders:merge'],
+    })
   })
 })
 

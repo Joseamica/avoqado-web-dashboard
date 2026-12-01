@@ -19,6 +19,8 @@ interface PermissionDetailPanelProps {
    * desmarcarlo sería mentirle al admin. Ver `PermissionToggle.impliedBy`.
    */
   impliedMap?: Map<string, string>
+  /** Editor de ROLES (lista exacta, hz:e255fb63:D3): quitar en bloque sólo lo que se puede quitar junto. Conjuntos: no. */
+  listaExacta?: boolean
   onChange: (permission: string, enabled: boolean) => void
   disabled?: boolean
   isOwnRole?: boolean
@@ -188,6 +190,7 @@ function PermissionGroupSection({
   disabled,
   isOwnRole,
   impliedMap,
+  listaExacta = false,
   onChange,
   isExpanded,
   onToggleExpand,
@@ -199,6 +202,7 @@ function PermissionGroupSection({
   isOwnRole: boolean
   /** Ver `PermissionToggle.impliedBy`. Mapa permiso → el marcado que lo trae incluido. */
   impliedMap?: Map<string, string>
+  listaExacta?: boolean
   onChange: (permission: string, enabled: boolean) => void
   isExpanded: boolean
   onToggleExpand: () => void
@@ -229,8 +233,11 @@ function PermissionGroupSection({
     const shouldEnable = !allEnabled
     const candidatos = allGroupPermissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)))
     if (shouldEnable) candidatos.forEach(p => !selectedPermissions.has(p) && onChange(p, true))
-    // Apagar el grupo: sólo lo que se puede quitar junto (hz:e255fb63:D3).
-    else quitablesJuntos([...selectedPermissions], candidatos, impliedMap).forEach(p => onChange(p, false))
+    else {
+      // Apagar el grupo. En roles, sólo lo que se puede quitar junto (hz:e255fb63:D3).
+      const marcados = candidatos.filter(p => selectedPermissions.has(p))
+      ;(listaExacta ? quitablesJuntos([...selectedPermissions], marcados, impliedMap) : marcados).forEach(p => onChange(p, false))
+    }
   }
 
   return (
@@ -316,6 +323,7 @@ export function PermissionDetailPanel({
   selectedPermissions,
   defaultPermissions: _defaultPermissions,
   impliedMap,
+  listaExacta = false,
   onChange,
   disabled = false,
   isOwnRole = false,
@@ -378,15 +386,17 @@ export function PermissionDetailPanel({
   const toggleAll = useCallback(() => {
     if (disabled) return
     if (isFullyEnabled) {
-      // Sólo lo que se puede quitar junto: lo que necesita una casilla que se queda, se queda (hz:e255fb63:D3).
-      const candidatos = categoryPermissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)))
-      quitablesJuntos([...selectedPermissions], candidatos, impliedMap).forEach(permission => onChange(permission, false))
+      // En roles, sólo lo que se puede quitar junto: lo que necesita una casilla que se queda, se queda (hz:e255fb63:D3).
+      const candidatos = categoryPermissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) && selectedPermissions.has(p))
+      ;(listaExacta ? quitablesJuntos([...selectedPermissions], candidatos, impliedMap) : candidatos).forEach(permission =>
+        onChange(permission, false),
+      )
     } else {
       categoryPermissions.forEach(permission => {
         if (!selectedPermissions.has(permission)) onChange(permission, true)
       })
     }
-  }, [disabled, categoryPermissions, isFullyEnabled, selectedPermissions, onChange, isOwnRole, impliedMap])
+  }, [disabled, categoryPermissions, isFullyEnabled, selectedPermissions, onChange, isOwnRole, impliedMap, listaExacta])
 
   if (!category) return null
 
@@ -467,6 +477,7 @@ export function PermissionDetailPanel({
                   disabled={disabled}
                   isOwnRole={isOwnRole}
                 impliedMap={impliedMap}
+                  listaExacta={listaExacta}
                   onChange={onChange}
                   isExpanded={isGroupExpanded(group)}
                   onToggleExpand={() => toggleGroupExpand(group)}

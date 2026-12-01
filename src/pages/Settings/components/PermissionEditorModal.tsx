@@ -71,6 +71,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [seleccionInicial, setSeleccionInicial] = useState<string[]>([])
   // true sólo si el admin prendió «Acceso total» o el rol ya llegó como `*:*`; las casillas sueltas lo apagan.
   const [wildcard, setWildcard] = useState(false)
+  // Lo último que el admin hizo con «Todos los permisos» (sólo ese interruptor; desmarcar una casilla no quita el comodín).
+  const [accionAccesoTotal, setAccionAccesoTotal] = useState<'prender' | 'apagar' | null>(null)
   const [hasChanges, setHasChanges] = useState(false)
 
   // Role config state (display name, description, color)
@@ -138,6 +140,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setModifiedPermissions(marcados)
       setSeleccionInicial(marcados)
       setWildcard(currentRolePermission.permissions.includes('*:*'))
+      setAccionAccesoTotal(null)
     }
   }, [open, currentRolePermission, hasChanges, allPermissions])
 
@@ -237,6 +240,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setModifiedPermissions([...allPermissions])
     }
     setWildcard(!isFullAccess)
+    setAccionAccesoTotal(isFullAccess ? 'apagar' : 'prender')
     setHasChanges(true)
   }, [isFullAccess, allPermissions, isOwnRole])
 
@@ -369,7 +373,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     // sueltas revivía lo que el dueño había quitado y volvía finito un `*:*` guardado. Si lo marcado terminó igual que al
     // abrir, no se escribe nada (tarjeta hz:e255fb63:D3).
     const cambios = hasChanges
-      ? cambiosDeCasillas({ catalogo: allPermissions, inicial: seleccionInicial, final: modifiedPermissions, accesoTotal: wildcard && isFullAccess })
+      ? cambiosDeCasillas({ catalogo: allPermissions, inicial: seleccionInicial, final: modifiedPermissions, accesoTotal: accionAccesoTotal })
       : null
     if (cambios) {
       updateMutation.mutate(cambios)
@@ -379,7 +383,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setHasConfigChanges(false)
       onClose()
     }
-  }, [permisosListos, aparienciaLista, seleccionInicial, modifiedPermissions, allPermissions, updateMutation, wildcard, isFullAccess, hasChanges, hasConfigChanges, role, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, updateConfigsAsync, toast, tCommon, t, onClose])
+  }, [permisosListos, aparienciaLista, seleccionInicial, modifiedPermissions, allPermissions, updateMutation, accionAccesoTotal, hasChanges, hasConfigChanges, role, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, updateConfigsAsync, toast, tCommon, t, onClose])
 
   const handleClose = useCallback(() => {
     if (hasChanges || hasConfigChanges) {
@@ -636,6 +640,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                           selectedPermissions={selectedPermissionsSet}
                           defaultPermissions={defaultPermissions}
                           impliedMap={impliedMap}
+                          listaExacta
                           onChange={handlePermissionChange}
                           searchTerm={debouncedSearchTerm}
                           isExpanded={expandedCategories.has(superCategory.id)}
@@ -655,6 +660,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                         selectedPermissions={selectedPermissionsSet}
                         defaultPermissions={defaultPermissions}
                         impliedMap={impliedMap}
+                          listaExacta
                         onChange={handlePermissionChange}
                         disabled={updateMutation.isPending || revertMutation.isPending}
                         isOwnRole={isOwnRole}

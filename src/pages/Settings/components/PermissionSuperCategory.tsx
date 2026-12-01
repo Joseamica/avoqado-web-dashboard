@@ -54,6 +54,8 @@ interface PermissionSuperCategoryProps {
    * desmarcarlo sería mentirle al admin. Ver `PermissionToggle.impliedBy`.
    */
   impliedMap?: Map<string, string>
+  /** Editor de ROLES (lista exacta, hz:e255fb63:D3): quitar en bloque sólo lo que se puede quitar junto. Conjuntos: no. */
+  listaExacta?: boolean
   onChange: (permission: string, enabled: boolean) => void
   searchTerm?: string
   isExpanded: boolean
@@ -95,6 +97,8 @@ interface PermissionCategoryGroupProps {
    * desmarcarlo sería mentirle al admin. Ver `PermissionToggle.impliedBy`.
    */
   impliedMap?: Map<string, string>
+  /** Editor de ROLES (lista exacta, hz:e255fb63:D3): quitar en bloque sólo lo que se puede quitar junto. Conjuntos: no. */
+  listaExacta?: boolean
   onChange: (permission: string, enabled: boolean) => void
   disabled?: boolean
   isOwnRole?: boolean
@@ -107,6 +111,7 @@ function PermissionCategoryGroup({
   selectedPermissions,
   defaultPermissions,
   impliedMap,
+  listaExacta = false,
   onChange,
   disabled = false,
   isOwnRole = false,
@@ -134,9 +139,10 @@ function PermissionCategoryGroup({
     if (disabled) return
 
     if (allSelected) {
-      // Deseleccionar todo: sólo lo que se puede quitar junto, sin los críticos del rol propio (hz:e255fb63:D3).
-      const candidatos = category.permissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)))
-      quitablesJuntos([...selectedPermissions], candidatos, impliedMap).forEach(permission => onChange(permission, false))
+      // Deseleccionar todo, sin los críticos del rol propio. En roles, sólo lo que se puede quitar junto (hz:e255fb63:D3).
+      const candidatos = category.permissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) && selectedPermissions.has(p))
+      const quitar = listaExacta ? quitablesJuntos([...selectedPermissions], candidatos, impliedMap) : candidatos
+      quitar.forEach(permission => onChange(permission, false))
       return
     }
     category.permissions.forEach(permission => {
@@ -204,6 +210,7 @@ export function PermissionSuperCategory({
   selectedPermissions,
   defaultPermissions,
   impliedMap,
+  listaExacta = false,
   onChange,
   searchTerm = '',
   isExpanded,
@@ -306,6 +313,7 @@ export function PermissionSuperCategory({
                 selectedPermissions={selectedPermissions}
                 defaultPermissions={defaultPermissions}
                 impliedMap={impliedMap}
+                listaExacta={listaExacta}
                 onChange={onChange}
                 disabled={disabled}
                 isOwnRole={isOwnRole}
