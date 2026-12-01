@@ -4,6 +4,7 @@ import { LoadingButton } from '@/components/loading-button'
 import { MultiSelectCombobox } from '@/components/multi-select-combobox'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import TimePicker from '@/components/time-picker'
 import { ExampleCard } from '@/components/example-card'
@@ -81,6 +82,10 @@ export default function CategoryId() {
         description: t('categories.toasts.saved'),
       })
       queryClient.invalidateQueries({ queryKey: ['category', categoryId] }) // Refetch product data
+      // El nombre pudo cambiar: las listas que lo enseñan (Categorías, la ficha del menú, los selectores) se vuelven a pedir.
+      for (const lista of ['categories', 'menu-categories', 'menuCategories']) {
+        queryClient.invalidateQueries({ queryKey: [lista, venueId] })
+      }
     },
     onError: (error: any) => {
       toast({
@@ -159,10 +164,30 @@ export default function CategoryId() {
     }
   }, [data, form])
 
+  const nombreLimpio = (valor: unknown) => (typeof valor === 'string' ? valor.trim() : '')
+  // Las reglas del alta (3 a 30) valen para un nombre NUEVO. El que ya está guardado pasa como esté: una categoría importada
+  // con nombre corto o largo no debe impedir guardar el resto de su ficha.
+  const validarNombre = (valor: unknown) => {
+    const nombre = nombreLimpio(valor)
+    if (!nombre) return t('forms.validation.nameRequired')
+    if (nombre === (data?.name ?? '').trim()) return true
+    if (nombre.length < 3) return t('forms.validation.nameMinLength')
+    if (nombre.length > 30) return t('forms.validation.nameMaxLength')
+    return true
+  }
+
+  // Tras guardar, el campo enseña el nombre tal como quedó en el servidor (sin los espacios de sobra). Va con `setValue` y no
+  // con `resetField`: ése recalcula «hay cambios» contra un formulario sin valores iniciales y prendía «Guardar» al abrir.
+  const nombreGuardado = data?.name ?? ''
+  useEffect(() => {
+    if (nombreGuardado) form.setValue('name', nombreGuardado)
+  }, [nombreGuardado, form])
+
   function onSubmit(formValues: any) {
     // Transform the data to match server expectations
     const transformedData = {
       ...formValues,
+      name: nombreLimpio(formValues.name),
       // Transform availableDays from MultiSelector format to server format
       availableDays: formValues.availableDays?.map((day: any) => day.value || day) || [],
       // Transform avoqadoMenus from MultiSelector format to server format
@@ -368,6 +393,27 @@ export default function CategoryId() {
             <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-6">
               <CardShadcn className="border-border/60">
                 <CardContentShadcn className="space-y-6 pt-6">
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    defaultValue={data.name ?? ''}
+                    rules={{ validate: validarNombre }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('forms.name')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            placeholder={t('forms.labels.enterName')}
+                            className="max-w-96"
+                            autoComplete="off"
+                            {...field}
+                            value={field.value ?? ''}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
                   <FormField
                     control={form.control}
                     name="avoqadoMenus"
