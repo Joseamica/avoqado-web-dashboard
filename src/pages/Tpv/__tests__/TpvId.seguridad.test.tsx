@@ -72,10 +72,12 @@ const POS = {
   customerDisplayInverted: false,
 }
 
+const MINIMOS_DE_FABRICA = { ...SCREEN_LOCK_MIN_VERSION }
+
 let aparato: Record<string, unknown>
 let ajustes: Record<string, unknown>
 
-async function pintar(datos: Partial<typeof POS> & { screenLock?: unknown } = {}, lng: 'es' | 'en' = 'es') {
+async function pintar(datos: Record<string, unknown> = {}, lng: 'es' | 'en' = 'es') {
   aparato = { ...POS, ...datos }
   const i18n = i18next.createInstance()
   await i18n.use(initReactI18next).init({
@@ -118,8 +120,7 @@ describe('ficha del POS — pestaña «Seguridad» (bloqueo de pantalla con PIN)
     )
   })
   afterEach(() => {
-    SCREEN_LOCK_MIN_VERSION.android = null
-    SCREEN_LOCK_MIN_VERSION.windows = null
+    Object.assign(SCREEN_LOCK_MIN_VERSION, MINIMOS_DE_FABRICA)
   })
 
   it('con OWNER se ve y se prende; manda sólo su llave por la ruta de ajustes del aparato', async () => {
@@ -247,6 +248,22 @@ describe('ficha del POS — pestaña «Seguridad» (bloqueo de pantalla con PIN)
     await pintar(extra)
     await abrirSeguridad()
     expect(screen.queryByText(/Último cambio/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['ANDROID con la 2.25.65', { version: '2.25.65' }],
+    ['WINDOWS con la 2.25.65-escritorio', { type: 'POS_DESKTOP', version: '2.25.65-escritorio' }],
+    ['un aparato que no reporta versión', { version: null }],
+  ])('con los mínimos de verdad, %s no ve el aviso', async (_caso, datos) => {
+    await pintar(datos)
+    await abrirSeguridad()
+    expect(screen.queryByText('Este aparato necesita actualizar la app para bloquearse.')).not.toBeInTheDocument()
+  })
+
+  it('con los mínimos de verdad, WINDOWS con la 2.25.64-escritorio sí ve el aviso', async () => {
+    await pintar({ type: 'POS_DESKTOP', version: '2.25.64-escritorio' })
+    await abrirSeguridad()
+    expect(screen.getByText('Este aparato necesita actualizar la app para bloquearse.')).toBeInTheDocument()
   })
 
   it.each(['POS_IOS', 'TPV_ANDROID'])('%s no ve la pestaña', async type => {

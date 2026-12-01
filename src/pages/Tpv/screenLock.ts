@@ -19,16 +19,17 @@ export type ScreenLockLastChange = { at: string; by: string | null; source: stri
 export const SCREEN_LOCK_MINUTES = [1, 2, 5, 10] as const
 
 /**
- * Desde qué versión la app se bloquea. Se compara por NOMBRE (`Terminal.version`): WINDOWS manda «X.Y.Z-escritorio».
- * `null` = ninguna versión publicada lo trae todavía, y todo aparato ve «necesita actualizar».
- * TODO(hz:5e806e4b): al publicar, poner aquí el nombre que lo trae — ANDROID: tag `vX.Y.Z` de avoqado-android;
- * WINDOWS: tag `tienda-windows/vX.Y.Z` (sin el «-escritorio»).
+ * Desde qué versión la app se bloquea: la 2.25.65 de ANDROID, y WINDOWS lleva el mismo número con «-escritorio»
+ * (su `VERSION_NAME` es el de ANDROID + «-escritorio»). Se compara por NOMBRE (`Terminal.version`), por partes.
+ * `null` = ninguna versión publicada lo trae, y todo aparato con versión ve «necesita actualizar».
  */
 export const SCREEN_LOCK_MIN_VERSION: { android: string | null; windows: string | null } = {
-  android: null,
-  windows: null,
+  android: '2.25.65',
+  windows: '2.25.65',
 }
 
+/** Un aparato que no reporta versión no ve el aviso: no se sabe si la trae. */
 export function bloqueoNecesitaActualizar(device: DeviceListInput, minimos = SCREEN_LOCK_MIN_VERSION): boolean {
+  if (!device.version?.trim()) return false
   return versionAnteriorA(device.version, looksLikeWindows(device) ? minimos.windows : minimos.android)
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { bloqueoNecesitaActualizar, muestraBloqueoDePantalla } from '../screenLock'
+import { bloqueoNecesitaActualizar, muestraBloqueoDePantalla, SCREEN_LOCK_MIN_VERSION } from '../screenLock'
 
 describe('bloqueo de pantalla con PIN — qué aparatos y qué versión', () => {
   it('sólo el POS de ANDROID y el de WINDOWS lo traen; iOS y la TPV no', () => {
@@ -20,7 +20,6 @@ describe('bloqueo de pantalla con PIN — qué aparatos y qué versión', () => 
     expect(android('2.26.0')).toBe(false)
     expect(android('2.25.64')).toBe(true)
     expect(android('2.9.99')).toBe(true) // por partes, no como texto
-    expect(android(null)).toBe(true)
 
     // La app de WINDOWS se reconoce por «-escritorio» aunque su ficha diga POS_ANDROID.
     expect(windows('2.25.66-escritorio')).toBe(true)
@@ -33,5 +32,25 @@ describe('bloqueo de pantalla con PIN — qué aparatos y qué versión', () => 
     const nada = { android: null, windows: null }
     expect(bloqueoNecesitaActualizar({ type: 'POS_ANDROID', version: '9.9.9' }, nada)).toBe(true)
     expect(bloqueoNecesitaActualizar({ type: 'POS_DESKTOP', version: '9.9.9-escritorio' }, nada)).toBe(true)
+  })
+
+  it('el bloqueo sale en la 2.25.65 de ANDROID, y WINDOWS («-escritorio») lleva el mismo número', () => {
+    expect(SCREEN_LOCK_MIN_VERSION).toEqual({ android: '2.25.65', windows: '2.25.65' })
+    const avisa = (type: string, version: string) => bloqueoNecesitaActualizar({ type, version })
+
+    expect(avisa('POS_ANDROID', '2.25.64')).toBe(true)
+    expect(avisa('POS_ANDROID', '2.25.65')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.25.65-dev')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.26.0')).toBe(false)
+    expect(avisa('POS_DESKTOP', '2.25.64-escritorio')).toBe(true)
+    expect(avisa('POS_DESKTOP', '2.25.65-escritorio')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.25.65-escritorio')).toBe(false)
+  })
+
+  it('si el aparato no reporta versión no se le pide actualizar: no se sabe', () => {
+    for (const version of [null, undefined, '', '  ']) {
+      expect(bloqueoNecesitaActualizar({ type: 'POS_ANDROID', version })).toBe(false)
+      expect(bloqueoNecesitaActualizar({ type: 'POS_DESKTOP', version })).toBe(false)
+    }
   })
 })
