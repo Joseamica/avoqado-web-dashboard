@@ -2,6 +2,7 @@ import { DateTime } from 'luxon'
 
 import { normalizeFormFactor, type DeviceFormFactorKey } from '@/lib/device-kind'
 import { TERMINAL_ONLINE_THRESHOLD_MS } from '@/lib/terminal-status'
+import { isProviderCompatibleWithBrand } from '@/lib/providerDeviceCompatibility'
 
 /**
  * Cómo se PRESENTA cada dispositivo en la lista de Dispositivos (rediseño 8-oct-2026,
@@ -76,6 +77,30 @@ export function cuentasAlVincular(actuales: string[] | undefined, cuenta: string
 }
 export function cuentasAlQuitar(actuales: string[] | undefined, cuenta: string): string[] | null {
   return actuales ? actuales.filter(id => id !== cuenta) : null
+}
+
+export interface CuentaParaVincular {
+  provider?: { code?: string } | null
+  angelpayUserAccount?: { venueId: string } | null
+}
+export interface TerminalParaVincular {
+  brand?: string | null
+  venueId?: string | null
+}
+
+/** La cuenta es de AngelPay y su usuario (correo y PIN) vive en otro negocio: la terminal no recibiría sus credenciales. */
+export function llaveDeAngelPayEnOtroNegocio(cuenta: CuentaParaVincular, terminal: Pick<TerminalParaVincular, 'venueId'>): boolean {
+  return !!cuenta.angelpayUserAccount && cuenta.angelpayUserAccount.venueId !== terminal.venueId
+}
+
+/**
+ * Lo mismo que acepta el SERVIDOR al vincular (`assertMerchantsTerminalCompatible` + `assertAngelPayLoginsInVenue` en
+ * avoqado-server/src/lib/providerDeviceCompatibility.ts): el procesador va con la marca de la terminal y, si es AngelPay, su
+ * usuario vive en el negocio de la terminal. Sin esto la lista ofrecía las cuentas de toda la plataforma y el SERVIDOR las
+ * rechazaba con un error genérico en pantalla (30-nov-2026, la N86 de una segunda sucursal con la cuenta de la primera).
+ */
+export function sePuedeVincular(cuenta: CuentaParaVincular, terminal: TerminalParaVincular): boolean {
+  return isProviderCompatibleWithBrand(cuenta.provider?.code ?? '', terminal.brand) && !llaveDeAngelPayEnOtroNegocio(cuenta, terminal)
 }
 
 export type ActivationRoute = 'bindSerial' | 'generateCode'

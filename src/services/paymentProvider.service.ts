@@ -51,6 +51,8 @@ export interface MerchantAccount {
   // Links an AngelPay MerchantAccount back to the AngelPayUserAccount (login) it
   // belongs to. Null for non-AngelPay providers and legacy rows.
   angelpayUserAccountId?: string | null
+  // The login itself, with the venue it lives in (superadmin list). A terminal can only use it in that venue.
+  angelpayUserAccount?: { id: string; email: string; status: string; environment: string; venueId: string } | null
   // Enriched relationship data (from superadmin endpoint)
   venues?: Array<{ id: string; name: string; slug: string }>
   terminals?: Array<{ id: string; serialNumber: string }>
