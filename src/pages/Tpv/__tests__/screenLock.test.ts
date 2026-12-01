@@ -34,17 +34,17 @@ describe('bloqueo de pantalla con PIN — qué aparatos y qué versión', () => 
     expect(bloqueoNecesitaActualizar({ type: 'POS_DESKTOP', version: '9.9.9-escritorio' }, nada)).toBe(true)
   })
 
-  it('el bloqueo sale en la 2.25.65 de ANDROID, y WINDOWS («-escritorio») lleva el mismo número', () => {
-    expect(SCREEN_LOCK_MIN_VERSION).toEqual({ android: '2.25.65', windows: '2.25.65' })
+  it('el bloqueo sale en la 2.25.66 de ANDROID (la 2.25.65 salió sin él), y WINDOWS («-escritorio») lleva el mismo número', () => {
+    expect(SCREEN_LOCK_MIN_VERSION).toEqual({ android: '2.25.66', windows: '2.25.66' })
     const avisa = (type: string, version: string) => bloqueoNecesitaActualizar({ type, version })
 
-    expect(avisa('POS_ANDROID', '2.25.64')).toBe(true)
-    expect(avisa('POS_ANDROID', '2.25.65')).toBe(false)
-    expect(avisa('POS_ANDROID', '2.25.65-dev')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.25.65')).toBe(true)
+    expect(avisa('POS_ANDROID', '2.25.66')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.25.66-dev')).toBe(false)
     expect(avisa('POS_ANDROID', '2.26.0')).toBe(false)
-    expect(avisa('POS_DESKTOP', '2.25.64-escritorio')).toBe(true)
-    expect(avisa('POS_DESKTOP', '2.25.65-escritorio')).toBe(false)
-    expect(avisa('POS_ANDROID', '2.25.65-escritorio')).toBe(false)
+    expect(avisa('POS_DESKTOP', '2.25.65-escritorio')).toBe(true)
+    expect(avisa('POS_DESKTOP', '2.25.66-escritorio')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.25.66-escritorio')).toBe(false)
   })
 
   it('si el aparato no reporta versión no se le pide actualizar: no se sabe', () => {

@@ -23,6 +23,8 @@ import { bloqueoNecesitaActualizar, SCREEN_LOCK_MINUTES, SCREEN_LOCK_SOURCES, ty
  * Pestaña «Seguridad» de la ficha de un POS de ANDROID o de WINDOWS: el bloqueo de pantalla con PIN (hz:5e806e4b).
  * Lee y guarda por la ruta de ajustes del aparato (misma caché que `TpvSettingsForm` y los pasos del cobro). Cada cambio
  * se guarda al tocarlo, sólo con su llave. El SERVIDOR decide el permiso (403) y la sucursal (409); aquí sólo se refleja.
+ * QA en navegador (1-dic), a propósito: un cajero sin permiso de dispositivos ve «Acceso denegado» al abrir la ficha del
+ * aparato; el gerente ve esta sección en sólo lectura.
  */
 export function ScreenLockSection({
   tpvId,

@@ -19,13 +19,14 @@ export type ScreenLockLastChange = { at: string; by: string | null; source: stri
 export const SCREEN_LOCK_MINUTES = [1, 2, 5, 10] as const
 
 /**
- * Desde qué versión la app se bloquea: la 2.25.65 de ANDROID, y WINDOWS lleva el mismo número con «-escritorio»
+ * Desde qué versión la app se bloquea: la 2.25.66 de ANDROID (la 2.25.65 salió a producción sin el bloqueo), y WINDOWS
+ * lleva el mismo número con «-escritorio»
  * (su `VERSION_NAME` es el de ANDROID + «-escritorio»). Se compara por NOMBRE (`Terminal.version`), por partes.
  * `null` = ninguna versión publicada lo trae, y todo aparato con versión ve «necesita actualizar».
  */
 export const SCREEN_LOCK_MIN_VERSION: { android: string | null; windows: string | null } = {
-  android: '2.25.65',
-  windows: '2.25.65',
+  android: '2.25.66',
+  windows: '2.25.66',
 }
 
 /** Un aparato que no reporta versión no ve el aviso: no se sabe si la trae. */

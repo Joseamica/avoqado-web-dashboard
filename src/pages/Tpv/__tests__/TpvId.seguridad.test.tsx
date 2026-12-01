@@ -251,8 +251,8 @@ describe('ficha del POS — pestaña «Seguridad» (bloqueo de pantalla con PIN)
   })
 
   it.each([
-    ['ANDROID con la 2.25.65', { version: '2.25.65' }],
-    ['WINDOWS con la 2.25.65-escritorio', { type: 'POS_DESKTOP', version: '2.25.65-escritorio' }],
+    ['ANDROID con la 2.25.66', { version: '2.25.66' }],
+    ['WINDOWS con la 2.25.66-escritorio', { type: 'POS_DESKTOP', version: '2.25.66-escritorio' }],
     ['un aparato que no reporta versión', { version: null }],
   ])('con los mínimos de verdad, %s no ve el aviso', async (_caso, datos) => {
     await pintar(datos)
@@ -260,8 +260,8 @@ describe('ficha del POS — pestaña «Seguridad» (bloqueo de pantalla con PIN)
     expect(screen.queryByText('Este aparato necesita actualizar la app para bloquearse.')).not.toBeInTheDocument()
   })
 
-  it('con los mínimos de verdad, WINDOWS con la 2.25.64-escritorio sí ve el aviso', async () => {
-    await pintar({ type: 'POS_DESKTOP', version: '2.25.64-escritorio' })
+  it('con los mínimos de verdad, WINDOWS con la 2.25.65-escritorio (salió sin el bloqueo) sí ve el aviso', async () => {
+    await pintar({ type: 'POS_DESKTOP', version: '2.25.65-escritorio' })
     await abrirSeguridad()
     expect(screen.getByText('Este aparato necesita actualizar la app para bloquearse.')).toBeInTheDocument()
   })
