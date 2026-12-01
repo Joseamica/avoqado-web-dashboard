@@ -22,6 +22,8 @@ export interface RolePermission {
    * permiso que este editor no enseña. Opcional: un SERVIDOR viejo no lo manda.
    */
   incluidoEn?: Record<string, string>
+  /** El rol tiene `*:*` («Todos los permisos»). Opcional: un SERVIDOR viejo no lo manda. */
+  accesoTotal?: boolean
   isCustom: boolean
   modifiedBy: {
     id: string

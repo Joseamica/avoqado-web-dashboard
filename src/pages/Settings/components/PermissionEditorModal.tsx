@@ -136,10 +136,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Initialize permissions when modal opens or data loads
   useEffect(() => {
     if (open && currentRolePermission && !hasChanges) {
-      const marcados = currentRolePermission.permissions.includes('*:*') ? allPermissions : currentRolePermission.permissions
+      // Con `*:*` se marcan todas las casillas SIN perder lo que no tiene casilla (lo necesita «viene incluido en»).
+      const todo = currentRolePermission.accesoTotal === true || currentRolePermission.permissions.includes('*:*')
+      const marcados = todo ? [...new Set([...allPermissions, ...currentRolePermission.permissions])] : currentRolePermission.permissions
       setModifiedPermissions(marcados)
       setSeleccionInicial(marcados)
-      setWildcard(currentRolePermission.permissions.includes('*:*'))
+      setWildcard(todo)
       setAccionAccesoTotal(null)
     }
   }, [open, currentRolePermission, hasChanges, allPermissions])
@@ -224,8 +226,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const isOwnRole = staffInfo?.role === role
 
   // Full access toggle
-  const isFullAccess = modifiedPermissions.length === allPermissions.length &&
-    allPermissions.every(p => modifiedPermissions.includes(p))
+  // Todas las casillas marcadas (la selección puede traer además permisos que no tienen casilla).
+  const isFullAccess = allPermissions.every(p => selectedPermissionsSet.has(p))
 
   const toggleFullAccess = useCallback(() => {
     if (isFullAccess) {
@@ -252,6 +254,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     })
     // Marcar casillas una a una nunca produce el comodín: sólo el switch «Acceso total» (o un rol que ya llega con `*:*`).
     setWildcard(false)
+    // Desmarcar después de prender «Todos los permisos» cancela esa orden: se guarda la selección (Codex v4-r4 #1).
+    if (!enabled) setAccionAccesoTotal(accion => (accion === 'prender' ? null : accion))
     setHasChanges(true)
   }, [])
 
