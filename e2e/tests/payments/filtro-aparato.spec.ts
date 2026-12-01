@@ -7,7 +7,7 @@ import { createMockVenue, StaffRole } from '../../fixtures/mock-data'
 const sinDevtools = (page: Page) => page.addStyleTag({ content: '.tsqd-parent-container{display:none!important}' })
 
 /** La tarjeta de resumen con esa etiqueta (el número y la etiqueta viven en la misma caja). */
-const tarjeta = (page: Page, etiqueta: string) => page.getByText(etiqueta, { exact: true }).locator('xpath=..')
+const tarjeta = (page: Page, etiqueta: string) => page.locator('.bg-card').filter({ has: page.getByText(etiqueta, { exact: true }) })
 
 const pago = (id: string, device: { id: string; name: string | null } | null) => ({
   id,
@@ -84,7 +84,9 @@ test('elegir una terminal filtra la lista y el resumen, y la columna dice el apa
   await expect(tarjeta(page, 'Total Cobrado')).toContainText('$1,275.00')
   await expect(tarjeta(page, 'Ventas Netas')).toContainText('$1,150.00')
 
-  await page.getByRole('button', { name: /^Aparato/ }).click()
+  // El dueño abre «Más filtros» → «Aparato» (la píldora vive ahí hasta que se usa).
+  await page.getByRole('button', { name: 'Más filtros' }).click()
+  await page.getByText('Aparato', { exact: true }).last().click()
   await expect(page.getByText('Aparato trasladado')).toBeVisible()
   await expect(page.getByText('Sin aparato (en línea o panel)')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Caja 1' }).click()
@@ -98,6 +100,6 @@ test('elegir una terminal filtra la lista y el resumen, y la columna dice el apa
   await expect(tarjeta(page, 'Transacciones')).toContainText('3')
   await expect(tarjeta(page, 'Total Cobrado')).toContainText('$500.00')
   await expect(tarjeta(page, 'Ventas Netas')).toContainText('$450.00')
-  await expect(page.getByRole('tab', { name: /Completadas\s*3/ })).toBeVisible()
-  await expect(page.getByRole('tab', { name: /Reembolsadas\s*0/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Completadas\s*3$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Reembolsadas\s*0$/ })).toBeVisible()
 })
