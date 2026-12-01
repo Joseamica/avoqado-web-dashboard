@@ -18,6 +18,7 @@ vi.setConfig({ testTimeout: 60000 })
 
 const h = vi.hoisted(() => ({
   modules: new Set<string>(),
+  onClose: vi.fn(),
   getAll: vi.fn(),
   update: vi.fn(),
   // Referencias estables: un `configs: []` nuevo en cada render reinicia el editor sin fin.
@@ -42,7 +43,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {
     getAllRolePermissions: (...a: unknown[]) => h.getAll(...a),
-    updateRolePermissions: (...a: unknown[]) => h.update(...a),
+    guardarCambiosDeCasillas: (...a: unknown[]) => h.update(...a),
     deleteRolePermissions: async () => ({}),
   },
 }))
@@ -73,7 +74,7 @@ function renderEditor() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <PermissionEditorModal open onClose={() => {}} role={StaffRole.MANAGER} venueId="v-pt" />
+      <PermissionEditorModal open onClose={h.onClose} role={StaffRole.MANAGER} venueId="v-pt" />
     </QueryClientProvider>,
   )
 }
@@ -98,6 +99,7 @@ beforeEach(() => {
   h.modules = new Set()
   h.getAll.mockReset()
   h.update.mockReset()
+  h.onClose.mockReset()
   h.getAll.mockResolvedValue(respuestaSoloFaltaApprove())
   h.update.mockResolvedValue({ success: true, data: {} })
 })
@@ -110,14 +112,46 @@ describe('Roles y permisos — marcar la última casilla del catálogo', () => {
     await waitFor(() => expect(casilla).not.toBeChecked(), ESPERA)
   })
 
-  it('al guardar manda la lista literal, sin `*:*` y sin negar lo marcado', async () => {
+  it('al guardar manda sólo esa casilla como marcada, sin `*:*` y sin quitar nada', async () => {
     await marcarLaUltima()
     await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
-    const [, , permissions, denied] = h.update.mock.calls[0] as [string, StaffRole, string[], string[]]
-    expect(permissions).not.toContain('*:*')
-    expect(permissions).toContain(APPROVE)
-    // Nada de lo que el admin vio marcado va como quitado (los de fábrica fuera del catálogo no tienen casilla).
-    expect(denied.filter(p => TODAS.includes(p))).toEqual([])
+    // Sólo lo que se movió; el SERVIDOR lo aplica sobre lo guardado (tarjeta hz:e255fb63:D3).
+    const [, , cambios] = h.update.mock.calls[0] as [string, StaffRole, { marcar: string[]; desmarcar: string[] }]
+    expect(cambios).toEqual({ marcar: [APPROVE], desmarcar: [] })
+  })
+
+  it('🔴 desmarcar y volver a marcar no escribe permisos (un `*:*` guardado no se vuelve lista finita)', async () => {
+    const casilla = await marcarLaUltima()
+    await userEvent.click(casilla)
+    await waitFor(() => expect(casilla).not.toBeChecked(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
+    expect(h.update).not.toHaveBeenCalled()
+  })
+
+  it('🔴 si la lectura de «Apariencia» llega después, no borra la casilla que el admin ya movió', async () => {
+    h.modules = new Set(['SERIALIZED_INVENTORY'])
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const arbol = () => (
+      <QueryClientProvider client={qc}>
+        <PermissionEditorModal open onClose={h.onClose} role={StaffRole.MANAGER} venueId="v-pt" />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(arbol())
+    await userEvent.click(await screen.findByText('Verificación de ventas', {}, ESPERA))
+    const [casilla] = await screen.findAllByRole('checkbox', { name: /Aprobar o rechazar ventas/ }, ESPERA)
+    await userEvent.click(casilla)
+    await waitFor(() => expect(casilla).toBeChecked(), ESPERA)
+
+    const configsAntes = h.roleConfig.configs
+    try {
+      h.roleConfig.configs = [{ role: StaffRole.MANAGER, displayName: 'Gerente', showAsSeller: true }]
+      rerender(arbol())
+      expect(screen.getAllByRole('checkbox', { name: /Aprobar o rechazar ventas/ })[0]).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
+    } finally {
+      h.roleConfig.configs = configsAntes
+    }
   })
 })

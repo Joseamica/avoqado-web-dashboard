@@ -100,6 +100,19 @@ export const rolePermissionService = {
   },
 
   /**
+   * Guarda SÓLO las casillas que el admin movió; el SERVIDOR las aplica sobre lo guardado del rol con el mismo evaluador
+   * con el que autoriza (tarjeta hz:e255fb63:D3). Ver `cambiosDeCasillas`.
+   */
+  async guardarCambiosDeCasillas(
+    venueId: string,
+    role: StaffRole,
+    cambios: { marcar: string[]; desmarcar: string[] },
+  ): Promise<RolePermissionResponse> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`, { cambios })
+    return response.data
+  },
+
+  /**
    * Delete custom permissions for a role (revert to defaults)
    */
   async deleteRolePermissions(venueId: string, role: StaffRole): Promise<RolePermissionResponse> {
