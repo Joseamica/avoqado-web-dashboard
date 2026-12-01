@@ -59,15 +59,13 @@ test.describe('Invite to All Venues checkbox', () => {
     await expect(page.getByText(/si la persona ya tiene un rol más alto/i)).toBeVisible()
   })
 
-  test('3 — MANAGER role with 2+ venues: checkbox visible + amber warning', async ({ page }) => {
+  test('3 — MANAGER role with 2+ venues: checkbox NOT visible (the server only invites to all venues from ADMIN up)', async ({ page }) => {
     await setupApiMocks(page, { userRole: StaffRole.OWNER })
     await openInviteModal(page)
     await selectRole(page, 'Manager')
 
     const checkbox = page.locator('#inviteToAllVenues')
-    await expect(checkbox).toBeVisible()
-
-    await expect(page.getByText(/si la persona ya tiene un rol más alto/i)).toBeVisible()
+    await expect(checkbox).not.toBeVisible()
   })
 
   test('4 — WAITER role: checkbox NOT visible', async ({ page }) => {
