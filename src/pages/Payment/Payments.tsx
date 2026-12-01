@@ -7,6 +7,7 @@ import {
   AmountFilterContent,
   CheckboxFilterContent,
   ColumnCustomizer,
+  ConOpcionesFrescas,
   FilterPill,
   FilterPillBar,
   type AmountFilter,
@@ -55,7 +56,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { cloneElement, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -106,21 +107,6 @@ const formatCardBrandLabel = (brand: string): string => {
     default:
       return brand.charAt(0) + brand.slice(1).toLowerCase().replace(/_/g, ' ')
   }
-}
-
-/**
- * Vuelve a pedir las opciones de un filtro cada vez que se abre su píldora: el contenido sólo se monta al abrir. Le pasa al hijo
- * lo que la píldora le inyecta (`onClose`).
- */
-function ConOpcionesFrescas({
-  refrescar,
-  children,
-  ...inyectado
-}: { refrescar: () => unknown; children: ReactElement } & Record<string, unknown>) {
-  useEffect(() => {
-    void refrescar()
-  }, [refrescar])
-  return cloneElement(children, inyectado)
 }
 
 export default function Payments() {
@@ -440,6 +426,8 @@ export default function Payments() {
   )
   // Una caja nueva aparece en el selector sin recargar: se vuelve a pedir cada vez que se abre «Aparato» (ver `ConOpcionesFrescas`).
   const { refetch: refetchFilterOptions } = filterOptionsQuery
+  // Reusa una lectura en curso: abrir y cerrar rápido no lanza dos veces la consulta de todo el historial.
+  const refrescarOpciones = useCallback(() => refetchFilterOptions({ cancelRefetch: false }), [refetchFilterOptions])
 
   // Reset all filters
   const resetFilters = useCallback(() => {
@@ -1451,7 +1439,7 @@ export default function Payments() {
                   isActive={deviceFilter.length > 0}
                   onClear={() => setDeviceFilter([])}
                 >
-                  <ConOpcionesFrescas refrescar={refetchFilterOptions}>
+                  <ConOpcionesFrescas refrescar={refrescarOpciones}>
                     <CheckboxFilterContent
                       fuente={filterOptionsQuery}
                       title={t('filters.filterByDevice')}
