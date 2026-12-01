@@ -96,7 +96,12 @@ function pintar() {
 const ventasNetas = () => screen.queryByText('newHome.performance.netSales')
 const AVISO = 'loadFailure.legacyQr'
 
-const ventas = { summary: { totalAmount: 1000, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 }, payments: [], reviews: [] }
+const ventas = {
+  summary: { totalAmount: 1000, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 },
+  ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 },
+  payments: [],
+  reviews: [],
+}
 const incompletas = { ...ventas, legacyUnavailable: true }
 
 beforeEach(() => {

@@ -300,6 +300,7 @@ export default function Home() {
         value: dinero(ventas?.grossSales),
         change: ventasChange.grossSales,
         compareBase: baseDe(ventas, compareVentas, 'grossSales'),
+        sinDato: ventas?.grossSales == null,
       },
       {
         label: t('newHome.performance.details.transactions'),
@@ -312,6 +313,7 @@ export default function Home() {
         value: dinero(ventas?.refunds),
         change: ventasChange.refunds,
         compareBase: baseDe(ventas, compareVentas, 'refunds'),
+        sinDato: ventas?.refunds == null,
         neutral: true,
       },
       {
@@ -325,6 +327,7 @@ export default function Home() {
         value: dinero(ventas?.discounts),
         change: ventasChange.discounts,
         compareBase: baseDe(ventas, compareVentas, 'discounts'),
+        sinDato: ventas?.discounts == null,
         neutral: true,
       },
       {
@@ -517,14 +520,15 @@ export default function Home() {
                     <div className="flex flex-col">
                       <p className="text-sm text-muted-foreground">{t('newHome.performance.netSales')}</p>
                       <p className="mt-1 text-4xl font-bold tracking-tight">
-                        {/* Server viejo (sin el campo): lo cobrado, como antes. Codex r2 #1: si el server no pudo leer el
-                            Resumen (null), «—» y no lo cobrado con la etiqueta de netas. */}
-                        {ventas === undefined ? Currency(dashboardData.totalAmount, false) : dinero(ventas?.netSales)}
+                        {/* Codex r2 #1 y r3 #1: sin el desglose del Resumen (server viejo o falla), «—»; nunca lo cobrado con la
+                            etiqueta de netas. */}
+                        {dinero(ventas?.netSales)}
                       </p>
                       <div className="mt-3">
                         <TrendBadge
-                          value={ventas === undefined ? dashboardData.amountChangePercentage : ventasChange.netSales}
-                          compareBase={ventas === undefined ? compareAmount : baseDe(ventas, compareVentas, 'netSales')}
+                          value={ventasChange.netSales}
+                          compareBase={baseDe(ventas, compareVentas, 'netSales')}
+                          sinDato={ventas?.netSales == null}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                         />
@@ -572,6 +576,7 @@ export default function Home() {
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                           neutral={row.neutral}
+                          sinDato={row.sinDato}
                         />
                       </div>
                     ))}
@@ -704,6 +709,7 @@ function TrendBadge({
   tooltipLabel,
   ndLabel,
   neutral = false,
+  sinDato = false,
 }: {
   value: number
   compareBase: number
@@ -711,7 +717,10 @@ function TrendBadge({
   ndLabel: string
   /** Más descuentos o más devoluciones no es «bueno» ni «malo»: sin verde ni rojo. */
   neutral?: boolean
+  /** Codex r3 #2: sin el dato de HOY no hay insignia; «N/D» dice «sin datos del periodo anterior», que sí pudo llegar. */
+  sinDato?: boolean
 }) {
+  if (sinDato) return null
   const hasComparison = compareBase > 0
   if (!hasComparison) {
     return (

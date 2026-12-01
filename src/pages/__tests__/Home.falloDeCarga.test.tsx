@@ -93,7 +93,12 @@ function pintar() {
 const ventasNetas = () => screen.queryByText('newHome.performance.netSales')
 const liquidacion = () => screen.getByText('newHome.side.todaySettlement').closest('[role="button"]') as HTMLElement
 
-const ventas = { summary: { totalAmount: 1000, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 }, payments: [], reviews: [] }
+const ventas = {
+  summary: { totalAmount: 1000, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 },
+  ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 },
+  payments: [],
+  reviews: [],
+}
 
 beforeEach(() => {
   onlineManager.setOnline(true)
@@ -232,12 +237,29 @@ describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
     expect(document.body.textContent).not.toMatch(/-100%/)
   })
 
-  it('servidor viejo (sin el desglose): netas como antes y los demás sin inventar un $0', async () => {
-    m.actual = () => Promise.resolve(ventas)
+  // Codex r3 #1: con un servidor viejo (sin el campo) tampoco se enseña lo cobrado con la etiqueta de netas.
+  it('servidor viejo (sin el desglose): «—» en netas y renglones, sin inventar un $0 ni una flecha', async () => {
+    const viejo = { summary: ventas.summary, payments: [], reviews: [] }
+    m.actual = () => Promise.resolve(viejo)
+    m.compara = () => Promise.resolve(viejo)
     pintar()
-    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toBe('—'))
     expect(valorDe('newHome.performance.details.grossSales')).toBe('—')
     expect(valorDe('newHome.performance.details.discounts')).toBe('—')
     expect(valorDe('newHome.performance.details.refunds')).toBe('—')
+    expect(valorDe('newHome.performance.details.transactions')).toBe('3')
+  })
+
+  // Codex r3 #2: si falta el dato de HOY no hay insignia; «N/D» decía «sin datos del periodo anterior», que sí llegó.
+  it('sin el dato de hoy no sale la insignia «N/D» (que culparía al periodo anterior)', async () => {
+    m.actual = () => Promise.resolve({ ...conVentas, ventas: null })
+    m.compara = () => Promise.resolve(conVentas)
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toBe('—'))
+    // Sólo Transacciones, Venta media y Propinas comparan; el desglose que no llegó no lleva insignia.
+    expect(screen.getAllByText('newHome.performance.ndLabel').length).toBeLessThanOrEqual(1)
+    const filaDe = (etiqueta: string) => screen.getByText(etiqueta).closest('div')?.parentElement as HTMLElement
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    expect(within(filaDe('newHome.performance.details.refunds')).queryByText('newHome.performance.ndLabel')).toBeNull()
   })
 })
