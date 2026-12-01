@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { formatPermissionLabel, permisosQueCoinciden } from '@/lib/permissions/permissionGroups'
+import { quitablesJuntos } from '@/lib/permissions/cambiosDelRol'
 
 interface PermissionDetailPanelProps {
   categoryKey: string
@@ -381,10 +382,9 @@ export function PermissionDetailPanel({
   const toggleAll = useCallback(() => {
     if (disabled) return
     if (isFullyEnabled) {
-      categoryPermissions.forEach(permission => {
-        if (isOwnRole && CRITICAL_PERMISSIONS.includes(permission)) return
-        if (selectedPermissions.has(permission)) onChange(permission, false)
-      })
+      // Sólo lo que se puede quitar junto: lo que necesita una casilla que se queda, se queda (hz:e255fb63:D3).
+      const candidatos = categoryPermissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)))
+      quitablesJuntos([...selectedPermissions], candidatos).forEach(permission => onChange(permission, false))
     } else {
       categoryPermissions.forEach(permission => {
         if (!selectedPermissions.has(permission)) onChange(permission, true)

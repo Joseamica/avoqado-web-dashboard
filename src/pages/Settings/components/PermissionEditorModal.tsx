@@ -22,8 +22,13 @@ import { RoleConfigInput, StaffRole, DEFAULT_ROLE_DISPLAY_NAMES } from '@/types'
 import rolePermissionService from '@/services/rolePermission.service'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { PERMISSION_DEPENDENCIES } from '@/lib/permissions/permissionDependencies'
-import { cambiosDeCasillas, type CambiosDeCasillas } from '@/lib/permissions/cambiosDelRol'
+import {
+  cambiosDeCasillas,
+  desmarcar,
+  incluidosEn,
+  marcarConLoQueNecesita,
+  type CambiosDeCasillas,
+} from '@/lib/permissions/cambiosDelRol'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -97,20 +102,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const selectedPermissionsSet = useMemo(() => new Set(modifiedPermissions), [modifiedPermissions])
 
   /**
-   * Para cada permiso, cuál de los MARCADOS lo implica. Alimenta el aviso "viene incluido
-   * en X" y bloquea su casilla: el backend lo repone automáticamente, así que dejar
-   * desmarcarlo sería mentirle al admin (se destapó el 2026-08-18 con la auditoría).
+   * Para cada casilla MARCADA, cuál marcada la necesita: aviso «viene incluido en X» y casilla bloqueada (el SERVIDOR
+   * rechaza quitarla sola). Una casilla apagada no se bloquea: se puede marcar (hz:e255fb63:D3).
    */
-  const impliedMap = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const marcado of modifiedPermissions) {
-      for (const dep of PERMISSION_DEPENDENCIES[marcado] ?? []) {
-        if (dep === marcado) continue
-        if (!m.has(dep)) m.set(dep, marcado)
-      }
-    }
-    return m
-  }, [modifiedPermissions])
+  const impliedMap = useMemo(() => incluidosEn(modifiedPermissions), [modifiedPermissions])
 
   // Fetch role permissions
   const rolePermissionsQuery = useQuery({
@@ -222,7 +217,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     if (isFullAccess) {
       // Remove all (except critical if own role)
       if (isOwnRole) {
-        setModifiedPermissions(CRITICAL_PERMISSIONS.filter(p => (allPermissions as string[]).includes(p)))
+        // Los críticos con lo que necesitan: sin eso el SERVIDOR rechaza quitar lo que «viene incluido» en ellos.
+        setModifiedPermissions(CRITICAL_PERMISSIONS.reduce<string[]>((sel, p) => marcarConLoQueNecesita(sel, p), []))
       } else {
         setModifiedPermissions([])
       }
@@ -236,7 +232,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Permission toggle
   const handlePermissionChange = useCallback((permission: string, enabled: boolean) => {
     setModifiedPermissions(prev => {
-      return enabled ? [...prev, permission] : prev.filter(p => p !== permission)
+      // Marcar trae lo que necesita (así lo guarda el SERVIDOR); desmarcar se lleva su pareja mutua.
+      return enabled ? marcarConLoQueNecesita(prev, permission) : desmarcar(prev, permission)
     })
     // Marcar casillas una a una nunca produce el comodín: sólo el switch «Acceso total» (o un rol que ya llega con `*:*`).
     setWildcard(false)
