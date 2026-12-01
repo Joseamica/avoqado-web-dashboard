@@ -24,7 +24,6 @@ import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/r
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { expandirComodines } from '@/lib/permissions/comodines'
-import { lineasDelRolAGuardar } from '@/lib/permissions/guardarRol'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -369,14 +368,30 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     //     ['*:*'] into a literal list snapshot if the catalog later grows
     //     (since allPermissions is derived from the dashboard's PERMISSION_CATEGORIES).
     if (hasChanges) {
-      // Lo que se AGREGA a lo de fábrica y lo que se QUITA (ver `lineasDelRolAGuardar`).
-      const { permissions: agregados, denied: deniedToSave } = lineasDelRolAGuardar({
-        seleccionados: modifiedPermissions,
-        deFabrica: defaultEfectivos,
-        conocidos: allPermissions,
-        negadosGuardados: currentRolePermission?.deniedPermissions ?? [],
-      })
-      const permissionsToSave = wildcard && isFullAccess ? ['*:*'] : agregados
+      let permissionsToSave = modifiedPermissions
+      if (wildcard && isFullAccess) {
+        permissionsToSave = ['*:*']
+      }
+
+      // Lo que el admin QUITÓ: de lo que el rol tendría de fábrica, lo que desmarcó.
+      //
+      // Se calcula contra `defaultEfectivos` y NO contra el catálogo completo. Mandar como
+      // excluido algo que el rol nunca tuvo lo dejaría bloqueado para siempre —incluso si
+      // mañana se lo damos por default—, que es justo el congelamiento que el campo
+      // separado existe para evitar.
+      //
+      // Sin esto, desmarcar una casilla no hacía absolutamente nada: `permissions` es
+      // aditivo en el backend, así que la pantalla creía reemplazar y el backend sumaba.
+      const seleccionados = new Set(modifiedPermissions)
+      // 🔴 Lo que el editor NO conoce se manda igual que llegó. Una pestaña abierta desde antes
+      // de que existiera un permiso (p. ej. `sale-verifications:approve`, que PlayTelecom le
+      // niega al MANAGER) no lo tiene en su catálogo ni en sus de fábrica: sin esto, guardar el
+      // rol borraría esa exclusión y le devolvería el permiso en silencio.
+      const conocidos = new Set<string>(allPermissions)
+      const negadosDesconocidos = (currentRolePermission?.deniedPermissions ?? []).filter(p => !conocidos.has(p))
+      const deniedToSave = Array.from(
+        new Set([...defaultEfectivos.filter(p => !seleccionados.has(p)), ...negadosDesconocidos]),
+      )
 
       updateMutation.mutate({ permissions: permissionsToSave, denied: deniedToSave })
     } else if (hasConfigChanges) {
