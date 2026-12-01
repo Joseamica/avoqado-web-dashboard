@@ -12,12 +12,7 @@ Element.prototype.setPointerCapture = () => {}
 Element.prototype.releasePointerCapture = () => {}
 Element.prototype.scrollIntoView = () => {}
 
-const m = vi.hoisted(() => ({
-  invitar: vi.fn(),
-  sucursales: [] as { id: string; organizationId: string }[],
-  // Detalle del negocio (`GET /dashboard/venues/:id`): trae cuántas sucursales tiene SU organización.
-  detalleDelNegocio: vi.fn(),
-}))
+const m = vi.hoisted(() => ({ invitar: vi.fn(), sucursales: [] as { id: string }[] }))
 
 vi.mock('react-i18next', async () => {
   const es = (await import('@/locales/es/team.json')).default as Record<string, unknown>
@@ -40,7 +35,6 @@ vi.mock('@/services/team.service', () => ({ default: { inviteTeamMember: (...a: 
 vi.mock('@/services/storesAnalysis.service', () => ({ getTeam: vi.fn() }))
 vi.mock('@/services/superadmin-staff.service', () => ({ resetPassword: vi.fn() }))
 vi.mock('../RoleAccessPreview', () => ({ RoleAccessPreview: () => null }))
-vi.mock('@/api', () => ({ __esModule: true, default: { get: (...a: unknown[]) => m.detalleDelNegocio(...a) } }))
 
 import InviteTeamMemberDialog from '../InviteTeamMemberDialog'
 
@@ -72,7 +66,6 @@ describe('Agregar al equipo: una sola forma', () => {
     vi.clearAllMocks()
     m.sucursales = []
     m.invitar.mockResolvedValue({ isTPVOnly: true, invitation: { email: '' } })
-    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1', organizationVenueCount: 1 } })
   })
 
   it('título «Agregar al equipo», sin tarjetas y, sin PIN ni correo, botón apagado con su aviso', async () => {
@@ -126,9 +119,10 @@ describe('Agregar al equipo: una sola forma', () => {
         'Terminal y POS: el PIN no es obligatorio; si se queda sin PIN aquí, se lo pones en «Editar». Sirve sólo en esta sucursal.',
       ),
     ).toBeInTheDocument()
-    // Decisión A: los PINs que ya tenía se quedan donde su acceso sigue activo y no donde estaba inactivo.
+    // Decisión A: el PIN nuevo que elija al aceptar gana en esta sucursal; si no, los que ya tenía se quedan donde su acceso
+    // sigue activo y no donde estaba inactivo (Codex r4 #6).
     const pinesPrevios =
-      'Si ya estaba en el equipo: donde su acceso sigue activo conserva su PIN; donde estaba inactivo (dado de baja o suspendido por el límite del plan), vuelve sin PIN.'
+      'Si ya estaba en el equipo: si elige un PIN nuevo al aceptar, ése es el que sirve en esta sucursal. En lo demás, donde su acceso sigue activo conserva su PIN; donde estaba inactivo (dado de baja o suspendido por el límite del plan), vuelve sin PIN.'
     expect(screen.getByText(pinesPrevios)).toBeInTheDocument()
     await userEvent.click(document.querySelector('#requirePin') as HTMLElement)
     expect(screen.getByText('Terminal y POS: crea su PIN al aceptar. Sirve sólo en esta sucursal.')).toBeInTheDocument()
@@ -209,60 +203,20 @@ describe('Agregar al equipo: una sola forma', () => {
   })
 
   it('«Dar acceso a todos los establecimientos» sólo para dueño o administrador (el SERVIDOR lo aplica desde ADMIN)', async () => {
-    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1', organizationVenueCount: 2 } })
+    m.sucursales = [{ id: 'v1' }, { id: 'v2' }]
     montar()
     await rol('MANAGER')
     expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
     await rol('ADMIN')
-    expect(await screen.findByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+    expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
     await rol('OWNER')
     expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
-    expect(m.detalleDelNegocio).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1')
   })
 
-  it('la organización de ESTA sucursal tiene 3 aunque la sesión sólo vea 1: aparece y dice 3 (las que asigna el SERVIDOR)', async () => {
-    m.sucursales = [{ id: 'v1', organizationId: 'org-a' }]
-    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1', organizationVenueCount: 3 } })
+  it('con una sola sucursal en la sesión, la casilla no aparece (como antes: cuenta las sucursales que ves)', async () => {
+    m.sucursales = [{ id: 'v1' }]
     montar()
     await rol('ADMIN')
-    expect(await screen.findByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
-    expect(document.body.textContent).toContain('a los 3 establecimientos de la organización')
-  })
-
-  it('la sesión ve sucursales de dos organizaciones pero ésta sólo tiene 1: no aparece', async () => {
-    m.sucursales = [
-      { id: 'v1', organizationId: 'org-a' },
-      { id: 'v2', organizationId: 'org-b' },
-    ]
-    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1', organizationVenueCount: 1 } })
-    montar()
-    await rol('ADMIN')
-    await waitFor(() => expect(m.detalleDelNegocio).toHaveBeenCalled())
-    await new Promise(r => setTimeout(r, 0))
-    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
-  })
-
-  it('mientras no se sabe cuántas tiene la organización (cargando o servidor viejo), no aparece', async () => {
-    m.sucursales = [
-      { id: 'v1', organizationId: 'org-a' },
-      { id: 'v2', organizationId: 'org-a' },
-    ]
-    m.detalleDelNegocio.mockReturnValue(new Promise(() => undefined))
-    montar()
-    await rol('ADMIN')
-    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
-  })
-
-  it('un SERVIDOR que todavía no manda el conteo no hace aparecer la casilla', async () => {
-    m.sucursales = [
-      { id: 'v1', organizationId: 'org-a' },
-      { id: 'v2', organizationId: 'org-a' },
-    ]
-    m.detalleDelNegocio.mockResolvedValue({ data: { id: 'v1' } })
-    montar()
-    await rol('ADMIN')
-    await waitFor(() => expect(m.detalleDelNegocio).toHaveBeenCalled())
-    await new Promise(r => setTimeout(r, 0))
     expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
   })
 

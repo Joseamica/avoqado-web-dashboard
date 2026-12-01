@@ -118,7 +118,7 @@
       "resumenCorreoPanel": "Dashboard: an invitation is sent to {{email}}.",
       "resumenCorreoConPin": "Terminal and POS: they create their PIN when accepting. It only works at this location.",
       "resumenCorreoSinPin": "Terminal and POS: a PIN is not required; if they end up without a PIN here, set it in «Edit». It only works at this location.",
-      "resumenCorreoPinesPrevios": "If they were already on the team: where their access is still active they keep their PIN; where it was inactive (removed or suspended by the plan limit), they come back without a PIN."
+      "resumenCorreoPinesPrevios": "If they were already on the team: if they choose a new PIN when accepting, that is the one that works at this location. Otherwise, where their access is still active they keep their PIN; where it was inactive (removed or suspended by the plan limit), they come back without a PIN."
     }
   },
   "header": {

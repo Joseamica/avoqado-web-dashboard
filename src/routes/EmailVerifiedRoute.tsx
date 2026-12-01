@@ -3,7 +3,6 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/use-toast'
 import { useEffect, useState } from 'react'
-import { rutaVerificarCorreo } from '@/utils/correoDeRelleno'
 
 export const EmailVerifiedRoute = () => {
   const { user, isAuthenticated } = useAuth() || {}
@@ -31,7 +30,8 @@ export const EmailVerifiedRoute = () => {
 
   // If authenticated but email not verified, redirect to email verification flow
   if (!user.emailVerified) {
-    return <Navigate to={rutaVerificarCorreo(user.email)} replace />
+    const email = encodeURIComponent(user.email)
+    return <Navigate to={`/auth/verify-email?email=${email}`} replace />
   }
 
   // Email is verified, allow access

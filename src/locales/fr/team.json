@@ -106,7 +106,7 @@
       "resumenCorreoPanel": "Tableau de bord : une invitation est envoyée à {{email}}.",
       "resumenCorreoConPin": "Terminal et POS : elle crée son PIN en acceptant. Il ne sert que dans cet établissement.",
       "resumenCorreoSinPin": "Terminal et POS : le PIN n'est pas obligatoire ; si elle reste sans PIN ici, ajoutez-le dans « Modifier ». Il ne sert que dans cet établissement.",
-      "resumenCorreoPinesPrevios": "Si elle faisait déjà partie de l'équipe : là où son accès est toujours actif, elle garde son PIN ; là où il était inactif (retirée ou suspendue par la limite du forfait), elle revient sans PIN."
+      "resumenCorreoPinesPrevios": "Si elle faisait déjà partie de l'équipe : si elle choisit un nouveau PIN en acceptant, c'est celui qui sert dans cet établissement. Pour le reste, là où son accès est toujours actif, elle garde son PIN ; là où il était inactif (retirée ou suspendue par la limite du forfait), elle revient sans PIN."
     }
   },
   "header": {
