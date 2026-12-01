@@ -1051,7 +1051,6 @@ export default function OrgUsersPage() {
                       type={showPin ? 'text' : 'password'}
                       inputMode="numeric"
                       pattern="[0-9]*"
-                      maxLength={10}
                       placeholder={t('playtelecom:users.pinPlaceholder', { defaultValue: 'Ingresa PIN (4 a 10 dígitos, no 8)' })}
                       value={editPin}
                       onChange={e => {

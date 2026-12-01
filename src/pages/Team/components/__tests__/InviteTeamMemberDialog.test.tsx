@@ -116,11 +116,16 @@ describe('Agregar al equipo: una sola forma', () => {
     await escribir('email', 'ana@example.com')
     expect(
       await screen.findByText(
-        'Terminal y POS: el PIN no es obligatorio; si no lo crea al aceptar, se lo pones en «Editar». Sirve sólo en esta sucursal.',
+        'Terminal y POS: el PIN no es obligatorio; si se queda sin PIN aquí, se lo pones en «Editar». Sirve sólo en esta sucursal.',
       ),
     ).toBeInTheDocument()
+    // Decisión A: los PINs que ya tenía se quedan donde su acceso sigue activo y no donde estaba inactivo.
+    const pinesPrevios =
+      'Si ya estaba en el equipo: donde su acceso sigue activo conserva su PIN; donde estaba inactivo (dado de baja o suspendido por el límite del plan), vuelve sin PIN.'
+    expect(screen.getByText(pinesPrevios)).toBeInTheDocument()
     await userEvent.click(document.querySelector('#requirePin') as HTMLElement)
     expect(screen.getByText('Terminal y POS: crea su PIN al aceptar. Sirve sólo en esta sucursal.')).toBeInTheDocument()
+    expect(screen.getByText(pinesPrevios)).toBeInTheDocument()
   })
 
   it('los dos → aviso, botón apagado; «Quitar el correo» deja sólo el PIN', async () => {
@@ -210,27 +215,14 @@ describe('Agregar al equipo: una sola forma', () => {
     expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
   })
 
-  it('«todos los establecimientos» cuenta sólo las sucursales de la organización de esta (el SERVIDOR asigna ésas)', async () => {
-    // Dueño de dos organizaciones: la de esta sucursal (v1) tiene una sola; la otra, dos.
+  it('con una sucursal aquí y otra en otra organización, la casilla sigue apareciendo (el SERVIDOR asigna todas las de la organización)', async () => {
     m.sucursales = [
       { id: 'v1', organizationId: 'org-a' },
       { id: 'v2', organizationId: 'org-b' },
-      { id: 'v3', organizationId: 'org-b' },
     ]
     montar()
-    await rol('OWNER')
-    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
-  })
-
-  it('con dos sucursales en esta organización y una en otra, la casilla dice 2', async () => {
-    m.sucursales = [
-      { id: 'v1', organizationId: 'org-a' },
-      { id: 'v4', organizationId: 'org-a' },
-      { id: 'v2', organizationId: 'org-b' },
-    ]
-    montar()
-    await rol('OWNER')
-    expect(screen.getByText(/a los 2 establecimientos de la organización/)).toBeInTheDocument()
+    await rol('ADMIN')
+    expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
   })
 
   it('un mensaje de más de 500 escrito con correo no bloquea el alta por PIN después de «Quitar el correo»', async () => {
@@ -264,6 +256,55 @@ describe('Agregar al equipo: una sola forma', () => {
     expect(
       screen.getByText('Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10.'),
     ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Asignar' })).toBeDisabled()
+  })
+
+  it('pegar «1234-567890» en el PIN manda los 10 dígitos (el guion no cuenta para el tope)', async () => {
+    montar()
+    await datos()
+    await userEvent.click(campo('pin'))
+    await userEvent.paste('1234-567890')
+    expect(campo('pin').value).toBe('1234567890')
+    await waitFor(() => expect(boton('Agregar al equipo')).toBeEnabled())
+    await userEvent.click(boton('Agregar al equipo'))
+    await waitFor(() => expect(m.invitar).toHaveBeenCalledTimes(1))
+    expect(m.invitar.mock.calls[0][1]).toMatchObject({ type: 'tpv-only', pin: '1234567890' })
+  })
+
+  it('pegar «12-34-56-78» en el PIN deja 12345678 y dice por qué no sirve', async () => {
+    montar()
+    await datos()
+    await userEvent.click(campo('pin'))
+    await userEvent.paste('12-34-56-78')
+    expect(campo('pin').value).toBe('12345678')
+    // El formulario valida al salir del campo (modo onTouched).
+    await userEvent.tab()
+    expect(
+      await screen.findByText('Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10.'),
+    ).toBeInTheDocument()
+    expect(boton('Agregar al equipo')).toBeDisabled()
+  })
+
+  it('«Nuevo PIN» de un conflicto: pegar «1234-567890» deja los 10 dígitos; con 11 dice el formato', async () => {
+    m.invitar.mockResolvedValue({
+      isTPVOnly: true,
+      invitation: { email: '' },
+      venuesAssigned: 2,
+      pinConflicts: [{ venueId: 'v2', venueName: 'Sucursal Norte', staffVenueId: 'sv2', conflictWith: 'Luis Pérez' }],
+    })
+    montar()
+    await datos()
+    await escribir('pin', '4821')
+    await waitFor(() => expect(boton('Agregar al equipo')).toBeEnabled())
+    await userEvent.click(boton('Agregar al equipo'))
+    const nuevo = (await screen.findByPlaceholderText('Nuevo PIN')) as HTMLInputElement
+    await userEvent.click(nuevo)
+    await userEvent.paste('1234-567890')
+    expect(nuevo.value).toBe('1234567890')
+    expect(screen.getByRole('button', { name: 'Asignar' })).toBeEnabled()
+    await userEvent.type(nuevo, '1')
+    expect(nuevo.value).toBe('12345678901')
+    expect(screen.getByText('El PIN debe tener entre 4 y 10 dígitos')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Asignar' })).toBeDisabled()
   })
 })

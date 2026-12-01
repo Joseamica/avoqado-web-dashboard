@@ -84,7 +84,6 @@ export function DirectAcceptInvitation({
                 id="direct-accept-pin"
                 inputMode="numeric"
                 autoComplete="off"
-                maxLength={10}
                 placeholder={t('placeholders.pin')}
                 value={pin}
                 onChange={e => setPin(soloDigitosDePin(e.target.value))}

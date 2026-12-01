@@ -65,4 +65,16 @@ describe('Mi perfil: PIN', () => {
     await waitFor(() => expect(patch).toHaveBeenCalled())
     expect(patch.mock.calls[0][1].pin).toBe('1234567')
   })
+
+  it('pegar «1234-567890» manda los 10 dígitos (el guion no cuenta para el tope)', async () => {
+    montar()
+    const pin = (await screen.findByDisplayValue('12345678')) as HTMLInputElement
+    await userEvent.clear(pin)
+    await userEvent.paste('1234-567890')
+    expect(pin.value).toBe('1234567890')
+    await userEvent.click(screen.getByRole('button', { name: 'common:save' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalled())
+    expect(patch.mock.calls[0][1].pin).toBe('1234567890')
+  })
 })

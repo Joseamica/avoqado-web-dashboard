@@ -208,10 +208,6 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
     const { toast } = useToast()
     const queryClient = useQueryClient()
     const { user, staffInfo, allVenues } = useAuth()
-    // «Todos los establecimientos» el SERVIDOR lo aplica a las sucursales de la organización de ESTA, no a las de otras
-    // organizaciones del mismo dueño: la casilla cuenta sólo ésas.
-    const orgDeEsta = allVenues.find(v => v.id === venueId)?.organizationId
-    const sucursalesDeLaOrg = allVenues.filter(v => v.organizationId === orgDeEsta)
     const [selectedRole, setSelectedRole] = useState<StaffRole | undefined>()
     const [showResendDialog, setShowResendDialog] = useState(false)
     const [pendingResendEmail, setPendingResendEmail] = useState<string | null>(null)
@@ -673,7 +669,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
           )}
 
           {/* Todas las sucursales: sólo dueño o administrador, que es desde donde el SERVIDOR la aplica (con gerente no surtía efecto) */}
-          {selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && sucursalesDeLaOrg.length > 1 && (
+          {selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && allVenues.length > 1 && (
             <div className="mt-4 p-4 rounded-xl border border-primary/20 bg-primary/5">
               <div className="flex items-start gap-3">
                 <Checkbox
@@ -691,7 +687,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                     {t('invite.inviteToAllVenuesDesc', {
                       defaultValue: 'El miembro tendrá acceso como {{role}} a los {{count}} establecimientos de la organización.',
                       role: getRoleDisplayName(selectedRole),
-                      count: sucursalesDeLaOrg.length,
+                      count: allVenues.length,
                     })}
                   </p>
                   {selectedRole !== StaffRole.OWNER && (
@@ -744,7 +740,6 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
-                maxLength={10}
                 placeholder={t('invite.pinPlaceholder', { defaultValue: '4-10 dígitos' })}
                 className="h-12 text-base"
                 autoComplete="off"
@@ -838,6 +833,8 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                 <>
                   <li>{t('invite.una.resumenCorreoPanel', { email: correoEscrito.toLowerCase() })}</li>
                   <li>{requirePin ? t('invite.una.resumenCorreoConPin') : t('invite.una.resumenCorreoSinPin')}</li>
+                  {/* Decisión A del founder (30-nov): al aceptar, sólo la asignación activa conserva su PIN. */}
+                  <li>{t('invite.una.resumenCorreoPinesPrevios')}</li>
                 </>
               )}
             </ul>
@@ -967,7 +964,6 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]*"
-                      maxLength={10}
                       placeholder={t('invite.pinPlaceholder', { defaultValue: '4-10 dígitos' })}
                       className="h-12 text-base"
                       autoComplete="off"
@@ -1090,7 +1086,6 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                         type="text"
                         inputMode="numeric"
                         pattern="[0-9]*"
-                        maxLength={10}
                         autoComplete="off"
                         placeholder={t('invite.pinConflicts.newPinPlaceholder', { defaultValue: 'Nuevo PIN' })}
                         className="h-9 text-sm flex-1"
@@ -1136,9 +1131,14 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                       </Button>
                     </div>
                   )}
-                  {/* El de 8 se explica en cuanto se escribe: «Asignar» ya está apagado y sin esto no se sabía por qué */}
-                  {!conflict.resolved && conflict.newPin.length === 8 && (
-                    <p className="text-xs text-destructive">{motivoPinInvalido(conflict.newPin, { ocho: t('invite.validation.pinOcho') })}</p>
+                  {/* El de 8 y el de más de 10 se explican en cuanto se escriben: «Asignar» ya está apagado y sin esto no se sabía por qué */}
+                  {!conflict.resolved && (conflict.newPin.length === 8 || conflict.newPin.length > 10) && (
+                    <p className="text-xs text-destructive">
+                      {motivoPinInvalido(conflict.newPin, {
+                        formato: t('invite.validation.pinFormat'),
+                        ocho: t('invite.validation.pinOcho'),
+                      })}
+                    </p>
                   )}
                 </div>
               ))}

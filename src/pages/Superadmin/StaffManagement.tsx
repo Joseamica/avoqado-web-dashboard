@@ -376,7 +376,6 @@ const CreateStaffDialog: React.FC<CreateStaffDialogProps> = ({
                     inputMode="numeric"
                     autoComplete="off"
                     placeholder="4-10 dígitos (no de 8)"
-                    maxLength={10}
                   />
                   {pin && motivoPinInvalido(pin) && <p className="text-sm text-destructive mt-1">{motivoPinInvalido(pin)}</p>}
                 </div>

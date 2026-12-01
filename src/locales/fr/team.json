@@ -105,7 +105,8 @@
       "resumenPinPanel": "Tableau de bord : pas d'accès (sans e-mail).",
       "resumenCorreoPanel": "Tableau de bord : une invitation est envoyée à {{email}}.",
       "resumenCorreoConPin": "Terminal et POS : elle crée son PIN en acceptant. Il ne sert que dans cet établissement.",
-      "resumenCorreoSinPin": "Terminal et POS : le PIN n'est pas obligatoire ; si elle ne le crée pas en acceptant, ajoutez-le dans « Modifier ». Il ne sert que dans cet établissement."
+      "resumenCorreoSinPin": "Terminal et POS : le PIN n'est pas obligatoire ; si elle reste sans PIN ici, ajoutez-le dans « Modifier ». Il ne sert que dans cet établissement.",
+      "resumenCorreoPinesPrevios": "Si elle faisait déjà partie de l'équipe : là où son accès est toujours actif, elle garde son PIN ; là où il était inactif (retirée ou suspendue par la limite du forfait), elle revient sans PIN."
     }
   },
   "header": {

@@ -7,8 +7,9 @@ describe('soloDigitosDePin', () => {
     expect(soloDigitosDePin('12-34')).toBe('1234')
   })
 
-  it('corta a 10 dígitos', () => {
-    expect(soloDigitosDePin('12345678901')).toBe('1234567890')
+  it('no corta dígitos: más de 10 se queda para que la validación lo rechace (cortar guardaba otro PIN)', () => {
+    expect(soloDigitosDePin('12345678901')).toBe('12345678901')
+    expect(soloDigitosDePin('1234-567890')).toBe('1234567890')
   })
 })
 

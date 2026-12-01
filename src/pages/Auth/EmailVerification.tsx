@@ -239,6 +239,11 @@ export default function EmailVerification() {
             <CardTitle>{t('verification.sinCorreoTitle')}</CardTitle>
             <CardDescription>{t('verification.sinCorreoDescription')}</CardDescription>
           </CardHeader>
+          <CardContent className="text-center">
+            <Button variant="link" onClick={() => navigate('/login')} className="text-sm text-muted-foreground">
+              {t('verification.backToLogin')}
+            </Button>
+          </CardContent>
         </Card>
       </div>
     )

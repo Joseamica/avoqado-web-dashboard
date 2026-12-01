@@ -87,6 +87,33 @@ describe('Organización › Usuarios: el PIN de la ficha', () => {
     expect(guardar()).toBeDisabled()
   })
 
+  it('pegar «1234-567890» deja y guarda los 10 dígitos (el guion no cuenta para el tope)', async () => {
+    const pin = await abrirFicha()
+    await userEvent.click(pin)
+    await userEvent.paste('1234-567890')
+    expect(pin.value).toBe('1234567890')
+    await userEvent.click(guardar())
+    expect(m.guardarPin).toHaveBeenCalledWith('org-1', 's1', '1234567890')
+  })
+
+  it('pegar «12-34-56-78» deja 12345678 y dice por qué no sirve', async () => {
+    const pin = await abrirFicha()
+    await userEvent.click(pin)
+    await userEvent.paste('12-34-56-78')
+    expect(pin.value).toBe('12345678')
+    expect(screen.getByText(/Un PIN de 8 números no sirve/)).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
+  })
+
+  it('11 dígitos no se recortan: dice el formato y no deja guardar', async () => {
+    const pin = await abrirFicha()
+    await userEvent.click(pin)
+    await userEvent.paste('12345678901')
+    expect(pin.value).toBe('12345678901')
+    expect(screen.getByText('El PIN debe tener entre 4 y 10 dígitos')).toBeInTheDocument()
+    expect(guardar()).toBeDisabled()
+  })
+
   it('uno de 3 dice el formato y no deja guardar', async () => {
     const pin = await abrirFicha()
     await userEvent.type(pin, '123')

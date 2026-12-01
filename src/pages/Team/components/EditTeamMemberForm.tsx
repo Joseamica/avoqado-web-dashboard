@@ -310,7 +310,6 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
             type={showPin ? 'text' : 'password'}
             placeholder={t('edit.newPin')}
             className="pr-10"
-            maxLength={10}
             inputMode="numeric"
             autoComplete="off"
             {...register('pin', { setValueAs: soloDigitosDePin, onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}

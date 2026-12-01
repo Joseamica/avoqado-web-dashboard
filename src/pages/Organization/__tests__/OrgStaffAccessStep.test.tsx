@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useOrgVenueAccessCandidates, useGrantOrgVenueAccess } from '@/hooks/use-org-venue-access'
@@ -243,5 +244,14 @@ describe('OrgStaffAccessStep', () => {
     fireEvent.change(campo, { target: { value: '4821' } })
     expect(screen.queryByText(PIN_DE_8_MOTIVO)).not.toBeInTheDocument()
     expect(boton).toBeEnabled()
+  })
+
+  it('pegar «1234-567890» deja los 10 dígitos (el guion no cuenta para el tope)', async () => {
+    mockCandidates([{ ...sourcePerson, suggestedPin: null }])
+    render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
+    const campo = screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholder') as HTMLInputElement
+    await userEvent.click(campo)
+    await userEvent.paste('1234-567890')
+    expect(campo.value).toBe('1234567890')
   })
 })

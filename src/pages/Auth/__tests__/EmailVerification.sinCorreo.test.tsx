@@ -43,5 +43,7 @@ describe('Verifica tu correo: cuenta sin correo (sólo PIN)', () => {
     expect(document.body.textContent).not.toContain('@internal.avoqado.io')
     expect(document.body.textContent).not.toContain('Hemos enviado un código')
     expect(screen.queryByText('Reenviar código de verificación')).not.toBeInTheDocument()
+    // La salida sigue ahí: sin ella, quien llegó aquí se queda atorado.
+    expect(screen.getByRole('button', { name: 'Volver al inicio de sesión' })).toBeInTheDocument()
   })
 })

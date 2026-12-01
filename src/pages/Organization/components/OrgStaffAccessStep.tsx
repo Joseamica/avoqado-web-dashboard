@@ -251,7 +251,6 @@ export default function OrgStaffAccessStep({
                   <Input
                     type="text"
                     inputMode="numeric"
-                    maxLength={10}
                     autoComplete="off"
                     placeholder={t('terminals.staffAccess.pinPlaceholder')}
                     className="h-9"

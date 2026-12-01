@@ -252,7 +252,6 @@ export default function ProfileSettings() {
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"
-                            maxLength={10}
                             autoComplete="off"
                             placeholder={t('editProfile.pinPlaceholder', { defaultValue: '4-10 dígitos' })}
                             disabled={editProfile.isPending}

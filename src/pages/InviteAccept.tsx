@@ -708,7 +708,6 @@ export default function InviteAccept() {
                 inputMode="numeric"
                 pattern="[0-9]*"
                 placeholder={t('placeholders.pin')}
-                maxLength={10}
                 autoComplete="off"
                 {...register('pin', { setValueAs: soloDigitosDePin, onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
               />
@@ -884,7 +883,6 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                   inputMode="numeric"
                   pattern="[0-9]*"
                   placeholder={t('placeholders.pin', '4-10 dígitos para acceso rápido')}
-                  maxLength={10}
                   autoComplete="off"
                   value={pin}
                   onChange={e => {
@@ -894,9 +892,15 @@ const ExistingUserPasswordVerification: React.FC<ExistingUserPasswordVerificatio
                   }}
                   disabled={isSubmitting}
                 />
-                {/* El de 8 se explica en cuanto se escribe: el botón ya está apagado y sin esto no se sabía por qué */}
-                {(pinError || pin.length === 8) && (
-                  <p className="text-sm text-red-600">{pinError ?? t('validation.pinOcho', PIN_DE_8_MOTIVO)}</p>
+                {/* El de 8 y el de más de 10 se explican en cuanto se escriben: el botón ya está apagado y sin esto no se sabía por qué */}
+                {(pinError || pin.length === 8 || pin.length > 10) && (
+                  <p className="text-sm text-red-600">
+                    {pinError ??
+                      motivoPinInvalido(pin, {
+                        formato: t('validation.pinFormat', 'El PIN debe tener entre 4 y 10 dígitos'),
+                        ocho: t('validation.pinOcho', PIN_DE_8_MOTIVO),
+                      })}
+                  </p>
                 )}
                 <p className="text-xs text-muted-foreground">
                   {t('pinHelpRequired', 'El administrador requiere que crees un PIN para acceder a las terminales de cobro.')}

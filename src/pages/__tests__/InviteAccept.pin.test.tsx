@@ -146,4 +146,52 @@ describe('InviteAccept — campo PIN', () => {
     expect(screen.getByText('validation.pinOcho')).toBeInTheDocument()
     expect(document.querySelector('button[type="submit"]')).toBeDisabled()
   })
+
+  it('cuenta nueva: pegar «1234-567890» deja los 10 dígitos (el guion no cuenta para el tope)', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/invite/tok-123']}>
+          <Routes>
+            <Route path="/invite/:token" element={<InviteAccept />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const campo = (await screen.findByLabelText(/labels.pinRequired/i)) as HTMLInputElement
+    await userEvent.click(campo)
+    await userEvent.paste('1234-567890')
+    expect(campo.value).toBe('1234567890')
+  })
+
+  it('cuenta con contraseña: pegar «1234-567890» deja 10 dígitos; «12-34-56-78» dice por qué el de 8 no sirve; 11 dice el formato', async () => {
+    mockedApi.get.mockResolvedValue({ data: { ...INVITATION, userAlreadyHasPassword: true } })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/invite/tok-123']}>
+          <Routes>
+            <Route path="/invite/:token" element={<InviteAccept />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const campo = (await waitFor(() => {
+      const el = document.querySelector('#verify-pin')
+      if (!el) throw new Error('sin campo')
+      return el
+    })) as HTMLInputElement
+    await userEvent.click(campo)
+    await userEvent.paste('1234-567890')
+    expect(campo.value).toBe('1234567890')
+
+    await userEvent.clear(campo)
+    await userEvent.paste('12-34-56-78')
+    expect(campo.value).toBe('12345678')
+    expect(screen.getByText('validation.pinOcho')).toBeInTheDocument()
+
+    await userEvent.clear(campo)
+    await userEvent.paste('12345678901')
+    expect(campo.value).toBe('12345678901')
+    expect(screen.getByText('validation.pinFormat')).toBeInTheDocument()
+    expect(document.querySelector('button[type="submit"]')).toBeDisabled()
+  })
 })

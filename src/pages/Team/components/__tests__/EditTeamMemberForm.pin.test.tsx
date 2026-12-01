@@ -51,6 +51,16 @@ describe('Editar miembro: campo PIN', () => {
     expect(m.actualizar.mock.calls[0][2]).toStrictEqual({ pin: '1234' })
   })
 
+  it('pegar «1234-567890» manda los 10 dígitos (el guion no cuenta para el tope)', async () => {
+    const campo = montar()
+    await userEvent.click(campo)
+    await userEvent.paste('1234-567890')
+    expect(campo.value).toBe('1234567890')
+    await userEvent.click(guardar())
+    await waitFor(() => expect(m.actualizar).toHaveBeenCalledTimes(1))
+    expect(m.actualizar.mock.calls[0][2]).toStrictEqual({ pin: '1234567890' })
+  })
+
   it('un PIN de 8 se rechaza y no se manda', async () => {
     const campo = montar()
     await userEvent.type(campo, '12345678')
