@@ -25,7 +25,7 @@ import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
 import { useVenderEnCanales, type EnvioVenderEn } from '@/pages/Delivery/components/useVenderEnCanales'
 import { useImageUploader } from '@/hooks/use-image-uploader'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
-import { costoDelRenglon } from '../recipeUnits'
+import { costoDelRenglon, enUnidadDelInsumo } from '../recipeUnits'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { accessQueryKey } from '@/hooks/access-query-key'
 import {
@@ -2522,8 +2522,14 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                                   {Number(ingredient.quantity).toFixed(2)} {getShortLabel(ingredient.unit)}
                                                   {rawMaterial && (
                                                     <>
-                                                      {' '}
-                                                      × {Currency(costPerUnit)} ={' '}
+                                                      {ingredient.unit !== rawMaterial.unit && (
+                                                        <span className="ml-1 text-muted-foreground/70">
+                                                          (= {enUnidadDelInsumo(Number(ingredient.quantity), ingredient.unit, rawMaterial.unit).toFixed(2)}{' '}
+                                                          {getShortLabel(rawMaterial.unit)})
+                                                        </span>
+                                                      )}
+                                                      {' × '}
+                                                      {Currency(costPerUnit)}/{getShortLabel(rawMaterial.unit)} ={' '}
                                                       <span className="text-green-600 dark:text-green-400 font-medium">
                                                         {Currency(lineCost)}
                                                       </span>
