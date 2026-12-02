@@ -20,8 +20,8 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella e952d65e1979e79d.
- * ADMIN 122 · CASHIER 45 · HOST 19 · KITCHEN 10 · MANAGER 145 · OWNER 127 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
+ * 9 roles · huella de4435a139be0aa3.
+ * ADMIN 121 · CASHIER 45 · HOST 19 · KITCHEN 10 · MANAGER 145 · OWNER 125 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
@@ -127,7 +127,6 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv-time-entries:read',
     'tpv-time-entries:write',
     'tpv-payments:send-receipt',
-    'tpv-payments:*',
     'tpv-reports:read',
     'tpv-reports:export',
     'tpv-reports:pay-later-aging',
@@ -469,7 +468,6 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv-time-entries:read',
     'tpv-time-entries:write',
     'tpv-payments:send-receipt',
-    'tpv-payments:*',
     'tpv-reports:read',
     'tpv-reports:export',
     'tpv-reports:pay-later-aging',
@@ -478,7 +476,6 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv-messages:read',
     'tpv-messages:send',
     'tpv-factory-reset:execute',
-    'serialized-inventory:*',
     'serialized-inventory:sell',
     'serialized-inventory:create',
     'sale-verifications:review',
@@ -579,4 +576,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = 'e952d65e1979e79d'
+export const DEFAULT_PERMISSIONS_DIGEST = 'de4435a139be0aa3'
