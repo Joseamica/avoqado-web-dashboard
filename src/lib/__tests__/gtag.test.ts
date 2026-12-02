@@ -49,3 +49,48 @@ describe('trackSignup — ChatGPT Ads', () => {
     expect(oaiq).not.toHaveBeenCalled()
   })
 })
+
+/**
+ * Meta (Facebook e Instagram Ads). A diferencia de ChatGPT, su script NO va en index.html: lo carga `trackSignup` la
+ * primera vez que nace una cuenta, y sólo en producción. Manda `Lead`, el mismo evento que el formulario de la LANDING.
+ */
+describe('trackSignup — Meta', () => {
+  type ConMeta = { fbq?: { queue?: unknown[][] }; _fbq?: unknown }
+  const m = window as unknown as ConMeta
+  const scriptsDeMeta = () => document.querySelectorAll('script[src*="connect.facebook.net"]')
+  const enProduccion = () => vi.stubGlobal('location', { ...window.location, hostname: 'dashboard.avoqado.io', pathname: '/signup' })
+
+  afterEach(() => {
+    delete m.fbq
+    delete m._fbq
+    scriptsDeMeta().forEach(s => s.remove())
+    vi.unstubAllGlobals()
+  })
+
+  it('en dashboard.avoqado.io manda Lead y carga el script de Meta una sola vez', () => {
+    enProduccion()
+    trackSignup('email')
+    trackSignup('google')
+    expect(scriptsDeMeta()).toHaveLength(1)
+    expect(m.fbq?.queue).toEqual([
+      ['set', 'autoConfig', false, '986897617411127'],
+      ['init', '986897617411127'],
+      ['track', 'Lead'],
+      ['track', 'Lead'],
+    ])
+  })
+
+  it('fuera de producción (local, pruebas) no carga nada de Meta', () => {
+    trackSignup('email')
+    expect(m.fbq).toBeUndefined()
+    expect(scriptsDeMeta()).toHaveLength(0)
+  })
+
+  it('si Meta lanza, el alta sigue: medir nunca rompe la app', () => {
+    enProduccion()
+    m.fbq = Object.assign(() => {
+      throw new Error('fbevents roto')
+    })
+    expect(() => trackSignup('email')).not.toThrow()
+  })
+})
