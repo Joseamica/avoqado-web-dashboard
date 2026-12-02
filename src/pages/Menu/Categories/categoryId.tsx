@@ -193,7 +193,10 @@ export default function CategoryId() {
       areaGuardada.current = data.reportArea ?? null
       form.setValue('reportArea', areaGuardada.current)
       // Menús y productos: mientras el dueño no los toque, la ficha sigue al servidor (si otro gerente los cambió y la ficha se
-      // vuelve a leer, enseña lo de hoy y no lo reenvía). Si ya los cambió aquí, se respeta lo que eligió.
+      // vuelve a leer, enseña lo de hoy y no lo reenvía). Si ya los cambió aquí, se respeta lo que eligió… salvo que el servidor
+      // ya diga ESO MISMO (otro gerente hizo el mismo cambio): entonces dejó de ser un cambio pendiente, la referencia se pone al
+      // día y la ficha vuelve a seguir al servidor. Si no, el siguiente guardado reenviaba esa selección vieja y deshacía lo que
+      // el otro gerente hubiera cambiado después (auditoría r3).
       const deHoy = {
         avoqadoMenus: data.menus?.map(m => ({ label: m.menu.name, value: m.menu.id, disabled: false })) || [],
         avoqadoProducts: data.products?.map(product => ({ label: product.name, value: product.id, disabled: false })) || [],
@@ -203,8 +206,11 @@ export default function CategoryId() {
         ['avoqadoProducts', productosGuardados],
       ] as const) {
         const enLaFicha = form.getValues(campo) // sin valor: el campo aún no se pinta y nacerá con lo de hoy
-        if (enLaFicha !== undefined && guardados.current !== null && idsDe(enLaFicha) !== guardados.current) continue
-        guardados.current = idsDe(deHoy[campo])
+        const idsDeHoy = idsDe(deHoy[campo])
+        const cambioPendiente =
+          enLaFicha !== undefined && guardados.current !== null && idsDe(enLaFicha) !== guardados.current && idsDe(enLaFicha) !== idsDeHoy
+        if (cambioPendiente) continue
+        guardados.current = idsDeHoy
         if (enLaFicha !== undefined) form.setValue(campo, deHoy[campo])
       }
     }
@@ -655,6 +661,7 @@ export default function CategoryId() {
             {/* Reportes — el área de la categoría (opcional, sólo para reportes). No está en el alta: sólo en la ficha. */}
             <AreaDeReportesField
               venueId={venueId}
+              areasDelNegocio={data?.reportAreas}
               value={form.watch('reportArea') as string | null}
               onChange={area => form.setValue('reportArea', area, { shouldDirty: true })}
             />

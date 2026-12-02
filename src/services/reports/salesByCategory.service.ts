@@ -56,6 +56,11 @@ export interface SalesByCategoryResponse {
     discounts: number
     netSales: number
   }
+  /**
+   * Las áreas de reportes se pidieron y el SERVIDOR no pudo leerlas (hz:5fad4f26:D1): las ventas son las de siempre, pero sin
+   * agrupar. La pantalla lo avisa, para que la tabla plana no parezca la de un negocio sin áreas.
+   */
+  reportAreasUnavailable?: true
 }
 
 export interface SalesByCategoryFilters {
@@ -94,6 +99,7 @@ interface RawSalesByItemResponse {
     discounts: number
     netSales: number
   }
+  reportAreasUnavailable?: boolean
 }
 
 interface ApiResponse<T> {
@@ -118,6 +124,8 @@ export async function fetchSalesByCategory(filters: SalesByCategoryFilters): Pro
       endDate: filters.endDate,
       reportType: filters.reportType || 'summary',
       groupBy: 'category',
+      // Sólo esta pantalla usa el área de reportes de cada categoría: se pide aquí («Ventas por artículo» no la pide).
+      includeReportAreas: true,
       startHour: filters.startHour,
       endHour: filters.endHour,
     },
@@ -143,6 +151,7 @@ export async function fetchSalesByCategory(filters: SalesByCategoryFilters): Pro
     })),
     byPeriod: raw.byPeriod,
     totals: raw.totals,
+    ...(raw.reportAreasUnavailable ? { reportAreasUnavailable: true as const } : {}),
   }
 }
 

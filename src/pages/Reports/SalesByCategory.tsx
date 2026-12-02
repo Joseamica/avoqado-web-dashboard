@@ -2,6 +2,7 @@ import { Fragment, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -26,7 +27,7 @@ import {
 } from '@/services/reports/salesByCategory.service'
 import { ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Download, MoreVertical, Tags, Settings2, ArrowUpDown } from 'lucide-react'
 import { SalesByCategoryChart } from './components/SalesByCategoryChart'
-import { agruparPorArea, csvDeVentasPorCategoria, hayAreas, ordenarCategorias } from './salesByCategoryAreas'
+import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, hayAreas, ordenarCategorias } from './salesByCategoryAreas'
 
 // ============================================
 // Types
@@ -198,6 +199,7 @@ const SalesByCategorySkeleton = () => (
 // ============================================
 export default function SalesByCategory() {
   const { t, i18n } = useTranslation('reports')
+  const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
@@ -310,6 +312,11 @@ export default function SalesByCategory() {
     const categorias = apiResponse?.categories ?? []
     return hayAreas(categorias) ? agruparPorArea(categorias, sort) : null
   }, [apiResponse?.categories, sort])
+  // Con áreas, lo que por centavos le falta a la suma de los subtotales para dar el total del SERVIDOR (casi siempre, nada).
+  const ajuste = useMemo(
+    () => (gruposPorArea && apiResponse ? ajusteDeRedondeo(apiResponse.categories, apiResponse.totals) : null),
+    [gruposPorArea, apiResponse],
+  )
 
   const handleDateRangeUpdate = (values: { range: { from: Date; to: Date | undefined } }) => {
     if (values.range.from && values.range.to) {
@@ -333,6 +340,7 @@ export default function SalesByCategory() {
       area: t('salesByCategory.areas.column'),
       sinArea: t('salesByCategory.areas.none'),
       subtotal: t('salesByCategory.areas.subtotal'),
+      ajuste: t('salesByCategory.areas.rounding'),
     })
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
@@ -592,6 +600,17 @@ export default function SalesByCategory() {
 
       {/* Debajo de los filtros: sin red son la salida a un periodo ya leído. */}
       <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+      {/* Las ventas llegaron pero el SERVIDOR no pudo leer las áreas: se dice, para que la tabla plana no parezca la de un negocio sin áreas. */}
+      {apiResponse?.reportAreasUnavailable && (
+        <SummaryQueryBoundary
+          isError
+          message={t('salesByCategory.areas.unavailable')}
+          retryLabel={tCommon('retry')}
+          onRetry={() => reportQuery.refetch()}
+        >
+          {null}
+        </SummaryQueryBoundary>
+      )}
       {isLoading && <SalesByCategorySkeleton />}
 
       {/* Chart - Only show for time-based reports */}
@@ -695,6 +714,24 @@ export default function SalesByCategory() {
                       )
                     })
                   : sortedCategories.map((cat, index) => renglonDeCategoria(cat, `${cat.categoryName}-${index}`, false))}
+                {/* Renglones → subtotales → ajuste → total: con él, todo lo que se ve suma el total del SERVIDOR. */}
+                {ajuste && (
+                  <tr data-rounding-row className="border-b border-border/40 text-muted-foreground">
+                    <td className="px-4 py-3">
+                      <span className="text-sm">{t('salesByCategory.areas.rounding')}</span>
+                    </td>
+                    <td className="px-4 py-3" />
+                    <td className="px-4 py-3 hidden sm:table-cell" />
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-sm font-mono">{Currency(ajuste.grossSales)}</span>
+                    </td>
+                    <td className="px-4 py-3 text-right hidden md:table-cell">
+                      {/* La columna enseña los descuentos con signo de menos: el ajuste lleva el mismo sentido. */}
+                      <span className="text-sm font-mono">{ajuste.discounts === 0 ? '—' : Currency(-ajuste.discounts)}</span>
+                    </td>
+                    <td className="px-4 py-3 hidden lg:table-cell" />
+                  </tr>
+                )}
               </tbody>
               <tfoot>
                 <tr className="bg-muted/40 font-semibold">

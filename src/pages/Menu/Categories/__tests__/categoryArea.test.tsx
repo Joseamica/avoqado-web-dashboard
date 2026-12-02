@@ -173,6 +173,24 @@ describe('área de reportes en la ficha de la categoría', { timeout: 20_000 }, 
     expect(svc.updateMenuCategory).toHaveBeenCalledWith('v1', 'c1', expect.objectContaining({ reportArea: 'Panadería' }))
   })
 
+  it('🔴 ofrece también un área que sólo vive en una categoría eliminada (la manda el servidor con la ficha) y no «+ Nueva área» (auditoría r3)', async () => {
+    // «Repostería» ya no está en ninguna categoría visible (la lista no la trae), pero sigue saliendo en el reporte.
+    svc.getMenuCategory.mockResolvedValue(categoria({ reportAreas: ['Cafetería', 'Panadería', 'Repostería'] }))
+    const user = userEvent.setup()
+    pintar()
+
+    await user.click(await selector())
+    await user.type(await buscador(), 'reposteria')
+
+    expect(await screen.findByRole('option', { name: 'Repostería' }, ESPERA)).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /categoryDetail\.reports\.newArea/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('option', { name: 'Repostería' }))
+    await user.click(botonGuardar())
+    await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
+    expect(svc.updateMenuCategory).toHaveBeenCalledWith('v1', 'c1', expect.objectContaining({ reportArea: 'Repostería' }))
+  })
+
   it('se puede quitar: «Sin área» manda null', async () => {
     svc.getMenuCategory.mockResolvedValue(categoria({ reportArea: 'Panadería' }))
     const user = userEvent.setup()

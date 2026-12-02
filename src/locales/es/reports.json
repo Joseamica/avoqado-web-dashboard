@@ -1162,6 +1162,8 @@
       "column": "Área",
       "none": "Sin área",
       "subtotal": "Subtotal",
+      "rounding": "Ajuste por redondeo",
+      "unavailable": "No pudimos cargar las áreas, así que el reporte sale sin agrupar. Las ventas sí están completas.",
       "categoryCount_one": "{{count}} categoría",
       "categoryCount_other": "{{count}} categorías"
     }

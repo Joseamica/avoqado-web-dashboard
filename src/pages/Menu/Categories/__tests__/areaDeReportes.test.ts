@@ -58,6 +58,14 @@ describe('areasDeLasCategorias', () => {
     expect(areasDeLasCategorias([{ reportArea: 'Panadería' }], 'Panadería')).toEqual(['Panadería'])
   })
 
+  it('🔴 suma las que manda el servidor con la ficha (las de categorías eliminadas), sin repetir las equivalentes (auditoría r3)', () => {
+    expect(areasDeLasCategorias([{ reportArea: 'Cafetería' }], null, 'Panadería', 'cafeteria', 'Barra')).toEqual([
+      'Barra',
+      'Cafetería',
+      'Panadería',
+    ])
+  })
+
   it('sin lista (cargando) o sin áreas da una lista vacía', () => {
     expect(areasDeLasCategorias(undefined)).toEqual([])
     expect(areasDeLasCategorias([{ reportArea: null }, { reportArea: '  ' }])).toEqual([])

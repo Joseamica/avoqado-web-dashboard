@@ -16,6 +16,11 @@ import { AREA_MAX, areaEquivalente, areasDeLasCategorias, filtrarAreas, limpiarA
 interface AreaDeReportesFieldProps {
   /** Igual que `useCurrentVenue().venueId`: `null` hasta que se resuelve. */
   venueId: string | null
+  /**
+   * Las áreas que ya tiene el negocio según el SERVIDOR (vienen en la ficha de la categoría): las mismas que reconoce al guardar,
+   * también las que sólo viven en una categoría eliminada y siguen saliendo en el reporte. Se suman a las de la lista.
+   */
+  areasDelNegocio?: readonly string[]
   /** El área de la categoría. `null` o sin valor = sin área. */
   value: string | null | undefined
   onChange: (area: string | null) => void
@@ -31,7 +36,7 @@ interface AreaDeReportesFieldProps {
  * El área se puede preparar en cualquier plan, pero los totales por área salen en «Ventas por categoría», que pide el plan de
  * reportes avanzados: sin él, debajo del campo se dice dónde se ve y qué plan hace falta (el mismo candado del resto del panel).
  */
-export function AreaDeReportesField({ venueId, value, onChange }: AreaDeReportesFieldProps) {
+export function AreaDeReportesField({ venueId, areasDelNegocio, value, onChange }: AreaDeReportesFieldProps) {
   const { t } = useTranslation('menu')
   const [abierto, setAbierto] = useState(false)
   const [busqueda, setBusqueda] = useState('')
@@ -51,7 +56,7 @@ export function AreaDeReportesField({ venueId, value, onChange }: AreaDeReportes
   const sinPlanDeReportes = reportes.isResolved && !reportes.hasAccess
 
   const actual = limpiarArea(value)
-  const areas = useMemo(() => areasDeLasCategorias(categorias, actual), [categorias, actual])
+  const areas = useMemo(() => areasDeLasCategorias(categorias, actual, ...(areasDelNegocio ?? [])), [categorias, actual, areasDelNegocio])
   const visibles = useMemo(() => filtrarAreas(areas, busqueda), [areas, busqueda])
   const nueva = limpiarArea(busqueda)
   // «+ Nueva área» sólo cuando lo escrito NO es una que ya existe (comparada sin mayúsculas, sin acentos y sin espacios de sobra).

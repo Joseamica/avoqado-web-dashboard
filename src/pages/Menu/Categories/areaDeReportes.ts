@@ -45,9 +45,13 @@ interface CategoriaConArea {
 
 /**
  * Las áreas que ya usa el negocio, sin repetir y en orden alfabético. Recorre también las subcategorías (la lista del servidor
- * trae las raíces con sus hijas adentro). `ademas` = la que tiene la ficha abierta, por si la lista aún no la trae.
+ * trae las raíces con sus hijas adentro). `ademas` = las que la lista no trae: la de la ficha abierta y las que manda el servidor
+ * con la ficha (las de categorías eliminadas, que siguen en el reporte y que el guardado reusa).
  */
-export function areasDeLasCategorias(categorias: readonly CategoriaConArea[] | null | undefined, ademas?: string | null): string[] {
+export function areasDeLasCategorias(
+  categorias: readonly CategoriaConArea[] | null | undefined,
+  ...ademas: Array<string | null | undefined>
+): string[] {
   const porClave = new Map<string, string>()
   const anotar = (valor: string | null | undefined) => {
     const area = limpiarArea(valor)
@@ -60,7 +64,7 @@ export function areasDeLasCategorias(categorias: readonly CategoriaConArea[] | n
     }
   }
   recorrer(categorias)
-  anotar(ademas)
+  ademas.forEach(anotar)
   return [...porClave.values()].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))
 }
 

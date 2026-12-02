@@ -4,7 +4,7 @@
  *
  * El servidor manda `reportArea` en cada categoría sólo si ALGUNA categoría del negocio tiene área. Sin ese campo
  * (`hayAreas` = false) el reporte y su CSV son EXACTAMENTE los de siempre. El total general nunca se recalcula aquí: sale
- * del servidor.
+ * del servidor, y si por centavos no coincide con la suma de los subtotales se enseña la diferencia (`ajusteDeRedondeo`).
  */
 import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
 import { centavosVisibles, importeVisible } from '@/utils/importeVisible'
@@ -79,6 +79,23 @@ export function agruparPorArea(categorias: readonly CategorySalesMetrics[], orde
   })
 }
 
+/**
+ * Lo que le falta (o le sobra) a la suma de los renglones para dar el total del SERVIDOR, en pesos. Cada renglón se ve redondeado
+ * a centavos y el total se redondea una sola vez, así que con ventas por peso pueden diferir por centavos (dos renglones de
+ * $1.004 se ven $1.00 y $1.00 y el total, $2.01). `null` = cuadran. Con áreas va como un renglón propio, en la tabla y en la
+ * descarga: renglones → subtotales → ajuste → total, y todo lo que se ve suma el total.
+ */
+export function ajusteDeRedondeo(
+  categorias: readonly CategorySalesMetrics[],
+  totales: SalesByCategoryResponse['totals'],
+): { grossSales: number; discounts: number } | null {
+  const falta = (campo: 'grossSales' | 'discounts') =>
+    centavosVisibles(totales[campo]) - categorias.reduce((acc, c) => acc + centavosVisibles(c[campo]), 0)
+  const grossSales = falta('grossSales')
+  const discounts = falta('discounts')
+  return grossSales === 0 && discounts === 0 ? null : { grossSales: grossSales / 100, discounts: discounts / 100 }
+}
+
 export interface EncabezadosCsv {
   categoria: string
   articulos: string
@@ -91,6 +108,7 @@ export interface EncabezadosCsv {
   area: string
   sinArea: string
   subtotal: string
+  ajuste: string
 }
 
 const porcentaje = (parte: number, total: number) => `${(total > 0 ? (parte / total) * 100 : 0).toFixed(1)}%`
@@ -98,14 +116,16 @@ const porcentaje = (parte: number, total: number) => `${(total > 0 ? (parte / to
 /**
  * El texto completo del CSV (con BOM para que Excel lea bien los acentos).
  *
- * Sin áreas es el archivo de siempre, celda por celda. Con áreas lleva una columna «Área» AL FINAL (las columnas de siempre no
- * cambian de lugar), las categorías van juntas por área y cada área cierra con su renglón de subtotal.
+ * Sin áreas es el archivo de siempre, celda por celda, con sus importes como siempre (`toFixed`). Con áreas lleva una columna
+ * «Área» AL FINAL (las columnas de siempre no cambian de lugar), las categorías van juntas por área y cada área cierra con su
+ * renglón de subtotal.
  *
  * En los dos modos una comilla dentro de una celda se duplica (RFC 4180, igual que «Ventas por artículo»): antes, una categoría o
  * un área llamada `Barra "Norte"` partía el renglón.
  *
- * Los importes llevan los centavos que enseña la pantalla (`importeVisible`): el archivo dice lo mismo que la tabla, renglón por
- * renglón, y cada subtotal es la suma de sus renglones. El total general es el del servidor.
+ * Con áreas los importes llevan los centavos que enseña la pantalla (`importeVisible`): el archivo dice lo mismo que la tabla,
+ * renglón por renglón, y cada subtotal es la suma de sus renglones. El total general es el del servidor; si por centavos no es la
+ * suma de los subtotales, antes de él va el renglón del ajuste de redondeo, como en la tabla.
  */
 export function csvDeVentasPorCategoria(
   categorias: readonly CategorySalesMetrics[],
@@ -116,13 +136,15 @@ export function csvDeVentasPorCategoria(
   const conAreas = hayAreas(categorias)
   const totalGross = totales.grossSales || 0
   const rows: string[][] = []
+  // Un negocio sin áreas recibe el archivo de siempre también en sus centavos (1.005 → «1.00»).
+  const importe = conAreas ? importeVisible : (n: number) => n.toFixed(2)
 
   const fila = (c: Pick<CategorySalesMetrics, 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts'>, nombre: string) => [
     nombre,
     c.itemsSold.toString(),
     c.unitsSold.toString(),
-    importeVisible(c.grossSales),
-    importeVisible(c.discounts),
+    importe(c.grossSales),
+    importe(c.discounts),
     porcentaje(c.grossSales, totalGross),
   ]
 
@@ -144,14 +166,16 @@ export function csvDeVentasPorCategoria(
       grupo.categorias.forEach(cat => rows.push([...fila(cat, cat.categoryName), nombreDelArea]))
       rows.push([...fila(grupo.subtotal, encabezados.subtotal), nombreDelArea])
     }
+    const ajuste = ajusteDeRedondeo(categorias, totales)
+    if (ajuste) rows.push([encabezados.ajuste, '', '', importe(ajuste.grossSales), importe(ajuste.discounts), '', ''])
   }
 
   rows.push([
     encabezados.total,
     totales.itemsSold.toString(),
     totales.unitsSold.toString(),
-    importeVisible(totales.grossSales),
-    importeVisible(totales.discounts),
+    importe(totales.grossSales),
+    importe(totales.discounts),
     '100%',
     ...(conAreas ? [''] : []),
   ])

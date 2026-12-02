@@ -211,4 +211,31 @@ describe('menús y productos de la categoría: sólo viajan si el dueño los cam
     fireEvent.click(botonGuardar())
     expect(ids((await enviado()).avoqadoMenus)).toEqual(['m-comida'])
   })
+
+  it('🔴 si otro gerente hizo el MISMO cambio de menú, deja de ser un cambio pendiente: lo que cambie después no se revierte (auditoría r3)', async () => {
+    const qc = pintar()
+    // Cada lectura se pinta antes de la siguiente (en la vida real llegan con segundos de diferencia).
+    const releer = async (over: Record<string, unknown>) => {
+      svc.getMenuCategory.mockResolvedValue(categoria(over))
+      await act(async () => {
+        await qc.invalidateQueries({ queryKey: ['category', 'c1'] })
+        await new Promise(resolve => setTimeout(resolve, 0))
+      })
+    }
+    fireEvent.click(await screen.findByText('Cena', undefined, ESPERA)) // el dueño la quita de «Cena» y no guarda
+
+    // Otro gerente la quita de «Cena» también: el servidor ya dice lo mismo que eligió el dueño.
+    await releer({ menus: [{ menu: MENUS[0] }] })
+    // Después ese gerente la agrega a «Desayuno». La ficha del dueño se vuelve a leer y lo enseña.
+    await releer({ menus: [{ menu: MENUS[0] }, { menu: MENUS[2] }] })
+    expect(await screen.findByText('Desayuno', undefined, ESPERA)).toBeInTheDocument()
+
+    // El dueño cambia sólo el área y guarda: no reenvía su selección vieja (sin «Desayuno»), que la sacaría de ese menú.
+    await elegirArea('Panadería')
+    fireEvent.click(botonGuardar())
+
+    const cuerpo = await enviado()
+    expect(cuerpo).toMatchObject({ reportArea: 'Panadería' })
+    expect(cuerpo).not.toHaveProperty('avoqadoMenus')
+  })
 })

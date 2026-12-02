@@ -3,13 +3,21 @@
  *
  * 🔴 Lo que protege:
  *  1. Sin ninguna área, el orden de la tabla y el CSV son los de siempre (el CSV se compara celda por celda contra el que armaba
- *     la pantalla antes del cambio, copiado aquí). Lo único que cambió a propósito: una comilla dentro de un nombre se duplica,
- *     y un importe con medio centavo (1.005) lleva el centavo que enseña la pantalla.
- *  2. Con áreas, los subtotales suman lo de sus categorías, «Sin área» va al final y el total general no se recalcula.
+ *     la pantalla antes del cambio, copiado aquí), también en sus centavos. Lo único que cambió a propósito: una comilla dentro
+ *     de un nombre se duplica.
+ *  2. Con áreas, los subtotales suman lo de sus categorías con los centavos de la pantalla, «Sin área» va al final y el total
+ *     general no se recalcula: si por centavos no es la suma de los subtotales, la diferencia va en su renglón de ajuste.
  */
 import { describe, expect, it } from 'vitest'
 import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
-import { agruparPorArea, csvDeVentasPorCategoria, hayAreas, ordenarCategorias, type OrdenCategorias } from '../salesByCategoryAreas'
+import {
+  agruparPorArea,
+  ajusteDeRedondeo,
+  csvDeVentasPorCategoria,
+  hayAreas,
+  ordenarCategorias,
+  type OrdenCategorias,
+} from '../salesByCategoryAreas'
 
 const cat = (categoryName: string, grossSales: number, over: Partial<CategorySalesMetrics> = {}): CategorySalesMetrics => ({
   categoryName,
@@ -34,6 +42,7 @@ const ENCABEZADOS = {
   area: 'Área',
   sinArea: 'Sin área',
   subtotal: 'Subtotal',
+  ajuste: 'Ajuste por redondeo',
 }
 
 const totalesDe = (categorias: CategorySalesMetrics[]): SalesByCategoryResponse['totals'] => ({
@@ -116,6 +125,21 @@ describe('sin ninguna área: todo como siempre', () => {
   ])('el CSV es idéntico al de antes ordenando por $field $direction', orden => {
     const totales = totalesDe(SIN_AREAS)
     expect(csvDeVentasPorCategoria(SIN_AREAS, totales, orden, ENCABEZADOS)).toBe(csvDeAntes(SIN_AREAS, totales, orden))
+  })
+
+  it('🔴 con medios centavos el CSV sigue siendo el de antes: 1.005 sale «1.00», también en el total (auditoría r3)', () => {
+    // 100 g a $10.05/kg. La pantalla enseña $1.01; el archivo de un negocio sin áreas siempre dijo 1.00 y así se queda.
+    const porPeso = [
+      cat('BIZCOCHERO', 1.005, { itemsSold: 1, unitsSold: 1, discounts: 2.675 }),
+      cat('FRANCESERO', 1.004, { itemsSold: 1, unitsSold: 1 }),
+    ]
+    const totales = { ...totalesDe(porPeso), grossSales: 1.005, discounts: 2.675 }
+    const csv = csvDeVentasPorCategoria(porPeso, totales, POR_VENTAS, ENCABEZADOS)
+
+    expect(csv).toBe(csvDeAntes(porPeso, totales, POR_VENTAS))
+    expect(csv.split('\n')[1]).toBe('"BIZCOCHERO","1","1","1.00","2.67","100.0%"')
+    expect(csv.split('\n')[3]).toBe('"Total","2","2","1.00","2.67","100%"')
+    expect(csv).not.toContain('Ajuste por redondeo')
   })
 
   it('el CSV no trae la columna «Área» ni subtotales', () => {
@@ -208,14 +232,48 @@ describe('con áreas', () => {
     const totales = totalesDe(porPeso)
     const lineas = csvDeVentasPorCategoria(porPeso, totales, POR_VENTAS, ENCABEZADOS).split('\n')
     expect(lineas.slice(1, 4).map(l => l.split(',')[3])).toEqual(['"1.01"', '"1.01"', '"2.02"'])
-    // El total general no se toca ni se le reparten centavos: es el del servidor (2.01).
-    expect(lineas[4].split(',')[3]).toBe('"2.01"')
+    // El total general no se toca ni se le reparten centavos: es el del servidor (2.01), y el centavo de diferencia va en su renglón.
+    expect(lineas[4]).toBe('"Ajuste por redondeo","","","-0.01","0.00","",""')
+    expect(lineas[5].split(',')[3]).toBe('"2.01"')
   })
 
-  it('sin áreas el CSV también lleva los centavos de la pantalla', () => {
-    const categorias = [cat('BIZCOCHERO', 1.005, { itemsSold: 1, unitsSold: 1, discounts: 2.675 })]
-    const lineas = csvDeVentasPorCategoria(categorias, totalesDe(categorias), POR_VENTAS, ENCABEZADOS).split('\n')
-    expect(lineas[1]).toBe('"BIZCOCHERO","1","1","1.01","2.68","100.0%"')
+  describe('🔴 el ajuste de redondeo: los subtotales más el ajuste dan el total del SERVIDOR (auditoría r3)', () => {
+    // Dos categorías de la única área, 100 g a $10.04/kg cada una: se ven $1.00 y $1.00, subtotal $2.00, y el total es $2.01.
+    const porPeso = [
+      cat('BIZCOCHERO', 1.004, { reportArea: 'Panadería', itemsSold: 1, unitsSold: 1, discounts: 0.006 }),
+      cat('FRANCESERO', 1.004, { reportArea: 'Panadería', itemsSold: 1, unitsSold: 1, discounts: 0.006 }),
+    ]
+    const totales = { ...totalesDe(porPeso), grossSales: 2.008, discounts: 0.012 }
+
+    it('dice cuánto le falta a la suma de los renglones para dar el total, en pesos', () => {
+      // Brutas: $2.01 − ($1.00 + $1.00). Descuentos: $0.01 − ($0.01 + $0.01).
+      expect(ajusteDeRedondeo(porPeso, totales)).toEqual({ grossSales: 0.01, discounts: -0.01 })
+    })
+
+    it('si los renglones ya suman el total no hay ajuste', () => {
+      expect(ajusteDeRedondeo(CON_AREAS, totalesDe(CON_AREAS))).toBeNull()
+      expect(ajusteDeRedondeo([], totalesDe([]))).toBeNull()
+    })
+
+    it('el CSV lleva el renglón del ajuste antes del total, y lo que se ve suma el total', () => {
+      const lineas = csvDeVentasPorCategoria(porPeso, totales, POR_VENTAS, ENCABEZADOS).split('\n')
+
+      expect(lineas.slice(1)).toEqual([
+        '"BIZCOCHERO","1","1","1.00","0.01","50.0%","Panadería"',
+        '"FRANCESERO","1","1","1.00","0.01","50.0%","Panadería"',
+        '"Subtotal","2","2","2.00","0.02","99.6%","Panadería"',
+        '"Ajuste por redondeo","","","0.01","-0.01","",""',
+        '"Total","2","2","2.01","0.01","100%",""',
+      ])
+      const celda = (linea: string, columna: number) => Math.round(Number(linea.split(',')[columna].replace(/"/g, '')) * 100)
+      for (const columna of [3, 4]) {
+        expect(celda(lineas[3], columna) + celda(lineas[4], columna)).toBe(celda(lineas[5], columna))
+      }
+    })
+
+    it('si todo cuadra, el CSV no trae el renglón', () => {
+      expect(csvDeVentasPorCategoria(CON_AREAS, totalesDe(CON_AREAS), POR_VENTAS, ENCABEZADOS)).not.toContain('Ajuste por redondeo')
+    })
   })
 
   it('el subtotal no arrastra centavos de flotante: 0.1 + 0.2 es 0.30 exacto', () => {
