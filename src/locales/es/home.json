@@ -196,7 +196,8 @@
     "avgTipPercentage": "Promedio propinas %",
     "totalTransactions": "Total transacciones",
     "avgTicket": "Ticket promedio",
-    "totalOrders": "{{Ordenes}} totales",
+    "totalOrders": "Órdenes totales",
+    "totalOrdersEntertainment": "Compras totales",
     "avgItemsPerOrder": "Artículos por orden",
     "avgItemsPerOrderRetail": "Productos por venta",
     "uniqueCustomers": "Clientes únicos",
@@ -212,7 +213,8 @@
     "sinDato": {
       "ordenes": "Sin {{ordenes}} en este periodo",
       "comensales": "Ninguna cuenta trae comensales",
-      "reservas": "Sin reservaciones en este periodo"
+      "reservas": "Sin reservaciones en este periodo",
+      "cobros": "Sin cobros en este periodo"
     },
     "sinPermiso": {
       "reservas": "Necesitas permiso de Reservaciones para ver las reservas"

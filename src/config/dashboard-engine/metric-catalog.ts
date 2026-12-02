@@ -68,8 +68,10 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     iconName: 'Receipt',
     requiredDataModules: ['payments'],
     trendGoodWhen: 'up',
-    valueKey: 'avgTicket',
-    changeKey: 'avgTicketChangePercentage',
+    // Sin cobros, «—»; sin flecha contra $0 (hz:117e7d39:D1, Codex r3 #1).
+    valueKey: 'ticketPromedio',
+    changeKey: 'ticketPromedioChange',
+    sinDatoKey: 'cards.sinDato.cobros',
   },
 
   // ==========================================
@@ -78,6 +80,10 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
   total_orders: {
     id: 'total_orders',
     nameKey: 'cards.totalOrders',
+    // En entretenimiento una cuenta es una COMPRA (puede traer varias entradas o sólo dulcería): no «Entradas» (Codex r3 #4).
+    nameKeyByCategory: {
+      ENTERTAINMENT: 'cards.totalOrdersEntertainment',
+    },
     format: 'number',
     iconName: 'ShoppingCart',
     requiredDataModules: ['orders'],

@@ -196,7 +196,8 @@
     "avgTipPercentage": "Average tips %",
     "totalTransactions": "Total transactions",
     "avgTicket": "Average ticket",
-    "totalOrders": "Total {{ordenes}}",
+    "totalOrders": "Total orders",
+    "totalOrdersEntertainment": "Total purchases",
     "avgItemsPerOrder": "Items per order",
     "avgItemsPerOrderRetail": "Items per sale",
     "uniqueCustomers": "Unique customers",
@@ -212,7 +213,8 @@
     "sinDato": {
       "ordenes": "No {{ordenes}} in this period",
       "comensales": "No order has a guest count",
-      "reservas": "No reservations in this period"
+      "reservas": "No reservations in this period",
+      "cobros": "No payments in this period"
     },
     "sinPermiso": {
       "reservas": "You need Reservations permission to see reservations"

@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/context/AuthContext'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useSocketEvents } from '@/hooks/use-socket-events'
@@ -59,6 +60,8 @@ export const useDashboardData = ({
   const { t } = useTranslation('home')
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
+  // El rol efectivo (cambia con «Ver como»): los indicadores lo llevan en su llave y lo esperan, para no pedirlos dos veces.
+  const { role: rolEfectivo, isLoading: accesoCargando } = useAccess()
 
   // Get venue timezone for date calculations
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
@@ -142,10 +145,11 @@ export const useDashboardData = ({
     enabled: !!compareType,
   })
   const { data: compareData, isLoading: isCompareLoading, refetch: refetchCompareData } = compareQuery
-  // Sin leer el periodo anterior, sus ceros y su «+100 %» no son datos.
-  const comparacionCaida = compareData === undefined && falloDeCarga(compareQuery)
+  // Sin leer el periodo anterior, sus ceros y su «+100 %» no son datos. Si una RECARGA falla, TanStack guarda lo de antes: tampoco
+  // se compara contra eso (hz:117e7d39:D1, Codex r3 #2; la misma regla que el desglose, Codex r4 #1 del Inicio).
+  const comparacionCaida = falloDeCarga(compareQuery)
   // También mientras carga o se reintenta: hasta que llegue, no hay nada contra qué comparar.
-  const comparacionLista = compareData !== undefined
+  const comparacionLista = compareData !== undefined && !comparacionCaida
   // D15: al periodo actual O al de comparación le pueden faltar cobros del sistema anterior de QR. Con el anterior a medias, el
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
@@ -172,20 +176,21 @@ export const useDashboardData = ({
 
   // hz:117e7d39:D1: órdenes y reservas también van aparte y después de las tarjetas de su periodo, como el desglose.
   const indicadoresQuery = useQuery({
-    queryKey: ['home_indicadores', venueId, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
+    // El rol va en la llave: con «Ver como» cambian los permisos y lo que el servidor deja ver (Codex r3 #3).
+    queryKey: ['home_indicadores', venueId, rolEfectivo, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
     queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(selectedRange),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    enabled: conIndicadores && basicData !== undefined,
+    enabled: conIndicadores && basicData !== undefined && !accesoCargando,
   })
   const compareIndicadoresQuery = useQuery({
-    queryKey: ['home_indicadores_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
+    queryKey: ['home_indicadores_compare', venueId, rolEfectivo, compareRange.from.toISOString(), compareRange.to.toISOString()],
     queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(compareRange),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    enabled: conIndicadores && !!compareType && compareData !== undefined,
+    enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
   })
 
   // Register socket event handlers
@@ -432,6 +437,10 @@ export const useDashboardData = ({
   }
   // «Descuentos» de Gráficas (Home): sin flecha contra una base de $0 (Codex r2 #1). El Inicio sigue con `ventasChange`.
   const descuentosChange = cambio(ventas?.discounts, compareVentas?.discounts)
+  // «Ticket promedio» de Gráficas (Home): sin cobros no hay promedio («—»), y contra una base de $0 no hay flecha (Codex r3 #1). El
+  // Inicio sigue con `avgTicket`.
+  const ticketPromedio = totalTransactions > 0 ? avgTicket : null
+  const ticketPromedioChange = cambio(ticketPromedio, compareTotalTransactions > 0 ? compareAvgTicket : null)
 
   return {
     venueId,
@@ -498,5 +507,7 @@ export const useDashboardData = ({
     fuentes,
     motivoSinDato,
     descuentosChange,
+    ticketPromedio,
+    ticketPromedioChange,
   }
 }

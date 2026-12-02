@@ -31,6 +31,8 @@ const red = vi.hoisted(() => {
     /** Cada `t(clave, opciones)` que pidió la pantalla: así se ve qué nombre por giro le pasó. */
     traducciones,
     categoria: 'RETAIL' as string,
+    /** El rol efectivo que devuelve `useAccess` (cambia con «Ver como»). */
+    rol: 'OWNER' as string,
     venue,
     t: (k: string, o?: unknown) => {
       traducciones.push([k, o])
@@ -94,6 +96,17 @@ vi.mock('@/context/SocketContext', () => ({
   SocketProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
 vi.mock('@/hooks/use-socket-events', () => ({ useSocketEvents: () => undefined }))
+vi.mock('@/hooks/use-access', async original => ({
+  ...(await original<typeof import('@/hooks/use-access')>()),
+  useAccess: () => ({
+    role: red.rol,
+    isLoading: false,
+    can: () => true,
+    canAny: () => true,
+    canAll: () => true,
+    getDataScope: () => 'venue',
+  }),
+}))
 vi.mock('@/components/KYCStatusBanner', () => ({ KYCStatusBanner: () => null }))
 vi.mock('@/components/home/sections/DashboardHeader', () => ({ DashboardHeader: () => <div data-testid="filtro-fechas" /> }))
 // El tablero del giro, de verdad, pero sin las gráficas de abajo (no son de este arreglo).
@@ -146,11 +159,11 @@ const IND_ANTES = /metrics\/indicadores\?fromDate=2020/
 const VENTAS = /basic-metrics\/ventas\?fromDate=2026/
 const VENTAS_ANTES = /basic-metrics\/ventas\?fromDate=2020/
 
-const tarjetas = (totalAmount: number) => ({
+const tarjetas = (totalAmount: number, totalTransactions = 3) => ({
   payments: [],
   reviews: [],
   paymentMethodsData: [],
-  summary: { totalAmount, totalTransactions: 3, totalTips: 0, avgTipPercentage: 0 },
+  summary: { totalAmount, totalTransactions, totalTips: 0, avgTipPercentage: 0 },
 })
 const indicadores = (o: { orders?: object; reservas?: object; sinReservas?: boolean } = {}) => ({
   orderStats: { totalOrders: 4, avgItemsPerOrder: 2.5, uniqueCustomers: 7, avgCovers: 3, ...o.orders },
@@ -160,7 +173,13 @@ const ventas = (discounts: number) => ({ ventas: { grossSales: 1100, discounts, 
 
 let client: QueryClient
 // El giro (`venue.type`) de un negocio de cada tablero: de él salen los nombres por giro (`sector-terminology.ts`).
-const GIRO: Record<string, string> = { FOOD_SERVICE: 'RESTAURANT', RETAIL: 'RETAIL_STORE', SERVICES: 'SALON', OTHER: 'OTHER' }
+const GIRO: Record<string, string> = {
+  FOOD_SERVICE: 'RESTAURANT',
+  RETAIL: 'RETAIL_STORE',
+  SERVICES: 'SALON',
+  ENTERTAINMENT: 'CINEMA',
+  OTHER: 'OTHER',
+}
 function pintar(categoria: string, rutas: Array<[RegExp, unknown]>) {
   red.categoria = categoria
   red.venue.type = GIRO[categoria] ?? 'RESTAURANT'
@@ -367,6 +386,77 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     ])
     await waitFor(() => expect(valor('cards.totalOrders')).toBe('4'))
     expect(red.traducciones).toContainEqual(['cards.totalOrders', expect.objectContaining({ Ordenes: 'Órdenes' })])
+  })
+
+  it('🔴 Codex r3 #1: «Ticket promedio» sin cobros dice «—» y por qué; contra un periodo sin cobros, sin flecha', async () => {
+    pintar('FOOD_SERVICE', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(0, 0)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.avgTicket')).toBe('—'))
+    await sinConsultasEnCamino()
+    expect(within(tarjeta('cards.avgTicket')).getByText('cards.sinDato.cobros')).toBeInTheDocument()
+    cleanup()
+
+    pintar('FOOD_SERVICE', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(900)],
+      [BASICO_ANTES, tarjetas(0, 0)],
+    ])
+    await waitFor(() => expect(valor('cards.avgTicket')).toMatch(/\$300\.00/))
+    await sinConsultasEnCamino()
+    expect(within(tarjeta('cards.avgTicket')).queryByText(/vs/)).toBeNull()
+  })
+
+  it('🔴 Codex r3 #2: si falla una RECARGA del periodo anterior, ninguna tarjeta compara contra lo viejo y hay aviso', async () => {
+    pintar('RETAIL', [
+      [VENTAS, ventas(50)],
+      [VENTAS_ANTES, ventas(25)],
+      [IND, indicadores()],
+      [IND_ANTES, indicadores({ orders: { uniqueCustomers: 5 } })],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(within(tarjeta('cards.uniqueCustomers')).getByText(/40% vs/)).toBeInTheDocument())
+    await sinConsultasEnCamino()
+    red.rutas = red.rutas.map(([p, r]) => [p, p === BASICO_ANTES ? new Error('se cayó') : r])
+    await client.refetchQueries({ queryKey: ['basic_metrics_compare'] })
+    await screen.findByText('newHome.performance.compareFailed')
+    expect(within(tarjeta('cards.uniqueCustomers')).queryByText(/vs/)).toBeNull()
+    expect(within(tarjeta('cards.avgTicket')).queryByText(/vs/)).toBeNull()
+  })
+
+  it('🔴 Codex r3 #3: los indicadores se piden con el rol efectivo en la llave (al cambiar con «Ver como», se vuelven a pedir)', async () => {
+    red.rol = 'VIEWER'
+    pintar('SERVICES', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.totalReservations')).toBe('8'))
+    await sinConsultasEnCamino()
+    const llaves = client
+      .getQueryCache()
+      .findAll({ queryKey: ['home_indicadores'] })
+      .map(q => q.queryKey)
+    expect(llaves.length).toBeGreaterThan(0)
+    expect(llaves.every(k => k[2] === 'VIEWER')).toBe(true)
+    red.rol = 'OWNER'
+  })
+
+  it('🔴 Codex r3 #4: en entretenimiento la tarjeta de cuentas dice «Compras totales», no «Entradas»', async () => {
+    pintar('ENTERTAINMENT', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.totalOrdersEntertainment')).toBe('4'))
+    expect(screen.queryByText('cards.totalOrders')).toBeNull()
   })
 
   it('regresión: un tablero sin esas tarjetas no pide ni los indicadores ni el desglose', async () => {
