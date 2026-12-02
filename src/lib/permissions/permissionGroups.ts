@@ -356,7 +356,7 @@ export function filterCategoriesByModules(
     .filter(superCat => superCat.categoryKeys.length > 0)
 }
 
-type Traductor = (key: string, options?: { defaultValue?: string }) => string
+type Traductor = (key: string, options?: { defaultValue?: string; categoria?: string; accion?: string }) => string
 
 /**
  * Descriptive label for a permission.
@@ -366,6 +366,23 @@ export function formatPermissionLabel(permission: string, t: Traductor) {
   const labelKey = `rolePermissions.permissionLabels.${permission.replace(/:/g, '_')}`
   const explicitLabel = t(labelKey, { defaultValue: '' })
   if (explicitLabel) return explicitLabel
+
+  // Comodines («incluido en…» del editor de conjuntos): se nombran por lo que abarcan, nunca con el asterisco crudo.
+  const [recurso, accionDelComodin] = permission.split(':')
+  if (permission === '*:*') return t('rolePermissions.comodin.todo', { defaultValue: 'Acceso completo' })
+  if (accionDelComodin === '*') {
+    const clave = (Object.keys(PERMISSION_CATEGORIES) as Array<keyof typeof PERMISSION_CATEGORIES>).find(k =>
+      PERMISSION_CATEGORIES[k].permissions.some(p => p.startsWith(`${recurso}:`)),
+    )
+    const categoria = clave
+      ? t(`rolePermissions.categories.${String(clave).toLowerCase()}`, { defaultValue: PERMISSION_CATEGORIES[clave].label })
+      : recurso
+    return t('rolePermissions.comodin.recurso', { categoria, defaultValue: 'Todo en «{{categoria}}»' })
+  }
+  if (recurso === '*') {
+    const accion = t(`rolePermissions.actions.${accionDelComodin}`, { defaultValue: accionDelComodin })
+    return t('rolePermissions.comodin.accion', { accion, defaultValue: '«{{accion}}» en todo' })
+  }
 
   const parts = permission.split(':')
   const action = parts.slice(1).join(':')

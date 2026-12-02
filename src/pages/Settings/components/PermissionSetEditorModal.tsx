@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
+import { concedidosPorComodin } from '@/lib/permissions/comodines'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -113,7 +114,12 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, permissionSet])
 
-  const selectedPermissionsSet = useMemo(() => new Set(selectedPermissions), [selectedPermissions])
+  // Lo que un comodín del conjunto ya concede (p. ej. `orders:*` del preset completo) se ve marcado y bloqueado con «incluido
+  // en…», como en el editor de roles: apagarlo sin quitar el comodín no tendría efecto, y abrir el comodín concedería otros
+  // permisos por sus dependencias.
+  const catalogo = useMemo(() => Object.values(PERMISSION_CATEGORIES).flatMap(cat => cat.permissions), [])
+  const concedidos = useMemo(() => concedidosPorComodin(selectedPermissions, catalogo), [selectedPermissions, catalogo])
+  const selectedPermissionsSet = useMemo(() => new Set([...selectedPermissions, ...concedidos.keys()]), [selectedPermissions, concedidos])
 
   // Filter super categories by search
   const filteredAllCategories = useMemo(
@@ -128,9 +134,14 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     setSelectedCategoryKey(actual => categoriaTrasBuscar(filteredAllCategories, actual, debouncedSearchTerm))
   }, [filteredAllCategories, debouncedSearchTerm])
 
-  const handlePermissionChange = useCallback((permission: string, enabled: boolean) => {
-    setSelectedPermissions(prev => (enabled ? [...prev, permission] : prev.filter(p => p !== permission)))
-  }, [])
+  const handlePermissionChange = useCallback(
+    (permission: string, enabled: boolean) => {
+      // Lo que concede un comodín no se toca: ni su casilla ni las acciones en bloque («Deseleccionar todo»).
+      if (concedidos.has(permission)) return
+      setSelectedPermissions(prev => (enabled ? [...prev, permission] : prev.filter(p => p !== permission)))
+    },
+    [concedidos],
+  )
 
   const getCategoryStatus = useCallback(
     (categoryKey: keyof typeof PERMISSION_CATEGORIES) => {
@@ -356,6 +367,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
                       key={superCat.id}
                       superCategory={superCat}
                       selectedPermissions={selectedPermissionsSet}
+                      impliedMap={concedidos}
                       defaultPermissions={[]}
                       onChange={handlePermissionChange}
                       searchTerm={debouncedSearchTerm}
@@ -372,6 +384,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
                   <PermissionDetailPanel
                     categoryKey={selectedCategoryKey}
                     selectedPermissions={selectedPermissionsSet}
+                    impliedMap={concedidos}
                     defaultPermissions={[]}
                     onChange={handlePermissionChange}
                     searchTerm={debouncedSearchTerm}
