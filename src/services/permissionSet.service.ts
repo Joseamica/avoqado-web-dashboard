@@ -18,6 +18,11 @@ export interface CreatePermissionSetRequest {
   description?: string
   permissions: string[]
   color?: string
+  /**
+   * «Ver el historial de ventas de todo el equipo» (`orders:read-all`) se quitó A PROPÓSITO. Sin esta marca, el SERVIDOR se lo
+   * conserva a todo conjunto que abre cuentas o cobros (un panel que no conoce el permiso lo guardaría sin él).
+   */
+  withoutTeamSalesHistory?: boolean
 }
 
 export interface UpdatePermissionSetRequest {
@@ -25,6 +30,8 @@ export interface UpdatePermissionSetRequest {
   description?: string | null
   permissions?: string[]
   color?: string | null
+  /** Ver `CreatePermissionSetRequest.withoutTeamSalesHistory`. */
+  withoutTeamSalesHistory?: boolean
 }
 
 export interface DuplicatePermissionSetRequest {
