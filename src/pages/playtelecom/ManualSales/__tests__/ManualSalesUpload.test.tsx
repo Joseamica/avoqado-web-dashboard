@@ -90,9 +90,18 @@ vi.mock('@/hooks/use-toast', () => ({ toast: (...args: unknown[]) => mockToast(.
 // own tests; here we only need to trigger the page's onUpload callback.
 // ---------------------------------------------------------------------------
 vi.mock('@/pages/playtelecom/Stock/components/BulkUploadSection', () => ({
-  BulkUploadSection: ({ onUpload, formatHint }: { onUpload?: (file: File) => Promise<unknown>; formatHint?: string }) => (
+  BulkUploadSection: ({
+    onUpload,
+    formatHint,
+    summaryLabels,
+  }: {
+    onUpload?: (file: File) => Promise<unknown>
+    formatHint?: string
+    summaryLabels?: { success?: string }
+  }) => (
     <>
       <p>{formatHint}</p>
+      {summaryLabels?.success && <p>{`etiqueta-carga: ${summaryLabels.success}`}</p>}
       <button
         onClick={() => {
           const file = new File(['dummy'], 'ventas.xlsx')
@@ -543,6 +552,76 @@ describe('ManualSalesUpload — columnas no leídas', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
       expect(refetch).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // hz:0b19f986:D6 — al crear, una fila que falla no se perdía de vista: la pantalla decía «2 con error» sin decir cuáles,
+  // la tabla seguía marcando «Crear» en todas y la tarjeta de arriba decía «Exitosos: 11».
+  describe('después de «Crear», cada fila dice cómo terminó', () => {
+    beforeEach(() => {
+      mockApplyManualSales.mockReset()
+      mockLinking = { enabled: false, isError: false, refetch: vi.fn() }
+      mockParseSalesFile.mockResolvedValue({ rows: SAMPLE_ROWS, unknownHeaders: [] })
+    })
+
+    const APLICADO: BulkManualSalesResult = {
+      crear: [{ index: 0, iccid: '8952140063000001234', storeName: 'BAE Pavón' }],
+      omitir: [{ index: 1, iccid: '8952140063000001235', storeName: 'BAE Pavón', motivo: 'ICCID ya vendido' }],
+      error: [{ index: 2, iccid: '8952140063000001236', storeName: 'BAE Papagayo', motivo: 'No se pudo registrar la venta' }],
+      created: 1,
+    }
+
+    it('marca Creada / Omitida / Error con su motivo, quita «Crear» y no manda a reenviar', async () => {
+      mockApplyManualSales.mockResolvedValue(APLICADO)
+      render(<ManualSalesUpload />)
+      await uploadSampleFile()
+      fireEvent.click(screen.getByRole('button', { name: /Crear 1 venta/i }))
+
+      expect(await screen.findByText('Resultado por fila')).toBeInTheDocument()
+      expect(screen.getByText('Creada')).toBeInTheDocument()
+      expect(screen.getByText('Omitida')).toBeInTheDocument()
+      // «Error» y no «No se creó»: con una base lenta la venta pudo guardarse igual (Codex r1); el motivo lo dice.
+      expect(screen.getByText('Error')).toBeInTheDocument()
+      expect(screen.getByText('No se pudo registrar la venta')).toBeInTheDocument()
+      // La tabla ya no ofrece «Crear» (volver a mandar todo el lote no es la salida).
+      expect(screen.queryByText('Crear')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Crear \d+ venta/i })).not.toBeInTheDocument()
+      // Sin instrucción de reenviar: sin el candado de D5 (hz:0b19f986:D5) puede duplicar una venta ya guardada.
+      expect(screen.queryByText(/vuelve a subir|volver a subir|sube sólo/i)).not.toBeInTheDocument()
+    })
+
+    // Codex r2: «Crear» en el archivo A, «Nueva carga» con B mientras espera → la respuesta de A NO se pinta sobre las
+    // filas de B (las marcaba «Creada» y escondía su «Crear» aunque B nunca se mandó).
+    it('la respuesta tardía de una carga anterior no se pinta sobre el archivo nuevo', async () => {
+      let terminarA: (r: BulkManualSalesResult) => void = () => {}
+      mockApplyManualSales.mockImplementation(() => new Promise<BulkManualSalesResult>(res => (terminarA = res)))
+      render(<ManualSalesUpload />)
+      await uploadSampleFile()
+      fireEvent.click(screen.getByRole('button', { name: /Crear 1 venta/i }))
+      await waitFor(() => expect(mockApplyManualSales).toHaveBeenCalledTimes(1))
+
+      const FILA_B: ManualSaleRow = { ...SAMPLE_ROWS[0], iccid: '8952140063000009999' }
+      mockParseSalesFile.mockResolvedValue({ rows: [FILA_B], unknownHeaders: [] })
+      mockPreviewManualSales.mockResolvedValue({
+        crear: [{ index: 0, iccid: FILA_B.iccid, storeName: FILA_B.storeName }],
+        omitir: [],
+        error: [],
+      })
+      fireEvent.click(screen.getByText('mock-upload-trigger'))
+      expect(await screen.findByText('8952140063000009999')).toBeInTheDocument()
+
+      terminarA({ crear: [{ index: 0, iccid: SAMPLE_ROWS[0].iccid, storeName: 'BAE Pavón' }], omitir: [], error: [], created: 1 })
+
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Terminó la carga anterior' })))
+      expect(screen.getByText('Vista previa')).toBeInTheDocument()
+      expect(screen.queryByText('Resultado por fila')).not.toBeInTheDocument()
+      expect(screen.queryByText('Creada')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Crear 1 venta/i })).toBeInTheDocument()
+    })
+
+    it('la tarjeta de lectura del archivo dice «Listas para crear», no «Exitosos»', () => {
+      render(<ManualSalesUpload />)
+      expect(screen.getByText('etiqueta-carga: Listas para crear')).toBeInTheDocument()
     })
   })
 })

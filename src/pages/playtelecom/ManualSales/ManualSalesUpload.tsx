@@ -23,7 +23,7 @@
  * orgId comes from useCurrentOrganization(). The backend still enforces
  * `manual-sales:create` on the preview/apply endpoints.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, CheckCircle2, Download, SkipForward, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -94,8 +94,12 @@ export default function ManualSalesUpload() {
   const [preview, setPreview] = useState<BulkManualSalesResult | null>(null)
   const [isApplying, setIsApplying] = useState(false)
   const [result, setResult] = useState<BulkManualSalesResult | null>(null)
+  // Cada archivo subido es una carga nueva. La respuesta de «Crear» de una carga anterior no se pinta sobre la actual (sus
+  // índices son de otro archivo): sólo se avisa (Codex r2, hz:0b19f986:D6).
+  const cargaActual = useRef(0)
 
   const handleUpload = async (file: File) => {
+    cargaActual.current += 1
     setResult(null)
     setPreview(null)
     setUnknownHeaders([])
@@ -164,10 +168,23 @@ export default function ManualSalesUpload() {
   const handleCreate = async () => {
     if (!orgId || !preview || preview.crear.length === 0) return
 
+    const carga = cargaActual.current
     setIsApplying(true)
     try {
       const applyResult = await applyManualSales(orgId, rows)
-      setResult(applyResult)
+      if (carga === cargaActual.current) {
+        setResult(applyResult)
+      } else {
+        const creadas = applyResult.created ?? applyResult.crear.length
+        toast({
+          title: t('manualSales.previousResultTitle', { defaultValue: 'Terminó la carga anterior' }),
+          description: [
+            t('manualSales.createdSummary', { defaultValue: `${creadas} creadas`, count: creadas }),
+            t('manualSales.omittedSummary', { defaultValue: `${applyResult.omitir.length} omitidas`, count: applyResult.omitir.length }),
+            t('manualSales.erroredSummary', { defaultValue: `${applyResult.error.length} con error`, count: applyResult.error.length }),
+          ].join(' · '),
+        })
+      }
     } finally {
       setIsApplying(false)
     }
@@ -176,8 +193,10 @@ export default function ManualSalesUpload() {
   // One display row per (index, bucket) in RowResult, joined back to the parsed
   // ManualSaleRow for the display columns (Vendedor/Fecha/Monto) that RowResult
   // itself doesn't carry. Memoized: this list feeds a table render.
+  // Ya creadas, la tabla enseña cómo terminó CADA fila (el resultado), no lo que se iba a hacer (hz:0b19f986:D6).
   const previewRows = useMemo<PreviewRow[]>(() => {
-    if (!preview) return []
+    const fuente = result ?? preview
+    if (!fuente) return []
 
     const toPreviewRows = (bucket: RowBucket, results: RowResult[]): PreviewRow[] =>
       results
@@ -198,11 +217,11 @@ export default function ManualSalesUpload() {
         .filter((r): r is PreviewRow => r !== null)
 
     return [
-      ...toPreviewRows('crear', preview.crear),
-      ...toPreviewRows('omitir', preview.omitir),
-      ...toPreviewRows('error', preview.error),
+      ...toPreviewRows('crear', fuente.crear),
+      ...toPreviewRows('omitir', fuente.omitir),
+      ...toPreviewRows('error', fuente.error),
     ].sort((a, b) => rows.indexOf(a.row) - rows.indexOf(b.row))
-  }, [preview, rows])
+  }, [preview, result, rows])
 
   const crearCount = preview?.crear.length ?? 0
   const omitirCount = preview?.omitir.length ?? 0
@@ -250,6 +269,12 @@ export default function ManualSalesUpload() {
         onUpload={handleUpload}
         accept=".xlsx,.csv"
         showTemplateButton={false}
+        summaryLabels={{
+          done: t('manualSales.uploadSummary.done', { defaultValue: 'Archivo leído' }),
+          partial: t('manualSales.uploadSummary.partial', { defaultValue: 'Archivo leído, con filas con error' }),
+          success: t('manualSales.uploadSummary.success', { defaultValue: 'Listas para crear' }),
+          errors: t('manualSales.uploadSummary.errors', { defaultValue: 'Con error' }),
+        }}
         dragDropLabel={t('manualSales.dragDrop', { defaultValue: 'Arrastra aquí tu Excel de ventas (.xlsx)' })}
         formatHint={
           showLinking
@@ -284,26 +309,73 @@ export default function ManualSalesUpload() {
         </div>
       )}
 
+      {result && (
+        <GlassCard className="p-5">
+          <div className="mb-2 flex items-center gap-2">
+            <AlertCircle className="h-5 w-5 text-muted-foreground" />
+            <h2 className="text-base font-semibold">{t('manualSales.resultTitle', { defaultValue: 'Resultado' })}</h2>
+          </div>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <span className="text-green-600 dark:text-green-400">
+              {t('manualSales.createdSummary', {
+                defaultValue: `${result.created ?? 0} creada${(result.created ?? 0) === 1 ? '' : 's'}`,
+                count: result.created ?? 0,
+              })}
+            </span>
+            <span className="text-amber-600 dark:text-amber-400">
+              {t('manualSales.omittedSummary', {
+                defaultValue: `${result.omitir.length} omitida${result.omitir.length === 1 ? '' : 's'}`,
+                count: result.omitir.length,
+              })}
+            </span>
+            <span className="text-destructive">
+              {t('manualSales.erroredSummary', {
+                defaultValue: `${result.error.length} con error`,
+                count: result.error.length,
+              })}
+            </span>
+            {rechazadasCreadas > 0 && (
+              <span className="text-muted-foreground">
+                {t('manualSales.rejectedSummary', {
+                  defaultValue: `de ellas, ${rechazadasCreadas} rechazada${rechazadasCreadas === 1 ? '' : 's'}`,
+                  count: rechazadasCreadas,
+                })}
+              </span>
+            )}
+          </div>
+          {/* Sin instrucción de «vuelve a subir»: mientras no exista el candado «una SIM, una venta» (hz:0b19f986:D5), reenviar
+              una fila cuyo guardado está en duda puede duplicarla (Codex r2 y r3 de D6). La fila dice cuál y por qué. */}
+        </GlassCard>
+      )}
+
       {preview && (
         <GlassCard className="p-5">
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold">{t('manualSales.previewTitle', { defaultValue: 'Vista previa' })}</h2>
-            <Badge className={BUCKET_BADGE.crear.className}>
-              {t('manualSales.crearCount', { defaultValue: `${crearCount} a crear`, count: crearCount })}
-            </Badge>
-            <Badge className={BUCKET_BADGE.omitir.className}>
-              {t('manualSales.omitirCount', { defaultValue: `${omitirCount} a omitir`, count: omitirCount })}
-            </Badge>
-            <Badge className={BUCKET_BADGE.error.className}>
-              {t('manualSales.errorCount', { defaultValue: `${errorCount} con error`, count: errorCount })}
-            </Badge>
-            {rechazadasCount > 0 && (
-              <Badge className={SALE_STATUS_BADGE.REJECTED}>
-                {t('manualSales.rejectedCount', {
-                  defaultValue: `${rechazadasCount} rechazada${rechazadasCount === 1 ? '' : 's'}`,
-                  count: rechazadasCount,
-                })}
-              </Badge>
+            <h2 className="text-base font-semibold">
+              {result
+                ? t('manualSales.resultRowsTitle', { defaultValue: 'Resultado por fila' })
+                : t('manualSales.previewTitle', { defaultValue: 'Vista previa' })}
+            </h2>
+            {!result && (
+              <>
+                <Badge className={BUCKET_BADGE.crear.className}>
+                  {t('manualSales.crearCount', { defaultValue: `${crearCount} a crear`, count: crearCount })}
+                </Badge>
+                <Badge className={BUCKET_BADGE.omitir.className}>
+                  {t('manualSales.omitirCount', { defaultValue: `${omitirCount} a omitir`, count: omitirCount })}
+                </Badge>
+                <Badge className={BUCKET_BADGE.error.className}>
+                  {t('manualSales.errorCount', { defaultValue: `${errorCount} con error`, count: errorCount })}
+                </Badge>
+                {rechazadasCount > 0 && (
+                  <Badge className={SALE_STATUS_BADGE.REJECTED}>
+                    {t('manualSales.rejectedCount', {
+                      defaultValue: `${rechazadasCount} rechazada${rechazadasCount === 1 ? '' : 's'}`,
+                      count: rechazadasCount,
+                    })}
+                  </Badge>
+                )}
+              </>
             )}
           </div>
 
@@ -354,9 +426,13 @@ export default function ManualSalesUpload() {
                           <div className="flex items-center gap-1.5">
                             <Badge className={`gap-1 ${className}`}>
                               <Icon className="h-3 w-3" />
-                              {t(`manualSales.bucket.${bucket}`, {
-                                defaultValue: bucket === 'crear' ? 'Crear' : bucket === 'omitir' ? 'Omitir' : 'Error',
-                              })}
+                              {result
+                                ? t(`manualSales.bucketDone.${bucket}`, {
+                                    defaultValue: bucket === 'crear' ? 'Creada' : bucket === 'omitir' ? 'Omitida' : 'Error',
+                                  })
+                                : t(`manualSales.bucket.${bucket}`, {
+                                    defaultValue: bucket === 'crear' ? 'Crear' : bucket === 'omitir' ? 'Omitir' : 'Error',
+                                  })}
                             </Badge>
                             {/* Sólo lo que manda el SERVIDOR: «desconocido» nunca es «apagado» en un aviso que protege dinero. */}
                             {(linkingDuplicate || portedDuplicate) && (
@@ -406,51 +482,16 @@ export default function ManualSalesUpload() {
             </div>
           )}
 
-          <div className="mt-4 flex justify-end">
-            <Button disabled={crearCount === 0 || isApplying} onClick={handleCreate}>
-              {t('manualSales.createButton', {
-                defaultValue: `Crear ${crearCount} venta${crearCount === 1 ? '' : 's'}`,
-                count: crearCount,
-              })}
-            </Button>
-          </div>
-        </GlassCard>
-      )}
-
-      {result && (
-        <GlassCard className="p-5">
-          <div className="mb-2 flex items-center gap-2">
-            <AlertCircle className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-base font-semibold">{t('manualSales.resultTitle', { defaultValue: 'Resultado' })}</h2>
-          </div>
-          <div className="flex flex-wrap gap-4 text-sm">
-            <span className="text-green-600 dark:text-green-400">
-              {t('manualSales.createdSummary', {
-                defaultValue: `${result.created ?? 0} creada${(result.created ?? 0) === 1 ? '' : 's'}`,
-                count: result.created ?? 0,
-              })}
-            </span>
-            <span className="text-amber-600 dark:text-amber-400">
-              {t('manualSales.omittedSummary', {
-                defaultValue: `${result.omitir.length} omitida${result.omitir.length === 1 ? '' : 's'}`,
-                count: result.omitir.length,
-              })}
-            </span>
-            <span className="text-destructive">
-              {t('manualSales.erroredSummary', {
-                defaultValue: `${result.error.length} con error`,
-                count: result.error.length,
-              })}
-            </span>
-            {rechazadasCreadas > 0 && (
-              <span className="text-muted-foreground">
-                {t('manualSales.rejectedSummary', {
-                  defaultValue: `de ellas, ${rechazadasCreadas} rechazada${rechazadasCreadas === 1 ? '' : 's'}`,
-                  count: rechazadasCreadas,
+          {!result && (
+            <div className="mt-4 flex justify-end">
+              <Button disabled={crearCount === 0 || isApplying} onClick={handleCreate}>
+                {t('manualSales.createButton', {
+                  defaultValue: `Crear ${crearCount} venta${crearCount === 1 ? '' : 's'}`,
+                  count: crearCount,
                 })}
-              </span>
-            )}
-          </div>
+              </Button>
+            </div>
+          )}
         </GlassCard>
       )}
     </div>
