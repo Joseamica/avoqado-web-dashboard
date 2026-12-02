@@ -41,6 +41,16 @@ describe('recipeCostBreakdown (hz:ddfcd1d0:D11)', () => {
     expect(recipeLineBatchCost(linea, 1)).toBe(10)
   })
 
+  it('sin costo por porción guardado y en otra unidad, convierte a la unidad del insumo: 250 g a $30/kg = $7.50 (D15)', () => {
+    const linea = { quantity: '250', unit: 'GRAM', costPerServing: null, rawMaterial: { unit: 'KILOGRAM', costPerUnit: '30' } }
+    expect(recipeLineBatchCost(linea, 1)).toBeCloseTo(7.5)
+  })
+
+  it('unidades que no se convierten (peso contra pieza) no inventan un costo', () => {
+    const linea = { quantity: '250', unit: 'GRAM', costPerServing: null, rawMaterial: { unit: 'PIECE', costPerUnit: '30' } }
+    expect(recipeLineBatchCost(linea, 1)).toBeNull()
+  })
+
   it('% para ordenar: sin precio de venta va al final, nunca NaN ni Infinity', () => {
     expect(foodCostPctParaOrdenar('10', '20')).toBe(50)
     expect(foodCostPctParaOrdenar('0', '0')).toBe(Number.MAX_VALUE)

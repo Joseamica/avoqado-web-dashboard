@@ -13,6 +13,8 @@
  *
  * Los Decimal del SERVIDOR llegan como texto, por eso se aceptan los dos.
  */
+import { convertirUnidad } from './recipeUnits'
+
 type Decimalish = number | string | null | undefined
 
 export interface RecipeCostLine {
@@ -42,20 +44,21 @@ function savedPortions(portionYield: Decimalish): number {
 
 /**
  * Lo que cuesta un ingrediente en la tanda completa, o `null` si con lo que llegó no se puede saber.
- * - Misma unidad que el insumo: cantidad × costo por unidad, exacto, como lo calcula el SERVIDOR.
- * - Otra unidad: el panel no tiene la tabla completa de conversiones del SERVIDOR, así que usa el costo por porción
- *   que el SERVIDOR ya convirtió (`costPerServing`, 4 decimales) por las porciones guardadas.
+ * - Primero, el costo por porción que el SERVIDOR ya calculó y convirtió (`costPerServing`) por las porciones guardadas.
+ * - Si falta: la cantidad pasada a la unidad del insumo × su costo por unidad, como el SERVIDOR (250 g a $30/kg = $7.50,
+ *   hz:ddfcd1d0:D15). Unidades de tipos distintos (peso contra pieza) no se pueden saber: `null`.
  */
 export function recipeLineBatchCost(line: RecipeCostLine, portionYield: Decimalish): number | null {
   // Lo guardado por el SERVIDOR (ya convertido de unidad) manda.
   const costPerServing = finite(line.costPerServing)
   if (costPerServing !== null && costPerServing > 0) return costPerServing * savedPortions(portionYield)
-  // `costPerServing` llega null (o 0) si a la receta nunca se le recalculó el costo: sólo entonces, y sólo con la misma
-  // unidad del insumo, se estima con el precio del insumo.
+  // `costPerServing` llega null (o 0) si a la receta nunca se le recalculó el costo: sólo entonces se estima con el precio
+  // del insumo, con la cantidad en la unidad del insumo.
   const quantity = finite(line.quantity)
   const costPerUnit = finite(line.rawMaterial?.costPerUnit)
-  if (line.rawMaterial?.unit === line.unit && quantity !== null && costPerUnit !== null) return quantity * costPerUnit
-  return null
+  if (quantity === null || costPerUnit === null) return null
+  const enUnidadDelInsumo = convertirUnidad(quantity, line.unit, line.rawMaterial?.unit)
+  return enUnidadDelInsumo === null ? null : enUnidadDelInsumo * costPerUnit
 }
 
 export function recipeCostBreakdown(recipe: { totalCost: Decimalish; portionYield: Decimalish }): RecipeCostBreakdown {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -20,6 +20,7 @@ import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { costoDelRenglon, enUnidadDelInsumo } from '../recipeUnits'
 
 interface ProductWithRecipe {
   id: string
@@ -101,15 +102,23 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
     enabled: !!venueId && open && mode === 'create',
   })
 
-  // Reset form when dialog opens
+  // La receta se vuelve a leer después de guardar, quitar o agregar un ingrediente. Esa relectura no debe pisar lo que
+  // el dueño escribió y aún no guarda (p. ej. «Porciones» de 24 a 12): sólo al abrir se carga todo desde la receta
+  // (hz:ddfcd1d0:D15).
+  const formularioDe = useRef<string | null>(null)
   useEffect(() => {
+    if (!open) formularioDe.current = null
     if (open && mode === 'edit' && recipe) {
-      reset({
-        portionYield: recipe.portionYield,
-        prepTime: recipe.prepTime || undefined,
-        cookTime: recipe.cookTime || undefined,
-        notes: recipe.notes || '',
-      })
+      reset(
+        {
+          portionYield: recipe.portionYield,
+          prepTime: recipe.prepTime || undefined,
+          cookTime: recipe.cookTime || undefined,
+          notes: recipe.notes || '',
+        },
+        { keepDirtyValues: formularioDe.current === recipe.id },
+      )
+      formularioDe.current = recipe.id
     } else if (open && mode === 'create') {
       reset({
         portionYield: 1,
@@ -466,7 +475,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                             const rawMaterial = rawMaterialsData?.find(rm => rm.id === line.rawMaterialId)
                             const ingredientName = rawMaterial?.name || line.rawMaterialId
                             const costPerUnit = rawMaterial ? Number(rawMaterial.costPerUnit) : 0
-                            const lineCost = costPerUnit * Number(line.quantity)
+                            const lineCost = costoDelRenglon(line, rawMaterial)
 
                             return (
                               <div
@@ -542,13 +551,8 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                             // de la receta fuera correcto — el dueno concluia que sus insumos no
                             // cuestan nada. Cuando falta, se calcula igual que en modo `create`,
                             // con datos que ya estan en pantalla.
-                            // misma conversion de unidad que ya usa el renglon al pintarse
-                            const factorUnidad =
-                              line.unit !== line.rawMaterial?.unit && (line.unit === 'KILOGRAM' || line.unit === 'LITER') ? 1000 : 1
                             // Lo que cuesta en la tanda, igual que la suma de «Costo Total».
-                            const lineCost =
-                              recipeLineBatchCost(line, savedPortionYield) ??
-                              Number(line.rawMaterial?.costPerUnit ?? 0) * Number(line.quantity) * factorUnidad
+                            const lineCost = recipeLineBatchCost(line, savedPortionYield) ?? costoDelRenglon(line, line.rawMaterial)
                             const isEditing = editingLineId === line.id
                             return (
                               <div
@@ -624,7 +628,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                                       {Number(line.quantity).toFixed(2)} {getShortLabel(line.unit)}
                                       {line.unit !== line.rawMaterial.unit && (
                                         <span className="ml-1 text-muted-foreground/70">
-                                          (= {(Number(line.quantity) * (line.unit === 'KILOGRAM' || line.unit === 'LITER' ? 1000 : 1)).toFixed(2)}{' '}
+                                          (= {enUnidadDelInsumo(Number(line.quantity), line.unit, line.rawMaterial.unit).toFixed(2)}{' '}
                                           {getShortLabel(line.rawMaterial.unit)})
                                         </span>
                                       )}
