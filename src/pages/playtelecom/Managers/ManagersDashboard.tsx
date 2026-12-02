@@ -28,7 +28,7 @@ import {
 import { ShieldCheck, Store } from 'lucide-react'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { getToday } from '@/utils/datetime'
+import { getToday, zonaValida } from '@/utils/datetime'
 import {
   useStoresOverview,
   useStoresStockSummary,
@@ -60,7 +60,7 @@ export function ManagersDashboard() {
   const { toast } = useToast()
   const localeCode = getIntlLocale(i18n.language)
 
-  const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
+  const venueTimezone = zonaValida(activeVenue?.timezone)
 
   // Date range filter — uses venue timezone so VPN/remote users see correct dates
   const [selectedRange, setSelectedRange] = useState<{ from: Date; to: Date }>(() => getToday(venueTimezone))

@@ -35,6 +35,7 @@ import { ReassignPromoterDialog } from './StockControl/components/ReassignPromot
 import { useAccess } from '@/hooks/use-access'
 import { useAuth } from '@/context/AuthContext'
 import { DateTime } from 'luxon'
+import { zonaValida } from '@/utils/datetime'
 import { useSimRegistrationRequestsCount } from './StockControl/hooks/useSimRegistrationRequests'
 import { useStockApprovalsCount } from './StockControl/hooks/useStockApprovals'
 
@@ -67,7 +68,7 @@ export default function OrgStockControlPage() {
   const { can } = useAccess()
   const { user, staffInfo, activeVenue } = useAuth()
   // La misma zona con que el selector de fechas pinta y manda los días.
-  const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
+  const venueTimezone = zonaValida(activeVenue?.timezone)
   const [activeTab, setActiveTab] = useState<TabValue>('resumen')
   const [assignOpen, setAssignOpen] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)

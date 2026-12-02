@@ -67,7 +67,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useAccess } from '@/hooks/use-access'
-import { getLast30Days, useVenueDateTime } from '@/utils/datetime'
+import { getLast30Days, useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import * as saleVerificationService from '@/services/saleVerification.service'
 import type {
@@ -240,7 +240,7 @@ const DateRangeFilterContent = ({ title, startDate, endDate, onApply, onClose }:
 export function SalesReport() {
   const { t } = useTranslation(['playtelecom', 'common'])
   const { activeVenue } = useAuth()
-  const { venueTimezone } = useVenueDateTime()
+  const venueTimezone = zonaValida(useVenueDateTime().venueTimezone)
   const venueId = activeVenue?.id ?? ''
   const { can } = useAccess()
   // `review` sólo deja ver la venta; decidirla (aprobar o rechazar) pide `approve`, que PlayTelecom le niega al supervisor.

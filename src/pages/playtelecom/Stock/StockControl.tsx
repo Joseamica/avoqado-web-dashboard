@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/AuthContext'
 import { DateTime } from 'luxon'
+import { zonaValida } from '@/utils/datetime'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { getCategoryStock, getStockMetrics, getStockMovements, getStockResponsibles, type Responsible, type StockMovement } from '@/services/stockDashboard.service'
@@ -141,7 +142,7 @@ export function StockControl() {
   const { activeVenue } = useAuth()
   const { can } = useAccess()
   const [searchParams, setSearchParams] = useSearchParams()
-  const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
+  const venueTimezone = zonaValida(activeVenue?.timezone)
   const canUploadStock = can('serialized-inventory:create')
   const responsibleStaffId = searchParams.get('responsibleStaffId') ?? undefined
 

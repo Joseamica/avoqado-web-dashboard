@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { ImagePlus, Layers, Plus, Trash2 } from 'lucide-react'
 import { DateTime } from 'luxon'
+import { zonaValida } from '@/utils/datetime'
 import { useEffect, useMemo, useState } from 'react'
 import Cropper from 'react-easy-crop'
 import { type FieldPath, type UseFormReturn, useFieldArray, useForm } from 'react-hook-form'
@@ -62,7 +63,7 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
   const { t } = useTranslation('promotions')
   const { toast } = useToast()
   const { venue } = useCurrentVenue()
-  const venueTz = venue?.timezone ?? 'America/Mexico_City'
+  const venueTz = zonaValida(venue?.timezone)
   const { products, dayOptions } = useDiscountFormData(venueId)
 
   const form = useForm<FormData>({

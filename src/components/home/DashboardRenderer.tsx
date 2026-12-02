@@ -28,7 +28,7 @@ import {
 import { useProgressiveLoader } from '@/hooks/use-intersection-observer'
 import { DashboardProgressiveService } from '@/services/dashboard.progressive.service'
 import { Currency } from '@/utils/currency'
-import { useVenueDateTime } from '@/utils/datetime'
+import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 
 import { DashboardMetrics } from '@/components/home/sections/DashboardMetrics'
 import {
@@ -407,7 +407,7 @@ export const DashboardRenderer = ({
   dashboardData,
 }: DashboardRendererProps) => {
   const { venueId, selectedRange, activeVenue } = dashboardData
-  const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
+  const venueTimezone = zonaValida(activeVenue?.timezone)
 
   // Single-day ranges turn time-series charts into one lonely point.
   // Drop charts marked hidesOnSingleDay; collapse split/weighted rows that

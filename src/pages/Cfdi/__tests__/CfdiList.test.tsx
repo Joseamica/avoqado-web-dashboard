@@ -38,7 +38,10 @@ vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => 
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { timezone: 'America/Mexico_City' }, fullBasePath: '/venues/demo' }),
 }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `fecha(${d})` }) }))
+vi.mock('@/utils/datetime', () => ({
+  useVenueDateTime: () => ({ formatDate: (d: string) => `fecha(${d})` }),
+  zonaValida: (z?: string | null) => z || 'America/Mexico_City',
+}))
 vi.mock('@/hooks/use-cfdi', () => ({
   useFiscalConfig: () => ({ ...m.fiscal, refetch: m.releerFiscal }),
   useCfdis: (filtros: Record<string, unknown>) => {

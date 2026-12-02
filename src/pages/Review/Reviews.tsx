@@ -32,6 +32,7 @@ import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { includesNormalized } from '@/lib/utils'
 import { DateTime } from 'luxon'
+import { zonaValida } from '@/utils/datetime'
 
 type SortOption = 'newest' | 'oldest' | 'highestRated' | 'lowestRated' | 'unresponded'
 
@@ -49,7 +50,7 @@ export default function ReviewSummary() {
   // Initialize with a default date range (last 365 days)
   // Días enteros del negocio (los mismos que pinta el selector): hasta «ahora» dejaba fuera lo que llegara esa misma noche.
   const getDefaultRange = () => {
-    const ahora = DateTime.now().setZone(activeVenue?.timezone || 'America/Mexico_City')
+    const ahora = DateTime.now().setZone(zonaValida(activeVenue?.timezone))
     return { from: ahora.minus({ years: 1 }).startOf('day').toJSDate(), to: ahora.endOf('day').toJSDate() }
   }
 

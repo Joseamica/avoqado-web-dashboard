@@ -45,7 +45,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useOrgPromoters } from '@/hooks/use-org-staff-by-role'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
-import { useVenueDateTime, getLast30Days } from '@/utils/datetime'
+import { useVenueDateTime, getLast30Days, zonaValida } from '@/utils/datetime'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -85,7 +85,6 @@ import { SALE_VERIFICATION_REJECTION_REASON_LABELS, type SaleVerificationStatus 
 const PAGE_SIZE = 25
 const EXPORT_PAGE_SIZE = 200 // backend cap
 const MAX_EXPORT_ROWS = 10_000
-const EXPORT_TZ = 'America/Mexico_City'
 
 const STATUS_OPTIONS: { value: SaleVerificationStatus; label: string }[] = [
   { value: 'PENDING', label: 'En revisión por administración' },
@@ -186,7 +185,7 @@ export default function SalesDetail() {
     navigate(`/organizations/${orgId}/terminals?terminal=${terminalId}`)
   }
 
-  const venueTz = activeVenue?.timezone || EXPORT_TZ
+  const venueTz = zonaValida(activeVenue?.timezone)
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>(() => {
     const r = getLast30Days(venueTz)
     return { from: r.from, to: r.to }

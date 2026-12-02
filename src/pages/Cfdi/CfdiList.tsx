@@ -22,7 +22,7 @@ import { useAccess } from '@/hooks/use-access'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useVenueDateTime } from '@/utils/datetime'
+import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { Currency } from '@/utils/currency'
 import { useCfdis, useConsultarCancelacion, useDownloadCfdiFile, useExtraccionesPendientes } from '@/hooks/use-cfdi'
 import { FeatureGate } from '@/components/billing/FeatureGate'
@@ -151,7 +151,7 @@ export default function CfdiList() {
   const { can } = useAccess()
   const { formatDate } = useVenueDateTime()
   const { venue, fullBasePath } = useCurrentVenue()
-  const tz = venue?.timezone ?? 'America/Mexico_City'
+  const tz = zonaValida(venue?.timezone)
 
   // Format a venue-local JS Date (start/end of day from the DateRangePicker) as
   // the VENUE-timezone calendar day. Using `toISOString()` would format in UTC,

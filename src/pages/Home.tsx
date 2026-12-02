@@ -47,7 +47,7 @@ import { StaffRole } from '@/types'
 import { PerformanceChart } from '@/components/home/PerformanceChart'
 import { Currency } from '@/utils/currency'
 import { buildCompareOptions, detectRangeKind, type CompareOption } from '@/utils/dashboard-comparison'
-import { getToday, useVenueDateTime } from '@/utils/datetime'
+import { getToday, useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useQuery } from '@tanstack/react-query'
 import { getSettlementCalendar, TransactionCardType } from '@/services/availableBalance.service'
@@ -71,7 +71,7 @@ export default function Home() {
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
-  const { venueTimezone } = useVenueDateTime()
+  const venueTimezone = zonaValida(useVenueDateTime().venueTimezone)
   const { fullBasePath, venueId, venue } = useCurrentVenue()
   // Available Balance (incl. the "today settlement" widget) is a PRO feature (ADVANCED_REPORTS).
   // Gate the query + the widget so free venues don't fire a now-403 request or see a dead card.

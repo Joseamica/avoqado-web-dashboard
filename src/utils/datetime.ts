@@ -54,9 +54,11 @@ export interface VenueDateTimeUtils {
  * This ensures all users see consistent times regardless of their location.
  */
 /**
- * La zona del negocio si es una zona IANA válida; si no (vacía o mal escrita), la de Ciudad de México. Sólo la usan Promociones
- * (D37, Codex r1 #4): un día de vigencia corrido unas horas es mejor que guardar 1970 o que la lista truene. NO va en
- * `useVenueDateTime`: ahí cambiaría en silencio la hora de una clase en Reservaciones (Codex r2 #3).
+ * La zona del negocio si es una zona IANA válida; si no (vacía o mal escrita, como «GMT-6» de altas viejas), la de Ciudad de
+ * México, igual que el SERVIDOR. La usan los rangos de días (`getToday`, `getLast7Days`…, hz:117e7d39:D4), el selector de
+ * fechas y quien arma días o vigencias con la zona (Promociones D37, Codex r1 #4): un día corrido unas horas es mejor que
+ * guardar 1970 o que la pantalla truene. NO va en `useVenueDateTime`: ahí cambiaría en silencio la hora de una clase en
+ * Reservaciones (Codex r2 #3).
  */
 export const zonaValida = (zona: string | null | undefined): string =>
   zona && IANAZone.isValidZone(zona) ? zona : 'America/Mexico_City'
@@ -239,7 +241,7 @@ export interface DateRange {
  * // NOT Oct 29 in EST!
  */
 export const getToday = (timezone: string = 'America/Mexico_City'): DateRange => {
-  const now = DateTime.now().setZone(timezone)
+  const now = DateTime.now().setZone(zonaValida(timezone))
   const startOfDay = now.startOf('day')
   const endOfDay = now.endOf('day')
 
@@ -253,7 +255,7 @@ export const getToday = (timezone: string = 'America/Mexico_City'): DateRange =>
  * Get "yesterday" date range in venue timezone
  */
 export const getYesterday = (timezone: string = 'America/Mexico_City'): DateRange => {
-  const now = DateTime.now().setZone(timezone)
+  const now = DateTime.now().setZone(zonaValida(timezone))
   const yesterday = now.minus({ days: 1 })
   const startOfDay = yesterday.startOf('day')
   const endOfDay = yesterday.endOf('day')
@@ -276,7 +278,7 @@ export const getYesterday = (timezone: string = 'America/Mexico_City'): DateRang
  * // Returns: Oct 23, 2025 00:00 CST → Oct 29, 2025 23:59 CST (7 full days)
  */
 export const getLast7Days = (timezone: string = 'America/Mexico_City'): DateRange => {
-  const now = DateTime.now().setZone(timezone)
+  const now = DateTime.now().setZone(zonaValida(timezone))
   const sevenDaysAgo = now.minus({ days: 6 }).startOf('day') // 6 days ago + today = 7 days total
   const endOfToday = now.endOf('day')
 
@@ -293,7 +295,7 @@ export const getLast7Days = (timezone: string = 'America/Mexico_City'): DateRang
  * This ensures consistent results regardless of when the query runs.
  */
 export const getLast30Days = (timezone: string = 'America/Mexico_City'): DateRange => {
-  const now = DateTime.now().setZone(timezone)
+  const now = DateTime.now().setZone(zonaValida(timezone))
   const thirtyDaysAgo = now.minus({ days: 29 }).startOf('day') // 29 days ago + today = 30 days total
   const endOfToday = now.endOf('day')
 

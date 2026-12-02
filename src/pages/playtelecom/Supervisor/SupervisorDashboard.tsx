@@ -71,7 +71,7 @@ import {
   useStoresVenues,
 } from '@/hooks/useStoresAnalysis'
 import { cn } from '@/lib/utils'
-import { getToday } from '@/utils/datetime'
+import { getToday, zonaValida } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { DateTime } from 'luxon'
 import { diaAnteriorDelNegocio } from '@/components/fechasDelSelector'
@@ -99,7 +99,7 @@ export function SupervisorDashboard() {
   const { toast } = useToast()
   const localeCode = getIntlLocale(i18n.language)
 
-  const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
+  const venueTimezone = zonaValida(activeVenue?.timezone)
 
   const [storeFilter, setStoreFilter] = useState('all')
   const [selectedRange, setSelectedRange] = useState<{ from: Date; to: Date }>(() => getToday(venueTimezone))

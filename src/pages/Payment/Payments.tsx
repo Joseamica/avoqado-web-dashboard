@@ -48,7 +48,7 @@ import { commissionService } from '@/services/commission.service'
 import { PaymentMethod, PaymentRecordType, PaymentStatus, Payment as PaymentType, StaffRole } from '@/types'
 import { apiErrorDescription } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
-import { useVenueDateTime } from '@/utils/datetime'
+import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { DateTime } from 'luxon'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import getIcon from '@/utils/getIcon'
@@ -120,7 +120,7 @@ export default function Payments() {
   // order selector inside. No more "paste order id" intermediate dialog.
   const [manualPaymentOpen, setManualPaymentOpen] = useState(false)
   const { user, checkFeatureAccess, activeVenue } = useAuth()
-  const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
+  const venueTimezone = zonaValida(activeVenue?.timezone)
   const isSuperAdmin = user?.role === StaffRole.SUPERADMIN
   const hasChatbot = checkFeatureAccess('CHATBOT')
   const { formatDate: _formatDate } = useVenueDateTime()

@@ -7,14 +7,14 @@ import { Coins } from 'lucide-react'
 import { Currency } from '@/utils/currency'
 import { EmptyChart } from './EmptyChart'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { useVenueDateTime } from '@/utils/datetime'
+import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { DateTime } from 'luxon'
 import { aggregateTipsOverTime } from './tipsOverTimeAggregate'
 
 export const TipsOverTimeChart = ({ data }: { data: any }) => {
   const { t, i18n } = useTranslation('home')
   const localeCode = getIntlLocale(i18n.language)
-  const { venueTimezone } = useVenueDateTime()
+  const venueTimezone = zonaValida(useVenueDateTime().venueTimezone)
 
   const [activeMetric, setActiveMetric] = useState<'tips' | 'tipPercentage'>('tips')
 
