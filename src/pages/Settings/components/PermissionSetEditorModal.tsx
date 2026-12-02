@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { concedidosPorComodin } from '@/lib/permissions/comodines'
+import { concedidosPorComodin, quitoElHistorialDelEquipo } from '@/lib/permissions/comodines'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -121,14 +121,6 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   const concedidos = useMemo(() => concedidosPorComodin(selectedPermissions, catalogo), [selectedPermissions, catalogo])
   const selectedPermissionsSet = useMemo(() => new Set([...selectedPermissions, ...concedidos.keys()]), [selectedPermissions, concedidos])
 
-  // «Ver el historial de ventas de todo el equipo» (`orders:read-all`): un conjunto reemplaza al rol, así que el SERVIDOR se
-  // lo conserva a todo conjunto que abre cuentas o cobros, salvo que se quite A PROPÓSITO (un panel que no conoce el permiso
-  // lo guardaría sin él). Este panel sí lo conoce: si la casilla quedó apagada, lo dice al guardar.
-  const sinHistorialDelEquipo = useCallback(
-    (perms: string[]) => !perms.includes('orders:read-all') && !concedidosPorComodin(perms, catalogo).has('orders:read-all'),
-    [catalogo],
-  )
-
   // Filter super categories by search
   const filteredAllCategories = useMemo(
     () => [
@@ -198,7 +190,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       permissionSetService.create(venueId, {
         name: name.trim(),
         permissions: perms,
-        withoutTeamSalesHistory: sinHistorialDelEquipo(perms),
+        withoutTeamSalesHistory: quitoElHistorialDelEquipo(null, perms, catalogo),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
@@ -218,7 +210,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       permissionSetService.update(venueId, permissionSet!.id, {
         name: name.trim(),
         permissions: selectedPermissions,
-        withoutTeamSalesHistory: sinHistorialDelEquipo(selectedPermissions),
+        withoutTeamSalesHistory: quitoElHistorialDelEquipo(permissionSet!.permissions, selectedPermissions, catalogo),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })

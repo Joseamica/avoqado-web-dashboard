@@ -37,3 +37,17 @@ export function concedidosPorComodin(lista: readonly string[], catalogo: readonl
   }
   return m
 }
+
+/**
+ * «Ver el historial de ventas de todo el equipo» (`orders:read-all`) en un conjunto de permisos: ¿quien guarda lo QUITÓ A
+ * PROPÓSITO? Es la marca `withoutTeamSalesHistory` del guardado. El SERVIDOR conserva ese permiso en un conjunto salvo que se
+ * lo digan (un conjunto reemplaza al rol, y un panel que no conoce el permiso lo guardaría sin él).
+ *
+ * - Al CREAR (`alAbrir` = null): la casilla quedó apagada.
+ * - Al EDITAR: la traía prendida al abrir y quedó apagada. Si ya venía apagada no se dice nada: el SERVIDOR deja el conjunto
+ *   como lo tiene guardado (así, una pestaña abierta antes de una migración no borra lo que la migración agregó).
+ */
+export function quitoElHistorialDelEquipo(alAbrir: readonly string[] | null, alGuardar: readonly string[], catalogo: readonly string[]): boolean {
+  const loTrae = (lista: readonly string[]) => lista.includes('orders:read-all') || concedidosPorComodin(lista, catalogo).has('orders:read-all')
+  return !loTrae(alGuardar) && (alAbrir === null || loTrae(alAbrir))
+}
