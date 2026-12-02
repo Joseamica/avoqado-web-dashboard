@@ -365,6 +365,7 @@
       "saving": "Guardando...",
       "loading": "Cargando grupo modificador...",
       "toasts": {
+        "altaAMedias": "El grupo ya se creó, pero no se pudo ligar a: {{fallaron}}. Toca «Crear Grupo Modificador» otra vez para reintentar sólo esos.",
         "created": "Grupo modificador creado",
         "createdDesc": "El grupo modificador se ha creado correctamente.",
         "createError": "Error al crear",
@@ -444,6 +445,9 @@
       }
     },
     "editor": {
+      "minMayorQueMax": "El mínimo ({{min}}) no puede ser mayor que el máximo ({{max}}). Baja el mínimo o sube el máximo.",
+      "vinculosAMedias": "Se guardó el grupo, pero estos productos no se pudieron cambiar: {{fallaron}}",
+      "vinculosQuedaron": "Sí quedaron: {{ok}}.",
       "subtitle": "Modificadores del grupo",
       "addModifier": "Agregar modificador",
       "empty": "Este grupo no tiene modificadores todavía. Usa \"Agregar modificador\" para crear el primero.",

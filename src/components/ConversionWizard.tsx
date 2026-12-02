@@ -117,6 +117,16 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
   const totalSteps = entityType === 'PERSONA_MORAL' ? 6 : 5
   const progress = (currentStep / totalSteps) * 100
 
+  // Los documentos subidos son de ESTE negocio: si cambia, se olvidan (el asistente sigue montado en el layout).
+  useEffect(() => {
+    setIdDocumentUrl(null)
+    setRfcDocumentUrl(null)
+    setComprobanteDomicilioUrl(null)
+    setCaratulaBancariaUrl(null)
+    setActaDocumentUrl(null)
+    setPoderLegalUrl(null)
+  }, [venueId])
+
   // Initialize states when dialog opens - reset basic states (not step)
   // This runs only once when dialog opens
   useEffect(() => {
@@ -153,13 +163,15 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
         setEntityType(fullVenue.entityType as EntityType)
       }
 
-      // Pre-fill document URLs from fullVenue (which has all fields from API)
-      setIdDocumentUrl(fullVenue.idDocumentUrl || null)
-      setRfcDocumentUrl(fullVenue.rfcDocumentUrl || null)
-      setComprobanteDomicilioUrl(fullVenue.comprobanteDomicilioUrl || null)
-      setCaratulaBancariaUrl(fullVenue.caratulaBancariaUrl || null)
-      setActaDocumentUrl(fullVenue.actaDocumentUrl || null)
-      setPoderLegalUrl(fullVenue.poderLegalUrl || null)
+      // Pre-fill document URLs from fullVenue (which has all fields from API).
+      // hz:5fad4f26:D10 (Codex r1 #8): lo que ya se subió en esta sesión gana. Si el SERVIDOR negó la activación (p. ej. un grupo de
+      // extras se quedaría sin vender), la ficha del negocio no guardó nada: al volver de corregir el menú no se piden otra vez.
+      setIdDocumentUrl(prev => prev || fullVenue.idDocumentUrl || null)
+      setRfcDocumentUrl(prev => prev || fullVenue.rfcDocumentUrl || null)
+      setComprobanteDomicilioUrl(prev => prev || fullVenue.comprobanteDomicilioUrl || null)
+      setCaratulaBancariaUrl(prev => prev || fullVenue.caratulaBancariaUrl || null)
+      setActaDocumentUrl(prev => prev || fullVenue.actaDocumentUrl || null)
+      setPoderLegalUrl(prev => prev || fullVenue.poderLegalUrl || null)
 
       // Calculate starting step based on what's already filled
       // Skip entity type step if already set during onboarding
@@ -958,7 +970,8 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
                       <CheckCircle2 className="h-4 w-4 text-green-600" />
                       <span className="font-medium text-foreground">
                         {/* D8: con la versión del editor, el nombre de FREE es el de la oferta; sin ella, el texto fijo de hoy. */}
-                        {cotizacion || (ofertaVigente.estado === 'servidor' && ofertaVigente.offerVersion !== null && ofertaVigente.offerVersion >= 2)
+                        {cotizacion ||
+                        (ofertaVigente.estado === 'servidor' && ofertaVigente.offerVersion !== null && ofertaVigente.offerVersion >= 2)
                           ? tOnboarding('shared.freePlanNamed', { name: nombreDelPlan('FREE') })
                           : tOnboarding('shared.freePlan')}
                       </span>

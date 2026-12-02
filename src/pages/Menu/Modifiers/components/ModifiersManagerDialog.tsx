@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Info, ListChecks, Package, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -37,6 +37,7 @@ import { PermissionGate } from '@/components/PermissionGate'
 import type { Modifier } from '@/types'
 import CreateModifier from '../createModifier'
 import EditModifier from '../EditModifier'
+import { cambiarVinculos, fallaronDe, nombresDe, VinculosAMedias } from '../vinculosDelGrupo'
 
 interface ModifiersManagerDialogProps {
   venueId: string
@@ -147,59 +148,102 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     queryClient.invalidateQueries({ queryKey: ['products', venueId] })
   }
 
+  /**
+   * Lo que «Guardar» va a mandar, decidido AL TOCARLO (hz:5fad4f26:D10, Codex r1 #5): una recarga mientras el grupo está en vuelo
+   * reinicia el formulario y ya no se sabría qué productos ligar o quitar. `null` si los límites que se ven no cuadran.
+   */
+  const planDelGuardado = (values: GroupFormValues) => {
+    // hz:5fad4f26:D10: sólo lo que se editó (Codex r2 #3 ya lo hacía con «repetir»): reenviar el mínimo y el máximo que trajo un grupo
+    // heredado (mínimo 4, máximo 2) hacía que el esquema del SERVIDOR rechazara hasta un cambio de nombre.
+    const editado = form.formState.dirtyFields
+    const minimo = values.minSelections ?? 0
+    const maximo = values.maxSelections ?? 1
+    // Codex r1 #4: al tocar el mínimo o el máximo, los dos números que se ven tienen que cuadrar; el SERVIDOR ya no baja el mínimo solo.
+    if ((editado.minSelections || editado.maxSelections) && minimo > maximo) {
+      form.setError('minSelections', { message: t('modifiers.editor.minMayorQueMax', { min: minimo, max: maximo }) })
+      return null
+    }
+    const cambiosDelGrupo = {
+      ...(editado.name ? { name: values.name.trim() } : {}),
+      ...(editado.description ? { description: values.description.trim() } : {}),
+      ...(editado.required ? { required: values.required } : {}),
+      ...(editado.minSelections ? { minSelections: minimo } : {}),
+      // Con el máximo va el mínimo que se ve; a selección única, «repetir» se apaga (si no, reaparecía al volver a subir el máximo).
+      ...(editado.maxSelections
+        ? { maxSelections: maximo, allowMultiple: maximo > 1, minSelections: minimo, ...(maximo > 1 ? {} : { allowRepeat: false }) }
+        : {}),
+      // Repetir sólo vale si deja elegir varias; con máximo 1 se guarda apagado.
+      ...(editado.allowRepeat ? { allowRepeat: maximo > 1 && values.allowRepeat } : {}),
+    }
+    const desiredIds = editado.products ? values.products.map(p => p.value) : []
+    const currentIds = editado.products
+      ? (allProducts ?? []).filter(p => p.modifierGroups?.some(mg => mg.groupId === modifierGroupId)).map(p => p.id)
+      : []
+    return {
+      cambiosDelGrupo,
+      agregar: desiredIds.filter(id => !currentIds.includes(id)),
+      quitar: currentIds.filter(id => !desiredIds.includes(id)),
+    }
+  }
+
+  // Un solo envío a la vez desde el clic (Codex r1 #6): el botón se apaga hasta el siguiente render, y dos clics seguidos alcanzaban.
+  const enviando = useRef(false)
+
   const saveGroupMutation = useMutation({
-    mutationFn: async (values: GroupFormValues) => {
+    mutationFn: async (plan: NonNullable<ReturnType<typeof planDelGuardado>>) => {
       if (!modifierGroupId) return
-
-      // hz:5fad4f26:D10: sólo lo que se editó (Codex r2 #3 ya lo hacía con «repetir»): reenviar el mínimo y el máximo que trajo un grupo
-      // heredado (mínimo 4, máximo 2) hacía que el esquema del SERVIDOR rechazara hasta un cambio de nombre.
-      const editado = form.formState.dirtyFields
-      const maxSelections = values.maxSelections ?? 1
-      const cambiosDelGrupo = {
-        ...(editado.name ? { name: values.name.trim() } : {}),
-        ...(editado.description ? { description: values.description.trim() } : {}),
-        ...(editado.required ? { required: values.required } : {}),
-        ...(editado.minSelections ? { minSelections: values.minSelections ?? 0 } : {}),
-        ...(editado.maxSelections ? { maxSelections, allowMultiple: maxSelections > 1 } : {}),
-        // Repetir sólo vale si deja elegir varias; con máximo 1 se guarda apagado.
-        ...(editado.allowRepeat ? { allowRepeat: maxSelections > 1 && values.allowRepeat } : {}),
-      }
       // Primero el grupo y, sólo si el SERVIDOR lo acepta, los productos: a la vez, un grupo rechazado dejaba el vínculo guardado.
-      if (Object.keys(cambiosDelGrupo).length > 0) await updateModifierGroup(venueId, modifierGroupId, cambiosDelGrupo)
-
-      const tasks: Promise<unknown>[] = []
-      if (form.formState.dirtyFields.products) {
-        const desiredIds = values.products.map(p => p.value)
-        const currentIds = (allProducts ?? []).filter(p => p.modifierGroups?.some(mg => mg.groupId === modifierGroupId)).map(p => p.id)
-
-        // hz:960ee149:D1: sin `displayOrder`. La posición del producto en esta lista no es la del grupo dentro del producto;
-        // el orden de los grupos de cada producto se acomoda en su editor.
-        for (const productId of desiredIds) {
-          if (!currentIds.includes(productId)) {
-            tasks.push(assignModifierGroupToProduct(venueId, productId, { modifierGroupId }))
-          }
-        }
-        for (const productId of currentIds) {
-          if (!desiredIds.includes(productId)) {
-            tasks.push(removeModifierGroupFromProduct(venueId, productId, modifierGroupId))
-          }
-        }
-      }
-
-      await Promise.all(tasks)
+      if (Object.keys(plan.cambiosDelGrupo).length > 0) await updateModifierGroup(venueId, modifierGroupId, plan.cambiosDelGrupo)
+      // hz:960ee149:D1: sin `displayOrder`. La posición del producto en esta lista no es la del grupo dentro del producto;
+      // el orden de los grupos de cada producto se acomoda en su editor.
+      await cambiarVinculos([
+        ...plan.agregar.map(productId => ({
+          productId,
+          correr: () => assignModifierGroupToProduct(venueId, productId, { modifierGroupId }),
+        })),
+        ...plan.quitar.map(productId => ({ productId, correr: () => removeModifierGroupFromProduct(venueId, productId, modifierGroupId) })),
+      ])
     },
     onSuccess: () => {
       toast({ title: t('modifiers.toasts.updated'), description: t('modifiers.toasts.saved') })
       invalidate()
     },
     onError: (error: any) => {
+      if (error instanceof VinculosAMedias) {
+        const ok = error.quedaron.length ? ` ${t('modifiers.editor.vinculosQuedaron', { ok: nombresDe(error.quedaron, allProducts) })}` : ''
+        toast({
+          title: t('modifiers.toasts.updateError'),
+          description: `${t('modifiers.editor.vinculosAMedias', { fallaron: fallaronDe(error, allProducts) })}${ok}`,
+          variant: 'destructive',
+        })
+        invalidate()
+        return
+      }
       toast({
         title: t('modifiers.toasts.updateError'),
         description: error.response?.data?.message || error.message,
         variant: 'destructive',
       })
     },
+    onSettled: () => {
+      enviando.current = false
+    },
   })
+
+  const guardarGrupo = () => {
+    if (enviando.current) return
+    enviando.current = true
+    form.handleSubmit(
+      values => {
+        const plan = planDelGuardado(values)
+        if (plan) saveGroupMutation.mutate(plan)
+        else enviando.current = false
+      },
+      () => {
+        enviando.current = false
+      },
+    )()
+  }
 
   // Quitar de más dejaría el producto imposible de vender: lo decide el SERVIDOR (`minimoDelGrupo.ts`, cuenta también las opciones que se
   // repiten) y su motivo sale en el aviso de error (hz:5fad4f26:D10). Contar filas aquí bloqueaba quitar «Roja» con «Verde» repetible.
@@ -240,7 +284,7 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
               type="button"
               data-tour="modifier-editor-save"
               disabled={!lecturaLista || !form.formState.isDirty || saveGroupMutation.isPending}
-              onClick={form.handleSubmit(values => saveGroupMutation.mutate(values))}
+              onClick={guardarGrupo}
             >
               {saveGroupMutation.isPending ? t('modifiers.toasts.saving') : t('modifiers.forms.save')}
             </Button>

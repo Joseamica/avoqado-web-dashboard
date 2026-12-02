@@ -1,0 +1,120 @@
+// hz:5fad4f26:D10 (Codex r1 #8): el SERVIDOR puede negar la activación («Todavía no se puede activar la cuenta…», un grupo de extras se
+// quedaría sin vender). El dueño cierra el asistente, corrige el menú y vuelve: los documentos que ya subió siguen ahí, no los vuelve a
+// subir. La ficha del negocio no los tiene (el 400 no guardó nada), así que salen de lo que se subió en esta sesión.
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import api from '@/api'
+import { getVenuePlan } from '@/services/features.service'
+import { ConversionWizard } from '../ConversionWizard'
+import { OFERTA_V1, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
+vi.mock('react-i18next', async () => {
+  const [{ default: common }, { default: onboarding }, { default: billing }] = await Promise.all([
+    import('@/locales/es/common.json'),
+    import('@/locales/es/onboarding.json'),
+    import('@/locales/es/billing.json'),
+  ])
+  const porEspacio: Record<string, unknown> = { common, onboarding, billing }
+  const traductor = (ns?: string) => {
+    const raiz = porEspacio[ns ?? 'common']
+    return (key: string, params: Record<string, unknown> = {}) => {
+      const buscar = (llave: string) => llave.split('.').reduce((node: any, part) => node?.[part], raiz)
+      return String(buscar(key) ?? params.defaultValue ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name]))
+    }
+  }
+  return { useTranslation: (ns?: string) => ({ t: traductor(ns), i18n: { language: 'es' } }) }
+})
+const { toastSpy } = vi.hoisted(() => ({ toastSpy: vi.fn() }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastSpy }) }))
+vi.mock('@/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('@/firebase', () => ({ storage: {} }))
+vi.mock('firebase/storage', () => ({
+  ref: (_storage: unknown, path: string) => ({ path }),
+  uploadBytesResumable: () => ({ on: (_e: string, _p: unknown, _error: unknown, listo: () => void) => listo() }),
+  getDownloadURL: async (r: { path: string }) => `https://docs.example.com/${r.path}`,
+}))
+vi.mock('@/services/features.service', () => ({ getVenuePlan: vi.fn(), createPlanCheckoutSession: vi.fn() }))
+
+/** La demo ya eligió persona física al registrarse, pero no ha subido documentos. */
+const NEGOCIO = { id: 'venue', entityType: 'PERSONA_FISICA' }
+const MOTIVO =
+  'Todavía no se puede activar la cuenta: al activarla se borran las opciones de ejemplo y un grupo de extras se quedaría sin poder venderse.'
+
+const siguiente = () => document.querySelector('[data-tour="conversion-next-btn"]') as HTMLButtonElement
+const confirmar = () => document.querySelector('[data-tour="conversion-submit-btn"]') as HTMLButtonElement
+const convertir = () => vi.mocked(api.post).mock.calls.filter(([url]) => String(url).endsWith('/convert-from-demo'))
+const subir = async (id: string) => {
+  const input = document.getElementById(id) as HTMLInputElement
+  fireEvent.change(input, { target: { files: [new File(['x'], `${id}.pdf`, { type: 'application/pdf' })] } })
+  await waitFor(() => expect(screen.getByText(`${id}.pdf`)).toBeInTheDocument())
+}
+
+beforeEach(() => {
+  toastSpy.mockReset()
+  ofertaActual.valor = OFERTA_V1
+  vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob(['x'], { type: 'application/pdf' }) }))
+  vi.mocked(api.get).mockReset()
+  vi.mocked(api.get).mockResolvedValue({ data: { data: NEGOCIO } } as never)
+  vi.mocked(getVenuePlan).mockReset()
+  vi.mocked(getVenuePlan).mockResolvedValue({ hasPlan: false, state: 'none', planTier: null, grandfathered: false } as never)
+  vi.mocked(api.post).mockReset()
+  let intento = 0
+  vi.mocked(api.post).mockImplementation((async (url: string) => {
+    if (url.includes('/upload-document')) {
+      return { data: { success: true, data: { buffer: 'eA==', filename: 'doc.pdf', mimeType: 'application/pdf' } } }
+    }
+    if (++intento === 1) throw Object.assign(new Error('400'), { response: { status: 400, data: { message: MOTIVO } } })
+    return { data: { success: true, data: { id: 'venue' } } }
+  }) as never)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('ConversionWizard · un rechazo del SERVIDOR no hace volver a subir los documentos', () => {
+  it('🔴 sube sus 4 documentos, la activación se niega, cierra, vuelve a abrir y activa sin volver a subirlos', async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } })
+    const asistente = (open: boolean) => (
+      <QueryClientProvider client={cliente}>
+        <ConversionWizard open={open} onOpenChange={vi.fn()} venueId="venue" venueSlug="demo" venueName="Demo" />
+      </QueryClientProvider>
+    )
+    // Al cerrar y reabrir, Radix deja `pointer-events: none` en el body un momento: el clic va directo.
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    const vista = render(asistente(true))
+
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    await subir('idDocument')
+    await subir('rfcDocument')
+    await user.click(siguiente())
+    await subir('comprobanteDomicilio')
+    await subir('caratulaBancaria')
+    await user.click(siguiente())
+    await user.click(siguiente())
+    await user.click(confirmar())
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ description: MOTIVO })))
+
+    // Cierra para corregir el menú y vuelve a abrir.
+    vista.rerender(asistente(false))
+    vista.rerender(asistente(true))
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    await user.click(siguiente())
+    await user.click(siguiente())
+    await user.click(siguiente())
+    await user.click(confirmar())
+
+    await waitFor(() => expect(convertir()).toHaveLength(2))
+    expect(convertir()[1][1]).toMatchObject({
+      idDocumentUrl: expect.stringContaining('ID.'),
+      rfcDocumentUrl: expect.stringContaining('CSF.'),
+      comprobanteDomicilioUrl: expect.stringContaining('documents/'),
+      caratulaBancariaUrl: expect.stringContaining('documents/'),
+    })
+  })
+})

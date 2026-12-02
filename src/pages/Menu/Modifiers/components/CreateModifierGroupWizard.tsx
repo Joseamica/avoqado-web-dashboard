@@ -17,7 +17,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -41,6 +41,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { assignModifierGroupToProduct, createModifierGroup as createModifierGroupService, getProducts } from '@/services/menu.service'
+import { cambiarVinculos, fallaronDe, VinculosAMedias } from '../vinculosDelGrupo'
 
 type CreateModifierGroupWizardProps = {
   onCancel?: () => void
@@ -167,18 +168,34 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifie
     name: 'newModifiers',
   })
 
+  // hz:5fad4f26:D10 (Codex r1 #6): el grupo que ya se creó y los productos que ya quedaron ligados. Si un vínculo falla, volver a tocar
+  // «Crear» no crea otro grupo con el mismo nombre: reintenta sólo los vínculos pendientes.
+  const grupoCreado = useRef<{ id: string } | null>(null)
+  const yaLigados = useRef(new Set<string>())
+  const enviando = useRef(false)
+
   const createModifierGroupMutation = useMutation({
     mutationFn: async ({ groupData, productIds }: { groupData: Record<string, unknown>; productIds: string[] }) => {
-      const createdGroup = await createModifierGroupService(venueId!, groupData)
+      if (!grupoCreado.current) grupoCreado.current = await createModifierGroupService(venueId!, groupData)
+      const modifierGroupId = grupoCreado.current!.id
 
-      if (productIds && productIds.length > 0) {
-        // hz:960ee149:D1: sin `displayOrder`; el índice era la posición del PRODUCTO elegido, no la del grupo dentro del producto.
-        await Promise.all(
-          productIds.map(productId => assignModifierGroupToProduct(venueId!, productId, { modifierGroupId: createdGroup.id })),
+      // hz:960ee149:D1: sin `displayOrder`; el índice era la posición del PRODUCTO elegido, no la del grupo dentro del producto.
+      try {
+        const quedaron = await cambiarVinculos(
+          (productIds ?? [])
+            .filter(productId => !yaLigados.current.has(productId))
+            .map(productId => ({ productId, correr: () => assignModifierGroupToProduct(venueId!, productId, { modifierGroupId }) })),
         )
+        quedaron.forEach(id => yaLigados.current.add(id))
+      } catch (e) {
+        if (e instanceof VinculosAMedias) e.quedaron.forEach(id => yaLigados.current.add(id))
+        throw e
       }
 
-      return createdGroup
+      return grupoCreado.current
+    },
+    onSettled: () => {
+      enviando.current = false
     },
     onSuccess: () => {
       toast({
@@ -199,6 +216,17 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifie
       }, 100)
     },
     onError: (error: any) => {
+      if (error instanceof VinculosAMedias) {
+        // El grupo ya existe: la lista de grupos lo enseña aunque falten vínculos.
+        queryClient.invalidateQueries({ queryKey: ['modifier-groups', venueId] })
+        queryClient.invalidateQueries({ queryKey: ['products', venueId] })
+        toast({
+          title: t('modifiers.createGroup.toasts.createError'),
+          description: t('modifiers.createGroup.toasts.altaAMedias', { fallaron: fallaronDe(error, allProducts) }),
+          variant: 'destructive',
+        })
+        return
+      }
       let errorMessage = t('modifiers.createGroup.toasts.createErrorDesc')
 
       if (error.response?.status === 409) {
@@ -422,7 +450,12 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifie
   }
 
   const handleCreate = () => {
-    form.handleSubmit(onSubmit)()
+    // Un solo envío a la vez desde el clic (Codex r1 #6 de D10): dos clics seguidos alcanzaban a crear dos grupos.
+    if (enviando.current) return
+    enviando.current = true
+    form.handleSubmit(onSubmit, () => {
+      enviando.current = false
+    })()
   }
 
   if (!canMutate) {
