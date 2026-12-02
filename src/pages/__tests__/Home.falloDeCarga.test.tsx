@@ -156,7 +156,7 @@ describe('Inicio si falla la carga', () => {
     await waitFor(() => expect(ventasNetas()).toBeInTheDocument())
     await waitFor(() => expect(liquidacion().textContent).toMatch(/loadFailure\.empty/))
     expect(liquidacion().textContent).not.toMatch(/\$0/)
-    expect(document.body.textContent).toMatch(/1,000/)
+    await waitFor(() => expect(document.body.textContent).toMatch(/1,000/))
   })
 
   it('«Reintentar» de la liquidación reintenta sin irse a otra pantalla', async () => {
@@ -198,7 +198,7 @@ describe('Inicio si falla la carga', () => {
     await screen.findByText('newHome.performance.compareFailed')
     expect(ventasNetas()).toBeInTheDocument()
     expect(screen.getByTestId('grafica')).toHaveAttribute('data-sin-comparacion', 'true')
-    expect(document.body.textContent).toMatch(/1,000/)
+    await waitFor(() => expect(document.body.textContent).toMatch(/1,000/))
     expect(document.body.textContent).not.toMatch(/100\s?%/)
   })
 })
@@ -264,5 +264,36 @@ describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
     expect(valorDe('newHome.performance.netSales')).toBe('—')
     expect(valorDe('newHome.performance.details.refunds')).toBe('—')
     expect(document.body.textContent).not.toMatch(/-100%/)
+  })
+
+  // Codex r4 #1: TanStack conserva el dato anterior cuando una recarga falla; no se enseña como vigente.
+  it('una recarga del desglose que falla no deja el número viejo como bueno: «—» y el aviso', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => Promise.resolve(desglose)
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    m.ventasActual = () => Promise.reject(new Error('500'))
+    await client.refetchQueries({ queryKey: ['home_ventas'] })
+    await screen.findByText('newHome.performance.ventasFailed')
+    expect(valorDe('newHome.performance.netSales')).toBe('—')
+  })
+
+  // Codex r4 #2: si sólo falla el periodo anterior del desglose, sale el aviso de comparación y su «Reintentar» lo vuelve a pedir.
+  it('falla sólo la comparación del desglose: su propio aviso con «Reintentar», sin flecha inventada', async () => {
+    let intentos = 0
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ventas)
+    m.ventasActual = () => Promise.resolve(desglose)
+    m.ventasCompara = () =>
+      ++intentos === 1 ? Promise.reject(new Error('500')) : Promise.resolve({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+    pintar()
+    await screen.findByText('newHome.performance.compareVentasFailed')
+    // La comparación de las tarjetas sí llegó: no se dice «sólo ves el periodo actual».
+    expect(screen.queryByText('newHome.performance.compareFailed')).toBeNull()
+    expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/)
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText(/%/)).toBeNull()
+    const aviso = screen.getByText('newHome.performance.compareVentasFailed').closest('[role="alert"]') as HTMLElement
+    fireEvent.click(within(aviso).getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
   })
 })

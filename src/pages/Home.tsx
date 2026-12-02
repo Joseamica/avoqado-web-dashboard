@@ -67,7 +67,7 @@ const baseDe = (hoy: Desglose | null | undefined, antes: Desglose | null | undef
 
 export default function Home() {
   const { t, i18n } = useTranslation('home')
-  const dashboardData = useDashboardData()
+  const dashboardData = useDashboardData({ conDesglose: true })
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -293,7 +293,7 @@ export default function Home() {
 
   // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
   // netas). «% de mano de obra» se quitó: el servidor nunca mandó ese dato y siempre decía 0.00 %. Server viejo: «—», no $0.
-  const { ventas, compareVentas, ventasChange, ventasCargando } = dashboardData
+  const { ventas, compareVentas, ventasChange, ventasCargando, compareVentasCargando } = dashboardData
   const detailRows = useMemo(
     () => [
       {
@@ -301,7 +301,7 @@ export default function Home() {
         value: dinero(ventas?.grossSales),
         change: ventasChange.grossSales,
         compareBase: baseDe(ventas, compareVentas, 'grossSales'),
-        sinDato: ventasCargando || ventas?.grossSales == null,
+        sinDato: ventasCargando || compareVentasCargando || ventas?.grossSales == null,
         cargando: ventasCargando,
       },
       {
@@ -315,7 +315,7 @@ export default function Home() {
         value: dinero(ventas?.refunds),
         change: ventasChange.refunds,
         compareBase: baseDe(ventas, compareVentas, 'refunds'),
-        sinDato: ventasCargando || ventas?.refunds == null,
+        sinDato: ventasCargando || compareVentasCargando || ventas?.refunds == null,
         cargando: ventasCargando,
         neutral: true,
       },
@@ -330,7 +330,7 @@ export default function Home() {
         value: dinero(ventas?.discounts),
         change: ventasChange.discounts,
         compareBase: baseDe(ventas, compareVentas, 'discounts'),
-        sinDato: ventasCargando || ventas?.discounts == null,
+        sinDato: ventasCargando || compareVentasCargando || ventas?.discounts == null,
         cargando: ventasCargando,
         neutral: true,
       },
@@ -341,7 +341,7 @@ export default function Home() {
         compareBase: compareTips,
       },
     ],
-    [dashboardData, ventas, compareVentas, ventasChange, ventasCargando, compareAmount, compareTransactions, compareTips, t],
+    [dashboardData, ventas, compareVentas, ventasChange, ventasCargando, compareVentasCargando, compareAmount, compareTransactions, compareTips, t],
   )
 
   return (
@@ -520,7 +520,21 @@ export default function Home() {
                       isError
                       message={t('newHome.performance.ventasFailed')}
                       retryLabel={t('common:retry')}
-                      onRetry={() => void dashboardData.ventasQuery.refetch()}
+                      onRetry={() => {
+                        void dashboardData.ventasQuery.refetch()
+                        if (dashboardData.comparacionDeVentasCaida) void dashboardData.compareVentasQuery.refetch()
+                      }}
+                    >
+                      {null}
+                    </SummaryQueryBoundary>
+                  )}
+                  {/* Codex r4 #2: falló sólo el periodo anterior del desglose (lo de hoy sí llegó): su propio aviso y reintento. */}
+                  {ventas && dashboardData.comparacionDeVentasCaida && !dashboardData.comparacionCaida && (
+                    <SummaryQueryBoundary
+                      isError
+                      message={t('newHome.performance.compareVentasFailed')}
+                      retryLabel={t('common:retry')}
+                      onRetry={() => void dashboardData.compareVentasQuery.refetch()}
                     >
                       {null}
                     </SummaryQueryBoundary>
@@ -545,7 +559,7 @@ export default function Home() {
                         <TrendBadge
                           value={ventasChange.netSales}
                           compareBase={baseDe(ventas, compareVentas, 'netSales')}
-                          sinDato={ventasCargando || ventas?.netSales == null}
+                          sinDato={ventasCargando || compareVentasCargando || ventas?.netSales == null}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                         />

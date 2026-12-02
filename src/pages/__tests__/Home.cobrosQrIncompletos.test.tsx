@@ -125,7 +125,7 @@ describe('Inicio con cobros QR incompletos', () => {
     pintar()
     await screen.findByText(AVISO)
     expect(ventasNetas()).toBeInTheDocument()
-    expect(document.body.textContent).toMatch(/1,000/)
+    await waitFor(() => expect(document.body.textContent).toMatch(/1,000/))
   })
 
   it('🔴 sólo el periodo de COMPARACIÓN viene marcado: también avisa', async () => {
