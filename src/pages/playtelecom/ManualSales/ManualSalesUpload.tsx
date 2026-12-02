@@ -32,7 +32,7 @@ import { GlassCard } from '@/components/ui/glass-card'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { toast } from '@/hooks/use-toast'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
-import { useOrgLinkingNumberEnabled } from '@/services/saleVerification.org.service'
+import { numberAlertText, useOrgLinkingNumberEnabled } from '@/services/saleVerification.org.service'
 import { BulkUploadSection } from '@/pages/playtelecom/Stock/components/BulkUploadSection'
 import {
   applyManualSales,
@@ -71,8 +71,13 @@ interface PreviewRow {
   /** Estatus normalizado por el backend; ausente en las filas que ni siquiera se pudieron resolver. */
   saleStatus?: 'COMPLETED' | 'REJECTED'
   linkingDuplicate?: boolean
+  linkingDuplicateOf?: RowResult['linkingDuplicateOf']
+  linkingDuplicateRows?: number[]
   portedDuplicate?: boolean
 }
+
+/** El final de un SIM, como lo dice el back-office («la SIM terminada en …12345F»). */
+const simCorto = (iccid: string) => `…${iccid.slice(-6)}`
 
 export default function ManualSalesUpload() {
   const { t } = useTranslation(['playtelecom', 'common'])
@@ -185,6 +190,8 @@ export default function ManualSalesUpload() {
             motivo: r.motivo,
             saleStatus: r.saleStatus,
             linkingDuplicate: r.linkingDuplicate,
+            linkingDuplicateOf: r.linkingDuplicateOf,
+            linkingDuplicateRows: r.linkingDuplicateRows,
             portedDuplicate: r.portedDuplicate,
           }
         })
@@ -319,8 +326,12 @@ export default function ManualSalesUpload() {
                   </tr>
                 </thead>
                 <tbody>
-                  {previewRows.map(({ bucket, row, motivo, saleStatus, linkingDuplicate, portedDuplicate }, idx) => {
+                  {previewRows.map(({ bucket, row, motivo, saleStatus, linkingDuplicate, portedDuplicate, ...choque }, idx) => {
                     const { className, icon: Icon } = BUCKET_BADGE[bucket]
+                    // Con qué choca, a la vista y no sólo al pasar el ratón (hz:0b19f986:D2). Un servidor viejo no lo manda.
+                    const conVenta =
+                      choque.linkingDuplicateOf && numberAlertText({ code: 'LINKING_DUPLICATE', ...choque.linkingDuplicateOf })
+                    const otrasFilas = (choque.linkingDuplicateRows ?? []).flatMap(i => (rows[i] ? [simCorto(rows[i].iccid)] : []))
                     return (
                       <tr key={`${row.iccid}-${idx}`} className="border-b border-input/50 align-top">
                         <td className="py-2 pr-3 font-mono text-xs">{row.iccid}</td>
@@ -369,6 +380,23 @@ export default function ManualSalesUpload() {
                             )}
                             {motivo && <span className="text-xs text-muted-foreground">{motivo}</span>}
                           </div>
+                          {conVenta && (
+                            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                              {t('manualSales.duplicateOrg', {
+                                number: row.linkingNumber ?? '',
+                                detail: conVenta,
+                                defaultValue: `${row.linkingNumber ?? ''}: ${conVenta}`,
+                              })}
+                            </p>
+                          )}
+                          {otrasFilas.length > 0 && (
+                            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                              {t('manualSales.duplicateInFile', {
+                                sims: otrasFilas.join(', '),
+                                defaultValue: `También en este archivo: SIM ${otrasFilas.join(', ')}`,
+                              })}
+                            </p>
+                          )}
                         </td>
                       </tr>
                     )
