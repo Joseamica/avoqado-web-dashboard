@@ -29,6 +29,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { type Recipe, productInventoryApi, pricingApi, type PricingPolicy } from '@/services/inventory.service'
 import { Currency } from '@/utils/currency'
+import { foodCostPctParaOrdenar, recipeCostBreakdown } from './recipeCost'
 import { RecipeDialog } from './components/RecipeDialog'
 import { CreateRecipeWizard } from './components/CreateRecipeWizard'
 import { RecipeDetailDialog } from './components/RecipeDetailDialog'
@@ -508,6 +509,8 @@ export default function Recipes() {
       {
         id: 'recipeCost',
         meta: { label: t('recipes.fields.totalCost') },
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? recipeCostBreakdown(row.recipe).batchCost : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
             {t('recipes.fields.totalCost')}
@@ -518,24 +521,26 @@ export default function Recipes() {
         cell: ({ row }) => {
           const product = row.original
           if (!product.recipe) return <span className="text-sm text-muted-foreground">-</span>
-          const totalCost = Number(product.recipe.totalCost)
-          const costPerServing = totalCost / product.recipe.portionYield
+          // `recipe.totalCost` ya es el costo de UNA porción: arriba va la tanda completa y abajo la porción.
+          const { batchCost, costPerPortion } = recipeCostBreakdown(product.recipe)
           return (
             <div className="flex flex-col">
-              <span className="text-sm font-semibold text-foreground">{Currency(totalCost)}</span>
-              <span className="text-xs text-muted-foreground">{Currency(costPerServing)} / porción</span>
+              <span className="text-sm font-semibold text-foreground">{Currency(batchCost)}</span>
+              <span className="text-xs text-muted-foreground">{Currency(costPerPortion)} / porción</span>
             </div>
           )
         },
         sortingFn: (rowA, rowB) => {
-          const costA = rowA.original.recipe ? Number(rowA.original.recipe.totalCost) : 0
-          const costB = rowB.original.recipe ? Number(rowB.original.recipe.totalCost) : 0
+          const costA = rowA.original.recipe ? recipeCostBreakdown(rowA.original.recipe).batchCost : 0
+          const costB = rowB.original.recipe ? recipeCostBreakdown(rowB.original.recipe).batchCost : 0
           return costA - costB
         },
       },
       {
         id: 'foodCostPercentage',
         meta: { label: t('pricing.fields.foodCostPercentage') },
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? foodCostPctParaOrdenar(row.recipe.totalCost, row.price) : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
             Food Cost %
@@ -560,8 +565,8 @@ export default function Recipes() {
           )
         },
         sortingFn: (rowA, rowB) => {
-          const costA = rowA.original.recipe ? (Number(rowA.original.recipe.totalCost) / Number(rowA.original.price)) * 100 : 0
-          const costB = rowB.original.recipe ? (Number(rowB.original.recipe.totalCost) / Number(rowB.original.price)) * 100 : 0
+          const costA = rowA.original.recipe ? foodCostPctParaOrdenar(rowA.original.recipe.totalCost, rowA.original.price) : 0
+          const costB = rowB.original.recipe ? foodCostPctParaOrdenar(rowB.original.recipe.totalCost, rowB.original.price) : 0
           return costA - costB
         },
       },
@@ -662,6 +667,8 @@ export default function Recipes() {
       {
         id: 'recipeCost',
         meta: { label: t('pricing.fields.recipeCost') },
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? Number(row.recipe.totalCost) : 0),
         size: 100,
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
@@ -684,6 +691,8 @@ export default function Recipes() {
         id: 'foodCostPercentage',
         meta: { label: t('pricing.fields.foodCostPercentage') },
         size: 90,
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? foodCostPctParaOrdenar(row.recipe.totalCost, row.price) : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
             {t('pricing.fields.foodCostPercentage')}
@@ -703,14 +712,16 @@ export default function Recipes() {
           return <span className={`text-sm font-semibold ${colorClass}`}>{foodCostPct.toFixed(1)}%</span>
         },
         sortingFn: (rowA, rowB) => {
-          const costA = rowA.original.recipe ? (Number(rowA.original.recipe.totalCost) / Number(rowA.original.price)) * 100 : 0
-          const costB = rowB.original.recipe ? (Number(rowB.original.recipe.totalCost) / Number(rowB.original.price)) * 100 : 0
+          const costA = rowA.original.recipe ? foodCostPctParaOrdenar(rowA.original.recipe.totalCost, rowA.original.price) : 0
+          const costB = rowB.original.recipe ? foodCostPctParaOrdenar(rowB.original.recipe.totalCost, rowB.original.price) : 0
           return costA - costB
         },
       },
       {
         id: 'contribution',
         meta: { label: t('pricing.fields.contribution') },
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? Number(row.price) - Number(row.recipe.totalCost) : 0),
         size: 100,
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>

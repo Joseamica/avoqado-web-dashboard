@@ -16,6 +16,7 @@ import { recipesApi, rawMaterialsApi, type Recipe, type CreateRecipeDto } from '
 import { Loader2, Plus, Trash2, Package, Info, RefreshCw, Pencil, Check, X } from 'lucide-react'
 import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
+import { recipeCostBreakdown, recipeLineBatchCost } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -341,9 +342,15 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
 
   const isLoading = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
   const ingredients = recipe?.lines || []
-  const totalCost = recipe ? Number(recipe.totalCost) : 0
+  // `recipe.totalCost` ya es el costo de UNA porción (con las porciones guardadas) y se enseña tal cual, el mismo
+  // centavo que en el detalle y la lista. La tanda es esa porción × las porciones guardadas. Sólo si el dueño cambia las porciones
+  // sin guardar, la tanda no cambia y se reparte entre las nuevas.
+  const savedPortionYield = recipe && recipe.portionYield > 0 ? recipe.portionYield : 1
+  const recipeCost = recipe ? recipeCostBreakdown(recipe) : { costPerPortion: 0, batchCost: 0 }
+  const totalCost = recipeCost.batchCost
   const portionYield = watch('portionYield') || 1
-  const costPerServing = totalCost / portionYield
+  const costPerServing = portionYield === savedPortionYield ? recipeCost.costPerPortion : totalCost / portionYield
+  const salePrice = Number(product.price)
 
   return (
     <>
@@ -425,7 +432,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">{t('pricing.fields.foodCostPercentage')}</p>
-                      <p className="text-lg font-bold text-foreground">{((totalCost / Number(product.price)) * 100).toFixed(1)}%</p>
+                      <p className="text-lg font-bold text-foreground">
+                        {/* Sin precio de venta no hay porcentaje («Infinity%»). */}
+                        {Number.isFinite(salePrice) && salePrice > 0 ? `${((costPerServing / salePrice) * 100).toFixed(1)}%` : '—'}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -532,14 +542,13 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                             // de la receta fuera correcto — el dueno concluia que sus insumos no
                             // cuestan nada. Cuando falta, se calcula igual que en modo `create`,
                             // con datos que ya estan en pantalla.
-                            const servingCost = Number(line.costPerServing)
                             // misma conversion de unidad que ya usa el renglon al pintarse
                             const factorUnidad =
                               line.unit !== line.rawMaterial?.unit && (line.unit === 'KILOGRAM' || line.unit === 'LITER') ? 1000 : 1
+                            // Lo que cuesta en la tanda, igual que la suma de «Costo Total».
                             const lineCost =
-                              Number.isFinite(servingCost) && servingCost > 0
-                                ? servingCost * portionYield
-                                : Number(line.rawMaterial?.costPerUnit ?? 0) * Number(line.quantity) * factorUnidad
+                              recipeLineBatchCost(line, savedPortionYield) ??
+                              Number(line.rawMaterial?.costPerUnit ?? 0) * Number(line.quantity) * factorUnidad
                             const isEditing = editingLineId === line.id
                             return (
                               <div
