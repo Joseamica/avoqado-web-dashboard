@@ -74,6 +74,10 @@ export function useVenueTier(): {
     queryFn: () => getVenuePlanTierInfo(venueId!),
     enabled: gateEnabled,
     staleTime: 5 * 60 * 1000,
+    // Un candado cambia en minutos sin recargar (Codex r7 #6): sólo con la pestaña visible y al volver a ella.
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   })
 
   // Explicit à-la-carte grants: a venue's OWN active feature always unlocks it, regardless of base

@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { planOfferService, type PlanDeLaOferta } from '@/services/planOffer.service'
+import { planOfferService, type PlanDeLaOferta, type PlanesPublicos } from '@/services/planOffer.service'
+import { getTierForFeature, type TierId } from '@/config/plan-catalog'
 
 export type { PlanDeLaOferta }
 
 export type OfertaDePlanes =
-  | { estado: 'servidor'; offerVersion: number | null; FREE: { displayName: string }; PRO: PlanDeLaOferta; PREMIUM: PlanDeLaOferta }
+  | ({ estado: 'servidor' } & PlanesPublicos)
   /** Cargando, o cualquier respuesta que no es 200 (404 incluido): no hay montos que enseñar, nunca los de hoy en su lugar (r3 #1). */
   | { estado: 'cargando' | 'sinDato' }
 
@@ -16,12 +17,29 @@ export function usePlanOffer(opciones?: { enabled?: boolean }): OfertaDePlanes {
     queryFn: () => planOfferService.get(),
     staleTime: 60_000,
     retry: 1,
+    // Un candado cambia en minutos sin recargar (Codex r7 #6): se refresca solo con la pestaña visible y al volver a ella.
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     enabled: opciones?.enabled ?? true,
   })
   // Una lectura que falla (también un refetch con `data` viejo) es «sin dato»: nunca montos de una lectura anterior.
   if (isError) return { estado: 'sinDato' }
   if (data) return { estado: 'servidor', ...data }
   return { estado: isPending ? 'cargando' : 'sinDato' }
+}
+
+/** «¿Desde qué plan?» con las listas del servidor; sin listas (cargando, error o servidor anterior) usa el mapa de hoy. */
+export function usePlanDeFuncion(): (code: string) => TierId | null {
+  const oferta = usePlanOffer()
+  if (oferta.estado !== 'servidor' || !oferta.featureNames) return code => getTierForFeature(code)
+  const { FREE, PRO, PREMIUM, featureNames } = oferta
+  if (!FREE.features && !PRO.features && !PREMIUM.features) return code => getTierForFeature(code)
+  const servidor = {
+    listas: { FREE: FREE.features ?? [], PRO: PRO.features ?? [], PREMIUM: PREMIUM.features ?? [] },
+    editables: new Set(Object.keys(featureNames)),
+  }
+  return code => getTierForFeature(code, servidor)
 }
 
 type TierDeNombre = 'FREE' | 'PRO' | 'PREMIUM' | 'ENTERPRISE'
