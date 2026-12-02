@@ -9,7 +9,7 @@ import { PLAN_TIERS, TIER_ORDER, type TierId, type PlanTierDef } from '@/config/
 import { FUNCIONES_SIN_LANZAR, comparacionConNombres, totalDeBeneficios } from '@/config/plan-comparison'
 import { PlanBenefitsDialog } from './PlanBenefitsDialog'
 import {
-  listasDelServidor,
+  listasDelEditor,
   nombreDeGratisEnBeneficios,
   nombreDelPlanDe,
   usePlanDeFuncion,
@@ -145,7 +145,7 @@ export function PlanPicker({
   // Con las listas del SERVIDOR, Pro y Premium dicen «Todo lo de {anterior}» y sus primeras novedades en el orden del catálogo,
   // con el nombre que manda el servidor; Gratis y Enterprise, sus viñetas de siempre. Sin listas, todas como hoy.
   const tierDe = usePlanDeFuncion()
-  const servidor = listasDelServidor(oferta)
+  const servidor = listasDelEditor(oferta)
   const tabla = comparacionConNombres(servidor?.nombres)
   const idioma = (['es', 'en', 'fr'] as const).find(l => (i18n?.resolvedLanguage ?? i18n?.language)?.startsWith(l)) ?? 'es'
   const vinetasDe = (tier: PlanTierDef): Vineta[] => {

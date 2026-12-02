@@ -518,6 +518,13 @@ describe('TotalPassCard', () => {
       expect(screen.getByRole('button', { name: 'billing:featureGate.upgrade:{"tier":"Premium"}' })).toBeInTheDocument()
     })
 
+    it('con los pases en Gratis no invita a «Mejora a Gratis» ni dice el texto de sin plan', () => {
+      ofertaActual.valor = { ...o, FREE: { ...o.FREE, features: [...(o.FREE.features ?? []), 'AGGREGATOR_PASSES'] } }
+      renderCard(CONNECTED, true, true)
+      expect(screen.queryByRole('button', { name: /featureGate\.upgrade/ })).not.toBeInTheDocument()
+      expect(screen.queryByText('billing:featureGate.notInPlans')).not.toBeInTheDocument()
+    })
+
     it('si ya no la trae ningún plan, no invita a mejorar: «ya no se incluye en los planes»', () => {
       ofertaActual.valor = { ...o, PRO: { ...o.PRO, features: sinPases(o.PRO.features) }, PREMIUM: { ...o.PREMIUM, features: sinPases(o.PREMIUM.features) } }
       renderCard(CONNECTED, true, true)

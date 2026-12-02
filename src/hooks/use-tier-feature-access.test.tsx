@@ -153,6 +153,20 @@ describe('con las listas de funciones del servidor (planes editables, fase 2)', 
     expect(result.current.requiredTier).toBe('FREE')
   })
 
+  it('🔴 producción (accessSchemaVersion 1): la 2.ª lectura de /plan-tier trae RESERVATIONS concedida y el candado se abre sin recargar', () => {
+    let concedidas: string[] = []
+    mockUseQuery.mockImplementation((options: { queryKey: string[] }) =>
+      options.queryKey[0] === 'plan-offer'
+        ? { data: ofertaConReservasEn([]), isPending: false, isError: false }
+        : { data: { tier: 'FREE', exempt: false, accessSchemaVersion: 1, grantedFeatureCodes: concedidas }, isLoading: false, isSuccess: true },
+    )
+    const { result, rerender } = renderHook(() => useTierFeatureAccess('RESERVATIONS'))
+    expect(result.current.hasAccess).toBe(false)
+    concedidas = ['RESERVATIONS']
+    rerender()
+    expect(result.current.hasAccess).toBe(true)
+  })
+
   it('una función que ya no trae ningún plan: requiredTier null y sin acceso aunque el negocio sea Premium', () => {
     mockUseQuery.mockImplementation((options: { queryKey: string[] }) =>
       options.queryKey[0] === 'plan-offer'

@@ -14,8 +14,10 @@ import {
   novedadesDelPlan,
   valorDeCelda,
 } from '../plan-comparison'
-import { OFERTA_CON_LISTAS } from '@/hooks/__tests__/planOfferFixtures'
-import { listasDelServidor, planDeFuncionDe } from '@/hooks/usePlanOffer'
+import { OFERTA_CON_LISTAS, OFERTA_V1_CON_LISTAS } from '@/hooks/__tests__/planOfferFixtures'
+import { listasDelEditor, listasDelServidor, planDeFuncionDe } from '@/hooks/usePlanOffer'
+import { PLAN_TIERS as TARJETAS } from '../plan-catalog'
+import { totalDeBeneficios } from '../plan-comparison'
 
 const fila = (key: string) => PLAN_COMPARISON.flatMap(c => c.rows).find(r => r.key === key)!
 
@@ -124,5 +126,23 @@ describe('con las listas del servidor (planes editables, fase 2)', () => {
     expect(novedades).not.toContain('reservations')
     const beneficiosGratis = beneficiosDelPlan('FREE', tierDe, categorias).flatMap(c => c.beneficios.map(b => b.fila.key))
     expect(beneficiosGratis).toEqual(expect.arrayContaining(['reservations', 'AREA_TICKETS']))
+  })
+})
+
+describe('🔴 la v1 de producción ya trae listas (offerVersion null): lo que se enseña queda idéntico a hoy', () => {
+  const tierDe = planDeFuncionDe(OFERTA_V1_CON_LISTAS)
+
+  it('sin filas generadas: la tabla es la de siempre', () => {
+    expect(listasDelEditor(OFERTA_V1_CON_LISTAS)).toBeNull()
+    expect(comparacionConNombres(listasDelEditor(OFERTA_V1_CON_LISTAS)?.nombres)).toBe(PLAN_COMPARISON)
+  })
+
+  it('cada celda dice lo mismo con las listas de la v1 que con el mapa de hoy', () => {
+    for (const f of PLAN_COMPARISON.flatMap(c => c.rows))
+      expect(TIERS_COMPARADOS.map(t => valorDeCelda(f, t, tierDe))).toEqual(TIERS_COMPARADOS.map(t => valorDeCelda(f, t)))
+  })
+
+  it('el número de «Ver todos (N)» de cada tarjeta no cambia', () => {
+    for (const tarjeta of TARJETAS) expect(totalDeBeneficios(tarjeta, tierDe, PLAN_COMPARISON)).toBe(totalDeBeneficios(tarjeta))
   })
 })

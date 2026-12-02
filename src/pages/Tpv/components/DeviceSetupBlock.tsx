@@ -9,6 +9,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAccess } from '@/hooks/use-access'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useNombreDelPlan } from '@/hooks/usePlanOffer'
 import { cn } from '@/lib/utils'
 import { TerminalAreaTicketEditor } from '@/pages/Settings/components/areaTickets/TerminalAreaTicketEditor'
 import { getAreaTicketOverview } from '@/services/areaTickets.service'
@@ -211,8 +212,9 @@ function RenglonDelMenu({
   const [editando, setEditando] = useState(false)
   // 🔴 Hasta que el plan se resuelve, el acceso es provisional (fail-open): sin botón, ni para el teclado (Codex r2 #2).
   const puedeCambiar = can('tpv:update') && plan.isResolved && plan.hasAccess
-  // `null` = ya ningún plan trae el menú del aparato: no se invita a un plan que no lo trae.
-  const tier = plan.requiredTier && plan.requiredTier.charAt(0) + plan.requiredTier.slice(1).toLowerCase()
+  // `null` = ya ningún plan trae el menú del aparato y 'FREE' = no hay a qué mejorar: sin invitación a un plan.
+  const conInvitacion = plan.requiredTier !== null && plan.requiredTier !== 'FREE'
+  const tier = useNombreDelPlan(plan.requiredTier ?? 'PRO')
 
   return (
     <Renglon
@@ -221,7 +223,7 @@ function RenglonDelMenu({
       action={
         puedeCambiar ? (
           <BotonCambiar onClick={() => setEditando(true)} tour="device-setup-menu-change" />
-        ) : plan.isResolved && !plan.hasAccess && tier ? (
+        ) : plan.isResolved && !plan.hasAccess && conInvitacion ? (
           <Link to={`${fullBasePath}/devices?tab=menus`} className="text-xs font-medium text-foreground underline underline-offset-4">
             {t('device.setup.menuPlanInvite', { tier })}
           </Link>

@@ -218,6 +218,7 @@ export function NavMain({
       )
     }
     const tier = feature ? planDe(feature) : 'PREMIUM'
+    if (tier === 'FREE') return null // ya es de Gratis: no hay plan que anunciar
     // Tooltip/screen-reader text must match the icon's tier: ⭐ Pro says "Pro plan",
     // 👑 Premium says "Premium plan" (was hardcoded to premiumPro for both).
     const label = tier === 'PRO' ? t('premiumPro') : t('premiumPremium')

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { PlanTierDef } from '@/config/plan-catalog'
 import { beneficiosDelPlan, comparacionConNombres, extrasDelPlan, nombreDeFila } from '@/config/plan-comparison'
-import { listasDelServidor, useNombreDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
+import { listasDelEditor, useNombreDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 
 interface PlanBenefitsDialogProps {
   tier: PlanTierDef
@@ -32,7 +32,7 @@ export function PlanBenefitsDialog({ tier, open, onOpenChange, accentClassName, 
   const { t, i18n } = useTranslation('billing')
   const nombreDeLaOferta = useNombreDelPlan(tier.id)
   const tierDe = usePlanDeFuncion()
-  const tabla = comparacionConNombres(listasDelServidor(usePlanOffer())?.nombres)
+  const tabla = comparacionConNombres(listasDelEditor(usePlanOffer())?.nombres)
   const tierName = nombreDeLaTarjeta ?? nombreDeLaOferta
   const extras = extrasDelPlan(tier)
   const categorias = beneficiosDelPlan(tier.id, tierDe, tabla)

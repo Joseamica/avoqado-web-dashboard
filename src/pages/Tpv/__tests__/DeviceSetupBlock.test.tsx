@@ -18,6 +18,10 @@ const h = vi.hoisted(() => ({
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => h.plan }))
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 vi.mock('@/services/areaTickets.service', () => ({ getAreaTicketOverview: h.overview }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o ? `${k}(${Object.values(o).join(',')})` : k) }),
@@ -163,6 +167,12 @@ describe('DeviceSetupBlock (Paso 2: cambiar en sitio)', () => {
     expect(await screen.findByTestId('editor-de-menus')).toBeInTheDocument()
   })
 
+  it('si el menú del aparato bajó a Gratis (y la foto del acceso aún no lo trae), no invita a «el plan Gratis»', () => {
+    h.plan = { hasAccess: false, isResolved: true, requiredTier: 'FREE', isLoading: false }
+    pintar(pc({ areaTicketsEnabled: false, deviceMenus: { menus: [], needsAppUpdate: false } }))
+    expect(within(renglon('device-setup-menu')).queryByRole('link')).toBeNull()
+  })
+
   it('si el menú del aparato ya no lo trae ningún plan, no hay invitación a un plan que no lo trae', () => {
     h.plan = { hasAccess: false, isResolved: true, requiredTier: null, isLoading: false }
     pintar(pc({ areaTicketsEnabled: false, deviceMenus: { menus: [], needsAppUpdate: false } }))
@@ -177,7 +187,7 @@ describe('DeviceSetupBlock (Paso 2: cambiar en sitio)', () => {
     const menu = renglon('device-setup-menu')
     expect(within(menu).getByText('device.role.allMenus')).toBeInTheDocument()
     expect(within(menu).queryByRole('button')).toBeNull()
-    expect(within(menu).getByRole('link', { name: 'device.setup.menuPlanInvite(Pro)' })).toHaveAttribute('href', `${BASE}/devices?tab=menus`)
+    expect(within(menu).getByRole('link', { name: 'device.setup.menuPlanInvite(plan.tiers.pro.name)' })).toHaveAttribute('href', `${BASE}/devices?tab=menus`)
     // Con el teclado, lo único enfocable del renglón es la invitación de plan.
     const user = userEvent.setup()
     for (let i = 0; i < 10; i++) {

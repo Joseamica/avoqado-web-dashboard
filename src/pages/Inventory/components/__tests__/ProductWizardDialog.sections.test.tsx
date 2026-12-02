@@ -417,6 +417,41 @@ describe('simple product sections', () => {
     expect(screen.queryByText(/venuesSwitcher\.tier\./)).toBeNull()
     expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
   })
+  it('la razón de la receta cerrada dice el plan del SERVIDOR, o «ya no se incluye en los planes» sin plan', async () => {
+    access.inventory = false; access.inventoryTier = 'PRO'
+    const { unmount } = mount({ productType: 'FOOD_AND_BEV' })
+    await waitFor(() => expect(opener('recipe')).toHaveTextContent('wizard.step2.recipePremiumLocked:plan.tiers.pro.name'))
+    unmount()
+    access.inventoryTier = null
+    mount({ productType: 'FOOD_AND_BEV' })
+    await waitFor(() => expect(opener('recipe')).toHaveTextContent('billing:featureGate.notInPlans'))
+  })
+  it('paso 2 al editar una receta sin el plan: título, botón e insignia con el plan del SERVIDOR', async () => {
+    access.inventory = false; access.inventoryTier = 'PRO'
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: null } } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    expect(await screen.findByText('wizard.step2.recipePremiumTitle:plan.tiers.pro.name')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'wizard.step2.recipePremiumUpgrade:plan.tiers.pro.name' })).toBeInTheDocument()
+    expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
+  })
+  it('paso 2 al editar una receta que ya ningún plan trae: «ya no se incluye en los planes» y sin botón', async () => {
+    access.inventory = false; access.inventoryTier = null
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: null } } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    expect((await screen.findAllByText('billing:featureGate.notInPlans')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /recipePremiumUpgrade/ })).toBeNull()
+    expect(screen.queryByText(/recipePremiumTitle/)).toBeNull()
+  })
+  it('editar las piezas sin el plan dice el plan del SERVIDOR', async () => {
+    access.inventoryTier = 'PRO'
+    inventory.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: false } } })
+    inventory.productWizardApi.getWizardProgress.mockRejectedValue({ response: { status: 403 } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    await waitFor(() => expect(opener('inventory')).toHaveTextContent('wizard.step2.editQuantityPremium:plan.tiers.pro.name'))
+  })
   it('does not show preparation when there are no stations', async () => {
     access.stations = false; mount({ productType: 'FOOD_AND_BEV' })
     await screen.findByPlaceholderText('wizard.step1.namePlaceholder')

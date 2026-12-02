@@ -9,7 +9,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import { PlanComparison } from '../PlanComparison'
-import { OFERTA_CON_LISTAS, OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+import { OFERTA_CON_LISTAS, OFERTA_V1, OFERTA_V1_CON_LISTAS, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
@@ -39,6 +39,16 @@ describe('PlanComparison', () => {
     expect(screen.getByRole('rowheader', { name: 'Vales por área' })).toBeInTheDocument()
     expect(screen.getByTestId('compare-AREA_TICKETS-FREE').querySelector('[aria-label="No incluido"]')).not.toBeNull()
     expect(screen.getByTestId('compare-AREA_TICKETS-PRO').querySelector('[aria-label="Incluido"]')).not.toBeNull()
+  })
+
+  it('🔴 con la v1 de producción (ya con listas) la tabla es idéntica a hoy: sin filas generadas', async () => {
+    const { container, unmount } = render(<PlanComparison defaultOpen />)
+    const hoy = container.innerHTML
+    unmount()
+    ofertaActual.valor = OFERTA_V1_CON_LISTAS
+    const otra = render(<PlanComparison defaultOpen />)
+    expect(otra.container.innerHTML.replace(/:r\w+:/g, '')).toBe(hoy.replace(/:r\w+:/g, ''))
+    expect(screen.queryByRole('rowheader', { name: 'Vales por área' })).toBeNull()
   })
 
   it('arranca cerrada: la elección de plan sigue simple', () => {

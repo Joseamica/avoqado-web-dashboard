@@ -10,7 +10,7 @@ import { Check, ChevronDown, Minus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { TierId } from '@/config/plan-catalog'
 import { TIERS_COMPARADOS, comparacionConNombres, esComun, nombreDeFila, valorDeCelda, type ValorDeCelda } from '@/config/plan-comparison'
-import { listasDelServidor, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
+import { listasDelEditor, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 
 interface PlanComparisonProps {
   /** Plan elegido en este momento: su columna se resalta. */
@@ -27,7 +27,7 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
   const tierName = useNombresDelPlan()
   // Las palomitas y las filas salen de las listas del SERVIDOR; sin ellas, del mapa de hoy.
   const tierDe = usePlanDeFuncion()
-  const tabla = comparacionConNombres(listasDelServidor(usePlanOffer())?.nombres)
+  const tabla = comparacionConNombres(listasDelEditor(usePlanOffer())?.nombres)
   const nombre = (fila: Parameters<typeof nombreDeFila>[0]) => nombreDeFila(fila, t, i18n?.resolvedLanguage ?? i18n?.language)
   const [desplegada, setDesplegada] = useState(defaultOpen)
   const abierta = siempreAbierta || desplegada

@@ -70,7 +70,6 @@ import {
   Layers,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Currency } from '@/utils/currency'
 import Cropper from 'react-easy-crop'
@@ -1755,7 +1754,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       : id === 'inventory' && !puedeContarPiezas ? (
         // Nunca «Cargando…» para siempre: si la consulta falló, se dice (na1d52b5). Al editar sin Premium, por qué no se ofrece.
         recommendations
-          ? mode === 'edit' ? t('wizard.step2.editQuantityPremium') : t(recommendations.recommendation || 'wizard.step2.useInventoryDesc')
+          ? mode === 'edit'
+            ? planDeLaReceta === null ? t('billing:featureGate.notInPlans') : t('wizard.step2.editQuantityPremium', { plan: nombreDelPlanDeLaReceta })
+            : t(recommendations.recommendation || 'wizard.step2.useInventoryDesc')
           : falloDeCarga(recomendacionesQuery)
             ? (recomendacionesQuery.error as { response?: { status?: number } } | null)?.response?.status === 403
               ? (recomendacionesQuery.error as { response?: { data?: { featureCode?: string } } }).response?.data?.featureCode
@@ -2222,13 +2223,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                   <div className="flex items-center gap-1.5">
                                     <p className="text-sm font-medium">{t('wizard.step2.recipeBased')}</p>
                                     {!recetaDisponible && !recetaSinPermiso && (mode === 'edit' || !!recommendations) && (
-                                      <Badge
-                                        variant="outline"
-                                        className="h-4 shrink-0 gap-0.5 border-amber-400/40 px-1.5 text-[10px] text-amber-500"
-                                      >
-                                        <Crown className="h-2.5 w-2.5" />
-                                        {t('wizard.step2.premiumBadge')}
-                                      </Badge>
+                                      <VenueTierBadge tier={planDeLaReceta} className="shrink-0" />
                                     )}
                                   </div>
                                   <p className="text-xs text-muted-foreground">{t('wizard.step2.recipeBasedDesc')}</p>
@@ -2322,18 +2317,29 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                     <Crown className="h-4 w-4 text-amber-500" />
                                   </div>
                                   <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-medium text-foreground">{t('wizard.step2.recipePremiumTitle')}</p>
-                                    <p className="mt-1 text-xs text-muted-foreground">{t('wizard.step2.recipePremiumBody')}</p>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      className="mt-3 h-11 cursor-pointer gap-1.5 border-amber-400/40 text-amber-600 hover:bg-amber-400/10 dark:text-amber-400"
-                                      onClick={() => navigate(`${fullBasePath}/settings/billing/subscriptions`)}
-                                    >
-                                      <Crown className="h-3.5 w-3.5" />
-                                      {t('wizard.step2.recipePremiumUpgrade')}
-                                    </Button>
+                                    {/* Sin plan que traiga la receta (`null`), sólo se dice: no se invita a un plan que no la trae. */}
+                                    <p className="text-sm font-medium text-foreground">
+                                      {planDeLaReceta === null
+                                        ? t('billing:featureGate.notInPlans')
+                                        : t('wizard.step2.recipePremiumTitle', { plan: nombreDelPlanDeLaReceta })}
+                                    </p>
+                                    {planDeLaReceta !== null && (
+                                      <>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                          {t('wizard.step2.recipePremiumBody', { plan: nombreDelPlanDeLaReceta })}
+                                        </p>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          className="mt-3 h-11 cursor-pointer gap-1.5 border-amber-400/40 text-amber-600 hover:bg-amber-400/10 dark:text-amber-400"
+                                          onClick={() => navigate(`${fullBasePath}/settings/billing/subscriptions`)}
+                                        >
+                                          <Crown className="h-3.5 w-3.5" />
+                                          {t('wizard.step2.recipePremiumUpgrade', { plan: nombreDelPlanDeLaReceta })}
+                                        </Button>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
                               </div>

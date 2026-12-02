@@ -12,6 +12,7 @@ import {
   OFERTA_CARGANDO,
   OFERTA_CON_LISTAS,
   OFERTA_SIN_DATO,
+  OFERTA_V1_CON_LISTAS,
   OFERTA_V1,
   OFERTA_V2_PLUS,
   OFERTA_V3_PREMIUM_FUERA,
@@ -442,5 +443,16 @@ describe('PlanPicker — viñetas con las funciones del servidor (planes editabl
     ofertaActual.valor = OFERTA_V2_PLUS
     render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
     expect(vinetas('pro')).toEqual(['Todo lo de Gratis', 'plan.features.proReports', 'plan.features.proCustomers', 'plan.features.proSellMore'])
+  })
+
+  it('🔴 con la v1 de producción (offerVersion null, ya con listas) las viñetas y «Ver todos (N)» quedan idénticos a hoy', () => {
+    const foto = () => ['free', 'pro', 'premium', 'enterprise'].map(id => [vinetas(id), tarjeta(id).querySelector(`[data-tour="plan-see-all-${id}"]`)!.textContent])
+    ofertaActual.valor = OFERTA_V1
+    const { unmount } = render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
+    const hoy = foto()
+    unmount()
+    ofertaActual.valor = OFERTA_V1_CON_LISTAS
+    render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
+    expect(foto()).toEqual(hoy)
   })
 })

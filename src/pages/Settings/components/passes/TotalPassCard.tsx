@@ -60,7 +60,8 @@ function PlanPausedNotice({ confirmMode }: { confirmMode: PassConfirmMode }) {
   const { fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   const { canPurchase } = useFeaturePrice(FEATURE, { enabled: false })
-  // El plan que hoy trae los pases, de las listas del SERVIDOR; `null` = ya ningún plan los trae: no se invita a mejorar.
+  // El plan que hoy trae los pases, de las listas del SERVIDOR; `null` = ya ningún plan los trae y 'FREE' = no hay a qué mejorar:
+  // en los dos casos no se invita a mejorar.
   const plan = usePlanQueAbre()(FEATURE)
   const def = getTierDef(plan ?? 'PRO')
   const TierIcon = def.icon
@@ -71,7 +72,7 @@ function PlanPausedNotice({ confirmMode }: { confirmMode: PassConfirmMode }) {
       <PauseCircle className="h-4 w-4" />
       <AlertDescription className="space-y-2 text-foreground">
         <p>{confirmMode === 'AUTO' ? t('totalpass.planPausedAuto') : t('totalpass.planPausedOnCheckin')}</p>
-        {plan === null ? (
+        {plan === 'FREE' ? null : plan === null ? (
           <p className="text-xs text-muted-foreground">{t('billing:featureGate.notInPlans')}</p>
         ) : canPurchase ? (
           <Button

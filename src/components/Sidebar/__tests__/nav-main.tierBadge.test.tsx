@@ -45,4 +45,10 @@ describe('NavMain — ícono del plan de cada renglón', () => {
     expect(screen.queryByLabelText('premiumPremium')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('premiumPro')).not.toBeInTheDocument()
   })
+
+  it('una función que bajó a Gratis no lleva insignia de plan', () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    pintar('RESERVATIONS')
+    for (const etiqueta of ['premiumPro', 'premiumPremium', 'notInPlans']) expect(screen.queryByLabelText(etiqueta)).not.toBeInTheDocument()
+  })
 })

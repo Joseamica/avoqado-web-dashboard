@@ -29,7 +29,7 @@ import { readHybridOffer } from '@/lib/hybridIntent'
 import { HybridOnboardingButton } from '@/components/billing/HybridOnboardingButton'
 import { FeatureCatalogBrowser } from '@/components/billing/FeatureCatalogBrowser'
 import { salesWhatsAppLink, type TierId } from '@/config/plan-catalog'
-import { listasDelServidor, nombreDeGratisEnBeneficios, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
+import { listasDelEditor, nombreDeGratisEnBeneficios, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 import { comparacionConNombres, nombreDeFila, novedadesDelPlan, valorDeCelda } from '@/config/plan-comparison'
 import { setupService } from '@/services/setup.service'
 import { pedidoCompartido, type PedidoEnVuelo } from './pedidoCompartido'
@@ -101,7 +101,7 @@ export function PlanStep({
   const ofertaVigente = usePlanOffer()
   // Lo que agrega cada plan sale de las listas del SERVIDOR (sin ellas, del mapa de hoy).
   const tierDe = usePlanDeFuncion()
-  const tablaDePlanes = comparacionConNombres(listasDelServidor(ofertaVigente)?.nombres)
+  const tablaDePlanes = comparacionConNombres(listasDelEditor(ofertaVigente)?.nombres)
   const nombreDelPlan = useNombresDelPlan(ofertaDelAlta ?? undefined)
   const [selectedTier, setSelectedTier] = useState<SelectableTier>(data.plan?.tier ?? 'PRO')
   const [intervalElegido, setInterval] = useState<'monthly' | 'annual'>(data.plan?.interval ?? 'monthly')

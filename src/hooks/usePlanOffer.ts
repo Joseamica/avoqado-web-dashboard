@@ -53,6 +53,14 @@ export function listasDelServidor(oferta: OfertaDePlanes): ServidorDeFunciones |
   return completas(oferta.featureNames, oferta.FREE?.features, oferta.PRO?.features, oferta.PREMIUM?.features)
 }
 
+/**
+ * Lo que se ENSEÑA (viñetas de las tarjetas y filas generadas de la comparación) sólo con una versión del editor
+ * (`offerVersion !== null`): la v1 de producción ya manda listas y sus textos deben quedar idénticos a hoy. Los candados sí
+ * usan las listas siempre (`listasDelServidor`).
+ */
+export const listasDelEditor = (oferta: OfertaDePlanes): ServidorDeFunciones | null =>
+  oferta.estado === 'servidor' && oferta.offerVersion !== null ? listasDelServidor(oferta) : null
+
 export type PlanDeFuncion = (code: string) => TierId | null
 
 const planDeFuncionCon =
