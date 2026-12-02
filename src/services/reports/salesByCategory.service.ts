@@ -27,6 +27,11 @@ export interface CategorySalesMetrics {
   grossSales: number
   discounts: number
   netSales: number
+  /**
+   * Área de reportes de la categoría (hz:5fad4f26:D1). El servidor sólo la manda si ALGUNA categoría del negocio tiene área
+   * (`null` = esta no tiene). Sin áreas el campo no viene y el reporte se pinta como siempre.
+   */
+  reportArea?: string | null
 }
 
 export interface TimePeriodCategoryMetrics {
@@ -74,6 +79,7 @@ interface RawItemMetrics {
   grossSales: number
   discounts: number
   netSales: number
+  reportArea?: string | null
 }
 
 interface RawSalesByItemResponse {
@@ -133,6 +139,7 @@ export async function fetchSalesByCategory(filters: SalesByCategoryFilters): Pro
       grossSales: item.grossSales,
       discounts: item.discounts,
       netSales: item.netSales,
+      ...(item.reportArea !== undefined ? { reportArea: item.reportArea } : {}),
     })),
     byPeriod: raw.byPeriod,
     totals: raw.totals,

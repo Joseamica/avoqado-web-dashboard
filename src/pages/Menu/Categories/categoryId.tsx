@@ -25,6 +25,7 @@ import { PrintStationField } from '@/components/PrintStationField'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { textoDelServidor } from '@/utils/apiError'
 import { rechazoAlBorrarCategoria } from './rechazoAlBorrar'
+import { AreaDeReportesField } from './components/AreaDeReportesField'
 
 export default function CategoryId() {
   const { t } = useTranslation('menu')
@@ -161,6 +162,8 @@ export default function CategoryId() {
       form.setValue('defaultSatUnitKey', (data as any).defaultSatUnitKey ?? null)
       // Print-station default — prefill so the selector shows the saved station.
       form.setValue('printStationId', (data as any).printStationId ?? null)
+      // Área de reportes (hz:5fad4f26:D1): tras guardar enseña la que quedó en el servidor (pudo reusar una equivalente).
+      form.setValue('reportArea', data.reportArea ?? null)
     }
   }, [data, form])
 
@@ -212,6 +215,8 @@ export default function CategoryId() {
           }
         : {}),
       printStationId: formValues.printStationId ?? null,
+      // Área de reportes: null = sin área. El servidor reusa la equivalente que ya exista.
+      reportArea: formValues.reportArea ?? null,
     }
 
     // Handle time values: send null for empty values, keep valid times
@@ -602,6 +607,13 @@ export default function CategoryId() {
                 </div>
               </ExampleCard>
             </div>
+
+            {/* Reportes — el área de la categoría (opcional, sólo para reportes). No está en el alta: sólo en la ficha. */}
+            <AreaDeReportesField
+              venueId={venueId}
+              value={form.watch('reportArea') as string | null}
+              onChange={area => form.setValue('reportArea', area, { shouldDirty: true })}
+            />
           </form>
         </Form>
       </div>

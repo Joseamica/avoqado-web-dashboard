@@ -1,0 +1,230 @@
+/**
+ * «Ventas por categoría» agrupado por ÁREA de reportes (hz:5fad4f26:D1, founder 1-dic-2026).
+ *
+ * 🔴 Lo que protege:
+ *  1. Sin ninguna área, el orden de la tabla y el CSV son EXACTAMENTE los de siempre (el CSV se compara celda por celda contra el
+ *     que armaba la pantalla antes del cambio, copiado aquí).
+ *  2. Con áreas, los subtotales suman lo de sus categorías, «Sin área» va al final y el total general no se recalcula.
+ */
+import { describe, expect, it } from 'vitest'
+import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
+import { agruparPorArea, csvDeVentasPorCategoria, hayAreas, ordenarCategorias, type OrdenCategorias } from '../salesByCategoryAreas'
+
+const cat = (categoryName: string, grossSales: number, over: Partial<CategorySalesMetrics> = {}): CategorySalesMetrics => ({
+  categoryName,
+  itemsSold: 10,
+  unitsSold: 12,
+  grossSales,
+  discounts: 0,
+  netSales: grossSales,
+  ...over,
+})
+
+const POR_VENTAS: OrdenCategorias = { field: 'grossSales', direction: 'desc' }
+
+const ENCABEZADOS = {
+  categoria: 'Categoría',
+  articulos: 'Artículos vendidos',
+  unidades: 'Unidades vendidas',
+  brutas: 'Ventas brutas',
+  descuentos: 'Descuentos',
+  participacion: '% de ventas',
+  total: 'Total',
+  area: 'Área',
+  sinArea: 'Sin área',
+  subtotal: 'Subtotal',
+}
+
+const totalesDe = (categorias: CategorySalesMetrics[]): SalesByCategoryResponse['totals'] => ({
+  itemsSold: categorias.reduce((s, c) => s + c.itemsSold, 0),
+  unitsSold: categorias.reduce((s, c) => s + c.unitsSold, 0),
+  grossSales: categorias.reduce((s, c) => s + c.grossSales, 0),
+  discounts: categorias.reduce((s, c) => s + c.discounts, 0),
+  netSales: categorias.reduce((s, c) => s + c.netSales, 0),
+})
+
+/** El CSV tal como lo armaba `handleExportCSV` de SalesByCategory.tsx ANTES de las áreas (copiado sin cambios). */
+function csvDeAntes(categorias: CategorySalesMetrics[], totals: SalesByCategoryResponse['totals'], sort: OrdenCategorias): string {
+  const sortedCategories = [...categorias].sort((a, b) => {
+    const aValue = a[sort.field]
+    const bValue = b[sort.field]
+    if (typeof aValue === 'string' && typeof bValue === 'string') {
+      return sort.direction === 'asc' ? aValue.localeCompare(bValue) : bValue.localeCompare(aValue)
+    }
+    const numA = Number(aValue) || 0
+    const numB = Number(bValue) || 0
+    return sort.direction === 'asc' ? numA - numB : numB - numA
+  })
+  const rows: string[][] = []
+  rows.push(['Categoría', 'Artículos vendidos', 'Unidades vendidas', 'Ventas brutas', 'Descuentos', '% de ventas'])
+  const totalGross = totals.grossSales || 0
+  sortedCategories.forEach(c => {
+    const share = totalGross > 0 ? (c.grossSales / totalGross) * 100 : 0
+    rows.push([
+      c.categoryName,
+      c.itemsSold.toString(),
+      c.unitsSold.toString(),
+      c.grossSales.toFixed(2),
+      c.discounts.toFixed(2),
+      `${share.toFixed(1)}%`,
+    ])
+  })
+  rows.push([
+    'Total',
+    totals.itemsSold.toString(),
+    totals.unitsSold.toString(),
+    totals.grossSales.toFixed(2),
+    totals.discounts.toFixed(2),
+    '100%',
+  ])
+  const csvContent = rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
+  return '﻿' + csvContent
+}
+
+const SIN_AREAS = [
+  cat('BIZCOCHERO', 600, { discounts: 50, netSales: 550, itemsSold: 10, unitsSold: 30 }),
+  cat('BEBIDAS CALIENTES', 900.5, { itemsSold: 20, unitsSold: 25 }),
+  cat('Sin categorizar', 35, { itemsSold: 1, unitsSold: 1 }),
+  cat('FRANCESERO', 240, { itemsSold: 5, unitsSold: 12 }),
+]
+
+const CON_AREAS = [
+  cat('BIZCOCHERO', 600, { reportArea: 'Panadería', discounts: 50, netSales: 550, itemsSold: 10, unitsSold: 30 }),
+  cat('BEBIDAS CALIENTES', 900, { reportArea: 'Cafetería', itemsSold: 20, unitsSold: 25 }),
+  cat('SOUVENIRS', 100, { reportArea: null, itemsSold: 2, unitsSold: 2 }),
+  cat('FRANCESERO', 240, { reportArea: 'Panadería', itemsSold: 5, unitsSold: 12 }),
+  cat('ALIMENTOS', 160, { reportArea: 'Cafetería', itemsSold: 4, unitsSold: 4 }),
+]
+
+describe('sin ninguna área: todo como siempre', () => {
+  it('`hayAreas` es falso si el campo no viene, viene null o viene vacío', () => {
+    expect(hayAreas(SIN_AREAS)).toBe(false)
+    expect(hayAreas(SIN_AREAS.map(c => ({ ...c, reportArea: null })))).toBe(false)
+    expect(hayAreas(SIN_AREAS.map(c => ({ ...c, reportArea: '  ' })))).toBe(false)
+    expect(hayAreas([])).toBe(false)
+  })
+
+  it.each<OrdenCategorias>([
+    { field: 'grossSales', direction: 'desc' },
+    { field: 'grossSales', direction: 'asc' },
+    { field: 'categoryName', direction: 'asc' },
+    { field: 'categoryName', direction: 'desc' },
+    { field: 'itemsSold', direction: 'desc' },
+    { field: 'unitsSold', direction: 'asc' },
+    { field: 'discounts', direction: 'desc' },
+  ])('el CSV es idéntico al de antes ordenando por $field $direction', orden => {
+    const totales = totalesDe(SIN_AREAS)
+    expect(csvDeVentasPorCategoria(SIN_AREAS, totales, orden, ENCABEZADOS)).toBe(csvDeAntes(SIN_AREAS, totales, orden))
+  })
+
+  it('el CSV no trae la columna «Área» ni subtotales', () => {
+    const csv = csvDeVentasPorCategoria(SIN_AREAS, totalesDe(SIN_AREAS), POR_VENTAS, ENCABEZADOS)
+    expect(csv).not.toContain('Área')
+    expect(csv).not.toContain('Subtotal')
+    expect(csv.split('\n')).toHaveLength(SIN_AREAS.length + 2)
+    expect(csv.split('\n')[0]).toBe('﻿"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas"')
+  })
+
+  it('sin ventas en el periodo el CSV es el de antes (sólo encabezado y total, sin dividir entre cero)', () => {
+    const totales = totalesDe([])
+    expect(csvDeVentasPorCategoria([], totales, POR_VENTAS, ENCABEZADOS)).toBe(csvDeAntes([], totales, POR_VENTAS))
+  })
+
+  it('el orden de la tabla es el de siempre', () => {
+    expect(ordenarCategorias(SIN_AREAS, POR_VENTAS).map(c => c.categoryName)).toEqual([
+      'BEBIDAS CALIENTES',
+      'BIZCOCHERO',
+      'FRANCESERO',
+      'Sin categorizar',
+    ])
+    expect(ordenarCategorias(SIN_AREAS, { field: 'categoryName', direction: 'asc' }).map(c => c.categoryName)).toEqual([
+      'BEBIDAS CALIENTES',
+      'BIZCOCHERO',
+      'FRANCESERO',
+      'Sin categorizar',
+    ])
+  })
+
+  it('ordenar no cambia la lista que llegó del servidor', () => {
+    const copia = [...SIN_AREAS]
+    ordenarCategorias(SIN_AREAS, { field: 'grossSales', direction: 'asc' })
+    expect(SIN_AREAS).toEqual(copia)
+  })
+})
+
+describe('con áreas', () => {
+  it('junta las categorías bajo su área, con su subtotal, y «Sin área» al final', () => {
+    const grupos = agruparPorArea(CON_AREAS, POR_VENTAS)
+
+    expect(grupos.map(g => [g.area, g.categorias.map(c => c.categoryName)])).toEqual([
+      ['Cafetería', ['BEBIDAS CALIENTES', 'ALIMENTOS']],
+      ['Panadería', ['BIZCOCHERO', 'FRANCESERO']],
+      [null, ['SOUVENIRS']],
+    ])
+    expect(grupos[0].subtotal).toEqual({ itemsSold: 24, unitsSold: 29, grossSales: 1060, discounts: 0, netSales: 1060 })
+    expect(grupos[1].subtotal).toEqual({ itemsSold: 15, unitsSold: 42, grossSales: 840, discounts: 50, netSales: 790 })
+    expect(grupos[2].subtotal).toEqual({ itemsSold: 2, unitsSold: 2, grossSales: 100, discounts: 0, netSales: 100 })
+  })
+
+  it('los subtotales suman el total general: agrupar no pierde ni duplica ventas', () => {
+    const totales = totalesDe(CON_AREAS)
+    const grupos = agruparPorArea(CON_AREAS, POR_VENTAS)
+    for (const campo of ['itemsSold', 'unitsSold', 'grossSales', 'discounts', 'netSales'] as const) {
+      expect(grupos.reduce((s, g) => s + g.subtotal[campo], 0)).toBe(totales[campo])
+    }
+    expect(grupos.flatMap(g => g.categorias)).toHaveLength(CON_AREAS.length)
+  })
+
+  it('«Sin área» va al final aunque sea la que más vende y se ordene como se ordene', () => {
+    const conMucha = [...CON_AREAS, cat('OTROS', 99999, { reportArea: null })]
+    for (const orden of [
+      POR_VENTAS,
+      { field: 'grossSales', direction: 'asc' },
+      { field: 'categoryName', direction: 'desc' },
+    ] as OrdenCategorias[]) {
+      const grupos = agruparPorArea(conMucha, orden)
+      expect(grupos[grupos.length - 1].area).toBeNull()
+    }
+  })
+
+  it('el orden de la tabla aplica a las áreas (por subtotal o por nombre) y a las categorías de cada una', () => {
+    expect(agruparPorArea(CON_AREAS, { field: 'grossSales', direction: 'asc' }).map(g => g.area)).toEqual(['Panadería', 'Cafetería', null])
+    const porNombre = agruparPorArea(CON_AREAS, { field: 'categoryName', direction: 'desc' })
+    expect(porNombre.map(g => g.area)).toEqual(['Panadería', 'Cafetería', null])
+    expect(porNombre[0].categorias.map(c => c.categoryName)).toEqual(['FRANCESERO', 'BIZCOCHERO'])
+  })
+
+  it('si todas las categorías tienen área no hay grupo «Sin área»', () => {
+    const todas = CON_AREAS.filter(c => c.reportArea)
+    expect(agruparPorArea(todas, POR_VENTAS).map(g => g.area)).toEqual(['Cafetería', 'Panadería'])
+  })
+
+  it('el CSV lleva la columna «Área» al final, un subtotal por área y el mismo total general', () => {
+    const totales = totalesDe(CON_AREAS)
+    const lineas = csvDeVentasPorCategoria(CON_AREAS, totales, POR_VENTAS, ENCABEZADOS).split('\n')
+
+    expect(lineas).toEqual([
+      '﻿"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas","Área"',
+      '"BEBIDAS CALIENTES","20","25","900.00","0.00","45.0%","Cafetería"',
+      '"ALIMENTOS","4","4","160.00","0.00","8.0%","Cafetería"',
+      '"Subtotal","24","29","1060.00","0.00","53.0%","Cafetería"',
+      '"BIZCOCHERO","10","30","600.00","50.00","30.0%","Panadería"',
+      '"FRANCESERO","5","12","240.00","0.00","12.0%","Panadería"',
+      '"Subtotal","15","42","840.00","50.00","42.0%","Panadería"',
+      '"SOUVENIRS","2","2","100.00","0.00","5.0%","Sin área"',
+      '"Subtotal","2","2","100.00","0.00","5.0%","Sin área"',
+      '"Total","41","73","2000.00","50.00","100%",""',
+    ])
+  })
+
+  it('las columnas de siempre no cambian de lugar: quitando «Área» y los subtotales, quedan las celdas de antes', () => {
+    const totales = totalesDe(CON_AREAS)
+    const conArea = csvDeVentasPorCategoria(CON_AREAS, totales, POR_VENTAS, ENCABEZADOS)
+      .split('\n')
+      .filter(l => !l.startsWith('"Subtotal"'))
+      .map(l => l.replace(/,"[^"]*"$/, ''))
+      .sort()
+    const deAntes = csvDeAntes(CON_AREAS, totales, POR_VENTAS).split('\n').sort()
+    expect(conArea).toEqual(deAntes)
+  })
+})

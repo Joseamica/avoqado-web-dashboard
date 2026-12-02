@@ -182,6 +182,17 @@
       "availability": "Disponibilidad",
       "assignments": "Asignaciones"
     },
+    "reports": {
+      "title": "Reportes",
+      "areaLabel": "Área",
+      "areaHelp": "Opcional. Agrupa varias categorías en un total, por ejemplo Panadería.",
+      "noArea": "Sin área",
+      "searchPlaceholder": "Busca un área o escribe una nueva",
+      "existingHeading": "Áreas de este negocio",
+      "newArea": "+ Nueva área «{{name}}»",
+      "empty": "Escribe el nombre para crear la primera área.",
+      "tooLong": "El área no puede tener más de {{max}} caracteres."
+    },
     "deleteBlocked": {
       "title": "No se pudo eliminar la categoría",
       "products_one": "No se puede eliminar «{{name}}»: todavía tiene {{count}} producto{{paused}}{{list}}.",

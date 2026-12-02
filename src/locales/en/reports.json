@@ -1157,6 +1157,13 @@
     },
     "totals": {
       "label": "Total"
+    },
+    "areas": {
+      "column": "Area",
+      "none": "No area",
+      "subtotal": "Subtotal",
+      "categoryCount_one": "{{count}} category",
+      "categoryCount_other": "{{count}} categories"
     }
   },
   "paymentMethods": {

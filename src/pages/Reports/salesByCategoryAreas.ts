@@ -1,0 +1,150 @@
+/**
+ * Reporte «Ventas por categoría»: junta las categorías bajo su ÁREA de reportes, con un subtotal por área
+ * (hz:5fad4f26:D1, founder 1-dic-2026). Puro: sin React ni red.
+ *
+ * El servidor manda `reportArea` en cada categoría sólo si ALGUNA categoría del negocio tiene área. Sin ese campo
+ * (`hayAreas` = false) el reporte y su CSV son EXACTAMENTE los de siempre. El total general nunca se recalcula aquí: sale
+ * del servidor.
+ */
+import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
+
+export type CampoOrden = 'categoryName' | 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts'
+export interface OrdenCategorias {
+  field: CampoOrden
+  direction: 'asc' | 'desc'
+}
+
+export interface GrupoDeArea {
+  /** `null` = las categorías sin área (siempre el último grupo). */
+  area: string | null
+  categorias: CategorySalesMetrics[]
+  subtotal: { itemsSold: number; unitsSold: number; grossSales: number; discounts: number; netSales: number }
+}
+
+/** ¿El negocio usa áreas? (alguna categoría del reporte trae una). Con `false`, el reporte se pinta como siempre. */
+export function hayAreas(categorias: readonly CategorySalesMetrics[]): boolean {
+  return categorias.some(c => typeof c.reportArea === 'string' && c.reportArea.trim() !== '')
+}
+
+/** El comparador de siempre de la tabla (texto con `localeCompare`; lo demás, numérico). */
+function comparar(a: string | number, b: string | number, direction: 'asc' | 'desc'): number {
+  if (typeof a === 'string' && typeof b === 'string') return direction === 'asc' ? a.localeCompare(b) : b.localeCompare(a)
+  const numA = Number(a) || 0
+  const numB = Number(b) || 0
+  return direction === 'asc' ? numA - numB : numB - numA
+}
+
+/** Las categorías en el orden de la tabla. Es el orden que el reporte ya usaba, movido aquí sin cambiarlo. */
+export function ordenarCategorias(categorias: readonly CategorySalesMetrics[], orden: OrdenCategorias): CategorySalesMetrics[] {
+  return [...categorias].sort((a, b) => comparar(a[orden.field], b[orden.field], orden.direction))
+}
+
+/**
+ * Las categorías bajo su área. El `orden` de la tabla aplica a las áreas (por su nombre o por su subtotal) y, dentro de cada
+ * una, a sus categorías. «Sin área» va siempre al final, la tabla se ordene como se ordene.
+ */
+export function agruparPorArea(categorias: readonly CategorySalesMetrics[], orden: OrdenCategorias): GrupoDeArea[] {
+  const porArea = new Map<string | null, CategorySalesMetrics[]>()
+  for (const c of categorias) {
+    const area = typeof c.reportArea === 'string' && c.reportArea.trim() !== '' ? c.reportArea : null
+    const lista = porArea.get(area)
+    if (lista) lista.push(c)
+    else porArea.set(area, [c])
+  }
+
+  const grupos: GrupoDeArea[] = [...porArea].map(([area, lista]) => ({
+    area,
+    categorias: ordenarCategorias(lista, orden),
+    subtotal: lista.reduce(
+      (acc, c) => ({
+        itemsSold: acc.itemsSold + c.itemsSold,
+        unitsSold: acc.unitsSold + c.unitsSold,
+        grossSales: acc.grossSales + c.grossSales,
+        discounts: acc.discounts + c.discounts,
+        netSales: acc.netSales + c.netSales,
+      }),
+      { itemsSold: 0, unitsSold: 0, grossSales: 0, discounts: 0, netSales: 0 },
+    ),
+  }))
+
+  return grupos.sort((a, b) => {
+    if ((a.area === null) !== (b.area === null)) return a.area === null ? 1 : -1
+    return orden.field === 'categoryName'
+      ? comparar(a.area ?? '', b.area ?? '', orden.direction)
+      : comparar(a.subtotal[orden.field], b.subtotal[orden.field], orden.direction)
+  })
+}
+
+export interface EncabezadosCsv {
+  categoria: string
+  articulos: string
+  unidades: string
+  brutas: string
+  descuentos: string
+  participacion: string
+  total: string
+  /** Sólo se usan cuando el negocio tiene áreas. */
+  area: string
+  sinArea: string
+  subtotal: string
+}
+
+const porcentaje = (parte: number, total: number) => `${(total > 0 ? (parte / total) * 100 : 0).toFixed(1)}%`
+
+/**
+ * El texto completo del CSV (con BOM para que Excel lea bien los acentos).
+ *
+ * Sin áreas es el archivo de siempre, celda por celda. Con áreas lleva una columna «Área» AL FINAL (las columnas de siempre no
+ * cambian de lugar), las categorías van juntas por área y cada área cierra con su renglón de subtotal.
+ */
+export function csvDeVentasPorCategoria(
+  categorias: readonly CategorySalesMetrics[],
+  totales: SalesByCategoryResponse['totals'],
+  orden: OrdenCategorias,
+  encabezados: EncabezadosCsv,
+): string {
+  const conAreas = hayAreas(categorias)
+  const totalGross = totales.grossSales || 0
+  const rows: string[][] = []
+
+  const fila = (c: Pick<CategorySalesMetrics, 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts'>, nombre: string) => [
+    nombre,
+    c.itemsSold.toString(),
+    c.unitsSold.toString(),
+    c.grossSales.toFixed(2),
+    c.discounts.toFixed(2),
+    porcentaje(c.grossSales, totalGross),
+  ]
+
+  rows.push([
+    encabezados.categoria,
+    encabezados.articulos,
+    encabezados.unidades,
+    encabezados.brutas,
+    encabezados.descuentos,
+    encabezados.participacion,
+    ...(conAreas ? [encabezados.area] : []),
+  ])
+
+  if (!conAreas) {
+    ordenarCategorias(categorias, orden).forEach(cat => rows.push(fila(cat, cat.categoryName)))
+  } else {
+    for (const grupo of agruparPorArea(categorias, orden)) {
+      const nombreDelArea = grupo.area ?? encabezados.sinArea
+      grupo.categorias.forEach(cat => rows.push([...fila(cat, cat.categoryName), nombreDelArea]))
+      rows.push([...fila(grupo.subtotal, encabezados.subtotal), nombreDelArea])
+    }
+  }
+
+  rows.push([
+    encabezados.total,
+    totales.itemsSold.toString(),
+    totales.unitsSold.toString(),
+    totales.grossSales.toFixed(2),
+    totales.discounts.toFixed(2),
+    '100%',
+    ...(conAreas ? [''] : []),
+  ])
+
+  return '﻿' + rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
+}
