@@ -163,7 +163,18 @@
       "refundIssued": "Reembolso emitido: {{amount}}",
       "completed": "Pedido completado",
       "showDetails": "Mostrar detalles",
-      "hideDetails": "Ocultar detalles"
+      "hideDetails": "Ocultar detalles",
+      "actionWithProducts": "{{label}}: {{products}}",
+      "reason": "Motivo: {{reason}}",
+      "actions": {
+        "VOID_one": "Producto anulado",
+        "VOID_other": "Productos anulados",
+        "COMP": "Cortesía",
+        "DISCOUNT": "Descuento",
+        "SPLIT": "Cuenta dividida",
+        "MERGE": "Cuentas juntadas",
+        "TRANSFER": "Cuenta transferida"
+      }
     },
     "toast": {
       "receiptSent": "Recibo enviado",

@@ -32,6 +32,7 @@ const Node = ({ event, isLast, venueTimezone }: { event: ActivityEvent; isLast: 
   const time = DateTime.fromISO(event.timestamp, { zone: 'utc' }).setZone(venueTimezone).toFormat("d LLL, HH:mm", { locale: 'es' })
 
   let title = ''
+  let subtitle: string | null = null
   let detail: React.ReactNode = null
   switch (event.type) {
     case 'created':
@@ -48,10 +49,25 @@ const Node = ({ event, isLast, venueTimezone }: { event: ActivityEvent; isLast: 
         </ul>
       )
       break
-    case 'action':
-      title = `${event.actionType}${event.reason ? `: ${event.reason}` : ''}`
-      if (event.staffName) detail = event.staffName
+    case 'action': {
+      // hz:e9a77248:D2 — antes decía «VOID: motivo»: en inglés y sin qué producto ni cuánto.
+      const label = t(`drawer.activity.actions.${event.actionType}`, {
+        count: Math.max(event.productNames.length, 1),
+        defaultValue: event.actionType,
+      })
+      title = event.productNames.length
+        ? t('drawer.activity.actionWithProducts', { label, products: event.productNames.join(', ') })
+        : label
+      subtitle =
+        [
+          event.amount !== null ? Currency(event.amount) : null,
+          event.reason ? t('drawer.activity.reason', { reason: event.reason }) : null,
+          event.staffName,
+        ]
+          .filter(Boolean)
+          .join(' · ') || null
       break
+    }
     case 'payment':
       title = t('drawer.activity.paymentProcessed', {
         amount: Currency(event.amount),
@@ -88,6 +104,7 @@ const Node = ({ event, isLast, venueTimezone }: { event: ActivityEvent; isLast: 
       </div>
       <div className="flex-1 pb-4">
         <p className="text-sm text-foreground">{title}</p>
+        {subtitle && <p className="text-xs text-foreground/80 mt-0.5">{subtitle}</p>}
         <p className="text-xs text-muted-foreground mt-0.5">{time}</p>
         {expandable && (
           <Collapsible open={open} onOpenChange={setOpen}>

@@ -3,7 +3,17 @@ import type { Order, OrderItem, OrderAction } from '@/types'
 export type ActivityEvent =
   | { type: 'created'; timestamp: string; staffName: string | null }
   | { type: 'items_added'; timestamp: string; count: number; items: Array<{ name: string; quantity: number }> }
-  | { type: 'action'; timestamp: string; actionType: OrderAction['actionType']; reason: string | null; staffName: string | null }
+  | {
+      type: 'action'
+      timestamp: string
+      actionType: OrderAction['actionType']
+      reason: string | null
+      staffName: string | null
+      /** Qué productos tocó (anulación o cortesía), de la metadata que guarda el SERVIDOR. */
+      productNames: string[]
+      /** Cuánto movió (anulado, regalado o descontado); null si la acción no lo guardó. */
+      amount: number | null
+    }
   | { type: 'payment'; timestamp: string; paymentId: string; amount: number; method: string; cardBrand: string | null }
   | { type: 'refund'; timestamp: string; paymentId: string; amount: number; refundReason: string | null }
   | { type: 'completed'; timestamp: string }
@@ -43,14 +53,21 @@ export function buildOrderActivity(order: Order): ActivityEvent[] {
     })
   }
 
-  // Staff actions (COMP/VOID/etc.)
+  // Staff actions (COMP/VOID/etc.). La metadata la escribe el SERVIDOR (order.tpv.service: voidItems, compItems,
+  // applyDiscount; discount.service: accionDeCortesia); las acciones viejas pueden no traerla.
   for (const action of order.actions ?? []) {
+    const m = action.metadata ?? {}
+    const names: unknown[] = Array.isArray(m.itemNames) ? m.itemNames : m.productName ? [m.productName] : []
+    const amount = Number(m.voidAmount ?? m.lineSubtotalGivenAway ?? m.compAmount ?? m.discountAmount ?? NaN)
     events.push({
       type: 'action',
       timestamp: action.createdAt,
       actionType: action.actionType,
-      reason: action.reason,
+      // 'Discount applied' es el motivo por defecto (en inglés) que pone el SERVIDOR cuando nadie escribió uno.
+      reason: action.reason === 'Discount applied' ? null : action.reason,
       staffName: staffName(action.performedBy),
+      productNames: names.filter((n): n is string => typeof n === 'string' && n.trim() !== ''),
+      amount: Number.isFinite(amount) ? amount : null,
     })
   }
 

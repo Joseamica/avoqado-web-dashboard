@@ -110,6 +110,47 @@ describe('buildOrderActivity', () => {
     expect((actionEvents[0] as any).actionType).toBe('COMP')
   })
 
+  // hz:e9a77248:D2 — el dueño no veía QUÉ se anuló ni cuánto: sólo «VOID: motivo».
+  it('lleva los productos y el monto de una anulación (metadata del SERVIDOR)', () => {
+    const [ev] = buildOrderActivity(
+      baseOrder({
+        actions: [
+          {
+            id: 'a2',
+            actionType: 'VOID',
+            reason: 'El cliente cambió de opinión',
+            performedBy: { firstName: 'Ana', lastName: 'Ruiz' },
+            metadata: { voidAmount: 90, itemCount: 2, itemNames: ['Tacos al pastor', '', 'Agua de horchata'] },
+            createdAt: '2026-04-17T11:15:00.000Z',
+          } as any,
+        ],
+      } as any),
+    ).filter(e => e.type === 'action') as any[]
+    expect(ev.productNames).toEqual(['Tacos al pastor', 'Agua de horchata'])
+    expect(ev.amount).toBe(90)
+    expect(ev.reason).toBe('El cliente cambió de opinión')
+    expect(ev.staffName).toBe('Ana Ruiz')
+  })
+
+  it('cortesía con su producto y lo regalado; descuento sin el motivo en inglés por defecto; sin metadata no inventa', () => {
+    const acciones = buildOrderActivity(
+      baseOrder({
+        actions: [
+          { id: 'c', actionType: 'COMP', reason: 'Cumpleaños', metadata: { productName: 'Pastel', lineSubtotalGivenAway: '75.5' }, createdAt: '2026-04-17T11:16:00.000Z' },
+          { id: 'c2', actionType: 'COMP', reason: 'Error', metadata: { compAmount: 40, itemCount: 1 }, createdAt: '2026-04-17T11:17:00.000Z' },
+          { id: 'd', actionType: 'DISCOUNT', reason: 'Discount applied', metadata: { discountAmount: 20 }, createdAt: '2026-04-17T11:18:00.000Z' },
+          { id: 'v', actionType: 'VOID', reason: 'Viejo', metadata: null, createdAt: '2026-04-17T11:19:00.000Z' },
+        ] as any,
+      } as any),
+    ).filter(e => e.type === 'action') as any[]
+    expect(acciones.map(a => [a.productNames, a.amount, a.reason])).toEqual([
+      [['Pastel'], 75.5, 'Cumpleaños'],
+      [[], 40, 'Error'],
+      [[], 20, null],
+      [[], null, 'Viejo'],
+    ])
+  })
+
   it('emits "completed" event when order.completedAt is set', () => {
     const events = buildOrderActivity(baseOrder({ completedAt: '2026-04-17T12:00:00.000Z' } as any))
     expect(events.some(e => e.type === 'completed')).toBe(true)
