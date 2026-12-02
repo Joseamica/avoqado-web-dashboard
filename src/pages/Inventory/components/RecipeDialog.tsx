@@ -343,7 +343,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
   const isLoading = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
   const ingredients = recipe?.lines || []
   // `recipe.totalCost` ya es el costo de UNA porción (con las porciones guardadas) y se enseña tal cual, el mismo
-  // centavo que en el detalle y la lista. La tanda sale de los ingredientes. Sólo si el dueño cambia las porciones
+  // centavo que en el detalle y la lista. La tanda es esa porción × las porciones guardadas. Sólo si el dueño cambia las porciones
   // sin guardar, la tanda no cambia y se reparte entre las nuevas.
   const savedPortionYield = recipe && recipe.portionYield > 0 ? recipe.portionYield : 1
   const recipeCost = recipe ? recipeCostBreakdown(recipe) : { costPerPortion: 0, batchCost: 0 }

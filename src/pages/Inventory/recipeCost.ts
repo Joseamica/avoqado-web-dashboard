@@ -4,9 +4,12 @@
  * No se vuelve a dividir aquí (hz:ddfcd1d0:D11: en una receta que rinde 24, el panel enseñaba $0.16 por porción en vez
  * de $3.85).
  *
- * Redondeo: el SERVIDOR guarda la porción con 4 decimales, así que porción × porciones no regresa la tanda exacta
- * ($100 entre 300 se guarda 0.3333, que por 300 da $99.99). Por eso la porción que se enseña es `totalCost` tal cual
- * (el mismo centavo en todas las pantallas) y la tanda sale de los ingredientes, sin redondear.
+ * Una sola fuente: todo sale de lo que GUARDÓ el SERVIDOR (`totalCost`, `costPerServing`), nunca del precio vivo del
+ * insumo. Si el precio del insumo cambió y la receta aún no se recalcula, todas las pantallas enseñan el mismo número
+ * (Codex r2: el editor con el precio vivo y la lista con el guardado daban dos tandas distintas).
+ * Redondeo conocido: el SERVIDOR guarda la porción con 4 decimales, así que la tanda (= porción × porciones) puede
+ * quedar 1 centavo abajo en rindes muy grandes ($100 entre 300 ⇒ $99.99). Se acepta: la porción, que es el número
+ * que se usa para precio y food cost, es exacta y la misma en todas las pantallas.
  *
  * Los Decimal del SERVIDOR llegan como texto, por eso se aceptan los dos.
  */
@@ -44,31 +47,29 @@ function savedPortions(portionYield: Decimalish): number {
  *   que el SERVIDOR ya convirtió (`costPerServing`, 4 decimales) por las porciones guardadas.
  */
 export function recipeLineBatchCost(line: RecipeCostLine, portionYield: Decimalish): number | null {
+  // Lo guardado por el SERVIDOR (ya convertido de unidad) manda.
+  const costPerServing = finite(line.costPerServing)
+  if (costPerServing !== null && costPerServing > 0) return costPerServing * savedPortions(portionYield)
+  // `costPerServing` llega null (o 0) si a la receta nunca se le recalculó el costo: sólo entonces, y sólo con la misma
+  // unidad del insumo, se estima con el precio del insumo.
   const quantity = finite(line.quantity)
   const costPerUnit = finite(line.rawMaterial?.costPerUnit)
   if (line.rawMaterial?.unit === line.unit && quantity !== null && costPerUnit !== null) return quantity * costPerUnit
-  // `costPerServing` llega null (o 0) si a la receta nunca se le recalculó el costo: entonces no sirve.
-  const costPerServing = finite(line.costPerServing)
-  if (costPerServing !== null && costPerServing > 0) return costPerServing * savedPortions(portionYield)
   return null
 }
 
-export function recipeCostBreakdown(recipe: {
-  totalCost: Decimalish
-  portionYield: Decimalish
-  lines?: readonly RecipeCostLine[] | null
-}): RecipeCostBreakdown {
+export function recipeCostBreakdown(recipe: { totalCost: Decimalish; portionYield: Decimalish }): RecipeCostBreakdown {
   const costPerPortion = finite(recipe.totalCost) ?? 0
-  const portions = savedPortions(recipe.portionYield)
-  // Sin ingredientes, o con uno que no se puede costear aquí, la tanda sale del total del SERVIDOR.
-  const fallback = costPerPortion * portions
-  const lines = recipe.lines ?? []
-  if (lines.length === 0) return { costPerPortion, batchCost: fallback }
-  let batchCost = 0
-  for (const line of lines) {
-    const lineCost = recipeLineBatchCost(line, portions)
-    if (lineCost === null) return { costPerPortion, batchCost: fallback }
-    batchCost += lineCost
-  }
-  return { costPerPortion, batchCost }
+  return { costPerPortion, batchCost: costPerPortion * savedPortions(recipe.portionYield) }
+}
+
+/**
+ * % de costo de alimentos para ORDENAR: sin precio de venta (0 o inválido) o sin costo válido no hay porcentaje, y esas
+ * filas van al final en vez de devolver NaN/Infinity (NaN rompe el orden de la tabla: Codex r2 de D11).
+ */
+export function foodCostPctParaOrdenar(totalCost: Decimalish, price: Decimalish): number {
+  const cost = finite(totalCost)
+  const p = finite(price)
+  if (cost === null || p === null || p <= 0) return Number.MAX_VALUE
+  return (cost / p) * 100
 }

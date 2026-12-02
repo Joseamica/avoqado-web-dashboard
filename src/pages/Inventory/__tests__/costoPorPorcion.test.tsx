@@ -309,14 +309,31 @@ describe('Redondeo: el costo por porción es el mismo centavo en todas las panta
     expect(enElDetalle).toBe(Currency(0.175))
   })
 
-  it('$100 entre 300: la tanda es $100.00 (no $99.99) y la porción $0.33', async () => {
+  it('$100 entre 300: editor y lista dicen la MISMA tanda (la porción guardada × 300) y la porción $0.33', async () => {
     montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={{ id: 'p3', name: 'Pan dulce', price: 10 }} />)
     await asentar()
-
-    expect(valorDe('recipes.fields.totalCost')).toBe(Currency(100))
+    expect(valorDe('recipes.fields.totalCost')).toBe(Currency(0.3333 * 300))
     expect(valorDe('recipes.fields.costPerServing')).toBe(Currency(0.33))
-    // El renglón dice lo mismo que su cuenta: 100 piezas × $1.00 = $100.00.
-    expect(screen.getByText('Huevo').closest('.flex-1')?.textContent).toContain(`= ${Currency(100)}`)
+  })
+
+  it('Codex r2: el insumo subió de precio y la receta aún no se recalcula ⇒ el editor NO usa el precio vivo', async () => {
+    // Rinde 10, guardado $10 por porción (tanda $100); el insumo hoy cuesta $12 (tanda viva sería $120).
+    const RECETA_VIEJA = recetaDeUnRenglon({
+      id: 'p4',
+      portionYield: 10,
+      totalCost: '10.0000',
+      quantity: '10.000',
+      costPerUnit: '12.0000',
+      costPerServing: '10.0000',
+    })
+    m.get.mockImplementation((url: string) => {
+      if (/inventory\/products\/p4\/recipe/.test(url)) return Promise.resolve({ data: { data: RECETA_VIEJA } })
+      return Promise.resolve({ data: { data: [] } })
+    })
+    montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={{ id: 'p4', name: 'Pan dulce', price: 50 }} />)
+    await asentar()
+    expect(valorDe('recipes.fields.totalCost')).toBe(Currency(100))
+    expect(valorDe('recipes.fields.costPerServing')).toBe(Currency(10))
   })
 })
 
@@ -334,10 +351,12 @@ describe('Ordenar la lista por costo, % y contribución', () => {
     DE_UNA('b', 'Bolillo', 35, 24, '3.8500'), // tanda 92.40 · porción 3.85 · 11 % · contribución 31.15
     DE_UNA('c', 'Café', 50, 2, '20.0000'), // tanda 40 · porción 20 · 40 % · contribución 30
   ]
+  // Codex r2: con precio 0 (y costo 0) el % daba NaN y desordenaba la columna: esa fila va al final.
+  const CON_DONA = [...PRODUCTOS, DE_UNA('d', 'Dona', 0, 1, '0.0000')]
   const orden = () =>
     screen
       .getAllByRole('row')
-      .map(fila => PRODUCTOS.find(p => fila.textContent?.includes(p.name))?.name)
+      .map(fila => CON_DONA.find(p => fila.textContent?.includes(p.name))?.name)
       .filter(Boolean)
   // El encabezado de la tabla; el mismo texto puede salir también en un filtro.
   const ordena = (encabezado: string) =>
@@ -354,6 +373,26 @@ describe('Ordenar la lista por costo, % y contribución', () => {
       if (/menucategories/.test(url)) return Promise.resolve({ data: [PRODUCTO.category] })
       return Promise.resolve({ data: { data: [] } })
     })
+  })
+
+  it.each([
+    ['Recetas', 'Food Cost %'],
+    ['Precios', 'pricing.fields.foodCostPercentage'],
+  ])('pestaña %s, «%s»: sin precio de venta va al final, no desordena', async (pestana, encabezado) => {
+    m.get.mockImplementation((url: string) => {
+      if (/venues\/v1\/products/.test(url)) return Promise.resolve({ data: { data: CON_DONA } })
+      if (/menucategories/.test(url)) return Promise.resolve({ data: [PRODUCTO.category] })
+      return Promise.resolve({ data: { data: [] } })
+    })
+    montar(<Recipes />)
+    await asentar()
+    await screen.findByText('Bolillo')
+    if (pestana === 'Precios') {
+      fireEvent.click(screen.getByText('recipes.tabs.pricing').closest('button')!)
+      await waitFor(() => expect(screen.getAllByText(encabezado).some(el => el.closest('th'))).toBe(true))
+    }
+    ordena(encabezado)
+    await waitFor(() => expect(orden()).toEqual(['Bolillo', 'Café', 'Agua fresca', 'Dona']))
   })
 
   it.each([

@@ -29,7 +29,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { type Recipe, productInventoryApi, pricingApi, type PricingPolicy } from '@/services/inventory.service'
 import { Currency } from '@/utils/currency'
-import { recipeCostBreakdown } from './recipeCost'
+import { foodCostPctParaOrdenar, recipeCostBreakdown } from './recipeCost'
 import { RecipeDialog } from './components/RecipeDialog'
 import { CreateRecipeWizard } from './components/CreateRecipeWizard'
 import { RecipeDetailDialog } from './components/RecipeDetailDialog'
@@ -540,7 +540,7 @@ export default function Recipes() {
         id: 'foodCostPercentage',
         meta: { label: t('pricing.fields.foodCostPercentage') },
         // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
-        accessorFn: row => (row.recipe ? (Number(row.recipe.totalCost) / Number(row.price)) * 100 : 0),
+        accessorFn: row => (row.recipe ? foodCostPctParaOrdenar(row.recipe.totalCost, row.price) : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
             Food Cost %
@@ -565,8 +565,8 @@ export default function Recipes() {
           )
         },
         sortingFn: (rowA, rowB) => {
-          const costA = rowA.original.recipe ? (Number(rowA.original.recipe.totalCost) / Number(rowA.original.price)) * 100 : 0
-          const costB = rowB.original.recipe ? (Number(rowB.original.recipe.totalCost) / Number(rowB.original.price)) * 100 : 0
+          const costA = rowA.original.recipe ? foodCostPctParaOrdenar(rowA.original.recipe.totalCost, rowA.original.price) : 0
+          const costB = rowB.original.recipe ? foodCostPctParaOrdenar(rowB.original.recipe.totalCost, rowB.original.price) : 0
           return costA - costB
         },
       },
@@ -692,7 +692,7 @@ export default function Recipes() {
         meta: { label: t('pricing.fields.foodCostPercentage') },
         size: 90,
         // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
-        accessorFn: row => (row.recipe ? (Number(row.recipe.totalCost) / Number(row.price)) * 100 : 0),
+        accessorFn: row => (row.recipe ? foodCostPctParaOrdenar(row.recipe.totalCost, row.price) : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
             {t('pricing.fields.foodCostPercentage')}
@@ -712,8 +712,8 @@ export default function Recipes() {
           return <span className={`text-sm font-semibold ${colorClass}`}>{foodCostPct.toFixed(1)}%</span>
         },
         sortingFn: (rowA, rowB) => {
-          const costA = rowA.original.recipe ? (Number(rowA.original.recipe.totalCost) / Number(rowA.original.price)) * 100 : 0
-          const costB = rowB.original.recipe ? (Number(rowB.original.recipe.totalCost) / Number(rowB.original.price)) * 100 : 0
+          const costA = rowA.original.recipe ? foodCostPctParaOrdenar(rowA.original.recipe.totalCost, rowA.original.price) : 0
+          const costB = rowB.original.recipe ? foodCostPctParaOrdenar(rowB.original.recipe.totalCost, rowB.original.price) : 0
           return costA - costB
         },
       },

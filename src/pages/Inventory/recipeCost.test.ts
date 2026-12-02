@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { recipeCostBreakdown, recipeLineBatchCost } from './recipeCost'
+import { foodCostPctParaOrdenar, recipeCostBreakdown, recipeLineBatchCost } from './recipeCost'
 
 describe('recipeCostBreakdown (hz:ddfcd1d0:D11)', () => {
   it('totalCost ya es por porción: no se divide, y la tanda es por las porciones', () => {
@@ -20,12 +20,14 @@ describe('recipeCostBreakdown (hz:ddfcd1d0:D11)', () => {
     expect(recipeCostBreakdown({ totalCost: 5, portionYield: 0 })).toEqual({ costPerPortion: 5, batchCost: 5 })
   })
 
-  it('la tanda sale de los ingredientes sin redondear: $100 entre 300 es $100, no 0.3333 × 300', () => {
-    const linea = { quantity: '100.000', unit: 'PIECE', costPerServing: '0.3333', rawMaterial: { unit: 'PIECE', costPerUnit: '1.0000' } }
-    expect(recipeCostBreakdown({ totalCost: '0.3333', portionYield: 300, lines: [linea] })).toEqual({
-      costPerPortion: 0.3333,
-      batchCost: 100,
-    })
+  it('la tanda es la porción guardada × las porciones: el mismo número en todas las pantallas (redondeo de 1 centavo aceptado)', () => {
+    // $100 entre 300: el SERVIDOR guarda 0.3333 por porción; la tanda que se enseña es 99.99 en editor, detalle y lista.
+    expect(recipeCostBreakdown({ totalCost: '0.3333', portionYield: 300 }).batchCost).toBeCloseTo(99.99, 6)
+  })
+
+  it('el renglón usa lo que guardó el SERVIDOR aunque el precio del insumo ya haya cambiado (Codex r2)', () => {
+    const linea = { quantity: '10', unit: 'PIECE', costPerServing: '10.0000', rawMaterial: { unit: 'PIECE', costPerUnit: '12.0000' } }
+    expect(recipeLineBatchCost(linea, 10)).toBe(100)
   })
 
   it('un ingrediente en otra unidad usa el costo por porción que ya convirtió el SERVIDOR', () => {
@@ -34,8 +36,15 @@ describe('recipeCostBreakdown (hz:ddfcd1d0:D11)', () => {
     expect(recipeLineBatchCost(linea, 1)).toBe(20)
   })
 
-  it('si un ingrediente no se puede costear aquí, la tanda sale del total del SERVIDOR', () => {
-    const linea = { quantity: '250', unit: 'GRAM', costPerServing: null, rawMaterial: { unit: 'KILOGRAM', costPerUnit: '80' } }
-    expect(recipeCostBreakdown({ totalCost: '5', portionYield: 4, lines: [linea] })).toEqual({ costPerPortion: 5, batchCost: 20 })
+  it('sin costo por porción guardado y con la misma unidad, el renglón se estima con el precio del insumo', () => {
+    const linea = { quantity: '4', unit: 'PIECE', costPerServing: null, rawMaterial: { unit: 'PIECE', costPerUnit: '2.5' } }
+    expect(recipeLineBatchCost(linea, 1)).toBe(10)
+  })
+
+  it('% para ordenar: sin precio de venta va al final, nunca NaN ni Infinity', () => {
+    expect(foodCostPctParaOrdenar('10', '20')).toBe(50)
+    expect(foodCostPctParaOrdenar('0', '0')).toBe(Number.MAX_VALUE)
+    expect(foodCostPctParaOrdenar('5', 0)).toBe(Number.MAX_VALUE)
+    expect(foodCostPctParaOrdenar(null, '20')).toBe(Number.MAX_VALUE)
   })
 })
