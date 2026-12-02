@@ -37,6 +37,7 @@
     },
     "validation": {
       "pinFormat": "Le PIN doit contenir exactement 4 chiffres",
+      "pinOcho": "Un PIN de 8 chiffres n'est pas valide : le terminal le réserve à l'accès du support. Utilisez 4 à 7, 9 ou 10 chiffres.",
       "pinUnavailable": "PIN non disponible. Veuillez en choisir un autre."
     }
   },
@@ -76,14 +77,42 @@
       "lastNameRequired": "Le nom est requis",
       "lastNameMax": "Le nom ne peut pas dépasser 50 caractères",
       "roleRequired": "Le rôle est requis",
-      "messageMax": "Le message ne peut pas dépasser 500 caractères"
+      "messageMax": "Le message ne peut pas dépasser 500 caractères",
+      "pinFormat": "Le PIN doit contenir entre 4 et 10 chiffres",
+      "pinOcho": "Un PIN de 8 chiffres n'est pas valide : le terminal le réserve à l'accès du support. Utilisez 4 à 7, 9 ou 10 chiffres."
     },
-    "invitationError": "Échec de l'envoi de l'invitation"
+    "invitationError": "Échec de l'envoi de l'invitation",
+    "una": {
+      "title": "Ajouter à l'équipe",
+      "submitPin": "Ajouter à l'équipe",
+      "submitEmail": "Envoyer l'invitation",
+      "sectionPersona": "Informations de la personne",
+      "sectionAcceso": "Comment elle se connecte",
+      "laPersona": "la personne",
+      "pinLabel": "PIN",
+      "pinHelp": "Avec un PIN, elle utilise le terminal et le POS dès aujourd'hui, sans e-mail.",
+      "emailLabel": "E-mail (facultatif)",
+      "emailHelp": "Pour accéder au tableau de bord : elle reçoit une invitation.",
+      "ambos": "Remplissez un seul champ. Avec un PIN, elle utilise le terminal et le POS dès aujourd'hui, sans e-mail. Avec un e-mail, elle reçoit une invitation pour accéder au tableau de bord.",
+      "quitarCorreo": "Retirer l'e-mail",
+      "quitarPin": "Retirer le PIN",
+      "ninguno": "Saisissez un PIN ou un e-mail pour pouvoir l'ajouter.",
+      "mensajeLabel": "Message dans l'e-mail (facultatif)",
+      "pedirPin": "Lui demander un PIN à l'acceptation",
+      "resumenTitulo": "Comment {{name}} se connectera",
+      "resumenPinTerminal": "Terminal : avec son PIN.",
+      "resumenPinPos": "POS : avec son PIN.",
+      "resumenPinPanel": "Tableau de bord : pas d'accès (sans e-mail).",
+      "resumenCorreoPanel": "Tableau de bord : une invitation est envoyée à {{email}}.",
+      "resumenCorreoConPin": "Terminal et POS : elle crée son PIN en acceptant. Il ne sert que dans cet établissement.",
+      "resumenCorreoSinPin": "Terminal et POS : le PIN n'est pas obligatoire ; si elle reste sans PIN ici, ajoutez-le dans « Modifier ». Il ne sert que dans cet établissement.",
+      "resumenCorreoPinesPrevios": "Si elle faisait déjà partie de l'équipe : si elle choisit un nouveau PIN en acceptant, c'est celui qui sert dans cet établissement. Pour le reste, là où son accès est toujours actif, elle garde son PIN ; là où il était inactif (retirée ou suspendue par la limite du forfait), elle revient sans PIN."
+    }
   },
   "header": {
     "title": "Membres de l'Équipe",
     "subtitle": "Gérez votre équipe et invitez de nouveaux membres",
-    "inviteButton": "Inviter un Membre",
+    "inviteButton": "Ajouter à l'équipe",
     "inviteDialog": {
       "title": "Inviter un Nouveau Membre",
       "desc": "Envoyez une invitation à un nouveau membre pour rejoindre votre venue"

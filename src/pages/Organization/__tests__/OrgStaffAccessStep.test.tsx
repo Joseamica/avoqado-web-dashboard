@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useOrgVenueAccessCandidates, useGrantOrgVenueAccess } from '@/hooks/use-org-venue-access'
@@ -50,13 +51,14 @@ vi.mock('@/components/search-combobox', () => ({
     items,
     onSelect,
   }: {
-    items: { id: string; label: string }[]
+    items: { id: string; label: string; description?: string }[]
     onSelect: (item: { id: string }) => void
   }) => (
     <div data-testid="picker">
       {items.map(item => (
         <button key={item.id} type="button" onClick={() => onSelect(item)}>
           add:{item.label}
+          <small>{item.description}</small>
         </button>
       ))}
     </div>
@@ -66,6 +68,7 @@ vi.mock('@/components/search-combobox', () => ({
 // ─── Import component under test (AFTER all vi.mock calls) ────
 
 import OrgStaffAccessStep from '../components/OrgStaffAccessStep'
+import { PIN_DE_8_MOTIVO } from '@/utils/pin'
 
 const mockedCandidates = vi.mocked(useOrgVenueAccessCandidates)
 const mockedGrant = vi.mocked(useGrantOrgVenueAccess)
@@ -213,5 +216,42 @@ describe('OrgStaffAccessStep', () => {
     // Now added as a row; already-at-destination badge shown.
     expect(screen.getByText('Maria Gerente')).toBeInTheDocument()
     expect(screen.getByText('terminals.staffAccess.alreadyHasAccess')).toBeInTheDocument()
+  })
+
+  it('no enseña el correo de relleno ni en la fila ni en el buscador', () => {
+    const relleno = 'tpv-un-negocio-1764500000000-ab12cd@internal.avoqado.io'
+    mockCandidates([
+      { ...sourcePerson, email: relleno },
+      { ...otherPerson, staffId: 'staff-3', name: 'Sin Correo', email: relleno.replace('ab12cd', 'zz99yy'), alreadyAtDestination: false },
+    ])
+    const { container } = render(
+      <OrgStaffAccessStep orgId="org-1" destVenueId="v-d" sourceVenueId="v-s" destVenueName="Centro" onDone={vi.fn()} onSkip={vi.fn()} />,
+    )
+    expect(container.textContent).not.toContain('@internal.avoqado.io')
+    expect(screen.getAllByText('Sin correo').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('un PIN de 8 muestra su motivo y apaga «Dar acceso»; con uno bueno se vuelve a poder', () => {
+    mockCandidates([{ ...sourcePerson, suggestedPin: '12345678' }])
+    render(
+      <OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />,
+    )
+    const boton = screen.getByText('terminals.staffAccess.grantAndContinue').closest('button') as HTMLButtonElement
+    expect(screen.getByText(PIN_DE_8_MOTIVO)).toBeInTheDocument()
+    expect(boton).toBeDisabled()
+
+    const campo = screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholder')
+    fireEvent.change(campo, { target: { value: '4821' } })
+    expect(screen.queryByText(PIN_DE_8_MOTIVO)).not.toBeInTheDocument()
+    expect(boton).toBeEnabled()
+  })
+
+  it('pegar «1234-567890» deja los 10 dígitos (el guion no cuenta para el tope)', async () => {
+    mockCandidates([{ ...sourcePerson, suggestedPin: null }])
+    render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
+    const campo = screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholder') as HTMLInputElement
+    await userEvent.click(campo)
+    await userEvent.paste('1234-567890')
+    expect(campo.value).toBe('1234567890')
   })
 })

@@ -82,8 +82,8 @@ test.describe('Free-plan seat cap — invite paywall', () => {
     await inviteBtn.waitFor({ state: 'visible', timeout: 15_000 })
     await inviteBtn.click()
 
-    // The invite FullScreenModal opens with the form
-    await expect(page.getByRole('heading', { name: 'Invite Team Member' })).toBeVisible({ timeout: 5_000 })
+    // The invite FullScreenModal opens with the single «Agregar al equipo» form (PIN or email)
+    await expect(page.getByRole('heading', { name: 'Add to the team' })).toBeVisible({ timeout: 5_000 })
     await expect(page.locator('#email')).toBeVisible()
 
     // And no seat-cap upsell

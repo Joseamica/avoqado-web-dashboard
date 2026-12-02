@@ -369,6 +369,7 @@
   },
   "team": {
     "title": "Team",
+    "invite": "Add to team",
     "subtitle": "{{count}} team members across all venues",
     "searchPlaceholder": "Search team members...",
     "allVenues": "All Venues",
