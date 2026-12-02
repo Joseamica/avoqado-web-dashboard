@@ -360,6 +360,7 @@
     "body": "This feature is part of the {{tier}} plan. Upgrade to start using it.",
     "bodyNotOnSale": "This feature is part of the {{tier}} plan. Write to us to turn it on.",
     "upgrade": "Upgrade to {{tier}}",
+    "notInPlans": "This feature is no longer included in any plan: write to us",
     "seeAll": "See all plans",
     "includedIn": "Included in {{tier}}",
     "planPrice": "The {{tier}} plan is {{price}}/mo + VAT",

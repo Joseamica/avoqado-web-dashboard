@@ -159,6 +159,18 @@ const inPlan = (grid: FeatureGrid, tier: 'PRO' | 'PREMIUM', code: string) => {
   )
 }
 const sellable = (grid: FeatureGrid, code: string) => grid.entries.some(e => e.featureCode === code && e.offering === 'CONFIGURABLE')
+/**
+ * ¿La función se compró SUELTA? Lo dice el origen del renglón que manda el SERVIDOR (`PLAN` = vino con el plan; `CONTRACT` o
+ * `STANDALONE` = suelta), nunca el `minimumTier` de hoy: un Pro que trajo Promociones la conserva aunque hoy sea de Premium
+ * (Codex r7 #5). `NONE`, `GRANDFATHERED` y `FREE` no dicen de qué suscripción vino: caen a propósito a `!inPlan` (su `minimumTier`),
+ * del lado seguro: en la duda cuenta como suelta y el cambio queda en «Cambio asistido», nunca en un reemplazo que la pierda.
+ */
+const boughtAlone = (grid: FeatureGrid, tier: 'PRO' | 'PREMIUM', code: string) => {
+  const source = grid.entries.find(e => e.featureCode === code)?.access.source
+  if (source === 'PLAN') return false
+  if (source === 'STANDALONE' || source === 'CONTRACT') return true
+  return !inPlan(grid, tier, code)
+}
 
 /** Replaceable subscriptions a plan offer covers whole: its replacement takes them along (spec §4.1). */
 const absorbedBy = (offer: FeatureGridOffer, replacements: HybridReplacementOptions | undefined) =>
@@ -237,7 +249,7 @@ export function mixedChange(input: SelectionInput): boolean {
   if (
     current !== 'FREE' &&
     items.some(
-      item => own.includes(item.subscriptionId) && item.featureCodes.some(code => sellable(grid, code) && !inPlan(grid, current, code)),
+      item => own.includes(item.subscriptionId) && item.featureCodes.some(code => sellable(grid, code) && boughtAlone(grid, current, code)),
     )
   )
     return true

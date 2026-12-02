@@ -2,15 +2,16 @@ import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { getTierForFeature, TIER_ORDER, type TierId } from '@/config/plan-catalog'
+import { TIER_ORDER, type TierId } from '@/config/plan-catalog'
+import { usePlanQueAbre } from '@/hooks/usePlanOffer'
 import { getVenueFeatures, getVenuePlanTierInfo } from '@/services/features.service'
 import { isDemoVenueStatus } from '@/types/superadmin'
 
 export interface TierFeatureAccess {
   /** True when the venue may use the feature (explicit grant, tier covers it, or superadmin / white-label). */
   hasAccess: boolean
-  /** The minimum tier that unlocks the feature (for upsell UI). */
-  requiredTier: TierId
+  /** The minimum tier that unlocks the feature (for upsell UI); `null` = el SERVIDOR dice que ya ningún plan la trae. */
+  requiredTier: TierId | null
   /** True while plan/feature data is still loading (callers may render optimistically). */
   isLoading: boolean
   /** True only when entitlement was positively resolved or an explicit bypass applies. */
@@ -53,6 +54,8 @@ export function useVenueTier(): {
 } {
   const { canFeature, role, isWhiteLabelEnabled } = useAccess()
   const { venueId, venue } = useCurrentVenue()
+  // La oferta se refresca sola (5 min y al volver a la pestaña): un cambio de listas abre o cierra el candado sin recargar.
+  const planQueAbre = usePlanQueAbre()
 
   const isSuperadmin = role === 'SUPERADMIN'
   // Demo venues (LIVE_DEMO / TRIAL) get EVERYTHING open — mirrors the backend
@@ -74,6 +77,10 @@ export function useVenueTier(): {
     queryFn: () => getVenuePlanTierInfo(venueId!),
     enabled: gateEnabled,
     staleTime: 5 * 60 * 1000,
+    // Un candado cambia en minutos sin recargar (Codex r7 #6): sólo con la pestaña visible y al volver a ella.
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   })
 
   // Explicit à-la-carte grants: a venue's OWN active feature always unlocks it, regardless of base
@@ -137,10 +144,10 @@ export function useVenueTier(): {
       // v1 is the complete effective set, including legacy plans. A commercial tier is only a label.
       if (planTierInfo.accessSchemaVersion === 1) return grantedCodes.has(feature)
       if (grantedCodes.has(feature)) return true // explicit / à-la-carte grant wins
-      const required = getTierForFeature(feature) ?? 'PRO'
-      return TIER_ORDER.indexOf(venueTier) >= TIER_ORDER.indexOf(required)
+      const required = planQueAbre(feature)
+      return required !== null && TIER_ORDER.indexOf(venueTier) >= TIER_ORDER.indexOf(required)
     },
-    [isSuperadmin, isDemoVenue, isWhiteLabelEnabled, canFeature, planTierInfo, grantedCodes, venueTier],
+    [isSuperadmin, isDemoVenue, isWhiteLabelEnabled, canFeature, planTierInfo, grantedCodes, venueTier, planQueAbre],
   )
 
   return { venueTier, hasFeatureAccess, isLoading, isResolved }
@@ -179,6 +186,7 @@ export function useVenuePlanTier(
 /** Single-feature convenience wrapper around {@link useVenueTier}. */
 export function useTierFeatureAccess(feature: string, requiredTierOverride?: TierId): TierFeatureAccess {
   const { hasFeatureAccess, isLoading, isResolved } = useVenueTier()
-  const requiredTier = useMemo(() => requiredTierOverride ?? getTierForFeature(feature) ?? 'PRO', [requiredTierOverride, feature])
+  const planQueAbre = usePlanQueAbre()
+  const requiredTier = useMemo(() => requiredTierOverride ?? planQueAbre(feature), [requiredTierOverride, feature, planQueAbre])
   return { hasAccess: hasFeatureAccess(feature), requiredTier, isLoading, isResolved }
 }

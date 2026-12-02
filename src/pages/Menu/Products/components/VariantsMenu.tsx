@@ -36,7 +36,7 @@ export function VariantsMenu({ items }: { items: EntradaDeVariantes[] }) {
             data-tour={`products-variants-${i.key}`}
           >
             {i.label}
-            {i.requierePlan && !conPlan && <VenueTierBadge tier="PRO" />}
+            {i.requierePlan && !conPlan && <VenueTierBadge tier={acceso.requiredTier} />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

@@ -265,6 +265,7 @@
   "requiresKycVerification": "Requires KYC verification",
   "premiumPro": "Included in the Pro Plan",
   "premiumPremium": "Included in the Premium Plan",
+  "notInPlans": "No longer included in any plan",
   "acceptPayment": {
     "title": "Accept payment",
     "chargeCard": "Charge card",

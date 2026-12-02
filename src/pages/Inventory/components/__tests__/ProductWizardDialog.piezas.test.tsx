@@ -58,7 +58,7 @@ vi.mock('@/hooks/use-tier-feature-access', () => ({
     hasAccess: code === 'CFDI' ? access.cfdi : code === 'PRODUCT_VARIANTS' ? access.variants : access.inventory,
     isResolved: access.resolved,
     isLoading: false,
-    requiredTier: 'PRO',
+    requiredTier: code === 'INVENTORY_TRACKING' ? 'PREMIUM' : 'PRO',
   }),
 }))
 vi.mock('@/hooks/use-print-stations', () => ({
@@ -229,7 +229,7 @@ describe('na1d52b5 · contar piezas al dar de alta en todos los planes', { timeo
     mount({ productType: 'FOOD_AND_BEV' })
     await waitFor(() => expect(opener('recipe')).toBeDisabled())
     // La etiqueta sale cuando el SERVIDOR contesta «sin Premium», no mientras carga (Codex r5 #4).
-    await waitFor(() => expect(screen.getAllByText('wizard.step2.premiumBadge').length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText('venuesSwitcher.tier.premium').length).toBeGreaterThan(0))
   })
 
   it('si la recomendación falla (tras su reintento), la sección dice que no se pudo revisar (no «Cargando…» para siempre)', async () => {
@@ -478,7 +478,7 @@ describe('encargo 27fd34 · Premium: no ofrecer guardar lo que el SERVIDOR va a 
     await waitFor(() => expect(screen.getAllByText('wizard.step2.recommendationNoAccess').length).toBeGreaterThan(0))
     expect(opener('inventory')).toBeDisabled()
     expect(opener('recipe')).toBeDisabled()
-    expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
+    expect(screen.queryByText('venuesSwitcher.tier.premium')).toBeNull()
   })
 
   it('receta elegida y, al volver a preguntar, ya no se puede: «Crear» no la manda y dice por qué (Codex r1 #1)', async () => {
@@ -494,7 +494,7 @@ describe('encargo 27fd34 · Premium: no ofrecer guardar lo que el SERVIDOR va a 
       await waitFor(() => expect(screen.getByRole('button', { name: 'wizard.finish' })).toBeEnabled())
       // Ya paga Premium: lo que falta es el permiso; nada de «Mejorar a Premium» (Codex r2 #3).
       expect(screen.queryByText('wizard.step2.recipePremiumTitle')).toBeNull()
-      expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
+      expect(screen.queryByText('venuesSwitcher.tier.premium')).toBeNull()
       await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
       await waitFor(() =>
         expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'wizard.step2.quantityNotAllowedNow' })),
