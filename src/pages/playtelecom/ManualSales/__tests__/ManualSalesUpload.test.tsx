@@ -571,7 +571,7 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       created: 1,
     }
 
-    it('marca Creada / Omitida / No se creó con su motivo, quita «Crear» y dice cómo reintentar', async () => {
+    it('marca Creada / Omitida / Error con su motivo, quita «Crear» y dice cómo reintentar', async () => {
       mockApplyManualSales.mockResolvedValue(APLICADO)
       render(<ManualSalesUpload />)
       await uploadSampleFile()
@@ -580,12 +580,13 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       expect(await screen.findByText('Resultado por fila')).toBeInTheDocument()
       expect(screen.getByText('Creada')).toBeInTheDocument()
       expect(screen.getByText('Omitida')).toBeInTheDocument()
-      expect(screen.getByText('No se creó')).toBeInTheDocument()
+      // «Error» y no «No se creó»: con una base lenta la venta pudo guardarse igual (Codex r1); el motivo lo dice.
+      expect(screen.getByText('Error')).toBeInTheDocument()
       expect(screen.getByText('No se pudo registrar la venta')).toBeInTheDocument()
       // La tabla ya no ofrece «Crear» (volver a mandar todo el lote no es la salida).
       expect(screen.queryByText('Crear')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Crear \d+ venta/i })).not.toBeInTheDocument()
-      expect(screen.getByText(/Vuelve a subir el mismo archivo/)).toBeInTheDocument()
+      expect(screen.getByText(/vuelve a subir el mismo archivo/)).toBeInTheDocument()
     })
 
     it('sin filas fallidas no muestra el aviso de reintento', async () => {
@@ -595,7 +596,7 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       fireEvent.click(screen.getByRole('button', { name: /Crear 1 venta/i }))
 
       expect(await screen.findByText('Resultado por fila')).toBeInTheDocument()
-      expect(screen.queryByText(/Vuelve a subir el mismo archivo/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/vuelve a subir el mismo archivo/)).not.toBeInTheDocument()
     })
 
     it('la tarjeta de lectura del archivo dice «Listas para crear», no «Exitosos»', () => {

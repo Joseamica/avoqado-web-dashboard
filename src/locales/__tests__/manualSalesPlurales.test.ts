@@ -21,17 +21,12 @@ describe('plurales de «Subir ventas fuera de TPV»', () => {
     ['manualSales.createButton', 1, 'Crear 1 venta'],
     ['manualSales.rejectedCount', 3, '3 rechazadas'],
     ['manualSales.rejectedSummary', 2, 'de ellas, 2 rechazadas'],
-    ['manualSales.notCreatedCount', 2, '2 no se crearon'],
-    ['manualSales.notCreatedCount', 1, '1 no se creó'],
   ] as const)('es: %s con %i → «%s»', async (key, count, esperado) => {
     const t = await traductor('es')
     expect(t(key, { count })).toBe(esperado)
   })
 
-  it.each([
-    ['manualSales.createButton', 6, 'Create 6 sales'],
-    ['manualSales.notCreatedCount', 2, '2 not created'],
-  ] as const)('en: %s con %i → «%s»', async (key, count, esperado) => {
+  it.each([['manualSales.createButton', 6, 'Create 6 sales']] as const)('en: %s con %i → «%s»', async (key, count, esperado) => {
     const t = await traductor('en')
     expect(t(key, { count })).toBe(esperado)
   })

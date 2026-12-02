@@ -639,15 +639,13 @@
     "duplicateOrg": "{{number}}: {{detail}}",
     "duplicateInFile": "Also in this file: SIM {{sims}}",
     "formatHintLinking": "Excel (.xlsx) with columns: ID SIM, Promotor, ID Promotor, ID Tienda, Nombre de la Tienda, Fecha, Tipo de Venta, Forma de Pago, Monto de Venta, Número de vinculación and, on portability rows, Número portado. Optional: Estatus de Venta (Aprobada or Rechazada) and Motivo de Rechazo.",
-    "notCreatedCount_one": "{{count}} not created",
-    "notCreatedCount_other": "{{count}} not created",
     "bucketDone": {
       "crear": "Created",
       "omitir": "Skipped",
-      "error": "Not created"
+      "error": "Error"
     },
     "resultRowsTitle": "Result per row",
-    "retryHint": "Rows marked «Not created» were not saved. Upload the same file again: the ones already created will show as «Skip» and only the missing ones will be created.",
+    "retryHint": "Check the reason on rows marked «Error» and upload the same file again: what was already created will show as «Skip» and only what is missing will be created.",
     "uploadSummary": {
       "done": "File read",
       "partial": "File read, with rows in error",

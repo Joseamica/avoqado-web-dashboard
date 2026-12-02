@@ -330,7 +330,7 @@ export default function ManualSalesUpload() {
             <p className="mt-2 text-sm text-muted-foreground">
               {t('manualSales.retryHint', {
                 defaultValue:
-                  'Las filas «No se creó» no se guardaron. Vuelve a subir el mismo archivo: las que ya se crearon saldrán como «Omitir» y sólo se crearán las que faltan.',
+                  'Revisa el motivo de las filas con «Error» y vuelve a subir el mismo archivo: lo que ya se creó saldrá como «Omitir» y sólo se creará lo que falte.',
               })}
             </p>
           )}
@@ -417,7 +417,7 @@ export default function ManualSalesUpload() {
                               <Icon className="h-3 w-3" />
                               {result
                                 ? t(`manualSales.bucketDone.${bucket}`, {
-                                    defaultValue: bucket === 'crear' ? 'Creada' : bucket === 'omitir' ? 'Omitida' : 'No se creó',
+                                    defaultValue: bucket === 'crear' ? 'Creada' : bucket === 'omitir' ? 'Omitida' : 'Error',
                                   })
                                 : t(`manualSales.bucket.${bucket}`, {
                                     defaultValue: bucket === 'crear' ? 'Crear' : bucket === 'omitir' ? 'Omitir' : 'Error',
