@@ -145,10 +145,12 @@ const tarjetas = (totalAmount: number) => ({
   paymentMethodsData: [],
   summary: { totalAmount, totalTransactions: 3, totalTips: 0, avgTipPercentage: 0 },
 })
-const indicadores = (o: { orders?: object; horas?: number | null; reservas?: object; sinPermiso?: boolean } = {}) => ({
+const indicadores = (
+  o: { orders?: object; horas?: number | null; reservas?: object; sinPermiso?: boolean; sinReservas?: boolean } = {},
+) => ({
   orderStats: { totalOrders: 4, avgItemsPerOrder: 2.5, uniqueCustomers: 7, avgCovers: 3, ...o.orders },
   laborStats: o.sinPermiso ? null : { totalLaborHours: o.horas === undefined ? 10 : o.horas, timeEntries: o.horas === null ? 0 : 2 },
-  reservationStats: { total: 8, noShowRate: 25, cancellationRate: 12.5, ...o.reservas },
+  reservationStats: o.sinReservas ? null : { total: 8, noShowRate: 25, cancellationRate: 12.5, ...o.reservas },
 })
 const ventas = (discounts: number) => ({ ventas: { grossSales: 1100, discounts, refunds: 0, netSales: 1100 - discounts } })
 
@@ -321,6 +323,34 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     expect(within(tarjeta('cards.uniqueCustomers')).queryByText(/vs/)).toBeNull()
     // Otra tarjeta con base distinta de 0 sí se compara.
     expect(within(tarjeta('cards.totalDiscounts')).getByText(/100% vs/)).toBeInTheDocument()
+  })
+
+  it('🔴 Codex r2 #3: sin permiso de Reservaciones, sus tarjetas dicen «—» y por qué', async () => {
+    pintar('SERVICES', [
+      [IND, indicadores({ sinReservas: true })],
+      [IND_ANTES, indicadores({ sinReservas: true })],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.totalReservations')).toBe('—'))
+    await sinConsultasEnCamino()
+    expect(within(tarjeta('cards.totalReservations')).getByText('cards.sinPermiso.reservas')).toBeInTheDocument()
+    expect(valor('cards.noShowRate')).toBe('—')
+    expect(within(tarjeta('cards.noShowRate')).getByText('cards.sinPermiso.reservas')).toBeInTheDocument()
+  })
+
+  it('🔴 Codex r2 #1: descuentos contra un periodo anterior de $0 no tienen flecha', async () => {
+    pintar('RETAIL', [
+      [VENTAS, ventas(50)],
+      [VENTAS_ANTES, ventas(0)],
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.totalDiscounts')).toMatch(/\$50\.00/))
+    await sinConsultasEnCamino()
+    expect(within(tarjeta('cards.totalDiscounts')).queryByText(/vs/)).toBeNull()
   })
 
   it('regresión: un tablero sin esas tarjetas no pide ni los indicadores ni el desglose', async () => {

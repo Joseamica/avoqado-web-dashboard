@@ -121,7 +121,7 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'down',
     // Los mismos descuentos del Resumen de ventas y del Inicio (Asana 1221065540549451).
     valueKey: 'ventas.discounts',
-    changeKey: 'ventasChange.discounts',
+    changeKey: 'descuentosChange',
     fuente: 'ventas',
   },
   avg_covers: {

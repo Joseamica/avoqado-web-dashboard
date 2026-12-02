@@ -216,7 +216,8 @@
       "reservas": "No reservations in this period"
     },
     "sinPermiso": {
-      "horas": "You need Attendance permission to see hours"
+      "horas": "You need Attendance permission to see hours",
+      "reservas": "You need Reservations permission to see reservations"
     }
   },
   "emptyChart": {

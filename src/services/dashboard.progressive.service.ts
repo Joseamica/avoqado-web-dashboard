@@ -17,7 +17,8 @@ export interface IndicadoresDelTablero {
   orderStats: { totalOrders: number; avgItemsPerOrder: number | null; uniqueCustomers: number; avgCovers: number | null }
   /** `null` = quien mira no tiene permiso de Asistencia. */
   laborStats: { totalLaborHours: number | null; timeEntries: number } | null
-  reservationStats: { total: number; noShowRate: number | null; cancellationRate: number | null }
+  /** `null` = quien mira no tiene permiso de Reservaciones. */
+  reservationStats: { total: number; noShowRate: number | null; cancellationRate: number | null } | null
 }
 
 export interface BasicMetricsData {

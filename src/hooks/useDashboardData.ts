@@ -413,13 +413,15 @@ export const useDashboardData = ({
   const splh = horas ? totalAmount / horas : null
   const splhChange = cambio(splh, horasAnteriores ? compareAmount / horasAnteriores : null)
 
+  // `reservationStats: null` = quien mira no tiene permiso de Reservaciones (Codex r2 #3).
+  const reservasSinPermiso = !!actualInd && actualInd.reservationStats === null
   const reservationStats = {
-    total: actualInd?.reservationStats.total ?? null,
-    noShowRate: actualInd?.reservationStats.noShowRate ?? null,
-    cancellationRate: actualInd?.reservationStats.cancellationRate ?? null,
-    totalChange: cambio(actualInd?.reservationStats.total, anteriorInd?.reservationStats.total),
-    noShowRateChange: cambio(actualInd?.reservationStats.noShowRate, anteriorInd?.reservationStats.noShowRate),
-    cancellationRateChange: cambio(actualInd?.reservationStats.cancellationRate, anteriorInd?.reservationStats.cancellationRate),
+    total: actualInd?.reservationStats?.total ?? null,
+    noShowRate: actualInd?.reservationStats?.noShowRate ?? null,
+    cancellationRate: actualInd?.reservationStats?.cancellationRate ?? null,
+    totalChange: cambio(actualInd?.reservationStats?.total, anteriorInd?.reservationStats?.total),
+    noShowRateChange: cambio(actualInd?.reservationStats?.noShowRate, anteriorInd?.reservationStats?.noShowRate),
+    cancellationRateChange: cambio(actualInd?.reservationStats?.cancellationRate, anteriorInd?.reservationStats?.cancellationRate),
   }
 
   // De dónde sale cada tarjeta que no viene en `basic-metrics`, y en qué va su lectura (la pinta `DashboardMetrics`). Si cayó el
@@ -429,9 +431,18 @@ export const useDashboardData = ({
     ventas: { estado: actual.estado, comparacion: comparacionCaida ? 'caido' : anterior.estado },
   }
   // Por qué una tarjeta dice «—» cuando no es falta de datos del periodo.
-  const motivoSinDato: Partial<Record<string, string>> = horasSinPermiso
-    ? { splh: 'cards.sinPermiso.horas', total_labor_hours: 'cards.sinPermiso.horas' }
-    : {}
+  const motivoSinDato: Partial<Record<string, string>> = {
+    ...(horasSinPermiso ? { splh: 'cards.sinPermiso.horas', total_labor_hours: 'cards.sinPermiso.horas' } : {}),
+    ...(reservasSinPermiso
+      ? {
+          total_reservations: 'cards.sinPermiso.reservas',
+          no_show_rate: 'cards.sinPermiso.reservas',
+          cancellation_rate: 'cards.sinPermiso.reservas',
+        }
+      : {}),
+  }
+  // «Descuentos» de Gráficas (Home): sin flecha contra una base de $0 (Codex r2 #1). El Inicio sigue con `ventasChange`.
+  const descuentosChange = cambio(ventas?.discounts, compareVentas?.discounts)
 
   return {
     venueId,
@@ -500,5 +511,6 @@ export const useDashboardData = ({
     compareIndicadoresQuery,
     fuentes,
     motivoSinDato,
+    descuentosChange,
   }
 }
