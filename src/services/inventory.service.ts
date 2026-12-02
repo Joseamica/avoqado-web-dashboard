@@ -125,6 +125,7 @@ export interface Recipe {
   id: string
   productId: string
   portionYield: number
+  /** Costo de UNA porción: el SERVIDOR ya lo dividió entre `portionYield`. La tanda completa: `recipeCostBreakdown()`. */
   totalCost: number
   prepTime?: number
   cookTime?: number

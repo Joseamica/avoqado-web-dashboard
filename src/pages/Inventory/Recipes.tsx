@@ -29,6 +29,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { type Recipe, productInventoryApi, pricingApi, type PricingPolicy } from '@/services/inventory.service'
 import { Currency } from '@/utils/currency'
+import { recipeCostBreakdown } from './recipeCost'
 import { RecipeDialog } from './components/RecipeDialog'
 import { CreateRecipeWizard } from './components/CreateRecipeWizard'
 import { RecipeDetailDialog } from './components/RecipeDetailDialog'
@@ -518,18 +519,18 @@ export default function Recipes() {
         cell: ({ row }) => {
           const product = row.original
           if (!product.recipe) return <span className="text-sm text-muted-foreground">-</span>
-          const totalCost = Number(product.recipe.totalCost)
-          const costPerServing = totalCost / product.recipe.portionYield
+          // `recipe.totalCost` ya es el costo de UNA porción: arriba va la tanda completa y abajo la porción.
+          const { batchCost, costPerPortion } = recipeCostBreakdown(product.recipe)
           return (
             <div className="flex flex-col">
-              <span className="text-sm font-semibold text-foreground">{Currency(totalCost)}</span>
-              <span className="text-xs text-muted-foreground">{Currency(costPerServing)} / porción</span>
+              <span className="text-sm font-semibold text-foreground">{Currency(batchCost)}</span>
+              <span className="text-xs text-muted-foreground">{Currency(costPerPortion)} / porción</span>
             </div>
           )
         },
         sortingFn: (rowA, rowB) => {
-          const costA = rowA.original.recipe ? Number(rowA.original.recipe.totalCost) : 0
-          const costB = rowB.original.recipe ? Number(rowB.original.recipe.totalCost) : 0
+          const costA = rowA.original.recipe ? recipeCostBreakdown(rowA.original.recipe).batchCost : 0
+          const costB = rowB.original.recipe ? recipeCostBreakdown(rowB.original.recipe).batchCost : 0
           return costA - costB
         },
       },

@@ -16,6 +16,7 @@ import { recipesApi, rawMaterialsApi, type Recipe, type CreateRecipeDto } from '
 import { Loader2, Plus, Trash2, Package, Info, RefreshCw, Pencil, Check, X } from 'lucide-react'
 import { Currency } from '@/utils/currency'
 import { AddIngredientDialog } from './AddIngredientDialog'
+import { recipeCostBreakdown } from '../recipeCost'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -341,7 +342,10 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
 
   const isLoading = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
   const ingredients = recipe?.lines || []
-  const totalCost = recipe ? Number(recipe.totalCost) : 0
+  // `recipe.totalCost` ya es el costo de UNA porción (con las porciones guardadas): la tanda es ese costo por esas
+  // porciones. Si el dueño cambia las porciones sin guardar, la tanda no cambia y se reparte entre las nuevas.
+  const savedPortionYield = recipe && recipe.portionYield > 0 ? recipe.portionYield : 1
+  const totalCost = recipe ? recipeCostBreakdown(recipe).batchCost : 0
   const portionYield = watch('portionYield') || 1
   const costPerServing = totalCost / portionYield
 
@@ -425,7 +429,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">{t('pricing.fields.foodCostPercentage')}</p>
-                      <p className="text-lg font-bold text-foreground">{((totalCost / Number(product.price)) * 100).toFixed(1)}%</p>
+                      <p className="text-lg font-bold text-foreground">{((costPerServing / Number(product.price)) * 100).toFixed(1)}%</p>
                     </div>
                   </div>
                 </div>
@@ -538,7 +542,7 @@ export function RecipeDialog({ open, onOpenChange, mode, product }: RecipeDialog
                               line.unit !== line.rawMaterial?.unit && (line.unit === 'KILOGRAM' || line.unit === 'LITER') ? 1000 : 1
                             const lineCost =
                               Number.isFinite(servingCost) && servingCost > 0
-                                ? servingCost * portionYield
+                                ? servingCost * savedPortionYield
                                 : Number(line.rawMaterial?.costPerUnit ?? 0) * Number(line.quantity) * factorUnidad
                             const isEditing = editingLineId === line.id
                             return (
