@@ -211,7 +211,8 @@ function RenglonDelMenu({
   const [editando, setEditando] = useState(false)
   // 🔴 Hasta que el plan se resuelve, el acceso es provisional (fail-open): sin botón, ni para el teclado (Codex r2 #2).
   const puedeCambiar = can('tpv:update') && plan.isResolved && plan.hasAccess
-  const tier = plan.requiredTier.charAt(0) + plan.requiredTier.slice(1).toLowerCase()
+  // `null` = ya ningún plan trae el menú del aparato: no se invita a un plan que no lo trae.
+  const tier = plan.requiredTier && plan.requiredTier.charAt(0) + plan.requiredTier.slice(1).toLowerCase()
 
   return (
     <Renglon
@@ -220,7 +221,7 @@ function RenglonDelMenu({
       action={
         puedeCambiar ? (
           <BotonCambiar onClick={() => setEditando(true)} tour="device-setup-menu-change" />
-        ) : plan.isResolved && !plan.hasAccess ? (
+        ) : plan.isResolved && !plan.hasAccess && tier ? (
           <Link to={`${fullBasePath}/devices?tab=menus`} className="text-xs font-medium text-foreground underline underline-offset-4">
             {t('device.setup.menuPlanInvite', { tier })}
           </Link>

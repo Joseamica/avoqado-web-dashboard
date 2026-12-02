@@ -151,6 +151,27 @@ describe('listas de funciones y «¿desde qué plan?»', () => {
     await waitFor(() => expect(result.current('RESERVATIONS')).toBe('PRO'))
   })
 
+  it('usePlanDeFuncion: si falta UNA de las tres listas, todo con el mapa de hoy (nunca una lista que falta como vacía)', async () => {
+    const r = conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS', 'CFDI'])
+    delete (r.data.PRO as { features?: string[] }).features
+    get.mockResolvedValue({ data: r })
+    const { result } = renderHook(() => ({ planDe: usePlanDeFuncion(), oferta: usePlanOffer() }), { wrapper })
+    await waitFor(() => expect(result.current.oferta.estado).toBe('servidor'))
+    expect(result.current.planDe('RESERVATIONS')).toBe('PRO')
+    expect(result.current.planDe('CFDI')).toBe('PREMIUM')
+  })
+
+  it('usePlanDeFuncion: la misma función entre renders mientras la oferta no cambie', async () => {
+    get.mockResolvedValue({ data: conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS']) })
+    const qc = new QueryClient()
+    const w = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    const { result, rerender } = renderHook(() => usePlanDeFuncion(), { wrapper: w })
+    await waitFor(() => expect(result.current('RESERVATIONS')).toBe('FREE'))
+    const antes = result.current
+    rerender()
+    expect(result.current).toBe(antes)
+  })
+
   it('la consulta se refresca sola cada 5 min sólo con la pestaña visible', async () => {
     get.mockResolvedValue({ data: oferta(2) })
     const qc = new QueryClient()

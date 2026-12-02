@@ -21,7 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { getTierDef, getTierForFeature } from '@/config/plan-catalog'
+import { getTierDef } from '@/config/plan-catalog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useFeaturePrice } from '@/hooks/use-feature-price'
 import { useInvalidatePasses } from '@/hooks/use-passes'
@@ -31,7 +31,7 @@ import { apiErrorDescription } from '@/utils/apiError'
 import type { PassConfirmMode, PassConnectionView, PassIntegrationsOverview } from '@/types/passes'
 import { passConnectionIsLive } from './passConnection'
 import { ProductLinksEditor } from './ProductLinksEditor'
-import { useNombreDelPlan } from '@/hooks/usePlanOffer'
+import { useNombreDelPlan, usePlanQueAbre } from '@/hooks/usePlanOffer'
 
 interface TotalPassCardProps {
   venueId: string
@@ -60,7 +60,9 @@ function PlanPausedNotice({ confirmMode }: { confirmMode: PassConfirmMode }) {
   const { fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   const { canPurchase } = useFeaturePrice(FEATURE, { enabled: false })
-  const def = getTierDef(getTierForFeature(FEATURE) ?? 'PRO')
+  // El plan que hoy trae los pases, de las listas del SERVIDOR; `null` = ya ningún plan los trae: no se invita a mejorar.
+  const plan = usePlanQueAbre()(FEATURE)
+  const def = getTierDef(plan ?? 'PRO')
   const TierIcon = def.icon
   // Igual que FeatureGate: «pro» → «Pro» para la interpolación.
   const tierName = useNombreDelPlan(def.id)
@@ -69,7 +71,9 @@ function PlanPausedNotice({ confirmMode }: { confirmMode: PassConfirmMode }) {
       <PauseCircle className="h-4 w-4" />
       <AlertDescription className="space-y-2 text-foreground">
         <p>{confirmMode === 'AUTO' ? t('totalpass.planPausedAuto') : t('totalpass.planPausedOnCheckin')}</p>
-        {canPurchase ? (
+        {plan === null ? (
+          <p className="text-xs text-muted-foreground">{t('billing:featureGate.notInPlans')}</p>
+        ) : canPurchase ? (
           <Button
             type="button"
             size="sm"

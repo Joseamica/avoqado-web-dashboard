@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   permisos: [] as string[],
-  plan: { hasAccess: true, isResolved: true, requiredTier: 'PRO', isLoading: false },
+  plan: { hasAccess: true, isResolved: true, requiredTier: 'PRO' as string | null, isLoading: false },
   overview: vi.fn(),
   pasos: { data: undefined as Record<string, boolean> | undefined, isLoading: false, isError: false },
   pantalla: { data: undefined as { design: unknown } | undefined, isLoading: false, isError: false },
@@ -161,6 +161,14 @@ describe('DeviceSetupBlock (Paso 2: cambiar en sitio)', () => {
     pintar(pc({ deviceMenus: { menus: [], needsAppUpdate: false } }))
     fireEvent.click(within(renglon('device-setup-menu')).getByRole('button', { name: 'device.setup.change' }))
     expect(await screen.findByTestId('editor-de-menus')).toBeInTheDocument()
+  })
+
+  it('si el menú del aparato ya no lo trae ningún plan, no hay invitación a un plan que no lo trae', () => {
+    h.plan = { hasAccess: false, isResolved: true, requiredTier: null, isLoading: false }
+    pintar(pc({ areaTicketsEnabled: false, deviceMenus: { menus: [], needsAppUpdate: false } }))
+    const menu = renglon('device-setup-menu')
+    expect(within(menu).getByText('device.role.allMenus')).toBeInTheDocument()
+    expect(within(menu).queryByRole('link')).toBeNull()
   })
 
   it('sin Pro el menú dice Todos los menús y no hay botón Cambiar ni con teclado', async () => {

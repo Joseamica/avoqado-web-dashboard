@@ -5,7 +5,17 @@
  */
 import { describe, expect, it } from 'vitest'
 import { PLAN_TIERS } from '../plan-catalog'
-import { FUNCIONES_SIN_LANZAR, PLAN_COMPARISON, TIERS_COMPARADOS, valorDeCelda } from '../plan-comparison'
+import {
+  FUNCIONES_SIN_LANZAR,
+  PLAN_COMPARISON,
+  TIERS_COMPARADOS,
+  beneficiosDelPlan,
+  comparacionConNombres,
+  novedadesDelPlan,
+  valorDeCelda,
+} from '../plan-comparison'
+import { OFERTA_CON_LISTAS } from '@/hooks/__tests__/planOfferFixtures'
+import { listasDelServidor, planDeFuncionDe } from '@/hooks/usePlanOffer'
 
 const fila = (key: string) => PLAN_COMPARISON.flatMap(c => c.rows).find(r => r.key === key)!
 
@@ -53,7 +63,7 @@ describe('tabla de comparación de planes', () => {
   })
 })
 
-import { esComun, novedadesDelPlan } from '../plan-comparison'
+import { esComun } from '../plan-comparison'
 
 describe('resúmenes de la tabla', () => {
   it('las filas que todos los planes tienen igual se marcan como comunes', () => {
@@ -83,5 +93,36 @@ describe('resúmenes de la tabla', () => {
     expect(premium).toEqual(expect.arrayContaining(['cfdi', 'commissions', 'delivery']))
     expect(premium).not.toContain('loyalty')
     expect(premium).not.toContain('seats')
+  })
+})
+
+describe('con las listas del servidor (planes editables, fase 2)', () => {
+  const tierDe = planDeFuncionDe(OFERTA_CON_LISTAS)
+  const categorias = comparacionConNombres(listasDelServidor(OFERTA_CON_LISTAS)?.nombres)
+  const filaDe = (key: string) => categorias.flatMap(c => c.rows).find(r => r.key === key)
+
+  it('Reservas en Gratis: su celda sale marcada en Gratis; Promociones ya sólo en Premium', () => {
+    expect(TIERS_COMPARADOS.map(t => valorDeCelda(fila('reservations'), t, tierDe))).toEqual([true, true, true])
+    expect(TIERS_COMPARADOS.map(t => valorDeCelda(fila('promotions'), t, tierDe))).toEqual([false, false, true])
+  })
+
+  it('un código editable sin fila (Vales por área) sale en una fila generada, en su categoría y con su nombre', () => {
+    const vales = filaDe('AREA_TICKETS')
+    expect(vales).toMatchObject({ codes: ['AREA_TICKETS'], nombres: { es: 'Vales por área' } })
+    expect(categorias.find(c => c.key === 'sell')!.rows).toContain(vales)
+    expect(TIERS_COMPARADOS.map(t => valorDeCelda(vales!, t, tierDe))).toEqual([true, true, true])
+  })
+
+  it('lo «sin lanzar» no gana fila generada, y sin listas no se genera nada', () => {
+    expect(filaDe('DEVICE_MENUS')).toBeUndefined()
+    expect(comparacionConNombres(undefined)).toBe(PLAN_COMPARISON)
+  })
+
+  it('las novedades y los beneficios de Pro siguen al servidor', () => {
+    const novedades = novedadesDelPlan('PRO', tierDe, categorias).flatMap(g => g.filas.map(f => f.key))
+    expect(novedades).not.toContain('promotions')
+    expect(novedades).not.toContain('reservations')
+    const beneficiosGratis = beneficiosDelPlan('FREE', tierDe, categorias).flatMap(c => c.beneficios.map(b => b.fila.key))
+    expect(beneficiosGratis).toEqual(expect.arrayContaining(['reservations', 'AREA_TICKETS']))
   })
 })

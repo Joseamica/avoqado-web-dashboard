@@ -41,7 +41,7 @@ vi.mock('react-router-dom', async importOriginal => ({
 }))
 
 import { TotalPassCard } from '../TotalPassCard'
-import { OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+import { OFERTA_CON_LISTAS, OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
@@ -506,5 +506,23 @@ describe('TotalPassCard', () => {
     ofertaActual.valor = OFERTA_V2_PLUS
     renderCard(CONNECTED, true, true)
     expect(screen.getByRole('button', { name: 'billing:featureGate.upgrade:{"tier":"Plus"}' })).toBeInTheDocument()
+  })
+
+  describe('con las listas de funciones del servidor', () => {
+    const o = OFERTA_CON_LISTAS as Extract<typeof OFERTA_CON_LISTAS, { estado: 'servidor' }>
+    const sinPases = (codes?: string[]) => codes?.filter(c => c !== 'AGGREGATOR_PASSES')
+
+    it('con los pases movidos a Premium, el aviso de la pausa dice «Mejora a Premium»', () => {
+      ofertaActual.valor = { ...o, PRO: { ...o.PRO, features: sinPases(o.PRO.features) } }
+      renderCard(CONNECTED, true, true)
+      expect(screen.getByRole('button', { name: 'billing:featureGate.upgrade:{"tier":"Premium"}' })).toBeInTheDocument()
+    })
+
+    it('si ya no la trae ningún plan, no invita a mejorar: «ya no se incluye en los planes»', () => {
+      ofertaActual.valor = { ...o, PRO: { ...o.PRO, features: sinPases(o.PRO.features) }, PREMIUM: { ...o.PREMIUM, features: sinPases(o.PREMIUM.features) } }
+      renderCard(CONNECTED, true, true)
+      expect(screen.getByText('billing:featureGate.notInPlans')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /featureGate\.upgrade/ })).not.toBeInTheDocument()
+    })
   })
 })

@@ -6,9 +6,16 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PLAN_TIERS, TIER_ORDER, type TierId, type PlanTierDef } from '@/config/plan-catalog'
-import { totalDeBeneficios } from '@/config/plan-comparison'
+import { FUNCIONES_SIN_LANZAR, comparacionConNombres, totalDeBeneficios } from '@/config/plan-comparison'
 import { PlanBenefitsDialog } from './PlanBenefitsDialog'
-import { nombreDeGratisEnBeneficios, nombreDelPlanDe, usePlanOffer, type OfertaDePlanes } from '@/hooks/usePlanOffer'
+import {
+  listasDelServidor,
+  nombreDeGratisEnBeneficios,
+  nombreDelPlanDe,
+  usePlanDeFuncion,
+  usePlanOffer,
+  type OfertaDePlanes,
+} from '@/hooks/usePlanOffer'
 import { fmtPesos } from '@/lib/fmtPesos'
 import { textoDelAnual } from '@/lib/textoDelAnual'
 import { Currency } from '@/utils/currency'
@@ -28,6 +35,7 @@ const ACCENT_BG: Record<PlanTierDef['accent'], string> = {
 
 /** Beneficios que la tarjeta enseña a la vista; el resto vive en «Ver todos» (founder, 25-sep). */
 const PRINCIPALES_VISIBLES = 4
+type Vineta = { clave: string; texto: string | null }
 const PLAN_ANTERIOR: Partial<Record<string, TierId>> = { allFree: 'FREE', allPro: 'PRO', allPremium: 'PREMIUM' }
 
 const fmt = fmtPesos
@@ -134,6 +142,21 @@ export function PlanPicker({
         : nombreDelPlan(anterior)
     return t(`plan.features.${clave}`, { plan })
   }
+  // Con las listas del SERVIDOR, Pro y Premium dicen «Todo lo de {anterior}» y sus primeras novedades en el orden del catálogo,
+  // con el nombre que manda el servidor; Gratis y Enterprise, sus viñetas de siempre. Sin listas, todas como hoy.
+  const tierDe = usePlanDeFuncion()
+  const servidor = listasDelServidor(oferta)
+  const tabla = comparacionConNombres(servidor?.nombres)
+  const idioma = (['es', 'en', 'fr'] as const).find(l => (i18n?.resolvedLanguage ?? i18n?.language)?.startsWith(l)) ?? 'es'
+  const vinetasDe = (tier: PlanTierDef): Vineta[] => {
+    if (!servidor || (tier.id !== 'PRO' && tier.id !== 'PREMIUM'))
+      return tier.featureKeys.slice(0, PRINCIPALES_VISIBLES).map(clave => ({ clave, texto: textoDelBeneficio(clave) }))
+    const novedades = Object.keys(servidor.nombres)
+      .filter(code => tierDe(code) === tier.id && !FUNCIONES_SIN_LANZAR.includes(code))
+      .slice(0, PRINCIPALES_VISIBLES - 1)
+      .map(code => ({ clave: code, texto: servidor.nombres[code][idioma] ?? servidor.nombres[code].es ?? code }))
+    return [{ clave: tier.featureKeys[0], texto: textoDelBeneficio(tier.featureKeys[0]) }, ...novedades]
+  }
   const textosDelAnual = preciosSinIva
     ? (['PRO', 'PREMIUM'] as const).flatMap(id => {
         const cotizado = preciosSinIva[id]
@@ -215,7 +238,8 @@ export function PlanPicker({
               oferta={oferta}
               tierName={nombreDelPlan(tier.id)}
               noDisponible={noSeVende(tier.id)}
-              textoDelBeneficio={textoDelBeneficio}
+              vinetas={vinetasDe(tier)}
+              totalBeneficios={totalDeBeneficios(tier, tierDe, tabla)}
               onSelect={() => {
                 if (!fueraDeVenta?.[tier.id]) onSelectTier(tier.id, interval)
               }}
@@ -238,7 +262,8 @@ function PlanCard({
   oferta,
   tierName,
   noDisponible,
-  textoDelBeneficio,
+  vinetas,
+  totalBeneficios,
   onSelect,
 }: {
   tier: PlanTierDef
@@ -251,7 +276,10 @@ function PlanCard({
   oferta: OfertaDePlanes
   tierName: string
   noDisponible: boolean
-  textoDelBeneficio: (clave: string) => string | null
+  /** Lo que la tarjeta enseña a la vista; `texto: null` = el plan de herencia no se vende hoy (no se pinta). */
+  vinetas: Vineta[]
+  /** El número de «Ver todos (N)»: lo que lista la ventana. */
+  totalBeneficios: number
   onSelect: () => void
 }) {
   const { t } = useTranslation('billing')
@@ -424,8 +452,7 @@ function PlanCard({
         {promoNote && <div className="rounded-lg bg-emerald-400/10 px-2.5 py-1.5 text-xs font-medium text-emerald-500">{promoNote}</div>}
 
         <ul className="mt-1 flex flex-col gap-2.5">
-          {tier.featureKeys.slice(0, PRINCIPALES_VISIBLES).map(fk => {
-            const texto = textoDelBeneficio(fk)
+          {vinetas.map(({ clave: fk, texto }) => {
             if (texto === null) return null
             return (
               <li key={fk} className="flex items-start gap-2 text-sm">
@@ -457,7 +484,7 @@ function PlanCard({
               setVerTodos(true)
             }}
           >
-            {t('plan.benefits.seeAll', { count: totalDeBeneficios(tier), defaultValue: 'Ver todos ({{count}})' })}
+            {t('plan.benefits.seeAll', { count: totalBeneficios, defaultValue: 'Ver todos ({{count}})' })}
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Button>
 

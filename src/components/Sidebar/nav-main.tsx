@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import avoqadoIsotipo from '@/assets/Isotipo.png'
-import { getTierForFeature } from '@/config/plan-catalog'
+import { usePlanDeFuncion } from '@/hooks/usePlanOffer'
 import { enlaceActivo } from './enlace-activo'
 
 export type NavSubItem = {
@@ -101,6 +101,8 @@ export function NavMain({
   const location = useLocation()
   const { t } = useTranslation('sidebar')
   const { state: sidebarState, isMobile, setOpenMobile } = useSidebar()
+  // El plan de cada renglón sale de las listas del SERVIDOR (sin ellas, el mapa de hoy).
+  const planDe = usePlanDeFuncion()
   const isCollapsed = sidebarState === 'collapsed' && !isMobile
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const [activeSubSidebar, setActiveSubSidebar] = useState<string | null>(null)
@@ -206,7 +208,7 @@ export function NavMain({
   // PRO → ⭐ emerald Star; PREMIUM → 👑 amber Crown; fallback → Star.
   // The item still navigates normally to its url — the page shows the FeatureGate.
   const TierBadge = ({ feature, className }: { feature?: string; className?: string }) => {
-    const tier = feature ? getTierForFeature(feature) : 'PREMIUM'
+    const tier = feature ? planDe(feature) : 'PREMIUM'
     // Tooltip/screen-reader text must match the icon's tier: ⭐ Pro says "Pro plan",
     // 👑 Premium says "Premium plan" (was hardcoded to premiumPro for both).
     const label = tier === 'PRO' ? t('premiumPro') : t('premiumPremium')

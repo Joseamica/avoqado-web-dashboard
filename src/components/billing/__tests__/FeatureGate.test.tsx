@@ -6,6 +6,7 @@ import { FeatureGate } from '../FeatureGate'
 import {
   OFERTA_V2_CON_CENTAVOS,
   OFERTA_CARGANDO,
+  OFERTA_CON_LISTAS,
   OFERTA_SIN_DATO,
   OFERTA_V1,
   OFERTA_V2_PLUS,
@@ -561,6 +562,47 @@ describe('FeatureGate', () => {
       renderGate()
       expect(screen.queryByText(/featureGate\.bodyNotOnSale/)).not.toBeInTheDocument()
       expect(screen.getByText('featureGate.askOwner')).toBeInTheDocument()
+    })
+  })
+
+  describe('con las listas de funciones del servidor', () => {
+    const gate = (feature: string) =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <FeatureGate feature={feature}>
+            <div>secret content</div>
+          </FeatureGate>
+        </QueryClientProvider>,
+      )
+
+    it('Promociones, quitada de Pro, pide Premium', () => {
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      mockUseQuery.mockReturnValue({ data: makePlanState('PRO'), isLoading: false })
+      gate('PROMOTIONS')
+      expect(screen.getByText('featureGate.upgrade:Premium')).toBeInTheDocument()
+    })
+
+    it('Reservas, ya en Gratis, se abre sin plan', () => {
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })
+      gate('RESERVATIONS')
+      expect(screen.queryByText(/featureGate\./)).not.toBeInTheDocument()
+    })
+
+    it('una función que ya no trae ningún plan dice «ya no se incluye en los planes: escríbenos», nunca «Mejora a Pro»', () => {
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      mockUseQuery.mockReturnValue({ data: makePlanState('PREMIUM'), isLoading: false })
+      gate('VARIABLE_WEIGHT_BARCODE')
+      expect(screen.getByText('featureGate.notInPlans')).toBeInTheDocument()
+      expect(screen.queryByText(/featureGate\.upgrade/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/featureGate\.planPrice/)).not.toBeInTheDocument()
+    })
+
+    it('sin listas, la misma función decide como hoy (Pro por default)', () => {
+      ofertaActual.valor = OFERTA_V1
+      mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })
+      gate('VARIABLE_WEIGHT_BARCODE')
+      expect(screen.getByText('featureGate.upgrade:Pro')).toBeInTheDocument()
     })
   })
 })

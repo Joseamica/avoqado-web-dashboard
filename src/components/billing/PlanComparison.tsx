@@ -9,8 +9,8 @@ import { Check, ChevronDown, Minus } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { TierId } from '@/config/plan-catalog'
-import { PLAN_COMPARISON, TIERS_COMPARADOS, esComun, valorDeCelda, type ValorDeCelda } from '@/config/plan-comparison'
-import { useNombresDelPlan } from '@/hooks/usePlanOffer'
+import { TIERS_COMPARADOS, comparacionConNombres, esComun, nombreDeFila, valorDeCelda, type ValorDeCelda } from '@/config/plan-comparison'
+import { listasDelServidor, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 
 interface PlanComparisonProps {
   /** Plan elegido en este momento: su columna se resalta. */
@@ -23,8 +23,12 @@ interface PlanComparisonProps {
 }
 
 export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGratis = false, siempreAbierta = false }: PlanComparisonProps) {
-  const { t } = useTranslation('billing')
+  const { t, i18n } = useTranslation('billing')
   const tierName = useNombresDelPlan()
+  // Las palomitas y las filas salen de las listas del SERVIDOR; sin ellas, del mapa de hoy.
+  const tierDe = usePlanDeFuncion()
+  const tabla = comparacionConNombres(listasDelServidor(usePlanOffer())?.nombres)
+  const nombre = (fila: Parameters<typeof nombreDeFila>[0]) => nombreDeFila(fila, t, i18n?.resolvedLanguage ?? i18n?.language)
   const [desplegada, setDesplegada] = useState(defaultOpen)
   const abierta = siempreAbierta || desplegada
   const panelId = useId()
@@ -36,8 +40,8 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
 
   // Lo que todos los planes tienen igual no ayuda a elegir: va en una sola línea arriba y la tabla
   // sólo enseña lo que CAMBIA de un plan a otro (la lista completa era demasiado larga).
-  const comunes = PLAN_COMPARISON.flatMap(c => c.rows.filter(f => esComun(f, tiers)))
-  const categorias = PLAN_COMPARISON.map(c => ({ ...c, rows: c.rows.filter(f => !esComun(f, tiers)) })).filter(c => c.rows.length > 0)
+  const comunes = tabla.flatMap(c => c.rows.filter(f => esComun(f, tiers, tierDe)))
+  const categorias = tabla.map(c => ({ ...c, rows: c.rows.filter(f => !esComun(f, tiers, tierDe)) })).filter(c => c.rows.length > 0)
 
   const celda = (valor: ValorDeCelda) =>
     valor === true ? (
@@ -70,7 +74,7 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {t('plan.compare.allPlansInclude', {
             defaultValue: 'Todos los planes incluyen: {{list}}.',
-            list: comunes.map(f => t(`plan.compare.rows.${f.key}`)).join(', '),
+            list: comunes.map(nombre).join(', '),
           })}
         </p>
       )}
@@ -108,7 +112,7 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
               {categoria.rows.map(fila => (
                 <div key={fila.key} role="row" className={cn(columnas, 'border-b border-input/60 last:border-b-0')}>
                   <div role="rowheader" className="px-4 py-2 text-sm">
-                    {t(`plan.compare.rows.${fila.key}`)}
+                    {nombre(fila)}
                   </div>
                   {tiers.map(tier => (
                     <div
@@ -117,7 +121,7 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
                       data-testid={`compare-${fila.key}-${tier}`}
                       className={cn('flex items-center justify-center px-2 py-2', selectedTier === tier && 'bg-muted/60')}
                     >
-                      {celda(valorDeCelda(fila, tier))}
+                      {celda(valorDeCelda(fila, tier, tierDe))}
                     </div>
                   ))}
                 </div>

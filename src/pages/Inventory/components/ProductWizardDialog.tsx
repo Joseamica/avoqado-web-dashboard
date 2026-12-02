@@ -1761,7 +1761,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         : opener === 'recipe' && !recetaDisponible
           ? t(recetaSinPermiso ? 'wizard.step2.recommendationNoAccess' : 'wizard.step2.recipePremiumLocked')
           : undefined
-    const tierBadge = id === 'variants' && accesoVariantes.isResolved && !accesoVariantes.hasAccess ? <VenueTierBadge tier="PRO" />
+    const tierBadge = id === 'variants' && accesoVariantes.isResolved && !accesoVariantes.hasAccess ? <VenueTierBadge tier={accesoVariantes.requiredTier} />
       : copyId === 'recipe' && !recetaDisponible && !recetaSinPermiso
         ? <Badge variant="outline">{t('wizard.step2.premiumBadge')}</Badge> // con Premium y sin permiso no es el plan (encargo 27fd34)
         : undefined
@@ -2087,7 +2087,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           <div className="space-y-1">
                             <Label htmlFor="producto-con-variantes" className="flex items-center gap-2 text-base">
                               {tv('alta.casilla')}
-                              {accesoVariantes.isResolved && !accesoVariantes.hasAccess && <VenueTierBadge tier="PRO" />}
+                              {accesoVariantes.isResolved && !accesoVariantes.hasAccess && <VenueTierBadge tier={accesoVariantes.requiredTier} />}
                             </Label>
                             <p className="text-sm text-muted-foreground">
                               {accesoVariantes.isResolved && !accesoVariantes.hasAccess
