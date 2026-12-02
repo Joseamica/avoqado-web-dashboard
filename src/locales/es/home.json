@@ -390,6 +390,8 @@
       "today": "Hoy",
       "ndLabel": "N/D",
       "compareFailed": "No pudimos cargar el periodo de comparación: lo que ves es sólo el periodo actual.",
+      "ventasFailed": "No pudimos calcular las ventas netas y brutas. Lo demás de esta tarjeta está al día.",
+      "ventasLoading": "Calculando ventas",
       "details": {
         "grossSales": "Ventas brutas",
         "transactions": "Transacciones",

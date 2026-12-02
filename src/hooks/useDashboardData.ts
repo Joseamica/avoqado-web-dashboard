@@ -112,12 +112,31 @@ export const useDashboardData = () => {
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
 
+  // Asana 1221065540549451 (dirección B): «Ventas netas», brutas, descuentos y devoluciones van en su propia petición; nada del
+  // Inicio las espera. `data.ventas === null` = al Resumen le faltaron cobros del QR anterior.
+  const ventasQuery = useQuery({
+    queryKey: ['home_ventas', venueId, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
+    queryFn: () => dashboardService.getVentasDelInicio(selectedRange),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+  const compareVentasQuery = useQuery({
+    queryKey: ['home_ventas_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
+    queryFn: () => dashboardService.getVentasDelInicio(compareRange),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    enabled: !!compareType,
+  })
+
   // Register socket event handlers
   useSocketEvents(
     venueId,
     data => {
       console.log('Received payment update:', data)
       refetchBasicData()
+      void ventasQuery.refetch()
     },
     data => {
       console.log('Received shift update:', data)
@@ -281,10 +300,10 @@ export const useDashboardData = () => {
     return getComparisonPercentage(totalTransactions, compareTotalTransactions)
   }, [totalTransactions, compareTotalTransactions])
 
-  // Asana 1221065540549451: «Ventas netas», «Ventas brutas», descuentos y devoluciones del Inicio son los del Resumen de
-  // ventas. `undefined` = server viejo (no las manda); `null` = el server no pudo leerlas. Ninguno inventa un $0.
-  const ventas = basicData?.ventas
-  const compareVentas = compareData?.ventas ?? null
+  // Sin el desglose (cargando, falla, server viejo o `null`) no se inventa un $0: el Inicio enseña «cargando» o «—».
+  const ventas = ventasQuery.data?.ventas ?? null
+  const compareVentas = compareVentasQuery.data?.ventas ?? null
+  const ventasCargando = ventasQuery.isPending
   const ventasChange = useMemo(
     () => ({
       netSales: getComparisonPercentage(ventas?.netSales ?? 0, compareVentas?.netSales ?? 0),
@@ -417,6 +436,8 @@ export const useDashboardData = () => {
     ventas,
     compareVentas,
     ventasChange,
+    ventasQuery,
+    ventasCargando,
     // New engine-driven values
     orderStats,
     laborStats,

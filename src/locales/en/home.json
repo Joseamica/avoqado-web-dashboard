@@ -390,6 +390,8 @@
       "today": "Today",
       "ndLabel": "N/A",
       "compareFailed": "We couldn't load the comparison period: what you see is the current period only.",
+      "ventasFailed": "We couldn't calculate net and gross sales. The rest of this card is up to date.",
+      "ventasLoading": "Calculating sales",
       "details": {
         "grossSales": "Gross sales",
         "transactions": "Transactions",

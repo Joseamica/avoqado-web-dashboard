@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({
   actual: (() => Promise.resolve({})) as () => Promise<unknown>,
   compara: (() => Promise.resolve({})) as () => Promise<unknown>,
+  ventasActual: (() => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
+  ventasCompara: (() => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
   calendario: (() => Promise.resolve({ data: [] })) as () => Promise<unknown>,
   puedeLiquidacion: true,
   ANIO_COMPARA: 2020,
@@ -24,6 +26,10 @@ vi.mock('@/services/dashboard.progressive.service', () => ({
   DashboardProgressiveService: class {
     getBasicMetrics(rango: { from: Date }) {
       return rango.from.getUTCFullYear() === m.ANIO_COMPARA ? m.compara() : m.actual()
+    }
+    // El desglose de ventas del Inicio va en su propia petición (Asana 1221065540549451, dirección B).
+    getVentasDelInicio(rango: { from: Date }) {
+      return rango.from.getUTCFullYear() === m.ANIO_COMPARA ? m.ventasCompara() : m.ventasActual()
     }
   },
 }))
@@ -93,18 +99,15 @@ function pintar() {
 const ventasNetas = () => screen.queryByText('newHome.performance.netSales')
 const liquidacion = () => screen.getByText('newHome.side.todaySettlement').closest('[role="button"]') as HTMLElement
 
-const ventas = {
-  summary: { totalAmount: 1000, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 },
-  ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 },
-  payments: [],
-  reviews: [],
-}
+const ventas = { summary: { totalAmount: 1000, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 }, payments: [], reviews: [] }
 
 beforeEach(() => {
   onlineManager.setOnline(true)
   m.actual = () => Promise.resolve({ payments: [], reviews: [] })
   m.compara = () => Promise.resolve({ payments: [], reviews: [] })
   m.calendario = () => Promise.resolve({ data: [] })
+  m.ventasActual = () => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })
+  m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })
   m.puedeLiquidacion = true
 })
 afterEach(() => {
@@ -201,65 +204,65 @@ describe('Inicio si falla la carga', () => {
 })
 
 /**
- * Asana 1221065540549451 (1-dic): «Ventas netas» y «Ventas brutas» salían con el mismo número (lo cobrado), los
- * descuentos siempre en $0 y la mano de obra en 0.00 %. Ahora los cuatro números son los del Resumen de ventas.
+ * Asana 1221065540549451 (1-dic): «Ventas netas» y «Ventas brutas» salían con el mismo número (lo cobrado), los descuentos siempre
+ * en $0 y la mano de obra en 0.00 %. Ahora los cuatro números son los del Resumen de ventas y llegan en su PROPIA petición
+ * (dirección B del founder): lo demás de la tarjeta nunca los espera, y si fallan sólo ellos dicen «—» con «Reintentar».
  */
 describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
   const valorDe = (etiqueta: string) => screen.getByText(etiqueta).nextElementSibling?.textContent ?? ''
-  const conVentas = {
-    ...ventas,
-    summary: { ...ventas.summary, totalAmount: 1050 },
-    ventas: { grossSales: 1100, discounts: 50, refunds: 50, netSales: 1000 },
-  }
+  const filaDe = (etiqueta: string) => screen.getByText(etiqueta).closest('div')?.parentElement as HTMLElement
+  const desglose = { ventas: { grossSales: 1100, discounts: 50, refunds: 50, netSales: 1000 } }
 
-  it('brutas − descuentos − devoluciones = netas, cada una en su renglón; sin «mano de obra»', async () => {
-    m.actual = () => Promise.resolve(conVentas)
-    m.compara = () => Promise.resolve({ ...conVentas, ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+  it('brutas − devoluciones − descuentos = netas, cada una en su renglón; sin «mano de obra»', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => Promise.resolve(desglose)
+    m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
     pintar()
     await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
     expect(valorDe('newHome.performance.details.grossSales')).toMatch(/1,100/)
     expect(valorDe('newHome.performance.details.discounts')).toMatch(/50/)
     expect(valorDe('newHome.performance.details.refunds')).toMatch(/50/)
     expect(screen.queryByText('newHome.performance.details.laborShare')).toBeNull()
+    expect(screen.queryByText('newHome.performance.ventasFailed')).toBeNull()
     // La flecha de «Ventas netas» compara netas contra netas: 1,000 contra 800.
     await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
   })
 
-  // Codex r2 #1 y #2: el servidor no pudo leer el Resumen (`ventas: null`): no se enseña lo cobrado como «Ventas netas» ni un
-  // «-100 %» contra el periodo anterior; lo demás de la tarjeta sigue.
-  it('desglose vacío (null): netas «—», sin flecha inventada y lo demás sigue', async () => {
-    m.actual = () => Promise.resolve({ ...conVentas, ventas: null })
-    m.compara = () => Promise.resolve(conVentas)
+  it('mientras llega el desglose, lo demás de la tarjeta ya se ve y las ventas dicen «cargando», no $0', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => new Promise(() => {})
     pintar()
-    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toBe('—'))
-    expect(valorDe('newHome.performance.details.grossSales')).toBe('—')
-    expect(valorDe('newHome.performance.details.transactions')).toBe('3')
-    expect(document.body.textContent).not.toMatch(/-100%/)
+    await waitFor(() => expect(valorDe('newHome.performance.details.transactions')).toBe('3'))
+    expect(screen.getAllByLabelText('newHome.performance.ventasLoading').length).toBe(4)
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText(/\$/)).toBeNull()
+    expect(screen.queryByText('newHome.performance.ventasFailed')).toBeNull()
   })
 
-  // Codex r3 #1: con un servidor viejo (sin el campo) tampoco se enseña lo cobrado con la etiqueta de netas.
-  it('servidor viejo (sin el desglose): «—» en netas y renglones, sin inventar un $0 ni una flecha', async () => {
-    const viejo = { summary: ventas.summary, payments: [], reviews: [] }
-    m.actual = () => Promise.resolve(viejo)
-    m.compara = () => Promise.resolve(viejo)
+  it('el desglose falla (o el server es viejo): «—» sólo ahí, sin insignia, y «Reintentar» lo vuelve a pedir', async () => {
+    let intentos = 0
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => (++intentos === 1 ? Promise.reject(new Error('404')) : Promise.resolve(desglose))
     pintar()
-    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toBe('—'))
+    await screen.findByText('newHome.performance.ventasFailed')
+    expect(valorDe('newHome.performance.netSales')).toBe('—')
     expect(valorDe('newHome.performance.details.grossSales')).toBe('—')
-    expect(valorDe('newHome.performance.details.discounts')).toBe('—')
-    expect(valorDe('newHome.performance.details.refunds')).toBe('—')
     expect(valorDe('newHome.performance.details.transactions')).toBe('3')
-  })
-
-  // Codex r3 #2: si falta el dato de HOY no hay insignia; «N/D» decía «sin datos del periodo anterior», que sí llegó.
-  it('sin el dato de hoy no sale la insignia «N/D» (que culparía al periodo anterior)', async () => {
-    m.actual = () => Promise.resolve({ ...conVentas, ventas: null })
-    m.compara = () => Promise.resolve(conVentas)
-    pintar()
-    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toBe('—'))
-    // Sólo Transacciones, Venta media y Propinas comparan; el desglose que no llegó no lleva insignia.
-    expect(screen.getAllByText('newHome.performance.ndLabel').length).toBeLessThanOrEqual(1)
-    const filaDe = (etiqueta: string) => screen.getByText(etiqueta).closest('div')?.parentElement as HTMLElement
     expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
-    expect(within(filaDe('newHome.performance.details.refunds')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/-100%/)
+    const aviso = screen.getByText('newHome.performance.ventasFailed').closest('[role="alert"]') as HTMLElement
+    fireEvent.click(within(aviso).getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    expect(screen.queryByText('newHome.performance.ventasFailed')).toBeNull()
+  })
+
+  it('desglose vacío (al Resumen le faltaron cobros del QR anterior): «—» y el aviso, nunca un número a medias', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => Promise.resolve({ ventas: null })
+    m.ventasCompara = () => Promise.resolve(desglose)
+    pintar()
+    await screen.findByText('newHome.performance.ventasFailed')
+    expect(valorDe('newHome.performance.netSales')).toBe('—')
+    expect(valorDe('newHome.performance.details.refunds')).toBe('—')
+    expect(document.body.textContent).not.toMatch(/-100%/)
   })
 })
