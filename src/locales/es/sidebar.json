@@ -263,6 +263,7 @@
   "requiresKycVerification": "Requiere verificación KYC",
   "premiumPro": "Incluido en el Plan Pro",
   "premiumPremium": "Incluido en el Plan Premium",
+  "notInPlans": "Ya no se incluye en los planes",
   "acceptPayment": {
     "title": "Aceptar pago",
     "chargeCard": "Cargo a tarjeta",

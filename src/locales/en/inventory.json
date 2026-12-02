@@ -680,7 +680,7 @@
       "recipeBased": "Recipe-Based",
       "recipeBasedDesc": "For restaurants - tracks ingredients and calculates costs",
       "premiumBadge": "Premium",
-      "recipePremiumLocked": "Recipe-based products are part of the Premium plan",
+      "recipePremiumLocked": "Recipe-based products are part of the {{plan}} plan",
       "recipePremiumTitle": "Recipes are part of Premium",
       "recipePremiumBody": "This product uses a recipe, but advanced inventory isn't included in your current plan. Upgrade to Premium to edit recipes and ingredient tracking.",
       "recipePremiumUpgrade": "Upgrade to Premium",

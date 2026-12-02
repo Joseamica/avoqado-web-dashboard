@@ -162,7 +162,8 @@ const sellable = (grid: FeatureGrid, code: string) => grid.entries.some(e => e.f
 /**
  * ¿La función se compró SUELTA? Lo dice el origen del renglón que manda el SERVIDOR (`PLAN` = vino con el plan; `CONTRACT` o
  * `STANDALONE` = suelta), nunca el `minimumTier` de hoy: un Pro que trajo Promociones la conserva aunque hoy sea de Premium
- * (Codex r7 #5). Sólo sin un origen que lo diga (servidor anterior) se mira si el plan la incluye hoy.
+ * (Codex r7 #5). `NONE`, `GRANDFATHERED` y `FREE` no dicen de qué suscripción vino: caen a propósito a `!inPlan` (su `minimumTier`),
+ * del lado seguro: en la duda cuenta como suelta y el cambio queda en «Cambio asistido», nunca en un reemplazo que la pierda.
  */
 const boughtAlone = (grid: FeatureGrid, tier: 'PRO' | 'PREMIUM', code: string) => {
   const source = grid.entries.find(e => e.featureCode === code)?.access.source

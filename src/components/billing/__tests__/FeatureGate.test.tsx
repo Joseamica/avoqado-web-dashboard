@@ -598,6 +598,16 @@ describe('FeatureGate', () => {
       expect(screen.queryByText(/featureGate\.planPrice/)).not.toBeInTheDocument()
     })
 
+    it('si el plan que la abre es Gratis y aun así no hay acceso, no ofrece «Mejora a Gratis»: escríbenos', () => {
+      ofertaActual.valor = OFERTA_CON_LISTAS
+      // v1: el acceso es la foto exacta del SERVIDOR; RESERVATIONS todavía no viene en ella.
+      mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS', { accessSchemaVersion: 1, grantedFeatureCodes: [] } as never), isLoading: false })
+      gate('RESERVATIONS')
+      expect(screen.queryByText(/featureGate\.upgrade/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/featureGate\.planPrice/)).not.toBeInTheDocument()
+      expect(screen.getByText('featureGate.bodyNotOnSale:Gratis')).toBeInTheDocument()
+    })
+
     it('sin listas, la misma función decide como hoy (Pro por default)', () => {
       ofertaActual.valor = OFERTA_V1
       mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS'), isLoading: false })

@@ -40,7 +40,7 @@ const ACCENT: Record<string, string> = {
  * El SERVIDOR quitó la función de todos los planes: no se manda a contratar un plan que no la trae (Codex r7). Quien la pagó
  * suelta ya entró por la concesión; a los demás, escribirnos (o pedírsela al dueño).
  */
-function FueraDeLosPlanes({ feature, children }: { feature: string; children: React.ReactNode }) {
+function FueraDeLosPlanes({ feature, texto, children }: { feature: string; texto: string; children: React.ReactNode }) {
   const { t } = useTranslation('billing')
   const { canPurchase } = useFeaturePrice(feature, { enabled: false })
   return (
@@ -53,7 +53,7 @@ function FueraDeLosPlanes({ feature, children }: { feature: string; children: Re
           <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-muted text-muted-foreground">
             <Lock className="h-6 w-6" />
           </div>
-          <p className="mx-auto mb-3 max-w-[30ch] text-sm text-muted-foreground">{t('featureGate.notInPlans')}</p>
+          <p className="mx-auto mb-3 max-w-[30ch] text-sm text-muted-foreground">{texto}</p>
           {canPurchase ? (
             <a
               className="text-xs underline underline-offset-2 hover:text-foreground"
@@ -84,7 +84,16 @@ export function FeatureGate({ feature, requiredTier, children }: FeatureGateProp
   const tierName = useNombreDelPlan(tierId ?? 'PRO', { enabled: !hasAccess })
 
   if (hasAccess) return <>{children}</>
-  if (tierId === null) return <FueraDeLosPlanes feature={feature}>{children}</FueraDeLosPlanes>
+  // Sin plan que la traiga, o con Gratis (no hay a qué «mejorar»: la foto del acceso aún no la trae), sin invitar a un plan.
+  if (tierId === null || tierId === 'FREE')
+    return (
+      <FueraDeLosPlanes
+        feature={feature}
+        texto={tierId === null ? t('featureGate.notInPlans') : t('featureGate.bodyNotOnSale', { tier: tierName })}
+      >
+        {children}
+      </FueraDeLosPlanes>
+    )
 
   const def = getTierDef(tierId)
   const Icon = def.icon

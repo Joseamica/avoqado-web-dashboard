@@ -437,6 +437,21 @@ describe('a function the plan brought is never «bought alone» because of its m
     expect(planOperation(input)).toMatchObject({ kind: 'HYBRID_DROP', replaceSubscriptionIds: ['sub_h'] })
   })
 
+  it('NONE, GRANDFATHERED and FREE say nothing about where it came from: they fall to minimumTier, on the safe (assisted) side', () => {
+    for (const source of ['NONE', 'GRANDFATHERED', 'FREE'] as const) {
+      const entries = [entry('RESERVATIONS', 'PRO', 'PLAN', 129), entry('COMMISSIONS', 'PREMIUM', source, 199)]
+      const input = {
+        ...base,
+        origin: contractOrigin('PRO', 'sub_h'),
+        target: 'FREE' as const,
+        marked: ['RESERVATIONS'],
+        grid: grid(entries),
+        replacements: replacements([{ subscriptionId: 'sub_h', featureCodes: ['RESERVATIONS', 'COMMISSIONS'], replaceable: true }]),
+      }
+      expect(planOperation(input)).toEqual({ kind: 'ASSISTED', tier: 'FREE' })
+    }
+  })
+
   it('… while a function the server marks as bought alone keeps it assisted', () => {
     const entries = [entry('RESERVATIONS', 'PRO', 'PLAN', 129), entry('COMMISSIONS', 'PREMIUM', 'STANDALONE', 199)]
     const input = {

@@ -46,13 +46,20 @@ vi.mock('@/hooks/use-current-venue', () => ({
   }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
-const access = vi.hoisted(() => ({ cfdi: false, variants: true, inventory: true, resolved: true, stations: true }))
+const access = vi.hoisted(() => ({
+  cfdi: false,
+  variants: true,
+  inventory: true,
+  resolved: true,
+  stations: true,
+  inventoryTier: 'PREMIUM' as 'PRO' | 'PREMIUM' | null,
+}))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useTierFeatureAccess: (code: string) => ({
     hasAccess: code === 'CFDI' ? access.cfdi : code === 'PRODUCT_VARIANTS' ? access.variants : access.inventory,
     isResolved: access.resolved,
     isLoading: false,
-    requiredTier: 'PRO',
+    requiredTier: code === 'INVENTORY_TRACKING' ? access.inventoryTier : 'PRO',
   }),
 }))
 vi.mock('@/hooks/use-print-stations', () => ({
@@ -80,7 +87,7 @@ vi.mock('@/hooks/use-image-uploader', () => {
 })
 vi.mock('@/features/master-catalog/use-master-catalog-error', () => ({ useMasterCatalogError: () => () => false }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es-MX' } }),
+  useTranslation: () => ({ t: (key: string, o?: { plan?: string }) => (o?.plan ? `${key}:${o.plan}` : key), i18n: { language: 'es-MX' } }),
 }))
 
 import { ProductWizardDialog } from '../ProductWizardDialog'
@@ -146,6 +153,7 @@ beforeEach(() => {
   access.inventory = true
   access.resolved = true
   access.stations = true
+  access.inventoryTier = 'PREMIUM'
   menu.getMenuCategories.mockResolvedValue([{ id: 'c1', name: 'General' }])
   menu.getModifierGroups.mockResolvedValue([{ id: 'm1', name: 'Empaque de regalo', modifiers: [] }])
   menu.getIvaPorProducto.mockResolvedValue({
@@ -390,9 +398,24 @@ describe('simple product sections', () => {
     access.variants = false; access.inventory = false
     mount({ productType: 'FOOD_AND_BEV' })
     await waitFor(() => expect(opener('recipe')).toBeDisabled())
-    expect(screen.getAllByText('wizard.step2.premiumBadge').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('venuesSwitcher.tier.premium').length).toBeGreaterThan(0)
     expect(opener('variants')).toBeDisabled()
     expect(screen.getByText('alta.casillaBloqueada')).toBeVisible()
+  })
+  it('la insignia de la receta dice el plan que la trae según el SERVIDOR, no «Premium» fijo', async () => {
+    access.inventory = false; access.inventoryTier = 'PRO'
+    mount({ productType: 'FOOD_AND_BEV' })
+    await waitFor(() => expect(opener('recipe')).toBeDisabled())
+    expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
+    expect(screen.queryByText('venuesSwitcher.tier.premium')).toBeNull()
+    expect(screen.getAllByText('venuesSwitcher.tier.pro').length).toBeGreaterThan(0)
+  })
+  it('si ya ningún plan trae la receta, no lleva insignia de plan', async () => {
+    access.inventory = false; access.inventoryTier = null
+    mount({ productType: 'FOOD_AND_BEV' })
+    await waitFor(() => expect(opener('recipe')).toBeDisabled())
+    expect(screen.queryByText(/venuesSwitcher\.tier\./)).toBeNull()
+    expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
   })
   it('does not show preparation when there are no stations', async () => {
     access.stations = false; mount({ productType: 'FOOD_AND_BEV' })

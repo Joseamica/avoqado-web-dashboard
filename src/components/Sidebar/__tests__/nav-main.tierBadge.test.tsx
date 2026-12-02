@@ -12,11 +12,11 @@ vi.mock('@/hooks/usePlanOffer', async () => {
 
 import { NavMain } from '../nav-main'
 
-const pintar = () =>
+const pintar = (gatedFeature = 'PROMOTIONS') =>
   render(
     <MemoryRouter initialEntries={['/venues/demo/home']}>
       <SidebarProvider>
-        <NavMain items={[{ title: 'Promociones', url: 'promotions', premiumLocked: true, gatedFeature: 'PROMOTIONS' }]} />
+        <NavMain items={[{ title: 'Función', url: 'funcion', premiumLocked: true, gatedFeature }]} />
       </SidebarProvider>
     </MemoryRouter>,
   )
@@ -35,6 +35,14 @@ describe('NavMain — ícono del plan de cada renglón', () => {
     ofertaActual.valor = OFERTA_CON_LISTAS
     pintar()
     expect(screen.getByLabelText('premiumPremium')).toBeInTheDocument()
+    expect(screen.queryByLabelText('premiumPro')).not.toBeInTheDocument()
+  })
+
+  it('una función que ya no trae ningún plan lleva el candado sin plan, ni corona ni «plan Premium»', () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    pintar('VARIABLE_WEIGHT_BARCODE')
+    expect(screen.getByLabelText('notInPlans')).toBeInTheDocument()
+    expect(screen.queryByLabelText('premiumPremium')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('premiumPro')).not.toBeInTheDocument()
   })
 })

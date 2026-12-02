@@ -85,6 +85,7 @@ import { cn, includesNormalized } from '@/lib/utils'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { PRODUCT_TYPE_LABELS } from '@/lib/product-types'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
+import { useNombreDelPlan } from '@/hooks/usePlanOffer'
 import { VARIANTES_INICIALES, VariantsSection, type ValorVariantes } from '@/features/product-variants/components/VariantsSection'
 import {
   filaParaServidor,
@@ -257,7 +258,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // exactly like the Recipes page. Free venues without an explicit grant cannot build recipe products.
   // na1d52b5: la receta (y editar las piezas de un producto que ya existe) siguen COMO HOY: las decide el plan del panel y, al guardar,
   // el candado del SERVIDOR. Decidirlas con la recomendación del SERVIDOR abría una familia de casos con respuestas viejas (Codex r4-r8).
-  const { hasAccess: hasInventoryTracking } = useTierFeatureAccess('INVENTORY_TRACKING')
+  const { hasAccess: hasInventoryTracking, requiredTier: planDeLaReceta } = useTierFeatureAccess('INVENTORY_TRACKING')
+  // El plan que trae la receta, de las listas del SERVIDOR; `null` = ya ningún plan la trae.
+  const nombreDelPlanDeLaReceta = useNombreDelPlan(planDeLaReceta ?? 'PREMIUM')
+  const recetaBloqueadaPorPlan =
+    planDeLaReceta === null ? t('billing:featureGate.notInPlans') : t('wizard.step2.recipePremiumLocked', { plan: nombreDelPlanDeLaReceta })
   const { venue, venueId, venueSlug, fullBasePath } = useCurrentVenue()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
   const navigate = useNavigate()
@@ -1759,11 +1764,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
               : t('wizard.step2.recommendationError')
             : tCommon('loading')) // sin red la consulta se PAUSA (Codex r2 #6)
         : opener === 'recipe' && !recetaDisponible
-          ? t(recetaSinPermiso ? 'wizard.step2.recommendationNoAccess' : 'wizard.step2.recipePremiumLocked')
+          ? recetaSinPermiso ? t('wizard.step2.recommendationNoAccess') : recetaBloqueadaPorPlan
           : undefined
     const tierBadge = id === 'variants' && accesoVariantes.isResolved && !accesoVariantes.hasAccess ? <VenueTierBadge tier={accesoVariantes.requiredTier} />
       : copyId === 'recipe' && !recetaDisponible && !recetaSinPermiso
-        ? <Badge variant="outline">{t('wizard.step2.premiumBadge')}</Badge> // con Premium y sin permiso no es el plan (encargo 27fd34)
+        ? <VenueTierBadge tier={planDeLaReceta} /> // con el plan y sin permiso no es el plan (encargo 27fd34)
         : undefined
     return <div key={opener} data-tour={id === 'inventory' && opener === preferredInventory ? 'product-wizard-track-inventory' : undefined} className="min-w-0">
       <ProductOptionalSection id={isOpen ? id : opener} title={t(`wizard.optional.${copyId}.title`)} description={t(`wizard.optional.${copyId}.description`)}
@@ -2200,7 +2205,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                 htmlFor="recipe-based-left"
                                 data-tour="product-wizard-method-recipe"
                                 aria-disabled={!recetaDisponible}
-                                title={!recetaDisponible ? (recetaSinPermiso ? t('wizard.step2.recommendationNoAccess') : t('wizard.step2.recipePremiumLocked')) : undefined}
+                                title={!recetaDisponible ? (recetaSinPermiso ? t('wizard.step2.recommendationNoAccess') : recetaBloqueadaPorPlan) : undefined}
                                 className={cn(
                                   'flex items-center gap-3 p-4 rounded-lg border transition-colors',
                                   !recetaDisponible ? 'cursor-not-allowed opacity-60 border-input' : 'cursor-pointer',
