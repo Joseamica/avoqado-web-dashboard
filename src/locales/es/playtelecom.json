@@ -610,13 +610,13 @@
       "omitir": "Omitir",
       "error": "Error"
     },
-    "createButton": "Crear {{count}} venta",
-    "createButton_plural": "Crear {{count}} ventas",
+    "createButton_one": "Crear {{count}} venta",
+    "createButton_other": "Crear {{count}} ventas",
     "resultTitle": "Resultado",
-    "createdSummary": "{{count}} creada",
-    "createdSummary_plural": "{{count}} creadas",
-    "omittedSummary": "{{count}} omitida",
-    "omittedSummary_plural": "{{count}} omitidas",
+    "createdSummary_one": "{{count}} creada",
+    "createdSummary_other": "{{count}} creadas",
+    "omittedSummary_one": "{{count}} omitida",
+    "omittedSummary_other": "{{count}} omitidas",
     "erroredSummary": "{{count}} con error",
     "noOrg": "No se encontró la organización actual",
     "uploadErrorTitle": "Error al procesar el archivo",
@@ -626,10 +626,10 @@
       "approved": "Aprobada",
       "rejected": "Rechazada"
     },
-    "rejectedCount": "{{count}} rechazada",
-    "rejectedCount_plural": "{{count}} rechazadas",
-    "rejectedSummary": "de ellas, {{count}} rechazada",
-    "rejectedSummary_plural": "de ellas, {{count}} rechazadas",
+    "rejectedCount_one": "{{count}} rechazada",
+    "rejectedCount_other": "{{count}} rechazadas",
+    "rejectedSummary_one": "de ellas, {{count}} rechazada",
+    "rejectedSummary_other": "de ellas, {{count}} rechazadas",
     "unknownHeadersTitle": "Hay columnas de tu archivo que no estoy leyendo",
     "unknownHeadersHint": "Si alguna de ellas debía afectar la venta (por ejemplo el estatus), revisa que su nombre coincida con el de la plantilla antes de confirmar.",
     "retry": "Reintentar",
@@ -638,7 +638,22 @@
     "portedDuplicate": "Este número portado ya fue registrado en otra venta",
     "duplicateOrg": "{{number}}: {{detail}}",
     "duplicateInFile": "También en este archivo: SIM {{sims}}",
-    "formatHintLinking": "Excel (.xlsx) con columnas: ID SIM, Promotor, ID Promotor, ID Tienda, Nombre de la Tienda, Fecha, Tipo de Venta, Forma de Pago, Monto de Venta, Número de vinculación y, en las portabilidades, Número portado. Opcionales: Estatus de Venta (Aprobada o Rechazada) y Motivo de Rechazo."
+    "formatHintLinking": "Excel (.xlsx) con columnas: ID SIM, Promotor, ID Promotor, ID Tienda, Nombre de la Tienda, Fecha, Tipo de Venta, Forma de Pago, Monto de Venta, Número de vinculación y, en las portabilidades, Número portado. Opcionales: Estatus de Venta (Aprobada o Rechazada) y Motivo de Rechazo.",
+    "notCreatedCount_one": "{{count}} no se creó",
+    "notCreatedCount_other": "{{count}} no se crearon",
+    "bucketDone": {
+      "crear": "Creada",
+      "omitir": "Omitida",
+      "error": "No se creó"
+    },
+    "resultRowsTitle": "Resultado por fila",
+    "retryHint": "Las filas «No se creó» no se guardaron. Vuelve a subir el mismo archivo: las que ya se crearon saldrán como «Omitir» y sólo se crearán las que faltan.",
+    "uploadSummary": {
+      "done": "Archivo leído",
+      "partial": "Archivo leído, con filas con error",
+      "success": "Listas para crear",
+      "errors": "Con error"
+    }
   },
   "common": {
     "active": "Activo",

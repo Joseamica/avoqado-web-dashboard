@@ -38,6 +38,12 @@ interface BulkUploadSectionProps {
    * Pass false when the page offers its own, format-specific template download.
    */
   showTemplateButton?: boolean
+  /**
+   * Textos de la tarjeta que aparece al leer el archivo. Por default dicen «Carga completada · Exitosos», que es lo
+   * correcto en la carga de stock (ahí leer ES cargar); una página que sólo arma una vista previa los cambia para no
+   * decir «completada» antes de crear nada (hz:0b19f986:D6).
+   */
+  summaryLabels?: { done?: string; partial?: string; success?: string; errors?: string }
 }
 
 /** MIME types accepted per extension, used to validate a dropped file (drag & drop has no `accept` filtering). */
@@ -77,6 +83,7 @@ export const BulkUploadSection: React.FC<BulkUploadSectionProps> = ({
   dragDropLabel,
   formatHint,
   showTemplateButton = true,
+  summaryLabels,
 }) => {
   const { t } = useTranslation(['playtelecom', 'common'])
   const [isDragging, setIsDragging] = useState(false)
@@ -184,8 +191,8 @@ export const BulkUploadSection: React.FC<BulkUploadSectionProps> = ({
               )}
               <span className="font-semibold">
                 {uploadResult.errors === 0
-                  ? t('playtelecom:stock.upload.success', { defaultValue: 'Carga completada' })
-                  : t('playtelecom:stock.upload.partial', { defaultValue: 'Carga parcial' })}
+                  ? (summaryLabels?.done ?? t('playtelecom:stock.upload.success', { defaultValue: 'Carga completada' }))
+                  : (summaryLabels?.partial ?? t('playtelecom:stock.upload.partial', { defaultValue: 'Carga parcial' }))}
               </span>
             </div>
             <Button variant="ghost" size="sm" onClick={resetUpload}>
@@ -197,11 +204,11 @@ export const BulkUploadSection: React.FC<BulkUploadSectionProps> = ({
               Total: <strong>{uploadResult.total}</strong>
             </span>
             <span className="text-green-600 dark:text-green-400">
-              Exitosos: <strong>{uploadResult.success}</strong>
+              {summaryLabels?.success ?? 'Exitosos'}: <strong>{uploadResult.success}</strong>
             </span>
             {uploadResult.errors > 0 && (
               <span className="text-red-600 dark:text-red-400">
-                Errores: <strong>{uploadResult.errors}</strong>
+                {summaryLabels?.errors ?? 'Errores'}: <strong>{uploadResult.errors}</strong>
               </span>
             )}
           </div>
