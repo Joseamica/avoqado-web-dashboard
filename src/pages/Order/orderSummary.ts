@@ -60,3 +60,25 @@ export function orderCardsForTab(groups: OrderSummaryGroup[] | undefined, tab: s
   }
   return { count, total, avgTicket: count > 0 ? total / count : 0 }
 }
+
+// ─── Pestaña «Cancelados» (hz:e9a77248:D4, 2-dic-2026) ──────────────────────
+// El SERVIDOR deja fuera CANCELLED (y PENDING, DELETED) cuando no le llegan estados (`buildOrdersWhereClause`, 4-feb), y esta
+// pestaña (17-mar) filtraba en el navegador lo que ya había llegado: nació en 0 y vacía. Ahora la pestaña se las pide, y su
+// número sale de un resumen aparte pedido con esos estados. «Todos» no cambia (sigue sin canceladas, como la regla del SERVIDOR).
+
+/** Los estados que el listado le pide al SERVIDOR: el filtro elegido si hay; si no, los de «Cancelados» en esa pestaña. */
+export function statusesDelListado(tab: string, statusFilter: string[]): string[] | undefined {
+  if (statusFilter.length > 0) return statusFilter
+  return tab === 'cancelled' ? [...ORDER_TAB_STATUSES.cancelled] : undefined
+}
+
+/** Los conteos de las pestañas; sin filtro de estado, «Cancelados» sale del resumen aparte (los `groups` normales no la traen). */
+export function orderTabCountsConCanceladas(
+  groups: OrderSummaryGroup[] | undefined,
+  cancelledGroups: OrderSummaryGroup[] | undefined,
+  statusFilter: string[],
+): Record<OrderStatusTab, number> {
+  const counts = orderTabCounts(groups)
+  if (statusFilter.length === 0) counts.cancelled = orderTabCounts(cancelledGroups).cancelled
+  return counts
+}
