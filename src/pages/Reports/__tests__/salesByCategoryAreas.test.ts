@@ -78,7 +78,7 @@ function csvDeAntes(categorias: CategorySalesMetrics[], totals: SalesByCategoryR
     '100%',
   ])
   const csvContent = rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
-  return '﻿' + csvContent
+  return '\uFEFF' + csvContent
 }
 
 const SIN_AREAS = [
@@ -122,7 +122,7 @@ describe('sin ninguna área: todo como siempre', () => {
     expect(csv).not.toContain('Área')
     expect(csv).not.toContain('Subtotal')
     expect(csv.split('\n')).toHaveLength(SIN_AREAS.length + 2)
-    expect(csv.split('\n')[0]).toBe('﻿"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas"')
+    expect(csv.split('\n')[0]).toBe('\uFEFF"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas"')
   })
 
   it('sin ventas en el periodo el CSV es el de antes (sólo encabezado y total, sin dividir entre cero)', () => {
@@ -152,6 +152,21 @@ describe('sin ninguna área: todo como siempre', () => {
   })
 })
 
+describe('comillas dentro de un nombre (RFC 4180)', () => {
+  it('sin áreas: la comilla de una categoría se duplica y el renglón no se parte', () => {
+    const categorias = [cat('Barra "Norte"', 100, { itemsSold: 1, unitsSold: 1 })]
+    const lineas = csvDeVentasPorCategoria(categorias, totalesDe(categorias), POR_VENTAS, ENCABEZADOS).split('\n')
+    expect(lineas[1]).toBe('"Barra ""Norte""","1","1","100.00","0.00","100.0%"')
+  })
+
+  it('con áreas: también la del área', () => {
+    const categorias = [cat('Cafés "de olla"', 100, { itemsSold: 1, unitsSold: 1, reportArea: 'Barra "Norte"' })]
+    const lineas = csvDeVentasPorCategoria(categorias, totalesDe(categorias), POR_VENTAS, ENCABEZADOS).split('\n')
+    expect(lineas[1]).toBe('"Cafés ""de olla""","1","1","100.00","0.00","100.0%","Barra ""Norte"""')
+    expect(lineas[2]).toBe('"Subtotal","1","1","100.00","0.00","100.0%","Barra ""Norte"""')
+  })
+})
+
 describe('con áreas', () => {
   it('junta las categorías bajo su área, con su subtotal, y «Sin área» al final', () => {
     const grupos = agruparPorArea(CON_AREAS, POR_VENTAS)
@@ -164,6 +179,28 @@ describe('con áreas', () => {
     expect(grupos[0].subtotal).toEqual({ itemsSold: 24, unitsSold: 29, grossSales: 1060, discounts: 0, netSales: 1060 })
     expect(grupos[1].subtotal).toEqual({ itemsSold: 15, unitsSold: 42, grossSales: 840, discounts: 50, netSales: 790 })
     expect(grupos[2].subtotal).toEqual({ itemsSold: 2, unitsSold: 2, grossSales: 100, discounts: 0, netSales: 100 })
+  })
+
+  it('🔴 el subtotal es la suma de lo que se VE en cada renglón: dos de $1.004 dan $2.00, no $2.01', () => {
+    // Dos categorías de una misma área que vendieron 100 g a $10.04/kg: cada renglón se ve en $1.00.
+    const porPeso = [
+      cat('BIZCOCHERO', 1.004, { reportArea: 'Panadería', itemsSold: 1, unitsSold: 1, netSales: 1.004 }),
+      cat('FRANCESERO', 1.004, { reportArea: 'Panadería', itemsSold: 1, unitsSold: 1, netSales: 1.004 }),
+    ]
+    const [panaderia] = agruparPorArea(porPeso, POR_VENTAS)
+    expect(panaderia.subtotal).toEqual({ itemsSold: 2, unitsSold: 2, grossSales: 2, discounts: 0, netSales: 2 })
+
+    const lineas = csvDeVentasPorCategoria(porPeso, totalesDe(porPeso), POR_VENTAS, ENCABEZADOS).split('\n')
+    expect(lineas.slice(1, 4).map(l => l.split(',')[3])).toEqual(['"1.00"', '"1.00"', '"2.00"'])
+  })
+
+  it('el subtotal no arrastra centavos de flotante: 0.1 + 0.2 es 0.30 exacto', () => {
+    const [grupo] = agruparPorArea(
+      [cat('A', 0.1, { reportArea: 'Barra', discounts: 0.1 }), cat('B', 0.2, { reportArea: 'Barra', discounts: 0.2 })],
+      POR_VENTAS,
+    )
+    expect(grupo.subtotal.grossSales).toBe(0.3)
+    expect(grupo.subtotal.discounts).toBe(0.3)
   })
 
   it('los subtotales suman el total general: agrupar no pierde ni duplica ventas', () => {
@@ -204,7 +241,7 @@ describe('con áreas', () => {
     const lineas = csvDeVentasPorCategoria(CON_AREAS, totales, POR_VENTAS, ENCABEZADOS).split('\n')
 
     expect(lineas).toEqual([
-      '﻿"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas","Área"',
+      '\uFEFF"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas","Área"',
       '"BEBIDAS CALIENTES","20","25","900.00","0.00","45.0%","Cafetería"',
       '"ALIMENTOS","4","4","160.00","0.00","8.0%","Cafetería"',
       '"Subtotal","24","29","1060.00","0.00","53.0%","Cafetería"',

@@ -26,6 +26,7 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { textoDelServidor } from '@/utils/apiError'
 import { rechazoAlBorrarCategoria } from './rechazoAlBorrar'
 import { AreaDeReportesField } from './components/AreaDeReportesField'
+import { salesByCategoryKeys } from '@/services/reports/salesByCategory.service'
 
 export default function CategoryId() {
   const { t } = useTranslation('menu')
@@ -73,15 +74,26 @@ export default function CategoryId() {
   const idsDeVariantes = useMemo(() => new Set((products ?? []).filter(p => p.productGroupId).map(p => p.id)), [products])
   const from = (location.state as any)?.from || '/'
 
+  // Área de reportes (hz:5fad4f26:D1): lo último que dijo el SERVIDOR. La ficha sólo manda el área si el dueño la cambió respecto
+  // de esto: una ficha abierta desde antes no le borra a otro gerente el área que puso mientras tanto.
+  const areaGuardada = useRef<string | null>(null)
+
   const saveCategory = useMutation({
     mutationFn: async formValues => {
       return await updateMenuCategory(venueId!, categoryId!, formValues)
     },
-    onSuccess: () => {
+    onSuccess: guardada => {
       toast({
         title: t('categoryDetail.toasts.saved'),
         description: t('categories.toasts.saved'),
       })
+      // El área como quedó guardada (pudo reusar una equivalente: «panaderia» → «Panadería») sale de la RESPUESTA del guardado.
+      if (guardada && 'reportArea' in guardada) {
+        areaGuardada.current = guardada.reportArea ?? null
+        form.setValue('reportArea', areaGuardada.current)
+      }
+      // «Ventas por categoría» agrupa por área y guarda su respuesta 5 minutos: se vuelve a pedir (también su descarga).
+      queryClient.invalidateQueries({ queryKey: salesByCategoryKeys.all })
       queryClient.invalidateQueries({ queryKey: ['category', categoryId] }) // Refetch product data
       // El nombre pudo cambiar: las listas que lo enseñan (Categorías, la ficha del menú, los selectores) se vuelven a pedir.
       for (const lista of ['categories', 'menu-categories', 'menuCategories']) {
@@ -162,8 +174,9 @@ export default function CategoryId() {
       form.setValue('defaultSatUnitKey', (data as any).defaultSatUnitKey ?? null)
       // Print-station default — prefill so the selector shows the saved station.
       form.setValue('printStationId', (data as any).printStationId ?? null)
-      // Área de reportes (hz:5fad4f26:D1): tras guardar enseña la que quedó en el servidor (pudo reusar una equivalente).
-      form.setValue('reportArea', data.reportArea ?? null)
+      // Área de reportes (hz:5fad4f26:D1): la del servidor, que es contra la que se decide si el dueño la cambió.
+      areaGuardada.current = data.reportArea ?? null
+      form.setValue('reportArea', areaGuardada.current)
     }
   }, [data, form])
 
@@ -186,7 +199,7 @@ export default function CategoryId() {
     if (nombreGuardado) form.setValue('name', nombreGuardado)
   }, [nombreGuardado, form])
 
-  function onSubmit(formValues: any) {
+  function onSubmit({ reportArea: areaElegida = null, ...formValues }: any) {
     // Transform the data to match server expectations
     const transformedData = {
       ...formValues,
@@ -215,8 +228,9 @@ export default function CategoryId() {
           }
         : {}),
       printStationId: formValues.printStationId ?? null,
-      // Área de reportes: null = sin área. El servidor reusa la equivalente que ya exista.
-      reportArea: formValues.reportArea ?? null,
+      // Área de reportes: SÓLO si cambió respecto de la del servidor (null = quitarla). Sin tocarla no viaja, y el servidor no
+      // la toca. Con texto, el servidor reusa la equivalente que ya exista.
+      ...(areaElegida !== areaGuardada.current ? { reportArea: areaElegida } : {}),
     }
 
     // Handle time values: send null for empty values, keep valid times

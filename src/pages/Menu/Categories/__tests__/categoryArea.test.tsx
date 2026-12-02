@@ -3,6 +3,9 @@
  *
  * El área es opcional y sólo para reportes. Se ELIGE de las que ya usa el negocio o se crea ahí mismo; si lo escrito es una que
  * ya existe con otras mayúsculas o acentos, se ofrece la existente y no una nueva (no conviven «Panaderia» y «Panadería»).
+ *
+ * La ficha sólo MANDA el área si el dueño la cambió (una ficha abierta desde antes no le borra a otro gerente la que puso), toma
+ * la que quedó guardada de la respuesta del guardado, y avisa a «Ventas por categoría» que se vuelva a pedir.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -22,7 +25,18 @@ vi.mock('@/services/menu.service', () => svc)
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-tienda' }) }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: false, isResolved: true }) }))
+// CFDI apagado (como en las demás pruebas de la ficha); el plan de reportes avanzados lo decide cada prueba.
+const plan = vi.hoisted(() => ({ reportes: true, resuelto: true }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useTierFeatureAccess: (feature: string) =>
+    feature === 'ADVANCED_REPORTS'
+      ? { hasAccess: plan.reportes, isResolved: plan.resuelto, requiredTier: 'PRO', isLoading: false }
+      : { hasAccess: false, isResolved: true, requiredTier: 'PRO', isLoading: false },
+}))
+// La insignia de plan de siempre (lee la oferta por red): aquí sólo importa que salga, y con qué plan.
+vi.mock('@/components/venue-tier-badge', () => ({
+  VenueTierBadge: ({ tier }: { tier: string }) => <span data-testid="insignia-de-plan">{tier}</span>,
+}))
 vi.mock('@/components/alert-dialog', () => ({ default: () => null }))
 vi.mock('@/components/SatKeyPicker', () => ({ SatKeyPicker: () => null }))
 vi.mock('@/components/PrintStationField', () => ({ PrintStationField: () => null }))
@@ -54,6 +68,7 @@ function categoria(over: Record<string, unknown> = {}) {
 
 function pintar() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const invalidar = vi.spyOn(qc, 'invalidateQueries')
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/categories/c1']}>
@@ -63,6 +78,7 @@ function pintar() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return { invalidar }
 }
 
 // Con margen: la ficha completa tarda en pintarse cuando la máquina va cargada, y el área llega después de leer la categoría.
@@ -76,6 +92,8 @@ const botonGuardar = () => screen.getByRole('button', { name: 'categoryDetail.bu
 const buscador = () => screen.findByPlaceholderText('categoryDetail.reports.searchPlaceholder', undefined, ESPERA)
 
 beforeEach(() => {
+  plan.reportes = true
+  plan.resuelto = true
   toast.mockReset()
   svc.updateMenuCategory.mockReset()
   svc.updateMenuCategory.mockResolvedValue({})
@@ -170,8 +188,8 @@ describe('área de reportes en la ficha de la categoría', { timeout: 20_000 }, 
     expect(svc.updateMenuCategory).toHaveBeenCalledWith('v1', 'c1', expect.objectContaining({ reportArea: null }))
   })
 
-  it('un guardado que no tocó el área manda la que ya tenía (no la borra)', async () => {
-    svc.getMenuCategory.mockResolvedValue(categoria({ reportArea: 'Panadería' }))
+  it('🔴 un guardado que no tocó el área NO la manda: no le borra a otro gerente la que puso mientras la ficha estaba abierta', async () => {
+    // La ficha se abrió cuando la categoría no tenía área (otro gerente se la puso después).
     const user = userEvent.setup()
     pintar()
 
@@ -182,10 +200,122 @@ describe('área de reportes en la ficha de la categoría', { timeout: 20_000 }, 
     await user.click(botonGuardar())
 
     await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
-    expect(svc.updateMenuCategory).toHaveBeenCalledWith(
-      'v1',
-      'c1',
-      expect.objectContaining({ name: 'Bizcochera', reportArea: 'Panadería' }),
-    )
+    const enviado = svc.updateMenuCategory.mock.calls[0][2]
+    expect(enviado).toMatchObject({ name: 'Bizcochera' })
+    expect(enviado).not.toHaveProperty('reportArea')
+  })
+
+  it('tampoco la manda si ya tenía área y no se tocó, ni si se eligió y se regresó a la que tenía', async () => {
+    svc.getMenuCategory.mockResolvedValue(categoria({ reportArea: 'Panadería' }))
+    const user = userEvent.setup()
+    pintar()
+
+    await esperarArea('Panadería')
+    await user.click(await selector())
+    await user.click(await screen.findByRole('option', { name: 'Cafetería' }, ESPERA))
+    await esperarArea('Cafetería')
+    await user.click(await selector())
+    await user.click(await screen.findByRole('option', { name: 'Panadería' }, ESPERA))
+    await esperarArea('Panadería')
+    await user.click(botonGuardar())
+
+    await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
+    expect(svc.updateMenuCategory.mock.calls[0][2]).not.toHaveProperty('reportArea')
+  })
+
+  it('🔴 tras guardar enseña el área de la RESPUESTA (la que el servidor reusó) y ya no la vuelve a mandar', async () => {
+    // Sin la lista de áreas (falló), el dueño crea «panaderia»; el servidor contesta con la que ya existía, «Panadería».
+    svc.getMenuCategories.mockRejectedValue(new Error('sin red'))
+    svc.updateMenuCategory.mockResolvedValue({ id: 'c1', name: 'Bizcochero', reportArea: 'Panadería' })
+    const user = userEvent.setup()
+    pintar()
+
+    await user.click(await selector())
+    await user.type(await buscador(), 'panaderia')
+    await user.click(await screen.findByRole('option', { name: 'categoryDetail.reports.newArea:panaderia' }, ESPERA))
+    await esperarArea('panaderia')
+    await user.click(botonGuardar())
+
+    await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
+    expect(svc.updateMenuCategory.mock.calls[0][2]).toMatchObject({ reportArea: 'panaderia' })
+    await esperarArea('Panadería')
+
+    // Otro guardado (del nombre) ya no manda el área: la del servidor es la que tiene.
+    const nombre = (await screen.findByLabelText('forms.name', undefined, ESPERA)) as HTMLInputElement
+    await user.clear(nombre)
+    await user.type(nombre, 'Bizcochera')
+    await user.click(botonGuardar())
+    await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(2), ESPERA)
+    expect(svc.updateMenuCategory.mock.calls[1][2]).not.toHaveProperty('reportArea')
+  })
+
+  it('al guardar se vuelve a pedir «Ventas por categoría» (agrupa por área y guarda su respuesta 5 minutos)', async () => {
+    const user = userEvent.setup()
+    const { invalidar } = pintar()
+
+    await user.click(await selector())
+    await user.click(await screen.findByRole('option', { name: 'Panadería' }, ESPERA))
+    await user.click(botonGuardar())
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'categoryDetail.toasts.saved' })), ESPERA)
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['salesByCategory'] })
+  })
+
+  it('mientras carga la lista dice «Cargando…» y no «crea la primera área»', async () => {
+    svc.getMenuCategories.mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    pintar()
+
+    await user.click(await selector())
+    expect(await screen.findByText('categoryDetail.reports.loading', undefined, ESPERA)).toBeInTheDocument()
+    expect(screen.queryByText('categoryDetail.reports.empty')).not.toBeInTheDocument()
+  })
+
+  it('si la lista falla lo dice, y no «crea la primera área» (puede que sí haya áreas)', async () => {
+    svc.getMenuCategories.mockRejectedValue(new Error('sin red'))
+    const user = userEvent.setup()
+    pintar()
+
+    await user.click(await selector())
+    expect(await screen.findByText('categoryDetail.reports.loadError', undefined, ESPERA)).toBeInTheDocument()
+    expect(screen.queryByText('categoryDetail.reports.empty')).not.toBeInTheDocument()
+  })
+
+  it('sin ninguna área en el negocio (lista cargada) sí invita a crear la primera', async () => {
+    svc.getMenuCategories.mockResolvedValue([{ id: 'c1', name: 'Bizcochero', reportArea: null }])
+    const user = userEvent.setup()
+    pintar()
+
+    await user.click(await selector())
+    expect(await screen.findByText('categoryDetail.reports.empty', undefined, ESPERA)).toBeInTheDocument()
+  })
+
+  it('con el plan de reportes avanzados no sale ningún aviso de plan', async () => {
+    pintar()
+
+    await selector()
+    expect(screen.queryByText('categoryDetail.reports.planHint')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('insignia-de-plan')).not.toBeInTheDocument()
+  })
+
+  it('🔴 sin el plan de reportes avanzados dice dónde se ve y qué plan pide, con la insignia de plan; el campo sigue sirviendo', async () => {
+    plan.reportes = false
+    const user = userEvent.setup()
+    pintar()
+
+    expect(await screen.findByText('categoryDetail.reports.planHint', undefined, ESPERA)).toBeInTheDocument()
+    expect(screen.getByTestId('insignia-de-plan')).toHaveTextContent('PRO')
+    await user.click(await selector())
+    await user.click(await screen.findByRole('option', { name: 'Panadería' }, ESPERA))
+    await esperarArea('Panadería')
+  })
+
+  it('mientras no se sabe el plan (cargando o sin respuesta) no se avisa de más', async () => {
+    plan.reportes = false
+    plan.resuelto = false
+    pintar()
+
+    await selector()
+    expect(screen.queryByText('categoryDetail.reports.planHint')).not.toBeInTheDocument()
   })
 })

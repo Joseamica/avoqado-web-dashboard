@@ -22,6 +22,7 @@ vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => 
 vi.mock('@/components/alert-dialog', () => ({ default: () => null }))
 vi.mock('@/components/SatKeyPicker', () => ({ SatKeyPicker: () => null }))
 vi.mock('@/components/PrintStationField', () => ({ PrintStationField: () => null }))
+vi.mock('@/components/venue-tier-badge', () => ({ VenueTierBadge: () => null }))
 const migas = vi.hoisted(() => ({ setCustomSegment: vi.fn(), clearCustomSegment: vi.fn() }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => migas }))
 vi.mock('react-i18next', () => ({

@@ -52,19 +52,21 @@ export function agruparPorArea(categorias: readonly CategorySalesMetrics[], orde
     else porArea.set(area, [c])
   }
 
+  // El dinero del subtotal es la suma de lo que SE VE en cada renglón: cada categoría se redondea a centavos antes de sumar
+  // (enteros en centavos). Sumar primero y redondear después daba $2.01 con dos renglones de $1.00 (ventas por peso).
+  const suma = (lista: CategorySalesMetrics[], campo: 'itemsSold' | 'unitsSold') => lista.reduce((acc, c) => acc + c[campo], 0)
+  const dinero = (lista: CategorySalesMetrics[], campo: 'grossSales' | 'discounts' | 'netSales') =>
+    lista.reduce((acc, c) => acc + Math.round(c[campo] * 100), 0) / 100
   const grupos: GrupoDeArea[] = [...porArea].map(([area, lista]) => ({
     area,
     categorias: ordenarCategorias(lista, orden),
-    subtotal: lista.reduce(
-      (acc, c) => ({
-        itemsSold: acc.itemsSold + c.itemsSold,
-        unitsSold: acc.unitsSold + c.unitsSold,
-        grossSales: acc.grossSales + c.grossSales,
-        discounts: acc.discounts + c.discounts,
-        netSales: acc.netSales + c.netSales,
-      }),
-      { itemsSold: 0, unitsSold: 0, grossSales: 0, discounts: 0, netSales: 0 },
-    ),
+    subtotal: {
+      itemsSold: suma(lista, 'itemsSold'),
+      unitsSold: suma(lista, 'unitsSold'),
+      grossSales: dinero(lista, 'grossSales'),
+      discounts: dinero(lista, 'discounts'),
+      netSales: dinero(lista, 'netSales'),
+    },
   }))
 
   return grupos.sort((a, b) => {
@@ -96,6 +98,9 @@ const porcentaje = (parte: number, total: number) => `${(total > 0 ? (parte / to
  *
  * Sin áreas es el archivo de siempre, celda por celda. Con áreas lleva una columna «Área» AL FINAL (las columnas de siempre no
  * cambian de lugar), las categorías van juntas por área y cada área cierra con su renglón de subtotal.
+ *
+ * En los dos modos una comilla dentro de una celda se duplica (RFC 4180, igual que «Ventas por artículo»): antes, una categoría o
+ * un área llamada `Barra "Norte"` partía el renglón.
  */
 export function csvDeVentasPorCategoria(
   categorias: readonly CategorySalesMetrics[],
@@ -146,5 +151,5 @@ export function csvDeVentasPorCategoria(
     ...(conAreas ? [''] : []),
   ])
 
-  return '﻿' + rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
+  return '\uFEFF' + rows.map(row => row.map(cell => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\n')
 }

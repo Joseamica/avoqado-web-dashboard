@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { VenueTierBadge } from '@/components/venue-tier-badge'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { cn } from '@/lib/utils'
 import { getMenuCategories } from '@/services/menu.service'
 import { AREA_MAX, areaEquivalente, areasDeLasCategorias, filtrarAreas, limpiarArea } from '../areaDeReportes'
@@ -25,6 +27,9 @@ interface AreaDeReportesFieldProps {
  * El área se ELIGE de las que ya usa el negocio (salen de sus categorías: no hay catálogo que administrar) o se crea ahí mismo
  * escribiendo su nombre. Si lo escrito es una que ya existe con otras mayúsculas, acentos o espacios, se ofrece la existente y
  * no una nueva: así no conviven «Panaderia» y «Panadería». Trae su propia tarjeta, como `PrintStationField`.
+ *
+ * El área se puede preparar en cualquier plan, pero los totales por área salen en «Ventas por categoría», que pide el plan de
+ * reportes avanzados: sin él, debajo del campo se dice dónde se ve y qué plan hace falta (el mismo candado del resto del panel).
  */
 export function AreaDeReportesField({ venueId, value, onChange }: AreaDeReportesFieldProps) {
   const { t } = useTranslation('menu')
@@ -32,11 +37,18 @@ export function AreaDeReportesField({ venueId, value, onChange }: AreaDeReportes
   const [busqueda, setBusqueda] = useState('')
 
   // La misma lista (y la misma llave de caché) de la pantalla «Categorías»: de ahí salen las áreas del negocio.
-  const { data: categorias } = useQuery({
+  const {
+    data: categorias,
+    isLoading: cargando,
+    isError: fallo,
+  } = useQuery({
     queryKey: ['categories', venueId],
     queryFn: () => getMenuCategories(venueId!),
     enabled: !!venueId,
   })
+  // «Ventas por categoría» pide el plan de reportes avanzados (el SERVIDOR lo exige): aquí sólo se avisa.
+  const reportes = useTierFeatureAccess('ADVANCED_REPORTS')
+  const sinPlanDeReportes = reportes.isResolved && !reportes.hasAccess
 
   const actual = limpiarArea(value)
   const areas = useMemo(() => areasDeLasCategorias(categorias, actual), [categorias, actual])
@@ -120,7 +132,10 @@ export function AreaDeReportesField({ venueId, value, onChange }: AreaDeReportes
                     </CommandItem>
                   </CommandGroup>
                 )}
-                {areas.length === 0 && nueva === null && (
+                {/* Mientras carga o si falló la lista NO se dice «crea la primera»: puede que sí haya áreas. */}
+                {cargando && <p className="px-3 py-2 text-xs text-muted-foreground">{t('categoryDetail.reports.loading')}</p>}
+                {fallo && <p className="px-3 py-2 text-xs text-destructive">{t('categoryDetail.reports.loadError')}</p>}
+                {!cargando && !fallo && areas.length === 0 && nueva === null && (
                   <p className="px-3 py-2 text-xs text-muted-foreground">{t('categoryDetail.reports.empty')}</p>
                 )}
                 {muyLarga && <p className="px-3 py-2 text-xs text-destructive">{t('categoryDetail.reports.tooLong', { max: AREA_MAX })}</p>}
@@ -129,6 +144,12 @@ export function AreaDeReportesField({ venueId, value, onChange }: AreaDeReportes
           </PopoverContent>
         </Popover>
         <p className="text-xs text-muted-foreground">{t('categoryDetail.reports.areaHelp')}</p>
+        {sinPlanDeReportes && (
+          <p data-tour="category-report-area-plan" className="flex items-center gap-2 rounded-xl border border-input bg-muted p-3 text-xs">
+            <VenueTierBadge tier={reportes.requiredTier} />
+            <span>{t('categoryDetail.reports.planHint')}</span>
+          </p>
+        )}
       </div>
     </section>
   )

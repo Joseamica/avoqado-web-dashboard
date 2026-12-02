@@ -11,7 +11,7 @@
 export const AREA_MAX = 40
 
 /** Los signos que NFD separa de su letra (acentos, diéresis, la tilde de la ñ): U+0300 a U+036F. */
-const SIGNOS_COMBINADOS = /[̀-ͯ]/g
+const SIGNOS_COMBINADOS = /[\u0300-\u036f]/g
 
 /** Con qué se compara un nombre: sin mayúsculas, sin acentos y con un solo espacio entre palabras. */
 export function claveDeNombre(nombre: string): string {

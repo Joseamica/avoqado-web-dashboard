@@ -191,6 +191,9 @@
       "existingHeading": "Áreas de este negocio",
       "newArea": "+ Nueva área «{{name}}»",
       "empty": "Escribe el nombre para crear la primera área.",
+      "loading": "Cargando áreas…",
+      "loadError": "No pudimos cargar las áreas de este negocio. Puedes escribir una: si ya existe, al guardar se usa la que ya tienes.",
+      "planHint": "Puedes dejar listas tus áreas. Los totales por área se ven en Reportes → Ventas por categoría, y ese reporte necesita este plan.",
       "tooLong": "El área no puede tener más de {{max}} caracteres."
     },
     "deleteBlocked": {

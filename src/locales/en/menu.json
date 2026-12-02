@@ -191,6 +191,9 @@
       "existingHeading": "Areas of this business",
       "newArea": "+ New area “{{name}}”",
       "empty": "Type the name to create the first area.",
+      "loading": "Loading areas…",
+      "loadError": "We couldn't load the areas of this business. You can type one: if it already exists, saving uses the one you already have.",
+      "planHint": "You can set up your areas now. Totals by area show in Reports → Sales by category, and that report needs this plan.",
       "tooLong": "The area can't be longer than {{max}} characters."
     },
     "deleteBlocked": {
