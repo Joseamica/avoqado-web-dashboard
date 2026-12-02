@@ -87,9 +87,12 @@ test('«Cancelados» cuenta y enseña las cuentas canceladas; «Todos» no cambi
   await expect(page.getByText('ORD-2002')).toBeVisible()
   await expect(page.getByText('ORD-1001')).toHaveCount(0)
   expect(pedidas).toContain('CANCELLED')
+  // En «Cancelados» manda la pestaña: el filtro de «Estado» no se ofrece (no haría nada).
+  await expect(page.getByRole('button', { name: /^Estado/ })).toHaveCount(0)
 
   // «Todos» sigue sin canceladas.
   await page.getByRole('button', { name: /^Todos/ }).first().click()
   await expect(page.getByText('ORD-1001')).toBeVisible()
   await expect(page.getByText('ORD-2001')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Estado/ }).first()).toBeVisible()
 })

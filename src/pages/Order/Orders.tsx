@@ -343,7 +343,7 @@ export default function Orders() {
     retry: 1,
     refetchOnWindowFocus: false,
   })
-  const { data: ordersSummary } = summaryQuery
+  const { data: ordersSummary, refetch: refetchSummary } = summaryQuery
   // hz:e9a77248:D4: los `groups` de arriba nunca traen CANCELLED (el SERVIDOR las deja fuera sin estados): el número y las
   // tarjetas de «Cancelados» salen de este resumen, con los mismos filtros salvo el de estado (en esa pestaña manda la pestaña).
   // La llave empieza con ['orders-summary', venueId]: las mutaciones de esta página ya la refrescan.
@@ -379,13 +379,14 @@ export default function Orders() {
     refetchOnWindowFocus: false,
   })
   const { data: cancelledSummary } = cancelledSummaryQuery
-  // Las pestañas y las tarjetas dependen de los dos resúmenes: si uno tarda o falla, se dice (Codex D4 r1 #4).
-  const resumenes = [summaryQuery, cancelledSummaryQuery]
-  const isSummaryLoading = resumenes.some(q => q.data === undefined && !falloDeCarga(q))
-  const isSummaryError = !isSummaryLoading && resumenes.some(q => q.data === undefined && falloDeCarga(q))
-  const refetchResumenes = () => Promise.all(resumenes.filter(q => q.data === undefined).map(q => q.refetch()))
+  // El resumen general manda en las pestañas y sus tarjetas; el de canceladas, sólo en las tarjetas de «Cancelados»: si tarda o
+  // falla, ahí se dice (con «Reintentar») y las pestañas siguen a la mano (Codex D4 r1 #4 y r2 #4).
+  const isSummaryLoading = ordersSummary === undefined && !falloDeCarga(summaryQuery)
+  const isSummaryError = ordersSummary === undefined && falloDeCarga(summaryQuery)
+  const isCancelledLoading = cancelledSummary === undefined && !falloDeCarga(cancelledSummaryQuery)
+  const isCancelledError = cancelledSummary === undefined && falloDeCarga(cancelledSummaryQuery)
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin
-  // datos. `isSummaryLoading`/`isSummaryError` se calculan arriba, junto con el resumen de canceladas.
+  // datos. `isSummaryLoading`/`isSummaryError` (y los de canceladas) se calculan arriba.
 
   const {
     statuses,
@@ -982,9 +983,10 @@ export default function Orders() {
       { value: 'all', label: t('statusTabs.all'), count: statusTabCounts.all },
       { value: 'active', label: t('statusTabs.active'), count: statusTabCounts.active },
       { value: 'completed', label: t('statusTabs.completed'), count: statusTabCounts.completed },
-      { value: 'cancelled', label: t('statusTabs.cancelled'), count: statusTabCounts.cancelled },
+      // Sin su resumen todavía (o si falló), sin número: un «0» mentiría (hz:e9a77248:D4).
+      { value: 'cancelled', label: t('statusTabs.cancelled'), count: cancelledSummary ? statusTabCounts.cancelled : undefined },
     ],
-    [t, statusTabCounts],
+    [t, statusTabCounts, cancelledSummary],
   )
 
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de
@@ -1069,10 +1071,25 @@ export default function Orders() {
         isError={isSummaryError}
         message={t('summaryUnavailable')}
         retryLabel={tCommon('retry')}
-        onRetry={() => void refetchResumenes()}
+        onRetry={() => void refetchSummary()}
       >
         <StatusFilterTabs tabs={orderStatusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
-        <SummaryCards cards={orderSummaryCards} className="mb-4" />
+        {activeStatusTab === 'cancelled' ? (
+          <>
+            {cancelledSummary !== undefined && <AvisoDeCarga query={cancelledSummaryQuery} hayDatos />}
+            <SummaryQueryBoundary
+              isLoading={isCancelledLoading}
+              isError={isCancelledError}
+              message={t('summaryUnavailable')}
+              retryLabel={tCommon('retry')}
+              onRetry={() => void cancelledSummaryQuery.refetch()}
+            >
+              <SummaryCards cards={orderSummaryCards} className="mb-4" />
+            </SummaryQueryBoundary>
+          </>
+        ) : (
+          <SummaryCards cards={orderSummaryCards} className="mb-4" />
+        )}
       </SummaryQueryBoundary>
 
       {/* Pay-Later Alert Banner - Uses backend data for accurate counts */}
@@ -1265,24 +1282,26 @@ export default function Orders() {
                 />
               </FilterPill>
 
-              {/* Status Filter Pill */}
-              <FilterPill
-                label={t('columns.status')}
-                activeValue={getFilterDisplayLabel(
-                  statusFilter,
-                  statuses.map(s => ({ value: s, label: t(`statuses.${s}`, { defaultValue: s }) })),
-                )}
-                isActive={statusFilter.length > 0}
-                onClear={() => setStatusFilter([])}
-              >
-                <CheckboxFilterContent
-                  fuente={filterOptionsQuery}
-                  title={`Filtrar por: ${t('columns.status').toLowerCase()}`}
-                  options={statuses.map(s => ({ value: s, label: t(`statuses.${s}`, { defaultValue: s }) }))}
-                  selectedValues={statusFilter}
-                  onApply={setStatusFilter}
-                />
-              </FilterPill>
+              {/* Status Filter Pill — no en «Cancelados»: ahí manda la pestaña y el filtro no haría nada (hz:e9a77248:D4). */}
+              {activeStatusTab !== 'cancelled' && (
+                <FilterPill
+                  label={t('columns.status')}
+                  activeValue={getFilterDisplayLabel(
+                    statusFilter,
+                    statuses.map(s => ({ value: s, label: t(`statuses.${s}`, { defaultValue: s }) })),
+                  )}
+                  isActive={statusFilter.length > 0}
+                  onClear={() => setStatusFilter([])}
+                >
+                  <CheckboxFilterContent
+                    fuente={filterOptionsQuery}
+                    title={`Filtrar por: ${t('columns.status').toLowerCase()}`}
+                    options={statuses.map(s => ({ value: s, label: t(`statuses.${s}`, { defaultValue: s }) }))}
+                    selectedValues={statusFilter}
+                    onApply={setStatusFilter}
+                  />
+                </FilterPill>
+              )}
 
               {/* Tip Filter Pill */}
               <FilterPill
