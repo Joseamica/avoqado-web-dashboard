@@ -78,7 +78,8 @@ describe('ModifiersManagerDialog — repetir la misma opción', () => {
     server.modifierUpdates.length = 0
   })
 
-  it('prenderlo y guardar manda allowRepeat: true junto con el máximo', async () => {
+  // hz:5fad4f26:D10: «Guardar» manda sólo lo que se editó (el máximo y «varias» ya los tiene el grupo).
+  it('prenderlo y guardar manda allowRepeat: true, sin reenviar el máximo', async () => {
     server.group = flautas()
     const user = userEvent.setup()
     renderDialog()
@@ -88,7 +89,7 @@ describe('ModifiersManagerDialog — repetir la misma opción', () => {
     await user.click(sw)
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(server.groupUpdates).toHaveLength(1))
-    expect(server.groupUpdates[0][2]).toMatchObject({ allowRepeat: true, maxSelections: 3, allowMultiple: true })
+    expect(server.groupUpdates[0][2]).toEqual({ allowRepeat: true })
   })
 
   it('con máximo 1 el interruptor está apagado y explica qué hacer', async () => {
