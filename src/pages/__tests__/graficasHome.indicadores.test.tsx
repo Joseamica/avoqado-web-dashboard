@@ -22,13 +22,20 @@ const red = vi.hoisted(() => {
     currency: 'MXN',
     modules: [],
     features: [],
+    type: 'RESTAURANT' as string,
   }
+  const traducciones: Array<[string, unknown]> = []
   return {
     rutas: [] as Array<[RegExp, unknown]>,
     pedidas: [] as string[],
+    /** Cada `t(clave, opciones)` que pidió la pantalla: así se ve qué nombre por giro le pasó. */
+    traducciones,
     categoria: 'RETAIL' as string,
     venue,
-    t: (k: string, o?: unknown) => (typeof o === 'string' ? o : ((o as { defaultValue?: string } | undefined)?.defaultValue ?? k)),
+    t: (k: string, o?: unknown) => {
+      traducciones.push([k, o])
+      return typeof o === 'string' ? o : ((o as { defaultValue?: string } | undefined)?.defaultValue ?? k)
+    },
     cuerpoVacio: { success: true, data: [], items: [], rows: [], total: 0, meta: {} } as unknown,
   }
 })
@@ -145,20 +152,21 @@ const tarjetas = (totalAmount: number) => ({
   paymentMethodsData: [],
   summary: { totalAmount, totalTransactions: 3, totalTips: 0, avgTipPercentage: 0 },
 })
-const indicadores = (
-  o: { orders?: object; horas?: number | null; reservas?: object; sinPermiso?: boolean; sinReservas?: boolean } = {},
-) => ({
+const indicadores = (o: { orders?: object; reservas?: object; sinReservas?: boolean } = {}) => ({
   orderStats: { totalOrders: 4, avgItemsPerOrder: 2.5, uniqueCustomers: 7, avgCovers: 3, ...o.orders },
-  laborStats: o.sinPermiso ? null : { totalLaborHours: o.horas === undefined ? 10 : o.horas, timeEntries: o.horas === null ? 0 : 2 },
   reservationStats: o.sinReservas ? null : { total: 8, noShowRate: 25, cancellationRate: 12.5, ...o.reservas },
 })
 const ventas = (discounts: number) => ({ ventas: { grossSales: 1100, discounts, refunds: 0, netSales: 1100 - discounts } })
 
 let client: QueryClient
+// El giro (`venue.type`) de un negocio de cada tablero: de él salen los nombres por giro (`sector-terminology.ts`).
+const GIRO: Record<string, string> = { FOOD_SERVICE: 'RESTAURANT', RETAIL: 'RETAIL_STORE', SERVICES: 'SALON', OTHER: 'OTHER' }
 function pintar(categoria: string, rutas: Array<[RegExp, unknown]>) {
   red.categoria = categoria
+  red.venue.type = GIRO[categoria] ?? 'RESTAURANT'
   red.rutas = rutas
   red.pedidas = []
+  red.traducciones.length = 0
   client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1, gcTime: 0 } } })
   render(
     <QueryClientProvider client={client}>
@@ -197,32 +205,18 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     expect(within(tarjeta('cards.totalDiscounts')).getByText(/100% vs/)).toBeInTheDocument()
   })
 
-  it('restaurante: sin checadas ni comensales dicen «—» con su razón, nunca 0, y sin flecha', async () => {
+  it('restaurante: sin comensales dice «—» con su razón, nunca 0, y sin flecha', async () => {
     pintar('FOOD_SERVICE', [
-      [IND, indicadores({ horas: null, orders: { avgCovers: null } })],
+      [IND, indicadores({ orders: { avgCovers: null } })],
       [IND_ANTES, indicadores()],
       [BASICO, tarjetas(1000)],
       [BASICO_ANTES, tarjetas(800)],
     ])
     await waitFor(() => expect(valor('cards.totalOrders')).toBe('4'))
     await sinConsultasEnCamino()
-    expect(valor('cards.splh')).toBe('—')
-    expect(within(tarjeta('cards.splh')).getByText('cards.sinDato.checadas')).toBeInTheDocument()
-    expect(within(tarjeta('cards.splh')).queryByText(/vs/)).toBeNull()
     expect(valor('cards.avgCovers')).toBe('—')
+    expect(within(tarjeta('cards.avgCovers')).queryByText(/vs/)).toBeNull()
     expect(within(tarjeta('cards.avgCovers')).getByText('cards.sinDato.comensales')).toBeInTheDocument()
-  })
-
-  it('restaurante con checadas: ventas por hora = lo cobrado sin propina ÷ horas', async () => {
-    pintar('FOOD_SERVICE', [
-      [IND, indicadores({ horas: 8 })],
-      [IND_ANTES, indicadores({ horas: 8 })],
-      [BASICO, tarjetas(1000)],
-      [BASICO_ANTES, tarjetas(800)],
-    ])
-    await waitFor(() => expect(valor('cards.splh')).toMatch(/\$125\.00/))
-    await sinConsultasEnCamino()
-    expect(within(tarjeta('cards.splh')).getByText(/25% vs/)).toBeInTheDocument()
   })
 
   it('servicios: reservaciones y sus porcentajes; con 0 reservas el % dice «—» y el total dice 0', async () => {
@@ -276,20 +270,6 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     expect(within(tarjeta('cards.uniqueCustomers')).queryByText(/vs/)).toBeNull()
     // Las de basic-metrics sí se comparan.
     expect(within(tarjeta('cards.totalSales')).queryByText(/25%/)).toBeInTheDocument()
-  })
-
-  it('🔴 Codex r1 #1: sin permiso de Asistencia, «Ventas por hora» dice «—» y por qué, no «sin horas»', async () => {
-    pintar('FOOD_SERVICE', [
-      [IND, indicadores({ sinPermiso: true })],
-      [IND_ANTES, indicadores({ sinPermiso: true })],
-      [BASICO, tarjetas(1000)],
-      [BASICO_ANTES, tarjetas(800)],
-    ])
-    await waitFor(() => expect(valor('cards.totalOrders')).toBe('4'))
-    await sinConsultasEnCamino()
-    expect(valor('cards.splh')).toBe('—')
-    expect(within(tarjeta('cards.splh')).getByText('cards.sinPermiso.horas')).toBeInTheDocument()
-    expect(within(tarjeta('cards.splh')).queryByText('cards.sinDato.checadas')).toBeNull()
   })
 
   it('🔴 Codex r1 #3: si cae el periodo anterior de las tarjetas base, nada se queda cargando y hay un aviso', async () => {
@@ -351,6 +331,42 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     await waitFor(() => expect(valor('cards.totalDiscounts')).toMatch(/\$50\.00/))
     await sinConsultasEnCamino()
     expect(within(tarjeta('cards.totalDiscounts')).queryByText(/vs/)).toBeNull()
+  })
+
+  it('founder «A» (2-dic): el tablero de restaurantes ya no trae «Ventas por hora laboral»; en su lugar, «Ticket promedio»', async () => {
+    pintar('FOOD_SERVICE', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(900)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.avgTicket')).toMatch(/\$300\.00/))
+    await sinConsultasEnCamino()
+    expect(screen.queryByText('cards.splh')).toBeNull()
+  })
+
+  it('nombres por giro (venue.type): una tienda lee «Sin ventas», un restaurante «Órdenes totales»', async () => {
+    pintar('RETAIL', [
+      [VENTAS, ventas(50)],
+      [VENTAS_ANTES, ventas(25)],
+      [IND, indicadores({ orders: { totalOrders: 0, avgItemsPerOrder: null } })],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.avgItemsPerOrderRetail')).toBe('—'))
+    await sinConsultasEnCamino()
+    expect(red.traducciones).toContainEqual(['cards.sinDato.ordenes', expect.objectContaining({ ordenes: 'ventas' })])
+    cleanup()
+
+    pintar('FOOD_SERVICE', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.totalOrders')).toBe('4'))
+    expect(red.traducciones).toContainEqual(['cards.totalOrders', expect.objectContaining({ Ordenes: 'Órdenes' })])
   })
 
   it('regresión: un tablero sin esas tarjetas no pide ni los indicadores ni el desglose', async () => {

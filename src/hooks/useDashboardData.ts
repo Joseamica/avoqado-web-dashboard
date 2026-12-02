@@ -50,7 +50,7 @@ export function estadoDeLectura<T>(
 }
 
 /**
- * `conIndicadores`: pide órdenes, horas y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
+ * `conIndicadores`: pide órdenes y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
  */
 export const useDashboardData = ({
   conDesglose = false,
@@ -170,7 +170,7 @@ export const useDashboardData = ({
     enabled: conDesglose && !!compareType && compareData !== undefined,
   })
 
-  // hz:117e7d39:D1: órdenes, horas y reservas también van aparte y después de las tarjetas de su periodo, como el desglose.
+  // hz:117e7d39:D1: órdenes y reservas también van aparte y después de las tarjetas de su periodo, como el desglose.
   const indicadoresQuery = useQuery({
     queryKey: ['home_indicadores', venueId, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
     queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(selectedRange),
@@ -403,16 +403,6 @@ export const useDashboardData = ({
     avgCoversChange: cambio(actualInd?.orderStats.avgCovers, anteriorInd?.orderStats.avgCovers),
   }
 
-  // `laborStats: null` = el SERVIDOR no dio las horas porque quien mira no tiene permiso de Asistencia (Codex r1 #1).
-  const horasSinPermiso = !!actualInd && actualInd.laborStats === null
-  const horas = actualInd?.laborStats?.totalLaborHours ?? null
-  const horasAnteriores = anteriorInd?.laborStats?.totalLaborHours ?? null
-  const laborStats = { totalLaborHours: horas, totalLaborHoursChange: cambio(horas, horasAnteriores) }
-
-  // SPLH = lo cobrado sin propina (la tarjeta grande) entre las horas checadas.
-  const splh = horas ? totalAmount / horas : null
-  const splhChange = cambio(splh, horasAnteriores ? compareAmount / horasAnteriores : null)
-
   // `reservationStats: null` = quien mira no tiene permiso de Reservaciones (Codex r2 #3).
   const reservasSinPermiso = !!actualInd && actualInd.reservationStats === null
   const reservationStats = {
@@ -432,7 +422,6 @@ export const useDashboardData = ({
   }
   // Por qué una tarjeta dice «—» cuando no es falta de datos del periodo.
   const motivoSinDato: Partial<Record<string, string>> = {
-    ...(horasSinPermiso ? { splh: 'cards.sinPermiso.horas', total_labor_hours: 'cards.sinPermiso.horas' } : {}),
     ...(reservasSinPermiso
       ? {
           total_reservations: 'cards.sinPermiso.reservas',
@@ -503,9 +492,6 @@ export const useDashboardData = ({
     comparacionDeVentasCaida,
     // New engine-driven values
     orderStats,
-    laborStats,
-    splh,
-    splhChange,
     reservationStats,
     indicadoresQuery,
     compareIndicadoresQuery,

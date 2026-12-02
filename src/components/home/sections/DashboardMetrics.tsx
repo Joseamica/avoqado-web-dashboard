@@ -24,6 +24,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 import { useDashboardPack } from '@/hooks/use-dashboard-pack'
+import { useTerminology } from '@/hooks/use-terminology'
 import type { MetricDefinition } from '@/config/dashboard-engine'
 
 // Icon map — maps iconName string to React element
@@ -93,6 +94,10 @@ export const DashboardMetrics = ({
 }: DashboardMetricsProps) => {
   const { t } = useTranslation('home')
   const { category } = useDashboardPack()
+  // Los nombres que dependen del giro (`venue.type`): «Órdenes» en un restaurante, «Ventas» en una tienda, «Entradas» en un
+  // cine (`sector-terminology.ts`). hz:117e7d39:D1.
+  const { term } = useTerminology()
+  const terminos = useMemo(() => ({ Ordenes: term('orderPlural'), ordenes: term('orderPlural').toLowerCase() }), [term])
 
   const cards = useMemo(() => {
     return metricDefinitions.map(metric => {
@@ -108,10 +113,10 @@ export const DashboardMetrics = ({
 
       return {
         id: metric.id,
-        title: t(labelKey),
+        title: t(labelKey, terminos),
         value: isBasicLoading ? null : formatMetricValue(rawValue, metric.format),
         isLoading: isBasicLoading || fuente?.estado === 'cargando',
-        nota: claveNota ? t(claveNota) : undefined,
+        nota: claveNota ? t(claveNota, terminos) : undefined,
         icon: ICON_MAP[metric.iconName] || <DollarSign className="h-5 w-5 text-muted-foreground" />,
         heroIcon: HERO_ICON_MAP[metric.iconName],
         // Sin la comparación, el «+100 %» saldría contra un periodo que no se leyó.
@@ -120,7 +125,7 @@ export const DashboardMetrics = ({
         format: metric.format,
       }
     })
-  }, [metricDefinitions, dashboardData, isBasicLoading, isCompareLoading, compareType, t, category])
+  }, [metricDefinitions, dashboardData, isBasicLoading, isCompareLoading, compareType, t, category, terminos])
 
   if (cards.length === 0) return null
 

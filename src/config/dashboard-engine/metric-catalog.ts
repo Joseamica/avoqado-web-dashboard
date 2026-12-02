@@ -1,7 +1,7 @@
 /**
  * Dashboard Engine — Metric Catalog
  *
- * 16 KPI metrics available for dashboard hero cards.
+ * 14 KPI metrics available for dashboard hero cards.
  * Each valueKey/changeKey maps to useDashboardData() return values.
  */
 
@@ -73,7 +73,7 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
   },
 
   // ==========================================
-  // 10 KPIs más: los manda `metrics/indicadores` (y los descuentos, `basic-metrics/ventas`), hz:117e7d39:D1
+  // Los KPIs de órdenes, comensales y reservas los manda `metrics/indicadores` (y los descuentos, `basic-metrics/ventas`), hz:117e7d39:D1
   // ==========================================
   total_orders: {
     id: 'total_orders',
@@ -135,30 +135,6 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     changeKey: 'orderStats.avgCoversChange',
     fuente: 'indicadores',
     sinDatoKey: 'cards.sinDato.comensales',
-  },
-  total_labor_hours: {
-    id: 'total_labor_hours',
-    nameKey: 'cards.totalLaborHours',
-    format: 'number',
-    iconName: 'Clock',
-    requiredDataModules: ['staff_performance'],
-    trendGoodWhen: 'up',
-    valueKey: 'laborStats.totalLaborHours',
-    changeKey: 'laborStats.totalLaborHoursChange',
-    fuente: 'indicadores',
-    sinDatoKey: 'cards.sinDato.checadas',
-  },
-  splh: {
-    id: 'splh',
-    nameKey: 'cards.splh',
-    format: 'currency',
-    iconName: 'TrendingUp',
-    requiredDataModules: ['payments', 'staff_performance'],
-    trendGoodWhen: 'up',
-    valueKey: 'splh',
-    changeKey: 'splhChange',
-    fuente: 'indicadores',
-    sinDatoKey: 'cards.sinDato.checadas',
   },
   total_reservations: {
     id: 'total_reservations',

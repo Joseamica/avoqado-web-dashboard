@@ -29,7 +29,7 @@ export interface MetricDefinition {
   changeKey: string // e.g., 'amountChangePercentage'
   /**
    * Su número llega en su propia petición, no en `basic-metrics` (tablero hz:117e7d39:D1): mientras carga, la tarjeta espera;
-   * si falla, dice «—». `indicadores` = órdenes, horas y reservas; `ventas` = el desglose del Resumen de ventas.
+   * si falla, dice «—». `indicadores` = órdenes, comensales y reservas; `ventas` = el desglose del Resumen de ventas.
    */
   fuente?: 'indicadores' | 'ventas'
   /** Lo que dice debajo de «—» cuando el periodo de verdad no tiene ese dato (p. ej. nadie checó). */
