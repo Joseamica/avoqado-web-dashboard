@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { concedidosPorComodin, quitoElHistorialDelEquipo } from '@/lib/permissions/comodines'
+import { concedidosPorComodin, sinHistorialDelEquipo } from '@/lib/permissions/comodines'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -190,7 +190,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       permissionSetService.create(venueId, {
         name: name.trim(),
         permissions: perms,
-        withoutTeamSalesHistory: quitoElHistorialDelEquipo(null, perms, catalogo),
+        withoutTeamSalesHistory: sinHistorialDelEquipo(perms, catalogo),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
@@ -210,7 +210,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       permissionSetService.update(venueId, permissionSet!.id, {
         name: name.trim(),
         permissions: selectedPermissions,
-        withoutTeamSalesHistory: quitoElHistorialDelEquipo(permissionSet!.permissions, selectedPermissions, catalogo),
+        withoutTeamSalesHistory: sinHistorialDelEquipo(selectedPermissions, catalogo),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })

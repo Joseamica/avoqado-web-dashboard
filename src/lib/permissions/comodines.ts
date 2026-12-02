@@ -39,15 +39,13 @@ export function concedidosPorComodin(lista: readonly string[], catalogo: readonl
 }
 
 /**
- * «Ver el historial de ventas de todo el equipo» (`orders:read-all`) en un conjunto de permisos: ¿quien guarda lo QUITÓ A
- * PROPÓSITO? Es la marca `withoutTeamSalesHistory` del guardado. El SERVIDOR conserva ese permiso en un conjunto salvo que se
- * lo digan (un conjunto reemplaza al rol, y un panel que no conoce el permiso lo guardaría sin él).
+ * «Ver el historial de ventas de todo el equipo» (`orders:read-all`) en un conjunto de permisos: la marca
+ * `withoutTeamSalesHistory` del guardado. Dice «este panel conoce el permiso y la casilla quedó APAGADA».
  *
- * - Al CREAR (`alAbrir` = null): la casilla quedó apagada.
- * - Al EDITAR: la traía prendida al abrir y quedó apagada. Si ya venía apagada no se dice nada: el SERVIDOR deja el conjunto
- *   como lo tiene guardado (así, una pestaña abierta antes de una migración no borra lo que la migración agregó).
+ * El SERVIDOR conserva ese permiso en un conjunto cuando quien guarda no dice nada (un conjunto reemplaza al rol, y un panel que
+ * no conoce el permiso lo guardaría sin él). Este panel sí lo conoce, así que su lista es la verdad: si la casilla quedó
+ * apagada (ni con su nombre ni por un comodín), lo dice siempre, al crear y al editar.
  */
-export function quitoElHistorialDelEquipo(alAbrir: readonly string[] | null, alGuardar: readonly string[], catalogo: readonly string[]): boolean {
-  const loTrae = (lista: readonly string[]) => lista.includes('orders:read-all') || concedidosPorComodin(lista, catalogo).has('orders:read-all')
-  return !loTrae(alGuardar) && (alAbrir === null || loTrae(alAbrir))
+export function sinHistorialDelEquipo(alGuardar: readonly string[], catalogo: readonly string[]): boolean {
+  return !alGuardar.includes('orders:read-all') && !concedidosPorComodin(alGuardar, catalogo).has('orders:read-all')
 }

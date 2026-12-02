@@ -22,7 +22,7 @@ vi.mock('@/services/permissionSet.service', () => ({
 }))
 
 import PermissionSetEditorModal from '../components/PermissionSetEditorModal'
-import { quitoElHistorialDelEquipo } from '@/lib/permissions/comodines'
+import { sinHistorialDelEquipo } from '@/lib/permissions/comodines'
 
 const conjunto = (permissions: string[]): PermissionSet => ({
   id: 'ps-1',
@@ -62,10 +62,10 @@ beforeEach(() => {
 })
 
 describe('Conjuntos de permisos — historial de ventas de todo el equipo', () => {
-  it('un conjunto que ya venía sin el permiso no manda la marca: el SERVIDOR lo deja como lo tiene guardado', async () => {
+  it('🔴 con la casilla apagada, el guardado lo dice (también si sólo se cambió otra cosa): la lista de este panel es la verdad', async () => {
     const enviado = await guardar(['home:read', 'orders:read'])
     expect(enviado.permissions).not.toContain('orders:read-all')
-    expect(enviado.withoutTeamSalesHistory).toBe(false)
+    expect(enviado.withoutTeamSalesHistory).toBe(true)
   })
 
   it('con la casilla prendida no lo marca como quitado', async () => {
@@ -80,26 +80,20 @@ describe('Conjuntos de permisos — historial de ventas de todo el equipo', () =
   })
 })
 
-describe('quitoElHistorialDelEquipo — cuándo el guardado dice «lo quité a propósito»', () => {
-  const catalogo = ['home:read', 'orders:read', 'orders:read-all', 'orders:create']
+describe('sinHistorialDelEquipo — la marca del guardado', () => {
+  const catalogo = ['home:read', 'products:read', 'orders:read', 'orders:read-all', 'orders:create']
 
-  it('🔴 al EDITAR: lo traía prendido y quedó apagado', () => {
-    expect(quitoElHistorialDelEquipo(['orders:read', 'orders:read-all'], ['orders:read'], catalogo)).toBe(true)
-    expect(quitoElHistorialDelEquipo(['orders:*'], ['orders:read'], catalogo)).toBe(true)
+  it('🔴 un conjunto que no abría pedidos: al marcar «Ver pedidos» y dejar apagado el historial, lo dice (Codex conjuntos r2 #1)', () => {
+    expect(sinHistorialDelEquipo(['products:read', 'orders:read'], catalogo)).toBe(true)
   })
 
-  it('🔴 al EDITAR: si ya venía apagado no dice nada (una pestaña abierta antes de la migración no borra lo que ésta agregó)', () => {
-    expect(quitoElHistorialDelEquipo(['orders:read'], ['orders:read'], catalogo)).toBe(false)
+  it('apagada: lo dice', () => {
+    expect(sinHistorialDelEquipo(['orders:read'], catalogo)).toBe(true)
   })
 
-  it('al EDITAR: si sigue prendido (con su nombre o por comodín) no dice nada', () => {
-    expect(quitoElHistorialDelEquipo(['orders:read', 'orders:read-all'], ['orders:read', 'orders:read-all'], catalogo)).toBe(false)
-    expect(quitoElHistorialDelEquipo(['orders:read'], ['*:*'], catalogo)).toBe(false)
-  })
-
-  it('al CREAR: lo dice si la casilla quedó apagada', () => {
-    expect(quitoElHistorialDelEquipo(null, ['orders:read'], catalogo)).toBe(true)
-    expect(quitoElHistorialDelEquipo(null, ['orders:read', 'orders:read-all'], catalogo)).toBe(false)
-    expect(quitoElHistorialDelEquipo(null, ['orders:*'], catalogo)).toBe(false)
+  it('prendida, con su nombre o por comodín: no lo dice', () => {
+    expect(sinHistorialDelEquipo(['orders:read', 'orders:read-all'], catalogo)).toBe(false)
+    expect(sinHistorialDelEquipo(['orders:*'], catalogo)).toBe(false)
+    expect(sinHistorialDelEquipo(['*:*'], catalogo)).toBe(false)
   })
 })
