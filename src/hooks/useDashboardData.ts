@@ -5,13 +5,32 @@ import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useSocketEvents } from '@/hooks/use-socket-events'
-import { DashboardProgressiveService } from '@/services/dashboard.progressive.service'
+import { DashboardProgressiveService, type DesgloseDeVentas } from '@/services/dashboard.progressive.service'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
 
 // Type for comparison period
 export type ComparisonPeriod = 'day' | 'week' | 'month' | 'custom' | ''
 
-export const useDashboardData = () => {
+/**
+ * `conDesglose`: pide además «Ventas netas», brutas, descuentos y devoluciones (sólo el Inicio las enseña; «Gráficas (Home)»
+ * no las usa y no debe cargarle esa consulta al servidor; Codex r4 #4).
+ */
+/**
+ * Lo único que decide qué pinta el Inicio de UNA lectura del desglose de ventas (Codex r4 #1/#2, r5 #1, r6 #1):
+ * - `listo`: llegó bien (aunque se esté volviendo a pedir).
+ * - `cargando`: no ha llegado, espera a sus tarjetas, o se reintenta tras una falla o un vacío: ni «N/D» ni aviso.
+ * - `caido`: falló, una recarga falló (TanStack guarda lo viejo: no se enseña como vigente) o vino vacía.
+ */
+export function estadoDelDesglose(q: { isPending: boolean; isFetching: boolean; isError: boolean; data?: { ventas: DesgloseDeVentas | null } }): {
+  estado: 'listo' | 'cargando' | 'caido'
+  ventas: DesgloseDeVentas | null
+} {
+  const ventas = q.isError ? null : (q.data?.ventas ?? null)
+  if (ventas) return { estado: 'listo', ventas }
+  return { estado: q.isPending || q.isFetching ? 'cargando' : 'caido', ventas: null }
+}
+
+export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolean } = {}) => {
   const { t } = useTranslation('home')
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
@@ -112,12 +131,33 @@ export const useDashboardData = () => {
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
 
+  // Asana 1221065540549451 (dirección B): «Ventas netas», brutas, descuentos y devoluciones van en su propia petición; nada del
+  // Inicio las espera. `data.ventas === null` = al Resumen le faltaron cobros del QR anterior. Se piden DESPUÉS de las tarjetas
+  // de su periodo: así no compiten con ellas por las conexiones del puente del QR anterior (Codex r4 #4).
+  const ventasQuery = useQuery({
+    queryKey: ['home_ventas', venueId, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
+    queryFn: () => dashboardService.getVentasDelInicio(selectedRange),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    enabled: conDesglose && basicData !== undefined,
+  })
+  const compareVentasQuery = useQuery({
+    queryKey: ['home_ventas_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
+    queryFn: () => dashboardService.getVentasDelInicio(compareRange),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    enabled: conDesglose && !!compareType && compareData !== undefined,
+  })
+
   // Register socket event handlers
   useSocketEvents(
     venueId,
     data => {
       console.log('Received payment update:', data)
       refetchBasicData()
+      if (conDesglose) void ventasQuery.refetch()
     },
     data => {
       console.log('Received shift update:', data)
@@ -281,6 +321,26 @@ export const useDashboardData = () => {
     return getComparisonPercentage(totalTransactions, compareTotalTransactions)
   }, [totalTransactions, compareTotalTransactions])
 
+  // Sin el desglose (cargando, falla, server viejo o `null`) no se inventa un $0: el Inicio enseña «cargando» o «—». Si una
+  // RECARGA falla, TanStack conserva el dato anterior: no se enseña como vigente (Codex r4 #1).
+  const actual = estadoDelDesglose(ventasQuery)
+  const anterior = estadoDelDesglose(compareVentasQuery)
+  const ventas = actual.ventas
+  const compareVentas = anterior.ventas
+  const ventasCargando = actual.estado === 'cargando'
+  // Sin el periodo anterior listo no hay flecha ni «N/D»; si cayó, su propio aviso con «Reintentar».
+  const sinComparacionDeVentas = anterior.estado !== 'listo'
+  const comparacionDeVentasCaida = anterior.estado === 'caido'
+  const ventasChange = useMemo(
+    () => ({
+      netSales: getComparisonPercentage(ventas?.netSales ?? 0, compareVentas?.netSales ?? 0),
+      grossSales: getComparisonPercentage(ventas?.grossSales ?? 0, compareVentas?.grossSales ?? 0),
+      discounts: getComparisonPercentage(ventas?.discounts ?? 0, compareVentas?.discounts ?? 0),
+      refunds: getComparisonPercentage(ventas?.refunds ?? 0, compareVentas?.refunds ?? 0),
+    }),
+    [ventas, compareVentas],
+  )
+
   const avgTicketChangePercentage = useMemo(() => {
     return getComparisonPercentage(avgTicket, compareAvgTicket)
   }, [avgTicket, compareAvgTicket])
@@ -400,6 +460,14 @@ export const useDashboardData = () => {
     avgTicket,
     transactionsChangePercentage,
     avgTicketChangePercentage,
+    ventas,
+    compareVentas,
+    ventasChange,
+    ventasQuery,
+    ventasCargando,
+    compareVentasQuery,
+    sinComparacionDeVentas,
+    comparacionDeVentasCaida,
     // New engine-driven values
     orderStats,
     laborStats,

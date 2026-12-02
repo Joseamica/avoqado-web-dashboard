@@ -390,10 +390,13 @@
       "today": "Hoy",
       "ndLabel": "N/D",
       "compareFailed": "No pudimos cargar el periodo de comparación: lo que ves es sólo el periodo actual.",
+      "ventasFailed": "No pudimos calcular las ventas netas y brutas.",
+      "compareVentasFailed": "No pudimos calcular las ventas del periodo anterior: netas, brutas, devoluciones y descuentos no se comparan.",
+      "ventasLoading": "Calculando ventas",
       "details": {
         "grossSales": "Ventas brutas",
         "transactions": "Transacciones",
-        "laborShare": "% de mano de obra de ventas netas",
+        "refunds": "Devoluciones",
         "avgSale": "Venta media",
         "discounts": "Artículos de cortesía y descuentos",
         "tips": "Propinas"

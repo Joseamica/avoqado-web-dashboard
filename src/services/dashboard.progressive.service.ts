@@ -1,6 +1,14 @@
 import api from '@/api'
 
 // Types for chunked data loading
+/** «Ventas netas», brutas, descuentos y devoluciones del Inicio: las mismas del Resumen de ventas (Asana 1221065540549451). */
+export interface DesgloseDeVentas {
+  grossSales: number | null
+  discounts: number | null
+  refunds: number
+  netSales: number | null
+}
+
 export interface BasicMetricsData {
   /** Listas de compatibilidad, ACOTADAS por el server (ver `meta`). Los KPIs salen de `summary`. */
   payments: any[]
@@ -71,6 +79,17 @@ export class DashboardProgressiveService {
   }
 
   // Get basic metrics (priority load)
+  /**
+   * Dirección B (founder, 1-dic): el desglose de ventas del Inicio va en su propia petición, para que nada del Inicio lo espere.
+   * `ventas: null` = al Resumen le faltaron cobros del QR anterior (no se enseña a medias).
+   */
+  async getVentasDelInicio(dateRange: DateRange): Promise<{ ventas: DesgloseDeVentas | null }> {
+    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/basic-metrics/ventas`, {
+      params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString() },
+    })
+    return response.data
+  }
+
   async getBasicMetrics(dateRange: DateRange): Promise<BasicMetricsData> {
     const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/basic-metrics`, {
       params: {

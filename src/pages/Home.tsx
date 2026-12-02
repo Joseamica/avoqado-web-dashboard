@@ -53,12 +53,21 @@ import { useQuery } from '@tanstack/react-query'
 import { getSettlementCalendar, TransactionCardType } from '@/services/availableBalance.service'
 import teamService from '@/services/team.service'
 import { getProducts } from '@/services/menu.service'
+import type { DesgloseDeVentas } from '@/services/dashboard.progressive.service'
 import { getTpvs } from '@/services/tpv.service'
 import { cn } from '@/lib/utils'
 
+/** Un importe del Resumen de ventas; sin él (server viejo) «—», nunca un $0 inventado. */
+const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n, false))
+
+type Desglose = DesgloseDeVentas
+/** Codex r2 #2: sin el dato de hoy o sin el del periodo anterior no hay flecha (N/D), nunca un «-100 %» contra un «—». */
+const baseDe = (hoy: Desglose | null | undefined, antes: Desglose | null | undefined, k: keyof Desglose) =>
+  hoy?.[k] != null && antes ? (antes[k] ?? 0) : 0
+
 export default function Home() {
   const { t, i18n } = useTranslation('home')
-  const dashboardData = useDashboardData()
+  const dashboardData = useDashboardData({ conDesglose: true })
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -282,13 +291,18 @@ export default function Home() {
   const compareDateLabel = useMemo(() => formatRangeLabel(compareRange), [compareRange, formatRangeLabel])
   const selectedDateLabel = useMemo(() => formatRangeLabel(selectedRange), [selectedRange, formatRangeLabel])
 
+  // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
+  // netas). «% de mano de obra» se quitó: el servidor nunca mandó ese dato y siempre decía 0.00 %. Server viejo: «—», no $0.
+  const { ventas, compareVentas, ventasChange, ventasCargando, sinComparacionDeVentas } = dashboardData
   const detailRows = useMemo(
     () => [
       {
         label: t('newHome.performance.details.grossSales'),
-        value: Currency(dashboardData.totalAmount, false),
-        change: dashboardData.amountChangePercentage,
-        compareBase: compareAmount,
+        value: dinero(ventas?.grossSales),
+        change: ventasChange.grossSales,
+        compareBase: baseDe(ventas, compareVentas, 'grossSales'),
+        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
+        cargando: ventasCargando,
       },
       {
         label: t('newHome.performance.details.transactions'),
@@ -297,10 +311,13 @@ export default function Home() {
         compareBase: compareTransactions,
       },
       {
-        label: t('newHome.performance.details.laborShare'),
-        value: `${Number(dashboardData.laborStats?.totalLaborHours || 0).toFixed(2)} %`,
-        change: 0,
-        compareBase: 0,
+        label: t('newHome.performance.details.refunds'),
+        value: dinero(ventas?.refunds),
+        change: ventasChange.refunds,
+        compareBase: baseDe(ventas, compareVentas, 'refunds'),
+        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
+        cargando: ventasCargando,
+        neutral: true,
       },
       {
         label: t('newHome.performance.details.avgSale'),
@@ -310,9 +327,12 @@ export default function Home() {
       },
       {
         label: t('newHome.performance.details.discounts'),
-        value: Currency(dashboardData.orderStats?.totalDiscounts || 0, false),
-        change: 0,
-        compareBase: 0,
+        value: dinero(ventas?.discounts),
+        change: ventasChange.discounts,
+        compareBase: baseDe(ventas, compareVentas, 'discounts'),
+        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
+        cargando: ventasCargando,
+        neutral: true,
       },
       {
         label: t('newHome.performance.details.tips'),
@@ -321,7 +341,7 @@ export default function Home() {
         compareBase: compareTips,
       },
     ],
-    [dashboardData, compareAmount, compareTransactions, compareTips, t],
+    [dashboardData, ventas, compareVentas, ventasChange, ventasCargando, sinComparacionDeVentas, compareAmount, compareTransactions, compareTips, t],
   )
 
   return (
@@ -493,6 +513,32 @@ export default function Home() {
                     </SummaryQueryBoundary>
                   )}
                   {!dashboardData.comparacionCaida && <AvisoDeCarga query={dashboardData.compareQuery} hayDatos />}
+                  {/* Dirección B: si el desglose de ventas no llegó (falla, server viejo o Resumen a medias), sólo él dice «—» y se
+                      reintenta aparte; lo demás de la tarjeta ya está al día. */}
+                  {!ventasCargando && !ventas && (
+                    <SummaryQueryBoundary
+                      isError
+                      message={t('newHome.performance.ventasFailed')}
+                      retryLabel={t('common:retry')}
+                      onRetry={() => {
+                        void dashboardData.ventasQuery.refetch()
+                        if (dashboardData.comparacionDeVentasCaida) void dashboardData.compareVentasQuery.refetch()
+                      }}
+                    >
+                      {null}
+                    </SummaryQueryBoundary>
+                  )}
+                  {/* Codex r4 #2: falló sólo el periodo anterior del desglose (lo de hoy sí llegó): su propio aviso y reintento. */}
+                  {ventas && dashboardData.comparacionDeVentasCaida && !dashboardData.comparacionCaida && (
+                    <SummaryQueryBoundary
+                      isError
+                      message={t('newHome.performance.compareVentasFailed')}
+                      retryLabel={t('common:retry')}
+                      onRetry={() => void dashboardData.compareVentasQuery.refetch()}
+                    >
+                      {null}
+                    </SummaryQueryBoundary>
+                  )}
                   <AvisoCobrosQrIncompletos
                     incompleto={dashboardData.cobrosQrIncompletos}
                     onRetry={() => {
@@ -503,11 +549,17 @@ export default function Home() {
                   <div className="grid gap-6 md:grid-cols-[220px_1fr]">
                     <div className="flex flex-col">
                       <p className="text-sm text-muted-foreground">{t('newHome.performance.netSales')}</p>
-                      <p className="mt-1 text-4xl font-bold tracking-tight">{Currency(dashboardData.totalAmount, false)}</p>
+                      {/* Codex r2 #1 y r3 #1: sin el desglose del Resumen, «—»; nunca lo cobrado con la etiqueta de netas. */}
+                      {ventasCargando ? (
+                        <Skeleton aria-label={t('newHome.performance.ventasLoading')} className="mt-2 h-10 w-40" />
+                      ) : (
+                        <p className="mt-1 text-4xl font-bold tracking-tight">{dinero(ventas?.netSales)}</p>
+                      )}
                       <div className="mt-3">
                         <TrendBadge
-                          value={dashboardData.amountChangePercentage}
-                          compareBase={compareAmount}
+                          value={ventasChange.netSales}
+                          compareBase={baseDe(ventas, compareVentas, 'netSales')}
+                          sinDato={ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                         />
@@ -547,13 +599,19 @@ export default function Home() {
                       <div key={row.label} className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-sm text-muted-foreground">{row.label}</p>
-                          <p className="mt-1 text-2xl font-bold tracking-tight">{row.value}</p>
+                          {row.cargando ? (
+                            <Skeleton aria-label={t('newHome.performance.ventasLoading')} className="mt-2 h-7 w-28" />
+                          ) : (
+                            <p className="mt-1 text-2xl font-bold tracking-tight">{row.value}</p>
+                          )}
                         </div>
                         <TrendBadge
                           value={row.change}
                           compareBase={row.compareBase}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
+                          neutral={row.neutral}
+                          sinDato={row.sinDato}
                         />
                       </div>
                     ))}
@@ -685,12 +743,19 @@ function TrendBadge({
   compareBase,
   tooltipLabel,
   ndLabel,
+  neutral = false,
+  sinDato = false,
 }: {
   value: number
   compareBase: number
   tooltipLabel: string
   ndLabel: string
+  /** Más descuentos o más devoluciones no es «bueno» ni «malo»: sin verde ni rojo. */
+  neutral?: boolean
+  /** Codex r3 #2: sin el dato de HOY no hay insignia; «N/D» dice «sin datos del periodo anterior», que sí pudo llegar. */
+  sinDato?: boolean
 }) {
+  if (sinDato) return null
   const hasComparison = compareBase > 0
   if (!hasComparison) {
     return (
@@ -708,7 +773,8 @@ function TrendBadge({
     )
   }
 
-  const colorClass = value < 0 ? 'text-destructive' : value > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+  const colorClass =
+    neutral || value === 0 ? 'text-muted-foreground' : value < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">

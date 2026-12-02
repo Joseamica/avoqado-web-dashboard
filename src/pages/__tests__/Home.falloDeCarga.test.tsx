@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({
   actual: (() => Promise.resolve({})) as () => Promise<unknown>,
   compara: (() => Promise.resolve({})) as () => Promise<unknown>,
+  ventasActual: (() => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
+  ventasCompara: (() => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
   calendario: (() => Promise.resolve({ data: [] })) as () => Promise<unknown>,
   puedeLiquidacion: true,
   ANIO_COMPARA: 2020,
@@ -24,6 +26,10 @@ vi.mock('@/services/dashboard.progressive.service', () => ({
   DashboardProgressiveService: class {
     getBasicMetrics(rango: { from: Date }) {
       return rango.from.getUTCFullYear() === m.ANIO_COMPARA ? m.compara() : m.actual()
+    }
+    // El desglose de ventas del Inicio va en su propia petición (Asana 1221065540549451, dirección B).
+    getVentasDelInicio(rango: { from: Date }) {
+      return rango.from.getUTCFullYear() === m.ANIO_COMPARA ? m.ventasCompara() : m.ventasActual()
     }
   },
 }))
@@ -100,6 +106,8 @@ beforeEach(() => {
   m.actual = () => Promise.resolve({ payments: [], reviews: [] })
   m.compara = () => Promise.resolve({ payments: [], reviews: [] })
   m.calendario = () => Promise.resolve({ data: [] })
+  m.ventasActual = () => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })
+  m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })
   m.puedeLiquidacion = true
 })
 afterEach(() => {
@@ -148,7 +156,7 @@ describe('Inicio si falla la carga', () => {
     await waitFor(() => expect(ventasNetas()).toBeInTheDocument())
     await waitFor(() => expect(liquidacion().textContent).toMatch(/loadFailure\.empty/))
     expect(liquidacion().textContent).not.toMatch(/\$0/)
-    expect(document.body.textContent).toMatch(/1,000/)
+    await waitFor(() => expect(document.body.textContent).toMatch(/1,000/))
   })
 
   it('«Reintentar» de la liquidación reintenta sin irse a otra pantalla', async () => {
@@ -190,7 +198,126 @@ describe('Inicio si falla la carga', () => {
     await screen.findByText('newHome.performance.compareFailed')
     expect(ventasNetas()).toBeInTheDocument()
     expect(screen.getByTestId('grafica')).toHaveAttribute('data-sin-comparacion', 'true')
-    expect(document.body.textContent).toMatch(/1,000/)
+    await waitFor(() => expect(document.body.textContent).toMatch(/1,000/))
     expect(document.body.textContent).not.toMatch(/100\s?%/)
+  })
+})
+
+/**
+ * Asana 1221065540549451 (1-dic): «Ventas netas» y «Ventas brutas» salían con el mismo número (lo cobrado), los descuentos siempre
+ * en $0 y la mano de obra en 0.00 %. Ahora los cuatro números son los del Resumen de ventas y llegan en su PROPIA petición
+ * (dirección B del founder): lo demás de la tarjeta nunca los espera, y si fallan sólo ellos dicen «—» con «Reintentar».
+ */
+describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
+  const valorDe = (etiqueta: string) => screen.getByText(etiqueta).nextElementSibling?.textContent ?? ''
+  const filaDe = (etiqueta: string) => screen.getByText(etiqueta).closest('div')?.parentElement as HTMLElement
+  const desglose = { ventas: { grossSales: 1100, discounts: 50, refunds: 50, netSales: 1000 } }
+
+  it('brutas − devoluciones − descuentos = netas, cada una en su renglón; sin «mano de obra»', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => Promise.resolve(desglose)
+    m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    expect(valorDe('newHome.performance.details.grossSales')).toMatch(/1,100/)
+    expect(valorDe('newHome.performance.details.discounts')).toMatch(/50/)
+    expect(valorDe('newHome.performance.details.refunds')).toMatch(/50/)
+    expect(screen.queryByText('newHome.performance.details.laborShare')).toBeNull()
+    expect(screen.queryByText('newHome.performance.ventasFailed')).toBeNull()
+    // La flecha de «Ventas netas» compara netas contra netas: 1,000 contra 800.
+    await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
+  })
+
+  it('mientras llega el desglose, lo demás de la tarjeta ya se ve y las ventas dicen «cargando», no $0', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => new Promise(() => {})
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.details.transactions')).toBe('3'))
+    expect(screen.getAllByLabelText('newHome.performance.ventasLoading').length).toBe(4)
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText(/\$/)).toBeNull()
+    expect(screen.queryByText('newHome.performance.ventasFailed')).toBeNull()
+  })
+
+  it('el desglose falla (o el server es viejo): «—» sólo ahí, sin insignia, y «Reintentar» lo vuelve a pedir', async () => {
+    let intentos = 0
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => (++intentos === 1 ? Promise.reject(new Error('404')) : Promise.resolve(desglose))
+    pintar()
+    await screen.findByText('newHome.performance.ventasFailed')
+    expect(valorDe('newHome.performance.netSales')).toBe('—')
+    expect(valorDe('newHome.performance.details.grossSales')).toBe('—')
+    expect(valorDe('newHome.performance.details.transactions')).toBe('3')
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/-100%/)
+    const aviso = screen.getByText('newHome.performance.ventasFailed').closest('[role="alert"]') as HTMLElement
+    fireEvent.click(within(aviso).getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    expect(screen.queryByText('newHome.performance.ventasFailed')).toBeNull()
+  })
+
+  it('desglose vacío (al Resumen le faltaron cobros del QR anterior): «—» y el aviso, nunca un número a medias', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => Promise.resolve({ ventas: null })
+    m.ventasCompara = () => Promise.resolve(desglose)
+    pintar()
+    await screen.findByText('newHome.performance.ventasFailed')
+    expect(valorDe('newHome.performance.netSales')).toBe('—')
+    expect(valorDe('newHome.performance.details.refunds')).toBe('—')
+    expect(document.body.textContent).not.toMatch(/-100%/)
+  })
+
+  // Codex r4 #1: TanStack conserva el dato anterior cuando una recarga falla; no se enseña como vigente.
+  it('una recarga del desglose que falla no deja el número viejo como bueno: «—» y el aviso', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.ventasActual = () => Promise.resolve(desglose)
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    m.ventasActual = () => Promise.reject(new Error('500'))
+    await client.refetchQueries({ queryKey: ['home_ventas'] })
+    await screen.findByText('newHome.performance.ventasFailed')
+    expect(valorDe('newHome.performance.netSales')).toBe('—')
+  })
+
+  // Codex r4 #2: si sólo falla el periodo anterior del desglose, sale el aviso de comparación y su «Reintentar» lo vuelve a pedir.
+  it('falla sólo la comparación del desglose: su propio aviso con «Reintentar», sin flecha inventada', async () => {
+    let intentos = 0
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ventas)
+    m.ventasActual = () => Promise.resolve(desglose)
+    m.ventasCompara = () =>
+      ++intentos === 1 ? Promise.reject(new Error('500')) : Promise.resolve({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+    pintar()
+    await screen.findByText('newHome.performance.compareVentasFailed')
+    // La comparación de las tarjetas sí llegó: no se dice «sólo ves el periodo actual».
+    expect(screen.queryByText('newHome.performance.compareFailed')).toBeNull()
+    expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/)
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText(/%/)).toBeNull()
+    const aviso = screen.getByText('newHome.performance.compareVentasFailed').closest('[role="alert"]') as HTMLElement
+    fireEvent.click(within(aviso).getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
+  })
+
+  // Codex r5 #1: mientras el periodo anterior ni siquiera arranca (espera a sus tarjetas) no hay «N/D»; y si su desglose viene
+  // vacío (QR anterior a medias), tiene su aviso con «Reintentar» como si hubiera fallado.
+  it('periodo anterior en espera: sin «N/D»; y si su desglose viene vacío, aviso con «Reintentar»', async () => {
+    let comparaLista: (v: unknown) => void = () => {}
+    let intentos = 0
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => new Promise(r => (comparaLista = r))
+    m.ventasActual = () => Promise.resolve(desglose)
+    let reintentoListo: (v: unknown) => void = () => {}
+    m.ventasCompara = () => (++intentos === 1 ? Promise.resolve({ ventas: null }) : new Promise(r => (reintentoListo = r)))
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    comparaLista(ventas)
+    await screen.findByText('newHome.performance.compareVentasFailed')
+    const aviso = screen.getByText('newHome.performance.compareVentasFailed').closest('[role="alert"]') as HTMLElement
+    fireEvent.click(within(aviso).getByRole('button', { name: 'common:retry' }))
+    // Codex r6 #1: mientras se reintenta, ni «N/D» ni el aviso viejo.
+    await waitFor(() => expect(screen.queryByText('newHome.performance.compareVentasFailed')).toBeNull())
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    reintentoListo({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+    await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
   })
 })
