@@ -33,6 +33,51 @@ function oaiq(...args: unknown[]): void {
   }
 }
 
+const META_PIXEL_ID = '986897617411127'
+
+type Fbq = ((...args: unknown[]) => void) & {
+  callMethod?: (...args: unknown[]) => void
+  queue: unknown[][]
+  push: Fbq
+  loaded: boolean
+  version: string
+}
+
+/**
+ * Píxel de Meta (Facebook e Instagram Ads). NO va en index.html como el de ChatGPT: el DASHBOARD es una app con datos de
+ * los negocios y el script de Meta no tiene nada que hacer en cada pantalla. Se carga aquí, la primera vez que se le pide
+ * algo (hoy sólo al nacer una cuenta), y sólo en producción: local y pruebas no ensucian la campaña.
+ * `autoConfig` apagado: Meta no lee por su cuenta botones ni datos de la página.
+ */
+function fbq(...args: unknown[]): void {
+  if (typeof window === 'undefined' || isPrivateDocumentPage() || window.location.hostname !== 'dashboard.avoqado.io') return
+  const w = window as unknown as { fbq?: Fbq; _fbq?: Fbq }
+  try {
+    if (!w.fbq) {
+      // El cargador oficial de Meta: una cola que fbevents.js vacía cuando termina de llegar.
+      const cola = function (...a: unknown[]) {
+        if (cola.callMethod) cola.callMethod(...a)
+        else cola.queue.push(a)
+      } as Fbq
+      cola.push = cola
+      cola.loaded = true
+      cola.version = '2.0'
+      cola.queue = []
+      w.fbq = cola
+      w._fbq ??= cola
+      const script = document.createElement('script')
+      script.async = true
+      script.src = 'https://connect.facebook.net/en_US/fbevents.js'
+      document.head.appendChild(script)
+      cola('set', 'autoConfig', false, META_PIXEL_ID)
+      cola('init', META_PIXEL_ID)
+    }
+    w.fbq(...args)
+  } catch {
+    /* medir nunca rompe la app */
+  }
+}
+
 /**
  * Fire the GA4 `sign_up` event when an account is created. Mark `sign_up` as a
  * conversion in GA4 → it imports into Google Ads via the linked account, so
@@ -52,6 +97,9 @@ export function trackSignup(method = 'email', launchOfferCode?: string): void {
   // dos puertas del alta — correo y Google —, así que una sola línea cubre ambas y no pueden
   // divergir con el tiempo. Se llama DESPUÉS de crear la cuenta: un correo que ya existe no llega.
   oaiq('measure', 'registration_completed', { type: 'customer_action' })
+  // Meta: `Lead`, el MISMO evento que manda el formulario de la LANDING al crear la cuenta (GTM, tag 56). Así una campaña
+  // que optimiza por «Lead» cuenta igual a quien se registra aquí, sin cambiar nada en Meta.
+  fbq('track', 'Lead')
 }
 
 /**
