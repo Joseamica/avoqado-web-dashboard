@@ -22,9 +22,9 @@ describe('bloqueo de pantalla con PIN — qué aparatos y qué versión', () => 
     expect(android('2.9.99')).toBe(true) // por partes, no como texto
 
     // La app de WINDOWS se reconoce por «-escritorio» aunque su ficha diga POS_ANDROID.
-    expect(windows('2.25.66-escritorio')).toBe(true)
+    expect(windows('2.25.67-escritorio')).toBe(true)
     expect(windows('2.25.70-escritorio')).toBe(false)
-    expect(windows('2.25.66-escritorio', 'POS_DESKTOP')).toBe(true)
+    expect(windows('2.25.67-escritorio', 'POS_DESKTOP')).toBe(true)
     expect(windows('2.25.71-escritorio', 'POS_DESKTOP')).toBe(false)
   })
 
@@ -34,17 +34,17 @@ describe('bloqueo de pantalla con PIN — qué aparatos y qué versión', () => 
     expect(bloqueoNecesitaActualizar({ type: 'POS_DESKTOP', version: '9.9.9-escritorio' }, nada)).toBe(true)
   })
 
-  it('el bloqueo sale en la 2.25.66 de ANDROID (la 2.25.65 salió sin él), y WINDOWS («-escritorio») lleva el mismo número', () => {
-    expect(SCREEN_LOCK_MIN_VERSION).toEqual({ android: '2.25.66', windows: '2.25.66' })
+  it('el bloqueo sale en la 2.25.67 de ANDROID (la 2.25.65 y la 2.25.66 salieron sin él), y WINDOWS («-escritorio») lleva el mismo número', () => {
+    expect(SCREEN_LOCK_MIN_VERSION).toEqual({ android: '2.25.67', windows: '2.25.67' })
     const avisa = (type: string, version: string) => bloqueoNecesitaActualizar({ type, version })
 
     expect(avisa('POS_ANDROID', '2.25.65')).toBe(true)
-    expect(avisa('POS_ANDROID', '2.25.66')).toBe(false)
-    expect(avisa('POS_ANDROID', '2.25.66-dev')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.25.67')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.25.67-dev')).toBe(false)
     expect(avisa('POS_ANDROID', '2.26.0')).toBe(false)
     expect(avisa('POS_DESKTOP', '2.25.65-escritorio')).toBe(true)
-    expect(avisa('POS_DESKTOP', '2.25.66-escritorio')).toBe(false)
-    expect(avisa('POS_ANDROID', '2.25.66-escritorio')).toBe(false)
+    expect(avisa('POS_DESKTOP', '2.25.67-escritorio')).toBe(false)
+    expect(avisa('POS_ANDROID', '2.25.67-escritorio')).toBe(false)
   })
 
   it('si el aparato no reporta versión no se le pide actualizar: no se sabe', () => {

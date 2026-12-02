@@ -206,7 +206,7 @@ describe('ficha del POS — pestaña «Seguridad» (bloqueo de pantalla con PIN)
   it('WINDOWS («-escritorio») se mide con su propio mínimo aunque la ficha diga POS_ANDROID', async () => {
     SCREEN_LOCK_MIN_VERSION.android = '2.25.65'
     SCREEN_LOCK_MIN_VERSION.windows = '2.25.70'
-    await pintar({ version: '2.25.66-escritorio' })
+    await pintar({ version: '2.25.67-escritorio' })
     await abrirSeguridad()
     expect(screen.getByText('Este aparato necesita actualizar la app para bloquearse.')).toBeInTheDocument()
   })
@@ -251,8 +251,8 @@ describe('ficha del POS — pestaña «Seguridad» (bloqueo de pantalla con PIN)
   })
 
   it.each([
-    ['ANDROID con la 2.25.66', { version: '2.25.66' }],
-    ['WINDOWS con la 2.25.66-escritorio', { type: 'POS_DESKTOP', version: '2.25.66-escritorio' }],
+    ['ANDROID con la 2.25.67', { version: '2.25.67' }],
+    ['WINDOWS con la 2.25.67-escritorio', { type: 'POS_DESKTOP', version: '2.25.67-escritorio' }],
     ['un aparato que no reporta versión', { version: null }],
   ])('con los mínimos de verdad, %s no ve el aviso', async (_caso, datos) => {
     await pintar(datos)
