@@ -293,7 +293,7 @@ export default function Home() {
 
   // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
   // netas). «% de mano de obra» se quitó: el servidor nunca mandó ese dato y siempre decía 0.00 %. Server viejo: «—», no $0.
-  const { ventas, compareVentas, ventasChange, ventasCargando, compareVentasCargando } = dashboardData
+  const { ventas, compareVentas, ventasChange, ventasCargando, sinComparacionDeVentas } = dashboardData
   const detailRows = useMemo(
     () => [
       {
@@ -301,7 +301,7 @@ export default function Home() {
         value: dinero(ventas?.grossSales),
         change: ventasChange.grossSales,
         compareBase: baseDe(ventas, compareVentas, 'grossSales'),
-        sinDato: ventasCargando || compareVentasCargando || ventas?.grossSales == null,
+        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
         cargando: ventasCargando,
       },
       {
@@ -315,7 +315,7 @@ export default function Home() {
         value: dinero(ventas?.refunds),
         change: ventasChange.refunds,
         compareBase: baseDe(ventas, compareVentas, 'refunds'),
-        sinDato: ventasCargando || compareVentasCargando || ventas?.refunds == null,
+        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
         cargando: ventasCargando,
         neutral: true,
       },
@@ -330,7 +330,7 @@ export default function Home() {
         value: dinero(ventas?.discounts),
         change: ventasChange.discounts,
         compareBase: baseDe(ventas, compareVentas, 'discounts'),
-        sinDato: ventasCargando || compareVentasCargando || ventas?.discounts == null,
+        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
         cargando: ventasCargando,
         neutral: true,
       },
@@ -341,7 +341,7 @@ export default function Home() {
         compareBase: compareTips,
       },
     ],
-    [dashboardData, ventas, compareVentas, ventasChange, ventasCargando, compareVentasCargando, compareAmount, compareTransactions, compareTips, t],
+    [dashboardData, ventas, compareVentas, ventasChange, ventasCargando, sinComparacionDeVentas, compareAmount, compareTransactions, compareTips, t],
   )
 
   return (
@@ -559,7 +559,7 @@ export default function Home() {
                         <TrendBadge
                           value={ventasChange.netSales}
                           compareBase={baseDe(ventas, compareVentas, 'netSales')}
-                          sinDato={ventasCargando || compareVentasCargando || ventas?.netSales == null}
+                          sinDato={ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                         />

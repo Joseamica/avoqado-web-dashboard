@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useSocketEvents } from '@/hooks/use-socket-events'
-import { DashboardProgressiveService } from '@/services/dashboard.progressive.service'
+import { DashboardProgressiveService, type DesgloseDeVentas } from '@/services/dashboard.progressive.service'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
 
 // Type for comparison period
@@ -15,6 +15,21 @@ export type ComparisonPeriod = 'day' | 'week' | 'month' | 'custom' | ''
  * `conDesglose`: pide además «Ventas netas», brutas, descuentos y devoluciones (sólo el Inicio las enseña; «Gráficas (Home)»
  * no las usa y no debe cargarle esa consulta al servidor; Codex r4 #4).
  */
+/**
+ * Lo único que decide qué pinta el Inicio de UNA lectura del desglose de ventas (Codex r4 #1/#2, r5 #1, r6 #1):
+ * - `listo`: llegó bien (aunque se esté volviendo a pedir).
+ * - `cargando`: no ha llegado, espera a sus tarjetas, o se reintenta tras una falla o un vacío: ni «N/D» ni aviso.
+ * - `caido`: falló, una recarga falló (TanStack guarda lo viejo: no se enseña como vigente) o vino vacía.
+ */
+export function estadoDelDesglose(q: { isPending: boolean; isFetching: boolean; isError: boolean; data?: { ventas: DesgloseDeVentas | null } }): {
+  estado: 'listo' | 'cargando' | 'caido'
+  ventas: DesgloseDeVentas | null
+} {
+  const ventas = q.isError ? null : (q.data?.ventas ?? null)
+  if (ventas) return { estado: 'listo', ventas }
+  return { estado: q.isPending || q.isFetching ? 'cargando' : 'caido', ventas: null }
+}
+
 export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolean } = {}) => {
   const { t } = useTranslation('home')
   const { venueId } = useCurrentVenue()
@@ -308,13 +323,14 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
 
   // Sin el desglose (cargando, falla, server viejo o `null`) no se inventa un $0: el Inicio enseña «cargando» o «—». Si una
   // RECARGA falla, TanStack conserva el dato anterior: no se enseña como vigente (Codex r4 #1).
-  const ventas = ventasQuery.isError ? null : (ventasQuery.data?.ventas ?? null)
-  const compareVentas = compareVentasQuery.isError ? null : (compareVentasQuery.data?.ventas ?? null)
-  const ventasCargando = ventasQuery.isPending
-  // Mientras el periodo anterior no llega (también mientras espera a sus tarjetas) no hay flecha, no «N/D»; si falla o su
-  // desglose viene vacío, va a su propio aviso con «Reintentar» (Codex r4 #2 y r5 #1).
-  const compareVentasCargando = !!compareType && !comparacionCaida && compareVentasQuery.isPending
-  const comparacionDeVentasCaida = compareVentasQuery.isError || compareVentasQuery.data?.ventas === null
+  const actual = estadoDelDesglose(ventasQuery)
+  const anterior = estadoDelDesglose(compareVentasQuery)
+  const ventas = actual.ventas
+  const compareVentas = anterior.ventas
+  const ventasCargando = actual.estado === 'cargando'
+  // Sin el periodo anterior listo no hay flecha ni «N/D»; si cayó, su propio aviso con «Reintentar».
+  const sinComparacionDeVentas = anterior.estado !== 'listo'
+  const comparacionDeVentasCaida = anterior.estado === 'caido'
   const ventasChange = useMemo(
     () => ({
       netSales: getComparisonPercentage(ventas?.netSales ?? 0, compareVentas?.netSales ?? 0),
@@ -450,7 +466,7 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     ventasQuery,
     ventasCargando,
     compareVentasQuery,
-    compareVentasCargando,
+    sinComparacionDeVentas,
     comparacionDeVentasCaida,
     // New engine-driven values
     orderStats,

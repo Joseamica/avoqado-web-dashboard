@@ -305,8 +305,8 @@ describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
     m.actual = () => Promise.resolve(ventas)
     m.compara = () => new Promise(r => (comparaLista = r))
     m.ventasActual = () => Promise.resolve(desglose)
-    m.ventasCompara = () =>
-      ++intentos === 1 ? Promise.resolve({ ventas: null }) : Promise.resolve({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+    let reintentoListo: (v: unknown) => void = () => {}
+    m.ventasCompara = () => (++intentos === 1 ? Promise.resolve({ ventas: null }) : new Promise(r => (reintentoListo = r)))
     pintar()
     await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
     expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
@@ -314,6 +314,10 @@ describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
     await screen.findByText('newHome.performance.compareVentasFailed')
     const aviso = screen.getByText('newHome.performance.compareVentasFailed').closest('[role="alert"]') as HTMLElement
     fireEvent.click(within(aviso).getByRole('button', { name: 'common:retry' }))
+    // Codex r6 #1: mientras se reintenta, ni «N/D» ni el aviso viejo.
+    await waitFor(() => expect(screen.queryByText('newHome.performance.compareVentasFailed')).toBeNull())
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    reintentoListo({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
     await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
   })
 })
