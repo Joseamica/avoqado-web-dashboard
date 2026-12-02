@@ -23,7 +23,7 @@
  * orgId comes from useCurrentOrganization(). The backend still enforces
  * `manual-sales:create` on the preview/apply endpoints.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, CheckCircle2, Download, SkipForward, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -94,8 +94,12 @@ export default function ManualSalesUpload() {
   const [preview, setPreview] = useState<BulkManualSalesResult | null>(null)
   const [isApplying, setIsApplying] = useState(false)
   const [result, setResult] = useState<BulkManualSalesResult | null>(null)
+  // Cada archivo subido es una carga nueva. La respuesta de «Crear» de una carga anterior no se pinta sobre la actual (sus
+  // índices son de otro archivo): sólo se avisa (Codex r2, hz:0b19f986:D6).
+  const cargaActual = useRef(0)
 
   const handleUpload = async (file: File) => {
+    cargaActual.current += 1
     setResult(null)
     setPreview(null)
     setUnknownHeaders([])
@@ -164,10 +168,23 @@ export default function ManualSalesUpload() {
   const handleCreate = async () => {
     if (!orgId || !preview || preview.crear.length === 0) return
 
+    const carga = cargaActual.current
     setIsApplying(true)
     try {
       const applyResult = await applyManualSales(orgId, rows)
-      setResult(applyResult)
+      if (carga === cargaActual.current) {
+        setResult(applyResult)
+      } else {
+        const creadas = applyResult.created ?? applyResult.crear.length
+        toast({
+          title: t('manualSales.previousResultTitle', { defaultValue: 'Terminó la carga anterior' }),
+          description: [
+            t('manualSales.createdSummary', { defaultValue: `${creadas} creadas`, count: creadas }),
+            t('manualSales.omittedSummary', { defaultValue: `${applyResult.omitir.length} omitidas`, count: applyResult.omitir.length }),
+            t('manualSales.erroredSummary', { defaultValue: `${applyResult.error.length} con error`, count: applyResult.error.length }),
+          ].join(' · '),
+        })
+      }
     } finally {
       setIsApplying(false)
     }
@@ -330,7 +347,7 @@ export default function ManualSalesUpload() {
             <p className="mt-2 text-sm text-muted-foreground">
               {t('manualSales.retryHint', {
                 defaultValue:
-                  'Revisa el motivo de las filas con «Error» y vuelve a subir el mismo archivo: lo que ya se creó saldrá como «Omitir» y sólo se creará lo que falte.',
+                  'Revisa el motivo de cada fila con «Error». Si dice que no se pudo confirmar, búscala en «Ventas» antes de volver a subirla; las demás corrígelas y sube sólo esas filas.',
               })}
             </p>
           )}

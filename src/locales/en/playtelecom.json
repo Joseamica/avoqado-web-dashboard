@@ -645,13 +645,14 @@
       "error": "Error"
     },
     "resultRowsTitle": "Result per row",
-    "retryHint": "Check the reason on rows marked «Error» and upload the same file again: what was already created will show as «Skip» and only what is missing will be created.",
+    "retryHint": "Check the reason on each row marked «Error». If it says it could not be confirmed, look for it in «Sales» before uploading it again; fix the others and upload only those rows.",
     "uploadSummary": {
       "done": "File read",
       "partial": "File read, with rows in error",
       "success": "Ready to create",
       "errors": "With error"
-    }
+    },
+    "previousResultTitle": "The previous upload finished"
   },
   "common": {
     "active": "Active",

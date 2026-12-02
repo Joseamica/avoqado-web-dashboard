@@ -586,7 +586,7 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       // La tabla ya no ofrece «Crear» (volver a mandar todo el lote no es la salida).
       expect(screen.queryByText('Crear')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Crear \d+ venta/i })).not.toBeInTheDocument()
-      expect(screen.getByText(/vuelve a subir el mismo archivo/)).toBeInTheDocument()
+      expect(screen.getByText(/búscala en «Ventas» antes de volver a subirla/)).toBeInTheDocument()
     })
 
     it('sin filas fallidas no muestra el aviso de reintento', async () => {
@@ -596,7 +596,36 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       fireEvent.click(screen.getByRole('button', { name: /Crear 1 venta/i }))
 
       expect(await screen.findByText('Resultado por fila')).toBeInTheDocument()
-      expect(screen.queryByText(/vuelve a subir el mismo archivo/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/búscala en «Ventas» antes de volver a subirla/)).not.toBeInTheDocument()
+    })
+
+    // Codex r2: «Crear» en el archivo A, «Nueva carga» con B mientras espera → la respuesta de A NO se pinta sobre las
+    // filas de B (las marcaba «Creada» y escondía su «Crear» aunque B nunca se mandó).
+    it('la respuesta tardía de una carga anterior no se pinta sobre el archivo nuevo', async () => {
+      let terminarA: (r: BulkManualSalesResult) => void = () => {}
+      mockApplyManualSales.mockImplementation(() => new Promise<BulkManualSalesResult>(res => (terminarA = res)))
+      render(<ManualSalesUpload />)
+      await uploadSampleFile()
+      fireEvent.click(screen.getByRole('button', { name: /Crear 1 venta/i }))
+      await waitFor(() => expect(mockApplyManualSales).toHaveBeenCalledTimes(1))
+
+      const FILA_B: ManualSaleRow = { ...SAMPLE_ROWS[0], iccid: '8952140063000009999' }
+      mockParseSalesFile.mockResolvedValue({ rows: [FILA_B], unknownHeaders: [] })
+      mockPreviewManualSales.mockResolvedValue({
+        crear: [{ index: 0, iccid: FILA_B.iccid, storeName: FILA_B.storeName }],
+        omitir: [],
+        error: [],
+      })
+      fireEvent.click(screen.getByText('mock-upload-trigger'))
+      expect(await screen.findByText('8952140063000009999')).toBeInTheDocument()
+
+      terminarA({ crear: [{ index: 0, iccid: SAMPLE_ROWS[0].iccid, storeName: 'BAE Pavón' }], omitir: [], error: [], created: 1 })
+
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Terminó la carga anterior' })))
+      expect(screen.getByText('Vista previa')).toBeInTheDocument()
+      expect(screen.queryByText('Resultado por fila')).not.toBeInTheDocument()
+      expect(screen.queryByText('Creada')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Crear 1 venta/i })).toBeInTheDocument()
     })
 
     it('la tarjeta de lectura del archivo dice «Listas para crear», no «Exitosos»', () => {

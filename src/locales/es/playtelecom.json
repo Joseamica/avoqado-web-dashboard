@@ -645,13 +645,14 @@
       "error": "Error"
     },
     "resultRowsTitle": "Resultado por fila",
-    "retryHint": "Revisa el motivo de las filas con «Error» y vuelve a subir el mismo archivo: lo que ya se creó saldrá como «Omitir» y sólo se creará lo que falte.",
+    "retryHint": "Revisa el motivo de cada fila con «Error». Si dice que no se pudo confirmar, búscala en «Ventas» antes de volver a subirla; las demás corrígelas y sube sólo esas filas.",
     "uploadSummary": {
       "done": "Archivo leído",
       "partial": "Archivo leído, con filas con error",
       "success": "Listas para crear",
       "errors": "Con error"
-    }
+    },
+    "previousResultTitle": "Terminó la carga anterior"
   },
   "common": {
     "active": "Activo",
