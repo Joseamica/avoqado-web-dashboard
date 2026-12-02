@@ -1,0 +1,149 @@
+/**
+ * Quitar un producto de una categoría (hz:5fad4f26:D11). El DUEÑO abre «Hamburguesas», toca la ✕ de «Hamburguesa BBQ» y guarda:
+ * antes le salía «guardada» y la BBQ seguía ahí. Ahora el panel manda la lista EXPLÍCITA de los que quitó (`removedProductIds`) y
+ * el servidor los pasa a «Sin categoría», donde se siguen vendiendo. En la ficha de la propia «Sin categoría» la ✕ no aplica.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+const svc = vi.hoisted(() => ({
+  getMenus: vi.fn(),
+  getProducts: vi.fn(),
+  getMenuCategory: vi.fn(),
+  getMenuCategories: vi.fn(),
+  updateMenuCategory: vi.fn(),
+  deleteMenuCategory: vi.fn(),
+}))
+vi.mock('@/services/menu.service', () => svc)
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-tienda' }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useTierFeatureAccess: () => ({ hasAccess: true, isResolved: true, requiredTier: 'PRO', isLoading: false }),
+}))
+vi.mock('@/components/alert-dialog', () => ({ default: () => null }))
+vi.mock('@/components/SatKeyPicker', () => ({ SatKeyPicker: () => null }))
+vi.mock('@/components/PrintStationField', () => ({ PrintStationField: () => null }))
+vi.mock('@/components/venue-tier-badge', () => ({ VenueTierBadge: () => null }))
+const migas = vi.hoisted(() => ({ setCustomSegment: () => undefined, clearCustomSegment: () => undefined }))
+vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => migas }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es-MX' } }) }))
+
+import CategoryId from '../categoryId'
+
+const PRODUCTOS = [
+  { id: 'p-bbq', name: 'Hamburguesa BBQ', productGroupId: null, productGroupName: null },
+  { id: 'p-clasica', name: 'Hamburguesa clásica', productGroupId: null, productGroupName: null },
+  { id: 'p-doble', name: 'Hamburguesa doble', productGroupId: null, productGroupName: null },
+  { id: 'p-papas', name: 'Papas', productGroupId: null, productGroupName: null },
+]
+/** «Hamburguesas» como la da el servidor: con la BBQ y la clásica. */
+const categoria = (over: Record<string, unknown> = {}) => ({
+  id: 'c1',
+  name: 'Hamburguesas',
+  active: true,
+  menus: [],
+  products: [PRODUCTOS[0], PRODUCTOS[1]],
+  availableFrom: null,
+  availableUntil: null,
+  availableDays: [],
+  reportArea: null,
+  ...over,
+})
+
+function pintar() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/categories/c1']}>
+        <Routes>
+          <Route path="/categories/:categoryId" element={<CategoryId />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return qc
+}
+
+const ESPERA = { timeout: 5000 }
+const botonGuardar = () => screen.getByRole('button', { name: 'categoryDetail.buttons.save' })
+const enviado = async () => {
+  await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
+  return svc.updateMenuCategory.mock.calls[0][2] as Record<string, unknown>
+}
+const ids = (lista: unknown) => (lista as Array<{ value: string }>).map(x => x.value)
+/** La ✕ de un chip: el chip enseña su nombre y, si se puede quitar, el ícono. */
+const chip = (nombre: string) => screen.findByText(nombre, undefined, ESPERA)
+
+beforeEach(() => {
+  svc.updateMenuCategory.mockReset()
+  svc.updateMenuCategory.mockResolvedValue({})
+  svc.getMenus.mockResolvedValue([])
+  svc.getProducts.mockResolvedValue(PRODUCTOS)
+  svc.getMenuCategory.mockResolvedValue(categoria())
+  svc.getMenuCategories.mockResolvedValue([])
+})
+
+describe('quitar un producto de la categoría', { timeout: 20_000 }, () => {
+  it('🔴 la ✕ de la BBQ manda la lista de quitados (sólo la BBQ) y los que quedan', async () => {
+    pintar()
+
+    fireEvent.click(await chip('Hamburguesa BBQ'))
+    await waitFor(() => expect(botonGuardar()).toBeEnabled(), ESPERA)
+    fireEvent.click(botonGuardar())
+
+    const cuerpo = await enviado()
+    expect(cuerpo.removedProductIds).toEqual(['p-bbq'])
+    expect(ids(cuerpo.avoqadoProducts)).toEqual(['p-clasica'])
+  })
+
+  it('🔴 debajo del campo dice que los que quites pasan a «Sin categoría»', async () => {
+    pintar()
+    expect(await screen.findByText('categoryDetail.products.removedGoToUncategorized', undefined, ESPERA)).toBeInTheDocument()
+    expect(screen.queryByText('categoryDetail.products.cannotRemoveFromUncategorized')).not.toBeInTheDocument()
+  })
+
+  it('🔴 una ficha abierta desde antes no manda como quitado lo que otra persona agregó mientras tanto', async () => {
+    const qc = pintar()
+    fireEvent.click(await chip('Hamburguesa BBQ')) // el dueño quita la BBQ y todavía no guarda
+
+    // Mientras tanto otro gerente agrega la doble a «Hamburguesas»; la ficha se vuelve a leer.
+    svc.getMenuCategory.mockResolvedValue(categoria({ products: [PRODUCTOS[0], PRODUCTOS[1], PRODUCTOS[2]] }))
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['category', 'c1'] })
+    })
+    fireEvent.click(botonGuardar())
+
+    expect((await enviado()).removedProductIds).toEqual(['p-bbq'])
+  })
+
+  it('agregar un producto no manda quitados', async () => {
+    const user = userEvent.setup()
+    pintar()
+
+    await user.click((await chip('Hamburguesa BBQ')).closest('button')!)
+    await user.click(await screen.findByRole('option', { name: 'Papas' }, ESPERA))
+    await user.keyboard('{Escape}')
+    fireEvent.click(botonGuardar())
+
+    const cuerpo = await enviado()
+    expect(ids(cuerpo.avoqadoProducts)).toEqual(['p-bbq', 'p-clasica', 'p-papas'])
+    expect(cuerpo).not.toHaveProperty('removedProductIds')
+  })
+
+  it('🔴 en la ficha de «Sin categoría» la ✕ está apagada, con su texto, y no se manda nada como quitado', async () => {
+    svc.getMenuCategory.mockResolvedValue(categoria({ id: 'c1', name: 'Sin categoría' }))
+    pintar()
+
+    const bbq = await chip('Hamburguesa BBQ')
+    expect(bbq.querySelector('svg')).toBeNull() // sin ✕
+    expect(screen.getByText('categoryDetail.products.cannotRemoveFromUncategorized')).toBeInTheDocument()
+    expect(screen.queryByText('categoryDetail.products.removedGoToUncategorized')).not.toBeInTheDocument()
+
+    fireEvent.click(bbq)
+    expect(screen.getByText('Hamburguesa BBQ')).toBeInTheDocument() // sigue ahí
+    expect(botonGuardar()).toBeDisabled() // no cambió nada
+  })
+})

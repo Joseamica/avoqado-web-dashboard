@@ -182,6 +182,10 @@
       "availability": "Availability",
       "assignments": "Assignments"
     },
+    "products": {
+      "removedGoToUncategorized": "Products you remove move to «Sin categoría».",
+      "cannotRemoveFromUncategorized": "Products can't be removed here: to take one out, add it to another category."
+    },
     "reports": {
       "title": "Reports",
       "areaLabel": "Area",

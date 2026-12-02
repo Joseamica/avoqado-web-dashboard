@@ -3,7 +3,7 @@ import AlertDialogWrapper from '@/components/alert-dialog'
 import { LoadingButton } from '@/components/loading-button'
 import { MultiSelectCombobox } from '@/components/multi-select-combobox'
 import { Button } from '@/components/ui/button'
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import TimePicker from '@/components/time-picker'
@@ -34,6 +34,12 @@ const idsDe = (lista: Array<{ value?: string; id?: string }> | undefined) =>
     .map(x => x.value ?? x.id)
     .sort()
     .join('|')
+
+/**
+ * hz:5fad4f26:D11: los productos que el dueño quita con la ✕ pasan a esta categoría (el SERVIDOR la crea o la reusa; mismo
+ * nombre que `SIN_CATEGORIA` de avoqado-server, sin distinguir mayúsculas). En su propia ficha la ✕ no aplica.
+ */
+const esSinCategoria = (nombre: string | undefined) => (nombre ?? '').trim().toLowerCase() === 'sin categoría'
 
 export default function CategoryId() {
   const { t } = useTranslation('menu')
@@ -246,6 +252,10 @@ export default function CategoryId() {
       lista?.map((x: any) => ({ value: x.value || x.id, label: x.label || x.name, disabled: x.disabled || false })) || []
     const menus = elegidos(menusElegidos)
     const productos = elegidos(productosElegidos)
+    // Los que el dueño quitó con la ✕: los que el servidor tenía y ya no están. Viajan EXPLÍCITOS (el servidor los pasa a «Sin
+    // categoría»): lo que otra persona agregó mientras la ficha estaba abierta no está en esta lista y no se saca.
+    const quedan = new Set(productos.map(p => p.value))
+    const quitados = (productosGuardados.current ?? '').split('|').filter(id => id && !quedan.has(id))
     // Transform the data to match server expectations
     const transformedData = {
       ...formValues,
@@ -256,6 +266,7 @@ export default function CategoryId() {
       // servidor no los toca (guardar el nombre o el área no mueve la categoría de menú ni le regresa productos).
       ...(idsDe(menus) !== menusGuardados.current ? { avoqadoMenus: menus } : {}),
       ...(idsDe(productos) !== productosGuardados.current ? { avoqadoProducts: productos } : {}),
+      ...(quitados.length > 0 ? { removedProductIds: quitados } : {}),
       // Default SAT codes — only sent for CFDI venues.
       ...(hasCfdi
         ? {
@@ -343,6 +354,9 @@ export default function CategoryId() {
       </div>
     )
   }
+
+  const sinCategoria = esSinCategoria(data?.name)
+  const enElServidor = new Set((data?.products ?? []).map(p => p.id))
 
   return (
     <div className="p-4">
@@ -523,13 +537,19 @@ export default function CategoryId() {
                             selected={(field.value || []).map((p: any) => ({
                               label: p.label,
                               value: p.value,
-                              disabled: idsDeVariantes.has(p.value),
+                              // En «Sin categoría» no hay a dónde mandar los que ya tiene (uno recién agregado sí se puede quitar).
+                              disabled: idsDeVariantes.has(p.value) || (sinCategoria && enElServidor.has(p.value)),
                             }))}
                             onChange={value => field.onChange(value)}
                             placeholder={t('forms.labels.selectProducts')}
                             emptyText={t('forms.labels.noMoreProducts')}
                           />
                         </FormControl>
+                        <FormDescription>
+                          {sinCategoria
+                            ? t('categoryDetail.products.cannotRemoveFromUncategorized')
+                            : t('categoryDetail.products.removedGoToUncategorized')}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}

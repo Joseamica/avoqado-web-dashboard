@@ -182,6 +182,10 @@
       "availability": "Disponibilidad",
       "assignments": "Asignaciones"
     },
+    "products": {
+      "removedGoToUncategorized": "Los productos que quites pasan a «Sin categoría».",
+      "cannotRemoveFromUncategorized": "Aquí no se quitan productos: para sacar uno, agrégalo a otra categoría."
+    },
     "reports": {
       "title": "Reportes",
       "areaLabel": "Área",
