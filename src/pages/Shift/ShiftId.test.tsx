@@ -6,7 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ turno: {} as Record<string, unknown>, dialogo: null as null | Record<string, unknown> }))
+const m = vi.hoisted(() => ({
+  turno: {} as Record<string, unknown>,
+  dialogo: null as null | Record<string, unknown>,
+  avisos: [] as Array<Record<string, unknown>>,
+  socket: {} as Record<string, (e: Record<string, unknown>) => void>,
+}))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
@@ -16,9 +21,13 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => false }) }
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { timezone: 'America/Mexico_City' } }),
 }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (p: Record<string, unknown>) => m.avisos.push(p) }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: () => {}, clearCustomSegment: () => {} }) }))
-vi.mock('@/hooks/use-shift-socket-events', () => ({ useShiftSocketEvents: () => {} }))
+vi.mock('@/hooks/use-shift-socket-events', () => ({
+  useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => void>) => {
+    m.socket = cb
+  },
+}))
 vi.mock('@/hooks/use-payment-socket-events', () => ({ usePaymentSocketEvents: () => {} }))
 vi.mock('./components/CashReconciliationSummary', () => ({
   CashReconciliationSummary: (p: { onCorrect?: () => void }) => <button data-testid="abrir-corregir" onClick={p.onCorrect} />,
@@ -124,3 +133,18 @@ describe('ShiftId · «Corregir conteo»', () => {
     expect(m.dialogo).toMatchObject({ countedCash: 20000, cashDifference: 18000, expectedAmount: 2000, correctionCount: 4 })
   })
 })
+
+// hz:6ce9b604:D1: sin «Ver turnos» el SERVIDOR manda el aviso de cierre sin importes; el panel no inventa un «$0.00».
+describe('ShiftId · aviso en vivo de turno cerrado', () => {
+  it('sin importes: «Turno cerrado» sin descripción; con importes: con el total', async () => {
+    m.turno = { id: 's1', turnId: 7, status: 'OPEN', startTime: '2026-12-02T14:00:00.000Z', totalSales: 0, totalTips: 0, orders: [], payments: [] }
+    m.avisos = []
+    pintar()
+    await screen.findByText('detail.stats.orders')
+    m.socket.onShiftClosed({ shiftId: 's1', staffName: 'Cajera Uno', status: 'CLOSED' })
+    expect(m.avisos.at(-1)).toMatchObject({ title: 'notifications.shiftClosed', description: undefined })
+    m.socket.onShiftClosed({ shiftId: 's1', staffName: 'Cajera Uno', status: 'CLOSED', totalSales: 4800 })
+    expect(m.avisos.at(-1)?.description).toBe('notifications.shiftClosedDescription')
+  })
+})
+

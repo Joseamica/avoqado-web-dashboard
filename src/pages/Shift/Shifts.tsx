@@ -99,7 +99,9 @@ export default function Shifts() {
       console.log('🔴 Shift closed:', event.shiftId, 'Total sales:', event.totalSales)
       toast({
         title: t('notifications.shiftClosed'),
-        description: `${event.staffName} - ${t('columns.totalSales')}: ${Currency(event.totalSales || 0)}`,
+        // Sin «Ver turnos» el SERVIDOR manda el aviso sin importes (hz:6ce9b604:D1): sólo el nombre, nunca un «$0.00» falso.
+        description:
+          event.totalSales == null ? event.staffName : `${event.staffName} - ${t('columns.totalSales')}: ${Currency(event.totalSales)}`,
       })
       // ✅ FIX: Invalidate ALL shift queries (including paginated ones)
       queryClient.invalidateQueries({
