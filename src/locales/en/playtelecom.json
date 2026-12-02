@@ -645,7 +645,6 @@
       "error": "Error"
     },
     "resultRowsTitle": "Result per row",
-    "retryHint": "Check the reason on each row marked «Error». If it says it could not be confirmed, look for it in «Sales» before uploading it again; fix the others and upload only those rows.",
     "uploadSummary": {
       "done": "File read",
       "partial": "File read, with rows in error",

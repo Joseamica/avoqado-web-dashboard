@@ -571,7 +571,7 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       created: 1,
     }
 
-    it('marca Creada / Omitida / Error con su motivo, quita «Crear» y dice cómo reintentar', async () => {
+    it('marca Creada / Omitida / Error con su motivo, quita «Crear» y no manda a reenviar', async () => {
       mockApplyManualSales.mockResolvedValue(APLICADO)
       render(<ManualSalesUpload />)
       await uploadSampleFile()
@@ -586,17 +586,8 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       // La tabla ya no ofrece «Crear» (volver a mandar todo el lote no es la salida).
       expect(screen.queryByText('Crear')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Crear \d+ venta/i })).not.toBeInTheDocument()
-      expect(screen.getByText(/búscala en «Ventas» antes de volver a subirla/)).toBeInTheDocument()
-    })
-
-    it('sin filas fallidas no muestra el aviso de reintento', async () => {
-      mockApplyManualSales.mockResolvedValue({ ...APLICADO, error: [] })
-      render(<ManualSalesUpload />)
-      await uploadSampleFile()
-      fireEvent.click(screen.getByRole('button', { name: /Crear 1 venta/i }))
-
-      expect(await screen.findByText('Resultado por fila')).toBeInTheDocument()
-      expect(screen.queryByText(/búscala en «Ventas» antes de volver a subirla/)).not.toBeInTheDocument()
+      // Sin instrucción de reenviar: sin el candado de D5 (hz:0b19f986:D5) puede duplicar una venta ya guardada.
+      expect(screen.queryByText(/vuelve a subir|volver a subir|sube sólo/i)).not.toBeInTheDocument()
     })
 
     // Codex r2: «Crear» en el archivo A, «Nueva carga» con B mientras espera → la respuesta de A NO se pinta sobre las

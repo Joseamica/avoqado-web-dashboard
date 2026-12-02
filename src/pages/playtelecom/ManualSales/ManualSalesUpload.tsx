@@ -343,14 +343,8 @@ export default function ManualSalesUpload() {
               </span>
             )}
           </div>
-          {result.error.length > 0 && (
-            <p className="mt-2 text-sm text-muted-foreground">
-              {t('manualSales.retryHint', {
-                defaultValue:
-                  'Revisa el motivo de cada fila con «Error». Si dice que no se pudo confirmar, búscala en «Ventas» antes de volver a subirla; las demás corrígelas y sube sólo esas filas.',
-              })}
-            </p>
-          )}
+          {/* Sin instrucción de «vuelve a subir»: mientras no exista el candado «una SIM, una venta» (hz:0b19f986:D5), reenviar
+              una fila cuyo guardado está en duda puede duplicarla (Codex r2 y r3 de D6). La fila dice cuál y por qué. */}
         </GlassCard>
       )}
 

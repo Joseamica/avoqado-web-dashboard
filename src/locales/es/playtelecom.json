@@ -645,7 +645,6 @@
       "error": "Error"
     },
     "resultRowsTitle": "Resultado por fila",
-    "retryHint": "Revisa el motivo de cada fila con «Error». Si dice que no se pudo confirmar, búscala en «Ventas» antes de volver a subirla; las demás corrígelas y sube sólo esas filas.",
     "uploadSummary": {
       "done": "Archivo leído",
       "partial": "Archivo leído, con filas con error",
