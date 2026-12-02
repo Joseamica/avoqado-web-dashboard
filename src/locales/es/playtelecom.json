@@ -447,6 +447,7 @@
     "reload": "Recargar"
   },
   "supervisor": {
+    "heatmapRangeTooLong": "Este mapa muestra hasta {{max}} días. Elige un rango más corto.",
     "goalDialog": {
       "createTitle": "Crear Meta de Venta",
       "editTitle": "Editar Meta",

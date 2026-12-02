@@ -447,6 +447,7 @@
     "reload": "Reload"
   },
   "supervisor": {
+    "heatmapRangeTooLong": "This map shows up to {{max}} days. Choose a shorter range.",
     "goalDialog": {
       "createTitle": "Create Sales Goal",
       "editTitle": "Edit Goal",
