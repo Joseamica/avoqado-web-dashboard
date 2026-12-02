@@ -206,7 +206,15 @@
     "splh": "Sales per labor hour",
     "totalReservations": "Reservations",
     "noShowRate": "No-show %",
-    "cancellationRate": "Cancellation %"
+    "cancellationRate": "Cancellation %",
+    "lecturaCaida": "We couldn't calculate some cards, so they show «—».",
+    "comparacionCaida": "We couldn't calculate the previous period for some cards, so they aren't compared.",
+    "sinDato": {
+      "ordenes": "No orders in this period",
+      "comensales": "No order has a guest count",
+      "checadas": "Nobody clocked in this period",
+      "reservas": "No reservations in this period"
+    }
   },
   "emptyChart": {
     "weekdaySales": "No sales recorded in this period yet",

@@ -73,7 +73,7 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
   },
 
   // ==========================================
-  // 10 New KPIs (leveraging existing backend data)
+  // 10 KPIs más: los manda `metrics/indicadores` (y los descuentos, `basic-metrics/ventas`), hz:117e7d39:D1
   // ==========================================
   total_orders: {
     id: 'total_orders',
@@ -84,6 +84,7 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'up',
     valueKey: 'orderStats.totalOrders',
     changeKey: 'orderStats.totalOrdersChange',
+    fuente: 'indicadores',
   },
   avg_items_per_order: {
     id: 'avg_items_per_order',
@@ -97,6 +98,8 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'up',
     valueKey: 'orderStats.avgItemsPerOrder',
     changeKey: 'orderStats.avgItemsPerOrderChange',
+    fuente: 'indicadores',
+    sinDatoKey: 'cards.sinDato.ordenes',
   },
   unique_customers: {
     id: 'unique_customers',
@@ -107,6 +110,7 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'up',
     valueKey: 'orderStats.uniqueCustomers',
     changeKey: 'orderStats.uniqueCustomersChange',
+    fuente: 'indicadores',
   },
   total_discounts: {
     id: 'total_discounts',
@@ -115,8 +119,10 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     iconName: 'TagIcon',
     requiredDataModules: ['orders'],
     trendGoodWhen: 'down',
-    valueKey: 'orderStats.totalDiscounts',
-    changeKey: 'orderStats.totalDiscountsChange',
+    // Los mismos descuentos del Resumen de ventas y del Inicio (Asana 1221065540549451).
+    valueKey: 'ventas.discounts',
+    changeKey: 'ventasChange.discounts',
+    fuente: 'ventas',
   },
   avg_covers: {
     id: 'avg_covers',
@@ -127,6 +133,8 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'up',
     valueKey: 'orderStats.avgCovers',
     changeKey: 'orderStats.avgCoversChange',
+    fuente: 'indicadores',
+    sinDatoKey: 'cards.sinDato.comensales',
   },
   total_labor_hours: {
     id: 'total_labor_hours',
@@ -137,6 +145,8 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'up',
     valueKey: 'laborStats.totalLaborHours',
     changeKey: 'laborStats.totalLaborHoursChange',
+    fuente: 'indicadores',
+    sinDatoKey: 'cards.sinDato.checadas',
   },
   splh: {
     id: 'splh',
@@ -147,6 +157,8 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'up',
     valueKey: 'splh',
     changeKey: 'splhChange',
+    fuente: 'indicadores',
+    sinDatoKey: 'cards.sinDato.checadas',
   },
   total_reservations: {
     id: 'total_reservations',
@@ -157,6 +169,7 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'up',
     valueKey: 'reservationStats.total',
     changeKey: 'reservationStats.totalChange',
+    fuente: 'indicadores',
   },
   no_show_rate: {
     id: 'no_show_rate',
@@ -167,6 +180,8 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'down',
     valueKey: 'reservationStats.noShowRate',
     changeKey: 'reservationStats.noShowRateChange',
+    fuente: 'indicadores',
+    sinDatoKey: 'cards.sinDato.reservas',
   },
   cancellation_rate: {
     id: 'cancellation_rate',
@@ -177,5 +192,7 @@ export const METRIC_CATALOG: Record<string, MetricDefinition> = {
     trendGoodWhen: 'down',
     valueKey: 'reservationStats.cancellationRate',
     changeKey: 'reservationStats.cancellationRateChange',
+    fuente: 'indicadores',
+    sinDatoKey: 'cards.sinDato.reservas',
   },
 }

@@ -206,7 +206,15 @@
     "splh": "Ventas por hora laboral",
     "totalReservations": "Reservaciones",
     "noShowRate": "No-show %",
-    "cancellationRate": "Cancelación %"
+    "cancellationRate": "Cancelación %",
+    "lecturaCaida": "No pudimos calcular algunas tarjetas: por eso dicen «—».",
+    "comparacionCaida": "No pudimos calcular el periodo anterior de algunas tarjetas: ésas no se comparan.",
+    "sinDato": {
+      "ordenes": "Sin órdenes en este periodo",
+      "comensales": "Ninguna cuenta trae comensales",
+      "checadas": "Nadie checó en este periodo",
+      "reservas": "Sin reservaciones en este periodo"
+    }
   },
   "emptyChart": {
     "weekdaySales": "Aún no hay ventas registradas en este período",

@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useSocketEvents } from '@/hooks/use-socket-events'
-import { DashboardProgressiveService, type DesgloseDeVentas } from '@/services/dashboard.progressive.service'
+import { DashboardProgressiveService, type DesgloseDeVentas, type IndicadoresDelTablero } from '@/services/dashboard.progressive.service'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
 
 // Type for comparison period
@@ -21,16 +21,38 @@ export type ComparisonPeriod = 'day' | 'week' | 'month' | 'custom' | ''
  * - `cargando`: no ha llegado, espera a sus tarjetas, o se reintenta tras una falla o un vacío: ni «N/D» ni aviso.
  * - `caido`: falló, una recarga falló (TanStack guarda lo viejo: no se enseña como vigente) o vino vacía.
  */
-export function estadoDelDesglose(q: { isPending: boolean; isFetching: boolean; isError: boolean; data?: { ventas: DesgloseDeVentas | null } }): {
-  estado: 'listo' | 'cargando' | 'caido'
+export function estadoDelDesglose(q: {
+  isPending: boolean
+  isFetching: boolean
+  isError: boolean
+  data?: { ventas: DesgloseDeVentas | null }
+}): {
+  estado: EstadoDeLectura
   ventas: DesgloseDeVentas | null
 } {
-  const ventas = q.isError ? null : (q.data?.ventas ?? null)
-  if (ventas) return { estado: 'listo', ventas }
-  return { estado: q.isPending || q.isFetching ? 'cargando' : 'caido', ventas: null }
+  const { estado, valor } = estadoDeLectura(q, q.data?.ventas)
+  return { estado, ventas: valor }
 }
 
-export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolean } = {}) => {
+export type EstadoDeLectura = 'listo' | 'cargando' | 'caido'
+
+/** La misma regla que `estadoDelDesglose`, para cualquier lectura aparte (los indicadores de «Gráficas (Home)», hz:117e7d39:D1). */
+export function estadoDeLectura<T>(
+  q: { isPending: boolean; isFetching: boolean; isError: boolean },
+  valor: T | null | undefined,
+): { estado: EstadoDeLectura; valor: T | null } {
+  const v = q.isError ? null : (valor ?? null)
+  if (v) return { estado: 'listo', valor: v }
+  return { estado: q.isPending || q.isFetching ? 'cargando' : 'caido', valor: null }
+}
+
+/**
+ * `conIndicadores`: pide órdenes, horas y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
+ */
+export const useDashboardData = ({
+  conDesglose = false,
+  conIndicadores = false,
+}: { conDesglose?: boolean; conIndicadores?: boolean } = {}) => {
   const { t } = useTranslation('home')
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
@@ -101,13 +123,7 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     refetchOnWindowFocus: false,
     refetchOnMount: true,
   })
-  const {
-    data: basicData,
-    isLoading: isBasicLoading,
-    isError: isBasicError,
-    error: basicError,
-    refetch: refetchBasicData,
-  } = basicQuery
+  const { data: basicData, isLoading: isBasicLoading, isError: isBasicError, error: basicError, refetch: refetchBasicData } = basicQuery
 
   // Comparison data query
   const compareQuery = useQuery({
@@ -151,6 +167,24 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     enabled: conDesglose && !!compareType && compareData !== undefined,
   })
 
+  // hz:117e7d39:D1: órdenes, horas y reservas también van aparte y después de las tarjetas de su periodo, como el desglose.
+  const indicadoresQuery = useQuery({
+    queryKey: ['home_indicadores', venueId, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
+    queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(selectedRange),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    enabled: conIndicadores && basicData !== undefined,
+  })
+  const compareIndicadoresQuery = useQuery({
+    queryKey: ['home_indicadores_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
+    queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(compareRange),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    enabled: conIndicadores && !!compareType && compareData !== undefined,
+  })
+
   // Register socket event handlers
   useSocketEvents(
     venueId,
@@ -158,6 +192,7 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
       console.log('Received payment update:', data)
       refetchBasicData()
       if (conDesglose) void ventasQuery.refetch()
+      if (conIndicadores) void indicadoresQuery.refetch()
     },
     data => {
       console.log('Received shift update:', data)
@@ -345,71 +380,47 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     return getComparisonPercentage(avgTicket, compareAvgTicket)
   }, [avgTicket, compareAvgTicket])
 
-  // New order stats from enhanced basic-metrics (backend provides these directly)
-  const orderStats = useMemo(() => {
-    const stats = basicData?.orderStats
-    const compareStats = compareData?.orderStats
-    if (!stats) {
-      return {
-        totalOrders: 0,
-        avgItemsPerOrder: 0,
-        uniqueCustomers: 0,
-        totalDiscounts: 0,
-        avgCovers: 0,
-        totalOrdersChange: 0,
-        avgItemsPerOrderChange: 0,
-        uniqueCustomersChange: 0,
-        totalDiscountsChange: 0,
-        avgCoversChange: 0,
-      }
-    }
-    return {
-      ...stats,
-      totalOrdersChange: compareStats ? getComparisonPercentage(stats.totalOrders, compareStats.totalOrders) : 0,
-      avgItemsPerOrderChange: compareStats ? getComparisonPercentage(stats.avgItemsPerOrder, compareStats.avgItemsPerOrder) : 0,
-      uniqueCustomersChange: compareStats ? getComparisonPercentage(stats.uniqueCustomers, compareStats.uniqueCustomers) : 0,
-      totalDiscountsChange: compareStats ? getComparisonPercentage(stats.totalDiscounts, compareStats.totalDiscounts) : 0,
-      avgCoversChange: compareStats ? getComparisonPercentage(stats.avgCovers, compareStats.avgCovers) : 0,
-    }
-  }, [basicData?.orderStats, compareData?.orderStats])
+  // hz:117e7d39:D1: lo que no llegó o no tiene dato es `null` (la tarjeta dice «—»), y sin los dos periodos no hay flecha.
+  const ind = estadoDeLectura(indicadoresQuery, indicadoresQuery.data)
+  const indAnterior = estadoDeLectura(compareIndicadoresQuery, compareIndicadoresQuery.data)
+  const actualInd = ind.valor
+  const anteriorInd = indAnterior.valor
+  const cambio = (actualValor: number | null | undefined, anteriorValor: number | null | undefined) =>
+    actualValor == null || anteriorValor == null ? null : getComparisonPercentage(actualValor, anteriorValor)
 
-  // New labor stats from enhanced basic-metrics
-  const laborStats = useMemo(() => {
-    const stats = basicData?.laborStats
-    const compareStats = compareData?.laborStats
-    if (!stats) {
-      return { totalLaborHours: 0, activeShifts: 0, totalLaborHoursChange: 0 }
-    }
-    return {
-      ...stats,
-      totalLaborHoursChange: compareStats ? getComparisonPercentage(stats.totalLaborHours, compareStats.totalLaborHours) : 0,
-    }
-  }, [basicData?.laborStats, compareData?.laborStats])
+  const orderStats = {
+    totalOrders: actualInd?.orderStats.totalOrders ?? null,
+    avgItemsPerOrder: actualInd?.orderStats.avgItemsPerOrder ?? null,
+    uniqueCustomers: actualInd?.orderStats.uniqueCustomers ?? null,
+    avgCovers: actualInd?.orderStats.avgCovers ?? null,
+    totalOrdersChange: cambio(actualInd?.orderStats.totalOrders, anteriorInd?.orderStats.totalOrders),
+    avgItemsPerOrderChange: cambio(actualInd?.orderStats.avgItemsPerOrder, anteriorInd?.orderStats.avgItemsPerOrder),
+    uniqueCustomersChange: cambio(actualInd?.orderStats.uniqueCustomers, anteriorInd?.orderStats.uniqueCustomers),
+    avgCoversChange: cambio(actualInd?.orderStats.avgCovers, anteriorInd?.orderStats.avgCovers),
+  }
 
-  // SPLH = Sales Per Labor Hour
-  const splh = useMemo(() => {
-    if (!laborStats.totalLaborHours || laborStats.totalLaborHours === 0) return 0
-    return totalAmount / laborStats.totalLaborHours
-  }, [totalAmount, laborStats.totalLaborHours])
+  const horas = actualInd?.laborStats.totalLaborHours ?? null
+  const horasAnteriores = anteriorInd?.laborStats.totalLaborHours ?? null
+  const laborStats = { totalLaborHours: horas, totalLaborHoursChange: cambio(horas, horasAnteriores) }
 
-  const splhChange = useMemo(() => {
-    const compareLaborHours = compareData?.laborStats?.totalLaborHours || 0
-    const compareSplh = compareLaborHours > 0 ? compareAmount / compareLaborHours : 0
-    return getComparisonPercentage(splh, compareSplh)
-  }, [splh, compareAmount, compareData?.laborStats?.totalLaborHours])
+  // SPLH = lo cobrado sin propina (la tarjeta grande) entre las horas checadas.
+  const splh = horas ? totalAmount / horas : null
+  const splhChange = cambio(splh, horasAnteriores ? compareAmount / horasAnteriores : null)
 
-  // Reservation stats (placeholder — will be populated when backend provides them)
-  const reservationStats = useMemo(
-    () => ({
-      total: 0,
-      noShowRate: 0,
-      cancellationRate: 0,
-      totalChange: 0,
-      noShowRateChange: 0,
-      cancellationRateChange: 0,
-    }),
-    [],
-  )
+  const reservationStats = {
+    total: actualInd?.reservationStats.total ?? null,
+    noShowRate: actualInd?.reservationStats.noShowRate ?? null,
+    cancellationRate: actualInd?.reservationStats.cancellationRate ?? null,
+    totalChange: cambio(actualInd?.reservationStats.total, anteriorInd?.reservationStats.total),
+    noShowRateChange: cambio(actualInd?.reservationStats.noShowRate, anteriorInd?.reservationStats.noShowRate),
+    cancellationRateChange: cambio(actualInd?.reservationStats.cancellationRate, anteriorInd?.reservationStats.cancellationRate),
+  }
+
+  // De dónde sale cada tarjeta que no viene en `basic-metrics`, y en qué va su lectura (la pinta `DashboardMetrics`).
+  const fuentes: Record<'indicadores' | 'ventas', { estado: EstadoDeLectura; comparacion: EstadoDeLectura }> = {
+    indicadores: { estado: ind.estado, comparacion: indAnterior.estado },
+    ventas: { estado: actual.estado, comparacion: anterior.estado },
+  }
 
   return {
     venueId,
@@ -474,5 +485,8 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     splh,
     splhChange,
     reservationStats,
+    indicadoresQuery,
+    compareIndicadoresQuery,
+    fuentes,
   }
 }
