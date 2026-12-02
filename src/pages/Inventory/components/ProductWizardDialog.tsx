@@ -25,6 +25,7 @@ import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
 import { useVenderEnCanales, type EnvioVenderEn } from '@/pages/Delivery/components/useVenderEnCanales'
 import { useImageUploader } from '@/hooks/use-image-uploader'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { costoDelRenglon } from '../recipeUnits'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { accessQueryKey } from '@/hooks/access-query-key'
 import {
@@ -2497,7 +2498,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                           const rawMaterial = rawMaterialsData?.find(rm => rm.id === ingredient.rawMaterialId)
                                           const ingredientName = ingredient.rawMaterialName || rawMaterial?.name || ingredient.rawMaterialId
                                           const costPerUnit = rawMaterial ? Number(rawMaterial.costPerUnit) : 0
-                                          const lineCost = costPerUnit * Number(ingredient.quantity)
+                                          const lineCost = costoDelRenglon(ingredient, rawMaterial)
 
                                           return (
                                             <div
@@ -2560,7 +2561,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                           {rawMaterialsData === undefined ? '—' : Currency(
                                             step3RecipeForm.watch('ingredients').reduce((sum, ing) => {
                                               const rm = rawMaterialsData?.find(r => r.id === ing.rawMaterialId)
-                                              const cost = rm ? Number(rm.costPerUnit) * Number(ing.quantity) : 0
+                                              const cost = costoDelRenglon(ing, rm)
                                               return sum + cost
                                             }, 0),
                                           )}
