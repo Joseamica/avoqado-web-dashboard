@@ -514,10 +514,10 @@ export default function ShiftId() {
       if (event.shiftId === shiftId) {
         toast({
           title: t('notifications.shiftClosed'),
-          // Sin «Ver turnos» el aviso llega sin importes (hz:6ce9b604:D1): sin descripción, nunca un «$0.00» falso.
+          // Sin «Ver turnos» el aviso llega sin importes (hz:6ce9b604:D1): sólo el nombre, nunca un «$0.00» falso.
           description:
             event.totalSales == null
-              ? undefined
+              ? event.staffName
               : t('notifications.shiftClosedDescription', {
                   totalSales: Currency(event.totalSales),
                 }),

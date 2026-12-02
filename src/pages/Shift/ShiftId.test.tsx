@@ -136,13 +136,13 @@ describe('ShiftId · «Corregir conteo»', () => {
 
 // hz:6ce9b604:D1: sin «Ver turnos» el SERVIDOR manda el aviso de cierre sin importes; el panel no inventa un «$0.00».
 describe('ShiftId · aviso en vivo de turno cerrado', () => {
-  it('sin importes: «Turno cerrado» sin descripción; con importes: con el total', async () => {
+  it('sin importes: «Turno cerrado» con el nombre y sin cifra; con importes: con el total', async () => {
     m.turno = { id: 's1', turnId: 7, status: 'OPEN', startTime: '2026-12-02T14:00:00.000Z', totalSales: 0, totalTips: 0, orders: [], payments: [] }
     m.avisos = []
     pintar()
     await screen.findByText('detail.stats.orders')
     m.socket.onShiftClosed({ shiftId: 's1', staffName: 'Cajera Uno', status: 'CLOSED' })
-    expect(m.avisos.at(-1)).toMatchObject({ title: 'notifications.shiftClosed', description: undefined })
+    expect(m.avisos.at(-1)).toMatchObject({ title: 'notifications.shiftClosed', description: 'Cajera Uno' })
     m.socket.onShiftClosed({ shiftId: 's1', staffName: 'Cajera Uno', status: 'CLOSED', totalSales: 4800 })
     expect(m.avisos.at(-1)?.description).toBe('notifications.shiftClosedDescription')
   })
