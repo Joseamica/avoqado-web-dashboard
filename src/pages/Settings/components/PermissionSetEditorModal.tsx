@@ -121,6 +121,14 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   const concedidos = useMemo(() => concedidosPorComodin(selectedPermissions, catalogo), [selectedPermissions, catalogo])
   const selectedPermissionsSet = useMemo(() => new Set([...selectedPermissions, ...concedidos.keys()]), [selectedPermissions, concedidos])
 
+  // «Ver el historial de ventas de todo el equipo» (`orders:read-all`): un conjunto reemplaza al rol, así que el SERVIDOR se
+  // lo conserva a todo conjunto que abre cuentas o cobros, salvo que se quite A PROPÓSITO (un panel que no conoce el permiso
+  // lo guardaría sin él). Este panel sí lo conoce: si la casilla quedó apagada, lo dice al guardar.
+  const sinHistorialDelEquipo = useCallback(
+    (perms: string[]) => !perms.includes('orders:read-all') && !concedidosPorComodin(perms, catalogo).has('orders:read-all'),
+    [catalogo],
+  )
+
   // Filter super categories by search
   const filteredAllCategories = useMemo(
     () => [
@@ -190,6 +198,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       permissionSetService.create(venueId, {
         name: name.trim(),
         permissions: perms,
+        withoutTeamSalesHistory: sinHistorialDelEquipo(perms),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
@@ -209,6 +218,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       permissionSetService.update(venueId, permissionSet!.id, {
         name: name.trim(),
         permissions: selectedPermissions,
+        withoutTeamSalesHistory: sinHistorialDelEquipo(selectedPermissions),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
