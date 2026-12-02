@@ -255,6 +255,20 @@ describe('con áreas', () => {
       expect(ajusteDeRedondeo([], totalesDe([]))).toBeNull()
     })
 
+    it('100 g a $10.05/kg más $63.05 de «Otro importe»: con el Total exacto del SERVIDOR (64.055) no hay ajuste (auditoría r4)', () => {
+      const renglones = [
+        cat('Sin categorizar', 1.005, { reportArea: 'Panadería', itemsSold: 1, unitsSold: 1 }),
+        cat('Ventas sin categoría', 63.05, { reportArea: null, itemsSold: 1, unitsSold: 1 }),
+      ]
+      // $1.01 + $63.05 = $64.06, que es como se ve 64.055.
+      expect(ajusteDeRedondeo(renglones, { ...totalesDe(renglones), grossSales: 64.055 })).toBeNull()
+      // Por qué el SERVIDOR ya no suma en flotante: 1.005 + 63.05 da 64.05499999999999, que se ve $64.05 y pedía un ajuste de −$0.01.
+      expect(ajusteDeRedondeo(renglones, { ...totalesDe(renglones), grossSales: 1.005 + 63.05 })).toEqual({
+        grossSales: -0.01,
+        discounts: 0,
+      })
+    })
+
     it('el CSV lleva el renglón del ajuste antes del total, y lo que se ve suma el total', () => {
       const lineas = csvDeVentasPorCategoria(porPeso, totales, POR_VENTAS, ENCABEZADOS).split('\n')
 

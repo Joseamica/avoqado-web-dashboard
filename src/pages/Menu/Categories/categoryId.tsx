@@ -189,9 +189,15 @@ export default function CategoryId() {
       form.setValue('defaultSatUnitKey', (data as any).defaultSatUnitKey ?? null)
       // Print-station default — prefill so the selector shows the saved station.
       form.setValue('printStationId', (data as any).printStationId ?? null)
-      // Área de reportes (hz:5fad4f26:D1): la del servidor, que es contra la que se decide si el dueño la cambió.
-      areaGuardada.current = data.reportArea ?? null
-      form.setValue('reportArea', areaGuardada.current)
+      // Área de reportes (hz:5fad4f26:D1): la del servidor, que es contra la que se decide si el dueño la cambió. Si el dueño ya
+      // eligió otra y aún no guarda, se conserva al volver a leer la ficha: basta que otro gerente cree un área en otra categoría
+      // para que la ficha llegue distinta (`reportAreas`), y antes eso regresaba el campo a lo guardado (auditoría r4). Como con
+      // los menús: si el servidor ya dice lo mismo que eligió, deja de ser un cambio pendiente.
+      const areaDeHoy = data.reportArea ?? null
+      const areaEnLaFicha = form.getValues('reportArea') as string | null | undefined // sin valor: la primera lectura
+      const areaPendiente = areaEnLaFicha !== undefined && areaEnLaFicha !== areaGuardada.current && areaEnLaFicha !== areaDeHoy
+      areaGuardada.current = areaDeHoy
+      if (!areaPendiente) form.setValue('reportArea', areaDeHoy)
       // Menús y productos: mientras el dueño no los toque, la ficha sigue al servidor (si otro gerente los cambió y la ficha se
       // vuelve a leer, enseña lo de hoy y no lo reenvía). Si ya los cambió aquí, se respeta lo que eligió… salvo que el servidor
       // ya diga ESO MISMO (otro gerente hizo el mismo cambio): entonces dejó de ser un cambio pendiente, la referencia se pone al

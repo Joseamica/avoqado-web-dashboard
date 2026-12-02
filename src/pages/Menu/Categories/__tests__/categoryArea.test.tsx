@@ -8,7 +8,7 @@
  * la que quedó guardada de la respuesta del guardado, y avisa a «Ventas por categoría» que se vuelva a pedir.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -78,7 +78,7 @@ function pintar() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  return { invalidar }
+  return { invalidar, qc }
 }
 
 // Con margen: la ficha completa tarda en pintarse cuando la máquina va cargada, y el área llega después de leer la categoría.
@@ -189,6 +189,82 @@ describe('área de reportes en la ficha de la categoría', { timeout: 20_000 }, 
     await user.click(botonGuardar())
     await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
     expect(svc.updateMenuCategory).toHaveBeenCalledWith('v1', 'c1', expect.objectContaining({ reportArea: 'Repostería' }))
+  })
+
+  describe('cuando la ficha se vuelve a leer con la pantalla abierta', () => {
+    /** Otra lectura de la ficha, ya pintada (como al volver a la pestaña). */
+    const releer = async (qc: QueryClient, over: Record<string, unknown>) => {
+      svc.getMenuCategory.mockResolvedValue(categoria(over))
+      await act(async () => {
+        await qc.invalidateQueries({ queryKey: ['category', 'c1'] })
+        await new Promise(resolve => setTimeout(resolve, 0))
+      })
+    }
+
+    it('🔴 un área elegida y aún sin guardar se conserva, aunque otro gerente haya creado un área mientras tanto (auditoría r4)', async () => {
+      const user = userEvent.setup()
+      const { qc } = pintar()
+
+      await user.click(await selector())
+      await user.click(await screen.findByRole('option', { name: 'Panadería' }, ESPERA))
+      await esperarArea('Panadería')
+
+      // Otro gerente crea «Bebidas» en otra categoría: esta ficha llega igual, pero con una lista de áreas distinta.
+      await releer(qc, { reportAreas: ['Bebidas', 'Cafetería', 'Panadería'] })
+
+      // El campo no regresa a «Sin área»…
+      await esperarArea('Panadería')
+      // …el selector ya ofrece la nueva…
+      await user.click(await selector())
+      expect(await screen.findByRole('option', { name: 'Bebidas' }, ESPERA)).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      // …y guardar manda lo que el dueño eligió.
+      await user.click(botonGuardar())
+      await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
+      expect(svc.updateMenuCategory).toHaveBeenCalledWith('v1', 'c1', expect.objectContaining({ reportArea: 'Panadería' }))
+    })
+
+    it('🔴 también si ya tenía un área guardada y eligió quitarla', async () => {
+      svc.getMenuCategory.mockResolvedValue(categoria({ reportArea: 'Panadería' }))
+      const user = userEvent.setup()
+      const { qc } = pintar()
+      await esperarArea('Panadería')
+
+      await user.click(await selector())
+      await user.click(await screen.findByRole('option', { name: 'categoryDetail.reports.noArea' }, ESPERA))
+      await esperarArea('categoryDetail.reports.noArea')
+
+      await releer(qc, { reportArea: 'Panadería', reportAreas: ['Bebidas', 'Panadería'] })
+
+      await esperarArea('categoryDetail.reports.noArea')
+      await user.click(botonGuardar())
+      await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1), ESPERA)
+      expect(svc.updateMenuCategory).toHaveBeenCalledWith('v1', 'c1', expect.objectContaining({ reportArea: null }))
+    })
+
+    it('si el dueño no la tocó, enseña la que tiene hoy el servidor', async () => {
+      const { qc } = pintar()
+      await esperarArea('categoryDetail.reports.noArea')
+
+      // Otro gerente le puso área a ESTA categoría.
+      await releer(qc, { reportArea: 'Cafetería' })
+
+      await esperarArea('Cafetería')
+    })
+
+    it('si el servidor ya dice lo mismo que eligió, deja de ser un cambio pendiente: no se manda', async () => {
+      const user = userEvent.setup()
+      const { qc } = pintar()
+      await user.click(await selector())
+      await user.click(await screen.findByRole('option', { name: 'Panadería' }, ESPERA))
+
+      // Otro gerente le puso esa misma área a esta categoría; después se la cambió a «Cafetería».
+      await releer(qc, { reportArea: 'Panadería' })
+      await releer(qc, { reportArea: 'Cafetería' })
+
+      // La ficha volvió a seguir al servidor.
+      await esperarArea('Cafetería')
+    })
   })
 
   it('se puede quitar: «Sin área» manda null', async () => {
