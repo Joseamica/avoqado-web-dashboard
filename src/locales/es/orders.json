@@ -166,7 +166,6 @@
       "hideDetails": "Ocultar detalles",
       "actionWithProducts": "{{label}}: {{products}}",
       "reason": "Motivo: {{reason}}",
-      "price": "Precio: {{amount}}",
       "actions": {
         "VOID_one": "Producto anulado",
         "VOID_other": "Productos anulados",

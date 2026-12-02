@@ -165,7 +165,6 @@
       "hideDetails": "Hide details",
       "actionWithProducts": "{{label}}: {{products}}",
       "reason": "Reason: {{reason}}",
-      "price": "Price: {{amount}}",
       "actions": {
         "VOID_one": "Item voided",
         "VOID_other": "Items voided",

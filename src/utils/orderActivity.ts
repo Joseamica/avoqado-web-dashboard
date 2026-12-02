@@ -11,7 +11,7 @@ export type ActivityEvent =
       staffName: string | null
       /** Qué productos tocó (anulación o cortesía), de la metadata que guarda el SERVIDOR. */
       productNames: string[]
-      /** Cuánto movió (anulado, regalado o descontado); null si la acción no lo guardó. */
+      /** Cuánto descontó un DESCUENTO; null en las demás acciones o si no lo guardó. */
       amount: number | null
     }
   | { type: 'payment'; timestamp: string; paymentId: string; amount: number; method: string; cardBrand: string | null }
@@ -57,17 +57,12 @@ export function buildOrderActivity(order: Order): ActivityEvent[] {
   // applyDiscount; discount.service: accionDeCortesia); las acciones viejas pueden no traerla.
   for (const action of order.actions ?? []) {
     const m = action.metadata ?? {}
-    // Una anulación borra sus renglones (por eso guarda itemNames); una cortesía de Mesas sólo guarda itemIds, y esos renglones
-    // siguen en la cuenta.
-    const names: unknown[] = Array.isArray(m.itemNames)
-      ? m.itemNames
-      : m.productName
-        ? [m.productName]
-        : Array.isArray(m.itemIds)
-          ? (order.items ?? []).filter(i => m.itemIds.includes(i.id)).map(i => i.productName ?? (i as any).product?.name)
-          : []
-    // VOID y COMP guardan el precio de los renglones (item.total), no lo que bajó la cuenta: la pantalla lo llama «Precio».
-    const amount = Number(m.voidAmount ?? m.lineSubtotalGivenAway ?? m.compAmount ?? m.discountAmount ?? NaN)
+    // Los nombres que la acción guardó: la anulación los suyos (sus renglones se borran) y la cortesía de una venta nueva el suyo.
+    // Una cortesía de Mesas sólo guarda itemIds y no se adivinan desde la cuenta de hoy (Codex r2 #2: puede ya no ser la misma).
+    const names: unknown[] = Array.isArray(m.itemNames) ? m.itemNames : m.productName ? [m.productName] : []
+    // Sólo el descuento enseña monto: el de VOID/COMP es el total del renglón (cantidad y extras, antes de descuentos) y ningún
+    // rótulo lo dice sin confundir con lo que bajó la cuenta (Codex r1 #1 y r2 #1).
+    const amount = action.actionType === 'DISCOUNT' ? Number(m.discountAmount ?? NaN) : NaN
     events.push({
       type: 'action',
       timestamp: action.createdAt,

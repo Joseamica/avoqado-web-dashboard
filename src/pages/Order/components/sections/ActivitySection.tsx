@@ -60,11 +60,7 @@ const Node = ({ event, isLast, venueTimezone }: { event: ActivityEvent; isLast: 
         : label
       subtitle =
         [
-          event.amount === null
-            ? null
-            : event.actionType === 'DISCOUNT'
-              ? Currency(event.amount)
-              : t('drawer.activity.price', { amount: Currency(event.amount) }),
+          event.amount === null ? null : Currency(event.amount),
           event.reason ? t('drawer.activity.reason', { reason: event.reason }) : null,
           event.staffName,
         ]

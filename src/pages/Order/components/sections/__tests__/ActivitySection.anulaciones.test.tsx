@@ -36,11 +36,12 @@ const accion = (over: Record<string, unknown>) => ({
 })
 
 describe('ActivitySection · anulaciones y cortesías', () => {
-  it('un producto anulado dice cuál, cuánto, el motivo y quién; nunca «VOID»', () => {
+  it('un producto anulado dice cuál, el motivo y quién; nunca «VOID» ni un monto que confunda', () => {
     pintar([accion({ actionType: 'VOID', reason: 'Se equivocó de mesa', metadata: { voidAmount: 45, itemNames: ['Tacos al pastor'] } })])
     expect(screen.getByText('Producto anulado: Tacos al pastor')).toBeInTheDocument()
-    expect(screen.getByText('Precio: $45.00 · Motivo: Se equivocó de mesa · Ana Ruiz')).toBeInTheDocument()
+    expect(screen.getByText('Motivo: Se equivocó de mesa · Ana Ruiz')).toBeInTheDocument()
     expect(screen.queryByText(/VOID/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\$45/)).not.toBeInTheDocument()
   })
 
   it('varios productos van en plural', () => {
@@ -54,16 +55,16 @@ describe('ActivitySection · anulaciones y cortesías', () => {
     expect(screen.getByText('Motivo: Viejo · Ana Ruiz')).toBeInTheDocument()
   })
 
-  // Codex r1 #1: el SERVIDOR guarda el precio del renglón (item.total), no lo que bajó la cuenta si había descuento.
-  it('el monto de una anulación se llama «Precio», el de un descuento no', () => {
+  // Codex r1 #1 y r2 #1: el monto de VOID/COMP es el total del renglón, no lo que bajó la cuenta: no se enseña. El del descuento sí.
+  it('sólo el descuento enseña su monto', () => {
     pintar([accion({ actionType: 'DISCOUNT', reason: 'Discount applied', metadata: { discountAmount: 20 } })])
     expect(screen.getByText('Descuento')).toBeInTheDocument()
     expect(screen.getByText('$20.00 · Ana Ruiz')).toBeInTheDocument()
   })
 
-  it('la cortesía dice su producto y lo regalado', () => {
+  it('la cortesía dice su producto', () => {
     pintar([accion({ actionType: 'COMP', reason: 'Cumpleaños', metadata: { productName: 'Pastel', lineSubtotalGivenAway: 75.5 } })])
     expect(screen.getByText('Cortesía: Pastel')).toBeInTheDocument()
-    expect(screen.getByText('Precio: $75.50 · Motivo: Cumpleaños · Ana Ruiz')).toBeInTheDocument()
+    expect(screen.getByText('Motivo: Cumpleaños · Ana Ruiz')).toBeInTheDocument()
   })
 })

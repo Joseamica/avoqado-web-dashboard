@@ -111,7 +111,7 @@ describe('buildOrderActivity', () => {
   })
 
   // hz:e9a77248:D2 — el dueño no veía QUÉ se anuló ni cuánto: sólo «VOID: motivo».
-  it('lleva los productos y el monto de una anulación (metadata del SERVIDOR)', () => {
+  it('lleva los productos de una anulación (metadata del SERVIDOR) y no su monto', () => {
     const [ev] = buildOrderActivity(
       baseOrder({
         actions: [
@@ -127,7 +127,7 @@ describe('buildOrderActivity', () => {
       } as any),
     ).filter(e => e.type === 'action') as any[]
     expect(ev.productNames).toEqual(['Tacos al pastor', 'Agua de horchata'])
-    expect(ev.amount).toBe(90)
+    expect(ev.amount).toBeNull()
     expect(ev.reason).toBe('El cliente cambió de opinión')
     expect(ev.staffName).toBe('Ana Ruiz')
   })
@@ -144,16 +144,16 @@ describe('buildOrderActivity', () => {
       } as any),
     ).filter(e => e.type === 'action') as any[]
     expect(acciones.map(a => [a.productNames, a.amount, a.reason])).toEqual([
-      [['Pastel'], 75.5, 'Cumpleaños'],
-      [[], 40, 'Error'],
+      [['Pastel'], null, 'Cumpleaños'],
+      [[], null, 'Error'],
       [[], 20, null],
       [[], null, 'Viejo'],
     ])
   })
 
-  // Codex r1 #2 y ajeno 1: «Discount applied» escrito por una persona en una cortesía se respeta; la cortesía de Mesas (sólo
-  // itemIds) toma el nombre de sus renglones, que siguen en la cuenta.
-  it('cortesía de Mesas: nombres desde sus renglones y el motivo escrito se conserva', () => {
+  // Codex r1 #2: «Discount applied» escrito por una persona en una cortesía se respeta. Codex r2 #2: la cortesía de Mesas (sólo
+  // itemIds) no adivina nombres desde la cuenta de hoy.
+  it('cortesía de Mesas: sin nombres adivinados y el motivo escrito se conserva', () => {
     const [ev] = buildOrderActivity(
       baseOrder({
         items: [
@@ -165,7 +165,7 @@ describe('buildOrderActivity', () => {
         ],
       } as any),
     ).filter(e => e.type === 'action') as any[]
-    expect([ev.productNames, ev.amount, ev.reason]).toEqual([['Pan'], 30, 'Discount applied'])
+    expect([ev.productNames, ev.amount, ev.reason]).toEqual([[], null, 'Discount applied'])
   })
 
   it('emits "completed" event when order.completedAt is set', () => {
