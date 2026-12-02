@@ -26,13 +26,13 @@ export function estadoDelDesglose(q: {
   isPending: boolean
   isFetching: boolean
   isError: boolean
-  isPaused?: boolean
   data?: { ventas: DesgloseDeVentas | null }
 }): {
   estado: EstadoDeLectura
   ventas: DesgloseDeVentas | null
 } {
-  const { estado, valor } = estadoDeLectura(q, q.data?.ventas)
+  // El Inicio queda como en develop: sin red sigue «cargando» (Codex r5 #1 de D1). Una regla de la pausa para todo el panel: D8.
+  const { estado, valor } = estadoDeLectura({ ...q, isPaused: false }, q.data?.ventas)
   return { estado, ventas: valor }
 }
 
