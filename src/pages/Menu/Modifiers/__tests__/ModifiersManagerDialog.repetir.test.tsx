@@ -82,9 +82,11 @@ describe('ModifiersManagerDialog — repetir la misma opción', () => {
     server.group = flautas()
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByText('Se puede repetir la misma opción')).toBeInTheDocument())
-    const sw = screen.getAllByRole('switch').find(el => el.closest('[data-tour="modifier-group-allow-repeat"]'))!
-    expect(sw).not.toBeDisabled()
+    // El texto sale antes de que el formulario cargue el grupo (máximo 3): hasta entonces el interruptor está apagado.
+    // Se espera a que se prenda; mirarlo una sola vez fallaba a veces en el CI (D18, 2-dic).
+    const interruptor = () => screen.getAllByRole('switch').find(el => el.closest('[data-tour="modifier-group-allow-repeat"]'))!
+    await waitFor(() => expect(interruptor()).not.toBeDisabled())
+    const sw = interruptor()
     await user.click(sw)
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(server.groupUpdates).toHaveLength(1))
