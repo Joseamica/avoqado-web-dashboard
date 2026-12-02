@@ -197,9 +197,11 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       toast({ title: t('rolePermissions.permissionSets.createSuccess', 'Permission set created') })
       onClose()
     },
-    onError: () => {
+    // El motivo lo manda el servidor (p. ej. «No puedes otorgar permisos que tu rol no tiene: …»); sin él queda el texto fijo.
+    onError: (error: any) => {
       toast({
         title: t('rolePermissions.permissionSets.createError', 'Failed to create permission set'),
+        description: error.response?.data?.message,
         variant: 'destructive',
       })
     },
@@ -217,9 +219,10 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       toast({ title: t('rolePermissions.permissionSets.updateSuccess', 'Permission set updated') })
       onClose()
     },
-    onError: () => {
+    onError: (error: any) => {
       toast({
         title: t('rolePermissions.permissionSets.updateError', 'Failed to update permission set'),
+        description: error.response?.data?.message,
         variant: 'destructive',
       })
     },
