@@ -43,7 +43,11 @@ let mockLinking: { enabled: boolean | undefined; isError: boolean; refetch: () =
   isError: false,
   refetch: () => {},
 }
-vi.mock('@/services/saleVerification.org.service', () => ({
+vi.mock('@/services/saleVerification.org.service', async () => ({
+  // El texto de «con qué venta choca» es el real: el mismo que «Razón» en Ventas.
+  numberAlertText: (
+    await vi.importActual<typeof import('@/services/saleVerification.org.service')>('@/services/saleVerification.org.service')
+  ).numberAlertText,
   useOrgLinkingNumberEnabled: () => mockLinking,
 }))
 
@@ -451,6 +455,64 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       const badges = await screen.findAllByText('Repetido')
       expect(badges).toHaveLength(1)
       expect(badges[0].closest('tr')).toHaveTextContent('8952140063000001234')
+    })
+
+    it('prendido: «Repetido» dice con qué venta choca y con qué fila del archivo (hz:0b19f986:D2)', async () => {
+      mockLinking = { enabled: true, isError: false, refetch: vi.fn() }
+      mockParseSalesFile.mockResolvedValue({
+        rows: SAMPLE_ROWS.map(r => ({ ...r, linkingNumber: '5599990000' })),
+        unknownHeaders: [],
+      })
+      mockPreviewManualSales.mockResolvedValue({
+        crear: [
+          {
+            index: 0,
+            iccid: '8952140063000001234',
+            storeName: 'BAE Pavón',
+            linkingDuplicate: true,
+            linkingDuplicateOf: {
+              total: 2,
+              matches: [
+                {
+                  kind: 'SALE',
+                  verificationId: 'sv-1',
+                  status: 'COMPLETED',
+                  date: '2026-11-30T18:00:00.000Z',
+                  staffName: 'Ana López',
+                  venueName: 'BAE CENTRO',
+                },
+              ],
+            },
+            linkingDuplicateRows: [2],
+          },
+          { index: 1, iccid: '8952140063000001235', storeName: 'BAE Pavón' },
+        ],
+        omitir: [],
+        error: [],
+      })
+      render(<ManualSalesUpload />)
+
+      await uploadSampleFile()
+      const fila = (await screen.findByText('Repetido')).closest('tr')!
+      // Contra la organización: quién, dónde, cuándo, en qué estado, y cuántas más.
+      expect(fila).toHaveTextContent(
+        /5599990000: # de vinculación repetido · choca con Ana López, BAE CENTRO, 30-nov.* \(Aprobada\) y 1 más/,
+      )
+      // Contra el mismo archivo: la otra fila, por el final de su SIM.
+      expect(fila).toHaveTextContent('También en este archivo: SIM …001236')
+      // La fila sin repetido no dice nada de esto.
+      expect(screen.getByText('8952140063000001235').closest('tr')).not.toHaveTextContent('choca con')
+    })
+
+    it('servidor viejo (sólo la marca): «Repetido» sale sin detalle y no truena', async () => {
+      mockLinking = { enabled: true, isError: false, refetch: vi.fn() }
+      mockPreviewManualSales.mockResolvedValue(DUP_PREVIEW)
+      render(<ManualSalesUpload />)
+
+      await uploadSampleFile()
+      const fila = (await screen.findByText('Repetido')).closest('tr')!
+      expect(fila).not.toHaveTextContent('choca con')
+      expect(fila).not.toHaveTextContent('También en este archivo')
     })
 
     it('prendido: el portado repetido también dice «Repetido»', async () => {

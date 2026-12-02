@@ -2,6 +2,7 @@
 
 import api from '@/api'
 import ExcelJS from 'exceljs'
+import type { NumberMatch } from '@/services/saleVerification.org.service'
 
 /**
  * "Subir ventas fuera de TPV" — bulk upload of SIM sales made outside the TPV
@@ -63,6 +64,10 @@ export interface RowResult {
   saleStatus?: 'COMPLETED' | 'REJECTED'
   /** Sólo con el interruptor prendido: el número ya está en otra venta de la organización (avisa, no frena la fila). */
   linkingDuplicate?: boolean
+  /** Con qué ventas de la organización choca (las más recientes y el total), si el servidor ya lo manda. */
+  linkingDuplicateOf?: { total: number; matches: NumberMatch[] }
+  /** Con qué otras filas del mismo archivo choca (su `index`). */
+  linkingDuplicateRows?: number[]
   portedDuplicate?: boolean
 }
 
