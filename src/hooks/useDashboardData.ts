@@ -145,11 +145,11 @@ export const useDashboardData = ({
     enabled: !!compareType,
   })
   const { data: compareData, isLoading: isCompareLoading, refetch: refetchCompareData } = compareQuery
-  // Sin leer el periodo anterior, sus ceros y su «+100 %» no son datos. Si una RECARGA falla, TanStack guarda lo de antes: tampoco
-  // se compara contra eso (hz:117e7d39:D1, Codex r3 #2; la misma regla que el desglose, Codex r4 #1 del Inicio).
-  const comparacionCaida = falloDeCarga(compareQuery)
+  // Sin leer el periodo anterior, sus ceros y su «+100 %» no son datos. (Qué hacer con una RECARGA fallida, que en TanStack guarda
+  // lo de antes, y con la base $0 de todas las flechas del panel es una sola regla aparte: hz:117e7d39:D8.)
+  const comparacionCaida = compareData === undefined && falloDeCarga(compareQuery)
   // También mientras carga o se reintenta: hasta que llegue, no hay nada contra qué comparar.
-  const comparacionLista = compareData !== undefined && !comparacionCaida
+  const comparacionLista = compareData !== undefined
   // D15: al periodo actual O al de comparación le pueden faltar cobros del sistema anterior de QR. Con el anterior a medias, el
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
@@ -427,6 +427,7 @@ export const useDashboardData = ({
   }
   // Por qué una tarjeta dice «—» cuando no es falta de datos del periodo.
   const motivoSinDato: Partial<Record<string, string>> = {
+    ...(basicData?.legacyUnavailable ? { avg_ticket: 'cards.sinDato.cobrosIncompletos' } : {}),
     ...(reservasSinPermiso
       ? {
           total_reservations: 'cards.sinPermiso.reservas',
@@ -439,8 +440,12 @@ export const useDashboardData = ({
   const descuentosChange = cambio(ventas?.discounts, compareVentas?.discounts)
   // «Ticket promedio» de Gráficas (Home): sin cobros no hay promedio («—»), y contra una base de $0 no hay flecha (Codex r3 #1). El
   // Inicio sigue con `avgTicket`.
-  const ticketPromedio = totalTransactions > 0 ? avgTicket : null
-  const ticketPromedioChange = cambio(ticketPromedio, compareTotalTransactions > 0 ? compareAvgTicket : null)
+  // Si al periodo le faltaron cobros del QR anterior, el promedio no es de fiar: «—» sin afirmar «Sin cobros» (Codex r4 #6).
+  const ticketPromedio = totalTransactions > 0 && !basicData?.legacyUnavailable ? avgTicket : null
+  const ticketPromedioChange = cambio(
+    ticketPromedio,
+    compareTotalTransactions > 0 && !compareData?.legacyUnavailable ? compareAvgTicket : null,
+  )
 
   return {
     venueId,

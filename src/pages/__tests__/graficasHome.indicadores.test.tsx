@@ -411,21 +411,17 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     expect(within(tarjeta('cards.avgTicket')).queryByText(/vs/)).toBeNull()
   })
 
-  it('🔴 Codex r3 #2: si falla una RECARGA del periodo anterior, ninguna tarjeta compara contra lo viejo y hay aviso', async () => {
-    pintar('RETAIL', [
-      [VENTAS, ventas(50)],
-      [VENTAS_ANTES, ventas(25)],
+  it('🔴 Codex r4 #6: si faltaron cobros del QR anterior, «Ticket promedio» dice «—» y no afirma «Sin cobros»', async () => {
+    pintar('FOOD_SERVICE', [
       [IND, indicadores()],
-      [IND_ANTES, indicadores({ orders: { uniqueCustomers: 5 } })],
-      [BASICO, tarjetas(1000)],
+      [IND_ANTES, indicadores()],
+      [BASICO, { ...tarjetas(900), legacyUnavailable: true }],
       [BASICO_ANTES, tarjetas(800)],
     ])
-    await waitFor(() => expect(within(tarjeta('cards.uniqueCustomers')).getByText(/40% vs/)).toBeInTheDocument())
+    await waitFor(() => expect(valor('cards.avgTicket')).toBe('—'))
     await sinConsultasEnCamino()
-    red.rutas = red.rutas.map(([p, r]) => [p, p === BASICO_ANTES ? new Error('se cayó') : r])
-    await client.refetchQueries({ queryKey: ['basic_metrics_compare'] })
-    await screen.findByText('newHome.performance.compareFailed')
-    expect(within(tarjeta('cards.uniqueCustomers')).queryByText(/vs/)).toBeNull()
+    expect(within(tarjeta('cards.avgTicket')).getByText('cards.sinDato.cobrosIncompletos')).toBeInTheDocument()
+    expect(within(tarjeta('cards.avgTicket')).queryByText('cards.sinDato.cobros')).toBeNull()
     expect(within(tarjeta('cards.avgTicket')).queryByText(/vs/)).toBeNull()
   })
 

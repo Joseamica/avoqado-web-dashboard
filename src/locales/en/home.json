@@ -214,7 +214,8 @@
       "ordenes": "No {{ordenes}} in this period",
       "comensales": "No order has a guest count",
       "reservas": "No reservations in this period",
-      "cobros": "No payments in this period"
+      "cobros": "No payments in this period",
+      "cobrosIncompletos": "Some payments couldn't be read"
     },
     "sinPermiso": {
       "reservas": "You need Reservations permission to see reservations"

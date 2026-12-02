@@ -214,7 +214,8 @@
       "ordenes": "Sin {{ordenes}} en este periodo",
       "comensales": "Ninguna cuenta trae comensales",
       "reservas": "Sin reservaciones en este periodo",
-      "cobros": "Sin cobros en este periodo"
+      "cobros": "Sin cobros en este periodo",
+      "cobrosIncompletos": "Faltan cobros por leer"
     },
     "sinPermiso": {
       "reservas": "Necesitas permiso de Reservaciones para ver las reservas"
