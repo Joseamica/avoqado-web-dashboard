@@ -120,7 +120,12 @@ describe('Conjuntos de permisos — cada nivel manda la fábrica de su rol', () 
     h.create.mockResolvedValue({ success: true, data: conjunto })
     await crearConNivel(nivel)
 
-    expect(h.create.mock.calls[0][1]).toEqual({ name: 'Líder de barra', permissions: DEFAULT_PERMISSIONS[rol] })
+    // Los tres niveles traen «Ver el historial de ventas de todo el equipo»: el guardado no lo marca como quitado.
+    expect(h.create.mock.calls[0][1]).toEqual({
+      name: 'Líder de barra',
+      permissions: DEFAULT_PERMISSIONS[rol],
+      withoutTeamSalesHistory: false,
+    })
     expect(h.toast).toHaveBeenCalledWith({ title: 'Conjunto de permisos creado' })
   })
 
