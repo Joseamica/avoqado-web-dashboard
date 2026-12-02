@@ -509,6 +509,8 @@ export default function Recipes() {
       {
         id: 'recipeCost',
         meta: { label: t('recipes.fields.totalCost') },
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? recipeCostBreakdown(row.recipe).batchCost : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
             {t('recipes.fields.totalCost')}
@@ -537,6 +539,8 @@ export default function Recipes() {
       {
         id: 'foodCostPercentage',
         meta: { label: t('pricing.fields.foodCostPercentage') },
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? (Number(row.recipe.totalCost) / Number(row.price)) * 100 : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
             Food Cost %
@@ -663,6 +667,8 @@ export default function Recipes() {
       {
         id: 'recipeCost',
         meta: { label: t('pricing.fields.recipeCost') },
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? Number(row.recipe.totalCost) : 0),
         size: 100,
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
@@ -685,6 +691,8 @@ export default function Recipes() {
         id: 'foodCostPercentage',
         meta: { label: t('pricing.fields.foodCostPercentage') },
         size: 90,
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? (Number(row.recipe.totalCost) / Number(row.price)) * 100 : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
             {t('pricing.fields.foodCostPercentage')}
@@ -712,6 +720,8 @@ export default function Recipes() {
       {
         id: 'contribution',
         meta: { label: t('pricing.fields.contribution') },
+        // Sin `accessorFn` la tabla no deja ordenar esta columna (TanStack ignora el `sortingFn`).
+        accessorFn: row => (row.recipe ? Number(row.price) - Number(row.recipe.totalCost) : 0),
         size: 100,
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>

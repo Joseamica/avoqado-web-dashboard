@@ -7,7 +7,7 @@
  * Tanda completa $92.40 → por porción $3.85 (lo que manda el SERVIDOR en `totalCost`). Precio de venta $35 → 11.0 %.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -218,5 +218,171 @@ describe('Recetas que usan un ingrediente', () => {
 
     expect(screen.getByText(`recipes.fields.costPerServing: ${Currency(POR_PORCION)}`)).toBeInTheDocument()
     expect(screen.queryByText(/recipes\.fields\.totalCost/)).toBeNull()
+  })
+})
+
+/** Una receta de un solo ingrediente, contado en piezas, en la forma del SERVIDOR (Decimal redondeado a 4). */
+function recetaDeUnRenglon(o: {
+  id: string
+  portionYield: number
+  totalCost: string
+  quantity: string
+  costPerUnit: string
+  costPerServing: string
+}) {
+  return {
+    ...RECETA,
+    id: `r-${o.id}`,
+    productId: o.id,
+    portionYield: o.portionYield,
+    totalCost: o.totalCost,
+    lines: [
+      {
+        ...RECETA.lines[0],
+        id: `l-${o.id}`,
+        recipeId: `r-${o.id}`,
+        quantity: o.quantity,
+        unit: 'PIECE',
+        costPerServing: o.costPerServing,
+        rawMaterial: {
+          ...RECETA.lines[0].rawMaterial,
+          name: 'Huevo',
+          unit: 'PIECE',
+          costPerUnit: o.costPerUnit,
+          avgCostPerUnit: o.costPerUnit,
+        },
+      },
+    ],
+  }
+}
+// $1.05 entre 6 = 0.175 por porción: el SERVIDOR guarda 0.1750.
+const RECETA_105 = recetaDeUnRenglon({
+  id: 'p2',
+  portionYield: 6,
+  totalCost: '0.1750',
+  quantity: '1.050',
+  costPerUnit: '1.0000',
+  costPerServing: '0.1750',
+})
+// $100 entre 300 = 0.3333… por porción: el SERVIDOR guarda 0.3333, que por 300 daría $99.99.
+const RECETA_300 = recetaDeUnRenglon({
+  id: 'p3',
+  portionYield: 300,
+  totalCost: '0.3333',
+  quantity: '100.000',
+  costPerUnit: '1.0000',
+  costPerServing: '0.3333',
+})
+
+describe('Redondeo: el costo por porción es el mismo centavo en todas las pantallas, y la tanda sale de los ingredientes', () => {
+  beforeEach(() => {
+    m.get.mockImplementation((url: string) => {
+      if (/inventory\/products\/p2\/recipe/.test(url)) return Promise.resolve({ data: { data: RECETA_105 } })
+      if (/inventory\/products\/p3\/recipe/.test(url)) return Promise.resolve({ data: { data: RECETA_300 } })
+      if (/venues\/v1\/products/.test(url)) return Promise.resolve({ data: { data: [{ ...PRODUCTO, id: 'p2', recipe: RECETA_105 }] } })
+      if (/menucategories/.test(url)) return Promise.resolve({ data: [PRODUCTO.category] })
+      return Promise.resolve({ data: { data: [] } })
+    })
+  })
+
+  it('$1.05 entre 6: editor, detalle y lista dicen el mismo costo por porción', async () => {
+    montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={{ id: 'p2', name: 'Pan dulce', price: 10 }} />)
+    await asentar()
+    const enElEditor = valorDe('recipes.fields.costPerServing')
+    cleanup()
+
+    montar(
+      <RecipeDetailDialog
+        open
+        onOpenChange={() => undefined}
+        product={{ ...PRODUCTO, id: 'p2', price: 10, recipe: RECETA_105 } as never}
+      />,
+    )
+    const enElDetalle = valorDe('Costo por porción')
+    cleanup()
+
+    montar(<Recipes />)
+    await asentar()
+    expect(await screen.findByText(`${Currency(0.175)} / porción`)).toBeInTheDocument()
+
+    expect(enElEditor).toBe(Currency(0.175))
+    expect(enElDetalle).toBe(Currency(0.175))
+  })
+
+  it('$100 entre 300: la tanda es $100.00 (no $99.99) y la porción $0.33', async () => {
+    montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={{ id: 'p3', name: 'Pan dulce', price: 10 }} />)
+    await asentar()
+
+    expect(valorDe('recipes.fields.totalCost')).toBe(Currency(100))
+    expect(valorDe('recipes.fields.costPerServing')).toBe(Currency(0.33))
+    // El renglón dice lo mismo que su cuenta: 100 piezas × $1.00 = $100.00.
+    expect(screen.getByText('Huevo').closest('.flex-1')?.textContent).toContain(`= ${Currency(100)}`)
+  })
+})
+
+describe('Ordenar la lista por costo, % y contribución', () => {
+  // Por nombre: Agua, Bolillo, Café. Cada columna ordena distinto, así que se nota si no ordena o si ordena por otra cosa.
+  const DE_UNA = (id: string, name: string, price: number, portionYield: number, totalCost: string) => ({
+    ...PRODUCTO,
+    id,
+    name,
+    price,
+    recipe: { ...RECETA, id: `r-${id}`, productId: id, portionYield, totalCost, lines: [] },
+  })
+  const PRODUCTOS = [
+    DE_UNA('a', 'Agua fresca', 20, 1, '10.0000'), // tanda 10 · porción 10 · 50 % · contribución 10
+    DE_UNA('b', 'Bolillo', 35, 24, '3.8500'), // tanda 92.40 · porción 3.85 · 11 % · contribución 31.15
+    DE_UNA('c', 'Café', 50, 2, '20.0000'), // tanda 40 · porción 20 · 40 % · contribución 30
+  ]
+  const orden = () =>
+    screen
+      .getAllByRole('row')
+      .map(fila => PRODUCTOS.find(p => fila.textContent?.includes(p.name))?.name)
+      .filter(Boolean)
+  // El encabezado de la tabla; el mismo texto puede salir también en un filtro.
+  const ordena = (encabezado: string) =>
+    fireEvent.click(
+      screen
+        .getAllByText(encabezado)
+        .find(el => el.closest('th'))!
+        .closest('button')!,
+    )
+
+  beforeEach(() => {
+    m.get.mockImplementation((url: string) => {
+      if (/venues\/v1\/products/.test(url)) return Promise.resolve({ data: { data: PRODUCTOS } })
+      if (/menucategories/.test(url)) return Promise.resolve({ data: [PRODUCTO.category] })
+      return Promise.resolve({ data: { data: [] } })
+    })
+  })
+
+  it.each([
+    ['Recetas', 'recipes.fields.totalCost', ['Agua fresca', 'Café', 'Bolillo']],
+    ['Recetas', 'Food Cost %', ['Bolillo', 'Café', 'Agua fresca']],
+    ['Precios', 'pricing.fields.recipeCost', ['Bolillo', 'Agua fresca', 'Café']],
+    ['Precios', 'pricing.fields.foodCostPercentage', ['Bolillo', 'Café', 'Agua fresca']],
+    ['Precios', 'pricing.fields.contribution', ['Agua fresca', 'Café', 'Bolillo']],
+  ])('pestaña %s, «%s»: ordena de menor a mayor y al revés', async (pestana, encabezado, ascendente) => {
+    montar(<Recipes />)
+    await asentar()
+    await screen.findByText('Bolillo')
+    if (pestana === 'Precios') {
+      fireEvent.click(screen.getByText('recipes.tabs.pricing').closest('button')!)
+      await waitFor(() => expect(screen.getAllByText(encabezado).some(el => el.closest('th'))).toBe(true))
+    }
+
+    ordena(encabezado)
+    await waitFor(() => expect(orden()).toEqual(ascendente))
+    ordena(encabezado)
+    await waitFor(() => expect(orden()).toEqual([...ascendente].reverse()))
+  })
+})
+
+describe('Editar receta sin precio de venta', () => {
+  it('el % de costo no dice «Infinity%»', async () => {
+    montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={{ id: 'p1', name: 'Pan dulce', price: 0 }} />)
+    await asentar()
+
+    expect(valorDe('pricing.fields.foodCostPercentage')).toBe('—')
   })
 })
