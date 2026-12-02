@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { estadoDelDesglose } from '../useDashboardData'
 
 const v = { grossSales: 100, discounts: 0, refunds: 0, netSales: 100 }
-const q = (o: Partial<{ isPending: boolean; isFetching: boolean; isError: boolean; data: { ventas: typeof v | null } }>) => ({
+const q = (
+  o: Partial<{ isPending: boolean; isFetching: boolean; isError: boolean; isPaused: boolean; data: { ventas: typeof v | null } }>,
+) => ({
   isPending: false,
   isFetching: false,
   isError: false,
@@ -22,6 +24,9 @@ describe('estado de UNA lectura del desglose de ventas', () => {
     ['falló y se reintenta', 'cargando', q({ isError: true, isFetching: true })],
     ['falló una recarga (TanStack guarda lo viejo)', 'caido', q({ isError: true, data: { ventas: v } })],
     ['falló una recarga y se reintenta', 'cargando', q({ isError: true, isFetching: true, data: { ventas: v } })],
+    // Sin red TanStack PAUSA la consulta en vez de fallarla: como `falloDeCarga`, es caída (hz:117e7d39:D1, Codex r1 #3).
+    ['sin red antes de llegar (pausada)', 'caido', q({ isPending: true, isPaused: true })],
+    ['sin red, pero ya había llegado', 'listo', q({ isPaused: true, data: { ventas: v } })],
   ] as const)('%s → %s', (_, esperado, lectura) => {
     const r = estadoDelDesglose(lectura)
     expect(r.estado).toBe(esperado)

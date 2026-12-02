@@ -29,20 +29,22 @@ export default function HomeDashboardCharts() {
 
   const { exportLoading, exportToJSON, exportToCSV } = useDashboardExport(dashboardData)
   // Las lecturas aparte de las tarjetas que este tablero enseña, con su periodo anterior.
-  const lecturas = [
-    fuentesDelTablero.has('indicadores') && {
-      fuente: dashboardData.fuentes.indicadores,
-      actual: dashboardData.indicadoresQuery,
-      anterior: dashboardData.compareIndicadoresQuery,
-    },
-    fuentesDelTablero.has('ventas') && {
-      fuente: dashboardData.fuentes.ventas,
-      actual: dashboardData.ventasQuery,
-      anterior: dashboardData.compareVentasQuery,
-    },
-  ].filter((l): l is Exclude<typeof l, false> => l !== false)
+  const lecturas = (['indicadores', 'ventas'] as const)
+    .filter(f => fuentesDelTablero.has(f))
+    .map(f =>
+      f === 'indicadores'
+        ? {
+            fuente: dashboardData.fuentes.indicadores,
+            actual: dashboardData.indicadoresQuery,
+            anterior: dashboardData.compareIndicadoresQuery,
+          }
+        : { fuente: dashboardData.fuentes.ventas, actual: dashboardData.ventasQuery, anterior: dashboardData.compareVentasQuery },
+    )
   const actualCaida = lecturas.filter(l => l.fuente.estado === 'caido')
-  const anteriorCaida = lecturas.filter(l => l.fuente.estado === 'listo' && l.fuente.comparacion === 'caido')
+  // Si cayó el periodo anterior de `basic-metrics`, ninguna tarjeta se compara: lo dice su propio aviso (Codex r1 #3).
+  const anteriorCaida = dashboardData.comparacionCaida
+    ? []
+    : lecturas.filter(l => l.fuente.estado === 'listo' && l.fuente.comparacion === 'caido')
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -78,6 +80,16 @@ export default function HomeDashboardCharts() {
         ) : (
           <>
             <AvisoDeCarga query={dashboardData.basicQuery} hayDatos />
+            {dashboardData.comparacionCaida && (
+              <SummaryQueryBoundary
+                isError
+                message={t('newHome.performance.compareFailed')}
+                retryLabel={t('common:retry')}
+                onRetry={() => void refetchCompareData()}
+              >
+                {null}
+              </SummaryQueryBoundary>
+            )}
             {/* Una tarjeta cuya lectura falló dice «—»; aquí dice por qué y deja reintentar sólo esas. */}
             {actualCaida.length > 0 && (
               <SummaryQueryBoundary

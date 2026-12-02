@@ -15,7 +15,8 @@ export interface DesgloseDeVentas {
  */
 export interface IndicadoresDelTablero {
   orderStats: { totalOrders: number; avgItemsPerOrder: number | null; uniqueCustomers: number; avgCovers: number | null }
-  laborStats: { totalLaborHours: number | null; timeEntries: number }
+  /** `null` = quien mira no tiene permiso de Asistencia. */
+  laborStats: { totalLaborHours: number | null; timeEntries: number } | null
   reservationStats: { total: number; noShowRate: number | null; cancellationRate: number | null }
 }
 

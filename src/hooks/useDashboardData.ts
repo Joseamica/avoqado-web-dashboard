@@ -25,6 +25,7 @@ export function estadoDelDesglose(q: {
   isPending: boolean
   isFetching: boolean
   isError: boolean
+  isPaused?: boolean
   data?: { ventas: DesgloseDeVentas | null }
 }): {
   estado: EstadoDeLectura
@@ -38,11 +39,13 @@ export type EstadoDeLectura = 'listo' | 'cargando' | 'caido'
 
 /** La misma regla que `estadoDelDesglose`, para cualquier lectura aparte (los indicadores de «Gráficas (Home)», hz:117e7d39:D1). */
 export function estadoDeLectura<T>(
-  q: { isPending: boolean; isFetching: boolean; isError: boolean },
+  q: { isPending: boolean; isFetching: boolean; isError: boolean; isPaused?: boolean },
   valor: T | null | undefined,
 ): { estado: EstadoDeLectura; valor: T | null } {
   const v = q.isError ? null : (valor ?? null)
   if (v) return { estado: 'listo', valor: v }
+  // Sin red la consulta se PAUSA en vez de fallar: como en `falloDeCarga`, cuenta como caída (Codex r1 #3).
+  if (q.isPaused) return { estado: 'caido', valor: null }
   return { estado: q.isPending || q.isFetching ? 'cargando' : 'caido', valor: null }
 }
 
@@ -385,8 +388,9 @@ export const useDashboardData = ({
   const indAnterior = estadoDeLectura(compareIndicadoresQuery, compareIndicadoresQuery.data)
   const actualInd = ind.valor
   const anteriorInd = indAnterior.valor
+  // Contra una base de 0 no hay cambio que calcular: sin flecha, en vez de un «+100 %» inventado (Codex r1 #9).
   const cambio = (actualValor: number | null | undefined, anteriorValor: number | null | undefined) =>
-    actualValor == null || anteriorValor == null ? null : getComparisonPercentage(actualValor, anteriorValor)
+    actualValor == null || anteriorValor == null || anteriorValor === 0 ? null : getComparisonPercentage(actualValor, anteriorValor)
 
   const orderStats = {
     totalOrders: actualInd?.orderStats.totalOrders ?? null,
@@ -399,8 +403,10 @@ export const useDashboardData = ({
     avgCoversChange: cambio(actualInd?.orderStats.avgCovers, anteriorInd?.orderStats.avgCovers),
   }
 
-  const horas = actualInd?.laborStats.totalLaborHours ?? null
-  const horasAnteriores = anteriorInd?.laborStats.totalLaborHours ?? null
+  // `laborStats: null` = el SERVIDOR no dio las horas porque quien mira no tiene permiso de Asistencia (Codex r1 #1).
+  const horasSinPermiso = !!actualInd && actualInd.laborStats === null
+  const horas = actualInd?.laborStats?.totalLaborHours ?? null
+  const horasAnteriores = anteriorInd?.laborStats?.totalLaborHours ?? null
   const laborStats = { totalLaborHours: horas, totalLaborHoursChange: cambio(horas, horasAnteriores) }
 
   // SPLH = lo cobrado sin propina (la tarjeta grande) entre las horas checadas.
@@ -416,11 +422,16 @@ export const useDashboardData = ({
     cancellationRateChange: cambio(actualInd?.reservationStats.cancellationRate, anteriorInd?.reservationStats.cancellationRate),
   }
 
-  // De dónde sale cada tarjeta que no viene en `basic-metrics`, y en qué va su lectura (la pinta `DashboardMetrics`).
+  // De dónde sale cada tarjeta que no viene en `basic-metrics`, y en qué va su lectura (la pinta `DashboardMetrics`). Si cayó el
+  // periodo anterior de `basic-metrics`, sus lecturas aparte nunca arrancan: también cuentan como caídas (Codex r1 #3).
   const fuentes: Record<'indicadores' | 'ventas', { estado: EstadoDeLectura; comparacion: EstadoDeLectura }> = {
-    indicadores: { estado: ind.estado, comparacion: indAnterior.estado },
-    ventas: { estado: actual.estado, comparacion: anterior.estado },
+    indicadores: { estado: ind.estado, comparacion: comparacionCaida ? 'caido' : indAnterior.estado },
+    ventas: { estado: actual.estado, comparacion: comparacionCaida ? 'caido' : anterior.estado },
   }
+  // Por qué una tarjeta dice «—» cuando no es falta de datos del periodo.
+  const motivoSinDato: Partial<Record<string, string>> = horasSinPermiso
+    ? { splh: 'cards.sinPermiso.horas', total_labor_hours: 'cards.sinPermiso.horas' }
+    : {}
 
   return {
     venueId,
@@ -488,5 +499,6 @@ export const useDashboardData = ({
     indicadoresQuery,
     compareIndicadoresQuery,
     fuentes,
+    motivoSinDato,
   }
 }

@@ -212,8 +212,11 @@
     "sinDato": {
       "ordenes": "Sin órdenes en este periodo",
       "comensales": "Ninguna cuenta trae comensales",
-      "checadas": "Nadie checó en este periodo",
+      "checadas": "Sin horas checadas en este periodo",
       "reservas": "Sin reservaciones en este periodo"
+    },
+    "sinPermiso": {
+      "horas": "Necesitas permiso de Asistencia para ver las horas"
     }
   },
   "emptyChart": {

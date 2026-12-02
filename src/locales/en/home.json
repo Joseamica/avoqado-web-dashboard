@@ -212,8 +212,11 @@
     "sinDato": {
       "ordenes": "No orders in this period",
       "comensales": "No order has a guest count",
-      "checadas": "Nobody clocked in this period",
+      "checadas": "No hours clocked in this period",
       "reservas": "No reservations in this period"
+    },
+    "sinPermiso": {
+      "horas": "You need Attendance permission to see hours"
     }
   },
   "emptyChart": {

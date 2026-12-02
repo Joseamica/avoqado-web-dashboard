@@ -103,13 +103,15 @@ export const DashboardMetrics = ({
       const changeValue = resolvePath(dashboardData, metric.changeKey)
       const labelKey = metric.nameKeyByCategory?.[category] ?? metric.nameKey
       const comparacionLista = dashboardData.comparacionLista && (!fuente || fuente.comparacion === 'listo')
+      // Por qué dice «—»: el motivo que da la lectura (p. ej. sin permiso) o, si no, que el periodo no trae ese dato.
+      const claveNota = !caida && rawValue == null ? (dashboardData.motivoSinDato?.[metric.id] ?? metric.sinDatoKey) : undefined
 
       return {
         id: metric.id,
         title: t(labelKey),
         value: isBasicLoading ? null : formatMetricValue(rawValue, metric.format),
         isLoading: isBasicLoading || fuente?.estado === 'cargando',
-        nota: !caida && rawValue == null && metric.sinDatoKey ? t(metric.sinDatoKey) : undefined,
+        nota: claveNota ? t(claveNota) : undefined,
         icon: ICON_MAP[metric.iconName] || <DollarSign className="h-5 w-5 text-muted-foreground" />,
         heroIcon: HERO_ICON_MAP[metric.iconName],
         // Sin la comparación, el «+100 %» saldría contra un periodo que no se leyó.
