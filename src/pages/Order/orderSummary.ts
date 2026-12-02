@@ -66,19 +66,18 @@ export function orderCardsForTab(groups: OrderSummaryGroup[] | undefined, tab: s
 // pestaña (17-mar) filtraba en el navegador lo que ya había llegado: nació en 0 y vacía. Ahora la pestaña se las pide, y su
 // número sale de un resumen aparte pedido con esos estados. «Todos» no cambia (sigue sin canceladas, como la regla del SERVIDOR).
 
-/** Los estados que el listado le pide al SERVIDOR: el filtro elegido si hay; si no, los de «Cancelados» en esa pestaña. */
+/** Los estados que el listado (y el exporte) le piden al SERVIDOR. En «Cancelados» manda la pestaña: siempre CANCELLED, aunque
+ *  haya un filtro de estado (sus opciones nunca traen CANCELLED; si no, la tabla, el número y el exporte dirían cosas distintas,
+ *  Codex D4 r1 #1). En las demás pestañas, el filtro elegido o nada (la regla del SERVIDOR). */
 export function statusesDelListado(tab: string, statusFilter: string[]): string[] | undefined {
-  if (statusFilter.length > 0) return statusFilter
-  return tab === 'cancelled' ? [...ORDER_TAB_STATUSES.cancelled] : undefined
+  if (tab === 'cancelled') return [...ORDER_TAB_STATUSES.cancelled]
+  return statusFilter.length > 0 ? statusFilter : undefined
 }
 
-/** Los conteos de las pestañas; sin filtro de estado, «Cancelados» sale del resumen aparte (los `groups` normales no la traen). */
+/** Los conteos de las pestañas; «Cancelados» sale del resumen aparte (los `groups` normales nunca la traen). */
 export function orderTabCountsConCanceladas(
   groups: OrderSummaryGroup[] | undefined,
   cancelledGroups: OrderSummaryGroup[] | undefined,
-  statusFilter: string[],
 ): Record<OrderStatusTab, number> {
-  const counts = orderTabCounts(groups)
-  if (statusFilter.length === 0) counts.cancelled = orderTabCounts(cancelledGroups).cancelled
-  return counts
+  return { ...orderTabCounts(groups), cancelled: orderTabCounts(cancelledGroups).cancelled }
 }

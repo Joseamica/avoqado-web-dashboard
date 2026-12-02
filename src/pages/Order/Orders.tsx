@@ -343,9 +343,9 @@ export default function Orders() {
     retry: 1,
     refetchOnWindowFocus: false,
   })
-  const { data: ordersSummary, refetch: refetchSummary } = summaryQuery
+  const { data: ordersSummary } = summaryQuery
   // hz:e9a77248:D4: los `groups` de arriba nunca traen CANCELLED (el SERVIDOR las deja fuera sin estados): el número y las
-  // tarjetas de «Cancelados» salen de este resumen, con los mismos filtros. Con un filtro de estado elegido manda ese filtro.
+  // tarjetas de «Cancelados» salen de este resumen, con los mismos filtros salvo el de estado (en esa pestaña manda la pestaña).
   // La llave empieza con ['orders-summary', venueId]: las mutaciones de esta página ya la refrescan.
   const cancelledSummaryQuery = useQuery({
     queryKey: [
@@ -374,15 +374,18 @@ export default function Orders() {
         },
         { total: totalFilter, tip: tipFilter },
       ),
-    enabled: statusFilter.length === 0,
     staleTime: 30 * 1000,
     retry: 1,
     refetchOnWindowFocus: false,
   })
   const { data: cancelledSummary } = cancelledSummaryQuery
-  // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
-  const isSummaryLoading = ordersSummary === undefined && !falloDeCarga(summaryQuery)
-  const isSummaryError = ordersSummary === undefined && falloDeCarga(summaryQuery)
+  // Las pestañas y las tarjetas dependen de los dos resúmenes: si uno tarda o falla, se dice (Codex D4 r1 #4).
+  const resumenes = [summaryQuery, cancelledSummaryQuery]
+  const isSummaryLoading = resumenes.some(q => q.data === undefined && !falloDeCarga(q))
+  const isSummaryError = !isSummaryLoading && resumenes.some(q => q.data === undefined && falloDeCarga(q))
+  const refetchResumenes = () => Promise.all(resumenes.filter(q => q.data === undefined).map(q => q.refetch()))
+  // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin
+  // datos. `isSummaryLoading`/`isSummaryError` se calculan arriba, junto con el resumen de canceladas.
 
   const {
     statuses,
@@ -970,8 +973,8 @@ export default function Orders() {
   // Status tab counts — sobre TODAS las órdenes filtradas por el servidor (no sólo la página
   // cargada): "Activos 12" significa 12 en todo el rango. Vienen agregadas.
   const statusTabCounts = useMemo(
-    () => orderTabCountsConCanceladas(ordersSummary?.groups, cancelledSummary?.groups, statusFilter),
-    [ordersSummary, cancelledSummary, statusFilter],
+    () => orderTabCountsConCanceladas(ordersSummary?.groups, cancelledSummary?.groups),
+    [ordersSummary, cancelledSummary],
   )
 
   const orderStatusTabs = useMemo<StatusTab[]>(
@@ -987,14 +990,14 @@ export default function Orders() {
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de
   // monto ya aplicados por el servidor (`filteredGroups`) y la pestaña activa aplicada aquí.
   const orderSummaryCards = useMemo<SummaryCardItem[]>(() => {
-    const grupos = activeStatusTab === 'cancelled' && statusFilter.length === 0 ? cancelledSummary?.filteredGroups : ordersSummary?.filteredGroups
+    const grupos = activeStatusTab === 'cancelled' ? cancelledSummary?.filteredGroups : ordersSummary?.filteredGroups
     const { count, total, avgTicket } = orderCardsForTab(grupos, activeStatusTab)
     return [
       { label: t('summaryCards.orders'), value: count, format: 'number' as const },
       { label: t('summaryCards.total'), value: total, format: 'currency' as const },
       { label: t('summaryCards.avgTicket'), value: avgTicket, format: 'currency' as const },
     ]
-  }, [ordersSummary, cancelledSummary, statusFilter, activeStatusTab, t])
+  }, [ordersSummary, cancelledSummary, activeStatusTab, t])
 
   // Columns offered in the ExportDialog. Server resolves each id to a value.
   const exportColumns = useMemo<ExportColumnOption[]>(
@@ -1066,7 +1069,7 @@ export default function Orders() {
         isError={isSummaryError}
         message={t('summaryUnavailable')}
         retryLabel={tCommon('retry')}
-        onRetry={() => void refetchSummary()}
+        onRetry={() => void refetchResumenes()}
       >
         <StatusFilterTabs tabs={orderStatusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
         <SummaryCards cards={orderSummaryCards} className="mb-4" />

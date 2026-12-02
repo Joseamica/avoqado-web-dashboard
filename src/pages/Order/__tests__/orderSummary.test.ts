@@ -69,23 +69,19 @@ describe('pestaña «Cancelados»', () => {
     expect(statusesDelListado('completed', [])).toBeUndefined()
   })
 
-  it('con un filtro de estado elegido, manda el filtro (en cualquier pestaña)', () => {
-    expect(statusesDelListado('cancelled', ['COMPLETED'])).toEqual(['COMPLETED'])
+  it('con un filtro de estado elegido manda el filtro, salvo en «Cancelados», donde manda la pestaña (Codex D4 r1 #1)', () => {
     expect(statusesDelListado('all', ['READY', 'CONFIRMED'])).toEqual(['READY', 'CONFIRMED'])
+    expect(statusesDelListado('completed', ['COMPLETED'])).toEqual(['COMPLETED'])
+    expect(statusesDelListado('cancelled', ['COMPLETED'])).toEqual(['CANCELLED'])
   })
 
   it('el número de «Cancelados» sale del resumen aparte; «Todos» no cambia', () => {
     const sinCanceladas = groups.filter(g => g.status !== 'CANCELLED') // lo que manda el SERVIDOR sin estados
     const canceladas: OrderSummaryGroup[] = [{ status: 'CANCELLED', count: 35, total: 4200, tipAmount: 0 }]
-    expect(orderTabCountsConCanceladas(sinCanceladas, canceladas, [])).toEqual({ all: 13, active: 4, completed: 9, cancelled: 35 })
-  })
-
-  it('con un filtro de estado elegido no se cuenta aparte (el filtro manda)', () => {
-    const canceladas: OrderSummaryGroup[] = [{ status: 'CANCELLED', count: 35, total: 4200, tipAmount: 0 }]
-    expect(orderTabCountsConCanceladas([groups[0]], canceladas, ['COMPLETED'])).toEqual({ all: 9, active: 0, completed: 9, cancelled: 0 })
+    expect(orderTabCountsConCanceladas(sinCanceladas, canceladas)).toEqual({ all: 13, active: 4, completed: 9, cancelled: 35 })
   })
 
   it('sin el resumen aparte todavía: 0, no se inventa', () => {
-    expect(orderTabCountsConCanceladas(groups.slice(0, 1), undefined, []).cancelled).toBe(0)
+    expect(orderTabCountsConCanceladas(groups.slice(0, 1), undefined).cancelled).toBe(0)
   })
 })
