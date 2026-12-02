@@ -124,8 +124,13 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
   }
 
   if (kind === 'month') {
-    const month = subtract(range, timezone, { months: 1 })
-    const year = subtract(range, timezone, { years: 1 })
+    // Mes completo contra mes completo: restar a cada punta dejaba noviembre contra el 1–30 de octubre (Codex r5 #3).
+    const mesCompleto = (dur: DurationLikeObject): DateRange => {
+      const from = DateTime.fromJSDate(range.from).setZone(timezone).minus(dur).startOf('month')
+      return { from: from.toJSDate(), to: from.endOf('month').toJSDate() }
+    }
+    const month = mesCompleto({ months: 1 })
+    const year = mesCompleto({ years: 1 })
     return [
       { id: 'month', labelKey: 'month', sublabel: formatMonthLabel(month.from, timezone, locale), range: month, compareType: 'month' },
       { id: 'year', labelKey: 'year', sublabel: formatMonthLabel(year.from, timezone, locale), range: year, compareType: 'custom' },

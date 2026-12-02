@@ -311,9 +311,10 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
   const ventas = ventasQuery.isError ? null : (ventasQuery.data?.ventas ?? null)
   const compareVentas = compareVentasQuery.isError ? null : (compareVentasQuery.data?.ventas ?? null)
   const ventasCargando = ventasQuery.isPending
-  // Mientras llega el periodo anterior no hay flecha (no «N/D»); si falla, va al aviso de comparación con su «Reintentar» (r4 #2).
-  const compareVentasCargando = compareVentasQuery.isLoading
-  const comparacionDeVentasCaida = compareVentasQuery.isError
+  // Mientras el periodo anterior no llega (también mientras espera a sus tarjetas) no hay flecha, no «N/D»; si falla o su
+  // desglose viene vacío, va a su propio aviso con «Reintentar» (Codex r4 #2 y r5 #1).
+  const compareVentasCargando = !!compareType && !comparacionCaida && compareVentasQuery.isPending
+  const comparacionDeVentasCaida = compareVentasQuery.isError || compareVentasQuery.data?.ventas === null
   const ventasChange = useMemo(
     () => ({
       netSales: getComparisonPercentage(ventas?.netSales ?? 0, compareVentas?.netSales ?? 0),

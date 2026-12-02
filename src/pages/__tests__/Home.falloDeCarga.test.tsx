@@ -296,4 +296,24 @@ describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
     fireEvent.click(within(aviso).getByRole('button', { name: 'common:retry' }))
     await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
   })
+
+  // Codex r5 #1: mientras el periodo anterior ni siquiera arranca (espera a sus tarjetas) no hay «N/D»; y si su desglose viene
+  // vacío (QR anterior a medias), tiene su aviso con «Reintentar» como si hubiera fallado.
+  it('periodo anterior en espera: sin «N/D»; y si su desglose viene vacío, aviso con «Reintentar»', async () => {
+    let comparaLista: (v: unknown) => void = () => {}
+    let intentos = 0
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => new Promise(r => (comparaLista = r))
+    m.ventasActual = () => Promise.resolve(desglose)
+    m.ventasCompara = () =>
+      ++intentos === 1 ? Promise.resolve({ ventas: null }) : Promise.resolve({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+    pintar()
+    await waitFor(() => expect(valorDe('newHome.performance.netSales')).toMatch(/1,000/))
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    comparaLista(ventas)
+    await screen.findByText('newHome.performance.compareVentasFailed')
+    const aviso = screen.getByText('newHome.performance.compareVentasFailed').closest('[role="alert"]') as HTMLElement
+    fireEvent.click(within(aviso).getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
+  })
 })
