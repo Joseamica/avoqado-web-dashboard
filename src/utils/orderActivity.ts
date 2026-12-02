@@ -57,14 +57,24 @@ export function buildOrderActivity(order: Order): ActivityEvent[] {
   // applyDiscount; discount.service: accionDeCortesia); las acciones viejas pueden no traerla.
   for (const action of order.actions ?? []) {
     const m = action.metadata ?? {}
-    const names: unknown[] = Array.isArray(m.itemNames) ? m.itemNames : m.productName ? [m.productName] : []
+    // Una anulación borra sus renglones (por eso guarda itemNames); una cortesía de Mesas sólo guarda itemIds, y esos renglones
+    // siguen en la cuenta.
+    const names: unknown[] = Array.isArray(m.itemNames)
+      ? m.itemNames
+      : m.productName
+        ? [m.productName]
+        : Array.isArray(m.itemIds)
+          ? (order.items ?? []).filter(i => m.itemIds.includes(i.id)).map(i => i.productName ?? (i as any).product?.name)
+          : []
+    // VOID y COMP guardan el precio de los renglones (item.total), no lo que bajó la cuenta: la pantalla lo llama «Precio».
     const amount = Number(m.voidAmount ?? m.lineSubtotalGivenAway ?? m.compAmount ?? m.discountAmount ?? NaN)
     events.push({
       type: 'action',
       timestamp: action.createdAt,
       actionType: action.actionType,
-      // 'Discount applied' es el motivo por defecto (en inglés) que pone el SERVIDOR cuando nadie escribió uno.
-      reason: action.reason === 'Discount applied' ? null : action.reason,
+      // 'Discount applied' es el motivo por defecto (en inglés) que pone el SERVIDOR a un DESCUENTO sin motivo; en otra acción
+      // ese texto lo escribió una persona y se respeta.
+      reason: action.actionType === 'DISCOUNT' && action.reason === 'Discount applied' ? null : action.reason,
       staffName: staffName(action.performedBy),
       productNames: names.filter((n): n is string => typeof n === 'string' && n.trim() !== ''),
       amount: Number.isFinite(amount) ? amount : null,

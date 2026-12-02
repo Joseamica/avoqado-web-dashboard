@@ -151,6 +151,23 @@ describe('buildOrderActivity', () => {
     ])
   })
 
+  // Codex r1 #2 y ajeno 1: «Discount applied» escrito por una persona en una cortesía se respeta; la cortesía de Mesas (sólo
+  // itemIds) toma el nombre de sus renglones, que siguen en la cuenta.
+  it('cortesía de Mesas: nombres desde sus renglones y el motivo escrito se conserva', () => {
+    const [ev] = buildOrderActivity(
+      baseOrder({
+        items: [
+          { id: 'i1', productName: 'Café', quantity: 1, createdAt: '2026-04-17T11:00:00.000Z' },
+          { id: 'i2', productName: 'Pan', quantity: 1, createdAt: '2026-04-17T11:00:00.000Z' },
+        ],
+        actions: [
+          { id: 'c3', actionType: 'COMP', reason: 'Discount applied', metadata: { itemIds: ['i2'], compAmount: 30 }, createdAt: '2026-04-17T11:20:00.000Z' },
+        ],
+      } as any),
+    ).filter(e => e.type === 'action') as any[]
+    expect([ev.productNames, ev.amount, ev.reason]).toEqual([['Pan'], 30, 'Discount applied'])
+  })
+
   it('emits "completed" event when order.completedAt is set', () => {
     const events = buildOrderActivity(baseOrder({ completedAt: '2026-04-17T12:00:00.000Z' } as any))
     expect(events.some(e => e.type === 'completed')).toBe(true)

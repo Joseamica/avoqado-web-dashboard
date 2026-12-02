@@ -39,7 +39,7 @@ describe('ActivitySection · anulaciones y cortesías', () => {
   it('un producto anulado dice cuál, cuánto, el motivo y quién; nunca «VOID»', () => {
     pintar([accion({ actionType: 'VOID', reason: 'Se equivocó de mesa', metadata: { voidAmount: 45, itemNames: ['Tacos al pastor'] } })])
     expect(screen.getByText('Producto anulado: Tacos al pastor')).toBeInTheDocument()
-    expect(screen.getByText('$45.00 · Motivo: Se equivocó de mesa · Ana Ruiz')).toBeInTheDocument()
+    expect(screen.getByText('Precio: $45.00 · Motivo: Se equivocó de mesa · Ana Ruiz')).toBeInTheDocument()
     expect(screen.queryByText(/VOID/)).not.toBeInTheDocument()
   })
 
@@ -54,9 +54,16 @@ describe('ActivitySection · anulaciones y cortesías', () => {
     expect(screen.getByText('Motivo: Viejo · Ana Ruiz')).toBeInTheDocument()
   })
 
+  // Codex r1 #1: el SERVIDOR guarda el precio del renglón (item.total), no lo que bajó la cuenta si había descuento.
+  it('el monto de una anulación se llama «Precio», el de un descuento no', () => {
+    pintar([accion({ actionType: 'DISCOUNT', reason: 'Discount applied', metadata: { discountAmount: 20 } })])
+    expect(screen.getByText('Descuento')).toBeInTheDocument()
+    expect(screen.getByText('$20.00 · Ana Ruiz')).toBeInTheDocument()
+  })
+
   it('la cortesía dice su producto y lo regalado', () => {
     pintar([accion({ actionType: 'COMP', reason: 'Cumpleaños', metadata: { productName: 'Pastel', lineSubtotalGivenAway: 75.5 } })])
     expect(screen.getByText('Cortesía: Pastel')).toBeInTheDocument()
-    expect(screen.getByText('$75.50 · Motivo: Cumpleaños · Ana Ruiz')).toBeInTheDocument()
+    expect(screen.getByText('Precio: $75.50 · Motivo: Cumpleaños · Ana Ruiz')).toBeInTheDocument()
   })
 })
