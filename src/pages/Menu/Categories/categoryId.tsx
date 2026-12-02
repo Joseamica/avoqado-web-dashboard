@@ -28,6 +28,13 @@ import { rechazoAlBorrarCategoria } from './rechazoAlBorrar'
 import { AreaDeReportesField } from './components/AreaDeReportesField'
 import { salesByCategoryKeys } from '@/services/reports/salesByCategory.service'
 
+/** Los ids de una selección (menús o productos), en orden: con qué se decide si el dueño la cambió. */
+const idsDe = (lista: Array<{ value?: string; id?: string }> | undefined) =>
+  (lista ?? [])
+    .map(x => x.value ?? x.id)
+    .sort()
+    .join('|')
+
 export default function CategoryId() {
   const { t } = useTranslation('menu')
   const { t: tCfdi } = useTranslation('cfdi')
@@ -77,12 +84,20 @@ export default function CategoryId() {
   // Área de reportes (hz:5fad4f26:D1): lo último que dijo el SERVIDOR. La ficha sólo manda el área si el dueño la cambió respecto
   // de esto: una ficha abierta desde antes no le borra a otro gerente el área que puso mientras tanto.
   const areaGuardada = useRef<string | null>(null)
+  // Lo mismo con sus menús y sus productos (auditoría r2): antes la ficha los reenviaba en CADA guardado, y guardar sólo el área
+  // con una ficha abierta desde antes regresaba la categoría a un menú del que otro gerente la había quitado, o un producto que
+  // ya había movido. Se guardan los ids que tiene el servidor; viajan sólo si el dueño los cambió.
+  const menusGuardados = useRef<string | null>(null)
+  const productosGuardados = useRef<string | null>(null)
 
   const saveCategory = useMutation({
-    mutationFn: async formValues => {
+    mutationFn: async (formValues: Record<string, any>) => {
       return await updateMenuCategory(venueId!, categoryId!, formValues)
     },
-    onSuccess: guardada => {
+    onSuccess: (guardada, enviado) => {
+      // Lo que este guardado sí mandó ya es lo que tiene el servidor.
+      if ('avoqadoMenus' in enviado) menusGuardados.current = idsDe(enviado.avoqadoMenus)
+      if ('avoqadoProducts' in enviado) productosGuardados.current = idsDe(enviado.avoqadoProducts)
       toast({
         title: t('categoryDetail.toasts.saved'),
         description: t('categories.toasts.saved'),
@@ -177,6 +192,21 @@ export default function CategoryId() {
       // Área de reportes (hz:5fad4f26:D1): la del servidor, que es contra la que se decide si el dueño la cambió.
       areaGuardada.current = data.reportArea ?? null
       form.setValue('reportArea', areaGuardada.current)
+      // Menús y productos: mientras el dueño no los toque, la ficha sigue al servidor (si otro gerente los cambió y la ficha se
+      // vuelve a leer, enseña lo de hoy y no lo reenvía). Si ya los cambió aquí, se respeta lo que eligió.
+      const deHoy = {
+        avoqadoMenus: data.menus?.map(m => ({ label: m.menu.name, value: m.menu.id, disabled: false })) || [],
+        avoqadoProducts: data.products?.map(product => ({ label: product.name, value: product.id, disabled: false })) || [],
+      }
+      for (const [campo, guardados] of [
+        ['avoqadoMenus', menusGuardados],
+        ['avoqadoProducts', productosGuardados],
+      ] as const) {
+        const enLaFicha = form.getValues(campo) // sin valor: el campo aún no se pinta y nacerá con lo de hoy
+        if (enLaFicha !== undefined && guardados.current !== null && idsDe(enLaFicha) !== guardados.current) continue
+        guardados.current = idsDe(deHoy[campo])
+        if (enLaFicha !== undefined) form.setValue(campo, deHoy[campo])
+      }
     }
   }, [data, form])
 
@@ -199,27 +229,27 @@ export default function CategoryId() {
     if (nombreGuardado) form.setValue('name', nombreGuardado)
   }, [nombreGuardado, form])
 
-  function onSubmit({ reportArea: areaElegida = null, ...formValues }: any) {
+  function onSubmit({
+    reportArea: areaElegida = null,
+    avoqadoMenus: menusElegidos,
+    avoqadoProducts: productosElegidos,
+    ...formValues
+  }: any) {
+    // Del formato del selector al del servidor.
+    const elegidos = (lista: any[] | undefined) =>
+      lista?.map((x: any) => ({ value: x.value || x.id, label: x.label || x.name, disabled: x.disabled || false })) || []
+    const menus = elegidos(menusElegidos)
+    const productos = elegidos(productosElegidos)
     // Transform the data to match server expectations
     const transformedData = {
       ...formValues,
       name: nombreLimpio(formValues.name),
       // Transform availableDays from MultiSelector format to server format
       availableDays: formValues.availableDays?.map((day: any) => day.value || day) || [],
-      // Transform avoqadoMenus from MultiSelector format to server format
-      avoqadoMenus:
-        formValues.avoqadoMenus?.map((menu: any) => ({
-          value: menu.value || menu.id,
-          label: menu.label || menu.name,
-          disabled: menu.disabled || false,
-        })) || [],
-      // Transform avoqadoProducts from MultiSelector format to server format
-      avoqadoProducts:
-        formValues.avoqadoProducts?.map((product: any) => ({
-          value: product.value || product.id,
-          label: product.label || product.name,
-          disabled: product.disabled || false,
-        })) || [],
+      // Menús y productos: SÓLO si el dueño los cambió respecto de lo que tiene el servidor. Sin tocarlos no viajan, y el
+      // servidor no los toca (guardar el nombre o el área no mueve la categoría de menú ni le regresa productos).
+      ...(idsDe(menus) !== menusGuardados.current ? { avoqadoMenus: menus } : {}),
+      ...(idsDe(productos) !== productosGuardados.current ? { avoqadoProducts: productos } : {}),
       // Default SAT codes — only sent for CFDI venues.
       ...(hasCfdi
         ? {

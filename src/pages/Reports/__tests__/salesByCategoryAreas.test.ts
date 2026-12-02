@@ -2,8 +2,9 @@
  * «Ventas por categoría» agrupado por ÁREA de reportes (hz:5fad4f26:D1, founder 1-dic-2026).
  *
  * 🔴 Lo que protege:
- *  1. Sin ninguna área, el orden de la tabla y el CSV son EXACTAMENTE los de siempre (el CSV se compara celda por celda contra el
- *     que armaba la pantalla antes del cambio, copiado aquí).
+ *  1. Sin ninguna área, el orden de la tabla y el CSV son los de siempre (el CSV se compara celda por celda contra el que armaba
+ *     la pantalla antes del cambio, copiado aquí). Lo único que cambió a propósito: una comilla dentro de un nombre se duplica,
+ *     y un importe con medio centavo (1.005) lleva el centavo que enseña la pantalla.
  *  2. Con áreas, los subtotales suman lo de sus categorías, «Sin área» va al final y el total general no se recalcula.
  */
 import { describe, expect, it } from 'vitest'
@@ -192,6 +193,29 @@ describe('con áreas', () => {
 
     const lineas = csvDeVentasPorCategoria(porPeso, totalesDe(porPeso), POR_VENTAS, ENCABEZADOS).split('\n')
     expect(lineas.slice(1, 4).map(l => l.split(',')[3])).toEqual(['"1.00"', '"1.00"', '"2.00"'])
+  })
+
+  it('🔴 una sola regla de centavos, la de la pantalla: 100 g a $10.05/kg se ve $1.01 en el renglón, en el CSV y en el subtotal', () => {
+    // 1.005 se ve $1.01 en la tabla (Currency). Antes el CSV decía 1.00 (toFixed) y el subtotal sumaba 1.00 (Math.round).
+    const porPeso = [
+      cat('BIZCOCHERO', 1.005, { reportArea: 'Panadería', itemsSold: 1, unitsSold: 1, netSales: 1.005 }),
+      cat('FRANCESERO', 1.005, { reportArea: 'Panadería', itemsSold: 1, unitsSold: 1, netSales: 1.005 }),
+    ]
+    const [panaderia] = agruparPorArea(porPeso, POR_VENTAS)
+    // El subtotal es la suma de lo que se ve: $1.01 + $1.01.
+    expect(panaderia.subtotal.grossSales).toBe(2.02)
+
+    const totales = totalesDe(porPeso)
+    const lineas = csvDeVentasPorCategoria(porPeso, totales, POR_VENTAS, ENCABEZADOS).split('\n')
+    expect(lineas.slice(1, 4).map(l => l.split(',')[3])).toEqual(['"1.01"', '"1.01"', '"2.02"'])
+    // El total general no se toca ni se le reparten centavos: es el del servidor (2.01).
+    expect(lineas[4].split(',')[3]).toBe('"2.01"')
+  })
+
+  it('sin áreas el CSV también lleva los centavos de la pantalla', () => {
+    const categorias = [cat('BIZCOCHERO', 1.005, { itemsSold: 1, unitsSold: 1, discounts: 2.675 })]
+    const lineas = csvDeVentasPorCategoria(categorias, totalesDe(categorias), POR_VENTAS, ENCABEZADOS).split('\n')
+    expect(lineas[1]).toBe('"BIZCOCHERO","1","1","1.01","2.68","100.0%"')
   })
 
   it('el subtotal no arrastra centavos de flotante: 0.1 + 0.2 es 0.30 exacto', () => {

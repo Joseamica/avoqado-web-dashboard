@@ -7,6 +7,7 @@
  * del servidor.
  */
 import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
+import { centavosVisibles, importeVisible } from '@/utils/importeVisible'
 
 export type CampoOrden = 'categoryName' | 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts'
 export interface OrdenCategorias {
@@ -52,11 +53,12 @@ export function agruparPorArea(categorias: readonly CategorySalesMetrics[], orde
     else porArea.set(area, [c])
   }
 
-  // El dinero del subtotal es la suma de lo que SE VE en cada renglón: cada categoría se redondea a centavos antes de sumar
-  // (enteros en centavos). Sumar primero y redondear después daba $2.01 con dos renglones de $1.00 (ventas por peso).
+  // El dinero del subtotal es la suma de lo que SE VE en cada renglón, con la MISMA regla de centavos de la pantalla
+  // (`centavosVisibles`, la de `Currency`), en centavos enteros. Sumar primero y redondear después daba $2.01 con dos renglones
+  // de $1.00 (ventas por peso). No se reparten centavos para empatar con el total general: ése sigue saliendo del servidor.
   const suma = (lista: CategorySalesMetrics[], campo: 'itemsSold' | 'unitsSold') => lista.reduce((acc, c) => acc + c[campo], 0)
   const dinero = (lista: CategorySalesMetrics[], campo: 'grossSales' | 'discounts' | 'netSales') =>
-    lista.reduce((acc, c) => acc + Math.round(c[campo] * 100), 0) / 100
+    lista.reduce((acc, c) => acc + centavosVisibles(c[campo]), 0) / 100
   const grupos: GrupoDeArea[] = [...porArea].map(([area, lista]) => ({
     area,
     categorias: ordenarCategorias(lista, orden),
@@ -101,6 +103,9 @@ const porcentaje = (parte: number, total: number) => `${(total > 0 ? (parte / to
  *
  * En los dos modos una comilla dentro de una celda se duplica (RFC 4180, igual que «Ventas por artículo»): antes, una categoría o
  * un área llamada `Barra "Norte"` partía el renglón.
+ *
+ * Los importes llevan los centavos que enseña la pantalla (`importeVisible`): el archivo dice lo mismo que la tabla, renglón por
+ * renglón, y cada subtotal es la suma de sus renglones. El total general es el del servidor.
  */
 export function csvDeVentasPorCategoria(
   categorias: readonly CategorySalesMetrics[],
@@ -116,8 +121,8 @@ export function csvDeVentasPorCategoria(
     nombre,
     c.itemsSold.toString(),
     c.unitsSold.toString(),
-    c.grossSales.toFixed(2),
-    c.discounts.toFixed(2),
+    importeVisible(c.grossSales),
+    importeVisible(c.discounts),
     porcentaje(c.grossSales, totalGross),
   ]
 
@@ -145,8 +150,8 @@ export function csvDeVentasPorCategoria(
     encabezados.total,
     totales.itemsSold.toString(),
     totales.unitsSold.toString(),
-    totales.grossSales.toFixed(2),
-    totales.discounts.toFixed(2),
+    importeVisible(totales.grossSales),
+    importeVisible(totales.discounts),
     '100%',
     ...(conAreas ? [''] : []),
   ])
