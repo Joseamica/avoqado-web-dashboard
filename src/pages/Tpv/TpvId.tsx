@@ -99,6 +99,8 @@ import { papelDelAparato, type AreaDeLaFicha } from './papelDelAparato'
 import { canActivate, canConfigurePayments, canSendCommand, getDeviceActionPolicy } from './deviceCapabilities'
 import { DeviceBatteryCell, DeviceIcon, DeviceIdCell, DeviceStatusPill, DeviceSystemCell } from './components/DeviceListCells'
 import { RenameDeviceDialog } from './components/RenameDeviceDialog'
+import { ScreenLockSection } from './components/ScreenLockSection'
+import { muestraBloqueoDePantalla, type ScreenLockLastChange } from './screenLock'
 import { useDeviceSubtitle } from './components/useDeviceListLabels'
 import {
   cuentasAlQuitar,
@@ -119,7 +121,7 @@ import { isProviderCompatibleWithBrand } from '@/lib/providerDeviceCompatibility
 const WINDOWS_DETAIL_REFETCH_MS = 15_000
 
 // Valid tab values for URL hash
-const VALID_TABS = ['info', 'commands', 'messages', 'settings'] as const
+const VALID_TABS = ['info', 'commands', 'messages', 'settings', 'security'] as const
 type TabValue = (typeof VALID_TABS)[number]
 
 // Type for the form values
@@ -171,6 +173,8 @@ interface TpvData {
   fulfillmentArea?: AreaDeLaFicha | null
   areaTicketsEnabled?: boolean
   deviceMenus?: DeviceMenusDeLaFicha
+  // Bloqueo de pantalla: el último cambio de la bitácora (hz:5e806e4b). Un SERVIDOR viejo no lo manda.
+  screenLock?: { lastChange: ScreenLockLastChange | null }
   // Sólo el POS de Windows lo manda (hz:a5fa2439:D2); se valida campo por campo en `getDevicePerformance`.
   deviceDiagnostics?: unknown
   systemInfo?: {
@@ -358,6 +362,8 @@ function TpvIdContent() {
 
   const actionPolicy = getDeviceActionPolicy(tpv?.capabilities, tpv?.activatedAt, tpv?.type)
   const papel = tpv ? papelDelAparato(tpv) : null
+  // «Seguridad» (bloqueo de pantalla con PIN): pestaña propia del POS de ANDROID y de WINDOWS, no de iOS ni de la TPV.
+  const showScreenLock = muestraBloqueoDePantalla(tpv?.type)
 
   useEffect(() => {
     if (!tpv) return
@@ -366,10 +372,19 @@ function TpvIdContent() {
       activeTab === 'info' ||
       (activeTab === 'commands' && actionPolicy.showRemoteCommands) ||
       (activeTab === 'messages' && actionPolicy.showTpvMessages) ||
-      (activeTab === 'settings' && actionPolicy.showTpvSettings)
+      (activeTab === 'settings' && actionPolicy.showTpvSettings) ||
+      (activeTab === 'security' && showScreenLock)
 
     if (!activeTabIsSupported) handleTabChange('info')
-  }, [actionPolicy.showRemoteCommands, actionPolicy.showTpvMessages, actionPolicy.showTpvSettings, activeTab, handleTabChange, tpv])
+  }, [
+    actionPolicy.showRemoteCommands,
+    actionPolicy.showTpvMessages,
+    actionPolicy.showTpvSettings,
+    activeTab,
+    handleTabChange,
+    showScreenLock,
+    tpv,
+  ])
 
   // SUPERADMIN: Fetch terminal details with assignedMerchantIds
   const terminalDetailsQuery = useQuery({
@@ -1088,6 +1103,15 @@ function TpvIdContent() {
                   </button>
                 </PermissionGate>
               )}
+              {showScreenLock && (
+                <PermissionGate permission="tpv-settings:read">
+                  <button onClick={() => handleTabChange('security')} className={tabClass('security')} data-tour="device-tab-security">
+                    <Shield className="h-4 w-4" />
+                    {t('device.tabs.security')}
+                    {activeTab === 'security' && tabUnderline}
+                  </button>
+                </PermissionGate>
+              )}
             </div>
 
             {/* Info Tab */}
@@ -1669,6 +1693,15 @@ function TpvIdContent() {
                     terminalVersionCode={tpv?.systemInfo?.versionCode as number | undefined}
                     terminalVersionName={tpv?.version}
                   />
+                </PermissionGate>
+              </TabsContent>
+            )}
+
+            {/* Security Tab: bloqueo de pantalla con PIN (hz:5e806e4b) */}
+            {showScreenLock && (
+              <TabsContent value="security" className="space-y-6">
+                <PermissionGate permission="tpv-settings:read">
+                  <ScreenLockSection tpvId={tpvId!} device={deviceForCells} lastChange={tpv?.screenLock?.lastChange} />
                 </PermissionGate>
               </TabsContent>
             )}
