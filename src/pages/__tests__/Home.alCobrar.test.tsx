@@ -20,6 +20,7 @@ const m = vi.hoisted(() => ({
   ANIO_COMPARA: 2020,
   navegar: [] as string[],
   lecturas: { actual: 0, compara: 0, ventas: 0 },
+  demoraActual: 0,
   alCobrar: null as null | ((e: { venueId: string }) => void),
 }))
 vi.mock('@/hooks/use-payment-socket-events', () => ({
@@ -33,6 +34,13 @@ vi.mock('@/services/dashboard.progressive.service', () => ({
       if (rango.from.getUTCFullYear() === m.ANIO_COMPARA) m.lecturas.compara++
       else m.lecturas.actual++
       if (m.comparaFalla && rango.from.getUTCFullYear() === m.ANIO_COMPARA) return Promise.reject(new Error('500'))
+      if (m.demoraActual && rango.from.getUTCFullYear() !== m.ANIO_COMPARA)
+        return new Promise(r =>
+          setTimeout(
+            () => r({ summary: { totalAmount: 1200, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 }, payments: [], reviews: [] }),
+            m.demoraActual,
+          ),
+        )
       return Promise.resolve({
         summary: { totalAmount: 1200, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 },
         payments: [],
@@ -147,6 +155,7 @@ beforeEach(() => {
   m.hoy = null
   m.lecturas = { actual: 0, compara: 0, ventas: 0 }
   m.alCobrar = null
+  m.demoraActual = 0
   m.porHora = () => Promise.resolve({ checadorApagado: false, actual: periodo(), anterior: periodo({ cobrado: 1000, ventasPorHora: 250 }) })
 })
 afterEach(() => client?.clear())
@@ -191,5 +200,13 @@ describe('Inicio › se pone al día solo al cobrar (hz:117e7d39:D2)', () => {
     cobro()
     await pausa(1800)
     expect(m.lecturas).toEqual(antes)
+  })
+
+  it('Codex D2 r1 #1: un cobro durante la PRIMERA carga (lenta): al terminar esa lectura sale otra que ya lo trae', async () => {
+    m.demoraActual = 2500
+    pintar()
+    await waitFor(() => expect(m.lecturas.actual).toBe(1))
+    cobro() // la primera lectura sigue en camino
+    await waitFor(() => expect(m.lecturas.actual).toBe(2), { timeout: 8000 })
   })
 })

@@ -38,7 +38,10 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
   const intento = useRef(0)
   const recreaciones = useRef<number[]>([])
   const pendiente = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, activeVenue } = useAuth()
+  // El SERVIDOR mete cada socket en la sala de la sucursal de su sesión al conectarse (no escucha `joinVenueRoom`): al cambiar de
+  // sucursal (el selector cambia la sesión) hay que reconectar, o los avisos —un cobro— siguen llegando de la anterior (hz:117e7d39:D2).
+  const sucursal = activeVenue?.id
 
   const resolveSocketUrl = (): string => {
     const configuredApiUrl = import.meta.env.VITE_API_URL?.trim()
@@ -148,7 +151,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       if (pendiente.current) clearTimeout(pendiente.current)
       socketInstance.disconnect()
     }
-  }, [socketUrl, isAuthenticated, isLoading, generacion])
+  }, [socketUrl, isAuthenticated, isLoading, generacion, sucursal])
 
   // Join a venue-specific room
   const joinVenueRoom = (venueId: string) => {

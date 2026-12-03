@@ -332,8 +332,12 @@ export const useDashboardData = ({
   const releerAlCobrar = useRef<() => void>(() => {})
   releerAlCobrar.current = () => {
     if (relojEnPausa) return
-    const releerSiYaSePidio = (q: { dataUpdatedAt: number; isFetching: boolean; refetch: () => unknown }) =>
-      (q.dataUpdatedAt > 0 || q.isFetching) && void q.refetch()
+    const releerSiYaSePidio = (q: { dataUpdatedAt: number; isFetching: boolean; isError: boolean; refetch: () => Promise<unknown> }) => {
+      // Con dato, o si había fallado (el cobro es buen momento para reintentar): una lectura nueva.
+      if (q.dataUpdatedAt > 0 || q.isError) return void q.refetch()
+      // Sin dato y en camino, TanStack se une a ESA petición, que pudo salir antes del cobro: al terminar, otra (Codex D2 r1 #1).
+      if (q.isFetching) void q.refetch().then(() => q.refetch())
+    }
     releerSiYaSePidio(basicQuery)
     if (conDesglose) releerSiYaSePidio(ventasQuery)
     if (conIndicadores) releerSiYaSePidio(indicadoresQuery)
