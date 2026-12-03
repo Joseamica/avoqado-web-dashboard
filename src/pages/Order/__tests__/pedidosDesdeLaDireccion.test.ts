@@ -64,6 +64,18 @@ describe('pedidosDesdeLaDireccion', () => {
     }
   })
 
+  it('el año va de 2000 a 2100: uno fuera (aunque dé la ida y vuelta ISO) descarta las dos fechas (Codex A r2 · R6)', () => {
+    for (const malo of ['-010000-01-01T00:00:00.000Z', '+275760-09-13T00:00:00.000Z', '1999-12-31T23:59:59.999Z', '2101-01-01T00:00:00.000Z']) {
+      for (const q of [`from=${encodeURIComponent(malo)}&to=${HASTA.toISOString()}`, `from=${DESDE.toISOString()}&to=${encodeURIComponent(malo)}`]) {
+        expect(leer(q), q).toEqual({ withVoids: false })
+      }
+    }
+    // Las orillas sí valen.
+    const orillas = leer('from=2000-01-01T00:00:00.000Z&to=2100-12-31T23:59:59.999Z')
+    expect(orillas.from?.toISOString()).toBe('2000-01-01T00:00:00.000Z')
+    expect(orillas.to?.toISOString()).toBe('2100-12-31T23:59:59.999Z')
+  })
+
   it('sólo vale el texto exacto de `toISOString()` (lo que escribe `direccionDePedidos`): otra zona u otros decimales no', () => {
     for (const q of [
       `from=2026-11-02T00:00:00.000-06:00&to=${HASTA.toISOString()}`,

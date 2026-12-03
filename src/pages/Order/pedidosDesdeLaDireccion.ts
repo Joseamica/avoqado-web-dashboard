@@ -22,11 +22,14 @@ export interface ParametrosDePedidos {
 const LLAVES = ['tab', 'from', 'to', 'withVoids']
 
 /** Sólo el texto EXACTO de `toISOString()` (lo que escribe `direccionDePedidos`): JS convierte `2026-02-30` en el 2 de marzo, `'1'` o
- *  `'2026-12-01'` en otra fecha; leída y vuelta a escribir, una fecha así ya no da el mismo texto y se ignora (Codex A r1 #6). */
+ *  `'2026-12-01'` en otra fecha; leída y vuelta a escribir, una fecha así ya no da el mismo texto y se ignora (Codex A r1 #6). Y el
+ *  año va de 2000 a 2100: `-010000-…` da la ida y vuelta, pero PostgreSQL no lo representa (Codex A r2). */
 function fecha(valor: string | null): Date | undefined {
   if (!valor) return undefined
   const f = new Date(valor)
-  return !Number.isNaN(f.getTime()) && f.toISOString() === valor ? f : undefined
+  if (Number.isNaN(f.getTime()) || f.toISOString() !== valor) return undefined
+  const anio = f.getUTCFullYear()
+  return anio >= 2000 && anio <= 2100 ? f : undefined
 }
 
 export function pedidosDesdeLaDireccion(params: URLSearchParams): PedidosDesdeLaDireccion {
