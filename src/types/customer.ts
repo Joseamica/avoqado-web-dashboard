@@ -74,6 +74,13 @@ export interface CustomerOrder {
 
 // Loyalty Types
 
+/** Un producto o una categoría elegidos en el programa de sellos, con su nombre. */
+export interface FichaDelPrograma {
+	id: string
+	name: string
+	archived: boolean
+}
+
 export interface LoyaltyConfig {
 	id: string
 	venueId: string
@@ -107,6 +114,14 @@ export interface LoyaltyConfig {
 	stampEarnCategoryIds?: string[]
 	/** Foto interna que arma el servidor con los productos de esas categorías. El panel ni la muestra ni la manda. */
 	stampEarnCategoryProductIds?: string[]
+	/**
+	 * Los nombres de lo elegido, en la MISMA respuesta (campos opcionales: un servidor anterior no los manda). Un id que ya no existe
+	 * llega como `{ id, name: 'Ya no existe', archived: true }`; uno borrado trae su nombre y `archived: true`.
+	 */
+	stampEarnProducts?: FichaDelPrograma[]
+	stampEarnCategories?: FichaDelPrograma[]
+	stampRewardProduct?: FichaDelPrograma | null
+	stampRewardCategory?: FichaDelPrograma | null
 
 	createdAt: string
 	updatedAt: string

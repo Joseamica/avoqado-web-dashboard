@@ -260,7 +260,17 @@
       "productMissing": "Product that no longer exists",
       "categoryMissing": "Category that no longer exists",
       "nameLoading": "Loading…",
-      "nameUnavailable": "Name unavailable"
+      "nameUnavailable": "Name unavailable",
+      "byWeightOption": "{{name}} · sold by weight, can't be given away",
+      "productUnnamed": "Chosen product (…{{id}})",
+      "archivedName": "{{name}} (archived)",
+      "categoryGone": "{{name}} (no longer exists)",
+      "productArchivedHint": "That product is no longer sold: choose another",
+      "categoryGoneHint": "That category no longer exists: choose another",
+      "categoriesEmpty": "You don't have categories yet: create them in Products › Categories, or choose \"One product\".",
+      "categoriesFailed": "We couldn't load the categories.",
+      "categoriesForbidden": "You don't have permission to see the categories. Ask your administrator.",
+      "categoriesLoading": "Loading categories…"
     },
     "poster": {
       "title": "Counter poster",

@@ -1,24 +1,30 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { Option } from '@/components/multi-selector'
-import { esNoEncontrado } from '@/lib/falloDeCarga'
-import { getMenuCategories, getProduct } from '@/services/menu.service'
+import { getMenuCategories } from '@/services/menu.service'
+import type { FichaDelPrograma } from '@/types/customer'
 
 /**
  * «¿Qué da sello?» y «¿Qué se regala?» del programa de sellos (hz:ca384958:D2).
  *
- * 🔴 Los productos NUNCA se bajan completos: se buscan en el SERVIDOR, de 50 en 50 (el mismo tope lo impone él). El servidor sólo
- * devuelve ids de lo guardado, así que los nombres se resuelven de dos maneras: lo que se acaba de elegir ya trae su nombre en
- * la mano (se recuerda al elegirlo) y lo que viene guardado se lee de uno en uno. Nunca se re-deriva de la lista visible: una
- * lista paginada ya no es el conjunto.
+ * 🔴 Los productos NUNCA se bajan completos: se buscan en el SERVIDOR, de 50 en 50 (el mismo tope lo impone él). Los nombres de lo
+ * que YA estaba elegido vienen en la misma respuesta de la configuración (`stampEarnProducts`…): nada de pedir producto por producto
+ * (eran hasta 201 lecturas al abrir). Lo recién elegido ya trae su nombre en la mano y se recuerda al elegirlo. Nunca se re-deriva de
+ * la lista visible: una lista paginada ya no es el conjunto.
  */
 export const PRODUCTOS_POR_PAGINA = 50
 
-type Lectura = { name?: string; missing?: boolean; failed?: boolean }
+/** El nombre con que el SERVIDOR marca un id que ya no existe en el negocio: no es un nombre de verdad. */
+const YA_NO_EXISTE = 'Ya no existe'
 
-export function useCatalogoDeSellos(venueId: string | undefined, idsDeProductos: string[]) {
+export interface FichasDelPrograma {
+  productos: FichaDelPrograma[]
+  categorias: FichaDelPrograma[]
+}
+
+export function useCatalogoDeSellos(venueId: string | undefined, fichas: FichasDelPrograma) {
   const { t } = useTranslation('loyalty')
   // id → nombre de lo que se eligió en esta visita a la pantalla.
   const [elegidos, setElegidos] = useState<Record<string, string>>({})
@@ -33,57 +39,76 @@ export function useCatalogoDeSellos(venueId: string | undefined, idsDeProductos:
   })
   const categorias = useMemo(() => (Array.isArray(categoriasQuery.data) ? categoriasQuery.data : []), [categoriasQuery.data])
 
-  const pendientes = useMemo(() => [...new Set(idsDeProductos.filter(id => id && !elegidos[id]))], [idsDeProductos, elegidos])
-  const leidos = useQueries({
-    // Misma llave que `ReferralCard`: el nombre de un producto se comparte entre pantallas.
-    queries: pendientes.map(id => ({
-      queryKey: ['product-name', venueId, id],
-      queryFn: () => getProduct(venueId!, id),
-      enabled: !!venueId,
-      staleTime: 5 * 60_000,
-      refetchOnWindowFocus: false,
-      // Un 404 es una respuesta («ya no existe»), no un fallo que se reintente.
-      retry: (veces: number, error: unknown) => !esNoEncontrado(error) && veces < 1,
-    })),
-    combine: resultados =>
-      Object.fromEntries(
-        resultados.map((r, i): [string, Lectura] => [
-          pendientes[i],
-          r.data?.name ? { name: r.data.name } : esNoEncontrado(r.error) ? { missing: true } : r.isError ? { failed: true } : {},
-        ]),
-      ),
-  })
+  const productoPorId = useMemo(() => new Map(fichas.productos.map(f => [f.id, f])), [fichas.productos])
+  const categoriaPorId = useMemo(() => new Map(fichas.categorias.map(f => [f.id, f])), [fichas.categorias])
 
   const recordar = useCallback((opciones: Option[]) => {
     setElegidos(previos => ({ ...previos, ...Object.fromEntries(opciones.map(o => [o.value, o.label])) }))
   }, [])
 
-  /** El nombre de un producto, o `undefined` mientras no se sepa. */
-  const nombreDeProducto = useCallback((id: string) => elegidos[id] ?? leidos[id]?.name, [elegidos, leidos])
+  /** El nombre de un producto, o `undefined` si no se sabe (o si ya no se vende: ahí no hay nombre que proponer). */
+  const nombreDeProducto = useCallback(
+    (id: string) => {
+      if (elegidos[id]) return elegidos[id]
+      const ficha = productoPorId.get(id)
+      return ficha && !ficha.archived ? ficha.name : undefined
+    },
+    [elegidos, productoPorId],
+  )
 
-  /** Lo que dice la ficha de un producto: su nombre, o por qué no hay nombre. */
+  /** Lo que dice la ficha de un producto: su nombre; «(archivado)» si ya no se vende; un texto neutro si el SERVIDOR no trajo nombres. */
   const etiquetaDeProducto = useCallback(
     (id: string) => {
-      const nombre = nombreDeProducto(id)
-      if (nombre) return nombre
-      const lectura = leidos[id]
-      if (lectura?.missing) return t('card.program.productMissing')
-      return t(lectura?.failed ? 'card.program.nameUnavailable' : 'card.program.nameLoading')
+      if (elegidos[id]) return elegidos[id]
+      const ficha = productoPorId.get(id)
+      // Un SERVIDOR anterior sólo manda ids: se muestra el final del id y se sigue, sin pedirlo uno por uno.
+      if (!ficha) return t('card.program.productUnnamed', { id: id.slice(-5) })
+      if (!ficha.archived) return ficha.name
+      return ficha.name === YA_NO_EXISTE ? t('card.program.productMissing') : t('card.program.archivedName', { name: ficha.name })
     },
-    [nombreDeProducto, leidos, t],
+    [elegidos, productoPorId, t],
+  )
+
+  /** ¿Ese producto ya no se vende? (El SERVIDOR lo rechaza como premio: «Ese producto ya no se vende».) */
+  const productoArchivado = useCallback(
+    (id: string) => !elegidos[id] && productoPorId.get(id)?.archived === true,
+    [elegidos, productoPorId],
   )
 
   const etiquetaDeCategoria = useCallback(
     (id: string) => {
+      const ficha = categoriaPorId.get(id)
+      if (ficha?.archived)
+        return ficha.name === YA_NO_EXISTE ? t('card.program.categoryMissing') : t('card.program.categoryGone', { name: ficha.name })
       const categoria = categorias.find(c => c.id === id)
       if (categoria) return categoria.name
+      if (ficha) return ficha.name
       if (categoriasQuery.data !== undefined) return t('card.program.categoryMissing')
       return t(categoriasQuery.isError ? 'card.program.nameUnavailable' : 'card.program.nameLoading')
     },
-    [categorias, categoriasQuery.data, categoriasQuery.isError, t],
+    [categoriaPorId, categorias, categoriasQuery.data, categoriasQuery.isError, t],
   )
 
-  return { categorias, categoriasQuery, recordar, nombreDeProducto, etiquetaDeProducto, etiquetaDeCategoria }
+  /** ¿Esa categoría ya no existe? Con SERVIDOR anterior (sin fichas) se sabe por la lista, si llegó. */
+  const categoriaArchivada = useCallback(
+    (id: string) => {
+      const ficha = categoriaPorId.get(id)
+      if (ficha) return ficha.archived
+      return categoriasQuery.data !== undefined && !categorias.some(c => c.id === id)
+    },
+    [categoriaPorId, categorias, categoriasQuery.data],
+  )
+
+  return {
+    categorias,
+    categoriasQuery,
+    recordar,
+    nombreDeProducto,
+    etiquetaDeProducto,
+    productoArchivado,
+    etiquetaDeCategoria,
+    categoriaArchivada,
+  }
 }
 
 export type CatalogoDeSellos = ReturnType<typeof useCatalogoDeSellos>

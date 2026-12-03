@@ -260,7 +260,17 @@
       "productMissing": "Producto que ya no existe",
       "categoryMissing": "Categoría que ya no existe",
       "nameLoading": "Cargando…",
-      "nameUnavailable": "Sin nombre disponible"
+      "nameUnavailable": "Sin nombre disponible",
+      "byWeightOption": "{{name}} · se vende por peso, no se puede regalar",
+      "productUnnamed": "Producto elegido (…{{id}})",
+      "archivedName": "{{name}} (archivado)",
+      "categoryGone": "{{name}} (ya no existe)",
+      "productArchivedHint": "Ese producto ya no se vende: elige otro",
+      "categoryGoneHint": "Esa categoría ya no existe: elige otra",
+      "categoriesEmpty": "Aún no tienes categorías: créalas en Creador de menú › Categorías, o elige «Un producto».",
+      "categoriesFailed": "No pudimos cargar las categorías.",
+      "categoriesForbidden": "No tienes permiso para ver las categorías. Pídeselo a tu administrador.",
+      "categoriesLoading": "Cargando categorías…"
     },
     "poster": {
       "title": "Cartel para el mostrador",

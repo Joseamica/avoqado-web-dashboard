@@ -195,11 +195,15 @@ export default function WalletCardDesigner() {
   })
   // Se intentó guardar «Un producto gratis» sin elegir qué se regala: entonces el aviso de siempre pasa a ser el error.
   const [intentoSinPremio, setIntentoSinPremio] = useState(false)
-  const idsDeProductos = useMemo(
-    () => [...programa.stampEarnProductIds, ...(programa.stampRewardProductId ? [programa.stampRewardProductId] : [])],
-    [programa.stampEarnProductIds, programa.stampRewardProductId],
+  // Los nombres de lo elegido vienen en la misma lectura de la configuración (un SERVIDOR anterior no los manda).
+  const fichas = useMemo(
+    () => ({
+      productos: [...(config?.stampEarnProducts ?? []), ...(config?.stampRewardProduct ? [config.stampRewardProduct] : [])],
+      categorias: [...(config?.stampEarnCategories ?? []), ...(config?.stampRewardCategory ? [config.stampRewardCategory] : [])],
+    }),
+    [config],
   )
-  const catalogo = useCatalogoDeSellos(venueId, idsDeProductos)
+  const catalogo = useCatalogoDeSellos(venueId, fichas)
 
   useEffect(() => {
     if (!config) return
@@ -222,6 +226,12 @@ export default function WalletCardDesigner() {
   const premioElegido = programa.premioDe === 'PRODUCT' ? !!programa.stampRewardProductId : !!programa.stampRewardCategoryId
   const sinPremio = programa.stampRewardType === 'FREE_PRODUCT' && !premioElegido
   const falta = intentoSinPremio && sinPremio && programa.stampsEnabled
+  // Lo elegido como premio ya no se vende o ya no existe: el servidor lo rechaza con cualquier guardado, así que primero se cambia.
+  const premioArchivado =
+    programa.stampRewardType === 'FREE_PRODUCT' &&
+    (programa.premioDe === 'PRODUCT'
+      ? !!programa.stampRewardProductId && catalogo.productoArchivado(programa.stampRewardProductId)
+      : !!programa.stampRewardCategoryId && catalogo.categoriaArchivada(programa.stampRewardCategoryId))
 
   const guardarPrograma = useMutation({
     mutationFn: () =>
@@ -478,6 +488,7 @@ export default function WalletCardDesigner() {
                           onLabelChange={stampRewardLabel => setPrograma(p => ({ ...p, stampRewardLabel }))}
                           sinElegir={sinPremio}
                           falta={falta}
+                          archivado={premioArchivado}
                         />
                       </>
                     ) : (
@@ -511,7 +522,7 @@ export default function WalletCardDesigner() {
                         }
                         guardarPrograma.mutate()
                       }}
-                      disabled={guardarPrograma.isPending || programa.maxStampsPerDay === undefined}
+                      disabled={guardarPrograma.isPending || programa.maxStampsPerDay === undefined || premioArchivado}
                     >
                       {guardarPrograma.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t('card.program.save')}

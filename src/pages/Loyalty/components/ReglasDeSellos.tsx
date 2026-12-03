@@ -2,23 +2,28 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import MultipleSelector, { type Option } from '@/components/multi-selector'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { falloDeCarga } from '@/lib/falloDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { cn } from '@/lib/utils'
 import { searchLinkableProducts } from '@/services/menu.service'
 
 import { PRODUCTOS_POR_PAGINA, type CatalogoDeSellos } from './useCatalogoDeSellos'
 
-/** Selector de productos con búsqueda en el SERVIDOR. `soloUno`: elegir otro cambia el elegido, no suma. */
+/**
+ * Selector de productos con búsqueda en el SERVIDOR. `comoPremio`: elige UNO (elegir otro cambia el elegido, no suma) y lo que se vende
+ * por peso sale atenuado y no se deja elegir: el SERVIDOR lo rechaza como premio. Para dar sello sí sirve.
+ */
 function BuscadorDeProductos({
   venueId,
   catalogo,
   ids,
   onChange,
-  soloUno,
+  comoPremio,
   label,
   placeholder,
 }: {
@@ -26,7 +31,7 @@ function BuscadorDeProductos({
   catalogo: CatalogoDeSellos
   ids: string[]
   onChange: (ids: string[]) => void
-  soloUno?: boolean
+  comoPremio?: boolean
   /** Nombre del campo para quien usa lector de pantalla (el visible está en el encabezado de su bloque). */
   label: string
   placeholder: string
@@ -49,7 +54,11 @@ function BuscadorDeProductos({
       })
       setEstado(pagina.data.length === 0 ? 'vacia' : null)
       setTotalSiHayMas(pagina.hasMore ? pagina.total : null)
-      return pagina.data.map(p => ({ value: p.id, label: p.name }))
+      return pagina.data.map((p): Option =>
+        comoPremio && p.blockedReason === 'SOLD_BY_WEIGHT'
+          ? { value: p.id, label: t('card.program.byWeightOption', { name: p.name }), disable: true }
+          : { value: p.id, label: p.name },
+      )
     } catch {
       // Un fallo no es «no hay nada»: se dice aparte, y el selector nunca se queda cargando.
       setEstado('error')
@@ -63,7 +72,7 @@ function BuscadorDeProductos({
       <MultipleSelector
         value={value}
         onChange={elegidas => {
-          const quedan = soloUno ? elegidas.slice(-1) : elegidas
+          const quedan = comoPremio ? elegidas.slice(-1) : elegidas
           // Sólo se recuerda lo recién elegido: las fichas viejas pueden traer «Cargando…» o «ya no existe», que no son nombres.
           recordar(quedan.filter(o => !ids.includes(o.value)))
           onChange(quedan.map(o => o.value))
@@ -166,6 +175,7 @@ export function QueSeRegala({
   onLabelChange,
   sinElegir,
   falta,
+  archivado,
 }: {
   venueId: string
   catalogo: CatalogoDeSellos
@@ -181,9 +191,15 @@ export function QueSeRegala({
   sinElegir: boolean
   /** Se intentó guardar así con el programa prendido: el servidor no lo acepta. */
   falta: boolean
+  /** Lo elegido ya no existe o ya no se vende: el servidor lo rechaza al guardar, así que hay que cambiarlo. */
+  archivado: boolean
 }) {
   const { t } = useTranslation('loyalty')
-  const { categorias, etiquetaDeCategoria, nombreDeProducto } = catalogo
+  const { categorias, categoriasQuery, etiquetaDeCategoria, nombreDeProducto } = catalogo
+  // Las categorías no cargaron (no es lo mismo que «no hay»): se dice y se deja reintentar. Mientras llegan, tampoco hay desplegable vacío.
+  const fallaronLasCategorias = categoriasQuery.data === undefined && falloDeCarga(categoriasQuery)
+  const cargandoLasCategorias = categoriasQuery.data === undefined && !fallaronLasCategorias
+  const hayQueElegir = categorias.length > 0 || !!categoryId
 
   // Sólo se sugiere cuando ya se sabe cómo se llama lo que se regala: sin nombre no hay texto que proponer.
   const nombre =
@@ -223,35 +239,53 @@ export function QueSeRegala({
           catalogo={catalogo}
           ids={idsDelPremio}
           onChange={ids => onProductChange(ids[0] ?? null)}
-          soloUno
+          comoPremio
           label={t('card.program.rewardWhat')}
           placeholder={t('card.program.rewardProductPlaceholder')}
         />
       ) : (
         <div className="space-y-1">
-          <Select name="stampRewardCategory" value={categoryId ?? ''} onValueChange={v => onCategoryChange(v || null)}>
-            <SelectTrigger aria-label={t('card.program.rewardWhat')}>
-              <SelectValue placeholder={t('card.program.rewardCategoryPlaceholder')} />
-            </SelectTrigger>
-            <SelectContent>
-              {categorias.map(c => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-              {/* Una categoría guardada que ya no está en la lista se ve (y se cambia), no desaparece. */}
-              {categoryId && !categorias.some(c => c.id === categoryId) && (
-                <SelectItem value={categoryId}>{etiquetaDeCategoria(categoryId)}</SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">{t('card.program.rewardCategoryHint')}</p>
+          {hayQueElegir && (
+            <Select name="stampRewardCategory" value={categoryId ?? ''} onValueChange={v => onCategoryChange(v || null)}>
+              <SelectTrigger aria-label={t('card.program.rewardWhat')}>
+                <SelectValue placeholder={t('card.program.rewardCategoryPlaceholder')} />
+              </SelectTrigger>
+              <SelectContent>
+                {categorias.map(c => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {etiquetaDeCategoria(c.id)}
+                  </SelectItem>
+                ))}
+                {/* Una categoría guardada que ya no está en la lista se ve (y se cambia), no desaparece. */}
+                {categoryId && !categorias.some(c => c.id === categoryId) && (
+                  <SelectItem value={categoryId}>{etiquetaDeCategoria(categoryId)}</SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+          )}
+          {fallaronLasCategorias && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span>{t(esSinPermiso(categoriasQuery.error) ? 'card.program.categoriesForbidden' : 'card.program.categoriesFailed')}</span>
+              <BotonReintentar query={categoriasQuery} />
+            </div>
+          )}
+          {!hayQueElegir && cargandoLasCategorias && <p className="text-xs text-muted-foreground">{t('card.program.categoriesLoading')}</p>}
+          {!hayQueElegir && !fallaronLasCategorias && !cargandoLasCategorias && (
+            <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">{t('card.program.categoriesEmpty')}</p>
+          )}
+          {hayQueElegir && <p className="text-xs text-muted-foreground">{t('card.program.rewardCategoryHint')}</p>}
         </div>
       )}
 
-      {falta ? (
+      {archivado || falta ? (
         <p role="alert" className="text-xs text-destructive">
-          {t('card.program.rewardRequired')}
+          {t(
+            archivado
+              ? destino === 'PRODUCT'
+                ? 'card.program.productArchivedHint'
+                : 'card.program.categoryGoneHint'
+              : 'card.program.rewardRequired',
+          )}
         </p>
       ) : (
         sinElegir && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">{t('card.program.rewardLegacy')}</p>

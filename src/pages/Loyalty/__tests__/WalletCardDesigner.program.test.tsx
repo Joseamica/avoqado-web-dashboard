@@ -5,6 +5,7 @@ import i18next from 'i18next'
 import type { ReactElement } from 'react'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { describe, expect, it, vi } from 'vitest'
+import commonEs from '@/locales/es/common.json'
 import loyaltyEs from '@/locales/es/loyalty.json'
 import WalletCardDesigner from '../WalletCardDesigner'
 
@@ -13,10 +14,15 @@ import WalletCardDesigner from '../WalletCardDesigner'
 const m = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
-  productos: [] as { id: string; name: string }[],
-  categorias: [] as { id: string; name: string }[],
+  // `archived`: ya no se vende (el SERVIDOR no lo devuelve en la búsqueda); `porPeso`: se vende por peso.
+  productos: [] as { id: string; name: string; archived?: boolean; porPeso?: boolean }[],
+  categorias: [] as { id: string; name: string; archived?: boolean }[],
   hayMas: false,
   buscadorCaido: false,
+  /** Un SERVIDOR anterior: la configuración sólo trae ids, sin los nombres. */
+  servidorViejo: false,
+  /** Cuántas lecturas de categorías fallan antes de contestar bien. */
+  categoriasFallan: 0,
   venue: {
     venueId: 'v1',
     venueSlug: 'mi-negocio',
@@ -61,23 +67,54 @@ const configBase = {
 
 const ok = (data: unknown) => Promise.resolve({ data })
 
+type Ficha = { id: string; name: string; archived: boolean }
+/** Lo que hace el SERVIDOR nuevo: los nombres de lo elegido en la MISMA respuesta. Un id que no existe sale «Ya no existe». */
+function fichaDe(lista: { id: string; name: string; archived?: boolean }[], id: string): Ficha {
+  const x = lista.find(i => i.id === id)
+  return x ? { id, name: x.name, archived: !!x.archived } : { id, name: 'Ya no existe', archived: true }
+}
+function conNombres(config: Record<string, unknown>) {
+  if (m.servidorViejo) return config
+  const ids = (k: string) => (config[k] as string[] | undefined) ?? []
+  const uno = (k: string) => config[k] as string | null | undefined
+  return {
+    ...config,
+    stampEarnProducts: ids('stampEarnProductIds').map(id => fichaDe(m.productos, id)),
+    stampEarnCategories: ids('stampEarnCategoryIds').map(id => fichaDe(m.categorias, id)),
+    stampRewardProduct: uno('stampRewardProductId') ? fichaDe(m.productos, uno('stampRewardProductId')!) : null,
+    stampRewardCategory: uno('stampRewardCategoryId') ? fichaDe(m.categorias, uno('stampRewardCategoryId')!) : null,
+  }
+}
+
 function responder(config: Record<string, unknown>) {
   m.get.mockReset()
   m.put.mockReset()
   m.get.mockImplementation((url: string) => {
     const u = new URL(url, 'http://servidor')
-    if (/loyalty\/config/.test(u.pathname)) return ok(config)
-    if (/menucategories/.test(u.pathname)) return ok(m.categorias)
+    if (/loyalty\/config/.test(u.pathname)) return ok(conNombres(config))
+    if (/menucategories/.test(u.pathname)) {
+      if (m.categoriasFallan > 0) {
+        m.categoriasFallan--
+        return Promise.reject(new Error('sin servicio'))
+      }
+      return ok(m.categorias.filter(c => !c.archived))
+    }
     if (/modifier-linkable-products/.test(u.pathname)) {
       if (m.buscadorCaido) return Promise.reject(new Error('sin servicio'))
       const q = (u.searchParams.get('search') ?? '').toLowerCase()
-      const data = m.productos.filter(p => p.name.toLowerCase().includes(q))
+      // Como el SERVIDOR: lo borrado no sale, y lo que se vende por peso sale con su motivo.
+      const data = m.productos
+        .filter(p => !p.archived && p.name.toLowerCase().includes(q))
+        .map(p => ({
+          id: p.id,
+          name: p.name,
+          active: true,
+          categoryName: null,
+          inventoryMethod: null,
+          linkable: !p.porPeso,
+          blockedReason: p.porPeso ? 'SOLD_BY_WEIGHT' : null,
+        }))
       return ok({ data, total: m.hayMas ? 120 : data.length, hasMore: m.hayMas, nextCursor: m.hayMas ? 'x' : null })
-    }
-    const uno = u.pathname.match(/\/products\/([^/]+)$/)
-    if (uno) {
-      const p = m.productos.find(x => x.id === uno[1])
-      return p ? ok({ data: p }) : Promise.reject({ response: { status: 404 } })
     }
     return ok({ backgroundColor: '#112233', foregroundColor: '#ffffff', labelColor: '#ffffff', stampShape: 'CIRCLE' })
   })
@@ -86,19 +123,28 @@ function responder(config: Record<string, unknown>) {
 
 async function pintar(
   config: Record<string, unknown>,
-  opciones: { productos?: typeof m.productos; hayMas?: boolean; buscadorCaido?: boolean } = {},
+  opciones: {
+    productos?: typeof m.productos
+    categorias?: typeof m.categorias
+    hayMas?: boolean
+    buscadorCaido?: boolean
+    servidorViejo?: boolean
+    categoriasFallan?: number
+  } = {},
 ) {
   m.productos = opciones.productos ?? [CAFE, PAN]
-  m.categorias = CATEGORIAS
+  m.categorias = opciones.categorias ?? CATEGORIAS
+  m.servidorViejo = opciones.servidorViejo ?? false
+  m.categoriasFallan = opciones.categoriasFallan ?? 0
   m.hayMas = opciones.hayMas ?? false
   m.buscadorCaido = opciones.buscadorCaido ?? false
   responder(config)
   const i18n = i18next.createInstance()
   await i18n.use(initReactI18next).init({
     lng: 'es',
-    ns: ['loyalty'],
+    ns: ['loyalty', 'common'],
     defaultNS: 'loyalty',
-    resources: { es: { loyalty: loyaltyEs } },
+    resources: { es: { loyalty: loyaltyEs, common: commonEs } },
     interpolation: { escapeValue: false },
   })
   const user = userEvent.setup()
@@ -120,6 +166,9 @@ async function elegirProducto(user: ReturnType<typeof userEvent.setup>, texto: s
   await waitFor(() => expect(screen.queryByText(PAN.name, { selector: '[cmdk-item]' })).not.toBeInTheDocument())
   await user.click(await screen.findByText(nombre, { selector: '[cmdk-item]' }))
 }
+
+/** ¿Se pidió algún producto por su id (`GET /products/:id`)? Es el fan-out que se quitó: ya no debe pasar nunca. */
+const pidioProductoPorId = () => m.get.mock.calls.some(c => /\/products\/[^/?]+/.test(c[0] as string))
 
 const guardar = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Guardar programa' }))
 const cuerpoGuardado = async () => {
@@ -234,7 +283,7 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
     expect(screen.queryByText('Buscando…')).not.toBeInTheDocument()
   })
 
-  it('guarda, vuelve a abrir y los nombres siguen ahí', async () => {
+  it('guarda, vuelve a abrir y los nombres siguen ahí, sin pedir producto por producto', async () => {
     const primera = await pintar({ ...configBase, stampRewardProductId: PAN.id })
     await elegirProducto(primera.user, 'caf', CAFE.name)
     await primera.user.click(screen.getByLabelText('Categorías'))
@@ -244,17 +293,129 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
     expect(guardado).toMatchObject({ stampEarnProductIds: [CAFE.id], stampEarnCategoryIds: ['cat-bebidas'], stampRewardProductId: PAN.id })
     primera.unmount()
 
-    // Otra visita a la pantalla: el servidor sólo devuelve ids, y los nombres salen de buscarlos uno por uno.
+    // Otra visita a la pantalla: el SERVIDOR trae los nombres en la misma respuesta de la configuración.
     await pintar({ ...configBase, ...guardado })
     expect(await screen.findByText(CAFE.name)).toBeInTheDocument()
     expect(screen.getByText('Bebidas')).toBeInTheDocument()
     expect(screen.getByText(PAN.name)).toBeInTheDocument()
-    expect(m.get.mock.calls.some(c => /\/products\/p-cafe$/.test(c[0] as string))).toBe(true)
+    expect(pidioProductoPorId()).toBe(false)
     expect(m.get.mock.calls.some(c => /\/products(\?|$)/.test(c[0] as string))).toBe(false)
   })
 
-  it('un producto borrado se ve como borrado, no como un id', async () => {
-    await pintar({ ...configBase, stampEarnProductIds: ['p-fantasma'], stampRewardProductId: CAFE.id })
-    expect(await screen.findByText('Producto que ya no existe')).toBeInTheDocument()
+  // ── Ronda 1 · arreglos de la revisión ────────────────────────────────────────────────────────────────────────────────────────
+  describe('los nombres vienen en la configuración (H11)', () => {
+    it('pinta lo elegido con los nombres que trae el SERVIDOR y no pide ningún producto por su id', async () => {
+      const muchos = Array.from({ length: 30 }, (_, i) => ({ id: `p-${i}`, name: `Producto ${i}` }))
+      await pintar(
+        { ...configBase, stampEarnProductIds: muchos.map(p => p.id), stampRewardProductId: CAFE.id },
+        { productos: [...muchos, CAFE] },
+      )
+      expect(await screen.findByText('Producto 29')).toBeInTheDocument()
+      expect(screen.getByText('Producto 0')).toBeInTheDocument()
+      expect(screen.getByText(CAFE.name)).toBeInTheDocument()
+      // Antes eran hasta 201 lecturas al abrir la pantalla.
+      expect(pidioProductoPorId()).toBe(false)
+    })
+
+    it('con un SERVIDOR anterior (sin nombres) muestra un texto neutro con el id y tampoco pide uno por uno', async () => {
+      await pintar(
+        { ...configBase, stampEarnProductIds: ['cproducto000000000000abc12'], stampRewardProductId: 'cproducto000000000000xyz98' },
+        { servidorViejo: true },
+      )
+      expect(await screen.findByText('Producto elegido (…abc12)')).toBeInTheDocument()
+      expect(screen.getByText('Producto elegido (…xyz98)')).toBeInTheDocument()
+      expect(pidioProductoPorId()).toBe(false)
+    })
+
+    it('un producto que ya no existe se ve así, no como un id', async () => {
+      await pintar({ ...configBase, stampEarnProductIds: ['p-fantasma'], stampRewardProductId: CAFE.id })
+      expect(await screen.findByText('Producto que ya no existe')).toBeInTheDocument()
+    })
+
+    it('lo archivado que ya está elegido se ve con su nombre y «(archivado)», en lo que da sello también', async () => {
+      const viejo = { id: 'p-viejo', name: 'Pastel de temporada', archived: true }
+      await pintar({ ...configBase, stampEarnProductIds: [viejo.id], stampRewardProductId: CAFE.id }, { productos: [CAFE, viejo] })
+      expect(await screen.findByText('Pastel de temporada (archivado)')).toBeInTheDocument()
+    })
+  })
+
+  describe('qué se regala: lo que el SERVIDOR rechazaría no se puede elegir (Minor 4)', () => {
+    const queso = { id: 'p-queso', name: 'Queso por kilo', porPeso: true }
+
+    it('un producto por peso sale atenuado y no se puede elegir como premio', async () => {
+      const { user } = await pintar(configBase, { productos: [CAFE, queso] })
+      await user.type(screen.getByPlaceholderText('Busca el producto que se regala'), 'queso')
+      const opcion = await screen.findByText('Queso por kilo · se vende por peso, no se puede regalar', { selector: '[cmdk-item]' })
+      expect(opcion).toHaveAttribute('aria-disabled', 'true')
+
+      await user.click(opcion)
+      await guardar(user)
+      // Sigue sin elegir qué se regala: no se eligió y no sale ningún PUT.
+      expect(await screen.findByRole('alert')).toHaveTextContent('Elige qué se regala')
+      expect(m.put).not.toHaveBeenCalled()
+    })
+
+    it('lo que se vende por peso SÍ puede dar sello: ahí no se atenúa', async () => {
+      const { user } = await pintar({ ...configBase, stampRewardProductId: CAFE.id }, { productos: [CAFE, queso] })
+      await user.type(screen.getByPlaceholderText('Busca por nombre…'), 'queso')
+      const opcion = await screen.findByText('Queso por kilo', { selector: '[cmdk-item]' })
+      expect(opcion).not.toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('un producto archivado ya elegido como premio se ve con su nombre y «(archivado)», dice qué hacer y no deja guardar', async () => {
+      const viejo = { id: 'p-viejo', name: 'Pastel de temporada', archived: true }
+      const { user } = await pintar({ ...configBase, stampRewardProductId: viejo.id }, { productos: [CAFE, viejo] })
+      expect(await screen.findByText('Pastel de temporada (archivado)')).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('Ese producto ya no se vende: elige otro')
+      expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeDisabled()
+      await guardar(user)
+      expect(m.put).not.toHaveBeenCalled()
+    })
+
+    it('cambiar el producto archivado por otro vuelve a dejar guardar', async () => {
+      const viejo = { id: 'p-viejo', name: 'Pastel de temporada', archived: true }
+      const { user } = await pintar({ ...configBase, stampRewardProductId: viejo.id }, { productos: [CAFE, viejo] })
+      await screen.findByText('Pastel de temporada (archivado)')
+      await user.type(screen.getByPlaceholderText('Busca el producto que se regala'), 'caf')
+      await user.click(await screen.findByText(CAFE.name, { selector: '[cmdk-item]' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled())
+      await guardar(user)
+      expect(await cuerpoGuardado()).toMatchObject({ stampRewardProductId: CAFE.id })
+    })
+  })
+
+  describe('«1 de una categoría» sin categorías que elegir (Minor 1)', () => {
+    it('sin categorías avisa qué hacer en vez de dejar un desplegable vacío', async () => {
+      const { user } = await pintar(configBase, { categorias: [] })
+      await user.click(screen.getByRole('button', { name: '1 de una categoría' }))
+      expect(await screen.findByText(/Aún no tienes categorías: créalas en Creador de menú › Categorías/)).toBeInTheDocument()
+      expect(screen.queryByRole('combobox', { name: 'stampRewardCategory' })).not.toBeInTheDocument()
+    })
+
+    it('si no cargaron lo dice aparte (no «no tienes») y «Reintentar» las vuelve a pedir', async () => {
+      const { user } = await pintar(configBase, { categoriasFallan: 1 })
+      await user.click(screen.getByRole('button', { name: '1 de una categoría' }))
+      expect(await screen.findByText('No pudimos cargar las categorías.')).toBeInTheDocument()
+      expect(screen.queryByText(/Aún no tienes categorías/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('combobox', { name: 'stampRewardCategory' })).not.toBeInTheDocument()
+
+      await user.click(screen.getAllByRole('button', { name: 'Reintentar' })[0])
+      expect(await screen.findByRole('combobox', { name: 'stampRewardCategory' })).toBeInTheDocument()
+      expect(screen.queryByText('No pudimos cargar las categorías.')).not.toBeInTheDocument()
+    })
+
+    it('una categoría ya borrada que estaba elegida se ve como «ya no existe», dice qué hacer y no deja guardar', async () => {
+      const borrada = { id: 'cat-vieja', name: 'Temporada pasada', archived: true }
+      const { user } = await pintar({ ...configBase, stampRewardCategoryId: borrada.id }, { categorias: [...CATEGORIAS, borrada] })
+      expect(await screen.findByRole('alert')).toHaveTextContent('Esa categoría ya no existe: elige otra')
+      expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeDisabled()
+      await guardar(user)
+      expect(m.put).not.toHaveBeenCalled()
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'stampRewardCategory' }), 'cat-postres')
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled())
+      await guardar(user)
+      expect(await cuerpoGuardado()).toMatchObject({ stampRewardCategoryId: 'cat-postres', stampRewardProductId: null })
+    })
   })
 })
