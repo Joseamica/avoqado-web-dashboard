@@ -154,12 +154,15 @@ export default function Home() {
   // hz:38821b26:D2 — con el Inicio abierto de un día a otro, «Hoy» seguía marcado pero las cifras eran las del día que ya había
   // terminado, hasta recargar. Cuando el reloj del Inicio avanza y el periodo elegido iba en curso y terminó, se pasa al que va en
   // curso junto con su comparación. Se ajusta al pintar (no en un efecto) para que ese paso no pida nada con el periodo viejo: ni
-  // su última lectura ni una comparación a medias. «Ayer» o un rango a mano no se mueven.
+  // su última lectura ni una comparación a medias. Lo que ya había terminado cuando se eligió («Ayer») o un rango suelto no se mueve.
+  // `visto` es la última vez que se supo qué hora era: el último paso del reloj o el momento en que el dueño eligió la fecha. El
+  // selector calcula «Hoy» y «Ayer» con la hora de ese instante, y el reloj puede ir hasta 30 s atrás (o más, sin internet): con
+  // sólo el reloj, «Ayer» elegido a las 00:00:08 se tomaba por «Hoy» y se movía (Codex r1 #2).
   const { ahora } = dashboardData
-  const [ahoraVisto, setAhoraVisto] = useState(ahora)
-  if (ahoraVisto !== ahora) {
-    setAhoraVisto(ahora)
-    const alDia = periodoEnCurso(selectedRange, venueTimezone, ahoraVisto, ahora)
+  const [visto, setVisto] = useState(ahora)
+  if (visto < ahora) {
+    setVisto(ahora)
+    const alDia = periodoEnCurso(selectedRange, venueTimezone, visto, ahora)
     if (alDia) {
       // El periodo nuevo es del mismo tipo (día, semana…): la comparación elegida sigue existiendo, ahora contra él.
       const comparada = buildCompareOptions(alDia, venueTimezone, localeCode).find(opt => opt.id === compareOptionId)
@@ -197,7 +200,8 @@ export default function Home() {
   // Se filtra el byCardType excluyendo CASH porque el efectivo ya está en
   // mano del comerciante — la "liquidación" se refiere al depósito bancario.
   // Esto matchea el toggle "Tarjetas" del AvailableBalance.
-  const todayIso = useMemo(() => DateTime.now().setZone(venueTimezone).toISODate() ?? '', [venueTimezone])
+  // Con el reloj del Inicio: abierta de un día a otro, «Liquidación de hoy» se quedaba con el día de ayer (hz:38821b26:D2).
+  const todayIso = useMemo(() => DateTime.fromMillis(visto).setZone(venueTimezone).toISODate() ?? '', [venueTimezone, visto])
 
   const todayRange = useMemo(() => {
     const { from, to } = getToday(venueTimezone)
@@ -205,7 +209,9 @@ export default function Home() {
       from: from.toISOString(),
       to: to.toISOString(),
     }
-  }, [venueTimezone])
+    // `todayIso` no se usa adentro: está para que el rango se vuelva a calcular cuando cambia el día.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [venueTimezone, todayIso])
 
   const settlementQuery = useQuery({
     queryKey: ['settlement-calendar', 'today', venueId, todayIso],
@@ -293,7 +299,7 @@ export default function Home() {
   const currentPeriodLabel = useMemo(() => {
     const kind = detectRangeKind(selectedRange, venueTimezone)
     // Con el reloj del Inicio: «Ayer» elegido a propósito deja de decir «Ayer» cuando cambia el día (hz:38821b26:D2).
-    const now = DateTime.fromMillis(ahora).setZone(venueTimezone)
+    const now = DateTime.fromMillis(visto).setZone(venueTimezone)
     const from = DateTime.fromJSDate(selectedRange.from).setZone(venueTimezone)
 
     if (kind === 'day') {
@@ -301,7 +307,7 @@ export default function Home() {
       if (from.hasSame(now.minus({ days: 1 }), 'day')) return formatRangeLabel(selectedRange, t('newHome.datePicker.yesterday'))
     }
     return formatRangeLabel(selectedRange)
-  }, [selectedRange, venueTimezone, formatRangeLabel, t, ahora])
+  }, [selectedRange, venueTimezone, formatRangeLabel, t, visto])
 
   // hz:117e7d39:D9: si el periodo anterior se leyó «hasta la misma hora», la leyenda dice hasta cuándo:
   // «mar, 1 dic 2026 · hasta 12:00 p.m.».
@@ -584,6 +590,7 @@ export default function Home() {
                       locale={localeCode}
                       onChange={range => {
                         setSelectedRange(range)
+                        setVisto(Date.now()) // el selector calculó la fecha con la hora de este instante (hz:38821b26:D2)
                         setActiveFilter('custom')
                         // El periodo y su comparación cambian en el MISMO paso: con el periodo nuevo y la comparación vieja
                         // se pedía una lectura que nadie usaba (hz:117e7d39:D9).

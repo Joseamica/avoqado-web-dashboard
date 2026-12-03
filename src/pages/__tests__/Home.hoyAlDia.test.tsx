@@ -12,13 +12,19 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type Rango = { from: Date; to: Date }
-const red = vi.hoisted(() => ({ pedidas: [] as Array<{ que: string; desde: string; hasta: string }> }))
+const red = vi.hoisted(() => ({ pedidas: [] as Array<{ que: string; desde: string; hasta: string }>, liquidacion: [] as string[] }))
 
 // Ciudad de México va 6 horas atrás de UTC: el 2-dic empieza a las 06:00Z.
 const DIA_1 = '2026-12-01T06:00:00.000Z'
 const DIA_2 = '2026-12-02T06:00:00.000Z'
 const DIA_3 = '2026-12-03T06:00:00.000Z'
-const FIN = { [DIA_1]: '2026-12-02T05:59:59.999Z', [DIA_2]: '2026-12-03T05:59:59.999Z', [DIA_3]: '2026-12-04T05:59:59.999Z' }
+const DIA_5 = '2026-12-05T06:00:00.000Z'
+const FIN = {
+  [DIA_1]: '2026-12-02T05:59:59.999Z',
+  [DIA_2]: '2026-12-03T05:59:59.999Z',
+  [DIA_3]: '2026-12-04T05:59:59.999Z',
+  [DIA_5]: '2026-12-06T05:59:59.999Z',
+}
 
 vi.mock('@/services/dashboard.progressive.service', () => {
   // Cada día vendió distinto, para ver en pantalla de qué día son las cifras.
@@ -40,7 +46,11 @@ vi.mock('@/services/dashboard.progressive.service', () => {
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Mexico_City' } }) }))
 vi.mock('@/hooks/use-socket-events', () => ({ useSocketEvents: () => undefined }))
 vi.mock('@/services/availableBalance.service', () => ({
-  getSettlementCalendar: () => Promise.resolve({ data: [] }),
+  // «Liquidación de hoy»: se anota de qué día se pidió.
+  getSettlementCalendar: (_venue: string, r: { from: string }) => {
+    red.liquidacion.push(r.from)
+    return Promise.resolve({ data: [] })
+  },
   TransactionCardType: {},
 }))
 vi.mock('@/hooks/use-current-venue', () => ({
@@ -59,13 +69,19 @@ vi.mock('@/components/home/McpConnectCard', () => ({ McpConnectCard: () => null 
 vi.mock('@/components/announcements/AnnouncementBanner', () => ({ AnnouncementBanner: () => null }))
 vi.mock('@/components/onboarding/HomeSetupChecklist', () => ({ HomeSetupChecklist: () => null }))
 vi.mock('@/components/onboarding/PaymentActivationCard', () => ({ PaymentActivationCard: () => null }))
-// El selector de fechas, reducido a lo que el dueño hace con él en estas pruebas: elegir «Ayer».
+// El selector de fechas, reducido a lo que el dueño hace con él en estas pruebas: elegir un día. El de verdad calcula «Hoy» y
+// «Ayer» con la hora del instante en que se tocan; aquí cada botón entrega el día que el selector entregaría a esa hora.
 vi.mock('@/components/home/HomeDatePicker', () => ({
-  HomeDatePicker: ({ onChange }: { onChange: (r: Rango) => void }) => (
-    <button onClick={() => onChange({ from: new Date('2026-12-01T06:00:00.000Z'), to: new Date('2026-12-02T05:59:59.999Z') })}>
-      elegir ayer
-    </button>
-  ),
+  HomeDatePicker: ({ onChange }: { onChange: (r: Rango) => void }) => {
+    const dia = (n: number) => ({ from: new Date(Date.UTC(2026, 11, n, 6)), to: new Date(Date.UTC(2026, 11, n + 1, 6) - 1) })
+    return (
+      <>
+        <button onClick={() => onChange(dia(1))}>elegir ayer</button>
+        <button onClick={() => onChange(dia(2))}>elegir el 2 de diciembre</button>
+        <button onClick={() => onChange(dia(4))}>elegir el 4 de diciembre</button>
+      </>
+    )
+  },
 }))
 vi.mock('@/components/home/PerformanceChart', () => ({ PerformanceChart: () => <div data-testid="grafica" /> }))
 vi.mock('@/components/ui/tooltip', () => ({
@@ -93,6 +109,7 @@ function abrirALas(iso: string, pestana = '') {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(iso))
   red.pedidas = []
+  red.liquidacion = []
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -132,12 +149,14 @@ describe('Inicio abierto de un día a otro (hz:38821b26:D2)', () => {
     expect(hasta('tarjetas', DIA_3)).toEqual([FIN[DIA_3]])
     expect(hasta('ventas', DIA_3)).toEqual([FIN[DIA_3]])
     // La comparación pasa al 2-dic, «hasta la misma hora» (9:00), en el mismo paso.
-    await waitFor(() => expect(hasta('ventas', DIA_2).at(-1)).toBe('2026-12-02T15:00:00.000Z'))
-    expect(hasta('tarjetas', DIA_2).at(-1)).toBe('2026-12-02T15:00:00.000Z')
+    await waitFor(() => expect(hasta('ventas', DIA_2).slice(-1)).toEqual(['2026-12-02T15:00:00.000Z']))
+    expect(hasta('tarjetas', DIA_2).slice(-1)).toEqual(['2026-12-02T15:00:00.000Z'])
     // Sin lecturas de más: el día que terminó no se vuelve a pedir completo, ni el 1-dic completo contra el día nuevo.
     expect(hasta('tarjetas', DIA_2).filter(h => h === FIN[DIA_2])).toHaveLength(1)
     expect(hasta('tarjetas', DIA_1)).not.toContain(FIN[DIA_1])
     expect(hasta('ventas', DIA_1)).not.toContain(FIN[DIA_1])
+    // «Liquidación de hoy» también pasa al día nuevo (Codex r1 #5: se quedaba con el importe de ayer).
+    await waitFor(() => expect(red.liquidacion).toContain(DIA_3))
   })
 
   it('«Ayer» elegido a propósito se queda en ese día al cambiar de día', async () => {
@@ -155,6 +174,47 @@ describe('Inicio abierto de un día a otro (hz:38821b26:D2)', () => {
     expect(screen.getAllByText('$50.00').length).toBeGreaterThan(0)
     // Ya no es «Ayer»: la leyenda dice la fecha.
     expect(screen.queryByText('newHome.datePicker.yesterday')).toBeNull()
+  })
+
+  it('«Ayer» elegido en los primeros segundos del día, antes de que el reloj del Inicio dé su paso, se queda en ayer (Codex r1 #2)', async () => {
+    abrirALas('2026-12-03T05:55:00.000Z') // 23:55 del 2-dic: «Hoy» es el 2
+    await screen.findAllByText('$1,200.00')
+
+    // 00:00:08 del 3-dic. El reloj del Inicio todavía no avanza (va cada 30 s), y el dueño toca «Ayer»: el selector entrega el 2.
+    vi.setSystemTime(new Date('2026-12-03T06:00:08.000Z'))
+    fireEvent.click(screen.getByText('elegir el 2 de diciembre'))
+    expect(await screen.findByText('newHome.datePicker.yesterday')).toBeInTheDocument()
+
+    volverALas('2026-12-03T06:00:30.000Z') // el reloj da su paso
+
+    await new Promise(r => setTimeout(r, 300))
+    expect(hasta('tarjetas', DIA_3)).toEqual([])
+    expect(screen.getByText('newHome.datePicker.yesterday')).toBeInTheDocument()
+  })
+
+  it('sin internet no se mueve; al volver el internet pasa al día en curso, también si «Hoy» se eligió sin internet (Codex r1 #2)', async () => {
+    abrirALas('2026-12-02T18:00:00.000Z')
+    await screen.findAllByText('$1,200.00')
+
+    act(() => onlineManager.setOnline(false))
+    volverALas('2026-12-03T15:00:00.000Z') // 9:00 del 3-dic, sin internet
+    await new Promise(r => setTimeout(r, 300))
+    expect(hasta('tarjetas', DIA_3)).toEqual([])
+
+    act(() => onlineManager.setOnline(true))
+    await screen.findAllByText('$300.00')
+    expect(hasta('tarjetas', DIA_3)).toEqual([FIN[DIA_3]])
+
+    // Se va el internet otra vez. El 4 a las 10:00, todavía sin internet, el dueño toca «Hoy» (el selector entrega el 4) y vuelve
+    // el internet hasta el 5: el 4 iba en curso cuando lo eligió y ya terminó.
+    act(() => onlineManager.setOnline(false))
+    vi.setSystemTime(new Date('2026-12-04T16:00:00.000Z'))
+    fireEvent.click(screen.getByText('elegir el 4 de diciembre'))
+    vi.setSystemTime(new Date('2026-12-05T15:00:00.000Z'))
+    act(() => onlineManager.setOnline(true))
+
+    await waitFor(() => expect(hasta('tarjetas', DIA_5)).toEqual([FIN[DIA_5]]))
+    expect((await screen.findAllByText('newHome.performance.today')).length).toBeGreaterThan(0)
   })
 
   it('con «Centro de negocios» a la vista el reloj descansa; al volver a «Resumen» al día siguiente, «Hoy» ya es el día nuevo', async () => {
