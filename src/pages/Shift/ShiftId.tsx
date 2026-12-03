@@ -513,9 +513,8 @@ export default function ShiftId() {
   }, [shift])
 
   // Real-time shift updates via Socket.IO
-  // El aviso no trae importes ni decide quién lo ve (llega a todos los conectados del negocio): sólo dispara la recarga de
-  // este turno, que el SERVIDOR protege con «Ver turnos». El recuadro dice quién y sale cuando esa recarga contesta bien,
-  // junto con el turno ya al día; si el SERVIDOR la niega, no se pinta nada.
+  // El aviso no trae importes: el recuadro dice sólo quién, y sale al instante a quien tiene abierta esta pantalla (que ya
+  // pide «Ver turnos» para entrar). Las cifras llegan con la recarga de este turno, que el SERVIDOR protege.
   useShiftSocketEvents(venueId, {
     onShiftClosed: event => {
       if (event.shiftId !== shiftId) return
