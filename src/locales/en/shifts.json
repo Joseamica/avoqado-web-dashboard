@@ -197,8 +197,7 @@
   },
   "notifications": {
     "shiftOpened": "Shift Opened",
-    "shiftClosed": "Shift Closed",
-    "shiftClosedDescription": "Total sales: {{totalSales}}"
+    "shiftClosed": "Shift Closed"
   },
   "drawer": {
     "title": "Physical cash drawer",

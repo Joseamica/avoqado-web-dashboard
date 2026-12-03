@@ -37,7 +37,8 @@ Always verify features work correctly across roles:
 
 ## Git Policy
 
-- **Never commit without explicit user permission**
+- **Commits y unir: manda `AGENTS.md` de la raíz del workspace («Árbol, git y base»).** Lo tuyo terminado y sellado se commitea y se une a `develop` sin preguntar; `main`
+  (producción), sólo con el «publica» del founder
 - **Never kill or restart dev servers manually** — Vite and nodemon auto-reload on file save
 - **Never use `pkill`, `kill`, or restart commands** on dev servers
 - Include `Co-Authored-By` when AI assists with commits

@@ -38,6 +38,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import type { ShiftReference } from '@/types/chat-references'
 import { includesNormalized } from '@/lib/utils'
 import { CashDrawerSection } from './components/CashDrawerSection'
+import { recargarTrasAviso } from './recargarTrasAviso'
 
 export default function Shifts() {
   const { t, i18n } = useTranslation('shifts')
@@ -86,27 +87,25 @@ export default function Shifts() {
   const { data, isLoading } = listQuery
 
   // Real-time shift updates via Socket.IO
+  // El aviso no trae importes: el recuadro dice sólo quién, y sale al instante a quien tiene abierta esta pantalla (que ya
+  // pide «Ver turnos» para entrar). Las cifras llegan con la recarga de la lista —todas sus páginas—, que el SERVIDOR protege.
+  const listaDeTurnos = useMemo(
+    () => ({ predicate: (query: { queryKey: readonly unknown[] }) => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId }),
+    [venueId],
+  )
   useShiftSocketEvents(venueId, {
     onShiftOpened: event => {
-      console.log('🟢 Shift opened:', event.shiftId, 'by', event.staffName)
+      void recargarTrasAviso(queryClient, listaDeTurnos)
       toast({
         title: t('notifications.shiftOpened'),
         description: `${event.staffName} - ${formatTime(event.startTime)}`,
       })
-      // ✅ FIX: Invalidate ALL shift queries (including paginated ones)
-      queryClient.invalidateQueries({
-        predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
-      })
     },
     onShiftClosed: event => {
-      console.log('🔴 Shift closed:', event.shiftId, 'Total sales:', event.totalSales)
+      void recargarTrasAviso(queryClient, listaDeTurnos)
       toast({
         title: t('notifications.shiftClosed'),
-        description: `${event.staffName} - ${t('columns.totalSales')}: ${Currency(event.totalSales || 0)}`,
-      })
-      // ✅ FIX: Invalidate ALL shift queries (including paginated ones)
-      queryClient.invalidateQueries({
-        predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
+        description: event.staffName,
       })
     },
   })

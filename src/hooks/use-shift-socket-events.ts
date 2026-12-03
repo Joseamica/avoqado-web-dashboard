@@ -4,6 +4,11 @@ import { useSocket } from '@/context/SocketContext'
 /**
  * Shift Socket Event Types
  * Matches server-side events from avoqado-server/src/communication/sockets/types/index.ts
+ *
+ * 🔴 Aviso ligero: sólo dice QUÉ turno, quién lo abrió o lo cerró (`staffName`, que puede venir vacío) y cuándo. No trae
+ * importes (llega a todos los conectados del negocio, tengan o no «Ver turnos»): las cifras se piden a la API, que sí
+ * revisa el permiso. El recuadro dice sólo quién y sale al instante en las pantallas de Turnos, que ya piden «Ver turnos»
+ * para entrar.
  */
 export interface ShiftSocketEvent {
   shiftId: string
@@ -12,22 +17,9 @@ export interface ShiftSocketEvent {
   status: 'OPEN' | 'CLOSED'
   startTime: string
   endTime?: string
-  startingCash?: number
-  endingCash?: number
-  cashDeclared?: number | null
-  cashDifference?: number | null
-  totalSales?: number
-  totalTips?: number
-  totalOrders?: number
-  totalCashPayments?: number
-  totalCardPayments?: number
-  totalVoucherPayments?: number
-  totalOtherPayments?: number
-  totalProductsSold?: number
   venueId: string
   timestamp: string
   correlationId: string
-  metadata?: Record<string, any>
 }
 
 /**
@@ -51,15 +43,10 @@ export interface ShiftSocketEventCallbacks {
  * @example
  * ```tsx
  * useShiftSocketEvents(venueId, {
- *   onShiftOpened: (event) => {
- *     console.log('Shift opened:', event.shiftId)
- *     toast.success(`Shift opened by ${event.staffName}`)
- *     queryClient.invalidateQueries({ queryKey: ['shifts', venueId] })
- *   },
+ *   // El recuadro dice sólo quién; las cifras llegan aparte, con la recarga que el SERVIDOR protege
  *   onShiftClosed: (event) => {
- *     console.log('Shift closed:', event.shiftId)
- *     toast.success(`Shift closed - Total sales: $${event.totalSales}`)
- *     queryClient.invalidateQueries({ queryKey: ['shifts', venueId] })
+ *     void recargarTrasAviso(queryClient, { queryKey: ['shifts', venueId] })
+ *     toast({ title: 'Turno Cerrado', description: event.staffName })
  *   }
  * })
  * ```
