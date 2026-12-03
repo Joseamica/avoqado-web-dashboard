@@ -33,6 +33,7 @@ const orden = (id: string, orderNumber: string, status: string, total: number) =
   payments: [],
 })
 
+// La tabla enseña los últimos 6 caracteres del número: «ORD-1001» sale como «#D-1001».
 const COMPLETADAS = [orden('o1', 'ORD-1001', 'COMPLETED', 150), orden('o2', 'ORD-1002', 'COMPLETED', 200), orden('o3', 'ORD-1003', 'COMPLETED', 100)]
 const CANCELADAS = [orden('c1', 'ORD-2001', 'CANCELLED', 120), orden('c2', 'ORD-2002', 'CANCELLED', 180)]
 
@@ -78,21 +79,21 @@ test('«Cancelados» cuenta y enseña las cuentas canceladas; «Todos» no cambi
   // El número de la pestaña sale del resumen de canceladas, antes de tocarla.
   const pestana = page.getByRole('button', { name: /^Cancelados/ }).first()
   await expect(pestana).toContainText('2')
-  await expect(page.getByText('ORD-1001')).toBeVisible()
-  await expect(page.getByText('ORD-2001')).toHaveCount(0)
+  await expect(page.getByText('#D-1001')).toBeVisible()
+  await expect(page.getByText('#D-2001')).toHaveCount(0)
 
   await pestana.click()
   // 🔴 la prueba: la lista cambia sin recargar y trae las canceladas que el SERVIDOR sólo manda si se le piden.
-  await expect(page.getByText('ORD-2001')).toBeVisible()
-  await expect(page.getByText('ORD-2002')).toBeVisible()
-  await expect(page.getByText('ORD-1001')).toHaveCount(0)
+  await expect(page.getByText('#D-2001')).toBeVisible()
+  await expect(page.getByText('#D-2002')).toBeVisible()
+  await expect(page.getByText('#D-1001')).toHaveCount(0)
   expect(pedidas).toContain('CANCELLED')
   // En «Cancelados» manda la pestaña: el filtro de «Estado» no se ofrece (no haría nada).
   await expect(page.getByRole('button', { name: /^Estado/ })).toHaveCount(0)
 
   // «Todos» sigue sin canceladas.
   await page.getByRole('button', { name: /^Todos/ }).first().click()
-  await expect(page.getByText('ORD-1001')).toBeVisible()
-  await expect(page.getByText('ORD-2001')).toHaveCount(0)
+  await expect(page.getByText('#D-1001')).toBeVisible()
+  await expect(page.getByText('#D-2001')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Estado/ }).first()).toBeVisible()
 })
