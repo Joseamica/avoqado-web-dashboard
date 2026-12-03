@@ -279,7 +279,8 @@ export default function Home() {
     return formatRangeLabel(selectedRange)
   }, [selectedRange, venueTimezone, formatRangeLabel, t])
 
-  // hz:117e7d39:D9: si el periodo anterior se leyó «hasta la misma hora», la leyenda dice hasta cuándo: «mar, 1 dic 2026 · hasta 12:00 p.m.».
+  // hz:117e7d39:D9: si el periodo anterior se leyó «hasta la misma hora», la leyenda dice hasta cuándo:
+  // «mar, 1 dic 2026 · hasta 12:00 p.m.».
   const { comparacionHasta } = dashboardData
   const compareDateLabel = useMemo(() => {
     if (!comparacionHasta) return formatRangeLabel(compareRange)

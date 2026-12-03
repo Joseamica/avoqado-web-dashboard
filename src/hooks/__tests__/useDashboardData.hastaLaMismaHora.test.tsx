@@ -5,7 +5,7 @@
  *
  * El hook y TanStack son de verdad; sólo se finge el reloj y el servicio que habla con el servidor.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -49,7 +49,12 @@ const ANTIER = { desde: '2026-11-30T06:00:00.000Z', hasta: '2026-12-01T05:59:59.
 const AYER_A_LAS_12 = '2026-12-01T18:00:00.000Z'
 const rango = (r: { desde: string; hasta: string }): Rango => ({ from: new Date(r.desde), to: new Date(r.hasta) })
 
-const tarjetas = { payments: [], reviews: [], paymentMethodsData: [], summary: { totalAmount: 100, totalTransactions: 1, totalTips: 0, avgTipPercentage: 0 } }
+const tarjetas = {
+  payments: [],
+  reviews: [],
+  paymentMethodsData: [],
+  summary: { totalAmount: 100, totalTransactions: 1, totalTips: 0, avgTipPercentage: 0 },
+}
 const desglose = { ventas: { grossSales: 100, discounts: 0, refunds: 0, netSales: 100 } }
 const indicadores = (ordenes: number, reservas: number | null) => ({
   orderStats: { totalOrders: ordenes, avgItemsPerOrder: 1, uniqueCustomers: 1, avgCovers: 1 },
@@ -57,7 +62,11 @@ const indicadores = (ordenes: number, reservas: number | null) => ({
 })
 
 let client: QueryClient
-function montar(opciones: Parameters<typeof useDashboardData>[0], ahora = MEDIODIA, reloj: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ['Date'] }) {
+function montar(
+  opciones: Parameters<typeof useDashboardData>[0],
+  ahora = MEDIODIA,
+  reloj: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ['Date'] },
+) {
   vi.useFakeTimers(reloj)
   vi.setSystemTime(new Date(ahora))
   red.pedidas = []
@@ -73,6 +82,7 @@ afterEach(() => {
   cleanup()
   client?.clear()
   vi.useRealTimers()
+  focusManager.setFocused(undefined)
 })
 
 describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117e7d39:D9)', () => {
@@ -119,7 +129,13 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
   it('«Gráficas (Home)»: las órdenes de ayer van hasta las 12:00; las reservas, del día completo (hoy ya trae las de la tarde)', async () => {
     // Ayer: 5 órdenes y 4 reservas hasta las 12:00; 20 órdenes y 10 reservas en todo el día. Hoy: 5 órdenes y 10 reservas.
     red.responder = (que, desde, fin) =>
-      que !== 'indicadores' ? tarjetas : desde === HOY.desde ? indicadores(5, 10) : fin === AYER_A_LAS_12 ? indicadores(5, 4) : indicadores(20, 10)
+      que !== 'indicadores'
+        ? tarjetas
+        : desde === HOY.desde
+          ? indicadores(5, 10)
+          : fin === AYER_A_LAS_12
+            ? indicadores(5, 4)
+            : indicadores(20, 10)
     const { result } = montar({ conIndicadores: true })
 
     await waitFor(() => expect(result.current.fuentes.indicadores.comparacion).toBe('listo'))
@@ -134,6 +150,45 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
 
     await waitFor(() => expect(result.current.fuentes.indicadores.comparacion).toBe('listo'))
     expect(hasta('indicadores', AYER.desde)).toEqual([AYER_A_LAS_12])
+  })
+
+  it('el dueño deja la pestaña abierta toda la mañana: al volver, el periodo anterior se pide otra vez con la hora de ese momento', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+
+    act(() => focusManager.setFocused(false))
+    vi.setSystemTime(new Date('2026-12-02T21:00:00.000Z'))
+    act(() => focusManager.setFocused(true))
+
+    await waitFor(() => expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, '2026-12-01T21:00:00.000Z']))
+  })
+
+  it('ir y volver a la pestaña en menos de 5 minutos no vuelve a pedir nada', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+
+    act(() => focusManager.setFocused(false))
+    vi.setSystemTime(new Date('2026-12-02T18:02:00.000Z'))
+    act(() => focusManager.setFocused(true))
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 50))
+    })
+
+    expect(red.pedidas).toHaveLength(2)
+  })
+
+  it('cambiar el periodo actual por uno ya terminado, con el MISMO periodo anterior, lo vuelve a pedir completo', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionHasta?.toISOString()).toBe(AYER_A_LAS_12))
+
+    // P. ej. «Hoy contra ayer» → «antier contra ayer»: el periodo anterior es el mismo día, pero ya no va cortado.
+    act(() => result.current.setSelectedRange(rango(ANTIER)))
+
+    await waitFor(() => expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER.hasta]))
+    await waitFor(() => expect(result.current.comparacionHasta).toBeNull())
   })
 
   it('mientras «Hoy» va a la mitad, el periodo anterior se vuelve a pedir solo cada 5 minutos, con el corte nuevo', async () => {

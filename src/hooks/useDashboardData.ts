@@ -134,7 +134,14 @@ export const useDashboardData = ({
   // por minuto) y la lectura se repite cada 5 minutos para que no se quede viejo. El refresco al cobrar es de D2.
   const anteriorHastaAhora = () => cortarALaMismaHora(selectedRange, compareRange, venueTimezone)
   const conCorte = (rango: { to: Date }) => +rango.to < +compareRange.to
-  const cadaCincoMinutosSiVaALaMitad = () => (conCorte(anteriorHastaAhora()) ? 5 * 60_000 : false)
+  const CINCO_MINUTOS = 5 * 60_000
+  const cadaCincoMinutosSiVaALaMitad = () => (conCorte(anteriorHastaAhora()) ? CINCO_MINUTOS : false)
+  // El dueño deja la pestaña abierta toda la mañana (escondida no se repite la lectura): al volver, el corte no se queda en la hora
+  // en que se fue. Con menos de 5 minutos no se pide nada: ir y venir entre pestañas no le carga consultas al servidor.
+  const alVolverSiElCorteEsViejo = (q: { state: { dataUpdatedAt: number } }) =>
+    conCorte(anteriorHastaAhora()) && Date.now() - q.state.dataUpdatedAt >= CINCO_MINUTOS
+  // De qué periodo actual se partió para cortar: va en la llave del anterior, porque de él depende hasta dónde se lee.
+  const llaveDelActual = [selectedRange.from.toISOString(), selectedRange.to.toISOString()]
 
   // Basic metrics query (priority load)
   const basicQuery = useQuery({
@@ -151,7 +158,7 @@ export const useDashboardData = ({
 
   // Comparison data query
   const compareQuery = useQuery({
-    queryKey: ['basic_metrics_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
+    queryKey: ['basic_metrics_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString(), ...llaveDelActual],
     queryFn: async () => {
       if (!compareType) return null
       const rango = anteriorHastaAhora()
@@ -161,7 +168,7 @@ export const useDashboardData = ({
     },
     staleTime: 0,
     gcTime: 0, // Don't cache results
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: alVolverSiElCorteEsViejo,
     refetchOnMount: true,
     refetchInterval: cadaCincoMinutosSiVaALaMitad,
     enabled: !!compareType,
@@ -194,11 +201,11 @@ export const useDashboardData = ({
     enabled: conDesglose && basicData !== undefined,
   })
   const compareVentasQuery = useQuery({
-    queryKey: ['home_ventas_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
+    queryKey: ['home_ventas_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString(), ...llaveDelActual],
     queryFn: () => dashboardService.getVentasDelInicio(anteriorHastaAhora()),
     staleTime: 0,
     gcTime: 0,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: alVolverSiElCorteEsViejo,
     refetchInterval: cadaCincoMinutosSiVaALaMitad,
     enabled: conDesglose && !!compareType && compareData !== undefined,
   })
@@ -214,7 +221,14 @@ export const useDashboardData = ({
     enabled: conIndicadores && basicData !== undefined && !accesoCargando,
   })
   const compareIndicadoresQuery = useQuery({
-    queryKey: ['home_indicadores_compare', venueId, rolEfectivo, compareRange.from.toISOString(), compareRange.to.toISOString()],
+    queryKey: [
+      'home_indicadores_compare',
+      venueId,
+      rolEfectivo,
+      compareRange.from.toISOString(),
+      compareRange.to.toISOString(),
+      ...llaveDelActual,
+    ],
     queryFn: async (): Promise<IndicadoresDelTablero> => {
       const rango = anteriorHastaAhora()
       const hastaAhora = await dashboardService.getIndicadores(rango)
@@ -226,7 +240,7 @@ export const useDashboardData = ({
     },
     staleTime: 0,
     gcTime: 0,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: alVolverSiElCorteEsViejo,
     refetchInterval: cadaCincoMinutosSiVaALaMitad,
     enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
   })
