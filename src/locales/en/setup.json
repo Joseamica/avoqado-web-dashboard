@@ -377,6 +377,12 @@
     "proTagline": "To sell and balance your register",
     "premiumTagline": "To invoice and control your inventory",
     "enterpriseTagline": "For chains and franchises",
+    "benefitParts": {
+      "unlimitedUsers": "unlimited users",
+      "loyalty": "loyalty",
+      "promotions": "promotions",
+      "reservations": "reservations"
+    },
     "benefits": {
       "pro": {
         "1": "Take card and cash payments",
