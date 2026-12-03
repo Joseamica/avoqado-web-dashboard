@@ -157,8 +157,20 @@ export function mapPlanTier(planTier: string | null | undefined): TierId {
 
 const tierRank = (id: TierId) => TIER_ORDER.indexOf(id)
 
-/** Lowest tier whose `includes` contains the feature code, or null. */
-export function getTierForFeature(code: string): TierId | null {
+/** Las listas de funciones por plan que manda el servidor; `editables` = las llaves de `featureNames`. */
+export interface ListasDelServidor {
+  listas: Partial<Record<'FREE' | 'PRO' | 'PREMIUM', readonly string[]>>
+  editables: ReadonlySet<string>
+}
+
+/**
+ * Lowest tier that includes the feature code, or null. Con `servidor`: el primer plan cuya lista la trae; si es editable y
+ * ninguna la trae, null («ya no está en ningún plan»); si no es editable (CHATBOT, WHITE_LABEL_DASHBOARD) se decide con `includes`.
+ */
+export function getTierForFeature(code: string, servidor?: ListasDelServidor): TierId | null {
+  if (servidor?.editables.has(code)) {
+    return (['FREE', 'PRO', 'PREMIUM'] as const).find(t => servidor.listas[t]?.includes(code)) ?? null
+  }
   const owners = PLAN_TIERS.filter(t => t.includes.includes(code))
   if (owners.length === 0) return null
   return owners.sort((a, b) => tierRank(a.id) - tierRank(b.id))[0].id

@@ -11,8 +11,10 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { DateTime } from 'luxon'
 import { TrendingUp } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Pie, PieChart, Label } from 'recharts'
 
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -144,6 +146,8 @@ const ProgressiveChartSection = ({
     },
     enabled: isVisible,
     staleTime: 5 * 60 * 1000,
+    // Un 403 no se arregla reintentando: el aviso de permiso sale de inmediato, no tras ~7 s de esqueleto (hz:117e7d39:D3).
+    retry: reintentarSalvoSinPermiso,
   })
   const { data, isLoading } = chartQuery
 
@@ -296,7 +300,9 @@ const PaymentMethodsPieSection = ({
       {!isBasicLoading && paymentMethodsData && paymentMethodsData.length > 0 && compareType && dashboardData.comparacionLista && (
         <CardFooter className="flex-col gap-2 text-sm">
           <div className="flex items-center gap-2 font-medium leading-none">
-            {amountChangePercentage > 0 ? (
+            {amountChangePercentage === null ? null : amountChangePercentage === 'nuevo' ? (
+              t('comparison.new')
+            ) : amountChangePercentage > 0 ? (
               <>
                 {t('comparison.trending')} {amountChangePercentage}%{' '}
                 <TrendingUp className="h-4 w-4" />
@@ -313,6 +319,12 @@ const PaymentMethodsPieSection = ({
           <div className="leading-none text-muted-foreground">
             {t('comparison.showingTotal')} vs {comparisonLabel}
           </div>
+        </CardFooter>
+      )}
+      {/* Founder «A» (hz:117e7d39:D8, Codex r4 #3): mientras se vuelven a pedir los números, la tendencia espera con un pulso. */}
+      {!isBasicLoading && paymentMethodsData && paymentMethodsData.length > 0 && compareType && dashboardData.comparacionCargando && (
+        <CardFooter className="flex-col gap-2 text-sm">
+          <Skeleton data-testid="tendencia-esperando" className="h-4 w-40" />
         </CardFooter>
       )}
     </Card>
@@ -440,7 +452,7 @@ export const DashboardRenderer = ({
         isBasicLoading={dashboardData.isBasicLoading}
         compareType={dashboardData.compareType}
         comparisonLabel={dashboardData.comparisonLabel}
-        isCompareLoading={dashboardData.isCompareLoading}
+        isCompareLoading={dashboardData.comparacionCargando}
       />
 
       {/* Dashboard Rows */}

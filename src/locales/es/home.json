@@ -25,7 +25,10 @@
     "prev30days": "30 días anteriores",
     "trending": "tendencia",
     "thisMonth": "este mes",
-    "showingTotal": "Mostrando total"
+    "showingTotal": "Mostrando total",
+    "new": "nuevo",
+    "untilSameTime": "{{periodo}}, a la misma hora",
+    "noChange": "Sin cambios"
   },
   "payments": {
     "methods": {
@@ -172,6 +175,8 @@
     "PICKUP": "Recoger"
   },
   "reservationStatus": {
+    "PENDING": "Pendiente",
+    "CHECKED_IN": "Llegó",
     "CONFIRMED": "Confirmada",
     "COMPLETED": "Completada",
     "CANCELLED": "Cancelada",
@@ -197,6 +202,7 @@
     "totalTransactions": "Total transacciones",
     "avgTicket": "Ticket promedio",
     "totalOrders": "Órdenes totales",
+    "totalOrdersEntertainment": "Compras totales",
     "avgItemsPerOrder": "Artículos por orden",
     "avgItemsPerOrderRetail": "Productos por venta",
     "uniqueCustomers": "Clientes únicos",
@@ -206,7 +212,19 @@
     "splh": "Ventas por hora laboral",
     "totalReservations": "Reservaciones",
     "noShowRate": "No-show %",
-    "cancellationRate": "Cancelación %"
+    "cancellationRate": "Cancelación %",
+    "lecturaCaida": "No pudimos calcular algunas tarjetas: por eso dicen «—».",
+    "comparacionCaida": "No pudimos calcular el periodo anterior de algunas tarjetas: ésas no se comparan.",
+    "sinDato": {
+      "ordenes": "Sin {{ordenes}} en este periodo",
+      "comensales": "Ninguna cuenta trae comensales",
+      "reservas": "Sin reservaciones en este periodo",
+      "cobros": "Sin cobros en este periodo",
+      "cobrosIncompletos": "Faltan cobros por leer"
+    },
+    "sinPermiso": {
+      "reservas": "Necesitas permiso de Reservaciones para ver las reservas"
+    }
   },
   "emptyChart": {
     "weekdaySales": "Aún no hay ventas registradas en este período",
@@ -384,6 +402,7 @@
       "noCompare": "Sin datos del periodo anterior para comparar"
     },
     "performance": {
+      "compareUntil": "{{periodo}} · hasta {{hora}}",
       "title": "Rendimiento",
       "netSales": "Ventas netas",
       "noData": "No hay datos disponibles para el período seleccionado",

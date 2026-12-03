@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Switch } from '@/components/ui/switch'
 import { useDebounce } from '@/hooks/useDebounce'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { searchLinkableProducts, type LinkableProduct } from '@/services/menu.service'
 import type { ModifierLinkedProduct } from '@/types'
 
@@ -56,6 +57,8 @@ function stillDeducts(product: ModifierLinkedProduct): boolean {
  */
 export function LinkedProductField({ venueId, enabled, onEnabledChange, value, onChange, showRequired }: LinkedProductFieldProps) {
   const { t } = useTranslation('menu')
+  // Descontar el inventario es del plan que trae INVENTORY_TRACKING en la versión vigente (null = ya ningún plan).
+  const planDelInventario = usePlanQueTrae()('INVENTORY_TRACKING')?.plan
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 300)
 
@@ -136,7 +139,9 @@ export function LinkedProductField({ venueId, enabled, onEnabledChange, value, o
               {!stillDeducts(value) && (
                 <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground" role="status">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  {t('modifiers.inventory.linked.noInventory')}
+                  {planDelInventario
+                    ? t('modifiers.inventory.linked.noInventory', { plan: planDelInventario })
+                    : t('modifiers.inventory.linked.noInventorySinPlan')}
                 </p>
               )}
             </div>
@@ -188,7 +193,9 @@ export function LinkedProductField({ venueId, enabled, onEnabledChange, value, o
                               {p.categoryName && <p className="truncate text-xs text-muted-foreground">{p.categoryName}</p>}
                               {p.blockedReason ? (
                                 <p className="text-xs text-muted-foreground">
-                                  {t(`modifiers.inventory.linked.blocked.${p.blockedReason}`)}
+                                  {p.blockedReason === 'DEDUCT_NEEDS_PREMIUM' && !planDelInventario
+                                    ? t('modifiers.inventory.linked.blocked.DEDUCT_NEEDS_PREMIUM_SIN_PLAN')
+                                    : t(`modifiers.inventory.linked.blocked.${p.blockedReason}`, { plan: planDelInventario })}
                                 </p>
                               ) : (
                                 !p.inventoryMethod && (

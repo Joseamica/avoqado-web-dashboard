@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
+import { useNombresDelPlan, usePlanQueAbre } from '@/hooks/usePlanOffer'
 import { cn } from '@/lib/utils'
 import { contarCaracteres, limitarTexto, MAX_TEXTO, MUESTRAS_DE_COLOR, PALETA_DE_LA_TABLET, type BorradorDelEditor } from './model'
 
@@ -183,6 +184,9 @@ export function TextFields({
  */
 export function PromosTeaser({ incluidas }: { incluidas: boolean }) {
   const { t } = useTranslation(['customerDisplay', 'common'])
+  // El plan en que vendrán, de las listas del SERVIDOR (sin ellas, el de hoy).
+  const plan = usePlanQueAbre()('CUSTOMER_DISPLAY_PROMOS')
+  const nombreDelPlan = useNombresDelPlan()
   return (
     <Seccion
       icono={<Lock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
@@ -190,7 +194,7 @@ export function PromosTeaser({ incluidas }: { incluidas: boolean }) {
       tour="customer-display-editor-promos"
       extra={
         <>
-          <VenueTierBadge tier="PRO" />
+          <VenueTierBadge tier={plan} />
           <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
             {t('common:comingSoon')}
           </Badge>
@@ -204,7 +208,11 @@ export function PromosTeaser({ incluidas }: { incluidas: boolean }) {
             <div key={i} className="aspect-[16/10] rounded-md border border-dashed border-input bg-card opacity-60" />
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">{t(incluidas ? 'editor.promosIncluded' : 'editor.promosPro')}</p>
+        <p className="text-xs text-muted-foreground">{incluidas
+            ? t('editor.promosIncluded')
+            : plan === null
+              ? t('editor.promosNoPlan')
+              : t('editor.promosPro', { plan: nombreDelPlan(plan) })}</p>
       </div>
     </Seccion>
   )

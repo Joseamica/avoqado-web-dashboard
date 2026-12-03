@@ -263,8 +263,8 @@
     "passes": "Passes (TotalPass · Wellhub)"
   },
   "requiresKycVerification": "Requires KYC verification",
-  "premiumPro": "Included in the Pro Plan",
-  "premiumPremium": "Included in the Premium Plan",
+  "includedInPlan": "Included in the {{plan}} Plan",
+  "notInPlans": "No longer included in any plan",
   "acceptPayment": {
     "title": "Accept payment",
     "chargeCard": "Charge card",

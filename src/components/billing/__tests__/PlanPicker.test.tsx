@@ -10,7 +10,9 @@ import {
   OFERTA_V2_CON_CENTAVOS,
   OFERTA_V2_PREMIUM_11X,
   OFERTA_CARGANDO,
+  OFERTA_CON_LISTAS,
   OFERTA_SIN_DATO,
+  OFERTA_V1_CON_LISTAS,
   OFERTA_V1,
   OFERTA_V2_PLUS,
   OFERTA_V3_PREMIUM_FUERA,
@@ -417,5 +419,40 @@ describe('PlanPicker — «Ver todos» de cada plan (founder, 25-sep)', () => {
     ofertaActual.valor = OFERTA_V1
     render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
     expect(screen.getByText('$999')).toBeInTheDocument()
+  })
+})
+
+describe('PlanPicker — viñetas con las funciones del servidor (planes editables, fase 2)', () => {
+  const tarjeta = (id: string) => document.querySelector(`[data-tour="plan-card-${id}"]`) as HTMLElement
+  const nombres = billing.hybrid.featureNames as Record<string, string>
+  const vinetas = (id: string) => Array.from(tarjeta(id).querySelectorAll('ul > li')).map(li => li.textContent)
+
+  it('la tarjeta Pro no anuncia Promociones (ya es de Premium): «Todo lo de Gratis» y sus 3 primeras novedades, en orden', () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
+    expect(vinetas('pro')).toEqual(['Todo lo de Gratis', nombres.ADVANCED_REPORTS, nombres.LOYALTY_PROGRAM, nombres.TABLE_SERVICE])
+    expect(tarjeta('pro').textContent).not.toContain(nombres.PROMOTIONS)
+    expect(vinetas('premium')).toEqual(['Todo lo de Plus', nombres.INVENTORY_TRACKING, nombres.CFDI, nombres.COMMISSIONS])
+  })
+
+  it('Gratis conserva sus viñetas base; sin listas, todas las tarjetas como hoy', () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    const { unmount } = render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
+    expect(vinetas('free')).toEqual(['plan.features.pos', 'plan.features.menuOrders', 'plan.features.inventoryBasic', 'plan.features.dailyReports'])
+    unmount()
+    ofertaActual.valor = OFERTA_V2_PLUS
+    render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
+    expect(vinetas('pro')).toEqual(['Todo lo de Gratis', 'plan.features.proReports', 'plan.features.proCustomers', 'plan.features.proSellMore'])
+  })
+
+  it('🔴 con la v1 de producción (offerVersion null, ya con listas) las viñetas y «Ver todos (N)» quedan idénticos a hoy', () => {
+    const foto = () => ['free', 'pro', 'premium', 'enterprise'].map(id => [vinetas(id), tarjeta(id).querySelector(`[data-tour="plan-see-all-${id}"]`)!.textContent])
+    ofertaActual.valor = OFERTA_V1
+    const { unmount } = render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
+    const hoy = foto()
+    unmount()
+    ofertaActual.valor = OFERTA_V1_CON_LISTAS
+    render(<PlanPicker currentTier="FREE" onSelectTier={() => {}} />)
+    expect(foto()).toEqual(hoy)
   })
 })

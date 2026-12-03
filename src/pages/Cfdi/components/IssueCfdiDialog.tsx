@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useTranslation } from 'react-i18next'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -57,6 +58,8 @@ interface IssueCfdiDialogProps {
  */
 export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: IssueCfdiDialogProps) {
   const { t, i18n } = useTranslation('cfdi')
+  // El plan que trae la facturación en la versión vigente (null = ya ningún plan).
+  const planDeFacturacion = usePlanQueTrae()('CFDI')
   const { toast } = useToast()
   const { can } = useAccess()
   const { formatDate } = useVenueDateTime()
@@ -203,7 +206,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
 
         // 403 — feature not active or merchant not enabled (upsell).
         if (status === 403) {
-          toast({ title: t('issueDialog.errors.forbidden'), description: data.error || '', variant: 'destructive' })
+          toast({ title: planDeFacturacion ? t('issueDialog.errors.forbidden', { plan: planDeFacturacion.plan }) : t('issueDialog.errors.forbiddenSinPlan'), description: data.error || '', variant: 'destructive' })
           return
         }
 

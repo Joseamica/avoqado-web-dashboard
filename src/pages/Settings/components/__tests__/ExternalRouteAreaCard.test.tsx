@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -41,14 +42,27 @@ import { ExternalRouteAreaCard } from '../ExternalRouteAreaCard'
 // esos `@default(...)`; repetirlos en el test haría una tercera copia y el test
 // pasaría feliz aunque las tres se hubieran desincronizado de la base de datos.
 // ---------------------------------------------------------------------------
-// Anclado al propio archivo de test (no a `process.cwd()`): sigue apuntando bien
-// aunque vitest se lance desde otro directorio. `__tests__` → … → workspace root.
 // avq congela el schema hermano dentro del árbol verificado; tiene prioridad sobre
 // cualquier checkout cercano y conserva la comparación contra la fuente real.
 const FROZEN_SCHEMA_PATH = path.resolve(__dirname, '../../../../../.avq-server-schema.prisma')
-const SCHEMA_PATH = fs.existsSync(FROZEN_SCHEMA_PATH)
-  ? FROZEN_SCHEMA_PATH
-  : path.resolve(__dirname, '../../../../../../avoqado-server/prisma/schema.prisma')
+
+// El server vive junto al checkout PRINCIPAL del dashboard. Un worktree (`.worktrees/x`,
+// `~/.claude/worktrees/x`…) no lo tiene al lado, así que se sale desde el `.git` común,
+// que es el mismo para todos. Sin git (un snapshot suelto), la ruta de siempre.
+function siblingServerSchemaPath(): string {
+  try {
+    const gitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd: __dirname,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+    return path.resolve(gitDir, '../../avoqado-server/prisma/schema.prisma')
+  } catch {
+    return path.resolve(__dirname, '../../../../../../avoqado-server/prisma/schema.prisma')
+  }
+}
+
+const SCHEMA_PATH = fs.existsSync(FROZEN_SCHEMA_PATH) ? FROZEN_SCHEMA_PATH : siblingServerSchemaPath()
 
 function prismaFulfillmentAreaDefaults(): Record<string, string> {
   if (!fs.existsSync(SCHEMA_PATH)) {

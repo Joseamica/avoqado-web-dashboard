@@ -356,7 +356,7 @@ export function ServiceCoursesContent({
           </section>
           {!data.enabled &&
             (scope.kind === 'venue' ? (
-              <FeatureGate feature="TABLE_SERVICE" requiredTier="PRO">
+              <FeatureGate feature="TABLE_SERVICE">
                 <CourseList courses={data.courses} />
               </FeatureGate>
             ) : (

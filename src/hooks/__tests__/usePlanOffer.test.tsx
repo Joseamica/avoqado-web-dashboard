@@ -7,7 +7,7 @@ import i18n from '@/i18n'
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api', () => ({ default: {}, publicApi: { get } }))
 
-import { useNombreDelPlan, useNombresDelPlan, usePlanOffer } from '../usePlanOffer'
+import { useNombreDelPlan, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '../usePlanOffer'
 
 const precio = { netCents: 100, grossCents: 116 }
 const plan = (displayName: string) => ({ displayName, onSale: true, requiresCard: true, trialDays: 5, monthly: precio, annual: precio })
@@ -95,5 +95,92 @@ describe('useNombreDelPlan', () => {
     await waitFor(() => expect(result.current.oferta.estado).toBe('servidor'))
     expect(() => result.current.nombre('GRATIS')).not.toThrow()
     expect(result.current.nombre('PRO')).toBe('Plus')
+  })
+})
+
+
+describe('listas de funciones y «¿desde qué plan?»', () => {
+  beforeEach(() => get.mockReset())
+  const conListas = (features: Record<'FREE' | 'PRO' | 'PREMIUM', string[]>, nombres: string[]) => {
+    const base = oferta(2, 'Plus')
+    return {
+      success: true,
+      data: {
+        ...base.data,
+        FREE: { ...base.data.FREE, features: features.FREE },
+        PRO: { ...base.data.PRO, features: features.PRO },
+        PREMIUM: { ...base.data.PREMIUM, features: features.PREMIUM },
+        featureNames: Object.fromEntries(nombres.map(c => [c, { es: c, en: c, fr: c }])),
+        destacadasPorGiro: { RESTAURANT: ['CFDI'] },
+      },
+    }
+  }
+
+  it('una respuesta sin `features` sigue validando', async () => {
+    get.mockResolvedValue({ data: oferta(2) })
+    const { result } = renderHook(() => usePlanOffer(), { wrapper })
+    await waitFor(() => expect(result.current.estado).toBe('servidor'))
+  })
+
+  it('expone features, featureNames y destacadasPorGiro cuando el servidor los manda', async () => {
+    get.mockResolvedValue({ data: conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS']) })
+    const { result } = renderHook(() => usePlanOffer(), { wrapper })
+    await waitFor(() => expect(result.current.estado).toBe('servidor'))
+    expect(result.current).toMatchObject({
+      FREE: { features: ['RESERVATIONS'] },
+      featureNames: { RESERVATIONS: { es: 'RESERVATIONS' } },
+      destacadasPorGiro: { RESTAURANT: ['CFDI'] },
+    })
+  })
+
+  it('usePlanDeFuncion: con RESERVATIONS en Gratis dice FREE; con DEVICE_MENUS en ningún plan, null', async () => {
+    get.mockResolvedValue({
+      data: conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS', 'DEVICE_MENUS']),
+    })
+    const { result } = renderHook(() => usePlanDeFuncion(), { wrapper })
+    await waitFor(() => expect(result.current('RESERVATIONS')).toBe('FREE'))
+    expect(result.current('DEVICE_MENUS')).toBeNull()
+    expect(result.current('WHITE_LABEL_DASHBOARD')).toBe('ENTERPRISE')
+  })
+
+  it('usePlanDeFuncion: sin listas (cargando o servidor viejo) usa el mapa de hoy', async () => {
+    get.mockResolvedValue({ data: oferta(2) })
+    const { result } = renderHook(() => usePlanDeFuncion(), { wrapper })
+    expect(result.current('RESERVATIONS')).toBe('PRO')
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    await waitFor(() => expect(result.current('RESERVATIONS')).toBe('PRO'))
+  })
+
+  it('usePlanDeFuncion: si falta UNA de las tres listas, todo con el mapa de hoy (nunca una lista que falta como vacía)', async () => {
+    const r = conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS', 'CFDI'])
+    delete (r.data.PRO as { features?: string[] }).features
+    get.mockResolvedValue({ data: r })
+    const { result } = renderHook(() => ({ planDe: usePlanDeFuncion(), oferta: usePlanOffer() }), { wrapper })
+    await waitFor(() => expect(result.current.oferta.estado).toBe('servidor'))
+    expect(result.current.planDe('RESERVATIONS')).toBe('PRO')
+    expect(result.current.planDe('CFDI')).toBe('PREMIUM')
+  })
+
+  it('usePlanDeFuncion: la misma función entre renders mientras la oferta no cambie', async () => {
+    get.mockResolvedValue({ data: conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS']) })
+    const qc = new QueryClient()
+    const w = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    const { result, rerender } = renderHook(() => usePlanDeFuncion(), { wrapper: w })
+    await waitFor(() => expect(result.current('RESERVATIONS')).toBe('FREE'))
+    const antes = result.current
+    rerender()
+    expect(result.current).toBe(antes)
+  })
+
+  it('la consulta se refresca sola cada 5 min sólo con la pestaña visible', async () => {
+    get.mockResolvedValue({ data: oferta(2) })
+    const qc = new QueryClient()
+    const w = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    renderHook(() => usePlanOffer(), { wrapper: w })
+    await waitFor(() => expect(qc.getQueryCache().find({ queryKey: ['plan-offer'] })).toBeTruthy())
+    const opts = qc.getQueryCache().find({ queryKey: ['plan-offer'] })!.options as any
+    expect(opts.refetchInterval).toBe(5 * 60_000)
+    expect(opts.refetchIntervalInBackground).toBe(false)
+    expect(opts.refetchOnWindowFocus).toBe(true)
   })
 })

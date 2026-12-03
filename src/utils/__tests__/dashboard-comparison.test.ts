@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
-import { buildCompareOptions } from '../dashboard-comparison'
+import { buildCompareOptions, cortarALaMismaHora } from '../dashboard-comparison'
 
 const tz = 'America/Mexico_City'
 const mes = (iso: string) => {
@@ -22,4 +22,131 @@ describe('comparación de un mes completo', () => {
     const anio = buildCompareOptions(mes('2027-02-10'), tz, 'es').find(o => o.id === 'year')!.range
     expect([dia(anio.from), dia(anio.to)]).toEqual(['2026-02-01', '2026-02-28'])
   })
+})
+
+// hz:117e7d39:D9: «Hoy» a mediodía contra «Ayer» completo decía «↓55 %» aunque fuera igual que ayer a esa hora.
+describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que lleva el actual', () => {
+  const en = (iso: string, zona = tz) => DateTime.fromISO(iso, { zone: zona })
+  const dias = (desde: string, hasta: string, zona = tz) => ({
+    from: en(desde, zona).startOf('day').toJSDate(),
+    to: en(hasta, zona).endOf('day').toJSDate(),
+  })
+  const hora = (d: Date, zona = tz) => DateTime.fromJSDate(d).setZone(zona).toFormat('yyyy-MM-dd HH:mm')
+  const cortar = (actual: { from: Date; to: Date }, anterior: { from: Date; to: Date }, ahora: string, zona = tz) =>
+    cortarALaMismaHora(actual, anterior, zona, en(ahora, zona).toJSDate())
+
+  it('«Hoy» a las 12:00 contra «Ayer»: ayer sólo hasta las 12:00, desde su inicio', () => {
+    const ayer = dias('2026-12-01', '2026-12-01')
+    const r = cortar(dias('2026-12-02', '2026-12-02'), ayer, '2026-12-02T12:00')
+    expect(hora(r.to)).toBe('2026-12-01 12:00')
+    expect(+r.from).toBe(+ayer.from)
+  })
+
+  // Codex r1 #3 de D9: en su inicio, «30 días antes» también cuadra con «un mes antes», y restar un mes perdía un día de ventas.
+  it('«Últimos 30 días» el 13 de junio a las 12:00: el anterior llega hasta el 14 de mayo a las 12:00 (30 días antes, no un mes)', () => {
+    const r = cortar(dias('2026-05-15', '2026-06-13'), dias('2026-04-15', '2026-05-14'), '2026-06-13T12:00')
+    expect(hora(r.to)).toBe('2026-05-14 12:00')
+  })
+
+  it('«Esta semana» contra 4 semanas antes, el domingo 29 de marzo a las 12:00: llega hasta el domingo 1 de marzo a las 12:00', () => {
+    const r = cortar(dias('2026-03-23', '2026-03-29'), dias('2026-02-23', '2026-03-01'), '2026-03-29T12:00')
+    expect(hora(r.to)).toBe('2026-03-01 12:00')
+  })
+
+  it('un periodo que ya terminó, o que todavía no empieza, se compara completo', () => {
+    const antier = dias('2026-11-30', '2026-11-30')
+    expect(cortar(dias('2026-12-01', '2026-12-01'), antier, '2026-12-02T12:00')).toEqual(antier)
+    expect(cortar(dias('2026-12-03', '2026-12-03'), antier, '2026-12-02T12:00')).toEqual(antier)
+  })
+
+  it('el mismo día de la semana pasada, hace 4 y hace 52 semanas: ese día a la misma hora', () => {
+    const hoy = dias('2026-12-02', '2026-12-02')
+    expect(hora(cortar(hoy, dias('2026-11-25', '2026-11-25'), '2026-12-02T09:30').to)).toBe('2026-11-25 09:30')
+    expect(hora(cortar(hoy, dias('2026-11-04', '2026-11-04'), '2026-12-02T09:30').to)).toBe('2026-11-04 09:30')
+    expect(hora(cortar(hoy, dias('2025-12-03', '2025-12-03'), '2026-12-02T09:30').to)).toBe('2025-12-03 09:30')
+  })
+
+  it('la semana y los «últimos 7 días» a la mitad: los mismos días y la misma hora del periodo anterior', () => {
+    const semana = cortar(dias('2026-11-30', '2026-12-06'), dias('2026-11-23', '2026-11-29'), '2026-12-02T18:15')
+    expect(hora(semana.to)).toBe('2026-11-25 18:15')
+    const ultimos7 = cortar(dias('2026-11-26', '2026-12-02'), dias('2026-11-19', '2026-11-25'), '2026-12-02T18:15')
+    expect(hora(ultimos7.to)).toBe('2026-11-25 18:15')
+  })
+
+  it('el mes a la mitad contra el mes anterior: el mismo día del mes; si ese mes es más corto, hasta donde llegue', () => {
+    expect(hora(cortar(mes('2026-11-15'), mes('2026-10-15'), '2026-11-15T12:00').to)).toBe('2026-10-15 12:00')
+    expect(hora(cortar(mes('2027-03-30'), mes('2027-02-10'), '2027-03-30T12:00').to)).toBe('2027-02-28 12:00')
+  })
+
+  it('el año a la mitad contra el año pasado: la misma fecha, también tras un 29 de febrero', () => {
+    const r = cortar(dias('2028-01-01', '2028-12-31'), dias('2027-01-01', '2027-12-31'), '2028-03-15T12:00')
+    expect(hora(r.to)).toBe('2027-03-15 12:00')
+  })
+
+  it('con cambio de horario (Tijuana, 14-mar-2027) la hora del reloj es la misma', () => {
+    const tj = 'America/Tijuana'
+    const r = cortar(dias('2027-03-14', '2027-03-14', tj), dias('2027-03-13', '2027-03-13', tj), '2027-03-14T15:00', tj)
+    expect(hora(r.to, tj)).toBe('2027-03-13 15:00')
+  })
+
+  it('un periodo anterior de horas sueltas se mueve el tiempo exacto', () => {
+    const actual = { from: en('2026-12-02T08:00').toJSDate(), to: en('2026-12-02T16:00').toJSDate() }
+    const anterior = { from: en('2026-12-02T00:00').toJSDate(), to: en('2026-12-02T07:59:59.999').toJSDate() }
+    expect(hora(cortar(actual, anterior, '2026-12-02T10:00').to)).toBe('2026-12-02 02:00')
+  })
+
+  it('🔴 Codex r2 #3: «Hoy → 4 semanas antes» el 28-feb (el 31-ene también «cuadra» con un mes): corta el 31-ene a la misma hora', () => {
+    const r = cortar(dias('2027-02-28', '2027-02-28'), dias('2027-01-31', '2027-01-31'), '2027-02-28T12:00')
+    expect([hora(r.from), hora(r.to)]).toEqual(['2027-01-31 00:00', '2027-01-31 12:00'])
+  })
+
+  it('🔴 Codex r3 #2: un rango a mano de 91 días (1-dic a 29-feb) contra «período anterior», que también «cuadra» con 3 meses: corta 91 días antes', () => {
+    const actual = { from: en('2027-12-01T00:00').toJSDate(), to: en('2028-02-29T00:00').endOf('day').toJSDate() }
+    const periodo = buildCompareOptions(actual, tz, 'es').find(o => o.id === 'period')!
+    const r = cortarALaMismaHora(actual, periodo.range, tz, en('2027-12-31T12:00').toJSDate())
+    expect([hora(r.from), hora(r.to)]).toEqual(['2027-09-01 00:00', '2027-10-01 12:00'])
+  })
+
+  // La familia entera, no caso por caso (Codex r1 #3, r2 #3 y r3 #2 eran la misma: deducir la unidad de dos rangos). Para CADA día
+  // de dos años (uno bisiesto) y CADA comparación que arma el Inicio, el corte es el de la unidad con que se armó, que desde r3
+  // viaja con el rango (`mover`): ya no se deduce.
+  it('cada día de 2027 y 2028, con cada periodo y cada comparación del Inicio: el corte es «ahora» movido la unidad de esa opción', () => {
+    const unidad: Record<string, Record<string, object>> = {
+      dia: { day: { days: 1 }, weekday: { weeks: 1 }, weeks4: { weeks: 4 }, weeks52: { weeks: 52 }, year: { years: 1 } },
+      semana: { week: { weeks: 1 }, weeks4: { weeks: 4 }, year: { years: 1 } },
+      mes: { month: { months: 1 }, year: { years: 1 } },
+      anio: { year: { years: 1 }, years2: { years: 2 }, years3: { years: 3 } },
+      diez: { period: { days: 10 }, year: { years: 1 } },
+      noventa: { period: { days: 91 }, year: { years: 1 } },
+    }
+    const malos: string[] = []
+    for (let d = en('2027-01-01T12:00'); d.year < 2029; d = d.plus({ days: 1 })) {
+      const de = (a: DateTime, b: DateTime) => ({ from: a.startOf('day').toJSDate(), to: b.endOf('day').toJSDate() })
+      const periodos = {
+        dia: de(d, d),
+        semana: de(d.startOf('week'), d.endOf('week')),
+        mes: de(d.startOf('month'), d.endOf('month')),
+        anio: de(d.startOf('year'), d.endOf('year')),
+        diez: de(d.minus({ days: 9 }), d),
+        noventa: de(d.minus({ days: 90 }), d),
+      }
+      for (const [nombre, actual] of Object.entries(periodos)) {
+        const opciones = buildCompareOptions(actual, tz, 'es')
+        if (
+          opciones
+            .map(o => o.id)
+            .sort()
+            .join() !== Object.keys(unidad[nombre]).sort().join()
+        )
+          malos.push(`${d.toISODate()} ${nombre}: otras opciones`)
+        for (const o of opciones) {
+          if (!o.range.mover) malos.push(`${d.toISODate()} ${nombre}/${o.id}: sin su unidad`)
+          const esperado = Math.min(+d.minus(unidad[nombre][o.id]), +o.range.to)
+          const r = cortarALaMismaHora(actual, o.range, tz, d.toJSDate())
+          if (+r.from !== +o.range.from || +r.to !== esperado) malos.push(`${d.toISODate()} ${nombre}/${o.id}: ${hora(r.to)}`)
+        }
+      }
+    }
+    expect(malos).toEqual([])
+  }, 60_000)
 })

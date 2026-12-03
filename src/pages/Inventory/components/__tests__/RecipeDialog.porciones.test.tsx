@@ -1,0 +1,98 @@
+/**
+ * hz:ddfcd1d0:D15 · Editar receta en el DASHBOARD.
+ * 1) El DUEÑO cambia «Porciones» de 24 a 12 sin guardar y guarda la cantidad de un ingrediente: la receta se vuelve a
+ *    leer y el formulario no debe regresar a 24.
+ * 2) Un ingrediente de 250 g de un insumo a $30/kg cuesta $7.50, no $7,500.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RecipeDialog } from '../RecipeDialog'
+
+const m = vi.hoisted(() => ({
+  get: vi.fn(),
+  patch: vi.fn(),
+  t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
+  venue: { venueId: 'v1', venueSlug: 'mi-negocio', fullBasePath: '/venues/mi-negocio', venue: { id: 'v1', name: 'Mi negocio' } },
+}))
+vi.mock('@/api', () => ({ default: { get: m.get, patch: m.patch, put: vi.fn(), post: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }), Trans: () => null }))
+vi.mock('../AddIngredientDialog', () => ({ AddIngredientDialog: () => null }))
+
+const producto = { id: 'p1', name: 'Pastel', price: 100 }
+const receta = (cantidad: number) => ({
+  id: 'r1',
+  productId: 'p1',
+  portionYield: 24,
+  totalCost: 0.31,
+  prepTime: null,
+  cookTime: null,
+  notes: '',
+  lines: [
+    {
+      id: 'l1',
+      rawMaterialId: 'rm1',
+      quantity: cantidad,
+      unit: 'GRAM',
+      costPerServing: null, // sin costo derivado: el panel lo calcula con el del insumo
+      isOptional: false,
+      isVariable: false,
+      rawMaterial: { id: 'rm1', name: 'Harina', unit: 'KILOGRAM', costPerUnit: 30 },
+    },
+  ],
+})
+
+let cantidadGuardada = 250
+function montar(ui: ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const r = render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>)
+  return { ...r, rerender: (otra: ReactElement) => r.rerender(<QueryClientProvider client={qc}>{otra}</QueryClientProvider>) }
+}
+const porciones = () => document.getElementById('portionYield') as HTMLInputElement
+
+beforeEach(() => {
+  cantidadGuardada = 250
+  m.get.mockImplementation(async () => ({ data: { data: receta(cantidadGuardada) } }))
+  m.patch.mockImplementation(async (_url: string, body: { quantity: number }) => {
+    cantidadGuardada = body.quantity
+    return { data: { data: {} } }
+  })
+})
+
+describe('Editar receta', () => {
+  it('guardar un ingrediente no regresa «Porciones» a lo guardado', async () => {
+    montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+    await waitFor(() => expect(porciones().value).toBe('24'))
+
+    fireEvent.change(porciones(), { target: { value: '12' } })
+    fireEvent.click(screen.getByTitle('Editar'))
+    fireEvent.change(screen.getByDisplayValue('250'), { target: { value: '300' } })
+    fireEvent.click(screen.getByTitle('Guardar'))
+
+    await waitFor(() => expect(m.get).toHaveBeenCalledTimes(2)) // la receta se volvió a leer
+    await waitFor(() => expect(screen.getByText(/300\.00/)).toBeTruthy())
+    expect(porciones().value).toBe('12')
+  })
+
+  it('al cerrar y volver a abrir sí carga lo guardado', async () => {
+    const { rerender } = montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+    await waitFor(() => expect(porciones().value).toBe('24'))
+    fireEvent.change(porciones(), { target: { value: '12' } })
+
+    rerender(<RecipeDialog open={false} onOpenChange={() => undefined} mode="edit" product={producto} />)
+    rerender(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+    await waitFor(() => expect(porciones().value).toBe('24'))
+  })
+
+  it('250 g de un insumo a $30/kg cuestan $7.50, no $7,500', async () => {
+    montar(<RecipeDialog open onOpenChange={() => undefined} mode="edit" product={producto} />)
+    await waitFor(() => expect(screen.getByText(/Harina/)).toBeTruthy())
+    const renglon = screen.getByText(/250\.00/).textContent ?? ''
+    expect(renglon).toMatch(/0\.25/) // «(= 0.25 kg)»
+    expect(renglon).toMatch(/7\.50/)
+    expect(renglon).not.toMatch(/7,500/)
+  })
+})

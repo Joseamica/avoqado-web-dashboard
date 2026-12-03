@@ -43,7 +43,11 @@ let mockLinking: { enabled: boolean | undefined; isError: boolean; refetch: () =
   isError: false,
   refetch: () => {},
 }
-vi.mock('@/services/saleVerification.org.service', () => ({
+vi.mock('@/services/saleVerification.org.service', async () => ({
+  // El texto de «con qué venta choca» es el real: el mismo que «Razón» en Ventas.
+  numberAlertText: (
+    await vi.importActual<typeof import('@/services/saleVerification.org.service')>('@/services/saleVerification.org.service')
+  ).numberAlertText,
   useOrgLinkingNumberEnabled: () => mockLinking,
 }))
 
@@ -86,9 +90,18 @@ vi.mock('@/hooks/use-toast', () => ({ toast: (...args: unknown[]) => mockToast(.
 // own tests; here we only need to trigger the page's onUpload callback.
 // ---------------------------------------------------------------------------
 vi.mock('@/pages/playtelecom/Stock/components/BulkUploadSection', () => ({
-  BulkUploadSection: ({ onUpload, formatHint }: { onUpload?: (file: File) => Promise<unknown>; formatHint?: string }) => (
+  BulkUploadSection: ({
+    onUpload,
+    formatHint,
+    summaryLabels,
+  }: {
+    onUpload?: (file: File) => Promise<unknown>
+    formatHint?: string
+    summaryLabels?: { success?: string }
+  }) => (
     <>
       <p>{formatHint}</p>
+      {summaryLabels?.success && <p>{`etiqueta-carga: ${summaryLabels.success}`}</p>}
       <button
         onClick={() => {
           const file = new File(['dummy'], 'ventas.xlsx')
@@ -453,6 +466,64 @@ describe('ManualSalesUpload — columnas no leídas', () => {
       expect(badges[0].closest('tr')).toHaveTextContent('8952140063000001234')
     })
 
+    it('prendido: «Repetido» dice con qué venta choca y con qué fila del archivo (hz:0b19f986:D2)', async () => {
+      mockLinking = { enabled: true, isError: false, refetch: vi.fn() }
+      mockParseSalesFile.mockResolvedValue({
+        rows: SAMPLE_ROWS.map(r => ({ ...r, linkingNumber: '5599990000' })),
+        unknownHeaders: [],
+      })
+      mockPreviewManualSales.mockResolvedValue({
+        crear: [
+          {
+            index: 0,
+            iccid: '8952140063000001234',
+            storeName: 'BAE Pavón',
+            linkingDuplicate: true,
+            linkingDuplicateOf: {
+              total: 2,
+              matches: [
+                {
+                  kind: 'SALE',
+                  verificationId: 'sv-1',
+                  status: 'COMPLETED',
+                  date: '2026-11-30T18:00:00.000Z',
+                  staffName: 'Ana López',
+                  venueName: 'BAE CENTRO',
+                },
+              ],
+            },
+            linkingDuplicateRows: [2],
+          },
+          { index: 1, iccid: '8952140063000001235', storeName: 'BAE Pavón' },
+        ],
+        omitir: [],
+        error: [],
+      })
+      render(<ManualSalesUpload />)
+
+      await uploadSampleFile()
+      const fila = (await screen.findByText('Repetido')).closest('tr')!
+      // Contra la organización: quién, dónde, cuándo, en qué estado, y cuántas más.
+      expect(fila).toHaveTextContent(
+        /5599990000: # de vinculación repetido · choca con Ana López, BAE CENTRO, 30-nov.* \(Aprobada\) y 1 más/,
+      )
+      // Contra el mismo archivo: la otra fila, por el final de su SIM.
+      expect(fila).toHaveTextContent('También en este archivo: SIM …001236')
+      // La fila sin repetido no dice nada de esto.
+      expect(screen.getByText('8952140063000001235').closest('tr')).not.toHaveTextContent('choca con')
+    })
+
+    it('servidor viejo (sólo la marca): «Repetido» sale sin detalle y no truena', async () => {
+      mockLinking = { enabled: true, isError: false, refetch: vi.fn() }
+      mockPreviewManualSales.mockResolvedValue(DUP_PREVIEW)
+      render(<ManualSalesUpload />)
+
+      await uploadSampleFile()
+      const fila = (await screen.findByText('Repetido')).closest('tr')!
+      expect(fila).not.toHaveTextContent('choca con')
+      expect(fila).not.toHaveTextContent('También en este archivo')
+    })
+
     it('prendido: el portado repetido también dice «Repetido»', async () => {
       mockLinking = { enabled: true, isError: false, refetch: vi.fn() }
       mockPreviewManualSales.mockResolvedValue({
@@ -481,6 +552,76 @@ describe('ManualSalesUpload — columnas no leídas', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
       expect(refetch).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // hz:0b19f986:D6 — al crear, una fila que falla no se perdía de vista: la pantalla decía «2 con error» sin decir cuáles,
+  // la tabla seguía marcando «Crear» en todas y la tarjeta de arriba decía «Exitosos: 11».
+  describe('después de «Crear», cada fila dice cómo terminó', () => {
+    beforeEach(() => {
+      mockApplyManualSales.mockReset()
+      mockLinking = { enabled: false, isError: false, refetch: vi.fn() }
+      mockParseSalesFile.mockResolvedValue({ rows: SAMPLE_ROWS, unknownHeaders: [] })
+    })
+
+    const APLICADO: BulkManualSalesResult = {
+      crear: [{ index: 0, iccid: '8952140063000001234', storeName: 'BAE Pavón' }],
+      omitir: [{ index: 1, iccid: '8952140063000001235', storeName: 'BAE Pavón', motivo: 'ICCID ya vendido' }],
+      error: [{ index: 2, iccid: '8952140063000001236', storeName: 'BAE Papagayo', motivo: 'No se pudo registrar la venta' }],
+      created: 1,
+    }
+
+    it('marca Creada / Omitida / Error con su motivo, quita «Crear» y no manda a reenviar', async () => {
+      mockApplyManualSales.mockResolvedValue(APLICADO)
+      render(<ManualSalesUpload />)
+      await uploadSampleFile()
+      fireEvent.click(screen.getByRole('button', { name: /Crear 1 venta/i }))
+
+      expect(await screen.findByText('Resultado por fila')).toBeInTheDocument()
+      expect(screen.getByText('Creada')).toBeInTheDocument()
+      expect(screen.getByText('Omitida')).toBeInTheDocument()
+      // «Error» y no «No se creó»: con una base lenta la venta pudo guardarse igual (Codex r1); el motivo lo dice.
+      expect(screen.getByText('Error')).toBeInTheDocument()
+      expect(screen.getByText('No se pudo registrar la venta')).toBeInTheDocument()
+      // La tabla ya no ofrece «Crear» (volver a mandar todo el lote no es la salida).
+      expect(screen.queryByText('Crear')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Crear \d+ venta/i })).not.toBeInTheDocument()
+      // Sin instrucción de reenviar: sin el candado de D5 (hz:0b19f986:D5) puede duplicar una venta ya guardada.
+      expect(screen.queryByText(/vuelve a subir|volver a subir|sube sólo/i)).not.toBeInTheDocument()
+    })
+
+    // Codex r2: «Crear» en el archivo A, «Nueva carga» con B mientras espera → la respuesta de A NO se pinta sobre las
+    // filas de B (las marcaba «Creada» y escondía su «Crear» aunque B nunca se mandó).
+    it('la respuesta tardía de una carga anterior no se pinta sobre el archivo nuevo', async () => {
+      let terminarA: (r: BulkManualSalesResult) => void = () => {}
+      mockApplyManualSales.mockImplementation(() => new Promise<BulkManualSalesResult>(res => (terminarA = res)))
+      render(<ManualSalesUpload />)
+      await uploadSampleFile()
+      fireEvent.click(screen.getByRole('button', { name: /Crear 1 venta/i }))
+      await waitFor(() => expect(mockApplyManualSales).toHaveBeenCalledTimes(1))
+
+      const FILA_B: ManualSaleRow = { ...SAMPLE_ROWS[0], iccid: '8952140063000009999' }
+      mockParseSalesFile.mockResolvedValue({ rows: [FILA_B], unknownHeaders: [] })
+      mockPreviewManualSales.mockResolvedValue({
+        crear: [{ index: 0, iccid: FILA_B.iccid, storeName: FILA_B.storeName }],
+        omitir: [],
+        error: [],
+      })
+      fireEvent.click(screen.getByText('mock-upload-trigger'))
+      expect(await screen.findByText('8952140063000009999')).toBeInTheDocument()
+
+      terminarA({ crear: [{ index: 0, iccid: SAMPLE_ROWS[0].iccid, storeName: 'BAE Pavón' }], omitir: [], error: [], created: 1 })
+
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Terminó la carga anterior' })))
+      expect(screen.getByText('Vista previa')).toBeInTheDocument()
+      expect(screen.queryByText('Resultado por fila')).not.toBeInTheDocument()
+      expect(screen.queryByText('Creada')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Crear 1 venta/i })).toBeInTheDocument()
+    })
+
+    it('la tarjeta de lectura del archivo dice «Listas para crear», no «Exitosos»', () => {
+      render(<ManualSalesUpload />)
+      expect(screen.getByText('etiqueta-carga: Listas para crear')).toBeInTheDocument()
     })
   })
 })

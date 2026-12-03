@@ -3,8 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { DateTime } from 'luxon'
 import { Currency } from '@/utils/currency'
 import { ComparisonPeriod } from './useDashboardData'
+import type { Cambio } from '@/lib/cambioDeCifra'
 import { useVenueDateTime } from '@/utils/datetime'
 import { DashboardProgressiveService, type FilasDeDetalle } from '@/services/dashboard.progressive.service'
+
+const comoNumero = (c: Cambio): number | null => (typeof c === 'number' ? c : null)
 
 interface UseDashboardExportProps {
   venueId: string
@@ -15,19 +18,21 @@ interface UseDashboardExportProps {
   paymentMethodsData: any[]
   totalAmount: number
   fiveStarReviews: number
-  tipStats: { totalTips: number; avgTipPercentage: number | string }
+  tipStats: { totalTips: number; avgTipPercentage: number | string | null }
   compareType: ComparisonPeriod
   comparacionLista?: boolean
   /** D15: las tarjetas (periodo actual o de comparación) vinieron marcadas `legacyUnavailable`. */
   cobrosQrIncompletos?: boolean
   comparisonLabel: string
+  /** hz:117e7d39:D9: hasta qué momento se leyó el periodo anterior (`null` = completo). */
+  comparacionHasta?: Date | null
   compareAmount: number
   compareFiveStarReviews: number
-  compareTipStats: { totalTips: number; avgTipPercentage: number | string }
-  amountChangePercentage: number
-  reviewsChangePercentage: number
-  tipsChangePercentage: number
-  tipAvgChangePercentage: number
+  compareTipStats: { totalTips: number; avgTipPercentage: number | string | null }
+  amountChangePercentage: Cambio
+  reviewsChangePercentage: Cambio
+  tipsChangePercentage: Cambio
+  tipAvgChangePercentage: Cambio
 }
 
 export const useDashboardExport = ({
@@ -44,6 +49,7 @@ export const useDashboardExport = ({
   comparacionLista,
   cobrosQrIncompletos,
   comparisonLabel,
+  comparacionHasta,
   compareAmount,
   compareFiveStarReviews,
   compareTipStats,
@@ -162,7 +168,7 @@ export const useDashboardExport = ({
         `"${t('cards.totalSales')}","${Currency(totalAmount)}"`,
         `"${t('cards.fiveStars')}","${fiveStarReviews}"`,
         `"${t('cards.totalTips')}","${Currency(tipStats.totalTips)}"`,
-        `"${t('cards.avgTipPercentage')}","${tipStats.avgTipPercentage}%"`,
+        `"${t('cards.avgTipPercentage')}","${tipStats.avgTipPercentage == null ? '—' : `${tipStats.avgTipPercentage}%`}"`,
       ].join('\n')
 
       // Create and download file
@@ -208,7 +214,7 @@ export const useDashboardExport = ({
           totalSales: totalAmount,
           fiveStarReviews,
           totalTips: tipStats.totalTips,
-          avgTipPercentage: parseFloat(String(tipStats.avgTipPercentage)),
+          avgTipPercentage: tipStats.avgTipPercentage == null ? null : parseFloat(String(tipStats.avgTipPercentage)),
           totalPayments: completePayments.length,
           totalReviews: completeReviews.length,
         },
@@ -227,18 +233,32 @@ export const useDashboardExport = ({
           ? {
               type: compareType,
               label: comparisonLabel,
+              // El periodo anterior se leyó sólo hasta este momento («a la misma hora»); `null` = completo (hz:117e7d39:D9).
+              comparedUntil: comparacionHasta?.toISOString() ?? null,
               data: {
                 totalSales: compareAmount,
                 fiveStarReviews: compareFiveStarReviews,
                 totalTips: compareTipStats.totalTips,
-                avgTipPercentage: parseFloat(String(compareTipStats.avgTipPercentage)),
+                avgTipPercentage: compareTipStats.avgTipPercentage == null ? null : parseFloat(String(compareTipStats.avgTipPercentage)),
               },
+              // Números como siempre (o `null` sin dato); lo que antes era 0 va en `newSincePreviousZero`, no como «+100 %»
+              // (hz:117e7d39:D8). El archivo lleva lo que la pantalla enseñaba al tocar «Exportar».
               percentageChanges: {
-                sales: amountChangePercentage,
-                reviews: reviewsChangePercentage,
-                tips: tipsChangePercentage,
-                avgTipPercentage: tipAvgChangePercentage,
+                sales: comoNumero(amountChangePercentage),
+                reviews: comoNumero(reviewsChangePercentage),
+                tips: comoNumero(tipsChangePercentage),
+                avgTipPercentage: comoNumero(tipAvgChangePercentage),
               },
+              newSincePreviousZero: (
+                [
+                  ['sales', amountChangePercentage],
+                  ['reviews', reviewsChangePercentage],
+                  ['tips', tipsChangePercentage],
+                  ['avgTipPercentage', tipAvgChangePercentage],
+                ] as const
+              )
+                .filter(([, c]) => c === 'nuevo')
+                .map(([k]) => k),
             }
           : null,
       }
@@ -274,6 +294,7 @@ export const useDashboardExport = ({
     comparacionLista,
     cobrosQrIncompletos,
     comparisonLabel,
+    comparacionHasta,
     compareAmount,
     compareFiveStarReviews,
     compareTipStats,

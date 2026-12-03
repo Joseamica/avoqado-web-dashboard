@@ -434,10 +434,12 @@
         "blocked": {
           "NOT_INVENTORIED": "No lleva inventario: actívaselo en su ficha (por piezas o por receta) para poder ligarlo.",
           "SOLD_BY_WEIGHT": "Se vende por kilo: un extra no puede descontarlo.",
-          "DEDUCT_NEEDS_PREMIUM": "Lleva inventario: ligarlo para que lo descuente es del plan Premium. Sin inventario, sólo cuenta en el reporte."
+          "DEDUCT_NEEDS_PREMIUM": "Lleva inventario: ligarlo para que lo descuente es del plan {{plan}}. Sin inventario, sólo cuenta en el reporte.",
+          "DEDUCT_NEEDS_PREMIUM_SIN_PLAN": "Lleva inventario: descontarlo ya no se incluye en ningún plan. Sin inventario, sólo cuenta en el reporte."
         },
         "remove": "Quitar platillo",
-        "noInventory": "Este platillo no lleva inventario: el extra no descuenta nada y sólo cuenta en Ventas por artículo, columna «Dentro de paquete». Para que lo descuente, actívale el inventario (plan Premium).",
+        "noInventory": "Este platillo no lleva inventario: el extra no descuenta nada y sólo cuenta en Ventas por artículo, columna «Dentro de paquete». Para que lo descuente, actívale el inventario (plan {{plan}}).",
+        "noInventorySinPlan": "Este platillo no lleva inventario: el extra no descuenta nada y sólo cuenta en Ventas por artículo, columna «Dentro de paquete». Descontar ya no se incluye en ningún plan.",
         "inactive": "Inactivo",
         "required": "Elige el platillo o apaga «Este extra es un platillo del menú».",
         "exclusive": "Un extra descuenta un ingrediente o un platillo, no los dos: al prender uno se apaga el otro.",
@@ -526,7 +528,7 @@
       "deactivated": "Producto desactivado",
       "saved": "Los cambios se han guardado correctamente.",
       "statusError": "No se pudo cambiar el estado del producto.",
-      "adjustStockPremiumTitle": "Ajustar existencias es parte del plan Premium",
+      "adjustStockPremiumTitle": "Ajustar existencias es parte del plan {{plan}}",
       "adjustStockPremium": "No se cambió nada: las piezas siguen como estaban.",
       "adjustStockEnDudaTitle": "No supimos si se guardó el ajuste",
       "adjustStockEnDuda": "No supimos si se guardó. Toca Guardar otra vez: no se sumará dos veces. Si cierras la ventana, revisa las existencias antes de volver a ajustar."

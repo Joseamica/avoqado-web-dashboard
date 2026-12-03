@@ -1,11 +1,13 @@
-import { useState, useMemo, useCallback } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { focusManager, onlineManager, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/context/AuthContext'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { falloDeCarga } from '@/lib/falloDeCarga'
+import { cambioDeCifra } from '@/lib/cambioDeCifra'
 import { useSocketEvents } from '@/hooks/use-socket-events'
-import { DashboardProgressiveService, type DesgloseDeVentas } from '@/services/dashboard.progressive.service'
+import { DashboardProgressiveService, type DesgloseDeVentas, type IndicadoresDelTablero } from '@/services/dashboard.progressive.service'
+import { cortarALaMismaHora } from '@/utils/dashboard-comparison'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
 
 // Type for comparison period
@@ -21,19 +23,62 @@ export type ComparisonPeriod = 'day' | 'week' | 'month' | 'custom' | ''
  * - `cargando`: no ha llegado, espera a sus tarjetas, o se reintenta tras una falla o un vacío: ni «N/D» ni aviso.
  * - `caido`: falló, una recarga falló (TanStack guarda lo viejo: no se enseña como vigente) o vino vacía.
  */
-export function estadoDelDesglose(q: { isPending: boolean; isFetching: boolean; isError: boolean; data?: { ventas: DesgloseDeVentas | null } }): {
-  estado: 'listo' | 'cargando' | 'caido'
+export function estadoDelDesglose(q: {
+  isPending: boolean
+  isFetching: boolean
+  isError: boolean
+  isPaused?: boolean
+  data?: { ventas: DesgloseDeVentas | null }
+}): {
+  estado: EstadoDeLectura
   ventas: DesgloseDeVentas | null
 } {
-  const ventas = q.isError ? null : (q.data?.ventas ?? null)
-  if (ventas) return { estado: 'listo', ventas }
-  return { estado: q.isPending || q.isFetching ? 'cargando' : 'caido', ventas: null }
+  // hz:117e7d39:D8: la misma regla que toda lectura del panel; sin red (pausada) es caída, no un «cargando» eterno.
+  const { estado, valor } = estadoDeLectura(q, q.data?.ventas)
+  return { estado, ventas: valor }
 }
 
-export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolean } = {}) => {
+export type EstadoDeLectura = 'listo' | 'cargando' | 'caido'
+
+/** La misma regla que `estadoDelDesglose`, para cualquier lectura aparte (los indicadores de «Gráficas (Home)», hz:117e7d39:D1). */
+export function estadoDeLectura<T>(
+  q: { isPending: boolean; isFetching: boolean; isError: boolean; isPaused?: boolean },
+  valor: T | null | undefined,
+): { estado: EstadoDeLectura; valor: T | null } {
+  const v = q.isError ? null : (valor ?? null)
+  if (v) return { estado: 'listo', valor: v }
+  // Sin red la consulta se PAUSA en vez de fallar: como en `falloDeCarga`, cuenta como caída (Codex r1 #3).
+  if (q.isPaused) return { estado: 'caido', valor: null }
+  return { estado: q.isPending || q.isFetching ? 'cargando' : 'caido', valor: null }
+}
+
+/**
+ * hz:117e7d39:D8 (founder «A», 2-dic): una flecha sólo compara lecturas QUIETAS: con su dato, sin error, sin estarse pidiendo otra
+ * vez y con red. Mientras se vuelve a pedir, la flecha espera (pulso gris) y regresa con el dato nuevo: así nunca enseña una vieja,
+ * pase lo que pase por dentro de TanStack (reintentos, recargas que se cancelan, fallas a medias).
+ */
+export function comparable(q: { isError: boolean; isFetching: boolean; isPaused?: boolean }, valor: unknown): boolean {
+  return valor != null && !q.isError && !q.isFetching && !q.isPaused
+}
+
+/** Para `refetchOnReconnect` del periodo anterior: al volver internet sólo se vuelve a pedir la lectura que había fallado. */
+const siFallo = (q: { state: { status: string } }) => q.state.status === 'error'
+
+/**
+ * `conIndicadores`: pide órdenes y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
+ * `relojEnPausa`: la comparación no está a la vista (otra pestaña del Inicio): el reloj no pide nada y se pone al día al volver.
+ */
+export const useDashboardData = ({
+  conDesglose = false,
+  conIndicadores = false,
+  relojEnPausa = false,
+}: { conDesglose?: boolean; conIndicadores?: boolean; relojEnPausa?: boolean } = {}) => {
   const { t } = useTranslation('home')
+  const queryClient = useQueryClient()
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
+  // El rol efectivo (cambia con «Ver como»): los indicadores lo llevan en su llave y lo esperan, para no pedirlos dos veces.
+  const { role: rolEfectivo, isLoading: accesoCargando } = useAccess()
 
   // Get venue timezone for date calculations
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
@@ -90,6 +135,40 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     setActiveFilter('30days')
   }, [t, venueTimezone])
 
+  // hz:117e7d39:D9: si el periodo actual va a la mitad, el anterior se lee «hasta la misma hora» (como el Resumen de ventas): «Hoy» a
+  // las 12:00 contra «Ayer» completo decía que habías bajado.
+  //
+  // UN solo reloj (Codex r2): `ahora` avanza a lo más una vez cada 5 minutos, con la comparación a la vista y con internet (si no,
+  // no le carga consultas al servidor; al volver se pone al día. Sin internet cada paso estrenaba llave, sus lecturas se quedaban
+  // esperando y al volver salían todas juntas: Codex r3 #3). De `ahora` sale el corte del periodo anterior, que va en la llave de sus tres
+  // lecturas: cuando avanza, se piden solas y las tres dicen la misma hora. En ese mismo paso se relee el periodo actual, así las
+  // dos cifras son del mismo momento. Antes cada lectura decidía por su cuenta cuándo repetirse y hasta dónde cortar, y cada
+  // esquina (la respuesta que cruza la medianoche, el corte que no cambia, la reconexión) era un caso aparte.
+  // ponytail: cada 5 minutos sea cual sea el largo del periodo; si «este año» pesa en el servidor, espaciarlo según su largo.
+  const CINCO_MINUTOS = 5 * 60_000
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => {
+    if (relojEnPausa) return
+    const alDia = () => {
+      if (!focusManager.isFocused() || !onlineManager.isOnline()) return
+      setAhora(antes => (Math.floor(Date.now() / CINCO_MINUTOS) > Math.floor(antes / CINCO_MINUTOS) ? Date.now() : antes))
+    }
+    alDia()
+    const reloj = setInterval(alDia, 30_000)
+    const soltar = [focusManager.subscribe(alDia), onlineManager.subscribe(alDia)]
+    return () => {
+      clearInterval(reloj)
+      soltar.forEach(s => s())
+    }
+  }, [CINCO_MINUTOS, relojEnPausa])
+  // Hasta dónde se lee el periodo anterior (un periodo que ya terminó o que no ha empezado, completo) y su llave.
+  const anteriorLeido = useMemo(
+    () => cortarALaMismaHora(selectedRange, compareRange, venueTimezone, new Date(ahora)),
+    [selectedRange, compareRange, venueTimezone, ahora],
+  )
+  const comparacionHasta: Date | null = +anteriorLeido.to < +compareRange.to ? anteriorLeido.to : null
+  const llaveDelAnterior = [anteriorLeido.from.toISOString(), anteriorLeido.to.toISOString()]
+
   // Basic metrics query (priority load)
   const basicQuery = useQuery({
     queryKey: ['basic_metrics', venueId, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
@@ -101,35 +180,34 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     refetchOnWindowFocus: false,
     refetchOnMount: true,
   })
-  const {
-    data: basicData,
-    isLoading: isBasicLoading,
-    isError: isBasicError,
-    error: basicError,
-    refetch: refetchBasicData,
-  } = basicQuery
+  const { data: basicData, isLoading: isBasicLoading, isError: isBasicError, error: basicError, refetch: refetchBasicData } = basicQuery
 
   // Comparison data query
   const compareQuery = useQuery({
-    queryKey: ['basic_metrics_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
-    queryFn: async () => {
-      if (!compareType) return null
-      return await dashboardService.getBasicMetrics(compareRange)
-    },
+    queryKey: ['basic_metrics_compare', venueId, ...llaveDelAnterior],
+    queryFn: async () => (compareType ? await dashboardService.getBasicMetrics(anteriorLeido) : null),
     staleTime: 0,
     gcTime: 0, // Don't cache results
     refetchOnWindowFocus: false,
+    // Al volver internet no se relee: lo que cambia es su corte, y ése lo mueve el reloj (una lectura, no dos: Codex r2 #6, r3 #3).
+    // Salvo si había fallado: ésa sí se vuelve a pedir, para que su aviso no se quede hasta que alguien toque «Reintentar» (r4).
+    refetchOnReconnect: siFallo,
     refetchOnMount: true,
     enabled: !!compareType,
   })
   const { data: compareData, isLoading: isCompareLoading, refetch: refetchCompareData } = compareQuery
-  // Sin leer el periodo anterior, sus ceros y su «+100 %» no son datos.
-  const comparacionCaida = compareData === undefined && falloDeCarga(compareQuery)
-  // También mientras carga o se reintenta: hasta que llegue, no hay nada contra qué comparar.
-  const comparacionLista = compareData !== undefined
+  // hz:117e7d39:D8: si hay contra qué comparar lo dice la MISMA regla de toda lectura del panel (`estadoDeLectura`). Una recarga
+  // que falló (TanStack guarda lo de antes) o se está reintentando NO es comparación: sin flecha ni serie anterior hasta que llegue;
+  // sin red (pausada), caída. Una recarga normal que sí llega no quita la flecha.
+  // Caída: falló, o se quiso volver a pedir sin red y quedó en pausa (Codex r5 #2 de D8: con su aviso y «Reintentar»).
+  const comparacionCaida = estadoDeLectura(compareQuery, compareData).estado === 'caido' || compareQuery.isPaused
   // D15: al periodo actual O al de comparación le pueden faltar cobros del sistema anterior de QR. Con el anterior a medias, el
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
+  // Una flecha compara DOS lecturas quietas y completas (hz:117e7d39:D8; con cobros del QR anterior sin leer, sin flecha, como el
+  // Resumen de ventas). Mientras alguna se vuelve a pedir, la flecha espera.
+  const comparacionLista = comparable(basicQuery, basicData) && comparable(compareQuery, compareData) && !cobrosQrIncompletos
+  const comparacionCargando = !!compareType && !comparacionLista && !comparacionCaida && (basicQuery.isFetching || compareQuery.isFetching)
 
   // Asana 1221065540549451 (dirección B): «Ventas netas», brutas, descuentos y devoluciones van en su propia petición; nada del
   // Inicio las espera. `data.ventas === null` = al Resumen le faltaron cobros del QR anterior. Se piden DESPUÉS de las tarjetas
@@ -143,13 +221,65 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     enabled: conDesglose && basicData !== undefined,
   })
   const compareVentasQuery = useQuery({
-    queryKey: ['home_ventas_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
-    queryFn: () => dashboardService.getVentasDelInicio(compareRange),
+    queryKey: ['home_ventas_compare', venueId, ...llaveDelAnterior],
+    queryFn: () => dashboardService.getVentasDelInicio(anteriorLeido),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: siFallo,
     enabled: conDesglose && !!compareType && compareData !== undefined,
   })
+
+  // hz:117e7d39:D1: órdenes y reservas también van aparte y después de las tarjetas de su periodo, como el desglose.
+  const indicadoresQuery = useQuery({
+    // El rol va en la llave: con «Ver como» cambian los permisos y lo que el servidor deja ver (Codex r3 #3).
+    queryKey: ['home_indicadores', venueId, rolEfectivo, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
+    queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(selectedRange),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    enabled: conIndicadores && basicData !== undefined && !accesoCargando,
+  })
+  const compareIndicadoresQuery = useQuery({
+    queryKey: ['home_indicadores_compare', venueId, rolEfectivo, ...llaveDelAnterior],
+    queryFn: async (): Promise<IndicadoresDelTablero> => {
+      const hastaElCorte = await dashboardService.getIndicadores(anteriorLeido)
+      if (!comparacionHasta || !hastaElCorte?.reservationStats) return hastaElCorte
+      // Las reservas se cuentan por la hora de la CITA y «Hoy» ya trae las de la tarde: su periodo anterior va COMPLETO. Se lee una
+      // vez por periodo y se guarda, no en cada corte (Codex r1 #8), y sólo con permiso de Reservaciones.
+      // ponytail: una lectura entera de indicadores sólo por las reservas; si pesa, que el SERVIDOR corte sólo los cobros.
+      const completo = await queryClient.fetchQuery({
+        queryKey: ['home_reservas_del_anterior', venueId, rolEfectivo, compareRange.from.toISOString(), compareRange.to.toISOString()],
+        queryFn: () => dashboardService.getIndicadores(compareRange),
+        staleTime: Infinity,
+        gcTime: 6 * CINCO_MINUTOS,
+      })
+      return { ...hastaElCorte, reservationStats: completo.reservationStats }
+    },
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: siFallo,
+    enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
+  })
+
+  // En cada paso del reloj se relee también el periodo actual, mientras no hubiera terminado ya en el paso anterior: así hay una
+  // lectura más, completa, al terminar el periodo, y ahí se detiene. Una lectura que nunca llegó no se reintenta sola: tiene su
+  // aviso con «Reintentar». Si ya hay una en camino el paso se une a ella, salvo en esa última: tiene que SALIR con el periodo ya
+  // cerrado (Codex r3 #1: la que salió a las 23:59 no trae el último minuto).
+  const pasoAnterior = useRef(ahora)
+  useEffect(() => {
+    const antes = pasoAnterior.current
+    pasoAnterior.current = ahora
+    if (antes === ahora || antes >= +selectedRange.to) return
+    const releer = (q: { dataUpdatedAt: number; refetch: (o: { cancelRefetch: boolean }) => unknown }) =>
+      q.dataUpdatedAt > 0 && void q.refetch({ cancelRefetch: ahora >= +selectedRange.to })
+    releer(basicQuery)
+    if (conDesglose) releer(ventasQuery)
+    if (conIndicadores) releer(indicadoresQuery)
+    // Sólo al avanzar el reloj: cambiar de periodo ya pide sus lecturas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahora])
 
   // Register socket event handlers
   useSocketEvents(
@@ -158,6 +288,7 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
       console.log('Received payment update:', data)
       refetchBasicData()
       if (conDesglose) void ventasQuery.refetch()
+      if (conIndicadores) void indicadoresQuery.refetch()
     },
     data => {
       console.log('Received shift update:', data)
@@ -211,8 +342,13 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
 
   // Calculate tip-related metrics
   const tipStats = useMemo(() => {
-    if (summary) return { totalTips: summary.totalTips, avgTipPercentage: (summary.avgTipPercentage || 0).toFixed(1) }
-    if (!filteredPayments?.length) return { totalTips: 0, avgTipPercentage: 0 }
+    if (summary)
+      return {
+        totalTips: summary.totalTips,
+        avgTipPercentage: (summary.avgTipPercentage || 0).toFixed(1),
+        promedioCrudo: summary.avgTipPercentage || 0,
+      }
+    if (!filteredPayments?.length) return { totalTips: 0, avgTipPercentage: 0, promedioCrudo: 0 }
 
     const paymentsWithTips = filteredPayments.filter((payment: any) => payment.tips && payment.tips.length > 0)
 
@@ -235,6 +371,8 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     return {
       totalTips,
       avgTipPercentage: (avgTipPercentage || 0).toFixed(1),
+      // Sin redondear: comparar 0.04 % contra 0.06 % no es «nuevo» (Codex r3 #3 de D8).
+      promedioCrudo: avgTipPercentage || 0,
     }
   }, [summary, filteredPayments])
 
@@ -268,8 +406,13 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
   }, [compareAmount, compareTotalTransactions])
 
   const compareTipStats = useMemo(() => {
-    if (compareSummary) return { totalTips: compareSummary.totalTips, avgTipPercentage: (compareSummary.avgTipPercentage || 0).toFixed(1) }
-    if (!comparePayments?.length) return { totalTips: 0, avgTipPercentage: '0' }
+    if (compareSummary)
+      return {
+        totalTips: compareSummary.totalTips,
+        avgTipPercentage: (compareSummary.avgTipPercentage || 0).toFixed(1),
+        promedioCrudo: compareSummary.avgTipPercentage || 0,
+      }
+    if (!comparePayments?.length) return { totalTips: 0, avgTipPercentage: '0', promedioCrudo: 0 }
 
     const paymentsWithTips = comparePayments.filter((payment: any) => payment.tips && payment.tips.length > 0)
 
@@ -292,34 +435,22 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     return {
       totalTips,
       avgTipPercentage: (avgTipPercentage || 0).toFixed(1),
+      // Sin redondear: comparar 0.04 % contra 0.06 % no es «nuevo» (Codex r3 #3 de D8).
+      promedioCrudo: avgTipPercentage || 0,
     }
   }, [compareSummary, comparePayments])
 
-  // Calculate comparison percentages
-  const getComparisonPercentage = (currentValue: number, previousValue: number): number => {
-    if (previousValue === 0) return currentValue > 0 ? 100 : 0
-    return Math.round(((currentValue - previousValue) / previousValue) * 100)
-  }
-
-  const amountChangePercentage = useMemo(() => {
-    return getComparisonPercentage(totalAmount, compareAmount)
-  }, [totalAmount, compareAmount])
-
-  const reviewsChangePercentage = useMemo(() => {
-    return getComparisonPercentage(fiveStarReviews, compareFiveStarReviews)
-  }, [fiveStarReviews, compareFiveStarReviews])
-
-  const tipsChangePercentage = useMemo(() => {
-    return getComparisonPercentage(tipStats.totalTips, compareTipStats.totalTips)
-  }, [tipStats.totalTips, compareTipStats.totalTips])
-
-  const tipAvgChangePercentage = useMemo(() => {
-    return getComparisonPercentage(parseFloat(String(tipStats.avgTipPercentage)), parseFloat(String(compareTipStats.avgTipPercentage)))
-  }, [tipStats.avgTipPercentage, compareTipStats.avgTipPercentage])
-
-  const transactionsChangePercentage = useMemo(() => {
-    return getComparisonPercentage(totalTransactions, compareTotalTransactions)
-  }, [totalTransactions, compareTotalTransactions])
+  // hz:117e7d39:D8: TODA flecha contra el periodo anterior sale de `cambioDeCifra` (contra $0, «nuevo»; nunca «+100 %»). Si se
+  // pinta o no lo decide `comparacionLista` en cada pantalla.
+  const amountChangePercentage = cambioDeCifra(totalAmount, compareAmount)
+  const reviewsChangePercentage = cambioDeCifra(fiveStarReviews, compareFiveStarReviews)
+  const tipsChangePercentage = cambioDeCifra(tipStats.totalTips, compareTipStats.totalTips)
+  // Un promedio sin cobros no es 0: no tiene dato, y no da «nuevo» ni «sin cambio» (Codex r1 #6).
+  const tipAvgChangePercentage = cambioDeCifra(
+    totalTransactions > 0 ? tipStats.promedioCrudo : null,
+    compareTotalTransactions > 0 ? compareTipStats.promedioCrudo : null,
+  )
+  const transactionsChangePercentage = cambioDeCifra(totalTransactions, compareTotalTransactions)
 
   // Sin el desglose (cargando, falla, server viejo o `null`) no se inventa un $0: el Inicio enseña «cargando» o «—». Si una
   // RECARGA falla, TanStack conserva el dato anterior: no se enseña como vigente (Codex r4 #1).
@@ -328,87 +459,108 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
   const ventas = actual.ventas
   const compareVentas = anterior.ventas
   const ventasCargando = actual.estado === 'cargando'
-  // Sin el periodo anterior listo no hay flecha ni «N/D»; si cayó, su propio aviso con «Reintentar».
-  const sinComparacionDeVentas = anterior.estado !== 'listo'
-  const comparacionDeVentasCaida = anterior.estado === 'caido'
-  const ventasChange = useMemo(
-    () => ({
-      netSales: getComparisonPercentage(ventas?.netSales ?? 0, compareVentas?.netSales ?? 0),
-      grossSales: getComparisonPercentage(ventas?.grossSales ?? 0, compareVentas?.grossSales ?? 0),
-      discounts: getComparisonPercentage(ventas?.discounts ?? 0, compareVentas?.discounts ?? 0),
-      refunds: getComparisonPercentage(ventas?.refunds ?? 0, compareVentas?.refunds ?? 0),
-    }),
-    [ventas, compareVentas],
+  // Sin las dos lecturas quietas no hay flecha ni «N/D» (hz:117e7d39:D8); si cayó el periodo anterior, su aviso con «Reintentar».
+  const ventasComparables = comparable(ventasQuery, ventas) && comparable(compareVentasQuery, compareVentas)
+  const sinComparacionDeVentas = !ventasComparables
+  // También si se quiso volver a pedir sin red y quedó en pausa con lo de antes (Codex r6 #2 de D8): su aviso y «Reintentar».
+  const comparacionDeVentasCaida = anterior.estado === 'caido' || compareVentasQuery.isPaused
+  const comparacionDeVentasCargando = !ventasComparables && (ventasQuery.isFetching || compareVentasQuery.isFetching)
+  const ventasChange = {
+    netSales: cambioDeCifra(ventas?.netSales, compareVentas?.netSales),
+    grossSales: cambioDeCifra(ventas?.grossSales, compareVentas?.grossSales),
+    discounts: cambioDeCifra(ventas?.discounts, compareVentas?.discounts),
+    refunds: cambioDeCifra(ventas?.refunds, compareVentas?.refunds),
+  }
+
+  // Contra el PROMEDIO del periodo anterior (antes el Inicio lo pintaba con el total como base); sin cobros no hay promedio.
+  const avgTicketChangePercentage = cambioDeCifra(
+    totalTransactions > 0 ? avgTicket : null,
+    compareTotalTransactions > 0 ? compareAvgTicket : null,
   )
 
-  const avgTicketChangePercentage = useMemo(() => {
-    return getComparisonPercentage(avgTicket, compareAvgTicket)
-  }, [avgTicket, compareAvgTicket])
+  // hz:117e7d39:D1: lo que no llegó o no tiene dato es `null` (la tarjeta dice «—»), y sin los dos periodos no hay flecha.
+  const ind = estadoDeLectura(indicadoresQuery, indicadoresQuery.data)
+  const indAnterior = estadoDeLectura(compareIndicadoresQuery, compareIndicadoresQuery.data)
+  const actualInd = ind.valor
+  const anteriorInd = indAnterior.valor
+  // La misma regla que todas las flechas (hz:117e7d39:D8): contra 0, «nuevo»; si falta un lado, sin flecha.
+  const cambio = cambioDeCifra
 
-  // New order stats from enhanced basic-metrics (backend provides these directly)
-  const orderStats = useMemo(() => {
-    const stats = basicData?.orderStats
-    const compareStats = compareData?.orderStats
-    if (!stats) {
-      return {
-        totalOrders: 0,
-        avgItemsPerOrder: 0,
-        uniqueCustomers: 0,
-        totalDiscounts: 0,
-        avgCovers: 0,
-        totalOrdersChange: 0,
-        avgItemsPerOrderChange: 0,
-        uniqueCustomersChange: 0,
-        totalDiscountsChange: 0,
-        avgCoversChange: 0,
-      }
-    }
-    return {
-      ...stats,
-      totalOrdersChange: compareStats ? getComparisonPercentage(stats.totalOrders, compareStats.totalOrders) : 0,
-      avgItemsPerOrderChange: compareStats ? getComparisonPercentage(stats.avgItemsPerOrder, compareStats.avgItemsPerOrder) : 0,
-      uniqueCustomersChange: compareStats ? getComparisonPercentage(stats.uniqueCustomers, compareStats.uniqueCustomers) : 0,
-      totalDiscountsChange: compareStats ? getComparisonPercentage(stats.totalDiscounts, compareStats.totalDiscounts) : 0,
-      avgCoversChange: compareStats ? getComparisonPercentage(stats.avgCovers, compareStats.avgCovers) : 0,
-    }
-  }, [basicData?.orderStats, compareData?.orderStats])
+  const orderStats = {
+    totalOrders: actualInd?.orderStats.totalOrders ?? null,
+    avgItemsPerOrder: actualInd?.orderStats.avgItemsPerOrder ?? null,
+    uniqueCustomers: actualInd?.orderStats.uniqueCustomers ?? null,
+    avgCovers: actualInd?.orderStats.avgCovers ?? null,
+    totalOrdersChange: cambio(actualInd?.orderStats.totalOrders, anteriorInd?.orderStats.totalOrders),
+    avgItemsPerOrderChange: cambio(actualInd?.orderStats.avgItemsPerOrder, anteriorInd?.orderStats.avgItemsPerOrder),
+    uniqueCustomersChange: cambio(actualInd?.orderStats.uniqueCustomers, anteriorInd?.orderStats.uniqueCustomers),
+    avgCoversChange: cambio(actualInd?.orderStats.avgCovers, anteriorInd?.orderStats.avgCovers),
+  }
 
-  // New labor stats from enhanced basic-metrics
-  const laborStats = useMemo(() => {
-    const stats = basicData?.laborStats
-    const compareStats = compareData?.laborStats
-    if (!stats) {
-      return { totalLaborHours: 0, activeShifts: 0, totalLaborHoursChange: 0 }
-    }
-    return {
-      ...stats,
-      totalLaborHoursChange: compareStats ? getComparisonPercentage(stats.totalLaborHours, compareStats.totalLaborHours) : 0,
-    }
-  }, [basicData?.laborStats, compareData?.laborStats])
+  // `reservationStats: null` = quien mira no tiene permiso de Reservaciones (Codex r2 #3).
+  const reservasSinPermiso = !!actualInd && actualInd.reservationStats === null
+  const reservationStats = {
+    total: actualInd?.reservationStats?.total ?? null,
+    noShowRate: actualInd?.reservationStats?.noShowRate ?? null,
+    cancellationRate: actualInd?.reservationStats?.cancellationRate ?? null,
+    totalChange: cambio(actualInd?.reservationStats?.total, anteriorInd?.reservationStats?.total),
+    noShowRateChange: cambio(actualInd?.reservationStats?.noShowRate, anteriorInd?.reservationStats?.noShowRate),
+    cancellationRateChange: cambio(actualInd?.reservationStats?.cancellationRate, anteriorInd?.reservationStats?.cancellationRate),
+  }
 
-  // SPLH = Sales Per Labor Hour
-  const splh = useMemo(() => {
-    if (!laborStats.totalLaborHours || laborStats.totalLaborHours === 0) return 0
-    return totalAmount / laborStats.totalLaborHours
-  }, [totalAmount, laborStats.totalLaborHours])
-
-  const splhChange = useMemo(() => {
-    const compareLaborHours = compareData?.laborStats?.totalLaborHours || 0
-    const compareSplh = compareLaborHours > 0 ? compareAmount / compareLaborHours : 0
-    return getComparisonPercentage(splh, compareSplh)
-  }, [splh, compareAmount, compareData?.laborStats?.totalLaborHours])
-
-  // Reservation stats (placeholder — will be populated when backend provides them)
-  const reservationStats = useMemo(
-    () => ({
-      total: 0,
-      noShowRate: 0,
-      cancellationRate: 0,
-      totalChange: 0,
-      noShowRateChange: 0,
-      cancellationRateChange: 0,
-    }),
-    [],
+  // hz:117e7d39:D8: la comparación de una fuente aparte está «lista» sólo con sus dos lecturas quietas; si no, espera (o cayó).
+  const comparacionDeFuente = (
+    estadoActual: EstadoDeLectura,
+    estadoAnterior: EstadoDeLectura,
+    qActual: { isError: boolean; isFetching: boolean; isPaused?: boolean },
+    vActual: unknown,
+    qAnterior: { isError: boolean; isFetching: boolean; isPaused?: boolean },
+    vAnterior: unknown,
+  ): EstadoDeLectura =>
+    // Caída sólo si de verdad falló o quedó en pausa sin red (Codex r4 #1 y r5 #1: ni pulso eterno ni aviso antes de tiempo, p. ej.
+    // mientras el periodo anterior todavía espera a sus tarjetas para arrancar).
+    comparacionCaida || estadoAnterior === 'caido' || estadoActual === 'caido' || qActual.isPaused || qAnterior.isPaused
+      ? 'caido'
+      : comparable(qActual, vActual) && comparable(qAnterior, vAnterior)
+        ? 'listo'
+        : 'cargando'
+  // De dónde sale cada tarjeta que no viene en `basic-metrics`, y en qué va su lectura (la pinta `DashboardMetrics`). Si cayó el
+  // periodo anterior de `basic-metrics`, sus lecturas aparte nunca arrancan: también cuentan como caídas (Codex r1 #3).
+  const fuentes: Record<'indicadores' | 'ventas', { estado: EstadoDeLectura; comparacion: EstadoDeLectura }> = {
+    indicadores: {
+      estado: ind.estado,
+      comparacion: comparacionDeFuente(
+        ind.estado,
+        indAnterior.estado,
+        indicadoresQuery,
+        ind.valor,
+        compareIndicadoresQuery,
+        indAnterior.valor,
+      ),
+    },
+    ventas: {
+      estado: actual.estado,
+      comparacion: comparacionDeFuente(actual.estado, anterior.estado, ventasQuery, ventas, compareVentasQuery, compareVentas),
+    },
+  }
+  const TARJETAS_DE_RESERVAS = ['total_reservations', 'no_show_rate', 'cancellation_rate']
+  const paraLasDeReservas = (v: string) => Object.fromEntries(TARJETAS_DE_RESERVAS.map(id => [id, v]))
+  // Por qué una tarjeta dice «—» cuando no es falta de datos del periodo.
+  const motivoSinDato: Partial<Record<string, string>> = {
+    ...(basicData?.legacyUnavailable ? { avg_ticket: 'cards.sinDato.cobrosIncompletos' } : {}),
+    ...(reservasSinPermiso ? paraLasDeReservas('cards.sinPermiso.reservas') : {}),
+  }
+  // Las tarjetas de reservas comparan contra el periodo anterior COMPLETO: su texto no dice «a la misma hora» (Codex r1 #6 de D9).
+  const etiquetaDeTarjeta: Partial<Record<string, string>> = comparacionHasta ? paraLasDeReservas(comparisonLabel) : {}
+  // «Descuentos» de Gráficas (Home): sin flecha contra una base de $0 (Codex r2 #1). El Inicio sigue con `ventasChange`.
+  const descuentosChange = cambio(ventas?.discounts, compareVentas?.discounts)
+  // «Ticket promedio» de Gráficas (Home): sin cobros no hay promedio («—»), y contra una base de $0 no hay flecha (Codex r3 #1). El
+  // Inicio sigue con `avgTicket`.
+  // Si al periodo le faltaron cobros del QR anterior, el promedio no es de fiar: «—» sin afirmar «Sin cobros» (Codex r4 #6).
+  const ticketPromedio = totalTransactions > 0 && !basicData?.legacyUnavailable ? avgTicket : null
+  const ticketPromedioChange = cambio(
+    ticketPromedio,
+    compareTotalTransactions > 0 && !compareData?.legacyUnavailable ? compareAvgTicket : null,
   )
 
   return {
@@ -420,7 +572,8 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     setCompareRange,
     compareType,
     setCompareType,
-    comparisonLabel,
+    // «ayer, a la misma hora» mientras el periodo anterior se lea cortado (hz:117e7d39:D9).
+    comparisonLabel: comparacionHasta ? t('comparison.untilSameTime', { periodo: comparisonLabel }) : comparisonLabel,
     setComparisonLabel,
     activeFilter,
     setActiveFilter,
@@ -431,7 +584,10 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     basicQuery,
     compareQuery,
     comparacionCaida,
+    comparacionHasta,
+    comparacionHastaLaMismaHora: comparacionHasta !== null,
     comparacionLista,
+    comparacionCargando,
     cobrosQrIncompletos,
     isBasicLoading,
     isBasicError,
@@ -441,7 +597,8 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     isCompareLoading,
     totalAmount,
     fiveStarReviews,
-    tipStats,
+    // Sin cobros, el promedio de propina no es 0 %: «—» (Codex r3 #3 de D8).
+    tipStats: { ...tipStats, avgTipPercentage: totalTransactions > 0 ? tipStats.avgTipPercentage : null },
     paymentMethodsData,
     performanceByWeekday,
     amountChangePercentage,
@@ -452,7 +609,11 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     filteredReviews,
     compareAmount,
     compareFiveStarReviews,
-    compareTipStats,
+    // Sin cobros en el periodo anterior, su promedio de propina no es 0 % (Codex r4 #4 de D8: el archivo lo guardaba en 0).
+    compareTipStats: {
+      ...compareTipStats,
+      avgTipPercentage: compareTotalTransactions > 0 ? compareTipStats.avgTipPercentage : null,
+    },
     comparePayments,
     comparePerformanceByWeekday,
     compareTotalTransactions,
@@ -468,11 +629,17 @@ export const useDashboardData = ({ conDesglose = false }: { conDesglose?: boolea
     compareVentasQuery,
     sinComparacionDeVentas,
     comparacionDeVentasCaida,
+    comparacionDeVentasCargando,
     // New engine-driven values
     orderStats,
-    laborStats,
-    splh,
-    splhChange,
     reservationStats,
+    indicadoresQuery,
+    compareIndicadoresQuery,
+    fuentes,
+    motivoSinDato,
+    etiquetaDeTarjeta,
+    descuentosChange,
+    ticketPromedio,
+    ticketPromedioChange,
   }
 }

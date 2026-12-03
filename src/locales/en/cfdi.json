@@ -168,7 +168,8 @@
       "cancelPending": "The previous invoice is not cancelled yet.",
       "saleRefunded": "This sale was fully refunded",
       "saleRefundedDetail": "There is nothing to invoice.",
-      "forbidden": "You can't invoice from here: either your user isn't allowed to issue invoices, or the business plan doesn't include invoicing (it comes with the Premium plan). Ask the business owner.",
+      "forbidden": "You can't invoice from here: either your user isn't allowed to issue invoices, or the business plan doesn't include invoicing (it comes with the {{plan}} plan). Ask the business owner.",
+      "forbiddenSinPlan": "You can't invoice from here: either your user isn't allowed to issue invoices, or the business doesn't have invoicing (it is no longer included in any plan). Ask the business owner.",
       "notFound": "Could not determine who issues this sale's invoice.",
       "orderNotFound": "This sale does not belong to this business.",
       "generic": "Could not issue the invoice."
