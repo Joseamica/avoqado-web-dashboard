@@ -352,23 +352,39 @@ export default function Home() {
       })
     // El fin es exclusivo (4:00 a. m.): se enseña su último minuto, 3:59 a. m.
     const hasta = a.enCurso ? t('newHome.performance.porHora.ahora') : cuando(DateTime.fromISO(a.fin).minus({ minutes: 1 }).toISO()!)
+    // Si el periodo de comparación del Inicio no se pudo leer, el aviso dice «sólo el periodo actual»: esta fila tampoco compara
+    // (Codex panel r1 #6). Mientras se vuelve a pedir, espera con las demás.
+    const tiempo =
+      a.segundos < 3600
+        ? `${Math.max(1, Math.round(a.segundos / 60))} min`
+        : `${new Intl.NumberFormat(localeCode, { maximumFractionDigits: 1 }).format(a.segundos / 3600)} h`
     return {
       ...base,
       value: `${Currency(a.ventasPorHora, false)}/h`,
-      sinDato: false,
-      esperando: vph.esperando,
+      sinDato: sinComparacionDelInicio,
+      esperando: vph.esperando || dashboardData.comparacionCargando,
       nota: (
         <>
           {t('newHome.performance.porHora.cuenta', {
             cobrado: Currency(a.cobrado, false),
-            horas: new Intl.NumberFormat(localeCode, { maximumFractionDigits: 1 }).format(a.segundos / 3600),
+            tiempo,
             ventana: `${cuando(a.inicio)} – ${hasta}`,
           })}
           {porRevisar}
         </>
       ),
     }
-  }, [conVentasPorHora, vph, navigate, fullBasePath, t, venueTimezone, localeCode])
+  }, [
+    conVentasPorHora,
+    vph,
+    navigate,
+    fullBasePath,
+    t,
+    venueTimezone,
+    localeCode,
+    sinComparacionDelInicio,
+    dashboardData.comparacionCargando,
+  ])
 
   const detailRows = useMemo(
     (): FilaDeRendimiento[] => [

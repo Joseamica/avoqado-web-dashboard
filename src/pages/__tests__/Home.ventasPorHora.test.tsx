@@ -13,13 +13,16 @@ const m = vi.hoisted(() => ({
   porHora: (() => Promise.resolve({})) as () => Promise<unknown>,
   pedidos: [] as Array<Record<string, string>>,
   categoria: 'FOOD_SERVICE',
+  comparaFalla: false,
+  hash: '',
   puedeAsistencia: true,
   ANIO_COMPARA: 2020,
   navegar: [] as string[],
 }))
 vi.mock('@/services/dashboard.progressive.service', () => ({
   DashboardProgressiveService: class {
-    getBasicMetrics() {
+    getBasicMetrics(rango: { from: Date }) {
+      if (m.comparaFalla && rango.from.getUTCFullYear() === m.ANIO_COMPARA) return Promise.reject(new Error('500'))
       return Promise.resolve({
         summary: { totalAmount: 1200, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 },
         payments: [],
@@ -116,7 +119,7 @@ function pintar() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[`/home${m.hash}`]}>
         <Home />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -130,6 +133,8 @@ beforeEach(() => {
   m.navegar = []
   m.categoria = 'FOOD_SERVICE'
   m.puedeAsistencia = true
+  m.comparaFalla = false
+  m.hash = ''
   m.porHora = () => Promise.resolve({ checadorApagado: false, actual: periodo(), anterior: periodo({ cobrado: 1000, ventasPorHora: 250 }) })
 })
 afterEach(() => client?.clear())
@@ -138,10 +143,15 @@ describe('Inicio › Rendimiento › Ventas por hora laboral (hz:117e7d39:D5)', 
   it('restaurante con Asistencia: la cifra, la cuenta debajo y la flecha contra el periodo de comparación', async () => {
     pintar()
     await screen.findByText('$300.00/h')
-    expect(fila()).toHaveTextContent('newHome.performance.porHora.cuenta|$1,200.00|4')
+    expect(fila()).toHaveTextContent('newHome.performance.porHora.cuenta|$1,200.00|4 h')
     expect(fila()).toHaveTextContent('+20%')
     // Pide los días de negocio del periodo y de su comparación, en la zona del negocio.
-    expect(m.pedidos[0]).toEqual({ desde: '2026-09-30', hasta: '2026-10-01', anteriorDesde: '2020-09-30', anteriorHasta: '2020-10-01' })
+    expect(m.pedidos[0]).toMatchObject({
+      desde: '2026-09-30',
+      hasta: '2026-10-01',
+      anteriorDesde: '2020-09-30',
+      anteriorHasta: '2020-10-01',
+    })
   })
 
   it('otro giro (tienda) o sin permiso de Asistencia: no hay fila y no se pide nada', async () => {
@@ -214,5 +224,39 @@ describe('Inicio › Rendimiento › Ventas por hora laboral (hz:117e7d39:D5)', 
     fireEvent.click(reintentar)
     await screen.findByText('$300.00/h')
     await waitFor(() => expect(m.pedidos.length).toBeGreaterThanOrEqual(2))
+  })
+
+  it('Codex panel r1 #9: un minuto registrado se ve como «1 min», no «÷ 0 h»', async () => {
+    m.porHora = () =>
+      Promise.resolve({ checadorApagado: false, actual: periodo({ cobrado: 60, segundos: 60, ventasPorHora: 3600 }), anterior: null })
+    pintar()
+    await screen.findByText('$3,600.00/h')
+    expect(fila()).toHaveTextContent('newHome.performance.porHora.cuenta|$60.00|1 min')
+  })
+
+  it('Codex panel r1 #6: si el periodo de comparación del Inicio no se pudo leer, esta fila tampoco compara', async () => {
+    m.comparaFalla = true
+    pintar()
+    await screen.findByText('$300.00/h')
+    await screen.findByText('newHome.performance.compareFailed')
+    expect(fila()).not.toHaveTextContent('%')
+  })
+
+  it('Codex panel r1 #3: sin red a media recarga, no se queda la cifra vieja: «No se pudo leer» y «Reintentar»', async () => {
+    pintar()
+    await screen.findByText('$300.00/h')
+    onlineManager.setOnline(false)
+    void client.refetchQueries({ queryKey: ['home_ventas_por_hora'] })
+    await screen.findByRole('button', { name: 'newHome.performance.porHora.reintentar' })
+    expect(fila()).not.toHaveTextContent('$300.00/h')
+    onlineManager.setOnline(true)
+  })
+
+  it('Codex panel r1 #5: con «Centro de negocios» a la vista no se pide', async () => {
+    m.hash = '#business'
+    pintar()
+    await waitFor(() => expect(screen.queryByText('newHome.performance.netSales')).toBeNull())
+    await new Promise(r => setTimeout(r, 300))
+    expect(m.pedidos).toHaveLength(0)
   })
 })

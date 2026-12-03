@@ -422,7 +422,7 @@
         "salesPerLaborHour": "Ventas por hora laboral"
       },
       "porHora": {
-        "cuenta": "{{cobrado}} cobrado ÷ {{horas}} h · {{ventana}}",
+        "cuenta": "{{cobrado}} cobrado ÷ {{tiempo}} · {{ventana}}",
         "ahora": "ahora",
         "sinHoras": "Sin horas registradas en el checador",
         "porRevisar_one": "{{count}} checada por revisar en Asistencia",

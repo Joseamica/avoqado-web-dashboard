@@ -278,15 +278,18 @@ export const useDashboardData = ({
     () => diasDeNegocio(selectedRange, compareRange, venueTimezone, new Date(ahora)),
     [selectedRange, compareRange, venueTimezone, ahora],
   )
+  // El corte de la comparación cambia en cada paso del reloj: va en la petición, no en la llave (cada 5 minutos sería una lectura
+  // nueva sin dato que enseñar); la relee el paso del reloj mientras el periodo va a la mitad.
+  const { anteriorCorte: _corte, ...fechasPorHora } = diasPorHora
   const ventasPorHoraQuery = useQuery({
-    queryKey: ['home_ventas_por_hora', venueId, rolEfectivo, diasPorHora],
+    queryKey: ['home_ventas_por_hora', venueId, rolEfectivo, fechasPorHora],
     queryFn: () => dashboardService.getVentasPorHoraLaboral(diasPorHora),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: siFallo,
-    // Después de las tarjetas, como el desglose y los indicadores.
-    enabled: conVentasPorHora && basicData !== undefined && !accesoCargando,
+    // Después de las tarjetas, como el desglose y los indicadores; con otra pestaña del Inicio a la vista, nada (Codex panel r1 #5).
+    enabled: conVentasPorHora && !relojEnPausa && basicData !== undefined && !accesoCargando,
   })
 
   // En cada paso del reloj se relee también el periodo actual, mientras no hubiera terminado ya en el paso anterior: así hay una
@@ -297,7 +300,15 @@ export const useDashboardData = ({
   useEffect(() => {
     const antes = pasoAnterior.current
     pasoAnterior.current = ahora
-    if (antes === ahora || antes >= +selectedRange.to) return
+    if (antes === ahora) return
+    // «Ventas por hora laboral» va por día de NEGOCIO, que cierra a las 4:00 a. m. (no a medianoche): se relee mientras su última
+    // lectura diga que va a la mitad o que no ha empezado; la primera que llega cerrada es la última (Codex panel r1 #2).
+    const porHoraLeida = ventasPorHoraQuery.data
+    if (conVentasPorHora && porHoraLeida && 'actual' in porHoraLeida) {
+      const a = porHoraLeida.actual
+      if ('noEmpieza' in a || a.enCurso) void ventasPorHoraQuery.refetch({ cancelRefetch: false })
+    }
+    if (antes >= +selectedRange.to) return
     const releer = (q: { dataUpdatedAt: number; refetch: (o: { cancelRefetch: boolean }) => unknown }) =>
       q.dataUpdatedAt > 0 && void q.refetch({ cancelRefetch: ahora >= +selectedRange.to })
     releer(basicQuery)
@@ -316,7 +327,7 @@ export const useDashboardData = ({
       refetchBasicData()
       if (conDesglose) void ventasQuery.refetch()
       if (conIndicadores) void indicadoresQuery.refetch()
-      if (conVentasPorHora) void ventasPorHoraQuery.refetch()
+      if (conVentasPorHora && !relojEnPausa) void ventasPorHoraQuery.refetch()
     },
     data => {
       console.log('Received shift update:', data)
@@ -594,12 +605,14 @@ export const useDashboardData = ({
   // hz:117e7d39:D5: lo que pinta la fila. Con error o pausa no se enseña la cifra anterior (`estadoDeLectura`); la flecha sólo con la
   // lectura quieta y los dos periodos con cifra (regla de D8: contra $0/h, «nuevo»; sin cifra de un lado, sin flecha).
   const porHora = estadoDeLectura(ventasPorHoraQuery, ventasPorHoraQuery.data)
+  // Sin red a media recarga la lectura queda en pausa con la cifra de antes: no se enseña como vigente (Codex panel r1 #3).
+  const estadoPorHora: EstadoDeLectura = ventasPorHoraQuery.isPaused ? 'caido' : porHora.estado
   const respuestaPorHora = porHora.valor && !('sinPermiso' in porHora.valor) ? porHora.valor : null
   const actualPorHora: PeriodoPorHora | null =
     respuestaPorHora && !('noEmpieza' in respuestaPorHora.actual) ? respuestaPorHora.actual : null
   const anteriorPorHora = respuestaPorHora?.anterior ?? null
   const ventasPorHora = {
-    estado: porHora.estado,
+    estado: estadoPorHora,
     sinPermiso: !!porHora.valor && 'sinPermiso' in porHora.valor,
     checadorApagado: !!respuestaPorHora?.checadorApagado,
     noEmpieza: !!respuestaPorHora && 'noEmpieza' in respuestaPorHora.actual,
@@ -608,7 +621,7 @@ export const useDashboardData = ({
       ? cambioDeCifra(actualPorHora?.ventasPorHora, anteriorPorHora?.ventasPorHora)
       : null,
     // Se vuelve a pedir con la cifra a la vista: la flecha espera (founder «A», D8).
-    esperando: porHora.estado === 'listo' && ventasPorHoraQuery.isFetching,
+    esperando: estadoPorHora === 'listo' && ventasPorHoraQuery.isFetching,
     reintentar: () => void ventasPorHoraQuery.refetch(),
   }
 

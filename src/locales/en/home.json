@@ -422,7 +422,7 @@
         "salesPerLaborHour": "Sales per labor hour"
       },
       "porHora": {
-        "cuenta": "{{cobrado}} collected ÷ {{horas}} h · {{ventana}}",
+        "cuenta": "{{cobrado}} collected ÷ {{tiempo}} · {{ventana}}",
         "ahora": "now",
         "sinHoras": "No hours recorded on the time clock",
         "porRevisar_one": "{{count}} time entry to review in Attendance",
