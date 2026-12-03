@@ -268,6 +268,26 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(hasta('basico', AYER.desde)[1] >= '2026-12-01T18:15:00.000Z').toBe(true)
   })
 
+  it('🔴 Codex r4: la comparación de un día ya cerrado que había fallado se recupera sola al volver internet (sin tocar «Reintentar»)', async () => {
+    let falla = true
+    red.responder = (que, desde) => {
+      if (que === 'basico' && desde === ANTIER.desde && falla) throw new Error('500')
+      return tarjetas
+    }
+    const { result } = montar({})
+    act(() => {
+      result.current.setSelectedRange(rango(AYER))
+      result.current.setCompareRange(rango(ANTIER))
+    })
+    await waitFor(() => expect(result.current.comparacionCaida).toBe(true))
+
+    falla = false
+    act(() => onlineManager.setOnline(false))
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(hasta('basico', ANTIER.desde)).toEqual([ANTIER.hasta, ANTIER.hasta])
+  })
+
   it('🔴 Codex r3 #1: una lectura de «Hoy» que salió antes de la medianoche y sigue en camino no cuenta como la última: al cerrar el día sale otra', async () => {
     let soltar = (_: unknown) => {}
     let colgada: Promise<unknown> | null = null

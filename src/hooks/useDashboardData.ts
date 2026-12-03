@@ -61,6 +61,9 @@ export function comparable(q: { isError: boolean; isFetching: boolean; isPaused?
   return valor != null && !q.isError && !q.isFetching && !q.isPaused
 }
 
+/** Para `refetchOnReconnect` del periodo anterior: al volver internet sólo se vuelve a pedir la lectura que había fallado. */
+const siFallo = (q: { state: { status: string } }) => q.state.status === 'error'
+
 /**
  * `conIndicadores`: pide órdenes y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
  * `relojEnPausa`: la comparación no está a la vista (otra pestaña del Inicio): el reloj no pide nada y se pone al día al volver.
@@ -187,7 +190,8 @@ export const useDashboardData = ({
     gcTime: 0, // Don't cache results
     refetchOnWindowFocus: false,
     // Al volver internet no se relee: lo que cambia es su corte, y ése lo mueve el reloj (una lectura, no dos: Codex r2 #6, r3 #3).
-    refetchOnReconnect: false,
+    // Salvo si había fallado: ésa sí se vuelve a pedir, para que su aviso no se quede hasta que alguien toque «Reintentar» (r4).
+    refetchOnReconnect: siFallo,
     refetchOnMount: true,
     enabled: !!compareType,
   })
@@ -222,7 +226,7 @@ export const useDashboardData = ({
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    refetchOnReconnect: siFallo,
     enabled: conDesglose && !!compareType && compareData !== undefined,
   })
 
@@ -255,7 +259,7 @@ export const useDashboardData = ({
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    refetchOnReconnect: siFallo,
     enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
   })
 
