@@ -197,8 +197,7 @@
   },
   "notifications": {
     "shiftOpened": "Turno Abierto",
-    "shiftClosed": "Turno Cerrado",
-    "shiftClosedDescription": "Total de ventas: {{totalSales}}"
+    "shiftClosed": "Turno Cerrado"
   },
   "drawer": {
     "title": "Caja física",
