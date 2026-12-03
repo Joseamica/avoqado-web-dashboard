@@ -73,17 +73,10 @@ export function InfiniteScrollFooter({
       ? t('infiniteScroll.showingOf', { loaded: loadedCount, total: totalCount, defaultValue: 'Mostrando {{loaded}} de {{total}}' })
       : t('infiniteScroll.showing', { loaded: loadedCount, defaultValue: 'Mostrando {{loaded}}' })
 
-  // 1. No more rows to load — terminal state.
-  if (!hasMore) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
-        <span>{counter}</span>
-      </div>
-    )
-  }
-
-  // 2. Hard cap reached — stop loading, point to export.
-  if (loadedCount >= hardCap) {
+  // 1. Hard cap reached — stop loading, point to export. Checked BEFORE «no more rows»: the listings stop asking for pages at the cap
+  //    (`hasMore` = false), so rows the server still has would otherwise vanish behind a bare counter (hz:e9a77248:A, Codex A r1 #4).
+  const rowsLeftOut = loadedCount >= hardCap && (hasMore || totalCount === undefined || totalCount > loadedCount)
+  if (rowsLeftOut) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
         <span>{counter}</span>
@@ -95,6 +88,15 @@ export function InfiniteScrollFooter({
         ) : (
           <span>{t('infiniteScroll.exportForMore', { defaultValue: 'Para más resultados, usa Exportar' })}</span>
         )}
+      </div>
+    )
+  }
+
+  // 2. No more rows to load — terminal state.
+  if (!hasMore) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
+        <span>{counter}</span>
       </div>
     )
   }

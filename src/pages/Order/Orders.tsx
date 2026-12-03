@@ -1486,6 +1486,8 @@ export default function Orders() {
             hasMore={!!hasNextPage}
             isFetching={isFetchingNextPage}
             onLoadMore={() => fetchNextPage()}
+            // Al tope de filas, las que no caben se ofrecen por «Exportar» (el mismo diálogo), nunca se truncan en silencio.
+            onExportClick={esperandoAnulados ? undefined : () => setExportOpen(true)}
             softCap={SOFT_CAP}
             hardCap={HARD_CAP}
             hidden={isLoading || sortedData.length === 0}
