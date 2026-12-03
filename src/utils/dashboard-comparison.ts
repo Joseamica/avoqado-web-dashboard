@@ -1,4 +1,5 @@
 import { DateTime, type DurationLikeObject } from 'luxon'
+import { diasEnteros, fechaDelNegocio } from '@/components/fechasDelSelector'
 
 export type RangeKind = 'day' | 'week' | 'month' | 'year' | 'custom'
 
@@ -26,10 +27,11 @@ export interface CompareOption {
  * Detect whether the selected range corresponds to a single day, an aligned
  * week (Mon→Sun), a full calendar month, a full calendar year, or a custom range.
  * Tolerates start-of-day/end-of-day boundaries by comparing on the date level.
+ * `hora` (hz:117e7d39:D6): cada extremo cuenta como su día de negocio (con 4, el 6 a las 3:59 todavía es el 5).
  */
-export function detectRangeKind(range: DateRange, timezone: string): RangeKind {
-  const from = DateTime.fromJSDate(range.from).setZone(timezone)
-  const to = DateTime.fromJSDate(range.to).setZone(timezone)
+export function detectRangeKind(range: DateRange, timezone: string, hora = 0): RangeKind {
+  const from = fechaDelNegocio(range.from, timezone, hora)
+  const to = fechaDelNegocio(range.to, timezone, hora)
   if (!from.isValid || !to.isValid) return 'custom'
 
   if (from.hasSame(to, 'day')) return 'day'
@@ -68,9 +70,9 @@ const formatMonthLabel = (date: Date, timezone: string, locale: string): string 
 const formatYearLabel = (date: Date, timezone: string): string =>
   DateTime.fromJSDate(date).setZone(timezone).toFormat('yyyy')
 
-const formatRangeLabel = (range: DateRange, timezone: string, locale: string): string => {
-  const from = DateTime.fromJSDate(range.from).setZone(timezone).setLocale(locale)
-  const to = DateTime.fromJSDate(range.to).setZone(timezone).setLocale(locale)
+const formatRangeLabel = (range: DateRange, timezone: string, locale: string, hora: number): string => {
+  const from = fechaDelNegocio(range.from, timezone, hora).setLocale(locale)
+  const to = fechaDelNegocio(range.to, timezone, hora).setLocale(locale)
   if (from.hasSame(to, 'year')) return `${from.toFormat('d LLL')} – ${to.toFormat('d LLL yyyy')}`
   return `${from.toFormat('d LLL yyyy')} – ${to.toFormat('d LLL yyyy')}`
 }
@@ -80,8 +82,8 @@ const formatRangeLabel = (range: DateRange, timezone: string, locale: string): s
  * Each option resolves to a concrete sublabel + compare range based on the
  * current selected range and venue timezone.
  */
-export function buildCompareOptions(range: DateRange, timezone: string, locale: string): CompareOption[] {
-  const kind = detectRangeKind(range, timezone)
+export function buildCompareOptions(range: DateRange, timezone: string, locale: string, hora = 0): CompareOption[] {
+  const kind = detectRangeKind(range, timezone, hora)
 
   if (kind === 'day') {
     const weekdayLabel = DateTime.fromJSDate(range.from).setZone(timezone).setLocale(locale).toFormat('cccc')
@@ -119,17 +121,23 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
     const weeks4 = subtract(range, timezone, { weeks: 4 })
     const year = subtract(range, timezone, { years: 1 })
     return [
-      { id: 'week', labelKey: 'week', sublabel: formatRangeLabel(week, timezone, locale), range: week, compareType: 'week' },
-      { id: 'weeks4', labelKey: 'weeks4', sublabel: formatRangeLabel(weeks4, timezone, locale), range: weeks4, compareType: 'custom' },
-      { id: 'year', labelKey: 'year', sublabel: formatRangeLabel(year, timezone, locale), range: year, compareType: 'custom' },
+      { id: 'week', labelKey: 'week', sublabel: formatRangeLabel(week, timezone, locale, hora), range: week, compareType: 'week' },
+      {
+        id: 'weeks4',
+        labelKey: 'weeks4',
+        sublabel: formatRangeLabel(weeks4, timezone, locale, hora),
+        range: weeks4,
+        compareType: 'custom',
+      },
+      { id: 'year', labelKey: 'year', sublabel: formatRangeLabel(year, timezone, locale, hora), range: year, compareType: 'custom' },
     ]
   }
 
   if (kind === 'month') {
     // Mes completo contra mes completo: restar a cada punta dejaba noviembre contra el 1–30 de octubre (Codex r5 #3).
     const mesCompleto = (dur: DurationLikeObject): DateRange => {
-      const from = DateTime.fromJSDate(range.from).setZone(timezone).minus(dur).startOf('month')
-      return { from: from.toJSDate(), to: from.endOf('month').toJSDate(), mover: dur }
+      const from = fechaDelNegocio(range.from, timezone, hora).minus(dur).startOf('month')
+      return { ...diasEnteros(from, from.endOf('month'), hora), mover: dur }
     }
     const month = mesCompleto({ months: 1 })
     const year = mesCompleto({ years: 1 })
@@ -153,7 +161,9 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
   // custom: previous period of equal length + previous year
   const fromDt = DateTime.fromJSDate(range.from).setZone(timezone)
   const toDt = DateTime.fromJSDate(range.to).setZone(timezone)
-  const days = Math.max(1, Math.round(toDt.endOf('day').diff(fromDt.startOf('day'), 'days').days))
+  // El conteo va por el día de negocio de cada extremo: del 1 a las 4:00 al 11 a las 3:59 son 10 días, no 11 (hz:117e7d39:D6).
+  const desdeDia = fechaDelNegocio(range.from, timezone, hora)
+  const days = Math.max(1, Math.round(fechaDelNegocio(range.to, timezone, hora).endOf('day').diff(desdeDia, 'days').days))
   const period: DateRange = {
     from: fromDt.minus({ days }).toJSDate(),
     to: toDt.minus({ days }).toJSDate(),
@@ -164,8 +174,8 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
   const yearRaw = subtract(range, timezone, { years: 1 })
   const year: DateRange = { ...yearRaw, to: new Date(Math.min(+yearRaw.to, +range.from - 1)) }
   return [
-    { id: 'period', labelKey: 'period', sublabel: formatRangeLabel(period, timezone, locale), range: period, compareType: 'custom' },
-    { id: 'year', labelKey: 'year', sublabel: formatRangeLabel(year, timezone, locale), range: year, compareType: 'custom' },
+    { id: 'period', labelKey: 'period', sublabel: formatRangeLabel(period, timezone, locale, hora), range: period, compareType: 'custom' },
+    { id: 'year', labelKey: 'year', sublabel: formatRangeLabel(year, timezone, locale, hora), range: year, compareType: 'custom' },
   ]
 }
 
@@ -218,10 +228,10 @@ export function moverDelPeriodo(actual: DateRange, anterior: DateRange, timezone
  * toca moverlo: uno que ya había terminado cuando se eligió («Ayer»), uno que sigue en curso o un rango a mano.
  * Es la ÚNICA función que decide «el periodo terminó»: si un día el negocio cierra su día a otra hora, se cambia aquí.
  */
-export function periodoEnCurso(elegido: DateRange, timezone: string, antes: number, ahora: number): DateRange | null {
+export function periodoEnCurso(elegido: DateRange, timezone: string, antes: number, ahora: number, hora = 0): DateRange | null {
   if (antes < +elegido.from || antes > +elegido.to || ahora <= +elegido.to) return null
-  const unidad = detectRangeKind(elegido, timezone)
+  const unidad = detectRangeKind(elegido, timezone, hora)
   if (unidad === 'custom') return null
-  const hoy = DateTime.fromMillis(ahora).setZone(timezone)
-  return { from: hoy.startOf(unidad).toJSDate(), to: hoy.endOf(unidad).toJSDate() }
+  const hoy = fechaDelNegocio(new Date(ahora), timezone, hora)
+  return diasEnteros(hoy.startOf(unidad), hoy.endOf(unidad), hora)
 }

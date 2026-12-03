@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
-import { buildCompareOptions, cortarALaMismaHora, periodoEnCurso } from '../dashboard-comparison'
+import { buildCompareOptions, cortarALaMismaHora, detectRangeKind, periodoEnCurso } from '../dashboard-comparison'
 
 const tz = 'America/Mexico_City'
 const mes = (iso: string) => {
@@ -230,5 +230,66 @@ describe('el periodo elegido que iba en curso y ya terminó pasa al que va en cu
     // 00:30 del 3-dic en Ciudad de México = 22:30 del 2-dic en Tijuana: allá el día sigue.
     expect(periodoEnCurso(hoy, tijuana, en('2026-12-02T23:55').toMillis(), en('2026-12-03T00:30').toMillis())).toBeNull()
     expect(mover(hoy, '2026-12-02T23:55', '2026-12-03T00:01', tijuana)).toEqual(de('2026-12-03', 'day', tijuana))
+  })
+})
+
+// hz:117e7d39:D6 — con el día de negocio a las 4:00, los bordes son las 4:00 y el día de cada extremo es su día de negocio.
+describe('la comparación con el día de negocio a las 4:00', () => {
+  const en = (iso: string) => DateTime.fromISO(iso, { zone: tz })
+  // Del día de negocio `desde` al `hasta`: de sus 4:00 a las 3:59:59.999 del día siguiente al último.
+  const negocio = (desde: string, hasta = desde) => ({
+    from: en(`${desde}T04:00`).toJSDate(),
+    to: en(`${hasta}T04:00`).plus({ days: 1 }).minus({ milliseconds: 1 }).toJSDate(),
+  })
+  const iso = (r: { from: Date; to: Date }) => [r.from.toISOString(), r.to.toISOString()]
+
+  it('detectRangeKind: un día, una semana, un mes y un año de negocio', () => {
+    expect(detectRangeKind(negocio('2026-12-05'), tz, 4)).toBe('day')
+    expect(detectRangeKind(negocio('2026-11-30', '2026-12-06'), tz, 4)).toBe('week')
+    expect(detectRangeKind(negocio('2026-12-01', '2026-12-31'), tz, 4)).toBe('month')
+    expect(detectRangeKind(negocio('2026-01-01', '2026-12-31'), tz, 4)).toBe('year')
+    // Sin la hora, el mismo rango cruza dos días del calendario.
+    expect(detectRangeKind(negocio('2026-12-05'), tz)).toBe('custom')
+  })
+
+  it('diciembre de negocio contra noviembre de negocio completo', () => {
+    const opciones = buildCompareOptions(negocio('2026-12-01', '2026-12-31'), tz, 'es', 4)
+    const mesAnterior = opciones.find(o => o.id === 'month')!
+    expect(iso(mesAnterior.range)).toEqual(iso(negocio('2026-11-01', '2026-11-30')))
+    expect(mesAnterior.sublabel).toBe('nov 2026')
+  })
+
+  it('el día 5 de negocio contra el 4, y la semana con su domingo (no el lunes siguiente)', () => {
+    const dia = buildCompareOptions(negocio('2026-12-05'), tz, 'es', 4).find(o => o.id === 'day')!
+    expect(iso(dia.range)).toEqual(iso(negocio('2026-12-04')))
+    const semana = buildCompareOptions(negocio('2026-11-30', '2026-12-06'), tz, 'es', 4).find(o => o.id === 'week')!
+    expect(iso(semana.range)).toEqual(iso(negocio('2026-11-23', '2026-11-29')))
+    expect(semana.sublabel).toMatch(/^23 nov\.? – 29 nov\.? 2026$/)
+  })
+
+  it('un rango a mano de 10 días de negocio cuenta 10, no 11', () => {
+    const periodo = buildCompareOptions(negocio('2026-12-01', '2026-12-10'), tz, 'es', 4).find(o => o.id === 'period')!
+    expect(periodo.range.mover).toEqual({ days: 10 })
+    expect(iso(periodo.range)).toEqual(iso(negocio('2026-11-21', '2026-11-30')))
+    expect(periodo.sublabel).toMatch(/^21 nov\.? – 30 nov\.? 2026$/)
+  })
+
+  it('periodoEnCurso: «Hoy» (el 5) cambia al 6 a las 4:00, no a la medianoche', () => {
+    const hoy = negocio('2026-12-05')
+    const mover = (antes: string, ahora: string) => periodoEnCurso(hoy, tz, en(antes).toMillis(), en(ahora).toMillis(), 4)
+    expect(mover('2026-12-05T23:55', '2026-12-06T00:01')).toBeNull()
+    expect(mover('2026-12-06T03:55', '2026-12-06T03:59:30')).toBeNull()
+    expect(iso(mover('2026-12-06T03:55', '2026-12-06T04:00:20')!)).toEqual(iso(negocio('2026-12-06')))
+  })
+
+  it('periodoEnCurso: «Este mes» pasa a enero el 1 a las 4:00', () => {
+    const r = periodoEnCurso(
+      negocio('2026-12-01', '2026-12-31'),
+      tz,
+      en('2027-01-01T03:55').toMillis(),
+      en('2027-01-01T04:01').toMillis(),
+      4,
+    )
+    expect(iso(r!)).toEqual(iso(negocio('2027-01-01', '2027-01-31')))
   })
 })

@@ -77,3 +77,52 @@ describe.each(['America/Cancun', 'Europe/Madrid', 'Asia/Tokyo', 'America/Tijuana
     })
   },
 )
+
+// hz:117e7d39:D6 — el Inicio con el día de negocio a las 4:00 (lo pasa la pantalla con `horaDeCorte`).
+describe.each(['Europe/Madrid', NEGOCIO])('el día de negocio a las 4:00, con la computadora en %s', zona => {
+  // El día de negocio 5: del 5-dic 04:00 al 6-dic 03:59:59.999, hora de México.
+  const EL_5 = { from: new Date('2026-12-05T10:00:00.000Z'), to: new Date('2026-12-06T09:59:59.999Z') }
+  const abrirEl5 = (onChange = vi.fn()) => {
+    render(<HomeDatePicker range={EL_5} venueTimezone={NEGOCIO} locale="es" onChange={onChange} horaDeCorte={4} />)
+    fireEvent.click(screen.getByRole('button', { name: /dic/ }))
+    return onChange
+  }
+  const diaDeDiciembre = (n: number) =>
+    within(screen.getByRole('grid'))
+      .getAllByRole('gridcell', { name: String(n) })
+      .find(b => !b.className.includes('day-outside')) as HTMLElement
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('el botón dice «5 dic», no «5 dic – 6 dic», y el calendario marca sólo el 5', () => {
+    enLaZona(zona)
+    abrirEl5()
+    expect(screen.getByRole('button', { name: /5 dic/ })).not.toHaveTextContent(/6 dic/)
+    expect(diaDeDiciembre(5)).toHaveAttribute('aria-selected', 'true')
+    expect(diaDeDiciembre(6)).not.toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('tocar el 7 manda del 5 al 7 de negocio', () => {
+    enLaZona(zona)
+    const onChange = abrirEl5()
+    fireEvent.click(diaDeDiciembre(7))
+    const { from, to } = onChange.mock.calls[0][0]
+    expect(from.toISOString()).toBe('2026-12-05T10:00:00.000Z')
+    expect(to.toISOString()).toBe('2026-12-08T09:59:59.999Z')
+  })
+
+  it('a la 1:30 del 6, «Hoy» es el 5 y sale marcado; tocarlo manda el 5 de negocio', () => {
+    enLaZona(zona)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-06T07:30:00.000Z'))
+    const onChange = abrirEl5()
+    const hoy = screen.getByRole('button', { name: 'newHome.datePicker.today' })
+    expect(hoy.className).toContain('bg-muted text-foreground')
+    fireEvent.click(hoy)
+    const { from, to } = onChange.mock.calls[0][0]
+    expect(from.toISOString()).toBe('2026-12-05T10:00:00.000Z')
+    expect(to.toISOString()).toBe('2026-12-06T09:59:59.999Z')
+  })
+})

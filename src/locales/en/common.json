@@ -221,7 +221,8 @@
     "lastMonth": "Last month",
     "thisYear": "This year",
     "lastYear": "Last year",
-    "allTime": "All time"
+    "allTime": "All time",
+    "leyendaDelCorte": "Days run from 4:00 a.m. to 4:00 a.m. the next day"
   },
   "trialBanner": {
     "urgentTitle": "⚠️ Only {{days}} day remaining in your free trial!",

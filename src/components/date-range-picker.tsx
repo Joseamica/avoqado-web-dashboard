@@ -15,7 +15,7 @@ import { getToday, getYesterday, getLast7Days, getLast30Days, zonaValida } from 
 import { useAuth } from '@/context/AuthContext'
 import { DateTime } from 'luxon'
 import { getIntlLocale, getDateFnsLocale } from '@/utils/i18n-locale'
-import { diaDelNegocio, instantesDelNegocio, mismoDia, mismoRango } from './fechasDelSelector'
+import { diaDelNegocio, diasEnteros, fechaDelNegocio, instantesDelNegocio, mismoDia, mismoRango } from './fechasDelSelector'
 
 export interface DateRangePickerProps {
   /** Click handler for applying the updates from DateRangePicker. */
@@ -34,6 +34,11 @@ export interface DateRangePickerProps {
   locale?: string
   /** Option for showing compare feature */
   showCompare?: boolean
+  /**
+   * Hora en que empieza el día de negocio (hz:117e7d39:D6): las pantallas de la fase 1 pasan `HORA_DE_CORTE`. Con 0 (la omisión),
+   * el día del calendario de siempre.
+   */
+  horaDeCorte?: number
 }
 
 const formatDate = (date: Date, locale: string = 'en-US', withYear = true): string =>
@@ -50,7 +55,7 @@ const formatRangeLabel = (from: Date, to: Date | undefined, locale: string): str
 }
 
 // Lo que llega de la pantalla, como DÍA del calendario: un 'YYYY-MM-DD' ya es un día; un instante es el día del negocio.
-const getDateAdjustedForTimezone = (dateInput: Date | string, timezone: string): Date => {
+const getDateAdjustedForTimezone = (dateInput: Date | string, timezone: string, hora: number): Date => {
   if (typeof dateInput === 'string') {
     // Split the date string to get year, month, and day parts
     const parts = dateInput.split('-').map(part => parseInt(part, 10))
@@ -59,7 +64,7 @@ const getDateAdjustedForTimezone = (dateInput: Date | string, timezone: string):
     const date = new Date(parts[0], parts[1] - 1, parts[2])
     return date
   } else {
-    return diaDelNegocio(dateInput, timezone)
+    return diaDelNegocio(dateInput, timezone, hora)
   }
 }
 
@@ -102,6 +107,7 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
   align = 'end',
   locale,
   showCompare = true,
+  horaDeCorte = 0,
 }): JSX.Element => {
   const { t, i18n } = useTranslation()
   const { activeVenue } = useAuth()
@@ -114,20 +120,20 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
   const [isOpen, setIsOpen] = useState(false)
 
   // Default to "today" in venue timezone if no initial date provided
-  const defaultFrom = initialDateFrom ?? getToday(venueTimezone).from
-  const defaultTo = initialDateTo ?? initialDateFrom ?? getToday(venueTimezone).to
+  const defaultFrom = initialDateFrom ?? getToday(venueTimezone, horaDeCorte).from
+  const defaultTo = initialDateTo ?? initialDateFrom ?? getToday(venueTimezone, horaDeCorte).to
 
   // 🔴 `range` y `rangeCompare` guardan DÍAS del calendario (medianoche del navegador), nunca instantes: se pintan tal
   // cual y se vuelven instantes del negocio sólo al avisarle a la pantalla (D1).
   const [range, setRange] = useState<DateRange>({
-    from: getDateAdjustedForTimezone(defaultFrom, venueTimezone),
-    to: getDateAdjustedForTimezone(defaultTo, venueTimezone),
+    from: getDateAdjustedForTimezone(defaultFrom, venueTimezone, horaDeCorte),
+    to: getDateAdjustedForTimezone(defaultTo, venueTimezone, horaDeCorte),
   })
   const [rangeCompare, setRangeCompare] = useState<DateRange | undefined>(
     initialCompareFrom
       ? {
-          from: getDateAdjustedForTimezone(initialCompareFrom, venueTimezone),
-          to: getDateAdjustedForTimezone(initialCompareTo ?? initialCompareFrom, venueTimezone),
+          from: getDateAdjustedForTimezone(initialCompareFrom, venueTimezone, horaDeCorte),
+          to: getDateAdjustedForTimezone(initialCompareTo ?? initialCompareFrom, venueTimezone, horaDeCorte),
         }
       : undefined,
   )
@@ -158,120 +164,63 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
     }
   }, [])
 
-  const getPresetRange = (presetName: string, timezone: string): DateRange => {
+  const getPresetRange = (presetName: string, timezone: string, hora: number): DateRange => {
     const preset = PRESETS.find(({ name }) => name === presetName)
     if (!preset) throw new Error(`Unknown date range preset: ${presetName}`)
 
     const now = DateTime.now().setZone(timezone)
+    // Días enteros del negocio (hz:117e7d39:D6): con `hora` 4, a la 1:30 «hoy» todavía es ayer y cada día empieza a las 4:00.
+    const hoy = fechaDelNegocio(now.toJSDate(), timezone, hora)
+    const dias = (desde: DateTime, hasta: DateTime) => diasEnteros(desde, hasta, hora)
+    const periodo = (fecha: DateTime, unidad: 'week' | 'month' | 'year') => dias(fecha.startOf(unidad), fecha.endOf(unidad))
 
     switch (preset.name) {
-      case 'today': {
-        const range = getToday(timezone)
-        return { from: range.from, to: range.to }
-      }
-      case 'yesterday': {
-        const range = getYesterday(timezone)
-        return { from: range.from, to: range.to }
-      }
-      case 'last7': {
-        const range = getLast7Days(timezone)
-        return { from: range.from, to: range.to }
-      }
+      case 'today':
+        return getToday(timezone, hora)
+      case 'yesterday':
+        return getYesterday(timezone, hora)
+      case 'last7':
+        return getLast7Days(timezone, hora)
       case 'last14': {
+        // Ventana móvil de 14 días hasta este instante (no días enteros, como siempre).
         const fourteenDaysAgo = now.minus({ days: 14 })
         return {
           from: fourteenDaysAgo.toJSDate(),
           to: now.toJSDate(),
         }
       }
-      case 'last30': {
-        const range = getLast30Days(timezone)
-        return { from: range.from, to: range.to }
-      }
-      case 'last365': {
-        // Last 365 days ending today. Use the same start-of-day / end-of-day
-        // semantics as the other rolling presets so timezone math stays consistent.
-        const startOfRange = now.minus({ days: 365 }).startOf('day')
-        const endOfRange = now.endOf('day')
-        return {
-          from: startOfRange.toJSDate(),
-          to: endOfRange.toJSDate(),
-        }
-      }
-      case 'thisWeek': {
-        // Calendar week (Monday-Sunday)
-        const startOfWeek = now.startOf('week')
-        const endOfWeek = now.endOf('week')
-        return {
-          from: startOfWeek.toJSDate(),
-          to: endOfWeek.toJSDate(),
-        }
-      }
-      case 'lastWeek': {
-        // Previous calendar week
-        const lastWeekStart = now.minus({ weeks: 1 }).startOf('week')
-        const lastWeekEnd = now.minus({ weeks: 1 }).endOf('week')
-        return {
-          from: lastWeekStart.toJSDate(),
-          to: lastWeekEnd.toJSDate(),
-        }
-      }
-      case 'thisMonth': {
-        // Calendar month
-        const startOfMonth = now.startOf('month')
-        const endOfMonth = now.endOf('month')
-        return {
-          from: startOfMonth.toJSDate(),
-          to: endOfMonth.toJSDate(),
-        }
-      }
-      case 'lastMonth': {
-        // Previous calendar month
-        const lastMonthStart = now.minus({ months: 1 }).startOf('month')
-        const lastMonthEnd = now.minus({ months: 1 }).endOf('month')
-        return {
-          from: lastMonthStart.toJSDate(),
-          to: lastMonthEnd.toJSDate(),
-        }
-      }
-      case 'thisYear': {
-        // Calendar year
-        const startOfYear = now.startOf('year')
-        const endOfYear = now.endOf('year')
-        return {
-          from: startOfYear.toJSDate(),
-          to: endOfYear.toJSDate(),
-        }
-      }
-      case 'lastYear': {
-        // Previous calendar year
-        const lastYearStart = now.minus({ years: 1 }).startOf('year')
-        const lastYearEnd = now.minus({ years: 1 }).endOf('year')
-        return {
-          from: lastYearStart.toJSDate(),
-          to: lastYearEnd.toJSDate(),
-        }
-      }
-      case 'allTime': {
+      case 'last30':
+        return getLast30Days(timezone, hora)
+      case 'last365':
+        // Last 365 days ending today, whole days like the other rolling presets.
+        return dias(hoy.minus({ days: 365 }), hoy)
+      case 'thisWeek':
+        return periodo(hoy, 'week') // Calendar week (Monday-Sunday)
+      case 'lastWeek':
+        return periodo(hoy.minus({ weeks: 1 }), 'week')
+      case 'thisMonth':
+        return periodo(hoy, 'month')
+      case 'lastMonth':
+        return periodo(hoy.minus({ months: 1 }), 'month')
+      case 'thisYear':
+        return periodo(hoy, 'year')
+      case 'lastYear':
+        return periodo(hoy.minus({ years: 1 }), 'year')
+      case 'allTime':
         // "All time" — use a far-past date as start so every record is included
-        const allTimeStart = DateTime.fromObject({ year: 2000, month: 1, day: 1 }, { zone: timezone }).startOf('day')
-        return {
-          from: allTimeStart.toJSDate(),
-          to: now.endOf('day').toJSDate(),
-        }
-      }
-      default: {
-        // Fallback to today
-        const range = getToday(timezone)
-        return { from: range.from, to: range.to }
-      }
+        return dias(DateTime.fromObject({ year: 2000, month: 1, day: 1 }, { zone: timezone }), hoy)
+      default:
+        return getToday(timezone, hora) // Fallback to today
     }
   }
 
   const setPreset = (preset: string): void => {
     // Los atajos ya traen instantes del negocio: la pantalla los recibe tal cual y el calendario pinta sus días.
-    const range = getPresetRange(preset, venueTimezone)
-    const dias = { from: diaDelNegocio(range.from, venueTimezone), to: range.to && diaDelNegocio(range.to, venueTimezone) }
+    const range = getPresetRange(preset, venueTimezone, horaDeCorte)
+    const dias = {
+      from: diaDelNegocio(range.from, venueTimezone, horaDeCorte),
+      to: range.to && diaDelNegocio(range.to, venueTimezone, horaDeCorte),
+    }
     setRange(dias)
 
     let updatedRangeCompare = rangeCompare
@@ -285,17 +234,17 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
 
     // Auto-apply preset selection (don't wait for "Apply" button)
     setIsOpen(false)
-    onUpdate?.({ range, rangeCompare: updatedRangeCompare && instantesDelNegocio(updatedRangeCompare, venueTimezone) })
+    onUpdate?.({ range, rangeCompare: updatedRangeCompare && instantesDelNegocio(updatedRangeCompare, venueTimezone, horaDeCorte) })
   }
 
   const checkPreset = useCallback((): void => {
     for (const preset of PRESETS) {
-      const presetRange = getPresetRange(preset.name, venueTimezone)
+      const presetRange = getPresetRange(preset.name, venueTimezone, horaDeCorte)
 
       // Se comparan DÍAS del negocio: `range` ya los guarda así y el atajo trae instantes.
       if (
-        mismoDia(range.from, diaDelNegocio(presetRange.from, venueTimezone)) &&
-        mismoDia(range.to, presetRange.to && diaDelNegocio(presetRange.to, venueTimezone))
+        mismoDia(range.from, diaDelNegocio(presetRange.from, venueTimezone, horaDeCorte)) &&
+        mismoDia(range.to, presetRange.to && diaDelNegocio(presetRange.to, venueTimezone, horaDeCorte))
       ) {
         setSelectedPreset(preset.name)
         return
@@ -303,18 +252,18 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
     }
 
     setSelectedPreset(undefined)
-  }, [range, setSelectedPreset, venueTimezone])
+  }, [range, setSelectedPreset, venueTimezone, horaDeCorte])
 
   const resetValues = (): void => {
     setRange({
-      from: getDateAdjustedForTimezone(defaultFrom, venueTimezone),
-      to: getDateAdjustedForTimezone(defaultTo, venueTimezone),
+      from: getDateAdjustedForTimezone(defaultFrom, venueTimezone, horaDeCorte),
+      to: getDateAdjustedForTimezone(defaultTo, venueTimezone, horaDeCorte),
     })
     setRangeCompare(
       initialCompareFrom
         ? {
-            from: getDateAdjustedForTimezone(initialCompareFrom, venueTimezone),
-            to: getDateAdjustedForTimezone(initialCompareTo ?? initialCompareFrom, venueTimezone),
+            from: getDateAdjustedForTimezone(initialCompareFrom, venueTimezone, horaDeCorte),
+            to: getDateAdjustedForTimezone(initialCompareTo ?? initialCompareFrom, venueTimezone, horaDeCorte),
           }
         : undefined,
     )
@@ -325,8 +274,8 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
   // while NOT interfering with manual date selection when popover is open
   useEffect(() => {
     if (!isOpen) {
-      const newFrom = getDateAdjustedForTimezone(defaultFrom, venueTimezone)
-      const newTo = getDateAdjustedForTimezone(defaultTo, venueTimezone)
+      const newFrom = getDateAdjustedForTimezone(defaultFrom, venueTimezone, horaDeCorte)
+      const newTo = getDateAdjustedForTimezone(defaultTo, venueTimezone, horaDeCorte)
 
       // Only update if dates actually changed (avoid unnecessary re-renders)
       if (range.from.getTime() !== newFrom.getTime() || range.to?.getTime() !== newTo.getTime()) {
@@ -337,7 +286,7 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialDateFrom, initialDateTo, isOpen, venueTimezone])
+  }, [initialDateFrom, initialDateTo, isOpen, venueTimezone, horaDeCorte])
 
   useEffect(() => {
     checkPreset()
@@ -585,8 +534,8 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
               if (!mismoRango(range, openedRangeRef.current) || !mismoRango(rangeCompare, openedRangeCompareRef.current)) {
                 // Los días elegidos se vuelven instantes del negocio: del inicio del primero al final del último.
                 onUpdate?.({
-                  range: instantesDelNegocio(range, venueTimezone),
-                  rangeCompare: rangeCompare && instantesDelNegocio(rangeCompare, venueTimezone),
+                  range: instantesDelNegocio(range, venueTimezone, horaDeCorte),
+                  rangeCompare: rangeCompare && instantesDelNegocio(rangeCompare, venueTimezone, horaDeCorte),
                 })
               }
             }}
