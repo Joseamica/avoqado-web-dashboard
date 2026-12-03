@@ -310,6 +310,10 @@
     "bimestralOnly621": "El SAT sólo permite la periodicidad bimestral al régimen 621 (Incorporación Fiscal).",
     "includeOffTerminalSalesInGlobal": "Incluir en la factura global las ventas cobradas fuera de la terminal (efectivo, transferencia, vales y tipos de pago propios)",
     "includeOffTerminalSalesInGlobalHint": "Apagado por defecto: esas ventas no entran a la factura global. El efectivo además necesita «Facturar ventas en efectivo». Si tu negocio tiene varios RFC no aplica, porque no se sabe a cuál pertenecen.",
+    "autofacturaSinComercio": "Que el cliente se facture solo con el QR del ticket (ventas cobradas sin terminal)",
+    "autofacturaSinComercioHint": "Apagado por defecto. Para negocios que cobran sin terminal: al prenderlo, tu cliente escanea el QR de su ticket y se factura solo. El efectivo además necesita «Facturar ventas en efectivo».",
+    "autofacturaSinComercioConComercios": "Este RFC tiene comercios ligados: la autofactura del ticket se prende en cada comercio, en la sección «Comercios» de esta página.",
+    "autofacturaSinComercioVariosRfc": "Tu negocio tiene varios RFC: las ventas cobradas sin terminal no se pueden facturar con el QR del ticket, porque no se sabe a cuál RFC pertenecen.",
     "saveError": "No se pudo guardar el emisor. Revisa los datos e intenta de nuevo."
   },
   "periodicity": {
