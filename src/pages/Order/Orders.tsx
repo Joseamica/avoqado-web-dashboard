@@ -57,7 +57,7 @@ import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ArrowUpDown, Clock, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { DateTime } from 'luxon'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -1044,23 +1044,6 @@ export default function Orders() {
   // anulados» sin confirmar, cuando la tabla espera), sigue el número de la caché compartida (Codex A r4 · R1).
   const totalDeLaPestana =
     !esperandoAnulados && (activeStatusTab === 'cancelled' || activeStatusTab === 'all') ? totalDeLaLista : undefined
-  // Y si ese total no coincide con el que guarda el resumen de esa pestaña, el resumen se pide UNA vez por respuesta del listado:
-  // las tarjetas (Pedidos, Total, Ticket promedio) y los otros números se corrigen en una lectura, sin vueltas (Codex A r4 · 5b).
-  const corregidoConLaRespuesta = useRef(0)
-  useEffect(() => {
-    if (totalDeLaPestana === undefined || corregidoConLaRespuesta.current === listQuery.dataUpdatedAt) return
-    const enCancelados = activeStatusTab === 'cancelled'
-    const hayGuardado = enCancelados ? cancelledSummary !== undefined : resumenMostrable !== undefined
-    const guardado = hayGuardado ? (enCancelados ? statusTabCounts.cancelled : statusTabCounts.all) : undefined
-    if (guardado === undefined || guardado === totalDeLaPestana) return
-    corregidoConLaRespuesta.current = listQuery.dataUpdatedAt
-    const { queryKey } = enCancelados
-      ? resumenDeCancelados(venueId, filtrosDelResumen)
-      : resumenDePedidos(venueId, filtrosDelResumen, conAnulados)
-    void queryClient.invalidateQueries({ queryKey, exact: true })
-    // Sólo cuando llega otra respuesta del listado o cambia lo guardado: `filtrosDelResumen` es un objeto nuevo en cada render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [totalDeLaPestana, listQuery.dataUpdatedAt, activeStatusTab, cancelledSummary, resumenMostrable, statusTabCounts])
   const orderStatusTabs = useMemo<StatusTab[]>(
     () => [
       // Sin el resumen general todavía, sin número (las pestañas ya no esperan a que cargue: Codex A r2 · R3).

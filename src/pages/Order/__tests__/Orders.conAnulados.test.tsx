@@ -32,8 +32,6 @@ const m = vi.hoisted(() => ({
   canceladosColgado: false,
   /** Si el listado deja de contestar. */
   listaColgada: false,
-  /** Lo que dice el RESUMEN de «Cancelados» si no coincide con el listado (un SERVIDOR que se contradice); `null` = `canceladas`. */
-  resumenCanceladas: null as number | null,
   /** Cuántas cuentas canceladas tiene el SERVIDOR ahora. */
   canceladas: 2,
   /** Los avisos del socket que escucha cada pantalla. Funciones normales: `mockReset` vaciaría un vi.fn(). */
@@ -101,9 +99,8 @@ vi.mock('@/api', () => {
       }
       if (params.statuses === 'CANCELLED' && m.canceladosColgado) return new Promise(() => {})
       if (params.statuses === 'CANCELLED') {
-        const n = m.resumenCanceladas ?? m.canceladas
-        const g = [grupo('CANCELLED', n)]
-        return { data: { data: { groups: g, filteredGroups: g, total: n, filteredTotal: n } } }
+        const g = [grupo('CANCELLED', m.canceladas)]
+        return { data: { data: { groups: g, filteredGroups: g, total: m.canceladas, filteredTotal: m.canceladas } } }
       }
       if (params.statuses !== 'CANCELLED') {
         if (m.resumenGeneral === 'colgado') return new Promise(() => {})
@@ -212,7 +209,6 @@ beforeEach(() => {
   m.canceladosColgado = false
   m.canceladas = 2
   m.listaColgada = false
-  m.resumenCanceladas = null
   for (const k of Object.keys(m.manejadores)) delete m.manejadores[k]
 })
 afterEach(() => {
@@ -299,56 +295,6 @@ describe('Pedidos · la pestaña activa dice el total de la misma respuesta que 
     )
     await waitFor(() => expect(filas()).toHaveLength(3))
     expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled3')
-  })
-
-  it('5b · si el total del listado no coincide con el resumen guardado, se pide el resumen UNA vez y las tarjetas se corrigen', async () => {
-    m.canceladas = 3
-    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
-      c.setQueryData(llaveCancelados, {
-        groups: [grupo('CANCELLED', 2)],
-        filteredGroups: [grupo('CANCELLED', 2)],
-        total: 2,
-        filteredTotal: 2,
-      }),
-    )
-    const pedidasDelResumen = () => resumenes().filter(p => p.params.statuses === 'CANCELLED')
-    await waitFor(() => expect(filas()).toHaveLength(3))
-    await waitFor(() => expect(pedidasDelResumen()).toHaveLength(1))
-    // «Pedidos» de las tarjetas: el resumen nuevo (3), no el guardado (2).
-    await waitFor(() => expect(screen.getByText('summaryCards.orders').previousElementSibling?.textContent).toBe('3'))
-  })
-
-  it('5b · sin vueltas: si el resumen nuevo tampoco coincide, no se vuelve a pedir con la misma respuesta del listado', async () => {
-    m.canceladas = 3
-    m.resumenCanceladas = 2
-    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
-      c.setQueryData(llaveCancelados, {
-        groups: [grupo('CANCELLED', 2)],
-        filteredGroups: [grupo('CANCELLED', 2)],
-        total: 2,
-        filteredTotal: 2,
-      }),
-    )
-    const pedidasDelResumen = () => resumenes().filter(p => p.params.statuses === 'CANCELLED')
-    await waitFor(() => expect(pedidasDelResumen()).toHaveLength(1))
-    await act(async () => void (await new Promise(r => setTimeout(r, 300))))
-    expect(pedidasDelResumen()).toHaveLength(1)
-    expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled3')
-  })
-
-  it('5b · si coinciden, no se pide nada de más', async () => {
-    m.canceladas = 2
-    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
-      c.setQueryData(llaveCancelados, {
-        groups: [grupo('CANCELLED', 2)],
-        filteredGroups: [grupo('CANCELLED', 2)],
-        total: 2,
-        filteredTotal: 2,
-      }),
-    )
-    await waitFor(() => expect(filas()).toHaveLength(2))
-    await act(async () => void (await new Promise(r => setTimeout(r, 300))))
-    expect(resumenes().filter(p => p.params.statuses === 'CANCELLED')).toHaveLength(0)
   })
 
   it('mientras el listado no llega, sigue el número de la caché (abre rápido)', async () => {
