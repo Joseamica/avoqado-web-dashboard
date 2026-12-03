@@ -10,8 +10,11 @@ import { getOrdersSummary } from '@/services/order.service'
 import { orderTabCounts } from '@/pages/Order/orderSummary'
 import { direccionDePedidos } from '@/pages/Order/pedidosDesdeLaDireccion'
 
-/** El servidor avisa `order_updated` con cada cambio de una cuenta (también al agregar un producto): se juntan en una lectura. */
+/** El servidor avisa `order_updated` con cada cambio de una cuenta (también al agregar un producto): los avisos de 2 s se juntan en
+ *  una lectura, que sale a más tardar 2 s después del PRIMERO (una racha larga no la va empujando). */
 const ESPERA_ENTRE_LECTURAS_MS = 2_000
+/** Respaldo: el socket entra a la sala de la sucursal del token, y una sucursal abierta por liga directa puede no recibir avisos. */
+const RELECTURA_DE_RESPALDO_MS = 60_000
 
 interface Props {
   venueId: string
@@ -38,6 +41,8 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
     staleTime: 30_000,
     retry: 1,
     refetchOnWindowFocus: false,
+    // Sólo con la pestaña visible (`refetchIntervalInBackground` queda en falso).
+    refetchInterval: RELECTURA_DE_RESPALDO_MS,
   } as const
   const canceladas = useQuery({
     queryKey: ['orders-summary', venueId, 'resumen-cancelaciones', 'canceladas', startDate, endDate],
@@ -63,8 +68,11 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
   useEffect(() => {
     if (!permitido || !socket) return
     const programar = () => {
-      clearTimeout(espera.current)
-      espera.current = setTimeout(() => releerRef.current(), ESPERA_ENTRE_LECTURAS_MS)
+      if (espera.current !== undefined) return
+      espera.current = setTimeout(() => {
+        espera.current = undefined
+        releerRef.current()
+      }, ESPERA_ENTRE_LECTURAS_MS)
     }
     const onCuenta = (e: { venueId?: string } | undefined) => {
       if (!e?.venueId || e.venueId === venueId) programar()
@@ -77,9 +85,11 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
       socket.off('order_updated', onCuenta)
       socket.off('connect', programar)
       leaveVenueRoom(venueId)
+      // Un aviso pendiente es de ESTA sucursal y con ESTE permiso: no se lee con los de después (ni al desmontar).
+      clearTimeout(espera.current)
+      espera.current = undefined
     }
   }, [permitido, socket, venueId, joinVenueRoom, leaveVenueRoom])
-  useEffect(() => () => clearTimeout(espera.current), [])
 
   if (!permitido) return null
 
@@ -105,7 +115,8 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
     const n = orderTabCounts(canceladas.data?.groups).cancelled
     // Un SERVIDOR anterior ignora el filtro y contestaría con TODAS las cuentas: sin su marca, esa cifra no se dice.
     const k = conAnulados.data?.withVoids === true ? conAnulados.data.total : undefined
-    if (n === 0 && !k) {
+    // «Sin cancelaciones» sólo con las DOS cifras en 0: sin la marca no se sabe K, y se dice «0 cuentas canceladas» (Codex A r1 #2).
+    if (n === 0 && k === 0) {
       cuerpo = <span>{t('salesSummary.cancellations.empty')}</span>
     } else {
       const parte = (cuentas: number, texto: string, a: string) =>

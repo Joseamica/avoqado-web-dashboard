@@ -80,14 +80,19 @@ const contestar = (n: number, k: number, conMarca = true) => {
     )
 }
 
-const pintar = (client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })) =>
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <CancelacionesDelPeriodo venueId="v1" fullBasePath="/venues/x" startDate={INICIO} endDate={FIN} />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
+const arbol = (client: QueryClient, venueId = 'v1') => (
+  <QueryClientProvider client={client}>
+    <MemoryRouter>
+      <CancelacionesDelPeriodo venueId={venueId} fullBasePath="/venues/x" startDate={INICIO} endDate={FIN} />
+    </MemoryRouter>
+  </QueryClientProvider>
+)
+const pintar = (client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })) => {
+  const pintado = render(arbol(client))
+  /** Vuelve a pintar el renglón con otra sucursal (o con los permisos de `h.permisos` ya cambiados). */
+  const repintar = (venueId = 'v1') => pintado.rerender(arbol(client, venueId))
+  return { ...pintado, repintar }
+}
 
 const esperaDeRelectura = 2_000
 /** Las lecturas de un tipo (`cancel` = las canceladas, `voids` = las con anulaciones). */
@@ -191,11 +196,14 @@ describe('CancelacionesDelPeriodo · lo que dice el renglón', () => {
     expect(screen.queryByText(/withVoids/)).not.toBeInTheDocument()
   })
 
-  it('un SERVIDOR viejo y 0 canceladas: «Sin cancelaciones», nunca el K de todas las cuentas', async () => {
+  it('un SERVIDOR viejo y 0 canceladas: «0 cuentas canceladas» (sin enlace), NUNCA «Sin cancelaciones» ni el K de todas las cuentas', async () => {
+    // No sabe cuántas cuentas tienen productos anulados: decir «Sin cancelaciones» afirmaría de más (Codex A r1 #2).
     contestar(0, 40, false)
     pintar()
-    expect(await screen.findByText('salesSummary.cancellations.empty')).toBeInTheDocument()
+    expect(await screen.findByText('salesSummary.cancellations.cancelled(count=0)')).toBeInTheDocument()
+    expect(screen.queryByText('salesSummary.cancellations.empty')).not.toBeInTheDocument()
     expect(screen.queryByText(/withVoids/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('sin `orders:read` no se pinta nada y no se pide nada', async () => {
@@ -229,6 +237,80 @@ describe('CancelacionesDelPeriodo · se vuelve a leer cuando el SERVIDOR avisa u
     await waitFor(() => expect(h.llamadas).toHaveLength(4))
     expect(lecturas('cancel')).toHaveLength(2)
     expect(lecturas('voids')).toHaveLength(2)
+  })
+
+  it('21 avisos cada 1.5 s: relee a más tardar 2 s después del PRIMER aviso y sigue releyendo durante la racha (Codex A r1 #1)', async () => {
+    pintar()
+    await screen.findByRole('link', { name: /cancelled/ })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const avanzar = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
+
+    emitir({ orderId: 'o0' }) // t = 0
+    await avanzar(1_500)
+    emitir({ orderId: 'o1' }) // t = 1.5 s: el temporizador ya está puesto, no se vuelve a empezar
+    await avanzar(500) // t = 2 s
+    await waitFor(() => expect(h.llamadas).toHaveLength(4))
+    await avanzar(1_000) // t = 3 s
+
+    for (let i = 2; i <= 20; i++) {
+      emitir({ orderId: `o${i}` })
+      await avanzar(1_500)
+    }
+    // Una relectura cada 3 s mientras dura la racha (antes: ninguna en 30 s).
+    await waitFor(() => expect(lecturas('cancel').length - 1).toBeGreaterThanOrEqual(10))
+    expect(lecturas('voids')).toHaveLength(lecturas('cancel').length)
+  })
+
+  it('un `connect` (el socket volvió) también relee: pudo perderse un aviso', async () => {
+    pintar()
+    await screen.findByRole('link', { name: /cancelled/ })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    act(() => void (h.manejadores['connect'] ?? []).forEach(fn => fn()))
+    await act(async () => void vi.advanceTimersByTime(esperaDeRelectura))
+    await waitFor(() => expect(h.llamadas).toHaveLength(4))
+  })
+
+  it('cambiar de sucursal con un aviso pendiente: el temporizador se va con la sucursal vieja y no relee nada de más', async () => {
+    const { repintar } = pintar()
+    await screen.findByRole('link', { name: /cancelled/ })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    emitir({ orderId: 'o1', venueId: 'v1' })
+    repintar('v2')
+    await waitFor(() => expect(h.llamadas.filter(l => l.venueId === 'v2')).toHaveLength(2))
+    await act(async () => void vi.advanceTimersByTime(esperaDeRelectura * 2))
+    expect(h.llamadas.filter(l => l.venueId === 'v1')).toHaveLength(2)
+    expect(h.llamadas.filter(l => l.venueId === 'v2')).toHaveLength(2)
+    expect(h.salas).toEqual(['+v1', '-v1', '+v2'])
+  })
+
+  it('perder `orders:read` con un aviso pendiente: no relee (un refetch se saltaría el `enabled`)', async () => {
+    const { repintar } = pintar()
+    await screen.findByRole('link', { name: /cancelled/ })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    emitir({ orderId: 'o1' })
+    h.permisos = ['reports:read']
+    repintar()
+    await act(async () => void vi.advanceTimersByTime(esperaDeRelectura * 2))
+    expect(h.llamadas).toHaveLength(2)
+  })
+
+  it('respaldo sin avisos (la sala del socket puede ser de otra sucursal): con la pestaña visible relee cada 60 s; oculta, no', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    pintar()
+    await screen.findByRole('link', { name: /cancelled/ })
+    expect(h.llamadas).toHaveLength(2)
+    await act(async () => void vi.advanceTimersByTime(60_000))
+    await waitFor(() => expect(h.llamadas).toHaveLength(4))
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    try {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await act(async () => void vi.advanceTimersByTime(120_000))
+      expect(h.llamadas).toHaveLength(4)
+    } finally {
+      delete (document as unknown as { visibilityState?: string }).visibilityState
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
   })
 
   it('el aviso de OTRA sucursal no relee', async () => {
