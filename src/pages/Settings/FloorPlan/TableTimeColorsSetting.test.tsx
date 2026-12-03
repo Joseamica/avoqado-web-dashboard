@@ -37,7 +37,9 @@ describe('TableTimeColorsSetting', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockCan.mockImplementation((p: string) => p === 'tables:configure')
-    mockPut.mockImplementation(async (_u: string, body: any) => ({ data: { success: true, data: { ...body, revision: body.revision + 1 } } }))
+    mockPut.mockImplementation(async (_u: string, body: any) => ({
+      data: { success: true, data: { ...body, revision: body.revision + 1 } },
+    }))
   })
 
   it('muestra 45 y 90 y los textos fijos', () => {
@@ -56,18 +58,22 @@ describe('TableTimeColorsSetting', () => {
     expect(mockPut).not.toHaveBeenCalled()
   })
 
-  it.each([['0', '90'], ['721', '900'], ['30.5', '90'], ['', '90'], ['30', '1441'], ['30', '60.5']])(
-    'minutos fuera de rango o no enteros (%s, %s): muestra los límites y no llama a put',
-    (o, r) => {
-      setup()
-      type(orange(), o)
-      type(red(), r)
-      save()
-      expect(screen.getByText(es.timeColors.limits)).toBeInTheDocument()
-      expect(screen.queryByText('El rojo debe ser mayor que el naranja')).toBeNull()
-      expect(mockPut).not.toHaveBeenCalled()
-    },
-  )
+  it.each([
+    ['0', '90'],
+    ['721', '900'],
+    ['30.5', '90'],
+    ['', '90'],
+    ['30', '1441'],
+    ['30', '60.5'],
+  ])('minutos fuera de rango o no enteros (%s, %s): muestra los límites y no llama a put', (o, r) => {
+    setup()
+    type(orange(), o)
+    type(red(), r)
+    save()
+    expect(screen.getByText(es.timeColors.limits)).toBeInTheDocument()
+    expect(screen.queryByText('El rojo debe ser mayor que el naranja')).toBeNull()
+    expect(mockPut).not.toHaveBeenCalled()
+  })
 
   it('«Guardado» se quita en cuanto se edita un campo', async () => {
     setup()

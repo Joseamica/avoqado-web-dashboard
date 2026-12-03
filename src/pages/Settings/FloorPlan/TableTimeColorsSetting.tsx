@@ -53,7 +53,11 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
       const res = await api.put(`/api/v1/dashboard/venues/${venueId}/floor-plan/time-colors`, body, { repetible: false })
       const d = res?.data?.data
       const ok =
-        d && d.enabled === body.enabled && d.orangeMinutes === body.orangeMinutes && d.redMinutes === body.redMinutes && typeof d.revision === 'number'
+        d &&
+        d.enabled === body.enabled &&
+        d.orangeMinutes === body.orangeMinutes &&
+        d.redMinutes === body.redMinutes &&
+        typeof d.revision === 'number'
       if (!ok) throw new Error('respuesta-sin-confirmar')
       return d as TimeColorsStored
     },
@@ -67,7 +71,9 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
     },
     onError: (e: any) => {
       const status = e?.response?.status
-      setOutcome(status === 409 ? 'conflict' : e?.response ? 'saveError' : e?.message === 'respuesta-sin-confirmar' ? 'saveError' : 'unconfirmed')
+      setOutcome(
+        status === 409 ? 'conflict' : e?.response ? 'saveError' : e?.message === 'respuesta-sin-confirmar' ? 'saveError' : 'unconfirmed',
+      )
     },
   })
 
@@ -104,7 +110,16 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
           <p className="text-base font-medium">{t('timeColors.title')}</p>
           <p className="text-sm text-muted-foreground">{t('timeColors.help')}</p>
         </div>
-        <Switch checked={enabled} onCheckedChange={v => { setOutcome(null); setDirty(true); setEnabled(v) }} disabled={disabled} aria-label={t('timeColors.enabled')} />
+        <Switch
+          checked={enabled}
+          onCheckedChange={v => {
+            setOutcome(null)
+            setDirty(true)
+            setEnabled(v)
+          }}
+          disabled={disabled}
+          aria-label={t('timeColors.enabled')}
+        />
       </div>
       <div className="flex flex-wrap items-end gap-4">
         {(
@@ -116,7 +131,19 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
           <div key={id} className="space-y-1">
             <Label htmlFor={id}>{t(label)}</Label>
             <div className="flex items-center gap-2">
-              <Input id={id} type="number" inputMode="numeric" className="w-24" value={value} disabled={disabled} onChange={e => { setOutcome(null); setDirty(true); set(e.target.value) }} />
+              <Input
+                id={id}
+                type="number"
+                inputMode="numeric"
+                className="w-24"
+                value={value}
+                disabled={disabled}
+                onChange={e => {
+                  setOutcome(null)
+                  setDirty(true)
+                  set(e.target.value)
+                }}
+              />
               <span className="text-sm text-muted-foreground">{t('timeColors.min')}</span>
             </div>
           </div>
