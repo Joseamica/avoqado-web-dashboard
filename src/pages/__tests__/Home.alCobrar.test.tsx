@@ -22,6 +22,7 @@ const m = vi.hoisted(() => ({
   demoraActual: 0,
   socket: { connected: true, handlers: {} as Record<string, () => void> },
   rangos: [] as string[],
+  colgarRango: null as null | string,
   alCobrar: null as null | ((e: { venueId: string }) => void),
 }))
 vi.mock('@/context/SocketContext', () => ({
@@ -47,6 +48,7 @@ vi.mock('@/services/dashboard.progressive.service', () => ({
       else {
         m.lecturas.actual++
         m.rangos.push(rango.from.toISOString())
+        if (m.colgarRango && rango.from.toISOString().startsWith(m.colgarRango)) return new Promise(() => {})
       }
       if (m.comparaFalla && rango.from.getUTCFullYear() === m.ANIO_COMPARA) return Promise.reject(new Error('500'))
       if (m.demoraActual && rango.from.getUTCFullYear() !== m.ANIO_COMPARA) {
@@ -161,7 +163,7 @@ const periodo = (o: Record<string, unknown> = {}) => ({
 let client: QueryClient
 function pintar() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/home${m.hash}`]}>
         <Home />
@@ -184,6 +186,7 @@ beforeEach(() => {
   m.socket.handlers = {}
   m.socket.connected = true
   m.rangos = []
+  m.colgarRango = null
   m.porHora = () => Promise.resolve({ checadorApagado: false, actual: periodo(), anterior: periodo({ cobrado: 1000, ventasPorHora: 250 }) })
 })
 afterEach(() => client?.clear())
@@ -250,8 +253,11 @@ describe('Inicio › se pone al día solo al cobrar (hz:117e7d39:D2)', () => {
     cobro()
     // La primera relectura salió al segundo y tarda 2.5 s: a los ~4 s ya se ve su cifra aunque sigan llegando cobros.
     await screen.findByText(String(101 + inicial), undefined, { timeout: 3000 })
-    // Y al final sale UNA más, después del último cobro.
-    await waitFor(() => expect(m.lecturas.actual).toBe(inicial + 3), { timeout: 9000 })
+    // Y sale UNA más: el segundo cobro llegó después de que salió la primera. El tercero llegó antes de que saliera la segunda,
+    // que ya lo trae: no sale otra (Codex D2 r4 #3).
+    await waitFor(() => expect(m.lecturas.actual).toBe(inicial + 2), { timeout: 9000 })
+    await pausa(3500)
+    expect(m.lecturas.actual).toBe(inicial + 2)
   })
 
   it('Codex D2 r2 #4: al reconectarse el socket, una lectura para ponerse al día (un cobro pudo llegar mientras no estaba)', async () => {
@@ -323,6 +329,52 @@ describe('Inicio › se pone al día solo al cobrar (hz:117e7d39:D2)', () => {
     m.socket.connected = true
     m.socket.handlers.connect()
     await pausa(4000)
+    expect(m.lecturas.actual).toBe(1)
+  })
+  it('Codex D2 r4 #2: una lectura lenta de OTRO periodo no frena la del periodo que se ve ahora', async () => {
+    pintar()
+    await screen.findByText('$300.00/h')
+    m.colgarRango = '2026-10-01' // la relectura del 1 de octubre ya no contesta
+    cobro()
+    await waitFor(() => expect(m.rangos.filter(r => r.startsWith('2026-10-01')).length).toBe(2), { timeout: 4000 })
+    fireEvent.click(screen.getByTestId('filtro-fechas')) // el dueño pasa al 5 de octubre
+    await waitFor(() => expect(m.rangos.filter(r => r.startsWith('2026-10-05')).length).toBe(1))
+    await pausa(300)
+    cobro()
+    await waitFor(() => expect(m.rangos.filter(r => r.startsWith('2026-10-05')).length).toBe(2), { timeout: 3000 })
+  })
+
+  it('Codex D2 r4 #2: el aviso llegó y el dueño cambió de periodo antes del segundo: el periodo nuevo se pide UNA vez', async () => {
+    pintar()
+    await screen.findByText('$300.00/h')
+    cobro()
+    await pausa(300)
+    fireEvent.click(screen.getByTestId('filtro-fechas'))
+    await pausa(2500)
+    expect(m.rangos.filter(r => r.startsWith('2026-10-05')).length).toBe(1)
+  })
+
+  it('Codex D2 r4 #4: un aviso que llegó en «Centro de negocios» no pide nada al volver a «Vista general»', async () => {
+    m.hash = '#business'
+    pintar()
+    await waitFor(() => expect(m.lecturas.actual).toBeGreaterThan(0))
+    await pausa(300)
+    const antes = m.lecturas.actual
+    cobro()
+    await pausa(300)
+    fireEvent.mouseDown(screen.getByText('newHome.tabs.overview'), { button: 0 })
+    await pausa(1800)
+    expect(m.lecturas.actual).toBe(antes)
+  })
+
+  it('Codex D2 r4 #4: si el dueño sale del Inicio mientras se espera, ya no se pide nada', async () => {
+    m.demoraActual = 2500
+    const { unmount } = pintar()
+    await waitFor(() => expect(m.lecturas.actual).toBe(1))
+    cobro()
+    await pausa(1300) // la relectura ya espera la primera carga
+    unmount()
+    await pausa(3000)
     expect(m.lecturas.actual).toBe(1)
   })
 })
