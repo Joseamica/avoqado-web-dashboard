@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banknote, Loader2, Lock, Pencil, Plus, Wallet, WalletCards } from 'lucide-react'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -269,7 +270,11 @@ export default function TenderTypes() {
     return (
       <div>
         <h2 className="mb-1 text-sm font-medium text-muted-foreground">{t('commissions.title')}</h2>
-        <p className="mb-2 text-xs text-muted-foreground">{t('commissions.subtitle')}</p>
+        <p className="text-xs text-muted-foreground">{t('commissions.subtitle')}</p>
+        {/* hz:117e7d39:D6: los 30 días son días de negocio (4:00 a. m.). */}
+        <div className="mb-2">
+          <LeyendaDelCorte />
+        </div>
         <Card className="border-input">
           <CardContent className="p-0">
             <div className="overflow-x-auto">

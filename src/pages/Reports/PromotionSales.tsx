@@ -23,6 +23,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { cn } from '@/lib/utils'
@@ -65,7 +67,7 @@ export default function PromotionSales() {
   const { activeVenue } = useAuth()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
-  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone), [venueTimezone])
+  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone, HORA_DE_CORTE), [venueTimezone])
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
     from: defaultDateRange.from,
     to: defaultDateRange.to,
@@ -187,7 +189,9 @@ export default function PromotionSales() {
             align="start"
             locale={i18n.language}
             showCompare={false}
+            horaDeCorte={HORA_DE_CORTE}
           />
+          <LeyendaDelCorte />
           <Tabs value={reportType} onValueChange={v => setReportType(v as PromotionReportType)}>
             <TabsList className="rounded-full bg-muted/60 px-1 py-1 border border-border">
               {PERIOD_OPTIONS.map(option => (

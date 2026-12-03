@@ -4,6 +4,7 @@
  * (100) y siempre manda el total: la tabla pagina, nunca trunca.
  */
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 /** El valor del filtro para «los que llegaron sin motivo». */
 export const SIN_MOTIVO = '__SIN_MOTIVO__'
@@ -49,6 +50,7 @@ export async function fetchAppliedDiscounts(filters: AppliedDiscountsFilters): P
       page: filters.page,
       pageSize: filters.pageSize ?? 50,
       ...(filters.reason ? { reason: filters.reason } : {}),
+      ...DIA_DE_NEGOCIO, // hz:117e7d39:D6
     },
   })
   return response.data

@@ -1,4 +1,5 @@
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 // Tipos de pago personalizados (VenueTenderType, slice A1) — catálogo core/FREE.
 // El POS aún NO los consume (slice B); esta pantalla es el switch canónico.
@@ -89,7 +90,8 @@ export interface TenderCommissionsReport {
 }
 
 export async function getTenderCommissions(venueId: string, params?: { from?: string; to?: string }): Promise<TenderCommissionsReport> {
-  const res = await api.get(`${base(venueId)}/commissions`, { params })
+  // hz:117e7d39:D6: los últimos 30 días son días de negocio (4:00 a. m.); sólo lo pide su pantalla.
+  const res = await api.get(`${base(venueId)}/commissions`, { params: { ...params, ...DIA_DE_NEGOCIO } })
   return res.data
 }
 

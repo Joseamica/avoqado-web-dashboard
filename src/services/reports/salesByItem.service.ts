@@ -6,6 +6,7 @@
  */
 
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 // ============================================================
 // Types
@@ -160,6 +161,7 @@ export async function fetchSalesByItem(
         productId: filters.productId,
         channel: filters.channel,
         paymentMethod: filters.paymentMethod,
+        ...DIA_DE_NEGOCIO, // hz:117e7d39:D6: los días del reporte van de 4:00 a. m. a 4:00 a. m.
       },
       // See salesSummary.service.ts: this endpoint resolves venue from the header
       // (or the stale JWT venue if absent). Send the active venue explicitly.

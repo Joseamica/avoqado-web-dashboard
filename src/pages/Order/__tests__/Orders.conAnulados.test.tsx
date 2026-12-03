@@ -34,6 +34,8 @@ const m = vi.hoisted(() => ({
   listaColgada: false,
   /** Cuántas cuentas canceladas tiene el SERVIDOR ahora. */
   canceladas: 2,
+  /** Lo que recibió el selector de fechas: su hora del corte y su `onUpdate` (hz:117e7d39:D6). */
+  selector: null as null | { horaDeCorte?: number; onUpdate?: (v: { range: { from: Date; to?: Date } }) => void },
   /** Los avisos del socket que escucha cada pantalla. Funciones normales: `mockReset` vaciaría un vi.fn(). */
   manejadores: {} as Record<string, Array<(e?: unknown) => void>>,
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
@@ -150,7 +152,12 @@ vi.mock('@/hooks/use-tier-feature-access', () => ({
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: () => null }))
-vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => <div data-testid="filtro-fechas" /> }))
+vi.mock('@/components/date-range-picker', () => ({
+  DateRangePicker: (p: NonNullable<typeof m.selector>) => {
+    m.selector = p
+    return <div data-testid="filtro-fechas" />
+  },
+}))
 vi.mock('@/components/AddToAIButton', () => ({ AddToAIButton: () => null, default: () => null }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }),
@@ -499,5 +506,29 @@ describe('Resumen de ventas → Pedidos: el renglón y Pedidos leen la MISMA ent
     abrirPedidos(anuladas)
     // El total (3) es el de la entrada que llenó el renglón: la lectura nueva de Pedidos sigue detenida.
     await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+  })
+})
+
+describe('Pedidos · día de negocio (hz:117e7d39:D6, foco 5)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('el rango por omisión (365 días) va de las 4:00 a las 3:59:59.999 y elegirlo otra vez no escribe la dirección', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-06T07:30:00.000Z')) // 1:30 del 6-dic: el día de negocio que corre es el 5
+    pintar('')
+    await waitFor(() => expect(lista().length).toBeGreaterThan(0))
+    expect(lista()[0].params).toMatchObject({ startDate: '2025-12-05T10:00:00.000Z', endDate: '2026-12-06T09:59:59.999Z' })
+    expect(m.selector?.horaDeCorte).toBe(4)
+    expect(screen.getByText('dateRange.leyendaDelCorte')).toBeInTheDocument()
+
+    // El selector devuelve el mismo rango por omisión (lo que da con la hora del corte): la dirección se queda sin fechas.
+    act(() => m.selector?.onUpdate?.({ range: { from: new Date('2025-12-05T10:00:00.000Z'), to: new Date('2026-12-06T09:59:59.999Z') } }))
+    await new Promise(r => setTimeout(r, 50))
+    expect(direccion().get('from')).toBeNull()
+    expect(direccion().get('to')).toBeNull()
+
+    // Control: otro rango sí se escribe.
+    act(() => m.selector?.onUpdate?.({ range: { from: new Date('2026-12-01T10:00:00.000Z'), to: new Date('2026-12-06T09:59:59.999Z') } }))
+    await waitFor(() => expect(direccion().get('from')).toBe('2026-12-01T10:00:00.000Z'))
   })
 })

@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/badge'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { Currency } from '@/utils/currency'
@@ -67,7 +69,7 @@ export default function PaymentMethods() {
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Date range state
-  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone), [venueTimezone])
+  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone, HORA_DE_CORTE), [venueTimezone])
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
     from: defaultDateRange.from,
     to: defaultDateRange.to,
@@ -194,7 +196,7 @@ export default function PaymentMethods() {
       </div>
 
       {/* Date Range Picker */}
-      <div className="flex items-center">
+      <div className="flex flex-wrap items-center gap-3">
         <DateRangePicker
           initialDateFrom={dateRange.from}
           initialDateTo={dateRange.to}
@@ -202,7 +204,9 @@ export default function PaymentMethods() {
           align="start"
           locale={i18n.language}
           showCompare={false}
+          horaDeCorte={HORA_DE_CORTE}
         />
+        <LeyendaDelCorte />
       </div>
 
       {/* Debajo del filtro: sin red es la salida a un periodo ya leído. */}

@@ -28,6 +28,8 @@ import { AnnouncementBanner } from '@/components/announcements/AnnouncementBanne
 import { HomeSetupChecklist } from '@/components/onboarding/HomeSetupChecklist'
 import { PaymentActivationCard } from '@/components/onboarding/PaymentActivationCard'
 import { HomeDatePicker } from '@/components/home/HomeDatePicker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { fechaDelNegocio } from '@/components/fechasDelSelector'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -41,6 +43,7 @@ import { useVenueTier } from '@/hooks/use-tier-feature-access'
 import { useAccess } from '@/hooks/use-access'
 import { useDashboardSector } from '@/hooks/use-dashboard-sector'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { getRoleHierarchyLevel, ROLE_HIERARCHY } from '@/lib/permissions/roleHierarchy'
 import { HAYCASH_ONBOARDING_URL, openPartner } from '@/config/partners'
@@ -70,7 +73,13 @@ export default function Home() {
   const { category } = useDashboardSector()
   const conVentasPorHora = category === 'FOOD_SERVICE' && can('analytics:read') && can('attendance:read')
   // Con «Centro de negocios» a la vista nadie ve la comparación: el reloj de «Rendimiento» no pide nada (hz:117e7d39:D9, Codex r3 #7).
-  const dashboardData = useDashboardData({ conDesglose: true, relojEnPausa: location.hash === '#business', conVentasPorHora })
+  // hz:117e7d39:D6: el Inicio corta el día a las 4:00 a. m. (`conDiaDeNegocio`); «Liquidación de hoy» sigue con el día del banco.
+  const dashboardData = useDashboardData({
+    conDesglose: true,
+    relojEnPausa: location.hash === '#business',
+    conVentasPorHora,
+    conDiaDeNegocio: true,
+  })
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -124,7 +133,7 @@ export default function Home() {
   const [compareOptionId, setCompareOptionId] = useState<string>('day')
 
   const compareOptions = useMemo(
-    () => buildCompareOptions(selectedRange, venueTimezone, localeCode),
+    () => buildCompareOptions(selectedRange, venueTimezone, localeCode, HORA_DE_CORTE),
     [selectedRange, venueTimezone, localeCode],
   )
 
@@ -162,10 +171,10 @@ export default function Home() {
   const [visto, setVisto] = useState(ahora)
   if (visto < ahora) {
     setVisto(ahora)
-    const alDia = periodoEnCurso(selectedRange, venueTimezone, visto, ahora)
+    const alDia = periodoEnCurso(selectedRange, venueTimezone, visto, ahora, HORA_DE_CORTE)
     if (alDia) {
       // El periodo nuevo es del mismo tipo (día, semana…): la comparación elegida sigue existiendo, ahora contra él.
-      const comparada = buildCompareOptions(alDia, venueTimezone, localeCode).find(opt => opt.id === compareOptionId)
+      const comparada = buildCompareOptions(alDia, venueTimezone, localeCode, HORA_DE_CORTE).find(opt => opt.id === compareOptionId)
       setSelectedRange(alDia)
       if (comparada) setCompareRange(comparada.range)
     }
@@ -276,11 +285,11 @@ export default function Home() {
   //    coincide con el `to` para evitar redundancia visual)
   //
   // Aplicado tanto al periodo seleccionado como al de comparación. Todo en
-  // venue timezone.
+  // venue timezone, con el día de negocio de cada extremo (hz:117e7d39:D6: el 5 de 4:00 a 3:59 del 6 se lee «5 dic»).
   const formatRangeLabel = useCallback(
     (range: { from: Date; to: Date }, friendly?: string): string => {
-      const from = DateTime.fromJSDate(range.from).setZone(venueTimezone).setLocale(localeCode)
-      const to = DateTime.fromJSDate(range.to).setZone(venueTimezone).setLocale(localeCode)
+      const from = fechaDelNegocio(range.from, venueTimezone, HORA_DE_CORTE).setLocale(localeCode)
+      const to = fechaDelNegocio(range.to, venueTimezone, HORA_DE_CORTE).setLocale(localeCode)
       if (from.hasSame(to, 'day')) {
         return friendly ?? to.toFormat('ccc, d LLL yyyy')
       }
@@ -296,10 +305,10 @@ export default function Home() {
   //   - "Hoy" / "Ayer" para day kind
   //   - resto: el rango formateado completo (4 may - 7 may 2026)
   const currentPeriodLabel = useMemo(() => {
-    const kind = detectRangeKind(selectedRange, venueTimezone)
-    // Con el reloj del Inicio: «Ayer» elegido a propósito deja de decir «Ayer» cuando cambia el día (hz:38821b26:D2).
-    const now = DateTime.fromMillis(visto).setZone(venueTimezone)
-    const from = DateTime.fromJSDate(selectedRange.from).setZone(venueTimezone)
+    const kind = detectRangeKind(selectedRange, venueTimezone, HORA_DE_CORTE)
+    // Con el reloj del Inicio: «Ayer» elegido a propósito deja de decir «Ayer» cuando cambia el día (hz:38821b26:D2), a las 4:00.
+    const now = fechaDelNegocio(new Date(visto), venueTimezone, HORA_DE_CORTE)
+    const from = fechaDelNegocio(selectedRange.from, venueTimezone, HORA_DE_CORTE)
 
     if (kind === 'day') {
       if (from.hasSame(now, 'day')) return formatRangeLabel(selectedRange, t('newHome.performance.today'))
@@ -582,18 +591,19 @@ export default function Home() {
                 <CardContent className="space-y-5 p-6">
                   <h2 className="text-2xl font-semibold tracking-tight">{t('newHome.performance.title')}</h2>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <HomeDatePicker
                       range={selectedRange}
                       venueTimezone={venueTimezone}
                       locale={localeCode}
+                      horaDeCorte={HORA_DE_CORTE}
                       onChange={range => {
                         setSelectedRange(range)
                         setVisto(Date.now()) // el selector calculó la fecha con la hora de este instante (hz:38821b26:D2)
                         setActiveFilter('custom')
                         // El periodo y su comparación cambian en el MISMO paso: con el periodo nuevo y la comparación vieja
                         // se pedía una lectura que nadie usaba (hz:117e7d39:D9).
-                        const opciones = buildCompareOptions(range, venueTimezone, localeCode)
+                        const opciones = buildCompareOptions(range, venueTimezone, localeCode, HORA_DE_CORTE)
                         applyComparison(opciones.find(o => o.id === compareOptionId) ?? opciones[0])
                       }}
                     />
@@ -627,6 +637,7 @@ export default function Home() {
                         })}
                       </DropdownMenuContent>
                     </DropdownMenu>
+                    <LeyendaDelCorte />
                   </div>
 
                   {/* Sin la lectura no hay «$0»: al dueño le parecería que no vendió nada. Los filtros de arriba siguen. */}

@@ -66,3 +66,37 @@ describe('DashboardProgressiveService — bounded basic metrics', () => {
     expect((await service.getAllBasicMetricDetails('payments', range)).legacyUnavailable).toBeUndefined()
   })
 })
+
+/**
+ * hz:117e7d39:D6 — la marca de versión: el SERVIDOR aplica el día de negocio (4:00 a. m.) sólo si la petición trae `diaDeNegocio=1`.
+ * La manda el Inicio (fase 1); «Gráficas (Home)» y el exporte del Inicio usan el mismo servicio sin ella y quedan como hoy.
+ */
+describe('DashboardProgressiveService — marca del día de negocio', () => {
+  beforeEach(() => getMock.mockReset())
+  const range = { from: new Date('2026-12-05T10:00:00.000Z'), to: new Date('2026-12-06T09:59:59.999Z') }
+  const dias = { desde: '2026-12-05', hasta: '2026-12-05', anteriorDesde: '2026-12-04', anteriorHasta: '2026-12-04', mover: 'P1D' }
+  const pedirTodo = async (service: DashboardProgressiveService) => {
+    getMock.mockResolvedValue({ data: { items: [], nextCursor: null } })
+    await service.getBasicMetrics(range)
+    await service.getVentasDelInicio(range)
+    await service.getIndicadores(range)
+    await service.getChartData('revenue-trends', range)
+    await service.getExtendedMetrics('staff-performance', range)
+    await service.getVentasPorHoraLaboral(dias)
+    await service.getAllBasicMetricDetails('payments', range)
+    return getMock.mock.calls.map(([, config]) => (config as { params: Record<string, unknown> }).params)
+  }
+
+  it('con la marca, TODAS sus peticiones llevan diaDeNegocio=1 (y lo demás igual)', async () => {
+    const params = await pedirTodo(new DashboardProgressiveService('venue-1', true))
+    expect(params).toHaveLength(7)
+    for (const p of params) expect(p.diaDeNegocio).toBe('1')
+    expect(params[0]).toMatchObject({ fromDate: range.from.toISOString(), toDate: range.to.toISOString(), responseMode: 'aggregated-v1' })
+    expect(params[5]).toMatchObject(dias)
+  })
+
+  it('sin la marca (Gráficas (Home), exporte del Inicio), ninguna la lleva', async () => {
+    const params = await pedirTodo(new DashboardProgressiveService('venue-1'))
+    for (const p of params) expect(p).not.toHaveProperty('diaDeNegocio')
+  })
+})

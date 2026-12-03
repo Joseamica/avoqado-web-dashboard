@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   puedeVerPedidos: true,
   /** Con qué se montó el renglón «Cancelaciones» (null = no se montó). */
   cancelaciones: null as Record<string, unknown> | null,
+  /** La hora del corte que recibió el selector de fechas (hz:117e7d39:D6). */
+  horaDelSelector: undefined as number | undefined,
 }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -68,7 +70,12 @@ vi.mock('@/components/settlement/SettlementWeekStrip', () => ({ SettlementWeekSt
 vi.mock('@/components/billing/FeatureGate', () => ({
   FeatureGate: ({ children }: { children: ReactNode }) => <div data-testid="feature-gate">{children}</div>,
 }))
-vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => null }))
+vi.mock('@/components/date-range-picker', () => ({
+  DateRangePicker: ({ horaDeCorte }: { horaDeCorte?: number }) => {
+    h.horaDelSelector = horaDeCorte
+    return null
+  },
+}))
 // El menú de Radix necesita eventos de puntero que jsdom no da: aquí cada opción es un botón a la vista.
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -787,17 +794,22 @@ describe('SalesSummary · carril F, pantalla (hz:fefa11b6:D7, D14, D15, D16)', (
     expect(JSON.parse(guardados[guardados.length - 1]?.[1] as string).selectedMetrics).toEqual(['grossSales', 'netSales'])
   })
 
-  it('🔴 D15.1 · plan Gratis: pasada la medianoche del negocio, «Hoy» pide el día nuevo sin recargar', async () => {
+  it('🔴 D15.1 · plan Gratis: pasado el corte del día de negocio (4:00), «Hoy» pide el día nuevo sin recargar', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(new Date('2026-11-23T05:59:00.000Z')) // 23:59 del 22-nov en la Ciudad de México
       h.access = false
       pintar()
       await tarjetaDelTotal()
-      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-22T06:00:00.000Z')
-      vi.setSystemTime(new Date('2026-11-23T06:01:00.000Z')) // 00:01 del 23-nov
+      // hz:117e7d39:D6: el día de negocio del 22 va de las 4:00 (10:00Z) a las 3:59:59.999 del 23.
+      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-22T10:00:00.000Z')
+      vi.setSystemTime(new Date('2026-11-23T06:01:00.000Z')) // 00:01 del 23-nov: todavía corre el día de negocio del 22
       fireEvent.focus(window)
-      await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-23T06:00:00.000Z'))
+      await new Promise(r => setTimeout(r, 50))
+      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-22T10:00:00.000Z')
+      vi.setSystemTime(new Date('2026-11-23T10:01:00.000Z')) // 4:01 del 23-nov
+      fireEvent.focus(window)
+      await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-23T10:00:00.000Z'))
     } finally {
       vi.useRealTimers()
     }
@@ -811,7 +823,7 @@ describe('SalesSummary · carril F, pantalla (hz:fefa11b6:D7, D14, D15, D16)', (
       h.timezone = 'GMT-6'
       pintar()
       await tarjetaDelTotal()
-      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-23T06:00:00.000Z')
+      expect(h.pedidos[h.pedidos.length - 1]?.startDate).toBe('2026-11-23T10:00:00.000Z') // el día de negocio del 23 (4:00)
     } finally {
       vi.useRealTimers()
     }
@@ -1065,8 +1077,9 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     vi.setSystemTime(new Date('2026-11-23T20:00:00.000Z'))
   })
   afterEach(() => vi.useRealTimers())
-  const SEMANA = { startDate: '2026-11-16T06:00:00.000Z', endDate: '2026-11-23T05:59:59.999Z' }
-  const ANTERIOR = { startDate: '2026-11-09T06:00:00.000Z', endDate: '2026-11-16T05:59:59.999Z' }
+  // hz:117e7d39:D6: con la marca, el SERVIDOR contesta días de negocio (de las 4:00 = 10:00Z a las 3:59:59.999 del día siguiente).
+  const SEMANA = { startDate: '2026-11-16T10:00:00.000Z', endDate: '2026-11-23T09:59:59.999Z' }
+  const ANTERIOR = { startDate: '2026-11-09T10:00:00.000Z', endDate: '2026-11-16T09:59:59.999Z' }
   const conComparacion = (comparison: Record<string, unknown>, summary: Partial<SalesSummaryResponse['summary']> = {}) => (f: Record<string, unknown>) =>
     respuesta({
       summary: { ...CON_TARJETAS, ...summary },
@@ -1181,8 +1194,8 @@ describe('SalesSummary · comparar con otro periodo (carril F2, hz:fefa11b6:D7)'
     h.response = conComparacion(
       ok({}, {}, {
         untilSameTime: true,
-        baseRange: { startDate: '2026-11-23T06:00:00.000Z', endDate: '2026-11-23T20:00:00.000Z' },
-        dateRange: { startDate: '2026-11-22T06:00:00.000Z', endDate: '2026-11-22T20:00:00.000Z' },
+        baseRange: { startDate: '2026-11-23T10:00:00.000Z', endDate: '2026-11-23T20:00:00.000Z' },
+        dateRange: { startDate: '2026-11-22T10:00:00.000Z', endDate: '2026-11-22T20:00:00.000Z' },
       }),
     )
     pintar()
@@ -1318,5 +1331,41 @@ describe('SalesSummary · renglón «Cancelaciones» (hz:e9a77248:A)', () => {
     fireEvent.click(within(comercio).getByRole('button', { name: 'salesSummary.controls.apply', hidden: true }))
     await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]).toMatchObject({ merchantAccountId: 'm1' }))
     await waitFor(() => expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument())
+  })
+})
+
+describe('Resumen de ventas · día de negocio (hz:117e7d39:D6)', () => {
+  const ALA_1_30 = new Date('2026-12-06T07:30:00.000Z') // 1:30 del 6-dic en la Ciudad de México
+
+  it('Pro: «Últimos 7 días» son 7 días de negocio, de las 4:00 a las 3:59:59.999 (a la 1:30 el último es el 5)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(ALA_1_30)
+      pintar()
+      await tarjetaDelTotal()
+      expect(h.pedidos[0]).toMatchObject({ startDate: '2026-11-29T10:00:00.000Z', endDate: '2026-12-06T09:59:59.999Z' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('Gratis: «Hoy» a la 1:30 es el día de negocio del 5 (5-dic 4:00 → 6-dic 3:59:59.999)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(ALA_1_30)
+      h.access = false
+      pintar()
+      await tarjetaDelTotal()
+      expect(h.pedidos[0]).toMatchObject({ startDate: '2026-12-05T10:00:00.000Z', endDate: '2026-12-06T09:59:59.999Z' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('el selector corta a las 4:00 y la leyenda lo dice junto a él', async () => {
+    pintar()
+    await tarjetaDelTotal()
+    expect(h.horaDelSelector).toBe(4)
+    expect(screen.getByText('dateRange.leyendaDelCorte')).toBeInTheDocument()
   })
 })

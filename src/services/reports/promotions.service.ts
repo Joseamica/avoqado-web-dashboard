@@ -11,6 +11,7 @@
  */
 
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 // ============================================================
 // Types
@@ -82,6 +83,7 @@ export async function fetchPromotionSales(filters: PromotionSalesFilters): Promi
       startDate: filters.startDate,
       endDate: filters.endDate,
       reportType: filters.reportType || 'summary',
+      ...DIA_DE_NEGOCIO, // hz:117e7d39:D6: los días del reporte van de 4:00 a. m. a 4:00 a. m.
     },
     // Sin este header el backend caería al venue (posiblemente viejo) del JWT.
     ...(filters.venueId ? { headers: { 'x-venue-id': filters.venueId } } : {}),

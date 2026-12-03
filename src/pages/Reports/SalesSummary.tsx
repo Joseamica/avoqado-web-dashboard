@@ -12,6 +12,8 @@ import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -836,11 +838,12 @@ export default function SalesSummary() {
 
   // «Hoy» sigue al reloj del negocio (D15.1): el plan Gratis con el panel abierto al pasar la medianoche seguía pidiendo el día
   // anterior y el SERVIDOR lo rechazaba («El histórico requiere Pro») hasta recargar. Se revisa cada minuto y al volver a la pestaña.
-  const [todayRange, setTodayRange] = useState(() => getToday(venueTimezone))
+  // hz:117e7d39:D6: «Hoy» es el día de negocio (4:00 a. m. a 4:00 a. m.): a la 1:30 todavía es el de ayer.
+  const [todayRange, setTodayRange] = useState(() => getToday(venueTimezone, HORA_DE_CORTE))
   useEffect(() => {
     const revisar = () =>
       setTodayRange(prev => {
-        const hoy = getToday(venueTimezone)
+        const hoy = getToday(venueTimezone, HORA_DE_CORTE)
         return hoy.from.getTime() === prev.from.getTime() && hoy.to.getTime() === prev.to.getTime() ? prev : hoy
       })
     revisar()
@@ -856,7 +859,7 @@ export default function SalesSummary() {
 
   // Date range state - Pro defaults to last 7 days; Free is locked to today.
   const defaultDateRange = useMemo(
-    () => (hasAccess ? getLast7Days(venueTimezone) : todayRange),
+    () => (hasAccess ? getLast7Days(venueTimezone, HORA_DE_CORTE) : todayRange),
     [hasAccess, venueTimezone, todayRange],
   )
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
@@ -1173,9 +1176,16 @@ export default function SalesSummary() {
   const conHoras =
     !!comparado?.baseRange &&
     !!comparado.dateRange &&
-    !(sonDiasCompletos(comparado.baseRange, venueTimezone) && sonDiasCompletos(comparado.dateRange, venueTimezone))
-  const ventanaActual = comparado?.baseRange ? ventanaDelPeriodo(comparado.baseRange, venueTimezone, conHoras, i18n.language) : ''
-  const ventanaComparada = comparado?.dateRange ? ventanaDelPeriodo(comparado.dateRange, venueTimezone, conHoras, i18n.language) : ''
+    !(
+      sonDiasCompletos(comparado.baseRange, venueTimezone, HORA_DE_CORTE) &&
+      sonDiasCompletos(comparado.dateRange, venueTimezone, HORA_DE_CORTE)
+    )
+  const ventanaActual = comparado?.baseRange
+    ? ventanaDelPeriodo(comparado.baseRange, venueTimezone, conHoras, i18n.language, undefined, HORA_DE_CORTE)
+    : ''
+  const ventanaComparada = comparado?.dateRange
+    ? ventanaDelPeriodo(comparado.dateRange, venueTimezone, conHoras, i18n.language, undefined, HORA_DE_CORTE)
+    : ''
   /** Lo del otro periodo para un renglón del Resumen. `mostrar` es cómo pinta el renglón su cifra (p. ej. lo que resta, en negativo). */
   const antesDe = (campo: keyof SalesSummaryMetrics, sentido: Sentido, mostrar: (n: number) => number = n => n) =>
     comparado?.summary ? (
@@ -1968,6 +1978,7 @@ export default function SalesSummary() {
               align="start"
               locale={i18n.language}
               showCompare={false}
+              horaDeCorte={HORA_DE_CORTE}
             />
             {/* Carril F2: «Comparar con», como la píldora del Inicio. */}
             <DropdownMenu modal={false}>
@@ -1994,6 +2005,7 @@ export default function SalesSummary() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            <LeyendaDelCorte />
           </div>
           {/* Lo que impide comparar lo dice el SERVIDOR; un SERVIDOR viejo que no sabe comparar no manda nada. */}
           {comparacionPedida && apiResponse && !comparado && (
@@ -2027,6 +2039,7 @@ export default function SalesSummary() {
             <Lock className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="text-muted-foreground">{t('salesSummary.compare.label')}</span>
           </Button>
+          <LeyendaDelCorte />
           <span className="text-xs text-muted-foreground">
             {t('salesSummary.basic.historyLocked')}{' '}
             <Link
