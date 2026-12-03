@@ -289,6 +289,10 @@ export default function Orders() {
     refetchOnWindowFocus: false,
   })
   const { data: ordersSummary, refetch: refetchSummary } = summaryQuery
+  // Lo que se PINTA (números de las pestañas y tarjetas). Con el filtro, una respuesta sin la marca `withVoids: true` (un SERVIDOR
+  // anterior lo ignora; el Resumen de ventas pudo guardarla en esta misma entrada) traería los números de TODAS las cuentas: no se
+  // pinta, se ve como mientras carga (Codex A r3 · R1). Con la marca sí, aunque venga guardada: es el número que el renglón enseñó.
+  const resumenMostrable = conAnulados && ordersSummary?.withVoids !== true ? undefined : ordersSummary
   // «Con productos anulados» sólo se aplica con la confirmación del SERVIDOR (`withVoids: true` en este resumen): hasta entonces el
   // listado con el filtro no se pide ni se exporta, y la tabla espera (hz:e9a77248:A). Sin la marca (SERVIDOR viejo) se quita el
   // filtro de la vista y de la dirección, con un aviso, y se conserva el rango.
@@ -434,8 +438,8 @@ export default function Orders() {
   const { data: cancelledSummary } = cancelledSummaryQuery
   // El resumen general manda en las pestañas y sus tarjetas; el de canceladas, sólo en las tarjetas de «Cancelados»: si tarda o
   // falla, ahí se dice (con «Reintentar») y las pestañas siguen a la mano (Codex D4 r1 #4 y r2 #4).
-  const isSummaryLoading = ordersSummary === undefined && !falloDeCarga(summaryQuery)
-  const isSummaryError = ordersSummary === undefined && falloDeCarga(summaryQuery)
+  const isSummaryLoading = resumenMostrable === undefined && !falloDeCarga(summaryQuery)
+  const isSummaryError = resumenMostrable === undefined && falloDeCarga(summaryQuery)
   const isCancelledLoading = cancelledSummary === undefined && !falloDeCarga(cancelledSummaryQuery)
   const isCancelledError = cancelledSummary === undefined && falloDeCarga(cancelledSummaryQuery)
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin
@@ -1029,16 +1033,16 @@ export default function Orders() {
   // Status tab counts — sobre TODAS las órdenes filtradas por el servidor (no sólo la página
   // cargada): "Activos 12" significa 12 en todo el rango. Vienen agregadas.
   const statusTabCounts = useMemo(
-    () => orderTabCountsConCanceladas(ordersSummary?.groups, cancelledSummary?.groups),
-    [ordersSummary, cancelledSummary],
+    () => orderTabCountsConCanceladas(resumenMostrable?.groups, cancelledSummary?.groups),
+    [resumenMostrable, cancelledSummary],
   )
 
   const orderStatusTabs = useMemo<StatusTab[]>(
     () => [
       // Sin el resumen general todavía, sin número (las pestañas ya no esperan a que cargue: Codex A r2 · R3).
-      { value: 'all', label: t('statusTabs.all'), count: ordersSummary !== undefined ? statusTabCounts.all : undefined },
-      { value: 'active', label: t('statusTabs.active'), count: ordersSummary !== undefined ? statusTabCounts.active : undefined },
-      { value: 'completed', label: t('statusTabs.completed'), count: ordersSummary !== undefined ? statusTabCounts.completed : undefined },
+      { value: 'all', label: t('statusTabs.all'), count: resumenMostrable !== undefined ? statusTabCounts.all : undefined },
+      { value: 'active', label: t('statusTabs.active'), count: resumenMostrable !== undefined ? statusTabCounts.active : undefined },
+      { value: 'completed', label: t('statusTabs.completed'), count: resumenMostrable !== undefined ? statusTabCounts.completed : undefined },
       // Sin su resumen todavía, o si su última lectura falló, sin número: un «0» o uno viejo mentirían (hz:e9a77248:D4).
       {
         value: 'cancelled',
@@ -1046,20 +1050,20 @@ export default function Orders() {
         count: numeroDeCancelados(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
       },
     ],
-    [t, statusTabCounts, ordersSummary, cancelledSummary, cancelledSummaryQuery.isError],
+    [t, statusTabCounts, resumenMostrable, cancelledSummary, cancelledSummaryQuery.isError],
   )
 
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de
   // monto ya aplicados por el servidor (`filteredGroups`) y la pestaña activa aplicada aquí.
   const orderSummaryCards = useMemo<SummaryCardItem[]>(() => {
-    const grupos = activeStatusTab === 'cancelled' ? cancelledSummary?.filteredGroups : ordersSummary?.filteredGroups
+    const grupos = activeStatusTab === 'cancelled' ? cancelledSummary?.filteredGroups : resumenMostrable?.filteredGroups
     const { count, total, avgTicket } = orderCardsForTab(grupos, activeStatusTab)
     return [
       { label: t('summaryCards.orders'), value: count, format: 'number' as const },
       { label: t('summaryCards.total'), value: total, format: 'currency' as const },
       { label: t('summaryCards.avgTicket'), value: avgTicket, format: 'currency' as const },
     ]
-  }, [ordersSummary, cancelledSummary, activeStatusTab, t])
+  }, [resumenMostrable, cancelledSummary, activeStatusTab, t])
 
   // Columns offered in the ExportDialog. Server resolves each id to a value.
   const exportColumns = useMemo<ExportColumnOption[]>(
@@ -1127,7 +1131,7 @@ export default function Orders() {
         </div>
       </div>
 
-      {ordersSummary !== undefined && <AvisoDeCarga query={summaryQuery} hayDatos />}
+      {resumenMostrable !== undefined && <AvisoDeCarga query={summaryQuery} hayDatos />}
       {/* Las pestañas NUNCA esperan al resumen general (cargando o con «Reintentar»): sólo sus números (Codex A r2 · R3). */}
       <StatusFilterTabs tabs={orderStatusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
       {activeStatusTab === 'cancelled' ? (

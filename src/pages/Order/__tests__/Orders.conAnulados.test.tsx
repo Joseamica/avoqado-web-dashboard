@@ -233,6 +233,28 @@ describe('Pedidos · «Cancelados» suspende el filtro también en el resumen ge
   })
 })
 
+describe('Pedidos · con el filtro, un resumen sin la marca no se pinta (Codex A r3 · R1)', () => {
+  const llaveConFiltro = ['orders-summary', 'v1', [], [], [], [], { from: new Date(DESDE), to: new Date(HASTA) }, '', null, null, true]
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+
+  it('una respuesta sin `withVoids: true` que guardó el Resumen (SERVIDOR anterior): «Todos» sin número y las tarjetas como cargando', async () => {
+    // El SERVIDOR anterior ignora el filtro: su total (40) es de TODAS las cuentas.
+    const sinMarca = { groups: [grupo('COMPLETED', 40)], filteredGroups: [grupo('COMPLETED', 40)], total: 40, filteredTotal: 40 }
+    m.compuerta = new Promise<void>(() => {})
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`, c => c.setQueryData(llaveConFiltro, sinMarca))
+    await waitFor(() => expect(resumenes().some(p => p.params.withVoids === '1')).toBe(true))
+    expect(pestana('all').textContent).toBe('statusTabs.all')
+    expect(pestana('completed').textContent).toBe('statusTabs.completed')
+    expect(document.body.textContent).not.toMatch(/40/)
+  })
+
+  it('con la marca, el número sí se ve (el que guardó el Resumen, mientras Pedidos lo vuelve a confirmar)', async () => {
+    m.compuerta = new Promise<void>(() => {})
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`, c => c.setQueryData(llaveConFiltro, resumen({ withVoids: true })))
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+  })
+})
+
 describe('Pedidos · las pestañas nunca dependen del resumen general (Codex A r2 · R3)', () => {
   const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
   const LLAVES = ['all', 'active', 'completed', 'cancelled']
