@@ -219,5 +219,21 @@
     "body_other": "Change the numbers so they don’t repeat, then save.",
     "showNew": "Show the new one",
     "show": "Show them"
+  },
+  "timeColors": {
+    "title": "Colors by time",
+    "help": "An occupied table turns orange and then red depending on how long its check has been open. The POS shows it within seconds.",
+    "enabled": "Turn on colors by time",
+    "orange": "Orange after",
+    "red": "Red after",
+    "min": "min",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "redMustBeHigher": "Red must be greater than orange",
+    "limits": "Orange from 1 to 720 min and red up to 1440 min.",
+    "conflict": "Someone else changed the colors. Reload the page.",
+    "saveError": "Could not save. Try again.",
+    "unconfirmed": "We could not confirm whether it saved. Reload the page to check."
   }
 }

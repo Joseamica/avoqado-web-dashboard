@@ -13,7 +13,9 @@ import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueTier } from '@/hooks/use-tier-feature-access'
 import { getFloorPlan } from '@/services/floorPlan.service'
+import api from '@/api'
 import { FloorPlanEditor } from './FloorPlanEditor'
+import { TableTimeColorsSetting, type TimeColorsStored } from './TableTimeColorsSetting'
 import { FloorDrawing } from './editor/FloorDrawing'
 import { gridOf } from './model/floorGeometry'
 import { dtoToDoc } from './model/planMapping'
@@ -54,6 +56,16 @@ export default function FloorPlanSettings() {
     refetchOnWindowFocus: false,
     // Sin red se INTENTA y falla con «No pudimos cargar el plano · Reintentar». Con el modo por defecto TanStack la
     // dejaba en pausa: la página se quedaba cargando para siempre, igual que pasaba con Guardar (prueba real 9-oct).
+    networkMode: 'always',
+  })
+  // Llave propia: el editor reescribe ['floor-plan', venueId] al publicar y no debe tocar esta tarjeta.
+  const timeColors = useQuery({
+    queryKey: ['floor-plan-time-colors', venueId],
+    queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}/floor-plan/time-colors`)).data.data as TimeColorsStored,
+    enabled: !!venueId,
+    staleTime: 30_000,
+    retry: 1,
+    refetchOnWindowFocus: false,
     networkMode: 'always',
   })
   const doc = useMemo(() => (query.data ? dtoToDoc(query.data) : null), [query.data])
@@ -134,6 +146,8 @@ export default function FloorPlanSettings() {
           doc && <AreaCards doc={doc} onOpen={canEdit ? key => setEditing(key ?? true) : undefined} />
         )}
       </FeatureGate>
+
+      {timeColors.data && <TableTimeColorsSetting venueId={venueId} stored={timeColors.data} />}
 
       {editing && query.data && (
         <FloorPlanEditor

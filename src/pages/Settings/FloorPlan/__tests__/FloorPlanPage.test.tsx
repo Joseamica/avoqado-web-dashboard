@@ -12,6 +12,7 @@ vi.mock('react-i18next', () => ({
       o?.tables !== undefined ? `${key}:${o.tables}/${o.seats}` : o?.count !== undefined ? `${key}:${o.count}` : key,
   }),
 }))
+vi.mock('@/api', () => ({ default: { get: vi.fn().mockRejectedValue(new Error('sin red')) } }))
 vi.mock('@/services/floorPlan.service', () => ({ getFloorPlan: vi.fn(), publishFloorPlan: vi.fn() }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Testarudo Cafe' } }) }))
 let permisos: string[] = []

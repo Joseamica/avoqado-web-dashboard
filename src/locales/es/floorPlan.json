@@ -219,5 +219,21 @@
     "body_other": "Cámbiales el número para que no se repitan y poder guardar.",
     "showNew": "Ver la nueva",
     "show": "Ver cuáles"
+  },
+  "timeColors": {
+    "title": "Colores por tiempo",
+    "help": "La mesa ocupada se pone naranja y luego roja según cuánto lleva abierta su cuenta. Se ve en el POS en unos segundos.",
+    "enabled": "Activar colores por tiempo",
+    "orange": "Naranja después de",
+    "red": "Rojo después de",
+    "min": "min",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "redMustBeHigher": "El rojo debe ser mayor que el naranja",
+    "limits": "Naranja de 1 a 720 min y rojo hasta 1440 min.",
+    "conflict": "Alguien más cambió los colores. Recarga la página.",
+    "saveError": "No se pudo guardar. Intenta de nuevo.",
+    "unconfirmed": "No se pudo confirmar si se guardó. Recarga la página para verlo."
   }
 }
