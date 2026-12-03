@@ -14,11 +14,24 @@ import enSetup from '@/locales/en/setup.json'
 import esSetup from '@/locales/es/setup.json'
 import esBilling from '@/locales/es/billing.json'
 
+import {
+  OFERTA_CARGANDO,
+  OFERTA_CON_LISTAS,
+  OFERTA_V1,
+  OFERTA_V1_CON_LISTAS,
+  ofertaActual,
+} from '@/hooks/__tests__/planOfferFixtures'
+import type { OfertaDePlanes } from '@/hooks/usePlanOffer'
+
 import type { LaunchOfferView, PlanQuote } from '../../../launchOffer.types'
 import { TarjetasDePlanes } from '../TarjetasDePlanes'
 
 const celular = vi.hoisted(() => ({ valor: false }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => celular.valor }))
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 
 const i18n = i18next.createInstance()
 beforeAll(async () => {
@@ -77,6 +90,7 @@ const tarjeta = (plan: 'PRO' | 'PREMIUM' | 'ENTERPRISE') => document.querySelect
 
 beforeEach(() => {
   celular.valor = false
+  ofertaActual.valor = OFERTA_V1
 })
 
 describe('TarjetasDePlanes sin campaña', () => {
@@ -469,5 +483,110 @@ describe('TarjetasDePlanes con la versión del editor (planes editables, B2)', (
     expect(screen.queryByText(/sin tarjeta/)).not.toBeInTheDocument()
     expect(within(tarjeta('PREMIUM')).getByText('Todo lo de Pro')).toBeInTheDocument()
     expect(screen.getByText(/Luego \$999\.00 \+ IVA = \$1,158\.84 al mes/)).toBeInTheDocument()
+  })
+})
+
+/**
+ * Recorrido real de la fase 2 (3-dic, hallazgo A): con la versión 3 publicada (Promociones sólo en Premium), el alta seguía
+ * diciendo en Pro «Lealtad, promociones y reservas» y, ya contratado, Promociones salía con candado «Premium».
+ */
+describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su plan trae (planes editables, fase 2)', () => {
+  type Servidor = Extract<OfertaDePlanes, { estado: 'servidor' }>
+  const textos = (plan: 'PRO' | 'PREMIUM') => Array.from(tarjeta(plan).querySelectorAll('li')).map(li => li.textContent)
+  const enVenta = { onSale: true, requiresCard: true, trialDays: 30, monthly: null, annual: null }
+  const cotizacionDeLaVersion = (versionNumber: number): PlanQuote => ({
+    ...cotizacion,
+    oferta: {
+      versionNumber,
+      free: { displayName: 'Gratis' },
+      planes: { PRO: { displayName: 'Pro', ...enVenta }, PREMIUM: { displayName: 'Premium', ...enVenta } },
+    },
+  })
+  /** La v4 de los simulacros (Reservas en Gratis, Promociones en Premium) sin los códigos que se piden por plan. */
+  const v4Sin = (pro: string[], premium: string[]): OfertaDePlanes => {
+    const o = OFERTA_CON_LISTAS as Servidor
+    return {
+      ...o,
+      PRO: { ...o.PRO!, features: o.PRO!.features!.filter(c => !pro.includes(c)) },
+      PREMIUM: { ...o.PREMIUM!, features: o.PREMIUM!.features!.filter(c => !premium.includes(c)) },
+    }
+  }
+
+  it('Promociones sube a Premium: Pro ya no la promete en ningún giro y dice lo que sí trae', () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    const esperado = {
+      restaurante: ['Cobra con tarjeta y efectivo', 'Mesas y usuarios ilimitados', 'Corte y arqueo de caja', 'Lealtad y reservas'],
+      comercio: ['Cobra con tarjeta y efectivo', 'Usuarios y cajas ilimitados', 'Corte y arqueo de caja', 'Lealtad'],
+      servicios: ['Cobra con tarjeta y efectivo', 'Citas y reservas', 'Usuarios ilimitados', 'Lealtad'],
+      generico: ['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte y arqueo de caja', 'Lealtad y reservas'],
+    }
+    for (const [beneficios, pro] of Object.entries(esperado)) {
+      const { unmount } = pinta({ beneficios: beneficios as keyof typeof esperado, planQuote: cotizacionDeLaVersion(4) })
+      expect(textos('PRO')).toEqual(pro)
+      unmount()
+    }
+    pinta({ planQuote: cotizacionDeLaVersion(4) })
+    expect(textos('PREMIUM')).toEqual([
+      'Todo lo de Pro',
+      'Facturación CFDI',
+      'Inventario con recetas y costeo',
+      'Delivery: Uber Eats, Rappi y DiDi',
+    ])
+  })
+
+  it('una función que el plan deja de traer no se promete: «Mesas» sale de Pro y Delivery de todos los planes', () => {
+    ofertaActual.valor = v4Sin(['TABLE_SERVICE'], ['DELIVERY_CHANNELS'])
+    pinta({ planQuote: cotizacionDeLaVersion(4) })
+    expect(textos('PRO')).toEqual(['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte y arqueo de caja', 'Lealtad y reservas'])
+    expect(textos('PREMIUM')).toEqual(['Todo lo de Pro', 'Facturación CFDI', 'Inventario con recetas y costeo'])
+  })
+
+  it('el arqueo sale de Pro: la viñeta sigue prometiendo el corte de caja, que traen todos los planes (Codex r1)', () => {
+    ofertaActual.valor = v4Sin(['CASH_RECONCILIATION'], [])
+    for (const beneficios of ['restaurante', 'comercio', 'generico'] as const) {
+      const { unmount } = pinta({ beneficios, planQuote: cotizacionDeLaVersion(4) })
+      expect(textos('PRO')[2]).toBe('Corte de caja')
+      unmount()
+    }
+  })
+
+  it('con las listas de hoy publicadas como versión del editor, las viñetas quedan idénticas en los 4 giros', () => {
+    for (const beneficios of ['restaurante', 'comercio', 'servicios', 'generico'] as const) {
+      ofertaActual.valor = OFERTA_V1
+      const hoy = pinta({ beneficios })
+      const deHoy = { PRO: textos('PRO'), PREMIUM: textos('PREMIUM') }
+      hoy.unmount()
+      ofertaActual.valor = { ...(OFERTA_V1_CON_LISTAS as Servidor), offerVersion: 2 }
+      const conVersion = pinta({ beneficios, planQuote: cotizacionDeLaVersion(2) })
+      expect({ PRO: textos('PRO'), PREMIUM: textos('PREMIUM') }).toEqual(deHoy)
+      conVersion.unmount()
+    }
+  })
+
+  it('sin versión del editor, con otra versión vigente o sin la oferta cargada: las viñetas de siempre', () => {
+    const deSiempre = ['Cobra con tarjeta y efectivo', 'Mesas y usuarios ilimitados', 'Corte y arqueo de caja', 'Lealtad, promociones y reservas']
+    const casos: [OfertaDePlanes, PlanQuote][] = [
+      [OFERTA_CON_LISTAS, cotizacion],
+      [OFERTA_CON_LISTAS, cotizacionDeLaVersion(3)],
+      [OFERTA_CARGANDO, cotizacionDeLaVersion(4)],
+    ]
+    for (const [vigente, planQuote] of casos) {
+      ofertaActual.valor = vigente
+      const { unmount } = pinta({ planQuote })
+      expect(textos('PRO')).toEqual(deSiempre)
+      unmount()
+    }
+  })
+
+  it('en inglés también dice sólo lo que queda', async () => {
+    ofertaActual.valor = OFERTA_CON_LISTAS
+    await i18n.changeLanguage('en')
+    try {
+      pinta({ planQuote: cotizacionDeLaVersion(4) })
+      expect(textos('PRO')).toContain('Loyalty and reservations')
+      expect(textos('PRO').join(' ')).not.toMatch(/promotions|plans\./)
+    } finally {
+      await i18n.changeLanguage('es')
+    }
   })
 })

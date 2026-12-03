@@ -367,6 +367,7 @@
       "saving": "Saving...",
       "loading": "Loading modifier group...",
       "toasts": {
+        "altaAMedias": "The group was created, but it could not be linked to: {{fallaron}}. We opened it so you can finish it.",
         "created": "Modifier group created",
         "createdDesc": "The modifier group has been created successfully.",
         "createError": "Error creating",
@@ -457,6 +458,10 @@
       }
     },
     "editor": {
+      "sinMaximo": "No maximum",
+      "minMayorQueMax": "The minimum ({{min}}) can't be greater than the maximum ({{max}}). Lower the minimum or raise the maximum.",
+      "vinculosAMedias": "The group was saved, but these products couldn't be changed: {{fallaron}}",
+      "vinculosQuedaron": "These were saved: {{ok}}.",
       "subtitle": "Modifiers in this group",
       "addModifier": "Add modifier",
       "empty": "This group has no modifiers yet. Use \"Add modifier\" to create the first one.",
@@ -465,8 +470,6 @@
       "deleted": "Modifier deactivated",
       "deletedDesc": "It will no longer be offered at checkout. You can reactivate it from this list.",
       "deleteTitle": "Delete modifier?",
-      "deleteBlockedByMinimum_one": "This group is required and needs at least {{count}} active option. Add another or lower the minimum before removing this one.",
-      "deleteBlockedByMinimum_other": "This group is required and needs at least {{count}} active options. Add another or lower the minimum before removing this one.",
       "deleteDescription": "\"{{name}}\" will no longer be offered at checkout. Past sales and reports stay the same. You can reactivate it from this list.",
       "groupSection": "Group information"
     },

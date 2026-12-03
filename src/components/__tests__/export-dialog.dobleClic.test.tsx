@@ -51,3 +51,31 @@ describe('ExportDialog · doble clic', () => {
     await waitFor(() => expect(exportRunsService.estado).toHaveBeenCalled())
   })
 })
+
+describe('ExportDialog · envío bloqueado por la página', () => {
+  it('con `envioBloqueado` el botón se apaga, lo dice y un clic no manda nada (Codex A r2 · R2)', async () => {
+    ;(exportRunsService.pedir as any).mockClear()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ExportDialog
+          open
+          onClose={() => {}}
+          title="x"
+          endpoint="/x"
+          baseParams={{ withVoids: '1' }}
+          columns={[{ id: 'a', label: 'A' }]}
+          initialDateFrom={new Date()}
+          initialDateTo={new Date()}
+          filenameStem="x"
+          segundoPlano={{ venueId: 'v1', kind: 'ordenes' }}
+          envioBloqueado
+        />
+      </QueryClientProvider>,
+    )
+    const boton = screen.getByRole('button', { name: 'Exportar' })
+    expect(boton).toBeDisabled()
+    expect(screen.getByText('exportDialog.waitingConfirmation')).toBeInTheDocument()
+    act(() => boton.click())
+    expect(exportRunsService.pedir).not.toHaveBeenCalled()
+  })
+})

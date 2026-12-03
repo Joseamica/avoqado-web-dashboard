@@ -17,6 +17,8 @@ export interface OrdersSummaryData {
   filteredGroups: OrderSummaryGroup[]
   total: number
   filteredTotal: number
+  /** Sólo viene (`true`) si el SERVIDOR aplicó el filtro «Con productos anulados»; uno anterior lo ignora y no manda la marca. */
+  withVoids?: true
 }
 
 export type OrderStatusTab = 'all' | 'active' | 'completed' | 'cancelled'

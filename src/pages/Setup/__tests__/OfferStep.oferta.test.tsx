@@ -75,6 +75,11 @@ vi.mock('@stripe/react-stripe-js', () => ({
   useElements: () => ({ secret: secretMontado.actual }),
 }))
 vi.mock('react-i18next', () => import('./traduccionesDePrueba'))
+// Las tarjetas leen la oferta vigente para recortar sus viñetas; aquí, la v1 de siempre (sin listas del editor).
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 
 import { OfferStep } from '../steps/OfferStep'
 import ShortSetupWizard from '../ShortSetupWizard'

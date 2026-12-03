@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next'
 import { BasicPlanCard } from '@/components/billing/BasicPlanCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { salesWhatsAppLink } from '@/config/plan-catalog'
+import { salesWhatsAppLink, TIER_ORDER } from '@/config/plan-catalog'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { listasDelEditor, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 import { cn } from '@/lib/utils'
 import type { PublicBasicPlan } from '@/services/hybridBilling.service'
 
@@ -22,6 +23,43 @@ export type JuegoDeBeneficios = 'restaurante' | 'comercio' | 'servicios' | 'gene
 // Nombres de marca: son iguales en español e inglés (como `billing.plan.tiers.*.name`).
 const NOMBRE: Record<Plan, string> = { PRO: 'Pro', PREMIUM: 'Premium', ENTERPRISE: 'Enterprise' }
 const ORDEN: Plan[] = ['PRO', 'PREMIUM', 'ENTERPRISE']
+
+/** Una parte de una viñeta: la función que nombra (`null`: no depende del plan) y su palabra en `plans.benefitParts`. */
+type Parte = { code: string | null; palabra?: string }
+const LEALTAD: Parte = { code: 'LOYALTY_PROGRAM', palabra: 'loyalty' }
+const PROMOCIONES: Parte = { code: 'PROMOTIONS', palabra: 'promotions' }
+const RESERVAS: Parte = { code: 'RESERVATIONS', palabra: 'reservations' }
+// El corte de caja lo traen todos los planes; sólo el arqueo (contado contra esperado) depende del plan (Codex r1).
+const CAJA: Parte[] = [{ code: null, palabra: 'cashCut' }, { code: 'CASH_RECONCILIATION', palabra: 'cashCount' }]
+const solo = (code: string): Parte[] => [{ code }]
+/**
+ * Qué funciones nombra cada viñeta, por giro, plan y número. Con una versión del editor, una viñeta sólo promete lo que su plan
+ * trae en la vigente: si le falta una parte dice lo que queda («Lealtad y reservas»), y si no le queda nada no sale (recorrido
+ * real de la fase 2, 3-dic: con Promociones en Premium, Pro seguía diciendo «promociones»). Una viñeta sin entrada no nombra
+ * funciones del editor.
+ */
+const PARTES: Record<JuegoDeBeneficios, Record<'pro' | 'premium', Partial<Record<number, Parte[]>>>> = {
+  restaurante: {
+    pro: {
+      2: [{ code: 'TABLE_SERVICE' }, { code: null, palabra: 'unlimitedUsers' }],
+      3: CAJA,
+      4: [LEALTAD, PROMOCIONES, RESERVAS],
+    },
+    premium: { 2: solo('CFDI'), 3: solo('INVENTORY_TRACKING'), 4: solo('DELIVERY_CHANNELS') },
+  },
+  comercio: {
+    pro: { 3: CAJA, 4: [LEALTAD, PROMOCIONES] },
+    premium: { 2: solo('CFDI'), 3: solo('INVENTORY_TRACKING'), 4: solo('AUTO_REORDER') },
+  },
+  servicios: {
+    pro: { 2: solo('RESERVATIONS'), 4: [LEALTAD, PROMOCIONES] },
+    premium: { 2: solo('CFDI'), 3: solo('COMMISSIONS'), 4: solo('ATTENDANCE_TRACKING') },
+  },
+  generico: {
+    pro: { 3: CAJA, 4: [LEALTAD, PROMOCIONES, RESERVAS] },
+    premium: { 2: solo('CFDI'), 3: solo('INVENTORY_TRACKING'), 4: solo('COMMISSIONS') },
+  },
+}
 
 // Mismo texto que usaba `PlanStep` al tocar Enterprise: la conversación de ventas es en español.
 const TEXTO_ENTERPRISE = 'Hola, me interesa el plan Enterprise de Avoqado para mi negocio.'
@@ -110,19 +148,41 @@ export function TarjetasDePlanes({
   basicoRecomendado = false,
   onElegirBasico,
 }: TarjetasDePlanesProps) {
-  const { t } = useTranslation('setup')
+  const { t, i18n } = useTranslation('setup')
   const esCelular = useIsMobile()
   const prefijoDeBeneficios = beneficios === 'restaurante' ? 'plans.benefits' : `plans.benefits.${beneficios}`
 
   // Planes editables (B2): con una versión del editor, cada plan dice SU prueba y SU precio, y uno fuera de venta no tiene
   // tarjeta. Sin ella (`planQuote.oferta` ausente), las tarjetas de hoy.
   const ofertaDelAlta = planQuote?.oferta ?? null
+  // Las viñetas se recortan con las listas de la vigente sólo si es la MISMA versión que la cotización (como `PlanStep`);
+  // con otra versión o sin la oferta cargada, las de siempre.
+  const vigente = usePlanOffer()
+  const tierDeVigente = usePlanDeFuncion()
+  const tierDe =
+    ofertaDelAlta && vigente.estado === 'servidor' && vigente.offerVersion === ofertaDelAlta.versionNumber && listasDelEditor(vigente)
+      ? tierDeVigente
+      : null
+  const loTrae = (code: string, plan: Plan) => {
+    const desde = tierDe?.(code)
+    return desde != null && TIER_ORDER.indexOf(plan) >= TIER_ORDER.indexOf(desde)
+  }
   const nombreDelPlan = (plan: Plan) => (plan === 'ENTERPRISE' ? undefined : ofertaDelAlta?.planes[plan]?.displayName) ?? NOMBRE[plan]
   const puntosDelPlan = (plan: Plan) => {
     const anterior = plan === 'ENTERPRISE' ? 'PREMIUM' : plan === 'PREMIUM' ? 'PRO' : undefined
     const prefijo = plan === 'ENTERPRISE' ? 'plans.benefits' : prefijoDeBeneficios
     const puntos = anterior && ofertaDelAlta?.planes[anterior]?.onSale === false ? [2, 3, 4] : [1, 2, 3, 4]
-    return puntos.map(n => t(`${prefijo}.${plan.toLowerCase()}.${n}`, { plan: anterior && nombreDelPlan(anterior) }))
+    return puntos.flatMap(n => {
+      const texto = t(`${prefijo}.${plan.toLowerCase()}.${n}`, { plan: anterior && nombreDelPlan(anterior) })
+      const partes = tierDe && plan !== 'ENTERPRISE' ? PARTES[beneficios][plan === 'PRO' ? 'pro' : 'premium'][n] : undefined
+      const quedan = partes?.filter(p => p.code === null || loTrae(p.code, plan))
+      if (!partes || !quedan || quedan.length === partes.length) return [texto]
+      if (quedan.length === 0) return []
+      const lista = new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language, { type: 'conjunction' }).format(
+        quedan.map(p => t(`plans.benefitParts.${p.palabra}`)),
+      )
+      return [lista.charAt(0).toLocaleUpperCase() + lista.slice(1)]
+    })
   }
   // La tarjeta de la campaña (Pro o Premium) lleva la oferta y el botón fuerte; sin campaña es Pro.
   const planDestacado: Plan = oferta?.planTier ?? 'PRO'

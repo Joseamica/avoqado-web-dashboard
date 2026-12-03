@@ -4,8 +4,11 @@ import { Loader2, Download, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 interface InfiniteScrollFooterProps {
-  /** Total rows currently loaded in the table */
+  /** Rows the table shows (after any local filter): what the counter says */
   loadedCount: number
+  /** Rows fetched from the server, BEFORE any local filter. The soft/hard caps are measured with these (defaults to `loadedCount`):
+   *  1,000 fetched rows of which a local filter shows 990 still hit the cap (hz:e9a77248:A, Codex A r2 · R4). */
+  fetchedCount?: number
   /** Total rows the server reports match the current filters (may be undefined while first fetch is in-flight) */
   totalCount?: number
   /** Whether the server has more pages */
@@ -41,6 +44,7 @@ export function InfiniteScrollFooter({
   isFetching,
   onLoadMore,
   onExportClick,
+  fetchedCount,
   softCap = 500,
   hardCap = 1000,
   hidden = false,
@@ -48,8 +52,9 @@ export function InfiniteScrollFooter({
   const { t } = useTranslation()
   const sentinelRef = useRef<HTMLDivElement | null>(null)
 
+  const fetched = fetchedCount ?? loadedCount
   // Auto-fetch via IntersectionObserver only while we're under the soft cap.
-  const autoFetchActive = hasMore && !isFetching && loadedCount < softCap
+  const autoFetchActive = hasMore && !isFetching && fetched < softCap
 
   useEffect(() => {
     if (!autoFetchActive) return
@@ -73,17 +78,10 @@ export function InfiniteScrollFooter({
       ? t('infiniteScroll.showingOf', { loaded: loadedCount, total: totalCount, defaultValue: 'Mostrando {{loaded}} de {{total}}' })
       : t('infiniteScroll.showing', { loaded: loadedCount, defaultValue: 'Mostrando {{loaded}}' })
 
-  // 1. No more rows to load — terminal state.
-  if (!hasMore) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
-        <span>{counter}</span>
-      </div>
-    )
-  }
-
-  // 2. Hard cap reached — stop loading, point to export.
-  if (loadedCount >= hardCap) {
+  // 1. Hard cap reached — stop loading, point to export. Checked BEFORE «no more rows»: the listings stop asking for pages at the cap
+  //    (`hasMore` = false), so rows the server still has would otherwise vanish behind a bare counter (hz:e9a77248:A, Codex A r1 #4).
+  const rowsLeftOut = fetched >= hardCap && (hasMore || totalCount === undefined || totalCount > fetched)
+  if (rowsLeftOut) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
         <span>{counter}</span>
@@ -99,6 +97,15 @@ export function InfiniteScrollFooter({
     )
   }
 
+  // 2. No more rows to load — terminal state.
+  if (!hasMore) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
+        <span>{counter}</span>
+      </div>
+    )
+  }
+
   // 3. Loading state (auto-fetch or button click) — show spinner.
   if (isFetching) {
     return (
@@ -110,7 +117,7 @@ export function InfiniteScrollFooter({
   }
 
   // 4. Soft cap reached — manual "Cargar más" to extend to hard cap.
-  if (loadedCount >= softCap) {
+  if (fetched >= softCap) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
         <span>{counter}</span>

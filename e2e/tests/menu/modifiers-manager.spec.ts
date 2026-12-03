@@ -147,7 +147,8 @@ test.describe('Consolidated modifier group editor', () => {
     await page.locator('[data-tour="modifier-editor-save"]').click()
 
     await expect.poll(() => capture.groupPuts.length, { timeout: 10_000 }).toBeGreaterThan(0)
-    expect(capture.groupPuts[0]).toMatchObject({ name: 'Agregar Gel Pro', required: false, minSelections: 0, maxSelections: 2 })
+    // hz:5fad4f26:D10: sólo viaja lo que se editó; lo demás del grupo (obligatorio, mínimo, máximo) no se pisa.
+    expect(capture.groupPuts[0]).toEqual({ name: 'Agregar Gel Pro' })
   })
 
   test('editing a modifier opens the edit form and PUTs the change by id', async ({ page }) => {

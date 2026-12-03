@@ -100,3 +100,25 @@ describe('pestaña «Cancelados»', () => {
     expect(filtroDeEstadoAlBorrar('completed', ['COMPLETED'])).toEqual([])
   })
 })
+
+// hz:e9a77248:A (2-dic): con «Con productos anulados» el SERVIDOR trae también las cuentas ABIERTAS (PENDING), donde ocurren la
+// mayoría de las anulaciones. Su grupo cuenta en «Todos» y en «Activos» (PENDING ya es un estado activo), sin romper nada.
+describe('cuentas abiertas (PENDING) con «Con productos anulados»', () => {
+  const conAbiertas: OrderSummaryGroup[] = [
+    { status: 'PENDING', count: 4, total: 380, tipAmount: 0 },
+    { status: 'COMPLETED', count: 2, total: 250, tipAmount: 10 },
+  ]
+  it('cuentan en «Todos» y en «Activos»', () => {
+    expect(orderTabCounts(conAbiertas)).toEqual({ all: 6, active: 4, completed: 2, cancelled: 0 })
+    expect(orderTabCountsConCanceladas(conAbiertas, undefined)).toEqual({ all: 6, active: 4, completed: 2, cancelled: 0 })
+  })
+  it('sus tarjetas suman el grupo', () => {
+    expect(orderCardsForTab(conAbiertas, 'all')).toEqual({ count: 6, total: 630, avgTicket: 105 })
+    expect(orderCardsForTab(conAbiertas, 'active')).toEqual({ count: 4, total: 380, avgTicket: 95 })
+  })
+  it('una fila PENDING cae en «Todos» y en «Activos», no en «Completados»', () => {
+    expect(orderRowMatchesTab({ status: 'PENDING' }, 'all')).toBe(true)
+    expect(orderRowMatchesTab({ status: 'PENDING' }, 'active')).toBe(true)
+    expect(orderRowMatchesTab({ status: 'PENDING' }, 'completed')).toBe(false)
+  })
+})
