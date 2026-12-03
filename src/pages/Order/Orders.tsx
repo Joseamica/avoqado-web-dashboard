@@ -1070,9 +1070,10 @@ export default function Orders() {
 
   const orderStatusTabs = useMemo<StatusTab[]>(
     () => [
-      { value: 'all', label: t('statusTabs.all'), count: statusTabCounts.all },
-      { value: 'active', label: t('statusTabs.active'), count: statusTabCounts.active },
-      { value: 'completed', label: t('statusTabs.completed'), count: statusTabCounts.completed },
+      // Sin el resumen general todavía, sin número (las pestañas ya no esperan a que cargue: Codex A r2 · R3).
+      { value: 'all', label: t('statusTabs.all'), count: ordersSummary !== undefined ? statusTabCounts.all : undefined },
+      { value: 'active', label: t('statusTabs.active'), count: ordersSummary !== undefined ? statusTabCounts.active : undefined },
+      { value: 'completed', label: t('statusTabs.completed'), count: ordersSummary !== undefined ? statusTabCounts.completed : undefined },
       // Sin su resumen todavía, o si su última lectura falló, sin número: un «0» o uno viejo mentirían (hz:e9a77248:D4).
       {
         value: 'cancelled',
@@ -1080,7 +1081,7 @@ export default function Orders() {
         count: numeroDeCancelados(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
       },
     ],
-    [t, statusTabCounts, cancelledSummary, cancelledSummaryQuery.isError],
+    [t, statusTabCounts, ordersSummary, cancelledSummary, cancelledSummaryQuery.isError],
   )
 
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de
@@ -1162,31 +1163,32 @@ export default function Orders() {
       </div>
 
       {ordersSummary !== undefined && <AvisoDeCarga query={summaryQuery} hayDatos />}
-      <SummaryQueryBoundary
-        isLoading={isSummaryLoading}
-        isError={isSummaryError}
-        message={t('summaryUnavailable')}
-        retryLabel={tCommon('retry')}
-        onRetry={() => void refetchSummary()}
-      >
-        <StatusFilterTabs tabs={orderStatusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
-        {activeStatusTab === 'cancelled' ? (
-          <>
-            {cancelledSummary !== undefined && <AvisoDeCarga query={cancelledSummaryQuery} hayDatos />}
-            <SummaryQueryBoundary
-              isLoading={isCancelledLoading}
-              isError={isCancelledError}
-              message={t('summaryUnavailable')}
-              retryLabel={tCommon('retry')}
-              onRetry={() => void cancelledSummaryQuery.refetch()}
-            >
-              <SummaryCards cards={orderSummaryCards} className="mb-4" />
-            </SummaryQueryBoundary>
-          </>
-        ) : (
+      {/* Las pestañas NUNCA esperan al resumen general (cargando o con «Reintentar»): sólo sus números (Codex A r2 · R3). */}
+      <StatusFilterTabs tabs={orderStatusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
+      {activeStatusTab === 'cancelled' ? (
+        <>
+          {cancelledSummary !== undefined && <AvisoDeCarga query={cancelledSummaryQuery} hayDatos />}
+          <SummaryQueryBoundary
+            isLoading={isCancelledLoading}
+            isError={isCancelledError}
+            message={t('summaryUnavailable')}
+            retryLabel={tCommon('retry')}
+            onRetry={() => void cancelledSummaryQuery.refetch()}
+          >
+            <SummaryCards cards={orderSummaryCards} className="mb-4" />
+          </SummaryQueryBoundary>
+        </>
+      ) : (
+        <SummaryQueryBoundary
+          isLoading={isSummaryLoading}
+          isError={isSummaryError}
+          message={t('summaryUnavailable')}
+          retryLabel={tCommon('retry')}
+          onRetry={() => void refetchSummary()}
+        >
           <SummaryCards cards={orderSummaryCards} className="mb-4" />
-        )}
-      </SummaryQueryBoundary>
+        </SummaryQueryBoundary>
+      )}
 
       {/* Pay-Later Alert Banner - Uses backend data for accurate counts */}
       {payLaterSummary && payLaterSummary.total_count > 0 && (

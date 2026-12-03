@@ -8,7 +8,7 @@
  * Sólo se finge la red (`@/api`) y lo que necesita una sesión.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, configure, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,6 +23,8 @@ const m = vi.hoisted(() => ({
   resumenConFiltro: 'confirma' as 'confirma' | 'viejo' | 'falla',
   /** Mientras no se suelte, el resumen pedido CON el filtro no contesta. */
   compuerta: null as Promise<void> | null,
+  /** Cómo contesta el resumen general SIN el filtro (ni estados): el de las pestañas fuera de «Cancelados» con el filtro. */
+  resumenGeneral: 'ok' as 'ok' | 'colgado' | 'falla',
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
   venue: {
     venueId: 'v1',
@@ -65,6 +67,10 @@ vi.mock('@/api', () => {
         if (m.compuerta) await m.compuerta
         if (m.resumenConFiltro === 'falla') throw new Error('500')
         return { data: { data: resumen(m.resumenConFiltro === 'confirma' ? { withVoids: true } : {}) } }
+      }
+      if (params.statuses !== 'CANCELLED') {
+        if (m.resumenGeneral === 'colgado') return new Promise(() => {})
+        if (m.resumenGeneral === 'falla') throw new Error('500')
       }
       return {
         data: {
@@ -149,6 +155,7 @@ beforeEach(() => {
   m.pedidas = []
   m.resumenConFiltro = 'confirma'
   m.compuerta = null
+  m.resumenGeneral = 'ok'
 })
 afterEach(() => {
   cleanup()
@@ -212,5 +219,40 @@ describe('Pedidos · «Cancelados» suspende el filtro también en el resumen ge
     expect(await screen.findByText('statusTabs.all')).toBeInTheDocument()
     expect(screen.getByText('statusTabs.cancelled')).toBeInTheDocument()
     expect(screen.queryByText('summaryUnavailable')).not.toBeInTheDocument()
+  })
+})
+
+describe('Pedidos · las pestañas nunca dependen del resumen general (Codex A r2 · R3)', () => {
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+  const LLAVES = ['all', 'active', 'completed', 'cancelled']
+
+  it('con la caché fría al tocar «Cancelados» (el resumen general todavía no llega), las cuatro pestañas siguen a la vista', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(lista().some(p => p.params.withVoids === '1')).toBe(true))
+    m.resumenGeneral = 'colgado'
+    fireEvent.click(pestana('cancelled'))
+    await waitFor(() => expect(lista().some(p => p.params.statuses === 'CANCELLED')).toBe(true))
+    for (const llave of LLAVES) expect(pestana(llave)).toBeInTheDocument()
+    // Sus números sólo cuando se conocen: el de «Cancelados» sí (su propia lectura), los otros tres todavía no.
+    await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2'))
+    expect(pestana('all').textContent).toBe('statusTabs.all')
+    expect(pestana('completed').textContent).toBe('statusTabs.completed')
+  })
+
+  it('si el resumen general falla, en «Cancelados» las cuatro pestañas siguen a la vista (sin sus números) y sus tarjetas también', async () => {
+    m.resumenGeneral = 'falla'
+    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2'))
+    for (const llave of LLAVES) expect(pestana(llave)).toBeInTheDocument()
+    expect(pestana('all').textContent).toBe('statusTabs.all')
+    expect(screen.queryByText('summaryUnavailable')).not.toBeInTheDocument()
+  })
+
+  it('si el resumen general falla en «Todos», las pestañas siguen y sólo las tarjetas dicen «Reintentar»', async () => {
+    m.resumenGeneral = 'falla'
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    expect(await screen.findByText('summaryUnavailable')).toBeInTheDocument()
+    for (const llave of LLAVES) expect(pestana(llave)).toBeInTheDocument()
+    expect(pestana('all').textContent).toBe('statusTabs.all')
   })
 })
