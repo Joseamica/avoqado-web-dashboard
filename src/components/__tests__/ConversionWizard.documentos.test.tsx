@@ -1,6 +1,7 @@
 // hz:5fad4f26:D10 (Codex r1 #8): el SERVIDOR puede negar la activación («Todavía no se puede activar la cuenta…», un grupo de extras se
 // quedaría sin vender). El dueño cierra el asistente, corrige el menú y vuelve: los documentos que ya subió siguen ahí, no los vuelve a
 // subir. La ficha del negocio no los tiene (el 400 no guardó nada), así que salen de lo que se subió en esta sesión.
+// Codex r2 #5: también si RECARGA la página antes de volver (un borrador por sucursal en la pestaña; se borra al activar).
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -56,6 +57,7 @@ const subir = async (id: string) => {
 }
 
 beforeEach(() => {
+  sessionStorage.clear()
   toastSpy.mockReset()
   ofertaActual.valor = OFERTA_V1
   vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob(['x'], { type: 'application/pdf' }) }))
@@ -116,5 +118,45 @@ describe('ConversionWizard · un rechazo del SERVIDOR no hace volver a subir los
       comprobanteDomicilioUrl: expect.stringContaining('documents/'),
       caratulaBancariaUrl: expect.stringContaining('documents/'),
     })
+  })
+
+  it('🔴 r2 #5 · la activación se niega, RECARGA la página, vuelve y activa sin volver a subirlos; al activar se borra el borrador', async () => {
+    const asistente = (cliente: QueryClient) => (
+      <QueryClientProvider client={cliente}>
+        <ConversionWizard open onOpenChange={vi.fn()} venueId="venue" venueSlug="demo" venueName="Demo" />
+      </QueryClientProvider>
+    )
+    const nuevoCliente = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    const vista = render(asistente(nuevoCliente()))
+
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    await subir('idDocument')
+    await subir('rfcDocument')
+    await user.click(siguiente())
+    await subir('comprobanteDomicilio')
+    await subir('caratulaBancaria')
+    await user.click(siguiente())
+    await user.click(siguiente())
+    await user.click(confirmar())
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ description: MOTIVO })))
+
+    // Recarga: se desmonta todo, memoria y caché incluidas.
+    vista.unmount()
+    render(asistente(nuevoCliente()))
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    await user.click(siguiente())
+    await user.click(siguiente())
+    await user.click(siguiente())
+    await user.click(confirmar())
+
+    await waitFor(() => expect(convertir()).toHaveLength(2))
+    expect(convertir()[1][1]).toMatchObject({
+      idDocumentUrl: expect.stringContaining('ID.'),
+      rfcDocumentUrl: expect.stringContaining('CSF.'),
+      comprobanteDomicilioUrl: expect.stringContaining('documents/'),
+      caratulaBancariaUrl: expect.stringContaining('documents/'),
+    })
+    await waitFor(() => expect(Object.keys(sessionStorage).filter(k => k.includes('venue'))).toEqual([]))
   })
 })

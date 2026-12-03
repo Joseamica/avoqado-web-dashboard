@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -39,6 +39,16 @@ type PlanInterval = 'monthly' | 'annual'
 
 /** B2: la oferta de la versión cambió, el comprobante ya no sirve o falta: se relee el plan y se regresa al paso de planes (como «Tu plan» y el alta). */
 const OFERTA_CAMBIADA = ['OFFER_CHANGED', 'QUOTE_EXPIRED', 'QUOTE_INVALID', 'PLAN_NOT_ON_SALE', 'QUOTE_REQUIRED']
+
+/** Documentos ya subidos de un negocio, mientras no se active la cuenta (hz:5fad4f26:D10). */
+const llaveDelBorrador = (venueId: string) => `avq:conversion-docs:${venueId}`
+function leerBorrador(venueId: string): Partial<Record<string, string | null>> {
+  try {
+    return JSON.parse(sessionStorage.getItem(llaveDelBorrador(venueId)) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
 
 export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venueName, venue: _venue }: ConversionWizardProps) {
   const { t } = useTranslation()
@@ -117,15 +127,25 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
   const totalSteps = entityType === 'PERSONA_MORAL' ? 6 : 5
   const progress = (currentStep / totalSteps) * 100
 
-  // Los documentos subidos son de ESTE negocio: si cambia, se olvidan (el asistente sigue montado en el layout).
+  // Los documentos subidos son de ESTE negocio: si cambia, se toman los suyos (el asistente sigue montado en el layout).
+  // hz:5fad4f26:D10 (Codex r2 #5): se guardan en la pestaña por negocio, así sobreviven a recargar la página tras un rechazo del
+  // SERVIDOR (la ficha del negocio no los guardó). Sólo en la pestaña: al cerrarla o al activar la cuenta se borran.
+  const borradorDe = useRef(venueId)
   useEffect(() => {
-    setIdDocumentUrl(null)
-    setRfcDocumentUrl(null)
-    setComprobanteDomicilioUrl(null)
-    setCaratulaBancariaUrl(null)
-    setActaDocumentUrl(null)
-    setPoderLegalUrl(null)
+    borradorDe.current = venueId
+    const b = leerBorrador(venueId)
+    setIdDocumentUrl(b.idDocumentUrl ?? null)
+    setRfcDocumentUrl(b.rfcDocumentUrl ?? null)
+    setComprobanteDomicilioUrl(b.comprobanteDomicilioUrl ?? null)
+    setCaratulaBancariaUrl(b.caratulaBancariaUrl ?? null)
+    setActaDocumentUrl(b.actaDocumentUrl ?? null)
+    setPoderLegalUrl(b.poderLegalUrl ?? null)
   }, [venueId])
+  useEffect(() => {
+    const docs = { idDocumentUrl, rfcDocumentUrl, comprobanteDomicilioUrl, caratulaBancariaUrl, actaDocumentUrl, poderLegalUrl }
+    if (Object.values(docs).some(Boolean)) sessionStorage.setItem(llaveDelBorrador(borradorDe.current), JSON.stringify(docs))
+    else sessionStorage.removeItem(llaveDelBorrador(borradorDe.current))
+  }, [idDocumentUrl, rfcDocumentUrl, comprobanteDomicilioUrl, caratulaBancariaUrl, actaDocumentUrl, poderLegalUrl])
 
   // Initialize states when dialog opens - reset basic states (not step)
   // This runs only once when dialog opens
@@ -443,6 +463,7 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
       if (!response.data.success) {
         throw new Error('Conversion failed')
       }
+      sessionStorage.removeItem(llaveDelBorrador(venueId))
 
       // Step 2a — paid tier: open Stripe hosted checkout. The venue is already a real
       // Free venue; the Stripe webhook upgrades it to the paid plan after payment.
