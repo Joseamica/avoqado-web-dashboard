@@ -298,8 +298,9 @@ export default function Orders() {
   const resumenVigente = summaryQuery.isFetchedAfterMount && summaryQuery.status === 'success' ? ordersSummary : undefined
   const esperandoAnulados = conAnulados && resumenVigente?.withVoids !== true
   // «Exportar» tampoco mientras esa lectura se vuelve a pedir: la respuesta nueva puede quitar la marca, y durante la espera
-  // `isFetchedAfterMount` y `status` siguen diciendo lo de antes (Codex A r2 · R2). La tabla sí sigue con lo que ya tenía.
-  const exportarBloqueado = esperandoAnulados || (conAnulados && summaryQuery.isFetching)
+  // `isFetchedAfterMount` y `status` siguen diciendo lo de antes (Codex A r2 · R2). `fetchStatus` y no `isFetching`: sin red la
+  // relectura queda en `paused` y `isFetching` es falso (Codex A r3 · R2). La tabla sí sigue con lo que ya tenía.
+  const exportarBloqueado = esperandoAnulados || (conAnulados && summaryQuery.fetchStatus !== 'idle')
   useEffect(() => {
     if (!conAnulados || resumenVigente === undefined) return
     if (resumenVigente.withVoids === true) {

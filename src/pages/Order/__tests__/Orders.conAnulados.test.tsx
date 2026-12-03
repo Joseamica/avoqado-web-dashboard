@@ -7,7 +7,7 @@
  *   ya no esconde las pestañas. El filtro sigue en la dirección y vuelve al salir de la pestaña.
  * Sólo se finge la red (`@/api`) y lo que necesita una sesión.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -297,6 +297,27 @@ describe('Pedidos · «Exportar» con el filtro no se usa mientras la confirmaci
     expect(m.envios).toEqual([])
     expect(m.pedidas.filter(p => p.url.endsWith('/orders/export'))).toEqual([])
     expect(screen.getByText('exportDialog.waitingConfirmation')).toBeInTheDocument()
+  })
+
+  it('si esa relectura se queda en pausa (sin internet), el botón y el envío del diálogo siguen apagados (Codex A r3 · R2)', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    fireEvent.click(exportar())
+    const enviar = await screen.findByRole('button', { name: 'Exportar' })
+    expect(enviar).toBeEnabled()
+
+    onlineManager.setOnline(false)
+    try {
+      // Sin red la relectura queda en `paused`: `isFetching` es falso y la respuesta vieja sigue «success».
+      void client.invalidateQueries({ queryKey: ['orders-summary'] })
+      await waitFor(() => expect(enviar).toBeDisabled())
+      // El de la página, detrás del diálogo (Radix lo marca `aria-hidden`).
+      expect(screen.getByRole('button', { name: 'export.button', hidden: true })).toBeDisabled()
+      fireEvent.click(enviar)
+      expect(m.envios).toEqual([])
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 })
 
