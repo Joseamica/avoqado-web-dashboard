@@ -60,7 +60,11 @@ vi.mock('@/utils/datetime', async importOriginal => {
     getPreviousPeriod: () => rango(2020),
   }
 })
-vi.mock('@/utils/dashboard-comparison', () => ({ buildCompareOptions: () => [], detectRangeKind: () => 'day' }))
+vi.mock('@/utils/dashboard-comparison', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/utils/dashboard-comparison')>()),
+  buildCompareOptions: () => [],
+  detectRangeKind: () => 'day',
+}))
 vi.mock('@/components/KYCStatusBanner', () => ({ KYCStatusBanner: () => null }))
 vi.mock('@/components/home/McpAnnouncementBanner', () => ({ McpAnnouncementBanner: () => null }))
 vi.mock('@/components/home/McpConnectCard', () => ({ McpConnectCard: () => null }))
@@ -410,5 +414,28 @@ describe('Inicio · flechas honestas (hz:117e7d39:D8)', () => {
     await waitFor(() => expect(document.body.textContent).toMatch(/1,000/))
     expect(within(filaDe('newHome.performance.details.transactions')).queryByText(/%|comparison\.new/)).toBeNull()
     expect(screen.getByTestId('grafica')).toHaveAttribute('data-sin-comparacion', 'true')
+  })
+})
+
+describe('Inicio · periodo en curso (hz:117e7d39:D9)', () => {
+  const ayer = { summary: { totalAmount: 800, totalTips: 0, avgTipPercentage: 0, totalTransactions: 2 }, payments: [], reviews: [] }
+  afterEach(() => vi.useRealTimers())
+
+  it('con el periodo a la mitad, la leyenda del periodo anterior dice hasta qué hora se leyó', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ayer)
+    // «Hoy» de esta prueba va del 1 al 2 de octubre de 2026 (UTC): a las 12:00 del día 1 va a la mitad.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(Date.UTC(2026, 9, 1, 12)))
+    pintar()
+    expect(await screen.findByText('newHome.performance.compareUntil')).toBeInTheDocument()
+  })
+
+  it('con el periodo ya terminado, la leyenda es la fecha del periodo anterior, sin «hasta»', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ayer)
+    pintar()
+    await waitFor(() => expect(screen.getByTestId('grafica')).toHaveAttribute('data-sin-comparacion', 'false'))
+    expect(screen.queryByText('newHome.performance.compareUntil')).toBeNull()
   })
 })

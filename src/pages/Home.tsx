@@ -62,7 +62,9 @@ const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n
 
 export default function Home() {
   const { t, i18n } = useTranslation('home')
-  const dashboardData = useDashboardData({ conDesglose: true })
+  const location = useLocation()
+  // Con «Centro de negocios» a la vista nadie ve la comparación: el reloj de «Rendimiento» no pide nada (hz:117e7d39:D9, Codex r3 #7).
+  const dashboardData = useDashboardData({ conDesglose: true, relojEnPausa: location.hash === '#business' })
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -77,7 +79,6 @@ export default function Home() {
   const { role, can } = useAccess()
   const isAdmin = role != null && getRoleHierarchyLevel(role) >= ROLE_HIERARCHY[StaffRole.ADMIN]
   const navigate = useNavigate()
-  const location = useLocation()
 
   const quickActions = useMemo(
     () => [
@@ -279,7 +280,16 @@ export default function Home() {
     return formatRangeLabel(selectedRange)
   }, [selectedRange, venueTimezone, formatRangeLabel, t])
 
-  const compareDateLabel = useMemo(() => formatRangeLabel(compareRange), [compareRange, formatRangeLabel])
+  // hz:117e7d39:D9: si el periodo anterior se leyó «hasta la misma hora», la leyenda dice hasta cuándo:
+  // «mar, 1 dic 2026 · hasta 12:00 p.m.».
+  const { comparacionHasta } = dashboardData
+  const compareDateLabel = useMemo(() => {
+    if (!comparacionHasta) return formatRangeLabel(compareRange)
+    return t('newHome.performance.compareUntil', {
+      periodo: formatRangeLabel({ from: compareRange.from, to: comparacionHasta }),
+      hora: DateTime.fromJSDate(comparacionHasta).setZone(venueTimezone).setLocale(localeCode).toLocaleString(DateTime.TIME_SIMPLE),
+    })
+  }, [compareRange, comparacionHasta, formatRangeLabel, t, venueTimezone, localeCode])
   const selectedDateLabel = useMemo(() => formatRangeLabel(selectedRange), [selectedRange, formatRangeLabel])
 
   // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
@@ -463,6 +473,10 @@ export default function Home() {
                       onChange={range => {
                         setSelectedRange(range)
                         setActiveFilter('custom')
+                        // El periodo y su comparación cambian en el MISMO paso: con el periodo nuevo y la comparación vieja
+                        // se pedía una lectura que nadie usaba (hz:117e7d39:D9).
+                        const opciones = buildCompareOptions(range, venueTimezone, localeCode)
+                        applyComparison(opciones.find(o => o.id === compareOptionId) ?? opciones[0])
                       }}
                     />
 

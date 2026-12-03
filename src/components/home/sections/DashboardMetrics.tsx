@@ -122,10 +122,12 @@ export const DashboardMetrics = ({
         // Sin la comparación, el «+100 %» saldría contra un periodo que no se leyó.
         percentage: compareType && comparacionLista && rawValue != null ? (changeValue ?? null) : null,
         isPercentageLoading: !!compareType && (isCompareLoading || fuente?.comparacion === 'cargando'),
+        // Contra qué se compara ESTA tarjeta: las de reservas, contra el periodo anterior completo (hz:117e7d39:D9).
+        comparisonLabel: dashboardData.etiquetaDeTarjeta?.[metric.id] ?? comparisonLabel,
         format: metric.format,
       }
     })
-  }, [metricDefinitions, dashboardData, isBasicLoading, isCompareLoading, compareType, t, category, terminos])
+  }, [metricDefinitions, dashboardData, isBasicLoading, isCompareLoading, compareType, comparisonLabel, t, category, terminos])
 
   if (cards.length === 0) return null
 
@@ -180,7 +182,7 @@ export const DashboardMetrics = ({
                           </>
                         )}
                       </span>
-                      <span className="text-xs text-muted-foreground">vs {comparisonLabel}</span>
+                      <span className="text-xs text-muted-foreground">vs {heroCard.comparisonLabel}</span>
                     </div>
                   )
                 )}
@@ -204,7 +206,7 @@ export const DashboardMetrics = ({
                 isLoading={card.isLoading}
                 icon={card.icon}
                 percentage={card.percentage}
-                comparisonLabel={comparisonLabel}
+                comparisonLabel={card.comparisonLabel}
                 isPercentageLoading={card.isPercentageLoading}
               />
             </div>

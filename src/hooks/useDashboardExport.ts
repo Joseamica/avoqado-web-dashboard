@@ -24,6 +24,8 @@ interface UseDashboardExportProps {
   /** D15: las tarjetas (periodo actual o de comparación) vinieron marcadas `legacyUnavailable`. */
   cobrosQrIncompletos?: boolean
   comparisonLabel: string
+  /** hz:117e7d39:D9: hasta qué momento se leyó el periodo anterior (`null` = completo). */
+  comparacionHasta?: Date | null
   compareAmount: number
   compareFiveStarReviews: number
   compareTipStats: { totalTips: number; avgTipPercentage: number | string | null }
@@ -47,6 +49,7 @@ export const useDashboardExport = ({
   comparacionLista,
   cobrosQrIncompletos,
   comparisonLabel,
+  comparacionHasta,
   compareAmount,
   compareFiveStarReviews,
   compareTipStats,
@@ -230,6 +233,8 @@ export const useDashboardExport = ({
           ? {
               type: compareType,
               label: comparisonLabel,
+              // El periodo anterior se leyó sólo hasta este momento («a la misma hora»); `null` = completo (hz:117e7d39:D9).
+              comparedUntil: comparacionHasta?.toISOString() ?? null,
               data: {
                 totalSales: compareAmount,
                 fiveStarReviews: compareFiveStarReviews,
@@ -289,6 +294,7 @@ export const useDashboardExport = ({
     comparacionLista,
     cobrosQrIncompletos,
     comparisonLabel,
+    comparacionHasta,
     compareAmount,
     compareFiveStarReviews,
     compareTipStats,
