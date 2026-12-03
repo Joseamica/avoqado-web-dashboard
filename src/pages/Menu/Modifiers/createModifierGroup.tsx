@@ -24,7 +24,8 @@ export default function CreateModifierGroup() {
       <CreateModifierGroupWizard
         onCancel={() => navigate('../')}
         onSuccess={() => navigate('../')}
-        onAltaAMedias={groupId => navigate('../', { state: { editarGrupo: groupId } })}
+        // La lista es hermana de esta página dentro de `menumaker` (venueRoutes.tsx): '../' sola caía en el resumen del menú.
+        onAltaAMedias={groupId => navigate('../modifier-groups', { state: { editarGrupo: groupId } })}
       />
     </div>
   )
