@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
 import { useUploadCsd } from '@/hooks/use-cfdi'
+import { textoDelServidor } from '@/utils/apiError'
 import type { Emisor } from '@/services/cfdi.service'
 
 /** Read a File as base64 (without the data: URL prefix). Mirrors the repo's
@@ -39,13 +40,15 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
   const [keyFile, setKeyFile] = useState<File | null>(null)
   const [password, setPassword] = useState('')
 
+  const { reset } = uploadMutation
   useEffect(() => {
     if (open) {
       setCerFile(null)
       setKeyFile(null)
       setPassword('')
+      reset() // el rechazo de la vez anterior no se queda pegado
     }
-  }, [open])
+  }, [open, reset])
 
   const canSubmit = !uploadMutation.isPending && !!cerFile && !!keyFile && password.length > 0
 
@@ -56,10 +59,7 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
       return
     }
     const [cerBase64, keyBase64] = await Promise.all([fileToBase64(cerFile), fileToBase64(keyFile)])
-    uploadMutation.mutate(
-      { emisorId: emisor.id, data: { cerBase64, keyBase64, password } },
-      { onSuccess: () => onClose() },
-    )
+    uploadMutation.mutate({ emisorId: emisor.id, data: { cerBase64, keyBase64, password } }, { onSuccess: () => onClose() })
   }
 
   return (
@@ -108,6 +108,14 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
               autoComplete="off"
             />
           </div>
+
+          {/* hz:b0c28cec:D1 — el servidor dice qué está mal (contraseña, pareja, e.firma…); se queda junto a los archivos. */}
+          {uploadMutation.isError && (
+            <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+              <p className="font-medium">{t('toast.csdError')}</p>
+              {textoDelServidor(uploadMutation.error) && <p className="mt-1">{textoDelServidor(uploadMutation.error)}</p>}
+            </div>
+          )}
         </section>
       </div>
     </FullScreenModal>
