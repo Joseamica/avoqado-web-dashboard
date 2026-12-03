@@ -370,6 +370,19 @@ describe('Inicio · flechas honestas (hz:117e7d39:D8)', () => {
     await waitFor(() => expect(within(filaDe('newHome.performance.details.grossSales')).getByText('noChange')).toBeInTheDocument())
   })
 
+  it('sin red a media recarga del desglose de ayer: sus flechas esperan y sale su aviso con «Reintentar» (Codex r6 #2)', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ayer)
+    m.ventasActual = () => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })
+    m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 800, discounts: 0, refunds: 0, netSales: 800 } })
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.grossSales')).getByText('+25%')).toBeInTheDocument())
+    onlineManager.setOnline(false)
+    void client.refetchQueries({ queryKey: ['home_ventas_compare'] })
+    await screen.findByText('newHome.performance.compareVentasFailed')
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText(/%/)).toBeNull()
+  })
+
   it('hoy todavía sin cobros: «Venta promedio» dice «—» sin insignia, no culpa al periodo anterior (Codex r2 #4)', async () => {
     m.actual = () =>
       Promise.resolve({ summary: { totalAmount: 0, totalTips: 0, avgTipPercentage: 0, totalTransactions: 0 }, payments: [], reviews: [] })
