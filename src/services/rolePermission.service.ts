@@ -17,6 +17,13 @@ export interface RolePermission {
    * Opcional: un backend viejo no lo manda.
    */
   deniedPermissions?: string[]
+  /**
+   * Para cada permiso que el rol tiene, uno que lo necesita (hz:e255fb63:D3). Sirve para bloquear casillas que necesita un
+   * permiso que este editor no enseña. Opcional: un SERVIDOR viejo no lo manda.
+   */
+  incluidoEn?: Record<string, string>
+  /** El rol tiene `*:*` («Todos los permisos»). Opcional: un SERVIDOR viejo no lo manda. */
+  accesoTotal?: boolean
   isCustom: boolean
   modifiedBy: {
     id: string
@@ -96,6 +103,19 @@ export const rolePermissionService = {
       permissions,
       deniedPermissions,
     })
+    return response.data
+  },
+
+  /**
+   * Guarda SÓLO las casillas que el admin movió; el SERVIDOR las aplica sobre lo guardado del rol con el mismo evaluador
+   * con el que autoriza (tarjeta hz:e255fb63:D3). Ver `cambiosDeCasillas`.
+   */
+  async guardarCambiosDeCasillas(
+    venueId: string,
+    role: StaffRole,
+    cambios: { marcar: string[]; desmarcar: string[] },
+  ): Promise<RolePermissionResponse> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`, { cambios })
     return response.data
   },
 

@@ -22,8 +22,13 @@ import { RoleConfigInput, StaffRole, DEFAULT_ROLE_DISPLAY_NAMES } from '@/types'
 import rolePermissionService from '@/services/rolePermission.service'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
-import { expandirComodines } from '@/lib/permissions/comodines'
+import {
+  cambiosDeCasillas,
+  desmarcar,
+  incluidosEn,
+  marcarConLoQueNecesita,
+  type CambiosDeCasillas,
+} from '@/lib/permissions/cambiosDelRol'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -62,8 +67,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Permission state
   const [modifiedPermissions, setModifiedPermissions] = useState<string[]>([])
+  // Lo marcado al abrir. Guardar manda SÓLO lo que cambió contra esto (ver `cambiosDeCasillas`).
+  const [seleccionInicial, setSeleccionInicial] = useState<string[]>([])
   // true sólo si el admin prendió «Acceso total» o el rol ya llegó como `*:*`; las casillas sueltas lo apagan.
   const [wildcard, setWildcard] = useState(false)
+  // Lo último que el admin hizo con «Todos los permisos» (sólo ese interruptor; desmarcar una casilla no quita el comodín).
+  const [accionAccesoTotal, setAccionAccesoTotal] = useState<'prender' | 'apagar' | null>(null)
   const [hasChanges, setHasChanges] = useState(false)
 
   // Role config state (display name, description, color)
@@ -94,34 +103,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   const selectedPermissionsSet = useMemo(() => new Set(modifiedPermissions), [modifiedPermissions])
 
-  /**
-   * Lo que el rol tendría de fábrica, YA con sus dependencias resueltas. Es la base contra
-   * la que se calcula qué quitó el admin — no el catálogo completo. Mandar como "excluido"
-   * algo que el rol nunca tuvo bloquearía un permiso que quizá le demos por default mañana,
-   * o sea que reintroduciría el congelamiento que este diseño existe para evitar.
-   */
-  const defaultEfectivos = useMemo(
-    // Abiertos igual que llegan los del rol (`expandWildcards` del SERVIDOR): si no, desmarcar un permiso de un rol con
-    // comodín mandaba a negar el comodín entero, que el SERVIDOR no aplica.
-    () => expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[role] || []), allPermissions),
-    [role, allPermissions]
-  )
-
-  /**
-   * Para cada permiso, cuál de los MARCADOS lo implica. Alimenta el aviso "viene incluido
-   * en X" y bloquea su casilla: el backend lo repone automáticamente, así que dejar
-   * desmarcarlo sería mentirle al admin (se destapó el 2026-08-18 con la auditoría).
-   */
-  const impliedMap = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const marcado of modifiedPermissions) {
-      for (const dep of PERMISSION_DEPENDENCIES[marcado] ?? []) {
-        if (dep === marcado) continue
-        if (!m.has(dep)) m.set(dep, marcado)
-      }
-    }
-    return m
-  }, [modifiedPermissions])
 
   // Fetch role permissions
   const rolePermissionsQuery = useQuery({
@@ -131,6 +112,22 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   })
 
   const currentRolePermission = rolePermissionsQuery.data?.data.find(rp => rp.role === role)
+  const incluidoEnDelServidor = useMemo(() => currentRolePermission?.incluidoEn ?? {}, [currentRolePermission])
+
+  /**
+   * Para cada casilla MARCADA, cuál marcada la necesita: aviso «viene incluido en X» y casilla bloqueada (el SERVIDOR
+   * rechaza quitarla sola). Una casilla apagada no se bloquea: se puede marcar (hz:e255fb63:D3).
+   */
+  const impliedMap = useMemo(() => {
+    const m = incluidosEn(modifiedPermissions)
+    // Lo que necesita un permiso que este editor no enseña (no se puede quitar aquí): lo avisa el SERVIDOR.
+    const catalogo = new Set<string>(allPermissions)
+    const marcados = new Set(modifiedPermissions)
+    for (const [dep, quien] of Object.entries(incluidoEnDelServidor)) {
+      if (!catalogo.has(quien) && marcados.has(quien) && marcados.has(dep) && !m.has(dep)) m.set(dep, quien)
+    }
+    return m
+  }, [modifiedPermissions, incluidoEnDelServidor, allPermissions])
   // Sin la lectura no hay qué marcar: lo no marcado viaja como «quitado» y el rol perdería casi todos sus permisos.
   const permisosListos = currentRolePermission !== undefined
   // Es otra lectura: guardar la apariencia sin ella pondría el nombre de fábrica encima del propio.
@@ -139,17 +136,18 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Initialize permissions when modal opens or data loads
   useEffect(() => {
     if (open && currentRolePermission && !hasChanges) {
-      if (currentRolePermission.permissions.includes('*:*')) {
-        setModifiedPermissions(allPermissions)
-        setWildcard(true)
-      } else {
-        setModifiedPermissions(currentRolePermission.permissions)
-        setWildcard(false)
-      }
+      // Con `*:*` se marcan todas las casillas SIN perder lo que no tiene casilla (lo necesita «viene incluido en»).
+      const todo = currentRolePermission.accesoTotal === true || currentRolePermission.permissions.includes('*:*')
+      const marcados = todo ? [...new Set([...allPermissions, ...currentRolePermission.permissions])] : currentRolePermission.permissions
+      setModifiedPermissions(marcados)
+      setSeleccionInicial(marcados)
+      setWildcard(todo)
+      setAccionAccesoTotal(null)
     }
   }, [open, currentRolePermission, hasChanges, allPermissions])
 
-  // Reset state when modal opens
+  // Reset state when modal opens. Sólo al abrir o cambiar de rol: si dependiera de la lectura de «Apariencia», al llegar
+  // ésta borraba las casillas que el admin ya había movido (Codex r2 #4, hz:e255fb63:D3).
   useEffect(() => {
     if (open) {
       setHasChanges(false)
@@ -157,8 +155,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setSearchTerm('')
       setExpandedCategories(new Set())
       setAppearanceOpen(false)
+    }
+  }, [open, role])
 
-      // Initialize role config fields
+  // Initialize role config fields
+  useEffect(() => {
+    if (open) {
       const config = roleConfigs.find(c => c.role === role)
       setRoleDisplayName(config?.displayName || DEFAULT_ROLE_DISPLAY_NAMES[role])
       setRoleDescription(config?.description || '')
@@ -224,14 +226,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const isOwnRole = staffInfo?.role === role
 
   // Full access toggle
-  const isFullAccess = modifiedPermissions.length === allPermissions.length &&
-    allPermissions.every(p => modifiedPermissions.includes(p))
+  // Todas las casillas marcadas (la selección puede traer además permisos que no tienen casilla).
+  const isFullAccess = allPermissions.every(p => selectedPermissionsSet.has(p))
 
   const toggleFullAccess = useCallback(() => {
     if (isFullAccess) {
       // Remove all (except critical if own role)
       if (isOwnRole) {
-        setModifiedPermissions(CRITICAL_PERMISSIONS.filter(p => (allPermissions as string[]).includes(p)))
+        // Los críticos con lo que necesitan: sin eso el SERVIDOR rechaza quitar lo que «viene incluido» en ellos.
+        setModifiedPermissions(CRITICAL_PERMISSIONS.reduce<string[]>((sel, p) => marcarConLoQueNecesita(sel, p), []))
       } else {
         setModifiedPermissions([])
       }
@@ -239,16 +242,20 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setModifiedPermissions([...allPermissions])
     }
     setWildcard(!isFullAccess)
+    setAccionAccesoTotal(isFullAccess ? 'apagar' : 'prender')
     setHasChanges(true)
   }, [isFullAccess, allPermissions, isOwnRole])
 
   // Permission toggle
   const handlePermissionChange = useCallback((permission: string, enabled: boolean) => {
     setModifiedPermissions(prev => {
-      return enabled ? [...prev, permission] : prev.filter(p => p !== permission)
+      // Marcar trae lo que necesita (así lo guarda el SERVIDOR); desmarcar se lleva su pareja mutua.
+      return enabled ? marcarConLoQueNecesita(prev, permission) : desmarcar(prev, permission)
     })
     // Marcar casillas una a una nunca produce el comodín: sólo el switch «Acceso total» (o un rol que ya llega con `*:*`).
     setWildcard(false)
+    // Desmarcar después de prender «Todos los permisos» cancela esa orden: se guarda la selección (Codex v4-r4 #1).
+    if (!enabled) setAccionAccesoTotal(accion => (accion === 'prender' ? null : accion))
     setHasChanges(true)
   }, [])
 
@@ -280,8 +287,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Save mutation
   const updateMutation = useMutation({
-    mutationFn: ({ permissions, denied }: { permissions: string[]; denied: string[] }) =>
-      rolePermissionService.updateRolePermissions(venueId, role, permissions, denied),
+    mutationFn: (cambios: CambiosDeCasillas) => rolePermissionService.guardarCambiosDeCasillas(venueId, role, cambios),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['rolePermissions', venueId] })
       toast({
@@ -367,39 +373,21 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     // (b) Avoids unnecessary round-trip writes that could collapse a stored
     //     ['*:*'] into a literal list snapshot if the catalog later grows
     //     (since allPermissions is derived from the dashboard's PERMISSION_CATEGORIES).
-    if (hasChanges) {
-      let permissionsToSave = modifiedPermissions
-      if (wildcard && isFullAccess) {
-        permissionsToSave = ['*:*']
-      }
-
-      // Lo que el admin QUITÓ: de lo que el rol tendría de fábrica, lo que desmarcó.
-      //
-      // Se calcula contra `defaultEfectivos` y NO contra el catálogo completo. Mandar como
-      // excluido algo que el rol nunca tuvo lo dejaría bloqueado para siempre —incluso si
-      // mañana se lo damos por default—, que es justo el congelamiento que el campo
-      // separado existe para evitar.
-      //
-      // Sin esto, desmarcar una casilla no hacía absolutamente nada: `permissions` es
-      // aditivo en el backend, así que la pantalla creía reemplazar y el backend sumaba.
-      const seleccionados = new Set(modifiedPermissions)
-      // 🔴 Lo que el editor NO conoce se manda igual que llegó. Una pestaña abierta desde antes
-      // de que existiera un permiso (p. ej. `sale-verifications:approve`, que PlayTelecom le
-      // niega al MANAGER) no lo tiene en su catálogo ni en sus de fábrica: sin esto, guardar el
-      // rol borraría esa exclusión y le devolvería el permiso en silencio.
-      const conocidos = new Set<string>(allPermissions)
-      const negadosDesconocidos = (currentRolePermission?.deniedPermissions ?? []).filter(p => !conocidos.has(p))
-      const deniedToSave = Array.from(
-        new Set([...defaultEfectivos.filter(p => !seleccionados.has(p)), ...negadosDesconocidos]),
-      )
-
-      updateMutation.mutate({ permissions: permissionsToSave, denied: deniedToSave })
-    } else if (hasConfigChanges) {
-      // Appearance-only save already succeeded above; just close the modal.
+    // 🔴 Sólo las casillas que se movieron; el SERVIDOR las aplica sobre lo guardado. Mandar todo lo marcado como líneas
+    // sueltas revivía lo que el dueño había quitado y volvía finito un `*:*` guardado. Si lo marcado terminó igual que al
+    // abrir, no se escribe nada (tarjeta hz:e255fb63:D3).
+    const cambios = hasChanges
+      ? cambiosDeCasillas({ catalogo: allPermissions, inicial: seleccionInicial, final: modifiedPermissions, accesoTotal: accionAccesoTotal })
+      : null
+    if (cambios) {
+      updateMutation.mutate(cambios)
+    } else {
+      // Sólo la apariencia (ya se guardó arriba), o casillas que volvieron a como estaban: nada que escribir.
+      setHasChanges(false)
       setHasConfigChanges(false)
       onClose()
     }
-  }, [permisosListos, aparienciaLista, defaultEfectivos, modifiedPermissions, allPermissions, currentRolePermission, updateMutation, wildcard, isFullAccess, hasChanges, hasConfigChanges, role, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, updateConfigsAsync, toast, tCommon, t, onClose])
+  }, [permisosListos, aparienciaLista, seleccionInicial, modifiedPermissions, allPermissions, updateMutation, accionAccesoTotal, hasChanges, hasConfigChanges, role, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, updateConfigsAsync, toast, tCommon, t, onClose])
 
   const handleClose = useCallback(() => {
     if (hasChanges || hasConfigChanges) {
@@ -656,6 +644,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                           selectedPermissions={selectedPermissionsSet}
                           defaultPermissions={defaultPermissions}
                           impliedMap={impliedMap}
+                          listaExacta
                           onChange={handlePermissionChange}
                           searchTerm={debouncedSearchTerm}
                           isExpanded={expandedCategories.has(superCategory.id)}
@@ -675,6 +664,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                         selectedPermissions={selectedPermissionsSet}
                         defaultPermissions={defaultPermissions}
                         impliedMap={impliedMap}
+                          listaExacta
                         onChange={handlePermissionChange}
                         disabled={updateMutation.isPending || revertMutation.isPending}
                         isOwnRole={isOwnRole}

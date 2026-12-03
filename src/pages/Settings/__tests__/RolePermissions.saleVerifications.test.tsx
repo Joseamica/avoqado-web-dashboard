@@ -11,7 +11,9 @@ import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
  * Ajustes → Roles y permisos, para «Aprobar o rechazar ventas» (`sale-verifications:approve`):
  * - la categoría «Verificación de ventas» sólo existe para tiendas con SERIALIZED_INVENTORY;
  * - guardar el rol MANAGER nunca le devuelve en silencio el `approve` que PlayTelecom le negó,
- *   ni siquiera desde una pestaña vieja cuyo catálogo no conoce ese permiso.
+ *   ni siquiera desde una pestaña vieja cuyo catálogo no conoce ese permiso. Desde la tarjeta hz:e255fb63:D3 el editor
+ *   manda sólo lo que se movió (`cambios`) y el SERVIDOR conserva las negaciones que nadie volvió a marcar: aquí se
+ *   comprueba que `approve` no viaja en el cuerpo salvo que el admin lo marque.
  */
 const APPROVE = 'sale-verifications:approve'
 /** El editor pinta cientos de casillas; en una Mac cargada tarda más que el segundo de Testing Library. */
@@ -44,7 +46,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {
     getAllRolePermissions: (...a: unknown[]) => h.getAll(...a),
-    updateRolePermissions: (...a: unknown[]) => h.update(...a),
+    guardarCambiosDeCasillas: (...a: unknown[]) => h.update(...a),
     deleteRolePermissions: async () => ({}),
   },
 }))
@@ -83,8 +85,10 @@ async function cambiarAlgoYGuardar() {
   await userEvent.click(casillas.find(c => !c.hasAttribute('disabled'))!)
   await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
   await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
-  return h.update.mock.calls[0] as [string, StaffRole, string[], string[]]
+  return (h.update.mock.calls[0] as [string, StaffRole, Cambios])[2]
 }
+
+type Cambios = { marcar: string[]; desmarcar: string[] }
 
 beforeAll(async () => {
   Element.prototype.hasPointerCapture = () => false
@@ -118,8 +122,9 @@ describe('Roles y permisos — guardar el MANAGER conserva «Aprobar o rechazar 
   it('con el catálogo que conoce el permiso', async () => {
     h.modules = new Set(['SERIALIZED_INVENTORY'])
     renderEditor()
-    const [, , , denied] = await cambiarAlgoYGuardar()
-    expect(denied).toContain(APPROVE)
+    const cambios = await cambiarAlgoYGuardar()
+    expect(cambios.marcar).not.toContain(APPROVE)
+    expect(cambios.desmarcar).not.toContain(APPROVE)
   })
 
   it('si el admin vuelve a marcar «Aprobar o rechazar ventas», al guardar ya no va negado', async () => {
@@ -131,9 +136,8 @@ describe('Roles y permisos — guardar el MANAGER conserva «Aprobar o rechazar 
     await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
 
-    const [, , permissions, denied] = h.update.mock.calls[0] as [string, StaffRole, string[], string[]]
-    expect(denied).not.toContain(APPROVE)
-    expect(permissions).toContain(APPROVE)
+    const [, , cambios] = h.update.mock.calls[0] as [string, StaffRole, Cambios]
+    expect(cambios).toEqual({ marcar: [APPROVE], desmarcar: [] })
   })
 
   it('con un catálogo viejo que no conoce el permiso (pestaña abierta de antes): se manda como llegó', async () => {
@@ -147,9 +151,9 @@ describe('Roles y permisos — guardar el MANAGER conserva «Aprobar o rechazar 
     try {
       h.modules = new Set(['SERIALIZED_INVENTORY'])
       renderEditor()
-      const [, , permissions, denied] = await cambiarAlgoYGuardar()
-      expect(denied).toContain(APPROVE)
-      expect(permissions).not.toContain(APPROVE)
+      const cambios = await cambiarAlgoYGuardar()
+      expect(cambios.marcar).not.toContain(APPROVE)
+      expect(cambios.desmarcar).not.toContain(APPROVE)
     } finally {
       categoria.permissions = categoriaOriginal
       deFabrica[StaffRole.MANAGER] = managerOriginal

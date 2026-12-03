@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { permisoCoincide, permisosQueCoinciden, type SuperCategory, type AccentColor } from '@/lib/permissions/permissionGroups'
 import PermissionToggle from './PermissionToggle'
+import { quitablesJuntos } from '@/lib/permissions/cambiosDelRol'
 
 // Icon mapping for super-categories
 const ICON_MAP: Record<string, React.ReactNode> = {
@@ -53,6 +54,8 @@ interface PermissionSuperCategoryProps {
    * desmarcarlo sería mentirle al admin. Ver `PermissionToggle.impliedBy`.
    */
   impliedMap?: Map<string, string>
+  /** Editor de ROLES (lista exacta, hz:e255fb63:D3): quitar en bloque sólo lo que se puede quitar junto. Conjuntos: no. */
+  listaExacta?: boolean
   onChange: (permission: string, enabled: boolean) => void
   searchTerm?: string
   isExpanded: boolean
@@ -94,6 +97,8 @@ interface PermissionCategoryGroupProps {
    * desmarcarlo sería mentirle al admin. Ver `PermissionToggle.impliedBy`.
    */
   impliedMap?: Map<string, string>
+  /** Editor de ROLES (lista exacta, hz:e255fb63:D3): quitar en bloque sólo lo que se puede quitar junto. Conjuntos: no. */
+  listaExacta?: boolean
   onChange: (permission: string, enabled: boolean) => void
   disabled?: boolean
   isOwnRole?: boolean
@@ -106,6 +111,7 @@ function PermissionCategoryGroup({
   selectedPermissions,
   defaultPermissions,
   impliedMap,
+  listaExacta = false,
   onChange,
   disabled = false,
   isOwnRole = false,
@@ -132,22 +138,15 @@ function PermissionCategoryGroup({
   const toggleAll = () => {
     if (disabled) return
 
+    if (allSelected) {
+      // Deseleccionar todo, sin los críticos del rol propio. En roles, sólo lo que se puede quitar junto (hz:e255fb63:D3).
+      const candidatos = category.permissions.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) && selectedPermissions.has(p))
+      const quitar = listaExacta ? quitablesJuntos([...selectedPermissions], candidatos, impliedMap) : candidatos
+      quitar.forEach(permission => onChange(permission, false))
+      return
+    }
     category.permissions.forEach(permission => {
-      // Skip critical permissions when deselecting
-      if (!allSelected) {
-        // Selecting all
-        if (!selectedPermissions.has(permission)) {
-          onChange(permission, true)
-        }
-      } else {
-        // Deselecting all - skip critical permissions for own role
-        if (isOwnRole && CRITICAL_PERMISSIONS.includes(permission)) {
-          return
-        }
-        if (selectedPermissions.has(permission)) {
-          onChange(permission, false)
-        }
-      }
+      if (!selectedPermissions.has(permission)) onChange(permission, true)
     })
   }
 
@@ -211,6 +210,7 @@ export function PermissionSuperCategory({
   selectedPermissions,
   defaultPermissions,
   impliedMap,
+  listaExacta = false,
   onChange,
   searchTerm = '',
   isExpanded,
@@ -313,6 +313,7 @@ export function PermissionSuperCategory({
                 selectedPermissions={selectedPermissions}
                 defaultPermissions={defaultPermissions}
                 impliedMap={impliedMap}
+                listaExacta={listaExacta}
                 onChange={onChange}
                 disabled={disabled}
                 isOwnRole={isOwnRole}
