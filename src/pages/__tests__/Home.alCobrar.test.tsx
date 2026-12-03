@@ -4,7 +4,7 @@
  * actual; el anterior no cambia. El hook es el de verdad (TanStack real); la red y el socket son fingidos.
  */
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { configure, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -112,7 +112,6 @@ import Home from '../Home'
 vi.setConfig({ testTimeout: 30_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
-const FILA = 'newHome.performance.details.salesPerLaborHour'
 const periodo = (o: Record<string, unknown> = {}) => ({
   inicio: '2026-09-30T10:00:00.000Z',
   fin: '2026-10-01T10:00:00.000Z',
@@ -136,7 +135,6 @@ function pintar() {
     </QueryClientProvider>,
   )
 }
-const fila = () => screen.getByText(FILA).closest('[data-testid="fila-ventas-por-hora"]') as HTMLElement
 
 beforeEach(() => {
   onlineManager.setOnline(true)
