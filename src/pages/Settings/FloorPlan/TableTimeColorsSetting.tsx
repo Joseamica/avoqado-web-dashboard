@@ -32,12 +32,19 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
   const [orange, setOrange] = useState(String(stored.orangeMinutes))
   const [red, setRed] = useState(String(stored.redMinutes))
   const [outcome, setOutcome] = useState<Outcome>(null)
+  // La revisión sobre la que se empezó el borrador: lo que se manda en el PUT, para que el 409 avise si otro guardó encima.
+  const [baseRevision, setBaseRevision] = useState(stored.revision ?? 0)
+  // Con el borrador tocado, una lectura nueva no lo pisa ni le cambia la revisión.
+  const [dirty, setDirty] = useState(false)
 
   useEffect(() => {
+    if (dirty) return
     setEnabled(stored.enabled)
     setOrange(String(stored.orangeMinutes))
     setRed(String(stored.redMinutes))
-  }, [stored.enabled, stored.orangeMinutes, stored.redMinutes])
+    setBaseRevision(stored.revision ?? 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `dirty` sólo frena: soltarlo no debe recargar el borrador
+  }, [stored.enabled, stored.orangeMinutes, stored.redMinutes, stored.revision])
 
   const save = useMutation({
     networkMode: 'always',
@@ -50,8 +57,12 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
       if (!ok) throw new Error('respuesta-sin-confirmar')
       return d as TimeColorsStored
     },
-    onSuccess: d => {
+    onSuccess: async d => {
+      setBaseRevision(d.revision ?? 0)
+      setDirty(false)
       setOutcome('saved')
+      // Una lectura que salió antes del guardado y termina después regresaría los minutos viejos: se cancela primero.
+      await queryClient.cancelQueries({ queryKey: ['floor-plan-time-colors', venueId] })
       queryClient.setQueryData(['floor-plan-time-colors', venueId], d)
     },
     onError: (e: any) => {
@@ -73,7 +84,7 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
       return
     }
     setOutcome(null)
-    save.mutate({ enabled, orangeMinutes: o, redMinutes: r, revision: stored.revision ?? 0 })
+    save.mutate({ enabled, orangeMinutes: o, redMinutes: r, revision: baseRevision })
   }
 
   const disabled = !canConfigure || save.isPending
@@ -93,7 +104,7 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
           <p className="text-base font-medium">{t('timeColors.title')}</p>
           <p className="text-sm text-muted-foreground">{t('timeColors.help')}</p>
         </div>
-        <Switch checked={enabled} onCheckedChange={v => { setOutcome(null); setEnabled(v) }} disabled={disabled} aria-label={t('timeColors.enabled')} />
+        <Switch checked={enabled} onCheckedChange={v => { setOutcome(null); setDirty(true); setEnabled(v) }} disabled={disabled} aria-label={t('timeColors.enabled')} />
       </div>
       <div className="flex flex-wrap items-end gap-4">
         {(
@@ -105,7 +116,7 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
           <div key={id} className="space-y-1">
             <Label htmlFor={id}>{t(label)}</Label>
             <div className="flex items-center gap-2">
-              <Input id={id} type="number" inputMode="numeric" className="w-24" value={value} disabled={disabled} onChange={e => { setOutcome(null); set(e.target.value) }} />
+              <Input id={id} type="number" inputMode="numeric" className="w-24" value={value} disabled={disabled} onChange={e => { setOutcome(null); setDirty(true); set(e.target.value) }} />
               <span className="text-sm text-muted-foreground">{t('timeColors.min')}</span>
             </div>
           </div>

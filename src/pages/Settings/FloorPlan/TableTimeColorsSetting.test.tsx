@@ -138,4 +138,38 @@ describe('TableTimeColorsSetting', () => {
     expect(screen.getByRole('switch')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
   })
+  it('Codex código r1 #2: si llega otra revisión mientras edita, guarda con la revisión de su borrador (el servidor dará 409)', async () => {
+    const { qc, rerender } = setup()
+    type(orange(), '30')
+    rerender(
+      <QueryClientProvider client={qc}>
+        <TableTimeColorsSetting venueId="v1" stored={{ ...stored, revision: 5 }} />
+      </QueryClientProvider>,
+    )
+    expect(orange().value).toBe('30')
+    save()
+    await waitFor(() => expect(mockPut).toHaveBeenCalled())
+    expect(mockPut.mock.calls[0][1]).toMatchObject({ orangeMinutes: 30, revision: 4 })
+  })
+
+  it('Codex código r1 #1: una lectura vieja que termina después de «Guardado» no regresa los minutos anteriores', async () => {
+    const { qc } = setup()
+    const key = ['floor-plan-time-colors', 'v1']
+    void qc.fetchQuery({ queryKey: key, queryFn: () => new Promise(res => setTimeout(() => res(stored), 80)) }).catch(() => {})
+    type(orange(), '30')
+    type(red(), '60')
+    save()
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    await new Promise(r => setTimeout(r, 150))
+    expect(qc.getQueryData(key)).toMatchObject({ orangeMinutes: 30, redMinutes: 60, revision: 5 })
+  })
+
+  it('tras guardar sin cambiar nada, el siguiente guardado usa la revisión nueva', async () => {
+    setup()
+    save()
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    save()
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(2))
+    expect(mockPut.mock.calls[1][1]).toMatchObject({ revision: 5 })
+  })
 })
