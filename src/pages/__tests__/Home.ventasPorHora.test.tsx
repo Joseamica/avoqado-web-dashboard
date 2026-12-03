@@ -270,6 +270,14 @@ describe('Inicio › Rendimiento › Ventas por hora laboral (hz:117e7d39:D5)', 
     expect(fila()).toHaveTextContent('newHome.performance.porHora.cuenta|$60.00|10 s')
   })
 
+  it('Codex panel r3 #2: menos de un segundo también se cuenta («0.4 s»), nunca un divisor vacío', async () => {
+    m.porHora = () =>
+      Promise.resolve({ checadorApagado: false, actual: periodo({ cobrado: 60, segundos: 0.4, ventasPorHora: 540000 }), anterior: null })
+    pintar()
+    await screen.findByText('$540,000.00/h')
+    expect(fila()).toHaveTextContent('newHome.performance.porHora.cuenta|$60.00|0.4 s')
+  })
+
   it('Codex panel r2 #6: más de 366 días no se pide y la fila dice el límite (no «Reintentar»)', async () => {
     m.hoy = { from: new Date(Date.UTC(2025, 0, 1, 12)), to: new Date(Date.UTC(2026, 0, 2, 12)) }
     pintar()

@@ -67,6 +67,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CashReconciliationSummary } from './components/CashReconciliationSummary'
 import { CorrectCashCountDialog } from './components/CorrectCashCountDialog'
 import { ShiftCashDrawerCard } from './components/ShiftCashDrawerCard'
+import { recargarTrasAviso } from './recargarTrasAviso'
 import { UnifiedPaymentSection } from './components/UnifiedPaymentSection'
 
 // ========== TYPES & INTERFACES ==========
@@ -512,20 +513,19 @@ export default function ShiftId() {
   }, [shift])
 
   // Real-time shift updates via Socket.IO
+  // El aviso no trae importes: el recuadro dice sólo quién, y sale al instante a quien tiene abierta esta pantalla (que ya
+  // pide «Ver turnos» para entrar). Las cifras llegan con la recarga de este turno, que el SERVIDOR protege.
   useShiftSocketEvents(venueId, {
     onShiftClosed: event => {
-      if (event.shiftId === shiftId) {
-        toast({
-          title: t('notifications.shiftClosed'),
-          description: t('notifications.shiftClosedDescription', {
-            totalSales: Currency(event.totalSales || 0),
-          }),
-        })
-        queryClient.invalidateQueries({ queryKey: ['shift', venueId, shiftId] })
-        queryClient.invalidateQueries({
-          predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
-        })
-      }
+      if (event.shiftId !== shiftId) return
+      queryClient.invalidateQueries({
+        predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
+      })
+      void recargarTrasAviso(queryClient, { queryKey: ['shift', venueId, shiftId] })
+      toast({
+        title: t('notifications.shiftClosed'),
+        description: event.staffName,
+      })
     },
     onShiftUpdated: event => {
       if (event.shiftId === shiftId) {

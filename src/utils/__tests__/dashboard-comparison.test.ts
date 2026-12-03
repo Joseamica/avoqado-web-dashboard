@@ -24,6 +24,45 @@ describe('comparación de un mes completo', () => {
   })
 })
 
+// hz:38821b26:D3 (Codex r1 #5 de D9): un rango a mano de más de un año contra «año anterior» se encimaba un día con el actual
+// y los cobros del 1-dic-2025 contaban en los dos lados. Como el SERVIDOR en el Resumen de ventas, el periodo comparado
+// termina, a más tardar, un instante antes de que empiece el actual.
+describe('rango a mano de más de un año contra «año anterior»', () => {
+  const rango = (desde: string, hasta: string) => ({
+    from: DateTime.fromISO(desde, { zone: tz }).startOf('day').toJSDate(),
+    to: DateTime.fromISO(hasta, { zone: tz }).endOf('day').toJSDate(),
+  })
+
+  it('el año anterior termina justo antes de que empiece el periodo actual, sin día repetido', () => {
+    const actual = rango('2025-12-01', '2026-12-01')
+    const opcion = buildCompareOptions(actual, tz, 'es').find(o => o.id === 'year')!
+    expect([dia(opcion.range.from), dia(opcion.range.to)]).toEqual(['2024-12-01', '2025-11-30'])
+    expect(+opcion.range.to).toBe(+actual.from - 1)
+    expect(opcion.sublabel).not.toContain('1 dic 2025')
+    // El tope no le quita la unidad que usa «hasta la misma hora» (hz:117e7d39:D9).
+    expect(opcion.range.mover).toEqual({ years: 1 })
+  })
+
+  it('con el periodo largo a la mitad, «hasta la misma hora» no deshace el tope', () => {
+    const actual = rango('2025-12-01', '2026-12-31')
+    const opcion = buildCompareOptions(actual, tz, 'es').find(o => o.id === 'year')!
+    const ahora = DateTime.fromISO('2026-12-03T12:00', { zone: tz }).toJSDate()
+    const cortado = cortarALaMismaHora(actual, opcion.range, tz, ahora)
+    expect(+cortado.to).toBeLessThan(+actual.from)
+  })
+
+  it('un rango a mano de menos de un año contra «año anterior» no cambia', () => {
+    const opcion = buildCompareOptions(rango('2026-03-05', '2026-06-20'), tz, 'es').find(o => o.id === 'year')!
+    expect([dia(opcion.range.from), dia(opcion.range.to)]).toEqual(['2025-03-05', '2025-06-20'])
+  })
+
+  it('«periodo anterior» de un rango largo tampoco se encima', () => {
+    const actual = rango('2025-12-01', '2026-12-01')
+    const periodo = buildCompareOptions(actual, tz, 'es').find(o => o.id === 'period')!.range
+    expect(+periodo.to).toBeLessThan(+actual.from)
+  })
+})
+
 // hz:117e7d39:D9: «Hoy» a mediodía contra «Ayer» completo decía «↓55 %» aunque fuera igual que ayer a esa hora.
 describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que lleva el actual', () => {
   const en = (iso: string, zona = tz) => DateTime.fromISO(iso, { zone: zona })

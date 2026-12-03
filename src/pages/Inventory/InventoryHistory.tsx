@@ -13,7 +13,7 @@ import { ColumnDef, PaginationState } from '@tanstack/react-table'
 import { useDebounce } from '@/hooks/useDebounce'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { ArrowDown, ArrowUp, Search, X, Info, HelpCircle, Download } from 'lucide-react'
+import { ArrowDown, ArrowUp, Minus, Search, X, Info, HelpCircle, Download } from 'lucide-react'
 import { useHistoryReviewTour } from '@/hooks/useHistoryReviewTour'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import { useEffect, useMemo, useState } from 'react'
@@ -538,7 +538,14 @@ export default function InventoryHistory() {
 
           return (
             <div className="flex items-center gap-2">
-              {isPositive ? <ArrowUp className="h-4 w-4 text-foreground" /> : <ArrowDown className="h-4 w-4 text-foreground" />}
+              {/* Un renglón que no movió el disponible (p. ej. piezas que regresan a un lote retenido) no sube ni baja. */}
+              {qty === 0 ? (
+                <Minus className="h-4 w-4 text-muted-foreground" />
+              ) : isPositive ? (
+                <ArrowUp className="h-4 w-4 text-foreground" />
+              ) : (
+                <ArrowDown className="h-4 w-4 text-foreground" />
+              )}
               <span className="text-muted-foreground">
                 {qty} {reasonLabel}
               </span>
@@ -917,6 +924,9 @@ export default function InventoryHistory() {
                       const reasonLabel = selectedMovement.reason
                         ? translateReason(selectedMovement.reason, qty)
                         : movementTypeLabel(selectedMovement.type).toLowerCase()
+
+                      // Un renglón que no movió el disponible (p. ej. piezas que regresan a un lote retenido) no es «más» ni «menos».
+                      if (qty === 0) return `${reasonLabel} (sigue en ${selectedMovement.previousStock})`
 
                       // Format like Square: "10 recontado (menos que 42)"
                       const direction = isPositive ? 'más que' : 'menos que'

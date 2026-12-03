@@ -926,13 +926,9 @@ export function AppSidebar({
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reporte de productos', 'items vendidos'],
       },
-      {
-        title: t('sidebar:reportsMenu.homeCharts', { defaultValue: 'Gráficas (Home)' }),
-        url: 'reports/home-charts',
-        icon: TrendingUp,
-        permission: 'reports:read',
-        keywords: ['dashboard', 'graficas', 'home legacy'],
-      },
+      // «Gráficas (Home)» (`reports/home-charts`) es LEGACY (founder, 2-dic-2026) y ya no sale en el menú ni en el
+      // buscador. Su ruta y su página siguen vivas para quien tenga la liga: no se borran, no se arreglan ni se les
+      // hacen proyectos. Las tendencias se ven en el Inicio y en «Resumen de ventas».
       {
         title: t('sidebar:reportsMenu.salesByCategory'),
         url: 'reports/sales-by-category',
