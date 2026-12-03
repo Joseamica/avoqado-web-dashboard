@@ -5,7 +5,8 @@ import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
-import { useSocketEvents } from '@/hooks/use-socket-events'
+import { useSocket } from '@/context/SocketContext'
+import { usePaymentSocketEvents, type PaymentSocketEvent } from '@/hooks/use-payment-socket-events'
 import { DateTime } from 'luxon'
 import { diasDeNegocio } from '@/lib/diasDeNegocio'
 import {
@@ -73,6 +74,9 @@ export function comparable(q: { isError: boolean; isFetching: boolean; isPaused?
 
 /** Para `refetchOnReconnect` del periodo anterior: al volver internet sólo se vuelve a pedir la lectura que había fallado. */
 const siFallo = (q: { state: { status: string } }) => q.state.status === 'error'
+
+/** Las consultas del Inicio que mueve un cobro (hz:117e7d39:D2). */
+const FAMILIAS = ['basic_metrics', 'home_ventas', 'home_indicadores', 'home_ventas_por_hora']
 
 /**
  * `conIndicadores`: pide órdenes y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
@@ -324,21 +328,107 @@ export const useDashboardData = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ahora])
 
-  // Register socket event handlers
-  useSocketEvents(
-    venueId,
-    data => {
-      console.log('Received payment update:', data)
-      refetchBasicData()
-      if (conDesglose) void ventasQuery.refetch()
-      if (conIndicadores) void indicadoresQuery.refetch()
-      if (conVentasPorHora && !relojEnPausa && !porHoraDemasiadosDias) void ventasPorHoraQuery.refetch()
-    },
-    data => {
-      console.log('Received shift update:', data)
-      refetchBasicData()
-    },
+  // hz:117e7d39:D2: el SERVIDOR avisa cada cobro con `payment_completed` (cobro rápido y de la TPV, el POS, cripto y el demo). Antes se
+  // escuchaba `updateDashboard` y `shiftUpdate`, que el SERVIDOR nunca manda: el Inicio no se movía hasta recargar.
+  // Un segundo después del último cobro de una ráfaga se relee el periodo ACTUAL (el anterior no cambia con un cobro de hoy; su corte
+  // lo mueve el reloj). Qué se relee y si va en camino lo dice el caché de TanStack en ese momento, no la última pintada (que puede ir
+  // atrasada: Codex D2 r4 #3), y sólo lo que alguien mira (`type: 'active'`): una fila oculta, otro periodo o un Inicio que ya se
+  // cerró no se piden (Codex D2 r3 #1, r4 #4). Con «Centro de negocios» a la vista el aviso no se guarda: al volver, el reloj pone al
+  // día el periodo abierto.
+  const vista = useRef({ venueId, relojEnPausa })
+  vista.current = { venueId, relojEnPausa }
+  const activas = useCallback(
+    () =>
+      vista.current.relojEnPausa
+        ? []
+        : FAMILIAS.flatMap(familia => queryClient.getQueryCache().findAll({ queryKey: [familia, vista.current.venueId], type: 'active' })),
+    [queryClient],
   )
+  // UNA lectura a la vez POR CONSULTA (cada cifra y cada periodo, por su llave: una lenta no frena a otra, Codex D2 r3 #2 y r4 #2).
+  // Si llega otro cobro DESPUÉS de que salió la lectura, al terminar sale una más; si llegó antes, ésa ya lo trae (Codex D2 r4 #3).
+  // Cancelar y empezar de nuevo con cada cobro dejaba la cifra vieja mientras siguieran llegando con la red lenta (Codex D2 r2 #3).
+  type Consulta = ReturnType<typeof activas>[number]
+  const turnos = useRef(new Map<string, { salio: number; otraMas: boolean }>())
+  const releer = useCallback(
+    (q: Consulta, avisoDe: number) => {
+      const enCamino = turnos.current.get(q.queryHash)
+      if (enCamino) {
+        if (avisoDe >= enCamino.salio) enCamino.otraMas = true
+        return
+      }
+      const turno = { salio: Infinity, otraMas: false }
+      turnos.current.set(q.queryHash, turno)
+      const filtro = { queryKey: q.queryKey, exact: true, type: 'active' as const }
+      void (async () => {
+        try {
+          do {
+            turno.otraMas = false
+            // La que iba en camino pudo salir antes del cobro: se espera y sale otra que ya lo trae (Codex D2 r1 #1).
+            if (q.state.fetchStatus === 'fetching') await queryClient.refetchQueries(filtro, { cancelRefetch: false })
+            if (vista.current.relojEnPausa) break
+            turno.salio = Date.now()
+            await queryClient.refetchQueries(filtro, { cancelRefetch: false })
+          } while (turno.otraMas)
+        } finally {
+          turnos.current.delete(q.queryHash)
+        }
+      })()
+    },
+    [queryClient],
+  )
+  // Lo que había a la vista cuando llegó el aviso: un periodo que se abre después ya sale con su propia lectura (Codex D2 r4 #2).
+  // Límite aceptado (Codex D2 r5 #2, raro): si la lectura en camino ya traía el último cobro y termina antes del segundo de espera,
+  // sale una más (la flecha late en gris ~1 s); la cifra nunca queda sin el cobro. No se puede saber si esa lectura ya lo traía.
+  const porReleer = useRef(new Set<string>())
+  const avisoDe = useRef(0)
+  const esperaDelCobro = useRef<ReturnType<typeof setTimeout>>()
+  const alCobrar = useCallback(
+    (evento?: PaymentSocketEvent) => {
+      if (evento?.venueId && evento.venueId !== vista.current.venueId) return
+      if (vista.current.relojEnPausa) return
+      // Un periodo que se dejó de mirar con su lectura en camino: esa lectura salió antes del cobro y, al volver a él, TanStack la
+      // reusaría y la cifra se quedaría sin el cobro (Codex D2 r5 #1). Se cancela: al volver sale una nueva, que ya lo trae.
+      FAMILIAS.flatMap(familia =>
+        queryClient.getQueryCache().findAll({ queryKey: [familia, vista.current.venueId], type: 'inactive', fetchStatus: 'fetching' }),
+      ).forEach(q => void queryClient.cancelQueries({ queryKey: q.queryKey, exact: true }))
+      activas().forEach(q => porReleer.current.add(q.queryHash))
+      avisoDe.current = Date.now()
+      clearTimeout(esperaDelCobro.current)
+      esperaDelCobro.current = setTimeout(() => {
+        const hashes = porReleer.current
+        porReleer.current = new Set()
+        activas()
+          .filter(q => hashes.has(q.queryHash))
+          .forEach(q => releer(q, avisoDe.current))
+      }, 1000)
+    },
+    [activas, releer, queryClient],
+  )
+  useEffect(() => () => clearTimeout(esperaDelCobro.current), [])
+  // El mismo `alCobrar` en cada pintada: la suscripción al socket no se rehace (el hook viejo lo hacía en cada una).
+  usePaymentSocketEvents(venueId, { onPaymentCompleted: alCobrar })
+  // Al RECONECTARSE el socket, una lectura para ponerse al día: mientras no estaba pudo pasar un cobro, y un día ya cerrado no lo
+  // vuelve a leer el reloj (Codex D2 r2 #4). Si el Inicio se abrió con el socket caído, sólo lo que ya llegó (Codex D2 r3 #3): lo
+  // que va en camino no se pide dos veces, porque al abrir el panel el socket suele conectarse a media carga. Límite aceptado (Codex
+  // D2 r4 #1, muy raro): un cobro tardío de un día cerrado que entra justo durante esa primera lectura se ve al recargar.
+  const { socket } = useSocket()
+  const yaConecto = useRef(false)
+  useEffect(() => {
+    if (!socket) return
+    if (socket.connected) yaConecto.current = true
+    const alConectar = () => {
+      if (yaConecto.current) alCobrar()
+      else
+        activas()
+          .filter(q => q.state.dataUpdatedAt > 0 && q.state.fetchStatus !== 'fetching')
+          .forEach(q => releer(q, Date.now()))
+      yaConecto.current = true
+    }
+    socket.on('connect', alConectar)
+    return () => {
+      socket.off('connect', alConectar)
+    }
+  }, [socket, alCobrar, activas, releer])
 
   // Extract the basic data we need
   const filteredReviews = useMemo(() => basicData?.reviews || [], [basicData?.reviews])
