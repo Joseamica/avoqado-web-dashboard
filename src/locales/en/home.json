@@ -27,6 +27,7 @@
     "thisMonth": "this month",
     "showingTotal": "Showing total",
     "new": "new",
+    "untilSameTime": "{{periodo}}, up to the same time",
     "noChange": "No change"
   },
   "payments": {
@@ -401,6 +402,7 @@
       "noCompare": "No data from the previous period to compare"
     },
     "performance": {
+      "compareUntil": "{{periodo}} · until {{hora}}",
       "title": "Performance",
       "netSales": "Net sales",
       "noData": "No data available for the selected period",

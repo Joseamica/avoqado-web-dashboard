@@ -575,3 +575,25 @@ describe('Gráficas (Home) · flechas honestas (hz:117e7d39:D8)', () => {
     expect(document.body.textContent).not.toMatch(/ vs /)
   })
 })
+
+describe('Gráficas (Home) · periodo en curso (hz:117e7d39:D9)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('🔴 Codex r1 #6: las ventas dicen «a la misma hora»; las reservas, que comparan contra el periodo completo, no', async () => {
+    // A la mitad del periodo fingido (1–8 de octubre de 2026): el anterior se lee cortado.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(Date.UTC(2026, 9, 4)))
+    pintar('SERVICES', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores({ reservas: { total: 4 } })],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.totalReservations')).toBe('8'))
+    await sinConsultasEnCamino()
+
+    expect(screen.getByText('vs comparison.untilSameTime')).toBeInTheDocument()
+    await waitFor(() => expect(within(tarjeta('cards.totalReservations')).getByText(/vs comparison\.yesterday$/)).toBeInTheDocument())
+    expect(within(tarjeta('cards.noShowRate')).queryByText(/untilSameTime/)).toBeNull()
+  })
+})

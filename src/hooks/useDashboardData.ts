@@ -1,5 +1,5 @@
-import { useState, useMemo, useCallback } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { focusManager, onlineManager, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
@@ -7,6 +7,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
 import { useSocketEvents } from '@/hooks/use-socket-events'
 import { DashboardProgressiveService, type DesgloseDeVentas, type IndicadoresDelTablero } from '@/services/dashboard.progressive.service'
+import { cortarALaMismaHora } from '@/utils/dashboard-comparison'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
 
 // Type for comparison period
@@ -60,14 +61,20 @@ export function comparable(q: { isError: boolean; isFetching: boolean; isPaused?
   return valor != null && !q.isError && !q.isFetching && !q.isPaused
 }
 
+/** Para `refetchOnReconnect` del periodo anterior: al volver internet sólo se vuelve a pedir la lectura que había fallado. */
+const siFallo = (q: { state: { status: string } }) => q.state.status === 'error'
+
 /**
  * `conIndicadores`: pide órdenes y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
+ * `relojEnPausa`: la comparación no está a la vista (otra pestaña del Inicio): el reloj no pide nada y se pone al día al volver.
  */
 export const useDashboardData = ({
   conDesglose = false,
   conIndicadores = false,
-}: { conDesglose?: boolean; conIndicadores?: boolean } = {}) => {
+  relojEnPausa = false,
+}: { conDesglose?: boolean; conIndicadores?: boolean; relojEnPausa?: boolean } = {}) => {
   const { t } = useTranslation('home')
+  const queryClient = useQueryClient()
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
   // El rol efectivo (cambia con «Ver como»): los indicadores lo llevan en su llave y lo esperan, para no pedirlos dos veces.
@@ -128,6 +135,40 @@ export const useDashboardData = ({
     setActiveFilter('30days')
   }, [t, venueTimezone])
 
+  // hz:117e7d39:D9: si el periodo actual va a la mitad, el anterior se lee «hasta la misma hora» (como el Resumen de ventas): «Hoy» a
+  // las 12:00 contra «Ayer» completo decía que habías bajado.
+  //
+  // UN solo reloj (Codex r2): `ahora` avanza a lo más una vez cada 5 minutos, con la comparación a la vista y con internet (si no,
+  // no le carga consultas al servidor; al volver se pone al día. Sin internet cada paso estrenaba llave, sus lecturas se quedaban
+  // esperando y al volver salían todas juntas: Codex r3 #3). De `ahora` sale el corte del periodo anterior, que va en la llave de sus tres
+  // lecturas: cuando avanza, se piden solas y las tres dicen la misma hora. En ese mismo paso se relee el periodo actual, así las
+  // dos cifras son del mismo momento. Antes cada lectura decidía por su cuenta cuándo repetirse y hasta dónde cortar, y cada
+  // esquina (la respuesta que cruza la medianoche, el corte que no cambia, la reconexión) era un caso aparte.
+  // ponytail: cada 5 minutos sea cual sea el largo del periodo; si «este año» pesa en el servidor, espaciarlo según su largo.
+  const CINCO_MINUTOS = 5 * 60_000
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => {
+    if (relojEnPausa) return
+    const alDia = () => {
+      if (!focusManager.isFocused() || !onlineManager.isOnline()) return
+      setAhora(antes => (Math.floor(Date.now() / CINCO_MINUTOS) > Math.floor(antes / CINCO_MINUTOS) ? Date.now() : antes))
+    }
+    alDia()
+    const reloj = setInterval(alDia, 30_000)
+    const soltar = [focusManager.subscribe(alDia), onlineManager.subscribe(alDia)]
+    return () => {
+      clearInterval(reloj)
+      soltar.forEach(s => s())
+    }
+  }, [CINCO_MINUTOS, relojEnPausa])
+  // Hasta dónde se lee el periodo anterior (un periodo que ya terminó o que no ha empezado, completo) y su llave.
+  const anteriorLeido = useMemo(
+    () => cortarALaMismaHora(selectedRange, compareRange, venueTimezone, new Date(ahora)),
+    [selectedRange, compareRange, venueTimezone, ahora],
+  )
+  const comparacionHasta: Date | null = +anteriorLeido.to < +compareRange.to ? anteriorLeido.to : null
+  const llaveDelAnterior = [anteriorLeido.from.toISOString(), anteriorLeido.to.toISOString()]
+
   // Basic metrics query (priority load)
   const basicQuery = useQuery({
     queryKey: ['basic_metrics', venueId, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
@@ -143,14 +184,14 @@ export const useDashboardData = ({
 
   // Comparison data query
   const compareQuery = useQuery({
-    queryKey: ['basic_metrics_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
-    queryFn: async () => {
-      if (!compareType) return null
-      return await dashboardService.getBasicMetrics(compareRange)
-    },
+    queryKey: ['basic_metrics_compare', venueId, ...llaveDelAnterior],
+    queryFn: async () => (compareType ? await dashboardService.getBasicMetrics(anteriorLeido) : null),
     staleTime: 0,
     gcTime: 0, // Don't cache results
     refetchOnWindowFocus: false,
+    // Al volver internet no se relee: lo que cambia es su corte, y ése lo mueve el reloj (una lectura, no dos: Codex r2 #6, r3 #3).
+    // Salvo si había fallado: ésa sí se vuelve a pedir, para que su aviso no se quede hasta que alguien toque «Reintentar» (r4).
+    refetchOnReconnect: siFallo,
     refetchOnMount: true,
     enabled: !!compareType,
   })
@@ -180,11 +221,12 @@ export const useDashboardData = ({
     enabled: conDesglose && basicData !== undefined,
   })
   const compareVentasQuery = useQuery({
-    queryKey: ['home_ventas_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
-    queryFn: () => dashboardService.getVentasDelInicio(compareRange),
+    queryKey: ['home_ventas_compare', venueId, ...llaveDelAnterior],
+    queryFn: () => dashboardService.getVentasDelInicio(anteriorLeido),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: siFallo,
     enabled: conDesglose && !!compareType && compareData !== undefined,
   })
 
@@ -199,13 +241,45 @@ export const useDashboardData = ({
     enabled: conIndicadores && basicData !== undefined && !accesoCargando,
   })
   const compareIndicadoresQuery = useQuery({
-    queryKey: ['home_indicadores_compare', venueId, rolEfectivo, compareRange.from.toISOString(), compareRange.to.toISOString()],
-    queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(compareRange),
+    queryKey: ['home_indicadores_compare', venueId, rolEfectivo, ...llaveDelAnterior],
+    queryFn: async (): Promise<IndicadoresDelTablero> => {
+      const hastaElCorte = await dashboardService.getIndicadores(anteriorLeido)
+      if (!comparacionHasta || !hastaElCorte?.reservationStats) return hastaElCorte
+      // Las reservas se cuentan por la hora de la CITA y «Hoy» ya trae las de la tarde: su periodo anterior va COMPLETO. Se lee una
+      // vez por periodo y se guarda, no en cada corte (Codex r1 #8), y sólo con permiso de Reservaciones.
+      // ponytail: una lectura entera de indicadores sólo por las reservas; si pesa, que el SERVIDOR corte sólo los cobros.
+      const completo = await queryClient.fetchQuery({
+        queryKey: ['home_reservas_del_anterior', venueId, rolEfectivo, compareRange.from.toISOString(), compareRange.to.toISOString()],
+        queryFn: () => dashboardService.getIndicadores(compareRange),
+        staleTime: Infinity,
+        gcTime: 6 * CINCO_MINUTOS,
+      })
+      return { ...hastaElCorte, reservationStats: completo.reservationStats }
+    },
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: siFallo,
     enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
   })
+
+  // En cada paso del reloj se relee también el periodo actual, mientras no hubiera terminado ya en el paso anterior: así hay una
+  // lectura más, completa, al terminar el periodo, y ahí se detiene. Una lectura que nunca llegó no se reintenta sola: tiene su
+  // aviso con «Reintentar». Si ya hay una en camino el paso se une a ella, salvo en esa última: tiene que SALIR con el periodo ya
+  // cerrado (Codex r3 #1: la que salió a las 23:59 no trae el último minuto).
+  const pasoAnterior = useRef(ahora)
+  useEffect(() => {
+    const antes = pasoAnterior.current
+    pasoAnterior.current = ahora
+    if (antes === ahora || antes >= +selectedRange.to) return
+    const releer = (q: { dataUpdatedAt: number; refetch: (o: { cancelRefetch: boolean }) => unknown }) =>
+      q.dataUpdatedAt > 0 && void q.refetch({ cancelRefetch: ahora >= +selectedRange.to })
+    releer(basicQuery)
+    if (conDesglose) releer(ventasQuery)
+    if (conIndicadores) releer(indicadoresQuery)
+    // Sólo al avanzar el reloj: cambiar de periodo ya pide sus lecturas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahora])
 
   // Register socket event handlers
   useSocketEvents(
@@ -469,17 +543,15 @@ export const useDashboardData = ({
       comparacion: comparacionDeFuente(actual.estado, anterior.estado, ventasQuery, ventas, compareVentasQuery, compareVentas),
     },
   }
+  const TARJETAS_DE_RESERVAS = ['total_reservations', 'no_show_rate', 'cancellation_rate']
+  const paraLasDeReservas = (v: string) => Object.fromEntries(TARJETAS_DE_RESERVAS.map(id => [id, v]))
   // Por qué una tarjeta dice «—» cuando no es falta de datos del periodo.
   const motivoSinDato: Partial<Record<string, string>> = {
     ...(basicData?.legacyUnavailable ? { avg_ticket: 'cards.sinDato.cobrosIncompletos' } : {}),
-    ...(reservasSinPermiso
-      ? {
-          total_reservations: 'cards.sinPermiso.reservas',
-          no_show_rate: 'cards.sinPermiso.reservas',
-          cancellation_rate: 'cards.sinPermiso.reservas',
-        }
-      : {}),
+    ...(reservasSinPermiso ? paraLasDeReservas('cards.sinPermiso.reservas') : {}),
   }
+  // Las tarjetas de reservas comparan contra el periodo anterior COMPLETO: su texto no dice «a la misma hora» (Codex r1 #6 de D9).
+  const etiquetaDeTarjeta: Partial<Record<string, string>> = comparacionHasta ? paraLasDeReservas(comparisonLabel) : {}
   // «Descuentos» de Gráficas (Home): sin flecha contra una base de $0 (Codex r2 #1). El Inicio sigue con `ventasChange`.
   const descuentosChange = cambio(ventas?.discounts, compareVentas?.discounts)
   // «Ticket promedio» de Gráficas (Home): sin cobros no hay promedio («—»), y contra una base de $0 no hay flecha (Codex r3 #1). El
@@ -500,7 +572,8 @@ export const useDashboardData = ({
     setCompareRange,
     compareType,
     setCompareType,
-    comparisonLabel,
+    // «ayer, a la misma hora» mientras el periodo anterior se lea cortado (hz:117e7d39:D9).
+    comparisonLabel: comparacionHasta ? t('comparison.untilSameTime', { periodo: comparisonLabel }) : comparisonLabel,
     setComparisonLabel,
     activeFilter,
     setActiveFilter,
@@ -511,6 +584,8 @@ export const useDashboardData = ({
     basicQuery,
     compareQuery,
     comparacionCaida,
+    comparacionHasta,
+    comparacionHastaLaMismaHora: comparacionHasta !== null,
     comparacionLista,
     comparacionCargando,
     cobrosQrIncompletos,
@@ -562,6 +637,7 @@ export const useDashboardData = ({
     compareIndicadoresQuery,
     fuentes,
     motivoSinDato,
+    etiquetaDeTarjeta,
     descuentosChange,
     ticketPromedio,
     ticketPromedioChange,

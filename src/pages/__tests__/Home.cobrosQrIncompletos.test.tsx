@@ -57,7 +57,11 @@ vi.mock('@/utils/datetime', async importOriginal => {
     getPreviousPeriod: () => rango(2020),
   }
 })
-vi.mock('@/utils/dashboard-comparison', () => ({ buildCompareOptions: () => [], detectRangeKind: () => 'day' }))
+vi.mock('@/utils/dashboard-comparison', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/utils/dashboard-comparison')>()),
+  buildCompareOptions: () => [],
+  detectRangeKind: () => 'day',
+}))
 vi.mock('@/components/KYCStatusBanner', () => ({ KYCStatusBanner: () => null }))
 vi.mock('@/components/home/McpAnnouncementBanner', () => ({ McpAnnouncementBanner: () => null }))
 vi.mock('@/components/home/McpConnectCard', () => ({ McpConnectCard: () => null }))
