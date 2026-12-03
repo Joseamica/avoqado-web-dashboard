@@ -25,7 +25,9 @@
     "prev30days": "previous 30 days",
     "trending": "trending",
     "thisMonth": "this month",
-    "showingTotal": "Showing total"
+    "showingTotal": "Showing total",
+    "new": "new",
+    "noChange": "No change"
   },
   "payments": {
     "methods": {

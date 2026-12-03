@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import avoqadoIsotipo from '@/assets/Isotipo.png'
-import { usePlanDeFuncion, usePlanQueAbre } from '@/hooks/usePlanOffer'
+import { useNombresDelPlan, usePlanDeFuncion, usePlanQueAbre } from '@/hooks/usePlanOffer'
 import { enlaceActivo } from './enlace-activo'
 
 export type NavSubItem = {
@@ -104,6 +104,7 @@ export function NavMain({
   // El plan de cada renglón sale de las listas del SERVIDOR (sin ellas, el mapa de hoy).
   const planDe = usePlanDeFuncion()
   const planQueAbre = usePlanQueAbre()
+  const nombreDelPlan = useNombresDelPlan()
   const isCollapsed = sidebarState === 'collapsed' && !isMobile
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const [activeSubSidebar, setActiveSubSidebar] = useState<string | null>(null)
@@ -221,7 +222,7 @@ export function NavMain({
     if (tier === 'FREE') return null // ya es de Gratis: no hay plan que anunciar
     // Tooltip/screen-reader text must match the icon's tier: ⭐ Pro says "Pro plan",
     // 👑 Premium says "Premium plan" (was hardcoded to premiumPro for both).
-    const label = tier === 'PRO' ? t('premiumPro') : t('premiumPremium')
+    const label = t('includedInPlan', { plan: nombreDelPlan(tier === 'PRO' ? 'PRO' : 'PREMIUM') })
     if (tier === 'PRO') {
       return (
         <span title={label} className={cn('ml-auto inline-flex shrink-0 items-center', className)}>

@@ -1,6 +1,7 @@
 import api from '@/api'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import { recargarSinCortar } from './recargarSinCortar'
 import { type ColumnDef } from '@tanstack/react-table'
 import { useCallback, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -71,12 +72,14 @@ export default function Shifts() {
 
   const listQuery = useQuery({
     queryKey: ['shifts', venueId, pagination.pageIndex, pagination.pageSize],
-    queryFn: async () => {
+    // `signal`: al salir de la pantalla se corta la petición; si no, la siguiente visita reutilizaba su respuesta vieja.
+    queryFn: async ({ signal }) => {
       const response = await api.get(`/api/v1/dashboard/venues/${venueId}/shifts`, {
         params: {
           page: pagination.pageIndex + 1,
           pageSize: pagination.pageSize,
         },
+        signal,
       })
       return response.data
     },
@@ -111,8 +114,9 @@ export default function Shifts() {
   const handlePaymentCompleted = useCallback(
     (event: any) => {
       console.log('💰 Payment completed:', event.paymentId, 'Amount:', event.amount)
-      // Invalidate ALL shift queries to refresh totals when payments are processed
-      queryClient.invalidateQueries({
+      // Recarga TODAS las páginas de la lista. Si una lectura ya viaja, la deja terminar y pide otra: el SERVIDOR pudo
+      // leerla antes del cobro (hz:1d10e3f9:D3).
+      void recargarSinCortar(queryClient, {
         predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
       })
     },

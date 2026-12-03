@@ -20,6 +20,7 @@ import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import api from '@/api'
+import { recargarSinCortar } from './recargarSinCortar'
 import { useAccess } from '@/hooks/use-access'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -465,8 +466,10 @@ export default function ShiftId() {
   // Fetch the shift data
   const shiftQuery = useQuery({
     queryKey: ['shift', venueId, shiftId],
-    queryFn: async () => {
-      const response = await api.get(`/api/v1/dashboard/venues/${venueId}/shifts/${shiftId}`)
+    // `signal`: «Atrás» antes de que cargue corta la petición; si no, al volver se reutilizaba su respuesta vieja y un turno
+    // ya cerrado salía «Abierto» (hz:1d10e3f9:D3).
+    queryFn: async ({ signal }) => {
+      const response = await api.get(`/api/v1/dashboard/venues/${venueId}/shifts/${shiftId}`, { signal })
       return response.data
     },
   })
@@ -535,8 +538,9 @@ export default function ShiftId() {
   // Real-time payment updates to refresh shift totals
   const handlePaymentCompleted = useCallback(
     (_event: any) => {
-      queryClient.invalidateQueries({ queryKey: ['shift', venueId, shiftId] })
-      queryClient.invalidateQueries({
+      // Si una lectura ya viaja, se deja terminar y se pide otra: el SERVIDOR pudo leerla antes del cobro (hz:1d10e3f9:D3).
+      void recargarSinCortar(queryClient, { queryKey: ['shift', venueId, shiftId] })
+      void recargarSinCortar(queryClient, {
         predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
       })
     },

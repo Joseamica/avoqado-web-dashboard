@@ -86,7 +86,7 @@ vi.mock('@/hooks/use-image-uploader', () => {
 })
 vi.mock('@/features/master-catalog/use-master-catalog-error', () => ({ useMasterCatalogError: () => () => false }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es-MX' } }),
+  useTranslation: () => ({ t: (key: string, o?: { plan?: string }) => (o?.plan ? `${key}:${o.plan}` : key), i18n: { language: 'es-MX' } }),
 }))
 
 import { ProductWizardDialog } from '../ProductWizardDialog'
@@ -223,6 +223,14 @@ describe('na1d52b5 · contar piezas al dar de alta en todos los planes', { timeo
     const calls = await saveCreate()
     expect(calls[0][1].inventory).toMatchObject({ useInventory: true, inventoryMethod: 'QUANTITY' })
     expect(calls[0][1].simpleStock).toMatchObject({ initialStock: 10, costPerUnit: 5 })
+  })
+
+  it('D7 · «las recetas son parte del plan X» nombra el plan que da la receta (con la v1, «Premium» como hoy)', async () => {
+    mount({ productType: 'REGULAR' })
+    await fillProduct()
+    await waitFor(() => expect(opener('inventory')).toBeEnabled())
+    await userEvent.click(opener('inventory'))
+    expect(await screen.findByText(/wizard\.step2\.recommendationQuantityOnly:plan\.tiers\.premium\.name/)).toBeInTheDocument()
   })
 
   it('Gratis/Pro: la receta sigue cerrada con su etiqueta Premium', async () => {
