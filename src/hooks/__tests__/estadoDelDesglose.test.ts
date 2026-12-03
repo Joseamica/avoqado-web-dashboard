@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoDeLectura, estadoDelDesglose } from '../useDashboardData'
+import { comparable, estadoDeLectura, estadoDelDesglose } from '../useDashboardData'
 
 const v = { grossSales: 100, discounts: 0, refunds: 0, netSales: 100 }
 const q = (
@@ -43,20 +43,20 @@ describe('estado de una lectura aparte (indicadores de «Gráficas (Home)», hz:
   })
 })
 
-describe('estado de una lectura con un dato guardado de antes (hz:117e7d39:D8, Codex r1 #1)', () => {
-  const base = { isPending: false, isFetching: false, isError: false }
-  it('reintentando tras una falla (TanStack deja `isError` en false y sube `failureCount`) → cargando, no el dato viejo', () => {
-    expect(estadoDeLectura({ ...base, isFetching: true, failureCount: 1 }, { n: 1 }).estado).toBe('cargando')
-  })
-  it('el último error es más nuevo que el dato → caída, no el dato viejo', () => {
-    expect(estadoDeLectura({ ...base, errorUpdatedAt: 20, dataUpdatedAt: 10 }, { n: 1 }).estado).toBe('caido')
-  })
-  it('Codex r2 #1: otra recarga canceló el reintento (failureCount vuelve a 0) pero se vio fallar después del dato → cargando', () => {
-    expect(estadoDeLectura({ ...base, isFetching: true, failureCount: 0, dataUpdatedAt: 10 }, { n: 1 }, 20).estado).toBe('cargando')
-  })
-  it('una recarga normal (sin fallas) conserva el dato guardado', () => {
-    expect(estadoDeLectura({ ...base, isFetching: true, failureCount: 0, dataUpdatedAt: 20, errorUpdatedAt: 10 }, { n: 1 }).estado).toBe(
-      'listo',
-    )
+describe('una flecha sólo compara lecturas quietas (hz:117e7d39:D8, founder «A»)', () => {
+  const quieta = { isError: false, isFetching: false, isPaused: false }
+  it.each([
+    ['quieta y con dato', quieta, { n: 1 }, true],
+    ['sin dato', quieta, null, false],
+    [
+      'se está volviendo a pedir (recarga normal, reintento tras una falla o recarga que canceló otra)',
+      { ...quieta, isFetching: true },
+      { n: 1 },
+      false,
+    ],
+    ['falló (TanStack guarda lo de antes)', { ...quieta, isError: true }, { n: 1 }, false],
+    ['sin red (pausada) con un dato de antes', { ...quieta, isPaused: true }, { n: 1 }, false],
+  ] as const)('%s → %s', (_, q, valor, esperado) => {
+    expect(comparable(q, valor)).toBe(esperado)
   })
 })

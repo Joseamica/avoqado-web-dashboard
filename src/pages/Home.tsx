@@ -288,6 +288,8 @@ export default function Home() {
   // hz:117e7d39:D8 (Codex r2 #2): si el periodo anterior de las cifras básicas no está al día, el aviso dice «sólo el periodo
   // actual»: ninguna fila de la tarjeta compara, tampoco las del desglose de ventas.
   const sinComparacionDelInicio = !dashboardData.comparacionLista
+  // Founder «A» (2-dic): mientras se vuelven a pedir los números, la flecha espera con un pulso gris y regresa con el dato nuevo.
+  const esperandoVentas = dashboardData.comparacionCargando || dashboardData.comparacionDeVentasCargando
   const detailRows = useMemo(
     () => [
       {
@@ -295,6 +297,7 @@ export default function Home() {
         value: dinero(ventas?.grossSales),
         change: ventasChange.grossSales,
         sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
+        esperando: esperandoVentas,
         cargando: ventasCargando,
       },
       {
@@ -302,12 +305,14 @@ export default function Home() {
         value: dashboardData.totalTransactions.toString(),
         change: dashboardData.transactionsChangePercentage,
         sinDato: sinComparacionDelInicio,
+        esperando: dashboardData.comparacionCargando,
       },
       {
         label: t('newHome.performance.details.refunds'),
         value: dinero(ventas?.refunds),
         change: ventasChange.refunds,
         sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
+        esperando: esperandoVentas,
         cargando: ventasCargando,
         neutral: true,
       },
@@ -317,12 +322,14 @@ export default function Home() {
         value: dashboardData.totalTransactions > 0 ? Currency(dashboardData.avgTicket, false) : '—',
         change: dashboardData.avgTicketChangePercentage,
         sinDato: sinComparacionDelInicio || dashboardData.totalTransactions === 0,
+        esperando: dashboardData.comparacionCargando && dashboardData.totalTransactions > 0,
       },
       {
         label: t('newHome.performance.details.discounts'),
         value: dinero(ventas?.discounts),
         change: ventasChange.discounts,
         sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
+        esperando: esperandoVentas,
         cargando: ventasCargando,
         neutral: true,
       },
@@ -331,9 +338,10 @@ export default function Home() {
         value: Currency(Number(dashboardData.tipStats?.totalTips ?? 0), false),
         change: dashboardData.tipsChangePercentage,
         sinDato: sinComparacionDelInicio,
+        esperando: dashboardData.comparacionCargando,
       },
     ],
-    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, sinComparacionDelInicio, t],
+    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, sinComparacionDelInicio, esperandoVentas, t],
   )
 
   return (
@@ -551,6 +559,7 @@ export default function Home() {
                         <TrendBadge
                           value={ventasChange.netSales}
                           sinDato={sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
+                          esperando={esperandoVentas}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                           nuevoLabel={t('comparison.new')}
@@ -606,6 +615,7 @@ export default function Home() {
                           sinCambioLabel={t('noChange')}
                           neutral={row.neutral}
                           sinDato={row.sinDato}
+                          esperando={row.esperando}
                         />
                       </div>
                     ))}
@@ -740,6 +750,7 @@ function TrendBadge({
   sinCambioLabel,
   neutral = false,
   sinDato = false,
+  esperando = false,
 }: {
   /** hz:117e7d39:D8: de `cambioDeCifra`: `'nuevo'` si antes era 0, `null` si llegó sin ese dato. */
   value: Cambio
@@ -752,7 +763,10 @@ function TrendBadge({
   neutral?: boolean
   /** Sin el dato de hoy, o sin el periodo anterior leído (cargando, caído o reintentando), no hay insignia. */
   sinDato?: boolean
+  /** Se vuelven a pedir los números: pulso gris en lugar de la flecha (founder «A», hz:117e7d39:D8). */
+  esperando?: boolean
 }) {
+  if (esperando) return <Skeleton data-testid="flecha-esperando" className="h-6 w-14 shrink-0 rounded-full" />
   if (sinDato) return null
   if (value === null) {
     return (

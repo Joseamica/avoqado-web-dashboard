@@ -445,7 +445,7 @@ export const DashboardRenderer = ({
         isBasicLoading={dashboardData.isBasicLoading}
         compareType={dashboardData.compareType}
         comparisonLabel={dashboardData.comparisonLabel}
-        isCompareLoading={dashboardData.isCompareLoading}
+        isCompareLoading={dashboardData.comparacionCargando}
       />
 
       {/* Dashboard Rows */}
