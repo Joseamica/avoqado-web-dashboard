@@ -25,6 +25,7 @@ import { PeriodLockCard } from '@/components/accounting/PeriodLockCard'
 import type { JournalEntryDTO } from '@/services/fiscal/journalEntry.service'
 import type { LedgerAccount } from '@/services/fiscal/chartOfAccounts.service'
 import { Currency } from '@/utils/currency'
+import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { cn } from '@/lib/utils'
 
 const SAMPLE_ENTRIES: JournalEntryDTO[] = [
@@ -57,6 +58,12 @@ function JournalInner() {
 
   const journalQuery = useJournal(undefined, { enabled: hasAccess })
   const generateMutation = useGeneratePolicies()
+  // D14: el contador elige qué mes generar (un mes anterior reabierto también); de fábrica, el actual de la sucursal.
+  const { venueTimezone } = useVenueDateTime()
+  const thisMonth = new Intl.DateTimeFormat('en-CA', { timeZone: zonaValida(venueTimezone), year: 'numeric', month: '2-digit' }).format(
+    new Date(),
+  )
+  const [genPeriod, setGenPeriod] = useState(thisMonth)
   const [modalOpen, setModalOpen] = useState(false)
 
   const data = journalQuery.data
@@ -75,12 +82,26 @@ function JournalInner() {
           </p>
         </div>
         {!needsFiscalSetup && canManage && hasAccess && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <label htmlFor="journal-generate-period" className="block text-[10px] text-muted-foreground">
+                {t('journal.generatePeriod')}
+              </label>
+              <Input
+                id="journal-generate-period"
+                type="month"
+                value={genPeriod}
+                max={thisMonth}
+                onChange={e => setGenPeriod(e.target.value)}
+                className="h-9 w-40"
+                data-tour="journal-generate-month"
+              />
+            </div>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => generateMutation.mutate(undefined)}
-              disabled={generateMutation.isPending}
+              onClick={() => generateMutation.mutate(genPeriod)}
+              disabled={generateMutation.isPending || !genPeriod}
               data-tour="journal-generate"
             >
               {generateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
