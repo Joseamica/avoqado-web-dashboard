@@ -377,6 +377,14 @@
     "proTagline": "Para vender y cuadrar tu caja",
     "premiumTagline": "Para facturar y controlar tu inventario",
     "enterpriseTagline": "Para cadenas y franquicias",
+    "benefitParts": {
+      "unlimitedUsers": "usuarios ilimitados",
+      "loyalty": "lealtad",
+      "promotions": "promociones",
+      "reservations": "reservas",
+      "cashCut": "corte de caja",
+      "cashCount": "arqueo"
+    },
     "benefits": {
       "pro": {
         "1": "Cobra con tarjeta y efectivo",
