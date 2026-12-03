@@ -1,0 +1,146 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
+import { Button } from '@/components/ui/button'
+import { useAccess } from '@/hooks/use-access'
+import { useSocket } from '@/context/SocketContext'
+import { falloDeCarga } from '@/lib/falloDeCarga'
+import { getOrdersSummary } from '@/services/order.service'
+import { orderTabCounts } from '@/pages/Order/orderSummary'
+import { direccionDePedidos } from '@/pages/Order/pedidosDesdeLaDireccion'
+
+/** El servidor avisa `order_updated` con cada cambio de una cuenta (también al agregar un producto): se juntan en una lectura. */
+const ESPERA_ENTRE_LECTURAS_MS = 2_000
+
+interface Props {
+  venueId: string
+  fullBasePath: string
+  /** El rango EFECTIVO del Resumen (ISO): el del plan Gratis es siempre hoy. */
+  startDate: string
+  endDate: string
+}
+
+/**
+ * «Cancelaciones» del Resumen de ventas (hz:e9a77248:A, 2-dic-2026): cuántas cuentas se cancelaron y cuántas tienen productos
+ * anulados entre las abiertas en el periodo, cada cifra con su enlace a Pedidos. Informativo: no es venta ni suma a ninguna cifra, y
+ * no lleva moneda. Las cifras salen del MISMO resumen de Pedidos al que llevan los enlaces, para que nunca difieran.
+ */
+export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endDate }: Props) {
+  const { t } = useTranslation('reports')
+  const { t: tc } = useTranslation('common')
+  const { can } = useAccess()
+  // `can` es falso mientras los permisos se resuelven: hasta entonces no se pide nada.
+  const permitido = can('orders:read') && !!venueId
+
+  const lectura = {
+    enabled: permitido,
+    staleTime: 30_000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  } as const
+  const canceladas = useQuery({
+    queryKey: ['orders-summary', venueId, 'resumen-cancelaciones', 'canceladas', startDate, endDate],
+    queryFn: () => getOrdersSummary(venueId, { statuses: ['CANCELLED'], startDate, endDate }, {}),
+    ...lectura,
+  })
+  const conAnulados = useQuery({
+    queryKey: ['orders-summary', venueId, 'resumen-cancelaciones', 'con-anulados', startDate, endDate],
+    queryFn: () => getOrdersSummary(venueId, { withVoids: true, startDate, endDate }, {}),
+    ...lectura,
+  })
+
+  const releer = () => {
+    void canceladas.refetch()
+    void conAnulados.refetch()
+  }
+
+  // Una anulación y una cancelación avisan por `order_updated`: mientras el Resumen está abierto, el renglón se pone al día solo.
+  const releerRef = useRef(releer)
+  releerRef.current = releer
+  const espera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const { socket, joinVenueRoom, leaveVenueRoom } = useSocket()
+  useEffect(() => {
+    if (!permitido || !socket) return
+    const programar = () => {
+      clearTimeout(espera.current)
+      espera.current = setTimeout(() => releerRef.current(), ESPERA_ENTRE_LECTURAS_MS)
+    }
+    const onCuenta = (e: { venueId?: string } | undefined) => {
+      if (!e?.venueId || e.venueId === venueId) programar()
+    }
+    joinVenueRoom(venueId)
+    socket.on('order_updated', onCuenta)
+    // Un aviso pudo perderse mientras el socket estaba caído.
+    socket.on('connect', programar)
+    return () => {
+      socket.off('order_updated', onCuenta)
+      socket.off('connect', programar)
+      leaveVenueRoom(venueId)
+    }
+  }, [permitido, socket, venueId, joinVenueRoom, leaveVenueRoom])
+  useEffect(() => () => clearTimeout(espera.current), [])
+
+  if (!permitido) return null
+
+  const fallo = falloDeCarga(canceladas) || falloDeCarga(conAnulados)
+  const cargando = !fallo && (canceladas.data === undefined || conAnulados.data === undefined)
+  const from = new Date(startDate)
+  const to = new Date(endDate)
+  const base = `${fullBasePath}/orders`
+
+  let cuerpo: ReactNode
+  if (fallo) {
+    cuerpo = (
+      <div role="alert" className="flex flex-col items-end gap-1">
+        <span>{t('salesSummary.cancellations.error')}</span>
+        <Button type="button" variant="outline" size="sm" onClick={releer}>
+          {tc('retry')}
+        </Button>
+      </div>
+    )
+  } else if (cargando) {
+    cuerpo = <span>{t('salesSummary.cancellations.loading')}</span>
+  } else {
+    const n = orderTabCounts(canceladas.data?.groups).cancelled
+    // Un SERVIDOR anterior ignora el filtro y contestaría con TODAS las cuentas: sin su marca, esa cifra no se dice.
+    const k = conAnulados.data?.withVoids === true ? conAnulados.data.total : undefined
+    if (n === 0 && !k) {
+      cuerpo = <span>{t('salesSummary.cancellations.empty')}</span>
+    } else {
+      const parte = (cuentas: number, texto: string, a: string) =>
+        cuentas > 0 ? (
+          <Link to={a} className="underline underline-offset-4 hover:text-foreground">
+            {texto}
+          </Link>
+        ) : (
+          <span>{texto}</span>
+        )
+      cuerpo = (
+        <>
+          {parte(n, t('salesSummary.cancellations.cancelled', { count: n }), direccionDePedidos(base, { tab: 'cancelled', from, to }))}
+          {k !== undefined && (
+            <>
+              <span aria-hidden>·</span>
+              {parte(k, t('salesSummary.cancellations.withVoids', { count: k }), direccionDePedidos(base, { withVoids: true, from, to }))}
+            </>
+          )}
+        </>
+      )
+    }
+  }
+
+  return (
+    <div data-testid="cancelaciones-del-periodo" className="flex items-start justify-between gap-4 rounded-lg px-4 py-2.5 transition-colors hover:bg-muted/30">
+      <div className="flex flex-col">
+        <div className="flex items-center gap-2">
+          {/* El mismo punto «informativo» (no se suma) que los renglones de al lado. */}
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-sm bg-blue-500" />
+          <span className="text-sm">{t('salesSummary.cancellations.title')}</span>
+        </div>
+        <span className="ml-4 text-xs text-muted-foreground">{t('salesSummary.cancellations.help')}</span>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-right text-sm text-muted-foreground">{cuerpo}</div>
+    </div>
+  )
+}

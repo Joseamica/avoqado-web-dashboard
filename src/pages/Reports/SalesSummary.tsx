@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAccess } from '@/hooks/use-access'
 import { Currency } from '@/utils/currency'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { getLast7Days, getToday, zonaValida } from '@/utils/datetime'
@@ -67,6 +68,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { PeriodBreakdownTable } from './components/PeriodBreakdownTable'
 import { SalesByChannelSection } from './components/SalesByChannelSection'
+import { CancelacionesDelPeriodo } from './components/CancelacionesDelPeriodo'
 import { StatementSection } from './statement/StatementSection'
 import { SettlementWeekStrip } from '@/components/settlement/SettlementWeekStrip'
 import { FeatureGate } from '@/components/billing/FeatureGate'
@@ -820,6 +822,7 @@ const SalesSummarySkeleton = () => (
 export default function SalesSummary() {
   const { t, i18n } = useTranslation('reports')
   const { venueId, fullBasePath } = useCurrentVenue()
+  const { can } = useAccess()
   const { activeVenue } = useAuth()
   // Una zona guardada como «GMT-6» (altas viejas) no es IANA: Luxon da una fecha inválida y la pantalla tronaba. La misma salida
   // que el SERVIDOR (`zonaDelCalculo`): la Ciudad de México.
@@ -2125,6 +2128,9 @@ export default function SalesSummary() {
   // Redondeo de efectivo (27-nov): lo que entró de más o de menos a la caja al redondear el efectivo. Sólo si hubo.
   const hayRedondeo = sinMedioCentavo(data.summary.cashRounding) !== 0 || enComparado('cashRounding')
   const hayAparte = mostrarSinCobrar || hayRenglonDeCargas || hayPaquetes || hayDepositos || hayRedondeo
+  // «Cancelaciones» (hz:e9a77248:A): cuentas, no cobros. Como las demás métricas de cuenta, no está en la vista de movimientos (con un
+  // método o un comercio elegidos); y sólo para quien puede abrir Pedidos, a donde lleva. Sale aunque no haya otro renglón aparte.
+  const mostrarCancelaciones = !sinMetricasDeOrden && !apiFilters.merchantAccountId && can('orders:read')
   /** Las partes de «Ventas brutas»: bajo su renglón (sangría 1) o solas si «Ventas brutas» no está elegida (sangría 0). */
   const renglonesDeVentasBrutas = (indent: 0 | 1) => (
     <>
@@ -2523,7 +2529,7 @@ export default function SalesSummary() {
               )}
 
               {/* Aparte: lo que NO entra en la cuenta de arriba. */}
-              {hayAparte && (
+              {(hayAparte || mostrarCancelaciones) && (
                 <>
                   <div className="h-px bg-border/50 mx-4 mt-3" />
                   <p className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">{t('salesSummary.apart')}</p>
@@ -2613,6 +2619,17 @@ export default function SalesSummary() {
                     antes={antesDe('reservationDeposits', 'neutro')}
                   />
                 )}
+
+              {/* Cuentas canceladas y con productos anulados: informativo, no es venta. Lleva el rango EFECTIVO de arriba (el del plan Gratis
+                  es hoy), el mismo que se le pidió al SERVIDOR. */}
+              {mostrarCancelaciones && (
+                <CancelacionesDelPeriodo
+                  venueId={venueId}
+                  fullBasePath={fullBasePath}
+                  startDate={apiFilters.startDate}
+                  endDate={apiFilters.endDate}
+                />
+              )}
 
               {/* Order-level metrics (gross sales, taxes, discounts…) are hidden
                   under a payment filter — they can't be attributed per method. */}

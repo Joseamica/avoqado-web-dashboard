@@ -15,6 +15,10 @@ const h = vi.hoisted(() => ({
   settlement: [] as unknown[],
   /** Lo que pidió la pantalla en cada lectura (fechas, filtro). */
   pedidos: [] as Array<Record<string, unknown>>,
+  /** Quién puede abrir Pedidos (`orders:read`), a donde llevan las «Cancelaciones». */
+  puedeVerPedidos: true,
+  /** Con qué se montó el renglón «Cancelaciones» (null = no se montó). */
+  cancelaciones: null as Record<string, unknown> | null,
 }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -25,6 +29,14 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => p === 'orders:read' && h.puedeVerPedidos }) }))
+// El renglón tiene su propia prueba: aquí sólo se mira DÓNDE y CON QUÉ se monta.
+vi.mock('./components/CancelacionesDelPeriodo', () => ({
+  CancelacionesDelPeriodo: (props: Record<string, unknown>) => {
+    h.cancelaciones = props
+    return <div data-testid="cancelaciones" />
+  },
+}))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: h.timezone } }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useTierFeatureAccess: () => ({ hasAccess: h.access, isLoading: false, isResolved: true }),
@@ -134,6 +146,8 @@ beforeEach(() => {
   h.merchants = []
   h.response = respuesta()
   h.pedidos = []
+  h.puedeVerPedidos = true
+  h.cancelaciones = null
   h.timezone = 'America/Mexico_City'
   h.settlement = []
 })
@@ -1223,5 +1237,86 @@ describe('SalesSummary · redondeo de efectivo (27-nov)', () => {
     pintar()
     await screen.findByText('salesSummary.rows.netSales')
     expect(screen.queryByText('salesSummary.rows.cashRounding')).not.toBeInTheDocument()
+  })
+})
+
+describe('SalesSummary · renglón «Cancelaciones» (hz:e9a77248:A)', () => {
+  /** Sin tarjetas de regalo, paquetes, depósitos, redondeo ni cuentas abiertas: nada «aparte». */
+  const SIN_APARTE = { ...SUMMARY, giftCardLoads: 0, giftCardLoadsCount: 0, paidWithGiftCardBalance: 0 }
+  const abrirPanelDeControles = async () => {
+    await tarjetaDelTotal()
+    fireEvent.click(screen.getByRole('button', { name: /salesSummary\.controls\.metrics\.label/ }))
+    return screen.findByRole('dialog')
+  }
+
+  it('sale en «Aparte» aunque no haya otro renglón aparte, con el rango EFECTIVO que se le pidió al SERVIDOR', async () => {
+    h.response = respuesta({ summary: SIN_APARTE })
+    pintar()
+    const renglon = await screen.findByTestId('cancelaciones')
+    // Ningún otro renglón aparte, pero el título «Aparte» sí: el renglón de Cancelaciones va debajo de él.
+    expect(screen.queryByText('salesSummary.rows.deferredSales')).not.toBeInTheDocument()
+    expect(antes(screen.getByText('salesSummary.apart'), renglon)).toBe(true)
+    const pedido = h.pedidos[h.pedidos.length - 1]
+    expect(h.cancelaciones).toEqual({ venueId: 'v1', fullBasePath: '/venues/x', startDate: pedido.startDate, endDate: pedido.endDate })
+    expect(antes(screen.getByText('salesSummary.rows.netProfit'), renglon)).toBe(true)
+  })
+
+  it('con otros renglones aparte, va después de ellos y debajo del mismo título', async () => {
+    pintar()
+    const renglon = await screen.findByTestId('cancelaciones')
+    expect(antes(screen.getByText('salesSummary.rows.giftCardLoads'), renglon)).toBe(true)
+    expect(screen.getAllByText('salesSummary.apart')).toHaveLength(1)
+  })
+
+  it('plan Gratis: lleva el rango de hoy que de verdad se pidió, no el guardado', async () => {
+    h.access = false
+    pintar()
+    await screen.findByTestId('cancelaciones')
+    const pedido = h.pedidos[h.pedidos.length - 1]
+    expect(h.cancelaciones).toMatchObject({ startDate: pedido.startDate, endDate: pedido.endDate })
+  })
+
+  it('en la vista de movimientos (`filtered: true`) no sale, ni deja un «Aparte» vacío', async () => {
+    h.response = respuesta({ summary: SIN_APARTE, filtered: true })
+    pintar()
+    await screen.findByText('salesSummary.rows.totalCollected')
+    expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument()
+    expect(screen.queryByText('salesSummary.apart')).not.toBeInTheDocument()
+    expect(h.cancelaciones).toBeNull()
+  })
+
+  it('sin `orders:read` no sale (no hay a dónde llevar), ni deja un «Aparte» vacío', async () => {
+    h.puedeVerPedidos = false
+    h.response = respuesta({ summary: SIN_APARTE })
+    pintar()
+    await screen.findByText('salesSummary.rows.totalCollected')
+    expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument()
+    expect(screen.queryByText('salesSummary.apart')).not.toBeInTheDocument()
+  })
+
+  it('con un filtro de método aplicado desde el panel, deja de salir', async () => {
+    h.response = respuesta({ summary: SIN_APARTE })
+    pintar()
+    await screen.findByTestId('cancelaciones')
+    fireEvent.click(screen.getByRole('button', { name: /salesSummary\.controls\.filterBy\.label/ }))
+    const panel = await screen.findByRole('dialog')
+    const filtrarPor = within(panel).getByText('salesSummary.controls.filterBy.longDescription').closest('.absolute') as HTMLElement
+    fireEvent.click(within(filtrarPor).getByText('salesSummary.controls.filterBy.paymentMethod.options.cash'))
+    fireEvent.click(within(filtrarPor).getByRole('button', { name: 'salesSummary.controls.apply', hidden: true }))
+    await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]?.paymentMethod).toBe('CASH'))
+    await waitFor(() => expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument())
+  })
+
+  it('con un comercio elegido, aunque el SERVIDOR no marque `filtered`, deja de salir', async () => {
+    h.merchants = [{ id: 'm1', displayName: 'Comercio Uno', provider: { name: 'Blumon' } }]
+    h.response = respuesta({ summary: SIN_APARTE })
+    pintar()
+    await screen.findByTestId('cancelaciones')
+    const panel = await abrirPanelDeControles()
+    const comercio = panel.querySelector('[data-panel="merchant"]') as HTMLElement
+    fireEvent.click(within(comercio).getByText('Comercio Uno'))
+    fireEvent.click(within(comercio).getByRole('button', { name: 'salesSummary.controls.apply', hidden: true }))
+    await waitFor(() => expect(h.pedidos[h.pedidos.length - 1]).toMatchObject({ merchantAccountId: 'm1' }))
+    await waitFor(() => expect(screen.queryByTestId('cancelaciones')).not.toBeInTheDocument())
   })
 })
