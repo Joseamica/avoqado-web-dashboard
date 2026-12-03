@@ -56,6 +56,24 @@ describe('pedidosDesdeLaDireccion', () => {
     }
   })
 
+  it('una fecha imposible (30 de febrero, 24:00) no se convierte en otro día: se ignoran las dos (Codex A r1 #6)', () => {
+    for (const malo of ['2026-02-30T06:00:00.000Z', '2026-12-01T24:00:00.000Z', '2026-11-31T06:00:00.000Z']) {
+      for (const q of [`from=${malo}&to=${HASTA.toISOString()}`, `from=${DESDE.toISOString()}&to=${malo}`]) {
+        expect(leer(q), q).toEqual({ withVoids: false })
+      }
+    }
+  })
+
+  it('sólo vale el texto exacto de `toISOString()` (lo que escribe `direccionDePedidos`): otra zona u otros decimales no', () => {
+    for (const q of [
+      `from=2026-11-02T00:00:00.000-06:00&to=${HASTA.toISOString()}`,
+      `from=2026-11-02T06:00:00Z&to=${HASTA.toISOString()}`,
+      `from=2026-11-02T06:00:00.0000Z&to=${HASTA.toISOString()}`,
+    ]) {
+      expect(leer(q).from, q).toBeUndefined()
+    }
+  })
+
   it('una sola fecha buena no deja pasar a la otra aunque venga en el mismo vínculo', () => {
     const leido = leer(`tab=cancelled&from=${DESDE.toISOString()}&to=hola&withVoids=1`)
     expect(leido).toEqual({ tab: 'cancelled', withVoids: true })

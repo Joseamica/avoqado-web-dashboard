@@ -20,13 +20,13 @@ export interface ParametrosDePedidos {
 }
 
 const LLAVES = ['tab', 'from', 'to', 'withVoids']
-// Lo que escribe `toISOString()` (o su equivalente con zona). `new Date('1')` o `'2026-12-01'` serían válidas para JS y no son esto.
-const ISO_CON_ZONA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/
 
+/** Sólo el texto EXACTO de `toISOString()` (lo que escribe `direccionDePedidos`): JS convierte `2026-02-30` en el 2 de marzo, `'1'` o
+ *  `'2026-12-01'` en otra fecha; leída y vuelta a escribir, una fecha así ya no da el mismo texto y se ignora (Codex A r1 #6). */
 function fecha(valor: string | null): Date | undefined {
-  if (!valor || !ISO_CON_ZONA.test(valor)) return undefined
+  if (!valor) return undefined
   const f = new Date(valor)
-  return Number.isNaN(f.getTime()) ? undefined : f
+  return !Number.isNaN(f.getTime()) && f.toISOString() === valor ? f : undefined
 }
 
 export function pedidosDesdeLaDireccion(params: URLSearchParams): PedidosDesdeLaDireccion {
