@@ -197,6 +197,7 @@
     "totalTransactions": "Total transactions",
     "avgTicket": "Average ticket",
     "totalOrders": "Total orders",
+    "totalOrdersEntertainment": "Total purchases",
     "avgItemsPerOrder": "Items per order",
     "avgItemsPerOrderRetail": "Items per sale",
     "uniqueCustomers": "Unique customers",
@@ -206,7 +207,19 @@
     "splh": "Sales per labor hour",
     "totalReservations": "Reservations",
     "noShowRate": "No-show %",
-    "cancellationRate": "Cancellation %"
+    "cancellationRate": "Cancellation %",
+    "lecturaCaida": "We couldn't calculate some cards, so they show «—».",
+    "comparacionCaida": "We couldn't calculate the previous period for some cards, so they aren't compared.",
+    "sinDato": {
+      "ordenes": "No {{ordenes}} in this period",
+      "comensales": "No order has a guest count",
+      "reservas": "No reservations in this period",
+      "cobros": "No payments in this period",
+      "cobrosIncompletos": "Some payments couldn't be read"
+    },
+    "sinPermiso": {
+      "reservas": "You need Reservations permission to see reservations"
+    }
   },
   "emptyChart": {
     "weekdaySales": "No sales recorded in this period yet",

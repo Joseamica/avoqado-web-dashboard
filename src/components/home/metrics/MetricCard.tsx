@@ -9,9 +9,13 @@ export const MetricCard = ({
   percentage = null,
   comparisonLabel = '',
   isPercentageLoading = false,
+  nota,
 }: {
   title: string
+  /** `null` = no hay dato: se pinta «—», nunca 0 (hz:117e7d39:D1). */
   value: string | number | null
+  /** Por qué dice «—» cuando el periodo de verdad no tiene ese dato. */
+  nota?: string
   isLoading: boolean
   icon: React.ReactNode
   percentage?: number | null
@@ -30,7 +34,8 @@ export const MetricCard = ({
           <div className="h-7 w-20 bg-muted rounded animate-pulse"></div>
         ) : (
           <div className="space-y-1">
-            <div className="text-2xl font-bold text-foreground">{value || 0}</div>
+            <div className="text-2xl font-bold text-foreground">{value ?? '—'}</div>
+            {nota && <p className="text-xs text-muted-foreground">{nota}</p>}
             {isPercentageLoading ? (
               <div className="h-4 w-24 bg-muted rounded animate-pulse mt-1"></div>
             ) : (
@@ -40,8 +45,8 @@ export const MetricCard = ({
                     percentage > 0
                       ? 'text-green-600 dark:text-green-400'
                       : percentage < 0
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-muted-foreground'
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-muted-foreground'
                   }`}
                 >
                   {percentage > 0 ? (

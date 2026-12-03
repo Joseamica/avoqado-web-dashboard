@@ -9,6 +9,16 @@ export interface DesgloseDeVentas {
   netSales: number | null
 }
 
+/**
+ * Las tarjetas de «Gráficas (Home)» que antes salían siempre en 0 (tablero hz:117e7d39:D1). `null` = el periodo no tiene ese
+ * dato (sin órdenes, sin comensales capturados, nadie checó, cero reservas para un %): la tarjeta dice «—», nunca 0.
+ */
+export interface IndicadoresDelTablero {
+  orderStats: { totalOrders: number; avgItemsPerOrder: number | null; uniqueCustomers: number; avgCovers: number | null }
+  /** `null` = quien mira no tiene permiso de Reservaciones. */
+  reservationStats: { total: number; noShowRate: number | null; cancellationRate: number | null } | null
+}
+
 export interface BasicMetricsData {
   /** Listas de compatibilidad, ACOTADAS por el server (ver `meta`). Los KPIs salen de `summary`. */
   payments: any[]
@@ -21,17 +31,6 @@ export interface BasicMetricsData {
   performanceByWeekday?: number[]
   responseMode?: 'aggregated-v1'
   meta?: { paymentsTruncated: boolean; paymentsTotal: number; reviewsTruncated: boolean; reviewsTotal: number }
-  orderStats?: {
-    totalOrders: number
-    avgItemsPerOrder: number
-    uniqueCustomers: number
-    totalDiscounts: number
-    avgCovers: number
-  }
-  laborStats?: {
-    totalLaborHours: number
-    activeShifts: number
-  }
   /** Aditivo (D15): el servidor no pudo leer todos los cobros del sistema anterior de QR; estas cifras pueden estar incompletas. */
   legacyUnavailable?: true
 }
@@ -163,6 +162,13 @@ export class DashboardProgressiveService {
         fromDate: dateRange.from.toISOString(),
         toDate: dateRange.to.toISOString(),
       },
+    })
+    return response.data
+  }
+
+  async getIndicadores(dateRange: DateRange): Promise<IndicadoresDelTablero> {
+    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/metrics/indicadores`, {
+      params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString() },
     })
     return response.data
   }

@@ -24,6 +24,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 import { useDashboardPack } from '@/hooks/use-dashboard-pack'
+import { useTerminology } from '@/hooks/use-terminology'
 import type { MetricDefinition } from '@/config/dashboard-engine'
 
 // Icon map — maps iconName string to React element
@@ -77,9 +78,7 @@ function formatMetricValue(rawValue: any, format: string): string | number | nul
     case 'percentage':
       return `${rawValue}%`
     case 'number':
-      return typeof rawValue === 'number'
-        ? (Number.isInteger(rawValue) ? rawValue : Number(rawValue.toFixed(1)))
-        : rawValue
+      return typeof rawValue === 'number' ? (Number.isInteger(rawValue) ? rawValue : Number(rawValue.toFixed(1))) : rawValue
     default:
       return rawValue
   }
@@ -95,25 +94,38 @@ export const DashboardMetrics = ({
 }: DashboardMetricsProps) => {
   const { t } = useTranslation('home')
   const { category } = useDashboardPack()
+  // Los nombres que dependen del giro (`venue.type`): «Órdenes» en un restaurante, «Ventas» en una tienda, «Entradas» en un
+  // cine (`sector-terminology.ts`). hz:117e7d39:D1.
+  const { term } = useTerminology()
+  const terminos = useMemo(() => ({ Ordenes: term('orderPlural'), ordenes: term('orderPlural').toLowerCase() }), [term])
 
   const cards = useMemo(() => {
     return metricDefinitions.map(metric => {
-      const rawValue = resolvePath(dashboardData, metric.valueKey)
+      // hz:117e7d39:D1: una tarjeta con `fuente` espera SU lectura; si falla o el periodo no tiene el dato, «—», nunca 0.
+      const fuente = metric.fuente ? dashboardData.fuentes?.[metric.fuente] : undefined
+      const caida = fuente?.estado === 'caido'
+      const rawValue = caida ? null : resolvePath(dashboardData, metric.valueKey)
       const changeValue = resolvePath(dashboardData, metric.changeKey)
       const labelKey = metric.nameKeyByCategory?.[category] ?? metric.nameKey
+      const comparacionLista = dashboardData.comparacionLista && (!fuente || fuente.comparacion === 'listo')
+      // Por qué dice «—»: el motivo que da la lectura (p. ej. sin permiso) o, si no, que el periodo no trae ese dato.
+      const claveNota = !caida && rawValue == null ? (dashboardData.motivoSinDato?.[metric.id] ?? metric.sinDatoKey) : undefined
 
       return {
         id: metric.id,
-        title: t(labelKey),
+        title: t(labelKey, terminos),
         value: isBasicLoading ? null : formatMetricValue(rawValue, metric.format),
+        isLoading: isBasicLoading || fuente?.estado === 'cargando',
+        nota: claveNota ? t(claveNota, terminos) : undefined,
         icon: ICON_MAP[metric.iconName] || <DollarSign className="h-5 w-5 text-muted-foreground" />,
         heroIcon: HERO_ICON_MAP[metric.iconName],
         // Sin la comparación, el «+100 %» saldría contra un periodo que no se leyó.
-        percentage: compareType && dashboardData.comparacionLista ? (changeValue ?? null) : null,
+        percentage: compareType && comparacionLista && rawValue != null ? (changeValue ?? null) : null,
+        isPercentageLoading: !!compareType && (isCompareLoading || fuente?.comparacion === 'cargando'),
         format: metric.format,
       }
     })
-  }, [metricDefinitions, dashboardData, isBasicLoading, compareType, t, category])
+  }, [metricDefinitions, dashboardData, isBasicLoading, isCompareLoading, compareType, t, category, terminos])
 
   if (cards.length === 0) return null
 
@@ -135,9 +147,7 @@ export const DashboardMetrics = ({
             <div className="flex items-start justify-between">
               <div className="space-y-1">
                 <p className="text-sm font-medium text-muted-foreground">{heroCard.title}</p>
-                <p className="text-4xl md:text-5xl font-bold tracking-tight text-foreground tabular-nums">
-                  {heroCard.value || 0}
-                </p>
+                <p className="text-4xl md:text-5xl font-bold tracking-tight text-foreground tabular-nums">{heroCard.value ?? '—'}</p>
                 {/* Comparison badge */}
                 {isCompareLoading ? (
                   <div className="h-5 w-28 bg-muted rounded-full animate-pulse mt-2" />
@@ -159,21 +169,16 @@ export const DashboardMetrics = ({
                         ) : heroCard.percentage < 0 ? (
                           <TrendingDown className="h-3 w-3" />
                         ) : null}
-                        {heroCard.percentage > 0 ? '+' : ''}{heroCard.percentage}%
+                        {heroCard.percentage > 0 ? '+' : ''}
+                        {heroCard.percentage}%
                       </span>
-                      <span className="text-xs text-muted-foreground">
-                        vs {comparisonLabel}
-                      </span>
+                      <span className="text-xs text-muted-foreground">vs {comparisonLabel}</span>
                     </div>
                   )
                 )}
               </div>
               {/* Hero icon */}
-              {heroCard.heroIcon && (
-                <div className="p-3 rounded-2xl bg-muted/50">
-                  {heroCard.heroIcon}
-                </div>
-              )}
+              {heroCard.heroIcon && <div className="p-3 rounded-2xl bg-muted/50">{heroCard.heroIcon}</div>}
             </div>
           )}
         </CardContent>
@@ -187,11 +192,12 @@ export const DashboardMetrics = ({
               <MetricCard
                 title={card.title}
                 value={card.value}
-                isLoading={isBasicLoading}
+                nota={card.nota}
+                isLoading={card.isLoading}
                 icon={card.icon}
                 percentage={card.percentage}
                 comparisonLabel={comparisonLabel}
-                isPercentageLoading={compareType ? isCompareLoading : false}
+                isPercentageLoading={card.isPercentageLoading}
               />
             </div>
           ))}
