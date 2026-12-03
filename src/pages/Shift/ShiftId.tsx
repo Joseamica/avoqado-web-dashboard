@@ -514,17 +514,16 @@ export default function ShiftId() {
   // este turno, que el SERVIDOR protege con «Ver turnos». El recuadro dice quién y sale cuando esa recarga contesta bien,
   // junto con el turno ya al día; si el SERVIDOR la niega, no se pinta nada.
   useShiftSocketEvents(venueId, {
-    onShiftClosed: async event => {
+    onShiftClosed: event => {
       if (event.shiftId !== shiftId) return
       queryClient.invalidateQueries({
         predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
       })
-      if (await recargarTrasAviso(queryClient, { queryKey: ['shift', venueId, shiftId] })) {
-        toast({
-          title: t('notifications.shiftClosed'),
-          description: event.staffName,
-        })
-      }
+      void recargarTrasAviso(queryClient, { queryKey: ['shift', venueId, shiftId] })
+      toast({
+        title: t('notifications.shiftClosed'),
+        description: event.staffName,
+      })
     },
     onShiftUpdated: event => {
       if (event.shiftId === shiftId) {

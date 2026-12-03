@@ -10,9 +10,12 @@ const m = vi.hoisted(() => ({
   turno: {} as Record<string, unknown>,
   dialogo: null as null | Record<string, unknown>,
   avisos: [] as Array<Record<string, unknown>>,
-  socket: {} as Record<string, (e: Record<string, unknown>) => Promise<void>>,
+  socket: {} as Record<string, (e: Record<string, unknown>) => void>,
   permisos: [] as string[],
   niega: false,
+  /** La lectura del turno se queda en camino (red lenta): nunca contesta. */
+  enCamino: false,
+  lecturas: 0,
 }))
 
 vi.mock('react-i18next', () => ({
@@ -20,8 +23,13 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/api', () => ({
   default: {
-    get: () =>
-      m.niega ? Promise.reject(Object.assign(new Error('Forbidden'), { response: { status: 403 } })) : Promise.resolve({ data: m.turno }),
+    get: () => {
+      m.lecturas++
+      if (m.enCamino) return new Promise(() => {})
+      return m.niega
+        ? Promise.reject(Object.assign(new Error('Forbidden'), { response: { status: 403 } }))
+        : Promise.resolve({ data: m.turno })
+    },
   },
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permisos.includes(p) }) }))
@@ -31,7 +39,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (p: Record<string, unknown>) => m.avisos.push(p) }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: () => {}, clearCustomSegment: () => {} }) }))
 vi.mock('@/hooks/use-shift-socket-events', () => ({
-  useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => Promise<void>>) => {
+  useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => void>) => {
     m.socket = cb
   },
 }))
@@ -160,27 +168,34 @@ describe('ShiftId · aviso en vivo de turno cerrado', () => {
     m.turno = abierto
     m.avisos = []
     m.niega = false
+    m.enCamino = false
     m.permisos = permisos
     pintar()
     await screen.findByText('detail.stats.orders')
   }
 
-  it('el SERVIDOR entrega el turno: «Turno cerrado» con el nombre y nunca una cifra, ni la que mande un SERVIDOR anterior', async () => {
+  it('🔴 «Turno cerrado» con el nombre AL INSTANTE, sin esperar al turno, y nunca una cifra (ni la que mande un SERVIDOR anterior)', async () => {
     await abrirDetalle([]) // el permiso guardado en el panel (aquí, aún sin cargar) no decide
-    await m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+    const antes = m.lecturas
+    m.enCamino = true // red lenta: la recarga del turno no contesta
+    m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+    expect(m.avisos).toEqual([{ title: 'notifications.shiftClosed', description: 'Cajera Uno' }])
+    await waitFor(() => expect(m.lecturas).toBeGreaterThan(antes)) // y el turno se vuelve a pedir, aparte
+  })
+
+  it('el SERVIDOR ya no entrega el turno (le quitaron «Ver turnos» con la pantalla abierta): el recuadro sigue sin cifras', async () => {
+    await abrirDetalle(['shifts:read'])
+    m.niega = true
+    m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+    // Límite aceptado (opción A): sale el nombre hasta que cambie de pantalla o recargue. Lo que NUNCA sale es una cifra.
     expect(m.avisos).toEqual([{ title: 'notifications.shiftClosed', description: 'Cajera Uno' }])
   })
 
-  it('🔴 el SERVIDOR ya no entrega el turno (le quitaron «Ver turnos»): no se pinta ningún recuadro', async () => {
-    await abrirDetalle(['shifts:read']) // el panel todavía lo tiene guardado
-    m.niega = true
-    await m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
-    expect(m.avisos).toEqual([])
-  })
-
-  it('el cierre de OTRO turno no pinta nada en este detalle', async () => {
+  it('el cierre de OTRO turno no pinta nada en este detalle ni vuelve a pedirlo', async () => {
     await abrirDetalle(['shifts:read'])
-    await m.socket.onShiftClosed({ ...cierre, shiftId: 'otro' })
+    const antes = m.lecturas
+    m.socket.onShiftClosed({ ...cierre, shiftId: 'otro' })
     await waitFor(() => expect(m.avisos).toEqual([]))
+    expect(m.lecturas).toBe(antes)
   })
 })

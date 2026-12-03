@@ -7,7 +7,8 @@ import { useSocket } from '@/context/SocketContext'
  *
  * 🔴 Aviso ligero: sólo dice QUÉ turno, quién lo abrió o lo cerró (`staffName`, que puede venir vacío) y cuándo. No trae
  * importes (llega a todos los conectados del negocio, tengan o no «Ver turnos»): las cifras se piden a la API, que sí
- * revisa el permiso. Tampoco decide quién ve el recuadro: eso lo decide esa misma API (`recargarTrasAviso`).
+ * revisa el permiso. El recuadro dice sólo quién y sale al instante en las pantallas de Turnos, que ya piden «Ver turnos»
+ * para entrar.
  */
 export interface ShiftSocketEvent {
   shiftId: string
@@ -42,11 +43,10 @@ export interface ShiftSocketEventCallbacks {
  * @example
  * ```tsx
  * useShiftSocketEvents(venueId, {
- *   // El recuadro sale sólo si el SERVIDOR entrega los turnos al recargar (él revisa «Ver turnos»)
- *   onShiftClosed: async (event) => {
- *     if (await recargarTrasAviso(queryClient, { queryKey: ['shifts', venueId] })) {
- *       toast({ title: 'Turno Cerrado', description: event.staffName })
- *     }
+ *   // El recuadro dice sólo quién; las cifras llegan aparte, con la recarga que el SERVIDOR protege
+ *   onShiftClosed: (event) => {
+ *     void recargarTrasAviso(queryClient, { queryKey: ['shifts', venueId] })
+ *     toast({ title: 'Turno Cerrado', description: event.staffName })
  *   }
  * })
  * ```

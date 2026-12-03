@@ -1,6 +1,6 @@
 // hz:6ce9b604:D1: el aviso en vivo de un turno llega a todos los conectados del negocio y no trae importes. La lista de
-// Turnos dice sólo quién abrió o cerró, y el recuadro sale sólo si el SERVIDOR entrega la lista (él revisa «Ver turnos»):
-// el permiso que el panel tenga guardado no decide, ni para pintarlo ni para callarlo.
+// Turnos dice sólo quién abrió o cerró, AL INSTANTE, a quien tiene abierta la pantalla (que ya pide «Ver turnos» para entrar);
+// las cifras llegan aparte, con la recarga de la lista que el SERVIDOR protege. Decisión del founder (2-dic, opción A).
 import { render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -8,9 +8,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({
   avisos: [] as Array<Record<string, unknown>>,
-  socket: {} as Record<string, (e: Record<string, unknown>) => Promise<void>>,
+  socket: {} as Record<string, (e: Record<string, unknown>) => void>,
   permisos: [] as string[],
   niega: false,
+  /** La lectura de la lista se queda en camino (red lenta): nunca contesta. */
+  enCamino: false,
   lecturas: 0,
 }))
 
@@ -21,6 +23,7 @@ vi.mock('@/api', () => ({
   default: {
     get: () => {
       m.lecturas++
+      if (m.enCamino) return new Promise(() => {})
       return m.niega
         ? Promise.reject(Object.assign(new Error('Forbidden'), { response: { status: 403 } }))
         : Promise.resolve({ data: { data: [], meta: { total: 0 } } })
@@ -35,7 +38,7 @@ vi.mock('@/utils/datetime', () => ({
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (p: Record<string, unknown>) => m.avisos.push(p) }) }))
 vi.mock('@/hooks/use-shift-socket-events', () => ({
-  useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => Promise<void>>) => {
+  useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => void>) => {
     m.socket = cb
   },
 }))
@@ -68,28 +71,41 @@ describe('Shifts · aviso en vivo de turno', () => {
   beforeEach(() => {
     m.avisos = []
     m.niega = false
+    m.enCamino = false
     m.lecturas = 0
   })
 
-  it('el SERVIDOR entrega la lista: el cierre dice quién, sin ninguna cifra (ni la que mande un SERVIDOR anterior), y recarga', async () => {
+  it('🔴 el cierre dice quién AL INSTANTE, sin esperar a la lista, y sin ninguna cifra (ni la que mande un SERVIDOR anterior)', async () => {
     await abrirLista([]) // el permiso guardado en el panel (aquí, aún sin cargar) no decide
     const antes = m.lecturas
-    await m.socket.onShiftClosed({ ...turno, status: 'CLOSED', totalSales: 4800 })
+    m.enCamino = true // red lenta: la recarga no contesta
+    m.socket.onShiftClosed({ ...turno, status: 'CLOSED', totalSales: 4800 })
     expect(m.avisos).toEqual([{ title: 'notifications.shiftClosed', description: 'Cajera Uno' }])
-    expect(m.lecturas).toBe(antes + 1)
+    await waitFor(() => expect(m.lecturas).toBe(antes + 1)) // y la lista se vuelve a pedir, aparte
   })
 
-  it('el SERVIDOR entrega la lista: la apertura dice quién y a qué hora', async () => {
+  it('la apertura dice quién y a qué hora', async () => {
     await abrirLista([])
-    await m.socket.onShiftOpened({ ...turno, status: 'OPEN' })
+    m.socket.onShiftOpened({ ...turno, status: 'OPEN' })
     expect(m.avisos).toEqual([{ title: 'notifications.shiftOpened', description: 'Cajera Uno - hora(2026-12-02T14:00:00.000Z)' }])
   })
 
-  it('🔴 el SERVIDOR ya no entrega la lista (le quitaron «Ver turnos»): ni la apertura ni el cierre pintan un recuadro', async () => {
-    await abrirLista(['shifts:read']) // el panel todavía lo tiene guardado
+  it('🔴 dos avisos seguidos (cierran y abren el siguiente): salen los dos recuadros (Codex r5)', async () => {
+    await abrirLista([])
+    m.enCamino = true
+    m.socket.onShiftClosed({ ...turno, status: 'CLOSED' })
+    m.socket.onShiftOpened({ ...turno, shiftId: 's2', staffName: 'Gerente Dos', status: 'OPEN' })
+    expect(m.avisos.map(a => `${a.title} · ${a.description}`)).toEqual([
+      'notifications.shiftClosed · Cajera Uno',
+      'notifications.shiftOpened · Gerente Dos - hora(2026-12-02T14:00:00.000Z)',
+    ])
+  })
+
+  it('el SERVIDOR ya no entrega la lista (le quitaron «Ver turnos» con la pantalla abierta): el recuadro sigue sin cifras', async () => {
+    await abrirLista(['shifts:read'])
     m.niega = true
-    await m.socket.onShiftOpened({ ...turno, status: 'OPEN' })
-    await m.socket.onShiftClosed({ ...turno, status: 'CLOSED', totalSales: 4800 })
-    expect(m.avisos).toEqual([])
+    m.socket.onShiftClosed({ ...turno, status: 'CLOSED', totalSales: 4800 })
+    // Límite aceptado (opción A): sale el nombre hasta que cambie de pantalla o recargue. Lo que NUNCA sale es una cifra.
+    expect(m.avisos).toEqual([{ title: 'notifications.shiftClosed', description: 'Cajera Uno' }])
   })
 })
