@@ -72,13 +72,22 @@ async function setup(page: Page) {
   return pedidas
 }
 
+/** «Estado» está en la barra o, si no cabe, dentro de «Más filtros» (FilterPillBar): abre ese menú si lo hay. */
+async function abrirMasFiltros(page: Page) {
+  const mas = page.getByRole('button', { name: 'Más filtros' })
+  if (await mas.isVisible()) {
+    await mas.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  }
+}
+
 test('«Cancelados» cuenta y enseña las cuentas canceladas; «Todos» no cambia', async ({ page }) => {
   const pedidas = await setup(page)
   await page.goto('/venues/venue-alpha/orders')
 
   // El número de la pestaña sale del resumen de canceladas, antes de tocarla.
   const pestana = page.getByRole('button', { name: /^Cancelados/ }).first()
-  await expect(pestana).toContainText('2')
+  await expect(pestana).toHaveText(/^Cancelados\s*2$/)
   await expect(page.getByText('#D-1001')).toBeVisible()
   await expect(page.getByText('#D-2001')).toHaveCount(0)
 
@@ -88,12 +97,15 @@ test('«Cancelados» cuenta y enseña las cuentas canceladas; «Todos» no cambi
   await expect(page.getByText('#D-2002')).toBeVisible()
   await expect(page.getByText('#D-1001')).toHaveCount(0)
   expect(pedidas).toContain('CANCELLED')
-  // En «Cancelados» manda la pestaña: el filtro de «Estado» no se ofrece (no haría nada).
+  // En «Cancelados» manda la pestaña: el filtro de «Estado» no se ofrece (no haría nada), ni en la barra ni en «Más filtros».
+  await abrirMasFiltros(page)
   await expect(page.getByRole('button', { name: /^Estado/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
 
   // «Todos» sigue sin canceladas.
   await page.getByRole('button', { name: /^Todos/ }).first().click()
   await expect(page.getByText('#D-1001')).toBeVisible()
   await expect(page.getByText('#D-2001')).toHaveCount(0)
+  await abrirMasFiltros(page)
   await expect(page.getByRole('button', { name: /^Estado/ }).first()).toBeVisible()
 })

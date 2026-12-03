@@ -63,7 +63,14 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
 import { OrderDrawerContent } from './OrderDrawerContent'
-import { orderCardsForTab, orderRowMatchesTab, orderTabCountsConCanceladas, statusesDelListado } from './orderSummary'
+import {
+  filtroDeEstadoAlBorrar,
+  numeroDeCancelados,
+  orderCardsForTab,
+  orderRowMatchesTab,
+  orderTabCountsConCanceladas,
+  statusesDelListado,
+} from './orderSummary'
 import { describeOrderMutationError } from './orderMutationError'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
@@ -413,7 +420,7 @@ export default function Orders() {
 
   // Reset all filters
   const resetFilters = useCallback(() => {
-    setStatusFilter([])
+    setStatusFilter(filtroDeEstadoAlBorrar(activeStatusTab, statusFilter))
     setTypeFilter([])
     setTableFilter([])
     setWaiterFilter([])
@@ -422,7 +429,7 @@ export default function Orders() {
     const now = DateTime.now().setZone(venueTimezone)
     setDateRange({ from: now.minus({ days: 365 }).startOf('day').toJSDate(), to: now.endOf('day').toJSDate() })
     setSearchTerm('')
-  }, [venueTimezone])
+  }, [venueTimezone, activeStatusTab, statusFilter])
 
   // Helper to get display label for active filters
   const getFilterDisplayLabel = (values: string[], options: { value: string; label: string }[]) => {
@@ -983,10 +990,14 @@ export default function Orders() {
       { value: 'all', label: t('statusTabs.all'), count: statusTabCounts.all },
       { value: 'active', label: t('statusTabs.active'), count: statusTabCounts.active },
       { value: 'completed', label: t('statusTabs.completed'), count: statusTabCounts.completed },
-      // Sin su resumen todavía (o si falló), sin número: un «0» mentiría (hz:e9a77248:D4).
-      { value: 'cancelled', label: t('statusTabs.cancelled'), count: cancelledSummary ? statusTabCounts.cancelled : undefined },
+      // Sin su resumen todavía, o si su última lectura falló, sin número: un «0» o uno viejo mentirían (hz:e9a77248:D4).
+      {
+        value: 'cancelled',
+        label: t('statusTabs.cancelled'),
+        count: numeroDeCancelados(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
+      },
     ],
-    [t, statusTabCounts, cancelledSummary],
+    [t, statusTabCounts, cancelledSummary, cancelledSummaryQuery.isError],
   )
 
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de

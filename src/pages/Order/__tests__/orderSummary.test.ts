@@ -8,6 +8,8 @@ import {
   orderCardsForTab,
   orderRowMatchesTab,
   orderTabCounts,
+  filtroDeEstadoAlBorrar,
+  numeroDeCancelados,
   orderTabCountsConCanceladas,
   statusesDelListado,
   type OrderSummaryGroup,
@@ -83,5 +85,18 @@ describe('pestaña «Cancelados»', () => {
 
   it('sin el resumen aparte todavía: 0, no se inventa', () => {
     expect(orderTabCountsConCanceladas(groups.slice(0, 1), undefined).cancelled).toBe(0)
+  })
+
+  it('la pestaña sólo enseña su número con el resumen leído y al día (Codex D4 r3 #4)', () => {
+    expect(numeroDeCancelados(2, true, false)).toBe(2)
+    expect(numeroDeCancelados(0, true, false)).toBe(0)
+    expect(numeroDeCancelados(0, false, false)).toBeUndefined() // todavía cargando: un «0» mentiría
+    expect(numeroDeCancelados(2, true, true)).toBeUndefined() // falló la actualización: el «2» viejo mentiría
+  })
+
+  it('«Borrar filtros» en «Cancelados» no toca el filtro de estado que ahí está oculto (Codex D4 r3 #1)', () => {
+    expect(filtroDeEstadoAlBorrar('cancelled', ['COMPLETED'])).toEqual(['COMPLETED'])
+    expect(filtroDeEstadoAlBorrar('all', ['COMPLETED'])).toEqual([])
+    expect(filtroDeEstadoAlBorrar('completed', ['COMPLETED'])).toEqual([])
   })
 })
