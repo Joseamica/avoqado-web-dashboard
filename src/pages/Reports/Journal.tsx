@@ -58,12 +58,13 @@ function JournalInner() {
 
   const journalQuery = useJournal(undefined, { enabled: hasAccess })
   const generateMutation = useGeneratePolicies()
-  // D14: el contador elige qué mes generar (un mes anterior reabierto también); de fábrica, el actual de la sucursal.
+  // D14: el contador elige qué mes generar (un mes anterior reabierto también); de fábrica, el actual de la sucursal. Sin tocar el
+  // campo (null), el mes se calcula al tocar el botón: una pestaña abierta de un mes al otro no genera el mes viejo.
   const { venueTimezone } = useVenueDateTime()
-  const thisMonth = new Intl.DateTimeFormat('en-CA', { timeZone: zonaValida(venueTimezone), year: 'numeric', month: '2-digit' }).format(
-    new Date(),
-  )
-  const [genPeriod, setGenPeriod] = useState(thisMonth)
+  const mesActual = () =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: zonaValida(venueTimezone), year: 'numeric', month: '2-digit' }).format(new Date())
+  const thisMonth = mesActual()
+  const [genPeriod, setGenPeriod] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
 
   const data = journalQuery.data
@@ -90,7 +91,7 @@ function JournalInner() {
               <Input
                 id="journal-generate-period"
                 type="month"
-                value={genPeriod}
+                value={genPeriod ?? thisMonth}
                 max={thisMonth}
                 onChange={e => setGenPeriod(e.target.value)}
                 className="h-9 w-40"
@@ -100,8 +101,8 @@ function JournalInner() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => generateMutation.mutate(genPeriod)}
-              disabled={generateMutation.isPending || !genPeriod}
+              onClick={() => generateMutation.mutate(genPeriod ?? mesActual())}
+              disabled={generateMutation.isPending || genPeriod === ''}
               data-tour="journal-generate"
             >
               {generateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}

@@ -13,7 +13,9 @@ import Journal from '../Journal'
 
 const m = vi.hoisted(() => ({
   post: vi.fn(),
-  t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
+  toast: vi.fn(),
+  t: (k: string, o?: string | { defaultValue?: string; period?: string }) =>
+    typeof o === 'string' ? o : o?.period ? `${k}:${o.period}` : (o?.defaultValue ?? k),
   timezone: 'America/Tijuana',
 }))
 
@@ -24,7 +26,7 @@ vi.mock('@/api', () => {
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-negocio' }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: m.timezone } }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, role: 'OWNER' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: true }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/accounting/PeriodLockCard', () => ({ PeriodLockCard: () => null }))
@@ -49,6 +51,7 @@ beforeEach(() => {
   // 2026-12-01 07:00 UTC = 30-nov 23:00 en Tijuana = 1-dic 01:00 en Ciudad de México. Sólo la fecha es falsa.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T07:00:00Z') })
   m.timezone = 'America/Tijuana'
+  m.toast.mockReset()
   m.post.mockReset().mockResolvedValue({
     data: { needsFiscalSetup: false, missingMappings: [], period: null, candidates: 0, posted: 0, alreadyPosted: 0, skipped: 0 },
   })
@@ -79,6 +82,38 @@ it('sin mes elegido (campo borrado) el botón no genera nada', async () => {
   pantalla()
   fireEvent.change(await screen.findByLabelText('journal.generatePeriod'), { target: { value: '' } })
   expect(screen.getByRole('button', { name: 'journal.generate' })).toBeDisabled()
+})
+
+it('🔴 pestaña abierta de un mes al otro: sin tocar el campo genera el mes NUEVO, no el de cuando se abrió (Codex r1 #3)', async () => {
+  pantalla()
+  expect(await screen.findByLabelText('journal.generatePeriod')).toHaveValue('2026-11')
+  vi.setSystemTime(new Date('2026-12-01T09:00:00Z')) // 1-dic 01:00 en Tijuana, sin que la pantalla se vuelva a pintar
+  fireEvent.click(screen.getByRole('button', { name: 'journal.generate' }))
+  await waitFor(() => expect(m.post).toHaveBeenCalledTimes(1))
+  expect(generadoCon()).toEqual({ period: '2026-12' })
+})
+
+it('🔴 mes cerrado: el aviso sale en el idioma del panel con el mes, no el texto del servidor (Codex r1 #4)', async () => {
+  m.post.mockReset().mockRejectedValue({
+    response: { data: { code: 'CONTABILIDAD_PERIODO_CERRADO', message: 'El periodo 2026-10 está cerrado. Reábrelo…' } },
+  })
+  pantalla()
+  fireEvent.change(await screen.findByLabelText('journal.generatePeriod'), { target: { value: '2026-10' } })
+  fireEvent.click(screen.getByRole('button', { name: 'journal.generate' }))
+  await waitFor(() => expect(m.toast).toHaveBeenCalled())
+  expect(m.toast).toHaveBeenCalledWith({
+    title: 'journal.toast.generateError',
+    description: 'journal.toast.generatePeriodClosed:2026-10',
+    variant: 'destructive',
+  })
+})
+
+it('otro error del servidor: se sigue mostrando su mensaje', async () => {
+  m.post.mockReset().mockRejectedValue({ response: { data: { message: 'Faltan datos fiscales' } } })
+  pantalla()
+  fireEvent.click(await screen.findByRole('button', { name: 'journal.generate' }))
+  await waitFor(() => expect(m.toast).toHaveBeenCalled())
+  expect(m.toast.mock.lastCall?.[0]).toMatchObject({ description: 'Faltan datos fiscales', variant: 'destructive' })
 })
 
 it('zona guardada inválida («GMT-6», altas viejas): cae a Ciudad de México sin tronar', async () => {
