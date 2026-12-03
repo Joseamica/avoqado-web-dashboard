@@ -444,10 +444,12 @@
         "blocked": {
           "NOT_INVENTORIED": "It doesn't track inventory: turn it on in its page (by pieces or by recipe) to link it.",
           "SOLD_BY_WEIGHT": "It's sold by weight: an extra can't take it down.",
-          "DEDUCT_NEEDS_PREMIUM": "It tracks inventory: linking it so the extra deducts it is part of the Premium plan. Without inventory, it only counts in the report."
+          "DEDUCT_NEEDS_PREMIUM": "It tracks inventory: linking it so the extra deducts it is part of the {{plan}} plan. Without inventory, it only counts in the report.",
+          "DEDUCT_NEEDS_PREMIUM_SIN_PLAN": "It tracks inventory: deducting it is no longer included in any plan. Without inventory, it only counts in the report."
         },
         "remove": "Remove menu item",
-        "noInventory": "This item doesn't track inventory: the extra deducts nothing and only counts in Sales by Item, “Inside packages” column. To deduct it, turn on its inventory (Premium plan).",
+        "noInventory": "This item doesn't track inventory: the extra deducts nothing and only counts in Sales by Item, “Inside packages” column. To deduct it, turn on its inventory ({{plan}} plan).",
+        "noInventorySinPlan": "This item doesn't track inventory: the extra deducts nothing and only counts in Sales by Item, “Inside packages” column. Deducting is no longer included in any plan.",
         "inactive": "Inactive",
         "required": "Pick the menu item or turn off “This extra is a menu item”.",
         "exclusive": "An extra takes down an ingredient or a menu item, not both: turning one on turns the other off.",
@@ -528,7 +530,7 @@
       "deactivated": "Product deactivated",
       "saved": "Changes have been saved successfully.",
       "statusError": "Couldn't update the product status.",
-      "adjustStockPremiumTitle": "Adjusting stock is part of the Premium plan",
+      "adjustStockPremiumTitle": "Adjusting stock is part of the {{plan}} plan",
       "adjustStockPremium": "Nothing changed: the stock stays as it was.",
       "adjustStockEnDudaTitle": "We couldn't confirm the adjustment was saved",
       "adjustStockEnDuda": "We couldn't confirm it was saved. Tap Save again: it won't be added twice. If you close the window, check the stock before adjusting again."
