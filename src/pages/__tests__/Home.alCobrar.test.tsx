@@ -109,7 +109,16 @@ vi.mock('@/utils/datetime', async importOriginal => {
 })
 vi.mock('@/utils/dashboard-comparison', async importOriginal => ({
   ...(await importOriginal<typeof import('@/utils/dashboard-comparison')>()),
-  buildCompareOptions: () => [],
+  // Una sola opción, la del año de comparación: al cambiar de fecha el Inicio aplica la primera (desde D9) y sin ninguna tronaba.
+  buildCompareOptions: () => [
+    {
+      id: 'day',
+      labelKey: 'day',
+      sublabel: '',
+      range: { from: new Date(Date.UTC(2020, 9, 1)), to: new Date(Date.UTC(2020, 9, 2)) },
+      compareType: 'day',
+    },
+  ],
   detectRangeKind: () => 'day',
 }))
 vi.mock('@/components/KYCStatusBanner', () => ({ KYCStatusBanner: () => null }))
@@ -121,10 +130,17 @@ vi.mock('@/components/onboarding/PaymentActivationCard', () => ({ PaymentActivat
 vi.mock('@/components/home/HomeDatePicker', () => ({
   // Un botón que elige otro periodo (5 de octubre), para cambiar el filtro a media lectura.
   HomeDatePicker: ({ onChange }: { onChange: (r: { from: Date; to: Date }) => void }) => (
-    <button
-      data-testid="filtro-fechas"
-      onClick={() => onChange({ from: new Date(Date.UTC(2026, 9, 5)), to: new Date(Date.UTC(2026, 9, 6)) })}
-    />
+    <>
+      <button
+        data-testid="filtro-fechas"
+        onClick={() => onChange({ from: new Date(Date.UTC(2026, 9, 5)), to: new Date(Date.UTC(2026, 9, 6)) })}
+      />
+      {/* Y otro que regresa al periodo de inicio (1 de octubre). */}
+      <button
+        data-testid="filtro-volver"
+        onClick={() => onChange({ from: new Date(Date.UTC(2026, 9, 1)), to: new Date(Date.UTC(2026, 9, 2)) })}
+      />
+    </>
   ),
 }))
 vi.mock('@/components/home/PerformanceChart', () => ({ PerformanceChart: () => <div data-testid="grafica" /> }))
@@ -365,6 +381,18 @@ describe('Inicio › se pone al día solo al cobrar (hz:117e7d39:D2)', () => {
     fireEvent.mouseDown(screen.getByText('newHome.tabs.overview'), { button: 0 })
     await pausa(1800)
     expect(m.lecturas.actual).toBe(antes)
+  })
+
+  it('Codex D2 r5 #1: el dueño deja un periodo con su lectura en camino, llega un cobro y regresa: sale una lectura nueva', async () => {
+    m.demoraActual = 2000
+    pintar()
+    await waitFor(() => expect(m.rangos.filter(r => r.startsWith('2026-10-01')).length).toBe(1)) // la del 1 de octubre va en camino
+    fireEvent.click(screen.getByTestId('filtro-fechas')) // el dueño pasa al 5 de octubre
+    cobro() // entra un cobro (del 1 de octubre, sincronizado tarde)
+    await pausa(200)
+    fireEvent.click(screen.getByTestId('filtro-volver')) // y regresa al 1 de octubre antes de que llegue la lectura vieja
+    // La lectura vieja salió ANTES del cobro: reusarla dejaría la cifra sin él hasta recargar.
+    await waitFor(() => expect(m.rangos.filter(r => r.startsWith('2026-10-01')).length).toBeGreaterThanOrEqual(2), { timeout: 6000 })
   })
 
   it('Codex D2 r4 #4: si el dueño sale del Inicio mientras se espera, ya no se pide nada', async () => {
