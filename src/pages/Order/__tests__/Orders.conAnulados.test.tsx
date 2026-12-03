@@ -19,6 +19,8 @@ type Params = Record<string, string | undefined>
 const m = vi.hoisted(() => ({
   /** Cada lectura que hizo la pantalla. */
   pedidas: [] as Array<{ url: string; params: Params }>,
+  /** Cada escritura (POST/PUT/…): un exporte en segundo plano es un POST. */
+  envios: [] as string[],
   /** Cómo contesta el resumen pedido CON el filtro. */
   resumenConFiltro: 'confirma' as 'confirma' | 'viejo' | 'falla',
   /** Mientras no se suelte, el resumen pedido CON el filtro no contesta. */
@@ -87,7 +89,10 @@ vi.mock('@/api', () => {
     if (url.includes('pay-later-aging')) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
     return new Promise(() => {})
   }
-  const post = () => Promise.resolve({ data: { data: {} } })
+  const post = (url: string) => {
+    m.envios.push(url)
+    return Promise.resolve({ data: { data: {} } })
+  }
   return { default: { get, post, put: post, patch: post, delete: post } }
 })
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
@@ -153,6 +158,7 @@ const exportar = () => screen.getByRole('button', { name: 'export.button' })
 
 beforeEach(() => {
   m.pedidas = []
+  m.envios = []
   m.resumenConFiltro = 'confirma'
   m.compuerta = null
   m.resumenGeneral = 'ok'
@@ -254,5 +260,37 @@ describe('Pedidos · las pestañas nunca dependen del resumen general (Codex A r
     expect(await screen.findByText('summaryUnavailable')).toBeInTheDocument()
     for (const llave of LLAVES) expect(pestana(llave)).toBeInTheDocument()
     expect(pestana('all').textContent).toBe('statusTabs.all')
+  })
+})
+
+describe('Pedidos · «Exportar» con el filtro no se usa mientras la confirmación se vuelve a leer (Codex A r2 · R2)', () => {
+  it('el botón se apaga mientras la lectura que confirma va en vuelo, y vuelve con la respuesta que confirma', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+
+    let soltar = () => {}
+    m.compuerta = new Promise<void>(r => (soltar = r))
+    // Un aviso del SERVIDOR (o cualquier mutación) vuelve a leer el resumen: mientras tanto la confirmación de antes no vale.
+    void client.invalidateQueries({ queryKey: ['orders-summary'] })
+    await waitFor(() => expect(exportar()).toBeDisabled())
+
+    soltar()
+    await waitFor(() => expect(exportar()).toBeEnabled())
+  })
+
+  it('con el diálogo ya abierto, su «Exportar» tampoco envía mientras la confirmación se vuelve a leer', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    fireEvent.click(exportar())
+    const enviar = await screen.findByRole('button', { name: 'Exportar' })
+    expect(enviar).toBeEnabled()
+
+    m.compuerta = new Promise<void>(() => {})
+    void client.invalidateQueries({ queryKey: ['orders-summary'] })
+    await waitFor(() => expect(enviar).toBeDisabled())
+    fireEvent.click(enviar)
+    expect(m.envios).toEqual([])
+    expect(m.pedidas.filter(p => p.url.endsWith('/orders/export'))).toEqual([])
+    expect(screen.getByText('exportDialog.waitingConfirmation')).toBeInTheDocument()
   })
 })

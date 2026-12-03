@@ -311,6 +311,9 @@ export default function Orders() {
   // «filtrada» (que trae todas) y se dejaría exportar (Codex A r1 #2).
   const resumenVigente = summaryQuery.isFetchedAfterMount && summaryQuery.status === 'success' ? ordersSummary : undefined
   const esperandoAnulados = conAnulados && resumenVigente?.withVoids !== true
+  // «Exportar» tampoco mientras esa lectura se vuelve a pedir: la respuesta nueva puede quitar la marca, y durante la espera
+  // `isFetchedAfterMount` y `status` siguen diciendo lo de antes (Codex A r2 · R2). La tabla sí sigue con lo que ya tenía.
+  const exportarBloqueado = esperandoAnulados || (conAnulados && summaryQuery.isFetching)
   useEffect(() => {
     if (!conAnulados || resumenVigente === undefined) return
     if (resumenVigente.withVoids === true) {
@@ -1477,7 +1480,7 @@ export default function Orders() {
               type="button"
               onClick={() => setExportOpen(true)}
               // Con «Con productos anulados» sin confirmar el SERVIDOR podría exportar la lista sin filtrar (hz:e9a77248:A).
-              disabled={esperandoAnulados}
+              disabled={exportarBloqueado}
               data-tour="orders-export-btn"
               className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
             >
@@ -1496,7 +1499,7 @@ export default function Orders() {
             isFetching={isFetchingNextPage}
             onLoadMore={() => fetchNextPage()}
             // Al tope de filas, las que no caben se ofrecen por «Exportar» (el mismo diálogo), nunca se truncan en silencio.
-            onExportClick={esperandoAnulados ? undefined : () => setExportOpen(true)}
+            onExportClick={exportarBloqueado ? undefined : () => setExportOpen(true)}
             softCap={SOFT_CAP}
             hardCap={HARD_CAP}
             hidden={isLoading || sortedData.length === 0}
@@ -1765,6 +1768,7 @@ export default function Orders() {
         filenameStem="orders"
         segundoPlano={venueId ? { venueId, kind: 'ordenes' } : undefined}
         activeFilterSummary={exportFilterSummary}
+        envioBloqueado={exportarBloqueado}
       />
     </div>
   )
