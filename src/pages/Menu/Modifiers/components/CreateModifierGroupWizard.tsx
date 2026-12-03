@@ -46,6 +46,8 @@ import { cambiarVinculos, fallaronDe, VinculosAMedias } from '../vinculosDelGrup
 type CreateModifierGroupWizardProps = {
   onCancel?: () => void
   onSuccess?: () => void
+  /** El grupo se creó pero no se pudo ligar a algún producto: abrir ESE grupo en su editor para terminarlo (hz:5fad4f26:D10). */
+  onAltaAMedias: (groupId: string) => void
 }
 
 // Schema for the form validation with proper constraints
@@ -114,7 +116,7 @@ type FormValues = z.infer<ReturnType<typeof createFormSchema>>
 const TOTAL_STEPS = 5
 type WizardStep = 1 | 2 | 3 | 4 | 5
 
-export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifierGroupWizardProps) {
+export function CreateModifierGroupWizard({ onCancel, onSuccess, onAltaAMedias }: CreateModifierGroupWizardProps) {
   const { t } = useTranslation('menu')
   const { t: tCommon } = useTranslation('common')
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -168,31 +170,29 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifie
     name: 'newModifiers',
   })
 
-  // hz:5fad4f26:D10 (Codex r1 #6): el grupo que ya se creó y los productos que ya quedaron ligados. Si un vínculo falla, volver a tocar
-  // «Crear» no crea otro grupo con el mismo nombre: reintenta sólo los vínculos pendientes.
-  const grupoCreado = useRef<{ id: string } | null>(null)
-  const yaLigados = useRef(new Set<string>())
   const enviando = useRef(false)
 
+  // hz:5fad4f26:D10: si un vínculo falla, el grupo ya existe. Codex r2 #4: no se reintenta desde aquí (el reintento ignoraba lo que se
+  // cambiara antes y decía «creado»); se abre el grupo en su editor, que guarda los cambios y los vínculos que falten.
   const createModifierGroupMutation = useMutation({
     mutationFn: async ({ groupData, productIds }: { groupData: Record<string, unknown>; productIds: string[] }) => {
-      if (!grupoCreado.current) grupoCreado.current = await createModifierGroupService(venueId!, groupData)
-      const modifierGroupId = grupoCreado.current!.id
+      const grupo = await createModifierGroupService(venueId!, groupData)
+      const modifierGroupId = grupo.id
 
       // hz:960ee149:D1: sin `displayOrder`; el índice era la posición del PRODUCTO elegido, no la del grupo dentro del producto.
       try {
-        const quedaron = await cambiarVinculos(
-          (productIds ?? [])
-            .filter(productId => !yaLigados.current.has(productId))
-            .map(productId => ({ productId, correr: () => assignModifierGroupToProduct(venueId!, productId, { modifierGroupId }) })),
+        await cambiarVinculos(
+          (productIds ?? []).map(productId => ({
+            productId,
+            correr: () => assignModifierGroupToProduct(venueId!, productId, { modifierGroupId }),
+          })),
         )
-        quedaron.forEach(id => yaLigados.current.add(id))
       } catch (e) {
-        if (e instanceof VinculosAMedias) e.quedaron.forEach(id => yaLigados.current.add(id))
+        if (e instanceof VinculosAMedias) e.groupId = modifierGroupId
         throw e
       }
 
-      return grupoCreado.current
+      return grupo
     },
     onSettled: () => {
       enviando.current = false
@@ -225,6 +225,7 @@ export function CreateModifierGroupWizard({ onCancel, onSuccess }: CreateModifie
           description: t('modifiers.createGroup.toasts.altaAMedias', { fallaron: fallaronDe(error, allProducts) }),
           variant: 'destructive',
         })
+        if (error.groupId) onAltaAMedias(error.groupId)
         return
       }
       let errorMessage = t('modifiers.createGroup.toasts.createErrorDesc')

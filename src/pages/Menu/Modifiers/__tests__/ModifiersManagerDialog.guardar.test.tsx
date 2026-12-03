@@ -164,6 +164,39 @@ describe('ModifiersManagerDialog — Guardar el grupo', () => {
     expect(server.pasos[0].args[2]).toEqual({ maxSelections: 1, allowMultiple: false, minSelections: 1, allowRepeat: false })
   })
 
+  // Codex r2 #3: un grupo que quedó «sin máximo» desde ANDROID (allowMultiple, maxSelections null).
+  it('🔴 r2 #3 · un grupo sin máximo lo muestra así y deja subir el mínimo de 2 a 3', async () => {
+    server.grupo = salsas({ minSelections: 2, maxSelections: null })
+    const user = userEvent.setup()
+    renderDialog()
+    const minimo = await screen.findByDisplayValue('2')
+    await waitFor(() => expect(screen.getByPlaceholderText('Sin máximo')).toHaveValue(null))
+    fireEvent.change(minimo, { target: { value: '3' } })
+    await user.click(guardar())
+
+    await waitFor(() => expect(server.pasos).toHaveLength(1))
+    expect(server.pasos[0].args[2]).toEqual({ minSelections: 3 })
+  })
+
+  it('🔴 r2 #3 · vaciar el máximo lo guarda como «Sin máximo», no como 1', async () => {
+    server.grupo = salsas({ minSelections: 1, maxSelections: 3 })
+    const user = userEvent.setup()
+    renderDialog()
+    fireEvent.change(await screen.findByDisplayValue('3'), { target: { value: '' } })
+    await user.click(guardar())
+
+    await waitFor(() => expect(server.pasos).toHaveLength(1))
+    expect(server.pasos[0].args[2]).toEqual({ maxSelections: null, allowMultiple: true, minSelections: 1 })
+  })
+
+  it('un grupo de una sola selección sin máximo guardado muestra 1 (es lo que deja elegir la caja)', async () => {
+    server.grupo = salsas({ allowMultiple: false, minSelections: 1, maxSelections: null })
+    renderDialog()
+
+    expect(await screen.findByDisplayValue('1', { exact: true }, { timeout: 2000 })).toBeInTheDocument()
+    expect(screen.getAllByDisplayValue('1')).toHaveLength(2)
+  })
+
   it('si el SERVIDOR rechaza el grupo, el producto no se vincula', async () => {
     server.rechazaElGrupo = 'La caja no podría vender los productos con este grupo.'
     const user = userEvent.setup()

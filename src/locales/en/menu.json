@@ -367,7 +367,7 @@
       "saving": "Saving...",
       "loading": "Loading modifier group...",
       "toasts": {
-        "altaAMedias": "The group was already created, but it couldn't be linked to: {{fallaron}}. Tap «Create Modifier Group» again to retry only those.",
+        "altaAMedias": "The group was created, but it could not be linked to: {{fallaron}}. We opened it so you can finish it.",
         "created": "Modifier group created",
         "createdDesc": "The modifier group has been created successfully.",
         "createError": "Error creating",
@@ -456,6 +456,7 @@
       }
     },
     "editor": {
+      "sinMaximo": "No maximum",
       "minMayorQueMax": "The minimum ({{min}}) can't be greater than the maximum ({{max}}). Lower the minimum or raise the maximum.",
       "vinculosAMedias": "The group was saved, but these products couldn't be changed: {{fallaron}}",
       "vinculosQuedaron": "These were saved: {{ok}}.",

@@ -21,7 +21,11 @@ export default function CreateModifierGroup() {
         <h1 className="text-xl font-semibold">{t('modifiers.createGroup.title')}</h1>
       </div>
 
-      <CreateModifierGroupWizard onCancel={() => navigate('../')} onSuccess={() => navigate('../')} />
+      <CreateModifierGroupWizard
+        onCancel={() => navigate('../')}
+        onSuccess={() => navigate('../')}
+        onAltaAMedias={groupId => navigate('../', { state: { editarGrupo: groupId } })}
+      />
     </div>
   )
 }

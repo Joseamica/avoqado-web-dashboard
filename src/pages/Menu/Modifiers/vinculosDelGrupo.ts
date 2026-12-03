@@ -8,6 +8,8 @@ export interface Vinculo {
 }
 
 export class VinculosAMedias extends Error {
+  /** El grupo al que se ligaba, si quien llama lo sabe (el asistente lo usa para abrirlo en su editor). */
+  groupId?: string
   constructor(
     readonly quedaron: string[],
     readonly fallaron: Array<{ productId: string; motivo: string }>,

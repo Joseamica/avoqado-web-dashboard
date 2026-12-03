@@ -53,7 +53,8 @@ type GroupFormValues = {
   description: string
   required: boolean
   minSelections: number | undefined
-  maxSelections: number | undefined
+  /** `null` = «Sin máximo» (no `undefined`: react-hook-form lo trata como «sin valor» y deja el de antes). */
+  maxSelections: number | null | undefined
   /** La misma opción se puede elegir varias veces (encargo a508f4). Sólo cuenta con máximo mayor a 1. */
   allowRepeat: boolean
   products: Option[]
@@ -132,7 +133,8 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
       description: group.description ?? '',
       required: group.required ?? false,
       minSelections: typeof group.minSelections === 'number' ? group.minSelections : 0,
-      maxSelections: typeof group.maxSelections === 'number' ? group.maxSelections : 1,
+      // hz:5fad4f26:D10 (Codex r2 #3): sin máximo guardado, un grupo de varias es «Sin máximo» (vacío), no 1; uno de una sola es 1.
+      maxSelections: typeof group.maxSelections === 'number' ? group.maxSelections : group.allowMultiple ? null : 1,
       allowRepeat: group.allowRepeat ?? false,
       // Una variante que ya tiene el grupo (lo heredó de su familia) no se quita desde aquí: el server lo rechaza con 409.
       products: allProducts
@@ -157,9 +159,11 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
     // heredado (mínimo 4, máximo 2) hacía que el esquema del SERVIDOR rechazara hasta un cambio de nombre.
     const editado = form.formState.dirtyFields
     const minimo = values.minSelections ?? 0
-    const maximo = values.maxSelections ?? 1
+    // Vacío = «Sin máximo» (Codex r2 #3): deja elegir varias y no hay límite contra el cual comparar el mínimo.
+    const maximo = values.maxSelections
+    const dejaVarias = maximo == null || maximo > 1
     // Codex r1 #4: al tocar el mínimo o el máximo, los dos números que se ven tienen que cuadrar; el SERVIDOR ya no baja el mínimo solo.
-    if ((editado.minSelections || editado.maxSelections) && minimo > maximo) {
+    if ((editado.minSelections || editado.maxSelections) && maximo != null && minimo > maximo) {
       form.setError('minSelections', { message: t('modifiers.editor.minMayorQueMax', { min: minimo, max: maximo }) })
       return null
     }
@@ -170,10 +174,10 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
       ...(editado.minSelections ? { minSelections: minimo } : {}),
       // Con el máximo va el mínimo que se ve; a selección única, «repetir» se apaga (si no, reaparecía al volver a subir el máximo).
       ...(editado.maxSelections
-        ? { maxSelections: maximo, allowMultiple: maximo > 1, minSelections: minimo, ...(maximo > 1 ? {} : { allowRepeat: false }) }
+        ? { maxSelections: maximo ?? null, allowMultiple: dejaVarias, minSelections: minimo, ...(dejaVarias ? {} : { allowRepeat: false }) }
         : {}),
       // Repetir sólo vale si deja elegir varias; con máximo 1 se guarda apagado.
-      ...(editado.allowRepeat ? { allowRepeat: maximo > 1 && values.allowRepeat } : {}),
+      ...(editado.allowRepeat ? { allowRepeat: dejaVarias && values.allowRepeat } : {}),
     }
     const desiredIds = editado.products ? values.products.map(p => p.value) : []
     const currentIds = editado.products
@@ -429,10 +433,11 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
                               type="number"
                               min={1}
                               className="h-12 text-base"
+                              placeholder={t('modifiers.editor.sinMaximo')}
                               value={field.value ?? ''}
                               onChange={e => {
                                 const raw = e.target.value
-                                field.onChange(raw === '' ? undefined : parseInt(raw))
+                                field.onChange(raw === '' ? null : parseInt(raw))
                               }}
                             />
                           </FormControl>
@@ -446,7 +451,8 @@ export function ModifiersManagerDialog({ venueId, modifierGroupId, onClose }: Mo
                     control={form.control}
                     name="allowRepeat"
                     render={({ field }) => {
-                      const dejaVarias = (form.watch('maxSelections') ?? 1) > 1
+                      const maximo = form.watch('maxSelections')
+                      const dejaVarias = maximo == null || maximo > 1
                       return (
                         <FormItem
                           className="flex flex-row items-center justify-between rounded-lg border border-input p-3"
