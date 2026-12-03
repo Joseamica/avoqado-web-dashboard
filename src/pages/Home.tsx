@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { DateTime } from 'luxon'
@@ -39,6 +39,7 @@ import { useDashboardData } from '@/hooks/useDashboardData'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueTier } from '@/hooks/use-tier-feature-access'
 import { useAccess } from '@/hooks/use-access'
+import { useDashboardSector } from '@/hooks/use-dashboard-sector'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { getRoleHierarchyLevel, ROLE_HIERARCHY } from '@/lib/permissions/roleHierarchy'
@@ -63,8 +64,13 @@ const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n
 export default function Home() {
   const { t, i18n } = useTranslation('home')
   const location = useLocation()
+  const { role, can } = useAccess()
+  // hz:117e7d39:D5 (founder «a», 2-dic): «Ventas por hora laboral» es una fila más de «Rendimiento», sólo en restaurantes y para quien
+  // ve Asistencia (las horas salen del checador). Sin eso no se pinta ni se pide.
+  const { category } = useDashboardSector()
+  const conVentasPorHora = category === 'FOOD_SERVICE' && can('analytics:read') && can('attendance:read')
   // Con «Centro de negocios» a la vista nadie ve la comparación: el reloj de «Rendimiento» no pide nada (hz:117e7d39:D9, Codex r3 #7).
-  const dashboardData = useDashboardData({ conDesglose: true, relojEnPausa: location.hash === '#business' })
+  const dashboardData = useDashboardData({ conDesglose: true, relojEnPausa: location.hash === '#business', conVentasPorHora })
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -76,7 +82,6 @@ export default function Home() {
   const hasAvailableBalance = hasFeatureAccess('ADVANCED_REPORTS')
   // El financiamiento es decisión del dueño: la tarjeta de HayCash se muestra a ADMIN+,
   // el mismo umbral que protege la sección de Integraciones donde también vive.
-  const { role, can } = useAccess()
   const isAdmin = role != null && getRoleHierarchyLevel(role) >= ROLE_HIERARCHY[StaffRole.ADMIN]
   const navigate = useNavigate()
 
@@ -300,8 +305,73 @@ export default function Home() {
   const sinComparacionDelInicio = !dashboardData.comparacionLista
   // Founder «A» (2-dic): mientras se vuelven a pedir los números, la flecha espera con un pulso gris y regresa con el dato nuevo.
   const esperandoVentas = dashboardData.comparacionCargando || dashboardData.comparacionDeVentasCargando
+  // hz:117e7d39:D5: la fila «Ventas por hora laboral». La cuenta va a la vista («$12,400 cobrado ÷ 42.5 h · lun 4:00 a. m. – ahora»)
+  // porque su día es de negocio (4:00 a. m.) y no el de las demás filas; sin cifra, «—» con su razón, nunca $0 ni una flecha inventada.
+  const { ventasPorHora: vph } = dashboardData
+  const filaPorHora = useMemo((): FilaDeRendimiento | null => {
+    if (!conVentasPorHora) return null
+    const irAAsistencia = () => navigate(`${fullBasePath}/asistencia`)
+    const liga = (texto: string) => (
+      <button type="button" onClick={irAAsistencia} className="cursor-pointer underline underline-offset-2 hover:text-foreground">
+        {texto}
+      </button>
+    )
+    const base = { label: t('newHome.performance.details.salesPerLaborHour'), testId: 'fila-ventas-por-hora', change: vph.cambio }
+    const sinCifra = (nota: ReactNode): FilaDeRendimiento => ({ ...base, value: '—', nota, sinDato: true })
+    if (vph.estado === 'cargando') return { ...base, value: '—', cargando: true, sinDato: true }
+    if (vph.estado === 'caido')
+      return sinCifra(
+        <>
+          {t('newHome.performance.porHora.noSePudo')}{' '}
+          <button type="button" onClick={vph.reintentar} className="cursor-pointer underline underline-offset-2 hover:text-foreground">
+            {t('newHome.performance.porHora.reintentar')}
+          </button>
+        </>,
+      )
+    if (vph.sinPermiso) return sinCifra(t('newHome.performance.porHora.sinPermiso'))
+    if (vph.noEmpieza) return sinCifra(t('newHome.performance.porHora.noEmpieza'))
+    if (vph.checadorApagado) return sinCifra(liga(t('newHome.performance.porHora.checadorApagado')))
+    const a = vph.actual
+    if (!a) return sinCifra(t('newHome.performance.porHora.noSePudo'))
+    if (a.legacyUnavailable) return sinCifra(t('newHome.performance.porHora.cobrosIncompletos'))
+    const porRevisar = a.porRevisar > 0 ? <> · {liga(t('newHome.performance.porHora.porRevisar', { count: a.porRevisar }))}</> : null
+    if (a.ventasPorHora == null)
+      return sinCifra(
+        <>
+          {t('newHome.performance.porHora.sinHoras')}
+          {porRevisar}
+        </>,
+      )
+    const cuando = (iso: string) =>
+      DateTime.fromISO(iso).setZone(venueTimezone).setLocale(localeCode).toLocaleString({
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    // El fin es exclusivo (4:00 a. m.): se enseña su último minuto, 3:59 a. m.
+    const hasta = a.enCurso ? t('newHome.performance.porHora.ahora') : cuando(DateTime.fromISO(a.fin).minus({ minutes: 1 }).toISO()!)
+    return {
+      ...base,
+      value: `${Currency(a.ventasPorHora, false)}/h`,
+      sinDato: false,
+      esperando: vph.esperando,
+      nota: (
+        <>
+          {t('newHome.performance.porHora.cuenta', {
+            cobrado: Currency(a.cobrado, false),
+            horas: new Intl.NumberFormat(localeCode, { maximumFractionDigits: 1 }).format(a.segundos / 3600),
+            ventana: `${cuando(a.inicio)} – ${hasta}`,
+          })}
+          {porRevisar}
+        </>
+      ),
+    }
+  }, [conVentasPorHora, vph, navigate, fullBasePath, t, venueTimezone, localeCode])
+
   const detailRows = useMemo(
-    () => [
+    (): FilaDeRendimiento[] => [
       {
         label: t('newHome.performance.details.grossSales'),
         value: dinero(ventas?.grossSales),
@@ -350,8 +420,9 @@ export default function Home() {
         sinDato: sinComparacionDelInicio,
         esperando: dashboardData.comparacionCargando,
       },
+      ...(filaPorHora ? [filaPorHora] : []),
     ],
-    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, sinComparacionDelInicio, esperandoVentas, t],
+    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, sinComparacionDelInicio, esperandoVentas, filaPorHora, t],
   )
 
   return (
@@ -613,7 +684,7 @@ export default function Home() {
 
                   <div className="grid gap-x-12 gap-y-5 border-t border-border pt-6 md:grid-cols-2">
                     {detailRows.map(row => (
-                      <div key={row.label} className="flex items-start justify-between gap-3">
+                      <div key={row.label} data-testid={row.testId} className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-sm text-muted-foreground">{row.label}</p>
                           {row.cargando ? (
@@ -621,6 +692,7 @@ export default function Home() {
                           ) : (
                             <p className="mt-1 text-2xl font-bold tracking-tight">{row.value}</p>
                           )}
+                          {row.nota && <div className="mt-1 text-xs text-muted-foreground">{row.nota}</div>}
                         </div>
                         <TrendBadge
                           value={row.change}
@@ -755,6 +827,19 @@ export default function Home() {
       </div>
     </TooltipProvider>
   )
+}
+
+/** Una fila de «Rendimiento» del Inicio. `nota`: la línea de abajo (la cuenta de «Ventas por hora laboral» o su razón sin cifra). */
+interface FilaDeRendimiento {
+  label: string
+  value: string
+  change: Cambio
+  sinDato?: boolean
+  esperando?: boolean
+  cargando?: boolean
+  neutral?: boolean
+  nota?: ReactNode
+  testId?: string
 }
 
 function TrendBadge({

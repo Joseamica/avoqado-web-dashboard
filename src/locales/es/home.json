@@ -418,7 +418,22 @@
         "refunds": "Devoluciones",
         "avgSale": "Venta media",
         "discounts": "Artículos de cortesía y descuentos",
-        "tips": "Propinas"
+        "tips": "Propinas",
+        "salesPerLaborHour": "Ventas por hora laboral"
+      },
+      "porHora": {
+        "cuenta": "{{cobrado}} cobrado ÷ {{horas}} h · {{ventana}}",
+        "ahora": "ahora",
+        "sinHoras": "Sin horas registradas en el checador",
+        "porRevisar_one": "{{count}} checada por revisar en Asistencia",
+        "porRevisar_other": "{{count}} checadas por revisar en Asistencia",
+        "porRevisar": "{{count}} checadas por revisar en Asistencia",
+        "checadorApagado": "El checador está apagado: actívalo en Asistencia",
+        "sinPermiso": "Necesitas permiso de Asistencia para ver las horas",
+        "noEmpieza": "Este día de negocio empieza a las 4:00 a. m.",
+        "cobrosIncompletos": "Faltan cobros por leer: no se calcula",
+        "noSePudo": "No se pudo leer.",
+        "reintentar": "Reintentar"
       }
     },
     "datePicker": {

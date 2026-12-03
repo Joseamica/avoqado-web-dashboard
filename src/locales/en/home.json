@@ -418,7 +418,22 @@
         "refunds": "Refunds",
         "avgSale": "Average sale",
         "discounts": "Complimentary items and discounts",
-        "tips": "Tips"
+        "tips": "Tips",
+        "salesPerLaborHour": "Sales per labor hour"
+      },
+      "porHora": {
+        "cuenta": "{{cobrado}} collected ÷ {{horas}} h · {{ventana}}",
+        "ahora": "now",
+        "sinHoras": "No hours recorded on the time clock",
+        "porRevisar_one": "{{count}} time entry to review in Attendance",
+        "porRevisar_other": "{{count}} time entries to review in Attendance",
+        "porRevisar": "{{count}} time entries to review in Attendance",
+        "checadorApagado": "The time clock is off: turn it on in Attendance",
+        "sinPermiso": "You need Attendance permission to see the hours",
+        "noEmpieza": "This business day starts at 4:00 a.m.",
+        "cobrosIncompletos": "Some payments could not be read: not calculated",
+        "noSePudo": "Could not load.",
+        "reintentar": "Retry"
       }
     },
     "datePicker": {

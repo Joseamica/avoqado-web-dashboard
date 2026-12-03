@@ -6,7 +6,13 @@ import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
 import { useSocketEvents } from '@/hooks/use-socket-events'
-import { DashboardProgressiveService, type DesgloseDeVentas, type IndicadoresDelTablero } from '@/services/dashboard.progressive.service'
+import { diasDeNegocio } from '@/lib/diasDeNegocio'
+import {
+  DashboardProgressiveService,
+  type DesgloseDeVentas,
+  type IndicadoresDelTablero,
+  type PeriodoPorHora,
+} from '@/services/dashboard.progressive.service'
 import { cortarALaMismaHora } from '@/utils/dashboard-comparison'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
 
@@ -67,12 +73,14 @@ const siFallo = (q: { state: { status: string } }) => q.state.status === 'error'
 /**
  * `conIndicadores`: pide órdenes y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
  * `relojEnPausa`: la comparación no está a la vista (otra pestaña del Inicio): el reloj no pide nada y se pone al día al volver.
+ * `conVentasPorHora`: la fila «Ventas por hora laboral» del Inicio (hz:117e7d39:D5; sólo restaurantes y con permiso de Asistencia).
  */
 export const useDashboardData = ({
   conDesglose = false,
   conIndicadores = false,
   relojEnPausa = false,
-}: { conDesglose?: boolean; conIndicadores?: boolean; relojEnPausa?: boolean } = {}) => {
+  conVentasPorHora = false,
+}: { conDesglose?: boolean; conIndicadores?: boolean; relojEnPausa?: boolean; conVentasPorHora?: boolean } = {}) => {
   const { t } = useTranslation('home')
   const queryClient = useQueryClient()
   const { venueId } = useCurrentVenue()
@@ -263,6 +271,24 @@ export const useDashboardData = ({
     enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
   })
 
+  // hz:117e7d39:D5: «Ventas por hora laboral» en días de negocio (4:00 a. m.). UNA lectura trae el periodo y su comparación, que el
+  // SERVIDOR corta a la misma hora si el periodo va a la mitad: no hay dos lecturas que se mezclen. Las fechas dependen del reloj
+  // (antes de las 4:00, «Hoy» es el día de negocio de ayer): al pasar las 4:00, el siguiente paso pide el día nuevo.
+  const diasPorHora = useMemo(
+    () => diasDeNegocio(selectedRange, compareRange, venueTimezone, new Date(ahora)),
+    [selectedRange, compareRange, venueTimezone, ahora],
+  )
+  const ventasPorHoraQuery = useQuery({
+    queryKey: ['home_ventas_por_hora', venueId, rolEfectivo, diasPorHora],
+    queryFn: () => dashboardService.getVentasPorHoraLaboral(diasPorHora),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: siFallo,
+    // Después de las tarjetas, como el desglose y los indicadores.
+    enabled: conVentasPorHora && basicData !== undefined && !accesoCargando,
+  })
+
   // En cada paso del reloj se relee también el periodo actual, mientras no hubiera terminado ya en el paso anterior: así hay una
   // lectura más, completa, al terminar el periodo, y ahí se detiene. Una lectura que nunca llegó no se reintenta sola: tiene su
   // aviso con «Reintentar». Si ya hay una en camino el paso se une a ella, salvo en esa última: tiene que SALIR con el periodo ya
@@ -277,6 +303,7 @@ export const useDashboardData = ({
     releer(basicQuery)
     if (conDesglose) releer(ventasQuery)
     if (conIndicadores) releer(indicadoresQuery)
+    if (conVentasPorHora) releer(ventasPorHoraQuery)
     // Sólo al avanzar el reloj: cambiar de periodo ya pide sus lecturas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ahora])
@@ -289,6 +316,7 @@ export const useDashboardData = ({
       refetchBasicData()
       if (conDesglose) void ventasQuery.refetch()
       if (conIndicadores) void indicadoresQuery.refetch()
+      if (conVentasPorHora) void ventasPorHoraQuery.refetch()
     },
     data => {
       console.log('Received shift update:', data)
@@ -563,6 +591,27 @@ export const useDashboardData = ({
     compareTotalTransactions > 0 && !compareData?.legacyUnavailable ? compareAvgTicket : null,
   )
 
+  // hz:117e7d39:D5: lo que pinta la fila. Con error o pausa no se enseña la cifra anterior (`estadoDeLectura`); la flecha sólo con la
+  // lectura quieta y los dos periodos con cifra (regla de D8: contra $0/h, «nuevo»; sin cifra de un lado, sin flecha).
+  const porHora = estadoDeLectura(ventasPorHoraQuery, ventasPorHoraQuery.data)
+  const respuestaPorHora = porHora.valor && !('sinPermiso' in porHora.valor) ? porHora.valor : null
+  const actualPorHora: PeriodoPorHora | null =
+    respuestaPorHora && !('noEmpieza' in respuestaPorHora.actual) ? respuestaPorHora.actual : null
+  const anteriorPorHora = respuestaPorHora?.anterior ?? null
+  const ventasPorHora = {
+    estado: porHora.estado,
+    sinPermiso: !!porHora.valor && 'sinPermiso' in porHora.valor,
+    checadorApagado: !!respuestaPorHora?.checadorApagado,
+    noEmpieza: !!respuestaPorHora && 'noEmpieza' in respuestaPorHora.actual,
+    actual: actualPorHora,
+    cambio: comparable(ventasPorHoraQuery, ventasPorHoraQuery.data)
+      ? cambioDeCifra(actualPorHora?.ventasPorHora, anteriorPorHora?.ventasPorHora)
+      : null,
+    // Se vuelve a pedir con la cifra a la vista: la flecha espera (founder «A», D8).
+    esperando: porHora.estado === 'listo' && ventasPorHoraQuery.isFetching,
+    reintentar: () => void ventasPorHoraQuery.refetch(),
+  }
+
   return {
     venueId,
     activeVenue,
@@ -641,5 +690,6 @@ export const useDashboardData = ({
     descuentosChange,
     ticketPromedio,
     ticketPromedioChange,
+    ventasPorHora,
   }
 }
