@@ -1,8 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OFERTA_CON_LISTAS as OFERTA_CON_LISTAS_TIPADA, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+
+// La fixture se tipa como la unión de la oferta; aquí se lee como la versión del servidor (con sus planes).
+const OFERTA_CON_LISTAS = OFERTA_CON_LISTAS_TIPADA as any
 import {
   previewCustomerDisplay,
   uploadCustomerDisplayLogo,
@@ -21,6 +25,14 @@ vi.mock('react-i18next', () => ({
     i18n: { language: 'es' },
   }),
 }))
+// La oferta de planes la manda el SERVIDOR: aquí se simula, con la v1 por default.
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
+afterEach(() => {
+  ofertaActual.valor = OFERTA_V1_CON_LISTAS
+})
 const toast = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/services/customerDisplay.service', () => ({
@@ -262,8 +274,23 @@ describe('CustomerDisplayEditor — campos y vista previa', () => {
 
   it('promos en reposo: se ven con candado, sin botón de compra; el texto depende del plan', async () => {
     await pintar()
-    expect(screen.getByText('editor.promosPro')).toBeInTheDocument()
+    expect(screen.getByText('editor.promosPro {"plan":"plan.tiers.pro.name"}')).toBeInTheDocument() // la v1: «Pro», como hoy
     expect(screen.queryByRole('button', { name: /planes|plans/i })).not.toBeInTheDocument()
+  })
+
+  it('D7 · promos en reposo: dice el plan de la versión vigente (renombrado) y, si ya ningún plan las trae, no recomienda uno', async () => {
+    const nombres = { ...OFERTA_CON_LISTAS.featureNames, CUSTOMER_DISPLAY_PROMOS: { es: 'Promos', en: 'Promos', fr: 'Promos' } }
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      featureNames: nombres,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'CUSTOMER_DISPLAY_PROMOS'] },
+    } as never
+    await pintar()
+    expect(screen.getByText('editor.promosPro {"plan":"Plus"}')).toBeInTheDocument()
+    cleanup()
+    ofertaActual.valor = { ...OFERTA_CON_LISTAS, featureNames: nombres } as never
+    await pintar()
+    expect(screen.getByText('editor.promosNoPlan')).toBeInTheDocument()
   })
 
   it('si el negocio ya tiene el código, el candado dice que viene incluido', async () => {

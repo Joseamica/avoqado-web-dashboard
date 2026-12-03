@@ -63,7 +63,14 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
 import { OrderDrawerContent } from './OrderDrawerContent'
-import { orderCardsForTab, orderRowMatchesTab, orderTabCounts } from './orderSummary'
+import {
+  filtroDeEstadoAlBorrar,
+  numeroDeCancelados,
+  orderCardsForTab,
+  orderRowMatchesTab,
+  orderTabCountsConCanceladas,
+  statusesDelListado,
+} from './orderSummary'
 import { describeOrderMutationError } from './orderMutationError'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
@@ -217,15 +224,17 @@ export default function Orders() {
   // Multi-select filters, date range and search are sent to backend so pagination
   // respects them. Infinite query stitches pages 1, 2, 3... on scroll/load-more.
   // Amount filters (total/tip) remain client-side — backend does not support them yet.
+  // hz:e9a77248:D4: el SERVIDOR deja fuera CANCELLED si no se le piden estados; en la pestaña «Cancelados» se le piden.
+  const listStatuses = useMemo(() => statusesDelListado(activeStatusTab, statusFilter), [activeStatusTab, statusFilter])
   const listQuery = useInfiniteQuery({
-    queryKey: ['orders-infinite', venueId, statusFilter, typeFilter, tableFilter, waiterFilter, dateRange, debouncedSearchTerm],
+    queryKey: ['orders-infinite', venueId, listStatuses, typeFilter, tableFilter, waiterFilter, dateRange, debouncedSearchTerm],
     initialPageParam: 1,
     queryFn: async ({ pageParam }) => {
       const response = await orderService.getOrders(
         venueId,
         { pageIndex: (pageParam as number) - 1, pageSize: PAGE_SIZE },
         {
-          statuses: statusFilter.length > 0 ? statusFilter : undefined,
+          statuses: listStatuses,
           types: typeFilter.length > 0 ? typeFilter : undefined,
           tableIds: tableFilter.length > 0 ? tableFilter : undefined,
           staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
@@ -342,9 +351,49 @@ export default function Orders() {
     refetchOnWindowFocus: false,
   })
   const { data: ordersSummary, refetch: refetchSummary } = summaryQuery
-  // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
+  // hz:e9a77248:D4: los `groups` de arriba nunca traen CANCELLED (el SERVIDOR las deja fuera sin estados): el número y las
+  // tarjetas de «Cancelados» salen de este resumen, con los mismos filtros salvo el de estado (en esa pestaña manda la pestaña).
+  // La llave empieza con ['orders-summary', venueId]: las mutaciones de esta página ya la refrescan.
+  const cancelledSummaryQuery = useQuery({
+    queryKey: [
+      'orders-summary',
+      venueId,
+      'cancelados',
+      typeFilter,
+      tableFilter,
+      waiterFilter,
+      dateRange,
+      debouncedSearchTerm,
+      totalFilter,
+      tipFilter,
+    ],
+    queryFn: () =>
+      orderService.getOrdersSummary(
+        venueId,
+        {
+          statuses: ['CANCELLED'],
+          types: typeFilter.length > 0 ? typeFilter : undefined,
+          tableIds: tableFilter.length > 0 ? tableFilter : undefined,
+          staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
+          search: debouncedSearchTerm || undefined,
+          startDate: dateRange.from.toISOString(),
+          endDate: dateRange.to.toISOString(),
+        },
+        { total: totalFilter, tip: tipFilter },
+      ),
+    staleTime: 30 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+  const { data: cancelledSummary } = cancelledSummaryQuery
+  // El resumen general manda en las pestañas y sus tarjetas; el de canceladas, sólo en las tarjetas de «Cancelados»: si tarda o
+  // falla, ahí se dice (con «Reintentar») y las pestañas siguen a la mano (Codex D4 r1 #4 y r2 #4).
   const isSummaryLoading = ordersSummary === undefined && !falloDeCarga(summaryQuery)
   const isSummaryError = ordersSummary === undefined && falloDeCarga(summaryQuery)
+  const isCancelledLoading = cancelledSummary === undefined && !falloDeCarga(cancelledSummaryQuery)
+  const isCancelledError = cancelledSummary === undefined && falloDeCarga(cancelledSummaryQuery)
+  // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin
+  // datos. `isSummaryLoading`/`isSummaryError` (y los de canceladas) se calculan arriba.
 
   const {
     statuses,
@@ -371,7 +420,7 @@ export default function Orders() {
 
   // Reset all filters
   const resetFilters = useCallback(() => {
-    setStatusFilter([])
+    setStatusFilter(filtroDeEstadoAlBorrar(activeStatusTab, statusFilter))
     setTypeFilter([])
     setTableFilter([])
     setWaiterFilter([])
@@ -380,7 +429,7 @@ export default function Orders() {
     const now = DateTime.now().setZone(venueTimezone)
     setDateRange({ from: now.minus({ days: 365 }).startOf('day').toJSDate(), to: now.endOf('day').toJSDate() })
     setSearchTerm('')
-  }, [venueTimezone])
+  }, [venueTimezone, activeStatusTab, statusFilter])
 
   // Helper to get display label for active filters
   const getFilterDisplayLabel = (values: string[], options: { value: string; label: string }[]) => {
@@ -931,28 +980,37 @@ export default function Orders() {
 
   // Status tab counts — sobre TODAS las órdenes filtradas por el servidor (no sólo la página
   // cargada): "Activos 12" significa 12 en todo el rango. Vienen agregadas.
-  const statusTabCounts = useMemo(() => orderTabCounts(ordersSummary?.groups), [ordersSummary])
+  const statusTabCounts = useMemo(
+    () => orderTabCountsConCanceladas(ordersSummary?.groups, cancelledSummary?.groups),
+    [ordersSummary, cancelledSummary],
+  )
 
   const orderStatusTabs = useMemo<StatusTab[]>(
     () => [
       { value: 'all', label: t('statusTabs.all'), count: statusTabCounts.all },
       { value: 'active', label: t('statusTabs.active'), count: statusTabCounts.active },
       { value: 'completed', label: t('statusTabs.completed'), count: statusTabCounts.completed },
-      { value: 'cancelled', label: t('statusTabs.cancelled'), count: statusTabCounts.cancelled },
+      // Sin su resumen todavía, o si su última lectura falló, sin número: un «0» o uno viejo mentirían (hz:e9a77248:D4).
+      {
+        value: 'cancelled',
+        label: t('statusTabs.cancelled'),
+        count: numeroDeCancelados(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
+      },
     ],
-    [t, statusTabCounts],
+    [t, statusTabCounts, cancelledSummary, cancelledSummaryQuery.isError],
   )
 
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de
   // monto ya aplicados por el servidor (`filteredGroups`) y la pestaña activa aplicada aquí.
   const orderSummaryCards = useMemo<SummaryCardItem[]>(() => {
-    const { count, total, avgTicket } = orderCardsForTab(ordersSummary?.filteredGroups, activeStatusTab)
+    const grupos = activeStatusTab === 'cancelled' ? cancelledSummary?.filteredGroups : ordersSummary?.filteredGroups
+    const { count, total, avgTicket } = orderCardsForTab(grupos, activeStatusTab)
     return [
       { label: t('summaryCards.orders'), value: count, format: 'number' as const },
       { label: t('summaryCards.total'), value: total, format: 'currency' as const },
       { label: t('summaryCards.avgTicket'), value: avgTicket, format: 'currency' as const },
     ]
-  }, [ordersSummary, activeStatusTab, t])
+  }, [ordersSummary, cancelledSummary, activeStatusTab, t])
 
   // Columns offered in the ExportDialog. Server resolves each id to a value.
   const exportColumns = useMemo<ExportColumnOption[]>(
@@ -975,24 +1033,24 @@ export default function Orders() {
   // Filters forwarded to the export endpoint — mirrors the listing query params.
   const exportBaseParams = useMemo(() => {
     return {
-      ...(statusFilter.length > 0 && { statuses: statusFilter.join(',') }),
+      ...(listStatuses && { statuses: listStatuses.join(',') }),
       ...(typeFilter.length > 0 && { types: typeFilter.join(',') }),
       ...(tableFilter.length > 0 && { tableIds: tableFilter.join(',') }),
       ...(waiterFilter.length > 0 && { staffIds: waiterFilter.join(',') }),
       ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
     }
-  }, [statusFilter, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm])
+  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm])
 
   // Read-only summary of active filters surfaced in the dialog.
   const exportFilterSummary = useMemo<Array<{ label: string; value: string }>>(() => {
     const out: Array<{ label: string; value: string }> = []
-    if (statusFilter.length > 0) out.push({ label: t('columns.status'), value: statusFilter.join(', ') })
+    if (listStatuses) out.push({ label: t('columns.status'), value: listStatuses.join(', ') })
     if (typeFilter.length > 0) out.push({ label: t('columns.type'), value: typeFilter.join(', ') })
     if (tableFilter.length > 0) out.push({ label: t('columns.table'), value: `${tableFilter.length}` })
     if (waiterFilter.length > 0) out.push({ label: t('columns.waiter'), value: `${waiterFilter.length}` })
     if (debouncedSearchTerm) out.push({ label: t('search', { defaultValue: 'Búsqueda' }), value: debouncedSearchTerm })
     return out
-  }, [statusFilter, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, t])
+  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, t])
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
@@ -1027,7 +1085,22 @@ export default function Orders() {
         onRetry={() => void refetchSummary()}
       >
         <StatusFilterTabs tabs={orderStatusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
-        <SummaryCards cards={orderSummaryCards} className="mb-4" />
+        {activeStatusTab === 'cancelled' ? (
+          <>
+            {cancelledSummary !== undefined && <AvisoDeCarga query={cancelledSummaryQuery} hayDatos />}
+            <SummaryQueryBoundary
+              isLoading={isCancelledLoading}
+              isError={isCancelledError}
+              message={t('summaryUnavailable')}
+              retryLabel={tCommon('retry')}
+              onRetry={() => void cancelledSummaryQuery.refetch()}
+            >
+              <SummaryCards cards={orderSummaryCards} className="mb-4" />
+            </SummaryQueryBoundary>
+          </>
+        ) : (
+          <SummaryCards cards={orderSummaryCards} className="mb-4" />
+        )}
       </SummaryQueryBoundary>
 
       {/* Pay-Later Alert Banner - Uses backend data for accurate counts */}
@@ -1220,24 +1293,26 @@ export default function Orders() {
                 />
               </FilterPill>
 
-              {/* Status Filter Pill */}
-              <FilterPill
-                label={t('columns.status')}
-                activeValue={getFilterDisplayLabel(
-                  statusFilter,
-                  statuses.map(s => ({ value: s, label: t(`statuses.${s}`, { defaultValue: s }) })),
-                )}
-                isActive={statusFilter.length > 0}
-                onClear={() => setStatusFilter([])}
-              >
-                <CheckboxFilterContent
-                  fuente={filterOptionsQuery}
-                  title={`Filtrar por: ${t('columns.status').toLowerCase()}`}
-                  options={statuses.map(s => ({ value: s, label: t(`statuses.${s}`, { defaultValue: s }) }))}
-                  selectedValues={statusFilter}
-                  onApply={setStatusFilter}
-                />
-              </FilterPill>
+              {/* Status Filter Pill — no en «Cancelados»: ahí manda la pestaña y el filtro no haría nada (hz:e9a77248:D4). */}
+              {activeStatusTab !== 'cancelled' && (
+                <FilterPill
+                  label={t('columns.status')}
+                  activeValue={getFilterDisplayLabel(
+                    statusFilter,
+                    statuses.map(s => ({ value: s, label: t(`statuses.${s}`, { defaultValue: s }) })),
+                  )}
+                  isActive={statusFilter.length > 0}
+                  onClear={() => setStatusFilter([])}
+                >
+                  <CheckboxFilterContent
+                    fuente={filterOptionsQuery}
+                    title={`Filtrar por: ${t('columns.status').toLowerCase()}`}
+                    options={statuses.map(s => ({ value: s, label: t(`statuses.${s}`, { defaultValue: s }) }))}
+                    selectedValues={statusFilter}
+                    onApply={setStatusFilter}
+                  />
+                </FilterPill>
+              )}
 
               {/* Tip Filter Pill */}
               <FilterPill

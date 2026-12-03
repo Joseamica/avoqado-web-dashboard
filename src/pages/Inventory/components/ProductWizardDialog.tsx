@@ -86,6 +86,7 @@ import { useMasterCatalogError } from '@/features/master-catalog/use-master-cata
 import { PRODUCT_TYPE_LABELS } from '@/lib/product-types'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
 import { useNombreDelPlan } from '@/hooks/usePlanOffer'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { VARIANTES_INICIALES, VariantsSection, type ValorVariantes } from '@/features/product-variants/components/VariantsSection'
 import {
   filaParaServidor,
@@ -586,6 +587,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Producto con variantes (Tarea 5): sólo en el alta y en los tipos que admiten familia. Con el plan sin resolver, la casilla
   // sale apagada (nunca se abre lo de pago con estado desconocido); en Gratis, además, con la etiqueta Pro.
   const { t: tv } = useTranslation('variants')
+  // Los planes que traen las variantes, de la versión vigente (null = ninguno: sin plan que recomendar).
+  const planQueTrae = usePlanQueTrae()
+  const planesDeVariantes = planQueTrae('PRODUCT_VARIANTS')
+  const casillaBloqueada = planesDeVariantes ? tv('alta.casillaBloqueada', { planes: planesDeVariantes.planes }) : t('billing:featureGate.notInPlans')
   const accesoVariantes = useTierFeatureAccess('PRODUCT_VARIANTS')
   const puedeVariantes = accesoVariantes.hasAccess && accesoVariantes.isResolved
   const tipoAdmiteVariantes = (ALLOWED_GROUP_TYPES as readonly string[]).includes(String(effectiveProductType ?? ''))
@@ -612,7 +617,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       // Tras CUALQUIER error se relee: el reintento automático de src/api.ts pudo haber creado la familia (409 nombre ya usado).
       void invalidarCatalogo(venueId!)
       if (handleMasterCatalogError(error)) return
-      toast({ title: tCommon('error'), description: mensajeDeVariantes(error, tv), variant: 'destructive' })
+      toast({ title: tCommon('error'), description: mensajeDeVariantes(error, tv, planesDeVariantes), variant: 'destructive' })
     },
     onSettled: (_data, _error, _variables, contexto) => {
       if (contexto?.sesion !== sesion.current) return
@@ -1751,7 +1756,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     const copyId = isOpen && id === 'inventory'
       ? step2Form.watch('inventoryMethod') === 'RECIPE' ? 'recipe' : 'inventory'
       : opener
-    const disabledReason = id === 'variants' && !puedeVariantes ? (accesoVariantes.isResolved ? tv('alta.casillaBloqueada') : tCommon('loading'))
+    const disabledReason = id === 'variants' && !puedeVariantes ? (accesoVariantes.isResolved ? casillaBloqueada : tCommon('loading'))
       : id === 'inventory' && !puedeContarPiezas ? (
         // Nunca «Cargando…» para siempre: si la consulta falló, se dice (na1d52b5). Al editar sin Premium, por qué no se ofrece.
         recommendations
@@ -2098,7 +2103,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                             </Label>
                             <p className="text-sm text-muted-foreground">
                               {accesoVariantes.isResolved && !accesoVariantes.hasAccess
-                                ? tv('alta.casillaBloqueada')
+                                ? casillaBloqueada
                                 : tv('alta.casillaAyuda')}
                             </p>
                           </div>
@@ -2164,7 +2169,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         >
                           <strong>{t('wizard.step2.recommendation')}:</strong>{' '}
                           {/* Sin Premium pero contando piezas, el texto del SERVIDOR («no está habilitada») ya no es verdad (na1d52b5). */}
-                          {recommendations.hasInventoryFeature || !puedeContarPiezas ? t(recommendations.recommendation) : t('wizard.step2.recommendationQuantityOnly')}
+                          {recommendations.hasInventoryFeature || !puedeContarPiezas ? t(recommendations.recommendation) : planDeLaReceta === null ? t('billing:featureGate.notInPlans') : t('wizard.step2.recommendationQuantityOnly', { plan: nombreDelPlanDeLaReceta })}
                         </div>
                       )}
 

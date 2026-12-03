@@ -1380,6 +1380,33 @@ code{ font-family:'DM Mono',monospace; font-size:0.9em; color:var(--green-ink); 
     if (editado && o.FREE && o.FREE.displayName) libre.textContent = o.FREE.displayName
     const refPro = $('[data-plan-pro-ref]')
     if (refPro) refPro.textContent = editado && o.PRO.displayName ? o.PRO.displayName : 'PRO'
+    // Las funciones de cada plan salen de la vigente (el founder las cambia desde el SUPERADMIN). Sin listas en la oferta, o sin nombre
+    // de alguna función, queda el texto de hoy: nunca se pinta una lista a medias.
+    const nombres = o.featureNames
+    const tiene = c => nombres && nombres[c] && typeof nombres[c].es === 'string' && nombres[c].es
+    const lista = (plan, anterior) => {
+      if (!plan || !Array.isArray(plan.features)) return null
+      const nuevas = plan.features.filter(c => !(anterior || []).includes(c))
+      return nuevas.length && nuevas.every(tiene) ? nuevas.map(c => nombres[c].es).join(', ') : null
+    }
+    const textoDe = (tarjeta, texto) => {
+      const pd = tarjeta && tarjeta.querySelector('.pd')
+      if (pd && texto) pd.textContent = texto
+    }
+    const deGratis = lista(o.FREE, [])
+    if (deGratis) textoDe(libre.closest('.plan'), deGratis)
+    const dePro = lista(o.PRO, o.FREE && o.FREE.features)
+    if (dePro) textoDe($('[data-plan-card="PRO"]'), dePro)
+    const dePremium = lista(o.PREMIUM, o.PRO && o.PRO.features)
+    if (dePremium) {
+      const tarjeta = $('[data-plan-card="PREMIUM"]')
+      const pd = tarjeta.querySelector('.pd')
+      pd.replaceChildren('Todo lo de ')
+      const ref = document.createElement('span')
+      ref.setAttribute('data-plan-pro-ref', '')
+      ref.textContent = editado && o.PRO.displayName ? o.PRO.displayName : 'PRO'
+      pd.append(ref, ' + ' + dePremium)
+    }
     const venta = []
     for (const id of ids) {
       const plan = o[id]

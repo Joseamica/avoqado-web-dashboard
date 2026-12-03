@@ -448,7 +448,8 @@ export const useDashboardData = ({
   // Sin las dos lecturas quietas no hay flecha ni «N/D» (hz:117e7d39:D8); si cayó el periodo anterior, su aviso con «Reintentar».
   const ventasComparables = comparable(ventasQuery, ventas) && comparable(compareVentasQuery, compareVentas)
   const sinComparacionDeVentas = !ventasComparables
-  const comparacionDeVentasCaida = anterior.estado === 'caido'
+  // También si se quiso volver a pedir sin red y quedó en pausa con lo de antes (Codex r6 #2 de D8): su aviso y «Reintentar».
+  const comparacionDeVentasCaida = anterior.estado === 'caido' || compareVentasQuery.isPaused
   const comparacionDeVentasCargando = !ventasComparables && (ventasQuery.isFetching || compareVentasQuery.isFetching)
   const ventasChange = {
     netSales: cambioDeCifra(ventas?.netSales, compareVentas?.netSales),

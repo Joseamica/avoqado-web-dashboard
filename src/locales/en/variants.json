@@ -6,7 +6,7 @@
     "familiaYaEnLaOrden": "All variants of “{{name}}” are already in the order"
   },
   "errors": {
-    "planRequired": "Products with variants are part of the Pro and Premium plans. Upgrade to create or edit them.",
+    "planRequired": "Products with variants are part of the {{planes}} plans. Upgrade to create or edit them.",
     "noPermission": "Your user doesn't have permission to do this. Ask whoever manages the business.",
     "network": "Can't reach the server. Check your internet and try again.",
     "generic": "Something went wrong. Please try again in a moment."
@@ -21,7 +21,7 @@
     "padreSinNombre": "Product",
     "casilla": "Has variants (size, color, volume…)",
     "casillaAyuda": "For example a T-shirt in several sizes and colors, or a coffee in small, medium and large. Each combination has its own price, SKU and stock.",
-    "casillaBloqueada": "Available on Pro and Premium.",
+    "casillaBloqueada": "Available on {{planes}}.",
     "seccion": "Variants",
     "seccionAyuda": "Type the options and their values. Avoqado builds the combinations; untick the ones you don't sell.",
     "creada": "Product with variants created",

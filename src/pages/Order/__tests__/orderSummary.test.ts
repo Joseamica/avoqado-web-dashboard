@@ -4,7 +4,16 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { orderCardsForTab, orderRowMatchesTab, orderTabCounts, type OrderSummaryGroup } from '../orderSummary'
+import {
+  orderCardsForTab,
+  orderRowMatchesTab,
+  orderTabCounts,
+  filtroDeEstadoAlBorrar,
+  numeroDeCancelados,
+  orderTabCountsConCanceladas,
+  statusesDelListado,
+  type OrderSummaryGroup,
+} from '../orderSummary'
 
 const groups: OrderSummaryGroup[] = [
   { status: 'COMPLETED', count: 9, total: 798.49, tipAmount: 57.25 },
@@ -49,5 +58,45 @@ describe('orderCardsForTab', () => {
   })
   it('sin datos: el promedio es 0, no NaN', () => {
     expect(orderCardsForTab([], 'all')).toEqual({ count: 0, total: 0, avgTicket: 0 })
+  })
+})
+
+// hz:e9a77248:D4 (2-dic): el SERVIDOR deja fuera CANCELLED si no se le piden estados (buildOrdersWhereClause, 4-feb), y la
+// pestaña «Cancelados» (17-mar) filtraba en el navegador lo que ya llegó: siempre 0 y vacía. Ahora la pestaña las pide.
+describe('pestaña «Cancelados»', () => {
+  it('el listado pide CANCELLED al servidor en la pestaña «Cancelados»; en las demás, nada (manda la regla del servidor)', () => {
+    expect(statusesDelListado('cancelled', [])).toEqual(['CANCELLED'])
+    expect(statusesDelListado('all', [])).toBeUndefined()
+    expect(statusesDelListado('active', [])).toBeUndefined()
+    expect(statusesDelListado('completed', [])).toBeUndefined()
+  })
+
+  it('con un filtro de estado elegido manda el filtro, salvo en «Cancelados», donde manda la pestaña (Codex D4 r1 #1)', () => {
+    expect(statusesDelListado('all', ['READY', 'CONFIRMED'])).toEqual(['READY', 'CONFIRMED'])
+    expect(statusesDelListado('completed', ['COMPLETED'])).toEqual(['COMPLETED'])
+    expect(statusesDelListado('cancelled', ['COMPLETED'])).toEqual(['CANCELLED'])
+  })
+
+  it('el número de «Cancelados» sale del resumen aparte; «Todos» no cambia', () => {
+    const sinCanceladas = groups.filter(g => g.status !== 'CANCELLED') // lo que manda el SERVIDOR sin estados
+    const canceladas: OrderSummaryGroup[] = [{ status: 'CANCELLED', count: 35, total: 4200, tipAmount: 0 }]
+    expect(orderTabCountsConCanceladas(sinCanceladas, canceladas)).toEqual({ all: 13, active: 4, completed: 9, cancelled: 35 })
+  })
+
+  it('sin el resumen aparte todavía: 0, no se inventa', () => {
+    expect(orderTabCountsConCanceladas(groups.slice(0, 1), undefined).cancelled).toBe(0)
+  })
+
+  it('la pestaña sólo enseña su número con el resumen leído y al día (Codex D4 r3 #4)', () => {
+    expect(numeroDeCancelados(2, true, false)).toBe(2)
+    expect(numeroDeCancelados(0, true, false)).toBe(0)
+    expect(numeroDeCancelados(0, false, false)).toBeUndefined() // todavía cargando: un «0» mentiría
+    expect(numeroDeCancelados(2, true, true)).toBeUndefined() // falló la actualización: el «2» viejo mentiría
+  })
+
+  it('«Borrar filtros» en «Cancelados» no toca el filtro de estado que ahí está oculto (Codex D4 r3 #1)', () => {
+    expect(filtroDeEstadoAlBorrar('cancelled', ['COMPLETED'])).toEqual(['COMPLETED'])
+    expect(filtroDeEstadoAlBorrar('all', ['COMPLETED'])).toEqual([])
+    expect(filtroDeEstadoAlBorrar('completed', ['COMPLETED'])).toEqual([])
   })
 })

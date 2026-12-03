@@ -100,8 +100,11 @@ export function PlanStep({
   const ofertaDelAlta = quote?.oferta ?? null
   const ofertaVigente = usePlanOffer()
   // Lo que agrega cada plan sale de las listas del SERVIDOR (sin ellas, del mapa de hoy).
-  const tierDe = usePlanDeFuncion()
-  const tablaDePlanes = comparacionConNombres(listasDelEditor(ofertaVigente)?.nombres)
+  const tierDeVigente = usePlanDeFuncion()
+  // Si la cotización es de OTRA versión que la vigente, las listas de la vigente no le corresponden: viñetas de siempre.
+  const otraVersion = !!ofertaDelAlta && ofertaVigente.estado === 'servidor' && ofertaVigente.offerVersion !== ofertaDelAlta.versionNumber
+  const tierDe = otraVersion ? undefined : tierDeVigente
+  const tablaDePlanes = comparacionConNombres(otraVersion ? undefined : listasDelEditor(ofertaVigente)?.nombres)
   const nombreDelPlan = useNombresDelPlan(ofertaDelAlta ?? undefined)
   const [selectedTier, setSelectedTier] = useState<SelectableTier>(data.plan?.tier ?? 'PRO')
   const [intervalElegido, setInterval] = useState<'monthly' | 'annual'>(data.plan?.interval ?? 'monthly')

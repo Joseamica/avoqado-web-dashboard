@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { mensajeDeVariantes } from '@/features/product-variants/errors'
+import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { cambiosDeVariante, edicionDe, type EdicionVariante } from '@/features/product-variants/familyEdits'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
@@ -43,6 +43,7 @@ export function GroupVariantsTable({
   onCambios?: (sucio: boolean) => void
 }) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const { venue } = useCurrentVenue()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
@@ -90,7 +91,7 @@ export function GroupVariantsTable({
         } catch (error) {
           // El catálogo maestro ya mostró su aviso: se detiene aquí y NO se felicita (Codex R2).
           if (handleMasterCatalogError(error)) return { nuevasFallas, guardadas, detenido: true }
-          nuevasFallas[v.id] = mensajeDeVariantes(error, t)
+          nuevasFallas[v.id] = mensaje(error)
         }
       }
       return { nuevasFallas, guardadas, detenido: false }
