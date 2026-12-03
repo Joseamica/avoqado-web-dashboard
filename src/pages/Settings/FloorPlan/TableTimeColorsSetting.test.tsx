@@ -178,4 +178,11 @@ describe('TableTimeColorsSetting', () => {
     await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(2))
     expect(mockPut.mock.calls[1][1]).toMatchObject({ revision: 5 })
   })
+  it('Codex código r2: tras «Guardado» vuelve a leer del servidor (si otro guardó después, se ve lo vigente)', async () => {
+    const { qc } = setup()
+    const spy = vi.spyOn(qc, 'invalidateQueries')
+    save()
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ['floor-plan-time-colors', 'v1'] }))
+  })
 })

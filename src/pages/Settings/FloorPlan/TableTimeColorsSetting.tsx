@@ -68,6 +68,8 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
       // Una lectura que salió antes del guardado y termina después regresaría los minutos viejos: se cancela primero.
       await queryClient.cancelQueries({ queryKey: ['floor-plan-time-colors', venueId] })
       queryClient.setQueryData(['floor-plan-time-colors', venueId], d)
+      // Y se vuelve a leer: si alguien guardó después de nosotros, se ve lo vigente y no lo nuestro (Codex código r2).
+      void queryClient.invalidateQueries({ queryKey: ['floor-plan-time-colors', venueId] })
     },
     onError: (e: any) => {
       const status = e?.response?.status
