@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { falloDeCarga } from '@/lib/falloDeCarga'
+import { cambioDeCifra } from '@/lib/cambioDeCifra'
 import { useSocketEvents } from '@/hooks/use-socket-events'
 import { DashboardProgressiveService, type DesgloseDeVentas, type IndicadoresDelTablero } from '@/services/dashboard.progressive.service'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
@@ -26,13 +26,14 @@ export function estadoDelDesglose(q: {
   isPending: boolean
   isFetching: boolean
   isError: boolean
+  isPaused?: boolean
   data?: { ventas: DesgloseDeVentas | null }
 }): {
   estado: EstadoDeLectura
   ventas: DesgloseDeVentas | null
 } {
-  // El Inicio queda como en develop: sin red sigue «cargando» (Codex r5 #1 de D1). Una regla de la pausa para todo el panel: D8.
-  const { estado, valor } = estadoDeLectura({ ...q, isPaused: false }, q.data?.ventas)
+  // hz:117e7d39:D8: la misma regla que toda lectura del panel; sin red (pausada) es caída, no un «cargando» eterno.
+  const { estado, valor } = estadoDeLectura(q, q.data?.ventas)
   return { estado, ventas: valor }
 }
 
@@ -40,10 +41,21 @@ export type EstadoDeLectura = 'listo' | 'cargando' | 'caido'
 
 /** La misma regla que `estadoDelDesglose`, para cualquier lectura aparte (los indicadores de «Gráficas (Home)», hz:117e7d39:D1). */
 export function estadoDeLectura<T>(
-  q: { isPending: boolean; isFetching: boolean; isError: boolean; isPaused?: boolean },
+  q: {
+    isPending: boolean
+    isFetching: boolean
+    isError: boolean
+    isPaused?: boolean
+    failureCount?: number
+    errorUpdatedAt?: number
+    dataUpdatedAt?: number
+  },
   valor: T | null | undefined,
 ): { estado: EstadoDeLectura; valor: T | null } {
-  const v = q.isError ? null : (valor ?? null)
+  // hz:117e7d39:D8 (Codex r1 #1): lo guardado no vale si la última lectura falló, aunque TanStack lo reintente con `isError` en
+  // false (`failureCount` > 0) o el error sea más nuevo que el dato. Una recarga normal (sin fallas) sí conserva lo guardado.
+  const enDuda = q.isError || (q.failureCount ?? 0) > 0 || (q.errorUpdatedAt ?? 0) > (q.dataUpdatedAt ?? 0)
+  const v = enDuda ? null : (valor ?? null)
   if (v) return { estado: 'listo', valor: v }
   // Sin red la consulta se PAUSA en vez de fallar: como en `falloDeCarga`, cuenta como caída (Codex r1 #3).
   if (q.isPaused) return { estado: 'caido', valor: null }
@@ -145,14 +157,18 @@ export const useDashboardData = ({
     enabled: !!compareType,
   })
   const { data: compareData, isLoading: isCompareLoading, refetch: refetchCompareData } = compareQuery
-  // Sin leer el periodo anterior, sus ceros y su «+100 %» no son datos. (Qué hacer con una RECARGA fallida, que en TanStack guarda
-  // lo de antes, y con la base $0 de todas las flechas del panel es una sola regla aparte: hz:117e7d39:D8.)
-  const comparacionCaida = compareData === undefined && falloDeCarga(compareQuery)
-  // También mientras carga o se reintenta: hasta que llegue, no hay nada contra qué comparar.
-  const comparacionLista = compareData !== undefined
+  // hz:117e7d39:D8: si hay contra qué comparar lo dice la MISMA regla de toda lectura del panel (`estadoDeLectura`). Una recarga
+  // que falló (TanStack guarda lo de antes) o se está reintentando NO es comparación: sin flecha ni serie anterior hasta que llegue;
+  // sin red (pausada), caída. Una recarga normal que sí llega no quita la flecha.
+  const comparacion = estadoDeLectura(compareQuery, compareData)
+  const comparacionCaida = comparacion.estado === 'caido'
   // D15: al periodo actual O al de comparación le pueden faltar cobros del sistema anterior de QR. Con el anterior a medias, el
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
+  // Una flecha compara DOS lecturas: las dos tienen que estar al día, y completas (Codex r1 #3 y #4; con cobros del QR anterior
+  // sin leer, sin flecha, como el Resumen de ventas).
+  const comparacionLista =
+    estadoDeLectura(basicQuery, basicData).estado === 'listo' && comparacion.estado === 'listo' && !cobrosQrIncompletos
 
   // Asana 1221065540549451 (dirección B): «Ventas netas», brutas, descuentos y devoluciones van en su propia petición; nada del
   // Inicio las espera. `data.ventas === null` = al Resumen le faltaron cobros del QR anterior. Se piden DESPUÉS de las tarjetas
@@ -338,31 +354,17 @@ export const useDashboardData = ({
     }
   }, [compareSummary, comparePayments])
 
-  // Calculate comparison percentages
-  const getComparisonPercentage = (currentValue: number, previousValue: number): number => {
-    if (previousValue === 0) return currentValue > 0 ? 100 : 0
-    return Math.round(((currentValue - previousValue) / previousValue) * 100)
-  }
-
-  const amountChangePercentage = useMemo(() => {
-    return getComparisonPercentage(totalAmount, compareAmount)
-  }, [totalAmount, compareAmount])
-
-  const reviewsChangePercentage = useMemo(() => {
-    return getComparisonPercentage(fiveStarReviews, compareFiveStarReviews)
-  }, [fiveStarReviews, compareFiveStarReviews])
-
-  const tipsChangePercentage = useMemo(() => {
-    return getComparisonPercentage(tipStats.totalTips, compareTipStats.totalTips)
-  }, [tipStats.totalTips, compareTipStats.totalTips])
-
-  const tipAvgChangePercentage = useMemo(() => {
-    return getComparisonPercentage(parseFloat(String(tipStats.avgTipPercentage)), parseFloat(String(compareTipStats.avgTipPercentage)))
-  }, [tipStats.avgTipPercentage, compareTipStats.avgTipPercentage])
-
-  const transactionsChangePercentage = useMemo(() => {
-    return getComparisonPercentage(totalTransactions, compareTotalTransactions)
-  }, [totalTransactions, compareTotalTransactions])
+  // hz:117e7d39:D8: TODA flecha contra el periodo anterior sale de `cambioDeCifra` (contra $0, «nuevo»; nunca «+100 %»). Si se
+  // pinta o no lo decide `comparacionLista` en cada pantalla.
+  const amountChangePercentage = cambioDeCifra(totalAmount, compareAmount)
+  const reviewsChangePercentage = cambioDeCifra(fiveStarReviews, compareFiveStarReviews)
+  const tipsChangePercentage = cambioDeCifra(tipStats.totalTips, compareTipStats.totalTips)
+  // Un promedio sin cobros no es 0: no tiene dato, y no da «nuevo» ni «sin cambio» (Codex r1 #6).
+  const tipAvgChangePercentage = cambioDeCifra(
+    totalTransactions > 0 ? parseFloat(String(tipStats.avgTipPercentage)) : null,
+    compareTotalTransactions > 0 ? parseFloat(String(compareTipStats.avgTipPercentage)) : null,
+  )
+  const transactionsChangePercentage = cambioDeCifra(totalTransactions, compareTotalTransactions)
 
   // Sin el desglose (cargando, falla, server viejo o `null`) no se inventa un $0: el Inicio enseña «cargando» o «—». Si una
   // RECARGA falla, TanStack conserva el dato anterior: no se enseña como vigente (Codex r4 #1).
@@ -374,28 +376,26 @@ export const useDashboardData = ({
   // Sin el periodo anterior listo no hay flecha ni «N/D»; si cayó, su propio aviso con «Reintentar».
   const sinComparacionDeVentas = anterior.estado !== 'listo'
   const comparacionDeVentasCaida = anterior.estado === 'caido'
-  const ventasChange = useMemo(
-    () => ({
-      netSales: getComparisonPercentage(ventas?.netSales ?? 0, compareVentas?.netSales ?? 0),
-      grossSales: getComparisonPercentage(ventas?.grossSales ?? 0, compareVentas?.grossSales ?? 0),
-      discounts: getComparisonPercentage(ventas?.discounts ?? 0, compareVentas?.discounts ?? 0),
-      refunds: getComparisonPercentage(ventas?.refunds ?? 0, compareVentas?.refunds ?? 0),
-    }),
-    [ventas, compareVentas],
-  )
+  const ventasChange = {
+    netSales: cambioDeCifra(ventas?.netSales, compareVentas?.netSales),
+    grossSales: cambioDeCifra(ventas?.grossSales, compareVentas?.grossSales),
+    discounts: cambioDeCifra(ventas?.discounts, compareVentas?.discounts),
+    refunds: cambioDeCifra(ventas?.refunds, compareVentas?.refunds),
+  }
 
-  const avgTicketChangePercentage = useMemo(() => {
-    return getComparisonPercentage(avgTicket, compareAvgTicket)
-  }, [avgTicket, compareAvgTicket])
+  // Contra el PROMEDIO del periodo anterior (antes el Inicio lo pintaba con el total como base); sin cobros no hay promedio.
+  const avgTicketChangePercentage = cambioDeCifra(
+    totalTransactions > 0 ? avgTicket : null,
+    compareTotalTransactions > 0 ? compareAvgTicket : null,
+  )
 
   // hz:117e7d39:D1: lo que no llegó o no tiene dato es `null` (la tarjeta dice «—»), y sin los dos periodos no hay flecha.
   const ind = estadoDeLectura(indicadoresQuery, indicadoresQuery.data)
   const indAnterior = estadoDeLectura(compareIndicadoresQuery, compareIndicadoresQuery.data)
   const actualInd = ind.valor
   const anteriorInd = indAnterior.valor
-  // Contra una base de 0 no hay cambio que calcular: sin flecha, en vez de un «+100 %» inventado (Codex r1 #9).
-  const cambio = (actualValor: number | null | undefined, anteriorValor: number | null | undefined) =>
-    actualValor == null || anteriorValor == null || anteriorValor === 0 ? null : getComparisonPercentage(actualValor, anteriorValor)
+  // La misma regla que todas las flechas (hz:117e7d39:D8): contra 0, «nuevo»; si falta un lado, sin flecha.
+  const cambio = cambioDeCifra
 
   const orderStats = {
     totalOrders: actualInd?.orderStats.totalOrders ?? null,

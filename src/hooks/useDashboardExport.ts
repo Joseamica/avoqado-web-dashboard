@@ -3,8 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { DateTime } from 'luxon'
 import { Currency } from '@/utils/currency'
 import { ComparisonPeriod } from './useDashboardData'
+import type { Cambio } from '@/lib/cambioDeCifra'
 import { useVenueDateTime } from '@/utils/datetime'
 import { DashboardProgressiveService, type FilasDeDetalle } from '@/services/dashboard.progressive.service'
+
+const comoNumero = (c: Cambio): number | null => (typeof c === 'number' ? c : null)
 
 interface UseDashboardExportProps {
   venueId: string
@@ -24,10 +27,10 @@ interface UseDashboardExportProps {
   compareAmount: number
   compareFiveStarReviews: number
   compareTipStats: { totalTips: number; avgTipPercentage: number | string }
-  amountChangePercentage: number
-  reviewsChangePercentage: number
-  tipsChangePercentage: number
-  tipAvgChangePercentage: number
+  amountChangePercentage: Cambio
+  reviewsChangePercentage: Cambio
+  tipsChangePercentage: Cambio
+  tipAvgChangePercentage: Cambio
 }
 
 export const useDashboardExport = ({
@@ -233,12 +236,24 @@ export const useDashboardExport = ({
                 totalTips: compareTipStats.totalTips,
                 avgTipPercentage: parseFloat(String(compareTipStats.avgTipPercentage)),
               },
+              // Números como siempre (o `null` sin dato); lo que antes era 0 va en `newSincePreviousZero`, no como «+100 %»
+              // (hz:117e7d39:D8). El archivo lleva lo que la pantalla enseñaba al tocar «Exportar».
               percentageChanges: {
-                sales: amountChangePercentage,
-                reviews: reviewsChangePercentage,
-                tips: tipsChangePercentage,
-                avgTipPercentage: tipAvgChangePercentage,
+                sales: comoNumero(amountChangePercentage),
+                reviews: comoNumero(reviewsChangePercentage),
+                tips: comoNumero(tipsChangePercentage),
+                avgTipPercentage: comoNumero(tipAvgChangePercentage),
               },
+              newSincePreviousZero: (
+                [
+                  ['sales', amountChangePercentage],
+                  ['reviews', reviewsChangePercentage],
+                  ['tips', tipsChangePercentage],
+                  ['avgTipPercentage', tipAvgChangePercentage],
+                ] as const
+              )
+                .filter(([, c]) => c === 'nuevo')
+                .map(([k]) => k),
             }
           : null,
       }

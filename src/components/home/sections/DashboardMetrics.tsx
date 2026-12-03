@@ -157,20 +157,26 @@ export const DashboardMetrics = ({
                       <span
                         className={cn(
                           'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                          heroCard.percentage > 0
+                          heroCard.percentage === 'nuevo' || heroCard.percentage > 0
                             ? 'bg-green-500/10 text-green-600 dark:text-green-400'
                             : heroCard.percentage < 0
                               ? 'bg-red-500/10 text-red-600 dark:text-red-400'
                               : 'bg-muted text-muted-foreground',
                         )}
                       >
-                        {heroCard.percentage > 0 ? (
-                          <TrendingUp className="h-3 w-3" />
-                        ) : heroCard.percentage < 0 ? (
-                          <TrendingDown className="h-3 w-3" />
-                        ) : null}
-                        {heroCard.percentage > 0 ? '+' : ''}
-                        {heroCard.percentage}%
+                        {heroCard.percentage === 'nuevo' ? (
+                          t('comparison.new')
+                        ) : (
+                          <>
+                            {heroCard.percentage > 0 ? (
+                              <TrendingUp className="h-3 w-3" />
+                            ) : heroCard.percentage < 0 ? (
+                              <TrendingDown className="h-3 w-3" />
+                            ) : null}
+                            {heroCard.percentage > 0 ? '+' : ''}
+                            {heroCard.percentage}%
+                          </>
+                        )}
                       </span>
                       <span className="text-xs text-muted-foreground">vs {comparisonLabel}</span>
                     </div>

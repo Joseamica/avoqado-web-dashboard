@@ -24,8 +24,8 @@ describe('estado de UNA lectura del desglose de ventas', () => {
     ['falló y se reintenta', 'cargando', q({ isError: true, isFetching: true })],
     ['falló una recarga (TanStack guarda lo viejo)', 'caido', q({ isError: true, data: { ventas: v } })],
     ['falló una recarga y se reintenta', 'cargando', q({ isError: true, isFetching: true, data: { ventas: v } })],
-    // El Inicio no cambia con D1: sin red (consulta pausada) sigue «cargando», como en develop (Codex r5 #1).
-    ['sin red antes de llegar (pausada)', 'cargando', q({ isPending: true, isPaused: true })],
+    // hz:117e7d39:D8: una sola regla en todo el panel; sin red (consulta pausada) es caída, con su «Reintentar».
+    ['sin red antes de llegar (pausada)', 'caido', q({ isPending: true, isPaused: true })],
     ['sin red, pero ya había llegado', 'listo', q({ isPaused: true, data: { ventas: v } })],
   ] as const)('%s → %s', (_, esperado, lectura) => {
     const r = estadoDelDesglose(lectura)
@@ -40,5 +40,20 @@ describe('estado de una lectura aparte (indicadores de «Gráficas (Home)», hz:
   })
   it('sin red pero ya había llegado → listo', () => {
     expect(estadoDeLectura({ isPending: false, isFetching: false, isError: false, isPaused: true }, { n: 1 }).estado).toBe('listo')
+  })
+})
+
+describe('estado de una lectura con un dato guardado de antes (hz:117e7d39:D8, Codex r1 #1)', () => {
+  const base = { isPending: false, isFetching: false, isError: false }
+  it('reintentando tras una falla (TanStack deja `isError` en false y sube `failureCount`) → cargando, no el dato viejo', () => {
+    expect(estadoDeLectura({ ...base, isFetching: true, failureCount: 1 }, { n: 1 }).estado).toBe('cargando')
+  })
+  it('el último error es más nuevo que el dato → caída, no el dato viejo', () => {
+    expect(estadoDeLectura({ ...base, errorUpdatedAt: 20, dataUpdatedAt: 10 }, { n: 1 }).estado).toBe('caido')
+  })
+  it('una recarga normal (sin fallas) conserva el dato guardado', () => {
+    expect(estadoDeLectura({ ...base, isFetching: true, failureCount: 0, dataUpdatedAt: 20, errorUpdatedAt: 10 }, { n: 1 }).estado).toBe(
+      'listo',
+    )
   })
 })

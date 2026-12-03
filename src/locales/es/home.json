@@ -25,7 +25,8 @@
     "prev30days": "30 días anteriores",
     "trending": "tendencia",
     "thisMonth": "este mes",
-    "showingTotal": "Mostrando total"
+    "showingTotal": "Mostrando total",
+    "new": "nuevo"
   },
   "payments": {
     "methods": {

@@ -53,17 +53,12 @@ import { useQuery } from '@tanstack/react-query'
 import { getSettlementCalendar, TransactionCardType } from '@/services/availableBalance.service'
 import teamService from '@/services/team.service'
 import { getProducts } from '@/services/menu.service'
-import type { DesgloseDeVentas } from '@/services/dashboard.progressive.service'
 import { getTpvs } from '@/services/tpv.service'
 import { cn } from '@/lib/utils'
+import type { Cambio } from '@/lib/cambioDeCifra'
 
 /** Un importe del Resumen de ventas; sin él (server viejo) «—», nunca un $0 inventado. */
 const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n, false))
-
-type Desglose = DesgloseDeVentas
-/** Codex r2 #2: sin el dato de hoy o sin el del periodo anterior no hay flecha (N/D), nunca un «-100 %» contra un «—». */
-const baseDe = (hoy: Desglose | null | undefined, antes: Desglose | null | undefined, k: keyof Desglose) =>
-  hoy?.[k] != null && antes ? (antes[k] ?? 0) : 0
 
 export default function Home() {
   const { t, i18n } = useTranslation('home')
@@ -170,8 +165,6 @@ export default function Home() {
     [activeCompareOption, formatCompareLabel],
   )
 
-  const compareAmount = dashboardData.compareAmount
-
   // "Liquidación de hoy": neto que cae HOY en la cuenta bancaria del venue.
   // Usa el mismo endpoint que /available-balance (settlement-calendar) para
   // que ambos pantallas siempre coincidan. El backend agrupa por fecha de
@@ -248,8 +241,6 @@ export default function Home() {
       return sum + cardsTotal
     }, 0)
   }, [settlementCalendar, todayIso, venueTimezone])
-  const compareTransactions = dashboardData.compareTotalTransactions
-  const compareTips = Number(dashboardData.compareTipStats.totalTips || 0)
 
   // Square-style labels for the chart legend.
   //  - Día único (rango = un solo día): "Hoy" / "Ayer" o "ccc, d LLL yyyy"
@@ -293,14 +284,13 @@ export default function Home() {
 
   // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
   // netas). «% de mano de obra» se quitó: el servidor nunca mandó ese dato y siempre decía 0.00 %. Server viejo: «—», no $0.
-  const { ventas, compareVentas, ventasChange, ventasCargando, sinComparacionDeVentas } = dashboardData
+  const { ventas, ventasChange, ventasCargando, sinComparacionDeVentas } = dashboardData
   const detailRows = useMemo(
     () => [
       {
         label: t('newHome.performance.details.grossSales'),
         value: dinero(ventas?.grossSales),
         change: ventasChange.grossSales,
-        compareBase: baseDe(ventas, compareVentas, 'grossSales'),
         sinDato: ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
         cargando: ventasCargando,
       },
@@ -308,13 +298,12 @@ export default function Home() {
         label: t('newHome.performance.details.transactions'),
         value: dashboardData.totalTransactions.toString(),
         change: dashboardData.transactionsChangePercentage,
-        compareBase: compareTransactions,
+        sinDato: !dashboardData.comparacionLista,
       },
       {
         label: t('newHome.performance.details.refunds'),
         value: dinero(ventas?.refunds),
         change: ventasChange.refunds,
-        compareBase: baseDe(ventas, compareVentas, 'refunds'),
         sinDato: ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
         cargando: ventasCargando,
         neutral: true,
@@ -323,13 +312,12 @@ export default function Home() {
         label: t('newHome.performance.details.avgSale'),
         value: Currency(dashboardData.avgTicket, false),
         change: dashboardData.avgTicketChangePercentage,
-        compareBase: compareAmount,
+        sinDato: !dashboardData.comparacionLista,
       },
       {
         label: t('newHome.performance.details.discounts'),
         value: dinero(ventas?.discounts),
         change: ventasChange.discounts,
-        compareBase: baseDe(ventas, compareVentas, 'discounts'),
         sinDato: ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
         cargando: ventasCargando,
         neutral: true,
@@ -338,10 +326,10 @@ export default function Home() {
         label: t('newHome.performance.details.tips'),
         value: Currency(Number(dashboardData.tipStats?.totalTips ?? 0), false),
         change: dashboardData.tipsChangePercentage,
-        compareBase: compareTips,
+        sinDato: !dashboardData.comparacionLista,
       },
     ],
-    [dashboardData, ventas, compareVentas, ventasChange, ventasCargando, sinComparacionDeVentas, compareAmount, compareTransactions, compareTips, t],
+    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, t],
   )
 
   return (
@@ -558,10 +546,10 @@ export default function Home() {
                       <div className="mt-3">
                         <TrendBadge
                           value={ventasChange.netSales}
-                          compareBase={baseDe(ventas, compareVentas, 'netSales')}
                           sinDato={ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
+                          nuevoLabel={t('comparison.new')}
                         />
                       </div>
                       {/* Legend stacked vertically below the KPI — Square style */}
@@ -570,7 +558,7 @@ export default function Home() {
                           <span className="h-3 w-3 rounded-sm bg-primary" />
                           <span>{currentPeriodLabel}</span>
                         </div>
-                        {!dashboardData.comparacionCaida && (
+                        {dashboardData.comparacionLista && (
                           <div className="flex items-center gap-2">
                             <span className="h-3 w-3 rounded-sm bg-primary/30" />
                             <span className="text-muted-foreground">{compareDateLabel}</span>
@@ -582,14 +570,14 @@ export default function Home() {
                     <div>
                       <PerformanceChart
                         currentPayments={dashboardData.filteredPayments}
-                        comparePayments={dashboardData.comparePayments}
+                        comparePayments={dashboardData.comparacionLista ? dashboardData.comparePayments : []}
                         currentByWeekday={dashboardData.performanceByWeekday}
-                        compareByWeekday={dashboardData.comparePerformanceByWeekday}
+                        compareByWeekday={dashboardData.comparacionLista ? dashboardData.comparePerformanceByWeekday : undefined}
                         venueTimezone={venueTimezone}
                         currentLabel={currentPeriodLabel}
                         compareLabel={compareDateLabel}
                         emptyLabel={t('newHome.performance.noData')}
-                        ocultarComparacion={dashboardData.comparacionCaida}
+                        ocultarComparacion={!dashboardData.comparacionLista}
                       />
                     </div>
                   </div>
@@ -607,9 +595,9 @@ export default function Home() {
                         </div>
                         <TrendBadge
                           value={row.change}
-                          compareBase={row.compareBase}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
+                          nuevoLabel={t('comparison.new')}
                           neutral={row.neutral}
                           sinDato={row.sinDato}
                         />
@@ -740,24 +728,24 @@ export default function Home() {
 
 function TrendBadge({
   value,
-  compareBase,
   tooltipLabel,
   ndLabel,
+  nuevoLabel,
   neutral = false,
   sinDato = false,
 }: {
-  value: number
-  compareBase: number
+  /** hz:117e7d39:D8: de `cambioDeCifra`: `'nuevo'` si antes era 0, `null` si llegó sin ese dato. */
+  value: Cambio
   tooltipLabel: string
   ndLabel: string
+  nuevoLabel: string
   /** Más descuentos o más devoluciones no es «bueno» ni «malo»: sin verde ni rojo. */
   neutral?: boolean
-  /** Codex r3 #2: sin el dato de HOY no hay insignia; «N/D» dice «sin datos del periodo anterior», que sí pudo llegar. */
+  /** Sin el dato de hoy, o sin el periodo anterior leído (cargando, caído o reintentando), no hay insignia. */
   sinDato?: boolean
 }) {
   if (sinDato) return null
-  const hasComparison = compareBase > 0
-  if (!hasComparison) {
+  if (value === null) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -773,12 +761,13 @@ function TrendBadge({
     )
   }
 
+  const sube = value === 'nuevo' || value > 0
   const colorClass =
-    neutral || value === 0 ? 'text-muted-foreground' : value < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'
+    neutral || value === 0 ? 'text-muted-foreground' : sube ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-      <span className={colorClass}>{value > 0 ? `+${value}%` : `${value}%`}</span>
+      <span className={colorClass}>{value === 'nuevo' ? nuevoLabel : value > 0 ? `+${value}%` : `${value}%`}</span>
     </span>
   )
 }

@@ -308,7 +308,7 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     expect(screen.queryByText('cards.comparacionCaida')).toBeNull()
   })
 
-  it('🔴 Codex r1 #9: contra un periodo anterior en 0 no hay flecha (antes, «+100 %» inventado)', async () => {
+  it('🔴 Codex r1 #9 y hz:117e7d39:D8: contra un periodo anterior en 0 dice «nuevo» (antes, «+100 %» inventado)', async () => {
     pintar('RETAIL', [
       [VENTAS, ventas(50)],
       [VENTAS_ANTES, ventas(25)],
@@ -319,7 +319,8 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     ])
     await waitFor(() => expect(valor('cards.uniqueCustomers')).toBe('7'))
     await sinConsultasEnCamino()
-    expect(within(tarjeta('cards.uniqueCustomers')).queryByText(/vs/)).toBeNull()
+    expect(within(tarjeta('cards.uniqueCustomers')).getByText(/comparison\.new vs/)).toBeInTheDocument()
+    expect(within(tarjeta('cards.uniqueCustomers')).queryByText(/%/)).toBeNull()
     // Otra tarjeta con base distinta de 0 sí se compara.
     expect(within(tarjeta('cards.totalDiscounts')).getByText(/100% vs/)).toBeInTheDocument()
   })
@@ -338,7 +339,7 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     expect(within(tarjeta('cards.noShowRate')).getByText('cards.sinPermiso.reservas')).toBeInTheDocument()
   })
 
-  it('🔴 Codex r2 #1: descuentos contra un periodo anterior de $0 no tienen flecha', async () => {
+  it('🔴 Codex r2 #1 y hz:117e7d39:D8: descuentos contra un periodo anterior de $0 dicen «nuevo», sin porcentaje', async () => {
     pintar('RETAIL', [
       [VENTAS, ventas(50)],
       [VENTAS_ANTES, ventas(0)],
@@ -349,7 +350,8 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     ])
     await waitFor(() => expect(valor('cards.totalDiscounts')).toMatch(/\$50\.00/))
     await sinConsultasEnCamino()
-    expect(within(tarjeta('cards.totalDiscounts')).queryByText(/vs/)).toBeNull()
+    expect(within(tarjeta('cards.totalDiscounts')).getByText(/comparison\.new vs/)).toBeInTheDocument()
+    expect(within(tarjeta('cards.totalDiscounts')).queryByText(/%/)).toBeNull()
   })
 
   it('founder «A» (2-dic): el tablero de restaurantes ya no trae «Ventas por hora laboral»; en su lugar, «Ticket promedio»', async () => {
@@ -463,5 +465,68 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     await screen.findByText('cards.totalTransactions')
     await sinConsultasEnCamino()
     expect(red.pedidas.some(u => /indicadores|basic-metrics\/ventas/.test(u))).toBe(false)
+  })
+})
+
+/**
+ * hz:117e7d39:D8 — UNA regla para toda flecha: contra $0, «nuevo»; si el periodo anterior (o el de hoy) no está al día, sin flecha.
+ */
+describe('Gráficas (Home) · flechas honestas (hz:117e7d39:D8)', () => {
+  const heroe = () => screen.getByText('cards.totalSales').parentElement as HTMLElement
+
+  it('«Total ventas» contra un periodo anterior de $0 dice «nuevo», nunca «+100 %»', async () => {
+    pintar('RETAIL', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(0, 0)],
+    ])
+    await waitFor(() => expect(within(heroe()).getByText('comparison.new')).toBeInTheDocument())
+    await sinConsultasEnCamino()
+    expect(document.body.textContent).not.toMatch(/100%/)
+    // Un promedio sin cobros antes no tiene base: ni «nuevo» ni «sin cambio».
+    expect(within(tarjeta('cards.avgTicket')).queryByText(/vs/)).toBeNull()
+  })
+
+  it('una recarga del periodo anterior que falla quita las flechas viejas (TanStack guarda el dato)', async () => {
+    pintar('RETAIL', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(within(heroe()).getByText(/25/)).toBeInTheDocument())
+    await sinConsultasEnCamino()
+    red.rutas = red.rutas.map(([p, r]) => [p, p === BASICO_ANTES ? new Error('500') : r])
+    await client.refetchQueries({ queryKey: ['basic_metrics_compare'] }).catch(() => {})
+    await waitFor(() => expect(within(heroe()).queryByText(/25/)).toBeNull())
+    expect(within(tarjeta('cards.uniqueCustomers')).queryByText(/vs/)).toBeNull()
+  })
+
+  it('una recarga de HOY que falla también quita las flechas, aunque el periodo anterior esté bien (Codex r1 #3)', async () => {
+    pintar('RETAIL', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(within(heroe()).getByText(/25/)).toBeInTheDocument())
+    await sinConsultasEnCamino()
+    red.rutas = red.rutas.map(([p, r]) => [p, p === BASICO ? new Error('500') : r])
+    await client.refetchQueries({ queryKey: ['basic_metrics'] }).catch(() => {})
+    await waitFor(() => expect(within(heroe()).queryByText(/25/)).toBeNull())
+  })
+
+  it('con cobros del QR anterior sin leer en el periodo anterior, ninguna tarjeta compara (Codex r1 #4)', async () => {
+    pintar('RETAIL', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, { ...tarjetas(0, 0), legacyUnavailable: true }],
+    ])
+    await waitFor(() => expect(valor('cards.uniqueCustomers')).toBe('7'))
+    await sinConsultasEnCamino()
+    expect(within(heroe()).queryByText('comparison.new')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/ vs /)
   })
 })
