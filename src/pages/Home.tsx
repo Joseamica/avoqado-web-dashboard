@@ -47,7 +47,7 @@ import { HAYCASH_ONBOARDING_URL, openPartner } from '@/config/partners'
 import { StaffRole } from '@/types'
 import { PerformanceChart } from '@/components/home/PerformanceChart'
 import { Currency } from '@/utils/currency'
-import { buildCompareOptions, detectRangeKind, type CompareOption } from '@/utils/dashboard-comparison'
+import { buildCompareOptions, detectRangeKind, periodoEnCurso, type CompareOption } from '@/utils/dashboard-comparison'
 import { getToday, useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useQuery } from '@tanstack/react-query'
@@ -150,6 +150,23 @@ export default function Home() {
     () => compareOptions.find(opt => opt.id === compareOptionId) ?? compareOptions[0],
     [compareOptions, compareOptionId],
   )
+
+  // hz:38821b26:D2 — con el Inicio abierto de un día a otro, «Hoy» seguía marcado pero las cifras eran las del día que ya había
+  // terminado, hasta recargar. Cuando el reloj del Inicio avanza y el periodo elegido iba en curso y terminó, se pasa al que va en
+  // curso junto con su comparación. Se ajusta al pintar (no en un efecto) para que ese paso no pida nada con el periodo viejo: ni
+  // su última lectura ni una comparación a medias. «Ayer» o un rango a mano no se mueven.
+  const { ahora } = dashboardData
+  const [ahoraVisto, setAhoraVisto] = useState(ahora)
+  if (ahoraVisto !== ahora) {
+    setAhoraVisto(ahora)
+    const alDia = periodoEnCurso(selectedRange, venueTimezone, ahoraVisto, ahora)
+    if (alDia) {
+      // El periodo nuevo es del mismo tipo (día, semana…): la comparación elegida sigue existiendo, ahora contra él.
+      const comparada = buildCompareOptions(alDia, venueTimezone, localeCode).find(opt => opt.id === compareOptionId)
+      setSelectedRange(alDia)
+      if (comparada) setCompareRange(comparada.range)
+    }
+  }
 
   // When the selected range kind changes, the previously chosen option may no
   // longer exist (e.g. switching from "Hoy" → "Este mes" makes 'weeks52' invalid).
@@ -275,7 +292,8 @@ export default function Home() {
   //   - resto: el rango formateado completo (4 may - 7 may 2026)
   const currentPeriodLabel = useMemo(() => {
     const kind = detectRangeKind(selectedRange, venueTimezone)
-    const now = DateTime.now().setZone(venueTimezone)
+    // Con el reloj del Inicio: «Ayer» elegido a propósito deja de decir «Ayer» cuando cambia el día (hz:38821b26:D2).
+    const now = DateTime.fromMillis(ahora).setZone(venueTimezone)
     const from = DateTime.fromJSDate(selectedRange.from).setZone(venueTimezone)
 
     if (kind === 'day') {
@@ -283,7 +301,7 @@ export default function Home() {
       if (from.hasSame(now.minus({ days: 1 }), 'day')) return formatRangeLabel(selectedRange, t('newHome.datePicker.yesterday'))
     }
     return formatRangeLabel(selectedRange)
-  }, [selectedRange, venueTimezone, formatRangeLabel, t])
+  }, [selectedRange, venueTimezone, formatRangeLabel, t, ahora])
 
   // hz:117e7d39:D9: si el periodo anterior se leyó «hasta la misma hora», la leyenda dice hasta cuándo:
   // «mar, 1 dic 2026 · hasta 12:00 p.m.».

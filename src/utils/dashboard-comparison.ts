@@ -211,3 +211,17 @@ export function moverDelPeriodo(actual: DateRange, anterior: DateRange, timezone
     ].find(mueve) ?? { milliseconds: +desde - +antes }
   )
 }
+
+/**
+ * hz:38821b26:D2 — el Inicio abierto de un día a otro: si el periodo elegido iba en curso en el paso anterior del reloj (`antes`) y
+ * ya terminó, devuelve el que va en curso («Hoy» pasa al día de hoy; lo mismo la semana, el mes y el año completos). `null` si no
+ * toca moverlo: uno que ya había terminado cuando se eligió («Ayer»), uno que sigue en curso o un rango a mano.
+ * Es la ÚNICA función que decide «el periodo terminó»: si un día el negocio cierra su día a otra hora, se cambia aquí.
+ */
+export function periodoEnCurso(elegido: DateRange, timezone: string, antes: number, ahora: number): DateRange | null {
+  if (antes < +elegido.from || antes > +elegido.to || ahora <= +elegido.to) return null
+  const unidad = detectRangeKind(elegido, timezone)
+  if (unidad === 'custom') return null
+  const hoy = DateTime.fromMillis(ahora).setZone(timezone)
+  return { from: hoy.startOf(unidad).toJSDate(), to: hoy.endOf(unidad).toJSDate() }
+}
