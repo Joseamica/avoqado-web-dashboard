@@ -113,6 +113,23 @@ export function asignadasQueBloquean<T extends CuentaParaVincular>(asignadas: T[
   return asignadas.filter(cuenta => !sePuedeVincular(cuenta, terminal))
 }
 
+/**
+ * Las cuentas del negocio con las que cobra una terminal SIN cuentas propias. Misma regla con la que el SERVIDOR la
+ * configura (`terminal.tpv.controller.ts`): con al menos una propia usa sólo ésas (aquí: no hereda nada); sin propias,
+ * las del negocio (principal, secundaria, terciaria), sólo las activas.
+ */
+export function cuentasQueHeredaDelNegocio<T extends { id: string; active?: boolean }>(
+  idsPropios: readonly string[],
+  delNegocio: ReadonlyArray<T | null | undefined>,
+): T[] {
+  if (idsPropios.length > 0) return []
+  const heredadas = new Map<string, T>()
+  for (const cuenta of delNegocio) {
+    if (cuenta && cuenta.active !== false && !heredadas.has(cuenta.id)) heredadas.set(cuenta.id, cuenta)
+  }
+  return [...heredadas.values()]
+}
+
 export type ActivationRoute = 'bindSerial' | 'generateCode'
 
 export function getActivationRoute(device: Pick<DeviceListInput, 'status' | 'serialNumber'>): ActivationRoute {
