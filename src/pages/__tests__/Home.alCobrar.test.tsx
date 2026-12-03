@@ -4,7 +4,7 @@
  * actual; el anterior no cambia. El hook es el de verdad (TanStack real); la red y el socket son fingidos.
  */
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { configure, render, screen, waitFor } from '@testing-library/react'
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,16 +18,18 @@ const m = vi.hoisted(() => ({
   hash: '',
   puedeAsistencia: true,
   ANIO_COMPARA: 2020,
-  navegar: [] as string[],
   lecturas: { actual: 0, compara: 0, ventas: 0 },
   demoraActual: 0,
-  socket: { handlers: {} as Record<string, () => void> },
+  socket: { connected: true, handlers: {} as Record<string, () => void> },
+  rangos: [] as string[],
   alCobrar: null as null | ((e: { venueId: string }) => void),
 }))
 vi.mock('@/context/SocketContext', () => ({
   useSocket: () => ({
     socket: {
-      connected: true,
+      get connected() {
+        return m.socket.connected
+      },
       on: (e: string, fn: () => void) => (m.socket.handlers[e] = fn),
       off: (e: string) => delete m.socket.handlers[e],
     },
@@ -42,7 +44,10 @@ vi.mock('@/services/dashboard.progressive.service', () => ({
   DashboardProgressiveService: class {
     getBasicMetrics(rango: { from: Date }) {
       if (rango.from.getUTCFullYear() === m.ANIO_COMPARA) m.lecturas.compara++
-      else m.lecturas.actual++
+      else {
+        m.lecturas.actual++
+        m.rangos.push(rango.from.toISOString())
+      }
       if (m.comparaFalla && rango.from.getUTCFullYear() === m.ANIO_COMPARA) return Promise.reject(new Error('500'))
       if (m.demoraActual && rango.from.getUTCFullYear() !== m.ANIO_COMPARA) {
         const n = m.lecturas.actual
@@ -111,12 +116,16 @@ vi.mock('@/components/home/McpConnectCard', () => ({ McpConnectCard: () => null 
 vi.mock('@/components/announcements/AnnouncementBanner', () => ({ AnnouncementBanner: () => null }))
 vi.mock('@/components/onboarding/HomeSetupChecklist', () => ({ HomeSetupChecklist: () => null }))
 vi.mock('@/components/onboarding/PaymentActivationCard', () => ({ PaymentActivationCard: () => null }))
-vi.mock('@/components/home/HomeDatePicker', () => ({ HomeDatePicker: () => <div data-testid="filtro-fechas" /> }))
-vi.mock('@/components/home/PerformanceChart', () => ({ PerformanceChart: () => <div data-testid="grafica" /> }))
-vi.mock('react-router-dom', async importOriginal => ({
-  ...(await importOriginal<typeof import('react-router-dom')>()),
-  useNavigate: () => (ruta: string) => m.navegar.push(ruta),
+vi.mock('@/components/home/HomeDatePicker', () => ({
+  // Un botón que elige otro periodo (5 de octubre), para cambiar el filtro a media lectura.
+  HomeDatePicker: ({ onChange }: { onChange: (r: { from: Date; to: Date }) => void }) => (
+    <button
+      data-testid="filtro-fechas"
+      onClick={() => onChange({ from: new Date(Date.UTC(2026, 9, 5)), to: new Date(Date.UTC(2026, 9, 6)) })}
+    />
+  ),
 }))
+vi.mock('@/components/home/PerformanceChart', () => ({ PerformanceChart: () => <div data-testid="grafica" /> }))
 vi.mock('@/components/ui/tooltip', () => ({
   TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -164,7 +173,6 @@ function pintar() {
 beforeEach(() => {
   onlineManager.setOnline(true)
   m.pedidos = []
-  m.navegar = []
   m.categoria = 'FOOD_SERVICE'
   m.puedeAsistencia = true
   m.comparaFalla = false
@@ -174,6 +182,8 @@ beforeEach(() => {
   m.alCobrar = null
   m.demoraActual = 0
   m.socket.handlers = {}
+  m.socket.connected = true
+  m.rangos = []
   m.porHora = () => Promise.resolve({ checadorApagado: false, actual: periodo(), anterior: periodo({ cobrado: 1000, ventasPorHora: 250 }) })
 })
 afterEach(() => client?.clear())
@@ -251,5 +261,68 @@ describe('Inicio › se pone al día solo al cobrar (hz:117e7d39:D2)', () => {
     const antes = m.lecturas.actual
     m.socket.handlers.connect()
     await waitFor(() => expect(m.lecturas.actual).toBe(antes + 1), { timeout: 5000 })
+  })
+  it('Codex D2 r3 #1: si el dueño pasa a «Centro de negocios» mientras se espera la lectura en camino, la fila oculta ya no se pide', async () => {
+    let soltar = () => {}
+    m.porHora = () =>
+      new Promise(r => {
+        soltar = () => r({ checadorApagado: false, actual: periodo(), anterior: periodo({ cobrado: 1000, ventasPorHora: 250 }) })
+      })
+    pintar()
+    await waitFor(() => expect(m.pedidos.length).toBe(1)) // la fila sigue cargando
+    cobro()
+    await pausa(1300) // la relectura ya está esperando la que iba en camino
+    fireEvent.mouseDown(screen.getByText('newHome.tabs.configuration'), { button: 0 })
+    await pausa(200)
+    soltar()
+    await pausa(1500)
+    expect(m.pedidos.length).toBe(1)
+  })
+
+  it('Codex D2 r3 #1: si cambia el periodo mientras se espera la lectura en camino, el periodo nuevo se pide UNA vez', async () => {
+    m.demoraActual = 2500
+    pintar()
+    await waitFor(() => expect(m.lecturas.actual).toBe(1)) // la primera carga sigue en camino
+    cobro()
+    await pausa(1300)
+    m.demoraActual = 0
+    fireEvent.click(screen.getByTestId('filtro-fechas'))
+    await pausa(3000) // termina la primera carga
+    expect(m.rangos.filter(r => r.startsWith('2026-10-05')).length).toBe(1)
+  })
+
+  it('Codex D2 r3 #2: una fila lenta no frena las tarjetas del siguiente cobro', async () => {
+    pintar()
+    await screen.findByText('$300.00/h')
+    await waitFor(() => expect(m.lecturas.ventas).toBe(1))
+    m.porHora = () => new Promise(() => {}) // «Ventas por hora laboral» ya no contesta
+    const inicial = m.lecturas.actual
+    cobro()
+    await waitFor(() => expect(m.lecturas.actual).toBe(inicial + 1), { timeout: 4000 })
+    cobro()
+    await waitFor(() => expect(m.lecturas.actual).toBe(inicial + 2), { timeout: 3000 })
+  })
+
+  it('Codex D2 r3 #3: el Inicio se abrió con el socket caído; al conectarse relee lo que ya había llegado', async () => {
+    m.socket.connected = false
+    pintar()
+    await screen.findByText('$300.00/h')
+    await waitFor(() => expect(m.socket.handlers.connect).toBeDefined())
+    const antes = m.lecturas.actual
+    m.socket.connected = true
+    m.socket.handlers.connect()
+    await waitFor(() => expect(m.lecturas.actual).toBe(antes + 1), { timeout: 4000 })
+  })
+
+  it('al abrir el panel: si el socket se conecta mientras la primera carga va en camino, no se lee dos veces', async () => {
+    m.socket.connected = false
+    m.demoraActual = 2500
+    pintar()
+    await waitFor(() => expect(m.socket.handlers.connect).toBeDefined())
+    await waitFor(() => expect(m.lecturas.actual).toBe(1))
+    m.socket.connected = true
+    m.socket.handlers.connect()
+    await pausa(4000)
+    expect(m.lecturas.actual).toBe(1)
   })
 })
