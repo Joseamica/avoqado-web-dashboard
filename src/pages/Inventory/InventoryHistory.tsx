@@ -925,6 +925,9 @@ export default function InventoryHistory() {
                         ? translateReason(selectedMovement.reason, qty)
                         : movementTypeLabel(selectedMovement.type).toLowerCase()
 
+                      // Un renglón que no movió el disponible (p. ej. piezas que regresan a un lote retenido) no es «más» ni «menos».
+                      if (qty === 0) return `${reasonLabel} (sigue en ${selectedMovement.previousStock})`
+
                       // Format like Square: "10 recontado (menos que 42)"
                       const direction = isPositive ? 'más que' : 'menos que'
                       const previousValue = isPositive ? selectedMovement.previousStock : selectedMovement.previousStock
