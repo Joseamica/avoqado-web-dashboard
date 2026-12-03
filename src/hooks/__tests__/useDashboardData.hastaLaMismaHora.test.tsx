@@ -89,6 +89,7 @@ afterEach(() => {
   client?.clear()
   vi.useRealTimers()
   focusManager.setFocused(undefined)
+  onlineManager.setOnline(true)
 })
 
 describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117e7d39:D9)', () => {
@@ -227,7 +228,7 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(result.current.comparacionHasta).toBeNull()
   })
 
-  it('🔴 Codex r2 #6: al volver internet, cada lectura del periodo anterior se pide UNA vez (antes: con el corte viejo y otra con el nuevo)', async () => {
+  it('🔴 Codex r2 #6 y r3 #3: al volver internet dentro del mismo paso, «Hoy» se relee y el periodo anterior no (su corte no cambió)', async () => {
     red.responder = que => (que === 'ventas' ? desglose : tarjetas)
     const { result } = montar({ conDesglose: true })
     await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12]))
@@ -236,13 +237,74 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     vi.setSystemTime(new Date('2026-12-02T18:03:00.000Z'))
     act(() => onlineManager.setOnline(false))
     act(() => onlineManager.setOnline(true))
-    await waitFor(() => expect(hasta('ventas', AYER.desde)).toHaveLength(2))
+    await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(2))
     await act(async () => {
       await new Promise(r => setTimeout(r, 50))
     })
 
-    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12])
-    expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12])
+    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12])
+    expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12])
+  })
+
+  it('🔴 Codex r3 #3: 15 minutos sin internet con la pestaña a la vista: el reloj espera y, al volver, el periodo anterior se pide UNA vez, con el corte de ese momento', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({}, MEDIODIA, { shouldAdvanceTime: true })
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+
+    act(() => onlineManager.setOnline(false))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15 * 60_000 + 1_000)
+    })
+    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12])
+    // La leyenda sigue diciendo hasta dónde llega lo que está en pantalla.
+    expect(result.current.comparacionHasta?.toISOString()).toBe(AYER_A_LAS_12)
+
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(hasta('basico', AYER.desde).length).toBeGreaterThan(1))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(hasta('basico', AYER.desde)).toHaveLength(2)
+    expect(hasta('basico', AYER.desde)[1] >= '2026-12-01T18:15:00.000Z').toBe(true)
+  })
+
+  it('🔴 Codex r3 #1: una lectura de «Hoy» que salió antes de la medianoche y sigue en camino no cuenta como la última: al cerrar el día sale otra', async () => {
+    let soltar = (_: unknown) => {}
+    let colgada: Promise<unknown> | null = null
+    red.responder = () => tarjetas
+    // 23:58 del 2-dic en Ciudad de México.
+    const { result } = montar({}, '2026-12-03T05:58:00.000Z', { shouldAdvanceTime: true })
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+
+    // Un cobro a las 23:58 relee «Hoy», y el servidor tarda en contestar.
+    red.responder = (que, desde) =>
+      que === 'basico' && desde === HOY.desde && !colgada ? (colgada = new Promise(r => (soltar = r))) : tarjetas
+    act(() => void client.refetchQueries({ queryKey: ['basic_metrics'] }))
+    await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(2))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * 60_000 + 31_000)
+    })
+    await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(3))
+    soltar(tarjetas)
+  })
+
+  it('🔴 Codex r3 #7: con «Rendimiento» fuera de la vista (otra pestaña del Inicio) el reloj no pide nada; al volver se pone al día', async () => {
+    red.responder = () => tarjetas
+    const opciones = { relojEnPausa: true }
+    const { result, rerender } = montar(opciones, MEDIODIA, { shouldAdvanceTime: true })
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11 * 60_000)
+    })
+    expect(red.pedidas).toHaveLength(2)
+
+    opciones.relojEnPausa = false
+    rerender()
+    await waitFor(() => expect(hasta('basico', AYER.desde)).toHaveLength(2))
+    expect(hasta('basico', AYER.desde)[1] >= '2026-12-01T18:10:00.000Z').toBe(true)
+    await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(2))
   })
 
   it('🔴 Codex r1 #8: las reservas del periodo anterior completo se leen una vez, no en cada corte', async () => {

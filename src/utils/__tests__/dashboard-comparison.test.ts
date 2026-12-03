@@ -100,8 +100,16 @@ describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que ll
     expect([hora(r.from), hora(r.to)]).toEqual(['2027-01-31 00:00', '2027-01-31 12:00'])
   })
 
-  // La familia entera, no caso por caso (Codex r1 #3 y r2 #3 eran la misma: deducir la unidad de dos rangos). Para CADA día de dos
-  // años (uno bisiesto) y CADA comparación que arma el Inicio, el corte deducido es el de la unidad con que se armó.
+  it('🔴 Codex r3 #2: un rango a mano de 91 días (1-dic a 29-feb) contra «período anterior», que también «cuadra» con 3 meses: corta 91 días antes', () => {
+    const actual = { from: en('2027-12-01T00:00').toJSDate(), to: en('2028-02-29T00:00').endOf('day').toJSDate() }
+    const periodo = buildCompareOptions(actual, tz, 'es').find(o => o.id === 'period')!
+    const r = cortarALaMismaHora(actual, periodo.range, tz, en('2027-12-31T12:00').toJSDate())
+    expect([hora(r.from), hora(r.to)]).toEqual(['2027-09-01 00:00', '2027-10-01 12:00'])
+  })
+
+  // La familia entera, no caso por caso (Codex r1 #3, r2 #3 y r3 #2 eran la misma: deducir la unidad de dos rangos). Para CADA día
+  // de dos años (uno bisiesto) y CADA comparación que arma el Inicio, el corte es el de la unidad con que se armó, que desde r3
+  // viaja con el rango (`mover`): ya no se deduce.
   it('cada día de 2027 y 2028, con cada periodo y cada comparación del Inicio: el corte es «ahora» movido la unidad de esa opción', () => {
     const unidad: Record<string, Record<string, object>> = {
       dia: { day: { days: 1 }, weekday: { weeks: 1 }, weeks4: { weeks: 4 }, weeks52: { weeks: 52 }, year: { years: 1 } },
@@ -109,6 +117,7 @@ describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que ll
       mes: { month: { months: 1 }, year: { years: 1 } },
       anio: { year: { years: 1 }, years2: { years: 2 }, years3: { years: 3 } },
       diez: { period: { days: 10 }, year: { years: 1 } },
+      noventa: { period: { days: 91 }, year: { years: 1 } },
     }
     const malos: string[] = []
     for (let d = en('2027-01-01T12:00'); d.year < 2029; d = d.plus({ days: 1 })) {
@@ -119,6 +128,7 @@ describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que ll
         mes: de(d.startOf('month'), d.endOf('month')),
         anio: de(d.startOf('year'), d.endOf('year')),
         diez: de(d.minus({ days: 9 }), d),
+        noventa: de(d.minus({ days: 90 }), d),
       }
       for (const [nombre, actual] of Object.entries(periodos)) {
         const opciones = buildCompareOptions(actual, tz, 'es')
@@ -130,6 +140,7 @@ describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que ll
         )
           malos.push(`${d.toISODate()} ${nombre}: otras opciones`)
         for (const o of opciones) {
+          if (!o.range.mover) malos.push(`${d.toISODate()} ${nombre}/${o.id}: sin su unidad`)
           const esperado = Math.min(+d.minus(unidad[nombre][o.id]), +o.range.to)
           const r = cortarALaMismaHora(actual, o.range, tz, d.toJSDate())
           if (+r.from !== +o.range.from || +r.to !== esperado) malos.push(`${d.toISODate()} ${nombre}/${o.id}: ${hora(r.to)}`)

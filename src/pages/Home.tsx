@@ -62,7 +62,9 @@ const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n
 
 export default function Home() {
   const { t, i18n } = useTranslation('home')
-  const dashboardData = useDashboardData({ conDesglose: true })
+  const location = useLocation()
+  // Con «Centro de negocios» a la vista nadie ve la comparación: el reloj de «Rendimiento» no pide nada (hz:117e7d39:D9, Codex r3 #7).
+  const dashboardData = useDashboardData({ conDesglose: true, relojEnPausa: location.hash === '#business' })
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -77,7 +79,6 @@ export default function Home() {
   const { role, can } = useAccess()
   const isAdmin = role != null && getRoleHierarchyLevel(role) >= ROLE_HIERARCHY[StaffRole.ADMIN]
   const navigate = useNavigate()
-  const location = useLocation()
 
   const quickActions = useMemo(
     () => [

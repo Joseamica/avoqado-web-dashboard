@@ -5,6 +5,8 @@ export type RangeKind = 'day' | 'week' | 'month' | 'year' | 'custom'
 export interface DateRange {
   from: Date
   to: Date
+  /** Sólo en un periodo de comparación: cuánto se movió el periodo actual para armarlo (hz:117e7d39:D9, Codex r3 #2). */
+  mover?: DurationLikeObject
 }
 
 export interface CompareOption {
@@ -54,7 +56,7 @@ export function detectRangeKind(range: DateRange, timezone: string): RangeKind {
 const subtract = (range: DateRange, timezone: string, dur: DurationLikeObject): DateRange => {
   const from = DateTime.fromJSDate(range.from).setZone(timezone).minus(dur)
   const to = DateTime.fromJSDate(range.to).setZone(timezone).minus(dur)
-  return { from: from.toJSDate(), to: to.toJSDate() }
+  return { from: from.toJSDate(), to: to.toJSDate(), mover: dur }
 }
 
 const formatDayLabel = (date: Date, timezone: string, locale: string): string =>
@@ -127,7 +129,7 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
     // Mes completo contra mes completo: restar a cada punta dejaba noviembre contra el 1–30 de octubre (Codex r5 #3).
     const mesCompleto = (dur: DurationLikeObject): DateRange => {
       const from = DateTime.fromJSDate(range.from).setZone(timezone).minus(dur).startOf('month')
-      return { from: from.toJSDate(), to: from.endOf('month').toJSDate() }
+      return { from: from.toJSDate(), to: from.endOf('month').toJSDate(), mover: dur }
     }
     const month = mesCompleto({ months: 1 })
     const year = mesCompleto({ years: 1 })
@@ -155,6 +157,7 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
   const period: DateRange = {
     from: fromDt.minus({ days }).toJSDate(),
     to: toDt.minus({ days }).toJSDate(),
+    mover: { days },
   }
   const year = subtract(range, timezone, { years: 1 })
   return [
@@ -165,8 +168,13 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
 
 /**
  * hz:117e7d39:D9 — «hasta la misma hora», la misma definición que el Resumen de ventas (`rangoComparado` del SERVIDOR): si el periodo
- * actual va a la mitad, el anterior se lee sólo hasta el mismo momento, movido lo mismo que el periodo (años, meses o días del
- * calendario del negocio; si no cuadra ninguno, el tiempo exacto). Un periodo que ya terminó o que no ha empezado se compara completo.
+ * actual va a la mitad, el anterior se lee sólo hasta el mismo momento, movido lo mismo que el periodo. Un periodo que ya terminó o
+ * que no ha empezado se compara completo.
+ *
+ * Cuánto se movió lo dice el propio rango (`anterior.mover`, que pone `buildCompareOptions`): quien lo armó lo sabe. Deducirlo de
+ * los dos rangos falló tres rondas seguidas (Codex r1 #3, r2 #3, r3 #2: 91 días también «cuadran» con 3 meses). Sólo se deduce
+ * (años, meses o días del calendario del negocio; si no cuadra ninguno, el tiempo exacto) para un rango que no lo trae: el de
+ * arranque del hook («Hoy» contra «Ayer») y los de «Gráficas (Home)», que es legacy.
  */
 export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timezone: string, ahora: Date = new Date()): DateRange {
   if (+ahora <= +actual.from || +ahora >= +actual.to) return anterior
@@ -181,11 +189,12 @@ export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timez
     +antes.plus(m) === +desde &&
     +desde.minus(m) === +antes &&
     (+hastaAntes.plus(m) === +hasta || +hasta.minus(m) === +hastaAntes)
-  const mover: DurationLikeObject = [
-    { years: anios },
-    { months: anios * 12 + desde.month - antes.month },
-    { days: Math.round(desde.startOf('day').diff(antes.startOf('day'), 'days').days) },
-  ].find(mueve) ?? { milliseconds: +desde - +antes }
+  const mover: DurationLikeObject = anterior.mover ??
+    [
+      { years: anios },
+      { months: anios * 12 + desde.month - antes.month },
+      { days: Math.round(desde.startOf('day').diff(antes.startOf('day'), 'days').days) },
+    ].find(mueve) ?? { milliseconds: +desde - +antes }
   const corte = en(ahora).minus(mover)
   return +corte < +anterior.to ? { from: anterior.from, to: corte.toJSDate() } : anterior
 }
