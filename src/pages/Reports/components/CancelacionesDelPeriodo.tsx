@@ -1,14 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { useAccess } from '@/hooks/use-access'
 import { useSocket } from '@/context/SocketContext'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { getOrdersSummary } from '@/services/order.service'
 import { orderTabCounts } from '@/pages/Order/orderSummary'
 import { direccionDePedidos } from '@/pages/Order/pedidosDesdeLaDireccion'
+import { prefijoDeResumenes, resumenDeCancelados, resumenDePedidos, sinFiltros } from '@/pages/Order/resumenesDePedidos'
 
 /** El servidor avisa `order_updated` con cada cambio de una cuenta (también al agregar un producto): los avisos de 2 s se juntan en
  *  una lectura, que sale a más tardar 2 s después del PRIMERO (una racha larga no la va empujando). */
@@ -27,7 +27,8 @@ interface Props {
 /**
  * «Cancelaciones» del Resumen de ventas (hz:e9a77248:A, 2-dic-2026): cuántas cuentas se cancelaron y cuántas tienen productos
  * anulados entre las abiertas en el periodo, cada cifra con su enlace a Pedidos. Informativo: no es venta ni suma a ninguna cifra, y
- * no lleva moneda. Las cifras salen del MISMO resumen de Pedidos al que llevan los enlaces, para que nunca difieran.
+ * no lleva moneda. Las cifras son LAS MISMAS lecturas de Pedidos a las que llevan los enlaces (misma clave de la caché, Codex A r2 ·
+ * R1): al tocar una, Pedidos abre con ese número y los dos se refrescan juntos.
  */
 export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endDate }: Props) {
   const { t } = useTranslation('reports')
@@ -35,7 +36,12 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
   const { can } = useAccess()
   // `can` es falso mientras los permisos se resuelven: hasta entonces no se pide nada.
   const permitido = can('orders:read') && !!venueId
+  const queryClient = useQueryClient()
 
+  // El periodo del enlace y de la clave son los mismos objetos: Pedidos los lee de la dirección con el mismo texto ISO.
+  const from = new Date(startDate)
+  const to = new Date(endDate)
+  const filtros = sinFiltros({ from, to })
   const lectura = {
     enabled: permitido,
     staleTime: 30_000,
@@ -44,20 +50,18 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
     // Sólo con la pestaña visible (`refetchIntervalInBackground` queda en falso).
     refetchInterval: RELECTURA_DE_RESPALDO_MS,
   } as const
-  const canceladas = useQuery({
-    queryKey: ['orders-summary', venueId, 'resumen-cancelaciones', 'canceladas', startDate, endDate],
-    queryFn: () => getOrdersSummary(venueId, { statuses: ['CANCELLED'], startDate, endDate }, {}),
-    ...lectura,
-  })
-  const conAnulados = useQuery({
-    queryKey: ['orders-summary', venueId, 'resumen-cancelaciones', 'con-anulados', startDate, endDate],
-    queryFn: () => getOrdersSummary(venueId, { withVoids: true, startDate, endDate }, {}),
-    ...lectura,
-  })
+  const canceladas = useQuery({ ...resumenDeCancelados(venueId, filtros), ...lectura })
+  const conAnulados = useQuery({ ...resumenDePedidos(venueId, filtros, true), ...lectura })
 
+  // Se invalidan (nunca `refetch()`, que cancela la lectura en curso: con avisos más seguidos que las respuestas el número se quedaba
+  // fijo). Sólo se releen las lecturas activas y permitidas; las de Pedidos en la caché quedan viejas y se piden al abrirlo. Si ya iba
+  // una lectura, pudo salir antes del aviso: al terminar se pide una más.
   const releer = () => {
-    void canceladas.refetch()
-    void conAnulados.refetch()
+    const prefijo = prefijoDeResumenes(venueId)
+    const enVuelo = queryClient.isFetching({ queryKey: prefijo }) > 0
+    void queryClient.invalidateQueries({ queryKey: prefijo }, { cancelRefetch: false }).then(() => {
+      if (enVuelo) void queryClient.invalidateQueries({ queryKey: prefijo }, { cancelRefetch: false })
+    })
   }
 
   // Una anulación y una cancelación avisan por `order_updated`: mientras el Resumen está abierto, el renglón se pone al día solo.
@@ -95,8 +99,6 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
 
   const fallo = falloDeCarga(canceladas) || falloDeCarga(conAnulados)
   const cargando = !fallo && (canceladas.data === undefined || conAnulados.data === undefined)
-  const from = new Date(startDate)
-  const to = new Date(endDate)
   const base = `${fullBasePath}/orders`
 
   let cuerpo: ReactNode

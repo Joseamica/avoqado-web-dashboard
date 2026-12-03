@@ -73,6 +73,7 @@ import {
 } from './orderSummary'
 import { describeOrderMutationError } from './orderMutationError'
 import { conAnuladosAlBorrar, conAnuladosEnLaConsulta, parametrosDePedidos, pedidosDesdeLaDireccion } from './pedidosDesdeLaDireccion'
+import { resumenDeCancelados, resumenDePedidos, type FiltrosDelResumen } from './resumenesDePedidos'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
 // Table interface for dropdowns
@@ -266,37 +267,22 @@ export default function Orders() {
   // TODOS los filtros — los del listado y los de monto (total/propina) que antes se aplicaban
   // aquí sobre 10,000 filas. `groups` = sólo los del listado (pestañas); `filteredGroups` =
   // también los de monto (tarjetas). La pestaña activa se aplica sobre los grupos.
+  // La clave y la petición salen de `resumenesDePedidos`: el renglón «Cancelaciones» del Resumen de ventas lee la MISMA entrada
+  // (Codex A r2 · R1). Lleva el filtro donde se aplica: en «Cancelados» la pestaña lo suspende también aquí (Codex A r1 #3), así que
+  // ahí no hace falta confirmarlo y una falla de esta lectura no depende de él. Fuera de ella es el que confirma que el SERVIDOR lo
+  // entiende.
+  const filtrosDelResumen: FiltrosDelResumen = {
+    statusFilter,
+    typeFilter,
+    tableFilter,
+    waiterFilter,
+    dateRange,
+    search: debouncedSearchTerm,
+    totalFilter,
+    tipFilter,
+  }
   const summaryQuery = useQuery({
-    queryKey: [
-      'orders-summary',
-      venueId,
-      statusFilter,
-      typeFilter,
-      tableFilter,
-      waiterFilter,
-      dateRange,
-      debouncedSearchTerm,
-      totalFilter,
-      tipFilter,
-      conAnulados,
-    ],
-    queryFn: () =>
-      orderService.getOrdersSummary(
-        venueId,
-        {
-          statuses: statusFilter.length > 0 ? statusFilter : undefined,
-          types: typeFilter.length > 0 ? typeFilter : undefined,
-          tableIds: tableFilter.length > 0 ? tableFilter : undefined,
-          staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
-          search: debouncedSearchTerm || undefined,
-          startDate: dateRange.from.toISOString(),
-          endDate: dateRange.to.toISOString(),
-          // Lleva el filtro donde se aplica: en «Cancelados» la pestaña lo suspende también aquí (Codex A r1 #3), así que ahí no hace
-          // falta confirmarlo y una falla de esta lectura no depende de él. Fuera de ella es el que confirma que el SERVIDOR lo entiende.
-          withVoids: conAnulados || undefined,
-        },
-        { total: totalFilter, tip: tipFilter },
-      ),
+    ...resumenDePedidos(venueId, filtrosDelResumen, conAnulados),
     // Con el filtro, la confirmación sale de una respuesta de AHORA (abajo): una llave ya guardada se vuelve a preguntar siempre.
     staleTime: conAnulados ? 0 : 30 * 1000,
     retry: 1,
@@ -439,32 +425,7 @@ export default function Orders() {
   // 🔴 Nunca lleva `withVoids` (hz:e9a77248:A): la pestaña «Cancelados» suspende ese filtro, así que su número es el mismo que enseña
   // al tocarla, desde cualquier pestaña y con el filtro prendido o no.
   const cancelledSummaryQuery = useQuery({
-    queryKey: [
-      'orders-summary',
-      venueId,
-      'cancelados',
-      typeFilter,
-      tableFilter,
-      waiterFilter,
-      dateRange,
-      debouncedSearchTerm,
-      totalFilter,
-      tipFilter,
-    ],
-    queryFn: () =>
-      orderService.getOrdersSummary(
-        venueId,
-        {
-          statuses: ['CANCELLED'],
-          types: typeFilter.length > 0 ? typeFilter : undefined,
-          tableIds: tableFilter.length > 0 ? tableFilter : undefined,
-          staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
-          search: debouncedSearchTerm || undefined,
-          startDate: dateRange.from.toISOString(),
-          endDate: dateRange.to.toISOString(),
-        },
-        { total: totalFilter, tip: tipFilter },
-      ),
+    ...resumenDeCancelados(venueId, filtrosDelResumen),
     staleTime: 30 * 1000,
     retry: 1,
     refetchOnWindowFocus: false,

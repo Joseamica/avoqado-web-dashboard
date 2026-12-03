@@ -123,11 +123,21 @@ describe('CancelacionesDelPeriodo · lo que dice el renglón', () => {
     expect(anuladas.getAttribute('href')).toContain('withVoids=1')
   })
 
-  it('pide dos lecturas del resumen de Pedidos con el rango efectivo: las canceladas y las cuentas con anulaciones', async () => {
-    pintar()
+  it('pide dos lecturas del resumen de Pedidos con el rango efectivo, con las MISMAS claves que Pedidos sin filtros (Codex A r2 · R1)', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })
+    pintar(client)
     await screen.findByRole('link', { name: /cancelled/ })
-    expect(lecturas('cancel')).toEqual([{ venueId: 'v1', filters: { statuses: ['CANCELLED'], startDate: INICIO, endDate: FIN }, client: {} }])
-    expect(lecturas('voids')).toEqual([{ venueId: 'v1', filters: { withVoids: true, startDate: INICIO, endDate: FIN }, client: {} }])
+    // Lo que pide Pedidos sin filtros: los de monto van vacíos (`null`), no ausentes.
+    expect(lecturas('cancel')).toEqual([
+      { venueId: 'v1', filters: { statuses: ['CANCELLED'], startDate: INICIO, endDate: FIN }, client: { total: null, tip: null } },
+    ])
+    expect(lecturas('voids')).toEqual([
+      { venueId: 'v1', filters: { withVoids: true, startDate: INICIO, endDate: FIN }, client: { total: null, tip: null } },
+    ])
+    // Las entradas de la caché son las de Pedidos con las fechas del enlace (`?tab=cancelled&from&to` y `?withVoids=1&from&to`).
+    const periodo = { from: new Date(INICIO), to: new Date(FIN) }
+    expect(client.getQueryData(['orders-summary', 'v1', 'cancelados', [], [], [], periodo, '', null, null])).toBeDefined()
+    expect(client.getQueryData(['orders-summary', 'v1', [], [], [], [], periodo, '', null, null, true])).toBeDefined()
   })
 
   it('N sale de las canceladas y K es el total de cuentas de la segunda lectura (también las abiertas)', async () => {
@@ -259,6 +269,33 @@ describe('CancelacionesDelPeriodo · se vuelve a leer cuando el SERVIDOR avisa u
     // Una relectura cada 3 s mientras dura la racha (antes: ninguna en 30 s).
     await waitFor(() => expect(lecturas('cancel').length - 1).toBeGreaterThanOrEqual(10))
     expect(lecturas('voids')).toHaveLength(lecturas('cancel').length)
+  })
+
+  it('avisos cada 1.5 s con respuestas más lentas (3.5 s): el número se pone al día durante la racha, no se queda fijo (Codex A r2 · R1)', async () => {
+    // El SERVIDOR: cada aviso es una cuenta más cancelada; cada respuesta dice lo que había al pedirla y tarda 3.5 s.
+    let canceladasAhora = 1
+    contestar(1, 0)
+    pintar()
+    expect(await screen.findByRole('link', { name: 'salesSummary.cancellations.cancelled(count=1)' })).toBeInTheDocument()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    h.responder = filters => {
+      const n = canceladasAhora
+      const cuerpo = filters.withVoids ? resumen({}, { withVoids: true }) : resumen({ CANCELLED: n })
+      return new Promise(r => setTimeout(() => r(cuerpo), 3_500))
+    }
+    const visto = () => {
+      const enlace = screen.queryByRole('link', { name: /cancelled\(count=/ })
+      return enlace?.textContent ?? ''
+    }
+    const vistos = new Set<string>([visto()])
+    for (let i = 0; i < 21; i++) {
+      canceladasAhora++
+      emitir({ orderId: `o${i}` })
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_500)))
+      vistos.add(visto())
+    }
+    // Antes: cada relectura cancelaba la anterior y el número seguía en 1 hasta que paraba la racha.
+    expect(vistos.size).toBeGreaterThanOrEqual(4)
   })
 
   it('un `connect` (el socket volvió) también relee: pudo perderse un aviso', async () => {

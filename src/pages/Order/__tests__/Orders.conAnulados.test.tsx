@@ -14,6 +14,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import Orders from '../Orders'
+import { CancelacionesDelPeriodo } from '@/pages/Reports/components/CancelacionesDelPeriodo'
 
 type Params = Record<string, string | undefined>
 const m = vi.hoisted(() => ({
@@ -27,6 +28,8 @@ const m = vi.hoisted(() => ({
   compuerta: null as Promise<void> | null,
   /** Cómo contesta el resumen general SIN el filtro (ni estados): el de las pestañas fuera de «Cancelados» con el filtro. */
   resumenGeneral: 'ok' as 'ok' | 'colgado' | 'falla',
+  /** Si el resumen de «Cancelados» deja de contestar. */
+  canceladosColgado: false,
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
   venue: {
     venueId: 'v1',
@@ -70,6 +73,7 @@ vi.mock('@/api', () => {
         if (m.resumenConFiltro === 'falla') throw new Error('500')
         return { data: { data: resumen(m.resumenConFiltro === 'confirma' ? { withVoids: true } : {}) } }
       }
+      if (params.statuses === 'CANCELLED' && m.canceladosColgado) return new Promise(() => {})
       if (params.statuses !== 'CANCELLED') {
         if (m.resumenGeneral === 'colgado') return new Promise(() => {})
         if (m.resumenGeneral === 'falla') throw new Error('500')
@@ -162,6 +166,7 @@ beforeEach(() => {
   m.resumenConFiltro = 'confirma'
   m.compuerta = null
   m.resumenGeneral = 'ok'
+  m.canceladosColgado = false
 })
 afterEach(() => {
   cleanup()
@@ -292,5 +297,56 @@ describe('Pedidos · «Exportar» con el filtro no se usa mientras la confirmaci
     expect(m.envios).toEqual([])
     expect(m.pedidas.filter(p => p.url.endsWith('/orders/export'))).toEqual([])
     expect(screen.getByText('exportDialog.waitingConfirmation')).toBeInTheDocument()
+  })
+})
+
+describe('Resumen de ventas → Pedidos: el renglón y Pedidos leen la MISMA entrada de la caché (Codex A r2 · R1)', () => {
+  /** Pinta el renglón del Resumen con el periodo y devuelve las direcciones de sus dos enlaces. */
+  async function enlacesDelRenglon() {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })
+    const renglon = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CancelacionesDelPeriodo venueId="v1" fullBasePath="" startDate={DESDE} endDate={HASTA} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const canceladas = await screen.findByRole('link', { name: 'salesSummary.cancellations.cancelled' })
+    const anuladas = screen.getByRole('link', { name: 'salesSummary.cancellations.withVoids' })
+    const out = { canceladas: canceladas.getAttribute('href')!, anuladas: anuladas.getAttribute('href')! }
+    renglon.unmount()
+    return out
+  }
+  const abrirPedidos = (href: string) =>
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[href]}>
+          <Routes>
+            <Route path="/orders" element={<Orders />} />
+          </Routes>
+          <Direccion />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+
+  it('la cifra de canceladas: «Cancelados» abre con el mismo número, sin volver a pedirlo', async () => {
+    const { canceladas } = await enlacesDelRenglon()
+    const pedidasAntes = resumenes().filter(p => p.params.statuses === 'CANCELLED').length
+    expect(pedidasAntes).toBe(1)
+    // Si Pedidos tuviera su propia entrada, tendría que preguntar y no sabría el número.
+    m.canceladosColgado = true
+    abrirPedidos(canceladas)
+    await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2'))
+    expect(resumenes().filter(p => p.params.statuses === 'CANCELLED')).toHaveLength(pedidasAntes)
+  })
+
+  it('la cifra de productos anulados: Pedidos abre con el mismo total mientras lo vuelve a confirmar', async () => {
+    const { anuladas } = await enlacesDelRenglon()
+    expect(new URLSearchParams(anuladas.split('?')[1]).get('withVoids')).toBe('1')
+    m.compuerta = new Promise<void>(() => {})
+    abrirPedidos(anuladas)
+    // El total (3) es el de la entrada que llenó el renglón: la lectura nueva de Pedidos sigue detenida.
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
   })
 })
