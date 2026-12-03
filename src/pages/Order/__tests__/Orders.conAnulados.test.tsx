@@ -1,0 +1,216 @@
+/**
+ * hz:e9a77248:A, ola final (Codex A r1 #2 y #3): Pedidos con «Con productos anulados» en la dirección.
+ * - La confirmación del SERVIDOR (`withVoids: true` en su resumen) sale sólo de la respuesta ACTUAL, nunca de una guardada de antes:
+ *   un SERVIDOR que volvió a una versión anterior ignora el filtro, y con una confirmación vieja se pediría la lista «filtrada» (que en
+ *   realidad trae todas) y se dejaría exportar.
+ * - En «Cancelados» el filtro se suspende también en el resumen general: ninguna petición lo lleva, y una falla de esa lectura filtrada
+ *   ya no esconde las pestañas. El filtro sigue en la dirección y vuelve al salir de la pestaña.
+ * Sólo se finge la red (`@/api`) y lo que necesita una sesión.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, configure, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import Orders from '../Orders'
+
+type Params = Record<string, string | undefined>
+const m = vi.hoisted(() => ({
+  /** Cada lectura que hizo la pantalla. */
+  pedidas: [] as Array<{ url: string; params: Params }>,
+  /** Cómo contesta el resumen pedido CON el filtro. */
+  resumenConFiltro: 'confirma' as 'confirma' | 'viejo' | 'falla',
+  /** Mientras no se suelte, el resumen pedido CON el filtro no contesta. */
+  compuerta: null as Promise<void> | null,
+  t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
+  venue: {
+    venueId: 'v1',
+    venueSlug: 'mi-negocio',
+    fullBasePath: '/venues/mi-negocio',
+    venue: { id: 'v1', name: 'Un negocio', timezone: 'America/Mexico_City' },
+  },
+  auth: {
+    user: { id: 'u1', role: 'OWNER', venues: [] as unknown[] },
+    staffInfo: { role: 'OWNER' },
+    activeVenue: {
+      id: 'v1',
+      name: 'Un negocio',
+      timezone: 'America/Mexico_City',
+      currency: 'MXN',
+      organizationId: 'o1',
+      features: [],
+      modules: [],
+    },
+    allVenues: [] as unknown[],
+    checkFeatureAccess: () => true,
+  },
+}))
+
+const grupo = (status: string, count: number) => ({ status, count, total: count * 100, tipAmount: 0 })
+const resumen = (extra: Record<string, unknown> = {}) => ({
+  groups: [grupo('COMPLETED', 3)],
+  filteredGroups: [grupo('COMPLETED', 3)],
+  total: 3,
+  filteredTotal: 3,
+  ...extra,
+})
+
+vi.mock('@/api', () => {
+  const get = async (url: string, config?: { params?: Params }) => {
+    const params = config?.params ?? {}
+    m.pedidas.push({ url, params })
+    if (url.endsWith('/orders/summary')) {
+      if (params.withVoids === '1') {
+        if (m.compuerta) await m.compuerta
+        if (m.resumenConFiltro === 'falla') throw new Error('500')
+        return { data: { data: resumen(m.resumenConFiltro === 'confirma' ? { withVoids: true } : {}) } }
+      }
+      return {
+        data: {
+          data:
+            params.statuses === 'CANCELLED'
+              ? { groups: [grupo('CANCELLED', 2)], filteredGroups: [grupo('CANCELLED', 2)], total: 2, filteredTotal: 2 }
+              : resumen(),
+        },
+      }
+    }
+    if (url.endsWith('/orders/filter-options'))
+      return { data: { data: { statuses: [], types: [], hasFastSales: false, tables: [], waiters: [] } } }
+    if (url.endsWith('/orders')) return { data: { data: [], meta: { total: 0, totalPages: 1, page: 1 } } }
+    if (url.includes('pay-later-aging')) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
+    return new Promise(() => {})
+  }
+  const post = () => Promise.resolve({ data: { data: {} } })
+  return { default: { get, post, put: post, patch: post, delete: post } }
+})
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => m.auth }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, role: 'OWNER', getDataScope: () => 'venue' }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useTierFeatureAccess: () => ({ hasAccess: true }),
+  useVenueTier: () => ({ hasFeatureAccess: () => true }),
+}))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: () => null }))
+vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => <div data-testid="filtro-fechas" /> }))
+vi.mock('@/components/AddToAIButton', () => ({ AddToAIButton: () => null, default: () => null }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }),
+  Trans: () => null,
+  initReactI18next: { type: '3rdParty', init: () => undefined },
+}))
+vi.mock('@/components/ui/tooltip', () => ({
+  TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}))
+
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
+Element.prototype.scrollIntoView = () => {}
+
+vi.setConfig({ testTimeout: 30_000 })
+configure({ asyncUtilTimeout: 5_000 })
+
+const DESDE = '2026-11-02T06:00:00.000Z'
+const HASTA = '2026-12-02T05:59:59.999Z'
+
+/** La dirección vigente, para ver si el filtro sigue en ella. */
+function Direccion() {
+  return <output data-testid="direccion">{useLocation().search}</output>
+}
+
+let client: QueryClient
+function pintar(busqueda: string, antes?: (c: QueryClient) => void) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })
+  antes?.(client)
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/orders?${busqueda}`]}>
+        <Routes>
+          <Route path="/orders" element={<Orders />} />
+        </Routes>
+        <Direccion />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+const lista = () => m.pedidas.filter(p => p.url.endsWith('/orders'))
+const resumenes = () => m.pedidas.filter(p => p.url.endsWith('/orders/summary'))
+const direccion = () => new URLSearchParams(screen.getByTestId('direccion').textContent ?? '')
+const exportar = () => screen.getByRole('button', { name: 'export.button' })
+
+beforeEach(() => {
+  m.pedidas = []
+  m.resumenConFiltro = 'confirma'
+  m.compuerta = null
+})
+afterEach(() => {
+  cleanup()
+  client?.clear()
+})
+
+describe('Pedidos · la confirmación de «Con productos anulados» sale de la respuesta actual', () => {
+  /** La llave del resumen general con el filtro (sin otros filtros), como la arma la pantalla. */
+  const llaveConFiltro = ['orders-summary', 'v1', [], [], [], [], { from: new Date(DESDE), to: new Date(HASTA) }, '', null, null, true]
+
+  it('con una confirmación guardada de antes y el SERVIDOR que ya no la da: no pide la lista filtrada, no deja exportar y apaga el filtro', async () => {
+    let soltar = () => {}
+    m.compuerta = new Promise<void>(r => (soltar = r))
+    m.resumenConFiltro = 'viejo'
+    // Lo que quedó guardado cuando el SERVIDOR sí entendía el filtro.
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`, c => c.setQueryData(llaveConFiltro, resumen({ withVoids: true })))
+
+    // Mientras no llega la respuesta de ahora, lo guardado no confirma nada.
+    await waitFor(() => expect(resumenes().some(p => p.params.withVoids === '1')).toBe(true))
+    expect(exportar()).toBeDisabled()
+    expect(lista().filter(p => p.params.withVoids)).toEqual([])
+
+    soltar()
+    // La respuesta de ahora no trae la marca: el filtro se apaga (conserva las fechas) y nunca se pidió la lista con él.
+    await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
+    expect(direccion().get('from')).toBe(DESDE)
+    await waitFor(() => expect(lista().length).toBeGreaterThan(0))
+    expect(lista().filter(p => p.params.withVoids)).toEqual([])
+  })
+
+  it('con una confirmación guardada y el SERVIDOR que la sigue dando: vuelve a preguntar, y con la respuesta de ahora pide la lista y deja exportar', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`, c => c.setQueryData(llaveConFiltro, resumen({ withVoids: true })))
+    await waitFor(() => expect(lista().some(p => p.params.withVoids === '1')).toBe(true))
+    expect(resumenes().some(p => p.params.withVoids === '1')).toBe(true)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    expect(direccion().get('withVoids')).toBe('1')
+  })
+
+  it('sin nada guardado y el SERVIDOR que confirma: lista filtrada y «Exportar» habilitado', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(lista().some(p => p.params.withVoids === '1')).toBe(true))
+    await waitFor(() => expect(exportar()).toBeEnabled())
+  })
+})
+
+describe('Pedidos · «Cancelados» suspende el filtro también en el resumen general', () => {
+  it('con el filtro en la dirección, ninguna petición lleva `withVoids` y el filtro sigue en la dirección', async () => {
+    pintar(`tab=cancelled&withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(lista().some(p => p.params.statuses === 'CANCELLED')).toBe(true))
+    await screen.findByText('statusTabs.all')
+    expect(resumenes().length).toBeGreaterThanOrEqual(2)
+    expect(m.pedidas.filter(p => p.params.withVoids)).toEqual([])
+    // Sin confirmación que pedir, no se apaga: al salir de «Cancelados» vuelve como estaba.
+    expect(direccion().get('withVoids')).toBe('1')
+    expect(exportar()).toBeEnabled()
+  })
+
+  it('una falla de la lectura filtrada no esconde las pestañas (en «Cancelados» ya no se pide)', async () => {
+    m.resumenConFiltro = 'falla'
+    pintar(`tab=cancelled&withVoids=1&from=${DESDE}&to=${HASTA}`)
+    expect(await screen.findByText('statusTabs.all')).toBeInTheDocument()
+    expect(screen.getByText('statusTabs.cancelled')).toBeInTheDocument()
+    expect(screen.queryByText('summaryUnavailable')).not.toBeInTheDocument()
+  })
+})

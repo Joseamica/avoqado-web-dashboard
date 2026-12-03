@@ -348,6 +348,8 @@ test('con el filtro prendido, el número de «Cancelados» y su lista no llevan 
   expect(peticiones.slice(antes).filter(p => p.statuses === 'CANCELLED').map(p => p.tipo)).toContain('listado')
   // Ninguna petición de canceladas (número, tarjetas o lista) lleva el filtro, en ninguna pestaña.
   for (const p of peticiones.filter(p => p.statuses === 'CANCELLED')) expect(p.withVoids).toBeNull()
+  // Y en «Cancelados» tampoco el resumen general: la pestaña suspende el filtro en TODO lo que pide (Codex A r1 #3).
+  for (const p of peticiones.slice(antes)) expect(p.withVoids).toBeNull()
   expect(await pildorasDeAnulados(page)).toBe(0)
   expect(direccion(page).params).toEqual({ tab: 'cancelled', withVoids: '1' })
 

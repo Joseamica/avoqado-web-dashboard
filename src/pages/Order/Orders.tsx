@@ -164,8 +164,8 @@ export default function Orders() {
     () => (desdeLaDireccion.from && desdeLaDireccion.to ? { from: desdeLaDireccion.from, to: desdeLaDireccion.to } : rangoPorDefecto),
     [desdeLaDireccion, rangoPorDefecto],
   )
-  // Lo que pide la dirección. En «Cancelados» manda la pestaña (como «Estado»): ahí `conAnulados` no se manda (ni listado ni
-  // exporte; el resumen de canceladas no lo lleva nunca); al volver a otra pestaña regresa como estaba.
+  // Lo que pide la dirección. En «Cancelados» manda la pestaña (como «Estado»): ahí `conAnulados` no se manda (ni listado, ni resumen
+  // general, ni exporte; el resumen de canceladas no lo lleva nunca); sigue en la dirección y al volver a otra pestaña regresa.
   const withVoidsPedido = desdeLaDireccion.withVoids
   const conAnulados = conAnuladosEnLaConsulta(activeStatusTab, withVoidsPedido)
   // Un SERVIDOR viejo ignora `withVoids`: si su resumen no lo confirma se quita el filtro y la píldora deja de ofrecerse.
@@ -278,7 +278,7 @@ export default function Orders() {
       debouncedSearchTerm,
       totalFilter,
       tipFilter,
-      withVoidsPedido,
+      conAnulados,
     ],
     queryFn: () =>
       orderService.getOrdersSummary(
@@ -291,13 +291,14 @@ export default function Orders() {
           search: debouncedSearchTerm || undefined,
           startDate: dateRange.from.toISOString(),
           endDate: dateRange.to.toISOString(),
-          // El resumen siempre lleva lo pedido (también en «Cancelados», donde el filtro está oculto, como «Estado»): es el que
-          // confirma que el SERVIDOR lo entiende (`withVoids: true`).
-          withVoids: withVoidsPedido || undefined,
+          // Lleva el filtro donde se aplica: en «Cancelados» la pestaña lo suspende también aquí (Codex A r1 #3), así que ahí no hace
+          // falta confirmarlo y una falla de esta lectura no depende de él. Fuera de ella es el que confirma que el SERVIDOR lo entiende.
+          withVoids: conAnulados || undefined,
         },
         { total: totalFilter, tip: tipFilter },
       ),
-    staleTime: 30 * 1000,
+    // Con el filtro, la confirmación sale de una respuesta de AHORA (abajo): una llave ya guardada se vuelve a preguntar siempre.
+    staleTime: conAnulados ? 0 : 30 * 1000,
     retry: 1,
     refetchOnWindowFocus: false,
   })
@@ -305,10 +306,14 @@ export default function Orders() {
   // «Con productos anulados» sólo se aplica con la confirmación del SERVIDOR (`withVoids: true` en este resumen): hasta entonces el
   // listado con el filtro no se pide ni se exporta, y la tabla espera (hz:e9a77248:A). Sin la marca (SERVIDOR viejo) se quita el
   // filtro de la vista y de la dirección, con un aviso, y se conserva el rango.
-  const esperandoAnulados = conAnulados && ordersSummary?.withVoids !== true
+  // 🔴 Sólo cuenta la respuesta de AHORA a esta llave (leída desde que la pantalla la usa, y la última lectura salió bien), nunca una
+  // guardada de antes: un SERVIDOR que regresó a una versión anterior ignora el filtro, y con una confirmación vieja se pediría la lista
+  // «filtrada» (que trae todas) y se dejaría exportar (Codex A r1 #2).
+  const resumenVigente = summaryQuery.isFetchedAfterMount && summaryQuery.status === 'success' ? ordersSummary : undefined
+  const esperandoAnulados = conAnulados && resumenVigente?.withVoids !== true
   useEffect(() => {
-    if (!withVoidsPedido || ordersSummary === undefined) return
-    if (ordersSummary.withVoids === true) {
+    if (!conAnulados || resumenVigente === undefined) return
+    if (resumenVigente.withVoids === true) {
       setAnuladosNoDisponible(false)
       return
     }
@@ -317,7 +322,7 @@ export default function Orders() {
     toast({ title: t('filters.withVoidsUnavailable') })
     // Sólo cuando llega el resumen o cambia lo pedido: `escribirDireccion` y `toast` cambian de identidad en cada lectura.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [withVoidsPedido, ordersSummary])
+  }, [conAnulados, resumenVigente])
 
   // Multi-select filters, date range and search are sent to backend so pagination
   // respects them. Infinite query stitches pages 1, 2, 3... on scroll/load-more.
