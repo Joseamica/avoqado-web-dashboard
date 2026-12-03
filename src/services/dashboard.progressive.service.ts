@@ -9,6 +9,27 @@ export interface DesgloseDeVentas {
   netSales: number | null
 }
 
+/** Un periodo de «Ventas por hora laboral» (hz:117e7d39:D5). `ventasPorHora` la calcula el SERVIDOR al centavo; `null` = sin cifra. */
+export interface PeriodoPorHora {
+  inicio: string
+  fin: string
+  enCurso: boolean
+  cobrado: number
+  segundos: number
+  checadas: number
+  porRevisar: number
+  ventasPorHora: number | null
+  legacyUnavailable?: true
+}
+
+export type VentasPorHoraLaboral =
+  | { sinPermiso: string }
+  | {
+      checadorApagado: boolean
+      actual: PeriodoPorHora | { noEmpieza: true; inicio: string }
+      anterior: PeriodoPorHora | null
+    }
+
 /**
  * Las tarjetas de «Gráficas (Home)» que antes salían siempre en 0 (tablero hz:117e7d39:D1). `null` = el periodo no tiene ese
  * dato (sin órdenes, sin comensales capturados, nadie checó, cero reservas para un %): la tarjeta dice «—», nunca 0.
@@ -170,6 +191,15 @@ export class DashboardProgressiveService {
     const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/metrics/indicadores`, {
       params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString() },
     })
+    return response.data
+  }
+
+  /** «Ventas por hora laboral» (hz:117e7d39:D5): el periodo y el de comparación en días de negocio (4:00 a. m.), con su cifra. */
+  async getVentasPorHoraLaboral(
+    dias: { desde: string; hasta: string; anteriorDesde: string; anteriorHasta: string; mover: string },
+    signal?: AbortSignal,
+  ): Promise<VentasPorHoraLaboral> {
+    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/ventas-por-hora-laboral`, { params: dias, signal })
     return response.data
   }
 

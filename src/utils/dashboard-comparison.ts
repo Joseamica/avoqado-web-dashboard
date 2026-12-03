@@ -181,6 +181,16 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
  */
 export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timezone: string, ahora: Date = new Date()): DateRange {
   if (+ahora <= +actual.from || +ahora >= +actual.to) return anterior
+  const corte = DateTime.fromJSDate(ahora).setZone(timezone).minus(moverDelPeriodo(actual, anterior, timezone))
+  return +corte < +anterior.to ? { from: anterior.from, to: corte.toJSDate() } : anterior
+}
+
+/**
+ * Cuánto se movió el periodo actual para armar el de comparación: lo que dice el propio rango (`mover`) o, si no lo trae, lo que se
+ * deduce de los dos (años, meses o días del calendario del negocio; si no cuadra ninguno, el tiempo exacto). Lo usan el corte «hasta la
+ * misma hora» de arriba y «Ventas por hora laboral» (hz:117e7d39:D5), que se lo manda al SERVIDOR.
+ */
+export function moverDelPeriodo(actual: DateRange, anterior: DateRange, timezone: string): DurationLikeObject {
   const en = (d: Date) => DateTime.fromJSDate(d).setZone(timezone)
   const [desde, hasta, antes, hastaAntes] = [en(actual.from), en(actual.to), en(anterior.from), en(anterior.to)]
   const anios = desde.year - antes.year
@@ -192,12 +202,12 @@ export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timez
     +antes.plus(m) === +desde &&
     +desde.minus(m) === +antes &&
     (+hastaAntes.plus(m) === +hasta || +hasta.minus(m) === +hastaAntes)
-  const mover: DurationLikeObject = anterior.mover ??
+  return (
+    anterior.mover ??
     [
       { years: anios },
       { months: anios * 12 + desde.month - antes.month },
       { days: Math.round(desde.startOf('day').diff(antes.startOf('day'), 'days').days) },
     ].find(mueve) ?? { milliseconds: +desde - +antes }
-  const corte = en(ahora).minus(mover)
-  return +corte < +anterior.to ? { from: anterior.from, to: corte.toJSDate() } : anterior
+  )
 }
