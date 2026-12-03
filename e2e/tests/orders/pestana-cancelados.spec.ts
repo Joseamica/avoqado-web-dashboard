@@ -203,8 +203,9 @@ async function pildorasDeAnulados(page: Page) {
   return enLaBarra + enElMenu
 }
 
-/** Una fila de la tabla. Con el cajón de una cuenta abierto, la ruta de navegación (breadcrumb) también dice «#D-2001»: un `getByText` saldría doble. */
-const fila = (page: Page, texto: string) => page.getByRole('row').filter({ hasText: texto })
+/** Una fila de la tabla, por su etiqueta `tr` y no por rol: el cajón de una cuenta es un diálogo modal que marca la lista como
+ *  `aria-hidden` (getByRole no la vería) y su ruta de navegación también dice «#D-2001» (un `getByText` saldría doble). */
+const fila = (page: Page, texto: string) => page.locator('tr').filter({ hasText: texto })
 
 /** La píldora activa (las activas siempre están en la barra). */
 const pildoraActiva = (page: Page) => page.locator('[data-filter-pill-active="true"]:visible').filter({ hasText: 'Con productos anulados' })
