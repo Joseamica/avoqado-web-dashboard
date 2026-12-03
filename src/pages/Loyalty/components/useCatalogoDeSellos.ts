@@ -69,7 +69,7 @@ export function useCatalogoDeSellos(venueId: string | undefined, fichas: FichasD
     [elegidos, productoPorId, t],
   )
 
-  /** ¿Ese producto ya no se vende? (El SERVIDOR lo rechaza como premio: «Ese producto ya no se vende».) */
+  /** ¿Ese producto ya no se vende? Sólo para avisar: el SERVIDOR lo rechaza si se ELIGE ahora, no si se reenvía el ya guardado. */
   const productoArchivado = useCallback(
     (id: string) => !elegidos[id] && productoPorId.get(id)?.archived === true,
     [elegidos, productoPorId],

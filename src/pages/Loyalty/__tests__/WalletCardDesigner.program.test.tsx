@@ -362,23 +362,34 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
       expect(opcion).not.toHaveAttribute('aria-disabled', 'true')
     })
 
-    it('un producto archivado ya elegido como premio se ve con su nombre y «(archivado)», dice qué hacer y no deja guardar', async () => {
+    // El SERVIDOR no rechaza reenviar sin cambios el premio que se archivó después, y apagar nunca se bloquea: la pantalla avisa, no encierra.
+    it('un producto archivado ya elegido como premio se ve con su nombre y «(archivado)», dice qué hacer y SÍ deja guardar', async () => {
       const viejo = { id: 'p-viejo', name: 'Pastel de temporada', archived: true }
       const { user } = await pintar({ ...configBase, stampRewardProductId: viejo.id }, { productos: [CAFE, viejo] })
       expect(await screen.findByText('Pastel de temporada (archivado)')).toBeInTheDocument()
-      expect(screen.getByRole('alert')).toHaveTextContent('Ese producto ya no se vende: elige otro')
-      expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeDisabled()
+      expect(screen.getByRole('status')).toHaveTextContent('Ese producto ya no se vende: elige otro para que el premio se pueda canjear.')
+      expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled()
       await guardar(user)
-      expect(m.put).not.toHaveBeenCalled()
+      // Reenvía el mismo premio, sin cambios: es lo que el SERVIDOR deja pasar.
+      expect(await cuerpoGuardado()).toMatchObject({ stampRewardProductId: viejo.id })
     })
 
-    it('cambiar el producto archivado por otro vuelve a dejar guardar', async () => {
+    it('apagar la tarjeta con el premio archivado sí guarda (manda el PUT)', async () => {
+      const viejo = { id: 'p-viejo', name: 'Pastel de temporada', archived: true }
+      const { user } = await pintar({ ...configBase, stampRewardProductId: viejo.id }, { productos: [CAFE, viejo] })
+      await screen.findByText('Pastel de temporada (archivado)')
+      await user.click(screen.getByRole('switch', { name: 'Tarjeta de sellos activa' }))
+      await guardar(user)
+      expect(await cuerpoGuardado()).toMatchObject({ stampsEnabled: false, stampRewardProductId: viejo.id })
+    })
+
+    it('cambiar el producto archivado por otro quita el aviso y guarda el nuevo', async () => {
       const viejo = { id: 'p-viejo', name: 'Pastel de temporada', archived: true }
       const { user } = await pintar({ ...configBase, stampRewardProductId: viejo.id }, { productos: [CAFE, viejo] })
       await screen.findByText('Pastel de temporada (archivado)')
       await user.type(screen.getByPlaceholderText('Busca el producto que se regala'), 'caf')
       await user.click(await screen.findByText(CAFE.name, { selector: '[cmdk-item]' }))
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled())
+      await waitFor(() => expect(screen.queryByText(/ya no se vende/)).not.toBeInTheDocument())
       await guardar(user)
       expect(await cuerpoGuardado()).toMatchObject({ stampRewardProductId: CAFE.id })
     })
@@ -404,16 +415,28 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
       expect(screen.queryByText('No pudimos cargar las categorías.')).not.toBeInTheDocument()
     })
 
-    it('una categoría ya borrada que estaba elegida se ve como «ya no existe», dice qué hacer y no deja guardar', async () => {
+    it('una categoría ya borrada que estaba elegida se ve como «ya no existe», dice qué hacer y SÍ deja guardar otro campo', async () => {
       const borrada = { id: 'cat-vieja', name: 'Temporada pasada', archived: true }
       const { user } = await pintar({ ...configBase, stampRewardCategoryId: borrada.id }, { categorias: [...CATEGORIAS, borrada] })
-      expect(await screen.findByRole('alert')).toHaveTextContent('Esa categoría ya no existe: elige otra')
-      expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeDisabled()
-      await guardar(user)
-      expect(m.put).not.toHaveBeenCalled()
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Esa categoría ya no existe: elige otra para que el premio se pueda canjear.',
+      )
+      expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled()
 
+      // Cambiar otro campo (los sellos que pide la cartilla) guarda y reenvía la categoría sin cambios.
+      const sellos = screen.getByDisplayValue('7')
+      await user.clear(sellos)
+      await user.type(sellos, '9')
+      await guardar(user)
+      expect(await cuerpoGuardado()).toMatchObject({ stampsRequired: 9, stampRewardCategoryId: borrada.id, stampRewardProductId: null })
+    })
+
+    it('cambiar la categoría borrada por otra quita el aviso y guarda la nueva', async () => {
+      const borrada = { id: 'cat-vieja', name: 'Temporada pasada', archived: true }
+      const { user } = await pintar({ ...configBase, stampRewardCategoryId: borrada.id }, { categorias: [...CATEGORIAS, borrada] })
+      await screen.findByRole('status')
       await user.selectOptions(screen.getByRole('combobox', { name: 'stampRewardCategory' }), 'cat-postres')
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled())
+      await waitFor(() => expect(screen.queryByText(/ya no existe: elige otra/)).not.toBeInTheDocument())
       await guardar(user)
       expect(await cuerpoGuardado()).toMatchObject({ stampRewardCategoryId: 'cat-postres', stampRewardProductId: null })
     })

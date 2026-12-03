@@ -226,7 +226,8 @@ export default function WalletCardDesigner() {
   const premioElegido = programa.premioDe === 'PRODUCT' ? !!programa.stampRewardProductId : !!programa.stampRewardCategoryId
   const sinPremio = programa.stampRewardType === 'FREE_PRODUCT' && !premioElegido
   const falta = intentoSinPremio && sinPremio && programa.stampsEnabled
-  // Lo elegido como premio ya no se vende o ya no existe: el servidor lo rechaza con cualquier guardado, así que primero se cambia.
+  // Lo elegido como premio ya no se vende o ya no existe: se AVISA (los clientes siguen ganando ese premio), pero no se bloquea guardar:
+  // el servidor deja reenviar sin cambios lo que se archivó después y apagar nunca se bloquea.
   const premioArchivado =
     programa.stampRewardType === 'FREE_PRODUCT' &&
     (programa.premioDe === 'PRODUCT'
@@ -522,7 +523,7 @@ export default function WalletCardDesigner() {
                         }
                         guardarPrograma.mutate()
                       }}
-                      disabled={guardarPrograma.isPending || programa.maxStampsPerDay === undefined || premioArchivado}
+                      disabled={guardarPrograma.isPending || programa.maxStampsPerDay === undefined}
                     >
                       {guardarPrograma.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t('card.program.save')}

@@ -191,7 +191,7 @@ export function QueSeRegala({
   sinElegir: boolean
   /** Se intentó guardar así con el programa prendido: el servidor no lo acepta. */
   falta: boolean
-  /** Lo elegido ya no existe o ya no se vende: el servidor lo rechaza al guardar, así que hay que cambiarlo. */
+  /** Lo elegido ya no existe o ya no se vende: se avisa que hay que cambiarlo para que el premio se pueda canjear (no bloquea guardar). */
   archivado: boolean
 }) {
   const { t } = useTranslation('loyalty')
@@ -277,15 +277,14 @@ export function QueSeRegala({
         </div>
       )}
 
-      {archivado || falta ? (
+      {falta ? (
         <p role="alert" className="text-xs text-destructive">
-          {t(
-            archivado
-              ? destino === 'PRODUCT'
-                ? 'card.program.productArchivedHint'
-                : 'card.program.categoryGoneHint'
-              : 'card.program.rewardRequired',
-          )}
+          {t('card.program.rewardRequired')}
+        </p>
+      ) : archivado ? (
+        // Un aviso, no un candado: explica la consecuencia y deja guardar y apagar.
+        <p role="status" className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">
+          {t(destino === 'PRODUCT' ? 'card.program.productArchivedHint' : 'card.program.categoryGoneHint')}
         </p>
       ) : (
         sinElegir && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">{t('card.program.rewardLegacy')}</p>
