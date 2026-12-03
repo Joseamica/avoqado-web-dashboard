@@ -113,7 +113,7 @@ const LECTURAS: [RegExp, unknown][] = [
   [/reservations\/branding/, { ...DEFAULT_RESERVATION_BRANDING, accentColor: '#123456', showLogo: false }],
   [/org-payout-config/, { data: { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH'] } }],
   [/loyalty\/card-design/, { backgroundColor: '#112233', foregroundColor: '#ffffff', labelColor: '#ffffff', stampShape: 'CIRCLE' }],
-  [/loyalty\/config/, { active: true, stampsEnabled: true, stampsRequired: 7, stampRewardType: 'FREE_PRODUCT', stampRewardValue: null, stampRewardLabel: 'Café gratis' }],
+  [/loyalty\/config/, { active: true, stampsEnabled: true, stampsRequired: 7, stampRewardType: 'FREE_PRODUCT', stampRewardValue: null, stampRewardProductId: 'p-cafe', stampRewardLabel: 'Café gratis' }],
   [/inventory\/auto-reorder/, { config: { enabled: true, dailyCapMxn: 500, minUrgency: 'HIGH' }, hasDeliveryAddress: true, preview: { items: [] } }],
   [/raw-materials\/rm1\/presentations/, { data: [{ name: 'Caja', factorToBase: 12 }] }],
   [/payment-links\/settings/, { ...DEFAULT_PAYMENT_LINK_SETTINGS, merchantPolicies: 'Sin devoluciones', notifyOnPaid: false }],

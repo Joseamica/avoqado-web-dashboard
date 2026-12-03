@@ -1,0 +1,270 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import MultipleSelector, { type Option } from '@/components/multi-selector'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { cn } from '@/lib/utils'
+import { searchLinkableProducts } from '@/services/menu.service'
+
+import { PRODUCTOS_POR_PAGINA, type CatalogoDeSellos } from './useCatalogoDeSellos'
+
+/** Selector de productos con búsqueda en el SERVIDOR. `soloUno`: elegir otro cambia el elegido, no suma. */
+function BuscadorDeProductos({
+  venueId,
+  catalogo,
+  ids,
+  onChange,
+  soloUno,
+  label,
+  placeholder,
+}: {
+  venueId: string
+  catalogo: CatalogoDeSellos
+  ids: string[]
+  onChange: (ids: string[]) => void
+  soloUno?: boolean
+  /** Nombre del campo para quien usa lector de pantalla (el visible está en el encabezado de su bloque). */
+  label: string
+  placeholder: string
+}) {
+  const { t } = useTranslation('loyalty')
+  const queryClient = useQueryClient()
+  const [estado, setEstado] = useState<'vacia' | 'error' | null>(null)
+  const [totalSiHayMas, setTotalSiHayMas] = useState<number | null>(null)
+  const { etiquetaDeProducto, recordar } = catalogo
+
+  const value = useMemo<Option[]>(() => ids.map(x => ({ value: x, label: etiquetaDeProducto(x) })), [ids, etiquetaDeProducto])
+
+  const buscar = async (texto: string): Promise<Option[]> => {
+    const termino = texto.trim()
+    try {
+      const pagina = await queryClient.fetchQuery({
+        queryKey: ['stamp-product-search', venueId, termino],
+        queryFn: () => searchLinkableProducts(venueId, { search: termino || undefined, limit: PRODUCTOS_POR_PAGINA }),
+        staleTime: 30_000,
+      })
+      setEstado(pagina.data.length === 0 ? 'vacia' : null)
+      setTotalSiHayMas(pagina.hasMore ? pagina.total : null)
+      return pagina.data.map(p => ({ value: p.id, label: p.name }))
+    } catch {
+      // Un fallo no es «no hay nada»: se dice aparte, y el selector nunca se queda cargando.
+      setEstado('error')
+      setTotalSiHayMas(null)
+      return []
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <MultipleSelector
+        value={value}
+        onChange={elegidas => {
+          const quedan = soloUno ? elegidas.slice(-1) : elegidas
+          // Sólo se recuerda lo recién elegido: las fichas viejas pueden traer «Cargando…» o «ya no existe», que no son nombres.
+          recordar(quedan.filter(o => !ids.includes(o.value)))
+          onChange(quedan.map(o => o.value))
+        }}
+        onSearch={buscar}
+        delay={300}
+        triggerSearchOnFocus
+        placeholder={placeholder}
+        loadingIndicator={<p className="px-3 py-2 text-sm text-muted-foreground">{t('card.program.searching')}</p>}
+        footer={
+          totalSiHayMas === null ? undefined : (
+            <p className="px-3 py-2 text-xs text-muted-foreground">
+              {t('card.program.searchMore', { count: PRODUCTOS_POR_PAGINA, total: totalSiHayMas })}
+            </p>
+          )
+        }
+        commandProps={{ label }}
+        inputProps={{ onBlur: () => setEstado(null) }}
+      />
+      {estado && (
+        <p role="status" className={cn('text-xs', estado === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
+          {t(estado === 'error' ? 'card.program.searchFailed' : 'card.program.searchEmpty')}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function QueDaSello({
+  venueId,
+  catalogo,
+  productIds,
+  categoryIds,
+  onProductsChange,
+  onCategoriesChange,
+}: {
+  venueId: string
+  catalogo: CatalogoDeSellos
+  productIds: string[]
+  categoryIds: string[]
+  onProductsChange: (ids: string[]) => void
+  onCategoriesChange: (ids: string[]) => void
+}) {
+  const { t } = useTranslation('loyalty')
+  const { categorias, categoriasQuery, etiquetaDeCategoria } = catalogo
+
+  const opciones = useMemo<Option[]>(() => categorias.map(c => ({ value: c.id, label: c.name })), [categorias])
+  const value = useMemo<Option[]>(
+    () => categoryIds.map(x => ({ value: x, label: etiquetaDeCategoria(x) })),
+    [categoryIds, etiquetaDeCategoria],
+  )
+  const vacio = productIds.length === 0 && categoryIds.length === 0
+
+  return (
+    <div className="mt-4 space-y-3" data-tour="stamp-earn-rules">
+      <div>
+        <Label className="text-sm">{t('card.program.earnTitle')}</Label>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t(vacio ? 'card.program.earnAll' : 'card.program.earnSome')}</p>
+      </div>
+
+      <div className="space-y-2">
+        <Label className="text-sm font-normal">{t('card.program.earnProducts')}</Label>
+        <BuscadorDeProductos
+          venueId={venueId}
+          catalogo={catalogo}
+          ids={productIds}
+          onChange={onProductsChange}
+          label={t('card.program.earnProducts')}
+          placeholder={t('card.program.earnProductsPlaceholder')}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label className="text-sm font-normal">{t('card.program.earnCategories')}</Label>
+        <AvisoDeCarga query={categoriasQuery} hayDatos={categoriasQuery.data !== undefined} />
+        <MultipleSelector
+          value={value}
+          options={opciones}
+          onChange={elegidas => onCategoriesChange(elegidas.map(o => o.value))}
+          placeholder={t('card.program.earnCategoriesPlaceholder')}
+          commandProps={{ label: t('card.program.earnCategories') }}
+        />
+      </div>
+    </div>
+  )
+}
+
+export type DestinoDelPremio = 'PRODUCT' | 'CATEGORY'
+
+export function QueSeRegala({
+  venueId,
+  catalogo,
+  destino,
+  onDestinoChange,
+  productId,
+  onProductChange,
+  categoryId,
+  onCategoryChange,
+  label,
+  onLabelChange,
+  sinElegir,
+  falta,
+}: {
+  venueId: string
+  catalogo: CatalogoDeSellos
+  destino: DestinoDelPremio
+  onDestinoChange: (d: DestinoDelPremio) => void
+  productId: string | null
+  onProductChange: (id: string | null) => void
+  categoryId: string | null
+  onCategoryChange: (id: string | null) => void
+  label: string
+  onLabelChange: (texto: string) => void
+  /** Hoy no hay nada elegido: el programa regala «lo más caro de la cuenta». */
+  sinElegir: boolean
+  /** Se intentó guardar así con el programa prendido: el servidor no lo acepta. */
+  falta: boolean
+}) {
+  const { t } = useTranslation('loyalty')
+  const { categorias, etiquetaDeCategoria, nombreDeProducto } = catalogo
+
+  // Sólo se sugiere cuando ya se sabe cómo se llama lo que se regala: sin nombre no hay texto que proponer.
+  const nombre =
+    destino === 'PRODUCT'
+      ? productId
+        ? nombreDeProducto(productId)
+        : undefined
+      : categoryId
+        ? categorias.find(c => c.id === categoryId)?.name
+        : undefined
+  const idsDelPremio = useMemo(() => (productId ? [productId] : []), [productId])
+  const sugerencia = !label.trim() && nombre ? t('card.program.rewardLabelSuggestion', { name: nombre }) : null
+
+  return (
+    <div className="mt-3 space-y-3 rounded-lg border border-input p-3" data-tour="stamp-reward-target">
+      <Label className="text-sm">{t('card.program.rewardWhat')}</Label>
+      <div className="flex flex-wrap gap-2">
+        {(['PRODUCT', 'CATEGORY'] as const).map(d => (
+          <button
+            key={d}
+            type="button"
+            aria-pressed={destino === d}
+            onClick={() => onDestinoChange(d)}
+            className={cn(
+              'cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition-colors',
+              destino === d ? 'border-primary bg-primary/10 text-foreground' : 'border-input text-muted-foreground hover:bg-accent',
+            )}
+          >
+            {t(`card.program.rewardTargets.${d}`)}
+          </button>
+        ))}
+      </div>
+
+      {destino === 'PRODUCT' ? (
+        <BuscadorDeProductos
+          venueId={venueId}
+          catalogo={catalogo}
+          ids={idsDelPremio}
+          onChange={ids => onProductChange(ids[0] ?? null)}
+          soloUno
+          label={t('card.program.rewardWhat')}
+          placeholder={t('card.program.rewardProductPlaceholder')}
+        />
+      ) : (
+        <div className="space-y-1">
+          <Select name="stampRewardCategory" value={categoryId ?? ''} onValueChange={v => onCategoryChange(v || null)}>
+            <SelectTrigger aria-label={t('card.program.rewardWhat')}>
+              <SelectValue placeholder={t('card.program.rewardCategoryPlaceholder')} />
+            </SelectTrigger>
+            <SelectContent>
+              {categorias.map(c => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+              {/* Una categoría guardada que ya no está en la lista se ve (y se cambia), no desaparece. */}
+              {categoryId && !categorias.some(c => c.id === categoryId) && (
+                <SelectItem value={categoryId}>{etiquetaDeCategoria(categoryId)}</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">{t('card.program.rewardCategoryHint')}</p>
+        </div>
+      )}
+
+      {falta ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t('card.program.rewardRequired')}
+        </p>
+      ) : (
+        sinElegir && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">{t('card.program.rewardLegacy')}</p>
+      )}
+
+      {sugerencia && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>{t('card.program.rewardLabelSuggestLead')}</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => onLabelChange(sugerencia)}>
+            {t('card.program.rewardLabelUse', { text: sugerencia })}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}

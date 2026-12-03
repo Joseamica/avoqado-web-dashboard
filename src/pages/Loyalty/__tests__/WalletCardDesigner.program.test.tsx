@@ -1,0 +1,260 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import i18next from 'i18next'
+import type { ReactElement } from 'react'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { describe, expect, it, vi } from 'vitest'
+import loyaltyEs from '@/locales/es/loyalty.json'
+import WalletCardDesigner from '../WalletCardDesigner'
+
+// hz:ca384958:D2 · «¿Qué da sello?» y «¿Qué se regala?» del programa de sellos. Se mockea `@/api` (la capa de red), no los servicios:
+// así se ve la URL real que pide la pantalla (búsqueda en el SERVIDOR, de 50 en 50) y el cuerpo real que manda al guardar.
+const m = vi.hoisted(() => ({
+  get: vi.fn(),
+  put: vi.fn(),
+  productos: [] as { id: string; name: string }[],
+  categorias: [] as { id: string; name: string }[],
+  hayMas: false,
+  buscadorCaido: false,
+  venue: {
+    venueId: 'v1',
+    venueSlug: 'mi-negocio',
+    fullBasePath: '/venues/mi-negocio',
+    venue: { id: 'v1', name: 'Mi negocio', timezone: 'America/Mexico_City' },
+  },
+}))
+vi.mock('@/api', () => ({ default: { get: m.get, put: m.put, post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactElement }) => children }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactElement }) => children }))
+vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: () => null }))
+vi.mock('../components/CounterPosterCard', () => ({ default: () => null }))
+vi.mock('../components/WalletCardPreview', () => ({ WalletCardPreview: () => null }))
+vi.mock('@/firebase', () => ({ storage: {}, buildStoragePath: (p: string) => p }))
+// El menú de Radix no abre en jsdom (captura de puntero): cada `<Select name="x">` pasa a ser un `<select aria-label="x">` nativo.
+vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
+
+const CAFE = { id: 'p-cafe', name: 'Café' }
+const PAN = { id: 'p-pan', name: 'Pan dulce' }
+const CATEGORIAS = [
+  { id: 'cat-bebidas', name: 'Bebidas' },
+  { id: 'cat-postres', name: 'Postres' },
+]
+
+const configBase = {
+  active: true,
+  stampsEnabled: true,
+  stampsRequired: 7,
+  stampRewardType: 'FREE_PRODUCT',
+  stampRewardValue: null,
+  stampRewardLabel: '',
+  maxStampsPerDay: 1,
+  stampRewardProductId: null,
+  stampRewardCategoryId: null,
+  stampEarnProductIds: [] as string[],
+  stampEarnCategoryIds: [] as string[],
+  // Foto interna del servidor: el panel ni la muestra ni la manda.
+  stampEarnCategoryProductIds: ['interno-1'],
+}
+
+const ok = (data: unknown) => Promise.resolve({ data })
+
+function responder(config: Record<string, unknown>) {
+  m.get.mockReset()
+  m.put.mockReset()
+  m.get.mockImplementation((url: string) => {
+    const u = new URL(url, 'http://servidor')
+    if (/loyalty\/config/.test(u.pathname)) return ok(config)
+    if (/menucategories/.test(u.pathname)) return ok(m.categorias)
+    if (/modifier-linkable-products/.test(u.pathname)) {
+      if (m.buscadorCaido) return Promise.reject(new Error('sin servicio'))
+      const q = (u.searchParams.get('search') ?? '').toLowerCase()
+      const data = m.productos.filter(p => p.name.toLowerCase().includes(q))
+      return ok({ data, total: m.hayMas ? 120 : data.length, hasMore: m.hayMas, nextCursor: m.hayMas ? 'x' : null })
+    }
+    const uno = u.pathname.match(/\/products\/([^/]+)$/)
+    if (uno) {
+      const p = m.productos.find(x => x.id === uno[1])
+      return p ? ok({ data: p }) : Promise.reject({ response: { status: 404 } })
+    }
+    return ok({ backgroundColor: '#112233', foregroundColor: '#ffffff', labelColor: '#ffffff', stampShape: 'CIRCLE' })
+  })
+  m.put.mockImplementation((_url: string, body: Record<string, unknown>) => ok({ ...config, ...body }))
+}
+
+async function pintar(
+  config: Record<string, unknown>,
+  opciones: { productos?: typeof m.productos; hayMas?: boolean; buscadorCaido?: boolean } = {},
+) {
+  m.productos = opciones.productos ?? [CAFE, PAN]
+  m.categorias = CATEGORIAS
+  m.hayMas = opciones.hayMas ?? false
+  m.buscadorCaido = opciones.buscadorCaido ?? false
+  responder(config)
+  const i18n = i18next.createInstance()
+  await i18n.use(initReactI18next).init({
+    lng: 'es',
+    ns: ['loyalty'],
+    defaultNS: 'loyalty',
+    resources: { es: { loyalty: loyaltyEs } },
+    interpolation: { escapeValue: false },
+  })
+  const user = userEvent.setup()
+  const { unmount } = render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <WalletCardDesigner />
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+  await screen.findByRole('button', { name: 'Guardar programa' })
+  return { user, unmount }
+}
+
+/** Teclea en «Productos, servicios o clases» y elige uno: espera a que llegue la respuesta del SERVIDOR a lo tecleado, no a la lista inicial. */
+async function elegirProducto(user: ReturnType<typeof userEvent.setup>, texto: string, nombre: string) {
+  await user.type(screen.getByPlaceholderText('Busca por nombre…'), texto)
+  await waitFor(() => expect(m.get.mock.calls.some(c => String(c[0]).includes(`search=${texto}`))).toBe(true))
+  await waitFor(() => expect(screen.queryByText(PAN.name, { selector: '[cmdk-item]' })).not.toBeInTheDocument())
+  await user.click(await screen.findByText(nombre, { selector: '[cmdk-item]' }))
+}
+
+const guardar = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Guardar programa' }))
+const cuerpoGuardado = async () => {
+  await waitFor(() => expect(m.put).toHaveBeenCalled())
+  return m.put.mock.calls[0][1] as Record<string, unknown>
+}
+
+describe('Programa de sellos · qué da sello y qué se regala', () => {
+  it('guarda qué da sello vacío como todas las compras', async () => {
+    const { user } = await pintar({ ...configBase, stampEarnProductIds: [PAN.id], stampRewardProductId: CAFE.id })
+    const ficha = (await screen.findByText(PAN.name)).closest('div') as HTMLElement
+    expect(screen.queryByText('Todas las compras dan sello')).not.toBeInTheDocument()
+
+    await user.click(within(ficha).getByRole('button'))
+    expect(screen.getByText('Todas las compras dan sello')).toBeInTheDocument()
+
+    await guardar(user)
+    const cuerpo = await cuerpoGuardado()
+    expect(cuerpo).toMatchObject({ stampEarnProductIds: [], stampEarnCategoryIds: [] })
+    // La foto interna de las categorías la arma el servidor: el panel nunca la manda.
+    expect(cuerpo).not.toHaveProperty('stampEarnCategoryProductIds')
+  })
+
+  it('guarda una categoría como premio', async () => {
+    const { user } = await pintar(configBase)
+    await user.click(screen.getByRole('button', { name: '1 de una categoría' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'stampRewardCategory' }), 'cat-postres')
+
+    await guardar(user)
+    expect(await cuerpoGuardado()).toMatchObject({
+      stampRewardType: 'FREE_PRODUCT',
+      stampRewardCategoryId: 'cat-postres',
+      // El producto se manda en null a propósito: el servidor no acepta los dos a la vez.
+      stampRewardProductId: null,
+    })
+  })
+
+  it('no deja guardar producto gratis sin elegir qué se regala', async () => {
+    const { user } = await pintar(configBase)
+    await guardar(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Elige qué se regala')
+    expect(m.put).not.toHaveBeenCalled()
+  })
+
+  it('con el programa apagado deja guardar sin elegir qué se regala: apagar nunca se bloquea', async () => {
+    const { user } = await pintar({ ...configBase, stampsEnabled: false })
+    await guardar(user)
+    expect(await cuerpoGuardado()).toMatchObject({ stampsEnabled: false, stampRewardProductId: null, stampRewardCategoryId: null })
+  })
+
+  it('muestra el aviso a un negocio sin producto elegido', async () => {
+    await pintar(configBase)
+    expect(screen.getByText('Elige qué se regala: hoy se descuenta el artículo más caro de la cuenta')).toBeInTheDocument()
+  })
+
+  it('el aviso se va cuando ya hay qué regalar', async () => {
+    await pintar({ ...configBase, stampRewardProductId: CAFE.id })
+    expect(await screen.findByText(CAFE.name)).toBeInTheDocument()
+    expect(screen.queryByText(/hoy se descuenta el artículo más caro/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Se regala exactamente lo que elijas/)).toBeInTheDocument()
+  })
+
+  it('sugiere el texto del premio', async () => {
+    const { user } = await pintar({ ...configBase, stampRewardProductId: CAFE.id, stampRewardLabel: '' })
+    await user.click(await screen.findByRole('button', { name: 'Usar «Café gratis»' }))
+    expect(screen.getByPlaceholderText('Un café gratis')).toHaveValue('Café gratis')
+    expect(screen.queryByRole('button', { name: /^Usar «/ })).not.toBeInTheDocument()
+  })
+
+  it('no sugiere nada si el texto del premio ya está escrito', async () => {
+    await pintar({ ...configBase, stampRewardProductId: CAFE.id, stampRewardLabel: 'Tu café va por la casa' })
+    await screen.findByText(CAFE.name)
+    expect(screen.queryByRole('button', { name: /^Usar «/ })).not.toBeInTheDocument()
+  })
+
+  it('busca los productos en el servidor, de 50 en 50, y guarda lo que se elige', async () => {
+    const { user } = await pintar({ ...configBase, stampRewardProductId: PAN.id })
+    await elegirProducto(user, 'caf', CAFE.name)
+
+    const busquedas = m.get.mock.calls
+      .map(c => c[0] as string)
+      .filter(u => /modifier-linkable-products/.test(u))
+      .map(u => new URL(u, 'http://servidor').searchParams)
+    expect(busquedas.some(q => q.get('search') === 'caf')).toBe(true)
+    // Todas, hasta la que se hace al enfocar el campo, piden página de 50: nunca el menú entero.
+    expect(busquedas.every(q => q.get('limit') === '50')).toBe(true)
+    // Nunca el menú entero: la lista completa de productos no se pide.
+    expect(m.get.mock.calls.some(c => /\/products(\?|$)/.test(c[0] as string))).toBe(false)
+
+    await guardar(user)
+    expect(await cuerpoGuardado()).toMatchObject({ stampEarnProductIds: [CAFE.id] })
+  })
+
+  it('si hay más resultados que los 50, lo dice', async () => {
+    const { user } = await pintar(configBase, { hayMas: true })
+    await user.type(screen.getByPlaceholderText('Busca por nombre…'), 'a')
+    expect(await screen.findByText(/Mostrando los primeros 50 de 120/)).toBeInTheDocument()
+  })
+
+  it('sin coincidencias lo dice, y un fallo del servidor se dice distinto y no deja el campo cargando', async () => {
+    const { user } = await pintar(configBase)
+    await user.type(screen.getByPlaceholderText('Busca por nombre…'), 'zzz')
+    expect(await screen.findByText('Ningún producto se llama así.')).toBeInTheDocument()
+    expect(screen.queryByText(/No pudimos buscar/)).not.toBeInTheDocument()
+  })
+
+  it('si el servidor no contesta la búsqueda, avisa que no pudo buscar (no «ningún producto»)', async () => {
+    const { user } = await pintar(configBase, { buscadorCaido: true })
+    await user.type(screen.getByPlaceholderText('Busca por nombre…'), 'caf')
+    expect(await screen.findByText('No pudimos buscar. Intenta de nuevo.')).toBeInTheDocument()
+    expect(screen.queryByText('Ningún producto se llama así.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Buscando…')).not.toBeInTheDocument()
+  })
+
+  it('guarda, vuelve a abrir y los nombres siguen ahí', async () => {
+    const primera = await pintar({ ...configBase, stampRewardProductId: PAN.id })
+    await elegirProducto(primera.user, 'caf', CAFE.name)
+    await primera.user.click(screen.getByLabelText('Categorías'))
+    await primera.user.click(await screen.findByText('Bebidas', { selector: '[cmdk-item]' }))
+    await guardar(primera.user)
+    const guardado = await cuerpoGuardado()
+    expect(guardado).toMatchObject({ stampEarnProductIds: [CAFE.id], stampEarnCategoryIds: ['cat-bebidas'], stampRewardProductId: PAN.id })
+    primera.unmount()
+
+    // Otra visita a la pantalla: el servidor sólo devuelve ids, y los nombres salen de buscarlos uno por uno.
+    await pintar({ ...configBase, ...guardado })
+    expect(await screen.findByText(CAFE.name)).toBeInTheDocument()
+    expect(screen.getByText('Bebidas')).toBeInTheDocument()
+    expect(screen.getByText(PAN.name)).toBeInTheDocument()
+    expect(m.get.mock.calls.some(c => /\/products\/p-cafe$/.test(c[0] as string))).toBe(true)
+    expect(m.get.mock.calls.some(c => /\/products(\?|$)/.test(c[0] as string))).toBe(false)
+  })
+
+  it('un producto borrado se ve como borrado, no como un id', async () => {
+    await pintar({ ...configBase, stampEarnProductIds: ['p-fantasma'], stampRewardProductId: CAFE.id })
+    expect(await screen.findByText('Producto que ya no existe')).toBeInTheDocument()
+  })
+})

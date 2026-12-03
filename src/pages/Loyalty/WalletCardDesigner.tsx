@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CreditCard, Image as ImageIcon, Palette, Upload, Loader2, Info, Gift } from 'lucide-react'
 
@@ -20,6 +20,8 @@ import loyaltyService from '@/services/loyalty.service'
 import CounterPosterCard from './components/CounterPosterCard'
 import { SectionHeader } from './components/SectionHeader'
 import { WalletCardPreview } from './components/WalletCardPreview'
+import { QueDaSello, QueSeRegala, type DestinoDelPremio } from './components/ReglasDeSellos'
+import { useCatalogoDeSellos } from './components/useCatalogoDeSellos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
 
@@ -172,6 +174,12 @@ export default function WalletCardDesigner() {
     stampRewardValue: number | undefined
     stampRewardLabel: string
     maxStampsPerDay: number | undefined // 0 = sin límite
+    // Qué da sello (vacío = todas las compras con cliente) y qué se regala con «Un producto gratis»: UN producto o «1 de una categoría».
+    stampEarnProductIds: string[]
+    stampEarnCategoryIds: string[]
+    premioDe: DestinoDelPremio
+    stampRewardProductId: string | null
+    stampRewardCategoryId: string | null
   }>({
     stampsEnabled: false,
     stampsRequired: 10,
@@ -179,7 +187,19 @@ export default function WalletCardDesigner() {
     stampRewardValue: undefined,
     stampRewardLabel: '',
     maxStampsPerDay: 1,
+    stampEarnProductIds: [],
+    stampEarnCategoryIds: [],
+    premioDe: 'PRODUCT',
+    stampRewardProductId: null,
+    stampRewardCategoryId: null,
   })
+  // Se intentó guardar «Un producto gratis» sin elegir qué se regala: entonces el aviso de siempre pasa a ser el error.
+  const [intentoSinPremio, setIntentoSinPremio] = useState(false)
+  const idsDeProductos = useMemo(
+    () => [...programa.stampEarnProductIds, ...(programa.stampRewardProductId ? [programa.stampRewardProductId] : [])],
+    [programa.stampEarnProductIds, programa.stampRewardProductId],
+  )
+  const catalogo = useCatalogoDeSellos(venueId, idsDeProductos)
 
   useEffect(() => {
     if (!config) return
@@ -190,8 +210,18 @@ export default function WalletCardDesigner() {
       stampRewardValue: config.stampRewardValue == null ? undefined : Number(config.stampRewardValue),
       stampRewardLabel: config.stampRewardLabel ?? '',
       maxStampsPerDay: config.maxStampsPerDay ?? 1,
+      stampEarnProductIds: config.stampEarnProductIds ?? [],
+      stampEarnCategoryIds: config.stampEarnCategoryIds ?? [],
+      premioDe: config.stampRewardCategoryId ? 'CATEGORY' : 'PRODUCT',
+      stampRewardProductId: config.stampRewardProductId ?? null,
+      stampRewardCategoryId: config.stampRewardCategoryId ?? null,
     })
   }, [config])
+
+  // «Un producto gratis» hay que decir cuál (o de qué categoría): el servidor no deja prender el programa sin eso.
+  const premioElegido = programa.premioDe === 'PRODUCT' ? !!programa.stampRewardProductId : !!programa.stampRewardCategoryId
+  const sinPremio = programa.stampRewardType === 'FREE_PRODUCT' && !premioElegido
+  const falta = intentoSinPremio && sinPremio && programa.stampsEnabled
 
   const guardarPrograma = useMutation({
     mutationFn: () =>
@@ -199,6 +229,17 @@ export default function WalletCardDesigner() {
         stampsEnabled: programa.stampsEnabled,
         stampsRequired: programa.stampsRequired,
         stampRewardType: programa.stampRewardType,
+        // Con «Un producto gratis» las dos llaves del premio viajan SIEMPRE (la otra en null): sin ellas el servidor no sabe que este
+        // panel conoce el premio nuevo y no exige elegirlo. Con otro tipo no se tocan.
+        ...(programa.stampRewardType === 'FREE_PRODUCT'
+          ? {
+              stampRewardProductId: programa.premioDe === 'PRODUCT' ? programa.stampRewardProductId : null,
+              stampRewardCategoryId: programa.premioDe === 'CATEGORY' ? programa.stampRewardCategoryId : null,
+            }
+          : {}),
+        // Vacías = todas las compras con cliente dan sello. La foto interna de las categorías la arma el servidor.
+        stampEarnProductIds: programa.stampEarnProductIds,
+        stampEarnCategoryIds: programa.stampEarnCategoryIds,
         ...(programa.maxStampsPerDay === undefined ? {} : { maxStampsPerDay: programa.maxStampsPerDay }),
         // El monto sólo viaja cuando el tipo lo usa: mandarlo con FREE_PRODUCT
         // guardaría un número que nadie lee y confunde al leer la configuración.
@@ -206,6 +247,7 @@ export default function WalletCardDesigner() {
         ...(programa.stampRewardLabel.trim() ? { stampRewardLabel: programa.stampRewardLabel.trim() } : {}),
       }),
     onSuccess: () => {
+      setIntentoSinPremio(false)
       queryClient.invalidateQueries({ queryKey: ['loyalty-config', venueId] })
       toast({ title: t('card.program.saved') })
     },
@@ -392,6 +434,15 @@ export default function WalletCardDesigner() {
                     )}
                   </div>
 
+                  <QueDaSello
+                    venueId={venueId!}
+                    catalogo={catalogo}
+                    productIds={programa.stampEarnProductIds}
+                    categoryIds={programa.stampEarnCategoryIds}
+                    onProductsChange={ids => setPrograma(p => ({ ...p, stampEarnProductIds: ids }))}
+                    onCategoriesChange={ids => setPrograma(p => ({ ...p, stampEarnCategoryIds: ids }))}
+                  />
+
                   <div className="mt-4 space-y-2">
                     <Label className="text-sm">{t('card.program.rewardType')}</Label>
                     <div className="flex flex-wrap gap-2">
@@ -412,7 +463,23 @@ export default function WalletCardDesigner() {
                       ))}
                     </div>
                     {programa.stampRewardType === 'FREE_PRODUCT' ? (
-                      <p className="text-xs text-muted-foreground">{t('card.program.freeProductHint')}</p>
+                      <>
+                        <p className="text-xs text-muted-foreground">{t('card.program.freeProductHint')}</p>
+                        <QueSeRegala
+                          venueId={venueId!}
+                          catalogo={catalogo}
+                          destino={programa.premioDe}
+                          onDestinoChange={premioDe => setPrograma(p => ({ ...p, premioDe }))}
+                          productId={programa.stampRewardProductId}
+                          onProductChange={stampRewardProductId => setPrograma(p => ({ ...p, stampRewardProductId }))}
+                          categoryId={programa.stampRewardCategoryId}
+                          onCategoryChange={stampRewardCategoryId => setPrograma(p => ({ ...p, stampRewardCategoryId }))}
+                          label={programa.stampRewardLabel}
+                          onLabelChange={stampRewardLabel => setPrograma(p => ({ ...p, stampRewardLabel }))}
+                          sinElegir={sinPremio}
+                          falta={falta}
+                        />
+                      </>
                     ) : (
                       <div className="pt-1">
                         <Input
@@ -436,7 +503,14 @@ export default function WalletCardDesigner() {
                   <div className="mt-5 flex justify-end">
                     <Button
                       size="sm"
-                      onClick={() => guardarPrograma.mutate()}
+                      onClick={() => {
+                        // El servidor tampoco lo acepta: se avisa aquí, junto a lo que falta, y no hasta que conteste.
+                        if (sinPremio && programa.stampsEnabled) {
+                          setIntentoSinPremio(true)
+                          return
+                        }
+                        guardarPrograma.mutate()
+                      }}
                       disabled={guardarPrograma.isPending || programa.maxStampsPerDay === undefined}
                     >
                       {guardarPrograma.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
