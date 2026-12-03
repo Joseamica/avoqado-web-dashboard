@@ -292,7 +292,7 @@ export const useDashboardData = ({
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: siFallo,
+    // Trae el periodo ACTUAL: al volver internet se relee, como las tarjetas (un cobro sincronizado tarde puede cambiarlo; Codex D2 r1 #4).
     // Después de las tarjetas, como el desglose y los indicadores; con otra pestaña del Inicio a la vista, nada (Codex panel r1 #5).
     enabled: conVentasPorHora && !relojEnPausa && !porHoraDemasiadosDias && basicData !== undefined && !accesoCargando,
   })
