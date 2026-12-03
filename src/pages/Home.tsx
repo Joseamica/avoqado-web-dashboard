@@ -362,7 +362,9 @@ export default function Home() {
     const tiempo =
       seg >= 3600
         ? `${Math.floor(minutos / 60)} h${minutos % 60 ? ` ${minutos % 60} min` : ''}`
-        : [Math.floor(seg / 60) && `${Math.floor(seg / 60)} min`, seg % 60 && `${seg % 60} s`].filter(Boolean).join(' ')
+        : a.segundos < 10
+          ? `${Number(a.segundos.toPrecision(2))} s` // con decimales: 0.4 s no es «0 s» (Codex panel r3 #2)
+          : [Math.floor(seg / 60) && `${Math.floor(seg / 60)} min`, seg % 60 && `${seg % 60} s`].filter(Boolean).join(' ')
     return {
       ...base,
       value: `${Currency(a.ventasPorHora, false)}/h`,
