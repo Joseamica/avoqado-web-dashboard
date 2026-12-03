@@ -182,6 +182,20 @@
       "availability": "Availability",
       "assignments": "Assignments"
     },
+    "reports": {
+      "title": "Reports",
+      "areaLabel": "Area",
+      "areaHelp": "Optional. Groups several categories into one total, for example Bakery.",
+      "noArea": "No area",
+      "searchPlaceholder": "Search an area or type a new one",
+      "existingHeading": "Areas of this business",
+      "newArea": "+ New area “{{name}}”",
+      "empty": "Type the name to create the first area.",
+      "loading": "Loading areas…",
+      "loadError": "We couldn't load the areas of this business. You can type one: if it already exists, saving uses the one you already have.",
+      "planHint": "You can set up your areas now. Totals by area show in Reports → Sales by category, and that report needs this plan.",
+      "tooLong": "The area can't be longer than {{max}} characters."
+    },
     "deleteBlocked": {
       "title": "The category couldn't be deleted",
       "products_one": "«{{name}}» can't be deleted: it still has {{count}} product{{paused}}{{list}}.",

@@ -30,6 +30,7 @@ vi.mock('@/components/alert-dialog', () => ({
 }))
 vi.mock('@/components/SatKeyPicker', () => ({ SatKeyPicker: () => null }))
 vi.mock('@/components/PrintStationField', () => ({ PrintStationField: () => null }))
+vi.mock('@/components/venue-tier-badge', () => ({ VenueTierBadge: () => null }))
 const migas = vi.hoisted(() => ({ setCustomSegment: () => undefined, clearCustomSegment: () => undefined }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => migas }))
 vi.mock('react-i18next', () => ({
