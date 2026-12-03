@@ -361,6 +361,15 @@ describe('Inicio · flechas honestas (hz:117e7d39:D8)', () => {
     expect(screen.getByTestId('grafica')).toHaveAttribute('data-sin-comparacion', 'true')
   })
 
+  it('dos ceros iguales dicen «Sin cambios», igual que las tarjetas de «Gráficas (Home)» (Codex r3 #5)', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ayer)
+    m.ventasActual = () => Promise.resolve({ ventas: { grossSales: 0, discounts: 0, refunds: 0, netSales: 0 } })
+    m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 0, discounts: 0, refunds: 0, netSales: 0 } })
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.grossSales')).getByText('noChange')).toBeInTheDocument())
+  })
+
   it('hoy todavía sin cobros: «Venta promedio» dice «—» sin insignia, no culpa al periodo anterior (Codex r2 #4)', async () => {
     m.actual = () =>
       Promise.resolve({ summary: { totalAmount: 0, totalTips: 0, avgTipPercentage: 0, totalTransactions: 0 }, payments: [], reviews: [] })

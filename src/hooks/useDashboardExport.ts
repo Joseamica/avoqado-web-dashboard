@@ -165,7 +165,7 @@ export const useDashboardExport = ({
         `"${t('cards.totalSales')}","${Currency(totalAmount)}"`,
         `"${t('cards.fiveStars')}","${fiveStarReviews}"`,
         `"${t('cards.totalTips')}","${Currency(tipStats.totalTips)}"`,
-        `"${t('cards.avgTipPercentage')}","${tipStats.avgTipPercentage}%"`,
+        `"${t('cards.avgTipPercentage')}","${tipStats.avgTipPercentage == null ? '—' : `${tipStats.avgTipPercentage}%`}"`,
       ].join('\n')
 
       // Create and download file
@@ -211,7 +211,7 @@ export const useDashboardExport = ({
           totalSales: totalAmount,
           fiveStarReviews,
           totalTips: tipStats.totalTips,
-          avgTipPercentage: parseFloat(String(tipStats.avgTipPercentage)),
+          avgTipPercentage: tipStats.avgTipPercentage == null ? null : parseFloat(String(tipStats.avgTipPercentage)),
           totalPayments: completePayments.length,
           totalReviews: completeReviews.length,
         },

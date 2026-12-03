@@ -26,7 +26,8 @@
     "trending": "tendencia",
     "thisMonth": "este mes",
     "showingTotal": "Mostrando total",
-    "new": "nuevo"
+    "new": "nuevo",
+    "noChange": "Sin cambios"
   },
   "payments": {
     "methods": {

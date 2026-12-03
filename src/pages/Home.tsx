@@ -554,6 +554,7 @@ export default function Home() {
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                           nuevoLabel={t('comparison.new')}
+                          sinCambioLabel={t('noChange')}
                         />
                       </div>
                       {/* Legend stacked vertically below the KPI — Square style */}
@@ -602,6 +603,7 @@ export default function Home() {
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                           nuevoLabel={t('comparison.new')}
+                          sinCambioLabel={t('noChange')}
                           neutral={row.neutral}
                           sinDato={row.sinDato}
                         />
@@ -735,6 +737,7 @@ function TrendBadge({
   tooltipLabel,
   ndLabel,
   nuevoLabel,
+  sinCambioLabel,
   neutral = false,
   sinDato = false,
 }: {
@@ -743,6 +746,8 @@ function TrendBadge({
   tooltipLabel: string
   ndLabel: string
   nuevoLabel: string
+  /** Lo mismo que antes: «Sin cambios», igual que las tarjetas de «Gráficas (Home)» (Codex r3 #5 de D8). */
+  sinCambioLabel: string
   /** Más descuentos o más devoluciones no es «bueno» ni «malo»: sin verde ni rojo. */
   neutral?: boolean
   /** Sin el dato de hoy, o sin el periodo anterior leído (cargando, caído o reintentando), no hay insignia. */
@@ -771,7 +776,9 @@ function TrendBadge({
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-      <span className={colorClass}>{value === 'nuevo' ? nuevoLabel : value > 0 ? `+${value}%` : `${value}%`}</span>
+      <span className={colorClass}>
+        {value === 'nuevo' ? nuevoLabel : value === 0 ? sinCambioLabel : value > 0 ? `+${value}%` : `${value}%`}
+      </span>
     </span>
   )
 }

@@ -517,6 +517,21 @@ describe('Gráficas (Home) · flechas honestas (hz:117e7d39:D8)', () => {
     await waitFor(() => expect(within(heroe()).queryByText(/25/)).toBeNull())
   })
 
+  it('«Promedio propinas %» sin cobros dice «—», y 0.04 % → 0.06 % es +50 %, no «nuevo» (Codex r3 #3)', async () => {
+    const conPropina = (pct: number, transacciones = 3) => ({
+      ...tarjetas(1000, transacciones),
+      summary: { totalAmount: 1000, totalTransactions: transacciones, totalTips: 10, avgTipPercentage: pct },
+    })
+    pintar('FOOD_SERVICE', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, conPropina(0.06)],
+      [BASICO_ANTES, conPropina(0.04)],
+    ])
+    await waitFor(() => expect(within(tarjeta('cards.avgTipPercentage')).getByText(/50% vs/)).toBeInTheDocument())
+    expect(within(tarjeta('cards.avgTipPercentage')).queryByText(/comparison\.new/)).toBeNull()
+  })
+
   it('con cobros del QR anterior sin leer en el periodo anterior, ninguna tarjeta compara (Codex r1 #4)', async () => {
     pintar('RETAIL', [
       [IND, indicadores()],

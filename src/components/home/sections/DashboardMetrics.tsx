@@ -166,6 +166,8 @@ export const DashboardMetrics = ({
                       >
                         {heroCard.percentage === 'nuevo' ? (
                           t('comparison.new')
+                        ) : heroCard.percentage === 0 ? (
+                          t('noChange')
                         ) : (
                           <>
                             {heroCard.percentage > 0 ? (

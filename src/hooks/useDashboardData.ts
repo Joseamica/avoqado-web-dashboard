@@ -293,8 +293,13 @@ export const useDashboardData = ({
 
   // Calculate tip-related metrics
   const tipStats = useMemo(() => {
-    if (summary) return { totalTips: summary.totalTips, avgTipPercentage: (summary.avgTipPercentage || 0).toFixed(1) }
-    if (!filteredPayments?.length) return { totalTips: 0, avgTipPercentage: 0 }
+    if (summary)
+      return {
+        totalTips: summary.totalTips,
+        avgTipPercentage: (summary.avgTipPercentage || 0).toFixed(1),
+        promedioCrudo: summary.avgTipPercentage || 0,
+      }
+    if (!filteredPayments?.length) return { totalTips: 0, avgTipPercentage: 0, promedioCrudo: 0 }
 
     const paymentsWithTips = filteredPayments.filter((payment: any) => payment.tips && payment.tips.length > 0)
 
@@ -317,6 +322,8 @@ export const useDashboardData = ({
     return {
       totalTips,
       avgTipPercentage: (avgTipPercentage || 0).toFixed(1),
+      // Sin redondear: comparar 0.04 % contra 0.06 % no es «nuevo» (Codex r3 #3 de D8).
+      promedioCrudo: avgTipPercentage || 0,
     }
   }, [summary, filteredPayments])
 
@@ -350,8 +357,13 @@ export const useDashboardData = ({
   }, [compareAmount, compareTotalTransactions])
 
   const compareTipStats = useMemo(() => {
-    if (compareSummary) return { totalTips: compareSummary.totalTips, avgTipPercentage: (compareSummary.avgTipPercentage || 0).toFixed(1) }
-    if (!comparePayments?.length) return { totalTips: 0, avgTipPercentage: '0' }
+    if (compareSummary)
+      return {
+        totalTips: compareSummary.totalTips,
+        avgTipPercentage: (compareSummary.avgTipPercentage || 0).toFixed(1),
+        promedioCrudo: compareSummary.avgTipPercentage || 0,
+      }
+    if (!comparePayments?.length) return { totalTips: 0, avgTipPercentage: '0', promedioCrudo: 0 }
 
     const paymentsWithTips = comparePayments.filter((payment: any) => payment.tips && payment.tips.length > 0)
 
@@ -374,6 +386,8 @@ export const useDashboardData = ({
     return {
       totalTips,
       avgTipPercentage: (avgTipPercentage || 0).toFixed(1),
+      // Sin redondear: comparar 0.04 % contra 0.06 % no es «nuevo» (Codex r3 #3 de D8).
+      promedioCrudo: avgTipPercentage || 0,
     }
   }, [compareSummary, comparePayments])
 
@@ -384,8 +398,8 @@ export const useDashboardData = ({
   const tipsChangePercentage = cambioDeCifra(tipStats.totalTips, compareTipStats.totalTips)
   // Un promedio sin cobros no es 0: no tiene dato, y no da «nuevo» ni «sin cambio» (Codex r1 #6).
   const tipAvgChangePercentage = cambioDeCifra(
-    totalTransactions > 0 ? parseFloat(String(tipStats.avgTipPercentage)) : null,
-    compareTotalTransactions > 0 ? parseFloat(String(compareTipStats.avgTipPercentage)) : null,
+    totalTransactions > 0 ? tipStats.promedioCrudo : null,
+    compareTotalTransactions > 0 ? compareTipStats.promedioCrudo : null,
   )
   const transactionsChangePercentage = cambioDeCifra(totalTransactions, compareTotalTransactions)
 
@@ -500,7 +514,8 @@ export const useDashboardData = ({
     isCompareLoading,
     totalAmount,
     fiveStarReviews,
-    tipStats,
+    // Sin cobros, el promedio de propina no es 0 %: «—» (Codex r3 #3 de D8).
+    tipStats: { ...tipStats, avgTipPercentage: totalTransactions > 0 ? tipStats.avgTipPercentage : null },
     paymentMethodsData,
     performanceByWeekday,
     amountChangePercentage,

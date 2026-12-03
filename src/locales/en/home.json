@@ -26,7 +26,8 @@
     "trending": "trending",
     "thisMonth": "this month",
     "showingTotal": "Showing total",
-    "new": "new"
+    "new": "new",
+    "noChange": "No change"
   },
   "payments": {
     "methods": {
