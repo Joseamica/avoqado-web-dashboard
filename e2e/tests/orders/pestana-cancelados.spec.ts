@@ -67,7 +67,7 @@ function grupos(filas: ReturnType<typeof orden>[]) {
   return [...porEstado.values()]
 }
 
-async function setup(page: Page, opciones: { servidorViejo?: boolean; retrasoDelResumen?: number } = {}) {
+async function setup(page: Page, opciones: { servidorViejo?: boolean; compuertaDelResumen?: Promise<void> } = {}) {
   await page.addInitScript(() => window.localStorage.setItem('lang', 'es'))
   await page.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {
@@ -99,9 +99,8 @@ async function setup(page: Page, opciones: { servidorViejo?: boolean; retrasoDel
     }
     if (url.pathname.endsWith('/orders/summary')) {
       registro('resumen')
-      if (opciones.retrasoDelResumen && url.searchParams.get('withVoids')) {
-        await new Promise(resolver => setTimeout(resolver, opciones.retrasoDelResumen))
-      }
+      // Un resumen pedido CON el filtro espera la compuerta (que la prueba suelta cuando quiere), no un reloj.
+      if (opciones.compuertaDelResumen && url.searchParams.get('withVoids')) await opciones.compuertaDelResumen
       const g = grupos(filas)
       return json(route, {
         groups: g,
@@ -204,19 +203,30 @@ async function pildorasDeAnulados(page: Page) {
   return enLaBarra + enElMenu
 }
 
+/** Una fila de la tabla. Con el cajón de una cuenta abierto, la ruta de navegación (breadcrumb) también dice «#D-2001»: un `getByText` saldría doble. */
+const fila = (page: Page, texto: string) => page.getByRole('row').filter({ hasText: texto })
+
 /** La píldora activa (las activas siempre están en la barra). */
 const pildoraActiva = (page: Page) => page.locator('[data-filter-pill-active="true"]:visible').filter({ hasText: 'Con productos anulados' })
 
 test('«Con productos anulados» desde la dirección: listado y resumen lo piden con esas fechas, enseña la cuenta abierta y al quitarlo se apaga', async ({
   page,
 }) => {
-  // El resumen tarda: hasta que confirma `withVoids: true` el listado con el filtro no se pide y «Exportar» está apagado.
-  const { peticiones } = await setup(page, { retrasoDelResumen: 2500 })
+  // El resumen con el filtro queda detenido en una compuerta que la prueba suelta: mientras no confirme `withVoids: true`, el listado
+  // con el filtro no se pide y «Exportar» está apagado (sin depender de cuánto tarde la máquina).
+  let soltarResumen!: () => void
+  const compuertaDelResumen = new Promise<void>(resolver => {
+    soltarResumen = resolver
+  })
+  const { peticiones } = await setup(page, { compuertaDelResumen })
   await page.goto(`/venues/venue-alpha/orders?withVoids=1&from=${DESDE}&to=${HASTA}`)
 
+  // El resumen ya se pidió (y está detenido): lo que sigue se afirma con la confirmación pendiente de verdad.
+  await expect.poll(() => peticiones.some(p => p.tipo === 'resumen' && p.statuses === null && p.withVoids === '1')).toBe(true)
   const exportar = page.locator('[data-tour="orders-export-btn"]')
   await expect(exportar).toBeDisabled()
   expect(peticiones.filter(p => p.tipo === 'listado')).toHaveLength(0)
+  soltarResumen()
 
   // Ya confirmado: aparece la lista con el filtro, la cuenta ABIERTA se lee «Pendiente» y «Exportar» vuelve.
   await expect(page.getByText('#D-3001')).toBeVisible()
@@ -300,16 +310,16 @@ test('lo hecho a mano (fechas, filtro, pestaña) queda en la dirección, tambié
 
   // Recargar con la cuenta abierta: sigue en «Cancelados», con las fechas y con el filtro guardado.
   await page.reload()
-  await expect(page.getByText('#D-2001')).toBeVisible()
-  await expect(page.getByText('#D-2002')).toBeVisible()
-  await expect(page.getByText('#D-1001')).toHaveCount(0)
+  await expect(fila(page, '#D-2001')).toBeVisible()
+  await expect(fila(page, '#D-2002')).toBeVisible()
+  await expect(fila(page, '#D-1001')).toHaveCount(0)
   expect(direccion(page).params).toEqual(vigente)
 
   // Cerrarla con ✕: vuelve a la lista con los mismos parámetros.
   await page.locator('[data-print-hide] button').first().click()
   await expect.poll(() => direccion(page).ruta).toBe('/venues/venue-alpha/orders')
   expect(direccion(page).params).toEqual(vigente)
-  await expect(page.getByText('#D-2001')).toBeVisible()
+  await expect(fila(page, '#D-2001')).toBeVisible()
 })
 
 test('con el filtro prendido, el número de «Cancelados» y su lista no llevan `withVoids` (la pestaña lo suspende) y no hay píldora; al volver a «Todos» el filtro regresa', async ({
@@ -367,5 +377,5 @@ test('`?tab=cancelled&from&to` abre en «Cancelados» con esas fechas; abrir una
   await page.locator('[data-print-hide] button').first().click()
   await expect.poll(() => direccion(page).ruta).toBe('/venues/venue-alpha/orders')
   expect(direccion(page).params).toEqual(vigente)
-  await expect(page.getByText('#D-2001')).toBeVisible()
+  await expect(fila(page, '#D-2001')).toBeVisible()
 })
