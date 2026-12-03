@@ -215,6 +215,26 @@ describe('Inicio abierto de un día a otro (hz:38821b26:D2)', () => {
 
     await waitFor(() => expect(hasta('tarjetas', DIA_5)).toEqual([FIN[DIA_5]]))
     expect((await screen.findAllByText('newHome.performance.today')).length).toBeGreaterThan(0)
+    // Elegir una fecha sin internet no mueve «Liquidación de hoy»: sigue al reloj del Inicio, que sin internet no avanza. El 4
+    // nunca se pide (antes se quedaba esperando y salía de más al volver el internet: Codex r2).
+    expect(red.liquidacion).not.toContain('2026-12-04T06:00:00.000Z')
+  })
+
+  it('«Liquidación de hoy» pide el día que marca el reloj del Inicio, aunque la pantalla se pinte pasada la medianoche (Codex r2)', async () => {
+    abrirALas('2026-12-02T18:00:00.000Z')
+    await waitFor(() => expect(red.liquidacion).toEqual([DIA_2]))
+
+    act(() => focusManager.setFocused(false))
+    vi.setSystemTime(new Date('2026-12-04T05:59:59.999Z')) // 23:59:59.999 del 3-dic
+    act(() => {
+      focusManager.setFocused(true) // el reloj registra el 3…
+      vi.setSystemTime(new Date('2026-12-04T06:00:00.010Z')) // …y la pantalla se pinta ya el 4
+    })
+
+    // La tarjeta guarda la respuesta como del 3: tiene que haber pedido el 3, no el 4 (con dos relojes pedía el 4 y enseñaba $0.00).
+    await waitFor(() => expect(red.liquidacion.length).toBeGreaterThan(1))
+    await new Promise(r => setTimeout(r, 100))
+    expect(red.liquidacion.slice(-1)).toEqual([DIA_3])
   })
 
   it('con «Centro de negocios» a la vista el reloj descansa; al volver a «Resumen» al día siguiente, «Hoy» ya es el día nuevo', async () => {

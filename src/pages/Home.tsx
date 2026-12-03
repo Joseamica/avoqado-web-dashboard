@@ -48,7 +48,7 @@ import { StaffRole } from '@/types'
 import { PerformanceChart } from '@/components/home/PerformanceChart'
 import { Currency } from '@/utils/currency'
 import { buildCompareOptions, detectRangeKind, periodoEnCurso, type CompareOption } from '@/utils/dashboard-comparison'
-import { getToday, useVenueDateTime } from '@/utils/datetime'
+import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useQuery } from '@tanstack/react-query'
 import { getSettlementCalendar, TransactionCardType } from '@/services/availableBalance.service'
@@ -200,17 +200,16 @@ export default function Home() {
   // Se filtra el byCardType excluyendo CASH porque el efectivo ya está en
   // mano del comerciante — la "liquidación" se refiere al depósito bancario.
   // Esto matchea el toggle "Tarjetas" del AvailableBalance.
-  // Con el reloj del Inicio: abierta de un día a otro, «Liquidación de hoy» se quedaba con el día de ayer (hz:38821b26:D2).
-  const todayIso = useMemo(() => DateTime.fromMillis(visto).setZone(venueTimezone).toISODate() ?? '', [venueTimezone, visto])
+  // Con el reloj del Inicio: abierta de un día a otro, «Liquidación de hoy» se quedaba con el día de ayer (hz:38821b26:D2). El día y
+  // lo que se pide salen de ESE reloj y de nada más: con dos relojes, la tarjeta podía pedir un día y guardarlo como otro (Codex r2).
+  const todayIso = useMemo(() => DateTime.fromMillis(ahora).setZone(venueTimezone).toISODate() ?? '', [venueTimezone, ahora])
 
   const todayRange = useMemo(() => {
-    const { from, to } = getToday(venueTimezone)
+    const dia = DateTime.fromISO(todayIso, { zone: venueTimezone })
     return {
-      from: from.toISOString(),
-      to: to.toISOString(),
+      from: dia.startOf('day').toJSDate().toISOString(),
+      to: dia.endOf('day').toJSDate().toISOString(),
     }
-    // `todayIso` no se usa adentro: está para que el rango se vuelva a calcular cuando cambia el día.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueTimezone, todayIso])
 
   const settlementQuery = useQuery({
