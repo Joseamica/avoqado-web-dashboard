@@ -21,7 +21,17 @@ const m = vi.hoisted(() => ({
   navegar: [] as string[],
   lecturas: { actual: 0, compara: 0, ventas: 0 },
   demoraActual: 0,
+  socket: { handlers: {} as Record<string, () => void> },
   alCobrar: null as null | ((e: { venueId: string }) => void),
+}))
+vi.mock('@/context/SocketContext', () => ({
+  useSocket: () => ({
+    socket: {
+      connected: true,
+      on: (e: string, fn: () => void) => (m.socket.handlers[e] = fn),
+      off: (e: string) => delete m.socket.handlers[e],
+    },
+  }),
 }))
 vi.mock('@/hooks/use-payment-socket-events', () => ({
   usePaymentSocketEvents: (_venueId: string, c: { onPaymentCompleted?: (e: { venueId: string }) => void }) => {
@@ -34,13 +44,20 @@ vi.mock('@/services/dashboard.progressive.service', () => ({
       if (rango.from.getUTCFullYear() === m.ANIO_COMPARA) m.lecturas.compara++
       else m.lecturas.actual++
       if (m.comparaFalla && rango.from.getUTCFullYear() === m.ANIO_COMPARA) return Promise.reject(new Error('500'))
-      if (m.demoraActual && rango.from.getUTCFullYear() !== m.ANIO_COMPARA)
+      if (m.demoraActual && rango.from.getUTCFullYear() !== m.ANIO_COMPARA) {
+        const n = m.lecturas.actual
         return new Promise(r =>
           setTimeout(
-            () => r({ summary: { totalAmount: 1200, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 }, payments: [], reviews: [] }),
+            () =>
+              r({
+                summary: { totalAmount: 1200, totalTips: 0, avgTipPercentage: 0, totalTransactions: 100 + n },
+                payments: [],
+                reviews: [],
+              }),
             m.demoraActual,
           ),
         )
+      }
       return Promise.resolve({
         summary: { totalAmount: 1200, totalTips: 0, avgTipPercentage: 0, totalTransactions: 3 },
         payments: [],
@@ -156,6 +173,7 @@ beforeEach(() => {
   m.lecturas = { actual: 0, compara: 0, ventas: 0 }
   m.alCobrar = null
   m.demoraActual = 0
+  m.socket.handlers = {}
   m.porHora = () => Promise.resolve({ checadorApagado: false, actual: periodo(), anterior: periodo({ cobrado: 1000, ventasPorHora: 250 }) })
 })
 afterEach(() => client?.clear())
@@ -208,5 +226,30 @@ describe('Inicio › se pone al día solo al cobrar (hz:117e7d39:D2)', () => {
     await waitFor(() => expect(m.lecturas.actual).toBe(1))
     cobro() // la primera lectura sigue en camino
     await waitFor(() => expect(m.lecturas.actual).toBe(2), { timeout: 8000 })
+  })
+
+  it('Codex D2 r2 #3: con cobros seguidos y la red lenta, una lectura a la vez y al terminar otra: la cifra avanza, no se cancela', async () => {
+    pintar()
+    await screen.findByText('$300.00/h')
+    m.demoraActual = 2500
+    const inicial = m.lecturas.actual
+    cobro()
+    await pausa(1300)
+    cobro()
+    await pausa(1300)
+    cobro()
+    // La primera relectura salió al segundo y tarda 2.5 s: a los ~4 s ya se ve su cifra aunque sigan llegando cobros.
+    await screen.findByText(String(101 + inicial), undefined, { timeout: 3000 })
+    // Y al final sale UNA más, después del último cobro.
+    await waitFor(() => expect(m.lecturas.actual).toBe(inicial + 3), { timeout: 9000 })
+  })
+
+  it('Codex D2 r2 #4: al reconectarse el socket, una lectura para ponerse al día (un cobro pudo llegar mientras no estaba)', async () => {
+    pintar()
+    await screen.findByText('$300.00/h')
+    await waitFor(() => expect(m.socket.handlers.connect).toBeDefined())
+    const antes = m.lecturas.actual
+    m.socket.handlers.connect()
+    await waitFor(() => expect(m.lecturas.actual).toBe(antes + 1), { timeout: 5000 })
   })
 })

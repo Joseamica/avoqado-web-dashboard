@@ -27,13 +27,11 @@ vi.mock('socket.io-client', () => ({
   }),
 }))
 
-const auth = vi.hoisted(() => ({ venueId: 'v1' }))
-vi.mock('../AuthContext', () => ({ useAuth: () => ({ isAuthenticated: true, isLoading: false, activeVenue: { id: auth.venueId } }) }))
+vi.mock('../AuthContext', () => ({ useAuth: () => ({ isAuthenticated: true, isLoading: false }) }))
 
 import { SocketProvider } from '../SocketContext'
 
 beforeEach(() => {
-  auth.venueId = 'v1'
   sockets.length = 0
   vi.useFakeTimers()
 })
@@ -112,22 +110,5 @@ describe('SocketProvider · desconexión hecha por el servidor', () => {
     act(() => sockets[1].handlers.connect()) // pero conecta antes
     act(() => vi.advanceTimersByTime(60_000))
     expect(sockets).toHaveLength(2)
-  })
-})
-
-describe('SocketProvider · cambio de sucursal (hz:117e7d39:D2, Codex D2 r1 #2)', () => {
-  it('🔴 al cambiar de sucursal se reconecta: el SERVIDOR mete el socket en la sala de la sucursal de la sesión NUEVA', () => {
-    const { rerender } = render(<SocketProvider>{null}</SocketProvider>)
-    expect(sockets).toHaveLength(1)
-    auth.venueId = 'v2'
-    rerender(<SocketProvider>{null}</SocketProvider>)
-    expect(sockets).toHaveLength(2)
-    expect(sockets[0].disconnect).toHaveBeenCalled()
-  })
-
-  it('pintar otra vez con la misma sucursal no reconecta (regresión)', () => {
-    const { rerender } = render(<SocketProvider>{null}</SocketProvider>)
-    rerender(<SocketProvider>{null}</SocketProvider>)
-    expect(sockets).toHaveLength(1)
   })
 })

@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
+import { useSocket } from '@/context/SocketContext'
 import { usePaymentSocketEvents, type PaymentSocketEvent } from '@/hooks/use-payment-socket-events'
 import { DateTime } from 'luxon'
 import { diasDeNegocio } from '@/lib/diasDeNegocio'
@@ -326,35 +327,79 @@ export const useDashboardData = ({
 
   // hz:117e7d39:D2: el SERVIDOR avisa cada cobro con `payment_completed` (cobro rápido y de la TPV, el POS, cripto y el demo). Antes se
   // escuchaba `updateDashboard` y `shiftUpdate`, que el SERVIDOR nunca manda: el Inicio no se movía hasta recargar.
-  // Una ráfaga de cobros es UNA relectura del periodo actual, 1 s después del último; el periodo anterior no cambia con un cobro de
-  // hoy (su corte lo mueve el reloj). Una lectura que va en camino también se rehace: pudo salir antes del cobro (Codex panel r1 #8).
-  // Con otra pestaña del Inicio a la vista no se pide nada.
-  const releerAlCobrar = useRef<() => void>(() => {})
-  releerAlCobrar.current = () => {
+  // Una relectura del periodo ACTUAL 1 s después del último cobro de una ráfaga; el periodo anterior no cambia con un cobro de hoy
+  // (su corte lo mueve el reloj). UNA lectura a la vez: si llega otro cobro mientras va, al terminar sale una más (cancelar y empezar
+  // de nuevo con cada cobro dejaba la cifra vieja mientras siguieran llegando con la red lenta: Codex D2 r2 #3). Con otra pestaña del
+  // Inicio a la vista no se pide nada.
+  const releerElPeriodoActual = useRef<() => Promise<unknown>>(async () => {})
+  releerElPeriodoActual.current = async () => {
     if (relojEnPausa) return
-    const releerSiYaSePidio = (q: { dataUpdatedAt: number; isFetching: boolean; isError: boolean; refetch: () => Promise<unknown> }) => {
-      // Con dato, o si había fallado (el cobro es buen momento para reintentar): una lectura nueva.
-      if (q.dataUpdatedAt > 0 || q.isError) return void q.refetch()
-      // Sin dato y en camino, TanStack se une a ESA petición, que pudo salir antes del cobro: al terminar, otra (Codex D2 r1 #1).
-      if (q.isFetching) void q.refetch().then(() => q.refetch())
+    type Lectura = {
+      dataUpdatedAt: number
+      isFetching: boolean
+      isError: boolean
+      refetch: (o?: { cancelRefetch?: boolean }) => Promise<unknown>
     }
-    releerSiYaSePidio(basicQuery)
-    if (conDesglose) releerSiYaSePidio(ventasQuery)
-    if (conIndicadores) releerSiYaSePidio(indicadoresQuery)
-    if (conVentasPorHora && !porHoraDemasiadosDias) releerSiYaSePidio(ventasPorHoraQuery)
+    const lecturas: Lectura[] = [basicQuery]
+    if (conDesglose) lecturas.push(ventasQuery)
+    if (conIndicadores) lecturas.push(indicadoresQuery)
+    if (conVentasPorHora && !porHoraDemasiadosDias) lecturas.push(ventasPorHoraQuery)
+    await Promise.all(
+      // Sólo las que ya se pidieron (con dato, en camino o con falla): las demás salen solas al habilitarse.
+      lecturas
+        .filter(q => q.dataUpdatedAt > 0 || q.isFetching || q.isError)
+        .map(async q => {
+          // La que iba en camino pudo salir antes del cobro: se espera y sale otra que ya lo trae (Codex D2 r1 #1).
+          if (q.isFetching) await q.refetch({ cancelRefetch: false })
+          await q.refetch({ cancelRefetch: false })
+        }),
+    )
   }
+  const turnoDeLectura = useRef({ enCamino: false, otraMas: false })
+  const leerAlCobrar = useCallback(async () => {
+    const turno = turnoDeLectura.current
+    if (turno.enCamino) {
+      turno.otraMas = true
+      return
+    }
+    turno.enCamino = true
+    try {
+      do {
+        turno.otraMas = false
+        await releerElPeriodoActual.current()
+      } while (turno.otraMas)
+    } finally {
+      turno.enCamino = false
+    }
+  }, [])
   const esperaDelCobro = useRef<ReturnType<typeof setTimeout>>()
   const alCobrar = useCallback(
-    (evento: PaymentSocketEvent) => {
+    (evento?: PaymentSocketEvent) => {
       if (evento?.venueId && evento.venueId !== venueId) return
       clearTimeout(esperaDelCobro.current)
-      esperaDelCobro.current = setTimeout(() => releerAlCobrar.current(), 1000)
+      esperaDelCobro.current = setTimeout(() => void leerAlCobrar(), 1000)
     },
-    [venueId],
+    [venueId, leerAlCobrar],
   )
   useEffect(() => () => clearTimeout(esperaDelCobro.current), [])
   // El mismo `alCobrar` en cada pintada: la suscripción al socket no se rehace (el hook viejo lo hacía en cada una).
   usePaymentSocketEvents(venueId, { onPaymentCompleted: alCobrar })
+  // Al RECONECTARSE el socket (no en la primera conexión), una lectura para ponerse al día: mientras no estaba pudo pasar un cobro, y
+  // un día ya cerrado no lo vuelve a leer el reloj (Codex D2 r2 #4).
+  const { socket } = useSocket()
+  const yaConecto = useRef(false)
+  useEffect(() => {
+    if (!socket) return
+    if (socket.connected) yaConecto.current = true
+    const alConectar = () => {
+      if (yaConecto.current) alCobrar()
+      yaConecto.current = true
+    }
+    socket.on('connect', alConectar)
+    return () => {
+      socket.off('connect', alConectar)
+    }
+  }, [socket, alCobrar])
 
   // Extract the basic data we need
   const filteredReviews = useMemo(() => basicData?.reviews || [], [basicData?.reviews])
