@@ -356,7 +356,19 @@ describe('Inicio · flechas honestas (hz:117e7d39:D8)', () => {
     await client.refetchQueries({ queryKey: ['basic_metrics_compare'] }).catch(() => {})
     await screen.findByText('newHome.performance.compareFailed')
     expect(within(filaDe('newHome.performance.details.transactions')).queryByText(/%/)).toBeNull()
+    // Codex r2 #2: el aviso dice «sólo el periodo actual»: tampoco comparan las filas del desglose de ventas.
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText(/%|comparison\.new/)).toBeNull()
     expect(screen.getByTestId('grafica')).toHaveAttribute('data-sin-comparacion', 'true')
+  })
+
+  it('hoy todavía sin cobros: «Venta promedio» dice «—» sin insignia, no culpa al periodo anterior (Codex r2 #4)', async () => {
+    m.actual = () =>
+      Promise.resolve({ summary: { totalAmount: 0, totalTips: 0, avgTipPercentage: 0, totalTransactions: 0 }, payments: [], reviews: [] })
+    m.compara = () => Promise.resolve(ayer)
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.avgSale')).getByText('—')).toBeInTheDocument())
+    expect(within(filaDe('newHome.performance.details.avgSale')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    expect(within(filaDe('newHome.performance.details.transactions')).getByText('-100%')).toBeInTheDocument()
   })
 
   it('una recarga de HOY que falla también quita las flechas (Codex r1 #3)', async () => {

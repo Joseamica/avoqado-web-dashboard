@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/context/AuthContext'
@@ -22,18 +22,21 @@ export type ComparisonPeriod = 'day' | 'week' | 'month' | 'custom' | ''
  * - `cargando`: no ha llegado, espera a sus tarjetas, o se reintenta tras una falla o un vacío: ni «N/D» ni aviso.
  * - `caido`: falló, una recarga falló (TanStack guarda lo viejo: no se enseña como vigente) o vino vacía.
  */
-export function estadoDelDesglose(q: {
-  isPending: boolean
-  isFetching: boolean
-  isError: boolean
-  isPaused?: boolean
-  data?: { ventas: DesgloseDeVentas | null }
-}): {
+export function estadoDelDesglose(
+  q: {
+    isPending: boolean
+    isFetching: boolean
+    isError: boolean
+    isPaused?: boolean
+    data?: { ventas: DesgloseDeVentas | null }
+  },
+  ultimaFalla = 0,
+): {
   estado: EstadoDeLectura
   ventas: DesgloseDeVentas | null
 } {
   // hz:117e7d39:D8: la misma regla que toda lectura del panel; sin red (pausada) es caída, no un «cargando» eterno.
-  const { estado, valor } = estadoDeLectura(q, q.data?.ventas)
+  const { estado, valor } = estadoDeLectura(q, q.data?.ventas, ultimaFalla)
   return { estado, ventas: valor }
 }
 
@@ -51,15 +54,29 @@ export function estadoDeLectura<T>(
     dataUpdatedAt?: number
   },
   valor: T | null | undefined,
+  /** Cuándo se vio fallar por última vez (`useUltimaFalla`): TanStack la olvida si otra recarga la cancela a medias. */
+  ultimaFalla = 0,
 ): { estado: EstadoDeLectura; valor: T | null } {
-  // hz:117e7d39:D8 (Codex r1 #1): lo guardado no vale si la última lectura falló, aunque TanStack lo reintente con `isError` en
-  // false (`failureCount` > 0) o el error sea más nuevo que el dato. Una recarga normal (sin fallas) sí conserva lo guardado.
-  const enDuda = q.isError || (q.failureCount ?? 0) > 0 || (q.errorUpdatedAt ?? 0) > (q.dataUpdatedAt ?? 0)
+  // hz:117e7d39:D8 (Codex r1 #1 y r2 #1): lo guardado no vale si la última lectura falló, aunque TanStack lo reintente con `isError`
+  // en false (`failureCount` > 0), el error sea más nuevo que el dato, o una recarga nueva haya cancelado el reintento (vuelve
+  // `failureCount` a 0 con el dato viejo). Una recarga normal (sin fallas) sí conserva lo guardado.
+  const ultimoError = Math.max(q.errorUpdatedAt ?? 0, ultimaFalla)
+  const enDuda = q.isError || (q.failureCount ?? 0) > 0 || ultimoError > (q.dataUpdatedAt ?? 0)
   const v = enDuda ? null : (valor ?? null)
   if (v) return { estado: 'listo', valor: v }
   // Sin red la consulta se PAUSA en vez de fallar: como en `falloDeCarga`, cuenta como caída (Codex r1 #3).
   if (q.isPaused) return { estado: 'caido', valor: null }
   return { estado: q.isPending || q.isFetching ? 'cargando' : 'caido', valor: null }
+}
+
+/**
+ * La última vez que esta lectura se vio fallar (o reintentar tras una falla). TanStack la olvida si otra recarga cancela el reintento
+ * a medias (Codex r2 #1 de D8): aquí se recuerda hasta que llegue un dato más nuevo.
+ */
+function useUltimaFalla(q: { failureCount: number; isError: boolean }): number {
+  const vista = useRef(0)
+  if (q.failureCount > 0 || q.isError) vista.current = Date.now()
+  return vista.current
 }
 
 /**
@@ -160,7 +177,9 @@ export const useDashboardData = ({
   // hz:117e7d39:D8: si hay contra qué comparar lo dice la MISMA regla de toda lectura del panel (`estadoDeLectura`). Una recarga
   // que falló (TanStack guarda lo de antes) o se está reintentando NO es comparación: sin flecha ni serie anterior hasta que llegue;
   // sin red (pausada), caída. Una recarga normal que sí llega no quita la flecha.
-  const comparacion = estadoDeLectura(compareQuery, compareData)
+  const fallaBasico = useUltimaFalla(basicQuery)
+  const fallaCompara = useUltimaFalla(compareQuery)
+  const comparacion = estadoDeLectura(compareQuery, compareData, fallaCompara)
   const comparacionCaida = comparacion.estado === 'caido'
   // D15: al periodo actual O al de comparación le pueden faltar cobros del sistema anterior de QR. Con el anterior a medias, el
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
@@ -168,7 +187,7 @@ export const useDashboardData = ({
   // Una flecha compara DOS lecturas: las dos tienen que estar al día, y completas (Codex r1 #3 y #4; con cobros del QR anterior
   // sin leer, sin flecha, como el Resumen de ventas).
   const comparacionLista =
-    estadoDeLectura(basicQuery, basicData).estado === 'listo' && comparacion.estado === 'listo' && !cobrosQrIncompletos
+    estadoDeLectura(basicQuery, basicData, fallaBasico).estado === 'listo' && comparacion.estado === 'listo' && !cobrosQrIncompletos
 
   // Asana 1221065540549451 (dirección B): «Ventas netas», brutas, descuentos y devoluciones van en su propia petición; nada del
   // Inicio las espera. `data.ventas === null` = al Resumen le faltaron cobros del QR anterior. Se piden DESPUÉS de las tarjetas
@@ -208,6 +227,10 @@ export const useDashboardData = ({
     refetchOnWindowFocus: false,
     enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
   })
+  const fallaVentas = useUltimaFalla(ventasQuery)
+  const fallaCompareVentas = useUltimaFalla(compareVentasQuery)
+  const fallaIndicadores = useUltimaFalla(indicadoresQuery)
+  const fallaCompareIndicadores = useUltimaFalla(compareIndicadoresQuery)
 
   // Register socket event handlers
   useSocketEvents(
@@ -368,8 +391,8 @@ export const useDashboardData = ({
 
   // Sin el desglose (cargando, falla, server viejo o `null`) no se inventa un $0: el Inicio enseña «cargando» o «—». Si una
   // RECARGA falla, TanStack conserva el dato anterior: no se enseña como vigente (Codex r4 #1).
-  const actual = estadoDelDesglose(ventasQuery)
-  const anterior = estadoDelDesglose(compareVentasQuery)
+  const actual = estadoDelDesglose(ventasQuery, fallaVentas)
+  const anterior = estadoDelDesglose(compareVentasQuery, fallaCompareVentas)
   const ventas = actual.ventas
   const compareVentas = anterior.ventas
   const ventasCargando = actual.estado === 'cargando'
@@ -390,8 +413,8 @@ export const useDashboardData = ({
   )
 
   // hz:117e7d39:D1: lo que no llegó o no tiene dato es `null` (la tarjeta dice «—»), y sin los dos periodos no hay flecha.
-  const ind = estadoDeLectura(indicadoresQuery, indicadoresQuery.data)
-  const indAnterior = estadoDeLectura(compareIndicadoresQuery, compareIndicadoresQuery.data)
+  const ind = estadoDeLectura(indicadoresQuery, indicadoresQuery.data, fallaIndicadores)
+  const indAnterior = estadoDeLectura(compareIndicadoresQuery, compareIndicadoresQuery.data, fallaCompareIndicadores)
   const actualInd = ind.valor
   const anteriorInd = indAnterior.valor
   // La misma regla que todas las flechas (hz:117e7d39:D8): contra 0, «nuevo»; si falta un lado, sin flecha.

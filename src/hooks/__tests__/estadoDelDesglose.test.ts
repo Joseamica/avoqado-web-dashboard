@@ -51,6 +51,9 @@ describe('estado de una lectura con un dato guardado de antes (hz:117e7d39:D8, C
   it('el último error es más nuevo que el dato → caída, no el dato viejo', () => {
     expect(estadoDeLectura({ ...base, errorUpdatedAt: 20, dataUpdatedAt: 10 }, { n: 1 }).estado).toBe('caido')
   })
+  it('Codex r2 #1: otra recarga canceló el reintento (failureCount vuelve a 0) pero se vio fallar después del dato → cargando', () => {
+    expect(estadoDeLectura({ ...base, isFetching: true, failureCount: 0, dataUpdatedAt: 10 }, { n: 1 }, 20).estado).toBe('cargando')
+  })
   it('una recarga normal (sin fallas) conserva el dato guardado', () => {
     expect(estadoDeLectura({ ...base, isFetching: true, failureCount: 0, dataUpdatedAt: 20, errorUpdatedAt: 10 }, { n: 1 }).estado).toBe(
       'listo',

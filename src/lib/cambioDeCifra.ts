@@ -12,5 +12,8 @@ export type Cambio = number | 'nuevo' | null
 export function cambioDeCifra(actual: number | null | undefined, anterior: number | null | undefined): Cambio {
   if (actual == null || anterior == null || !Number.isFinite(actual) || !Number.isFinite(anterior)) return null
   if (anterior === 0) return actual === 0 ? 0 : 'nuevo'
-  return Math.round(((actual - anterior) / Math.abs(anterior)) * 1000) / 10
+  const pct = ((actual - anterior) / Math.abs(anterior)) * 100
+  const redondeado = Math.round(pct * 10) / 10
+  // Un cambio de verdad nunca sale como «sin cambio» (Codex r2 #3: $10,000 → $10,001 es +0.01 %, no 0).
+  return redondeado === 0 && actual !== anterior ? Number(pct.toPrecision(1)) : redondeado
 }

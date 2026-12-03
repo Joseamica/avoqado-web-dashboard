@@ -9,6 +9,8 @@ describe('cambioDeCifra', () => {
     ['igual', 100, 100, 0],
     ['un decimal, como el Resumen de ventas', 101, 300, -66.3],
     ['un cambio chico no es «sin cambio» (Codex r1 #7)', 10010, 10000, 0.1],
+    ['ni uno chiquito (Codex r2 #3): $10,000 → $10,001', 10001, 10000, 0.01],
+    ['ni uno chiquito a la baja', 9999, 10000, -0.01],
     ['antes $0 y ahora no: «nuevo», nunca «+100 %»', 500, 0, 'nuevo'],
     ['los dos en 0: sin cambio', 0, 0, 0],
     ['ahora 0 y antes no: −100 % (sí es dato)', 0, 80, -100],

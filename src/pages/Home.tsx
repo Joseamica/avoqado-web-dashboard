@@ -285,40 +285,44 @@ export default function Home() {
   // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
   // netas). «% de mano de obra» se quitó: el servidor nunca mandó ese dato y siempre decía 0.00 %. Server viejo: «—», no $0.
   const { ventas, ventasChange, ventasCargando, sinComparacionDeVentas } = dashboardData
+  // hz:117e7d39:D8 (Codex r2 #2): si el periodo anterior de las cifras básicas no está al día, el aviso dice «sólo el periodo
+  // actual»: ninguna fila de la tarjeta compara, tampoco las del desglose de ventas.
+  const sinComparacionDelInicio = !dashboardData.comparacionLista
   const detailRows = useMemo(
     () => [
       {
         label: t('newHome.performance.details.grossSales'),
         value: dinero(ventas?.grossSales),
         change: ventasChange.grossSales,
-        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
         cargando: ventasCargando,
       },
       {
         label: t('newHome.performance.details.transactions'),
         value: dashboardData.totalTransactions.toString(),
         change: dashboardData.transactionsChangePercentage,
-        sinDato: !dashboardData.comparacionLista,
+        sinDato: sinComparacionDelInicio,
       },
       {
         label: t('newHome.performance.details.refunds'),
         value: dinero(ventas?.refunds),
         change: ventasChange.refunds,
-        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
         cargando: ventasCargando,
         neutral: true,
       },
       {
         label: t('newHome.performance.details.avgSale'),
-        value: Currency(dashboardData.avgTicket, false),
+        // Sin cobros hoy no hay promedio: «—» y sin insignia (Codex r2 #4: el «N/D» culpaba al periodo anterior).
+        value: dashboardData.totalTransactions > 0 ? Currency(dashboardData.avgTicket, false) : '—',
         change: dashboardData.avgTicketChangePercentage,
-        sinDato: !dashboardData.comparacionLista,
+        sinDato: sinComparacionDelInicio || dashboardData.totalTransactions === 0,
       },
       {
         label: t('newHome.performance.details.discounts'),
         value: dinero(ventas?.discounts),
         change: ventasChange.discounts,
-        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
         cargando: ventasCargando,
         neutral: true,
       },
@@ -326,10 +330,10 @@ export default function Home() {
         label: t('newHome.performance.details.tips'),
         value: Currency(Number(dashboardData.tipStats?.totalTips ?? 0), false),
         change: dashboardData.tipsChangePercentage,
-        sinDato: !dashboardData.comparacionLista,
+        sinDato: sinComparacionDelInicio,
       },
     ],
-    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, t],
+    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, sinComparacionDelInicio, t],
   )
 
   return (
@@ -546,7 +550,7 @@ export default function Home() {
                       <div className="mt-3">
                         <TrendBadge
                           value={ventasChange.netSales}
-                          sinDato={ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
+                          sinDato={sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
                           nuevoLabel={t('comparison.new')}
