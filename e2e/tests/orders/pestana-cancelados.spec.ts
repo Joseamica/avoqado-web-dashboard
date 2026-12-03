@@ -250,7 +250,7 @@ test('«Con productos anulados» desde la dirección: listado y resumen lo piden
 
   // Quitarla: se piden otra vez las listas SIN `withVoids` y con las mismas fechas, y la dirección ya no lo trae (conserva el rango).
   const antes = peticiones.length
-  await page.getByRole('button', { name: 'Clear Con productos anulados filter' }).click()
+  await page.getByRole('button', { name: 'Clear Con productos anulados filter', exact: true }).click()
   await expect(page.getByText('#D-1001')).toBeVisible()
   await expect(page.getByText('#D-3001')).toHaveCount(0)
   const despues = peticiones.slice(antes)
@@ -269,7 +269,7 @@ test('SERVIDOR viejo (su resumen no trae la marca): nunca se pide el listado con
   const { peticiones } = await setup(page, { servidorViejo: true })
   await page.goto(`/venues/venue-alpha/orders?withVoids=1&from=${DESDE}&to=${HASTA}`)
 
-  await expect(page.getByText('Este filtro todavía no está disponible')).toBeVisible()
+  await expect(page.getByText('Este filtro todavía no está disponible').first()).toBeVisible()
   // Sin el filtro, la lista de siempre (no una lista sin filtrar presentada como filtrada).
   await expect(page.getByText('#D-1001')).toBeVisible()
   expect(peticiones.filter(p => p.tipo === 'listado' && p.withVoids !== null)).toEqual([])
