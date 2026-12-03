@@ -126,7 +126,7 @@ function VenueActivityLog() {
   }
 
   return (
-    <FeatureGate feature="VENUE_AUDIT_LOG" requiredTier="PRO">
+    <FeatureGate feature="VENUE_AUDIT_LOG">
       <TooltipProvider delayDuration={200}>
         <div className="space-y-5">
           {/* Encabezado */}

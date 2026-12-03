@@ -25,7 +25,9 @@
     "prev30days": "30 días anteriores",
     "trending": "tendencia",
     "thisMonth": "este mes",
-    "showingTotal": "Mostrando total"
+    "showingTotal": "Mostrando total",
+    "new": "nuevo",
+    "noChange": "Sin cambios"
   },
   "payments": {
     "methods": {
@@ -172,6 +174,8 @@
     "PICKUP": "Recoger"
   },
   "reservationStatus": {
+    "PENDING": "Pendiente",
+    "CHECKED_IN": "Llegó",
     "CONFIRMED": "Confirmada",
     "COMPLETED": "Completada",
     "CANCELLED": "Cancelada",
@@ -197,6 +201,7 @@
     "totalTransactions": "Total transacciones",
     "avgTicket": "Ticket promedio",
     "totalOrders": "Órdenes totales",
+    "totalOrdersEntertainment": "Compras totales",
     "avgItemsPerOrder": "Artículos por orden",
     "avgItemsPerOrderRetail": "Productos por venta",
     "uniqueCustomers": "Clientes únicos",
@@ -206,7 +211,19 @@
     "splh": "Ventas por hora laboral",
     "totalReservations": "Reservaciones",
     "noShowRate": "No-show %",
-    "cancellationRate": "Cancelación %"
+    "cancellationRate": "Cancelación %",
+    "lecturaCaida": "No pudimos calcular algunas tarjetas: por eso dicen «—».",
+    "comparacionCaida": "No pudimos calcular el periodo anterior de algunas tarjetas: ésas no se comparan.",
+    "sinDato": {
+      "ordenes": "Sin {{ordenes}} en este periodo",
+      "comensales": "Ninguna cuenta trae comensales",
+      "reservas": "Sin reservaciones en este periodo",
+      "cobros": "Sin cobros en este periodo",
+      "cobrosIncompletos": "Faltan cobros por leer"
+    },
+    "sinPermiso": {
+      "reservas": "Necesitas permiso de Reservaciones para ver las reservas"
+    }
   },
   "emptyChart": {
     "weekdaySales": "Aún no hay ventas registradas en este período",
@@ -390,10 +407,13 @@
       "today": "Hoy",
       "ndLabel": "N/D",
       "compareFailed": "No pudimos cargar el periodo de comparación: lo que ves es sólo el periodo actual.",
+      "ventasFailed": "No pudimos calcular las ventas netas y brutas.",
+      "compareVentasFailed": "No pudimos calcular las ventas del periodo anterior: netas, brutas, devoluciones y descuentos no se comparan.",
+      "ventasLoading": "Calculando ventas",
       "details": {
         "grossSales": "Ventas brutas",
         "transactions": "Transacciones",
-        "laborShare": "% de mano de obra de ventas netas",
+        "refunds": "Devoluciones",
         "avgSale": "Venta media",
         "discounts": "Artículos de cortesía y descuentos",
         "tips": "Propinas"

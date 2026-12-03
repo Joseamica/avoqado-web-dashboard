@@ -16,8 +16,10 @@ export type TierComparado = (typeof TIERS_COMPARADOS)[number]
 export type ValorDeCelda = boolean | string
 
 export interface FilaDeComparacion {
-  /** Sufijo i18n bajo billing `plan.compare.rows.<key>`. */
+  /** Sufijo i18n bajo billing `plan.compare.rows.<key>`; en una fila generada, el código de la función. */
   key: string
+  /** Sólo en filas generadas: el nombre que manda el SERVIDOR (`featureNames`), en vez del texto de `plan.compare.rows`. */
+  nombres?: { es?: string; en?: string; fr?: string }
   /** Códigos de función; el plan la tiene si incluye CUALQUIERA. */
   codes?: string[]
   /** Para filas sin código: valor por plan (true/false o un sufijo i18n bajo `plan.compare.values`). */
@@ -125,13 +127,48 @@ export const PLAN_COMPARISON: CategoriaDeComparacion[] = [
   },
 ]
 
+/**
+ * Categoría de cada código editable que no tiene fila en `PLAN_COMPARISON` (la del catálogo del SERVIDOR; la oferta pública
+ * no la manda). ponytail: un código nuevo sin entrada cae en «sell»; si crecen, que `/public/plan-offer` mande su categoría.
+ */
+const CATEGORIA_SIN_FILA: Record<string, string> = { AREA_TICKETS: 'sell', VARIABLE_WEIGHT_BARCODE: 'sell' }
+
+/**
+ * La tabla con las listas del SERVIDOR: cada código editable (`featureNames`) sin fila escrita, y ya lanzado, gana una fila
+ * generada con su nombre, al final de su categoría (Codex r4 N4). Sin listas, la tabla de siempre.
+ */
+export function comparacionConNombres(nombres?: Record<string, { es?: string; en?: string; fr?: string }>): CategoriaDeComparacion[] {
+  if (!nombres) return PLAN_COMPARISON
+  const conFila = new Set(PLAN_COMPARISON.flatMap(c => c.rows.flatMap(r => r.codes ?? [])))
+  const sinFila = Object.keys(nombres).filter(code => !conFila.has(code) && !FUNCIONES_SIN_LANZAR.includes(code))
+  return PLAN_COMPARISON.map(c => ({
+    ...c,
+    rows: [
+      ...c.rows,
+      ...sinFila
+        .filter(code => (CATEGORIA_SIN_FILA[code] ?? 'sell') === c.key)
+        .map(code => ({ key: code, codes: [code], nombres: nombres[code] })),
+    ],
+  }))
+}
+
+/** El texto de una fila: el nombre del SERVIDOR si es generada; si no, `plan.compare.rows.<key>`. */
+export function nombreDeFila(fila: FilaDeComparacion, t: (key: string) => string, idioma?: string): string {
+  if (!fila.nombres) return t(`plan.compare.rows.${fila.key}`)
+  const lang = (['es', 'en', 'fr'] as const).find(l => idioma?.startsWith(l)) ?? 'es'
+  return fila.nombres[lang] ?? fila.nombres.es ?? fila.key
+}
+
+/** «¿Desde qué plan va esta función?»: el de las listas del servidor (`usePlanDeFuncion`) o, por default, el mapa de hoy. */
+export type TierDe = (code: string) => TierId | null
+
 const rango = (id: TierId) => TIER_ORDER.indexOf(id)
 
-/** ¿Qué dice la celda de `fila` para `tier`? Con código: del catálogo; sin código: su valor. */
-export function valorDeCelda(fila: FilaDeComparacion, tier: TierComparado): ValorDeCelda {
+/** ¿Qué dice la celda de `fila` para `tier`? Con código: del plan que la trae; sin código: su valor. */
+export function valorDeCelda(fila: FilaDeComparacion, tier: TierComparado, tierDe: TierDe = getTierForFeature): ValorDeCelda {
   if (fila.values) return fila.values[tier]
   return (fila.codes ?? []).some(code => {
-    const desde = getTierForFeature(code)
+    const desde = tierDe(code)
     return desde != null && rango(tier) >= rango(desde)
   })
 }
@@ -141,19 +178,27 @@ export function valorDeCelda(fila: FilaDeComparacion, tier: TierComparado): Valo
  * una sola línea. Una fila con TEXTO («Ilimitados») nunca es común: en la línea de arriba sólo cabe «lo tienen», y
  * se perdería el valor (con Gratis oculta, «Usuarios» quedaría sin decir «Ilimitados»).
  */
-export function esComun(fila: FilaDeComparacion, tiers: readonly TierComparado[] = TIERS_COMPARADOS): boolean {
-  const [a, ...resto] = tiers.map(t => valorDeCelda(fila, t))
+export function esComun(
+  fila: FilaDeComparacion,
+  tiers: readonly TierComparado[] = TIERS_COMPARADOS,
+  tierDe: TierDe = getTierForFeature,
+): boolean {
+  const [a, ...resto] = tiers.map(t => valorDeCelda(fila, t, tierDe))
   return typeof a !== 'string' && resto.every(v => v === a)
 }
 
 /** Lo que `tier` agrega sobre el plan de abajo (Pro sobre Free, Premium sobre Pro), por categoría. */
-export function novedadesDelPlan(tier: 'PRO' | 'PREMIUM'): { categoria: string; filas: FilaDeComparacion[] }[] {
+export function novedadesDelPlan(
+  tier: 'PRO' | 'PREMIUM',
+  tierDe: TierDe = getTierForFeature,
+  categorias: CategoriaDeComparacion[] = PLAN_COMPARISON,
+): { categoria: string; filas: FilaDeComparacion[] }[] {
   const abajo: TierComparado = tier === 'PRO' ? 'FREE' : 'PRO'
-  return PLAN_COMPARISON.map(c => ({
+  return categorias.map(c => ({
     categoria: c.key,
     filas: c.rows.filter(f => {
-      const aqui = valorDeCelda(f, tier)
-      return aqui !== false && aqui !== valorDeCelda(f, abajo)
+      const aqui = valorDeCelda(f, tier, tierDe)
+      return aqui !== false && aqui !== valorDeCelda(f, abajo, tierDe)
     }),
   })).filter(c => c.filas.length > 0)
 }
@@ -169,12 +214,16 @@ export interface BeneficioDelPlan {
  * mismo catálogo que la tabla, así que no puede prometer lo que el plan no da. Enterprise incluye todo
  * lo de Premium (sus extras propios —marca propia, API, SLA— viven en el catálogo de la tarjeta).
  */
-export function beneficiosDelPlan(tier: TierId): { categoria: string; beneficios: BeneficioDelPlan[] }[] {
+export function beneficiosDelPlan(
+  tier: TierId,
+  tierDe: TierDe = getTierForFeature,
+  categorias: CategoriaDeComparacion[] = PLAN_COMPARISON,
+): { categoria: string; beneficios: BeneficioDelPlan[] }[] {
   const columna: TierComparado = tier === 'ENTERPRISE' ? 'PREMIUM' : tier
-  return PLAN_COMPARISON.map(c => ({
+  return categorias.map(c => ({
     categoria: c.key,
     beneficios: c.rows.flatMap(fila => {
-      const valor = valorDeCelda(fila, columna)
+      const valor = valorDeCelda(fila, columna, tierDe)
       return valor === false ? [] : [{ fila, valor }]
     }),
   })).filter(c => c.beneficios.length > 0)
@@ -184,5 +233,8 @@ export function beneficiosDelPlan(tier: TierId): { categoria: string; beneficios
 export const extrasDelPlan = (tier: PlanTierDef) => (tier.id === 'ENTERPRISE' ? tier.featureKeys.filter(k => !k.startsWith('all')) : [])
 
 /** Cuántos beneficios lista la ventana: el número del botón «Ver todos (N)». */
-export const totalDeBeneficios = (tier: PlanTierDef) =>
-  extrasDelPlan(tier).length + beneficiosDelPlan(tier.id).reduce((n, c) => n + c.beneficios.length, 0)
+export const totalDeBeneficios = (
+  tier: PlanTierDef,
+  tierDe: TierDe = getTierForFeature,
+  categorias: CategoriaDeComparacion[] = PLAN_COMPARISON,
+) => extrasDelPlan(tier).length + beneficiosDelPlan(tier.id, tierDe, categorias).reduce((n, c) => n + c.beneficios.length, 0)

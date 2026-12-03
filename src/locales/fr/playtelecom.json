@@ -348,6 +348,7 @@
     "preview": "Aperçu TPV"
   },
   "supervisor": {
+    "heatmapRangeTooLong": "Cette carte affiche jusqu'à {{max}} jours. Choisissez une période plus courte.",
     "goalDialog": {
       "createTitle": "Créer un objectif de vente",
       "editTitle": "Modifier l'objectif",

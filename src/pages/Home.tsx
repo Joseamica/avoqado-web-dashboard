@@ -55,10 +55,14 @@ import teamService from '@/services/team.service'
 import { getProducts } from '@/services/menu.service'
 import { getTpvs } from '@/services/tpv.service'
 import { cn } from '@/lib/utils'
+import type { Cambio } from '@/lib/cambioDeCifra'
+
+/** Un importe del Resumen de ventas; sin él (server viejo) «—», nunca un $0 inventado. */
+const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n, false))
 
 export default function Home() {
   const { t, i18n } = useTranslation('home')
-  const dashboardData = useDashboardData()
+  const dashboardData = useDashboardData({ conDesglose: true })
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -161,8 +165,6 @@ export default function Home() {
     [activeCompareOption, formatCompareLabel],
   )
 
-  const compareAmount = dashboardData.compareAmount
-
   // "Liquidación de hoy": neto que cae HOY en la cuenta bancaria del venue.
   // Usa el mismo endpoint que /available-balance (settlement-calendar) para
   // que ambos pantallas siempre coincidan. El backend agrupa por fecha de
@@ -239,8 +241,6 @@ export default function Home() {
       return sum + cardsTotal
     }, 0)
   }, [settlementCalendar, todayIso, venueTimezone])
-  const compareTransactions = dashboardData.compareTotalTransactions
-  const compareTips = Number(dashboardData.compareTipStats.totalTips || 0)
 
   // Square-style labels for the chart legend.
   //  - Día único (rango = un solo día): "Hoy" / "Ayer" o "ccc, d LLL yyyy"
@@ -282,46 +282,66 @@ export default function Home() {
   const compareDateLabel = useMemo(() => formatRangeLabel(compareRange), [compareRange, formatRangeLabel])
   const selectedDateLabel = useMemo(() => formatRangeLabel(selectedRange), [selectedRange, formatRangeLabel])
 
+  // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
+  // netas). «% de mano de obra» se quitó: el servidor nunca mandó ese dato y siempre decía 0.00 %. Server viejo: «—», no $0.
+  const { ventas, ventasChange, ventasCargando, sinComparacionDeVentas } = dashboardData
+  // hz:117e7d39:D8 (Codex r2 #2): si el periodo anterior de las cifras básicas no está al día, el aviso dice «sólo el periodo
+  // actual»: ninguna fila de la tarjeta compara, tampoco las del desglose de ventas.
+  const sinComparacionDelInicio = !dashboardData.comparacionLista
+  // Founder «A» (2-dic): mientras se vuelven a pedir los números, la flecha espera con un pulso gris y regresa con el dato nuevo.
+  const esperandoVentas = dashboardData.comparacionCargando || dashboardData.comparacionDeVentasCargando
   const detailRows = useMemo(
     () => [
       {
         label: t('newHome.performance.details.grossSales'),
-        value: Currency(dashboardData.totalAmount, false),
-        change: dashboardData.amountChangePercentage,
-        compareBase: compareAmount,
+        value: dinero(ventas?.grossSales),
+        change: ventasChange.grossSales,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
+        esperando: esperandoVentas,
+        cargando: ventasCargando,
       },
       {
         label: t('newHome.performance.details.transactions'),
         value: dashboardData.totalTransactions.toString(),
         change: dashboardData.transactionsChangePercentage,
-        compareBase: compareTransactions,
+        sinDato: sinComparacionDelInicio,
+        esperando: dashboardData.comparacionCargando,
       },
       {
-        label: t('newHome.performance.details.laborShare'),
-        value: `${Number(dashboardData.laborStats?.totalLaborHours || 0).toFixed(2)} %`,
-        change: 0,
-        compareBase: 0,
+        label: t('newHome.performance.details.refunds'),
+        value: dinero(ventas?.refunds),
+        change: ventasChange.refunds,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
+        esperando: esperandoVentas,
+        cargando: ventasCargando,
+        neutral: true,
       },
       {
         label: t('newHome.performance.details.avgSale'),
-        value: Currency(dashboardData.avgTicket, false),
+        // Sin cobros hoy no hay promedio: «—» y sin insignia (Codex r2 #4: el «N/D» culpaba al periodo anterior).
+        value: dashboardData.totalTransactions > 0 ? Currency(dashboardData.avgTicket, false) : '—',
         change: dashboardData.avgTicketChangePercentage,
-        compareBase: compareAmount,
+        sinDato: sinComparacionDelInicio || dashboardData.totalTransactions === 0,
+        esperando: dashboardData.comparacionCargando && dashboardData.totalTransactions > 0,
       },
       {
         label: t('newHome.performance.details.discounts'),
-        value: Currency(dashboardData.orderStats?.totalDiscounts || 0, false),
-        change: 0,
-        compareBase: 0,
+        value: dinero(ventas?.discounts),
+        change: ventasChange.discounts,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
+        esperando: esperandoVentas,
+        cargando: ventasCargando,
+        neutral: true,
       },
       {
         label: t('newHome.performance.details.tips'),
         value: Currency(Number(dashboardData.tipStats?.totalTips ?? 0), false),
         change: dashboardData.tipsChangePercentage,
-        compareBase: compareTips,
+        sinDato: sinComparacionDelInicio,
+        esperando: dashboardData.comparacionCargando,
       },
     ],
-    [dashboardData, compareAmount, compareTransactions, compareTips, t],
+    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, sinComparacionDelInicio, esperandoVentas, t],
   )
 
   return (
@@ -493,6 +513,32 @@ export default function Home() {
                     </SummaryQueryBoundary>
                   )}
                   {!dashboardData.comparacionCaida && <AvisoDeCarga query={dashboardData.compareQuery} hayDatos />}
+                  {/* Dirección B: si el desglose de ventas no llegó (falla, server viejo o Resumen a medias), sólo él dice «—» y se
+                      reintenta aparte; lo demás de la tarjeta ya está al día. */}
+                  {!ventasCargando && !ventas && (
+                    <SummaryQueryBoundary
+                      isError
+                      message={t('newHome.performance.ventasFailed')}
+                      retryLabel={t('common:retry')}
+                      onRetry={() => {
+                        void dashboardData.ventasQuery.refetch()
+                        if (dashboardData.comparacionDeVentasCaida) void dashboardData.compareVentasQuery.refetch()
+                      }}
+                    >
+                      {null}
+                    </SummaryQueryBoundary>
+                  )}
+                  {/* Codex r4 #2: falló sólo el periodo anterior del desglose (lo de hoy sí llegó): su propio aviso y reintento. */}
+                  {ventas && dashboardData.comparacionDeVentasCaida && !dashboardData.comparacionCaida && (
+                    <SummaryQueryBoundary
+                      isError
+                      message={t('newHome.performance.compareVentasFailed')}
+                      retryLabel={t('common:retry')}
+                      onRetry={() => void dashboardData.compareVentasQuery.refetch()}
+                    >
+                      {null}
+                    </SummaryQueryBoundary>
+                  )}
                   <AvisoCobrosQrIncompletos
                     incompleto={dashboardData.cobrosQrIncompletos}
                     onRetry={() => {
@@ -503,13 +549,21 @@ export default function Home() {
                   <div className="grid gap-6 md:grid-cols-[220px_1fr]">
                     <div className="flex flex-col">
                       <p className="text-sm text-muted-foreground">{t('newHome.performance.netSales')}</p>
-                      <p className="mt-1 text-4xl font-bold tracking-tight">{Currency(dashboardData.totalAmount, false)}</p>
+                      {/* Codex r2 #1 y r3 #1: sin el desglose del Resumen, «—»; nunca lo cobrado con la etiqueta de netas. */}
+                      {ventasCargando ? (
+                        <Skeleton aria-label={t('newHome.performance.ventasLoading')} className="mt-2 h-10 w-40" />
+                      ) : (
+                        <p className="mt-1 text-4xl font-bold tracking-tight">{dinero(ventas?.netSales)}</p>
+                      )}
                       <div className="mt-3">
                         <TrendBadge
-                          value={dashboardData.amountChangePercentage}
-                          compareBase={compareAmount}
+                          value={ventasChange.netSales}
+                          sinDato={sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
+                          esperando={esperandoVentas}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
+                          nuevoLabel={t('comparison.new')}
+                          sinCambioLabel={t('noChange')}
                         />
                       </div>
                       {/* Legend stacked vertically below the KPI — Square style */}
@@ -518,7 +572,7 @@ export default function Home() {
                           <span className="h-3 w-3 rounded-sm bg-primary" />
                           <span>{currentPeriodLabel}</span>
                         </div>
-                        {!dashboardData.comparacionCaida && (
+                        {dashboardData.comparacionLista && (
                           <div className="flex items-center gap-2">
                             <span className="h-3 w-3 rounded-sm bg-primary/30" />
                             <span className="text-muted-foreground">{compareDateLabel}</span>
@@ -530,14 +584,15 @@ export default function Home() {
                     <div>
                       <PerformanceChart
                         currentPayments={dashboardData.filteredPayments}
-                        comparePayments={dashboardData.comparePayments}
+                        comparePayments={dashboardData.comparacionLista ? dashboardData.comparePayments : []}
                         currentByWeekday={dashboardData.performanceByWeekday}
-                        compareByWeekday={dashboardData.comparePerformanceByWeekday}
+                        compareByWeekday={dashboardData.comparacionLista ? dashboardData.comparePerformanceByWeekday : undefined}
                         venueTimezone={venueTimezone}
                         currentLabel={currentPeriodLabel}
                         compareLabel={compareDateLabel}
                         emptyLabel={t('newHome.performance.noData')}
-                        ocultarComparacion={dashboardData.comparacionCaida}
+                        ocultarComparacion={!dashboardData.comparacionLista}
+                        esperando={dashboardData.comparacionCargando}
                       />
                     </div>
                   </div>
@@ -547,13 +602,21 @@ export default function Home() {
                       <div key={row.label} className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-sm text-muted-foreground">{row.label}</p>
-                          <p className="mt-1 text-2xl font-bold tracking-tight">{row.value}</p>
+                          {row.cargando ? (
+                            <Skeleton aria-label={t('newHome.performance.ventasLoading')} className="mt-2 h-7 w-28" />
+                          ) : (
+                            <p className="mt-1 text-2xl font-bold tracking-tight">{row.value}</p>
+                          )}
                         </div>
                         <TrendBadge
                           value={row.change}
-                          compareBase={row.compareBase}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
+                          nuevoLabel={t('comparison.new')}
+                          sinCambioLabel={t('noChange')}
+                          neutral={row.neutral}
+                          sinDato={row.sinDato}
+                          esperando={row.esperando}
                         />
                       </div>
                     ))}
@@ -682,17 +745,31 @@ export default function Home() {
 
 function TrendBadge({
   value,
-  compareBase,
   tooltipLabel,
   ndLabel,
+  nuevoLabel,
+  sinCambioLabel,
+  neutral = false,
+  sinDato = false,
+  esperando = false,
 }: {
-  value: number
-  compareBase: number
+  /** hz:117e7d39:D8: de `cambioDeCifra`: `'nuevo'` si antes era 0, `null` si llegó sin ese dato. */
+  value: Cambio
   tooltipLabel: string
   ndLabel: string
+  nuevoLabel: string
+  /** Lo mismo que antes: «Sin cambios», igual que las tarjetas de «Gráficas (Home)» (Codex r3 #5 de D8). */
+  sinCambioLabel: string
+  /** Más descuentos o más devoluciones no es «bueno» ni «malo»: sin verde ni rojo. */
+  neutral?: boolean
+  /** Sin el dato de hoy, o sin el periodo anterior leído (cargando, caído o reintentando), no hay insignia. */
+  sinDato?: boolean
+  /** Se vuelven a pedir los números: pulso gris en lugar de la flecha (founder «A», hz:117e7d39:D8). */
+  esperando?: boolean
 }) {
-  const hasComparison = compareBase > 0
-  if (!hasComparison) {
+  if (esperando) return <Skeleton data-testid="flecha-esperando" className="h-6 w-14 shrink-0 rounded-full" />
+  if (sinDato) return null
+  if (value === null) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -708,11 +785,15 @@ function TrendBadge({
     )
   }
 
-  const colorClass = value < 0 ? 'text-destructive' : value > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+  const sube = value === 'nuevo' || value > 0
+  const colorClass =
+    neutral || value === 0 ? 'text-muted-foreground' : sube ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-      <span className={colorClass}>{value > 0 ? `+${value}%` : `${value}%`}</span>
+      <span className={colorClass}>
+        {value === 'nuevo' ? nuevoLabel : value === 0 ? sinCambioLabel : value > 0 ? `+${value}%` : `${value}%`}
+      </span>
     </span>
   )
 }

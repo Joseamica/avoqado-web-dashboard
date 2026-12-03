@@ -25,7 +25,9 @@
     "prev30days": "previous 30 days",
     "trending": "trending",
     "thisMonth": "this month",
-    "showingTotal": "Showing total"
+    "showingTotal": "Showing total",
+    "new": "new",
+    "noChange": "No change"
   },
   "payments": {
     "methods": {
@@ -172,6 +174,8 @@
     "PICKUP": "Pickup"
   },
   "reservationStatus": {
+    "PENDING": "Pending",
+    "CHECKED_IN": "Checked in",
     "CONFIRMED": "Confirmed",
     "COMPLETED": "Completed",
     "CANCELLED": "Cancelled",
@@ -197,6 +201,7 @@
     "totalTransactions": "Total transactions",
     "avgTicket": "Average ticket",
     "totalOrders": "Total orders",
+    "totalOrdersEntertainment": "Total purchases",
     "avgItemsPerOrder": "Items per order",
     "avgItemsPerOrderRetail": "Items per sale",
     "uniqueCustomers": "Unique customers",
@@ -206,7 +211,19 @@
     "splh": "Sales per labor hour",
     "totalReservations": "Reservations",
     "noShowRate": "No-show %",
-    "cancellationRate": "Cancellation %"
+    "cancellationRate": "Cancellation %",
+    "lecturaCaida": "We couldn't calculate some cards, so they show «—».",
+    "comparacionCaida": "We couldn't calculate the previous period for some cards, so they aren't compared.",
+    "sinDato": {
+      "ordenes": "No {{ordenes}} in this period",
+      "comensales": "No order has a guest count",
+      "reservas": "No reservations in this period",
+      "cobros": "No payments in this period",
+      "cobrosIncompletos": "Some payments couldn't be read"
+    },
+    "sinPermiso": {
+      "reservas": "You need Reservations permission to see reservations"
+    }
   },
   "emptyChart": {
     "weekdaySales": "No sales recorded in this period yet",
@@ -390,10 +407,13 @@
       "today": "Today",
       "ndLabel": "N/A",
       "compareFailed": "We couldn't load the comparison period: what you see is the current period only.",
+      "ventasFailed": "We couldn't calculate net and gross sales.",
+      "compareVentasFailed": "We couldn't calculate the previous period's sales: net, gross, refunds and discounts aren't compared.",
+      "ventasLoading": "Calculating sales",
       "details": {
         "grossSales": "Gross sales",
         "transactions": "Transactions",
-        "laborShare": "% labor of net sales",
+        "refunds": "Refunds",
         "avgSale": "Average sale",
         "discounts": "Complimentary items and discounts",
         "tips": "Tips"

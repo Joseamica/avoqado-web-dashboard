@@ -21,12 +21,14 @@ import { getDataAvailability } from './data-availability'
 
 /**
  * FOOD_SERVICE — Full restaurant dashboard
- * 6 KPIs: sales, orders, avg covers, avg tip %, tips, SPLH
+ * 6 KPIs: sales, orders, avg covers, avg tip %, tips, avg ticket
+ * (founder, 2-dic, «A»: «Ventas por hora laboral» sale del tablero hasta hacerla con día de negocio y horas de Asistencia,
+ * como Toast; hz:117e7d39:D1)
  * 11 chart rows including kitchen, heatmap, channel mix
  */
 const FOOD_SERVICE_PACK: DashboardPack = {
   category: 'FOOD_SERVICE',
-  heroKpis: ['total_sales', 'total_orders', 'avg_covers', 'avg_tip_pct', 'total_tips', 'splh'],
+  heroKpis: ['total_sales', 'total_orders', 'avg_covers', 'avg_tip_pct', 'total_tips', 'avg_ticket'],
   rows: [
     { id: 'fs-bestsellers-staff', layout: 'split', items: ['best_selling_products', 'staff_ranking'], priority: 1 },
     { id: 'fs-revenue', layout: 'full', items: ['revenue_trends'], priority: 2 },
@@ -158,10 +160,7 @@ const DASHBOARD_PACKS: Record<BusinessCategory, DashboardPack> = {
 // Resolver
 // ==========================================
 
-function hasRequiredModules(
-  requiredModules: readonly string[],
-  available: Set<string>,
-): boolean {
+function hasRequiredModules(requiredModules: readonly string[], available: Set<string>): boolean {
   return requiredModules.every(m => available.has(m))
 }
 

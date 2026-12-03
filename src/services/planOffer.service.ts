@@ -12,15 +12,21 @@ export interface PlanDeLaOferta {
   onSale: boolean
   requiresCard: boolean
   trialDays: number
+  /** Funciones (códigos editables) que trae el plan. Opcional: un servidor anterior no lo manda. */
+  features?: string[]
   monthly: PrecioPublico
   annual: PrecioPublico
 }
 export interface PlanesPublicos {
   /** Número de la vigente SÓLO si la publicó el editor (≥ 2); `null` con la v1, el respaldo o sin versiones. */
   offerVersion: number | null
-  FREE: { displayName: string }
+  FREE: { displayName: string; features?: string[] }
   PRO: PlanDeLaOferta
   PREMIUM: PlanDeLaOferta
+  /** Nombre de cada función editable por idioma. Opcional (servidor anterior). */
+  featureNames?: Record<string, { es?: string; en?: string; fr?: string }>
+  /** Funciones destacadas por giro, en el orden de las viñetas. Opcional (servidor anterior). */
+  destacadasPorGiro?: Record<string, string[]>
 }
 
 const esEntero = (n: unknown, minimo: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= minimo
@@ -52,10 +58,31 @@ function validar(body: any): PlanesPublicos {
   return data as PlanesPublicos
 }
 
+const listaDeCodigos = (x: unknown): string[] | undefined =>
+  Array.isArray(x) && x.every(c => typeof c === 'string') ? (x as string[]) : undefined
+
+/** Los campos de funciones son aditivos: si faltan o vienen mal formados se quitan (se decide como hoy), nunca tumban la oferta. */
+function sanear(data: PlanesPublicos): PlanesPublicos {
+  const out: any = { ...data }
+  for (const t of ['FREE', 'PRO', 'PREMIUM'] as const) {
+    const features = listaDeCodigos((data[t] as any).features)
+    const { features: _viejo, ...resto } = data[t] as any
+    out[t] = features ? { ...resto, features } : resto
+  }
+  const nombres = (data as any).featureNames
+  if (nombres && typeof nombres === 'object' && !Array.isArray(nombres)) out.featureNames = nombres
+  else delete out.featureNames
+  const dest = (data as any).destacadasPorGiro
+  if (dest && typeof dest === 'object' && !Array.isArray(dest)) {
+    out.destacadasPorGiro = Object.fromEntries(Object.entries(dest).flatMap(([g, l]) => (listaDeCodigos(l) ? [[g, l]] : [])))
+  } else delete out.destacadasPorGiro
+  return out
+}
+
 export const planOfferService = {
   /** Lanza ante cualquier respuesta que no sea 200 válido (503 = oferta dañada, 404 incluido): quien lo usa decide «sin dato». */
   async get(): Promise<PlanesPublicos> {
     const response = await publicApi.get('/api/v1/public/plan-offer')
-    return validar(response.data)
+    return sanear(validar(response.data))
   },
 }

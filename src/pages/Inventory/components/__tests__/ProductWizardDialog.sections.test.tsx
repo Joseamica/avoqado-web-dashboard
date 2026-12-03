@@ -46,13 +46,20 @@ vi.mock('@/hooks/use-current-venue', () => ({
   }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
-const access = vi.hoisted(() => ({ cfdi: false, variants: true, inventory: true, resolved: true, stations: true }))
+const access = vi.hoisted(() => ({
+  cfdi: false,
+  variants: true,
+  inventory: true,
+  resolved: true,
+  stations: true,
+  inventoryTier: 'PREMIUM' as 'PRO' | 'PREMIUM' | null,
+}))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
   useTierFeatureAccess: (code: string) => ({
     hasAccess: code === 'CFDI' ? access.cfdi : code === 'PRODUCT_VARIANTS' ? access.variants : access.inventory,
     isResolved: access.resolved,
     isLoading: false,
-    requiredTier: 'PRO',
+    requiredTier: code === 'INVENTORY_TRACKING' ? access.inventoryTier : 'PRO',
   }),
 }))
 vi.mock('@/hooks/use-print-stations', () => ({
@@ -80,7 +87,7 @@ vi.mock('@/hooks/use-image-uploader', () => {
 })
 vi.mock('@/features/master-catalog/use-master-catalog-error', () => ({ useMasterCatalogError: () => () => false }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es-MX' } }),
+  useTranslation: () => ({ t: (key: string, o?: { plan?: string }) => (o?.plan ? `${key}:${o.plan}` : key), i18n: { language: 'es-MX' } }),
 }))
 
 import { ProductWizardDialog } from '../ProductWizardDialog'
@@ -146,6 +153,7 @@ beforeEach(() => {
   access.inventory = true
   access.resolved = true
   access.stations = true
+  access.inventoryTier = 'PREMIUM'
   menu.getMenuCategories.mockResolvedValue([{ id: 'c1', name: 'General' }])
   menu.getModifierGroups.mockResolvedValue([{ id: 'm1', name: 'Empaque de regalo', modifiers: [] }])
   menu.getIvaPorProducto.mockResolvedValue({
@@ -390,9 +398,59 @@ describe('simple product sections', () => {
     access.variants = false; access.inventory = false
     mount({ productType: 'FOOD_AND_BEV' })
     await waitFor(() => expect(opener('recipe')).toBeDisabled())
-    expect(screen.getAllByText('wizard.step2.premiumBadge').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('venuesSwitcher.tier.premium').length).toBeGreaterThan(0)
     expect(opener('variants')).toBeDisabled()
     expect(screen.getByText('alta.casillaBloqueada')).toBeVisible()
+  })
+  it('la insignia de la receta dice el plan que la trae según el SERVIDOR, no «Premium» fijo', async () => {
+    access.inventory = false; access.inventoryTier = 'PRO'
+    mount({ productType: 'FOOD_AND_BEV' })
+    await waitFor(() => expect(opener('recipe')).toBeDisabled())
+    expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
+    expect(screen.queryByText('venuesSwitcher.tier.premium')).toBeNull()
+    expect(screen.getAllByText('venuesSwitcher.tier.pro').length).toBeGreaterThan(0)
+  })
+  it('si ya ningún plan trae la receta, no lleva insignia de plan', async () => {
+    access.inventory = false; access.inventoryTier = null
+    mount({ productType: 'FOOD_AND_BEV' })
+    await waitFor(() => expect(opener('recipe')).toBeDisabled())
+    expect(screen.queryByText(/venuesSwitcher\.tier\./)).toBeNull()
+    expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
+  })
+  it('la razón de la receta cerrada dice el plan del SERVIDOR, o «ya no se incluye en los planes» sin plan', async () => {
+    access.inventory = false; access.inventoryTier = 'PRO'
+    const { unmount } = mount({ productType: 'FOOD_AND_BEV' })
+    await waitFor(() => expect(opener('recipe')).toHaveTextContent('wizard.step2.recipePremiumLocked:plan.tiers.pro.name'))
+    unmount()
+    access.inventoryTier = null
+    mount({ productType: 'FOOD_AND_BEV' })
+    await waitFor(() => expect(opener('recipe')).toHaveTextContent('billing:featureGate.notInPlans'))
+  })
+  it('paso 2 al editar una receta sin el plan: título, botón e insignia con el plan del SERVIDOR', async () => {
+    access.inventory = false; access.inventoryTier = 'PRO'
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: null } } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    expect(await screen.findByText('wizard.step2.recipePremiumTitle:plan.tiers.pro.name')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'wizard.step2.recipePremiumUpgrade:plan.tiers.pro.name' })).toBeInTheDocument()
+    expect(screen.queryByText('wizard.step2.premiumBadge')).toBeNull()
+  })
+  it('paso 2 al editar una receta que ya ningún plan trae: «ya no se incluye en los planes» y sin botón', async () => {
+    access.inventory = false; access.inventoryTier = null
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: null } } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    expect((await screen.findAllByText('billing:featureGate.notInPlans')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /recipePremiumUpgrade/ })).toBeNull()
+    expect(screen.queryByText(/recipePremiumTitle/)).toBeNull()
+  })
+  it('editar las piezas sin el plan dice el plan del SERVIDOR', async () => {
+    access.inventoryTier = 'PRO'
+    inventory.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: false } } })
+    inventory.productWizardApi.getWizardProgress.mockRejectedValue({ response: { status: 403 } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    await waitFor(() => expect(opener('inventory')).toHaveTextContent('wizard.step2.editQuantityPremium:plan.tiers.pro.name'))
   })
   it('does not show preparation when there are no stations', async () => {
     access.stations = false; mount({ productType: 'FOOD_AND_BEV' })

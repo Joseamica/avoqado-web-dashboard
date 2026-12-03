@@ -27,6 +27,8 @@ interface PerformanceChartProps {
   emptyLabel: string
   /** La comparación no se pudo leer: sus barras serían ceros que no son datos. */
   ocultarComparacion?: boolean
+  /** Se vuelven a pedir los números: no se afirma «No hay datos» hasta que llegan (Codex r4 #2 de D8). */
+  esperando?: boolean
 }
 
 export function PerformanceChart({
@@ -39,6 +41,7 @@ export function PerformanceChart({
   compareLabel,
   emptyLabel,
   ocultarComparacion = false,
+  esperando = false,
 }: PerformanceChartProps) {
   const { t } = useTranslation('home')
 
@@ -100,7 +103,7 @@ export function PerformanceChart({
         {!ocultarComparacion && <Bar dataKey="compare" fill="var(--color-compare)" radius={[4, 4, 0, 0]} maxBarSize={28} />}
       </BarChart>
     </ChartContainer>
-    {isEmpty && (
+    {isEmpty && !esperando && (
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <span className="rounded-full bg-muted px-4 py-1.5 text-sm text-muted-foreground shadow-sm">
           {emptyLabel}

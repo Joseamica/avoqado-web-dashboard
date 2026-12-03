@@ -25,6 +25,7 @@ import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
 import { useVenderEnCanales, type EnvioVenderEn } from '@/pages/Delivery/components/useVenderEnCanales'
 import { useImageUploader } from '@/hooks/use-image-uploader'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { costoDelRenglon, enUnidadDelInsumo } from '../recipeUnits'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { accessQueryKey } from '@/hooks/access-query-key'
 import {
@@ -70,7 +71,6 @@ import {
   Layers,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Currency } from '@/utils/currency'
 import Cropper from 'react-easy-crop'
@@ -85,6 +85,8 @@ import { cn, includesNormalized } from '@/lib/utils'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { PRODUCT_TYPE_LABELS } from '@/lib/product-types'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
+import { useNombreDelPlan } from '@/hooks/usePlanOffer'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { VARIANTES_INICIALES, VariantsSection, type ValorVariantes } from '@/features/product-variants/components/VariantsSection'
 import {
   filaParaServidor,
@@ -257,7 +259,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // exactly like the Recipes page. Free venues without an explicit grant cannot build recipe products.
   // na1d52b5: la receta (y editar las piezas de un producto que ya existe) siguen COMO HOY: las decide el plan del panel y, al guardar,
   // el candado del SERVIDOR. Decidirlas con la recomendación del SERVIDOR abría una familia de casos con respuestas viejas (Codex r4-r8).
-  const { hasAccess: hasInventoryTracking } = useTierFeatureAccess('INVENTORY_TRACKING')
+  const { hasAccess: hasInventoryTracking, requiredTier: planDeLaReceta } = useTierFeatureAccess('INVENTORY_TRACKING')
+  // El plan que trae la receta, de las listas del SERVIDOR; `null` = ya ningún plan la trae.
+  const nombreDelPlanDeLaReceta = useNombreDelPlan(planDeLaReceta ?? 'PREMIUM')
+  const recetaBloqueadaPorPlan =
+    planDeLaReceta === null ? t('billing:featureGate.notInPlans') : t('wizard.step2.recipePremiumLocked', { plan: nombreDelPlanDeLaReceta })
   const { venue, venueId, venueSlug, fullBasePath } = useCurrentVenue()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
   const navigate = useNavigate()
@@ -581,6 +587,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Producto con variantes (Tarea 5): sólo en el alta y en los tipos que admiten familia. Con el plan sin resolver, la casilla
   // sale apagada (nunca se abre lo de pago con estado desconocido); en Gratis, además, con la etiqueta Pro.
   const { t: tv } = useTranslation('variants')
+  // Los planes que traen las variantes, de la versión vigente (null = ninguno: sin plan que recomendar).
+  const planQueTrae = usePlanQueTrae()
+  const planesDeVariantes = planQueTrae('PRODUCT_VARIANTS')
+  const casillaBloqueada = planesDeVariantes ? tv('alta.casillaBloqueada', { planes: planesDeVariantes.planes }) : t('billing:featureGate.notInPlans')
   const accesoVariantes = useTierFeatureAccess('PRODUCT_VARIANTS')
   const puedeVariantes = accesoVariantes.hasAccess && accesoVariantes.isResolved
   const tipoAdmiteVariantes = (ALLOWED_GROUP_TYPES as readonly string[]).includes(String(effectiveProductType ?? ''))
@@ -607,7 +617,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       // Tras CUALQUIER error se relee: el reintento automático de src/api.ts pudo haber creado la familia (409 nombre ya usado).
       void invalidarCatalogo(venueId!)
       if (handleMasterCatalogError(error)) return
-      toast({ title: tCommon('error'), description: mensajeDeVariantes(error, tv), variant: 'destructive' })
+      toast({ title: tCommon('error'), description: mensajeDeVariantes(error, tv, planesDeVariantes), variant: 'destructive' })
     },
     onSettled: (_data, _error, _variables, contexto) => {
       if (contexto?.sesion !== sesion.current) return
@@ -1746,11 +1756,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     const copyId = isOpen && id === 'inventory'
       ? step2Form.watch('inventoryMethod') === 'RECIPE' ? 'recipe' : 'inventory'
       : opener
-    const disabledReason = id === 'variants' && !puedeVariantes ? (accesoVariantes.isResolved ? tv('alta.casillaBloqueada') : tCommon('loading'))
+    const disabledReason = id === 'variants' && !puedeVariantes ? (accesoVariantes.isResolved ? casillaBloqueada : tCommon('loading'))
       : id === 'inventory' && !puedeContarPiezas ? (
         // Nunca «Cargando…» para siempre: si la consulta falló, se dice (na1d52b5). Al editar sin Premium, por qué no se ofrece.
         recommendations
-          ? mode === 'edit' ? t('wizard.step2.editQuantityPremium') : t(recommendations.recommendation || 'wizard.step2.useInventoryDesc')
+          ? mode === 'edit'
+            ? planDeLaReceta === null ? t('billing:featureGate.notInPlans') : t('wizard.step2.editQuantityPremium', { plan: nombreDelPlanDeLaReceta })
+            : t(recommendations.recommendation || 'wizard.step2.useInventoryDesc')
           : falloDeCarga(recomendacionesQuery)
             ? (recomendacionesQuery.error as { response?: { status?: number } } | null)?.response?.status === 403
               ? (recomendacionesQuery.error as { response?: { data?: { featureCode?: string } } }).response?.data?.featureCode
@@ -1759,11 +1771,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
               : t('wizard.step2.recommendationError')
             : tCommon('loading')) // sin red la consulta se PAUSA (Codex r2 #6)
         : opener === 'recipe' && !recetaDisponible
-          ? t(recetaSinPermiso ? 'wizard.step2.recommendationNoAccess' : 'wizard.step2.recipePremiumLocked')
+          ? recetaSinPermiso ? t('wizard.step2.recommendationNoAccess') : recetaBloqueadaPorPlan
           : undefined
-    const tierBadge = id === 'variants' && accesoVariantes.isResolved && !accesoVariantes.hasAccess ? <VenueTierBadge tier="PRO" />
+    const tierBadge = id === 'variants' && accesoVariantes.isResolved && !accesoVariantes.hasAccess ? <VenueTierBadge tier={accesoVariantes.requiredTier} />
       : copyId === 'recipe' && !recetaDisponible && !recetaSinPermiso
-        ? <Badge variant="outline">{t('wizard.step2.premiumBadge')}</Badge> // con Premium y sin permiso no es el plan (encargo 27fd34)
+        ? <VenueTierBadge tier={planDeLaReceta} /> // con el plan y sin permiso no es el plan (encargo 27fd34)
         : undefined
     return <div key={opener} data-tour={id === 'inventory' && opener === preferredInventory ? 'product-wizard-track-inventory' : undefined} className="min-w-0">
       <ProductOptionalSection id={isOpen ? id : opener} title={t(`wizard.optional.${copyId}.title`)} description={t(`wizard.optional.${copyId}.description`)}
@@ -2087,11 +2099,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           <div className="space-y-1">
                             <Label htmlFor="producto-con-variantes" className="flex items-center gap-2 text-base">
                               {tv('alta.casilla')}
-                              {accesoVariantes.isResolved && !accesoVariantes.hasAccess && <VenueTierBadge tier="PRO" />}
+                              {accesoVariantes.isResolved && !accesoVariantes.hasAccess && <VenueTierBadge tier={accesoVariantes.requiredTier} />}
                             </Label>
                             <p className="text-sm text-muted-foreground">
                               {accesoVariantes.isResolved && !accesoVariantes.hasAccess
-                                ? tv('alta.casillaBloqueada')
+                                ? casillaBloqueada
                                 : tv('alta.casillaAyuda')}
                             </p>
                           </div>
@@ -2157,7 +2169,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         >
                           <strong>{t('wizard.step2.recommendation')}:</strong>{' '}
                           {/* Sin Premium pero contando piezas, el texto del SERVIDOR («no está habilitada») ya no es verdad (na1d52b5). */}
-                          {recommendations.hasInventoryFeature || !puedeContarPiezas ? t(recommendations.recommendation) : t('wizard.step2.recommendationQuantityOnly')}
+                          {recommendations.hasInventoryFeature || !puedeContarPiezas ? t(recommendations.recommendation) : planDeLaReceta === null ? t('billing:featureGate.notInPlans') : t('wizard.step2.recommendationQuantityOnly', { plan: nombreDelPlanDeLaReceta })}
                         </div>
                       )}
 
@@ -2200,7 +2212,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                 htmlFor="recipe-based-left"
                                 data-tour="product-wizard-method-recipe"
                                 aria-disabled={!recetaDisponible}
-                                title={!recetaDisponible ? (recetaSinPermiso ? t('wizard.step2.recommendationNoAccess') : t('wizard.step2.recipePremiumLocked')) : undefined}
+                                title={!recetaDisponible ? (recetaSinPermiso ? t('wizard.step2.recommendationNoAccess') : recetaBloqueadaPorPlan) : undefined}
                                 className={cn(
                                   'flex items-center gap-3 p-4 rounded-lg border transition-colors',
                                   !recetaDisponible ? 'cursor-not-allowed opacity-60 border-input' : 'cursor-pointer',
@@ -2217,13 +2229,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                   <div className="flex items-center gap-1.5">
                                     <p className="text-sm font-medium">{t('wizard.step2.recipeBased')}</p>
                                     {!recetaDisponible && !recetaSinPermiso && (mode === 'edit' || !!recommendations) && (
-                                      <Badge
-                                        variant="outline"
-                                        className="h-4 shrink-0 gap-0.5 border-amber-400/40 px-1.5 text-[10px] text-amber-500"
-                                      >
-                                        <Crown className="h-2.5 w-2.5" />
-                                        {t('wizard.step2.premiumBadge')}
-                                      </Badge>
+                                      <VenueTierBadge tier={planDeLaReceta} className="shrink-0" />
                                     )}
                                   </div>
                                   <p className="text-xs text-muted-foreground">{t('wizard.step2.recipeBasedDesc')}</p>
@@ -2317,18 +2323,29 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                     <Crown className="h-4 w-4 text-amber-500" />
                                   </div>
                                   <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-medium text-foreground">{t('wizard.step2.recipePremiumTitle')}</p>
-                                    <p className="mt-1 text-xs text-muted-foreground">{t('wizard.step2.recipePremiumBody')}</p>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      className="mt-3 h-11 cursor-pointer gap-1.5 border-amber-400/40 text-amber-600 hover:bg-amber-400/10 dark:text-amber-400"
-                                      onClick={() => navigate(`${fullBasePath}/settings/billing/subscriptions`)}
-                                    >
-                                      <Crown className="h-3.5 w-3.5" />
-                                      {t('wizard.step2.recipePremiumUpgrade')}
-                                    </Button>
+                                    {/* Sin plan que traiga la receta (`null`), sólo se dice: no se invita a un plan que no la trae. */}
+                                    <p className="text-sm font-medium text-foreground">
+                                      {planDeLaReceta === null
+                                        ? t('billing:featureGate.notInPlans')
+                                        : t('wizard.step2.recipePremiumTitle', { plan: nombreDelPlanDeLaReceta })}
+                                    </p>
+                                    {planDeLaReceta !== null && (
+                                      <>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                          {t('wizard.step2.recipePremiumBody', { plan: nombreDelPlanDeLaReceta })}
+                                        </p>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          className="mt-3 h-11 cursor-pointer gap-1.5 border-amber-400/40 text-amber-600 hover:bg-amber-400/10 dark:text-amber-400"
+                                          onClick={() => navigate(`${fullBasePath}/settings/billing/subscriptions`)}
+                                        >
+                                          <Crown className="h-3.5 w-3.5" />
+                                          {t('wizard.step2.recipePremiumUpgrade', { plan: nombreDelPlanDeLaReceta })}
+                                        </Button>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -2486,7 +2503,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                           const rawMaterial = rawMaterialsData?.find(rm => rm.id === ingredient.rawMaterialId)
                                           const ingredientName = ingredient.rawMaterialName || rawMaterial?.name || ingredient.rawMaterialId
                                           const costPerUnit = rawMaterial ? Number(rawMaterial.costPerUnit) : 0
-                                          const lineCost = costPerUnit * Number(ingredient.quantity)
+                                          const lineCost = costoDelRenglon(ingredient, rawMaterial)
 
                                           return (
                                             <div
@@ -2510,8 +2527,14 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                                   {Number(ingredient.quantity).toFixed(2)} {getShortLabel(ingredient.unit)}
                                                   {rawMaterial && (
                                                     <>
-                                                      {' '}
-                                                      × {Currency(costPerUnit)} ={' '}
+                                                      {ingredient.unit !== rawMaterial.unit && (
+                                                        <span className="ml-1 text-muted-foreground/70">
+                                                          (= {enUnidadDelInsumo(Number(ingredient.quantity), ingredient.unit, rawMaterial.unit).toFixed(2)}{' '}
+                                                          {getShortLabel(rawMaterial.unit)})
+                                                        </span>
+                                                      )}
+                                                      {' × '}
+                                                      {Currency(costPerUnit)}/{getShortLabel(rawMaterial.unit)} ={' '}
                                                       <span className="text-green-600 dark:text-green-400 font-medium">
                                                         {Currency(lineCost)}
                                                       </span>
@@ -2549,7 +2572,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                           {rawMaterialsData === undefined ? '—' : Currency(
                                             step3RecipeForm.watch('ingredients').reduce((sum, ing) => {
                                               const rm = rawMaterialsData?.find(r => r.id === ing.rawMaterialId)
-                                              const cost = rm ? Number(rm.costPerUnit) * Number(ing.quantity) : 0
+                                              const cost = costoDelRenglon(ing, rm)
                                               return sum + cost
                                             }, 0),
                                           )}

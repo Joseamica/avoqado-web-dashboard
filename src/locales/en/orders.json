@@ -162,7 +162,18 @@
       "refundIssued": "Refund issued: {{amount}}",
       "completed": "Order completed",
       "showDetails": "Show details",
-      "hideDetails": "Hide details"
+      "hideDetails": "Hide details",
+      "actionWithProducts": "{{label}}: {{products}}",
+      "reason": "Reason: {{reason}}",
+      "actions": {
+        "VOID_one": "Item voided",
+        "VOID_other": "Items voided",
+        "COMP": "Comp",
+        "DISCOUNT": "Discount",
+        "SPLIT": "Check split",
+        "MERGE": "Checks merged",
+        "TRANSFER": "Check transferred"
+      }
     },
     "toast": {
       "receiptSent": "Receipt sent",

@@ -21,7 +21,7 @@ import {
   TooltipTrigger,
   TooltipProvider,
 } from '@/components/ui/tooltip'
-import { useStoresAttendanceHeatmap } from '@/hooks/useStoresAnalysis'
+import { useStoresAttendanceHeatmap, MAX_DIAS_DEL_MAPA, rangoPasaDelMaximoDelMapa } from '@/hooks/useStoresAnalysis'
 import { exportToExcel, generateFilename } from '@/utils/export'
 import type { AttendanceHeatmapStaff, AttendanceStatus } from '@/services/storesAnalysis.service'
 
@@ -106,6 +106,16 @@ export function AttendanceHeatmap({ startDate, endDate, filterVenueId }: Attenda
       rows.push(row)
     }
     await exportToExcel(rows, generateFilename('asistencia'), 'Asistencia')
+  }
+
+  if (rangoPasaDelMaximoDelMapa(startDate, endDate)) {
+    return (
+      <GlassCard className="p-6">
+        <p className="text-muted-foreground text-sm text-center py-8">
+          {t('supervisor.heatmapRangeTooLong', { max: MAX_DIAS_DEL_MAPA })}
+        </p>
+      </GlassCard>
+    )
   }
 
   if (isLoading) {

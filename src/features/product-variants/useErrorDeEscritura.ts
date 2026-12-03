@@ -1,8 +1,7 @@
-import { useTranslation } from 'react-i18next'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { mensajeDeVariantes } from './errors'
+import { useMensajeDeVariantes } from './useMensajeDeVariantes'
 import { useInvalidarCatalogo } from './hooks'
 
 /**
@@ -11,7 +10,7 @@ import { useInvalidarCatalogo } from './hooks'
  * Uso: `onError: alFallar(t('crecer.noAgregadas'))`.
  */
 export function useErrorDeEscritura(venueId: string) {
-  const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const { toast } = useToast()
   const { venue } = useCurrentVenue()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
@@ -19,6 +18,6 @@ export function useErrorDeEscritura(venueId: string) {
   return (titulo: string) => (error: unknown) => {
     void invalidar(venueId)
     if (handleMasterCatalogError(error)) return
-    toast({ variant: 'destructive', title: titulo, description: mensajeDeVariantes(error, t) })
+    toast({ variant: 'destructive', title: titulo, description: mensaje(error) })
   }
 }

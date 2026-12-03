@@ -3,7 +3,17 @@ import type { Order, OrderItem, OrderAction } from '@/types'
 export type ActivityEvent =
   | { type: 'created'; timestamp: string; staffName: string | null }
   | { type: 'items_added'; timestamp: string; count: number; items: Array<{ name: string; quantity: number }> }
-  | { type: 'action'; timestamp: string; actionType: OrderAction['actionType']; reason: string | null; staffName: string | null }
+  | {
+      type: 'action'
+      timestamp: string
+      actionType: OrderAction['actionType']
+      reason: string | null
+      staffName: string | null
+      /** Qué productos tocó (anulación o cortesía), de la metadata que guarda el SERVIDOR. */
+      productNames: string[]
+      /** Cuánto descontó un DESCUENTO; null en las demás acciones o si no lo guardó. */
+      amount: number | null
+    }
   | { type: 'payment'; timestamp: string; paymentId: string; amount: number; method: string; cardBrand: string | null }
   | { type: 'refund'; timestamp: string; paymentId: string; amount: number; refundReason: string | null }
   | { type: 'completed'; timestamp: string }
@@ -43,14 +53,26 @@ export function buildOrderActivity(order: Order): ActivityEvent[] {
     })
   }
 
-  // Staff actions (COMP/VOID/etc.)
+  // Staff actions (COMP/VOID/etc.). La metadata la escribe el SERVIDOR (order.tpv.service: voidItems, compItems,
+  // applyDiscount; discount.service: accionDeCortesia); las acciones viejas pueden no traerla.
   for (const action of order.actions ?? []) {
+    const m = action.metadata ?? {}
+    // Los nombres que la acción guardó: la anulación los suyos (sus renglones se borran) y la cortesía de una venta nueva el suyo.
+    // Una cortesía de Mesas sólo guarda itemIds y no se adivinan desde la cuenta de hoy (Codex r2 #2: puede ya no ser la misma).
+    const names: unknown[] = Array.isArray(m.itemNames) ? m.itemNames : m.productName ? [m.productName] : []
+    // Sólo el descuento enseña monto: el de VOID/COMP es el total del renglón (cantidad y extras, antes de descuentos) y ningún
+    // rótulo lo dice sin confundir con lo que bajó la cuenta (Codex r1 #1 y r2 #1).
+    const amount = action.actionType === 'DISCOUNT' ? Number(m.discountAmount ?? NaN) : NaN
     events.push({
       type: 'action',
       timestamp: action.createdAt,
       actionType: action.actionType,
-      reason: action.reason,
+      // 'Discount applied' es el motivo por defecto (en inglés) que pone el SERVIDOR a un DESCUENTO sin motivo; en otra acción
+      // ese texto lo escribió una persona y se respeta.
+      reason: action.actionType === 'DISCOUNT' && action.reason === 'Discount applied' ? null : action.reason,
       staffName: staffName(action.performedBy),
+      productNames: names.filter((n): n is string => typeof n === 'string' && n.trim() !== ''),
+      amount: Number.isFinite(amount) ? amount : null,
     })
   }
 

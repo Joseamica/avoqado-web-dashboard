@@ -97,7 +97,7 @@ export default function FloorPlanSettings() {
         </Alert>
       )}
 
-      <FeatureGate feature="TABLE_SERVICE" requiredTier="PRO">
+      <FeatureGate feature="TABLE_SERVICE">
         {query.data && <AvisoDeCarga query={query} hayDatos />}
         {query.isPending ? (
           <div className="grid gap-4 sm:grid-cols-2" data-testid="floor-plan-loading">
