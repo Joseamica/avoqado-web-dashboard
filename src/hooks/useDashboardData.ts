@@ -319,7 +319,7 @@ export const useDashboardData = ({
     releer(basicQuery)
     if (conDesglose) releer(ventasQuery)
     if (conIndicadores) releer(indicadoresQuery)
-    if (conVentasPorHora) releer(ventasPorHoraQuery)
+    // «Ventas por hora laboral» no va aquí: se relee arriba, por su día de negocio (dos relecturas a medianoche: Codex panel r2 #4).
     // Sólo al avanzar el reloj: cambiar de periodo ya pide sus lecturas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ahora])
