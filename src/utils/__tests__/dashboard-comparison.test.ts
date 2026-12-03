@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
-import { buildCompareOptions, cortarALaMismaHora } from '../dashboard-comparison'
+import { buildCompareOptions, cortarALaMismaHora, periodoEnCurso } from '../dashboard-comparison'
 
 const tz = 'America/Mexico_City'
 const mes = (iso: string) => {
@@ -188,4 +188,47 @@ describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que ll
     }
     expect(malos).toEqual([])
   }, 60_000)
+})
+
+// hz:38821b26:D2 — con el Inicio abierto de un día a otro, «Hoy» seguía enseñando el día que ya había terminado hasta recargar.
+describe('el periodo elegido que iba en curso y ya terminó pasa al que va en curso', () => {
+  type Unidad = 'day' | 'week' | 'month' | 'year'
+  const en = (iso: string, zona = tz) => DateTime.fromISO(iso, { zone: zona })
+  const de = (iso: string, u: Unidad, zona = tz) => ({ from: en(iso, zona).startOf(u).toJSDate(), to: en(iso, zona).endOf(u).toJSDate() })
+  const mover = (elegido: { from: Date; to: Date }, antes: string, ahora: string, zona = tz) =>
+    periodoEnCurso(elegido, zona, en(antes, zona).toMillis(), en(ahora, zona).toMillis())
+
+  it('«Hoy» del 2-dic, visto a las 23:55 y otra vez a las 00:00 del 3: pasa al 3-dic completo', () => {
+    expect(mover(de('2026-12-02', 'day'), '2026-12-02T23:55', '2026-12-03T00:00:20')).toEqual(de('2026-12-03', 'day'))
+  })
+
+  it('la computadora durmió tres días: pasa al día de hoy, no al siguiente del que se quedó', () => {
+    expect(mover(de('2026-12-04', 'day'), '2026-12-04T19:00', '2026-12-07T08:30')).toEqual(de('2026-12-07', 'day'))
+  })
+
+  it('«Esta semana», «Este mes» y «Este año» pasan a la semana, el mes y el año en curso', () => {
+    // El 30-nov-2026 es lunes: la semana acaba el domingo 6 y la siguiente empieza el lunes 7.
+    expect(mover(de('2026-12-02', 'week'), '2026-12-06T23:55', '2026-12-07T00:01')).toEqual(de('2026-12-07', 'week'))
+    expect(mover(de('2026-12-02', 'month'), '2026-12-31T23:55', '2027-01-01T00:01')).toEqual(de('2027-01-01', 'month'))
+    expect(mover(de('2026-12-02', 'year'), '2026-12-31T23:55', '2027-01-01T00:01')).toEqual(de('2027-01-01', 'year'))
+  })
+
+  it('no se mueve lo que no iba en curso o no ha terminado: «Ayer» elegido a propósito, «Hoy» a media tarde, un día futuro que nadie vio empezar', () => {
+    expect(mover(de('2026-12-01', 'day'), '2026-12-02T23:55', '2026-12-03T00:01')).toBeNull()
+    expect(mover(de('2026-12-02', 'day'), '2026-12-02T12:00', '2026-12-02T17:00')).toBeNull()
+    expect(mover(de('2026-12-05', 'day'), '2026-12-02T12:00', '2026-12-07T09:00')).toBeNull()
+  })
+
+  it('un rango a mano no se mueve aunque fuera en curso y termine', () => {
+    const aMano = { from: en('2026-12-01').startOf('day').toJSDate(), to: en('2026-12-02').endOf('day').toJSDate() }
+    expect(mover(aMano, '2026-12-02T23:55', '2026-12-03T00:01')).toBeNull()
+  })
+
+  it('el día termina a la medianoche del NEGOCIO, no a la de la computadora (Tijuana va dos horas atrás de Ciudad de México)', () => {
+    const tijuana = 'America/Tijuana'
+    const hoy = de('2026-12-02', 'day', tijuana)
+    // 00:30 del 3-dic en Ciudad de México = 22:30 del 2-dic en Tijuana: allá el día sigue.
+    expect(periodoEnCurso(hoy, tijuana, en('2026-12-02T23:55').toMillis(), en('2026-12-03T00:30').toMillis())).toBeNull()
+    expect(mover(hoy, '2026-12-02T23:55', '2026-12-03T00:01', tijuana)).toEqual(de('2026-12-03', 'day', tijuana))
+  })
 })

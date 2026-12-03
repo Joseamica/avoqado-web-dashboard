@@ -189,8 +189,10 @@ export function useUploadCsd() {
 
   return useMutation({
     mutationFn: ({ emisorId, data }: { emisorId: string; data: UploadCsdRequest }) => cfdiService.uploadCsd(venueId!, emisorId, data),
-    onSuccess: () => {
+    onSuccess: (_data, { emisorId }) => {
       queryClient.invalidateQueries({ queryKey: fiscalConfigQueryKey(venueId) })
+      // hz:b0c28cec:D6: Facturapi liga la Carta Manifiesto ya firmada al tener CSD; sin esto seguía «pendiente» hasta recargar.
+      queryClient.invalidateQueries({ queryKey: emisorProviderStatusQueryKey(venueId, emisorId) })
       toast({ title: t('toast.csdUploaded') })
     },
     onError: (err: any) => {

@@ -726,6 +726,8 @@ export const useDashboardData = ({
     activeVenue,
     selectedRange,
     setSelectedRange,
+    // El reloj del tablero (avanza a lo más cada 5 minutos): con él el Inicio ve que «Hoy» ya terminó (hz:38821b26:D2).
+    ahora,
     compareRange,
     setCompareRange,
     compareType,
