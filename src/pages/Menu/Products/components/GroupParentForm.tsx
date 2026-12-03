@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { mensajeDeVariantes } from '@/features/product-variants/errors'
+import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { cambiosDelPadre, estadoDelPadre, type EstadoPadre } from '@/features/product-variants/familyEdits'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
@@ -55,6 +55,7 @@ export function GroupParentForm({
   onCambios?: (sucio: boolean) => void
 }) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const { t: tInv } = useTranslation('inventory')
   const { t: tCfdi } = useTranslation('cfdi')
   const { t: tCommon } = useTranslation('common')
@@ -129,7 +130,7 @@ export function GroupParentForm({
       toast({
         variant: bloqueos || esperaDelIva(error) ? 'default' : 'destructive',
         title: t('padre.noGuardado'),
-        description: bloqueos ? t('menu:iva.bloqueos.toast') : mensajeDeVariantes(error, t),
+        description: bloqueos ? t('menu:iva.bloqueos.toast') : mensaje(error),
       })
     },
   })

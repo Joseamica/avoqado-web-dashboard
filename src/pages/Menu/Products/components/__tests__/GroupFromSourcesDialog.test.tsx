@@ -340,10 +340,10 @@ describe('GroupFromSourcesDialog — Archivo de Shopify', () => {
     const { usuario } = pintar()
     await abrirArchivo(usuario)
     await usuario.upload(campoDeArchivo(), archivoCsv('csv'))
-    expect(await screen.findByText('variants:errors.planRequired')).toBeInTheDocument()
+    expect(await screen.findByText(/^variants:errors\.planRequired:/)).toBeInTheDocument()
     expect(screen.queryByText(/does not have access/)).not.toBeInTheDocument()
     // la clave existe y está en español
-    expect(es.errors.planRequired).toMatch(/Pro y Premium/)
+    expect(es.errors.planRequired).toContain('{{planes}}')
   })
 
   it('un 400 del server (CSV mal formado) muestra su texto en español y deja volver a elegir el mismo archivo', async () => {

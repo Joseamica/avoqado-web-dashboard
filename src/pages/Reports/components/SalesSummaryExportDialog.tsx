@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { DateTime } from 'luxon'
-import { Download, FileText, FileSpreadsheet, FileType2, Loader2, Crown } from 'lucide-react'
+import { Download, FileText, FileSpreadsheet, FileType2, Loader2, Crown, Lock } from 'lucide-react'
 
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { FilterPill, FilterPopoverHeader, FilterPopoverFooter } from '@/componen
 import { DateRangePicker } from '@/components/date-range-picker'
 import { useToast } from '@/hooks/use-toast'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { teamService } from '@/services/team.service'
 import type { MerchantAccount } from '@/services/paymentProvider.service'
 import type { PaymentMethodFilter, CardTypeFilter } from '@/services/reports/salesSummary.service'
@@ -59,6 +60,8 @@ export function SalesSummaryExportDialog({
   initialPaymentMethod, initialCardType, initialMerchantAccountId, merchantAccounts = [], estimatedCount, reportType,
 }: SalesSummaryExportDialogProps) {
   const { t } = useTranslation('reports')
+  // El plan que trae la exportación detallada en la versión vigente (null = ya ningún plan: sólo candado).
+  const planDeLaExportacion = usePlanQueTrae()('TRANSACTION_EXPORT')
   const { toast } = useToast()
   const { hasAccess: canDetailedExport } = useTierFeatureAccess('TRANSACTION_EXPORT')
 
@@ -293,7 +296,12 @@ export function SalesSummaryExportDialog({
               <div>
                 <div className="flex items-center gap-2">
                   <Label htmlFor="mode-detailed" className="cursor-pointer font-semibold">{t('salesSummary.export.mode.detailed')}</Label>
-                  <Badge variant="outline" className="h-4 px-1.5 text-[10px]"><Crown className="mr-0.5 h-2.5 w-2.5" />PREMIUM</Badge>
+                  <Badge variant="outline" className="h-4 px-1.5 text-[10px]">{planDeLaExportacion ? (
+                      <><Crown className="mr-0.5 h-2.5 w-2.5" />{planDeLaExportacion.plan.toUpperCase()}</>
+                    ) : (
+                      <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                    )}
+                  </Badge>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">{t('salesSummary.export.mode.detailedDesc')}</p>
               </div>

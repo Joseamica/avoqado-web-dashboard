@@ -580,9 +580,7 @@
       "tooLarge": "Too many results",
       "tooLargeHint": "Narrow the range with filters or use CSV/Excel.",
       "premium": {
-        "title": "Detailed export requires Premium",
-        "body": "Export one row per transaction with every column in CSV, Excel or PDF.",
-        "cta": "Upgrade to Premium"
+        "body": "Export one row per transaction with every column in CSV, Excel or PDF."
       }
     },
     "filters": {

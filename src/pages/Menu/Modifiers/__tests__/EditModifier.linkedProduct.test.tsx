@@ -4,7 +4,11 @@ import i18n from '@/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OFERTA_CON_LISTAS as OFERTA_CON_LISTAS_TIPADA, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+
+// La fixture se tipa como la unión de la oferta; aquí se lee como la versión del servidor (con sus planes).
+const OFERTA_CON_LISTAS = OFERTA_CON_LISTAS_TIPADA as any
 
 // «Este extra es un platillo del menú» (encargo 27771e; founder 16-nov: como Fudo y Toast). Desde el 20-nov (founder «B» y «A»,
 // Flautas): un platillo sin inventario también se liga (sólo cuenta en «Dentro de paquete») y el plan es Pro y Premium.
@@ -72,6 +76,11 @@ vi.mock('@/services/inventory.service', () => ({
   rawMaterialsApi: { getAll: () => Promise.resolve({ data: { data: [] } }) },
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+// La oferta de planes (nombres y listas) la manda el SERVIDOR: aquí se simula, con la v1 por default.
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 // El candado de plan real necesita el enrutador y la sesión: aquí se simula con o sin el plan, y se anota qué función pidió.
 vi.mock('@/components/billing/FeatureGate', () => ({
   FeatureGate: ({ children, feature }: { children: React.ReactNode; feature: string }) => {
@@ -115,7 +124,11 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
   beforeAll(async () => {
     await i18n.changeLanguage('es')
   })
+  afterEach(() => {
+    ofertaActual.valor = OFERTA_V1_CON_LISTAS
+  })
   beforeEach(() => {
+    ofertaActual.valor = OFERTA_V1_CON_LISTAS
     state.updateCalls.length = 0
     state.searchCalls.length = 0
     state.gated = false
@@ -169,6 +182,40 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
     expect(state.updateCalls[0][3]).toHaveProperty('linkedProductId', 'p-papas')
     // El ingrediente queda apagado: un extra descuenta un ingrediente O un platillo.
     expect(state.updateCalls[0][3]).toHaveProperty('rawMaterialId', null)
+  })
+
+  it('D7 · «descontar es del plan X» nombra el plan que da el inventario: v1 «Premium»; renombrado, el del servidor; sin plan, sin recomendar uno', async () => {
+    const user = userEvent.setup()
+    const abrir = async () => {
+      const r = renderEdit(BASE)
+      await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+      await screen.findByText('Mostrando 4 de 4')
+      return r
+    }
+    let r = await abrir() // v1
+    expect(screen.getByText('Lleva inventario: ligarlo para que lo descuente es del plan Premium. Sin inventario, sólo cuenta en el reporte.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Agua/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('actívale el inventario (plan Premium).')
+    r.unmount()
+    // Una versión del editor: el inventario baja a «Plus» (Pro renombrado).
+    const conInventarioEnPro = {
+      ...OFERTA_CON_LISTAS,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'INVENTORY_TRACKING'] },
+      featureNames: { ...OFERTA_CON_LISTAS.featureNames, INVENTORY_TRACKING: { es: 'Inventario', en: 'Inventory', fr: 'Inventory' } },
+    }
+    ofertaActual.valor = conInventarioEnPro as never
+    r = await abrir()
+    expect(screen.getByText(/ligarlo para que lo descuente es del plan Plus/)).toBeInTheDocument()
+    r.unmount()
+    // Ningún plan lo trae: no recomienda un plan.
+    const sinPlan = { ...OFERTA_CON_LISTAS, featureNames: { ...OFERTA_CON_LISTAS.featureNames, INVENTORY_TRACKING: { es: 'Inventario', en: 'Inventory', fr: 'Inventory' } } }
+    ofertaActual.valor = {
+      ...sinPlan,
+      PREMIUM: { ...sinPlan.PREMIUM, features: sinPlan.PREMIUM.features.filter(c => c !== 'INVENTORY_TRACKING') },
+    } as never
+    await abrir()
+    expect(screen.getByText(/ya no se incluye en ningún plan/)).toBeInTheDocument()
+    expect(screen.queryByText(/del plan Premium/)).toBeNull()
   })
 
   it('founder «B» (20-nov): un platillo SIN inventario se liga y avisa que sólo cuenta en «Dentro de paquete»', async () => {

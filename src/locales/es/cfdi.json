@@ -168,7 +168,8 @@
       "cancelPending": "La factura anterior todavía no queda cancelada.",
       "saleRefunded": "Esta venta se devolvió completa",
       "saleRefundedDetail": "No hay nada que facturar.",
-      "forbidden": "No puedes facturar desde aquí: o tu usuario no tiene permiso para facturar, o el plan del negocio no incluye facturación (viene en el plan Premium). Pídeselo al dueño del negocio.",
+      "forbidden": "No puedes facturar desde aquí: o tu usuario no tiene permiso para facturar, o el plan del negocio no incluye facturación (viene en el plan {{plan}}). Pídeselo al dueño del negocio.",
+      "forbiddenSinPlan": "No puedes facturar desde aquí: o tu usuario no tiene permiso para facturar, o el negocio no tiene la facturación (ya no se incluye en ningún plan). Pídeselo al dueño del negocio.",
       "notFound": "No se pudo determinar quién factura esta venta.",
       "orderNotFound": "Esta venta no es de este negocio.",
       "generic": "No se pudo emitir la factura."

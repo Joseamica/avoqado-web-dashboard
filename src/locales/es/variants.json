@@ -6,7 +6,7 @@
     "familiaYaEnLaOrden": "Todas las variantes de «{{name}}» ya están en la orden"
   },
   "errors": {
-    "planRequired": "Los productos con variantes son de los planes Pro y Premium. Sube de plan para crearlos o editarlos.",
+    "planRequired": "Los productos con variantes son de los planes {{planes}}. Sube de plan para crearlos o editarlos.",
     "noPermission": "Tu usuario no tiene permiso para hacer esto. Pídeselo a quien administra el negocio.",
     "network": "No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.",
     "generic": "Algo salió mal. Inténtalo de nuevo en un momento."
@@ -21,7 +21,7 @@
     "padreSinNombre": "Producto",
     "casilla": "Tiene variantes (talla, color, tamaño…)",
     "casillaAyuda": "Por ejemplo una playera en varias tallas y colores, o un café en chico, mediano y grande. Cada combinación tiene su precio, SKU y existencias.",
-    "casillaBloqueada": "Disponible en Pro y Premium.",
+    "casillaBloqueada": "Disponible en {{planes}}.",
     "seccion": "Variantes",
     "seccionAyuda": "Escribe las opciones y sus valores. Avoqado arma las combinaciones; desmarca las que no vendes.",
     "creada": "Producto con variantes creado",

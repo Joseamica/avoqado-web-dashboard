@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { VenueTierBadge } from '@/components/venue-tier-badge'
-import { mensajeDeVariantes } from '@/features/product-variants/errors'
+import { useMensajeDeVariantes } from '@/features/product-variants/useMensajeDeVariantes'
 import { useProductGroup } from '@/features/product-variants/hooks'
 import { useAccess } from '@/hooks/use-access'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
@@ -36,6 +36,7 @@ const textoSinConfirmar = (objetivo: EventTarget | null) =>
 /** Editar un producto con variantes («Playera básica»): los datos compartidos del padre y, abajo, cada variante. */
 export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
   const { t } = useTranslation('variants')
+  const mensaje = useMensajeDeVariantes()
   const q = useProductGroup(venueId, open ? groupId : null)
   const acceso = useTierFeatureAccess('PRODUCT_VARIANTS')
   const { can } = useAccess()
@@ -45,7 +46,7 @@ export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
   const puedeEditarPadre = conPlan && can('menu:update') && !archivada
   const puedeEditarVariantes = can('menu:update') && !archivada
   const noExiste = (q.error as { response?: { status?: number } } | null)?.response?.status === 404
-  const textoDelError = noExiste ? t('familia.noExiste') : mensajeDeVariantes(q.error, t)
+  const textoDelError = noExiste ? t('familia.noExiste') : mensaje(q.error)
 
   // QA: cerrar con algo sin guardar (padre, tabla o «Agregar variantes») lo perdía sin aviso. Cada sección avisa si tiene algo; se lee
   // al cerrar (un ref: avisar no vuelve a pintar el diálogo). Igual que «Agrupar productos»: Esc no cierra y la X pregunta.
