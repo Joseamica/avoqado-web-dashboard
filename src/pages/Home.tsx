@@ -318,6 +318,7 @@ export default function Home() {
     )
     const base = { label: t('newHome.performance.details.salesPerLaborHour'), testId: 'fila-ventas-por-hora', change: vph.cambio }
     const sinCifra = (nota: ReactNode): FilaDeRendimiento => ({ ...base, value: '—', nota, sinDato: true })
+    if (vph.demasiadosDias) return sinCifra(t('newHome.performance.porHora.demasiadosDias'))
     if (vph.estado === 'cargando') return { ...base, value: '—', cargando: true, sinDato: true }
     if (vph.estado === 'caido')
       return sinCifra(
@@ -354,10 +355,14 @@ export default function Home() {
     const hasta = a.enCurso ? t('newHome.performance.porHora.ahora') : cuando(DateTime.fromISO(a.fin).minus({ minutes: 1 }).toISO()!)
     // Si el periodo de comparación del Inicio no se pudo leer, el aviso dice «sólo el periodo actual»: esta fila tampoco compara
     // (Codex panel r1 #6). Mientras se vuelve a pedir, espera con las demás.
+    // La cuenta explica la cifra: horas y minutos (al minuto, < 1 % de diferencia desde una hora); menos de una hora, con segundos
+    // (Codex panel r1 #9 y r2 #5).
+    const seg = Math.round(a.segundos)
+    const minutos = Math.round(seg / 60)
     const tiempo =
-      a.segundos < 3600
-        ? `${Math.max(1, Math.round(a.segundos / 60))} min`
-        : `${new Intl.NumberFormat(localeCode, { maximumFractionDigits: 1 }).format(a.segundos / 3600)} h`
+      seg >= 3600
+        ? `${Math.floor(minutos / 60)} h${minutos % 60 ? ` ${minutos % 60} min` : ''}`
+        : [Math.floor(seg / 60) && `${Math.floor(seg / 60)} min`, seg % 60 && `${seg % 60} s`].filter(Boolean).join(' ')
     return {
       ...base,
       value: `${Currency(a.ventasPorHora, false)}/h`,

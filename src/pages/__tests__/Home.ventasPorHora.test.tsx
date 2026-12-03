@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
   pedidos: [] as Array<Record<string, string>>,
   categoria: 'FOOD_SERVICE',
   comparaFalla: false,
+  hoy: null as null | { from: Date; to: Date },
   hash: '',
   puedeAsistencia: true,
   ANIO_COMPARA: 2020,
@@ -57,7 +58,7 @@ vi.mock('@/utils/datetime', async importOriginal => {
   return {
     ...(await importOriginal<typeof import('@/utils/datetime')>()),
     useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City' }),
-    getToday: () => rango(2026),
+    getToday: () => m.hoy ?? rango(2026),
     getLast30Days: () => rango(2026),
     getLast7Days: () => rango(2026),
     getYesterday: () => rango(2020),
@@ -135,6 +136,7 @@ beforeEach(() => {
   m.puedeAsistencia = true
   m.comparaFalla = false
   m.hash = ''
+  m.hoy = null
   m.porHora = () => Promise.resolve({ checadorApagado: false, actual: periodo(), anterior: periodo({ cobrado: 1000, ventasPorHora: 250 }) })
 })
 afterEach(() => client?.clear())
@@ -257,6 +259,22 @@ describe('Inicio › Rendimiento › Ventas por hora laboral (hz:117e7d39:D5)', 
     pintar()
     await waitFor(() => expect(screen.queryByText('newHome.performance.netSales')).toBeNull())
     await new Promise(r => setTimeout(r, 300))
+    expect(m.pedidos).toHaveLength(0)
+  })
+
+  it('Codex panel r2 #5: menos de un minuto se cuenta en segundos («10 s»), como la cifra', async () => {
+    m.porHora = () =>
+      Promise.resolve({ checadorApagado: false, actual: periodo({ cobrado: 60, segundos: 10, ventasPorHora: 21600 }), anterior: null })
+    pintar()
+    await screen.findByText('$21,600.00/h')
+    expect(fila()).toHaveTextContent('newHome.performance.porHora.cuenta|$60.00|10 s')
+  })
+
+  it('Codex panel r2 #6: más de 366 días no se pide y la fila dice el límite (no «Reintentar»)', async () => {
+    m.hoy = { from: new Date(Date.UTC(2025, 0, 1, 12)), to: new Date(Date.UTC(2026, 0, 2, 12)) }
+    pintar()
+    await screen.findByText('newHome.performance.porHora.demasiadosDias')
+    expect(screen.queryByRole('button', { name: 'newHome.performance.porHora.reintentar' })).toBeNull()
     expect(m.pedidos).toHaveLength(0)
   })
 })

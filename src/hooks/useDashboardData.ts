@@ -6,6 +6,7 @@ import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
 import { useSocketEvents } from '@/hooks/use-socket-events'
+import { DateTime } from 'luxon'
 import { diasDeNegocio } from '@/lib/diasDeNegocio'
 import {
   DashboardProgressiveService,
@@ -15,6 +16,9 @@ import {
 } from '@/services/dashboard.progressive.service'
 import { cortarALaMismaHora } from '@/utils/dashboard-comparison'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
+
+/** Lo más que lee «Ventas por hora laboral» de una vez (el SERVIDOR pone el mismo tope). */
+const MAX_DIAS_POR_HORA = 366
 
 // Type for comparison period
 export type ComparisonPeriod = 'day' | 'week' | 'month' | 'custom' | ''
@@ -278,18 +282,19 @@ export const useDashboardData = ({
     () => diasDeNegocio(selectedRange, compareRange, venueTimezone, new Date(ahora)),
     [selectedRange, compareRange, venueTimezone, ahora],
   )
-  // El corte de la comparación cambia en cada paso del reloj: va en la petición, no en la llave (cada 5 minutos sería una lectura
-  // nueva sin dato que enseñar); la relee el paso del reloj mientras el periodo va a la mitad.
-  const { anteriorCorte: _corte, ...fechasPorHora } = diasPorHora
+  // Más de 366 días el SERVIDOR no los lee: la fila lo dice y no se pide (Codex panel r2 #6).
+  const porHoraDemasiadosDias =
+    DateTime.fromISO(diasPorHora.hasta).diff(DateTime.fromISO(diasPorHora.desde), 'days').days + 1 > MAX_DIAS_POR_HORA
   const ventasPorHoraQuery = useQuery({
-    queryKey: ['home_ventas_por_hora', venueId, rolEfectivo, fechasPorHora],
-    queryFn: () => dashboardService.getVentasPorHoraLaboral(diasPorHora),
+    queryKey: ['home_ventas_por_hora', venueId, rolEfectivo, diasPorHora],
+    // Con la señal, una lectura que ya no sirve se corta también en la red (Codex panel r2 #4).
+    queryFn: ({ signal }) => dashboardService.getVentasPorHoraLaboral(diasPorHora, signal),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: siFallo,
     // Después de las tarjetas, como el desglose y los indicadores; con otra pestaña del Inicio a la vista, nada (Codex panel r1 #5).
-    enabled: conVentasPorHora && !relojEnPausa && basicData !== undefined && !accesoCargando,
+    enabled: conVentasPorHora && !relojEnPausa && !porHoraDemasiadosDias && basicData !== undefined && !accesoCargando,
   })
 
   // En cada paso del reloj se relee también el periodo actual, mientras no hubiera terminado ya en el paso anterior: así hay una
@@ -327,7 +332,7 @@ export const useDashboardData = ({
       refetchBasicData()
       if (conDesglose) void ventasQuery.refetch()
       if (conIndicadores) void indicadoresQuery.refetch()
-      if (conVentasPorHora && !relojEnPausa) void ventasPorHoraQuery.refetch()
+      if (conVentasPorHora && !relojEnPausa && !porHoraDemasiadosDias) void ventasPorHoraQuery.refetch()
     },
     data => {
       console.log('Received shift update:', data)
@@ -613,6 +618,7 @@ export const useDashboardData = ({
   const anteriorPorHora = respuestaPorHora?.anterior ?? null
   const ventasPorHora = {
     estado: estadoPorHora,
+    demasiadosDias: porHoraDemasiadosDias,
     sinPermiso: !!porHora.valor && 'sinPermiso' in porHora.valor,
     checadorApagado: !!respuestaPorHora?.checadorApagado,
     noEmpieza: !!respuestaPorHora && 'noEmpieza' in respuestaPorHora.actual,

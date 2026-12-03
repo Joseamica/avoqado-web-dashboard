@@ -433,7 +433,8 @@
         "noEmpieza": "Este día de negocio empieza a las 4:00 a. m.",
         "cobrosIncompletos": "Faltan cobros por leer: no se calcula",
         "noSePudo": "No se pudo leer.",
-        "reintentar": "Reintentar"
+        "reintentar": "Reintentar",
+        "demasiadosDias": "Elige 366 días o menos para ver las ventas por hora laboral"
       }
     },
     "datePicker": {

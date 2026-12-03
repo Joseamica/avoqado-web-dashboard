@@ -24,7 +24,6 @@ describe('diasDeNegocio', () => {
       hasta: '2026-11-03',
       anteriorDesde: '2026-11-02',
       anteriorHasta: '2026-11-02',
-      anteriorCorte: '2026-11-02T18:00:00.000Z',
     })
   })
 
@@ -58,31 +57,23 @@ describe('diasDeNegocio', () => {
     expect(diasDeNegocio(dia('2026-11-02'), dia('2026-11-01'), MX, a('2026-11-02T23:00')).desde).toBe('2026-11-02')
   })
 
-  it('Codex panel r1 #1: el corte de la comparación sale con la regla de las demás filas (un mes antes, no 30 días)', () => {
-    // vie 31-oct-2026, 12:00: «Este mes» contra septiembre (el selector movió un mes).
+  it('Codex panel r1 #1: cuánto se movió la comparación sale con la regla de las demás filas (un mes, no 30 días)', () => {
     const r = diasDeNegocio(
       rango('2026-10-01', '2026-10-31'),
       { ...rango('2026-09-01', '2026-09-30'), mover: { months: 1 } },
       MX,
       a('2026-10-31T12:00'),
     )
-    expect(r).toEqual({
-      desde: '2026-10-01',
-      hasta: '2026-10-31',
-      anteriorDesde: '2026-09-01',
-      anteriorHasta: '2026-09-30',
-      anteriorCorte: '2026-09-30T18:00:00.000Z',
+    expect(r).toEqual({ desde: '2026-10-01', hasta: '2026-10-31', anteriorDesde: '2026-09-01', anteriorHasta: '2026-09-30', mover: 'P1M' })
+  })
+
+  it('sin `mover` en el rango, se deduce: «Hoy» contra «Ayer» es un día; contra el mismo día del año pasado, un año', () => {
+    expect(diasDeNegocio(dia('2026-11-03'), dia('2026-11-02'), MX, a('2026-11-03T15:00')).mover).toBe('P1D')
+    expect(diasDeNegocio(dia('2026-11-03'), dia('2025-11-03'), MX, a('2026-11-03T15:00')).mover).toBe('P1Y')
+    // Antes de las 4:00 las fechas se recorren y el desplazamiento no cambia.
+    expect(diasDeNegocio(dia('2026-11-03'), dia('2026-11-02'), MX, a('2026-11-03T02:00'))).toMatchObject({
+      desde: '2026-11-02',
+      mover: 'P1D',
     })
-  })
-
-  it('«Hoy» a las 3:00 p. m. contra «Ayer»: ayer hasta las 3:00 p. m.; un periodo que ya terminó no lleva corte', () => {
-    expect(diasDeNegocio(dia('2026-11-03'), dia('2026-11-02'), MX, a('2026-11-03T15:00')).anteriorCorte).toBe('2026-11-02T21:00:00.000Z')
-    expect(diasDeNegocio(dia('2026-11-01'), dia('2026-10-31'), MX, a('2026-11-03T15:00')).anteriorCorte).toBeUndefined()
-  })
-
-  it('«Ayer» a las 2:00 a. m. todavía va a la mitad (su día de negocio cierra a las 4:00): lleva corte', () => {
-    // mar 3-nov 2:00 a. m.: «Ayer» (lun 2) es el día de negocio en curso; su comparación (dom 1) hasta las 2:00 del lun 2.
-    const r = diasDeNegocio(dia('2026-11-02'), dia('2026-11-01'), MX, a('2026-11-03T02:00'))
-    expect(r).toMatchObject({ desde: '2026-11-02', anteriorDesde: '2026-11-01', anteriorCorte: '2026-11-02T08:00:00.000Z' })
   })
 })

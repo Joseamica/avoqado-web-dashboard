@@ -195,13 +195,11 @@ export class DashboardProgressiveService {
   }
 
   /** «Ventas por hora laboral» (hz:117e7d39:D5): el periodo y el de comparación en días de negocio (4:00 a. m.), con su cifra. */
-  async getVentasPorHoraLaboral(dias: {
-    desde: string
-    hasta: string
-    anteriorDesde: string
-    anteriorHasta: string
-  }): Promise<VentasPorHoraLaboral> {
-    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/ventas-por-hora-laboral`, { params: dias })
+  async getVentasPorHoraLaboral(
+    dias: { desde: string; hasta: string; anteriorDesde: string; anteriorHasta: string; mover: string },
+    signal?: AbortSignal,
+  ): Promise<VentasPorHoraLaboral> {
+    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/ventas-por-hora-laboral`, { params: dias, signal })
     return response.data
   }
 

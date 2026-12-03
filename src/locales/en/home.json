@@ -433,7 +433,8 @@
         "noEmpieza": "This business day starts at 4:00 a.m.",
         "cobrosIncompletos": "Some payments could not be read: not calculated",
         "noSePudo": "Could not load.",
-        "reintentar": "Retry"
+        "reintentar": "Retry",
+        "demasiadosDias": "Pick 366 days or fewer to see sales per labor hour"
       }
     },
     "datePicker": {
