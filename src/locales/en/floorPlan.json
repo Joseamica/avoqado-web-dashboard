@@ -231,9 +231,12 @@
     "saving": "Saving…",
     "saved": "Saved",
     "redMustBeHigher": "Red must be greater than orange",
-    "limits": "Orange from 1 to 720 min and red up to 1440 min.",
+    "limits": "Orange: whole number from 1 to 720 min. Red: whole number above orange, up to 1440 min.",
     "conflict": "Someone else changed the colors. Reload the page.",
     "saveError": "Could not save. Try again.",
-    "unconfirmed": "We could not confirm whether it saved. Reload the page to check."
+    "unconfirmed": "We could not confirm whether it saved. Reload the page to check.",
+    "loadError": "Could not load the colors by time.",
+    "loading": "Loading…",
+    "retry": "Retry"
   }
 }

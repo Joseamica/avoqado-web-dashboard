@@ -147,7 +147,23 @@ export default function FloorPlanSettings() {
         )}
       </FeatureGate>
 
-      {timeColors.data && <TableTimeColorsSetting venueId={venueId} stored={timeColors.data} />}
+      {timeColors.data ? (
+        <TableTimeColorsSetting venueId={venueId} stored={timeColors.data} />
+      ) : (
+        <div className="space-y-2 rounded-2xl border border-input bg-card p-4" data-testid="floor-plan-time-colors-state">
+          <p className="text-base font-medium">{t('timeColors.title')}</p>
+          {timeColors.isError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
+              {t('timeColors.loadError')}
+              <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => void timeColors.refetch()}>
+                {t('timeColors.retry')}
+              </Button>
+            </div>
+          ) : (
+            <Skeleton className="h-9 w-full" aria-label={t('timeColors.loading')} />
+          )}
+        </div>
+      )}
 
       {editing && query.data && (
         <FloorPlanEditor

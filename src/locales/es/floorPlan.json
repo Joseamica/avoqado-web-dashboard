@@ -231,9 +231,12 @@
     "saving": "Guardando…",
     "saved": "Guardado",
     "redMustBeHigher": "El rojo debe ser mayor que el naranja",
-    "limits": "Naranja de 1 a 720 min y rojo hasta 1440 min.",
+    "limits": "Naranja: entero de 1 a 720 min. Rojo: entero mayor que el naranja y hasta 1440 min.",
     "conflict": "Alguien más cambió los colores. Recarga la página.",
     "saveError": "No se pudo guardar. Intenta de nuevo.",
-    "unconfirmed": "No se pudo confirmar si se guardó. Recarga la página para verlo."
+    "unconfirmed": "No se pudo confirmar si se guardó. Recarga la página para verlo.",
+    "loadError": "No se pudieron cargar los colores por tiempo.",
+    "loading": "Cargando…",
+    "retry": "Reintentar"
   }
 }

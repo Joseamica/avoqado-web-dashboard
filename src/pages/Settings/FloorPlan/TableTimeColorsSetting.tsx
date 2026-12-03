@@ -16,7 +16,7 @@ export interface TimeColorsStored {
   revision?: number
 }
 
-type Outcome = 'saved' | 'invalid' | 'conflict' | 'saveError' | 'unconfirmed' | null
+type Outcome = 'saved' | 'limits' | 'invalid' | 'conflict' | 'saveError' | 'unconfirmed' | null
 
 /**
  * «Colores por tiempo» del plano: prende/apaga y fija los minutos de naranja y rojo de las mesas ocupadas.
@@ -63,7 +63,12 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
   const submit = () => {
     const o = Number(orange)
     const r = Number(red)
-    if (!Number.isInteger(o) || !Number.isInteger(r) || o < 1 || o > 720 || r > 1440 || r <= o) {
+    // Texto vacío da 0 (Number('')), que cae fuera de rango igual que un 0 escrito.
+    if (!Number.isInteger(o) || !Number.isInteger(r) || o < 1 || o > 720 || r < 1 || r > 1440) {
+      setOutcome('limits')
+      return
+    }
+    if (r <= o) {
       setOutcome('invalid')
       return
     }
@@ -74,6 +79,7 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
   const disabled = !canConfigure || save.isPending
   const message: Record<string, string> = {
     saved: t('timeColors.saved'),
+    limits: t('timeColors.limits'),
     invalid: t('timeColors.redMustBeHigher'),
     conflict: t('timeColors.conflict'),
     saveError: t('timeColors.saveError'),
@@ -87,7 +93,7 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
           <p className="text-base font-medium">{t('timeColors.title')}</p>
           <p className="text-sm text-muted-foreground">{t('timeColors.help')}</p>
         </div>
-        <Switch checked={enabled} onCheckedChange={setEnabled} disabled={disabled} aria-label={t('timeColors.enabled')} />
+        <Switch checked={enabled} onCheckedChange={v => { setOutcome(null); setEnabled(v) }} disabled={disabled} aria-label={t('timeColors.enabled')} />
       </div>
       <div className="flex flex-wrap items-end gap-4">
         {(
@@ -99,7 +105,7 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
           <div key={id} className="space-y-1">
             <Label htmlFor={id}>{t(label)}</Label>
             <div className="flex items-center gap-2">
-              <Input id={id} type="number" inputMode="numeric" className="w-24" value={value} disabled={disabled} onChange={e => set(e.target.value)} />
+              <Input id={id} type="number" inputMode="numeric" className="w-24" value={value} disabled={disabled} onChange={e => { setOutcome(null); set(e.target.value) }} />
               <span className="text-sm text-muted-foreground">{t('timeColors.min')}</span>
             </div>
           </div>
