@@ -18,6 +18,7 @@ import { fetchSalesByItem } from '@/services/reports/salesByItem.service'
 import { fetchSalesSummary } from '@/services/reports/salesSummary.service'
 import { getTenderCommissions } from '@/services/tenderType.service'
 import { getGiftCardAging, getGiftCardSummary, listGiftCardPendingAccounting } from '@/services/giftCard.service'
+import { upsellService } from '@/services/upsell.service'
 
 const DESDE = '2026-12-05T10:00:00.000Z'
 const HASTA = '2026-12-06T09:59:59.999Z'
@@ -45,6 +46,7 @@ describe('los reportes de la fase 1 mandan diaDeNegocio=1', () => {
     ['Descuentos aplicados', () => fetchAppliedDiscounts({ venueId: 'v1', from: DESDE, to: HASTA, page: 1 })],
     ['Tipos de pago: lo que te costaron', () => getTenderCommissions('v1')],
     ['Tarjetas de regalo: resumen del periodo', () => getGiftCardSummary('v1', { from: '2026-12-01', to: '2026-12-05' })],
+    ['Sugerencias de venta: desempeño', () => upsellService.getPerformance('v1')],
   ] as Array<[string, () => Promise<unknown>]>)('%s', async (_nombre, pedir) => {
     const p = await params(pedir)
     expect(p.diaDeNegocio).toBe('1')
@@ -59,5 +61,15 @@ describe('los reportes de la fase 1 mandan diaDeNegocio=1', () => {
     expect(
       await params(() => listGiftCardPendingAccounting('v1', { page: 1, pageSize: 50, from: '2026-12-01', to: '2026-12-05' })),
     ).not.toHaveProperty('diaDeNegocio')
+  })
+})
+
+describe('Sugerencias de venta: desempeño', () => {
+  it('con fechas, las manda junto a la marca', async () => {
+    expect(await params(() => upsellService.getPerformance('v1', '2026-11-01', '2026-11-30'))).toEqual({
+      from: '2026-11-01',
+      to: '2026-11-30',
+      diaDeNegocio: '1',
+    })
   })
 })

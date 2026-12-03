@@ -138,6 +138,7 @@ import SalesByItem from '@/pages/Reports/SalesByItem'
 import Reviews from '@/pages/Review/Reviews'
 import TenderTypes from '@/pages/Settings/TenderTypes'
 import { GiftCardReports } from '@/pages/GiftCards/components/GiftCardReports'
+import Upsell from '@/pages/Promotions/Upsell'
 
 Element.prototype.hasPointerCapture = () => false
 Element.prototype.setPointerCapture = () => {}
@@ -161,8 +162,9 @@ vi.setConfig({ testTimeout: 60_000 })
 configure({ asyncUtilTimeout: 8_000 })
 
 const LEYENDA = 'dateRange.leyendaDelCorte'
-/** El día de negocio empieza a las 4:00 en la Ciudad de México = 10:00Z. */
+/** El día de negocio empieza a las 4:00 en la Ciudad de México = 10:00Z, y acaba a las 3:59:59.999 del siguiente = 09:59:59.999Z. */
 const A_LAS_4 = /T10:00:00\.000Z$/
+const A_LAS_3_59 = /T09:59:59\.999Z$/
 
 let client: QueryClient
 function pintar(pantalla: ReactElement, rutas: Array<[RegExp, unknown]> = []) {
@@ -191,8 +193,9 @@ type Caso = {
   pantalla: () => ReactElement
   /** La petición del reporte. */
   ruta: RegExp
-  /** El parámetro con el inicio del periodo (instante). */
+  /** Los parámetros con el inicio y el fin del periodo (instantes). */
   desde?: string
+  hasta?: string
   /** Lleva la marca: las rutas que el SERVIDOR agrupa por día. Pagos filtra por instante: el corte ya viaja en el instante. */
   marca: boolean
   /** Tiene el selector de fechas compartido. */
@@ -216,6 +219,7 @@ const FASE_1: Caso[] = [
     pantalla: () => <PaymentMethods />,
     ruta: /reports\/sales-summary/,
     desde: 'startDate',
+    hasta: 'endDate',
     marca: true,
     selector: true,
   },
@@ -224,6 +228,7 @@ const FASE_1: Caso[] = [
     pantalla: () => <SalesByItem />,
     ruta: /reports\/sales-by-item/,
     desde: 'startDate',
+    hasta: 'endDate',
     marca: true,
     selector: true,
   },
@@ -232,15 +237,25 @@ const FASE_1: Caso[] = [
     pantalla: () => <SalesByCategory />,
     ruta: /reports\/sales-by-item/,
     desde: 'startDate',
+    hasta: 'endDate',
     marca: true,
     selector: true,
   },
-  { nombre: 'Reembolsos', pantalla: () => <Refunds />, ruta: /reports\/refunds/, desde: 'startDate', marca: true, selector: true },
+  {
+    nombre: 'Reembolsos',
+    pantalla: () => <Refunds />,
+    ruta: /reports\/refunds/,
+    desde: 'startDate',
+    hasta: 'endDate',
+    marca: true,
+    selector: true,
+  },
   {
     nombre: 'Descuentos aplicados',
     pantalla: () => <AppliedDiscounts />,
     ruta: /discounts\/applied/,
     desde: 'from',
+    hasta: 'to',
     marca: true,
     selector: true,
   },
@@ -249,6 +264,7 @@ const FASE_1: Caso[] = [
     pantalla: () => <PromotionSales />,
     ruta: /reports\/promotions/,
     desde: 'startDate',
+    hasta: 'endDate',
     marca: true,
     selector: true,
   },
@@ -257,6 +273,7 @@ const FASE_1: Caso[] = [
     pantalla: () => <Payments />,
     ruta: /venues\/v1\/payments$/,
     desde: 'startDate',
+    hasta: 'endDate',
     marca: false,
     selector: true,
   },
@@ -278,6 +295,8 @@ const FASE_1: Caso[] = [
     marca: true,
     selector: false,
   },
+  // No manda fechas: el SERVIDOR lee sus últimos 30 días, de 4:00 a 4:00 con la marca.
+  { nombre: 'Sugerencias de venta: desempeño', pantalla: () => <Upsell />, ruta: /upsell-performance/, marca: true, selector: false },
 ]
 
 describe('pantallas de la fase 1', () => {
@@ -288,14 +307,25 @@ describe('pantallas de la fase 1', () => {
     if (caso.marca) expect(p.diaDeNegocio).toBe('1')
     else expect(p).not.toHaveProperty('diaDeNegocio')
     if (caso.desde) expect(String(p[caso.desde])).toMatch(A_LAS_4)
+    if (caso.hasta) expect(String(p[caso.hasta])).toMatch(A_LAS_3_59)
     if (caso.selector) expect(screen.getByTestId('filtro-fechas')).toHaveAttribute('data-hora', '4')
     expect((await screen.findAllByText(LEYENDA)).length).toBeGreaterThan(0)
   })
 
-  it('Tarjetas de regalo: a la 1:30 el periodo por omisión termina en el día de negocio del 5 (no el 6) y empieza el 1.º del mes', async () => {
+  it('Tarjetas de regalo: los pendientes contables siguen en calendario y a la 1:30 no pierden las horas de hoy (llegan hasta el 6)', async () => {
     pintar(<GiftCardReports venueId="v1" />)
-    await waitFor(() => expect(pedida(/gift-cards\/summary/)).toBeDefined())
-    expect(pedida(/gift-cards\/summary/)!.params).toMatchObject({ from: '2026-12-01', to: '2026-12-05' })
+    await waitFor(() => expect(pedida(/gift-cards\/pending-accounting/)).toBeDefined())
+    expect(pedida(/gift-cards\/pending-accounting/)!.params).toMatchObject({ from: '2026-12-01', to: '2026-12-06' })
+    expect(pedida(/gift-cards\/pending-accounting/)!.params).not.toHaveProperty('diaDeNegocio')
+    // El resumen lee los mismos días como días de negocio (con la marca): del 1-dic 4:00 a lo que va del día, sin perder nada.
+    expect(pedida(/gift-cards\/summary/)!.params).toMatchObject({ from: '2026-12-01', to: '2026-12-06', diaDeNegocio: '1' })
+  })
+
+  it('Sugerencias de venta: sin fechas en la petición (los 30 días los pone el SERVIDOR con la marca)', async () => {
+    pintar(<Upsell />)
+    await waitFor(() => expect(pedida(/upsell-performance/)).toBeDefined())
+    const p = pedida(/upsell-performance/)!.params
+    expect(p).toEqual({ diaDeNegocio: '1' })
   })
 })
 

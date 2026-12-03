@@ -273,3 +273,30 @@ describe('GiftCardReports · aviso de pendientes con el panel en inglés', () =>
     )
   })
 })
+
+// hz:117e7d39:D6: el resumen va por día de negocio (4:00 a. m.); los pendientes contables, por día de calendario (Codex plan r2 #7).
+describe('GiftCardReports · día de negocio sólo en el resumen', () => {
+  it('la leyenda del corte va junto al resumen, y los pendientes dicen que van por día de calendario (es y en)', () => {
+    pintar()
+    const leyenda = screen.getByText('dateRange.leyendaDelCorte')
+    const resumen = screen.getByText('reports.summaryTitle')
+    // Junto al título del resumen (el mismo renglón), no debajo de las fechas que comparten las dos listas.
+    expect(leyenda.parentElement).toBe(resumen.parentElement)
+    const pendientes = screen.getByText('reports.pending.title').closest('section') as HTMLElement
+    expect(within(pendientes).getByText('reports.pending.calendarDays')).toBeInTheDocument()
+    expect(within(pendientes).queryByText('dateRange.leyendaDelCorte')).toBeNull()
+    expect(es.reports.pending.calendarDays).toBeTruthy()
+    expect(en.reports.pending.calendarDays).toBeTruthy()
+  })
+
+  it('a la 1:30 los pendientes llegan hasta HOY de calendario (no pierden las horas de 0:00 a 3:59)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-06T07:30:00.000Z')) // 1:30 del 6-dic en la Ciudad de México
+      pintar()
+      expect(h.rangos.pending).toEqual(['v1', '2026-12-01', '2026-12-06'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

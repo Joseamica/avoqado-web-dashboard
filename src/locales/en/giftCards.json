@@ -303,6 +303,7 @@
     "pending": {
       "title": "Pending accounting review",
       "help": "These operations don't create an automatic journal entry: a sold gift card is balance you owe the customer, not a sale. Review them with your accountant.",
+      "calendarDays": "Pending accounting items use calendar days (12:00 a.m. to 11:59 p.m.).",
       "error": "We couldn't load the pending items.",
       "empty": "Nothing pending in this period.",
       "notice": "These payments don't create an automatic journal entry: record them by hand in your accounting. The cost of the goods paid with balance is already in the cost-of-sales entry; what's missing is the income from the redemption and, for a card sale, the balance owed to the customer.",
