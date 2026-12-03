@@ -57,9 +57,9 @@ import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ArrowUpDown, Clock, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { DateTime } from 'luxon'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
 import { OrderDrawerContent } from './OrderDrawerContent'
@@ -72,6 +72,7 @@ import {
   statusesDelListado,
 } from './orderSummary'
 import { describeOrderMutationError } from './orderMutationError'
+import { conAnuladosAlBorrar, conAnuladosEnLaConsulta, parametrosDePedidos, pedidosDesdeLaDireccion } from './pedidosDesdeLaDireccion'
 import { cambiosDeLaVenta, fechaParaElCampo, type CambiosDeVenta, type ValoresDeEdicion } from './editarVenta'
 
 // Table interface for dropdowns
@@ -138,9 +139,6 @@ export default function Orders() {
   // Dummy pagination state for DataTable's manualPagination mode. We never advance it.
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: PAGE_SIZE })
 
-  // Status tab filter
-  const [activeStatusTab, setActiveStatusTab] = useState('all')
-
   // Filter states (arrays for multi-select Stripe-style filters)
   const [statusFilter, setStatusFilter] = useState<string[]>([])
   const [typeFilter, setTypeFilter] = useState<string[]>([])
@@ -148,14 +146,57 @@ export default function Orders() {
   const [waiterFilter, setWaiterFilter] = useState<string[]>([])
   const [totalFilter, setTotalFilter] = useState<AmountFilter | null>(null)
   const [tipFilter, setTipFilter] = useState<AmountFilter | null>(null)
-  // Date range state — defaults to last 12 months.
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>(() => {
+  // hz:e9a77248:A (2-dic-2026): la DIRECCIÓN es el estado de la pestaña «Cancelados», de las fechas y de «Con productos anulados»
+  // (`?tab=cancelled&from=…&to=…&withVoids=1`): el renglón de cancelaciones del Resumen de ventas llega aquí con ellas. Se leen
+  // al entrar y cada cambio las reescribe (`replace`, sin llenar el historial); la dirección sólo lleva lo que difiere del default
+  // (365 días, «Todos», sin filtro) y abrir o cerrar una cuenta la conserva. Lo ajeno que traiga se respeta.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const desdeLaDireccion = useMemo(() => pedidosDesdeLaDireccion(searchParams), [searchParams])
+  // «Activos» y «Completados» no viajan en la dirección (sólo «Cancelados», a donde lleva el Resumen): se quedan aquí.
+  const [otraPestana, setOtraPestana] = useState<'all' | 'active' | 'completed'>('all')
+  const activeStatusTab: string = desdeLaDireccion.tab ?? otraPestana
+  // Default de las fechas: los últimos 12 meses.
+  const rangoPorDefecto = useMemo(() => {
     const now = DateTime.now().setZone(venueTimezone)
-    return {
-      from: now.minus({ days: 365 }).startOf('day').toJSDate(),
-      to: now.endOf('day').toJSDate(),
-    }
-  })
+    return { from: now.minus({ days: 365 }).startOf('day').toJSDate(), to: now.endOf('day').toJSDate() }
+  }, [venueTimezone])
+  const dateRange = useMemo(
+    () => (desdeLaDireccion.from && desdeLaDireccion.to ? { from: desdeLaDireccion.from, to: desdeLaDireccion.to } : rangoPorDefecto),
+    [desdeLaDireccion, rangoPorDefecto],
+  )
+  // Lo que pide la dirección. En «Cancelados» manda la pestaña (como «Estado»): ahí `conAnulados` no se manda; al volver a otra
+  // pestaña regresa como estaba.
+  const withVoidsPedido = desdeLaDireccion.withVoids
+  const conAnulados = conAnuladosEnLaConsulta(activeStatusTab, withVoidsPedido)
+  // Un SERVIDOR viejo ignora `withVoids`: si su resumen no lo confirma se quita el filtro y la píldora deja de ofrecerse.
+  const [anuladosNoDisponible, setAnuladosNoDisponible] = useState(false)
+
+  const escribirDireccion = useCallback(
+    (cambio: { soloCanceladas?: boolean; rango?: { from: Date; to: Date }; withVoids?: boolean }) => {
+      const actual = pedidosDesdeLaDireccion(searchParams)
+      const rango = cambio.rango ?? (actual.from && actual.to ? { from: actual.from, to: actual.to } : undefined)
+      const distinto =
+        !!rango && (rango.from.getTime() !== rangoPorDefecto.from.getTime() || rango.to.getTime() !== rangoPorDefecto.to.getTime())
+      setSearchParams(
+        parametrosDePedidos(
+          {
+            tab: (cambio.soloCanceladas ?? actual.tab === 'cancelled') ? 'cancelled' : undefined,
+            ...(distinto ? rango : {}),
+            withVoids: cambio.withVoids ?? actual.withVoids,
+          },
+          searchParams,
+        ),
+        { replace: true, state: location.state },
+      )
+    },
+    [searchParams, setSearchParams, rangoPorDefecto, location.state],
+  )
+  const setActiveStatusTab = (valor: string) => {
+    if (valor === 'cancelled') return escribirDireccion({ soloCanceladas: true })
+    setOtraPestana(valor as 'all' | 'active' | 'completed')
+    if (desdeLaDireccion.tab) escribirDireccion({ soloCanceladas: false })
+  }
+  const setDateRange = (rango: { from: Date; to: Date }) => escribirDireccion({ rango })
   const [searchTerm, setSearchTerm] = useState('')
   const debouncedSearchTerm = useDebounce(searchTerm, 300)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
@@ -221,13 +262,80 @@ export default function Orders() {
     type: OrderTypeEnum.DINE_IN,
   })
 
+  // Resumen para las pestañas y las tarjetas (2026-09-01): el servidor agrega por estado con
+  // TODOS los filtros — los del listado y los de monto (total/propina) que antes se aplicaban
+  // aquí sobre 10,000 filas. `groups` = sólo los del listado (pestañas); `filteredGroups` =
+  // también los de monto (tarjetas). La pestaña activa se aplica sobre los grupos.
+  const summaryQuery = useQuery({
+    queryKey: [
+      'orders-summary',
+      venueId,
+      statusFilter,
+      typeFilter,
+      tableFilter,
+      waiterFilter,
+      dateRange,
+      debouncedSearchTerm,
+      totalFilter,
+      tipFilter,
+      withVoidsPedido,
+    ],
+    queryFn: () =>
+      orderService.getOrdersSummary(
+        venueId,
+        {
+          statuses: statusFilter.length > 0 ? statusFilter : undefined,
+          types: typeFilter.length > 0 ? typeFilter : undefined,
+          tableIds: tableFilter.length > 0 ? tableFilter : undefined,
+          staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
+          search: debouncedSearchTerm || undefined,
+          startDate: dateRange.from.toISOString(),
+          endDate: dateRange.to.toISOString(),
+          // El resumen siempre lleva lo pedido (también en «Cancelados», donde el filtro está oculto, como «Estado»): es el que
+          // confirma que el SERVIDOR lo entiende (`withVoids: true`).
+          withVoids: withVoidsPedido || undefined,
+        },
+        { total: totalFilter, tip: tipFilter },
+      ),
+    staleTime: 30 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+  const { data: ordersSummary, refetch: refetchSummary } = summaryQuery
+  // «Con productos anulados» sólo se aplica con la confirmación del SERVIDOR (`withVoids: true` en este resumen): hasta entonces el
+  // listado con el filtro no se pide ni se exporta, y la tabla espera (hz:e9a77248:A). Sin la marca (SERVIDOR viejo) se quita el
+  // filtro de la vista y de la dirección, con un aviso, y se conserva el rango.
+  const esperandoAnulados = conAnulados && ordersSummary?.withVoids !== true
+  useEffect(() => {
+    if (!withVoidsPedido || ordersSummary === undefined) return
+    if (ordersSummary.withVoids === true) {
+      setAnuladosNoDisponible(false)
+      return
+    }
+    setAnuladosNoDisponible(true)
+    escribirDireccion({ withVoids: false })
+    toast({ title: t('filters.withVoidsUnavailable') })
+    // Sólo cuando llega el resumen o cambia lo pedido: `escribirDireccion` y `toast` cambian de identidad en cada lectura.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withVoidsPedido, ordersSummary])
+
   // Multi-select filters, date range and search are sent to backend so pagination
   // respects them. Infinite query stitches pages 1, 2, 3... on scroll/load-more.
   // Amount filters (total/tip) remain client-side — backend does not support them yet.
   // hz:e9a77248:D4: el SERVIDOR deja fuera CANCELLED si no se le piden estados; en la pestaña «Cancelados» se le piden.
   const listStatuses = useMemo(() => statusesDelListado(activeStatusTab, statusFilter), [activeStatusTab, statusFilter])
   const listQuery = useInfiniteQuery({
-    queryKey: ['orders-infinite', venueId, listStatuses, typeFilter, tableFilter, waiterFilter, dateRange, debouncedSearchTerm],
+    queryKey: [
+      'orders-infinite',
+      venueId,
+      listStatuses,
+      typeFilter,
+      tableFilter,
+      waiterFilter,
+      dateRange,
+      debouncedSearchTerm,
+      conAnulados,
+    ],
     initialPageParam: 1,
     queryFn: async ({ pageParam }) => {
       const response = await orderService.getOrders(
@@ -241,6 +349,7 @@ export default function Orders() {
           search: debouncedSearchTerm || undefined,
           startDate: dateRange.from.toISOString(),
           endDate: dateRange.to.toISOString(),
+          withVoids: conAnulados || undefined,
         },
       )
       return response as { data: Order[]; meta?: { total?: number; totalPages?: number; page?: number } }
@@ -254,6 +363,7 @@ export default function Orders() {
       return allPages.length + 1
     },
     refetchOnWindowFocus: true,
+    enabled: !esperandoAnulados,
   })
   const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
 
@@ -315,42 +425,6 @@ export default function Orders() {
   })
   const { data: filterOptionsData } = filterOptionsQuery
 
-  // Resumen para las pestañas y las tarjetas (2026-09-01): el servidor agrega por estado con
-  // TODOS los filtros — los del listado y los de monto (total/propina) que antes se aplicaban
-  // aquí sobre 10,000 filas. `groups` = sólo los del listado (pestañas); `filteredGroups` =
-  // también los de monto (tarjetas). La pestaña activa se aplica sobre los grupos.
-  const summaryQuery = useQuery({
-    queryKey: [
-      'orders-summary',
-      venueId,
-      statusFilter,
-      typeFilter,
-      tableFilter,
-      waiterFilter,
-      dateRange,
-      debouncedSearchTerm,
-      totalFilter,
-      tipFilter,
-    ],
-    queryFn: () =>
-      orderService.getOrdersSummary(
-        venueId,
-        {
-          statuses: statusFilter.length > 0 ? statusFilter : undefined,
-          types: typeFilter.length > 0 ? typeFilter : undefined,
-          tableIds: tableFilter.length > 0 ? tableFilter : undefined,
-          staffIds: waiterFilter.length > 0 ? waiterFilter : undefined,
-          search: debouncedSearchTerm || undefined,
-          startDate: dateRange.from.toISOString(),
-          endDate: dateRange.to.toISOString(),
-        },
-        { total: totalFilter, tip: tipFilter },
-      ),
-    staleTime: 30 * 1000,
-    retry: 1,
-    refetchOnWindowFocus: false,
-  })
-  const { data: ordersSummary, refetch: refetchSummary } = summaryQuery
   // hz:e9a77248:D4: los `groups` de arriba nunca traen CANCELLED (el SERVIDOR las deja fuera sin estados): el número y las
   // tarjetas de «Cancelados» salen de este resumen, con los mismos filtros salvo el de estado (en esa pestaña manda la pestaña).
   // La llave empieza con ['orders-summary', venueId]: las mutaciones de esta página ya la refrescan.
@@ -366,6 +440,7 @@ export default function Orders() {
       debouncedSearchTerm,
       totalFilter,
       tipFilter,
+      conAnulados,
     ],
     queryFn: () =>
       orderService.getOrdersSummary(
@@ -378,6 +453,7 @@ export default function Orders() {
           search: debouncedSearchTerm || undefined,
           startDate: dateRange.from.toISOString(),
           endDate: dateRange.to.toISOString(),
+          withVoids: conAnulados || undefined,
         },
         { total: totalFilter, tip: tipFilter },
       ),
@@ -426,10 +502,11 @@ export default function Orders() {
     setWaiterFilter([])
     setTotalFilter(null)
     setTipFilter(null)
-    const now = DateTime.now().setZone(venueTimezone)
-    setDateRange({ from: now.minus({ days: 365 }).startOf('day').toJSDate(), to: now.endOf('day').toJSDate() })
     setSearchTerm('')
-  }, [venueTimezone, activeStatusTab, statusFilter])
+    // Fechas al default y «Con productos anulados» apagado (salvo en «Cancelados», donde está oculto: como «Estado»), en un solo
+    // cambio de la dirección.
+    escribirDireccion({ rango: rangoPorDefecto, withVoids: conAnuladosAlBorrar(activeStatusTab, withVoidsPedido) })
+  }, [escribirDireccion, rangoPorDefecto, activeStatusTab, statusFilter, withVoidsPedido])
 
   // Helper to get display label for active filters
   const getFilterDisplayLabel = (values: string[], options: { value: string; label: string }[]) => {
@@ -462,8 +539,9 @@ export default function Orders() {
   // Helper to get display label for date filters
   useSocketEvents(venueId, socketData => {
     console.log('Received dashboard update via socket:', socketData)
-    // La lógica de refetch sigue siendo válida
-    refetch()
+    // La lógica de refetch sigue siendo válida. Con «Con productos anulados» sin confirmar el listado no se pide (un `refetch()`
+    // ignora `enabled`).
+    if (!esperandoAnulados) refetch()
     // Las pestañas y tarjetas viven en su propia consulta: sin esto se quedan 30 s atrás de la tabla.
     queryClient.invalidateQueries({ queryKey: ['orders-summary', venueId] })
   })
@@ -1038,8 +1116,9 @@ export default function Orders() {
       ...(tableFilter.length > 0 && { tableIds: tableFilter.join(',') }),
       ...(waiterFilter.length > 0 && { staffIds: waiterFilter.join(',') }),
       ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
+      ...(conAnulados && { withVoids: '1' }),
     }
-  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm])
+  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados])
 
   // Read-only summary of active filters surfaced in the dialog.
   const exportFilterSummary = useMemo<Array<{ label: string; value: string }>>(() => {
@@ -1049,8 +1128,9 @@ export default function Orders() {
     if (tableFilter.length > 0) out.push({ label: t('columns.table'), value: `${tableFilter.length}` })
     if (waiterFilter.length > 0) out.push({ label: t('columns.waiter'), value: `${waiterFilter.length}` })
     if (debouncedSearchTerm) out.push({ label: t('search', { defaultValue: 'Búsqueda' }), value: debouncedSearchTerm })
+    if (conAnulados) out.push({ label: t('filters.withVoids'), value: t('filters.withVoidsOn') })
     return out
-  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, t])
+  }, [listStatuses, typeFilter, tableFilter, waiterFilter, debouncedSearchTerm, conAnulados, t])
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
@@ -1128,16 +1208,19 @@ export default function Orders() {
       )}
 
       <DataTable
-        query={listQuery}
+        // Esperando la confirmación de «Con productos anulados»: la tabla carga; si el resumen falló, el aviso (con «Reintentar»)
+        // es el suyo y no un «sin resultados».
+        query={esperandoAnulados ? summaryQuery : listQuery}
         data={sortedData}
         rowCount={totalOrders}
         columns={filteredColumns}
-        isLoading={isLoading}
+        isLoading={isLoading || (esperandoAnulados && !falloDeCarga(summaryQuery))}
         enableSearch={false}
         showColumnCustomizer={false}
         tableId="orders:main"
+        // Abrir una cuenta conserva la dirección (pestaña, fechas y filtro): al cerrarla se vuelve a lo mismo.
         clickableRow={row => ({
-          to: row.id,
+          to: `${row.id}${location.search}`,
           state: { from: location.pathname },
         })}
         pagination={pagination}
@@ -1314,6 +1397,23 @@ export default function Orders() {
                 </FilterPill>
               )}
 
+              {/* «Con productos anulados»: ni en «Cancelados» (manda la pestaña, como «Estado») ni con un SERVIDOR viejo. */}
+              {activeStatusTab !== 'cancelled' && !anuladosNoDisponible && (
+                <FilterPill
+                  label={t('filters.withVoids')}
+                  activeValue={withVoidsPedido ? t('filters.withVoidsOn') : null}
+                  isActive={withVoidsPedido}
+                  onClear={() => escribirDireccion({ withVoids: false })}
+                >
+                  <CheckboxFilterContent
+                    title={t('filters.withVoids')}
+                    options={[{ value: '1', label: t('filters.withVoids') }]}
+                    selectedValues={withVoidsPedido ? ['1'] : []}
+                    onApply={valores => escribirDireccion({ withVoids: valores.includes('1') })}
+                  />
+                </FilterPill>
+              )}
+
               {/* Tip Filter Pill */}
               <FilterPill
                 label={t('columns.tip')}
@@ -1369,8 +1469,10 @@ export default function Orders() {
             <button
               type="button"
               onClick={() => setExportOpen(true)}
+              // Con «Con productos anulados» sin confirmar el SERVIDOR podría exportar la lista sin filtrar (hz:e9a77248:A).
+              disabled={esperandoAnulados}
               data-tour="orders-export-btn"
-              className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
             >
               <Download className="h-3.5 w-3.5" />
               {t('export.button')}
@@ -1626,11 +1728,13 @@ export default function Orders() {
       <Sheet
         open={!!drawerOrderId}
         onOpenChange={open => {
-          if (!open) navigate(`${fullBasePath}/orders`)
+          if (!open) navigate(`${fullBasePath}/orders${location.search}`)
         }}
       >
         <SheetContent side="right" className="w-full sm:max-w-2xl p-0 [&>button]:hidden">
-          {drawerOrderId && <OrderDrawerContent orderId={drawerOrderId} onClose={() => navigate(`${fullBasePath}/orders`)} />}
+          {drawerOrderId && (
+            <OrderDrawerContent orderId={drawerOrderId} onClose={() => navigate(`${fullBasePath}/orders${location.search}`)} />
+          )}
         </SheetContent>
       </Sheet>
 
