@@ -162,3 +162,22 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
     { id: 'year', labelKey: 'year', sublabel: formatRangeLabel(year, timezone, locale), range: year, compareType: 'custom' },
   ]
 }
+
+/**
+ * hz:117e7d39:D9 — «hasta la misma hora», la misma definición que el Resumen de ventas (`rangoComparado` del SERVIDOR): si el periodo
+ * actual va a la mitad, el anterior se lee sólo hasta el mismo momento, movido lo mismo que su inicio (años, meses o días del
+ * calendario del negocio; si no cuadra ninguno, el tiempo exacto). Un periodo que ya terminó o que no ha empezado se compara completo.
+ */
+export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timezone: string, ahora: Date = new Date()): DateRange {
+  if (+ahora <= +actual.from || +ahora >= +actual.to) return anterior
+  const desde = DateTime.fromJSDate(actual.from).setZone(timezone)
+  const antes = DateTime.fromJSDate(anterior.from).setZone(timezone)
+  const anios = desde.year - antes.year
+  const mover: DurationLikeObject = [
+    { years: anios },
+    { months: anios * 12 + desde.month - antes.month },
+    { days: Math.round(desde.startOf('day').diff(antes.startOf('day'), 'days').days) },
+  ].find(m => +antes.plus(m) === +desde) ?? { milliseconds: +desde - +antes }
+  const corte = DateTime.fromJSDate(ahora).setZone(timezone).minus(mover)
+  return +corte < +anterior.to ? { from: anterior.from, to: corte.toJSDate() } : anterior
+}

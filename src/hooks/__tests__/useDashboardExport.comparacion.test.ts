@@ -60,4 +60,9 @@ describe('exportar con la comparación', () => {
   it('ya leída: sigue igual', async () => {
     expect((await exportar({ ...base, comparacionLista: true })).comparison.percentageChanges.sales).toBe(100)
   })
+  it('leída «hasta la misma hora»: el archivo dice hasta qué momento se leyó el periodo anterior; completo, `null` (hz:117e7d39:D9)', async () => {
+    const hasta = new Date('2026-12-01T18:00:00.000Z')
+    expect((await exportar({ ...base, comparacionLista: true, comparacionHasta: hasta })).comparison.comparedUntil).toBe(hasta.toISOString())
+    expect((await exportar({ ...base, comparacionLista: true, comparacionHasta: null })).comparison.comparedUntil).toBeNull()
+  })
 })

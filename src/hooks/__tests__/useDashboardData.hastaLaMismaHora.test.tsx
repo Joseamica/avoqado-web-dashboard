@@ -1,0 +1,168 @@
+/**
+ * hz:117e7d39:D9 — el Inicio y «Gráficas (Home)» comparaban «Hoy» a medias contra «Ayer» completo: a mediodía la flecha decía que
+ * habías bajado. Ahora, si el periodo actual va a la mitad, el anterior se pide «hasta la misma hora» (como el Resumen de ventas),
+ * con el corte del momento en que se PIDE (no del momento en que se eligió el periodo), y se vuelve a pedir cada 5 minutos.
+ *
+ * El hook y TanStack son de verdad; sólo se finge el reloj y el servicio que habla con el servidor.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+type Rango = { from: Date; to: Date }
+const red = vi.hoisted(() => ({
+  pedidas: [] as Array<{ que: string; desde: string; hasta: string }>,
+  responder: (_que: string, _desde: string, _hasta: string): unknown => ({}),
+}))
+
+vi.mock('@/services/dashboard.progressive.service', () => {
+  const pedir = (que: string) => async (r: Rango) => {
+    const [desde, hasta] = [r.from.toISOString(), r.to.toISOString()]
+    red.pedidas.push({ que, desde, hasta })
+    return red.responder(que, desde, hasta)
+  }
+  return {
+    DashboardProgressiveService: class {
+      getBasicMetrics = pedir('basico')
+      getVentasDelInicio = pedir('ventas')
+      getIndicadores = pedir('indicadores')
+    },
+  }
+})
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: 'OWNER', isLoading: false }) }))
+vi.mock('@/hooks/use-socket-events', () => ({ useSocketEvents: () => undefined }))
+vi.mock('react-i18next', async original => ({
+  ...(await original<typeof import('react-i18next')>()),
+  useTranslation: () => ({ t: (k: string, o?: { periodo?: string }) => (o?.periodo ? `${o.periodo} + ${k}` : k) }),
+}))
+
+import { useDashboardData } from '../useDashboardData'
+
+// Ciudad de México va 6 horas atrás de UTC: las 12:00 del 2-dic son las 18:00Z.
+const MEDIODIA = '2026-12-02T18:00:00.000Z'
+const HOY = { desde: '2026-12-02T06:00:00.000Z', hasta: '2026-12-03T05:59:59.999Z' }
+const AYER = { desde: '2026-12-01T06:00:00.000Z', hasta: '2026-12-02T05:59:59.999Z' }
+const ANTIER = { desde: '2026-11-30T06:00:00.000Z', hasta: '2026-12-01T05:59:59.999Z' }
+const AYER_A_LAS_12 = '2026-12-01T18:00:00.000Z'
+const rango = (r: { desde: string; hasta: string }): Rango => ({ from: new Date(r.desde), to: new Date(r.hasta) })
+
+const tarjetas = { payments: [], reviews: [], paymentMethodsData: [], summary: { totalAmount: 100, totalTransactions: 1, totalTips: 0, avgTipPercentage: 0 } }
+const desglose = { ventas: { grossSales: 100, discounts: 0, refunds: 0, netSales: 100 } }
+const indicadores = (ordenes: number, reservas: number | null) => ({
+  orderStats: { totalOrders: ordenes, avgItemsPerOrder: 1, uniqueCustomers: 1, avgCovers: 1 },
+  reservationStats: reservas === null ? null : { total: reservas, noShowRate: 0, cancellationRate: 0 },
+})
+
+let client: QueryClient
+function montar(opciones: Parameters<typeof useDashboardData>[0], ahora = MEDIODIA, reloj: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ['Date'] }) {
+  vi.useFakeTimers(reloj)
+  vi.setSystemTime(new Date(ahora))
+  red.pedidas = []
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return renderHook(() => useDashboardData(opciones), {
+    wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  })
+}
+/** Hasta dónde se pidió cada vez el periodo que empieza en `desde`. */
+const hasta = (que: string, desde: string) => red.pedidas.filter(p => p.que === que && p.desde === desde).map(p => p.hasta)
+
+afterEach(() => {
+  cleanup()
+  client?.clear()
+  vi.useRealTimers()
+})
+
+describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117e7d39:D9)', () => {
+  it('a las 12:00, el Inicio pide las tarjetas y el desglose de ayer sólo hasta las 12:00, y lo dice', async () => {
+    red.responder = que => (que === 'ventas' ? desglose : tarjetas)
+    const { result } = montar({ conDesglose: true })
+
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12]))
+    expect(hasta('basico', HOY.desde)).toEqual([HOY.hasta])
+    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12])
+    expect(result.current.comparacionHasta?.toISOString()).toBe(AYER_A_LAS_12)
+    expect(result.current.comparisonLabel).toBe('comparison.yesterday + comparison.untilSameTime')
+  })
+
+  it('al volver a pedir el periodo anterior, el corte es el de ESE momento (no el de cuando se eligió «Hoy»)', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+
+    vi.setSystemTime(new Date('2026-12-02T18:07:00.000Z'))
+    await act(async () => {
+      await result.current.refetchCompareData()
+    })
+
+    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, '2026-12-01T18:07:00.000Z'])
+    await waitFor(() => expect(result.current.comparacionHasta?.toISOString()).toBe('2026-12-01T18:07:00.000Z'))
+  })
+
+  it('un periodo que ya terminó (ayer contra antier) se compara completo y sin nota', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({})
+    act(() => {
+      result.current.setSelectedRange(rango(AYER))
+      result.current.setCompareRange(rango(ANTIER))
+    })
+
+    await waitFor(() => expect(hasta('basico', ANTIER.desde)).toEqual([ANTIER.hasta]))
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(result.current.comparacionHasta).toBeNull()
+    expect(result.current.comparisonLabel).toBe('comparison.yesterday')
+  })
+
+  it('«Gráficas (Home)»: las órdenes de ayer van hasta las 12:00; las reservas, del día completo (hoy ya trae las de la tarde)', async () => {
+    // Ayer: 5 órdenes y 4 reservas hasta las 12:00; 20 órdenes y 10 reservas en todo el día. Hoy: 5 órdenes y 10 reservas.
+    red.responder = (que, desde, fin) =>
+      que !== 'indicadores' ? tarjetas : desde === HOY.desde ? indicadores(5, 10) : fin === AYER_A_LAS_12 ? indicadores(5, 4) : indicadores(20, 10)
+    const { result } = montar({ conIndicadores: true })
+
+    await waitFor(() => expect(result.current.fuentes.indicadores.comparacion).toBe('listo'))
+    expect(hasta('indicadores', AYER.desde).sort()).toEqual([AYER_A_LAS_12, AYER.hasta])
+    expect(result.current.orderStats.totalOrdersChange).toBe(0)
+    expect(result.current.reservationStats.totalChange).toBe(0)
+  })
+
+  it('sin permiso de Reservaciones no se pide el día completo de ayer', async () => {
+    red.responder = que => (que === 'indicadores' ? indicadores(5, null) : tarjetas)
+    const { result } = montar({ conIndicadores: true })
+
+    await waitFor(() => expect(result.current.fuentes.indicadores.comparacion).toBe('listo'))
+    expect(hasta('indicadores', AYER.desde)).toEqual([AYER_A_LAS_12])
+  })
+
+  it('mientras «Hoy» va a la mitad, el periodo anterior se vuelve a pedir solo cada 5 minutos, con el corte nuevo', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({}, MEDIODIA, { shouldAdvanceTime: true })
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(hasta('basico', AYER.desde)).toHaveLength(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000)
+    })
+
+    await waitFor(() => expect(hasta('basico', AYER.desde)).toHaveLength(2))
+    expect(hasta('basico', AYER.desde)[1] >= '2026-12-01T18:05:00.000Z').toBe(true)
+  })
+
+  it('un periodo que ya terminó no se vuelve a pedir solo', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({}, MEDIODIA, { shouldAdvanceTime: true })
+    act(() => {
+      result.current.setSelectedRange(rango(AYER))
+      result.current.setCompareRange(rango(ANTIER))
+    })
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11 * 60_000)
+    })
+
+    expect(hasta('basico', ANTIER.desde)).toHaveLength(1)
+  })
+})

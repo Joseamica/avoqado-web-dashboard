@@ -27,6 +27,7 @@
     "thisMonth": "este mes",
     "showingTotal": "Mostrando total",
     "new": "nuevo",
+    "untilSameTime": "{{periodo}}, a la misma hora",
     "noChange": "Sin cambios"
   },
   "payments": {
@@ -401,6 +402,7 @@
       "noCompare": "Sin datos del periodo anterior para comparar"
     },
     "performance": {
+      "compareUntil": "{{periodo}} · hasta {{hora}}",
       "title": "Rendimiento",
       "netSales": "Ventas netas",
       "noData": "No hay datos disponibles para el período seleccionado",

@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
-import { buildCompareOptions } from '../dashboard-comparison'
+import { buildCompareOptions, cortarALaMismaHora } from '../dashboard-comparison'
 
 const tz = 'America/Mexico_City'
 const mes = (iso: string) => {
@@ -21,5 +21,66 @@ describe('comparación de un mes completo', () => {
     expect([dia(feb.from), dia(feb.to)]).toEqual(['2027-02-01', '2027-02-28'])
     const anio = buildCompareOptions(mes('2027-02-10'), tz, 'es').find(o => o.id === 'year')!.range
     expect([dia(anio.from), dia(anio.to)]).toEqual(['2026-02-01', '2026-02-28'])
+  })
+})
+
+// hz:117e7d39:D9: «Hoy» a mediodía contra «Ayer» completo decía «↓55 %» aunque fuera igual que ayer a esa hora.
+describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que lleva el actual', () => {
+  const en = (iso: string, zona = tz) => DateTime.fromISO(iso, { zone: zona })
+  const dias = (desde: string, hasta: string, zona = tz) => ({
+    from: en(desde, zona).startOf('day').toJSDate(),
+    to: en(hasta, zona).endOf('day').toJSDate(),
+  })
+  const hora = (d: Date, zona = tz) => DateTime.fromJSDate(d).setZone(zona).toFormat('yyyy-MM-dd HH:mm')
+  const cortar = (actual: { from: Date; to: Date }, anterior: { from: Date; to: Date }, ahora: string, zona = tz) =>
+    cortarALaMismaHora(actual, anterior, zona, en(ahora, zona).toJSDate())
+
+  it('«Hoy» a las 12:00 contra «Ayer»: ayer sólo hasta las 12:00, desde su inicio', () => {
+    const ayer = dias('2026-12-01', '2026-12-01')
+    const r = cortar(dias('2026-12-02', '2026-12-02'), ayer, '2026-12-02T12:00')
+    expect(hora(r.to)).toBe('2026-12-01 12:00')
+    expect(+r.from).toBe(+ayer.from)
+  })
+
+  it('un periodo que ya terminó, o que todavía no empieza, se compara completo', () => {
+    const antier = dias('2026-11-30', '2026-11-30')
+    expect(cortar(dias('2026-12-01', '2026-12-01'), antier, '2026-12-02T12:00')).toEqual(antier)
+    expect(cortar(dias('2026-12-03', '2026-12-03'), antier, '2026-12-02T12:00')).toEqual(antier)
+  })
+
+  it('el mismo día de la semana pasada, hace 4 y hace 52 semanas: ese día a la misma hora', () => {
+    const hoy = dias('2026-12-02', '2026-12-02')
+    expect(hora(cortar(hoy, dias('2026-11-25', '2026-11-25'), '2026-12-02T09:30').to)).toBe('2026-11-25 09:30')
+    expect(hora(cortar(hoy, dias('2026-11-04', '2026-11-04'), '2026-12-02T09:30').to)).toBe('2026-11-04 09:30')
+    expect(hora(cortar(hoy, dias('2025-12-03', '2025-12-03'), '2026-12-02T09:30').to)).toBe('2025-12-03 09:30')
+  })
+
+  it('la semana y los «últimos 7 días» a la mitad: los mismos días y la misma hora del periodo anterior', () => {
+    const semana = cortar(dias('2026-11-30', '2026-12-06'), dias('2026-11-23', '2026-11-29'), '2026-12-02T18:15')
+    expect(hora(semana.to)).toBe('2026-11-25 18:15')
+    const ultimos7 = cortar(dias('2026-11-26', '2026-12-02'), dias('2026-11-19', '2026-11-25'), '2026-12-02T18:15')
+    expect(hora(ultimos7.to)).toBe('2026-11-25 18:15')
+  })
+
+  it('el mes a la mitad contra el mes anterior: el mismo día del mes; si ese mes es más corto, hasta donde llegue', () => {
+    expect(hora(cortar(mes('2026-11-15'), mes('2026-10-15'), '2026-11-15T12:00').to)).toBe('2026-10-15 12:00')
+    expect(hora(cortar(mes('2027-03-30'), mes('2027-02-10'), '2027-03-30T12:00').to)).toBe('2027-02-28 12:00')
+  })
+
+  it('el año a la mitad contra el año pasado: la misma fecha, también tras un 29 de febrero', () => {
+    const r = cortar(dias('2028-01-01', '2028-12-31'), dias('2027-01-01', '2027-12-31'), '2028-03-15T12:00')
+    expect(hora(r.to)).toBe('2027-03-15 12:00')
+  })
+
+  it('con cambio de horario (Tijuana, 14-mar-2027) la hora del reloj es la misma', () => {
+    const tj = 'America/Tijuana'
+    const r = cortar(dias('2027-03-14', '2027-03-14', tj), dias('2027-03-13', '2027-03-13', tj), '2027-03-14T15:00', tj)
+    expect(hora(r.to, tj)).toBe('2027-03-13 15:00')
+  })
+
+  it('un periodo anterior de horas sueltas se mueve el tiempo exacto', () => {
+    const actual = { from: en('2026-12-02T08:00').toJSDate(), to: en('2026-12-02T16:00').toJSDate() }
+    const anterior = { from: en('2026-12-02T00:00').toJSDate(), to: en('2026-12-02T07:59:59.999').toJSDate() }
+    expect(hora(cortar(actual, anterior, '2026-12-02T10:00').to)).toBe('2026-12-02 02:00')
   })
 })

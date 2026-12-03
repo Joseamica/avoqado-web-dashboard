@@ -7,6 +7,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
 import { useSocketEvents } from '@/hooks/use-socket-events'
 import { DashboardProgressiveService, type DesgloseDeVentas, type IndicadoresDelTablero } from '@/services/dashboard.progressive.service'
+import { cortarALaMismaHora } from '@/utils/dashboard-comparison'
 import { getLast7Days, getToday, getYesterday, getLast30Days, getPreviousPeriod } from '@/utils/datetime'
 
 // Type for comparison period
@@ -128,6 +129,13 @@ export const useDashboardData = ({
     setActiveFilter('30days')
   }, [t, venueTimezone])
 
+  // hz:117e7d39:D9: si el periodo actual va a la mitad, el anterior se lee «hasta la misma hora» (como el Resumen de ventas): «Hoy» a
+  // las 12:00 contra «Ayer» completo decía que habías bajado. El corte se calcula al PEDIR (la llave no cambia: no nace una consulta
+  // por minuto) y la lectura se repite cada 5 minutos para que no se quede viejo. El refresco al cobrar es de D2.
+  const anteriorHastaAhora = () => cortarALaMismaHora(selectedRange, compareRange, venueTimezone)
+  const conCorte = (rango: { to: Date }) => +rango.to < +compareRange.to
+  const cadaCincoMinutosSiVaALaMitad = () => (conCorte(anteriorHastaAhora()) ? 5 * 60_000 : false)
+
   // Basic metrics query (priority load)
   const basicQuery = useQuery({
     queryKey: ['basic_metrics', venueId, selectedRange.from.toISOString(), selectedRange.to.toISOString()],
@@ -146,12 +154,16 @@ export const useDashboardData = ({
     queryKey: ['basic_metrics_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
     queryFn: async () => {
       if (!compareType) return null
-      return await dashboardService.getBasicMetrics(compareRange)
+      const rango = anteriorHastaAhora()
+      const datos = await dashboardService.getBasicMetrics(rango)
+      // Hasta dónde se leyó viaja con el dato: la nota «a la misma hora» dice lo que de verdad se comparó.
+      return datos && { ...datos, comparadoHasta: conCorte(rango) ? rango.to : null }
     },
     staleTime: 0,
     gcTime: 0, // Don't cache results
     refetchOnWindowFocus: false,
     refetchOnMount: true,
+    refetchInterval: cadaCincoMinutosSiVaALaMitad,
     enabled: !!compareType,
   })
   const { data: compareData, isLoading: isCompareLoading, refetch: refetchCompareData } = compareQuery
@@ -160,6 +172,8 @@ export const useDashboardData = ({
   // sin red (pausada), caída. Una recarga normal que sí llega no quita la flecha.
   // Caída: falló, o se quiso volver a pedir sin red y quedó en pausa (Codex r5 #2 de D8: con su aviso y «Reintentar»).
   const comparacionCaida = estadoDeLectura(compareQuery, compareData).estado === 'caido' || compareQuery.isPaused
+  // hz:117e7d39:D9: el momento hasta donde se leyó el periodo anterior (`null` = completo).
+  const comparacionHasta: Date | null = compareData?.comparadoHasta ?? null
   // D15: al periodo actual O al de comparación le pueden faltar cobros del sistema anterior de QR. Con el anterior a medias, el
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
@@ -181,10 +195,11 @@ export const useDashboardData = ({
   })
   const compareVentasQuery = useQuery({
     queryKey: ['home_ventas_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
-    queryFn: () => dashboardService.getVentasDelInicio(compareRange),
+    queryFn: () => dashboardService.getVentasDelInicio(anteriorHastaAhora()),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchInterval: cadaCincoMinutosSiVaALaMitad,
     enabled: conDesglose && !!compareType && compareData !== undefined,
   })
 
@@ -200,10 +215,19 @@ export const useDashboardData = ({
   })
   const compareIndicadoresQuery = useQuery({
     queryKey: ['home_indicadores_compare', venueId, rolEfectivo, compareRange.from.toISOString(), compareRange.to.toISOString()],
-    queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(compareRange),
+    queryFn: async (): Promise<IndicadoresDelTablero> => {
+      const rango = anteriorHastaAhora()
+      const hastaAhora = await dashboardService.getIndicadores(rango)
+      // Las reservas se cuentan por la hora de la CITA y «Hoy» ya trae las de la tarde: su periodo anterior va completo.
+      // ponytail: una segunda lectura, sólo con corte y con permiso de Reservaciones; si pesa, que el SERVIDOR corte sólo los cobros.
+      if (!conCorte(rango) || !hastaAhora?.reservationStats) return hastaAhora
+      const completo = await dashboardService.getIndicadores(compareRange)
+      return { ...hastaAhora, reservationStats: completo.reservationStats }
+    },
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchInterval: cadaCincoMinutosSiVaALaMitad,
     enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
   })
 
@@ -499,7 +523,8 @@ export const useDashboardData = ({
     setCompareRange,
     compareType,
     setCompareType,
-    comparisonLabel,
+    // «ayer, a la misma hora» mientras el periodo anterior se lea cortado (hz:117e7d39:D9).
+    comparisonLabel: comparacionHasta ? t('comparison.untilSameTime', { periodo: comparisonLabel }) : comparisonLabel,
     setComparisonLabel,
     activeFilter,
     setActiveFilter,
@@ -510,6 +535,8 @@ export const useDashboardData = ({
     basicQuery,
     compareQuery,
     comparacionCaida,
+    comparacionHasta,
+    comparacionHastaLaMismaHora: comparacionHasta !== null,
     comparacionLista,
     comparacionCargando,
     cobrosQrIncompletos,
