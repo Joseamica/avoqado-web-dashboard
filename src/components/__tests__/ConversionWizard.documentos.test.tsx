@@ -2,6 +2,9 @@
 // quedaría sin vender). El dueño cierra el asistente, corrige el menú y vuelve: los documentos que ya subió siguen ahí, no los vuelve a
 // subir. La ficha del negocio no los tiene (el 400 no guardó nada), así que salen de lo que se subió en esta sesión.
 // Codex r2 #5: también si RECARGA la página antes de volver (un borrador por sucursal en la pestaña; se borra al activar).
+// Codex r3 #5: una subida que termina después de cambiar de sucursal se queda en la sucursal donde EMPEZÓ, y montar el asistente en
+// StrictMode (doble montaje en desarrollo) no borra el borrador.
+import { StrictMode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -158,5 +161,63 @@ describe('ConversionWizard · un rechazo del SERVIDOR no hace volver a subir los
       caratulaBancariaUrl: expect.stringContaining('documents/'),
     })
     await waitFor(() => expect(Object.keys(sessionStorage).filter(k => k.includes('venue'))).toEqual([]))
+  })
+})
+
+describe('ConversionWizard · el borrador es de la sucursal donde se subió (Codex r3 #5)', () => {
+  const llave = (venueId: string) => `avq:conversion-docs:${venueId}`
+  const nuevoCliente = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+
+  it('🔴 sube la INE en A, cambia a B mientras dice «Subiendo archivo...»: la INE queda en A y B no la ve (ni al recargar)', async () => {
+    let terminarSubida!: () => void
+    const subidaDeA = new Promise<void>(r => (terminarSubida = r))
+    vi.mocked(api.post).mockImplementation((async (url: string) => {
+      if (url.includes('/venues/venue-a/upload-document')) await subidaDeA
+      return { data: { success: true, data: { buffer: 'eA==', filename: 'doc.pdf', mimeType: 'application/pdf' } } }
+    }) as never)
+    const cliente = nuevoCliente()
+    const asistente = (venueId: string) => (
+      <QueryClientProvider client={cliente}>
+        <ConversionWizard open onOpenChange={vi.fn()} venueId={venueId} venueSlug={venueId} venueName={venueId} />
+      </QueryClientProvider>
+    )
+    const vista = render(asistente('venue-a'))
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    const input = document.getElementById('idDocument') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['x'], 'ine-de-a.pdf', { type: 'application/pdf' })] } })
+    await waitFor(() => expect(screen.getByText('Subiendo archivo...')).toBeInTheDocument())
+
+    vista.rerender(asistente('venue-b'))
+    terminarSubida()
+
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(llave('venue-a')) ?? '{}').idDocumentUrl).toContain('ID.'))
+    expect(sessionStorage.getItem(llave('venue-b'))).toBeNull()
+    expect(screen.queryByText('Documento ya cargado')).not.toBeInTheDocument()
+
+    // Recarga ya en B.
+    vista.unmount()
+    render(
+      <QueryClientProvider client={nuevoCliente()}>
+        <ConversionWizard open onOpenChange={vi.fn()} venueId="venue-b" venueSlug="venue-b" venueName="venue-b" />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    expect(screen.queryByText('Documento ya cargado')).not.toBeInTheDocument()
+  })
+
+  it('🔴 con StrictMode (doble montaje en desarrollo), al recargar sigue «Documento ya cargado» y el borrador no se borra', async () => {
+    sessionStorage.setItem(llave('venue'), JSON.stringify({ idDocumentUrl: 'https://docs.example.com/venues/demo/ID.pdf' }))
+
+    render(
+      <StrictMode>
+        <QueryClientProvider client={nuevoCliente()}>
+          <ConversionWizard open onOpenChange={vi.fn()} venueId="venue" venueSlug="demo" venueName="Demo" />
+        </QueryClientProvider>
+      </StrictMode>,
+    )
+
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    expect(screen.getByText('Documento ya cargado')).toBeInTheDocument()
+    expect(JSON.parse(sessionStorage.getItem(llave('venue')) ?? '{}').idDocumentUrl).toBe('https://docs.example.com/venues/demo/ID.pdf')
   })
 })

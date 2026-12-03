@@ -49,6 +49,14 @@ function leerBorrador(venueId: string): Partial<Record<string, string | null>> {
     return {}
   }
 }
+/** Lo guarda en el borrador de ESE negocio (el de la subida), aunque la pantalla ya muestre otro (Codex r3 #5). */
+function guardarEnBorrador(venueId: string, campo: string, url: string) {
+  try {
+    sessionStorage.setItem(llaveDelBorrador(venueId), JSON.stringify({ ...leerBorrador(venueId), [campo]: url }))
+  } catch {
+    // Sin almacenamiento de la pestaña (modo privado lleno): el documento sigue en pantalla, sólo no sobrevive a recargar.
+  }
+}
 
 export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venueName, venue: _venue }: ConversionWizardProps) {
   const { t } = useTranslation()
@@ -90,30 +98,32 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
   // Current step
   const [currentStep, setCurrentStep] = useState(1)
 
-  // Document files and URLs
+  // Document files and URLs. hz:5fad4f26:D10 (Codex r3 #5): las URL arrancan del borrador de este negocio en el primer render, sin
+  // efecto que lo lea (o lo borre) al montar: con el doble montaje de StrictMode un efecto así lo borraba antes de leerlo.
+  const [borradorInicial] = useState(() => leerBorrador(venueId))
   const [idDocumentFile, setIdDocumentFile] = useState<File | null>(null)
-  const [idDocumentUrl, setIdDocumentUrl] = useState<string | null>(null)
+  const [idDocumentUrl, setIdDocumentUrl] = useState<string | null>(borradorInicial.idDocumentUrl ?? null)
   const [uploadingIdDoc, setUploadingIdDoc] = useState(false)
 
   const [rfcDocumentFile, setRfcDocumentFile] = useState<File | null>(null)
-  const [rfcDocumentUrl, setRfcDocumentUrl] = useState<string | null>(null)
+  const [rfcDocumentUrl, setRfcDocumentUrl] = useState<string | null>(borradorInicial.rfcDocumentUrl ?? null)
   const [uploadingRfcDoc, setUploadingRfcDoc] = useState(false)
 
   const [comprobanteDomicilioFile, setComprobanteDomicilioFile] = useState<File | null>(null)
-  const [comprobanteDomicilioUrl, setComprobanteDomicilioUrl] = useState<string | null>(null)
+  const [comprobanteDomicilioUrl, setComprobanteDomicilioUrl] = useState<string | null>(borradorInicial.comprobanteDomicilioUrl ?? null)
   const [uploadingComprobante, setUploadingComprobante] = useState(false)
 
   const [caratulaBancariaFile, setCaratulaBancariaFile] = useState<File | null>(null)
-  const [caratulaBancariaUrl, setCaratulaBancariaUrl] = useState<string | null>(null)
+  const [caratulaBancariaUrl, setCaratulaBancariaUrl] = useState<string | null>(borradorInicial.caratulaBancariaUrl ?? null)
   const [uploadingCaratula, setUploadingCaratula] = useState(false)
 
   // PERSONA_MORAL only documents
   const [actaDocumentFile, setActaDocumentFile] = useState<File | null>(null)
-  const [actaDocumentUrl, setActaDocumentUrl] = useState<string | null>(null)
+  const [actaDocumentUrl, setActaDocumentUrl] = useState<string | null>(borradorInicial.actaDocumentUrl ?? null)
   const [uploadingActaDoc, setUploadingActaDoc] = useState(false)
 
   const [poderLegalFile, setPoderLegalFile] = useState<File | null>(null)
-  const [poderLegalUrl, setPoderLegalUrl] = useState<string | null>(null)
+  const [poderLegalUrl, setPoderLegalUrl] = useState<string | null>(borradorInicial.poderLegalUrl ?? null)
   const [uploadingPoderLegal, setUploadingPoderLegal] = useState(false)
 
   // Plan selection (replaces à-la-carte features) — a demo→real venue starts on FREE.
@@ -128,10 +138,11 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
   const progress = (currentStep / totalSteps) * 100
 
   // Los documentos subidos son de ESTE negocio: si cambia, se toman los suyos (el asistente sigue montado en el layout).
-  // hz:5fad4f26:D10 (Codex r2 #5): se guardan en la pestaña por negocio, así sobreviven a recargar la página tras un rechazo del
-  // SERVIDOR (la ficha del negocio no los guardó). Sólo en la pestaña: al cerrarla o al activar la cuenta se borran.
+  // hz:5fad4f26:D10 (Codex r2 #5): se guardan en la pestaña por negocio al terminar cada subida, así sobreviven a recargar la página
+  // tras un rechazo del SERVIDOR (la ficha del negocio no los guardó). Sólo en la pestaña: al cerrarla o al activar la cuenta se borran.
   const borradorDe = useRef(venueId)
   useEffect(() => {
+    if (borradorDe.current === venueId) return // el primer render ya lo leyó (y StrictMode repite este efecto con el mismo negocio)
     borradorDe.current = venueId
     const b = leerBorrador(venueId)
     setIdDocumentUrl(b.idDocumentUrl ?? null)
@@ -141,11 +152,6 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
     setActaDocumentUrl(b.actaDocumentUrl ?? null)
     setPoderLegalUrl(b.poderLegalUrl ?? null)
   }, [venueId])
-  useEffect(() => {
-    const docs = { idDocumentUrl, rfcDocumentUrl, comprobanteDomicilioUrl, caratulaBancariaUrl, actaDocumentUrl, poderLegalUrl }
-    if (Object.values(docs).some(Boolean)) sessionStorage.setItem(llaveDelBorrador(borradorDe.current), JSON.stringify(docs))
-    else sessionStorage.removeItem(llaveDelBorrador(borradorDe.current))
-  }, [idDocumentUrl, rfcDocumentUrl, comprobanteDomicilioUrl, caratulaBancariaUrl, actaDocumentUrl, poderLegalUrl])
 
   // Initialize states when dialog opens - reset basic states (not step)
   // This runs only once when dialog opens
@@ -586,9 +592,12 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
               setFile(selectedFile)
               setUploading(true)
 
+              // El documento es del negocio con el que EMPEZÓ la subida: si mientras tanto se cambió de sucursal, no se le pone al otro.
+              const negocioDeLaSubida = venueId
               const uploadedUrl = await uploadFile(selectedFile, docType)
               if (uploadedUrl) {
-                setUrl(uploadedUrl)
+                guardarEnBorrador(negocioDeLaSubida, `${id}Url`, uploadedUrl)
+                if (borradorDe.current === negocioDeLaSubida) setUrl(uploadedUrl)
               }
 
               setUploading(false)
