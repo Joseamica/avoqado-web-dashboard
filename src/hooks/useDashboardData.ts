@@ -350,7 +350,7 @@ export const useDashboardData = ({
   )
   useEffect(() => () => clearTimeout(esperaDelCobro.current), [])
   // El mismo `alCobrar` en cada pintada: la suscripción al socket no se rehace (el hook viejo lo hacía en cada una).
-  usePaymentSocketEvents(venueId, useMemo(() => ({ onPaymentCompleted: alCobrar }), [alCobrar]))
+  usePaymentSocketEvents(venueId, { onPaymentCompleted: alCobrar })
 
   // Extract the basic data we need
   const filteredReviews = useMemo(() => basicData?.reviews || [], [basicData?.reviews])
