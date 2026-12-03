@@ -286,7 +286,12 @@ describe('Pedidos · la pestaña activa dice el total de la misma respuesta que 
     m.canceladas = 3
     m.canceladosColgado = true
     pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
-      c.setQueryData(llaveCancelados, { groups: [grupo('CANCELLED', 2)], filteredGroups: [grupo('CANCELLED', 2)], total: 2, filteredTotal: 2 }),
+      c.setQueryData(llaveCancelados, {
+        groups: [grupo('CANCELLED', 2)],
+        filteredGroups: [grupo('CANCELLED', 2)],
+        total: 2,
+        filteredTotal: 2,
+      }),
     )
     await waitFor(() => expect(filas()).toHaveLength(3))
     expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled3')
@@ -297,7 +302,12 @@ describe('Pedidos · la pestaña activa dice el total de la misma respuesta que 
     m.canceladosColgado = true
     m.listaColgada = true
     pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
-      c.setQueryData(llaveCancelados, { groups: [grupo('CANCELLED', 2)], filteredGroups: [grupo('CANCELLED', 2)], total: 2, filteredTotal: 2 }),
+      c.setQueryData(llaveCancelados, {
+        groups: [grupo('CANCELLED', 2)],
+        filteredGroups: [grupo('CANCELLED', 2)],
+        total: 2,
+        filteredTotal: 2,
+      }),
     )
     await waitFor(() => expect(lista().some(p => p.params.statuses === 'CANCELLED')).toBe(true))
     expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2')
