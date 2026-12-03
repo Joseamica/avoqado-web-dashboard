@@ -17,6 +17,10 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: h.detallado }) }))
+vi.mock('@/hooks/usePlanOffer', async () => {
+  const f = await import('@/hooks/__tests__/planOfferFixtures')
+  return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
+})
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/hooks/use-export-run', () => ({ useExportRun: () => ({ status: undefined }), useExporteVivo: () => null }))
 vi.mock('@/components/export-run-progress', () => ({ ExportRunProgress: () => null }))
@@ -46,6 +50,9 @@ vi.mock('@/components/date-range-picker', () => ({
 }))
 
 import { SalesSummaryExportDialog } from './SalesSummaryExportDialog'
+import { OFERTA_CON_LISTAS as OFERTA_TIPADA, OFERTA_V1_CON_LISTAS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
+
+const OFERTA_CON_LISTAS = OFERTA_TIPADA as any
 
 type Props = Parameters<typeof SalesSummaryExportDialog>[0]
 const NOV_1 = { from: new Date('2026-11-01T06:00:00.000Z'), to: new Date('2026-11-08T05:59:59.999Z') }
@@ -83,6 +90,7 @@ beforeEach(() => {
   h.gets = []
   h.pedidos = []
   h.detallado = true
+  ofertaActual.valor = OFERTA_V1_CON_LISTAS
 })
 
 describe('D13.1 · el diálogo de exportar trae lo que ves en la pantalla en CADA apertura', () => {
@@ -216,5 +224,32 @@ describe('Redondeo de efectivo (27-nov)', () => {
     await waitFor(() => expect(h.pedidos).toHaveLength(1))
     expect(h.pedidos[0].tipo).toBe('ventas-detalladas')
     expect(h.pedidos[0].cuerpo.columns).toContain('cashRounding')
+  })
+})
+
+describe('D7 · la insignia del modo detallado nombra el plan que trae la exportación', () => {
+  const nombres = { ...OFERTA_CON_LISTAS.featureNames, TRANSACTION_EXPORT: { es: 'Exportación', en: 'Export', fr: 'Export' } }
+  const insignia = () => screen.getByText('salesSummary.export.mode.detailed').closest('div')!.textContent
+  it('con la v1 dice PREMIUM, como siempre', () => {
+    pintar(base({ open: true }))
+    expect(insignia()).toContain('PLAN.TIERS.PREMIUM.NAME')
+  })
+  it('con el plan renombrado dice su nombre', () => {
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      featureNames: nombres,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'TRANSACTION_EXPORT'] },
+    }
+    pintar(base({ open: true }))
+    expect(insignia()).toContain('PLUS')
+  })
+  it('si ya ningún plan la trae, un candado sin nombre de plan', () => {
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      featureNames: nombres,
+      PREMIUM: { ...OFERTA_CON_LISTAS.PREMIUM, features: OFERTA_CON_LISTAS.PREMIUM.features.filter((c: string) => c !== 'TRANSACTION_EXPORT') },
+    }
+    pintar(base({ open: true }))
+    expect(insignia()).not.toMatch(/PLUS|PREMIUM|PRO/i)
   })
 })

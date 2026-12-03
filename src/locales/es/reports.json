@@ -580,9 +580,7 @@
       "tooLarge": "Demasiados resultados",
       "tooLargeHint": "Reduce el rango con filtros o usa CSV/Excel.",
       "premium": {
-        "title": "La exportación detallada requiere Premium",
-        "body": "Exporta una fila por transacción con todas las columnas en CSV, Excel o PDF.",
-        "cta": "Mejorar a Premium"
+        "body": "Exporta una fila por transacción con todas las columnas en CSV, Excel o PDF."
       }
     },
     "filters": {

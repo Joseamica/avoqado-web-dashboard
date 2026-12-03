@@ -18,6 +18,6 @@ export function usePlanQueTrae(): (code: string) => PlanQueTrae {
     if (tier === null) return null
     const desde = TIER_ORDER.indexOf(tier)
     const arriba = (['PRO', 'PREMIUM'] as const).filter(x => TIER_ORDER.indexOf(x) >= desde).map(nombreDelPlan)
-    return { plan: nombreDelPlan(tier), planes: new (Intl as any).ListFormat(i18n?.language, { style: 'long', type: 'conjunction' }).format(arriba) }
+    return { plan: nombreDelPlan(tier), planes: new Intl.ListFormat(i18n?.language, { style: 'long', type: 'conjunction' }).format(arriba) }
   }
 }
