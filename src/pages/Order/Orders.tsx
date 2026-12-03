@@ -164,8 +164,8 @@ export default function Orders() {
     () => (desdeLaDireccion.from && desdeLaDireccion.to ? { from: desdeLaDireccion.from, to: desdeLaDireccion.to } : rangoPorDefecto),
     [desdeLaDireccion, rangoPorDefecto],
   )
-  // Lo que pide la dirección. En «Cancelados» manda la pestaña (como «Estado»): ahí `conAnulados` no se manda; al volver a otra
-  // pestaña regresa como estaba.
+  // Lo que pide la dirección. En «Cancelados» manda la pestaña (como «Estado»): ahí `conAnulados` no se manda (ni listado ni
+  // exporte; el resumen de canceladas no lo lleva nunca); al volver a otra pestaña regresa como estaba.
   const withVoidsPedido = desdeLaDireccion.withVoids
   const conAnulados = conAnuladosEnLaConsulta(activeStatusTab, withVoidsPedido)
   // Un SERVIDOR viejo ignora `withVoids`: si su resumen no lo confirma se quita el filtro y la píldora deja de ofrecerse.
@@ -428,6 +428,8 @@ export default function Orders() {
   // hz:e9a77248:D4: los `groups` de arriba nunca traen CANCELLED (el SERVIDOR las deja fuera sin estados): el número y las
   // tarjetas de «Cancelados» salen de este resumen, con los mismos filtros salvo el de estado (en esa pestaña manda la pestaña).
   // La llave empieza con ['orders-summary', venueId]: las mutaciones de esta página ya la refrescan.
+  // 🔴 Nunca lleva `withVoids` (hz:e9a77248:A): la pestaña «Cancelados» suspende ese filtro, así que su número es el mismo que enseña
+  // al tocarla, desde cualquier pestaña y con el filtro prendido o no.
   const cancelledSummaryQuery = useQuery({
     queryKey: [
       'orders-summary',
@@ -440,7 +442,6 @@ export default function Orders() {
       debouncedSearchTerm,
       totalFilter,
       tipFilter,
-      conAnulados,
     ],
     queryFn: () =>
       orderService.getOrdersSummary(
@@ -453,7 +454,6 @@ export default function Orders() {
           search: debouncedSearchTerm || undefined,
           startDate: dateRange.from.toISOString(),
           endDate: dateRange.to.toISOString(),
-          withVoids: conAnulados || undefined,
         },
         { total: totalFilter, tip: tipFilter },
       ),

@@ -312,7 +312,7 @@ test('lo hecho a mano (fechas, filtro, pestaña) queda en la dirección, tambié
   await expect(page.getByText('#D-2001')).toBeVisible()
 })
 
-test('con el filtro prendido, «Cancelados» pide SIN `withVoids` y no ofrece la píldora; al volver a «Todos» el filtro regresa', async ({
+test('con el filtro prendido, el número de «Cancelados» y su lista no llevan `withVoids` (la pestaña lo suspende) y no hay píldora; al volver a «Todos» el filtro regresa', async ({
   page,
 }) => {
   const { peticiones } = await setup(page)
@@ -320,14 +320,23 @@ test('con el filtro prendido, «Cancelados» pide SIN `withVoids` y no ofrece la
   await expect(page.getByText('#D-3001')).toBeVisible()
   expect(await pildorasDeAnulados(page)).toBe(1)
 
+  // 🔴 El número sale de un resumen que NUNCA lleva el filtro: con el filtro prendido en «Todos» ya dice 2, las que enseña al tocarla.
+  const pestana = page.getByRole('button', { name: /^Cancelados/ }).first()
+  await expect(pestana).toHaveText(/^Cancelados\s*2$/)
+  const resumenDeCanceladas = peticiones.filter(p => p.tipo === 'resumen' && p.statuses === 'CANCELLED')
+  expect(resumenDeCanceladas.length).toBeGreaterThan(0)
+  for (const p of resumenDeCanceladas) expect(p.withVoids).toBeNull()
+
   const antes = peticiones.length
-  await page.getByRole('button', { name: /^Cancelados/ }).first().click()
-  // Las cuentas canceladas salen completas: el SERVIDOR deja las canceladas fuera si se le pide el filtro.
+  await pestana.click()
+  // Las cuentas canceladas salen completas (el SERVIDOR deja las canceladas fuera si se le pide el filtro) y son tantas como decía la pestaña.
   await expect(page.getByText('#D-2001')).toBeVisible()
   await expect(page.getByText('#D-2002')).toBeVisible()
-  const enCancelados = peticiones.slice(antes).filter(p => p.statuses === 'CANCELLED')
-  expect([...new Set(enCancelados.map(p => p.tipo))].sort()).toEqual(['listado', 'resumen'])
-  for (const p of enCancelados) expect(p.withVoids).toBeNull()
+  await expect(page.getByRole('row').filter({ hasText: /#D-200\d/ })).toHaveCount(2)
+  await expect(pestana).toHaveText(/^Cancelados\s*2$/)
+  expect(peticiones.slice(antes).filter(p => p.statuses === 'CANCELLED').map(p => p.tipo)).toContain('listado')
+  // Ninguna petición de canceladas (número, tarjetas o lista) lleva el filtro, en ninguna pestaña.
+  for (const p of peticiones.filter(p => p.statuses === 'CANCELLED')) expect(p.withVoids).toBeNull()
   expect(await pildorasDeAnulados(page)).toBe(0)
   expect(direccion(page).params).toEqual({ tab: 'cancelled', withVoids: '1' })
 

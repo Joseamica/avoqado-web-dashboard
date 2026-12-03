@@ -59,8 +59,9 @@ export function direccionDePedidos(base: string, p: { tab?: 'cancelled'; from: D
   return q ? `${base}?${q}` : base
 }
 
-/** `withVoids` en «Cancelados» se rige como «Estado»: manda la pestaña, así que ahí no se manda (listado, resumen de canceladas
- *  y exporte). Al volver a otra pestaña regresa como estaba. */
+/** `withVoids` en «Cancelados» se rige como «Estado»: manda la pestaña, así que ahí no se manda (listado y exporte). Al volver a
+ *  otra pestaña regresa como estaba. El resumen que da el número de «Cancelados» no lo lleva en NINGUNA pestaña: la pestaña suspende
+ *  el filtro, y su número es el que enseña al tocarla. */
 export function conAnuladosEnLaConsulta(tab: string, withVoids: boolean): boolean {
   return withVoids && tab !== 'cancelled'
 }
