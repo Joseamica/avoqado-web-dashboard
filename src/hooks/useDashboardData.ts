@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cambioDeCifra } from '@/lib/cambioDeCifra'
-import { useSocketEvents } from '@/hooks/use-socket-events'
+import { usePaymentSocketEvents, type PaymentSocketEvent } from '@/hooks/use-payment-socket-events'
 import { DateTime } from 'luxon'
 import { diasDeNegocio } from '@/lib/diasDeNegocio'
 import {
@@ -324,21 +324,33 @@ export const useDashboardData = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ahora])
 
-  // Register socket event handlers
-  useSocketEvents(
-    venueId,
-    data => {
-      console.log('Received payment update:', data)
-      refetchBasicData()
-      if (conDesglose) void ventasQuery.refetch()
-      if (conIndicadores) void indicadoresQuery.refetch()
-      if (conVentasPorHora && !relojEnPausa && !porHoraDemasiadosDias) void ventasPorHoraQuery.refetch()
+  // hz:117e7d39:D2: el SERVIDOR avisa cada cobro con `payment_completed` (cobro rápido y de la TPV, el POS, cripto y el demo). Antes se
+  // escuchaba `updateDashboard` y `shiftUpdate`, que el SERVIDOR nunca manda: el Inicio no se movía hasta recargar.
+  // Una ráfaga de cobros es UNA relectura del periodo actual, 1 s después del último; el periodo anterior no cambia con un cobro de
+  // hoy (su corte lo mueve el reloj). Una lectura que va en camino también se rehace: pudo salir antes del cobro (Codex panel r1 #8).
+  // Con otra pestaña del Inicio a la vista no se pide nada.
+  const releerAlCobrar = useRef<() => void>(() => {})
+  releerAlCobrar.current = () => {
+    if (relojEnPausa) return
+    const releerSiYaSePidio = (q: { dataUpdatedAt: number; isFetching: boolean; refetch: () => unknown }) =>
+      (q.dataUpdatedAt > 0 || q.isFetching) && void q.refetch()
+    releerSiYaSePidio(basicQuery)
+    if (conDesglose) releerSiYaSePidio(ventasQuery)
+    if (conIndicadores) releerSiYaSePidio(indicadoresQuery)
+    if (conVentasPorHora && !porHoraDemasiadosDias) releerSiYaSePidio(ventasPorHoraQuery)
+  }
+  const esperaDelCobro = useRef<ReturnType<typeof setTimeout>>()
+  const alCobrar = useCallback(
+    (evento: PaymentSocketEvent) => {
+      if (evento?.venueId && evento.venueId !== venueId) return
+      clearTimeout(esperaDelCobro.current)
+      esperaDelCobro.current = setTimeout(() => releerAlCobrar.current(), 1000)
     },
-    data => {
-      console.log('Received shift update:', data)
-      refetchBasicData()
-    },
+    [venueId],
   )
+  useEffect(() => () => clearTimeout(esperaDelCobro.current), [])
+  // El mismo `alCobrar` en cada pintada: la suscripción al socket no se rehace (el hook viejo lo hacía en cada una).
+  usePaymentSocketEvents(venueId, useMemo(() => ({ onPaymentCompleted: alCobrar }), [alCobrar]))
 
   // Extract the basic data we need
   const filteredReviews = useMemo(() => basicData?.reviews || [], [basicData?.reviews])
