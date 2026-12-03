@@ -371,7 +371,8 @@ export default function Orders() {
     return (data?.pages?.flatMap(p => p.data || []) as Order[]) ?? []
   }, [data])
 
-  const totalOrders = data?.pages?.[0]?.meta?.total || 0
+  const totalDeLaLista = data?.pages?.[0]?.meta?.total
+  const totalOrders = totalDeLaLista || 0
 
   // Query for tables (SUPERADMIN edit dropdown)
   const { data: tablesData } = useQuery({
@@ -1037,20 +1038,38 @@ export default function Orders() {
     [resumenMostrable, cancelledSummary],
   )
 
+  // La pestaña ACTIVA dice el total de la MISMA respuesta que trae sus filas (el del pie) en cuanto llega, si esa petición lleva
+  // exactamente sus filtros: «Cancelados» (siempre pide CANCELLED) y «Todos» (los mismos estados que su resumen). «Activos» y
+  // «Completados» filtran sus filas en el navegador desde el listado de «Todos»: no. Mientras no llega (o con «Con productos
+  // anulados» sin confirmar, cuando la tabla espera), sigue el número de la caché compartida (Codex A r4 · R1).
+  const totalDeLaPestana =
+    !esperandoAnulados && (activeStatusTab === 'cancelled' || activeStatusTab === 'all') ? totalDeLaLista : undefined
   const orderStatusTabs = useMemo<StatusTab[]>(
     () => [
       // Sin el resumen general todavía, sin número (las pestañas ya no esperan a que cargue: Codex A r2 · R3).
-      { value: 'all', label: t('statusTabs.all'), count: resumenMostrable !== undefined ? statusTabCounts.all : undefined },
+      {
+        value: 'all',
+        label: t('statusTabs.all'),
+        count:
+          activeStatusTab === 'all' && totalDeLaPestana !== undefined
+            ? totalDeLaPestana
+            : resumenMostrable !== undefined
+              ? statusTabCounts.all
+              : undefined,
+      },
       { value: 'active', label: t('statusTabs.active'), count: resumenMostrable !== undefined ? statusTabCounts.active : undefined },
       { value: 'completed', label: t('statusTabs.completed'), count: resumenMostrable !== undefined ? statusTabCounts.completed : undefined },
       // Sin su resumen todavía, o si su última lectura falló, sin número: un «0» o uno viejo mentirían (hz:e9a77248:D4).
       {
         value: 'cancelled',
         label: t('statusTabs.cancelled'),
-        count: numeroDeCancelados(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
+        count:
+          activeStatusTab === 'cancelled' && totalDeLaPestana !== undefined
+            ? totalDeLaPestana
+            : numeroDeCancelados(statusTabCounts.cancelled, cancelledSummary !== undefined, cancelledSummaryQuery.isError),
       },
     ],
-    [t, statusTabCounts, resumenMostrable, cancelledSummary, cancelledSummaryQuery.isError],
+    [t, statusTabCounts, resumenMostrable, cancelledSummary, cancelledSummaryQuery.isError, activeStatusTab, totalDeLaPestana],
   )
 
   // Summary cards — sobre TODAS las órdenes filtradas (no sólo la página), con los filtros de

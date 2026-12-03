@@ -30,6 +30,8 @@ const m = vi.hoisted(() => ({
   resumenGeneral: 'ok' as 'ok' | 'colgado' | 'falla',
   /** Si el resumen de «Cancelados» deja de contestar. */
   canceladosColgado: false,
+  /** Si el listado deja de contestar. */
+  listaColgada: false,
   /** Cuántas cuentas canceladas tiene el SERVIDOR ahora. */
   canceladas: 2,
   /** Los avisos del socket que escucha cada pantalla. Funciones normales: `mockReset` vaciaría un vi.fn(). */
@@ -59,6 +61,24 @@ const m = vi.hoisted(() => ({
 }))
 
 const grupo = (status: string, count: number) => ({ status, count, total: count * 100, tipAmount: 0 })
+/** Una cuenta del listado, como la manda el SERVIDOR. */
+const cuenta = (i: number, status: string) => ({
+  id: `${status.toLowerCase()}-${i}`,
+  orderNumber: `ORD-${status === 'CANCELLED' ? 2000 + i : 1000 + i}`,
+  status,
+  total: 100,
+  subtotal: 100,
+  tipAmount: 0,
+  type: 'DINE_IN',
+  paymentStatus: status === 'COMPLETED' ? 'PAID' : 'PENDING',
+  createdAt: '2026-12-01T18:00:00.000Z',
+  updatedAt: '2026-12-01T18:00:00.000Z',
+  items: [],
+  payments: [],
+  actions: [],
+})
+/** Lo que contesta el listado: las mismas cuentas que cuenta el resumen (3 cobradas, o las canceladas en «Cancelados»). */
+const listado = (filas: ReturnType<typeof cuenta>[]) => ({ data: { data: filas, meta: { total: filas.length, totalPages: 1, page: 1 } } })
 const resumen = (extra: Record<string, unknown> = {}) => ({
   groups: [grupo('COMPLETED', 3)],
   filteredGroups: [grupo('COMPLETED', 3)],
@@ -97,7 +117,11 @@ vi.mock('@/api', () => {
     }
     if (url.endsWith('/orders/filter-options'))
       return { data: { data: { statuses: [], types: [], hasFastSales: false, tables: [], waiters: [] } } }
-    if (url.endsWith('/orders')) return { data: { data: [], meta: { total: 0, totalPages: 1, page: 1 } } }
+    if (url.endsWith('/orders')) {
+      if (m.listaColgada) return new Promise(() => {})
+      if (params.statuses === 'CANCELLED') return listado(Array.from({ length: m.canceladas }, (_, i) => cuenta(i + 1, 'CANCELLED')))
+      return listado([1, 2, 3].map(i => cuenta(i, 'COMPLETED')))
+    }
     if (url.includes('pay-later-aging')) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
     return new Promise(() => {})
   }
@@ -184,6 +208,7 @@ beforeEach(() => {
   m.resumenGeneral = 'ok'
   m.canceladosColgado = false
   m.canceladas = 2
+  m.listaColgada = false
   for (const k of Object.keys(m.manejadores)) delete m.manejadores[k]
 })
 afterEach(() => {
@@ -251,6 +276,42 @@ describe('Pedidos · «Cancelados» suspende el filtro también en el resumen ge
   })
 })
 
+describe('Pedidos · la pestaña activa dice el total de la misma respuesta que trae sus filas (Codex A r4 · R1)', () => {
+  const llaveCancelados = ['orders-summary', 'v1', 'cancelados', [], [], [], { from: new Date(DESDE), to: new Date(HASTA) }, '', null, null]
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+  const filas = () => screen.queryAllByText(/^#D-200\d$/)
+
+  it('la caché dice 2 y el listado de «Cancelados» llega con 3 filas (total 3): la pestaña dice 3, como el pie', async () => {
+    // El Resumen guardó 2; en el SERVIDOR ya hay 3 (una cancelación que llegó a media lectura).
+    m.canceladas = 3
+    m.canceladosColgado = true
+    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
+      c.setQueryData(llaveCancelados, { groups: [grupo('CANCELLED', 2)], filteredGroups: [grupo('CANCELLED', 2)], total: 2, filteredTotal: 2 }),
+    )
+    await waitFor(() => expect(filas()).toHaveLength(3))
+    expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled3')
+  })
+
+  it('mientras el listado no llega, sigue el número de la caché (abre rápido)', async () => {
+    m.canceladas = 3
+    m.canceladosColgado = true
+    m.listaColgada = true
+    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
+      c.setQueryData(llaveCancelados, { groups: [grupo('CANCELLED', 2)], filteredGroups: [grupo('CANCELLED', 2)], total: 2, filteredTotal: 2 }),
+    )
+    await waitFor(() => expect(lista().some(p => p.params.statuses === 'CANCELLED')).toBe(true))
+    expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2')
+  })
+
+  it('«Activos» y «Completados» no lo toman: sus filas se filtran en el navegador desde el listado de «Todos»', async () => {
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    fireEvent.click(pestana('active'))
+    // El resumen dice 0 activas; el listado (de «Todos») trae 3 cuentas: el número sigue siendo el del resumen.
+    await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active0'))
+  })
+})
+
 describe('Pedidos · con el filtro, un resumen sin la marca no se pinta (Codex A r3 · R1)', () => {
   const llaveConFiltro = ['orders-summary', 'v1', [], [], [], [], { from: new Date(DESDE), to: new Date(HASTA) }, '', null, null, true]
   const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
@@ -304,7 +365,9 @@ describe('Pedidos · las pestañas nunca dependen del resumen general (Codex A r
     pintar(`from=${DESDE}&to=${HASTA}`)
     expect(await screen.findByText('summaryUnavailable')).toBeInTheDocument()
     for (const llave of LLAVES) expect(pestana(llave)).toBeInTheDocument()
-    expect(pestana('all').textContent).toBe('statusTabs.all')
+    // «Todos» (la activa) dice el total de su propio listado; «Completados» no lo sabe sin el resumen.
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    expect(pestana('completed').textContent).toBe('statusTabs.completed')
   })
 })
 
