@@ -8,7 +8,7 @@
  * Sólo se finge la red (`@/api`) y lo que necesita una sesión.
  */
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,6 +30,10 @@ const m = vi.hoisted(() => ({
   resumenGeneral: 'ok' as 'ok' | 'colgado' | 'falla',
   /** Si el resumen de «Cancelados» deja de contestar. */
   canceladosColgado: false,
+  /** Cuántas cuentas canceladas tiene el SERVIDOR ahora. */
+  canceladas: 2,
+  /** Los avisos del socket que escucha cada pantalla. Funciones normales: `mockReset` vaciaría un vi.fn(). */
+  manejadores: {} as Record<string, Array<(e?: unknown) => void>>,
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
   venue: {
     venueId: 'v1',
@@ -74,6 +78,10 @@ vi.mock('@/api', () => {
         return { data: { data: resumen(m.resumenConFiltro === 'confirma' ? { withVoids: true } : {}) } }
       }
       if (params.statuses === 'CANCELLED' && m.canceladosColgado) return new Promise(() => {})
+      if (params.statuses === 'CANCELLED') {
+        const g = [grupo('CANCELLED', m.canceladas)]
+        return { data: { data: { groups: g, filteredGroups: g, total: m.canceladas, filteredTotal: m.canceladas } } }
+      }
       if (params.statuses !== 'CANCELLED') {
         if (m.resumenGeneral === 'colgado') return new Promise(() => {})
         if (m.resumenGeneral === 'falla') throw new Error('500')
@@ -100,6 +108,14 @@ vi.mock('@/api', () => {
   return { default: { get, post, put: post, patch: post, delete: post } }
 })
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
+vi.mock('@/context/SocketContext', () => {
+  const socket = {
+    on: (evento: string, fn: (e?: unknown) => void) => void (m.manejadores[evento] ??= []).push(fn),
+    off: (evento: string, fn: (e?: unknown) => void) => void (m.manejadores[evento] = (m.manejadores[evento] ?? []).filter(f => f !== fn)),
+  }
+  const nada = () => {}
+  return { useSocket: () => ({ socket, isConnected: true, joinVenueRoom: nada, leaveVenueRoom: nada }) }
+})
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => m.auth }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, role: 'OWNER', getDataScope: () => 'venue' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
@@ -167,6 +183,8 @@ beforeEach(() => {
   m.compuerta = null
   m.resumenGeneral = 'ok'
   m.canceladosColgado = false
+  m.canceladas = 2
+  for (const k of Object.keys(m.manejadores)) delete m.manejadores[k]
 })
 afterEach(() => {
   cleanup()
@@ -346,6 +364,11 @@ describe('Pedidos · «Exportar» con el filtro no se usa mientras la confirmaci
 describe('Resumen de ventas → Pedidos: el renglón y Pedidos leen la MISMA entrada de la caché (Codex A r2 · R1)', () => {
   /** Pinta el renglón del Resumen con el periodo y devuelve las direcciones de sus dos enlaces. */
   async function enlacesDelRenglon() {
+    const { renglon, ...out } = await pintarRenglon()
+    renglon.unmount()
+    return out
+  }
+  async function pintarRenglon() {
     client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })
     const renglon = render(
       <QueryClientProvider client={client}>
@@ -356,9 +379,7 @@ describe('Resumen de ventas → Pedidos: el renglón y Pedidos leen la MISMA ent
     )
     const canceladas = await screen.findByRole('link', { name: 'salesSummary.cancellations.cancelled' })
     const anuladas = screen.getByRole('link', { name: 'salesSummary.cancellations.withVoids' })
-    const out = { canceladas: canceladas.getAttribute('href')!, anuladas: anuladas.getAttribute('href')! }
-    renglon.unmount()
-    return out
+    return { renglon, canceladas: canceladas.getAttribute('href')!, anuladas: anuladas.getAttribute('href')! }
   }
   const abrirPedidos = (href: string) =>
     render(
@@ -382,6 +403,20 @@ describe('Resumen de ventas → Pedidos: el renglón y Pedidos leen la MISMA ent
     abrirPedidos(canceladas)
     await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2'))
     expect(resumenes().filter(p => p.params.statuses === 'CANCELLED')).toHaveLength(pedidasAntes)
+  })
+
+  it('aviso de una cancelación y clic a los 0.5 s (antes de que el renglón relea): Pedidos vuelve a pedir el conteo y termina en el número nuevo (Codex A r3 · R1)', async () => {
+    const { renglon, canceladas } = await pintarRenglon()
+    const pedidasAntes = resumenes().filter(p => p.params.statuses === 'CANCELLED').length
+    // CAJERA cancela otra cuenta: el SERVIDOR ya tiene 3 y avisa.
+    m.canceladas = 3
+    act(() => void (m.manejadores['order_updated'] ?? []).forEach(fn => fn({ orderId: 'o9', venueId: 'v1' })))
+    await act(async () => void (await new Promise(r => setTimeout(r, 500))))
+    // DUEÑO toca la cifra a los 0.5 s: el renglón se va (y con él su temporizador de 2 s).
+    renglon.unmount()
+    abrirPedidos(canceladas)
+    await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled3'))
+    expect(resumenes().filter(p => p.params.statuses === 'CANCELLED').length).toBeGreaterThan(pedidasAntes)
   })
 
   it('la cifra de productos anulados: Pedidos abre con el mismo total mientras lo vuelve a confirmar', async () => {

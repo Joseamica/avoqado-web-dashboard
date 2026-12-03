@@ -72,6 +72,9 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
   useEffect(() => {
     if (!permitido || !socket) return
     const programar = () => {
+      // Vieja AL INSTANTE, sin pedir nada todavía: si el DUEÑO abre Pedidos antes de los 2 s (y el temporizador se va con el renglón),
+      // Pedidos ve la entrada vieja y la relee (Codex A r3 · R1). Sólo la relectura de lo activo espera el tope de 2 s.
+      void queryClient.invalidateQueries({ queryKey: prefijoDeResumenes(venueId), refetchType: 'none' })
       if (espera.current !== undefined) return
       espera.current = setTimeout(() => {
         espera.current = undefined
@@ -93,7 +96,7 @@ export function CancelacionesDelPeriodo({ venueId, fullBasePath, startDate, endD
       clearTimeout(espera.current)
       espera.current = undefined
     }
-  }, [permitido, socket, venueId, joinVenueRoom, leaveVenueRoom])
+  }, [permitido, socket, venueId, joinVenueRoom, leaveVenueRoom, queryClient])
 
   if (!permitido) return null
 
