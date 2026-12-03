@@ -165,19 +165,24 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
 
 /**
  * hz:117e7d39:D9 — «hasta la misma hora», la misma definición que el Resumen de ventas (`rangoComparado` del SERVIDOR): si el periodo
- * actual va a la mitad, el anterior se lee sólo hasta el mismo momento, movido lo mismo que su inicio (años, meses o días del
+ * actual va a la mitad, el anterior se lee sólo hasta el mismo momento, movido lo mismo que el periodo (años, meses o días del
  * calendario del negocio; si no cuadra ninguno, el tiempo exacto). Un periodo que ya terminó o que no ha empezado se compara completo.
  */
 export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timezone: string, ahora: Date = new Date()): DateRange {
   if (+ahora <= +actual.from || +ahora >= +actual.to) return anterior
-  const desde = DateTime.fromJSDate(actual.from).setZone(timezone)
-  const antes = DateTime.fromJSDate(anterior.from).setZone(timezone)
+  const en = (d: Date) => DateTime.fromJSDate(d).setZone(timezone)
+  const [desde, hasta, antes, hastaAntes] = [en(actual.from), en(actual.to), en(anterior.from), en(anterior.to)]
   const anios = desde.year - antes.year
+  // La unidad es la que mueve las DOS puntas del periodo (Codex r1 #3: el inicio de «últimos 30 días» también cuadra con «un mes
+  // antes», y restar un mes perdía un día). La punta final se prueba en los dos sentidos: un mes completo acaba en el último día
+  // de SU mes (30-nov ↔ 31-dic).
+  const mueve = (m: DurationLikeObject) =>
+    +antes.plus(m) === +desde && (+hastaAntes.plus(m) === +hasta || +hasta.minus(m) === +hastaAntes)
   const mover: DurationLikeObject = [
     { years: anios },
     { months: anios * 12 + desde.month - antes.month },
     { days: Math.round(desde.startOf('day').diff(antes.startOf('day'), 'days').days) },
-  ].find(m => +antes.plus(m) === +desde) ?? { milliseconds: +desde - +antes }
-  const corte = DateTime.fromJSDate(ahora).setZone(timezone).minus(mover)
+  ].find(mueve) ?? { milliseconds: +desde - +antes }
+  const corte = en(ahora).minus(mover)
   return +corte < +anterior.to ? { from: anterior.from, to: corte.toJSDate() } : anterior
 }

@@ -42,6 +42,17 @@ describe('cortarALaMismaHora: el periodo anterior, hasta el mismo momento que ll
     expect(+r.from).toBe(+ayer.from)
   })
 
+  // Codex r1 #3 de D9: en su inicio, «30 días antes» también cuadra con «un mes antes», y restar un mes perdía un día de ventas.
+  it('«Últimos 30 días» el 13 de junio a las 12:00: el anterior llega hasta el 14 de mayo a las 12:00 (30 días antes, no un mes)', () => {
+    const r = cortar(dias('2026-05-15', '2026-06-13'), dias('2026-04-15', '2026-05-14'), '2026-06-13T12:00')
+    expect(hora(r.to)).toBe('2026-05-14 12:00')
+  })
+
+  it('«Esta semana» contra 4 semanas antes, el domingo 29 de marzo a las 12:00: llega hasta el domingo 1 de marzo a las 12:00', () => {
+    const r = cortar(dias('2026-03-23', '2026-03-29'), dias('2026-02-23', '2026-03-01'), '2026-03-29T12:00')
+    expect(hora(r.to)).toBe('2026-03-01 12:00')
+  })
+
   it('un periodo que ya terminó, o que todavía no empieza, se compara completo', () => {
     const antier = dias('2026-11-30', '2026-11-30')
     expect(cortar(dias('2026-12-01', '2026-12-01'), antier, '2026-12-02T12:00')).toEqual(antier)

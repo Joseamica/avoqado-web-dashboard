@@ -162,6 +162,95 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     act(() => focusManager.setFocused(true))
 
     await waitFor(() => expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, '2026-12-01T21:00:00.000Z']))
+    // Codex r1 #1: «Hoy» también se vuelve a leer; si no, ayer avanzaba tres horas y hoy se quedaba en las 12:00.
+    await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(2))
+  })
+
+  it('🔴 Codex r1 #2: deja «Hoy» abierto y vuelve al día siguiente: el periodo ya terminó, el anterior se lee completo y sin nota', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionHasta?.toISOString()).toBe(AYER_A_LAS_12))
+
+    act(() => focusManager.setFocused(false))
+    vi.setSystemTime(new Date('2026-12-03T15:00:00.000Z'))
+    act(() => focusManager.setFocused(true))
+
+    await waitFor(() => expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER.hasta]))
+    await waitFor(() => expect(result.current.comparacionHasta).toBeNull())
+    expect(result.current.comparisonLabel).toBe('comparison.yesterday')
+
+    // Ya leído completo, otra ida y vuelta no pide nada.
+    act(() => focusManager.setFocused(false))
+    vi.setSystemTime(new Date('2026-12-03T15:30:00.000Z'))
+    act(() => focusManager.setFocused(true))
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 50))
+    })
+    expect(hasta('basico', AYER.desde)).toHaveLength(2)
+  })
+
+  it('🔴 Codex r1 #2: el periodo termina con la pestaña a la vista (medianoche): una lectura más, completa, y ya no se repite', async () => {
+    red.responder = () => tarjetas
+    // 23:58 del 2-dic en Ciudad de México.
+    const { result } = montar({}, '2026-12-03T05:58:00.000Z', { shouldAdvanceTime: true })
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(hasta('basico', AYER.desde)).toHaveLength(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000)
+    })
+    await waitFor(() => expect(hasta('basico', AYER.desde)[1]).toBe(AYER.hasta))
+    await waitFor(() => expect(result.current.comparacionHasta).toBeNull())
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11 * 60_000)
+    })
+    expect(hasta('basico', AYER.desde)).toHaveLength(2)
+  })
+
+  it('🔴 Codex r1 #7: «Reintentar» sólo el desglose del periodo anterior lo lee hasta donde se leyeron sus tarjetas (un solo corte)', async () => {
+    red.responder = que => (que === 'ventas' ? desglose : tarjetas)
+    const { result } = montar({ conDesglose: true })
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12]))
+
+    vi.setSystemTime(new Date('2026-12-02T18:04:40.000Z'))
+    await act(async () => {
+      await result.current.compareVentasQuery.refetch()
+    })
+    expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12])
+
+    // Cuando las tarjetas del periodo anterior se vuelven a leer, el desglose las sigue solo, con el corte nuevo.
+    vi.setSystemTime(new Date('2026-12-02T18:07:00.000Z'))
+    await act(async () => {
+      await result.current.refetchCompareData()
+    })
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12, '2026-12-01T18:07:00.000Z']))
+  })
+
+  it('🔴 Codex r1 #8: las reservas del periodo anterior completo se leen una vez, no en cada corte', async () => {
+    red.responder = que => (que === 'indicadores' ? indicadores(5, 10) : tarjetas)
+    const { result } = montar({ conIndicadores: true })
+    await waitFor(() => expect(result.current.fuentes.indicadores.comparacion).toBe('listo'))
+
+    vi.setSystemTime(new Date('2026-12-02T18:07:00.000Z'))
+    await act(async () => {
+      await result.current.refetchCompareData()
+    })
+    await waitFor(() => expect(hasta('indicadores', AYER.desde)).toContain('2026-12-01T18:07:00.000Z'))
+    await waitFor(() => expect(result.current.fuentes.indicadores.comparacion).toBe('listo'))
+    expect(hasta('indicadores', AYER.desde).filter(h => h === AYER.hasta)).toHaveLength(1)
+  })
+
+  it('🔴 Codex r1 #6: las tarjetas de reservas no dicen «a la misma hora» (comparan contra el periodo anterior completo)', async () => {
+    red.responder = que => (que === 'indicadores' ? indicadores(5, 10) : tarjetas)
+    const { result } = montar({ conIndicadores: true })
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+
+    expect(result.current.comparisonLabel).toBe('comparison.yesterday + comparison.untilSameTime')
+    expect(result.current.etiquetaDeTarjeta.total_reservations).toBe('comparison.yesterday')
+    expect(result.current.etiquetaDeTarjeta.no_show_rate).toBe('comparison.yesterday')
+    expect(result.current.etiquetaDeTarjeta.cancellation_rate).toBe('comparison.yesterday')
+    expect(result.current.etiquetaDeTarjeta.total_sales).toBeUndefined()
   })
 
   it('ir y volver a la pestaña en menos de 5 minutos no vuelve a pedir nada', async () => {
@@ -179,19 +268,21 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(red.pedidas).toHaveLength(2)
   })
 
-  it('cambiar el periodo actual por uno ya terminado, con el MISMO periodo anterior, lo vuelve a pedir completo', async () => {
+  it('🔴 Codex r1 #8: el Inicio cambia de «Hoy» a «Ayer» en dos pasos (el periodo y luego su comparación): no se pide nada de más', async () => {
     red.responder = () => tarjetas
     const { result } = montar({})
-    await waitFor(() => expect(result.current.comparacionHasta?.toISOString()).toBe(AYER_A_LAS_12))
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
 
-    // P. ej. «Hoy contra ayer» → «antier contra ayer»: el periodo anterior es el mismo día, pero ya no va cortado.
-    act(() => result.current.setSelectedRange(rango(ANTIER)))
+    act(() => result.current.setSelectedRange(rango(AYER)))
+    act(() => result.current.setCompareRange(rango(ANTIER)))
 
-    await waitFor(() => expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER.hasta]))
-    await waitFor(() => expect(result.current.comparacionHasta).toBeNull())
+    await waitFor(() => expect(hasta('basico', ANTIER.desde)).toEqual([ANTIER.hasta]))
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    // Ayer: antes como periodo anterior (hasta las 12:00) y ahora como periodo actual (completo). Ni una lectura más.
+    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER.hasta])
   })
 
-  it('mientras «Hoy» va a la mitad, el periodo anterior se vuelve a pedir solo cada 5 minutos, con el corte nuevo', async () => {
+  it('mientras «Hoy» va a la mitad, los dos periodos se vuelven a pedir solos cada 5 minutos, el anterior con el corte nuevo', async () => {
     red.responder = () => tarjetas
     const { result } = montar({}, MEDIODIA, { shouldAdvanceTime: true })
     await waitFor(() => expect(result.current.comparacionLista).toBe(true))
@@ -203,6 +294,8 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
 
     await waitFor(() => expect(hasta('basico', AYER.desde)).toHaveLength(2))
     expect(hasta('basico', AYER.desde)[1] >= '2026-12-01T18:05:00.000Z').toBe(true)
+    // Codex r1 #1: y «Hoy» con él, para que las dos cifras sean del mismo momento.
+    await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(2))
   })
 
   it('un periodo que ya terminó no se vuelve a pedir solo', async () => {
