@@ -44,6 +44,17 @@ describe('InfiniteScrollFooter · el tope de filas', () => {
     expect(screen.queryByText('infiniteScroll.exportForMore')).not.toBeInTheDocument()
   })
 
+  it('el tope se mide con las filas CARGADAS, no con las visibles: 1,000 cargadas y 990 tras un filtro local ofrecen «Exportar» (Codex A r2 · R4)', () => {
+    const exportar = vi.fn()
+    render(
+      <InfiniteScrollFooter {...base} loadedCount={990} fetchedCount={1000} totalCount={1400} hasMore={false} onExportClick={exportar} />,
+    )
+    // El contador sigue diciendo lo que se ve.
+    expect(screen.getByText('infiniteScroll.showingOf(loaded=990,total=1400)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'infiniteScroll.exportForMore' }))
+    expect(exportar).toHaveBeenCalledTimes(1)
+  })
+
   it('debajo del tope y sin más páginas: sólo el contador', () => {
     render(<InfiniteScrollFooter {...base} loadedCount={40} totalCount={40} hasMore={false} onExportClick={() => undefined} />)
     expect(screen.getByText('infiniteScroll.showingOf(loaded=40,total=40)')).toBeInTheDocument()

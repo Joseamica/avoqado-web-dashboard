@@ -1487,6 +1487,8 @@ export default function Orders() {
         footer={
           <InfiniteScrollFooter
             loadedCount={sortedData.length}
+            // El tope se mide con lo cargado, no con lo que deja ver el filtro local de montos (Codex A r2 · R4).
+            fetchedCount={ordersLoaded.length}
             totalCount={totalOrders || undefined}
             hasMore={!!hasNextPage}
             isFetching={isFetchingNextPage}
