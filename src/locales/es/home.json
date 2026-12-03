@@ -172,6 +172,8 @@
     "PICKUP": "Recoger"
   },
   "reservationStatus": {
+    "PENDING": "Pendiente",
+    "CHECKED_IN": "Llegó",
     "CONFIRMED": "Confirmada",
     "COMPLETED": "Completada",
     "CANCELLED": "Cancelada",

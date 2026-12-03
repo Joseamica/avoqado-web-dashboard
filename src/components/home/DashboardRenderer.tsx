@@ -11,6 +11,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { DateTime } from 'luxon'
 import { TrendingUp } from 'lucide-react'
 import { Pie, PieChart, Label } from 'recharts'
@@ -144,6 +145,8 @@ const ProgressiveChartSection = ({
     },
     enabled: isVisible,
     staleTime: 5 * 60 * 1000,
+    // Un 403 no se arregla reintentando: el aviso de permiso sale de inmediato, no tras ~7 s de esqueleto (hz:117e7d39:D3).
+    retry: reintentarSalvoSinPermiso,
   })
   const { data, isLoading } = chartQuery
 

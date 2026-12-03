@@ -172,6 +172,8 @@
     "PICKUP": "Pickup"
   },
   "reservationStatus": {
+    "PENDING": "Pending",
+    "CHECKED_IN": "Checked in",
     "CONFIRMED": "Confirmed",
     "COMPLETED": "Completed",
     "CANCELLED": "Cancelled",
