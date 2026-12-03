@@ -26,7 +26,7 @@ interface UseDashboardExportProps {
   comparisonLabel: string
   compareAmount: number
   compareFiveStarReviews: number
-  compareTipStats: { totalTips: number; avgTipPercentage: number | string }
+  compareTipStats: { totalTips: number; avgTipPercentage: number | string | null }
   amountChangePercentage: Cambio
   reviewsChangePercentage: Cambio
   tipsChangePercentage: Cambio
@@ -226,36 +226,37 @@ export const useDashboardExport = ({
         })),
         paymentMethods: paymentMethodsData,
         // Hasta leer el periodo anterior, sus ceros y su «+100 %» no van en el archivo.
-        comparison: compareType && comparacionLista
-          ? {
-              type: compareType,
-              label: comparisonLabel,
-              data: {
-                totalSales: compareAmount,
-                fiveStarReviews: compareFiveStarReviews,
-                totalTips: compareTipStats.totalTips,
-                avgTipPercentage: parseFloat(String(compareTipStats.avgTipPercentage)),
-              },
-              // Números como siempre (o `null` sin dato); lo que antes era 0 va en `newSincePreviousZero`, no como «+100 %»
-              // (hz:117e7d39:D8). El archivo lleva lo que la pantalla enseñaba al tocar «Exportar».
-              percentageChanges: {
-                sales: comoNumero(amountChangePercentage),
-                reviews: comoNumero(reviewsChangePercentage),
-                tips: comoNumero(tipsChangePercentage),
-                avgTipPercentage: comoNumero(tipAvgChangePercentage),
-              },
-              newSincePreviousZero: (
-                [
-                  ['sales', amountChangePercentage],
-                  ['reviews', reviewsChangePercentage],
-                  ['tips', tipsChangePercentage],
-                  ['avgTipPercentage', tipAvgChangePercentage],
-                ] as const
-              )
-                .filter(([, c]) => c === 'nuevo')
-                .map(([k]) => k),
-            }
-          : null,
+        comparison:
+          compareType && comparacionLista
+            ? {
+                type: compareType,
+                label: comparisonLabel,
+                data: {
+                  totalSales: compareAmount,
+                  fiveStarReviews: compareFiveStarReviews,
+                  totalTips: compareTipStats.totalTips,
+                  avgTipPercentage: compareTipStats.avgTipPercentage == null ? null : parseFloat(String(compareTipStats.avgTipPercentage)),
+                },
+                // Números como siempre (o `null` sin dato); lo que antes era 0 va en `newSincePreviousZero`, no como «+100 %»
+                // (hz:117e7d39:D8). El archivo lleva lo que la pantalla enseñaba al tocar «Exportar».
+                percentageChanges: {
+                  sales: comoNumero(amountChangePercentage),
+                  reviews: comoNumero(reviewsChangePercentage),
+                  tips: comoNumero(tipsChangePercentage),
+                  avgTipPercentage: comoNumero(tipAvgChangePercentage),
+                },
+                newSincePreviousZero: (
+                  [
+                    ['sales', amountChangePercentage],
+                    ['reviews', reviewsChangePercentage],
+                    ['tips', tipsChangePercentage],
+                    ['avgTipPercentage', tipAvgChangePercentage],
+                  ] as const
+                )
+                  .filter(([, c]) => c === 'nuevo')
+                  .map(([k]) => k),
+              }
+            : null,
       }
 
       // Create and download file

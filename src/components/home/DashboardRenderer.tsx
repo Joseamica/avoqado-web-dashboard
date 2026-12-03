@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query'
 import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { DateTime } from 'luxon'
 import { TrendingUp } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Pie, PieChart, Label } from 'recharts'
 
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -318,6 +319,12 @@ const PaymentMethodsPieSection = ({
           <div className="leading-none text-muted-foreground">
             {t('comparison.showingTotal')} vs {comparisonLabel}
           </div>
+        </CardFooter>
+      )}
+      {/* Founder «A» (hz:117e7d39:D8, Codex r4 #3): mientras se vuelven a pedir los números, la tendencia espera con un pulso. */}
+      {!isBasicLoading && paymentMethodsData && paymentMethodsData.length > 0 && compareType && dashboardData.comparacionCargando && (
+        <CardFooter className="flex-col gap-2 text-sm">
+          <Skeleton data-testid="tendencia-esperando" className="h-4 w-40" />
         </CardFooter>
       )}
     </Card>

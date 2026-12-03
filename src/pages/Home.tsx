@@ -592,6 +592,7 @@ export default function Home() {
                         compareLabel={compareDateLabel}
                         emptyLabel={t('newHome.performance.noData')}
                         ocultarComparacion={!dashboardData.comparacionLista}
+                        esperando={dashboardData.comparacionCargando}
                       />
                     </div>
                   </div>

@@ -532,6 +532,18 @@ describe('Gráficas (Home) · flechas honestas (hz:117e7d39:D8)', () => {
     expect(within(tarjeta('cards.avgTipPercentage')).queryByText(/comparison\.new/)).toBeNull()
   })
 
+  it('falla la lectura de hoy de una tarjeta: «—» sin pulso que se quede prendido (Codex r4 #1)', async () => {
+    pintar('RETAIL', [
+      [IND, new Error('500')],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.uniqueCustomers')).toBe('—'))
+    await sinConsultasEnCamino()
+    expect(tarjeta('cards.uniqueCustomers').querySelector('.animate-pulse')).toBeNull()
+  })
+
   it('con cobros del QR anterior sin leer en el periodo anterior, ninguna tarjeta compara (Codex r1 #4)', async () => {
     pintar('RETAIL', [
       [IND, indicadores()],

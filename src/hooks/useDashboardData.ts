@@ -444,7 +444,11 @@ export const useDashboardData = ({
       ? 'caido'
       : comparable(qActual, vActual) && comparable(qAnterior, vAnterior)
         ? 'listo'
-        : 'cargando'
+        : // El pulso sólo mientras algo se está pidiendo; si nada se pide (falló, sin red, deshabilitada), no hay flecha ni pulso
+          // (Codex r4 #1 de D8).
+          qActual.isFetching || qAnterior.isFetching
+          ? 'cargando'
+          : 'caido'
   // De dónde sale cada tarjeta que no viene en `basic-metrics`, y en qué va su lectura (la pinta `DashboardMetrics`). Si cayó el
   // periodo anterior de `basic-metrics`, sus lecturas aparte nunca arrancan: también cuentan como caídas (Codex r1 #3).
   const fuentes: Record<'indicadores' | 'ventas', { estado: EstadoDeLectura; comparacion: EstadoDeLectura }> = {
@@ -522,7 +526,11 @@ export const useDashboardData = ({
     filteredReviews,
     compareAmount,
     compareFiveStarReviews,
-    compareTipStats,
+    // Sin cobros en el periodo anterior, su promedio de propina no es 0 % (Codex r4 #4 de D8: el archivo lo guardaba en 0).
+    compareTipStats: {
+      ...compareTipStats,
+      avgTipPercentage: compareTotalTransactions > 0 ? compareTipStats.avgTipPercentage : null,
+    },
     comparePayments,
     comparePerformanceByWeekday,
     compareTotalTransactions,
