@@ -3,6 +3,7 @@ import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, MoreHorizontal, Pencil, Sparkles, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router-dom'
 
 import DataTable from '@/components/data-table'
 import { ItemsCell } from '@/components/multiple-cell-values'
@@ -34,7 +35,11 @@ export default function ModifierGroups() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
-  const [editingGroupId, setEditingGroupId] = useState<string | null>(null)
+  // Un alta a medias desde la página suelta del asistente llega con el grupo a abrir (hz:5fad4f26:D10).
+  const location = useLocation()
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(
+    () => (location.state as { editarGrupo?: string } | null)?.editarGrupo ?? null,
+  )
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [modifierGroupToDelete, setModifierGroupToDelete] = useState<string | null>(null)
 
@@ -203,7 +208,14 @@ export default function ModifierGroups() {
             <DialogTitle>{t('modifiers.createGroup.title')}</DialogTitle>
             <DialogDescription>{t('modifiers.createGroup.basicInfoDesc')}</DialogDescription>
           </DialogHeader>
-          <CreateModifierGroupWizard onCancel={() => setCreateDialogOpen(false)} onSuccess={() => setCreateDialogOpen(false)} />
+          <CreateModifierGroupWizard
+            onCancel={() => setCreateDialogOpen(false)}
+            onSuccess={() => setCreateDialogOpen(false)}
+            onAltaAMedias={groupId => {
+              setCreateDialogOpen(false)
+              setEditingGroupId(groupId)
+            }}
+          />
         </DialogContent>
       </Dialog>
 

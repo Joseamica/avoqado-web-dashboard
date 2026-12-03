@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -40,6 +40,31 @@ type PlanInterval = 'monthly' | 'annual'
 /** B2: la oferta de la versión cambió, el comprobante ya no sirve o falta: se relee el plan y se regresa al paso de planes (como «Tu plan» y el alta). */
 const OFERTA_CAMBIADA = ['OFFER_CHANGED', 'QUOTE_EXPIRED', 'QUOTE_INVALID', 'PLAN_NOT_ON_SALE', 'QUOTE_REQUIRED']
 
+/** Documentos ya subidos de un negocio, mientras no se active la cuenta (hz:5fad4f26:D10). */
+const llaveDelBorrador = (venueId: string) => `avq:conversion-docs:${venueId}`
+function leerBorrador(venueId: string): Partial<Record<string, string | null>> {
+  try {
+    return JSON.parse(sessionStorage.getItem(llaveDelBorrador(venueId)) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+/**
+ * Gana la subida que EMPEZÓ al último, aunque termine primero (Codex r4 #2): si el dueño cierra a media subida, vuelve y sube
+ * la INE corregida, la vieja que termina después no la pisa. Vive fuera del componente porque la subida vieja puede venir de
+ * un asistente ya cerrado; una recarga corta las subidas en vuelo, así que no hace falta guardarlo en la pestaña.
+ */
+const ultimaSubida = new Map<string, number>()
+let turnoDeSubida = 0
+/** Lo guarda en el borrador de ESE negocio (el de la subida), aunque la pantalla ya muestre otro (Codex r3 #5). */
+function guardarEnBorrador(venueId: string, campo: string, url: string) {
+  try {
+    sessionStorage.setItem(llaveDelBorrador(venueId), JSON.stringify({ ...leerBorrador(venueId), [campo]: url }))
+  } catch {
+    // Sin almacenamiento de la pestaña (modo privado lleno): el documento sigue en pantalla, sólo no sobrevive a recargar.
+  }
+}
+
 export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venueName, venue: _venue }: ConversionWizardProps) {
   const { t } = useTranslation()
   const { t: tOnboarding } = useTranslation('onboarding')
@@ -80,30 +105,32 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
   // Current step
   const [currentStep, setCurrentStep] = useState(1)
 
-  // Document files and URLs
+  // Document files and URLs. hz:5fad4f26:D10 (Codex r3 #5): las URL arrancan del borrador de este negocio en el primer render, sin
+  // efecto que lo lea (o lo borre) al montar: con el doble montaje de StrictMode un efecto así lo borraba antes de leerlo.
+  const [borradorInicial] = useState(() => leerBorrador(venueId))
   const [idDocumentFile, setIdDocumentFile] = useState<File | null>(null)
-  const [idDocumentUrl, setIdDocumentUrl] = useState<string | null>(null)
+  const [idDocumentUrl, setIdDocumentUrl] = useState<string | null>(borradorInicial.idDocumentUrl ?? null)
   const [uploadingIdDoc, setUploadingIdDoc] = useState(false)
 
   const [rfcDocumentFile, setRfcDocumentFile] = useState<File | null>(null)
-  const [rfcDocumentUrl, setRfcDocumentUrl] = useState<string | null>(null)
+  const [rfcDocumentUrl, setRfcDocumentUrl] = useState<string | null>(borradorInicial.rfcDocumentUrl ?? null)
   const [uploadingRfcDoc, setUploadingRfcDoc] = useState(false)
 
   const [comprobanteDomicilioFile, setComprobanteDomicilioFile] = useState<File | null>(null)
-  const [comprobanteDomicilioUrl, setComprobanteDomicilioUrl] = useState<string | null>(null)
+  const [comprobanteDomicilioUrl, setComprobanteDomicilioUrl] = useState<string | null>(borradorInicial.comprobanteDomicilioUrl ?? null)
   const [uploadingComprobante, setUploadingComprobante] = useState(false)
 
   const [caratulaBancariaFile, setCaratulaBancariaFile] = useState<File | null>(null)
-  const [caratulaBancariaUrl, setCaratulaBancariaUrl] = useState<string | null>(null)
+  const [caratulaBancariaUrl, setCaratulaBancariaUrl] = useState<string | null>(borradorInicial.caratulaBancariaUrl ?? null)
   const [uploadingCaratula, setUploadingCaratula] = useState(false)
 
   // PERSONA_MORAL only documents
   const [actaDocumentFile, setActaDocumentFile] = useState<File | null>(null)
-  const [actaDocumentUrl, setActaDocumentUrl] = useState<string | null>(null)
+  const [actaDocumentUrl, setActaDocumentUrl] = useState<string | null>(borradorInicial.actaDocumentUrl ?? null)
   const [uploadingActaDoc, setUploadingActaDoc] = useState(false)
 
   const [poderLegalFile, setPoderLegalFile] = useState<File | null>(null)
-  const [poderLegalUrl, setPoderLegalUrl] = useState<string | null>(null)
+  const [poderLegalUrl, setPoderLegalUrl] = useState<string | null>(borradorInicial.poderLegalUrl ?? null)
   const [uploadingPoderLegal, setUploadingPoderLegal] = useState(false)
 
   // Plan selection (replaces à-la-carte features) — a demo→real venue starts on FREE.
@@ -116,6 +143,22 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
   // PERSONA_MORAL: 1-EntityType, 2-Docs1(INE+CSF), 3-Docs2(Domicilio+Caratula), 4-Docs3(Acta+Poder), 5-Plan, 6-Summary = 6 steps
   const totalSteps = entityType === 'PERSONA_MORAL' ? 6 : 5
   const progress = (currentStep / totalSteps) * 100
+
+  // Los documentos subidos son de ESTE negocio: si cambia, se toman los suyos (el asistente sigue montado en el layout).
+  // hz:5fad4f26:D10 (Codex r2 #5): se guardan en la pestaña por negocio al terminar cada subida, así sobreviven a recargar la página
+  // tras un rechazo del SERVIDOR (la ficha del negocio no los guardó). Sólo en la pestaña: al cerrarla o al activar la cuenta se borran.
+  const borradorDe = useRef(venueId)
+  useEffect(() => {
+    if (borradorDe.current === venueId) return // el primer render ya lo leyó (y StrictMode repite este efecto con el mismo negocio)
+    borradorDe.current = venueId
+    const b = leerBorrador(venueId)
+    setIdDocumentUrl(b.idDocumentUrl ?? null)
+    setRfcDocumentUrl(b.rfcDocumentUrl ?? null)
+    setComprobanteDomicilioUrl(b.comprobanteDomicilioUrl ?? null)
+    setCaratulaBancariaUrl(b.caratulaBancariaUrl ?? null)
+    setActaDocumentUrl(b.actaDocumentUrl ?? null)
+    setPoderLegalUrl(b.poderLegalUrl ?? null)
+  }, [venueId])
 
   // Initialize states when dialog opens - reset basic states (not step)
   // This runs only once when dialog opens
@@ -153,13 +196,15 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
         setEntityType(fullVenue.entityType as EntityType)
       }
 
-      // Pre-fill document URLs from fullVenue (which has all fields from API)
-      setIdDocumentUrl(fullVenue.idDocumentUrl || null)
-      setRfcDocumentUrl(fullVenue.rfcDocumentUrl || null)
-      setComprobanteDomicilioUrl(fullVenue.comprobanteDomicilioUrl || null)
-      setCaratulaBancariaUrl(fullVenue.caratulaBancariaUrl || null)
-      setActaDocumentUrl(fullVenue.actaDocumentUrl || null)
-      setPoderLegalUrl(fullVenue.poderLegalUrl || null)
+      // Pre-fill document URLs from fullVenue (which has all fields from API).
+      // hz:5fad4f26:D10 (Codex r1 #8): lo que ya se subió en esta sesión gana. Si el SERVIDOR negó la activación (p. ej. un grupo de
+      // extras se quedaría sin vender), la ficha del negocio no guardó nada: al volver de corregir el menú no se piden otra vez.
+      setIdDocumentUrl(prev => prev || fullVenue.idDocumentUrl || null)
+      setRfcDocumentUrl(prev => prev || fullVenue.rfcDocumentUrl || null)
+      setComprobanteDomicilioUrl(prev => prev || fullVenue.comprobanteDomicilioUrl || null)
+      setCaratulaBancariaUrl(prev => prev || fullVenue.caratulaBancariaUrl || null)
+      setActaDocumentUrl(prev => prev || fullVenue.actaDocumentUrl || null)
+      setPoderLegalUrl(prev => prev || fullVenue.poderLegalUrl || null)
 
       // Calculate starting step based on what's already filled
       // Skip entity type step if already set during onboarding
@@ -431,6 +476,7 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
       if (!response.data.success) {
         throw new Error('Conversion failed')
       }
+      sessionStorage.removeItem(llaveDelBorrador(venueId))
 
       // Step 2a — paid tier: open Stripe hosted checkout. The venue is already a real
       // Free venue; the Stripe webhook upgrades it to the paid plan after payment.
@@ -553,12 +599,19 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
               setFile(selectedFile)
               setUploading(true)
 
+              // El documento es del negocio con el que EMPEZÓ la subida: si mientras tanto se cambió de sucursal, no se le pone al otro.
+              const negocioDeLaSubida = venueId
+              const claveDeLaSubida = `${negocioDeLaSubida}:${id}`
+              const turno = ++turnoDeSubida
+              ultimaSubida.set(claveDeLaSubida, turno)
               const uploadedUrl = await uploadFile(selectedFile, docType)
-              if (uploadedUrl) {
-                setUrl(uploadedUrl)
+              const esLaUltima = ultimaSubida.get(claveDeLaSubida) === turno
+              if (uploadedUrl && esLaUltima) {
+                guardarEnBorrador(negocioDeLaSubida, `${id}Url`, uploadedUrl)
+                if (borradorDe.current === negocioDeLaSubida) setUrl(uploadedUrl)
               }
 
-              setUploading(false)
+              if (esLaUltima) setUploading(false)
               e.target.value = ''
             }
           }}
@@ -958,7 +1011,8 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
                       <CheckCircle2 className="h-4 w-4 text-green-600" />
                       <span className="font-medium text-foreground">
                         {/* D8: con la versión del editor, el nombre de FREE es el de la oferta; sin ella, el texto fijo de hoy. */}
-                        {cotizacion || (ofertaVigente.estado === 'servidor' && ofertaVigente.offerVersion !== null && ofertaVigente.offerVersion >= 2)
+                        {cotizacion ||
+                        (ofertaVigente.estado === 'servidor' && ofertaVigente.offerVersion !== null && ofertaVigente.offerVersion >= 2)
                           ? tOnboarding('shared.freePlanNamed', { name: nombreDelPlan('FREE') })
                           : tOnboarding('shared.freePlan')}
                       </span>

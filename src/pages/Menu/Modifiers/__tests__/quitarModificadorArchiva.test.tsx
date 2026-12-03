@@ -14,7 +14,9 @@ const server = vi.hoisted(() => ({
   modifiers: [] as Array<Record<string, unknown>>,
   calls: [] as Array<{ method: string; url: string; body?: unknown }>,
   permissions: null as string[] | null,
-  group: { required: false, minSelections: 0 as number | null },
+  group: { required: false, minSelections: 0 as number | null } as Record<string, unknown>,
+  /** hz:5fad4f26:D10: si trae texto, el SERVIDOR rechaza el PATCH con ese motivo (400), como `revisarMinimoBajoCandado`. */
+  rechazo: null as string | null,
 }))
 
 vi.mock('@/api', () => {
@@ -22,14 +24,18 @@ vi.mock('@/api', () => {
     id: 'group-1',
     name: 'Extras',
     description: '',
-    ...server.group,
     allowMultiple: false,
     maxSelections: 1,
+    ...server.group,
     modifiers: server.modifiers.map(m => ({ ...m })),
     url,
   })
   const write = (method: string) => async (url: string, body?: unknown) => {
     server.calls.push({ method, url, body })
+    if (server.rechazo)
+      throw Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400, data: { message: server.rechazo } },
+      })
     const id = url.split('/').pop()
     server.modifiers = server.modifiers.map(m => (m.id === id ? { ...m, ...(body as object) } : m))
     return { data: {} }
@@ -67,6 +73,8 @@ vi.mock('@/components/ui/full-screen-modal', async () => {
 
 import { getModifierGroup, getModifierGroups } from '@/services/menu.service'
 import { ModifiersManagerDialog } from '../components/ModifiersManagerDialog'
+import { Toaster } from '@/components/ui/toaster'
+import { MemoryRouter } from 'react-router-dom'
 
 const extra = (id: string, name: string, active: boolean) => ({
   id,
@@ -87,6 +95,10 @@ function renderDialog() {
   return render(
     <QueryClientProvider client={queryClient}>
       <ModifiersManagerDialog venueId="venue-1" modifierGroupId="group-1" onClose={() => {}} />
+      {/* El aviso de error (con el motivo del SERVIDOR) se pinta en el Toaster, que lee la ruta. */}
+      <MemoryRouter>
+        <Toaster />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -103,20 +115,40 @@ describe('Quitar un modificador lo archiva', () => {
     server.calls.length = 0
     server.permissions = null
     server.group = { required: false, minSelections: 0 }
+    server.rechazo = null
   })
 
-  it('un grupo obligatorio no se queda con menos opciones de las que pide', async () => {
+  // hz:5fad4f26:D10: la regla del mínimo es del SERVIDOR (`minimoDelGrupo.ts`, cuenta las veces que se puede repetir una opción); el
+  // diálogo ya no cuenta filas por su cuenta. Si quitarla deja el grupo sin vender, el SERVIDOR lo rechaza con su motivo.
+  it('un grupo obligatorio no se queda con menos opciones de las que pide: el SERVIDOR lo rechaza y la opción sigue activa', async () => {
     server.group = { required: true, minSelections: 2 }
     server.modifiers = [extra('mod-1', 'Queso', true), extra('mod-2', 'Tocino', true)]
+    server.rechazo = 'La caja no podría vender los productos con este grupo: pide elegir 2 y con estas opciones sólo se pueden elegir 1.'
     const user = userEvent.setup()
     renderDialog()
 
     await user.click(within(await fila('Queso')).getByRole('button', { name: 'Eliminar' }))
-
     const confirmacion = await screen.findByRole('alertdialog')
-    expect(confirmacion).toHaveTextContent('pide al menos 2 opciones activas')
-    expect(within(confirmacion).getByRole('button', { name: 'Eliminar' })).toBeDisabled()
-    expect(server.calls).toHaveLength(0)
+    await user.click(within(confirmacion).getByRole('button', { name: 'Eliminar' }))
+
+    await waitFor(() => expect(server.calls).toHaveLength(1))
+    expect(await screen.findByText(/pide elegir 2 y con estas opciones sólo se pueden elegir 1/)).toBeInTheDocument()
+    expect(within(await fila('Queso')).queryByText('Inactivo')).toBeNull()
+  })
+
+  it('D10 · si «Verde» se puede elegir dos veces, quitar «Roja» de un grupo que pide 2 sí se puede', async () => {
+    server.group = { required: true, minSelections: 2, allowMultiple: true, maxSelections: 2, allowRepeat: true }
+    server.modifiers = [{ ...extra('mod-1', 'Verde', true), maxQuantity: null }, extra('mod-2', 'Roja', true)]
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.click(within(await fila('Roja')).getByRole('button', { name: 'Eliminar' }))
+    const confirmacion = await screen.findByRole('alertdialog')
+    expect(confirmacion).toHaveTextContent('ya no se ofrecerá al vender')
+    await user.click(within(confirmacion).getByRole('button', { name: 'Eliminar' }))
+
+    await waitFor(() => expect(server.calls).toHaveLength(1))
+    expect(server.calls[0]).toMatchObject({ method: 'PATCH', body: { active: false } })
   })
 
   it('un grupo obligatorio deja quitar mientras queden las que pide', async () => {
