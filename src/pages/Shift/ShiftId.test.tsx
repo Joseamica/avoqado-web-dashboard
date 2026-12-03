@@ -11,13 +11,14 @@ const m = vi.hoisted(() => ({
   dialogo: null as null | Record<string, unknown>,
   avisos: [] as Array<Record<string, unknown>>,
   socket: {} as Record<string, (e: Record<string, unknown>) => void>,
+  permisos: [] as string[],
 }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
 }))
 vi.mock('@/api', () => ({ default: { get: () => Promise.resolve({ data: m.turno }) } }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => false }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { timezone: 'America/Mexico_City' } }),
 }))
@@ -134,17 +135,41 @@ describe('ShiftId · «Corregir conteo»', () => {
   })
 })
 
-// hz:6ce9b604:D1: sin «Ver turnos» el SERVIDOR manda el aviso de cierre sin importes; el panel no inventa un «$0.00».
+// hz:6ce9b604:D1: el aviso de cierre no trae importes (llega a todos los conectados); el panel dice sólo quién cerró.
 describe('ShiftId · aviso en vivo de turno cerrado', () => {
-  it('sin importes: «Turno cerrado» con el nombre y sin cifra; con importes: con el total', async () => {
-    m.turno = { id: 's1', turnId: 7, status: 'OPEN', startTime: '2026-12-02T14:00:00.000Z', totalSales: 0, totalTips: 0, orders: [], payments: [] }
+  const abierto = {
+    id: 's1',
+    turnId: 7,
+    status: 'OPEN',
+    startTime: '2026-12-02T14:00:00.000Z',
+    totalSales: 0,
+    totalTips: 0,
+    orders: [],
+    payments: [],
+  }
+  const cierre = { shiftId: 's1', staffName: 'Cajera Uno', status: 'CLOSED' }
+
+  async function abrirDetalle(permisos: string[]) {
+    m.turno = abierto
     m.avisos = []
+    m.permisos = permisos
     pintar()
     await screen.findByText('detail.stats.orders')
-    m.socket.onShiftClosed({ shiftId: 's1', staffName: 'Cajera Uno', status: 'CLOSED' })
-    expect(m.avisos.at(-1)).toMatchObject({ title: 'notifications.shiftClosed', description: 'Cajera Uno' })
-    m.socket.onShiftClosed({ shiftId: 's1', staffName: 'Cajera Uno', status: 'CLOSED', totalSales: 4800 })
-    expect(m.avisos.at(-1)?.description).toBe('notifications.shiftClosedDescription')
+  }
+
+  it('con «Ver turnos»: «Turno cerrado» con el nombre y nunca una cifra, ni la que mande un SERVIDOR anterior', async () => {
+    await abrirDetalle(['shifts:read'])
+    m.socket.onShiftClosed(cierre)
+    m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+    expect(m.avisos).toEqual([
+      { title: 'notifications.shiftClosed', description: 'Cajera Uno' },
+      { title: 'notifications.shiftClosed', description: 'Cajera Uno' },
+    ])
+  })
+
+  it('sin «Ver turnos»: no se pinta ningún recuadro', async () => {
+    await abrirDetalle([])
+    m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+    expect(m.avisos).toEqual([])
   })
 })
-

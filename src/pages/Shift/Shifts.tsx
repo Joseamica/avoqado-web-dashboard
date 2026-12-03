@@ -54,6 +54,7 @@ export default function Shifts() {
   // API sí dejaba entrar por `curl`.
   // Editar: gerente para arriba. Borrar: ADMIN/OWNER (decisión del founder, 3-sep-2026).
   const { can } = useAccess()
+  const canSeeShifts = can('shifts:read')
   const canEditShift = can('shifts:update')
   const canDeleteShift = can('shifts:delete')
   const hasChatbot = checkFeatureAccess('CHATBOT')
@@ -83,8 +84,11 @@ export default function Shifts() {
   const { data, isLoading } = listQuery
 
   // Real-time shift updates via Socket.IO
+  // El aviso no trae importes (llega a todos los conectados del negocio): dice quién, y el total se ve en la lista, que
+  // se recarga sola. Sin «Ver turnos» no se pinta ningún recuadro.
   useShiftSocketEvents(venueId, {
     onShiftOpened: event => {
+      if (!canSeeShifts) return
       console.log('🟢 Shift opened:', event.shiftId, 'by', event.staffName)
       toast({
         title: t('notifications.shiftOpened'),
@@ -96,12 +100,11 @@ export default function Shifts() {
       })
     },
     onShiftClosed: event => {
-      console.log('🔴 Shift closed:', event.shiftId, 'Total sales:', event.totalSales)
+      if (!canSeeShifts) return
+      console.log('🔴 Shift closed:', event.shiftId)
       toast({
         title: t('notifications.shiftClosed'),
-        // Sin «Ver turnos» el SERVIDOR manda el aviso sin importes (hz:6ce9b604:D1): sólo el nombre, nunca un «$0.00» falso.
-        description:
-          event.totalSales == null ? event.staffName : `${event.staffName} - ${t('columns.totalSales')}: ${Currency(event.totalSales)}`,
+        description: event.staffName,
       })
       // ✅ FIX: Invalidate ALL shift queries (including paginated ones)
       queryClient.invalidateQueries({

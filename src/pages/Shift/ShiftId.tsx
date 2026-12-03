@@ -509,18 +509,14 @@ export default function ShiftId() {
   }, [shift])
 
   // Real-time shift updates via Socket.IO
+  // El aviso no trae importes (llega a todos los conectados del negocio): dice quién, y las cifras llegan al recargar el
+  // turno. Sin «Ver turnos» no se pinta ningún recuadro.
   useShiftSocketEvents(venueId, {
     onShiftClosed: event => {
-      if (event.shiftId === shiftId) {
+      if (event.shiftId === shiftId && can('shifts:read')) {
         toast({
           title: t('notifications.shiftClosed'),
-          // Sin «Ver turnos» el aviso llega sin importes (hz:6ce9b604:D1): sólo el nombre, nunca un «$0.00» falso.
-          description:
-            event.totalSales == null
-              ? event.staffName
-              : t('notifications.shiftClosedDescription', {
-                  totalSales: Currency(event.totalSales),
-                }),
+          description: event.staffName,
         })
         queryClient.invalidateQueries({ queryKey: ['shift', venueId, shiftId] })
         queryClient.invalidateQueries({

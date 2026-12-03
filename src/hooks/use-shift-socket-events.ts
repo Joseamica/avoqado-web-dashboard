@@ -4,6 +4,9 @@ import { useSocket } from '@/context/SocketContext'
 /**
  * Shift Socket Event Types
  * Matches server-side events from avoqado-server/src/communication/sockets/types/index.ts
+ *
+ * 🔴 Aviso ligero: sólo dice QUÉ turno, de quién y cuándo. No trae importes (llega a todos los conectados del negocio,
+ * tengan o no «Ver turnos»): las cifras se piden a la API, que sí revisa el permiso.
  */
 export interface ShiftSocketEvent {
   shiftId: string
@@ -12,22 +15,9 @@ export interface ShiftSocketEvent {
   status: 'OPEN' | 'CLOSED'
   startTime: string
   endTime?: string
-  startingCash?: number
-  endingCash?: number
-  cashDeclared?: number | null
-  cashDifference?: number | null
-  totalSales?: number
-  totalTips?: number
-  totalOrders?: number
-  totalCashPayments?: number
-  totalCardPayments?: number
-  totalVoucherPayments?: number
-  totalOtherPayments?: number
-  totalProductsSold?: number
   venueId: string
   timestamp: string
   correlationId: string
-  metadata?: Record<string, any>
 }
 
 /**
@@ -58,7 +48,7 @@ export interface ShiftSocketEventCallbacks {
  *   },
  *   onShiftClosed: (event) => {
  *     console.log('Shift closed:', event.shiftId)
- *     toast.success(`Shift closed - Total sales: $${event.totalSales}`)
+ *     toast.success(`Shift closed by ${event.staffName}`)
  *     queryClient.invalidateQueries({ queryKey: ['shifts', venueId] })
  *   }
  * })
