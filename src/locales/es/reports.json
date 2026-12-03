@@ -986,6 +986,17 @@
     "beta": "Beta",
     "pageInfo": "Tus ventas del periodo: los totales, por canal y por método de pago, por hora o por día, y cuándo cae el dinero a tu banco.",
     "empty": "No hubo ventas en este periodo.",
+    "cancellations": {
+      "title": "Cancelaciones",
+      "help": "De las cuentas abiertas en este periodo",
+      "cancelled_one": "1 cuenta cancelada",
+      "cancelled_other": "{{count}} cuentas canceladas",
+      "withVoids_one": "1 cuenta con productos anulados",
+      "withVoids_other": "{{count}} cuentas con productos anulados",
+      "loading": "Cargando cancelaciones…",
+      "error": "No se pudieron cargar las cancelaciones",
+      "empty": "Sin cancelaciones en este periodo"
+    },
     "apart": "Aparte: no entra en «Neto cobrado»",
     "legend": {
       "positive": "Suma",

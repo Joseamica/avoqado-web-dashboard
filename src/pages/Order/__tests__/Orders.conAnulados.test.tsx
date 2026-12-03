@@ -1,0 +1,503 @@
+/**
+ * hz:e9a77248:A, ola final (Codex A r1 #2 y #3): Pedidos con «Con productos anulados» en la dirección.
+ * - La confirmación del SERVIDOR (`withVoids: true` en su resumen) sale sólo de la respuesta ACTUAL, nunca de una guardada de antes:
+ *   un SERVIDOR que volvió a una versión anterior ignora el filtro, y con una confirmación vieja se pediría la lista «filtrada» (que en
+ *   realidad trae todas) y se dejaría exportar.
+ * - En «Cancelados» el filtro se suspende también en el resumen general: ninguna petición lo lleva, y una falla de esa lectura filtrada
+ *   ya no esconde las pestañas. El filtro sigue en la dirección y vuelve al salir de la pestaña.
+ * Sólo se finge la red (`@/api`) y lo que necesita una sesión.
+ */
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import Orders from '../Orders'
+import { CancelacionesDelPeriodo } from '@/pages/Reports/components/CancelacionesDelPeriodo'
+
+type Params = Record<string, string | undefined>
+const m = vi.hoisted(() => ({
+  /** Cada lectura que hizo la pantalla. */
+  pedidas: [] as Array<{ url: string; params: Params }>,
+  /** Cada escritura (POST/PUT/…): un exporte en segundo plano es un POST. */
+  envios: [] as string[],
+  /** Cómo contesta el resumen pedido CON el filtro. */
+  resumenConFiltro: 'confirma' as 'confirma' | 'viejo' | 'falla',
+  /** Mientras no se suelte, el resumen pedido CON el filtro no contesta. */
+  compuerta: null as Promise<void> | null,
+  /** Cómo contesta el resumen general SIN el filtro (ni estados): el de las pestañas fuera de «Cancelados» con el filtro. */
+  resumenGeneral: 'ok' as 'ok' | 'colgado' | 'falla',
+  /** Si el resumen de «Cancelados» deja de contestar. */
+  canceladosColgado: false,
+  /** Si el listado deja de contestar. */
+  listaColgada: false,
+  /** Cuántas cuentas canceladas tiene el SERVIDOR ahora. */
+  canceladas: 2,
+  /** Los avisos del socket que escucha cada pantalla. Funciones normales: `mockReset` vaciaría un vi.fn(). */
+  manejadores: {} as Record<string, Array<(e?: unknown) => void>>,
+  t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
+  venue: {
+    venueId: 'v1',
+    venueSlug: 'mi-negocio',
+    fullBasePath: '/venues/mi-negocio',
+    venue: { id: 'v1', name: 'Un negocio', timezone: 'America/Mexico_City' },
+  },
+  auth: {
+    user: { id: 'u1', role: 'OWNER', venues: [] as unknown[] },
+    staffInfo: { role: 'OWNER' },
+    activeVenue: {
+      id: 'v1',
+      name: 'Un negocio',
+      timezone: 'America/Mexico_City',
+      currency: 'MXN',
+      organizationId: 'o1',
+      features: [],
+      modules: [],
+    },
+    allVenues: [] as unknown[],
+    checkFeatureAccess: () => true,
+  },
+}))
+
+const grupo = (status: string, count: number) => ({ status, count, total: count * 100, tipAmount: 0 })
+/** Una cuenta del listado, como la manda el SERVIDOR. */
+const cuenta = (i: number, status: string) => ({
+  id: `${status.toLowerCase()}-${i}`,
+  orderNumber: `ORD-${status === 'CANCELLED' ? 2000 + i : 1000 + i}`,
+  status,
+  total: 100,
+  subtotal: 100,
+  tipAmount: 0,
+  type: 'DINE_IN',
+  paymentStatus: status === 'COMPLETED' ? 'PAID' : 'PENDING',
+  createdAt: '2026-12-01T18:00:00.000Z',
+  updatedAt: '2026-12-01T18:00:00.000Z',
+  items: [],
+  payments: [],
+  actions: [],
+})
+/** Lo que contesta el listado: las mismas cuentas que cuenta el resumen (3 cobradas, o las canceladas en «Cancelados»). */
+const listado = (filas: ReturnType<typeof cuenta>[]) => ({ data: { data: filas, meta: { total: filas.length, totalPages: 1, page: 1 } } })
+const resumen = (extra: Record<string, unknown> = {}) => ({
+  groups: [grupo('COMPLETED', 3)],
+  filteredGroups: [grupo('COMPLETED', 3)],
+  total: 3,
+  filteredTotal: 3,
+  ...extra,
+})
+
+vi.mock('@/api', () => {
+  const get = async (url: string, config?: { params?: Params }) => {
+    const params = config?.params ?? {}
+    m.pedidas.push({ url, params })
+    if (url.endsWith('/orders/summary')) {
+      if (params.withVoids === '1') {
+        if (m.compuerta) await m.compuerta
+        if (m.resumenConFiltro === 'falla') throw new Error('500')
+        return { data: { data: resumen(m.resumenConFiltro === 'confirma' ? { withVoids: true } : {}) } }
+      }
+      if (params.statuses === 'CANCELLED' && m.canceladosColgado) return new Promise(() => {})
+      if (params.statuses === 'CANCELLED') {
+        const g = [grupo('CANCELLED', m.canceladas)]
+        return { data: { data: { groups: g, filteredGroups: g, total: m.canceladas, filteredTotal: m.canceladas } } }
+      }
+      if (params.statuses !== 'CANCELLED') {
+        if (m.resumenGeneral === 'colgado') return new Promise(() => {})
+        if (m.resumenGeneral === 'falla') throw new Error('500')
+      }
+      return {
+        data: {
+          data:
+            params.statuses === 'CANCELLED'
+              ? { groups: [grupo('CANCELLED', 2)], filteredGroups: [grupo('CANCELLED', 2)], total: 2, filteredTotal: 2 }
+              : resumen(),
+        },
+      }
+    }
+    if (url.endsWith('/orders/filter-options'))
+      return { data: { data: { statuses: [], types: [], hasFastSales: false, tables: [], waiters: [] } } }
+    if (url.endsWith('/orders')) {
+      if (m.listaColgada) return new Promise(() => {})
+      if (params.statuses === 'CANCELLED') return listado(Array.from({ length: m.canceladas }, (_, i) => cuenta(i + 1, 'CANCELLED')))
+      return listado([1, 2, 3].map(i => cuenta(i, 'COMPLETED')))
+    }
+    if (url.includes('pay-later-aging')) return { data: { data: { summary: { total_balance: 0, total_count: 0 } } } }
+    return new Promise(() => {})
+  }
+  const post = (url: string) => {
+    m.envios.push(url)
+    return Promise.resolve({ data: { data: {} } })
+  }
+  return { default: { get, post, put: post, patch: post, delete: post } }
+})
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
+vi.mock('@/context/SocketContext', () => {
+  const socket = {
+    on: (evento: string, fn: (e?: unknown) => void) => void (m.manejadores[evento] ??= []).push(fn),
+    off: (evento: string, fn: (e?: unknown) => void) => void (m.manejadores[evento] = (m.manejadores[evento] ?? []).filter(f => f !== fn)),
+  }
+  const nada = () => {}
+  return { useSocket: () => ({ socket, isConnected: true, joinVenueRoom: nada, leaveVenueRoom: nada }) }
+})
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => m.auth }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, role: 'OWNER', getDataScope: () => 'venue' }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useTierFeatureAccess: () => ({ hasAccess: true }),
+  useVenueTier: () => ({ hasFeatureAccess: () => true }),
+}))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: () => null }))
+vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => <div data-testid="filtro-fechas" /> }))
+vi.mock('@/components/AddToAIButton', () => ({ AddToAIButton: () => null, default: () => null }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: m.t, i18n: { language: 'es' } }),
+  Trans: () => null,
+  initReactI18next: { type: '3rdParty', init: () => undefined },
+}))
+vi.mock('@/components/ui/tooltip', () => ({
+  TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}))
+
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
+Element.prototype.scrollIntoView = () => {}
+
+vi.setConfig({ testTimeout: 30_000 })
+configure({ asyncUtilTimeout: 5_000 })
+
+const DESDE = '2026-11-02T06:00:00.000Z'
+const HASTA = '2026-12-02T05:59:59.999Z'
+
+/** La dirección vigente, para ver si el filtro sigue en ella. */
+function Direccion() {
+  return <output data-testid="direccion">{useLocation().search}</output>
+}
+
+let client: QueryClient
+function pintar(busqueda: string, antes?: (c: QueryClient) => void) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })
+  antes?.(client)
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/orders?${busqueda}`]}>
+        <Routes>
+          <Route path="/orders" element={<Orders />} />
+        </Routes>
+        <Direccion />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+const lista = () => m.pedidas.filter(p => p.url.endsWith('/orders'))
+const resumenes = () => m.pedidas.filter(p => p.url.endsWith('/orders/summary'))
+const direccion = () => new URLSearchParams(screen.getByTestId('direccion').textContent ?? '')
+const exportar = () => screen.getByRole('button', { name: 'export.button' })
+
+beforeEach(() => {
+  m.pedidas = []
+  m.envios = []
+  m.resumenConFiltro = 'confirma'
+  m.compuerta = null
+  m.resumenGeneral = 'ok'
+  m.canceladosColgado = false
+  m.canceladas = 2
+  m.listaColgada = false
+  for (const k of Object.keys(m.manejadores)) delete m.manejadores[k]
+})
+afterEach(() => {
+  cleanup()
+  client?.clear()
+})
+
+describe('Pedidos · la confirmación de «Con productos anulados» sale de la respuesta actual', () => {
+  /** La llave del resumen general con el filtro (sin otros filtros), como la arma la pantalla. */
+  const llaveConFiltro = ['orders-summary', 'v1', [], [], [], [], { from: new Date(DESDE), to: new Date(HASTA) }, '', null, null, true]
+
+  it('con una confirmación guardada de antes y el SERVIDOR que ya no la da: no pide la lista filtrada, no deja exportar y apaga el filtro', async () => {
+    let soltar = () => {}
+    m.compuerta = new Promise<void>(r => (soltar = r))
+    m.resumenConFiltro = 'viejo'
+    // Lo que quedó guardado cuando el SERVIDOR sí entendía el filtro.
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`, c => c.setQueryData(llaveConFiltro, resumen({ withVoids: true })))
+
+    // Mientras no llega la respuesta de ahora, lo guardado no confirma nada.
+    await waitFor(() => expect(resumenes().some(p => p.params.withVoids === '1')).toBe(true))
+    expect(exportar()).toBeDisabled()
+    expect(lista().filter(p => p.params.withVoids)).toEqual([])
+
+    soltar()
+    // La respuesta de ahora no trae la marca: el filtro se apaga (conserva las fechas) y nunca se pidió la lista con él.
+    await waitFor(() => expect(direccion().get('withVoids')).toBeNull())
+    expect(direccion().get('from')).toBe(DESDE)
+    await waitFor(() => expect(lista().length).toBeGreaterThan(0))
+    expect(lista().filter(p => p.params.withVoids)).toEqual([])
+  })
+
+  it('con una confirmación guardada y el SERVIDOR que la sigue dando: vuelve a preguntar, y con la respuesta de ahora pide la lista y deja exportar', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`, c => c.setQueryData(llaveConFiltro, resumen({ withVoids: true })))
+    await waitFor(() => expect(lista().some(p => p.params.withVoids === '1')).toBe(true))
+    expect(resumenes().some(p => p.params.withVoids === '1')).toBe(true)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    expect(direccion().get('withVoids')).toBe('1')
+  })
+
+  it('sin nada guardado y el SERVIDOR que confirma: lista filtrada y «Exportar» habilitado', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(lista().some(p => p.params.withVoids === '1')).toBe(true))
+    await waitFor(() => expect(exportar()).toBeEnabled())
+  })
+})
+
+describe('Pedidos · «Cancelados» suspende el filtro también en el resumen general', () => {
+  it('con el filtro en la dirección, ninguna petición lleva `withVoids` y el filtro sigue en la dirección', async () => {
+    pintar(`tab=cancelled&withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(lista().some(p => p.params.statuses === 'CANCELLED')).toBe(true))
+    await screen.findByText('statusTabs.all')
+    expect(resumenes().length).toBeGreaterThanOrEqual(2)
+    expect(m.pedidas.filter(p => p.params.withVoids)).toEqual([])
+    // Sin confirmación que pedir, no se apaga: al salir de «Cancelados» vuelve como estaba.
+    expect(direccion().get('withVoids')).toBe('1')
+    expect(exportar()).toBeEnabled()
+  })
+
+  it('una falla de la lectura filtrada no esconde las pestañas (en «Cancelados» ya no se pide)', async () => {
+    m.resumenConFiltro = 'falla'
+    pintar(`tab=cancelled&withVoids=1&from=${DESDE}&to=${HASTA}`)
+    expect(await screen.findByText('statusTabs.all')).toBeInTheDocument()
+    expect(screen.getByText('statusTabs.cancelled')).toBeInTheDocument()
+    expect(screen.queryByText('summaryUnavailable')).not.toBeInTheDocument()
+  })
+})
+
+describe('Pedidos · la pestaña activa dice el total de la misma respuesta que trae sus filas (Codex A r4 · R1)', () => {
+  const llaveCancelados = ['orders-summary', 'v1', 'cancelados', [], [], [], { from: new Date(DESDE), to: new Date(HASTA) }, '', null, null]
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+  const filas = () => screen.queryAllByText(/^#D-200\d$/)
+
+  it('la caché dice 2 y el listado de «Cancelados» llega con 3 filas (total 3): la pestaña dice 3, como el pie', async () => {
+    // El Resumen guardó 2; en el SERVIDOR ya hay 3 (una cancelación que llegó a media lectura).
+    m.canceladas = 3
+    m.canceladosColgado = true
+    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
+      c.setQueryData(llaveCancelados, {
+        groups: [grupo('CANCELLED', 2)],
+        filteredGroups: [grupo('CANCELLED', 2)],
+        total: 2,
+        filteredTotal: 2,
+      }),
+    )
+    await waitFor(() => expect(filas()).toHaveLength(3))
+    expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled3')
+  })
+
+  it('mientras el listado no llega, sigue el número de la caché (abre rápido)', async () => {
+    m.canceladas = 3
+    m.canceladosColgado = true
+    m.listaColgada = true
+    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`, c =>
+      c.setQueryData(llaveCancelados, {
+        groups: [grupo('CANCELLED', 2)],
+        filteredGroups: [grupo('CANCELLED', 2)],
+        total: 2,
+        filteredTotal: 2,
+      }),
+    )
+    await waitFor(() => expect(lista().some(p => p.params.statuses === 'CANCELLED')).toBe(true))
+    expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2')
+  })
+
+  it('«Activos» y «Completados» no lo toman: sus filas se filtran en el navegador desde el listado de «Todos»', async () => {
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    fireEvent.click(pestana('active'))
+    // El resumen dice 0 activas; el listado (de «Todos») trae 3 cuentas: el número sigue siendo el del resumen.
+    await waitFor(() => expect(pestana('active').textContent).toBe('statusTabs.active0'))
+  })
+})
+
+describe('Pedidos · con el filtro, un resumen sin la marca no se pinta (Codex A r3 · R1)', () => {
+  const llaveConFiltro = ['orders-summary', 'v1', [], [], [], [], { from: new Date(DESDE), to: new Date(HASTA) }, '', null, null, true]
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+
+  it('una respuesta sin `withVoids: true` que guardó el Resumen (SERVIDOR anterior): «Todos» sin número y las tarjetas como cargando', async () => {
+    // El SERVIDOR anterior ignora el filtro: su total (40) es de TODAS las cuentas.
+    const sinMarca = { groups: [grupo('COMPLETED', 40)], filteredGroups: [grupo('COMPLETED', 40)], total: 40, filteredTotal: 40 }
+    m.compuerta = new Promise<void>(() => {})
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`, c => c.setQueryData(llaveConFiltro, sinMarca))
+    await waitFor(() => expect(resumenes().some(p => p.params.withVoids === '1')).toBe(true))
+    expect(pestana('all').textContent).toBe('statusTabs.all')
+    expect(pestana('completed').textContent).toBe('statusTabs.completed')
+    expect(document.body.textContent).not.toMatch(/40/)
+  })
+
+  it('con la marca, el número sí se ve (el que guardó el Resumen, mientras Pedidos lo vuelve a confirmar)', async () => {
+    m.compuerta = new Promise<void>(() => {})
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`, c => c.setQueryData(llaveConFiltro, resumen({ withVoids: true })))
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+  })
+})
+
+describe('Pedidos · las pestañas nunca dependen del resumen general (Codex A r2 · R3)', () => {
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+  const LLAVES = ['all', 'active', 'completed', 'cancelled']
+
+  it('con la caché fría al tocar «Cancelados» (el resumen general todavía no llega), las cuatro pestañas siguen a la vista', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(lista().some(p => p.params.withVoids === '1')).toBe(true))
+    m.resumenGeneral = 'colgado'
+    fireEvent.click(pestana('cancelled'))
+    await waitFor(() => expect(lista().some(p => p.params.statuses === 'CANCELLED')).toBe(true))
+    for (const llave of LLAVES) expect(pestana(llave)).toBeInTheDocument()
+    // Sus números sólo cuando se conocen: el de «Cancelados» sí (su propia lectura), los otros tres todavía no.
+    await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2'))
+    expect(pestana('all').textContent).toBe('statusTabs.all')
+    expect(pestana('completed').textContent).toBe('statusTabs.completed')
+  })
+
+  it('si el resumen general falla, en «Cancelados» las cuatro pestañas siguen a la vista (sin sus números) y sus tarjetas también', async () => {
+    m.resumenGeneral = 'falla'
+    pintar(`tab=cancelled&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2'))
+    for (const llave of LLAVES) expect(pestana(llave)).toBeInTheDocument()
+    expect(pestana('all').textContent).toBe('statusTabs.all')
+    expect(screen.queryByText('summaryUnavailable')).not.toBeInTheDocument()
+  })
+
+  it('si el resumen general falla en «Todos», las pestañas siguen y sólo las tarjetas dicen «Reintentar»', async () => {
+    m.resumenGeneral = 'falla'
+    pintar(`from=${DESDE}&to=${HASTA}`)
+    expect(await screen.findByText('summaryUnavailable')).toBeInTheDocument()
+    for (const llave of LLAVES) expect(pestana(llave)).toBeInTheDocument()
+    // «Todos» (la activa) dice el total de su propio listado; «Completados» no lo sabe sin el resumen.
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+    expect(pestana('completed').textContent).toBe('statusTabs.completed')
+  })
+})
+
+describe('Pedidos · «Exportar» con el filtro no se usa mientras la confirmación se vuelve a leer (Codex A r2 · R2)', () => {
+  it('el botón se apaga mientras la lectura que confirma va en vuelo, y vuelve con la respuesta que confirma', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+
+    let soltar = () => {}
+    m.compuerta = new Promise<void>(r => (soltar = r))
+    // Un aviso del SERVIDOR (o cualquier mutación) vuelve a leer el resumen: mientras tanto la confirmación de antes no vale.
+    void client.invalidateQueries({ queryKey: ['orders-summary'] })
+    await waitFor(() => expect(exportar()).toBeDisabled())
+
+    soltar()
+    await waitFor(() => expect(exportar()).toBeEnabled())
+  })
+
+  it('con el diálogo ya abierto, su «Exportar» tampoco envía mientras la confirmación se vuelve a leer', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    fireEvent.click(exportar())
+    const enviar = await screen.findByRole('button', { name: 'Exportar' })
+    expect(enviar).toBeEnabled()
+
+    m.compuerta = new Promise<void>(() => {})
+    void client.invalidateQueries({ queryKey: ['orders-summary'] })
+    await waitFor(() => expect(enviar).toBeDisabled())
+    fireEvent.click(enviar)
+    expect(m.envios).toEqual([])
+    expect(m.pedidas.filter(p => p.url.endsWith('/orders/export'))).toEqual([])
+    expect(screen.getByText('exportDialog.waitingConfirmation')).toBeInTheDocument()
+  })
+
+  it('si esa relectura se queda en pausa (sin internet), el botón y el envío del diálogo siguen apagados (Codex A r3 · R2)', async () => {
+    pintar(`withVoids=1&from=${DESDE}&to=${HASTA}`)
+    await waitFor(() => expect(exportar()).toBeEnabled())
+    fireEvent.click(exportar())
+    const enviar = await screen.findByRole('button', { name: 'Exportar' })
+    expect(enviar).toBeEnabled()
+
+    onlineManager.setOnline(false)
+    try {
+      // Sin red la relectura queda en `paused`: `isFetching` es falso y la respuesta vieja sigue «success».
+      void client.invalidateQueries({ queryKey: ['orders-summary'] })
+      await waitFor(() => expect(enviar).toBeDisabled())
+      // El de la página, detrás del diálogo (Radix lo marca `aria-hidden`).
+      expect(screen.getByRole('button', { name: 'export.button', hidden: true })).toBeDisabled()
+      fireEvent.click(enviar)
+      expect(m.envios).toEqual([])
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+})
+
+describe('Resumen de ventas → Pedidos: el renglón y Pedidos leen la MISMA entrada de la caché (Codex A r2 · R1)', () => {
+  /** Pinta el renglón del Resumen con el periodo y devuelve las direcciones de sus dos enlaces. */
+  async function enlacesDelRenglon() {
+    const { renglon, ...out } = await pintarRenglon()
+    renglon.unmount()
+    return out
+  }
+  async function pintarRenglon() {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1 } } })
+    const renglon = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CancelacionesDelPeriodo venueId="v1" fullBasePath="" startDate={DESDE} endDate={HASTA} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const canceladas = await screen.findByRole('link', { name: 'salesSummary.cancellations.cancelled' })
+    const anuladas = screen.getByRole('link', { name: 'salesSummary.cancellations.withVoids' })
+    return { renglon, canceladas: canceladas.getAttribute('href')!, anuladas: anuladas.getAttribute('href')! }
+  }
+  const abrirPedidos = (href: string) =>
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[href]}>
+          <Routes>
+            <Route path="/orders" element={<Orders />} />
+          </Routes>
+          <Direccion />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  const pestana = (llave: string) => screen.getByRole('button', { name: new RegExp(`^statusTabs\\.${llave}`) })
+
+  it('la cifra de canceladas: «Cancelados» abre con el mismo número, sin volver a pedirlo', async () => {
+    const { canceladas } = await enlacesDelRenglon()
+    const pedidasAntes = resumenes().filter(p => p.params.statuses === 'CANCELLED').length
+    expect(pedidasAntes).toBe(1)
+    // Si Pedidos tuviera su propia entrada, tendría que preguntar y no sabría el número.
+    m.canceladosColgado = true
+    abrirPedidos(canceladas)
+    await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled2'))
+    expect(resumenes().filter(p => p.params.statuses === 'CANCELLED')).toHaveLength(pedidasAntes)
+  })
+
+  it('aviso de una cancelación y clic a los 0.5 s (antes de que el renglón relea): Pedidos vuelve a pedir el conteo y termina en el número nuevo (Codex A r3 · R1)', async () => {
+    const { renglon, canceladas } = await pintarRenglon()
+    const pedidasAntes = resumenes().filter(p => p.params.statuses === 'CANCELLED').length
+    // CAJERA cancela otra cuenta: el SERVIDOR ya tiene 3 y avisa.
+    m.canceladas = 3
+    act(() => void (m.manejadores['order_updated'] ?? []).forEach(fn => fn({ orderId: 'o9', venueId: 'v1' })))
+    await act(async () => void (await new Promise(r => setTimeout(r, 500))))
+    // DUEÑO toca la cifra a los 0.5 s: el renglón se va (y con él su temporizador de 2 s).
+    renglon.unmount()
+    abrirPedidos(canceladas)
+    await waitFor(() => expect(pestana('cancelled').textContent).toBe('statusTabs.cancelled3'))
+    expect(resumenes().filter(p => p.params.statuses === 'CANCELLED').length).toBeGreaterThan(pedidasAntes)
+  })
+
+  it('la cifra de productos anulados: Pedidos abre con el mismo total mientras lo vuelve a confirmar', async () => {
+    const { anuladas } = await enlacesDelRenglon()
+    expect(new URLSearchParams(anuladas.split('?')[1]).get('withVoids')).toBe('1')
+    m.compuerta = new Promise<void>(() => {})
+    abrirPedidos(anuladas)
+    // El total (3) es el de la entrada que llenó el renglón: la lectura nueva de Pedidos sigue detenida.
+    await waitFor(() => expect(pestana('all').textContent).toBe('statusTabs.all3'))
+  })
+})

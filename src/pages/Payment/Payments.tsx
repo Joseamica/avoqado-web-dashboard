@@ -1537,6 +1537,7 @@ export default function Payments() {
           footer={
             <InfiniteScrollFooter
               loadedCount={filteredPayments.length}
+              fetchedCount={paymentsLoaded.length}
               totalCount={totalPayments || undefined}
               hasMore={!!hasNextPage}
               isFetching={isFetchingNextPage}

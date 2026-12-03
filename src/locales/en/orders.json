@@ -45,6 +45,11 @@
     "completed": "Completed",
     "cancelled": "Cancelled"
   },
+  "filters": {
+    "withVoids": "With voided items",
+    "withVoidsOn": "Yes",
+    "withVoidsUnavailable": "This filter isn't available yet"
+  },
   "summaryCards": {
     "orders": "Orders",
     "total": "Total",

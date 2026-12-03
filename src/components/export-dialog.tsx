@@ -55,6 +55,9 @@ export interface ExportDialogProps {
   segundoPlano?: { venueId: string; kind: string }
   /** Formatos que se ofrecen (por omisión los tres). Un exporte sin GET viejo, como el Historial de inventario, no tiene PDF. */
   formatos?: ExportFormat[]
+  /** La página todavía no confirma que el SERVIDOR aplica sus filtros (p. ej. «Con productos anulados» mientras se vuelve a leer su
+   *  confirmación): no se envía, se dice por qué, y se vuelve a revisar al momento de enviar (hz:e9a77248:A, Codex A r2 · R2). */
+  envioBloqueado?: boolean
 }
 
 const TODOS_LOS_FORMATOS: ExportFormat[] = ['csv', 'xlsx', 'pdf']
@@ -82,6 +85,7 @@ export function ExportDialog({
   activeFilterSummary,
   segundoPlano,
   formatos = TODOS_LOS_FORMATOS,
+  envioBloqueado = false,
 }: ExportDialogProps) {
   const { t } = useTranslation()
   const { toast } = useToast()
@@ -128,7 +132,7 @@ export function ExportDialog({
       return
     }
 
-    if (enCurso.current) return
+    if (enCurso.current || envioBloqueado) return
     enCurso.current = true
     setIsExporting(true)
     try {
@@ -218,15 +222,18 @@ export function ExportDialog({
       title={title}
       contentClassName="bg-muted/30"
       actions={
-        <Button
-          onClick={handleExport}
-          disabled={isExporting || selectedColumns.size === 0 || armando}
-          className="gap-2"
-          data-tour="export-dialog-submit"
-        >
-          {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-          {t('exportDialog.export', { defaultValue: 'Exportar' })}
-        </Button>
+        <div className="flex items-center gap-3">
+          {envioBloqueado && <span className="text-xs text-muted-foreground">{t('exportDialog.waitingConfirmation')}</span>}
+          <Button
+            onClick={handleExport}
+            disabled={isExporting || selectedColumns.size === 0 || armando || envioBloqueado}
+            className="gap-2"
+            data-tour="export-dialog-submit"
+          >
+            {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {t('exportDialog.export', { defaultValue: 'Exportar' })}
+          </Button>
+        </div>
       }
     >
       <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
