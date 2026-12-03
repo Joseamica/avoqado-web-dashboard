@@ -40,11 +40,12 @@ export default function HomeDashboardCharts() {
           }
         : { fuente: dashboardData.fuentes.ventas, actual: dashboardData.ventasQuery, anterior: dashboardData.compareVentasQuery },
     )
-  const actualCaida = lecturas.filter(l => l.fuente.estado === 'caido')
+  // hz:117e7d39:D8 (Codex r6 #1): cada aviso culpa a la lectura que de verdad se detuvo (falló o quedó en pausa sin red), y su
+  // «Reintentar» pide sólo esa: no cancela otra que sigue en camino.
+  const detenida = (q: { isError: boolean; isPaused: boolean }) => q.isError || q.isPaused
+  const actualCaida = lecturas.filter(l => l.fuente.estado === 'caido' || l.actual.isPaused)
   // Si cayó el periodo anterior de `basic-metrics`, ninguna tarjeta se compara: lo dice su propio aviso (Codex r1 #3).
-  const anteriorCaida = dashboardData.comparacionCaida
-    ? []
-    : lecturas.filter(l => l.fuente.estado === 'listo' && l.fuente.comparacion === 'caido')
+  const anteriorCaida = dashboardData.comparacionCaida ? [] : lecturas.filter(l => !actualCaida.includes(l) && detenida(l.anterior))
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -99,7 +100,7 @@ export default function HomeDashboardCharts() {
                 onRetry={() =>
                   actualCaida.forEach(l => {
                     void l.actual.refetch()
-                    if (l.fuente.comparacion === 'caido') void l.anterior.refetch()
+                    if (detenida(l.anterior)) void l.anterior.refetch()
                   })
                 }
               >

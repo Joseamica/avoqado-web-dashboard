@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoDeLectura, estadoDelDesglose } from '../useDashboardData'
+import { comparable, estadoDeLectura, estadoDelDesglose } from '../useDashboardData'
 
 const v = { grossSales: 100, discounts: 0, refunds: 0, netSales: 100 }
 const q = (
@@ -24,8 +24,8 @@ describe('estado de UNA lectura del desglose de ventas', () => {
     ['falló y se reintenta', 'cargando', q({ isError: true, isFetching: true })],
     ['falló una recarga (TanStack guarda lo viejo)', 'caido', q({ isError: true, data: { ventas: v } })],
     ['falló una recarga y se reintenta', 'cargando', q({ isError: true, isFetching: true, data: { ventas: v } })],
-    // El Inicio no cambia con D1: sin red (consulta pausada) sigue «cargando», como en develop (Codex r5 #1).
-    ['sin red antes de llegar (pausada)', 'cargando', q({ isPending: true, isPaused: true })],
+    // hz:117e7d39:D8: una sola regla en todo el panel; sin red (consulta pausada) es caída, con su «Reintentar».
+    ['sin red antes de llegar (pausada)', 'caido', q({ isPending: true, isPaused: true })],
     ['sin red, pero ya había llegado', 'listo', q({ isPaused: true, data: { ventas: v } })],
   ] as const)('%s → %s', (_, esperado, lectura) => {
     const r = estadoDelDesglose(lectura)
@@ -40,5 +40,23 @@ describe('estado de una lectura aparte (indicadores de «Gráficas (Home)», hz:
   })
   it('sin red pero ya había llegado → listo', () => {
     expect(estadoDeLectura({ isPending: false, isFetching: false, isError: false, isPaused: true }, { n: 1 }).estado).toBe('listo')
+  })
+})
+
+describe('una flecha sólo compara lecturas quietas (hz:117e7d39:D8, founder «A»)', () => {
+  const quieta = { isError: false, isFetching: false, isPaused: false }
+  it.each([
+    ['quieta y con dato', quieta, { n: 1 }, true],
+    ['sin dato', quieta, null, false],
+    [
+      'se está volviendo a pedir (recarga normal, reintento tras una falla o recarga que canceló otra)',
+      { ...quieta, isFetching: true },
+      { n: 1 },
+      false,
+    ],
+    ['falló (TanStack guarda lo de antes)', { ...quieta, isError: true }, { n: 1 }, false],
+    ['sin red (pausada) con un dato de antes', { ...quieta, isPaused: true }, { n: 1 }, false],
+  ] as const)('%s → %s', (_, q, valor, esperado) => {
+    expect(comparable(q, valor)).toBe(esperado)
   })
 })

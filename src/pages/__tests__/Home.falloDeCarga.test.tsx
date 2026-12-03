@@ -12,8 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({
   actual: (() => Promise.resolve({})) as () => Promise<unknown>,
   compara: (() => Promise.resolve({})) as () => Promise<unknown>,
-  ventasActual: (() => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
-  ventasCompara: (() => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
+  ventasActual: (() =>
+    Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
+  ventasCompara: (() =>
+    Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })) as () => Promise<unknown>,
   calendario: (() => Promise.resolve({ data: [] })) as () => Promise<unknown>,
   puedeLiquidacion: true,
   ANIO_COMPARA: 2020,
@@ -39,9 +41,13 @@ vi.mock('@/services/availableBalance.service', () => ({
   getSettlementCalendar: () => m.calendario(),
   TransactionCardType: {},
 }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x', venue: { name: 'Mi negocio' } }) }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x', venue: { name: 'Mi negocio' } }),
+}))
 vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => ({ hasFeatureAccess: () => true }) }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ role: 'OWNER', can: (p: string) => p !== 'settlements:read' || m.puedeLiquidacion }) }))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({ role: 'OWNER', can: (p: string) => p !== 'settlements:read' || m.puedeLiquidacion }),
+}))
 vi.mock('@/utils/datetime', async importOriginal => {
   const rango = (anio: number) => ({ from: new Date(Date.UTC(anio, 9, 1)), to: new Date(Date.UTC(anio, 9, 2)) })
   return {
@@ -63,7 +69,9 @@ vi.mock('@/components/onboarding/HomeSetupChecklist', () => ({ HomeSetupChecklis
 vi.mock('@/components/onboarding/PaymentActivationCard', () => ({ PaymentActivationCard: () => null }))
 vi.mock('@/components/home/HomeDatePicker', () => ({ HomeDatePicker: () => <div data-testid="filtro-fechas" /> }))
 vi.mock('@/components/home/PerformanceChart', () => ({
-  PerformanceChart: ({ ocultarComparacion }: { ocultarComparacion?: boolean }) => <div data-testid="grafica" data-sin-comparacion={String(!!ocultarComparacion)} />,
+  PerformanceChart: ({ ocultarComparacion }: { ocultarComparacion?: boolean }) => (
+    <div data-testid="grafica" data-sin-comparacion={String(!!ocultarComparacion)} />
+  ),
 }))
 vi.mock('react-router-dom', async importOriginal => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
@@ -285,7 +293,9 @@ describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
     m.compara = () => Promise.resolve(ventas)
     m.ventasActual = () => Promise.resolve(desglose)
     m.ventasCompara = () =>
-      ++intentos === 1 ? Promise.reject(new Error('500')) : Promise.resolve({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
+      ++intentos === 1
+        ? Promise.reject(new Error('500'))
+        : Promise.resolve({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
     pintar()
     await screen.findByText('newHome.performance.compareVentasFailed')
     // La comparación de las tarjetas sí llegó: no se dice «sólo ves el periodo actual».
@@ -319,5 +329,86 @@ describe('Inicio · ventas netas, brutas, descuentos y devoluciones', () => {
     expect(within(filaDe('newHome.performance.details.grossSales')).queryByText('newHome.performance.ndLabel')).toBeNull()
     reintentoListo({ ventas: { grossSales: 900, discounts: 0, refunds: 0, netSales: 800 } })
     await waitFor(() => expect(document.body.textContent).toMatch(/\+25%/))
+  })
+})
+
+/** hz:117e7d39:D8 — en el Inicio, las flechas siguen la MISMA regla que «Gráficas (Home)». */
+describe('Inicio · flechas honestas (hz:117e7d39:D8)', () => {
+  const filaDe = (etiqueta: string) => screen.getByText(etiqueta).closest('div')?.parentElement as HTMLElement
+  const ayer = { summary: { totalAmount: 800, totalTips: 0, avgTipPercentage: 0, totalTransactions: 2 }, payments: [], reviews: [] }
+
+  it('ayer sin ventas: «Transacciones» dice «nuevo» (nunca «+100 %») y «Venta promedio», sin promedio antes, «N/D»', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () =>
+      Promise.resolve({ summary: { totalAmount: 0, totalTips: 0, avgTipPercentage: 0, totalTransactions: 0 }, payments: [], reviews: [] })
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.transactions')).getByText('comparison.new')).toBeInTheDocument())
+    expect(within(filaDe('newHome.performance.details.avgSale')).getByText('newHome.performance.ndLabel')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/100%/)
+  })
+
+  it('una recarga del periodo anterior que falla quita flechas y serie anterior, y avisa', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ayer)
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.transactions')).getByText('+50%')).toBeInTheDocument())
+    m.compara = () => Promise.reject(new Error('500'))
+    await client.refetchQueries({ queryKey: ['basic_metrics_compare'] }).catch(() => {})
+    await screen.findByText('newHome.performance.compareFailed')
+    expect(within(filaDe('newHome.performance.details.transactions')).queryByText(/%/)).toBeNull()
+    // Codex r2 #2: el aviso dice «sólo el periodo actual»: tampoco comparan las filas del desglose de ventas.
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText(/%|comparison\.new/)).toBeNull()
+    expect(screen.getByTestId('grafica')).toHaveAttribute('data-sin-comparacion', 'true')
+  })
+
+  it('dos ceros iguales dicen «Sin cambios», igual que las tarjetas de «Gráficas (Home)» (Codex r3 #5)', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ayer)
+    m.ventasActual = () => Promise.resolve({ ventas: { grossSales: 0, discounts: 0, refunds: 0, netSales: 0 } })
+    m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 0, discounts: 0, refunds: 0, netSales: 0 } })
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.grossSales')).getByText('noChange')).toBeInTheDocument())
+  })
+
+  it('sin red a media recarga del desglose de ayer: sus flechas esperan y sale su aviso con «Reintentar» (Codex r6 #2)', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ayer)
+    m.ventasActual = () => Promise.resolve({ ventas: { grossSales: 1000, discounts: 0, refunds: 0, netSales: 1000 } })
+    m.ventasCompara = () => Promise.resolve({ ventas: { grossSales: 800, discounts: 0, refunds: 0, netSales: 800 } })
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.grossSales')).getByText('+25%')).toBeInTheDocument())
+    onlineManager.setOnline(false)
+    void client.refetchQueries({ queryKey: ['home_ventas_compare'] })
+    await screen.findByText('newHome.performance.compareVentasFailed')
+    expect(within(filaDe('newHome.performance.details.grossSales')).queryByText(/%/)).toBeNull()
+  })
+
+  it('hoy todavía sin cobros: «Venta promedio» dice «—» sin insignia, no culpa al periodo anterior (Codex r2 #4)', async () => {
+    m.actual = () =>
+      Promise.resolve({ summary: { totalAmount: 0, totalTips: 0, avgTipPercentage: 0, totalTransactions: 0 }, payments: [], reviews: [] })
+    m.compara = () => Promise.resolve(ayer)
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.avgSale')).getByText('—')).toBeInTheDocument())
+    expect(within(filaDe('newHome.performance.details.avgSale')).queryByText('newHome.performance.ndLabel')).toBeNull()
+    expect(within(filaDe('newHome.performance.details.transactions')).getByText('-100%')).toBeInTheDocument()
+  })
+
+  it('una recarga de HOY que falla también quita las flechas (Codex r1 #3)', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve(ayer)
+    pintar()
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.transactions')).getByText('+50%')).toBeInTheDocument())
+    m.actual = () => Promise.reject(new Error('500'))
+    await client.refetchQueries({ queryKey: ['basic_metrics'] }).catch(() => {})
+    await waitFor(() => expect(within(filaDe('newHome.performance.details.transactions')).queryByText(/%/)).toBeNull())
+  })
+
+  it('con cobros del QR anterior sin leer, no compara (Codex r1 #4)', async () => {
+    m.actual = () => Promise.resolve(ventas)
+    m.compara = () => Promise.resolve({ ...ayer, legacyUnavailable: true })
+    pintar()
+    await waitFor(() => expect(document.body.textContent).toMatch(/1,000/))
+    expect(within(filaDe('newHome.performance.details.transactions')).queryByText(/%|comparison\.new/)).toBeNull()
+    expect(screen.getByTestId('grafica')).toHaveAttribute('data-sin-comparacion', 'true')
   })
 })
