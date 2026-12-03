@@ -205,6 +205,45 @@ describe('ConversionWizard · el borrador es de la sucursal donde se subió (Cod
     expect(screen.queryByText('Documento ya cargado')).not.toBeInTheDocument()
   })
 
+  it('🔴 r4 #2 · una INE vieja que termina después NO pisa la corregida (cierra a media subida, vuelve y sube otra)', async () => {
+    let terminarLaVieja!: () => void
+    const laVieja = new Promise<void>(r => (terminarLaVieja = r))
+    let subidas = 0
+    vi.mocked(api.post).mockImplementation((async (url: string) => {
+      if (url.includes('/venues/venue-a/upload-document') && ++subidas === 1) {
+        await laVieja
+        return { data: { success: true, data: { buffer: 'eA==', filename: 'vieja.pdf', mimeType: 'application/pdf' } } }
+      }
+      return { data: { success: true, data: { buffer: 'eA==', filename: 'nueva.png', mimeType: 'image/png' } } }
+    }) as never)
+    const asistente = () => (
+      <QueryClientProvider client={nuevoCliente()}>
+        <ConversionWizard open onOpenChange={vi.fn()} venueId="venue-a" venueSlug="venue-a" venueName="venue-a" />
+      </QueryClientProvider>
+    )
+    // DUEÑO sube la INE y cierra mientras dice «Subiendo archivo...».
+    const primera = render(asistente())
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    fireEvent.change(document.getElementById('idDocument') as HTMLInputElement, {
+      target: { files: [new File(['x'], 'ine-vieja.pdf', { type: 'application/pdf' })] },
+    })
+    await waitFor(() => expect(screen.getByText('Subiendo archivo...')).toBeInTheDocument())
+    primera.unmount()
+
+    // Vuelve, sube la INE corregida y ésa termina primero.
+    render(asistente())
+    await waitFor(() => expect(screen.getByText(/Paso 2/)).toBeInTheDocument())
+    fireEvent.change(document.getElementById('idDocument') as HTMLInputElement, {
+      target: { files: [new File(['x'], 'ine-corregida.png', { type: 'image/png' })] },
+    })
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(llave('venue-a')) ?? '{}').idDocumentUrl).toMatch(/ID\.png$/))
+
+    // La vieja termina al último: el borrador sigue con la corregida.
+    terminarLaVieja()
+    await new Promise(r => setTimeout(r, 50))
+    expect(JSON.parse(sessionStorage.getItem(llave('venue-a')) ?? '{}').idDocumentUrl).toMatch(/ID\.png$/)
+  })
+
   it('🔴 con StrictMode (doble montaje en desarrollo), al recargar sigue «Documento ya cargado» y el borrador no se borra', async () => {
     sessionStorage.setItem(llave('venue'), JSON.stringify({ idDocumentUrl: 'https://docs.example.com/venues/demo/ID.pdf' }))
 

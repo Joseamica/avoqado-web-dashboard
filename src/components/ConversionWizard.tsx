@@ -49,6 +49,13 @@ function leerBorrador(venueId: string): Partial<Record<string, string | null>> {
     return {}
   }
 }
+/**
+ * Gana la subida que EMPEZÓ al último, aunque termine primero (Codex r4 #2): si el dueño cierra a media subida, vuelve y sube
+ * la INE corregida, la vieja que termina después no la pisa. Vive fuera del componente porque la subida vieja puede venir de
+ * un asistente ya cerrado; una recarga corta las subidas en vuelo, así que no hace falta guardarlo en la pestaña.
+ */
+const ultimaSubida = new Map<string, number>()
+let turnoDeSubida = 0
 /** Lo guarda en el borrador de ESE negocio (el de la subida), aunque la pantalla ya muestre otro (Codex r3 #5). */
 function guardarEnBorrador(venueId: string, campo: string, url: string) {
   try {
@@ -594,13 +601,17 @@ export function ConversionWizard({ open, onOpenChange, venueId, venueSlug, venue
 
               // El documento es del negocio con el que EMPEZÓ la subida: si mientras tanto se cambió de sucursal, no se le pone al otro.
               const negocioDeLaSubida = venueId
+              const claveDeLaSubida = `${negocioDeLaSubida}:${id}`
+              const turno = ++turnoDeSubida
+              ultimaSubida.set(claveDeLaSubida, turno)
               const uploadedUrl = await uploadFile(selectedFile, docType)
-              if (uploadedUrl) {
+              const esLaUltima = ultimaSubida.get(claveDeLaSubida) === turno
+              if (uploadedUrl && esLaUltima) {
                 guardarEnBorrador(negocioDeLaSubida, `${id}Url`, uploadedUrl)
                 if (borradorDe.current === negocioDeLaSubida) setUrl(uploadedUrl)
               }
 
-              setUploading(false)
+              if (esLaUltima) setUploading(false)
               e.target.value = ''
             }
           }}
