@@ -29,6 +29,8 @@ type Parte = { code: string | null; palabra?: string }
 const LEALTAD: Parte = { code: 'LOYALTY_PROGRAM', palabra: 'loyalty' }
 const PROMOCIONES: Parte = { code: 'PROMOTIONS', palabra: 'promotions' }
 const RESERVAS: Parte = { code: 'RESERVATIONS', palabra: 'reservations' }
+// El corte de caja lo traen todos los planes; sólo el arqueo (contado contra esperado) depende del plan (Codex r1).
+const CAJA: Parte[] = [{ code: null, palabra: 'cashCut' }, { code: 'CASH_RECONCILIATION', palabra: 'cashCount' }]
 const solo = (code: string): Parte[] => [{ code }]
 /**
  * Qué funciones nombra cada viñeta, por giro, plan y número. Con una versión del editor, una viñeta sólo promete lo que su plan
@@ -40,13 +42,13 @@ const PARTES: Record<JuegoDeBeneficios, Record<'pro' | 'premium', Partial<Record
   restaurante: {
     pro: {
       2: [{ code: 'TABLE_SERVICE' }, { code: null, palabra: 'unlimitedUsers' }],
-      3: solo('CASH_RECONCILIATION'),
+      3: CAJA,
       4: [LEALTAD, PROMOCIONES, RESERVAS],
     },
     premium: { 2: solo('CFDI'), 3: solo('INVENTORY_TRACKING'), 4: solo('DELIVERY_CHANNELS') },
   },
   comercio: {
-    pro: { 3: solo('CASH_RECONCILIATION'), 4: [LEALTAD, PROMOCIONES] },
+    pro: { 3: CAJA, 4: [LEALTAD, PROMOCIONES] },
     premium: { 2: solo('CFDI'), 3: solo('INVENTORY_TRACKING'), 4: solo('AUTO_REORDER') },
   },
   servicios: {
@@ -54,7 +56,7 @@ const PARTES: Record<JuegoDeBeneficios, Record<'pro' | 'premium', Partial<Record
     premium: { 2: solo('CFDI'), 3: solo('COMMISSIONS'), 4: solo('ATTENDANCE_TRACKING') },
   },
   generico: {
-    pro: { 3: solo('CASH_RECONCILIATION'), 4: [LEALTAD, PROMOCIONES, RESERVAS] },
+    pro: { 3: CAJA, 4: [LEALTAD, PROMOCIONES, RESERVAS] },
     premium: { 2: solo('CFDI'), 3: solo('INVENTORY_TRACKING'), 4: solo('COMMISSIONS') },
   },
 }

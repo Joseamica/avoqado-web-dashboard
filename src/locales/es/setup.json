@@ -381,7 +381,9 @@
       "unlimitedUsers": "usuarios ilimitados",
       "loyalty": "lealtad",
       "promotions": "promociones",
-      "reservations": "reservas"
+      "reservations": "reservas",
+      "cashCut": "corte de caja",
+      "cashCount": "arqueo"
     },
     "benefits": {
       "pro": {

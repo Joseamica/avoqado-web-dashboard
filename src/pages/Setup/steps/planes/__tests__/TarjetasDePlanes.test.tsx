@@ -541,6 +541,15 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
     expect(textos('PREMIUM')).toEqual(['Todo lo de Pro', 'Facturación CFDI', 'Inventario con recetas y costeo'])
   })
 
+  it('el arqueo sale de Pro: la viñeta sigue prometiendo el corte de caja, que traen todos los planes (Codex r1)', () => {
+    ofertaActual.valor = v4Sin(['CASH_RECONCILIATION'], [])
+    for (const beneficios of ['restaurante', 'comercio', 'generico'] as const) {
+      const { unmount } = pinta({ beneficios, planQuote: cotizacionDeLaVersion(4) })
+      expect(textos('PRO')[2]).toBe('Corte de caja')
+      unmount()
+    }
+  })
+
   it('con las listas de hoy publicadas como versión del editor, las viñetas quedan idénticas en los 4 giros', () => {
     for (const beneficios of ['restaurante', 'comercio', 'servicios', 'generico'] as const) {
       ofertaActual.valor = OFERTA_V1

@@ -381,7 +381,9 @@
       "unlimitedUsers": "unlimited users",
       "loyalty": "loyalty",
       "promotions": "promotions",
-      "reservations": "reservations"
+      "reservations": "reservations",
+      "cashCut": "cash cut",
+      "cashCount": "register count"
     },
     "benefits": {
       "pro": {
