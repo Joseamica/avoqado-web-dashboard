@@ -5,8 +5,9 @@ import { useSocket } from '@/context/SocketContext'
  * Shift Socket Event Types
  * Matches server-side events from avoqado-server/src/communication/sockets/types/index.ts
  *
- * 🔴 Aviso ligero: sólo dice QUÉ turno, de quién y cuándo. No trae importes (llega a todos los conectados del negocio,
- * tengan o no «Ver turnos»): las cifras se piden a la API, que sí revisa el permiso.
+ * 🔴 Aviso ligero: sólo dice QUÉ turno, quién lo abrió o lo cerró (`staffName`, que puede venir vacío) y cuándo. No trae
+ * importes (llega a todos los conectados del negocio, tengan o no «Ver turnos»): las cifras se piden a la API, que sí
+ * revisa el permiso. Tampoco decide quién ve el recuadro: eso lo decide esa misma API (`recargarTrasAviso`).
  */
 export interface ShiftSocketEvent {
   shiftId: string
@@ -41,15 +42,11 @@ export interface ShiftSocketEventCallbacks {
  * @example
  * ```tsx
  * useShiftSocketEvents(venueId, {
- *   onShiftOpened: (event) => {
- *     console.log('Shift opened:', event.shiftId)
- *     toast.success(`Shift opened by ${event.staffName}`)
- *     queryClient.invalidateQueries({ queryKey: ['shifts', venueId] })
- *   },
- *   onShiftClosed: (event) => {
- *     console.log('Shift closed:', event.shiftId)
- *     toast.success(`Shift closed by ${event.staffName}`)
- *     queryClient.invalidateQueries({ queryKey: ['shifts', venueId] })
+ *   // El recuadro sale sólo si el SERVIDOR entrega los turnos al recargar (él revisa «Ver turnos»)
+ *   onShiftClosed: async (event) => {
+ *     if (await recargarTrasAviso(queryClient, { queryKey: ['shifts', venueId] })) {
+ *       toast({ title: 'Turno Cerrado', description: event.staffName })
+ *     }
  *   }
  * })
  * ```

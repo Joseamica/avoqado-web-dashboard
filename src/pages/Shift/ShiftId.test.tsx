@@ -1,7 +1,7 @@
 // Full-testing v2 · FAIL #2 (R3): un turno de sólo tarjetas de regalo tiene 0 órdenes de venta. El API ya decía
 // `stats.totalOrders: 0`, pero el respaldo `stats.totalOrders || orders.length` lo tomaba como «no vino» y pintaba «1 Órdenes».
 // 0 es un número válido: sólo se cae a la lista cuando el server no lo manda.
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,14 +10,20 @@ const m = vi.hoisted(() => ({
   turno: {} as Record<string, unknown>,
   dialogo: null as null | Record<string, unknown>,
   avisos: [] as Array<Record<string, unknown>>,
-  socket: {} as Record<string, (e: Record<string, unknown>) => void>,
+  socket: {} as Record<string, (e: Record<string, unknown>) => Promise<void>>,
   permisos: [] as string[],
+  niega: false,
 }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
 }))
-vi.mock('@/api', () => ({ default: { get: () => Promise.resolve({ data: m.turno }) } }))
+vi.mock('@/api', () => ({
+  default: {
+    get: () =>
+      m.niega ? Promise.reject(Object.assign(new Error('Forbidden'), { response: { status: 403 } })) : Promise.resolve({ data: m.turno }),
+  },
+}))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { timezone: 'America/Mexico_City' } }),
@@ -25,7 +31,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (p: Record<string, unknown>) => m.avisos.push(p) }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: () => {}, clearCustomSegment: () => {} }) }))
 vi.mock('@/hooks/use-shift-socket-events', () => ({
-  useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => void>) => {
+  useShiftSocketEvents: (_v: string, cb: Record<string, (e: Record<string, unknown>) => Promise<void>>) => {
     m.socket = cb
   },
 }))
@@ -135,7 +141,8 @@ describe('ShiftId · «Corregir conteo»', () => {
   })
 })
 
-// hz:6ce9b604:D1: el aviso de cierre no trae importes (llega a todos los conectados); el panel dice sólo quién cerró.
+// hz:6ce9b604:D1: el aviso de cierre no trae importes (llega a todos los conectados); el panel dice sólo quién cerró, y
+// sólo si el SERVIDOR le entrega el turno al recargarlo (él revisa «Ver turnos»): el permiso guardado en el panel no decide.
 describe('ShiftId · aviso en vivo de turno cerrado', () => {
   const abierto = {
     id: 's1',
@@ -152,24 +159,28 @@ describe('ShiftId · aviso en vivo de turno cerrado', () => {
   async function abrirDetalle(permisos: string[]) {
     m.turno = abierto
     m.avisos = []
+    m.niega = false
     m.permisos = permisos
     pintar()
     await screen.findByText('detail.stats.orders')
   }
 
-  it('con «Ver turnos»: «Turno cerrado» con el nombre y nunca una cifra, ni la que mande un SERVIDOR anterior', async () => {
-    await abrirDetalle(['shifts:read'])
-    m.socket.onShiftClosed(cierre)
-    m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
-    expect(m.avisos).toEqual([
-      { title: 'notifications.shiftClosed', description: 'Cajera Uno' },
-      { title: 'notifications.shiftClosed', description: 'Cajera Uno' },
-    ])
+  it('el SERVIDOR entrega el turno: «Turno cerrado» con el nombre y nunca una cifra, ni la que mande un SERVIDOR anterior', async () => {
+    await abrirDetalle([]) // el permiso guardado en el panel (aquí, aún sin cargar) no decide
+    await m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+    expect(m.avisos).toEqual([{ title: 'notifications.shiftClosed', description: 'Cajera Uno' }])
   })
 
-  it('sin «Ver turnos»: no se pinta ningún recuadro', async () => {
-    await abrirDetalle([])
-    m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
+  it('🔴 el SERVIDOR ya no entrega el turno (le quitaron «Ver turnos»): no se pinta ningún recuadro', async () => {
+    await abrirDetalle(['shifts:read']) // el panel todavía lo tiene guardado
+    m.niega = true
+    await m.socket.onShiftClosed({ ...cierre, totalSales: 4800 })
     expect(m.avisos).toEqual([])
+  })
+
+  it('el cierre de OTRO turno no pinta nada en este detalle', async () => {
+    await abrirDetalle(['shifts:read'])
+    await m.socket.onShiftClosed({ ...cierre, shiftId: 'otro' })
+    await waitFor(() => expect(m.avisos).toEqual([]))
   })
 })

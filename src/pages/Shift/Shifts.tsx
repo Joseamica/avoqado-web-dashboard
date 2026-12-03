@@ -37,6 +37,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import type { ShiftReference } from '@/types/chat-references'
 import { includesNormalized } from '@/lib/utils'
 import { CashDrawerSection } from './components/CashDrawerSection'
+import { recargarTrasAviso } from './recargarTrasAviso'
 
 export default function Shifts() {
   const { t, i18n } = useTranslation('shifts')
@@ -54,7 +55,6 @@ export default function Shifts() {
   // API sí dejaba entrar por `curl`.
   // Editar: gerente para arriba. Borrar: ADMIN/OWNER (decisión del founder, 3-sep-2026).
   const { can } = useAccess()
-  const canSeeShifts = can('shifts:read')
   const canEditShift = can('shifts:update')
   const canDeleteShift = can('shifts:delete')
   const hasChatbot = checkFeatureAccess('CHATBOT')
@@ -84,32 +84,29 @@ export default function Shifts() {
   const { data, isLoading } = listQuery
 
   // Real-time shift updates via Socket.IO
-  // El aviso no trae importes (llega a todos los conectados del negocio): dice quién, y el total se ve en la lista, que
-  // se recarga sola. Sin «Ver turnos» no se pinta ningún recuadro.
+  // El aviso no trae importes ni decide quién lo ve (llega a todos los conectados del negocio): sólo dispara la recarga de
+  // la lista —todas sus páginas—, que el SERVIDOR protege con «Ver turnos». El recuadro dice quién y sale cuando esa
+  // recarga contesta bien, junto con la fila ya al día; si el SERVIDOR la niega, no se pinta nada.
+  const listaDeTurnos = useMemo(
+    () => ({ predicate: (query: { queryKey: readonly unknown[] }) => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId }),
+    [venueId],
+  )
   useShiftSocketEvents(venueId, {
-    onShiftOpened: event => {
-      if (!canSeeShifts) return
-      console.log('🟢 Shift opened:', event.shiftId, 'by', event.staffName)
-      toast({
-        title: t('notifications.shiftOpened'),
-        description: `${event.staffName} - ${formatTime(event.startTime)}`,
-      })
-      // ✅ FIX: Invalidate ALL shift queries (including paginated ones)
-      queryClient.invalidateQueries({
-        predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
-      })
+    onShiftOpened: async event => {
+      if (await recargarTrasAviso(queryClient, listaDeTurnos)) {
+        toast({
+          title: t('notifications.shiftOpened'),
+          description: `${event.staffName} - ${formatTime(event.startTime)}`,
+        })
+      }
     },
-    onShiftClosed: event => {
-      if (!canSeeShifts) return
-      console.log('🔴 Shift closed:', event.shiftId)
-      toast({
-        title: t('notifications.shiftClosed'),
-        description: event.staffName,
-      })
-      // ✅ FIX: Invalidate ALL shift queries (including paginated ones)
-      queryClient.invalidateQueries({
-        predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
-      })
+    onShiftClosed: async event => {
+      if (await recargarTrasAviso(queryClient, listaDeTurnos)) {
+        toast({
+          title: t('notifications.shiftClosed'),
+          description: event.staffName,
+        })
+      }
     },
   })
 
