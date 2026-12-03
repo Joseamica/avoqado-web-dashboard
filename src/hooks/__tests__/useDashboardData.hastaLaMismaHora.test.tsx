@@ -5,7 +5,7 @@
  *
  * El hook y TanStack son de verdad; sólo se finge el reloj y el servicio que habla con el servidor.
  */
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -75,6 +75,12 @@ function montar(
     wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
   })
 }
+/** El dueño se va de la pestaña y vuelve a esa hora: el reloj del tablero se pone al día. */
+const volverALas = (iso: string) => {
+  act(() => focusManager.setFocused(false))
+  vi.setSystemTime(new Date(iso))
+  act(() => focusManager.setFocused(true))
+}
 /** Hasta dónde se pidió cada vez el periodo que empieza en `desde`. */
 const hasta = (que: string, desde: string) => red.pedidas.filter(p => p.que === que && p.desde === desde).map(p => p.hasta)
 
@@ -98,18 +104,20 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(result.current.comparisonLabel).toBe('comparison.yesterday + comparison.untilSameTime')
   })
 
-  it('al volver a pedir el periodo anterior, el corte es el de ESE momento (no el de cuando se eligió «Hoy»)', async () => {
-    red.responder = () => tarjetas
-    const { result } = montar({})
-    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+  it('«Reintentar» el periodo anterior lo vuelve a leer con el MISMO corte: uno solo para sus tarjetas y su desglose (Codex r1 #7)', async () => {
+    red.responder = que => (que === 'ventas' ? desglose : tarjetas)
+    const { result } = montar({ conDesglose: true })
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12]))
 
-    vi.setSystemTime(new Date('2026-12-02T18:07:00.000Z'))
+    vi.setSystemTime(new Date('2026-12-02T18:04:40.000Z'))
     await act(async () => {
+      await result.current.compareVentasQuery.refetch()
       await result.current.refetchCompareData()
     })
 
-    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, '2026-12-01T18:07:00.000Z'])
-    await waitFor(() => expect(result.current.comparacionHasta?.toISOString()).toBe('2026-12-01T18:07:00.000Z'))
+    expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12])
+    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12])
+    expect(result.current.comparacionHasta?.toISOString()).toBe(AYER_A_LAS_12)
   })
 
   it('un periodo que ya terminó (ayer contra antier) se compara completo y sin nota', async () => {
@@ -152,18 +160,19 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(hasta('indicadores', AYER.desde)).toEqual([AYER_A_LAS_12])
   })
 
-  it('el dueño deja la pestaña abierta toda la mañana: al volver, el periodo anterior se pide otra vez con la hora de ese momento', async () => {
-    red.responder = () => tarjetas
-    const { result } = montar({})
-    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+  it('el dueño deja la pestaña abierta toda la mañana: al volver, los dos periodos se piden otra vez, el anterior hasta la hora de ese momento', async () => {
+    red.responder = que => (que === 'ventas' ? desglose : tarjetas)
+    const { result } = montar({ conDesglose: true })
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12]))
 
-    act(() => focusManager.setFocused(false))
-    vi.setSystemTime(new Date('2026-12-02T21:00:00.000Z'))
-    act(() => focusManager.setFocused(true))
+    volverALas('2026-12-02T21:00:00.000Z')
 
     await waitFor(() => expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, '2026-12-01T21:00:00.000Z']))
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12, '2026-12-01T21:00:00.000Z']))
+    expect(result.current.comparacionHasta?.toISOString()).toBe('2026-12-01T21:00:00.000Z')
     // Codex r1 #1: «Hoy» también se vuelve a leer; si no, ayer avanzaba tres horas y hoy se quedaba en las 12:00.
     await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(2))
+    await waitFor(() => expect(hasta('ventas', HOY.desde)).toHaveLength(2))
   })
 
   it('🔴 Codex r1 #2: deja «Hoy» abierto y vuelve al día siguiente: el periodo ya terminó, el anterior se lee completo y sin nota', async () => {
@@ -171,22 +180,20 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     const { result } = montar({})
     await waitFor(() => expect(result.current.comparacionHasta?.toISOString()).toBe(AYER_A_LAS_12))
 
-    act(() => focusManager.setFocused(false))
-    vi.setSystemTime(new Date('2026-12-03T15:00:00.000Z'))
-    act(() => focusManager.setFocused(true))
+    volverALas('2026-12-03T15:00:00.000Z')
 
     await waitFor(() => expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER.hasta]))
     await waitFor(() => expect(result.current.comparacionHasta).toBeNull())
     expect(result.current.comparisonLabel).toBe('comparison.yesterday')
+    // «Hoy», que ya terminó, también tuvo su última lectura.
+    await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(2))
 
     // Ya leído completo, otra ida y vuelta no pide nada.
-    act(() => focusManager.setFocused(false))
-    vi.setSystemTime(new Date('2026-12-03T15:30:00.000Z'))
-    act(() => focusManager.setFocused(true))
+    volverALas('2026-12-03T15:30:00.000Z')
     await act(async () => {
       await new Promise(r => setTimeout(r, 50))
     })
-    expect(hasta('basico', AYER.desde)).toHaveLength(2)
+    expect(red.pedidas).toHaveLength(4)
   })
 
   it('🔴 Codex r1 #2: el periodo termina con la pestaña a la vista (medianoche): una lectura más, completa, y ya no se repite', async () => {
@@ -208,23 +215,34 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(hasta('basico', AYER.desde)).toHaveLength(2)
   })
 
-  it('🔴 Codex r1 #7: «Reintentar» sólo el desglose del periodo anterior lo lee hasta donde se leyeron sus tarjetas (un solo corte)', async () => {
+  it('🔴 Codex r2 #2: otro periodo actual con el MISMO periodo anterior (29-feb y 28-feb contra «año anterior»): el corte no se hereda', async () => {
+    red.responder = () => tarjetas
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionHasta?.toISOString()).toBe(AYER_A_LAS_12))
+
+    // El periodo actual pasa a uno que ya terminó; el anterior sigue siendo el mismo día.
+    act(() => result.current.setSelectedRange(rango(ANTIER)))
+
+    await waitFor(() => expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER.hasta]))
+    expect(result.current.comparacionHasta).toBeNull()
+  })
+
+  it('🔴 Codex r2 #6: al volver internet, cada lectura del periodo anterior se pide UNA vez (antes: con el corte viejo y otra con el nuevo)', async () => {
     red.responder = que => (que === 'ventas' ? desglose : tarjetas)
     const { result } = montar({ conDesglose: true })
     await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12]))
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
 
-    vi.setSystemTime(new Date('2026-12-02T18:04:40.000Z'))
+    vi.setSystemTime(new Date('2026-12-02T18:03:00.000Z'))
+    act(() => onlineManager.setOnline(false))
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toHaveLength(2))
     await act(async () => {
-      await result.current.compareVentasQuery.refetch()
+      await new Promise(r => setTimeout(r, 50))
     })
+
+    expect(hasta('basico', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12])
     expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12])
-
-    // Cuando las tarjetas del periodo anterior se vuelven a leer, el desglose las sigue solo, con el corte nuevo.
-    vi.setSystemTime(new Date('2026-12-02T18:07:00.000Z'))
-    await act(async () => {
-      await result.current.refetchCompareData()
-    })
-    await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12, AYER_A_LAS_12, '2026-12-01T18:07:00.000Z']))
   })
 
   it('🔴 Codex r1 #8: las reservas del periodo anterior completo se leen una vez, no en cada corte', async () => {
@@ -232,10 +250,7 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     const { result } = montar({ conIndicadores: true })
     await waitFor(() => expect(result.current.fuentes.indicadores.comparacion).toBe('listo'))
 
-    vi.setSystemTime(new Date('2026-12-02T18:07:00.000Z'))
-    await act(async () => {
-      await result.current.refetchCompareData()
-    })
+    volverALas('2026-12-02T18:07:00.000Z')
     await waitFor(() => expect(hasta('indicadores', AYER.desde)).toContain('2026-12-01T18:07:00.000Z'))
     await waitFor(() => expect(result.current.fuentes.indicadores.comparacion).toBe('listo'))
     expect(hasta('indicadores', AYER.desde).filter(h => h === AYER.hasta)).toHaveLength(1)
@@ -253,14 +268,12 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(result.current.etiquetaDeTarjeta.total_sales).toBeUndefined()
   })
 
-  it('ir y volver a la pestaña en menos de 5 minutos no vuelve a pedir nada', async () => {
+  it('ir y volver a la pestaña dentro del mismo paso de 5 minutos no vuelve a pedir nada', async () => {
     red.responder = () => tarjetas
     const { result } = montar({})
     await waitFor(() => expect(result.current.comparacionLista).toBe(true))
 
-    act(() => focusManager.setFocused(false))
-    vi.setSystemTime(new Date('2026-12-02T18:02:00.000Z'))
-    act(() => focusManager.setFocused(true))
+    volverALas('2026-12-02T18:02:00.000Z')
     await act(async () => {
       await new Promise(r => setTimeout(r, 50))
     })
@@ -268,13 +281,15 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     expect(red.pedidas).toHaveLength(2)
   })
 
-  it('🔴 Codex r1 #8: el Inicio cambia de «Hoy» a «Ayer» en dos pasos (el periodo y luego su comparación): no se pide nada de más', async () => {
+  it('🔴 Codex r1 #8: el Inicio cambia de «Hoy» a «Ayer» (el periodo y su comparación, en el mismo paso): no se pide nada de más', async () => {
     red.responder = () => tarjetas
     const { result } = montar({})
     await waitFor(() => expect(result.current.comparacionLista).toBe(true))
 
-    act(() => result.current.setSelectedRange(rango(AYER)))
-    act(() => result.current.setCompareRange(rango(ANTIER)))
+    act(() => {
+      result.current.setSelectedRange(rango(AYER))
+      result.current.setCompareRange(rango(ANTIER))
+    })
 
     await waitFor(() => expect(hasta('basico', ANTIER.desde)).toEqual([ANTIER.hasta]))
     await waitFor(() => expect(result.current.comparacionLista).toBe(true))
@@ -283,9 +298,10 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
   })
 
   it('mientras «Hoy» va a la mitad, los dos periodos se vuelven a pedir solos cada 5 minutos, el anterior con el corte nuevo', async () => {
-    red.responder = () => tarjetas
-    const { result } = montar({}, MEDIODIA, { shouldAdvanceTime: true })
+    red.responder = que => (que === 'ventas' ? desglose : tarjetas)
+    const { result } = montar({ conDesglose: true }, MEDIODIA, { shouldAdvanceTime: true })
     await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toHaveLength(1))
     expect(hasta('basico', AYER.desde)).toHaveLength(1)
 
     await act(async () => {
@@ -294,8 +310,11 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
 
     await waitFor(() => expect(hasta('basico', AYER.desde)).toHaveLength(2))
     expect(hasta('basico', AYER.desde)[1] >= '2026-12-01T18:05:00.000Z').toBe(true)
+    // Un solo corte: el desglose del periodo anterior se pide hasta la misma hora que sus tarjetas.
+    await waitFor(() => expect(hasta('ventas', AYER.desde)).toEqual([AYER_A_LAS_12, hasta('basico', AYER.desde)[1]]))
     // Codex r1 #1: y «Hoy» con él, para que las dos cifras sean del mismo momento.
     await waitFor(() => expect(hasta('basico', HOY.desde)).toHaveLength(2))
+    await waitFor(() => expect(hasta('ventas', HOY.desde)).toHaveLength(2))
   })
 
   it('un periodo que ya terminó no se vuelve a pedir solo', async () => {

@@ -472,6 +472,10 @@ export default function Home() {
                       onChange={range => {
                         setSelectedRange(range)
                         setActiveFilter('custom')
+                        // El periodo y su comparación cambian en el MISMO paso: con el periodo nuevo y la comparación vieja
+                        // se pedía una lectura que nadie usaba (hz:117e7d39:D9).
+                        const opciones = buildCompareOptions(range, venueTimezone, localeCode)
+                        applyComparison(opciones.find(o => o.id === compareOptionId) ?? opciones[0])
                       }}
                     />
 

@@ -1,5 +1,5 @@
-import { useState, useMemo, useCallback } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
@@ -131,21 +131,35 @@ export const useDashboardData = ({
   }, [t, venueTimezone])
 
   // hz:117e7d39:D9: si el periodo actual va a la mitad, el anterior se lee «hasta la misma hora» (como el Resumen de ventas): «Hoy» a
-  // las 12:00 contra «Ayer» completo decía que habías bajado. El corte se calcula al PEDIR (la llave no cambia: no nace una consulta
-  // por minuto). El refresco al cobrar es de D2.
+  // las 12:00 contra «Ayer» completo decía que habías bajado.
   //
-  // El reloj: mientras una lectura sea de ANTES de que el periodo actual terminara, se repite cada 5 minutos y al volver a la pestaña
-  // (si ya tiene 5 minutos; ir y venir entre pestañas no le carga consultas al servidor). Vale para los DOS periodos: así las dos
-  // cifras son del mismo momento (Codex r1 #1), y al terminar el periodo hay una lectura más, completa, en vez de un corte vencido
-  // (Codex r1 #2). Una lectura que nunca llegó no se reintenta sola: tiene su aviso con «Reintentar».
+  // UN solo reloj (Codex r2): `ahora` avanza a lo más una vez cada 5 minutos, con la pestaña a la vista (oculta no le carga
+  // consultas al servidor; al volver se pone al día). De `ahora` sale el corte del periodo anterior, que va en la llave de sus tres
+  // lecturas: cuando avanza, se piden solas y las tres dicen la misma hora. En ese mismo paso se relee el periodo actual, así las
+  // dos cifras son del mismo momento. Antes cada lectura decidía por su cuenta cuándo repetirse y hasta dónde cortar, y cada
+  // esquina (la respuesta que cruza la medianoche, el corte que no cambia, la reconexión) era un caso aparte.
   // ponytail: cada 5 minutos sea cual sea el largo del periodo; si «este año» pesa en el servidor, espaciarlo según su largo.
   const CINCO_MINUTOS = 5 * 60_000
-  type Lectura = { state: { dataUpdatedAt: number } }
-  const leidaAMedias = (q: Lectura) => q.state.dataUpdatedAt > 0 && q.state.dataUpdatedAt < +selectedRange.to
-  const reloj = {
-    refetchInterval: (q: Lectura) => (leidaAMedias(q) ? CINCO_MINUTOS : false),
-    refetchOnWindowFocus: (q: Lectura) => leidaAMedias(q) && Date.now() - q.state.dataUpdatedAt >= CINCO_MINUTOS,
-  }
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => {
+    const alDia = () => {
+      if (!focusManager.isFocused()) return
+      setAhora(antes => (Math.floor(Date.now() / CINCO_MINUTOS) > Math.floor(antes / CINCO_MINUTOS) ? Date.now() : antes))
+    }
+    const reloj = setInterval(alDia, 30_000)
+    const soltar = focusManager.subscribe(alDia)
+    return () => {
+      clearInterval(reloj)
+      soltar()
+    }
+  }, [CINCO_MINUTOS])
+  // Hasta dónde se lee el periodo anterior (un periodo que ya terminó o que no ha empezado, completo) y su llave.
+  const anteriorLeido = useMemo(
+    () => cortarALaMismaHora(selectedRange, compareRange, venueTimezone, new Date(ahora)),
+    [selectedRange, compareRange, venueTimezone, ahora],
+  )
+  const comparacionHasta: Date | null = +anteriorLeido.to < +compareRange.to ? anteriorLeido.to : null
+  const llaveDelAnterior = [anteriorLeido.from.toISOString(), anteriorLeido.to.toISOString()]
 
   // Basic metrics query (priority load)
   const basicQuery = useQuery({
@@ -155,26 +169,18 @@ export const useDashboardData = ({
     },
     staleTime: 0,
     gcTime: 0, // Don't cache results
-    ...reloj,
+    refetchOnWindowFocus: false,
     refetchOnMount: true,
   })
   const { data: basicData, isLoading: isBasicLoading, isError: isBasicError, error: basicError, refetch: refetchBasicData } = basicQuery
 
   // Comparison data query
   const compareQuery = useQuery({
-    // Sólo el periodo anterior en la llave: el Inicio cambia el periodo y, un instante después, su comparación; con el actual en la
-    // llave, ese instante pedía una lectura que nadie usaba (Codex r1 #8).
-    queryKey: ['basic_metrics_compare', venueId, compareRange.from.toISOString(), compareRange.to.toISOString()],
-    queryFn: async () => {
-      if (!compareType) return null
-      const rango = cortarALaMismaHora(selectedRange, compareRange, venueTimezone)
-      const datos = await dashboardService.getBasicMetrics(rango)
-      // Hasta dónde se leyó viaja con el dato: la nota «a la misma hora» dice lo que de verdad se comparó.
-      return datos && { ...datos, comparadoHasta: +rango.to < +compareRange.to ? rango.to : null }
-    },
+    queryKey: ['basic_metrics_compare', venueId, ...llaveDelAnterior],
+    queryFn: async () => (compareType ? await dashboardService.getBasicMetrics(anteriorLeido) : null),
     staleTime: 0,
     gcTime: 0, // Don't cache results
-    ...reloj,
+    refetchOnWindowFocus: false,
     refetchOnMount: true,
     enabled: !!compareType,
   })
@@ -184,12 +190,6 @@ export const useDashboardData = ({
   // sin red (pausada), caída. Una recarga normal que sí llega no quita la flecha.
   // Caída: falló, o se quiso volver a pedir sin red y quedó en pausa (Codex r5 #2 de D8: con su aviso y «Reintentar»).
   const comparacionCaida = estadoDeLectura(compareQuery, compareData).estado === 'caido' || compareQuery.isPaused
-  // hz:117e7d39:D9: el momento hasta donde se leyó el periodo anterior (`null` = completo).
-  const comparacionHasta: Date | null = compareData?.comparadoHasta ?? null
-  // Un solo corte para todo el periodo anterior (Codex r1 #7): su desglose y sus indicadores se leen hasta donde se leyeron sus
-  // tarjetas, así la leyenda y todas las flechas dicen la misma hora. Cuando el corte se mueve, la llave cambia y se piden solos.
-  const anteriorLeido = { from: compareRange.from, to: comparacionHasta ?? compareRange.to }
-  const llaveDelAnterior = [anteriorLeido.from.toISOString(), anteriorLeido.to.toISOString()]
   // D15: al periodo actual O al de comparación le pueden faltar cobros del sistema anterior de QR. Con el anterior a medias, el
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
@@ -206,7 +206,7 @@ export const useDashboardData = ({
     queryFn: () => dashboardService.getVentasDelInicio(selectedRange),
     staleTime: 0,
     gcTime: 0,
-    ...reloj,
+    refetchOnWindowFocus: false,
     enabled: conDesglose && basicData !== undefined,
   })
   const compareVentasQuery = useQuery({
@@ -225,7 +225,7 @@ export const useDashboardData = ({
     queryFn: (): Promise<IndicadoresDelTablero> => dashboardService.getIndicadores(selectedRange),
     staleTime: 0,
     gcTime: 0,
-    ...reloj,
+    refetchOnWindowFocus: false,
     enabled: conIndicadores && basicData !== undefined && !accesoCargando,
   })
   const compareIndicadoresQuery = useQuery({
@@ -249,6 +249,23 @@ export const useDashboardData = ({
     refetchOnWindowFocus: false,
     enabled: conIndicadores && !!compareType && compareData !== undefined && !accesoCargando,
   })
+
+  // En cada paso del reloj se relee también el periodo actual, mientras no hubiera terminado ya en el paso anterior: así hay una
+  // lectura más, completa, al terminar el periodo, y ahí se detiene. Una lectura que nunca llegó no se reintenta sola: tiene su
+  // aviso con «Reintentar».
+  const pasoAnterior = useRef(ahora)
+  useEffect(() => {
+    const antes = pasoAnterior.current
+    pasoAnterior.current = ahora
+    if (antes === ahora || antes >= +selectedRange.to) return
+    const releer = (q: { dataUpdatedAt: number; refetch: (o: { cancelRefetch: boolean }) => unknown }) =>
+      q.dataUpdatedAt > 0 && void q.refetch({ cancelRefetch: false })
+    releer(basicQuery)
+    if (conDesglose) releer(ventasQuery)
+    if (conIndicadores) releer(indicadoresQuery)
+    // Sólo al avanzar el reloj: cambiar de periodo ya pide sus lecturas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahora])
 
   // Register socket event handlers
   useSocketEvents(

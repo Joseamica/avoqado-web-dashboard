@@ -175,9 +175,12 @@ export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timez
   const anios = desde.year - antes.year
   // La unidad es la que mueve las DOS puntas del periodo (Codex r1 #3: el inicio de «últimos 30 días» también cuadra con «un mes
   // antes», y restar un mes perdía un día). La punta final se prueba en los dos sentidos: un mes completo acaba en el último día
-  // de SU mes (30-nov ↔ 31-dic).
+  // de SU mes (30-nov ↔ 31-dic). El inicio tiene que cuadrar de ida y de vuelta (Codex r2 #3): del 31-ene, «un mes después» cae
+  // en el 28-feb, pero del 28-feb «un mes antes» es el 28-ene; ahí la unidad son los 28 días.
   const mueve = (m: DurationLikeObject) =>
-    +antes.plus(m) === +desde && (+hastaAntes.plus(m) === +hasta || +hasta.minus(m) === +hastaAntes)
+    +antes.plus(m) === +desde &&
+    +desde.minus(m) === +antes &&
+    (+hastaAntes.plus(m) === +hasta || +hasta.minus(m) === +hastaAntes)
   const mover: DurationLikeObject = [
     { years: anios },
     { months: anios * 12 + desde.month - antes.month },
