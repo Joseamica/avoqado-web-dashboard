@@ -156,7 +156,10 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
     from: fromDt.minus({ days }).toJSDate(),
     to: toDt.minus({ days }).toJSDate(),
   }
-  const year = subtract(range, timezone, { years: 1 })
+  // Un rango a mano de más de un año menos un año se encimaba con el actual y el día del cruce contaba en los dos lados
+  // (hz:38821b26:D3). Como el SERVIDOR en el Resumen de ventas: el comparado termina, a más tardar, un instante antes.
+  const yearRaw = subtract(range, timezone, { years: 1 })
+  const year: DateRange = { from: yearRaw.from, to: new Date(Math.min(+yearRaw.to, +range.from - 1)) }
   return [
     { id: 'period', labelKey: 'period', sublabel: formatRangeLabel(period, timezone, locale), range: period, compareType: 'custom' },
     { id: 'year', labelKey: 'year', sublabel: formatRangeLabel(year, timezone, locale), range: year, compareType: 'custom' },
