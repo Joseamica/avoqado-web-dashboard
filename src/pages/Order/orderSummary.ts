@@ -60,3 +60,36 @@ export function orderCardsForTab(groups: OrderSummaryGroup[] | undefined, tab: s
   }
   return { count, total, avgTicket: count > 0 ? total / count : 0 }
 }
+
+// ─── Pestaña «Cancelados» (hz:e9a77248:D4, 2-dic-2026) ──────────────────────
+// El SERVIDOR deja fuera CANCELLED (y PENDING, DELETED) cuando no le llegan estados (`buildOrdersWhereClause`, 4-feb), y esta
+// pestaña (17-mar) filtraba en el navegador lo que ya había llegado: nació en 0 y vacía. Ahora la pestaña se las pide, y su
+// número sale de un resumen aparte pedido con esos estados. «Todos» no cambia (sigue sin canceladas, como la regla del SERVIDOR).
+
+/** Los estados que el listado (y el exporte) le piden al SERVIDOR. En «Cancelados» manda la pestaña: siempre CANCELLED, aunque
+ *  haya un filtro de estado (sus opciones nunca traen CANCELLED; si no, la tabla, el número y el exporte dirían cosas distintas,
+ *  Codex D4 r1 #1). En las demás pestañas, el filtro elegido o nada (la regla del SERVIDOR). */
+export function statusesDelListado(tab: string, statusFilter: string[]): string[] | undefined {
+  if (tab === 'cancelled') return [...ORDER_TAB_STATUSES.cancelled]
+  return statusFilter.length > 0 ? statusFilter : undefined
+}
+
+/** Los conteos de las pestañas; «Cancelados» sale del resumen aparte (los `groups` normales nunca la traen). */
+export function orderTabCountsConCanceladas(
+  groups: OrderSummaryGroup[] | undefined,
+  cancelledGroups: OrderSummaryGroup[] | undefined,
+): Record<OrderStatusTab, number> {
+  return { ...orderTabCounts(groups), cancelled: orderTabCounts(cancelledGroups).cancelled }
+}
+
+/** El número de «Cancelados»: sólo con su resumen leído y al día. Si la última lectura falló, aunque haya una anterior, sin
+ *  número: desde las otras pestañas uno viejo mentiría sin aviso (Codex D4 r3 #4). */
+export function numeroDeCancelados(cuenta: number, hayResumen: boolean, ultimaLecturaFallo: boolean): number | undefined {
+  return hayResumen && !ultimaLecturaFallo ? cuenta : undefined
+}
+
+/** Qué queda del filtro de estado al tocar «Borrar filtros». En «Cancelados» ese filtro está oculto (manda la pestaña) y no se
+ *  toca: al volver a «Todos», el dueño perdería algo que no vio borrar (Codex D4 r3 #1). */
+export function filtroDeEstadoAlBorrar(tab: string, statusFilter: string[]): string[] {
+  return tab === 'cancelled' ? statusFilter : []
+}
