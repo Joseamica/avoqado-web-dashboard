@@ -158,7 +158,8 @@ export const useDashboardData = ({
   // hz:117e7d39:D8: si hay contra qué comparar lo dice la MISMA regla de toda lectura del panel (`estadoDeLectura`). Una recarga
   // que falló (TanStack guarda lo de antes) o se está reintentando NO es comparación: sin flecha ni serie anterior hasta que llegue;
   // sin red (pausada), caída. Una recarga normal que sí llega no quita la flecha.
-  const comparacionCaida = estadoDeLectura(compareQuery, compareData).estado === 'caido'
+  // Caída: falló, o se quiso volver a pedir sin red y quedó en pausa (Codex r5 #2 de D8: con su aviso y «Reintentar»).
+  const comparacionCaida = estadoDeLectura(compareQuery, compareData).estado === 'caido' || compareQuery.isPaused
   // D15: al periodo actual O al de comparación le pueden faltar cobros del sistema anterior de QR. Con el anterior a medias, el
   // «+40 %» engaña aunque las ventas de hoy estén completas: el aviso mira los dos.
   const cobrosQrIncompletos = !!basicData?.legacyUnavailable || !!compareData?.legacyUnavailable
@@ -434,31 +435,37 @@ export const useDashboardData = ({
 
   // hz:117e7d39:D8: la comparación de una fuente aparte está «lista» sólo con sus dos lecturas quietas; si no, espera (o cayó).
   const comparacionDeFuente = (
+    estadoActual: EstadoDeLectura,
     estadoAnterior: EstadoDeLectura,
     qActual: { isError: boolean; isFetching: boolean; isPaused?: boolean },
     vActual: unknown,
     qAnterior: { isError: boolean; isFetching: boolean; isPaused?: boolean },
     vAnterior: unknown,
   ): EstadoDeLectura =>
-    comparacionCaida || estadoAnterior === 'caido'
+    // Caída sólo si de verdad falló o quedó en pausa sin red (Codex r4 #1 y r5 #1: ni pulso eterno ni aviso antes de tiempo, p. ej.
+    // mientras el periodo anterior todavía espera a sus tarjetas para arrancar).
+    comparacionCaida || estadoAnterior === 'caido' || estadoActual === 'caido' || qActual.isPaused || qAnterior.isPaused
       ? 'caido'
       : comparable(qActual, vActual) && comparable(qAnterior, vAnterior)
         ? 'listo'
-        : // El pulso sólo mientras algo se está pidiendo; si nada se pide (falló, sin red, deshabilitada), no hay flecha ni pulso
-          // (Codex r4 #1 de D8).
-          qActual.isFetching || qAnterior.isFetching
-          ? 'cargando'
-          : 'caido'
+        : 'cargando'
   // De dónde sale cada tarjeta que no viene en `basic-metrics`, y en qué va su lectura (la pinta `DashboardMetrics`). Si cayó el
   // periodo anterior de `basic-metrics`, sus lecturas aparte nunca arrancan: también cuentan como caídas (Codex r1 #3).
   const fuentes: Record<'indicadores' | 'ventas', { estado: EstadoDeLectura; comparacion: EstadoDeLectura }> = {
     indicadores: {
       estado: ind.estado,
-      comparacion: comparacionDeFuente(indAnterior.estado, indicadoresQuery, ind.valor, compareIndicadoresQuery, indAnterior.valor),
+      comparacion: comparacionDeFuente(
+        ind.estado,
+        indAnterior.estado,
+        indicadoresQuery,
+        ind.valor,
+        compareIndicadoresQuery,
+        indAnterior.valor,
+      ),
     },
     ventas: {
       estado: actual.estado,
-      comparacion: comparacionDeFuente(anterior.estado, ventasQuery, ventas, compareVentasQuery, compareVentas),
+      comparacion: comparacionDeFuente(actual.estado, anterior.estado, ventasQuery, ventas, compareVentasQuery, compareVentas),
     },
   }
   // Por qué una tarjeta dice «—» cuando no es falta de datos del periodo.

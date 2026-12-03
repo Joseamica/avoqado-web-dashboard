@@ -27,6 +27,8 @@ const red = vi.hoisted(() => {
   const traducciones: Array<[string, unknown]> = []
   return {
     rutas: [] as Array<[RegExp, unknown]>,
+    /** Una respuesta que tarda: la consulta queda «en camino» hasta que la prueba la suelta. */
+    esperarAntes: null as null | { patron: RegExp; promesa: Promise<unknown> },
     pedidas: [] as string[],
     /** Cada `t(clave, opciones)` que pidió la pantalla: así se ve qué nombre por giro le pasó. */
     traducciones,
@@ -47,6 +49,7 @@ vi.mock('@/api', () => {
   const responder = async (url: string, config?: { params?: Record<string, unknown> }) => {
     const clave = config?.params ? `${url}?${new URLSearchParams(config.params as Record<string, string>)}` : url
     red.pedidas.push(clave)
+    if (red.esperarAntes?.patron.test(clave)) return { data: await red.esperarAntes.promesa }
     const ruta = red.rutas.find(([patron]) => patron.test(clave))
     if (ruta?.[1] instanceof Error) throw ruta[1]
     return { data: ruta ? ruta[1] : red.cuerpoVacio }
@@ -184,6 +187,7 @@ function pintar(categoria: string, rutas: Array<[RegExp, unknown]>) {
   red.categoria = categoria
   red.venue.type = GIRO[categoria] ?? 'RESTAURANT'
   red.rutas = rutas
+  red.esperarAntes = null
   red.pedidas = []
   red.traducciones.length = 0
   client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 1, gcTime: 0 } } })
@@ -542,6 +546,20 @@ describe('Gráficas (Home) · flechas honestas (hz:117e7d39:D8)', () => {
     await waitFor(() => expect(valor('cards.uniqueCustomers')).toBe('—'))
     await sinConsultasEnCamino()
     expect(tarjeta('cards.uniqueCustomers').querySelector('.animate-pulse')).toBeNull()
+  })
+
+  it('mientras el periodo anterior todavía no llega, nada avisa «no pudimos» (Codex r5 #1)', async () => {
+    let soltarAyer: () => void = () => {}
+    const ayerEnCamino = new Promise<void>(res => (soltarAyer = res))
+    pintar('RETAIL', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+    ])
+    red.esperarAntes = { patron: BASICO_ANTES, promesa: ayerEnCamino.then(() => tarjetas(800)) }
+    await waitFor(() => expect(valor('cards.uniqueCustomers')).toBe('7'))
+    expect(screen.queryByText('cards.comparacionCaida')).toBeNull()
+    soltarAyer()
   })
 
   it('con cobros del QR anterior sin leer en el periodo anterior, ninguna tarjeta compara (Codex r1 #4)', async () => {
