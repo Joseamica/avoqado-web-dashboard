@@ -142,6 +142,21 @@ describe('sin ninguna área: todo como siempre', () => {
     expect(csv).not.toContain('Ajuste por redondeo')
   })
 
+  it('🔴 un negocio CON áreas que en el periodo sólo vendió categorías sin área usa los centavos de la pantalla (auditoría r5)', () => {
+    // El SERVIDOR manda `reportArea: null` (el negocio tiene áreas) y su Total exacto: 100 g a $19.95/kg + $10.50 = 12.495.
+    // La pantalla enseña $12.50; antes el CSV decía 12.49 (toFixed) y sus renglones sumaban 12.50.
+    const porPeso = [
+      cat('BIZCOCHERO', 1.995, { reportArea: null, itemsSold: 1, unitsSold: 1 }),
+      cat('BEBIDAS', 10.5, { reportArea: null, itemsSold: 1, unitsSold: 1 }),
+    ]
+    const totales = { ...totalesDe(porPeso), grossSales: 12.495 }
+    const lineas = csvDeVentasPorCategoria(porPeso, totales, POR_VENTAS, ENCABEZADOS).split('\n')
+
+    expect(lineas.slice(1, 3).map(l => l.split(',')[3])).toEqual(['"10.50"', '"2.00"'])
+    expect(lineas[3].split(',')[3]).toBe('"12.50"')
+    expect(lineas[0]).not.toContain('Área')
+  })
+
   it('el CSV no trae la columna «Área» ni subtotales', () => {
     const csv = csvDeVentasPorCategoria(SIN_AREAS, totalesDe(SIN_AREAS), POR_VENTAS, ENCABEZADOS)
     expect(csv).not.toContain('Área')

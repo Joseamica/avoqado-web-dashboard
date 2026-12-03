@@ -35,7 +35,15 @@ const idsDe = (lista: Array<{ value?: string; id?: string }> | undefined) =>
     .sort()
     .join('|')
 
+// Cada categoría abre su propia ficha desde cero (`key`): al ir de una a otra sin guardar (Atrás, otra ficha) la ruta es la misma y
+// React conservaba el formulario, así que un área, unos menús o unos productos elegidos y sin guardar pasaban a la siguiente
+// categoría como cambios pendientes (auditoría r5).
 export default function CategoryId() {
+  const { categoryId } = useParams()
+  return <FichaDeCategoria key={categoryId} />
+}
+
+function FichaDeCategoria() {
   const { t } = useTranslation('menu')
   const { t: tCfdi } = useTranslation('cfdi')
   const { t: tv } = useTranslation('variants')

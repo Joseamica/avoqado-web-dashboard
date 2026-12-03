@@ -10,7 +10,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const svc = vi.hoisted(() => ({
@@ -265,6 +265,37 @@ describe('área de reportes en la ficha de la categoría', { timeout: 20_000 }, 
       // La ficha volvió a seguir al servidor.
       await esperarArea('Cafetería')
     })
+  })
+
+  it('🔴 el área elegida y sin guardar NO se pasa a otra categoría al navegar sin guardar (Atrás, otra ficha) (auditoría r5)', async () => {
+    svc.getMenuCategory.mockImplementation(async (_v: string, id: string) =>
+      id === 'c2' ? categoria({ id: 'c2', name: 'Francesero', reportArea: 'Cafetería' }) : categoria(),
+    )
+    const nav: { ir?: NavigateFunction } = {}
+    function Navegador() {
+      nav.ir = useNavigate()
+      return null
+    }
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/categories/c1']}>
+          <Navegador />
+          <Routes>
+            <Route path="/categories/:categoryId" element={<CategoryId />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+    await user.click(await selector())
+    await user.click(await screen.findByRole('option', { name: 'Panadería' }, ESPERA))
+    await esperarArea('Panadería')
+
+    // Se va a otra categoría sin guardar: esa ficha enseña SU área y no hay nada pendiente.
+    await act(async () => nav.ir!('/categories/c2'))
+    await esperarArea('Cafetería')
+    expect(botonGuardar()).toBeDisabled()
   })
 
   it('se puede quitar: «Sin área» manda null', async () => {

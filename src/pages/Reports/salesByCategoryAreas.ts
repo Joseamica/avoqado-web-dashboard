@@ -136,8 +136,11 @@ export function csvDeVentasPorCategoria(
   const conAreas = hayAreas(categorias)
   const totalGross = totales.grossSales || 0
   const rows: string[][] = []
-  // Un negocio sin áreas recibe el archivo de siempre también en sus centavos (1.005 → «1.00»).
-  const importe = conAreas ? importeVisible : (n: number) => n.toFixed(2)
+  // Un negocio sin áreas recibe el archivo de siempre también en sus centavos (1.005 → «1.00»). Si el negocio SÍ tiene áreas
+  // (el servidor manda el campo `reportArea`, aunque en el periodo todas vengan en null) el Total llega con precisión decimal
+  // y van los centavos de la pantalla: con `toFixed` 12.495 salía «12.49» junto a renglones que suman 12.50 (auditoría r5).
+  const negocioConAreas = conAreas || categorias.some(c => 'reportArea' in c)
+  const importe = negocioConAreas ? importeVisible : (n: number) => n.toFixed(2)
 
   const fila = (c: Pick<CategorySalesMetrics, 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts'>, nombre: string) => [
     nombre,
