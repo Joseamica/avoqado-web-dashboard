@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, Loader2, Settings2 } from 'lucide-react'
 
 import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -113,6 +114,8 @@ export function DeliveryLivePanel({ venueId, channels }: DeliveryLivePanelProps)
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t('live.statsTitle')}</CardTitle>
+          {/* hz:117e7d39:D6: «Hoy» de delivery es el día de negocio del SERVIDOR (de 4:00 a. m. a 4:00 a. m.) */}
+          <LeyendaDelCorte />
         </CardHeader>
         <CardContent>
           {summary !== undefined && <AvisoDeCarga query={summaryQuery} hayDatos />}
