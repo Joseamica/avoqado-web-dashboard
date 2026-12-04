@@ -141,7 +141,8 @@ export const rolePermissionService = {
   async deleteRolePermissions(venueId: string, role: StaffRole, version?: string): Promise<RolePermissionResponse> {
     const response = await api.delete(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
-      version ? { params: { version } } : undefined,
+      // Sin reintento: la repetición de una respuesta perdida llevaría la versión vieja y daría un 409 falso.
+      version ? { params: { version }, repetible: false } : undefined,
     )
     return response.data
   },

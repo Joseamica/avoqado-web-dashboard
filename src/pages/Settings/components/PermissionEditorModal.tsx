@@ -324,6 +324,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         const extra = prender
           ? [...new Set(permisos.flatMap(p => loQueNecesita(p, dependencias)))].filter(d => !selectedPermissionsSet.has(d) && !permisos.includes(d))
           : losQueLoNecesitan(permisos, selectedPermissionsSet, dependencias)
+        // En tu propio puesto un permiso crítico no se apaga ni arrastrado: se bloquea con el mismo aviso que su casilla.
+        if (!prender && isOwnRole && extra.some(p => CRITICAL_PERMISSIONS.includes(p))) {
+          toast({
+            title: t('rolePermissions.criticalPermission'),
+            description: t('rolePermissions.criticalPermissionTooltip'),
+            variant: 'destructive',
+          })
+          return
+        }
         if (extra.length === 0) aplicar(permisos, prender, [])
         else setPendiente({ ancla, permisos, prender, extra })
       },
@@ -331,7 +340,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       confirmar: () => pendiente && aplicar(pendiente.permisos, pendiente.prender, pendiente.extra),
       cancelar: () => setPendiente(null),
     }
-  }, [modoNuevo, dependencias, selectedPermissionsSet, pendiente, aplicar])
+  }, [modoNuevo, dependencias, selectedPermissionsSet, pendiente, aplicar, isOwnRole, toast, t])
 
   // Permission toggle
   const handlePermissionChange = useCallback((permission: string, enabled: boolean) => {
@@ -400,8 +409,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       return true
     }
     if (cambios && error?.response?.status === 400 && data?.code === 'PERMISO_NECESARIO') {
-      // El servidor dice el permiso que obliga en su texto («lo necesita «X»»); si algún día lo manda en `details`, gana ése.
-      const loNecesita: string | null = data?.details?.loNecesita ?? /lo necesita «([^»]+)»/.exec(String(data?.message ?? ''))?.[1] ?? null
+      // Con `details` el aviso se arma aquí con los nombres que ve el dueño (el texto del servidor trae claves como
+      // «tpv-commands:bulk»); sin `details` (SERVIDOR viejo), su texto tal cual y la clave sacada de él.
+      const { permiso, loNecesita: delDetalle } = (data?.details ?? {}) as { permiso?: string; loNecesita?: string }
+      if (permiso && delDetalle) {
+        const nombre = (p: string) => t(`rolePermissions.permissionLabels.${p.replace(/:/g, '_')}`, { defaultValue: '' }) || p
+        const mensaje = t('rolePermissions.dependencias.noSePuedeQuitar', { permiso: nombre(permiso), loNecesita: nombre(delDetalle) })
+        setPermisoNecesario({ mensaje, cambios, loNecesita: delDetalle })
+        return true
+      }
+      const loNecesita = /lo necesita «([^»]+)»/.exec(String(data?.message ?? ''))?.[1] ?? null
       setPermisoNecesario({ mensaje: motivoDelError(error), cambios, loNecesita })
       return true
     }
@@ -437,7 +454,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     setAccionTodos(null)
     setHasChanges(false)
     void rolePermissionsQuery.refetch()
-  }, [rolePermissionsQuery])
+    void jerarquiaQuery.refetch()
+  }, [rolePermissionsQuery, jerarquiaQuery])
 
   const apagarLasDos = useCallback(() => {
     if (!permisoNecesario?.loNecesita) return
@@ -806,7 +824,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           </Collapsible>
 
           <AvisoDeCarga query={rolePermissionsQuery} hayDatos={permisosListos} />
-          {rolePermissionsQuery.isLoading && <Skeleton className="h-96 w-full rounded-xl" />}
+          {(rolePermissionsQuery.isLoading || jerarquiaQuery.isLoading) && <Skeleton className="h-96 w-full rounded-xl" />}
           {permisosListos && (
             <>
               {/* Full Access toggle card */}

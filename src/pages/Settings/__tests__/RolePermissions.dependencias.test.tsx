@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
@@ -30,6 +30,7 @@ const h = vi.hoisted(() => ({
   guardar: vi.fn(),
   borrar: vi.fn(),
   onClose: vi.fn(),
+  toast: vi.fn(),
   roleConfig: {
     getDisplayName: (r: string) => r,
     configs: [] as unknown[],
@@ -42,7 +43,7 @@ const h = vi.hoisted(() => ({
 const auth = { staffInfo: { role: 'OWNER' }, checkFeatureAccess: () => true, checkModuleAccess: () => true }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {
     getAllRolePermissions: (...a: unknown[]) => h.getAll(...a),
@@ -107,7 +108,8 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  for (const f of [h.getAll, h.hierarchy, h.update, h.guardar, h.borrar, h.onClose]) f.mockReset()
+  for (const f of [h.getAll, h.hierarchy, h.update, h.guardar, h.borrar, h.onClose, h.toast]) f.mockReset()
+  auth.staffInfo.role = 'OWNER'
   h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: DEPS } })
   h.update.mockResolvedValue({ success: true, data: {} })
   h.guardar.mockResolvedValue({ success: true, data: {} })
@@ -184,6 +186,37 @@ describe('Roles y permisos — dependencias a la vista', () => {
     renderEditor()
     await buscar('Realizar reembolsos')
     expect(await casilla(/^Realizar reembolsos/)).toBeChecked()
+  })
+})
+
+describe('Roles y permisos — tu propio puesto y la carga', () => {
+  it('en tu propio puesto no se apaga un permiso crítico arrastrado: se bloquea con el aviso de siempre', async () => {
+    auth.staffInfo.role = StaffRole.MANAGER
+    h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: { 'settings:manage': ['payments:read'] } } })
+    h.getAll.mockResolvedValue(puesto(['payments:read', 'settings:manage', 'settings:read', 'teams:read', 'teams:update']))
+    renderEditor()
+    await buscar('pagos y transacciones')
+    await userEvent.click(await casilla(/Ver pagos y transacciones/))
+    expect(screen.queryByText(/También se apagará/)).not.toBeInTheDocument()
+    expect(await casilla(/Ver pagos y transacciones/)).toBeChecked()
+    expect(h.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: 'Este es un permiso crítico que no puede ser eliminado de tu propio rol para prevenir auto-bloqueo',
+      }),
+    )
+  })
+
+  it('mientras carga la jerarquía se ve el esqueleto y no las casillas', async () => {
+    h.hierarchy.mockReturnValue(new Promise(() => {}))
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await waitFor(() => expect(h.getAll).toHaveBeenCalled(), ESPERA)
+    // Deja que la lectura del puesto (que sí contesta) termine: el esqueleto debe seguir por la jerarquía.
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 100))
+    })
+    expect(document.querySelector('.h-96.animate-pulse')).not.toBeNull()
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
   })
 })
 
@@ -271,6 +304,8 @@ describe('Roles y permisos — errores del SERVIDOR y compatibilidad', () => {
     h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read'], { version: V2 }))
     await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
     await waitFor(() => expect(h.getAll).toHaveBeenCalledTimes(2), ESPERA)
+    // También relee las dependencias: pudieron cambiar con el SERVIDOR.
+    await waitFor(() => expect(h.hierarchy).toHaveBeenCalledTimes(2), ESPERA)
     await waitFor(() =>
       expect(screen.queryByText('Recarga la página: los permisos cambiaron desde que la abriste.')).not.toBeInTheDocument(),
     )
@@ -291,6 +326,30 @@ describe('Roles y permisos — errores del SERVIDOR y compatibilidad', () => {
     const [, , cambios, version] = h.guardar.mock.calls[1] as [string, StaffRole, Cambios, string]
     expect([...cambios.desmarcar].sort()).toEqual(['payments:hidden', 'payments:read'])
     expect(version).toBe(V1)
+  })
+
+  it('400 PERMISO_NECESARIO con details: el aviso usa los nombres del editor y «Apagar las dos» manda details.loNecesita', async () => {
+    h.getAll.mockResolvedValue(puesto(['payments:read']))
+    // El texto del servidor nombra otra clave: debe ganar `details`.
+    const message = 'No se puede quitar «payments:read»: lo necesita «otra:clave». Quita las dos.'
+    h.guardar.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: { message, code: 'PERMISO_NECESARIO', details: { permiso: 'payments:read', loNecesita: 'payments:hidden' } },
+      },
+    })
+    renderEditor()
+    await buscar('pagos y transacciones')
+    await userEvent.click(await casilla(/Ver pagos y transacciones/))
+    await guardar()
+    // «payments:hidden» no tiene nombre en el editor: sale su clave.
+    const texto = 'No se puede quitar «Ver pagos y transacciones»: lo necesita «payments:hidden». Quita las dos.'
+    expect(await screen.findByText(texto, {}, ESPERA)).toBeInTheDocument()
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Apagar las dos' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalledTimes(2), ESPERA)
+    const [, , cambios] = h.guardar.mock.calls[1] as [string, StaffRole, Cambios, string]
+    expect([...cambios.desmarcar].sort()).toEqual(['payments:hidden', 'payments:read'])
   })
 
   it('Restablecer manda la versión del momento en que se abrió la confirmación', async () => {

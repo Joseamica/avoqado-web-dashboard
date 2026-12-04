@@ -754,7 +754,8 @@
       "cancelar": "Cancel",
       "sinPermisosNuevos": "From now on this role won't automatically get Avoqado's new permissions",
       "recargar": "Reload",
-      "recargaLaPagina": "Reload the page: the permissions changed since you opened them."
+      "recargaLaPagina": "Reload the page: the permissions changed since you opened them.",
+      "noSePuedeQuitar": "Can't remove «{{permiso}}»: «{{loNecesita}}» needs it. Remove both."
     },
     "impliedByInline": "included in",
     "includedInBadge": "Included",

@@ -759,7 +759,8 @@
       "cancelar": "Cancelar",
       "sinPermisosNuevos": "Desde ahora este puesto no recibe solo los permisos nuevos de Avoqado",
       "recargar": "Recargar",
-      "recargaLaPagina": "Recarga la página: los permisos cambiaron desde que la abriste."
+      "recargaLaPagina": "Recarga la página: los permisos cambiaron desde que la abriste.",
+      "noSePuedeQuitar": "No se puede quitar «{{permiso}}»: lo necesita «{{loNecesita}}». Quita las dos."
     },
     "impliedByInline": "incluido en",
     "includedInBadge": "Incluido",
