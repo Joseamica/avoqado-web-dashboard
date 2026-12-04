@@ -10,6 +10,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import Journal from '../Journal'
+import en from '@/locales/en/reports.json'
+import es from '@/locales/es/reports.json'
 
 const m = vi.hoisted(() => ({
   post: vi.fn(),
@@ -146,6 +148,12 @@ it('🔴 D16: pedidos cancelados sin anular por una cuenta inactiva: el aviso di
     expect(m.toast.mock.lastCall?.[0].description).toBe(
       `journal.toast.generateInactiveAccount:${JSON.stringify({ count: 2, cuentas: '205.06 Propinas, 401.01 Ventas' })}`,
     )
+    // El catálogo de cuentas no tiene botón para reactivarla: el texto pide a soporte, no manda a buscarlo.
+    for (const idioma of [es, en]) {
+      const texto = idioma.journal.toast.generateInactiveAccount
+      expect(texto).toMatch(/soporte|support/)
+      expect(texto).not.toMatch(/catálogo|chart of accounts/i)
+    }
   } finally {
     m.t = tOriginal
   }

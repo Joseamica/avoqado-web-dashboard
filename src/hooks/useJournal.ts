@@ -69,8 +69,8 @@ export function useGeneratePolicies() {
               ...(detenidos > 0 ? [t('journal.toast.generateStuckFee', { count: detenidos })] : []),
             ].join(' ')
           : undefined
-      // D16: un pedido cancelado cuya póliza usa una cuenta ya inactiva no se anula (se anula con las mismas cuentas): se dice cuál
-      // reactivar, y al volver a generar se anula solo.
+      // D16: un pedido cancelado cuya póliza usa una cuenta ya inactiva no se anula (se anula con las mismas cuentas): se dice cuál.
+      // El catálogo no tiene botón para reactivarla, así que el texto pide a soporte; al volver a generar se anula solo.
       const sinAnular = r.espejosPendientesPorCuentaInactiva
       const descripcion =
         [
