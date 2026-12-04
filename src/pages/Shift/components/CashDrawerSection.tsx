@@ -215,7 +215,7 @@ export function CashDrawerSection() {
                       {/* La nota que se escribió al cerrar (y desde hz:38821b26:D6, el fondo y el retiro que calculó el POS). */}
                       {s.closingNote?.trim() && (
                         <tr>
-                          <td colSpan={hayRedondeo ? 10 : 9} className="px-4 pb-2 text-xs text-muted-foreground">
+                          <td colSpan={hayRedondeo ? 9 : 8} className="px-4 pb-2 text-xs text-muted-foreground">
                             <span className="font-medium">{t('drawer.closingNote')}</span>
                             {': '}
                             <span className="whitespace-pre-wrap break-words">{s.closingNote.trim()}</span>
