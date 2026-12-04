@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, RotateCcw, Save, ChevronDown, Palette, X } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -211,7 +211,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
   }, [open, permisosListos, modoNuevoDelGet, currentRolePermission, hasChanges, allPermissions])
 
-  // Reset state when modal opens
+  // Con qué se llenaron los campos de apariencia la última vez; `null` = todavía no se llenan desde que se abrió.
+  const aparienciaLlenadaCon = useRef<string | null>(null)
+
+  // Reset state when modal opens. Sólo al abrir: la apariencia (otra consulta) puede llegar DESPUÉS de que el dueño ya
+  // tocó casillas, y no debe borrar su borrador ni apagar «Guardar Cambios» (Codex f3 r2 #3).
   useEffect(() => {
     if (open) {
       setHasChanges(false)
@@ -220,16 +224,30 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setSearchTerm('')
       setExpandedCategories(new Set())
       setAppearanceOpen(false)
-
-      // Initialize role config fields
-      const config = roleConfigs.find(c => c.role === role)
-      setRoleDisplayName(config?.displayName || DEFAULT_ROLE_DISPLAY_NAMES[role])
-      setRoleDescription(config?.description || '')
-      setRoleColor(config?.color || null)
-      // Default PRENDIDO: todos salen como vendedor mientras no se apague.
-      setRoleShowAsSeller(config?.showAsSeller ?? true)
+      aparienciaLlenadaCon.current = null
     }
-  }, [open, role, roleConfigs])
+  }, [open, role])
+
+  // Los campos de apariencia se llenan con lo que llega de la consulta, salvo que el dueño ya los haya editado (si siguen
+  // como se llenaron la última vez, nadie los tocó).
+  useEffect(() => {
+    if (!open) return
+    const actual = JSON.stringify([roleDisplayName, roleDescription, roleColor, roleShowAsSeller])
+    if (aparienciaLlenadaCon.current !== null && aparienciaLlenadaCon.current !== actual) return
+    const config = roleConfigs.find(c => c.role === role)
+    const nueva: [string, string, string | null, boolean] = [
+      config?.displayName || DEFAULT_ROLE_DISPLAY_NAMES[role],
+      config?.description || '',
+      config?.color || null,
+      // Default PRENDIDO: todos salen como vendedor mientras no se apague.
+      config?.showAsSeller ?? true,
+    ]
+    aparienciaLlenadaCon.current = JSON.stringify(nueva)
+    setRoleDisplayName(nueva[0])
+    setRoleDescription(nueva[1])
+    setRoleColor(nueva[2])
+    setRoleShowAsSeller(nueva[3])
+  }, [open, role, roleConfigs, roleDisplayName, roleDescription, roleColor, roleShowAsSeller])
 
   // Auto-select first category
   useEffect(() => {
@@ -454,8 +472,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setPermisoNecesario({ mensaje: motivoDelError(error), cambios, loNecesita })
       return true
     }
-    // Un 400 que pide recargar (p. ej. «Falta la versión que se leyó; recarga la página»): también con «Recargar».
-    if (error?.response?.status === 400 && /falta la versi[oó]n|recarga la p[aá]gina/i.test(String(data?.message ?? ''))) {
+    // Un 400 CAMBIOS_INVALIDOS que pide recargar (p. ej. «Falta la versión que se leyó; recarga la página»): también con
+    // «Recargar». El SERVIDOR lo manda como `{ error, code }`, sin `message`: el texto sale de `motivoDelError`.
+    if (error?.response?.status === 400 && /falta la versi[oó]n|recarga la p[aá]gina/i.test(motivoDelError(error, ''))) {
       setConflicto(motivoDelError(error))
       return true
     }

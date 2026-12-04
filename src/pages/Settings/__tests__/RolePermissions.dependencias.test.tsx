@@ -113,7 +113,10 @@ beforeAll(async () => {
   await i18n.changeLanguage('es')
 })
 
+const roleConfigDeFabrica = h.roleConfig
+
 beforeEach(() => {
+  h.roleConfig = roleConfigDeFabrica
   for (const f of [h.getAll, h.hierarchy, h.update, h.guardar, h.borrar, h.onClose, h.toast]) f.mockReset()
   auth.staffInfo.role = 'OWNER'
   h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: DEPS } })
@@ -401,7 +404,10 @@ describe('Roles y permisos — ronda final (Codex f3 r1 #3 #4 #5 y revisión)', 
 
   it('un 400 que pide recargar («Falta la versión…») también enseña Recargar', async () => {
     h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read']))
-    h.guardar.mockRejectedValue({ response: { status: 400, data: { message: 'Falta la versión que se leyó; recarga la página' } } })
+    // La forma real del SERVIDOR: `{ error, code: 'CAMBIOS_INVALIDOS' }`, sin `message`.
+    h.guardar.mockRejectedValue({
+      response: { status: 400, data: { error: 'Falta la versión que se leyó; recarga la página', code: 'CAMBIOS_INVALIDOS' } },
+    })
     renderEditor()
     await buscar('Fusionar')
     await userEvent.click(await casilla(/Fusionar cuentas/))
@@ -476,5 +482,74 @@ describe('Roles y permisos — ronda final (Codex f3 r1 #3 #4 #5 y revisión)', 
         ESPERA,
       ),
     ).toBeInTheDocument()
+  })
+
+  it('un 400 CAMBIOS_INVALIDOS que no pide recargar no enseña «Recargar»', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read']))
+    h.guardar.mockRejectedValue({ response: { status: 400, data: { error: 'Puesto inválido', code: 'CAMBIOS_INVALIDOS' } } })
+    renderEditor()
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await guardar()
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Puesto inválido' })), ESPERA)
+    expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Roles y permisos — la apariencia llega tarde (Codex f3 r2 #3)', () => {
+  const ENCARGADO = {
+    role: StaffRole.MANAGER,
+    displayName: 'Encargado',
+    description: '',
+    color: '#22C55E',
+    isActive: true,
+    showAsSeller: true,
+  }
+
+  function montar() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const ui = () => (
+      <QueryClientProvider client={qc}>
+        <PermissionEditorModal open onClose={h.onClose} role={StaffRole.MANAGER} venueId="v-1" />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui())
+    return {
+      llegaLaApariencia: () => {
+        h.roleConfig = { ...roleConfigDeFabrica, configs: [ENCARGADO], configQuery: { data: [ENCARGADO] } }
+        act(() => rerender(ui()))
+      },
+    }
+  }
+
+  it('no borra el borrador ni apaga «Guardar Cambios»; llena la apariencia que nadie tocó', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read']))
+    const { llegaLaApariencia } = montar()
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    expect(await casilla(/Fusionar cuentas/)).toBeChecked()
+
+    llegaLaApariencia()
+
+    expect(await screen.findByText('Encargado', {}, ESPERA)).toBeInTheDocument()
+    expect(await casilla(/Fusionar cuentas/)).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
+    const [, , cambios] = await guardar()
+    expect(cambios.marcar).toContain('orders:merge')
+    expect(cambios.desmarcar).toEqual([])
+  })
+
+  it('no pisa el nombre que el dueño ya escribió', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    const { llegaLaApariencia } = montar()
+    await userEvent.click(await screen.findByRole('button', { name: /Apariencia/ }, ESPERA))
+    const nombre = await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Jefa de piso')
+
+    llegaLaApariencia()
+
+    await waitFor(() => expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso'), ESPERA)
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
   })
 })
