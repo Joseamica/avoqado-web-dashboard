@@ -23,6 +23,7 @@ import { WalletCardPreview } from './components/WalletCardPreview'
 import { QueDaSello, QueSeRegala, type DestinoDelPremio } from './components/ReglasDeSellos'
 import { useCatalogoDeSellos } from './components/useCatalogoDeSellos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { useCandado } from '@/lib/llaveDeEnvio'
 import { cn } from '@/lib/utils'
 
 /**
@@ -234,6 +235,8 @@ export default function WalletCardDesigner() {
       ? !!programa.stampRewardProductId && catalogo.productoArchivado(programa.stampRewardProductId)
       : !!programa.stampRewardCategoryId && catalogo.categoriaArchivada(programa.stampRewardCategoryId))
 
+  // `isPending` de TanStack Query llega un redibujo tarde: un doble clic mandaba dos veces el mismo guardado. Candado síncrono.
+  const conCandado = useCandado()
   const guardarPrograma = useMutation({
     mutationFn: () =>
       loyaltyService.updateConfig(venueId!, {
@@ -521,7 +524,8 @@ export default function WalletCardDesigner() {
                           setIntentoSinPremio(true)
                           return
                         }
-                        guardarPrograma.mutate()
+                        // Si el guardado falla, su `onError` ya avisa; aquí sólo se suelta el candado.
+                        void conCandado(() => guardarPrograma.mutateAsync().catch(() => undefined))
                       }}
                       disabled={guardarPrograma.isPending || programa.maxStampsPerDay === undefined}
                     >

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import type { ReactElement } from 'react'
@@ -190,6 +190,32 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
     expect(cuerpo).toMatchObject({ stampEarnProductIds: [], stampEarnCategoryIds: [] })
     // La foto interna de las categorías la arma el servidor: el panel nunca la manda.
     expect(cuerpo).not.toHaveProperty('stampEarnCategoryProductIds')
+  })
+
+  it('un doble clic en «Guardar programa» manda UNA sola petición, y el siguiente clic, ya terminada, sí guarda otra vez', async () => {
+    const { user } = await pintar({ ...configBase, stampRewardProductId: CAFE.id })
+    let terminar: () => void = () => undefined
+    m.put.mockImplementation(
+      () =>
+        new Promise(resolver => {
+          terminar = () => resolver({ data: {} })
+        }),
+    )
+    const boton = screen.getByRole('button', { name: 'Guardar programa' })
+
+    // Dos clics en el MISMO act: `isPending` de TanStack Query llega con un setTimeout y el botón sigue vivo hasta el redibujo.
+    act(() => {
+      boton.click()
+      boton.click()
+    })
+    await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
+    terminar()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled())
+    expect(m.put).toHaveBeenCalledTimes(1)
+
+    await guardar(user)
+    await waitFor(() => expect(m.put).toHaveBeenCalledTimes(2))
+    terminar()
   })
 
   it('guarda una categoría como premio', async () => {
