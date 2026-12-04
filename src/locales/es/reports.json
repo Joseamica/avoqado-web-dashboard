@@ -1442,7 +1442,7 @@
   "isr": {
     "title": "ISR · Pago provisional",
     "subtitle": "Estimación de tu ISR del mes (persona física, por RFC).",
-    "preliminarBanner": "ESTIMACIÓN: no incluye pérdidas de ejercicios anteriores ni PTU. El IVA se calcula por tasa real (16%/8%/0%) y sólo cae a 16% donde no haya tasa. La tarifa del régimen general es la 2024/2025 (vigente en 2026 salvo publicación nueva). No lo uses como pago final sin tu contador.",
+    "preliminarBanner": "ESTIMACIÓN: no incluye la PTU. El IVA se calcula por tasa real (16%/8%/0%) y sólo cae a 16% donde no haya tasa. La tarifa del régimen general es la del año del periodo (2026: Anexo 8 de la RMF 2026). No lo uses como pago final sin tu contador.",
     "zeroBody": "Sin ventas cobradas este periodo: no se causa ISR. Recuerda presentar tu declaración aunque sea en ceros.",
     "excedeTope": "Tus ingresos acumulados rebasan los $3,500,000 anuales: ya no puedes tributar en RESICO; cambia a régimen general.",
     "ingresosMes": "Ingresos cobrados del mes",
