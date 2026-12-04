@@ -134,12 +134,20 @@ function direccion(page: Page) {
   return { ruta: url.pathname, params: Object.fromEntries(url.searchParams) as Record<string, string> }
 }
 
-/** «Estado» está en la barra o, si no cabe, dentro de «Más filtros» (FilterPillBar): abre ese menú si lo hay. */
+/**
+ * «Estado» está en la barra o, si no cabe, dentro de «Más filtros» (FilterPillBar): abre ese menú si lo hay. Se espera SU menú (el que
+ * nombra su botón), no «el único diálogo»: justo después de elegir un atajo de fechas, el selector todavía se está cerrando (≈170 ms de
+ * animación) y hay dos. Y ese menú tiene que seguir abierto cuando el selector termina de cerrarse (hz:117e7d39:D6: antes le robaba el foco).
+ */
 async function abrirMasFiltros(page: Page) {
   const mas = page.getByRole('button', { name: 'Más filtros' })
   if (await mas.isVisible()) {
     await mas.click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(mas).toHaveAttribute('aria-expanded', 'true')
+    const menu = page.locator(`[id="${await mas.getAttribute('aria-controls')}"]`)
+    await expect(menu).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(menu).toBeVisible()
   }
 }
 

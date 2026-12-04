@@ -62,3 +62,11 @@ export function diaAnteriorDelNegocio(instante: Date, zona: string, hora = 0): {
   const ayer = fechaDelNegocio(instante, zona, hora).minus({ days: 1 })
   return { start: inicioDelDia(ayer, hora).toJSDate().toISOString(), end: finDelDia(ayer, hora).toJSDate().toISOString() }
 }
+
+/**
+ * ¿Nadie tiene el foco? Al cerrarse el selector, el foco vuelve a su botón sólo si quedó en el cuerpo de la página (el atajo que se tocó
+ * ya se quitó) o dentro del propio selector; si ya está en otro control u otro menú, se queda ahí.
+ */
+export function focoSinDueno(activo: Element | null, contenido: Element | null): boolean {
+  return !activo || activo === document.body || !!contenido?.contains(activo)
+}

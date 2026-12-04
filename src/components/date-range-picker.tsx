@@ -15,7 +15,7 @@ import { getToday, getYesterday, getLast7Days, getLast30Days, zonaValida } from 
 import { useAuth } from '@/context/AuthContext'
 import { DateTime } from 'luxon'
 import { getIntlLocale, getDateFnsLocale } from '@/utils/i18n-locale'
-import { diaDelNegocio, diasEnteros, fechaDelNegocio, instantesDelNegocio, mismoDia, mismoRango } from './fechasDelSelector'
+import { diaDelNegocio, diasEnteros, fechaDelNegocio, focoSinDueno, instantesDelNegocio, mismoDia, mismoRango } from './fechasDelSelector'
 
 export interface DateRangePickerProps {
   /** Click handler for applying the updates from DateRangePicker. */
@@ -365,8 +365,9 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
         onCloseAutoFocus={e => {
           // Prevent default to control where focus returns
           e.preventDefault()
-          // Restore focus back to the trigger button
-          triggerRef.current?.focus({ preventScroll: true })
+          // Restore focus back to the trigger button, SÓLO si nadie se lo llevó a otro lado (hz:117e7d39:D6, E2E de madrugada): si al
+          // elegir un atajo se abre otro menú («Más filtros») mientras éste termina de cerrarse, robarle el foco lo cerraba.
+          if (focoSinDueno(document.activeElement, contentRef.current)) triggerRef.current?.focus({ preventScroll: true })
         }}
       >
         <div className="flex py-2">
