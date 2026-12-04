@@ -61,7 +61,7 @@ export function PermissionToggle({
 
   // Editor de roles con dependencias a la vista (hz:e255fb63:D3): apagada y le falta algo → en gris con «Necesita: X».
   const dep = useDependenciasDelEditor()
-  const faltan = dep && !isEnabled ? dep.faltan(permission) : []
+  const faltan = dep ? dep.faltan(permission) : []
 
   const handleChange = (checked: boolean) => {
     // Don't allow changes to critical permissions
@@ -107,7 +107,7 @@ export function PermissionToggle({
                 {t('rolePermissions.impliedByInline')} {incluidoEn}
               </span>
             )}
-            <LineaNecesita faltan={faltan} />
+            {!isEnabled && <LineaNecesita faltan={faltan} />}
           </Label>
         </div>
 
@@ -170,6 +170,15 @@ export function PermissionToggle({
           )}
         </div>
       </div>
+      {/* Marcada sin su dependencia (Codex f3 r1 #5): «Necesita» con «Activar», que prende la dependencia. */}
+      {isEnabled && dep && (
+        <LineaNecesita
+          faltan={faltan}
+          disabled={disabled}
+          onActivar={() => dep.pedir(permission, faltan, true)}
+          className="block text-xs text-muted-foreground px-2 sm:px-3 pt-1"
+        />
+      )}
       <AvisoDeDependencia ancla={permission} />
     </div>
   )

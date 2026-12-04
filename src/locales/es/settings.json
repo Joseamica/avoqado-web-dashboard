@@ -760,7 +760,10 @@
       "sinPermisosNuevos": "Desde ahora este puesto no recibe solo los permisos nuevos de Avoqado",
       "recargar": "Recargar",
       "recargaLaPagina": "Recarga la página: los permisos cambiaron desde que la abriste.",
-      "noSePuedeQuitar": "No se puede quitar «{{permiso}}»: lo necesita «{{loNecesita}}». Quita las dos."
+      "noSePuedeQuitar": "No se puede quitar «{{permiso}}»: lo necesita «{{loNecesita}}». Quita las dos.",
+      "marcaBlancaQuita": "Además, este puesto dejará de usar: {{nombres}}, porque están apagados para este puesto en tu configuración.",
+      "puestoNoEditable": "Este puesto no se edita desde «Roles y permisos».",
+      "restablecerListaExacta": "Este puesto se guardará con los permisos predeterminados de Avoqado y desde ahora no recibe solo los permisos nuevos de Avoqado. Esta acción no se puede deshacer."
     },
     "impliedByInline": "incluido en",
     "includedInBadge": "Incluido",

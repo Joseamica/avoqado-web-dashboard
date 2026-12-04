@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
 import { StaffRole } from '@/types'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
+import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 /**
  * Ajustes → Roles y permisos con el SERVIDOR de la fase 3 («Permisos como Square», hz:e255fb63:D3): el editor manda sólo
@@ -80,10 +81,13 @@ function puesto(abiertos: string[], extra: Record<string, unknown> = {}) {
   }
 }
 
-function renderEditor(qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
+function renderEditor(
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }),
+  role: StaffRole = StaffRole.MANAGER,
+) {
   render(
     <QueryClientProvider client={qc}>
-      <PermissionEditorModal open onClose={h.onClose} role={StaffRole.MANAGER} venueId="v-1" />
+      <PermissionEditorModal open onClose={h.onClose} role={role} venueId="v-1" />
     </QueryClientProvider>,
   )
   return qc
@@ -92,6 +96,8 @@ function renderEditor(qc = new QueryClient({ defaultOptions: { queries: { retry:
 async function buscar(texto: string) {
   await userEvent.type(await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA), texto)
 }
+
+const etiqueta = (p: string) => formatPermissionLabel(p, i18n.getFixedT('es', 'settings'))
 
 const casilla = async (nombre: RegExp) => (await screen.findAllByRole('checkbox', { name: nombre }, ESPERA))[0]
 
@@ -235,6 +241,7 @@ describe('Roles y permisos — «Todos los permisos» como el «Acceso completo�
     renderEditor()
     await userEvent.click(await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA))
     expect(screen.getByText('Desde ahora este puesto no recibe solo los permisos nuevos de Avoqado')).toBeInTheDocument()
+    expect(screen.queryByText(/Además, este puesto dejará de usar/)).not.toBeInTheDocument()
     const [, , cambios] = await guardar()
     expect(cambios).toEqual({ marcar: [], desmarcar: [], accesoTotal: false })
   })
@@ -342,8 +349,8 @@ describe('Roles y permisos — errores del SERVIDOR y compatibilidad', () => {
     await buscar('pagos y transacciones')
     await userEvent.click(await casilla(/Ver pagos y transacciones/))
     await guardar()
-    // «payments:hidden» no tiene nombre en el editor: sale su clave.
-    const texto = 'No se puede quitar «Ver pagos y transacciones»: lo necesita «payments:hidden». Quita las dos.'
+    // Los nombres salen de `formatPermissionLabel`, como en el resto del editor.
+    const texto = `No se puede quitar «Ver pagos y transacciones»: lo necesita «${etiqueta('payments:hidden')}». Quita las dos.`
     expect(await screen.findByText(texto, {}, ESPERA)).toBeInTheDocument()
     expect(screen.queryByText(message)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Apagar las dos' }))
@@ -364,5 +371,110 @@ describe('Roles y permisos — errores del SERVIDOR y compatibilidad', () => {
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Revertir a Predeterminados' }))
     await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
     expect(h.borrar.mock.calls[0]).toEqual(['v-1', StaffRole.MANAGER, V1])
+  })
+})
+
+describe('Roles y permisos — ronda final (Codex f3 r1 #3 #4 #5 y revisión)', () => {
+  it('un borrador abierto en el modo viejo sigue en el modo viejo aunque la lectura cambie al nuevo: el 409 enseña Recargar', async () => {
+    const viejo = { admiteCambios: undefined, listaExacta: undefined, permisosAbiertos: undefined, version: undefined }
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read'], viejo))
+    h.update.mockRejectedValue({
+      response: {
+        status: 409,
+        data: { message: 'Recarga la página: este puesto ya se guarda con su lista exacta.', code: 'PUESTO_CON_LISTA_EXACTA' },
+      },
+    })
+    const qc = renderEditor()
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    expect(await casilla(/Fusionar cuentas/)).toBeChecked()
+    // El corte llega con la pestaña abierta: la lectura se refresca en segundo plano con el formato nuevo.
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read']))
+    await qc.invalidateQueries({ queryKey: ['rolePermissions', 'v-1'] })
+    await waitFor(() => expect(h.getAll).toHaveBeenCalledTimes(2), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
+    expect(h.guardar).not.toHaveBeenCalled()
+    expect(await screen.findByText('Recarga la página: este puesto ya se guarda con su lista exacta.', {}, ESPERA)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument()
+  })
+
+  it('un 400 que pide recargar («Falta la versión…») también enseña Recargar', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read']))
+    h.guardar.mockRejectedValue({ response: { status: 400, data: { message: 'Falta la versión que se leyó; recarga la página' } } })
+    renderEditor()
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await guardar()
+    expect(await screen.findByText('Falta la versión que se leyó; recarga la página', {}, ESPERA)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument()
+  })
+
+  it('apagar Todos en un puesto con marca blanca dice qué más deja de usar', async () => {
+    h.getAll.mockResolvedValue(
+      puesto([...TODAS, 'orders:delete'], { accesoTotal: true, quitaLaMarcaBlanca: ['discounts:read', 'inventory:read'] }),
+    )
+    renderEditor()
+    expect(screen.queryByText(/Además, este puesto dejará de usar/)).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA))
+    const nombres = `${etiqueta('discounts:read')} y ${etiqueta('inventory:read')}`
+    expect(
+      screen.getByText(`Además, este puesto dejará de usar: ${nombres}, porque están apagados para este puesto en tu configuración.`),
+    ).toBeInTheDocument()
+  })
+
+  it('casilla MARCADA con su dependencia apagada: «Necesita» y «Activar» prende la dependencia', async () => {
+    h.getAll.mockResolvedValue(puesto(['tpv:read', 'tpv:command:bulk']))
+    renderEditor()
+    await buscar('masivos')
+    expect(await casilla(/Enviar comandos masivos/)).toBeChecked()
+    expect(screen.getAllByText(`Necesita: ${etiqueta('tpv-commands:bulk')}`).length).toBeGreaterThan(0)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Activar' })[0])
+    await waitFor(() => expect(screen.queryByText(`Necesita: ${etiqueta('tpv-commands:bulk')}`)).not.toBeInTheDocument(), ESPERA)
+    const [, , cambios] = await guardar()
+    expect(cambios).toEqual({ marcar: ['tpv-commands:bulk'], desmarcar: [] })
+  })
+
+  it('SUPERADMIN tras el corte: sólo lectura, con el aviso y sin Restablecer', async () => {
+    const base = puesto(['orders:read'])
+    h.getAll.mockResolvedValue({
+      success: true,
+      data: [...base.data, { ...base.data[0], role: StaffRole.SUPERADMIN, admiteCambios: false, listaExacta: true, accesoTotal: true }],
+    })
+    renderEditor(undefined, StaffRole.SUPERADMIN)
+    expect(await screen.findByText('Este puesto no se edita desde «Roles y permisos».', {}, ESPERA)).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Revertir a Predeterminados' })).not.toBeInTheDocument()
+    await buscar('Fusionar')
+    expect(await casilla(/Fusionar cuentas/)).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+  })
+
+  it('400 PUESTO_NO_EDITABLE: enseña el texto del servidor sin «Recargar» y deja el editor en sólo lectura', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read']))
+    h.guardar.mockRejectedValue({
+      response: { status: 400, data: { message: 'Este puesto no se edita desde «Roles y permisos».', code: 'PUESTO_NO_EDITABLE' } },
+    })
+    renderEditor()
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await guardar()
+    expect(await screen.findByText('Este puesto no se edita desde «Roles y permisos».', {}, ESPERA)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
+    expect(await casilla(/Fusionar cuentas/)).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+  })
+
+  it('Restablecer en el modo nuevo dice que el puesto ya no recibe solo los permisos nuevos', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await userEvent.click(await screen.findByRole('button', { name: 'Revertir a Predeterminados' }, ESPERA))
+    expect(
+      await screen.findByText(
+        'Este puesto se guardará con los permisos predeterminados de Avoqado y desde ahora no recibe solo los permisos nuevos de Avoqado. Esta acción no se puede deshacer.',
+        {},
+        ESPERA,
+      ),
+    ).toBeInTheDocument()
   })
 })

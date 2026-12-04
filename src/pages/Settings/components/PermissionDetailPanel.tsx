@@ -122,7 +122,7 @@ function PermissionRow({
 }) {
   // Editor de roles con dependencias a la vista (hz:e255fb63:D3): apagada y le falta algo → en gris con «Necesita: X».
   const dep = useDependenciasDelEditor()
-  const faltan = dep && !isEnabled ? dep.faltan(permission) : []
+  const faltan = dep ? dep.faltan(permission) : []
   return (
     <div>
     <label
@@ -155,7 +155,7 @@ function PermissionRow({
         )}>
           {label}
         </span>
-        <LineaNecesita faltan={faltan} />
+        {!isEnabled && <LineaNecesita faltan={faltan} />}
         {impliedBy && (
           <span className="ml-2 text-xs text-muted-foreground italic">
             {t('rolePermissions.impliedByInline')} {formatPermissionLabel(impliedBy, t)}
@@ -184,6 +184,15 @@ function PermissionRow({
         </TooltipProvider>
       )}
     </label>
+    {/* Marcada sin su dependencia (Codex f3 r1 #5): fuera del <label> para que «Activar» no mueva la casilla. */}
+    {isEnabled && dep && (
+      <LineaNecesita
+        faltan={faltan}
+        disabled={disabled}
+        onActivar={() => dep.pedir(permission, faltan, true)}
+        className={cn('block text-xs text-muted-foreground -mt-1.5 mb-1 pl-9', indented && 'pl-[4.5rem]')}
+      />
+    )}
     <AvisoDeDependencia ancla={permission} />
     </div>
   )

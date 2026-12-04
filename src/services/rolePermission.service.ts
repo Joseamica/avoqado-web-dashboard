@@ -39,6 +39,8 @@ export interface RolePermission {
   permisosAbiertos?: string[]
   listaExacta?: boolean
   version?: string
+  /** Lo que el filtro de marca blanca del negocio le quita a este puesto; vacío o ausente sin marca blanca. */
+  quitaLaMarcaBlanca?: string[]
 }
 
 export interface RoleHierarchyInfo {

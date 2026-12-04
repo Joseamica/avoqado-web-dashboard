@@ -34,20 +34,39 @@ export const DependenciasDelEditorContext = createContext<EditorDeDependencias |
 
 export const useDependenciasDelEditor = () => useContext(DependenciasDelEditorContext)
 
-function useNombres() {
+/** Nombres de permisos como los ve el dueño, en una lista («A, B y C»). */
+export function useNombresDePermisos() {
   const { t, i18n } = useTranslation('settings')
   return (permisos: string[]) =>
     new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(permisos.map(p => formatPermissionLabel(p, t)))
 }
 
-/** «Necesita: X» bajo una casilla apagada cuya dependencia también está apagada. */
-export function LineaNecesita({ faltan }: { faltan: string[] }) {
+/**
+ * «Necesita: X» bajo una casilla cuya dependencia está apagada. Si la casilla está MARCADA (un puesto convertido puede traerla
+ * así), `onActivar` da el botón «Activar», que prende la dependencia por el mismo `pedir` (Codex f3 r1 #5).
+ */
+export function LineaNecesita({
+  faltan,
+  onActivar,
+  disabled = false,
+  className,
+}: {
+  faltan: string[]
+  onActivar?: () => void
+  disabled?: boolean
+  className?: string
+}) {
   const { t } = useTranslation('settings')
-  const nombres = useNombres()
+  const nombres = useNombresDePermisos()
   if (faltan.length === 0) return null
   return (
-    <span className="block text-xs text-muted-foreground mt-0.5">
+    <span className={className ?? 'block text-xs text-muted-foreground mt-0.5'}>
       {t('rolePermissions.dependencias.necesita', { nombres: nombres(faltan) })}
+      {onActivar && (
+        <Button type="button" size="sm" variant="link" className="h-auto p-0 ml-2 text-xs" disabled={disabled} onClick={onActivar}>
+          {t('rolePermissions.dependencias.activar')}
+        </Button>
+      )}
     </span>
   )
 }
@@ -55,7 +74,7 @@ export function LineaNecesita({ faltan }: { faltan: string[] }) {
 /** El aviso de lo que también se prende o se apaga, con sus dos botones. Va pegado a la casilla, no en una ventana. */
 export function AvisoDeDependencia({ ancla }: { ancla: string }) {
   const { t } = useTranslation('settings')
-  const nombres = useNombres()
+  const nombres = useNombresDePermisos()
   const dep = useDependenciasDelEditor()
   const p = dep?.pendiente
   if (!dep || !p || p.ancla !== ancla) return null
