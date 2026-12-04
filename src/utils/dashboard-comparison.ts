@@ -195,8 +195,13 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
  */
 export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timezone: string, ahora: Date = new Date()): DateRange {
   if (+ahora <= +actual.from || +ahora >= +actual.to) return anterior
-  const corte = DateTime.fromJSDate(ahora).setZone(timezone).minus(moverDelPeriodo(actual, anterior, timezone))
-  return +corte < +anterior.to ? { from: anterior.from, to: corte.toJSDate() } : anterior
+  const movido = +DateTime.fromJSDate(ahora)
+    .setZone(timezone)
+    .minus(moverDelPeriodo(actual, anterior, timezone))
+  // Codex r2 #1: el 29-feb a la 1:30 menos un año es el 28-feb a la 1:30, ANTES de que empiece el 28 de negocio (4:00): el rango salía
+  // invertido. Entonces se corta lo mismo que lleva el actual desde su inicio, con tope en su final.
+  const corte = movido > +anterior.from ? movido : Math.min(+anterior.from + (+ahora - +actual.from), +anterior.to)
+  return corte < +anterior.to ? { from: anterior.from, to: new Date(corte) } : anterior
 }
 
 /**

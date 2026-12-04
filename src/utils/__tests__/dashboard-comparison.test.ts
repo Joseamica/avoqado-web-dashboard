@@ -293,6 +293,25 @@ describe('la comparación con el día de negocio a las 4:00', () => {
     expect(iso(opciones.find(o => o.id === 'weekday')!.range)).toEqual(iso(negocio('2024-02-22')))
   })
 
+  // Codex r2 #1: el 29-feb-2028 a la 1:30 «Hoy» es el 28 de negocio; «año anterior» es el 28-feb-2027 de negocio y `ahora − 1 año`
+  // (28-feb-2027 01:30) cae ANTES de su inicio (4:00): el rango salía invertido y las tarjetas en cero. Se corta lo mismo que lleva hoy.
+  it('🔴 «año anterior» el 29-feb-2028 a la 1:30: el 28-feb-2027 desde sus 4:00 y 21.5 h, con el fin después del inicio', () => {
+    const hoy = negocio('2028-02-28')
+    const anio = buildCompareOptions(hoy, tz, 'es', 4).find(o => o.id === 'year')!.range
+    const r = cortarALaMismaHora(hoy, anio, tz, en('2028-02-29T01:30').toJSDate())
+    expect(+r.from).toBe(+anio.from)
+    expect(+r.to).toBeGreaterThan(+r.from)
+    expect(+r.to - +r.from).toBe(21.5 * 3_600_000)
+    expect(iso(r)).toEqual([en('2027-02-28T04:00').toJSDate().toISOString(), en('2027-03-01T01:30').toJSDate().toISOString()])
+  })
+
+  it('regresión: el mes de negocio a la mitad contra el mes anterior se corta el mismo día y hora (el 15 a las 12:00)', () => {
+    const dic = negocio('2026-12-01', '2026-12-31')
+    const nov = buildCompareOptions(dic, tz, 'es', 4).find(o => o.id === 'month')!.range
+    const r = cortarALaMismaHora(dic, nov, tz, en('2026-12-15T12:00').toJSDate())
+    expect(iso(r)).toEqual([iso(nov)[0], en('2026-11-15T12:00').toJSDate().toISOString()])
+  })
+
   it('periodoEnCurso: «Hoy» (el 5) cambia al 6 a las 4:00, no a la medianoche', () => {
     const hoy = negocio('2026-12-05')
     const mover = (antes: string, ahora: string) => periodoEnCurso(hoy, tz, en(antes).toMillis(), en(ahora).toMillis(), 4)
