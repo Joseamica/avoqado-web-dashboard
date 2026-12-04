@@ -212,6 +212,33 @@ describe('AlLlegarSection', () => {
     expect(st.error).toBe(boom)
   })
 
+  it('r3 #3 cancelar un vivo de «Cargar más» baja el contador al instante, una sola vez; uno ya cerrado no lo baja', async () => {
+    getToPay.mockResolvedValue(
+      res({
+        alLlegar: [g({ guardadoId: 'g9', folio: 'NEXT1' }), g({ guardadoId: 'g8', folio: 'OLD88', desenlace: 'VENCIDO' })],
+        nextCursors: { toPay: null, toDeliver: null, alLlegar: null },
+      }),
+    )
+    const { qc, view } = seeded(
+      res({
+        counts: { toPay: 0, toDeliver: 0, alLlegar: 2 },
+        alLlegar: [g()],
+        nextCursors: { toPay: null, toDeliver: null, alLlegar: 'c1' },
+      }),
+    )
+    render(view())
+    fireEvent.click(screen.getByText('folio.loadMore'))
+    await screen.findByTestId('al-llegar-g9')
+    // La tarjeta cerrada de la página 2 no tiene «Cancelar»: los botones son g1 y g9.
+    cancelarGuardado.mockResolvedValue({ outcome: 'CANCELADO' })
+    fireEvent.click(screen.getAllByText('alLlegar.cancel')[1])
+    await act(async () => void fireEvent.click(await screen.findByText('alLlegar.cancelYes')))
+    await waitFor(() => expect(cancelarGuardado).toHaveBeenCalledWith('venue-1', 'g9'))
+    await waitFor(() => expect(screen.getByTestId('al-llegar-g9')).toHaveTextContent('alLlegar.cancelado'))
+    expect(qc.getQueryData<ToPayResponse>(key)!.counts.alLlegar).toBe(1)
+    expect(screen.getByText(/alLlegar\.title/)).toHaveTextContent('(1)')
+  })
+
   it('(c2) toPayModeIsLive (sondeo) cuenta guardados y showTile; foliosModeIsLive (pintar) no', () => {
     // r2 #5: un apartado de tarjeta enciende showTile en «Mi equipo»: el sondeo sigue VIVO aunque no se pinten «Por pagar»/«Por entregar».
     expect(toPayModeIsLive(res({ showTile: true, requiresAcceptance: true }))).toBe(true)

@@ -83,13 +83,16 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
       const query = queryClient.getQueryCache().find<ToPayResponse>({ queryKey: onlineOrderingKeys.toPay(venueId), exact: true })
       const old = query?.state.data
       const was = old?.alLlegar?.find(x => x.guardadoId === target.guardadoId)
-      if (query && old?.alLlegar && was) {
+      // Vivo = sin desenlace. Una fila de «Cargar más» no está en la caché: su vida la dicen la tarjeta y el estado local.
+      const wasLive = was ? !was.desenlace : !target.desenlace && !outcomes.has(target.guardadoId)
+      if (query && old && wasLive) {
         const desenlace = DESENLACE[outcome]
         query.setState({
           data: {
             ...old,
-            alLlegar: old.alLlegar.map(x => (x === was ? { ...x, desenlace } : x)),
-            counts: { ...old.counts, alLlegar: was.desenlace ? old.counts.alLlegar : Math.max(0, (old.counts.alLlegar ?? 0) - 1) },
+            alLlegar: was ? old.alLlegar?.map(x => (x === was ? { ...x, desenlace } : x)) : old.alLlegar,
+            // La relectura forzada de abajo manda: su conteo reemplaza éste, así que no se baja dos veces.
+            counts: { ...old.counts, alLlegar: Math.max(0, (old.counts.alLlegar ?? 0) - 1) },
           },
         })
       }
