@@ -253,3 +253,30 @@ describe('las listas de la ficha si falla su lectura', () => {
     expect(screen.queryByText('loadFailure.empty')).toBeNull()
   })
 })
+
+// hz:7dc9092c:D19 — la venta guarda el costo del producto por unidad de venta (D1): al pasar a peso, el costo por pieza ya no sirve.
+describe('ficha de producto: el costo al cambiar a venta por peso (D19)', () => {
+  it('pasar a peso pide el costo por kilo y lo guarda con el producto', async () => {
+    svc.getProduct.mockResolvedValue({ ...producto('REGULAR'), cost: 40 })
+    pintar()
+    await userEvent.click(await screen.findByRole('switch', { name: 'products.detail.soldByWeight' }))
+    await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
+    const costo = await screen.findByLabelText('products.detail.inventory.costPerKg')
+    expect(costo).toHaveValue(null)
+    expect(screen.getByText('products.detail.inventory.costChanged')).toBeInTheDocument()
+    expect(svc.updateProduct).not.toHaveBeenCalled()
+    await userEvent.type(costo, '120')
+    await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
+    await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
+    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ soldByWeight: true, unit: 'KILOGRAM', cost: 120 })
+  })
+
+  it('sin costo guardado, pasar a peso no pide nada de más', async () => {
+    svc.getProduct.mockResolvedValue({ ...producto('REGULAR'), cost: null })
+    pintar()
+    await userEvent.click(await screen.findByRole('switch', { name: 'products.detail.soldByWeight' }))
+    await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
+    await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
+    expect(svc.updateProduct.mock.calls[0][2]).not.toHaveProperty('cost')
+  })
+})
