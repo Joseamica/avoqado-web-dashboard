@@ -10,6 +10,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import Journal from '../Journal'
+import en from '@/locales/en/reports.json'
+import es from '@/locales/es/reports.json'
 
 const m = vi.hoisted(() => ({
   post: vi.fn(),
@@ -120,4 +122,46 @@ it('zona guardada inválida («GMT-6», altas viejas): cae a Ciudad de México s
   m.timezone = 'GMT-6'
   pantalla()
   expect(await screen.findByLabelText('journal.generatePeriod')).toHaveValue('2026-12')
+})
+
+it('🔴 D16: pedidos cancelados sin anular por una cuenta inactiva: el aviso dice cuántos, qué cuenta reactivar y que vuelva a generar', async () => {
+  m.post.mockReset().mockResolvedValue({
+    data: {
+      needsFiscalSetup: false,
+      missingMappings: [],
+      period: '2026-11',
+      candidates: 0,
+      posted: 1,
+      alreadyPosted: 0,
+      skipped: 0,
+      espejosPendientesPorCuentaInactiva: { pendientes: 2, cuentas: ['205.06 Propinas', '401.01 Ventas'] },
+    },
+  })
+  const tOriginal = m.t
+  // Este caso enseña los parámetros con que se pide el texto (cuántos y qué cuentas).
+  m.t = ((k: string, o?: string | Record<string, unknown>) =>
+    o && typeof o === 'object' && 'cuentas' in o ? `${k}:${JSON.stringify(o)}` : tOriginal(k, o as string)) as typeof m.t
+  try {
+    pantalla()
+    fireEvent.click(await screen.findByRole('button', { name: 'journal.generate' }))
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    expect(m.toast.mock.lastCall?.[0].description).toBe(
+      `journal.toast.generateInactiveAccount:${JSON.stringify({ count: 2, cuentas: '205.06 Propinas, 401.01 Ventas' })}`,
+    )
+    // El catálogo de cuentas no tiene botón para reactivarla: el texto pide a soporte, no manda a buscarlo.
+    for (const idioma of [es, en]) {
+      const texto = idioma.journal.toast.generateInactiveAccount
+      expect(texto).toMatch(/soporte|support/)
+      expect(texto).not.toMatch(/catálogo|chart of accounts/i)
+    }
+  } finally {
+    m.t = tOriginal
+  }
+})
+
+it('sin pedidos pendientes de anular, el aviso de siempre no cambia (sin descripción)', async () => {
+  pantalla()
+  fireEvent.click(await screen.findByRole('button', { name: 'journal.generate' }))
+  await waitFor(() => expect(m.toast).toHaveBeenCalled())
+  expect(m.toast.mock.lastCall?.[0]).toEqual({ title: 'journal.toast.generateNone', description: undefined })
 })

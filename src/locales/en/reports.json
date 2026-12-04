@@ -302,7 +302,8 @@
       "generateError": "Could not generate the entries",
       "generatePeriodClosed": "{{period}} is closed. Reopen it from “Period close” to generate its entries.",
       "generateWaitingFee": "{{count}} card payment(s) are waiting for their processing fee: generate again in a few minutes to post them, and don't close the month until they are.",
-      "generateStuckFee": "{{count}} have their fee calculation stuck: ask support to review it."
+      "generateStuckFee": "{{count}} have their fee calculation stuck: ask support to review it.",
+      "generateInactiveAccount": "{{count}} cancelled order(s) are still not reversed: their entry uses an inactive account ({{cuentas}}). Ask support to reactivate it and generate again."
     }
   },
   "trialBalance": {

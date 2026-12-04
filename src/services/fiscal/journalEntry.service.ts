@@ -76,6 +76,8 @@ export interface GeneratePoliciesResult {
   pendientesDeCosto?: number
   /** D24: de esos, los que tienen el cálculo de la comisión detenido (hay que revisarlos). */
   costoSinCalcular?: number
+  /** D16: pedidos cancelados que no se anularon porque su póliza usa una cuenta inactiva, y cuáles reactivar («205.06 Propinas»). */
+  espejosPendientesPorCuentaInactiva?: { pendientes: number; cuentas: string[] }
 }
 
 /** Posteo automático: genera las pólizas del periodo desde los pagos. Idempotente. */
