@@ -51,7 +51,7 @@ export function ManagerKpiCards({ data, formatCurrency, anomalies = [], fuentes 
   }
 
   const severityLabel = (s: string) => {
-    if (s === 'CRITICAL') return t('managers.kpi.severityCritical', { defaultValue: 'Critico' })
+    if (s === 'CRITICAL') return t('managers.kpi.severityCritical', { defaultValue: 'Crítico' })
     if (s === 'WARNING') return t('managers.kpi.severityWarning', { defaultValue: 'Advertencia' })
     return s
   }

@@ -179,7 +179,7 @@ export function ManagerCharts({ salesBySIM, goals, dailySales, fuentes, formatCu
       {/* 7-day sales */}
       <GlassCard className="p-5 flex flex-col">
         <h4 className="text-xs font-bold text-muted-foreground uppercase mb-4">
-          {t('managers.charts.last7Days', { defaultValue: 'Ventas: Ultimos 7 Dias' })}
+          {t('managers.charts.last7Days', { defaultValue: 'Ventas: Últimos 7 Días' })}
         </h4>
         <PorFuente query={fuentes.ventas} esqueleto={esqueleto}>
         {dailySales.length > 0 ? (
