@@ -9,8 +9,12 @@ import type { ToPayResponse } from '@/types/onlineOrdering'
  * Ni los ajustes guardados en el panel ni la historia de la Bandeja deciden el modo (se quedaban pegados). Sin respuesta (arranque en
  * frío) o con la última lectura en error (aunque queden datos en caché, R90) es LENTO, con el reintento normal; nunca se apaga.
  */
-export const toPayModeIsLive = (d: ToPayResponse | undefined, isError = false): boolean =>
+export const foliosModeIsLive = (d: ToPayResponse | undefined, isError = false): boolean =>
   !isError && !!d && (d.showTile || d.counts.toPay + d.counts.toDeliver > 0 || d.toPay.length > 0 || d.toDeliver.length > 0)
+
+/** Con guardados «Se prepara al llegar» también es VIVO (cuenta una cancelación desde otra caja y el vencimiento). «Por pagar»/«Por entregar» sólo lo leen de `foliosModeIsLive`. */
+export const toPayModeIsLive = (d: ToPayResponse | undefined, isError = false): boolean =>
+  foliosModeIsLive(d, isError) || (!isError && !!d && ((d.counts.alLlegar ?? 0) > 0 || (d.alLlegar?.length ?? 0) > 0))
 
 export const toPayIsLive = (queryClient: QueryClient, venueId: string): boolean =>
   toPayModeIsLive(

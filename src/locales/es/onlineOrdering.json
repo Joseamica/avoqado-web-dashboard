@@ -418,5 +418,25 @@
     "paidAt": "Pagado a las {{time}}",
     "reloadInboxFirst": "Primero recarga la Bandeja",
     "readyChip": "Listo"
+  },
+  "alLlegar": {
+    "title": "Se prepara al llegar",
+    "help": "Pedidos hechos sin caja prendida o fuera de horario. Se cobran y se preparan cuando la clienta llega a la caja; antes no son venta.",
+    "valeHasta": "Vale hasta {{time}}",
+    "vencio": "Venció",
+    "cancelado": "Cancelado",
+    "total": "Total estimado {{total}}",
+    "cancel": "Cancelar",
+    "cancelConfirm": "¿Cancelar el pedido {{folio}}? La clienta verá «Cancelado». No se ha cobrado nada.",
+    "cancelBack": "No",
+    "cancelYes": "Sí, cancelar",
+    "cancelFailed": "No pudimos cancelar el pedido. Vuelve a intentar.",
+    "loadMore": "Cargar más",
+    "outcome": {
+      "CANCELADO": "Pedido cancelado",
+      "CANCELADO_POR_CLIENTA": "La clienta ya lo había cancelado",
+      "YA_LLEGO": "Ya llegó: la caja ya lo convirtió en su folio",
+      "VENCIDO": "Ya había vencido"
+    }
   }
 }

@@ -418,5 +418,25 @@
     "paidAt": "Paid at {{time}}",
     "reloadInboxFirst": "Reload the Inbox first",
     "readyChip": "Ready"
+  },
+  "alLlegar": {
+    "title": "Prepared on arrival",
+    "help": "Orders placed with no register on or outside opening hours. They are charged and prepared when the customer arrives at the register; until then they are not a sale.",
+    "valeHasta": "Valid until {{time}}",
+    "vencio": "Expired",
+    "cancelado": "Cancelled",
+    "total": "Estimated total {{total}}",
+    "cancel": "Cancel",
+    "cancelConfirm": "Cancel order {{folio}}? The customer will see «Cancelled». Nothing has been charged.",
+    "cancelBack": "No",
+    "cancelYes": "Yes, cancel",
+    "cancelFailed": "We couldn't cancel the order. Try again.",
+    "loadMore": "Load more",
+    "outcome": {
+      "CANCELADO": "Order cancelled",
+      "CANCELADO_POR_CLIENTA": "The customer had already cancelled it",
+      "YA_LLEGO": "Already arrived: the register already turned it into its folio",
+      "VENCIDO": "It had already expired"
+    }
   }
 }

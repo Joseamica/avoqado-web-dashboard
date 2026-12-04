@@ -377,3 +377,41 @@ describe('to-pay · modo y visibilidad (R88)', () => {
     expect(screen.getByTestId('folio-f1')).toBeInTheDocument() // los datos viejos se siguen viendo
   })
 })
+
+/** «Se prepara al llegar» en «Mi equipo»: sólo esa sección puede salir; «Por pagar»/«Por entregar» siguen como siempre. */
+describe('to-pay · guardados «al llegar» en Mi equipo', () => {
+  const guardado = {
+    guardadoId: 'g1',
+    folio: 'AB123',
+    customerName: 'Ana',
+    total: 84,
+    lines: [{ name: 'Taco', quantity: 2 }],
+    valeHasta: '2026-10-17T20:00:00.000Z',
+    abrimos: null,
+    createdAt: '2026-10-17T02:00:00.000Z',
+    desenlace: null,
+  }
+  beforeEach(() => {
+    for (const f of [getInbox, getToPay, getSettings, toast, mockStatus]) f.mockReset()
+    mockStatus.mockReturnValue(status())
+    getInbox.mockResolvedValue(inbox([]))
+    getSettings.mockResolvedValue({ requiresAcceptance: true })
+  })
+
+  it('arranca sin caché: pide to-pay al montar y pinta sólo la sección de guardados', async () => {
+    getToPay.mockResolvedValue(empty({ alLlegar: [guardado], counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))
+    renderTab()
+    expect(await screen.findByTestId('al-llegar-g1')).toBeInTheDocument()
+    expect(getToPay).toHaveBeenCalled()
+    expect(screen.queryByText('folio.sections.toPay')).toBeNull()
+    expect(screen.queryByText('folio.sections.toDeliver')).toBeNull()
+  })
+
+  it('con alLlegar vacío no pinta nada nuevo', async () => {
+    getToPay.mockResolvedValue(empty({ alLlegar: [], counts: { toPay: 0, toDeliver: 0, alLlegar: 0 } }))
+    renderTab()
+    await waitFor(() => expect(getToPay).toHaveBeenCalled())
+    expect(screen.queryByTestId('al-llegar')).toBeNull()
+    expect(screen.queryByTestId('folio-sections')).toBeNull()
+  })
+})

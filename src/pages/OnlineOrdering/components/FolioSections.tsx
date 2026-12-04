@@ -14,7 +14,8 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import { useExtraPages } from '../hooks/useExtraPages'
 import { marcaDelPedido } from '../lib/marcaDelPedido'
-import { toPayModeIsLive } from '../lib/toPayLive'
+import { foliosModeIsLive, toPayModeIsLive } from '../lib/toPayLive'
+import { AlLlegarSection } from './AlLlegarSection'
 import { CardRefundButton } from './CardRefundSheet'
 import { Beneficios, ConCuenta, MarcaDelPedido } from './OrderCard'
 
@@ -141,6 +142,8 @@ export function FolioSections({
       </div>
     )
   }
+  // «Por pagar»/«Por entregar» sólo con su modo de siempre; en «Mi equipo» puede salir únicamente «Se prepara al llegar».
+  const foliosLive = foliosModeIsLive(data)
   if (!toPayModeIsLive(data)) return null
 
   const nowServer = Date.parse(data.serverTime) + (Math.max(now, dataUpdatedAt) - dataUpdatedAt)
@@ -158,9 +161,10 @@ export function FolioSections({
 
   return (
     <div className="space-y-4" data-testid="folio-sections">
-      {!data.requiresAcceptance && <p className="text-sm text-muted-foreground">{t('folio.note')}</p>}
-      {actionsLocked && <p className="text-sm font-medium">{t('folio.reloadInboxFirst')}</p>}
-      {(['toPay', 'toDeliver'] as const).map(section => {
+      <AlLlegarSection venueId={venueId} data={data} pollToken={dataUpdatedAt} canCancel={canCancel} />
+      {foliosLive && !data.requiresAcceptance && <p className="text-sm text-muted-foreground">{t('folio.note')}</p>}
+      {foliosLive && actionsLocked && <p className="text-sm font-medium">{t('folio.reloadInboxFirst')}</p>}
+      {(foliosLive ? (['toPay', 'toDeliver'] as const) : []).map(section => {
         const list = lists[section]
         // Un folio quitado de «Por pagar» por estar ya en «Por entregar» no debe contradecir el número ni el «Mostrando».
         const removed = section === 'toPay' ? build('toPay').length - list.length : 0
