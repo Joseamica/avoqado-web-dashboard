@@ -1083,7 +1083,8 @@ describe('D19: el costo de un producto por peso es por kilo', () => {
     expect(screen.queryByText('wizard.step3.costChanged')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(http.put.mock.calls[0][1]).toMatchObject({ soldByWeight: true, unit: 'KILOGRAM' })
+    // hz:fadcb147:D29: el costo va ya en el primer guardado (sin él, el SERVIDOR vacía el viejo y quedaría un momento sin costo).
+    expect(http.put.mock.calls[0][1]).toMatchObject({ soldByWeight: true, unit: 'KILOGRAM', cost: 120 })
     expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toMatchObject({ costPerUnit: 120 })
     expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).not.toHaveProperty('initialStock')
   })
@@ -1098,5 +1099,16 @@ describe('D19: el costo de un producto por peso es por kilo', () => {
     await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(inventory.productWizardApi.configureSimpleStock).not.toHaveBeenCalled()
+    expect(http.put.mock.calls[0][1]).not.toHaveProperty('cost')
+  })
+
+  // hz:fadcb147:D29 (Codex r2 #1): confirmar el MISMO número no «toca» la sección y antes sólo viajaba el producto, sin costo.
+  it('pasar a peso y confirmar el mismo número: el costo viaja en el guardado del producto', async () => {
+    await abrirPorPiezaA40()
+    await porPeso()
+    change(costo(), '40')
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
+    expect(http.put.mock.calls[0][1]).toMatchObject({ soldByWeight: true, unit: 'KILOGRAM', cost: 40 })
   })
 })
