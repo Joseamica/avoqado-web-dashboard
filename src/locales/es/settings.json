@@ -746,6 +746,24 @@
       "cash-drawer": "Cajón físico",
       "cash-machine": "Máquina de efectivo"
     },
+    "dependencias": {
+      "necesita": "Necesita: {{nombres}}",
+      "seActivara": "También se activará {{nombres}}",
+      "seActivaran": "También se activarán {{nombres}}",
+      "seApagara": "También se apagará {{nombres}} (la necesita)",
+      "seApagaran": "También se apagarán {{nombres}} (la necesitan)",
+      "activarLasDos": "Activar las dos",
+      "activar": "Activar",
+      "apagarLasDos": "Apagar las dos",
+      "apagar": "Apagar",
+      "cancelar": "Cancelar",
+      "sinPermisosNuevos": "Desde ahora este puesto no recibe solo los permisos nuevos de Avoqado",
+      "recargar": "Recargar",
+      "recargaLaPagina": "Recarga la página: los permisos cambiaron desde que la abriste.",
+      "noSePuedeQuitar": "No se puede quitar «{{permiso}}»: lo necesita «{{loNecesita}}». Quita las dos.",
+      "puestoNoEditable": "Este puesto no se edita desde «Roles y permisos».",
+      "restablecerListaExacta": "Este puesto se guardará con los permisos predeterminados de Avoqado y desde ahora no recibe solo los permisos nuevos de Avoqado. Esta acción no se puede deshacer."
+    },
     "impliedByInline": "incluido en",
     "includedInBadge": "Incluido",
     "impliedByTooltip": "Este permiso viene incluido en «{{permission}}», que el rol conserva. Para quitarlo, quita también ese."

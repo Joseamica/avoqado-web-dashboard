@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { formatPermissionLabel, permisosQueCoinciden } from '@/lib/permissions/permissionGroups'
+import { AvisoDeDependencia, LineaNecesita, useDependenciasDelEditor } from './DependenciasDelEditor'
 
 interface PermissionDetailPanelProps {
   categoryKey: string
@@ -119,7 +120,11 @@ function PermissionRow({
   indented?: boolean
   t: (key: string) => string
 }) {
+  // Editor de roles con dependencias a la vista (hz:e255fb63:D3): apagada y le falta algo → en gris con «Necesita: X».
+  const dep = useDependenciasDelEditor()
+  const faltan = dep ? dep.faltan(permission) : []
   return (
+    <div>
     <label
       className={cn(
         'flex items-start gap-3 py-2.5 px-1 rounded-lg cursor-pointer transition-colors',
@@ -134,7 +139,8 @@ function PermissionRow({
         checked={isEnabled}
         onCheckedChange={(checked) => {
           if (isCritical || disabled || impliedBy) return
-          onChange(permission, !!checked)
+          if (dep) dep.pedir(permission, [permission], !!checked)
+          else onChange(permission, !!checked)
         }}
         disabled={disabled || isCritical || !!impliedBy}
         className={cn(
@@ -149,6 +155,7 @@ function PermissionRow({
         )}>
           {label}
         </span>
+        {!isEnabled && <LineaNecesita faltan={faltan} />}
         {impliedBy && (
           <span className="ml-2 text-xs text-muted-foreground italic">
             {t('rolePermissions.impliedByInline')} {formatPermissionLabel(impliedBy, t)}
@@ -177,6 +184,17 @@ function PermissionRow({
         </TooltipProvider>
       )}
     </label>
+    {/* Marcada sin su dependencia (Codex f3 r1 #5): fuera del <label> para que «Activar» no mueva la casilla. */}
+    {isEnabled && dep && (
+      <LineaNecesita
+        faltan={faltan}
+        disabled={disabled}
+        onActivar={() => dep.pedir(permission, faltan, true)}
+        className={cn('block text-xs text-muted-foreground -mt-1.5 mb-1 pl-9', indented && 'pl-[4.5rem]')}
+      />
+    )}
+    <AvisoDeDependencia ancla={permission} />
+    </div>
   )
 }
 
@@ -203,6 +221,7 @@ function PermissionGroupSection({
   onToggleExpand: () => void
   t: (key: string, options?: { defaultValue?: string }) => string
 }) {
+  const dep = useDependenciasDelEditor()
   const allGroupPermissions = group.parentPermission
     ? [group.parentPermission, ...group.children]
     : group.children
@@ -226,6 +245,13 @@ function PermissionGroupSection({
     if (disabled) return
 
     const shouldEnable = !allEnabled
+    if (dep) {
+      const candidatos = allGroupPermissions.filter(p =>
+        shouldEnable ? !selectedPermissions.has(p) : selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)),
+      )
+      dep.pedir(`grupo:${group.id}`, candidatos, shouldEnable)
+      return
+    }
     allGroupPermissions.forEach(p => {
       if (isOwnRole && CRITICAL_PERMISSIONS.includes(p)) return
       if (shouldEnable && !selectedPermissions.has(p)) {
@@ -277,6 +303,8 @@ function PermissionGroupSection({
           )}
         </div>
       </div>
+
+      <AvisoDeDependencia ancla={`grupo:${group.id}`} />
 
       {/* Expanded children */}
       {isExpanded && (
@@ -378,8 +406,16 @@ export function PermissionDetailPanel({
   // Previously this branched on hasAnyEnabled which collapsed "partial" into
   // "clear all" — a user with 3/5 active who clicked the toggle hoping to fill
   // the category instead lost the 3 they already had. Now partial → fill.
+  const dep = useDependenciasDelEditor()
   const toggleAll = useCallback(() => {
     if (disabled) return
+    if (dep) {
+      const candidatos = categoryPermissions.filter(p =>
+        isFullyEnabled ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
+      )
+      dep.pedir(`categoria:${categoryKey}`, candidatos, !isFullyEnabled)
+      return
+    }
     if (isFullyEnabled) {
       categoryPermissions.forEach(permission => {
         if (isOwnRole && CRITICAL_PERMISSIONS.includes(permission)) return
@@ -390,7 +426,7 @@ export function PermissionDetailPanel({
         if (!selectedPermissions.has(permission)) onChange(permission, true)
       })
     }
-  }, [disabled, categoryPermissions, isFullyEnabled, selectedPermissions, onChange, isOwnRole])
+  }, [disabled, categoryPermissions, isFullyEnabled, selectedPermissions, onChange, isOwnRole, dep, categoryKey])
 
   if (!category) return null
 
@@ -429,6 +465,7 @@ export function PermissionDetailPanel({
             aria-label={hasAnyEnabled ? t('rolePermissions.deselectAll') : t('rolePermissions.selectAll')}
           />
         </div>
+        <AvisoDeDependencia ancla={`categoria:${categoryKey}`} />
       </div>
 
       {/* Expandable permissions list */}
