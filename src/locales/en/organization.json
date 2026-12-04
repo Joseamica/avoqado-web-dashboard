@@ -1964,6 +1964,7 @@
       "SALE_VERIFICATION_APPROVED": "Sale verification approved",
       "SALE_VERIFICATION_NUMBER_EDIT": "Linking number corrected",
       "SALE_VERIFICATION_NUMBER_SET": "Linking number captured",
+      "SALE_VERIFICATION_PHOTO_SET": "Sale photo changed from the terminal",
       "SALE_VERIFICATION_EDIT": "Sale verification edited",
       "SALE_VERIFICATION_EDITED_VIA_MCP": "Sale verification edited via assistant",
       "SALE_VERIFICATION_REJECTED": "Sale verification rejected",
