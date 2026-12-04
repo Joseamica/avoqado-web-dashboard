@@ -166,6 +166,25 @@ describe('rangoFiscal (I3)', () => {
   })
 })
 
+// D11 (hz:117e7d39:D11): desde D10 el SERVIDOR corta los periodos con la zona del NEGOCIO; la pantalla los escribe en esa misma zona.
+describe('rangoFiscal con la zona del negocio (D11)', () => {
+  it('🔴 un día de Tijuana (medianoche = 07:00Z en octubre) es ese día, no «4 oct – 5 oct»', () => {
+    expect(rangoFiscal('2026-10-04T07:00:00.000Z', '2026-10-05T07:00:00.000Z', 'es', 'America/Tijuana')).toMatch(/^4 oct\.? 2026$/)
+  })
+  it('🔴 un día de Cancún (medianoche = 05:00Z) es ese día, no «3 oct – 4 oct»', () => {
+    expect(rangoFiscal('2026-10-04T05:00:00.000Z', '2026-10-05T05:00:00.000Z', 'es', 'America/Cancun')).toMatch(/^4 oct\.? 2026$/)
+  })
+  it('🔴 un mes de Tijuana cruza el cambio de horario (1-nov) y sigue siendo del 1 al 30', () => {
+    expect(rangoFiscal('2026-11-01T07:00:00.000Z', '2026-12-01T08:00:00.000Z', 'es', 'America/Tijuana')).toMatch(
+      /^1 nov\.? 2026 – 30 nov\.? 2026$/,
+    )
+  })
+  it('🔴 sin zona válida («GMT-6», vacía) es la de CDMX, como el servidor', () => {
+    expect(rangoFiscal('2026-10-04T06:00:00.000Z', '2026-10-05T06:00:00.000Z', 'es', 'GMT-6')).toMatch(/^4 oct\.? 2026$/)
+    expect(rangoFiscal('2026-10-04T06:00:00.000Z', '2026-10-05T06:00:00.000Z', 'es', '')).toMatch(/^4 oct\.? 2026$/)
+  })
+})
+
 // Ronda QA (hermanos): la global que quedó EN DUDA (el PAC no contestó claro) no es «El PAC rechazó el timbrado de la factura global» ni el
 // error crudo («fetch failed»): el servidor manda `timbreEnDuda: true` en el 502 y el aviso lo dice así.
 describe('avisoDeError — ronda QA (hermanos): timbre en duda', () => {
