@@ -25,20 +25,26 @@ export function formatGlobalPeriod(period?: GlobalPeriod | null): string {
 }
 
 /**
- * La zona en la que el SERVIDOR corta los periodos de la factura global (`avoqado-server/src/services/fiscal/globalPeriod.ts`: el día 4
- * empieza a las `06:00Z`, medianoche de CDMX). No es la zona del negocio: para un negocio en Tijuana ese mismo instante es el día 3 a las
- * 23:00, y la persona confirmaría el timbrado de «3 oct» cuando el servidor timbra el 4 (T13 ronda 1, I3).
+ * La zona con la que el SERVIDOR corta los periodos de la factura global (`avoqado-server/src/services/fiscal/globalPeriod.ts`). Desde D10
+ * (hz:117e7d39:D10) es la del NEGOCIO (`Venue.timezone`); sin una válida («GMT-6», vacía), la de CDMX. Una pantalla que escribiera el
+ * periodo con otra zona le haría confirmar a la persona el timbrado de un día distinto al que el servidor timbra (T13 ronda 1, I3; D11).
  */
-const ZONA_FISCAL = 'America/Mexico_City'
+const ZONA_FISCAL_POR_OMISION = 'America/Mexico_City'
+
+function zonaDelCorte(zona?: string | null): string {
+  return zona && DateTime.now().setZone(zona).isValid ? zona : ZONA_FISCAL_POR_OMISION
+}
 
 /**
- * Un periodo de la global en palabras de calendario, en la ZONA FISCAL: un día ⇒ ese día; más ⇒ «inicio – último día». `hasta` es
- * EXCLUSIVO (el inicio del siguiente periodo), así que el último día es `hasta − 1 ms`. Sin fechas válidas, el texto tal cual.
+ * Un periodo de la global en palabras de calendario, en la zona con la que el servidor lo cortó (la del negocio; D11): un día ⇒ ese día;
+ * más ⇒ «inicio – último día». `hasta` es EXCLUSIVO (el inicio del siguiente periodo), así que el último día es `hasta − 1 ms`. Sin fechas
+ * válidas, el texto tal cual.
  */
-export function rangoFiscal(desde: string, hasta: string, idioma?: string): string {
+export function rangoFiscal(desde: string, hasta: string, idioma?: string, zona?: string | null): string {
   const locale = getIntlLocale(idioma)
-  const inicio = DateTime.fromISO(desde, { zone: 'utc' }).setZone(ZONA_FISCAL).setLocale(locale)
-  const fin = DateTime.fromISO(hasta, { zone: 'utc' }).minus({ milliseconds: 1 }).setZone(ZONA_FISCAL).setLocale(locale)
+  const tz = zonaDelCorte(zona)
+  const inicio = DateTime.fromISO(desde, { zone: 'utc' }).setZone(tz).setLocale(locale)
+  const fin = DateTime.fromISO(hasta, { zone: 'utc' }).minus({ milliseconds: 1 }).setZone(tz).setLocale(locale)
   if (!inicio.isValid) return desde
   const dia = (d: DateTime) => d.toLocaleString(DateTime.DATE_MED)
   if (!fin.isValid || inicio.hasSame(fin, 'day')) return dia(inicio)
