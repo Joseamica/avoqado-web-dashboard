@@ -18,13 +18,17 @@ export const DIA_DE_NEGOCIO = { diaDeNegocio: '1' } as const
  *
  * `mover`: cuánto se movió la comparación (ISO 8601: «P1D», «P1M», «P1Y»…), con la MISMA regla que las demás filas del Inicio
  * (`moverDelPeriodo`; Codex panel r1 #1). Con él el SERVIDOR corta las dos lecturas a la misma hora con un solo reloj (r2 #2).
+ *
+ * `hora`: la del hook (`conDiaDeNegocio` ? `HORA_DE_CORTE` : 0), la misma con que el Inicio armó sus rangos: sin el día de negocio, un
+ * «Hoy» de calendario del 6 pide el 6, no el 5 (T8 Minor 3).
  */
 export function diasDeNegocio(
   actual: DateRange,
   anterior: DateRange,
   zona: string,
+  hora = HORA_DE_CORTE,
 ): { desde: string; hasta: string; anteriorDesde: string; anteriorHasta: string; mover: string } {
-  const fecha = (d: Date) => fechaDelNegocio(d, zona, HORA_DE_CORTE).toISODate()!
+  const fecha = (d: Date) => fechaDelNegocio(d, zona, hora).toISODate()!
   return {
     desde: fecha(actual.from),
     hasta: fecha(actual.to),

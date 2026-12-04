@@ -58,6 +58,21 @@ describe('diasDeNegocio', () => {
     expect(r).toEqual({ desde: '2026-10-01', hasta: '2026-10-31', anteriorDesde: '2026-09-01', anteriorHasta: '2026-09-30', mover: 'P1M' })
   })
 
+  // T8 Minor 3: la hora llega del hook (`conDiaDeNegocio`). Si algún día «Ventas por hora laboral» se prende sin el día de negocio, el
+  // Inicio elige días de calendario (de medianoche): «Hoy» a la 1:30 del 6 es el 6, no el 5.
+  it('🔴 con hora 0 (sin el día de negocio), «Hoy» de calendario del 6 pide el 6, no el 5', () => {
+    const calendario = (iso: string) => ({
+      from: DateTime.fromISO(`${iso}T00:00`, { zone: MX }).toJSDate(),
+      to: DateTime.fromISO(`${iso}T00:00`, { zone: MX }).plus({ days: 1 }).minus({ milliseconds: 1 }).toJSDate(),
+    })
+    expect(diasDeNegocio(calendario('2026-12-06'), calendario('2026-12-05'), MX, 0)).toMatchObject({
+      desde: '2026-12-06',
+      hasta: '2026-12-06',
+      anteriorDesde: '2026-12-05',
+      anteriorHasta: '2026-12-05',
+    })
+  })
+
   it('sin `mover` en el rango, se deduce: «Hoy» contra «Ayer» es un día; contra el mismo día del año pasado, un año', () => {
     expect(diasDeNegocio(dia('2026-11-03'), dia('2026-11-02'), MX).mover).toBe('P1D')
     expect(diasDeNegocio(dia('2026-11-03'), dia('2025-11-03'), MX).mover).toBe('P1Y')

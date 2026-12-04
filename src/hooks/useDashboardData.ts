@@ -292,7 +292,10 @@ export const useDashboardData = ({
   // hz:117e7d39:D5: «Ventas por hora laboral» en días de negocio (4:00 a. m.). UNA lectura trae el periodo y su comparación, que el
   // SERVIDOR corta a la misma hora si el periodo va a la mitad: no hay dos lecturas que se mezclen. Cada extremo del periodo es su día
   // de negocio (hz:117e7d39:D6): al pasar las 4:00, el Inicio mueve el periodo (`periodoEnCurso`) y con él se pide el día nuevo.
-  const diasPorHora = useMemo(() => diasDeNegocio(selectedRange, compareRange, venueTimezone), [selectedRange, compareRange, venueTimezone])
+  const diasPorHora = useMemo(
+    () => diasDeNegocio(selectedRange, compareRange, venueTimezone, hora),
+    [selectedRange, compareRange, venueTimezone, hora],
+  )
   // Más de 366 días el SERVIDOR no los lee: la fila lo dice y no se pide (Codex panel r2 #6).
   const porHoraDemasiadosDias =
     DateTime.fromISO(diasPorHora.hasta).diff(DateTime.fromISO(diasPorHora.desde), 'days').days + 1 > MAX_DIAS_POR_HORA
