@@ -41,7 +41,6 @@ import PermissionDetailPanel from './PermissionDetailPanel'
 import PermissionSuperCategory from './PermissionSuperCategory'
 import {
   DependenciasDelEditorContext,
-  useNombresDePermisos,
   type EditorDeDependencias,
   type PeticionPendiente,
 } from './DependenciasDelEditor'
@@ -108,7 +107,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [modoAlAbrir, setModoAlAbrir] = useState(false)
   // 400 PUESTO_NO_EDITABLE: el texto del servidor, sin «Recargar» (recargar no lo arregla), y el editor en sólo lectura.
   const [noEditable, setNoEditable] = useState<string | null>(null)
-  const nombresDePermisos = useNombresDePermisos()
 
   // Dialogs
   const [showRevertDialog, setShowRevertDialog] = useState(false)
@@ -907,14 +905,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                   </p>
                   {modoNuevo && accionTodos === 'apagar' && (
                     <p className="text-xs text-foreground mt-1.5">{t('rolePermissions.dependencias.sinPermisosNuevos')}</p>
-                  )}
-                  {/* Codex f3 r1 #4: sin «Todos», el filtro de marca blanca del negocio vuelve a aplicar a este puesto. */}
-                  {modoNuevo && accionTodos === 'apagar' && (currentRolePermission?.quitaLaMarcaBlanca?.length ?? 0) > 0 && (
-                    <p className="text-xs text-foreground mt-1">
-                      {t('rolePermissions.dependencias.marcaBlancaQuita', {
-                        nombres: nombresDePermisos(currentRolePermission?.quitaLaMarcaBlanca ?? []),
-                      })}
-                    </p>
                   )}
                 </div>
                 <Switch

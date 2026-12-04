@@ -35,7 +35,7 @@ export const DependenciasDelEditorContext = createContext<EditorDeDependencias |
 export const useDependenciasDelEditor = () => useContext(DependenciasDelEditorContext)
 
 /** Nombres de permisos como los ve el dueño, en una lista («A, B y C»). */
-export function useNombresDePermisos() {
+function useNombresDePermisos() {
   const { t, i18n } = useTranslation('settings')
   return (permisos: string[]) =>
     new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(permisos.map(p => formatPermissionLabel(p, t)))

@@ -416,19 +416,6 @@ describe('Roles y permisos — ronda final (Codex f3 r1 #3 #4 #5 y revisión)', 
     expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument()
   })
 
-  it('apagar Todos en un puesto con marca blanca dice qué más deja de usar', async () => {
-    h.getAll.mockResolvedValue(
-      puesto([...TODAS, 'orders:delete'], { accesoTotal: true, quitaLaMarcaBlanca: ['discounts:read', 'inventory:read'] }),
-    )
-    renderEditor()
-    expect(screen.queryByText(/Además, este puesto dejará de usar/)).not.toBeInTheDocument()
-    await userEvent.click(await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA))
-    const nombres = `${etiqueta('discounts:read')} y ${etiqueta('inventory:read')}`
-    expect(
-      screen.getByText(`Además, este puesto dejará de usar: ${nombres}, porque están apagados para este puesto en tu configuración.`),
-    ).toBeInTheDocument()
-  })
-
   it('casilla MARCADA con su dependencia apagada: «Necesita» y «Activar» prende la dependencia', async () => {
     h.getAll.mockResolvedValue(puesto(['tpv:read', 'tpv:command:bulk']))
     renderEditor()
