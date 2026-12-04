@@ -19,11 +19,12 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { SimpleConfirmDialog } from '@/pages/Inventory/components/SimpleConfirmDialog'
 import { RoleConfigInput, StaffRole, DEFAULT_ROLE_DISPLAY_NAMES } from '@/types'
-import rolePermissionService from '@/services/rolePermission.service'
+import rolePermissionService, { type CambiosDelPuesto } from '@/services/rolePermission.service'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { expandirComodines } from '@/lib/permissions/comodines'
+import { cambiosDelRol, loQueNecesita, losQueLoNecesitan } from '@/lib/permissions/cambiosDelRol'
 import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
@@ -37,6 +38,7 @@ import PermissionSearch from './PermissionSearch'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
 import PermissionSuperCategory from './PermissionSuperCategory'
+import { DependenciasDelEditorContext, type EditorDeDependencias, type PeticionPendiente } from './DependenciasDelEditor'
 import { motivoDelError } from '@/lib/motivoDelError'
 
 // Predefined colors for role badges
@@ -79,6 +81,22 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const debouncedSearchTerm = useDebounce(searchTerm, 300)
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null)
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set())
+
+  // Editor nuevo («Permisos como Square», hz:e255fb63:D3, fase 3): sólo con un SERVIDOR que dice `admiteCambios`.
+  // Lo marcado al abrir; al guardar se manda SÓLO lo que cambió contra esto (`cambiosDelRol`).
+  const [inicial, setInicial] = useState<string[]>([])
+  // Lo que el dueño hizo con «Todos los permisos»; `null` = no lo movió.
+  const [accionTodos, setAccionTodos] = useState<'prender' | 'apagar' | null>(null)
+  const [antesDeTodos, setAntesDeTodos] = useState<string[]>([])
+  // La `version` del GET con que se pintó el editor; cada PUT la lleva (r1 #10).
+  const [versionAlAbrir, setVersionAlAbrir] = useState<string | undefined>(undefined)
+  // «Restablecer» guarda la versión al abrir su confirmación y no la refresca aunque la lista se recargue (r1 #10).
+  const [versionDeRestablecer, setVersionDeRestablecer] = useState<string | undefined>(undefined)
+  const [pendiente, setPendiente] = useState<PeticionPendiente | null>(null)
+  // 409 (otra persona cambió el puesto, o ya se guardó con la versión nueva): el texto del servidor con «Recargar».
+  const [conflicto, setConflicto] = useState<string | null>(null)
+  // 400 PERMISO_NECESARIO: el texto del servidor con «Apagar las dos», que manda también el permiso que obliga.
+  const [permisoNecesario, setPermisoNecesario] = useState<{ mensaje: string; cambios: CambiosDelPuesto; loNecesita: string | null } | null>(null)
 
   // Dialogs
   const [showRevertDialog, setShowRevertDialog] = useState(false)
@@ -130,15 +148,38 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     enabled: !!venueId && open,
   })
 
+  // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`), no del mapa viejo de este repo.
+  const jerarquiaQuery = useQuery({
+    queryKey: ['roleHierarchyInfo'],
+    queryFn: () => rolePermissionService.getRoleHierarchyInfo(),
+    enabled: open,
+  })
+  const dependencias = jerarquiaQuery.data?.data?.dependenciasDelEditor
+
   const currentRolePermission = rolePermissionsQuery.data?.data.find(rp => rp.role === role)
-  // Sin la lectura no hay qué marcar: lo no marcado viaja como «quitado» y el rol perdería casi todos sus permisos.
-  const permisosListos = currentRolePermission !== undefined
+  // Sin `admiteCambios`, sin `version` o sin dependencias (SERVIDOR viejo): el editor se comporta como hoy y manda `permissions`.
+  const modoNuevo = currentRolePermission?.admiteCambios === true && currentRolePermission.version !== undefined && !!dependencias
+  // Sin la lectura no hay qué marcar: lo no marcado viaja como «quitado» y el rol perdería casi todos sus permisos. También se
+  // espera la jerarquía: decide si el editor manda `cambios` o `permissions`.
+  const permisosListos = currentRolePermission !== undefined && !jerarquiaQuery.isLoading
   // Es otra lectura: guardar la apariencia sin ella pondría el nombre de fábrica encima del propio.
   const aparienciaLista = configQuery.data !== undefined
 
   // Initialize permissions when modal opens or data loads
   useEffect(() => {
-    if (open && currentRolePermission && !hasChanges) {
+    if (open && permisosListos && currentRolePermission && !hasChanges) {
+      setPendiente(null)
+      if (modoNuevo) {
+        // Se pinta con `permisosAbiertos` (`*:refund` marca «Realizar reembolsos», r1 #12). Con «Todos los permisos», todo
+        // lo conocido queda marcado (y en gris mientras siga prendido).
+        const abiertos = currentRolePermission.permisosAbiertos ?? currentRolePermission.permissions
+        const marcados = currentRolePermission.accesoTotal ? [...new Set([...abiertos, ...allPermissions])] : abiertos
+        setModifiedPermissions(marcados)
+        setInicial(marcados)
+        setAccionTodos(null)
+        setVersionAlAbrir(currentRolePermission.version)
+        return
+      }
       if (currentRolePermission.permissions.includes('*:*')) {
         setModifiedPermissions(allPermissions)
         setWildcard(true)
@@ -147,7 +188,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         setWildcard(false)
       }
     }
-  }, [open, currentRolePermission, hasChanges, allPermissions])
+  }, [open, permisosListos, modoNuevo, currentRolePermission, hasChanges, allPermissions])
 
   // Reset state when modal opens
   useEffect(() => {
@@ -224,10 +265,34 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const isOwnRole = staffInfo?.role === role
 
   // Full access toggle
-  const isFullAccess = modifiedPermissions.length === allPermissions.length &&
-    allPermissions.every(p => modifiedPermissions.includes(p))
+  // Editor nuevo: «Todos los permisos» es un modo, como el «Acceso completo» de Square: prendido, todo marcado y en gris.
+  const tieneTodos = currentRolePermission?.accesoTotal === true
+  const todosPrendido = accionTodos === 'prender' || (tieneTodos && accionTodos !== 'apagar')
+  const isFullAccess = modoNuevo
+    ? todosPrendido
+    : modifiedPermissions.length === allPermissions.length && allPermissions.every(p => modifiedPermissions.includes(p))
 
   const toggleFullAccess = useCallback(() => {
+    if (modoNuevo) {
+      setPendiente(null)
+      setHasChanges(true)
+      if (todosPrendido) {
+        // Apagarlo deja todo lo conocido marcado: el dueño quita después sólo lo que quiera (A-2, r1 #9).
+        if (tieneTodos) setAccionTodos('apagar')
+        else {
+          setAccionTodos(null)
+          setModifiedPermissions(antesDeTodos)
+        }
+      } else if (tieneTodos) {
+        setAccionTodos(null)
+        setModifiedPermissions(inicial)
+      } else {
+        setAntesDeTodos(modifiedPermissions)
+        setAccionTodos('prender')
+        setModifiedPermissions([...new Set([...modifiedPermissions, ...allPermissions])])
+      }
+      return
+    }
     if (isFullAccess) {
       // Remove all (except critical if own role)
       if (isOwnRole) {
@@ -240,7 +305,33 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
     setWildcard(!isFullAccess)
     setHasChanges(true)
-  }, [isFullAccess, allPermissions, isOwnRole])
+  }, [isFullAccess, allPermissions, isOwnRole, modoNuevo, todosPrendido, tieneTodos, antesDeTodos, inicial, modifiedPermissions])
+
+  // Prender o apagar casillas en el editor nuevo: lo que arrastra se pregunta antes, junto a la casilla.
+  const aplicar = useCallback((permisos: string[], prender: boolean, extra: string[]) => {
+    const todos = new Set([...permisos, ...extra])
+    setModifiedPermissions(prev => (prender ? [...new Set([...prev, ...todos])] : prev.filter(p => !todos.has(p))))
+    setPendiente(null)
+    setHasChanges(true)
+  }, [])
+
+  const editorDeDependencias = useMemo<EditorDeDependencias | null>(() => {
+    if (!modoNuevo || !dependencias) return null
+    return {
+      faltan: p => loQueNecesita(p, dependencias).filter(d => !selectedPermissionsSet.has(d)),
+      pedir: (ancla, permisos, prender) => {
+        if (permisos.length === 0) return
+        const extra = prender
+          ? [...new Set(permisos.flatMap(p => loQueNecesita(p, dependencias)))].filter(d => !selectedPermissionsSet.has(d) && !permisos.includes(d))
+          : losQueLoNecesitan(permisos, selectedPermissionsSet, dependencias)
+        if (extra.length === 0) aplicar(permisos, prender, [])
+        else setPendiente({ ancla, permisos, prender, extra })
+      },
+      pendiente,
+      confirmar: () => pendiente && aplicar(pendiente.permisos, pendiente.prender, pendiente.extra),
+      cancelar: () => setPendiente(null),
+    }
+  }, [modoNuevo, dependencias, selectedPermissionsSet, pendiente, aplicar])
 
   // Permission toggle
   const handlePermissionChange = useCallback((permission: string, enabled: boolean) => {
@@ -292,6 +383,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       onClose()
     },
     onError: (error: any) => {
+      if (avisoDelServidor(error)) return
       toast({
         title: tCommon('error'),
         description: motivoDelError(error, t('rolePermissions.updateError')),
@@ -300,9 +392,68 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     },
   })
 
+  /** 409 → aviso con «Recargar»; 400 PERMISO_NECESARIO → aviso con «Apagar las dos». Lo demás, el aviso de siempre. */
+  const avisoDelServidor = (error: any, cambios?: CambiosDelPuesto) => {
+    const data = error?.response?.data
+    if (error?.response?.status === 409) {
+      setConflicto(motivoDelError(error, t('rolePermissions.dependencias.recargaLaPagina')))
+      return true
+    }
+    if (cambios && error?.response?.status === 400 && data?.code === 'PERMISO_NECESARIO') {
+      // El servidor dice el permiso que obliga en su texto («lo necesita «X»»); si algún día lo manda en `details`, gana ése.
+      const loNecesita: string | null = data?.details?.loNecesita ?? /lo necesita «([^»]+)»/.exec(String(data?.message ?? ''))?.[1] ?? null
+      setPermisoNecesario({ mensaje: motivoDelError(error), cambios, loNecesita })
+      return true
+    }
+    return false
+  }
+
+  // Guardar en el editor nuevo: sólo lo tocado, con la versión que se leyó.
+  const guardarMutation = useMutation({
+    mutationFn: (cambios: CambiosDelPuesto) => rolePermissionService.guardarCambios(venueId, role, cambios, versionAlAbrir ?? ''),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rolePermissions', venueId] })
+      toast({
+        title: t('rolePermissions.updateSuccess'),
+        description: t('rolePermissions.updateSuccessDesc', { role: roleLabel }),
+      })
+      setHasChanges(false)
+      onClose()
+    },
+    onError: (error: any, cambios) => {
+      if (avisoDelServidor(error, cambios)) return
+      toast({
+        title: tCommon('error'),
+        description: motivoDelError(error, t('rolePermissions.updateError')),
+        variant: 'destructive',
+      })
+    },
+  })
+
+  const recargar = useCallback(() => {
+    setConflicto(null)
+    setPermisoNecesario(null)
+    setPendiente(null)
+    setAccionTodos(null)
+    setHasChanges(false)
+    void rolePermissionsQuery.refetch()
+  }, [rolePermissionsQuery])
+
+  const apagarLasDos = useCallback(() => {
+    if (!permisoNecesario?.loNecesita) return
+    const { cambios, loNecesita } = permisoNecesario
+    setPermisoNecesario(null)
+    setModifiedPermissions(prev => prev.filter(p => p !== loNecesita))
+    guardarMutation.mutate({
+      ...cambios,
+      marcar: cambios.marcar.filter(p => p !== loNecesita),
+      desmarcar: [...new Set([...cambios.desmarcar, loNecesita])],
+    })
+  }, [permisoNecesario, guardarMutation])
+
   // Revert mutation
   const revertMutation = useMutation({
-    mutationFn: () => rolePermissionService.deleteRolePermissions(venueId, role),
+    mutationFn: (version?: string) => rolePermissionService.deleteRolePermissions(venueId, role, version),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['rolePermissions', venueId] })
       toast({
@@ -313,6 +464,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       onClose()
     },
     onError: (error: any) => {
+      if (avisoDelServidor(error)) return
       toast({
         title: tCommon('error'),
         description: motivoDelError(error, t('rolePermissions.revertError')),
@@ -336,6 +488,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   const handleSave = useCallback(async () => {
     if ((hasChanges && !permisosListos) || (hasConfigChanges && !aparienciaLista)) return
+    setConflicto(null)
+    setPermisoNecesario(null)
 
     // Save role config changes if any (display name, description, color)
     if (hasConfigChanges) {
@@ -367,6 +521,24 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     // (b) Avoids unnecessary round-trip writes that could collapse a stored
     //     ['*:*'] into a literal list snapshot if the catalog later grows
     //     (since allPermissions is derived from the dashboard's PERMISSION_CATEGORIES).
+    // Editor nuevo: SÓLO las casillas que el dueño tocó, más «Todos los permisos» si lo movió (nunca todas las visibles,
+    // r1 #9). Si todo quedó como al abrir, no se escribe nada.
+    if (modoNuevo && dependencias) {
+      const cambios: CambiosDelPuesto | null = !hasChanges
+        ? null
+        : accionTodos === 'prender'
+          ? { marcar: [], desmarcar: [], accesoTotal: true }
+          : { ...cambiosDelRol(inicial, modifiedPermissions, dependencias), ...(accionTodos === 'apagar' ? { accesoTotal: false } : {}) }
+      if (cambios && (cambios.marcar.length > 0 || cambios.desmarcar.length > 0 || cambios.accesoTotal !== undefined)) {
+        guardarMutation.mutate(cambios)
+        return
+      }
+      setHasChanges(false)
+      setHasConfigChanges(false)
+      onClose()
+      return
+    }
+
     if (hasChanges) {
       let permissionsToSave = modifiedPermissions
       if (wildcard && isFullAccess) {
@@ -399,7 +571,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setHasConfigChanges(false)
       onClose()
     }
-  }, [permisosListos, aparienciaLista, defaultEfectivos, modifiedPermissions, allPermissions, currentRolePermission, updateMutation, wildcard, isFullAccess, hasChanges, hasConfigChanges, role, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, updateConfigsAsync, toast, tCommon, t, onClose])
+  }, [permisosListos, aparienciaLista, defaultEfectivos, modifiedPermissions, allPermissions, currentRolePermission, updateMutation, wildcard, isFullAccess, hasChanges, hasConfigChanges, role, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, updateConfigsAsync, toast, tCommon, t, onClose, modoNuevo, dependencias, accionTodos, inicial, guardarMutation])
 
   const handleClose = useCallback(() => {
     if (hasChanges || hasConfigChanges) {
@@ -415,6 +587,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     onClose()
   }, [onClose])
 
+  const ocupado = updateMutation.isPending || guardarMutation.isPending || revertMutation.isPending
+  // Con «Todos los permisos» prendido las casillas quedan marcadas y en gris: para quitar una, primero se apaga.
+  const casillasBloqueadas = ocupado || (modoNuevo && todosPrendido)
+
   // Header actions
   const headerActions = (
     <div className="flex items-center gap-2">
@@ -422,7 +598,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => setShowRevertDialog(true)}
+          onClick={() => {
+            setVersionDeRestablecer(currentRolePermission.version)
+            setShowRevertDialog(true)
+          }}
           disabled={revertMutation.isPending}
           className="text-destructive hover:text-destructive"
         >
@@ -435,6 +614,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         disabled={
           (!hasChanges && !hasConfigChanges) ||
           updateMutation.isPending ||
+          guardarMutation.isPending ||
           isUpdatingConfig ||
           // Wait for rolePermissionsData to load before allowing save. Without
           // this guard a click during the initial fetch sends modifiedPermissions=[]
@@ -444,7 +624,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         size="sm"
         className="min-w-[100px]"
       >
-        {updateMutation.isPending ? (
+        {updateMutation.isPending || guardarMutation.isPending ? (
           <>
             <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-1.5" />
             {t('rolePermissions.saving')}
@@ -475,6 +655,27 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
               <AlertDescription className="text-xs sm:text-sm text-yellow-800 dark:text-yellow-200">
                 {t('rolePermissions.modifyingOwnRole')}
               </AlertDescription>
+            </Alert>
+          )}
+
+          {/* 409 del SERVIDOR: su texto y «Recargar» (hz:e255fb63:D3) */}
+          {conflicto && (
+            <Alert variant="destructive" className="flex items-center justify-between gap-4">
+              <AlertDescription>{conflicto}</AlertDescription>
+              <Button size="sm" variant="outline" onClick={recargar} className="shrink-0">
+                {t('rolePermissions.dependencias.recargar')}
+              </Button>
+            </Alert>
+          )}
+          {/* 400 PERMISO_NECESARIO: su texto y «Apagar las dos», que manda también el permiso que obliga */}
+          {permisoNecesario && (
+            <Alert variant="destructive" className="flex items-center justify-between gap-4">
+              <AlertDescription>{permisoNecesario.mensaje}</AlertDescription>
+              {permisoNecesario.loNecesita && (
+                <Button size="sm" variant="outline" onClick={apagarLasDos} className="shrink-0">
+                  {t('rolePermissions.dependencias.apagarLasDos')}
+                </Button>
+              )}
             </Alert>
           )}
 
@@ -615,11 +816,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                   <p className="text-xs text-muted-foreground mt-0.5">
                     {t('rolePermissions.wildcardActive', 'This role has wildcard permissions (*:*) granting full access to all features.')}
                   </p>
+                  {modoNuevo && accionTodos === 'apagar' && (
+                    <p className="text-xs text-foreground mt-1.5">{t('rolePermissions.dependencias.sinPermisosNuevos')}</p>
+                  )}
                 </div>
                 <Switch
                   checked={isFullAccess}
                   onCheckedChange={toggleFullAccess}
-                  disabled={updateMutation.isPending || revertMutation.isPending}
+                  aria-label={t('rolePermissions.allPermissions')}
+                  disabled={ocupado}
                   className="data-[state=checked]:bg-foreground dark:data-[state=checked]:bg-foreground flex-shrink-0"
                 />
               </div>
@@ -628,6 +833,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
               <PermissionSearch value={searchTerm} onChange={setSearchTerm} className="max-w-lg" />
 
               {/* Two-column layout: Category Nav | Detail Panel */}
+              <DependenciasDelEditorContext.Provider value={editorDeDependencias}>
               <div className="grid gap-5 md:grid-cols-[280px_1fr] lg:grid-cols-[320px_1fr] min-h-[400px]">
                 {/* Left: Category navigation (desktop) */}
                 <div className="hidden md:block rounded-xl border border-border overflow-hidden sticky top-0 self-start h-[calc(100vh-320px)]">
@@ -655,12 +861,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                           superCategory={superCategory}
                           selectedPermissions={selectedPermissionsSet}
                           defaultPermissions={defaultPermissions}
-                          impliedMap={impliedMap}
+                          impliedMap={modoNuevo ? undefined : impliedMap}
                           onChange={handlePermissionChange}
                           searchTerm={debouncedSearchTerm}
                           isExpanded={expandedCategories.has(superCategory.id)}
                           onToggleExpand={() => toggleCategoryExpansion(superCategory.id)}
-                          disabled={updateMutation.isPending || revertMutation.isPending}
+                          disabled={casillasBloqueadas}
                           isOwnRole={isOwnRole}
                         />
                       ))
@@ -674,9 +880,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                         categoryKey={selectedCategoryKey}
                         selectedPermissions={selectedPermissionsSet}
                         defaultPermissions={defaultPermissions}
-                        impliedMap={impliedMap}
+                        impliedMap={modoNuevo ? undefined : impliedMap}
                         onChange={handlePermissionChange}
-                        disabled={updateMutation.isPending || revertMutation.isPending}
+                        disabled={casillasBloqueadas}
                         isOwnRole={isOwnRole}
                         searchTerm={debouncedSearchTerm}
                       />
@@ -688,6 +894,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                   </div>
                 </div>
               </div>
+              </DependenciasDelEditorContext.Provider>
             </>
           )}
         </div>
@@ -714,7 +921,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         confirmLabel={t('rolePermissions.revertToDefaults')}
         cancelLabel={t('rolePermissions.cancel')}
         onConfirm={() => {
-          revertMutation.mutate()
+          revertMutation.mutate(versionDeRestablecer)
           setShowRevertDialog(false)
         }}
         isLoading={revertMutation.isPending}

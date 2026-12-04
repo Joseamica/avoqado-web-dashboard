@@ -46,6 +46,8 @@ vi.mock('@/services/rolePermission.service', () => ({
     getAllRolePermissions: (...a: unknown[]) => h.getAll(...a),
     updateRolePermissions: (...a: unknown[]) => h.update(...a),
     deleteRolePermissions: async () => ({}),
+    // Sin `dependenciasDelEditor` (SERVIDOR viejo): el editor manda `permissions` como hoy.
+    getRoleHierarchyInfo: async () => ({ success: true, data: {} }),
   },
 }))
 

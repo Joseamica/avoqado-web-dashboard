@@ -1,0 +1,94 @@
+import { createContext, useContext } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
+import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
+
+/**
+ * Las dependencias a la vista en «Roles y permisos» («Permisos como Square», hz:e255fb63:D3, fase 3). Sólo el editor de
+ * ROLES con un SERVIDOR que acepta `cambios` da este contexto; sin él (servidor viejo, editor de Conjuntos) las casillas
+ * funcionan como siempre.
+ *
+ * Nada se prende ni se apaga sin que el dueño lo vea: tocar una casilla que arrastra otras deja la petición pendiente y
+ * enseña, pegado a la casilla, «También se activará X» / «También se apagará Y (la necesita)».
+ */
+export interface PeticionPendiente {
+  /** Dónde se enseña el aviso: el permiso de la casilla, o la clave del «Seleccionar todo» que lo pidió. */
+  ancla: string
+  permisos: string[]
+  prender: boolean
+  /** Lo que además se prende (lo que necesita) o se apaga (lo marcado que lo necesita). */
+  extra: string[]
+}
+
+export interface EditorDeDependencias {
+  /** Lo que `permiso` necesita y está apagado (en cadena). */
+  faltan: (permiso: string) => string[]
+  /** Prende o apaga; si arrastra otros, primero lo pregunta junto a `ancla`. */
+  pedir: (ancla: string, permisos: string[], prender: boolean) => void
+  pendiente: PeticionPendiente | null
+  confirmar: () => void
+  cancelar: () => void
+}
+
+export const DependenciasDelEditorContext = createContext<EditorDeDependencias | null>(null)
+
+export const useDependenciasDelEditor = () => useContext(DependenciasDelEditorContext)
+
+function useNombres() {
+  const { t, i18n } = useTranslation('settings')
+  return (permisos: string[]) =>
+    new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(permisos.map(p => formatPermissionLabel(p, t)))
+}
+
+/** «Necesita: X» bajo una casilla apagada cuya dependencia también está apagada. */
+export function LineaNecesita({ faltan }: { faltan: string[] }) {
+  const { t } = useTranslation('settings')
+  const nombres = useNombres()
+  if (faltan.length === 0) return null
+  return (
+    <span className="block text-xs text-muted-foreground mt-0.5">
+      {t('rolePermissions.dependencias.necesita', { nombres: nombres(faltan) })}
+    </span>
+  )
+}
+
+/** El aviso de lo que también se prende o se apaga, con sus dos botones. Va pegado a la casilla, no en una ventana. */
+export function AvisoDeDependencia({ ancla }: { ancla: string }) {
+  const { t } = useTranslation('settings')
+  const nombres = useNombres()
+  const dep = useDependenciasDelEditor()
+  const p = dep?.pendiente
+  if (!dep || !p || p.ancla !== ancla) return null
+
+  const lista = nombres(p.extra)
+  const una = p.extra.length === 1
+  const dos = p.permisos.length + p.extra.length === 2
+  const texto = p.prender
+    ? una
+      ? t('rolePermissions.dependencias.seActivara', { nombres: lista })
+      : t('rolePermissions.dependencias.seActivaran', { nombres: lista })
+    : una
+      ? t('rolePermissions.dependencias.seApagara', { nombres: lista })
+      : t('rolePermissions.dependencias.seApagaran', { nombres: lista })
+  const boton = p.prender
+    ? dos
+      ? t('rolePermissions.dependencias.activarLasDos')
+      : t('rolePermissions.dependencias.activar')
+    : dos
+      ? t('rolePermissions.dependencias.apagarLasDos')
+      : t('rolePermissions.dependencias.apagar')
+
+  return (
+    <div role="status" className="mt-1 mb-2 rounded-lg border border-input bg-muted/40 p-3 text-sm space-y-2">
+      <p className="text-foreground">{texto}</p>
+      <div className="flex gap-2">
+        <Button type="button" size="sm" onClick={dep.confirmar}>
+          {boton}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={dep.cancelar}>
+          {t('rolePermissions.dependencias.cancelar')}
+        </Button>
+      </div>
+    </div>
+  )
+}
