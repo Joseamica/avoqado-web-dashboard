@@ -387,11 +387,17 @@ export const purchaseOrderService = {
       receiveStatus: PurchaseOrderItemStatus
       quantityReceived?: number
       notes?: string
+      // Lo que el panel pintó al abrir la orden (hz:a66e7173:D14): si el renglón cambió, el servidor contesta 409.
+      quantityReceivedVisto?: number
+      receiveStatusVisto?: PurchaseOrderItemStatus
     }
   ) => {
+    // Sin la repetición sola tras un error de red (hz:a66e7173:D14): la repetición de un guardado que sí entró chocaría con lo
+    // visto y diría que alguien más lo cambió. Sin respuesta, el panel dice que no se supo y recarga la orden.
     const { data } = await api.put(
       `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/items/${itemId}/status`,
-      status
+      status,
+      { repetible: false }
     )
     return data
   },

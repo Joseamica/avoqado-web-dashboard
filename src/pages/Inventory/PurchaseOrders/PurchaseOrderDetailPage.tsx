@@ -40,6 +40,7 @@ import { POActions } from './components/POActions'
 import { getStatusBadgeColor } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { renglonesPorGuardar, vistoDe, type Visto } from './recepcionPorGuardar'
 
 const formatDateMx = (value?: string | Date | null) => {
   if (!value) return '-'
@@ -71,11 +72,32 @@ export default function PurchaseOrderDetailPage() {
   // Local state for item statuses (damaged, not_processed, etc.)
   const [localItemStatuses, setLocalItemStatuses] = useState<Record<string, 'damaged' | 'not_processed' | null>>({})
 
+  // hz:a66e7173:D14 · Lo que el panel pintaba de cada renglón cuando el usuario empezó a cambiarlo. Viaja al guardar para que el
+  // SERVIDOR no pise lo que otro recibió mientras tanto. Se borra con el borrador cuando la orden se recarga.
+  const [vistos, setVistos] = useState<Record<string, Visto>>({})
+  const anotarVisto = (items: Array<{ id: string; visto: Visto }>) =>
+    setVistos(prev => {
+      const nuevos = { ...prev }
+      items.forEach(({ id, visto }) => { if (!(id in nuevos)) nuevos[id] = visto })
+      return nuevos
+    })
+  const anotarVistoDe = (itemId: string) => {
+    const item = purchaseOrder?.items.find(i => i.id === itemId)
+    if (item) anotarVisto([{ id: itemId, visto: vistoDe(item) }])
+  }
+  // «Deshacer» regresa el renglón a lo guardado: nunca deja en pantalla algo que «Guardar» no haría (Codex r1 #3).
+  const deshacer = (itemId: string) => {
+    const item = purchaseOrder?.items.find(i => i.id === itemId)
+    setLocalQuantities(prev => ({ ...prev, [itemId]: Number(item?.quantityReceived || 0) }))
+    setHasUnsavedChanges(true)
+  }
+
   // Dialog state for receiving individual items
   const [receiveItemDialog, setReceiveItemDialog] = useState<{
     open: boolean
     item: any | null
     quantity: number
+    visto?: Visto
   }>({ open: false, item: null, quantity: 0 })
 
   // Fetch purchase order
@@ -155,6 +177,7 @@ export default function PurchaseOrderDetailPage() {
 
       setLocalQuantities(initialQuantities)
       setLocalItemStatuses(initialStatuses)
+      setVistos({})
       setHasUnsavedChanges(false)
     }
   }, [purchaseOrder])
@@ -183,7 +206,8 @@ export default function PurchaseOrderDetailPage() {
     // For regular items, default to full ordered quantity
     const itemId = item.originalItemId || item.id
     const currentReceived = localQuantities[itemId] || Number(item.quantityReceived || 0)
-    const fullQuantityOrdered = purchaseOrder?.items.find(i => i.id === itemId)?.quantityOrdered || item.quantityOrdered
+    const guardado = purchaseOrder?.items.find(i => i.id === itemId)
+    const fullQuantityOrdered = guardado?.quantityOrdered || item.quantityOrdered
     const remainingQuantity = Number(fullQuantityOrdered) - currentReceived
 
     setReceiveItemDialog({
@@ -194,6 +218,8 @@ export default function PurchaseOrderDetailPage() {
         quantityOrdered: item.isSplitRemaining ? remainingQuantity : Number(item.quantityOrdered),
       },
       quantity: item.isSplitRemaining ? remainingQuantity : Number(item.quantityOrdered),
+      // Lo que se veía al ABRIR la ventana: si la orden se recarga mientras escribe, cuenta esto (Codex r1 #1).
+      visto: guardado ? vistoDe(guardado) : undefined,
     })
   }
 
@@ -204,6 +230,12 @@ export default function PurchaseOrderDetailPage() {
     const itemId = receiveItemDialog.item.id
     const quantityOrdered = Number(receiveItemDialog.item.quantityOrdered)
     const quantityReceiving = receiveItemDialog.quantity
+
+    // Cero o negativo no es recibir: sumado a lo guardado lo dejaría en 0 y «Guardar» lo daría de baja (Codex r2 #1).
+    if (!(quantityReceiving > 0)) {
+      toast({ variant: 'destructive', description: t('actions.receiveNoQuantity') })
+      return
+    }
 
     // Validation: Cannot receive more than the amount shown in the dialog
     if (quantityReceiving > quantityOrdered) {
@@ -219,6 +251,9 @@ export default function PurchaseOrderDetailPage() {
     const currentReceived = localQuantities[itemId] || 0
     const isSplitItem = receiveItemDialog.item.isSplitRemaining === true
     const newReceivedQuantity = isSplitItem ? currentReceived + quantityReceiving : quantityReceiving
+
+    const vistoAlAbrir = receiveItemDialog.visto
+    if (vistoAlAbrir) anotarVisto([{ id: itemId, visto: vistoAlAbrir }])
 
     // Update local state
     setLocalQuantities(prev => ({
@@ -246,6 +281,7 @@ export default function PurchaseOrderDetailPage() {
     const newQuantities: Record<string, number> = {}
     const newStatuses: Record<string, 'damaged' | 'not_processed' | null> = {}
 
+    anotarVisto(purchaseOrder.items.map(item => ({ id: item.id, visto: vistoDe(item) })))
     purchaseOrder.items.forEach(item => {
       // Check if item has a saved status in backend
       const hasSavedDamagedStatus = item.receiveStatus === PurchaseOrderItemStatus.DAMAGED
@@ -302,62 +338,53 @@ export default function PurchaseOrderDetailPage() {
   }
 
   // Save all changes to backend (Square flow)
+  // hz:a66e7173:D14 · Sólo los renglones que el usuario cambió (también «Deshacer» a 0), cada uno con lo que el panel pintó al
+  // abrir: si otro recibió ese renglón mientras tanto, el servidor no lo pisa y contesta PURCHASE_ORDER_ITEM_CHANGED. Cada
+  // renglón es su propia petición: el aviso dice cuál se guardó y cuál no, y la orden se recarga siempre al final.
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (!purchaseOrder?.items) return
-
-      // Process all items and collect changes
-      const promises: Promise<any>[] = []
-
-      purchaseOrder.items.forEach(item => {
-        const itemId = item.id
-        const quantity = localQuantities[itemId] || 0
-        const status = localItemStatuses[itemId]
-
-        // If item is marked as damaged
-        if (status === 'damaged') {
-          promises.push(
-            purchaseOrderService.updatePurchaseOrderItemStatus(venue!.id, poId!, itemId, {
-              receiveStatus: PurchaseOrderItemStatus.DAMAGED,
-              quantityReceived: 0,
-            })
-          )
-        }
-        // If item is marked as not processed
-        else if (status === 'not_processed') {
-          promises.push(
-            purchaseOrderService.updatePurchaseOrderItemStatus(venue!.id, poId!, itemId, {
-              receiveStatus: PurchaseOrderItemStatus.NOT_PROCESSED,
-              quantityReceived: 0,
-            })
-          )
-        }
-        // If item has quantity to receive
-        else if (quantity > 0) {
-          promises.push(
-            purchaseOrderService.updatePurchaseOrderItemStatus(venue!.id, poId!, itemId, {
-              receiveStatus: PurchaseOrderItemStatus.RECEIVED,
-              quantityReceived: quantity,
-            })
-          )
-        }
-      })
-
-      // Execute all updates in parallel
-      await Promise.all(promises)
-
-      // After all items are updated, recalculate order status
-      await purchaseOrderService.recalculateStatus(venue!.id, poId!)
+      const cambios = renglonesPorGuardar(purchaseOrder?.items ?? [], localQuantities, localItemStatuses, vistos)
+      const resultados = await Promise.allSettled(
+        cambios.map(c => purchaseOrderService.updatePurchaseOrderItemStatus(venue!.id, poId!, c.itemId, c.cuerpo)),
+      )
+      return cambios.map((c, i) => ({ nombre: c.nombre, resultado: resultados[i] }))
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
-      queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
-      toast({ description: t('actions.receiveSuccess') })
-      setHasUnsavedChanges(false)
+    onSuccess: async porRenglon => {
+      // Primero la orden recargada y después el aviso: la tabla sigue apagada hasta que el borrador nuevo esté listo, así nada
+      // de lo que se capture después se lo lleva la recarga (Codex r2 #4).
+      await queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
+      const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled').map(r => r.nombre)
+      const fallidos = porRenglon.flatMap(r => (r.resultado.status === 'rejected' ? [{ nombre: r.nombre, error: r.resultado.reason }] : []))
+      if (fallidos.length === 0) {
+        toast({ description: t('actions.receiveSuccess') })
+        setHasUnsavedChanges(false)
+        return
+      }
+      // El choque no dice «no se guardó»: si fue la repetición sola de un guardado que sí entró y otro escribió después, sería
+      // falso (Codex r1 #2). Dice lo cierto: alguien más lo cambió, y la orden ya se recargó.
+      // Sin respuesta tampoco: no se sabe si entró (Codex r2 #6).
+      const linea = (f: { nombre: string; error: any }) =>
+        !f.error?.response
+          ? t('actions.receiveUnknownItem', { item: f.nombre })
+          : f.error.response.data?.code === 'PURCHASE_ORDER_ITEM_CHANGED'
+            ? t('actions.receiveChangedItem', { item: f.nombre })
+            : t('actions.receiveFailedItem', { item: f.nombre, reason: f.error.response.data?.message || t('actions.receiveError') })
+      toast({
+        variant: 'destructive',
+        title: t('actions.receiveError'),
+        description: [
+          ...(guardados.length ? [t('actions.receiveSavedItems', { items: guardados.join(', ') })] : []),
+          ...fallidos.map(linea),
+        ].join('\n'),
+      })
     },
     onError: (error: any) => {
+      queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
       toast({ description: error.response?.data?.message || t('actions.receiveError'), variant: 'destructive' })
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
+      queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
     },
   })
 
@@ -547,6 +574,9 @@ export default function PurchaseOrderDetailPage() {
 
         <Card className="overflow-hidden border-none shadow-sm bg-muted/30">
           <CardContent className="p-0">
+            {/* Mientras se guarda no se edita: la recarga del final reinicia el borrador y se llevaría lo capturado en medio
+                (Codex r1 #6). Un fieldset deshabilitado apaga todos sus botones. */}
+            <fieldset disabled={saveMutation.isPending} className="m-0 min-w-0 border-0 p-0">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent border-border/50">
@@ -602,7 +632,7 @@ export default function PurchaseOrderDetailPage() {
                       </TableCell>
                       <TableCell className="text-right py-6 pr-8">
                         {/* Split item: received portion - show received with undo option */}
-                        {isSplitReceived && purchaseOrder.status !== PurchaseOrderStatus.RECEIVED ? (
+                        {isSplitReceived && hasLocalChanges && purchaseOrder.status !== PurchaseOrderStatus.RECEIVED ? (
                           <div className="flex items-center justify-end gap-3">
                             <span className="text-sm text-green-600 dark:text-green-500">
                               {t('details.received')}
@@ -611,10 +641,7 @@ export default function PurchaseOrderDetailPage() {
                               variant="link"
                               size="sm"
                               className="h-auto p-0 text-sm underline"
-                              onClick={() => {
-                                setLocalQuantities(prev => ({ ...prev, [itemId]: 0 }))
-                                setHasUnsavedChanges(true)
-                              }}
+                              onClick={() => deshacer(itemId)}
                             >
                               {t('actions.undo')}
                             </Button>
@@ -699,10 +726,7 @@ export default function PurchaseOrderDetailPage() {
                               variant="link"
                               size="sm"
                               className="h-auto p-0 text-sm underline"
-                              onClick={() => {
-                                setLocalQuantities(prev => ({ ...prev, [item.id]: 0 }))
-                                setHasUnsavedChanges(true)
-                              }}
+                              onClick={() => deshacer(item.id)}
                             >
                               {t('actions.undo')}
                             </Button>
@@ -734,6 +758,7 @@ export default function PurchaseOrderDetailPage() {
                               <DropdownMenuContent align="end">
                                 <DropdownMenuItem
                                   onClick={() => {
+                                    anotarVistoDe(item.id)
                                     setLocalItemStatuses(prev => ({
                                       ...prev,
                                       [item.id]: 'damaged'
@@ -745,6 +770,7 @@ export default function PurchaseOrderDetailPage() {
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
                                   onClick={() => {
+                                    anotarVistoDe(item.id)
                                     setLocalItemStatuses(prev => ({
                                       ...prev,
                                       [item.id]: 'not_processed'
@@ -766,6 +792,7 @@ export default function PurchaseOrderDetailPage() {
                 })}
               </TableBody>
             </Table>
+            </fieldset>
           </CardContent>
         </Card>
 
