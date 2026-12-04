@@ -1,6 +1,6 @@
 import api from '@/api'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle } from 'lucide-react'
 
@@ -194,23 +194,35 @@ export function CashDrawerSection() {
                 </thead>
                 <tbody>
                   {sessions.map(s => (
-                    <tr key={s.id} className="border-t border-border">
-                      <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(s.openedAt)}</td>
-                      <td className="px-4 py-2 whitespace-nowrap">
-                        {s.closedAt ? formatDateTime(s.closedAt) : <Badge variant="secondary">{t('drawer.stillOpen')}</Badge>}
-                      </td>
-                      <td className="px-4 py-2">{s.closedByName ?? s.openedByName}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{Currency(s.startingAmount)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{Currency(ventasEnEfectivo(s))}</td>
-                      {hayRedondeo && (
-                        <td className="px-4 py-2 text-right tabular-nums">
-                          {redondeoDe(s.cashRounding) !== 0 ? conSigno(redondeoDe(s.cashRounding)) : '—'}
+                    <Fragment key={s.id}>
+                      <tr className="border-t border-border">
+                        <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(s.openedAt)}</td>
+                        <td className="px-4 py-2 whitespace-nowrap">
+                          {s.closedAt ? formatDateTime(s.closedAt) : <Badge variant="secondary">{t('drawer.stillOpen')}</Badge>}
                         </td>
+                        <td className="px-4 py-2">{s.closedByName ?? s.openedByName}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{Currency(s.startingAmount)}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{Currency(ventasEnEfectivo(s))}</td>
+                        {hayRedondeo && (
+                          <td className="px-4 py-2 text-right tabular-nums">
+                            {redondeoDe(s.cashRounding) !== 0 ? conSigno(redondeoDe(s.cashRounding)) : '—'}
+                          </td>
+                        )}
+                        <td className="px-4 py-2 text-right tabular-nums">{Currency(s.expectedAmount)}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{s.counted && s.actualAmount !== null ? Currency(s.actualAmount) : '—'}</td>
+                        <td className="px-4 py-2">{s.status === 'OPEN' ? '' : diffBadge(s)}</td>
+                      </tr>
+                      {/* La nota que se escribió al cerrar (y desde hz:38821b26:D6, el fondo y el retiro que calculó el POS). */}
+                      {s.closingNote?.trim() && (
+                        <tr>
+                          <td colSpan={hayRedondeo ? 9 : 8} className="px-4 pb-2 text-xs text-muted-foreground">
+                            <span className="font-medium">{t('drawer.closingNote')}</span>
+                            {': '}
+                            <span className="whitespace-pre-wrap break-words">{s.closingNote.trim()}</span>
+                          </td>
+                        </tr>
                       )}
-                      <td className="px-4 py-2 text-right tabular-nums">{Currency(s.expectedAmount)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{s.counted && s.actualAmount !== null ? Currency(s.actualAmount) : '—'}</td>
-                      <td className="px-4 py-2">{s.status === 'OPEN' ? '' : diffBadge(s)}</td>
-                    </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
