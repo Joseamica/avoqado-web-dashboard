@@ -302,7 +302,8 @@
       "generateError": "No se pudieron generar las pólizas",
       "generatePeriodClosed": "El mes {{period}} está cerrado. Reábrelo desde «Cierre de periodo» para generar sus pólizas.",
       "generateWaitingFee": "{{count}} pago(s) con tarjeta todavía esperan que se calcule su comisión: vuelve a generar en unos minutos y saldrán con la comisión real. No cierres el mes hasta que salgan.",
-      "generateStuckFee": "{{count}} tienen el cálculo de la comisión detenido: pide a soporte que lo revise."
+      "generateStuckFee": "{{count}} tienen el cálculo de la comisión detenido: pide a soporte que lo revise.",
+      "generateInactiveAccount": "{{count}} pedido(s) cancelado(s) siguen sin anular: su póliza usa una cuenta inactiva ({{cuentas}}). Reactívala en «Catálogo de cuentas» y vuelve a generar."
     }
   },
   "trialBalance": {
