@@ -239,6 +239,9 @@
       "earnProducts": "Products, services or classes",
       "earnProductsPlaceholder": "Search by name…",
       "earnCategories": "Categories",
+      "earnProductsLabel": "Search products, services or classes that earn a stamp",
+      "earnCategoriesLabel": "Search categories that earn a stamp",
+      "rewardProductLabel": "Search what is given away",
       "earnCategoriesPlaceholder": "Choose one or more categories",
       "rewardWhat": "What is given away?",
       "rewardTargets": {

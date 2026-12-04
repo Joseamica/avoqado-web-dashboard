@@ -239,6 +239,9 @@
       "earnProducts": "Productos, servicios o clases",
       "earnProductsPlaceholder": "Busca por nombre…",
       "earnCategories": "Categorías",
+      "earnProductsLabel": "Buscar productos, servicios o clases que dan sello",
+      "earnCategoriesLabel": "Buscar categorías que dan sello",
+      "rewardProductLabel": "Buscar qué se regala",
       "earnCategoriesPlaceholder": "Elige una o varias categorías",
       "rewardWhat": "¿Qué se regala?",
       "rewardTargets": {

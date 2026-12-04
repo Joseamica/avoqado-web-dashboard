@@ -242,6 +242,13 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
     expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled()
   })
 
+  it('los buscadores de «¿Qué da sello?» y «¿Qué se regala?» tienen nombre accesible que dice a qué sirven', async () => {
+    await pintar(configBase)
+    expect(screen.getByRole('combobox', { name: 'Buscar productos, servicios o clases que dan sello' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Buscar categorías que dan sello' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Buscar qué se regala' })).toBeInTheDocument()
+  })
+
   it('guarda una categoría como premio', async () => {
     const { user } = await pintar(configBase)
     await user.click(screen.getByRole('button', { name: '1 de una categoría' }))
@@ -336,7 +343,7 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
   it('guarda, vuelve a abrir y los nombres siguen ahí, sin pedir producto por producto', async () => {
     const primera = await pintar({ ...configBase, stampRewardProductId: PAN.id })
     await elegirProducto(primera.user, 'caf', CAFE.name)
-    await primera.user.click(screen.getByLabelText('Categorías'))
+    await primera.user.click(screen.getByRole('combobox', { name: 'Buscar categorías que dan sello' }))
     await primera.user.click(await screen.findByText('Bebidas', { selector: '[cmdk-item]' }))
     await guardar(primera.user)
     const guardado = await cuerpoGuardado()

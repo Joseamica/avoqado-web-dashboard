@@ -140,7 +140,7 @@ export function QueDaSello({
           catalogo={catalogo}
           ids={productIds}
           onChange={onProductsChange}
-          label={t('card.program.earnProducts')}
+          label={t('card.program.earnProductsLabel')}
           placeholder={t('card.program.earnProductsPlaceholder')}
         />
       </div>
@@ -153,7 +153,7 @@ export function QueDaSello({
           options={opciones}
           onChange={elegidas => onCategoriesChange(elegidas.map(o => o.value))}
           placeholder={t('card.program.earnCategoriesPlaceholder')}
-          commandProps={{ label: t('card.program.earnCategories') }}
+          commandProps={{ label: t('card.program.earnCategoriesLabel') }}
         />
       </div>
     </div>
@@ -240,7 +240,7 @@ export function QueSeRegala({
           ids={idsDelPremio}
           onChange={ids => onProductChange(ids[0] ?? null)}
           comoPremio
-          label={t('card.program.rewardWhat')}
+          label={t('card.program.rewardProductLabel')}
           placeholder={t('card.program.rewardProductPlaceholder')}
         />
       ) : (
