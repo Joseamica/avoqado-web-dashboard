@@ -502,8 +502,8 @@ describe('Roles y permisos — la apariencia llega tarde (Codex f3 r2 #3)', () =
     )
     const { rerender } = render(ui())
     return {
-      llegaLaApariencia: () => {
-        h.roleConfig = { ...roleConfigDeFabrica, configs: [ENCARGADO], configQuery: { data: [ENCARGADO] } }
+      llegaLaApariencia: (config: typeof ENCARGADO = ENCARGADO, updateConfigsAsync = roleConfigDeFabrica.updateConfigsAsync) => {
+        h.roleConfig = { ...roleConfigDeFabrica, configs: [config], configQuery: { data: [config] }, updateConfigsAsync }
         act(() => rerender(ui()))
       },
     }
@@ -538,5 +538,30 @@ describe('Roles y permisos — la apariencia llega tarde (Codex f3 r2 #3)', () =
 
     await waitFor(() => expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso'), ESPERA)
     expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
+  })
+
+  it('se conserva campo por campo: el nombre que el dueño escribió se queda, «vendedor» apagado en el servidor llega apagado (Codex f3 r3, regresión 1)', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    const { llegaLaApariencia } = montar()
+    await userEvent.click(await screen.findByRole('button', { name: /Apariencia/ }, ESPERA))
+    const nombre = await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Jefa de piso')
+    expect(screen.getByRole('switch', { name: 'Aparece como vendedor en el punto de venta' })).toBeChecked()
+
+    const updateConfigsAsync = vi.fn(async () => {})
+    llegaLaApariencia({ ...ENCARGADO, showAsSeller: false }, updateConfigsAsync)
+
+    await waitFor(
+      () => expect(screen.getByRole('switch', { name: 'Aparece como vendedor en el punto de venta' })).not.toBeChecked(),
+      ESPERA,
+    )
+    expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalled(), ESPERA)
+    expect(updateConfigsAsync).toHaveBeenCalledWith([
+      expect.objectContaining({ role: StaffRole.MANAGER, displayName: 'Jefa de piso', showAsSeller: false, color: '#22C55E' }),
+    ])
   })
 })

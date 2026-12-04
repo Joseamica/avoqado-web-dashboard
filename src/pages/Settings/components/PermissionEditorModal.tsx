@@ -209,8 +209,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
   }, [open, permisosListos, modoNuevoDelGet, currentRolePermission, hasChanges, allPermissions])
 
-  // Con qué se llenaron los campos de apariencia la última vez; `null` = todavía no se llenan desde que se abrió.
-  const aparienciaLlenadaCon = useRef<string | null>(null)
+  // Con qué se llenó CADA campo de apariencia la última vez (nombre, descripción, color, vendedor); `null` = todavía no se
+  // llenan desde que se abrió.
+  const aparienciaLlenadaCon = useRef<[string, string, string | null, boolean] | null>(null)
 
   // Reset state when modal opens. Sólo al abrir: la apariencia (otra consulta) puede llegar DESPUÉS de que el dueño ya
   // tocó casillas, y no debe borrar su borrador ni apagar «Guardar Cambios» (Codex f3 r2 #3).
@@ -226,12 +227,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
   }, [open, role])
 
-  // Los campos de apariencia se llenan con lo que llega de la consulta, salvo que el dueño ya los haya editado (si siguen
-  // como se llenaron la última vez, nadie los tocó).
+  // Los campos de apariencia se llenan con lo que llega de la consulta CAMPO POR CAMPO (Codex f3 r3, regresión 1): uno que
+  // el dueño editó (ya no vale lo que se le puso la última vez) se queda como lo dejó; los demás toman lo del SERVIDOR. En
+  // bloque, editar sólo el nombre dejaba «vendedor» con el valor viejo y guardar lo volvía a prender.
   useEffect(() => {
     if (!open) return
-    const actual = JSON.stringify([roleDisplayName, roleDescription, roleColor, roleShowAsSeller])
-    if (aparienciaLlenadaCon.current !== null && aparienciaLlenadaCon.current !== actual) return
     const config = roleConfigs.find(c => c.role === role)
     const nueva: [string, string, string | null, boolean] = [
       config?.displayName || DEFAULT_ROLE_DISPLAY_NAMES[role],
@@ -240,11 +240,26 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       // Default PRENDIDO: todos salen como vendedor mientras no se apague.
       config?.showAsSeller ?? true,
     ]
-    aparienciaLlenadaCon.current = JSON.stringify(nueva)
-    setRoleDisplayName(nueva[0])
-    setRoleDescription(nueva[1])
-    setRoleColor(nueva[2])
-    setRoleShowAsSeller(nueva[3])
+    const antes = aparienciaLlenadaCon.current
+    const sinEditar = (i: number, actual: unknown) => antes === null || antes[i] === actual
+    const llenada: [string, string, string | null, boolean] = antes ? [...antes] : [...nueva]
+    if (sinEditar(0, roleDisplayName)) {
+      llenada[0] = nueva[0]
+      setRoleDisplayName(nueva[0])
+    }
+    if (sinEditar(1, roleDescription)) {
+      llenada[1] = nueva[1]
+      setRoleDescription(nueva[1])
+    }
+    if (sinEditar(2, roleColor)) {
+      llenada[2] = nueva[2]
+      setRoleColor(nueva[2])
+    }
+    if (sinEditar(3, roleShowAsSeller)) {
+      llenada[3] = nueva[3]
+      setRoleShowAsSeller(nueva[3])
+    }
+    aparienciaLlenadaCon.current = llenada
   }, [open, role, roleConfigs, roleDisplayName, roleDescription, roleColor, roleShowAsSeller])
 
   // Auto-select first category
