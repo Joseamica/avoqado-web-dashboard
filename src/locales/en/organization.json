@@ -2,6 +2,8 @@
   "myOrganization": "My Organization",
   "organization": "Organization",
   "venuesLabel": "venues",
+  "venuesCount_one": "{{count}} venue",
+  "venuesCount_other": "{{count}} venues",
   "viewDashboard": "View Dashboard",
   "masterCatalog": {
     "loading": "Loading catalog",

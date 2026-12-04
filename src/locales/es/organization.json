@@ -2,6 +2,8 @@
   "myOrganization": "Mi Organización",
   "organization": "Organización",
   "venuesLabel": "sucursales",
+  "venuesCount_one": "{{count}} sucursal",
+  "venuesCount_other": "{{count}} sucursales",
   "viewDashboard": "Ver Dashboard",
   "masterCatalog": {
     "loading": "Cargando catálogo",

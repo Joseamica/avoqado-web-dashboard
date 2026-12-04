@@ -151,7 +151,8 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                       {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi Organización' })}
                     </span>
                     <span className="text-xs truncate text-muted-foreground">
-                      {venues.length} {t('organization:venues', { defaultValue: 'tiendas' })}
+                      {/* hz:0b19f986:D9: `organization:venues` es un objeto (pintaba el error de i18next); texto con plural. */}
+                      {t('organization:venuesCount', { count: venues.length })}
                     </span>
                   </div>
                   <ChevronsUpDown className="ml-auto" />
