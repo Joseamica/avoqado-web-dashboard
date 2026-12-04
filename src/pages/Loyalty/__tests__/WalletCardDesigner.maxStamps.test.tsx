@@ -23,13 +23,14 @@ vi.mock('../components/CounterPosterCard', () => ({ default: () => null }))
 vi.mock('../components/WalletCardPreview', () => ({ WalletCardPreview: () => null }))
 vi.mock('@/firebase', () => ({ storage: {}, buildStoragePath: (p: string) => p }))
 
+// «Un producto gratis» exige elegir qué se regala (hz:ca384958:D2): el programa de estas pruebas ya lo trae elegido.
 async function pintar(maxStampsPerDay: number) {
   m.get.mockReset()
   m.put.mockReset()
   m.get.mockImplementation((url: string) =>
     Promise.resolve({
       data: /loyalty\/config/.test(url)
-        ? { active: true, stampsEnabled: true, stampsRequired: 7, stampRewardType: 'FREE_PRODUCT', stampRewardValue: null, stampRewardLabel: 'Café', maxStampsPerDay }
+        ? { active: true, stampsEnabled: true, stampsRequired: 7, stampRewardType: 'FREE_PRODUCT', stampRewardValue: null, stampRewardProductId: 'p-cafe', stampRewardLabel: 'Café', maxStampsPerDay }
         : { backgroundColor: '#112233', foregroundColor: '#ffffff', labelColor: '#ffffff', stampShape: 'CIRCLE' },
     }),
   )
