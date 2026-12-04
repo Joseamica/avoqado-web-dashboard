@@ -23,6 +23,8 @@ const m = vi.hoisted(() => ({
   servidorViejo: false,
   /** Cuántas lecturas de categorías fallan antes de contestar bien. */
   categoriasFallan: 0,
+  /** Permisos que el usuario NO tiene: el `PermissionGate` de la prueba esconde lo que los pide. */
+  sinPermisos: [] as string[],
   venue: {
     venueId: 'v1',
     venueSlug: 'mi-negocio',
@@ -34,7 +36,10 @@ vi.mock('@/api', () => ({ default: { get: m.get, put: m.put, post: vi.fn(), patc
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactElement }) => children }))
-vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactElement }) => children }))
+vi.mock('@/components/PermissionGate', () => ({
+  PermissionGate: ({ permission, children }: { permission?: string; children: ReactElement }) =>
+    permission && m.sinPermisos.includes(permission) ? null : children,
+}))
 vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: () => null }))
 vi.mock('../components/CounterPosterCard', () => ({ default: () => null }))
 vi.mock('../components/WalletCardPreview', () => ({ WalletCardPreview: () => null }))
@@ -130,12 +135,14 @@ async function pintar(
     buscadorCaido?: boolean
     servidorViejo?: boolean
     categoriasFallan?: number
+    sinPermisos?: string[]
   } = {},
 ) {
   m.productos = opciones.productos ?? [CAFE, PAN]
   m.categorias = opciones.categorias ?? CATEGORIAS
   m.servidorViejo = opciones.servidorViejo ?? false
   m.categoriasFallan = opciones.categoriasFallan ?? 0
+  m.sinPermisos = opciones.sinPermisos ?? []
   m.hayMas = opciones.hayMas ?? false
   m.buscadorCaido = opciones.buscadorCaido ?? false
   responder(config)
@@ -155,7 +162,9 @@ async function pintar(
       </QueryClientProvider>
     </I18nextProvider>,
   )
-  await screen.findByRole('button', { name: 'Guardar programa' })
+  // Sin `loyalty:update` el botón no está: se espera a que cargue la sección (el interruptor sale con la configuración).
+  if (m.sinPermisos.length > 0) await screen.findByRole('switch', { name: 'Tarjeta de sellos activa' })
+  else await screen.findByRole('button', { name: 'Guardar programa' })
   return { user, unmount }
 }
 
@@ -216,6 +225,21 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
     await guardar(user)
     await waitFor(() => expect(m.put).toHaveBeenCalledTimes(2))
     terminar()
+  })
+
+  it('un usuario sin loyalty:update no ve «Guardar programa» (la sección sí se ve)', async () => {
+    await pintar(configBase, { sinPermisos: ['loyalty:update'] })
+    expect(screen.getByText('Tu programa de sellos')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Guardar programa' })).not.toBeInTheDocument()
+  })
+
+  it('con loyalty:update sí ve «Guardar programa»; quitarle otro permiso no lo esconde (pide exactamente loyalty:update)', async () => {
+    const { unmount } = await pintar(configBase)
+    expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled()
+    unmount()
+
+    await pintar(configBase, { sinPermisos: ['loyalty:delete'] })
+    expect(screen.getByRole('button', { name: 'Guardar programa' })).toBeEnabled()
   })
 
   it('guarda una categoría como premio', async () => {

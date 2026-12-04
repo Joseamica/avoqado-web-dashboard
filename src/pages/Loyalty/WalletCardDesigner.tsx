@@ -516,22 +516,24 @@ export default function WalletCardDesigner() {
                   </div>
 
                   <div className="mt-5 flex justify-end">
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        // El servidor tampoco lo acepta: se avisa aquí, junto a lo que falta, y no hasta que conteste.
-                        if (sinPremio && programa.stampsEnabled) {
-                          setIntentoSinPremio(true)
-                          return
-                        }
-                        // Si el guardado falla, su `onError` ya avisa; aquí sólo se suelta el candado.
-                        void conCandado(() => guardarPrograma.mutateAsync().catch(() => undefined))
-                      }}
-                      disabled={guardarPrograma.isPending || programa.maxStampsPerDay === undefined}
-                    >
-                      {guardarPrograma.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      {t('card.program.save')}
-                    </Button>
+                    <PermissionGate permission="loyalty:update">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          // El servidor tampoco lo acepta: se avisa aquí, junto a lo que falta, y no hasta que conteste.
+                          if (sinPremio && programa.stampsEnabled) {
+                            setIntentoSinPremio(true)
+                            return
+                          }
+                          // Si el guardado falla, su `onError` ya avisa; aquí sólo se suelta el candado.
+                          void conCandado(() => guardarPrograma.mutateAsync().catch(() => undefined))
+                        }}
+                        disabled={guardarPrograma.isPending || programa.maxStampsPerDay === undefined}
+                      >
+                        {guardarPrograma.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        {t('card.program.save')}
+                      </Button>
+                    </PermissionGate>
                   </div>
                 </>
               )}
