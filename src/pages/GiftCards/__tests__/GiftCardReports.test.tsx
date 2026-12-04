@@ -299,4 +299,29 @@ describe('GiftCardReports · día de negocio sólo en el resumen', () => {
       vi.useRealTimers()
     }
   })
+
+  // Codex código r1 #7: el día 1 a la 1:30 todavía es el día 30 de NEGOCIO: el mes por omisión es el del «hoy» de negocio (noviembre,
+  // como el MCP), y «hasta» es hoy de calendario, para que los pendientes (calendario) no pierdan las horas de 0:00 a 3:59 del día 1.
+  it('🔴 el 1-dic a la 1:30 el periodo por omisión va del 1-nov (mes del hoy de negocio) al 1-dic (hoy de calendario)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-01T07:30:00.000Z')) // 1:30 del 1-dic en la Ciudad de México
+      pintar()
+      expect(h.rangos.summary).toEqual(['v1', '2026-11-01', '2026-12-01'])
+      expect(h.rangos.pending).toEqual(['v1', '2026-11-01', '2026-12-01'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('regresión: el 1-dic a las 10:00 el periodo por omisión es diciembre (del 1-dic al 1-dic)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-01T16:00:00.000Z')) // 10:00 del 1-dic en la Ciudad de México
+      pintar()
+      expect(h.rangos.summary).toEqual(['v1', '2026-12-01', '2026-12-01'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
