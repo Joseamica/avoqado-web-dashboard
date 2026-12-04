@@ -597,3 +597,20 @@ describe('Gráficas (Home) · periodo en curso (hz:117e7d39:D9)', () => {
     expect(within(tarjeta('cards.noShowRate')).queryByText(/untilSameTime/)).toBeNull()
   })
 })
+
+// hz:117e7d39:D6: «Gráficas (Home)» es legacy y comparte el hook del Inicio; NO pasa al día de negocio (Codex plan r2 #6).
+describe('Gráficas (Home) · sigue con el día del calendario', () => {
+  it('ninguna de sus peticiones lleva la marca diaDeNegocio y no enseña la leyenda del corte', async () => {
+    pintar('RETAIL', [
+      [IND, indicadores()],
+      [IND_ANTES, indicadores()],
+      [BASICO, tarjetas(1000)],
+      [BASICO_ANTES, tarjetas(800)],
+    ])
+    await waitFor(() => expect(valor('cards.uniqueCustomers')).toBe('7'))
+    await sinConsultasEnCamino()
+    expect(red.pedidas.length).toBeGreaterThan(0)
+    expect(red.pedidas.filter(p => p.includes('diaDeNegocio'))).toEqual([])
+    expect(screen.queryByText('dateRange.leyendaDelCorte')).toBeNull()
+  })
+})

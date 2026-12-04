@@ -13,6 +13,7 @@
  */
 
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 // ============================================================
 // Types
@@ -114,6 +115,7 @@ export async function fetchSalesByCategory(filters: SalesByCategoryFilters): Pro
       groupBy: 'category',
       startHour: filters.startHour,
       endHour: filters.endHour,
+      ...DIA_DE_NEGOCIO, // hz:117e7d39:D6
     },
     // This endpoint resolves the venue from the header (or the stale JWT venue if
     // absent). Send the active venue explicitly to avoid reporting the wrong venue.

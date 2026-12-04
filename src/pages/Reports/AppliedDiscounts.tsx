@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { Currency } from '@/utils/currency'
@@ -34,7 +36,7 @@ export default function AppliedDiscounts() {
   const { formatDateTime } = useVenueDateTime()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
-  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone), [venueTimezone])
+  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone, HORA_DE_CORTE), [venueTimezone])
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({ from: defaultDateRange.from, to: defaultDateRange.to })
   const [reason, setReason] = useState<string | undefined>(undefined)
   const [page, setPage] = useState(1)
@@ -83,7 +85,7 @@ export default function AppliedDiscounts() {
         />
       </div>
 
-      <div className="flex items-center">
+      <div className="flex flex-wrap items-center gap-3">
         <DateRangePicker
           initialDateFrom={dateRange.from}
           initialDateTo={dateRange.to}
@@ -91,7 +93,9 @@ export default function AppliedDiscounts() {
           align="start"
           locale={i18n.language}
           showCompare={false}
+          horaDeCorte={HORA_DE_CORTE}
         />
+        <LeyendaDelCorte />
       </div>
 
       <AvisoDeCarga query={query} hayDatos={data !== undefined} />

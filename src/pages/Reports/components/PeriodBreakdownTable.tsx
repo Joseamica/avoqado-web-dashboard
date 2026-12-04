@@ -33,6 +33,8 @@ interface PeriodBreakdownTableProps {
   total?: SalesSummaryMetrics
   /** Carril F2: el otro periodo, en la celda de «Total» (su ventana exacta va en el encabezado). */
   comparado?: { ventana: string; metrics: SalesSummaryMetrics; changes: Partial<Record<string, CambioDeCifra | null>> }
+  /** hz:117e7d39:D6: la hora en que empieza el día (la del reporte). Con ella el subtítulo dice el día de negocio; 0 por omisión. */
+  horaDeCorte?: number
 }
 
 const SENTIDO: Record<MetricRowConfig['type'], Sentido> = { positive: 'subeBien', bold: 'subeBien', negative: 'subeMal', neutral: 'neutro' }
@@ -117,13 +119,21 @@ function getReportTypeLabel(reportType: ReportType, t: (key: string, options?: a
 }
 
  
-function getSubtitleForReportType(reportType: ReportType, t: (key: string, options?: any) => string, timezone?: string): string {
+function getSubtitleForReportType(
+  reportType: ReportType,
+  t: (key: string, options?: any) => string,
+  timezone?: string,
+  horaDeCorte = 0,
+): string {
   const tz = timezone || 'America/Mexico_City'
   switch (reportType) {
     case 'hours':
     case 'hourlySum':
     case 'dailySum':
-      return t('salesSummary.periodTable.allDaySubtitle', { timezone: tz })
+      // Con el día de negocio el eje por hora empieza a las 4:00 (el texto trae la hora escrita, como la leyenda del corte)
+      return t(horaDeCorte ? 'salesSummary.periodTable.allDayBusinessSubtitle' : 'salesSummary.periodTable.allDaySubtitle', {
+        timezone: tz,
+      })
     case 'days':
       return t('salesSummary.periodTable.allWeekSubtitle')
     case 'weeks':
@@ -146,6 +156,7 @@ export function PeriodBreakdownTable({
   venueTimezone = 'America/Mexico_City',
   total,
   comparado,
+  horaDeCorte = 0,
 }: PeriodBreakdownTableProps) {
   const { t } = useTranslation('reports')
 
@@ -222,7 +233,7 @@ export function PeriodBreakdownTable({
                     {getReportTypeLabel(reportType, t)}
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {getSubtitleForReportType(reportType, t, venueTimezone)}
+                    {getSubtitleForReportType(reportType, t, venueTimezone, horaDeCorte)}
                   </p>
                 </div>
               </th>

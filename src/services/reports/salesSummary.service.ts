@@ -6,6 +6,7 @@
  */
 
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 // ============================================================
 // Constants
@@ -373,6 +374,7 @@ export async function fetchSalesSummary(
         ...(filters.includeChannelBreakdown ? { includeChannelBreakdown: 'true' } : {}),
         ...(filters.includePrepaid ? { includePrepaid: 'true' } : {}),
         ...(filters.compareTo ? { compareTo: filters.compareTo } : {}),
+        ...DIA_DE_NEGOCIO, // hz:117e7d39:D6: los días del reporte van de 4:00 a. m. a 4:00 a. m.
       },
       // Tell the backend which venue is active. This endpoint has no :venueId in
       // its URL, so without this header it would fall back to the (possibly stale)

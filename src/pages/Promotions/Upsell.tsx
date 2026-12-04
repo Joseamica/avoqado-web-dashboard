@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { PermissionGate } from '@/components/PermissionGate'
@@ -922,7 +923,11 @@ export default function Upsell() {
 					</Card>
 				)}
 
-				<PerformancePanel venueId={venueId} />
+				{/* hz:117e7d39:D6: el desempeño cuenta días de negocio (4:00 a. m.). */}
+				<div className="space-y-2">
+					<LeyendaDelCorte />
+					<PerformancePanel venueId={venueId} />
+				</div>
 				<SurfacesPanel venueId={venueId} />
 				<RulesPanel venueId={venueId} />
 			</div>

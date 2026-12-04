@@ -210,7 +210,8 @@ describe('giftCard.service', () => {
   it('reportes: resumen con from/to, antigüedad con at, pendientes paginados con el rango (las dos fechas, siempre); llegan TAL CUAL', async () => {
     m.get.mockResolvedValueOnce(ok(RESUMEN)).mockResolvedValueOnce(ok(ANTIGUEDAD)).mockResolvedValueOnce(ok(PENDIENTES))
     expect(await getGiftCardSummary('v1', { from: '2026-10-01', to: '2026-10-14' })).toEqual(RESUMEN)
-    expect(m.get).toHaveBeenLastCalledWith(`${BASE}/summary`, { params: { from: '2026-10-01', to: '2026-10-14' } })
+    // hz:117e7d39:D6: el resumen del periodo va por día de negocio (la marca); antigüedad y pendientes siguen en calendario.
+    expect(m.get).toHaveBeenLastCalledWith(`${BASE}/summary`, { params: { from: '2026-10-01', to: '2026-10-14', diaDeNegocio: '1' } })
     expect(await getGiftCardAging('v1', '2026-10-14')).toEqual(ANTIGUEDAD)
     expect(m.get).toHaveBeenLastCalledWith(`${BASE}/aging`, { params: { at: '2026-10-14' } })
     expect(await listGiftCardPendingAccounting('v1', { page: 1, pageSize: 50, from: '2026-10-01', to: '2026-10-14' })).toEqual(PENDIENTES)
