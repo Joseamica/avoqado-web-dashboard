@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export interface TimeColorsStored {
@@ -36,6 +36,8 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
   const [baseRevision, setBaseRevision] = useState(stored.revision ?? 0)
   // Con el borrador tocado, una lectura nueva no lo pisa ni le cambia la revisión.
   const [dirty, setDirty] = useState(false)
+  // Candado síncrono: dos clics en el mismo instante llegan antes de que `isPending` apague el botón (QA en la D3).
+  const enviando = useRef(false)
 
   useEffect(() => {
     if (dirty) return
@@ -49,6 +51,9 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
   const save = useMutation({
     networkMode: 'always',
     retry: false,
+    onSettled: () => {
+      enviando.current = false
+    },
     mutationFn: async (body: { enabled: boolean; orangeMinutes: number; redMinutes: number; revision: number }) => {
       const res = await api.put(`/api/v1/dashboard/venues/${venueId}/floor-plan/time-colors`, body, { repetible: false })
       const d = res?.data?.data
@@ -80,6 +85,7 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
   })
 
   const submit = () => {
+    if (enviando.current) return
     const o = Number(orange)
     const r = Number(red)
     // Texto vacío da 0 (Number('')), que cae fuera de rango igual que un 0 escrito.
@@ -92,6 +98,7 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
       return
     }
     setOutcome(null)
+    enviando.current = true
     save.mutate({ enabled, orangeMinutes: o, redMinutes: r, revision: baseRevision })
   }
 

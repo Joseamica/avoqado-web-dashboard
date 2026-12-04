@@ -185,4 +185,12 @@ describe('TableTimeColorsSetting', () => {
     expect(await screen.findByText('Guardado')).toBeInTheDocument()
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ['floor-plan-time-colors', 'v1'] }))
   })
+  it('doble clic en «Guardar» manda un solo guardado (QA en la D3 con red lenta: el segundo daba un 409 falso)', async () => {
+    setup()
+    const b = screen.getByRole('button', { name: 'Guardar' })
+    fireEvent.click(b)
+    fireEvent.click(b)
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    expect(mockPut).toHaveBeenCalledTimes(1)
+  })
 })
