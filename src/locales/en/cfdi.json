@@ -310,6 +310,10 @@
     "bimestralOnly621": "The SAT only allows the bimonthly periodicity for tax regime 621 (Incorporación Fiscal).",
     "includeOffTerminalSalesInGlobal": "Include in the global invoice the sales charged outside the terminal (cash, transfer, vouchers and custom payment types)",
     "includeOffTerminalSalesInGlobalHint": "Off by default: those sales do not go into the global invoice. Cash also needs \"Invoice cash sales\". If your business has several RFCs it does not apply, because it is not known which one they belong to.",
+    "autofacturaSinComercio": "Let the customer self-invoice with the receipt QR (sales charged without a terminal)",
+    "autofacturaSinComercioHint": "Off by default. For businesses that charge without a terminal: when on, your customer scans the QR on their receipt and invoices themselves. Cash also needs \"Invoice cash sales\".",
+    "autofacturaSinComercioConComercios": "This RFC has linked merchants: receipt self-invoicing is turned on for each merchant, in the \"Merchants\" section of this page.",
+    "autofacturaSinComercioVariosRfc": "Your business has several RFCs: sales charged without a terminal can't be invoiced with the receipt QR, because it is not known which RFC they belong to.",
     "saveError": "The issuer could not be saved. Check the data and try again."
   },
   "periodicity": {
