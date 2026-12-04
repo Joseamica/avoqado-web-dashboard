@@ -21,7 +21,7 @@ vi.mock('@/services/onlineOrdering.service', async importOriginal => {
 
 import { onlineOrderingKeys } from '@/services/onlineOrdering.service'
 import type { GuardadoParaCaja, ToPayResponse } from '@/types/onlineOrdering'
-import { toPayModeIsLive } from '../lib/toPayLive'
+import { foliosModeIsLive, toPayModeIsLive } from '../lib/toPayLive'
 import { AlLlegarSection } from '../components/AlLlegarSection'
 
 const g = (over: Partial<GuardadoParaCaja> = {}): GuardadoParaCaja => ({
@@ -112,7 +112,35 @@ describe('AlLlegarSection', () => {
     expect(toast).not.toHaveBeenCalled()
   })
 
+  it('#4 la cancelación vive en la caché: al volver a la Bandeja el guardado ya no está ni tiene «Cancelar»', async () => {
+    cancelarGuardado.mockResolvedValue({ outcome: 'CANCELADO' })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.spyOn(qc, 'refetchQueries').mockResolvedValue()
+    qc.setQueryData(
+      onlineOrderingKeys.toPay('venue-1'),
+      res({ counts: { toPay: 0, toDeliver: 0, alLlegar: 2 }, alLlegar: [g(), g({ guardadoId: 'g2', folio: 'ZZ999' })] }),
+    )
+    const view = () => (
+      <QueryClientProvider client={qc}>
+        <AlLlegarSection venueId="venue-1" data={qc.getQueryData<ToPayResponse>(onlineOrderingKeys.toPay('venue-1'))!} canCancel />
+      </QueryClientProvider>
+    )
+    const first = render(view())
+    fireEvent.click(screen.getAllByText('alLlegar.cancel')[0])
+    await act(async () => void fireEvent.click(await screen.findByText('alLlegar.cancelYes')))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'alLlegar.outcome.CANCELADO' }))
+    first.unmount()
+    render(view())
+    expect(screen.queryByTestId('al-llegar-g1')).toBeNull()
+    expect(screen.getByTestId('al-llegar-g2')).toBeInTheDocument()
+    expect(screen.getAllByText('alLlegar.cancel')).toHaveLength(1)
+    expect(qc.getQueryData<ToPayResponse>(onlineOrderingKeys.toPay('venue-1'))!.counts.alLlegar).toBe(1)
+  })
+
   it('(c2) toPayModeIsLive cuenta counts.alLlegar', () => {
+    // #7: un guardado no vuelve «vivas» las secciones de folios en «Mi equipo»
+    expect(foliosModeIsLive(res({ showTile: true, counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))).toBe(false)
+    expect(foliosModeIsLive(res({ showTile: true, requiresAcceptance: false }))).toBe(true)
     expect(toPayModeIsLive(res({ counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))).toBe(true)
     expect(toPayModeIsLive(res())).toBe(false)
     expect(toPayModeIsLive(res({ alLlegar: [], counts: { toPay: 0, toDeliver: 0, alLlegar: 0 } }))).toBe(false)

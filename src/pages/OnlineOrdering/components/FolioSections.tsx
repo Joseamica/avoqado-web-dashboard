@@ -126,7 +126,8 @@ export function FolioSections({
   }, [prunable, data, hidden, inboxIds, more.toPay.items, more.toDeliver.items, onPrune])
 
   if (!data) {
-    if (!nadie) return null
+    // Con error se dice siempre (también en «Mi equipo»: ahí pueden esperar guardados «Se prepara al llegar»); sin él, sólo «Nadie» enseña carga.
+    if (!nadie && !isError) return null
     return isError ? (
       <Alert variant="destructive" data-testid="folio-error">
         <AlertDescription className="flex flex-wrap items-center justify-between gap-2">

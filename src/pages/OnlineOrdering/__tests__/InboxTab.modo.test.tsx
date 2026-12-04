@@ -207,7 +207,7 @@ describe('to-pay · modo y visibilidad (R88)', () => {
     {
       name: 'Inbox ok · to-pay vacío con showTile (Nadie encendido) ⇒ vacíos con su porqué y VIVO',
       inbox: 'ok',
-      toPay: () => empty({ showTile: true }),
+      toPay: () => empty({ showTile: true, requiresAcceptance: false }),
       settingsNadie: true,
       visible: true,
       callsAt11s: 2,
@@ -275,7 +275,7 @@ describe('to-pay · modo y visibilidad (R88)', () => {
     renderTab()
     await advance(row.visible === 'error' ? 1_500 : 300)
     if (row.visible === true) expect(await screen.findByTestId('folio-sections')).toBeInTheDocument()
-    else if (row.visible === 'error') expect(await screen.findByTestId('folio-error')).toBeInTheDocument()
+    else if (row.visible === 'error') expect(await screen.findByTestId('folio-error', undefined, { timeout: 4000 })).toBeInTheDocument()
     else {
       expect(screen.queryByTestId('folio-sections')).toBeNull()
       expect(screen.queryByTestId('folio-error')).toBeNull()
@@ -399,13 +399,21 @@ describe('to-pay · guardados «al llegar» en Mi equipo', () => {
   })
 
   it('arranca sin caché: pide to-pay al montar y pinta sólo la sección de guardados', async () => {
-    getToPay.mockResolvedValue(empty({ alLlegar: [guardado], counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))
+    // Forma real del servidor: un guardado enciende `showTile`, aun en «Mi equipo».
+    getToPay.mockResolvedValue(empty({ showTile: true, alLlegar: [guardado], counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))
     renderTab()
     expect(await screen.findByTestId('al-llegar-g1')).toBeInTheDocument()
     expect(getToPay).toHaveBeenCalled()
     expect(screen.queryByText('folio.sections.toPay')).toBeNull()
     expect(screen.queryByText('folio.sections.toDeliver')).toBeNull()
   })
+
+  it('#6 to-pay en error sin datos: «Mi equipo» enseña el error y «Reintentar», no desaparece', async () => {
+    getToPay.mockRejectedValue(http(500, { message: 'x' }))
+    renderTab()
+    expect(await screen.findByTestId('folio-error', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.getByText('folio.retry')).toBeInTheDocument()
+  }, 10_000)
 
   it('con alLlegar vacío no pinta nada nuevo', async () => {
     getToPay.mockResolvedValue(empty({ alLlegar: [], counts: { toPay: 0, toDeliver: 0, alLlegar: 0 } }))

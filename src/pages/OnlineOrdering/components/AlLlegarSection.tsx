@@ -70,6 +70,17 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
       setOutcomes(m => new Map(m).set(target.guardadoId, outcome))
       toast({ title: t(`alLlegar.outcome.${outcome}`) })
       setTarget(null)
+      // La caché es la memoria: al salir de la Bandeja y volver, el guardado cerrado ya no está ni vuelve a ofrecer «Cancelar».
+      queryClient.setQueryData<ToPayResponse>(onlineOrderingKeys.toPay(venueId), old => {
+        if (!old?.alLlegar) return old
+        const was = old.alLlegar.find(x => x.guardadoId === target.guardadoId)
+        if (!was) return old
+        return {
+          ...old,
+          alLlegar: old.alLlegar.filter(x => x.guardadoId !== target.guardadoId),
+          counts: { ...old.counts, alLlegar: was.desenlace ? old.counts.alLlegar : Math.max(0, (old.counts.alLlegar ?? 0) - 1) },
+        }
+      })
       // Forzada: `invalidateToPay` se salta la relectura si la última falló y la tarjeta quedaría viva.
       void queryClient.refetchQueries({ queryKey: onlineOrderingKeys.toPay(venueId) })
     } catch (e) {
