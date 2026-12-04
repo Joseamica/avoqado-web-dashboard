@@ -26,9 +26,11 @@ import { actionLabel, actionTone, formatEntityId, toDetailRows, detailValueOf } 
 
 // ── Component ──
 
-function OrganizationActivityLog() {
+function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) {
   const { t } = useTranslation('organization')
-  const { orgId } = useParams<{ orgId: string }>()
+  // hz:0b19f986:D8: la vista clásica lee el id de la URL; el panel de marca blanca entra por slug y lo pasa ya resuelto.
+  const { orgId: orgIdFromUrl } = useParams<{ orgId: string }>()
+  const orgId = orgIdProp ?? orgIdFromUrl
   // 🔴 La zona del NEGOCIO, nunca la del navegador (regla crítica #4). Esta pantalla
   // lista varias sucursales a la vez y el endpoint no devuelve la zona de cada una,
   // así que TODO se pinta en una sola zona — y por eso la columna la declara.
