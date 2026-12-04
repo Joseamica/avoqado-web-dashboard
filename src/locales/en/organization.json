@@ -994,6 +994,10 @@
       "SupportWhatsappLink": "Support WhatsApp"
     },
     "detailKeys": {
+      "previousStatus": "Previous status",
+      "newStatus": "New status",
+      "replaced": "Replaced a photo",
+      "photos": "Photos",
       "amount": "Amount",
       "minutesLate": "Minutes late",
       "tipAmount": "Tip",
