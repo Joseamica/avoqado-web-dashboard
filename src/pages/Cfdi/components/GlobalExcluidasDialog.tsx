@@ -43,8 +43,8 @@ export function GlobalExcluidasDialog({
   onEmitirComplementaria,
 }: GlobalExcluidasDialogProps) {
   const { t, i18n } = useTranslation('cfdi')
-  // La fecha de la captura es un instante: se escribe en la zona del negocio. El PERIODO se escribe en la fiscal (`rangoFiscal`).
-  const { formatDate } = useVenueDateTime()
+  // La fecha de la captura y el PERIODO van en la zona del negocio: con ella corta el servidor sus periodos desde D10 (`rangoFiscal`, D11).
+  const { formatDate, venueTimezone } = useVenueDateTime()
   const q = useGlobalExcluidas(emisorId, { principalId, desde }, { enabled: open && !!emisorId })
 
   const primera = q.data?.pages[0]
@@ -64,7 +64,7 @@ export function GlobalExcluidasDialog({
           <DialogDescription>
             {primera
               ? t('globalInvoice.excluded.description', {
-                  period: rangoFiscal(primera.periodo.desde, primera.periodo.hasta, i18n.language),
+                  period: rangoFiscal(primera.periodo.desde, primera.periodo.hasta, i18n.language, venueTimezone),
                 })
               : !falloDeCarga(q) && t('globalInvoice.excluded.loading')}
           </DialogDescription>
