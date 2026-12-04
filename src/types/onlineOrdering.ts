@@ -212,8 +212,8 @@ export interface GuardadoParaCaja {
   valeHasta: string
   abrimos: string | null
   createdAt: string
-  /** `null` = vivo; cerrado en las últimas 2 h si trae valor. */
-  desenlace: null | 'VENCIDO' | 'CANCELADO'
+  /** `null` = vivo; cerrado en las últimas 2 h si trae valor. `YA_LLEGO` sólo lo escribe el panel en su caché al cancelar (el SERVIDOR no lista un guardado que llegó: ya es un folio de «Por pagar»). */
+  desenlace: null | 'VENCIDO' | 'CANCELADO' | 'YA_LLEGO'
 }
 
 export type GuardadoCancelOutcome = 'CANCELADO' | 'CANCELADO_POR_CLIENTA' | 'YA_LLEGO' | 'VENCIDO'

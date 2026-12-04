@@ -49,6 +49,7 @@ const markReady = vi.fn()
 const markDelivered = vi.fn()
 const cancelOrder = vi.fn()
 const pauseOrdering = vi.fn()
+const cancelarGuardado = vi.fn()
 vi.mock('@/services/onlineOrdering.service', async importOriginal => {
   const actual = await importOriginal<typeof import('@/services/onlineOrdering.service')>()
   return {
@@ -62,6 +63,7 @@ vi.mock('@/services/onlineOrdering.service', async importOriginal => {
     markDelivered: (...a: unknown[]) => markDelivered(...a),
     cancelOrder: (...a: unknown[]) => cancelOrder(...a),
     pauseOrdering: (...a: unknown[]) => pauseOrdering(...a),
+    cancelarGuardado: (...a: unknown[]) => cancelarGuardado(...a),
   }
 })
 
@@ -170,7 +172,7 @@ const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTi
  */
 describe('to-pay · modo y visibilidad (R88)', () => {
   beforeEach(() => {
-    for (const f of [getInbox, getToPay, getSettings, toast, mockStatus]) f.mockReset()
+    for (const f of [getInbox, getToPay, getSettings, toast, mockStatus, cancelarGuardado]) f.mockReset()
     mockStatus.mockReturnValue(status())
     getInbox.mockResolvedValue(inbox([]))
     getSettings.mockResolvedValue({ requiresAcceptance: true })
@@ -184,7 +186,7 @@ describe('to-pay · modo y visibilidad (R88)', () => {
     toPay: () => unknown
     settingsNadie: boolean
     inboxOrders?: ReturnType<typeof order>[]
-    visible: boolean | 'error'
+    visible: boolean | 'error' | 'sinFolios'
     callsAt11s: number
   }
   const rows: Row[] = [
@@ -265,6 +267,16 @@ describe('to-pay · modo y visibilidad (R88)', () => {
       visible: true,
       callsAt11s: 2,
     },
+    {
+      // r2 #5: un apartado de tarjeta enciende `showTile` también en «Mi equipo»: el sondeo sigue VIVO (la caja lo abre y pasa a
+      // «Por entregar»), aunque «Por pagar»/«Por entregar» no se pinten por él.
+      name: 'r2 #5 · Mi equipo con sólo un apartado de tarjeta (showTile) ⇒ VIVO, sin «Por pagar»/«Por entregar»',
+      inbox: 'ok',
+      toPay: () => empty({ showTile: true, requiresAcceptance: true }),
+      settingsNadie: false,
+      visible: 'sinFolios',
+      callsAt11s: 2,
+    },
   ]
 
   it.each(rows)('$name', async row => {
@@ -276,7 +288,11 @@ describe('to-pay · modo y visibilidad (R88)', () => {
     await advance(row.visible === 'error' ? 1_500 : 300)
     if (row.visible === true) expect(await screen.findByTestId('folio-sections')).toBeInTheDocument()
     else if (row.visible === 'error') expect(await screen.findByTestId('folio-error', undefined, { timeout: 4000 })).toBeInTheDocument()
-    else {
+    else if (row.visible === 'sinFolios') {
+      await waitFor(() => expect(getToPay).toHaveBeenCalled())
+      expect(screen.queryByText(/^folio\.sections\./)).toBeNull()
+      expect(screen.queryByTestId('folio-error')).toBeNull()
+    } else {
       expect(screen.queryByTestId('folio-sections')).toBeNull()
       expect(screen.queryByTestId('folio-error')).toBeNull()
       expect(screen.queryByTestId('folio-loading')).toBeNull()
@@ -338,6 +354,47 @@ describe('to-pay · modo y visibilidad (R88)', () => {
     expect(getToPay).toHaveBeenCalledTimes(2)
   })
 
+  it('r2 #5 · «Mi equipo» con sólo un apartado de tarjeta: un evento de la Bandeja sí adelanta to-pay', async () => {
+    getToPay.mockImplementation(async () => empty({ showTile: true, requiresAcceptance: true }))
+    renderTab()
+    await advance(300)
+    expect(getToPay).toHaveBeenCalledTimes(1)
+    await act(async () => handlers['order_updated']?.({ onlineStatus: 'ACCEPTED', venueId: 'venue-1' }))
+    await advance(500)
+    expect(getToPay).toHaveBeenCalledTimes(2)
+  })
+
+  it('r2 #4 · cancelar un guardado no le devuelve tiempo al «Vence en …» de un folio de «Por pagar»', async () => {
+    getSettings.mockResolvedValue({ requiresAcceptance: false })
+    const guardado = {
+      guardadoId: 'g1',
+      folio: 'AB123',
+      customerName: 'Ana',
+      total: 84,
+      lines: [{ name: 'Taco', quantity: 2 }],
+      valeHasta: '2026-10-17T20:00:00.000Z',
+      abrimos: null,
+      createdAt: '2026-10-17T02:00:00.000Z',
+      desenlace: null,
+    }
+    // Una sola lectura buena; las siguientes no contestan: el reloj avanza desde esa lectura (vence 18:22, servidor 18:00).
+    getToPay
+      .mockResolvedValueOnce(toPayRes([folio()], [], { alLlegar: [guardado], counts: { toPay: 1, toDeliver: 0, alLlegar: 1 } }))
+      .mockReturnValue(new Promise(() => {}))
+    cancelarGuardado.mockResolvedValue({ outcome: 'CANCELADO' })
+    renderTab()
+    await advance(300)
+    expect(await screen.findByTestId('folio-f1')).toHaveTextContent('folio.expiresIn|22')
+    await advance(5 * 60_000)
+    expect(screen.getByTestId('folio-f1')).toHaveTextContent('folio.expiresIn|17')
+    fireEvent.click(within(screen.getByTestId('al-llegar-g1')).getByText('alLlegar.cancel'))
+    fireEvent.click(await screen.findByText('alLlegar.cancelYes'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'alLlegar.outcome.CANCELADO' }))
+    await advance(100)
+    expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('alLlegar.cancelado')
+    expect(screen.getByTestId('folio-f1')).toHaveTextContent('folio.expiresIn|17')
+  })
+
   it('R90 #1/#3 · Inbox en ERROR: las tarjetas se ven pero sus acciones están apagadas, con la razón', async () => {
     getInbox.mockRejectedValue(http(500, {}))
     getSettings.mockResolvedValue({ requiresAcceptance: false })
@@ -392,7 +449,7 @@ describe('to-pay · guardados «al llegar» en Mi equipo', () => {
     desenlace: null,
   }
   beforeEach(() => {
-    for (const f of [getInbox, getToPay, getSettings, toast, mockStatus]) f.mockReset()
+    for (const f of [getInbox, getToPay, getSettings, toast, mockStatus, cancelarGuardado]) f.mockReset()
     mockStatus.mockReturnValue(status())
     getInbox.mockResolvedValue(inbox([]))
     getSettings.mockResolvedValue({ requiresAcceptance: true })
@@ -406,6 +463,21 @@ describe('to-pay · guardados «al llegar» en Mi equipo', () => {
     expect(getToPay).toHaveBeenCalled()
     expect(screen.queryByText('folio.sections.toPay')).toBeNull()
     expect(screen.queryByText('folio.sections.toDeliver')).toBeNull()
+  })
+
+  it('r2 #5 · sólo guardados (servidor de hoy: no encienden showTile) ⇒ sin «Por pagar»/«Por entregar», y el sondeo VIVO', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      getToPay.mockResolvedValue(empty({ alLlegar: [guardado], counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))
+      renderTab()
+      expect(await screen.findByTestId('al-llegar-g1')).toBeInTheDocument()
+      expect(screen.queryByText(/^folio\.sections\./)).toBeNull()
+      expect(screen.queryByText('folio.note')).toBeNull()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)))
+      expect(getToPay).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('#6 to-pay en error sin datos: «Mi equipo» enseña el error y «Reintentar», no desaparece', async () => {

@@ -30,6 +30,14 @@ interface Props {
   canCancel?: boolean
 }
 
+/** Lo que respondió «Cancelar» ⇒ el desenlace que la tarjeta guarda en la caché. */
+const DESENLACE: Record<GuardadoCancelOutcome, NonNullable<GuardadoParaCaja['desenlace']>> = {
+  CANCELADO: 'CANCELADO',
+  CANCELADO_POR_CLIENTA: 'CANCELADO',
+  VENCIDO: 'VENCIDO',
+  YA_LLEGO: 'YA_LLEGO',
+}
+
 /** «Se prepara al llegar»: pedidos guardados sin caja prendida. Sólo se pintan si la respuesta trae al menos uno (vivo o cerrado en 2 h). */
 export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = false }: Props) {
   const { t } = useTranslation('onlineOrdering')
@@ -70,17 +78,21 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
       setOutcomes(m => new Map(m).set(target.guardadoId, outcome))
       toast({ title: t(`alLlegar.outcome.${outcome}`) })
       setTarget(null)
-      // La caché es la memoria: al salir de la Bandeja y volver, el guardado cerrado ya no está ni vuelve a ofrecer «Cancelar».
-      queryClient.setQueryData<ToPayResponse>(onlineOrderingKeys.toPay(venueId), old => {
-        if (!old?.alLlegar) return old
-        const was = old.alLlegar.find(x => x.guardadoId === target.guardadoId)
-        if (!was) return old
-        return {
-          ...old,
-          alLlegar: old.alLlegar.filter(x => x.guardadoId !== target.guardadoId),
-          counts: { ...old.counts, alLlegar: was.desenlace ? old.counts.alLlegar : Math.max(0, (old.counts.alLlegar ?? 0) - 1) },
-        }
-      })
+      // La caché es la memoria: la tarjeta se queda con su desenlace (sin «Cancelar») también al salir de la Bandeja y volver.
+      // Sólo cambia `data`: `setQueryData` marcaría la lista como recién leída (atrasa el reloj de «Por pagar») y borraría su error.
+      const query = queryClient.getQueryCache().find<ToPayResponse>({ queryKey: onlineOrderingKeys.toPay(venueId), exact: true })
+      const old = query?.state.data
+      const was = old?.alLlegar?.find(x => x.guardadoId === target.guardadoId)
+      if (query && old?.alLlegar && was) {
+        const desenlace = DESENLACE[outcome]
+        query.setState({
+          data: {
+            ...old,
+            alLlegar: old.alLlegar.map(x => (x === was ? { ...x, desenlace } : x)),
+            counts: { ...old.counts, alLlegar: was.desenlace ? old.counts.alLlegar : Math.max(0, (old.counts.alLlegar ?? 0) - 1) },
+          },
+        })
+      }
       // Forzada: `invalidateToPay` se salta la relectura si la última falló y la tarjeta quedaría viva.
       void queryClient.refetchQueries({ queryKey: onlineOrderingKeys.toPay(venueId) })
     } catch (e) {
@@ -97,6 +109,7 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
       return local === 'YA_LLEGO' ? t('alLlegar.outcome.YA_LLEGO') : local === 'VENCIDO' ? t('alLlegar.vencio') : t('alLlegar.cancelado')
     if (g.desenlace === 'VENCIDO') return t('alLlegar.vencio')
     if (g.desenlace === 'CANCELADO') return t('alLlegar.cancelado')
+    if (g.desenlace === 'YA_LLEGO') return t('alLlegar.outcome.YA_LLEGO')
     return null
   }
 

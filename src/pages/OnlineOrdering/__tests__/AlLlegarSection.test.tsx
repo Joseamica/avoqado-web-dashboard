@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key}|${Object.values(o).join(',')}` : key) }),
@@ -112,32 +112,111 @@ describe('AlLlegarSection', () => {
     expect(toast).not.toHaveBeenCalled()
   })
 
-  it('#4 la cancelación vive en la caché: al volver a la Bandeja el guardado ya no está ni tiene «Cancelar»', async () => {
-    cancelarGuardado.mockResolvedValue({ outcome: 'CANCELADO' })
+  // El panel real lee la tarjeta de la caché (FolioSections → useQuery): la prueba también, para ver lo que pasa al escribirla.
+  const key = onlineOrderingKeys.toPay('venue-1')
+  const FromCache = () => {
+    const { data } = useQuery({ queryKey: key, queryFn: () => getToPay('venue-1'), enabled: false })
+    return data ? <AlLlegarSection venueId="venue-1" data={data} canCancel /> : null
+  }
+  const seeded = (data: ToPayResponse, updatedAt?: number) => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     vi.spyOn(qc, 'refetchQueries').mockResolvedValue()
-    qc.setQueryData(
-      onlineOrderingKeys.toPay('venue-1'),
-      res({ counts: { toPay: 0, toDeliver: 0, alLlegar: 2 }, alLlegar: [g(), g({ guardadoId: 'g2', folio: 'ZZ999' })] }),
-    )
+    qc.setQueryData(key, data, { updatedAt })
     const view = () => (
       <QueryClientProvider client={qc}>
-        <AlLlegarSection venueId="venue-1" data={qc.getQueryData<ToPayResponse>(onlineOrderingKeys.toPay('venue-1'))!} canCancel />
+        <FromCache />
       </QueryClientProvider>
     )
-    const first = render(view())
+    return { qc, view }
+  }
+  const cancelFirst = async (outcome: string) => {
+    cancelarGuardado.mockResolvedValue({ outcome })
     fireEvent.click(screen.getAllByText('alLlegar.cancel')[0])
     await act(async () => void fireEvent.click(await screen.findByText('alLlegar.cancelYes')))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'alLlegar.outcome.CANCELADO' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: `alLlegar.outcome.${outcome}` }))
+  }
+
+  it('#4/r2 #3 la cancelación vive en la caché: la tarjeta se queda con su desenlace, también al salir y volver a la Bandeja', async () => {
+    const { qc, view } = seeded(
+      res({ counts: { toPay: 0, toDeliver: 0, alLlegar: 2 }, alLlegar: [g(), g({ guardadoId: 'g2', folio: 'ZZ999' })] }),
+    )
+    const first = render(view())
+    await cancelFirst('CANCELADO')
+    // Sin esperar la relectura: la tarjeta sigue, dice «Cancelado» y ya no ofrece «Cancelar».
+    expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('alLlegar.cancelado')
+    expect(screen.getByTestId('al-llegar-g1').querySelector('button')).toBeNull()
     first.unmount()
     render(view())
-    expect(screen.queryByTestId('al-llegar-g1')).toBeNull()
-    expect(screen.getByTestId('al-llegar-g2')).toBeInTheDocument()
+    expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('alLlegar.cancelado')
+    expect(screen.getByTestId('al-llegar-g1').querySelector('button')).toBeNull()
     expect(screen.getAllByText('alLlegar.cancel')).toHaveLength(1)
-    expect(qc.getQueryData<ToPayResponse>(onlineOrderingKeys.toPay('venue-1'))!.counts.alLlegar).toBe(1)
+    const cached = qc.getQueryData<ToPayResponse>(key)!
+    expect(cached.counts.alLlegar).toBe(1)
+    expect(cached.alLlegar!.map(x => [x.guardadoId, x.desenlace])).toEqual([
+      ['g1', 'CANCELADO'],
+      ['g2', null],
+    ])
   })
 
-  it('(c2) toPayModeIsLive cuenta counts.alLlegar', () => {
+  it('r2 #3 el único guardado cancelado no se lleva la sección', async () => {
+    const { view } = seeded(res({ counts: { toPay: 0, toDeliver: 0, alLlegar: 1 }, alLlegar: [g()] }))
+    render(view())
+    await cancelFirst('CANCELADO')
+    expect(screen.getByTestId('al-llegar')).toBeInTheDocument()
+    expect(screen.getByText(/alLlegar\.title/)).toHaveTextContent('(0)')
+    expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('alLlegar.cancelado')
+  })
+
+  it.each([
+    ['CANCELADO_POR_CLIENTA', 'CANCELADO', 'alLlegar.cancelado'],
+    ['VENCIDO', 'VENCIDO', 'alLlegar.vencio'],
+    ['YA_LLEGO', 'YA_LLEGO', 'alLlegar.outcome.YA_LLEGO'],
+  ])('r2 #3 desenlace %s ⇒ %s en la caché, con su texto al volver', async (outcome, desenlace, label) => {
+    const { qc, view } = seeded(res({ counts: { toPay: 0, toDeliver: 0, alLlegar: 1 }, alLlegar: [g()] }))
+    const first = render(view())
+    await cancelFirst(outcome)
+    first.unmount()
+    render(view())
+    expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent(label)
+    expect(screen.queryByText('alLlegar.cancel')).toBeNull()
+    expect(qc.getQueryData<ToPayResponse>(key)!.alLlegar![0].desenlace).toBe(desenlace)
+    expect(qc.getQueryData<ToPayResponse>(key)!.counts.alLlegar).toBe(0)
+  })
+
+  it('r2 #3 junto a uno ya cerrado, cancelar el vivo baja el conteo una sola vez y no toca al cerrado', async () => {
+    const { qc, view } = seeded(
+      res({
+        counts: { toPay: 0, toDeliver: 0, alLlegar: 1 },
+        alLlegar: [g({ desenlace: 'VENCIDO' }), g({ guardadoId: 'g2', folio: 'ZZ999' })],
+      }),
+    )
+    render(view())
+    // g1 ya está cerrado (sin «Cancelar»): el primer «Cancelar» es el de g2.
+    await cancelFirst('CANCELADO')
+    expect(qc.getQueryData<ToPayResponse>(key)!.counts.alLlegar).toBe(0)
+    expect(qc.getQueryData<ToPayResponse>(key)!.alLlegar!.map(x => x.desenlace)).toEqual(['VENCIDO', 'CANCELADO'])
+  })
+
+  it('r2 #4 escribir la tarjeta no toca el reloj ni el error de «Por pagar»', async () => {
+    const t0 = Date.now() - 5 * 60_000
+    const { qc, view } = seeded(res({ counts: { toPay: 0, toDeliver: 0, alLlegar: 1 }, alLlegar: [g()] }), t0)
+    // La última lectura falló: el panel sigue con los datos viejos, su hora y su error.
+    const boom = new Error('500')
+    qc.getQueryCache().find({ queryKey: key })!.setState({ status: 'error', error: boom })
+    render(view())
+    await cancelFirst('CANCELADO')
+    const st = qc.getQueryState<ToPayResponse>(key)!
+    expect(st.data!.alLlegar![0].desenlace).toBe('CANCELADO')
+    expect(st.dataUpdatedAt).toBe(t0)
+    expect(st.status).toBe('error')
+    expect(st.error).toBe(boom)
+  })
+
+  it('(c2) toPayModeIsLive (sondeo) cuenta guardados y showTile; foliosModeIsLive (pintar) no', () => {
+    // r2 #5: un apartado de tarjeta enciende showTile en «Mi equipo»: el sondeo sigue VIVO aunque no se pinten «Por pagar»/«Por entregar».
+    expect(toPayModeIsLive(res({ showTile: true, requiresAcceptance: true }))).toBe(true)
+    expect(foliosModeIsLive(res({ showTile: true, requiresAcceptance: true }))).toBe(false)
+    expect(toPayModeIsLive(res({ showTile: true }), true)).toBe(false)
     // #7: un guardado no vuelve «vivas» las secciones de folios en «Mi equipo»
     expect(foliosModeIsLive(res({ showTile: true, counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))).toBe(false)
     expect(foliosModeIsLive(res({ showTile: true, requiresAcceptance: false }))).toBe(true)
