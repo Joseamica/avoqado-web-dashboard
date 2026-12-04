@@ -77,10 +77,15 @@ export function useGeneratePolicies() {
         toast({ title: t('journal.toast.generated', { posted: r.posted }), description: esperan })
       }
     },
-    onError: (err: any) => {
+    onError: (err: any, period) => {
+      const data = err?.response?.data
       toast({
         title: t('journal.toast.generateError'),
-        description: err?.response?.data?.message ?? err?.message ?? '',
+        // D14: el mes cerrado se dice en el idioma del panel (el servidor lo manda en español).
+        description:
+          data?.code === 'CONTABILIDAD_PERIODO_CERRADO' && period
+            ? t('journal.toast.generatePeriodClosed', { period })
+            : (data?.message ?? err?.message ?? ''),
         variant: 'destructive',
       })
     },

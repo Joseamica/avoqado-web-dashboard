@@ -261,6 +261,7 @@
     "subtitle": "Tus asientos de doble partida (cada uno cuadra: cargos = abonos)",
     "newEntry": "Nueva póliza",
     "generate": "Generar pólizas",
+    "generatePeriod": "Mes a generar",
     "emptyTitle": "Aún no tienes pólizas",
     "emptyBody": "Registra tu primer asiento manual. Cada póliza debe cuadrar: la suma de cargos igual a la suma de abonos.",
     "error": "No se pudo cargar el libro diario.",
@@ -299,6 +300,7 @@
       "generateNone": "Sin pólizas nuevas — ya estaban generadas",
       "generateMapping": "Faltan cuentas por asignar en Configuración contable",
       "generateError": "No se pudieron generar las pólizas",
+      "generatePeriodClosed": "El mes {{period}} está cerrado. Reábrelo desde «Cierre de periodo» para generar sus pólizas.",
       "generateWaitingFee": "{{count}} pago(s) con tarjeta todavía esperan que se calcule su comisión: vuelve a generar en unos minutos y saldrán con la comisión real. No cierres el mes hasta que salgan.",
       "generateStuckFee": "{{count}} tienen el cálculo de la comisión detenido: pide a soporte que lo revise."
     }

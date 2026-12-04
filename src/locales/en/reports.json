@@ -261,6 +261,7 @@
     "subtitle": "Your double-entry postings (each one balances: debits = credits)",
     "newEntry": "New entry",
     "generate": "Generate entries",
+    "generatePeriod": "Month to generate",
     "emptyTitle": "You don't have any entries yet",
     "emptyBody": "Record your first manual entry. Each entry must balance: total debits equal total credits.",
     "error": "Could not load the journal.",
@@ -299,6 +300,7 @@
       "generateNone": "No new entries — already generated",
       "generateMapping": "Some accounts are unmapped in Accounting setup",
       "generateError": "Could not generate the entries",
+      "generatePeriodClosed": "{{period}} is closed. Reopen it from “Period close” to generate its entries.",
       "generateWaitingFee": "{{count}} card payment(s) are waiting for their processing fee: generate again in a few minutes to post them, and don't close the month until they are.",
       "generateStuckFee": "{{count}} have their fee calculation stuck: ask support to review it."
     }
