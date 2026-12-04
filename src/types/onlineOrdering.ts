@@ -51,6 +51,22 @@ export interface OnlineOrderingSettings {
   cardOnlineNadie?: boolean
   /** D661: ¿esa tarjeta se ofrece AHORA? Sólo mientras una caja actualizada avisa a tiempo. Opcional: un servidor viejo no lo manda. */
   cardNadie?: { enabled: boolean; lastAlertAt: string | null; fastAlertAt: string | null; offeredNow: boolean }
+  /** «Recibir pedidos aunque no haya nadie en caja» (sólo con «Nadie»). Opcional: un servidor viejo no lo manda y el panel no pinta el interruptor. */
+  prepareOnArrival?: boolean
+  /** Ninguna caja puede recibir esos pedidos todavía (prender se rechaza con 409 `NO_AL_LLEGAR_DEVICE`). */
+  alLlegarBloqueo?: 'NO_AL_LLEGAR_DEVICE' | null
+  /** Cajas vistas en 7 días que no verán los pedidos al llegar hasta actualizarse (tope 100). */
+  alLlegarCajasViejas?: CajaVieja[]
+  alLlegarCajasViejasHayMas?: boolean
+}
+
+export interface CajaVieja {
+  deviceKey: string
+  terminalId: string | null
+  nombre: string | null
+  app: 'TPV_PAX' | 'TPV_NEXGO' | 'POS' | 'DESCONOCIDA'
+  version: string | null
+  camino: 'AVISO_TPV' | 'TMS' | 'ACTUALIZADOR_POS' | 'ABRIR_APP_NUEVA'
 }
 
 export type CardMerchantStatus = 'NOT_CONNECTED' | 'NOT_CHARGEABLE' | 'READY'
@@ -65,7 +81,7 @@ export type OnlineOrderingSettingsSaved = Omit<OnlineOrderingSettings, 'store' |
 export type OnlineOrderingSettingsInput = Pick<
   OnlineOrderingSettings,
   'enabled' | 'minOrderAmount' | 'defaultPrepMinutes' | 'acceptsPayAtPickup' | 'acceptsCardOnline' | 'manualPause' | 'pausedUntil' | 'hours'
-> & { requiresAcceptance: boolean; cardOnlineNadie: boolean }
+> & { requiresAcceptance: boolean; cardOnlineNadie: boolean; prepareOnArrival: boolean }
 
 /** 400 del PUT /settings cuando falta algo para abrir la tienda. */
 export interface StoreRequirementsMissingBody {

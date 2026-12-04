@@ -34,6 +34,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { defaultWeek, overnightNotes, validateWeek } from '../lib/hours'
 import { laMasNueva, releerSinReusar, useRelecturaDeLaTienda } from '../hooks/useRelecturaDeLaTienda'
 import { pauseLabel } from '../lib/pauseLabel'
+import { CajasViejasAviso } from './CajasViejasAviso'
 import { PauseControl } from './PauseControl'
 import { StorefrontShareCard } from './StorefrontShareCard'
 
@@ -52,6 +53,7 @@ const schema = z.object({
   acceptsCardOnline: z.boolean(),
   requiresAcceptance: z.boolean(),
   cardOnlineNadie: z.boolean(),
+  prepareOnArrival: z.boolean(),
   manualPause: z.boolean(),
   minOrderAmount: z
     .number({ invalid_type_error: 'range' })
@@ -70,6 +72,7 @@ const toForm = (s: OnlineOrderingSettings): FormValues => ({
   acceptsCardOnline: !!s.acceptsCardOnline, // `!!`: un servidor sin fase 2 no lo manda y zod no deja guardar con undefined
   requiresAcceptance: s.requiresAcceptance !== false, // sin el campo (servidor viejo) = «Mi equipo»
   cardOnlineNadie: s.cardOnlineNadie === true, // D661: apagado de fábrica; sin el campo (servidor viejo), apagado
+  prepareOnArrival: s.prepareOnArrival === true, // sin el campo (servidor viejo), apagado y sin interruptor
   manualPause: s.manualPause,
   minOrderAmount: s.minOrderAmount,
   defaultPrepMinutes: s.defaultPrepMinutes,
@@ -239,6 +242,8 @@ export function SettingsTab() {
   const [saveError, setSaveError] = useState<string | null>(null)
   // D661: 409 NO_CARD_ALERT_DEVICE al prender «Pagar en línea»; el aviso va junto a su interruptor.
   const [cardAlertMissing, setCardAlertMissing] = useState(false)
+  // 409 NO_AL_LLEGAR_DEVICE al prender «Recibir pedidos aunque no haya nadie en caja»; el texto va junto a su interruptor.
+  const [alLlegarMissing, setAlLlegarMissing] = useState(false)
   // Ruling 92: un guardado sin respuesta cierta, hasta saber en qué quedó: lo mandado, cuándo salió y hasta cuándo pudo seguir en camino.
   const [sinConfirmar, setSinConfirmar] = useState<{
     patch: Partial<FormValues>
@@ -360,6 +365,8 @@ export function SettingsTab() {
   const cardOn = !!watch('acceptsCardOnline')
   const noOne = watch('requiresAcceptance') === false
   const cardNadieOn = !!watch('cardOnlineNadie')
+  const alLlegarOn = !!watch('prepareOnArrival')
+  const alLlegarBloqueado = settings?.alLlegarBloqueo === 'NO_AL_LLEGAR_DEVICE'
   const merchantStatus = settings?.card?.merchantStatus ?? 'NOT_CONNECTED'
   // Sólo con un Stripe que cobra se puede usar el switch; sin él va apagado y en gris (founder, 3-nov).
   const cardAvailable = merchantStatus === 'READY'
@@ -431,6 +438,7 @@ export function SettingsTab() {
       setServerMissing([])
       setSaveError(null)
       setCardAlertMissing(false)
+      setAlLlegarMissing(false)
       toast({ title: t('settings.saved') })
     },
     onError: async (error: unknown, patch, enviado) => {
@@ -461,6 +469,12 @@ export function SettingsTab() {
         setValue('cardOnlineNadie', false)
         setCardAlertMissing(true)
         setSaveError(noOne ? null : t('settings.confirm.cardNoOneNoDevice'))
+        return
+      }
+      if (data?.code === 'NO_AL_LLEGAR_DEVICE') {
+        setValue('prepareOnArrival', false)
+        setAlLlegarMissing(true)
+        setSaveError(null)
         return
       }
       if (data?.code && CONFIRM_ERROR_CODES.includes(data.code)) {
@@ -936,6 +950,53 @@ export function SettingsTab() {
               {avisoOtraPersona(noOne ? 'cardOnlineNadie' : 'acceptsCardOnline')}
             </div>
           </div>
+
+          {/* «Recibir pedidos aunque no haya nadie en caja»: sólo con «Nadie» y si el SERVIDOR conoce el ajuste. Con «Mi equipo» el valor
+              guardado se dice, nunca se esconde en silencio. Apagado y bloqueado se ve y se explica. */}
+          {noOne && settings.prepareOnArrival !== undefined && (
+            <div className="space-y-1.5 rounded-lg border border-input p-3">
+              <div className="flex items-center justify-between gap-4">
+                <Label htmlFor="oo-al-llegar">{t('settings.alLlegar.label')}</Label>
+                <Controller
+                  control={control}
+                  name="prepareOnArrival"
+                  render={({ field }) => (
+                    <Switch
+                      id="oo-al-llegar"
+                      aria-label={t('settings.alLlegar.label')}
+                      checked={!!field.value}
+                      disabled={!field.value && alLlegarBloqueado}
+                      onCheckedChange={on => {
+                        setAlLlegarMissing(false)
+                        field.onChange(on)
+                      }}
+                    />
+                  )}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">{t('settings.alLlegar.help')}</p>
+              {alLlegarBloqueado && alLlegarOn && settings.prepareOnArrival && (
+                <p role="status" className="text-xs font-medium">
+                  {t('settings.alLlegar.offNow')}
+                </p>
+              )}
+              {((alLlegarBloqueado && !alLlegarOn) || alLlegarMissing) && (
+                <p role="alert" className="text-xs text-destructive">
+                  {t('settings.alLlegar.blocked')}
+                </p>
+              )}
+              {avisoOtraPersona('prepareOnArrival')}
+            </div>
+          )}
+          {!noOne && settings.prepareOnArrival === true && (
+            <div className="space-y-1 text-xs text-muted-foreground">
+              <p>{t('settings.alLlegar.guardadoEnMiEquipo')}</p>
+              {alLlegarBloqueado && <p>{t('settings.alLlegar.blocked')}</p>}
+            </div>
+          )}
+          {!!settings.alLlegarCajasViejas?.length && (
+            <CajasViejasAviso cajas={settings.alLlegarCajasViejas} hayMas={!!settings.alLlegarCajasViejasHayMas} />
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">

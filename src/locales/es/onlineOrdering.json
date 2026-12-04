@@ -166,6 +166,31 @@
         "HOURS_REQUIRED": "Pon tu horario: si los pedidos entran solos, los folios se cancelan al cierre.",
         "PAY_AT_PICKUP_REQUIRED": "Si los pedidos entran solos, se paga en caja, así que «Pagar al recoger» debe quedar prendido."
       }
+    },
+    "alLlegar": {
+      "label": "Recibir pedidos aunque no haya nadie en caja",
+      "help": "La clienta puede pedir con la caja apagada o fuera de horario. Su pedido espera en «Se prepara al llegar», no suena y la cocina no lo recibe hasta que llega y paga en caja. No se cobra nada antes.",
+      "guardadoEnMiEquipo": "\"Recibir pedidos aunque no haya nadie en caja\" sigue guardado como prendido. Sólo aplica con «Nadie».",
+      "blocked": "Ninguna caja puede recibir los pedidos al llegar todavía: actualiza la terminal o el POS y ábrelo con alguien que cobre",
+      "offNow": "Prendido, pero hoy no se ofrece: ninguna caja actualizada se ha abierto en 7 días.",
+      "viejas": {
+        "title": "Estas cajas no verán los pedidos al llegar hasta actualizarse",
+        "help": "Lo visto en los últimos 7 días. Es sólo un aviso: no frena nada.",
+        "hayMas": "Hay más cajas; se muestran 100.",
+        "version": "versión {{version}}"
+      },
+      "app": {
+        "TPV_PAX": "Terminal PAX",
+        "TPV_NEXGO": "Terminal Nexgo",
+        "POS": "POS (tablet o PC)",
+        "DESCONOCIDA": "Caja sin identificar"
+      },
+      "camino": {
+        "AVISO_TPV": "Actualiza la app de la terminal",
+        "TMS": "Se actualiza por su sistema de terminales (TMS): pídeselo a soporte de Avoqado",
+        "ACTUALIZADOR_POS": "Actualiza la app desde la tienda",
+        "ABRIR_APP_NUEVA": "Abre la app actualizada en esa caja"
+      }
     }
   },
   "menu": {
