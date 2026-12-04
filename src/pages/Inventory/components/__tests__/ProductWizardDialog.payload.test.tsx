@@ -1042,3 +1042,61 @@ describe('ProductWizardDialog: un solo guardado por clic', () => {
     expect(inventory.recipesApi.update).toHaveBeenCalledTimes(caminos[camino].receta)
   })
 })
+
+// hz:7dc9092c:D19 — desde D1 cada venta guarda el costo del producto por unidad de venta: en uno por peso, por kilo. Pasar un producto
+// de pieza a peso dejaba el costo por pieza, y la venta de 0.5 kg tomaba $40 × 0.5.
+describe('D19: el costo de un producto por peso es por kilo', () => {
+  const porPiezaA40 = () =>
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({
+      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 7, minimumStock: 3, reservedStock: 0, costPerUnit: 40 } } },
+    })
+  const costo = () => document.getElementById('costPerUnit') as HTMLInputElement
+  const porPeso = () => userEvent.click(screen.getByRole('switch', { name: 'wizard.step1.soldByWeight' }))
+  async function abrirPorPiezaA40() {
+    porPiezaA40()
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    await screen.findByDisplayValue('40')
+    await openOptional('weight')
+  }
+
+  it('al dar de alta un producto por peso, el costo se pide por kilo', async () => {
+    mount()
+    await fillProduct('Queso', '180')
+    await openOptional('weight')
+    await porPeso()
+    await enableInventory()
+    expect(screen.getByLabelText(/^wizard\.step3\.costPerKg/)).toBe(costo())
+    expect(screen.getByText('wizard.step3.simpleStockInfoWeight')).toBeInTheDocument()
+  })
+
+  it('pasar de pieza a peso vacía el costo por pieza y no guarda hasta escribir el del kilo', async () => {
+    await abrirPorPiezaA40()
+    await porPeso()
+    expect(costo()).toHaveValue(null)
+    expect(screen.getByText('wizard.step3.costChanged')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(http.put).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'wizard.step3.costPerKgRequired' }))
+    change(costo(), '120')
+    expect(screen.queryByText('wizard.step3.costChanged')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(inventory.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
+    expect(http.put.mock.calls[0][1]).toMatchObject({ soldByWeight: true, unit: 'KILOGRAM' })
+    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).toMatchObject({ costPerUnit: 120 })
+    expect(inventory.productWizardApi.configureSimpleStock.mock.calls[0][2]).not.toHaveProperty('initialStock')
+  })
+
+  it('si regresa a pieza antes de guardar, vuelve su costo y sólo se guarda el producto', async () => {
+    await abrirPorPiezaA40()
+    await porPeso()
+    await porPeso()
+    expect(costo()).toHaveValue(40)
+    expect(screen.queryByText('wizard.step3.costChanged')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(inventory.productWizardApi.configureSimpleStock).not.toHaveBeenCalled()
+  })
+})
