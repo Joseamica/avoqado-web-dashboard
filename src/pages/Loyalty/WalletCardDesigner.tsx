@@ -21,6 +21,7 @@ import CounterPosterCard from './components/CounterPosterCard'
 import { SectionHeader } from './components/SectionHeader'
 import { WalletCardPreview } from './components/WalletCardPreview'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { useCandado } from '@/lib/llaveDeEnvio'
 import { cn } from '@/lib/utils'
 
 /**
@@ -158,6 +159,8 @@ export default function WalletCardDesigner() {
       toast({ variant: 'destructive', title: t('card.toasts.error'), description: error?.response?.data?.message })
     },
   })
+  // `isPending` de TanStack Query llega un redibujo tarde: un doble clic mandaba dos veces el mismo guardado. Candado síncrono.
+  const candadoDelDiseno = useCandado()
 
   // ── El programa de sellos ───────────────────────────────────────────────
   // Vive AQUÍ, junto a la vista previa, y no en una pantalla aparte: cambiar "7
@@ -282,7 +285,8 @@ export default function WalletCardDesigner() {
           </div>
           <PermissionGate permission="loyalty:update">
             <Button
-              onClick={() => guardar.mutate(borrador)}
+              // Si el guardado falla, su `onError` ya avisa; aquí sólo se suelta el candado.
+              onClick={() => void candadoDelDiseno(() => guardar.mutateAsync(borrador).catch(() => undefined))}
               disabled={!hayCambios || guardar.isPending}
               data-tour="wallet-card-save"
               className="cursor-pointer"
