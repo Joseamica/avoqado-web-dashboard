@@ -2668,6 +2668,7 @@ export default function SalesSummary() {
           selectedMetrics={selectedMetrics}
           reportType={effectiveReportType}
           venueTimezone={venueTimezone}
+          horaDeCorte={HORA_DE_CORTE}
         />
       )}
 

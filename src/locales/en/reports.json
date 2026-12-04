@@ -828,6 +828,7 @@
       "hourlySum": "Hourly summary",
       "dailySum": "Day of week summary",
       "allDaySubtitle": "All day (0:00-23:59 {{timezone}} time)",
+      "allDayBusinessSubtitle": "All day (4:00 a.m. – 3:59 a.m. the next day, {{timezone}} time)",
       "allWeekSubtitle": "All days in the period",
       "allWeeksSubtitle": "All weeks in the period",
       "allMonthsSubtitle": "All months in the period",
