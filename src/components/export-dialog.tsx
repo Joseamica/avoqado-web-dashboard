@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
 import { useToast } from '@/hooks/use-toast'
 import api from '@/api'
 import { ExportRunProgress } from '@/components/export-run-progress'
@@ -58,6 +59,9 @@ export interface ExportDialogProps {
   /** La página todavía no confirma que el SERVIDOR aplica sus filtros (p. ej. «Con productos anulados» mientras se vuelve a leer su
    *  confirmación): no se envía, se dice por qué, y se vuelve a revisar al momento de enviar (hz:e9a77248:A, Codex A r2 · R2). */
   envioBloqueado?: boolean
+  /** Hora en que empieza el día (hz:117e7d39:D6): la misma que el selector de la página, para que volver a elegir la fecha aquí no
+   *  regrese a la medianoche. 0 por omisión (calendario); Pagos y Pedidos pasan `HORA_DE_CORTE` y el diálogo dice la leyenda. */
+  horaDeCorte?: number
 }
 
 const TODOS_LOS_FORMATOS: ExportFormat[] = ['csv', 'xlsx', 'pdf']
@@ -86,6 +90,7 @@ export function ExportDialog({
   segundoPlano,
   formatos = TODOS_LOS_FORMATOS,
   envioBloqueado = false,
+  horaDeCorte = 0,
 }: ExportDialogProps) {
   const { t } = useTranslation()
   const { toast } = useToast()
@@ -262,7 +267,13 @@ export function ExportDialog({
               if (range.from && range.to) setDateRange({ from: range.from, to: range.to })
             }}
             align="start"
+            horaDeCorte={horaDeCorte}
           />
+          {horaDeCorte !== 0 && (
+            <div className="mt-2">
+              <LeyendaDelCorte />
+            </div>
+          )}
         </section>
 
         {/* Section: Active filters summary (read-only — user edits in the page) */}

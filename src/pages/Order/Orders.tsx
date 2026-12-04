@@ -1759,6 +1759,7 @@ export default function Orders() {
         segundoPlano={venueId ? { venueId, kind: 'ordenes' } : undefined}
         activeFilterSummary={exportFilterSummary}
         envioBloqueado={exportarBloqueado}
+        horaDeCorte={HORA_DE_CORTE}
       />
     </div>
   )

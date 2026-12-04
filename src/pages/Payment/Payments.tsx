@@ -1748,6 +1748,7 @@ export default function Payments() {
         filenameStem="payments"
         segundoPlano={venueId ? { venueId, kind: 'cobros' } : undefined}
         activeFilterSummary={exportFilterSummary}
+        horaDeCorte={HORA_DE_CORTE}
       />
     </div>
   )
