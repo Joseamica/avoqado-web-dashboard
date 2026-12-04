@@ -274,6 +274,25 @@ describe('la comparación con el día de negocio a las 4:00', () => {
     expect(periodo.sublabel).toMatch(/^21 nov\.? – 30 nov\.? 2026$/)
   })
 
+  // Codex código r1 #6: restar un año a cada instante pasaba el 29-feb a 28-feb en el fin y lo dejaba antes del inicio, o perdía el día.
+  it('🔴 «año anterior» del 28-feb-2024 (un día de negocio) es el 28-feb-2023 entero: el fin queda después del inicio', () => {
+    const anio = buildCompareOptions(negocio('2024-02-28'), tz, 'es', 4).find(o => o.id === 'year')!
+    expect(iso(anio.range)).toEqual(iso(negocio('2023-02-28')))
+    expect(+anio.range.to).toBeGreaterThan(+anio.range.from)
+    expect(anio.range.mover).toEqual({ years: 1 })
+  })
+
+  it('🔴 1–28 feb 2024 contra «año anterior»: del 1 al 28-feb-2023 completos, sin perder el último día', () => {
+    const anio = buildCompareOptions(negocio('2024-02-01', '2024-02-28'), tz, 'es', 4).find(o => o.id === 'year')!
+    expect(iso(anio.range)).toEqual(iso(negocio('2023-02-01', '2023-02-28')))
+  })
+
+  it('el 29-feb-2024 contra «año anterior» es el 28-feb-2023; el mismo día de la semana pasada, el 22-feb entero', () => {
+    const opciones = buildCompareOptions(negocio('2024-02-29'), tz, 'es', 4)
+    expect(iso(opciones.find(o => o.id === 'year')!.range)).toEqual(iso(negocio('2023-02-28')))
+    expect(iso(opciones.find(o => o.id === 'weekday')!.range)).toEqual(iso(negocio('2024-02-22')))
+  })
+
   it('periodoEnCurso: «Hoy» (el 5) cambia al 6 a las 4:00, no a la medianoche', () => {
     const hoy = negocio('2026-12-05')
     const mover = (antes: string, ahora: string) => periodoEnCurso(hoy, tz, en(antes).toMillis(), en(ahora).toMillis(), 4)

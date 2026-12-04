@@ -55,11 +55,15 @@ export function detectRangeKind(range: DateRange, timezone: string, hora = 0): R
   return 'custom'
 }
 
-const subtract = (range: DateRange, timezone: string, dur: DurationLikeObject): DateRange => {
-  const from = DateTime.fromJSDate(range.from).setZone(timezone).minus(dur)
-  const to = DateTime.fromJSDate(range.to).setZone(timezone).minus(dur)
-  return { from: from.toJSDate(), to: to.toJSDate(), mover: dur }
-}
+/**
+ * El periodo movido `dur` hacia atrás, en días de negocio enteros (hz:117e7d39:D6, Codex código r1 #6): se mueven las FECHAS de negocio de
+ * cada extremo y se rearman sus bordes. Restarle un año a cada instante pasaba el fin del 28-feb-2024 (3:59 del 29) al 28-feb-2023 a las
+ * 3:59, antes del inicio, y en un rango que acaba el 28-feb perdía el último día.
+ */
+const subtract = (range: DateRange, timezone: string, dur: DurationLikeObject, hora: number): DateRange => ({
+  ...diasEnteros(fechaDelNegocio(range.from, timezone, hora).minus(dur), fechaDelNegocio(range.to, timezone, hora).minus(dur), hora),
+  mover: dur,
+})
 
 const formatDayLabel = (date: Date, timezone: string, locale: string): string =>
   DateTime.fromJSDate(date).setZone(timezone).setLocale(locale).toFormat('ccc, d LLL')
@@ -87,11 +91,11 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
 
   if (kind === 'day') {
     const weekdayLabel = DateTime.fromJSDate(range.from).setZone(timezone).setLocale(locale).toFormat('cccc')
-    const day = subtract(range, timezone, { days: 1 })
-    const weekday = subtract(range, timezone, { weeks: 1 })
-    const weeks4 = subtract(range, timezone, { weeks: 4 })
-    const weeks52 = subtract(range, timezone, { weeks: 52 })
-    const year = subtract(range, timezone, { years: 1 })
+    const day = subtract(range, timezone, { days: 1 }, hora)
+    const weekday = subtract(range, timezone, { weeks: 1 }, hora)
+    const weeks4 = subtract(range, timezone, { weeks: 4 }, hora)
+    const weeks52 = subtract(range, timezone, { weeks: 52 }, hora)
+    const year = subtract(range, timezone, { years: 1 }, hora)
     return [
       { id: 'day', labelKey: 'day', sublabel: formatDayLabel(day.from, timezone, locale), range: day, compareType: 'day' },
       {
@@ -117,9 +121,9 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
   }
 
   if (kind === 'week') {
-    const week = subtract(range, timezone, { weeks: 1 })
-    const weeks4 = subtract(range, timezone, { weeks: 4 })
-    const year = subtract(range, timezone, { years: 1 })
+    const week = subtract(range, timezone, { weeks: 1 }, hora)
+    const weeks4 = subtract(range, timezone, { weeks: 4 }, hora)
+    const year = subtract(range, timezone, { years: 1 }, hora)
     return [
       { id: 'week', labelKey: 'week', sublabel: formatRangeLabel(week, timezone, locale, hora), range: week, compareType: 'week' },
       {
@@ -148,9 +152,9 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
   }
 
   if (kind === 'year') {
-    const year1 = subtract(range, timezone, { years: 1 })
-    const year2 = subtract(range, timezone, { years: 2 })
-    const year3 = subtract(range, timezone, { years: 3 })
+    const year1 = subtract(range, timezone, { years: 1 }, hora)
+    const year2 = subtract(range, timezone, { years: 2 }, hora)
+    const year3 = subtract(range, timezone, { years: 3 }, hora)
     return [
       { id: 'year', labelKey: 'year', sublabel: formatYearLabel(year1.from, timezone), range: year1, compareType: 'custom' },
       { id: 'years2', labelKey: 'years2', sublabel: formatYearLabel(year2.from, timezone), range: year2, compareType: 'custom' },
@@ -171,7 +175,7 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
   }
   // Un rango a mano de más de un año menos un año se encimaba con el actual y el día del cruce contaba en los dos lados
   // (hz:38821b26:D3). Como el SERVIDOR en el Resumen de ventas: el comparado termina, a más tardar, un instante antes.
-  const yearRaw = subtract(range, timezone, { years: 1 })
+  const yearRaw = subtract(range, timezone, { years: 1 }, hora)
   const year: DateRange = { ...yearRaw, to: new Date(Math.min(+yearRaw.to, +range.from - 1)) }
   return [
     { id: 'period', labelKey: 'period', sublabel: formatRangeLabel(period, timezone, locale, hora), range: period, compareType: 'custom' },
