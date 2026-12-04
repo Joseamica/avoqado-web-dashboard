@@ -431,7 +431,6 @@
     "cancelBack": "No",
     "cancelYes": "Yes, cancel",
     "cancelFailed": "We couldn't cancel the order. Try again.",
-    "loadMore": "Load more",
     "outcome": {
       "CANCELADO": "Order cancelled",
       "CANCELADO_POR_CLIENTA": "The customer had already cancelled it",

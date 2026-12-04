@@ -411,6 +411,9 @@ describe('to-pay · guardados «al llegar» en Mi equipo', () => {
     getToPay.mockResolvedValue(empty({ alLlegar: [], counts: { toPay: 0, toDeliver: 0, alLlegar: 0 } }))
     renderTab()
     await waitFor(() => expect(getToPay).toHaveBeenCalled())
+    // Deja asentar la consulta (y la Bandeja) antes de afirmar la ausencia.
+    await waitFor(() => expect(getInbox).toHaveBeenCalled())
+    await act(async () => void (await new Promise(r => setTimeout(r, 50))))
     expect(screen.queryByTestId('al-llegar')).toBeNull()
     expect(screen.queryByTestId('folio-sections')).toBeNull()
   })

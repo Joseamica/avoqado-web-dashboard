@@ -112,10 +112,23 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
                 </div>
                 <p className="shrink-0 text-sm text-muted-foreground">{t('alLlegar.total', { total: Currency(g.total) })}</p>
               </div>
-              <ul className="space-y-0.5 text-sm">
+              <ul className="space-y-1 text-sm">
                 {g.lines.map((l, i) => (
-                  <li key={i} className="break-words">
-                    {l.quantity}× {l.name}
+                  <li key={i}>
+                    <span className="font-medium">
+                      {l.quantity}× {l.name}
+                    </span>
+                    {(l.modifiers?.length ?? 0) > 0 && (
+                      <ul className="pl-4 text-muted-foreground">
+                        {l.modifiers!.map((m, j) => (
+                          <li key={j}>
+                            + {m.quantity > 1 ? `${m.quantity}× ` : ''}
+                            {m.name}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {l.note && <p className="break-words pl-4 italic text-muted-foreground">{l.note}</p>}
                   </li>
                 ))}
               </ul>
@@ -141,7 +154,7 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
       </div>
       {more.next && (
         <Button variant="outline" className="w-full" disabled={more.loading} onClick={() => void more.loadMore()}>
-          {t('alLlegar.loadMore')}
+          {t('folio.loadMore')}
         </Button>
       )}
       <AlertDialog open={!!target} onOpenChange={o => !o && !pending && setTarget(null)}>

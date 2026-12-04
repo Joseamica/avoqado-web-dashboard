@@ -29,7 +29,7 @@ const g = (over: Partial<GuardadoParaCaja> = {}): GuardadoParaCaja => ({
   folio: 'AB123',
   customerName: 'Ana',
   total: 84,
-  lines: [{ name: 'Taco', quantity: 2 }],
+  lines: [{ name: 'Taco', quantity: 2, note: 'sin cebolla', modifiers: [{ name: 'Salsa verde', quantity: 2 }] }],
   valeHasta: '2026-12-05T20:00:00.000Z',
   abrimos: null,
   createdAt: '2026-12-05T02:00:00.000Z',
@@ -76,6 +76,8 @@ describe('AlLlegarSection', () => {
     expect(screen.getByText(/alLlegar\.title/)).toHaveTextContent('(1)')
     expect(screen.getByTestId('al-llegar-g2')).toHaveTextContent('alLlegar.vencio')
     expect(screen.getByTestId('al-llegar-g2').querySelector('button')).toBeNull()
+    expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('sin cebolla')
+    expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('2× Salsa verde')
     expect(screen.getByTestId('al-llegar-g1')).toHaveTextContent('alLlegar.valeHasta|T(2026-12-05T20:00:00.000Z)')
   })
 
@@ -113,6 +115,7 @@ describe('AlLlegarSection', () => {
   it('(c2) toPayModeIsLive cuenta counts.alLlegar', () => {
     expect(toPayModeIsLive(res({ counts: { toPay: 0, toDeliver: 0, alLlegar: 1 } }))).toBe(true)
     expect(toPayModeIsLive(res())).toBe(false)
+    expect(toPayModeIsLive(res({ alLlegar: [], counts: { toPay: 0, toDeliver: 0, alLlegar: 0 } }))).toBe(false)
   })
 
   it('(d) «Cargar más» pide section alLlegar con su cursor', async () => {
@@ -126,7 +129,7 @@ describe('AlLlegarSection', () => {
         nextCursors: { toPay: null, toDeliver: null, alLlegar: 'c1' },
       }),
     )
-    fireEvent.click(screen.getByText('alLlegar.loadMore'))
+    fireEvent.click(screen.getByText('folio.loadMore'))
     await waitFor(() => expect(getToPay).toHaveBeenCalledWith('venue-1', { section: 'alLlegar', cursor: 'c1' }))
     expect(await screen.findByTestId('al-llegar-g9')).toBeInTheDocument()
   })
