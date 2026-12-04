@@ -128,6 +128,7 @@
     "selectNone": "None",
     "required": "Required",
     "estimated": "≈ {{count}} results will be included in this file",
+    "waitingConfirmation": "Confirming the filters…",
     "sections": {
       "dateRange": "Date range",
       "dateRangeHint": "Define the period to export",

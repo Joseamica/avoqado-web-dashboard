@@ -7,22 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { diaDelNegocio, instantesDelNegocio } from '@/components/fechasDelSelector'
 
 interface DateRange {
   from: Date
   to: Date
 }
 
-type PresetId =
-  | 'today'
-  | 'yesterday'
-  | 'thisWeek'
-  | 'lastWeek'
-  | 'thisMonth'
-  | 'lastMonth'
-  | 'thisYear'
-  | 'lastYear'
-  | 'custom'
+type PresetId = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'lastYear' | 'custom'
 
 interface Preset {
   id: PresetId
@@ -138,8 +130,13 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
     return `${fromDt.toFormat('d LLL yyyy')} – ${toDt.toFormat('d LLL yyyy')}`
   }, [range, venueTimezone, locale])
 
-  const calendarSelected = { from: range.from, to: range.to }
-  const defaultMonth = range.from
+  // El calendario pinta y devuelve DÍAS a la medianoche del navegador; el Inicio guarda INSTANTES del día del negocio.
+  // Sin traducir, con la computadora en otra zona marcaba y mandaba el día de al lado (hz:38821b26:D1).
+  const calendarSelected = useMemo(
+    () => ({ from: diaDelNegocio(range.from, venueTimezone), to: diaDelNegocio(range.to, venueTimezone) }),
+    [range, venueTimezone],
+  )
+  const defaultMonth = calendarSelected.from
 
   const applyPreset = (preset: Preset) => {
     const built = preset.build(venueTimezone)
@@ -150,10 +147,8 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
 
   const handleCalendarSelect = (value: { from?: Date; to?: Date } | undefined) => {
     if (!value?.from) return
-    const tz = venueTimezone
-    const from = DateTime.fromJSDate(value.from).setZone(tz).startOf('day').toJSDate()
-    const to = value.to ? DateTime.fromJSDate(value.to).setZone(tz).endOf('day').toJSDate() : DateTime.fromJSDate(value.from).setZone(tz).endOf('day').toJSDate()
-    onChange({ from, to })
+    // Año, mes y día que marcó el calendario, construidos en la zona del negocio (un solo día = ese día entero).
+    onChange(instantesDelNegocio({ from: value.from, to: value.to }, venueTimezone))
     if (value.to) setOpen(false)
   }
 

@@ -1,6 +1,7 @@
 import api from '@/api'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import { recargarSinCortar } from './recargarSinCortar'
 import { type ColumnDef } from '@tanstack/react-table'
 import { useCallback, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +38,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import type { ShiftReference } from '@/types/chat-references'
 import { includesNormalized } from '@/lib/utils'
 import { CashDrawerSection } from './components/CashDrawerSection'
+import { recargarTrasAviso } from './recargarTrasAviso'
 
 export default function Shifts() {
   const { t, i18n } = useTranslation('shifts')
@@ -70,12 +72,14 @@ export default function Shifts() {
 
   const listQuery = useQuery({
     queryKey: ['shifts', venueId, pagination.pageIndex, pagination.pageSize],
-    queryFn: async () => {
+    // `signal`: al salir de la pantalla se corta la petición; si no, la siguiente visita reutilizaba su respuesta vieja.
+    queryFn: async ({ signal }) => {
       const response = await api.get(`/api/v1/dashboard/venues/${venueId}/shifts`, {
         params: {
           page: pagination.pageIndex + 1,
           pageSize: pagination.pageSize,
         },
+        signal,
       })
       return response.data
     },
@@ -83,27 +87,25 @@ export default function Shifts() {
   const { data, isLoading } = listQuery
 
   // Real-time shift updates via Socket.IO
+  // El aviso no trae importes: el recuadro dice sólo quién, y sale al instante a quien tiene abierta esta pantalla (que ya
+  // pide «Ver turnos» para entrar). Las cifras llegan con la recarga de la lista —todas sus páginas—, que el SERVIDOR protege.
+  const listaDeTurnos = useMemo(
+    () => ({ predicate: (query: { queryKey: readonly unknown[] }) => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId }),
+    [venueId],
+  )
   useShiftSocketEvents(venueId, {
     onShiftOpened: event => {
-      console.log('🟢 Shift opened:', event.shiftId, 'by', event.staffName)
+      void recargarTrasAviso(queryClient, listaDeTurnos)
       toast({
         title: t('notifications.shiftOpened'),
         description: `${event.staffName} - ${formatTime(event.startTime)}`,
       })
-      // ✅ FIX: Invalidate ALL shift queries (including paginated ones)
-      queryClient.invalidateQueries({
-        predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
-      })
     },
     onShiftClosed: event => {
-      console.log('🔴 Shift closed:', event.shiftId, 'Total sales:', event.totalSales)
+      void recargarTrasAviso(queryClient, listaDeTurnos)
       toast({
         title: t('notifications.shiftClosed'),
-        description: `${event.staffName} - ${t('columns.totalSales')}: ${Currency(event.totalSales || 0)}`,
-      })
-      // ✅ FIX: Invalidate ALL shift queries (including paginated ones)
-      queryClient.invalidateQueries({
-        predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
+        description: event.staffName,
       })
     },
   })
@@ -112,8 +114,9 @@ export default function Shifts() {
   const handlePaymentCompleted = useCallback(
     (event: any) => {
       console.log('💰 Payment completed:', event.paymentId, 'Amount:', event.amount)
-      // Invalidate ALL shift queries to refresh totals when payments are processed
-      queryClient.invalidateQueries({
+      // Recarga TODAS las páginas de la lista. Si una lectura ya viaja, la deja terminar y pide otra: el SERVIDOR pudo
+      // leerla antes del cobro (hz:1d10e3f9:D3).
+      void recargarSinCortar(queryClient, {
         predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
       })
     },

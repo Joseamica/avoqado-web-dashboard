@@ -46,6 +46,11 @@
     "completed": "Completados",
     "cancelled": "Cancelados"
   },
+  "filters": {
+    "withVoids": "Con productos anulados",
+    "withVoidsOn": "Sí",
+    "withVoidsUnavailable": "Este filtro todavía no está disponible"
+  },
   "summaryCards": {
     "orders": "Pedidos",
     "total": "Total",

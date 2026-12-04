@@ -25,7 +25,10 @@
     "prev30days": "30 días anteriores",
     "trending": "tendencia",
     "thisMonth": "este mes",
-    "showingTotal": "Mostrando total"
+    "showingTotal": "Mostrando total",
+    "new": "nuevo",
+    "untilSameTime": "{{periodo}}, a la misma hora",
+    "noChange": "Sin cambios"
   },
   "payments": {
     "methods": {
@@ -399,6 +402,7 @@
       "noCompare": "Sin datos del periodo anterior para comparar"
     },
     "performance": {
+      "compareUntil": "{{periodo}} · hasta {{hora}}",
       "title": "Rendimiento",
       "netSales": "Ventas netas",
       "noData": "No hay datos disponibles para el período seleccionado",
@@ -414,7 +418,23 @@
         "refunds": "Devoluciones",
         "avgSale": "Venta media",
         "discounts": "Artículos de cortesía y descuentos",
-        "tips": "Propinas"
+        "tips": "Propinas",
+        "salesPerLaborHour": "Ventas por hora laboral"
+      },
+      "porHora": {
+        "cuenta": "{{cobrado}} cobrado ÷ {{tiempo}} · {{ventana}}",
+        "ahora": "ahora",
+        "sinHoras": "Sin horas registradas en el checador",
+        "porRevisar_one": "{{count}} checada por revisar en Asistencia",
+        "porRevisar_other": "{{count}} checadas por revisar en Asistencia",
+        "porRevisar": "{{count}} checadas por revisar en Asistencia",
+        "checadorApagado": "El checador está apagado: actívalo en Asistencia",
+        "sinPermiso": "Necesitas permiso de Asistencia para ver las horas",
+        "noEmpieza": "Este día de negocio empieza a las 4:00 a. m.",
+        "cobrosIncompletos": "Faltan cobros por leer: no se calcula",
+        "noSePudo": "No se pudo leer.",
+        "reintentar": "Reintentar",
+        "demasiadosDias": "Elige 366 días o menos para ver las ventas por hora laboral"
       }
     },
     "datePicker": {

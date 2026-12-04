@@ -35,6 +35,7 @@ import { paymentProviderAPI } from '@/services/paymentProvider.service'
 import { ecommerceMerchantAPI } from '@/services/ecommerceMerchant.service'
 import type { CsdStatus, Emisor, MerchantConfig } from '@/services/cfdi.service'
 import { EmisorFormModal } from './components/EmisorFormModal'
+import { contextoAutofacturaDelRfc } from './components/autofacturaSinComercio'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
 import { GlobalExcluidasDialog } from './components/GlobalExcluidasDialog'
 import { GlobalPeriodosPanel } from './components/GlobalPeriodosPanel'
@@ -727,6 +728,7 @@ export default function CfdiConfiguracion() {
             <EmisorFormModal
               open={emisorModal.open}
               emisor={emisorModal.emisor}
+              {...contextoAutofacturaDelRfc(emisorModal.emisor, emisores, merchantConfigs)}
               onClose={() => setEmisorModal({ open: false, emisor: null })}
             />
             <UploadCsdModal open={csdModal.open} emisor={csdModal.emisor} onClose={() => setCsdModal({ open: false, emisor: null })} />

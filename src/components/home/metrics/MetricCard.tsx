@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import type { Cambio } from '@/lib/cambioDeCifra'
 
 export const MetricCard = ({
   title,
@@ -18,7 +19,8 @@ export const MetricCard = ({
   nota?: string
   isLoading: boolean
   icon: React.ReactNode
-  percentage?: number | null
+  /** `'nuevo'` = antes era 0 (hz:117e7d39:D8); `null` = sin flecha. */
+  percentage?: Cambio
   comparisonLabel?: string
   isPercentageLoading?: boolean
 }) => {
@@ -42,14 +44,18 @@ export const MetricCard = ({
               percentage !== null && (
                 <div
                   className={`text-xs flex items-center ${
-                    percentage > 0
+                    percentage === 'nuevo' || percentage > 0
                       ? 'text-green-600 dark:text-green-400'
                       : percentage < 0
                         ? 'text-red-600 dark:text-red-400'
                         : 'text-muted-foreground'
                   }`}
                 >
-                  {percentage > 0 ? (
+                  {percentage === 'nuevo' ? (
+                    <span>
+                      {t('comparison.new')} vs {comparisonLabel}
+                    </span>
+                  ) : percentage > 0 ? (
                     <>
                       <svg
                         xmlns="http://www.w3.org/2000/svg"

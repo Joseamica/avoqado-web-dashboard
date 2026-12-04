@@ -211,6 +211,11 @@ export interface Emisor {
    * tipos de pago propios). Default false. Opcional: un servidor anterior no lo manda (se lee como apagado).
    */
   includeOffTerminalSalesInGlobal?: boolean
+  /**
+   * hz:b0c28cec:D3: que el cliente se facture solo con el QR del ticket de una venta cobrada SIN terminal. Sólo cuenta si es el ÚNICO RFC
+   * del negocio y no tiene comercios ligados. Default false. Opcional: un servidor anterior no lo manda (se lee como apagado).
+   */
+  autofacturaSinComercio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). Default false. */
   includeCashInAccounting: boolean
   /** Tasa de ISN (impuesto sobre nómina, estatal), fracción 0-0.10 (0.03 = 3%). */
@@ -233,6 +238,8 @@ export interface UpsertEmisorRequest {
   invoiceCashSales?: boolean
   /** C1 (T10): incluir en la global las ventas cobradas fuera de la terminal. */
   includeOffTerminalSalesInGlobal?: boolean
+  /** hz:b0c28cec:D3: autofactura con el QR del ticket de un RFC sin comercios. */
+  autofacturaSinComercio?: boolean
   /** Opt-in: que el efectivo cuente en los libros fiscales (IVA/ISR/pólizas). */
   includeCashInAccounting?: boolean
   /** Tasa de ISN (fracción 0-0.10). */

@@ -986,6 +986,17 @@
     "beta": "Beta",
     "pageInfo": "Your sales for the period: totals, by channel and payment method, by hour or day, and when the money reaches your bank.",
     "empty": "There were no sales in this period.",
+    "cancellations": {
+      "title": "Cancellations",
+      "help": "From accounts opened in this period",
+      "cancelled_one": "1 cancelled account",
+      "cancelled_other": "{{count}} cancelled accounts",
+      "withVoids_one": "1 account with voided items",
+      "withVoids_other": "{{count}} accounts with voided items",
+      "loading": "Loading cancellations…",
+      "error": "Couldn't load cancellations",
+      "empty": "No cancellations in this period"
+    },
     "apart": "Separate: not part of «Net collected»",
     "legend": {
       "positive": "Adds",

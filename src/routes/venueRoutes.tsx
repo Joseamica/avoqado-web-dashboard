@@ -485,6 +485,7 @@ export function createVenueRoutes(): RouteObject[] {
       element: <PermissionProtectedRoute permission="accounting:read" />,
       children: [{ index: true, element: <AccountsPayable /> }],
     },
+    // LEGACY (founder, 2-dic-2026): «Gráficas (Home)» ya no tiene entrada en el menú; la ruta se conserva.
     {
       path: 'reports/home-charts',
       children: [{ index: true, element: <HomeDashboardCharts /> }],

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { DateTime } from 'luxon'
@@ -39,6 +39,7 @@ import { useDashboardData } from '@/hooks/useDashboardData'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueTier } from '@/hooks/use-tier-feature-access'
 import { useAccess } from '@/hooks/use-access'
+import { useDashboardSector } from '@/hooks/use-dashboard-sector'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { getRoleHierarchyLevel, ROLE_HIERARCHY } from '@/lib/permissions/roleHierarchy'
@@ -46,28 +47,30 @@ import { HAYCASH_ONBOARDING_URL, openPartner } from '@/config/partners'
 import { StaffRole } from '@/types'
 import { PerformanceChart } from '@/components/home/PerformanceChart'
 import { Currency } from '@/utils/currency'
-import { buildCompareOptions, detectRangeKind, type CompareOption } from '@/utils/dashboard-comparison'
-import { getToday, useVenueDateTime } from '@/utils/datetime'
+import { buildCompareOptions, detectRangeKind, periodoEnCurso, type CompareOption } from '@/utils/dashboard-comparison'
+import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useQuery } from '@tanstack/react-query'
 import { getSettlementCalendar, TransactionCardType } from '@/services/availableBalance.service'
 import teamService from '@/services/team.service'
 import { getProducts } from '@/services/menu.service'
-import type { DesgloseDeVentas } from '@/services/dashboard.progressive.service'
 import { getTpvs } from '@/services/tpv.service'
 import { cn } from '@/lib/utils'
+import type { Cambio } from '@/lib/cambioDeCifra'
 
 /** Un importe del Resumen de ventas; sin él (server viejo) «—», nunca un $0 inventado. */
 const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n, false))
 
-type Desglose = DesgloseDeVentas
-/** Codex r2 #2: sin el dato de hoy o sin el del periodo anterior no hay flecha (N/D), nunca un «-100 %» contra un «—». */
-const baseDe = (hoy: Desglose | null | undefined, antes: Desglose | null | undefined, k: keyof Desglose) =>
-  hoy?.[k] != null && antes ? (antes[k] ?? 0) : 0
-
 export default function Home() {
   const { t, i18n } = useTranslation('home')
-  const dashboardData = useDashboardData({ conDesglose: true })
+  const location = useLocation()
+  const { role, can } = useAccess()
+  // hz:117e7d39:D5 (founder «a», 2-dic): «Ventas por hora laboral» es una fila más de «Rendimiento», sólo en restaurantes y para quien
+  // ve Asistencia (las horas salen del checador). Sin eso no se pinta ni se pide.
+  const { category } = useDashboardSector()
+  const conVentasPorHora = category === 'FOOD_SERVICE' && can('analytics:read') && can('attendance:read')
+  // Con «Centro de negocios» a la vista nadie ve la comparación: el reloj de «Rendimiento» no pide nada (hz:117e7d39:D9, Codex r3 #7).
+  const dashboardData = useDashboardData({ conDesglose: true, relojEnPausa: location.hash === '#business', conVentasPorHora })
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
@@ -79,10 +82,8 @@ export default function Home() {
   const hasAvailableBalance = hasFeatureAccess('ADVANCED_REPORTS')
   // El financiamiento es decisión del dueño: la tarjeta de HayCash se muestra a ADMIN+,
   // el mismo umbral que protege la sección de Integraciones donde también vive.
-  const { role, can } = useAccess()
   const isAdmin = role != null && getRoleHierarchyLevel(role) >= ROLE_HIERARCHY[StaffRole.ADMIN]
   const navigate = useNavigate()
-  const location = useLocation()
 
   const quickActions = useMemo(
     () => [
@@ -150,6 +151,26 @@ export default function Home() {
     [compareOptions, compareOptionId],
   )
 
+  // hz:38821b26:D2 — con el Inicio abierto de un día a otro, «Hoy» seguía marcado pero las cifras eran las del día que ya había
+  // terminado, hasta recargar. Cuando el reloj del Inicio avanza y el periodo elegido iba en curso y terminó, se pasa al que va en
+  // curso junto con su comparación. Se ajusta al pintar (no en un efecto) para que ese paso no pida nada con el periodo viejo: ni
+  // su última lectura ni una comparación a medias. Lo que ya había terminado cuando se eligió («Ayer») o un rango suelto no se mueve.
+  // `visto` es la última vez que se supo qué hora era: el último paso del reloj o el momento en que el dueño eligió la fecha. El
+  // selector calcula «Hoy» y «Ayer» con la hora de ese instante, y el reloj puede ir hasta 30 s atrás (o más, sin internet): con
+  // sólo el reloj, «Ayer» elegido a las 00:00:08 se tomaba por «Hoy» y se movía (Codex r1 #2).
+  const { ahora } = dashboardData
+  const [visto, setVisto] = useState(ahora)
+  if (visto < ahora) {
+    setVisto(ahora)
+    const alDia = periodoEnCurso(selectedRange, venueTimezone, visto, ahora)
+    if (alDia) {
+      // El periodo nuevo es del mismo tipo (día, semana…): la comparación elegida sigue existiendo, ahora contra él.
+      const comparada = buildCompareOptions(alDia, venueTimezone, localeCode).find(opt => opt.id === compareOptionId)
+      setSelectedRange(alDia)
+      if (comparada) setCompareRange(comparada.range)
+    }
+  }
+
   // When the selected range kind changes, the previously chosen option may no
   // longer exist (e.g. switching from "Hoy" → "Este mes" makes 'weeks52' invalid).
   // Re-apply the first available option so compareRange/compareType stay in sync.
@@ -170,8 +191,6 @@ export default function Home() {
     [activeCompareOption, formatCompareLabel],
   )
 
-  const compareAmount = dashboardData.compareAmount
-
   // "Liquidación de hoy": neto que cae HOY en la cuenta bancaria del venue.
   // Usa el mismo endpoint que /available-balance (settlement-calendar) para
   // que ambos pantallas siempre coincidan. El backend agrupa por fecha de
@@ -181,15 +200,17 @@ export default function Home() {
   // Se filtra el byCardType excluyendo CASH porque el efectivo ya está en
   // mano del comerciante — la "liquidación" se refiere al depósito bancario.
   // Esto matchea el toggle "Tarjetas" del AvailableBalance.
-  const todayIso = useMemo(() => DateTime.now().setZone(venueTimezone).toISODate() ?? '', [venueTimezone])
+  // Con el reloj del Inicio: abierta de un día a otro, «Liquidación de hoy» se quedaba con el día de ayer (hz:38821b26:D2). El día y
+  // lo que se pide salen de ESE reloj y de nada más: con dos relojes, la tarjeta podía pedir un día y guardarlo como otro (Codex r2).
+  const todayIso = useMemo(() => DateTime.fromMillis(ahora).setZone(venueTimezone).toISODate() ?? '', [venueTimezone, ahora])
 
   const todayRange = useMemo(() => {
-    const { from, to } = getToday(venueTimezone)
+    const dia = DateTime.fromISO(todayIso, { zone: venueTimezone })
     return {
-      from: from.toISOString(),
-      to: to.toISOString(),
+      from: dia.startOf('day').toJSDate().toISOString(),
+      to: dia.endOf('day').toJSDate().toISOString(),
     }
-  }, [venueTimezone])
+  }, [venueTimezone, todayIso])
 
   const settlementQuery = useQuery({
     queryKey: ['settlement-calendar', 'today', venueId, todayIso],
@@ -248,8 +269,6 @@ export default function Home() {
       return sum + cardsTotal
     }, 0)
   }, [settlementCalendar, todayIso, venueTimezone])
-  const compareTransactions = dashboardData.compareTotalTransactions
-  const compareTips = Number(dashboardData.compareTipStats.totalTips || 0)
 
   // Square-style labels for the chart legend.
   //  - Día único (rango = un solo día): "Hoy" / "Ayer" o "ccc, d LLL yyyy"
@@ -278,7 +297,8 @@ export default function Home() {
   //   - resto: el rango formateado completo (4 may - 7 may 2026)
   const currentPeriodLabel = useMemo(() => {
     const kind = detectRangeKind(selectedRange, venueTimezone)
-    const now = DateTime.now().setZone(venueTimezone)
+    // Con el reloj del Inicio: «Ayer» elegido a propósito deja de decir «Ayer» cuando cambia el día (hz:38821b26:D2).
+    const now = DateTime.fromMillis(visto).setZone(venueTimezone)
     const from = DateTime.fromJSDate(selectedRange.from).setZone(venueTimezone)
 
     if (kind === 'day') {
@@ -286,51 +306,156 @@ export default function Home() {
       if (from.hasSame(now.minus({ days: 1 }), 'day')) return formatRangeLabel(selectedRange, t('newHome.datePicker.yesterday'))
     }
     return formatRangeLabel(selectedRange)
-  }, [selectedRange, venueTimezone, formatRangeLabel, t])
+  }, [selectedRange, venueTimezone, formatRangeLabel, t, visto])
 
-  const compareDateLabel = useMemo(() => formatRangeLabel(compareRange), [compareRange, formatRangeLabel])
+  // hz:117e7d39:D9: si el periodo anterior se leyó «hasta la misma hora», la leyenda dice hasta cuándo:
+  // «mar, 1 dic 2026 · hasta 12:00 p.m.».
+  const { comparacionHasta } = dashboardData
+  const compareDateLabel = useMemo(() => {
+    if (!comparacionHasta) return formatRangeLabel(compareRange)
+    return t('newHome.performance.compareUntil', {
+      periodo: formatRangeLabel({ from: compareRange.from, to: comparacionHasta }),
+      hora: DateTime.fromJSDate(comparacionHasta).setZone(venueTimezone).setLocale(localeCode).toLocaleString(DateTime.TIME_SIMPLE),
+    })
+  }, [compareRange, comparacionHasta, formatRangeLabel, t, venueTimezone, localeCode])
   const selectedDateLabel = useMemo(() => formatRangeLabel(selectedRange), [selectedRange, formatRangeLabel])
 
   // Asana 1221065540549451: brutas, descuentos y devoluciones son los del Resumen de ventas (brutas − descuentos − devoluciones =
   // netas). «% de mano de obra» se quitó: el servidor nunca mandó ese dato y siempre decía 0.00 %. Server viejo: «—», no $0.
-  const { ventas, compareVentas, ventasChange, ventasCargando, sinComparacionDeVentas } = dashboardData
+  const { ventas, ventasChange, ventasCargando, sinComparacionDeVentas } = dashboardData
+  // hz:117e7d39:D8 (Codex r2 #2): si el periodo anterior de las cifras básicas no está al día, el aviso dice «sólo el periodo
+  // actual»: ninguna fila de la tarjeta compara, tampoco las del desglose de ventas.
+  const sinComparacionDelInicio = !dashboardData.comparacionLista
+  // Founder «A» (2-dic): mientras se vuelven a pedir los números, la flecha espera con un pulso gris y regresa con el dato nuevo.
+  const esperandoVentas = dashboardData.comparacionCargando || dashboardData.comparacionDeVentasCargando
+  // hz:117e7d39:D5: la fila «Ventas por hora laboral». La cuenta va a la vista («$12,400 cobrado ÷ 42.5 h · lun 4:00 a. m. – ahora»)
+  // porque su día es de negocio (4:00 a. m.) y no el de las demás filas; sin cifra, «—» con su razón, nunca $0 ni una flecha inventada.
+  const { ventasPorHora: vph } = dashboardData
+  const filaPorHora = useMemo((): FilaDeRendimiento | null => {
+    if (!conVentasPorHora) return null
+    const irAAsistencia = () => navigate(`${fullBasePath}/asistencia`)
+    const liga = (texto: string) => (
+      <button type="button" onClick={irAAsistencia} className="cursor-pointer underline underline-offset-2 hover:text-foreground">
+        {texto}
+      </button>
+    )
+    const base = { label: t('newHome.performance.details.salesPerLaborHour'), testId: 'fila-ventas-por-hora', change: vph.cambio }
+    const sinCifra = (nota: ReactNode): FilaDeRendimiento => ({ ...base, value: '—', nota, sinDato: true })
+    if (vph.demasiadosDias) return sinCifra(t('newHome.performance.porHora.demasiadosDias'))
+    if (vph.estado === 'cargando') return { ...base, value: '—', cargando: true, sinDato: true }
+    if (vph.estado === 'caido')
+      return sinCifra(
+        <>
+          {t('newHome.performance.porHora.noSePudo')}{' '}
+          <button type="button" onClick={vph.reintentar} className="cursor-pointer underline underline-offset-2 hover:text-foreground">
+            {t('newHome.performance.porHora.reintentar')}
+          </button>
+        </>,
+      )
+    if (vph.sinPermiso) return sinCifra(t('newHome.performance.porHora.sinPermiso'))
+    if (vph.noEmpieza) return sinCifra(t('newHome.performance.porHora.noEmpieza'))
+    if (vph.checadorApagado) return sinCifra(liga(t('newHome.performance.porHora.checadorApagado')))
+    const a = vph.actual
+    if (!a) return sinCifra(t('newHome.performance.porHora.noSePudo'))
+    if (a.legacyUnavailable) return sinCifra(t('newHome.performance.porHora.cobrosIncompletos'))
+    const porRevisar = a.porRevisar > 0 ? <> · {liga(t('newHome.performance.porHora.porRevisar', { count: a.porRevisar }))}</> : null
+    if (a.ventasPorHora == null)
+      return sinCifra(
+        <>
+          {t('newHome.performance.porHora.sinHoras')}
+          {porRevisar}
+        </>,
+      )
+    const cuando = (iso: string) =>
+      DateTime.fromISO(iso).setZone(venueTimezone).setLocale(localeCode).toLocaleString({
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    // El fin es exclusivo (4:00 a. m.): se enseña su último minuto, 3:59 a. m.
+    const hasta = a.enCurso ? t('newHome.performance.porHora.ahora') : cuando(DateTime.fromISO(a.fin).minus({ minutes: 1 }).toISO()!)
+    // Si el periodo de comparación del Inicio no se pudo leer, el aviso dice «sólo el periodo actual»: esta fila tampoco compara
+    // (Codex panel r1 #6). Mientras se vuelve a pedir, espera con las demás.
+    // La cuenta explica la cifra: horas y minutos (al minuto, < 1 % de diferencia desde una hora); menos de una hora, con segundos
+    // (Codex panel r1 #9 y r2 #5).
+    const seg = Math.round(a.segundos)
+    const minutos = Math.round(seg / 60)
+    const tiempo =
+      seg >= 3600
+        ? `${Math.floor(minutos / 60)} h${minutos % 60 ? ` ${minutos % 60} min` : ''}`
+        : a.segundos < 10
+          ? `${Number(a.segundos.toPrecision(2))} s` // con decimales: 0.4 s no es «0 s» (Codex panel r3 #2)
+          : [Math.floor(seg / 60) && `${Math.floor(seg / 60)} min`, seg % 60 && `${seg % 60} s`].filter(Boolean).join(' ')
+    return {
+      ...base,
+      value: `${Currency(a.ventasPorHora, false)}/h`,
+      sinDato: sinComparacionDelInicio,
+      esperando: vph.esperando || dashboardData.comparacionCargando,
+      nota: (
+        <>
+          {t('newHome.performance.porHora.cuenta', {
+            cobrado: Currency(a.cobrado, false),
+            tiempo,
+            ventana: `${cuando(a.inicio)} – ${hasta}`,
+          })}
+          {porRevisar}
+        </>
+      ),
+    }
+  }, [
+    conVentasPorHora,
+    vph,
+    navigate,
+    fullBasePath,
+    t,
+    venueTimezone,
+    localeCode,
+    sinComparacionDelInicio,
+    dashboardData.comparacionCargando,
+  ])
+
   const detailRows = useMemo(
-    () => [
+    (): FilaDeRendimiento[] => [
       {
         label: t('newHome.performance.details.grossSales'),
         value: dinero(ventas?.grossSales),
         change: ventasChange.grossSales,
-        compareBase: baseDe(ventas, compareVentas, 'grossSales'),
-        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.grossSales == null,
+        esperando: esperandoVentas,
         cargando: ventasCargando,
       },
       {
         label: t('newHome.performance.details.transactions'),
         value: dashboardData.totalTransactions.toString(),
         change: dashboardData.transactionsChangePercentage,
-        compareBase: compareTransactions,
+        sinDato: sinComparacionDelInicio,
+        esperando: dashboardData.comparacionCargando,
       },
       {
         label: t('newHome.performance.details.refunds'),
         value: dinero(ventas?.refunds),
         change: ventasChange.refunds,
-        compareBase: baseDe(ventas, compareVentas, 'refunds'),
-        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.refunds == null,
+        esperando: esperandoVentas,
         cargando: ventasCargando,
         neutral: true,
       },
       {
         label: t('newHome.performance.details.avgSale'),
-        value: Currency(dashboardData.avgTicket, false),
+        // Sin cobros hoy no hay promedio: «—» y sin insignia (Codex r2 #4: el «N/D» culpaba al periodo anterior).
+        value: dashboardData.totalTransactions > 0 ? Currency(dashboardData.avgTicket, false) : '—',
         change: dashboardData.avgTicketChangePercentage,
-        compareBase: compareAmount,
+        sinDato: sinComparacionDelInicio || dashboardData.totalTransactions === 0,
+        esperando: dashboardData.comparacionCargando && dashboardData.totalTransactions > 0,
       },
       {
         label: t('newHome.performance.details.discounts'),
         value: dinero(ventas?.discounts),
         change: ventasChange.discounts,
-        compareBase: baseDe(ventas, compareVentas, 'discounts'),
-        sinDato: ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
+        sinDato: sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.discounts == null,
+        esperando: esperandoVentas,
         cargando: ventasCargando,
         neutral: true,
       },
@@ -338,10 +463,12 @@ export default function Home() {
         label: t('newHome.performance.details.tips'),
         value: Currency(Number(dashboardData.tipStats?.totalTips ?? 0), false),
         change: dashboardData.tipsChangePercentage,
-        compareBase: compareTips,
+        sinDato: sinComparacionDelInicio,
+        esperando: dashboardData.comparacionCargando,
       },
+      ...(filaPorHora ? [filaPorHora] : []),
     ],
-    [dashboardData, ventas, compareVentas, ventasChange, ventasCargando, sinComparacionDeVentas, compareAmount, compareTransactions, compareTips, t],
+    [dashboardData, ventas, ventasChange, ventasCargando, sinComparacionDeVentas, sinComparacionDelInicio, esperandoVentas, filaPorHora, t],
   )
 
   return (
@@ -462,7 +589,12 @@ export default function Home() {
                       locale={localeCode}
                       onChange={range => {
                         setSelectedRange(range)
+                        setVisto(Date.now()) // el selector calculó la fecha con la hora de este instante (hz:38821b26:D2)
                         setActiveFilter('custom')
+                        // El periodo y su comparación cambian en el MISMO paso: con el periodo nuevo y la comparación vieja
+                        // se pedía una lectura que nadie usaba (hz:117e7d39:D9).
+                        const opciones = buildCompareOptions(range, venueTimezone, localeCode)
+                        applyComparison(opciones.find(o => o.id === compareOptionId) ?? opciones[0])
                       }}
                     />
 
@@ -558,10 +690,12 @@ export default function Home() {
                       <div className="mt-3">
                         <TrendBadge
                           value={ventasChange.netSales}
-                          compareBase={baseDe(ventas, compareVentas, 'netSales')}
-                          sinDato={ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
+                          sinDato={sinComparacionDelInicio || ventasCargando || sinComparacionDeVentas || ventas?.netSales == null}
+                          esperando={esperandoVentas}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
+                          nuevoLabel={t('comparison.new')}
+                          sinCambioLabel={t('noChange')}
                         />
                       </div>
                       {/* Legend stacked vertically below the KPI — Square style */}
@@ -570,7 +704,7 @@ export default function Home() {
                           <span className="h-3 w-3 rounded-sm bg-primary" />
                           <span>{currentPeriodLabel}</span>
                         </div>
-                        {!dashboardData.comparacionCaida && (
+                        {dashboardData.comparacionLista && (
                           <div className="flex items-center gap-2">
                             <span className="h-3 w-3 rounded-sm bg-primary/30" />
                             <span className="text-muted-foreground">{compareDateLabel}</span>
@@ -582,21 +716,22 @@ export default function Home() {
                     <div>
                       <PerformanceChart
                         currentPayments={dashboardData.filteredPayments}
-                        comparePayments={dashboardData.comparePayments}
+                        comparePayments={dashboardData.comparacionLista ? dashboardData.comparePayments : []}
                         currentByWeekday={dashboardData.performanceByWeekday}
-                        compareByWeekday={dashboardData.comparePerformanceByWeekday}
+                        compareByWeekday={dashboardData.comparacionLista ? dashboardData.comparePerformanceByWeekday : undefined}
                         venueTimezone={venueTimezone}
                         currentLabel={currentPeriodLabel}
                         compareLabel={compareDateLabel}
                         emptyLabel={t('newHome.performance.noData')}
-                        ocultarComparacion={dashboardData.comparacionCaida}
+                        ocultarComparacion={!dashboardData.comparacionLista}
+                        esperando={dashboardData.comparacionCargando}
                       />
                     </div>
                   </div>
 
                   <div className="grid gap-x-12 gap-y-5 border-t border-border pt-6 md:grid-cols-2">
                     {detailRows.map(row => (
-                      <div key={row.label} className="flex items-start justify-between gap-3">
+                      <div key={row.label} data-testid={row.testId} className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-sm text-muted-foreground">{row.label}</p>
                           {row.cargando ? (
@@ -604,14 +739,17 @@ export default function Home() {
                           ) : (
                             <p className="mt-1 text-2xl font-bold tracking-tight">{row.value}</p>
                           )}
+                          {row.nota && <div className="mt-1 text-xs text-muted-foreground">{row.nota}</div>}
                         </div>
                         <TrendBadge
                           value={row.change}
-                          compareBase={row.compareBase}
                           tooltipLabel={t('newHome.trend.noCompare')}
                           ndLabel={t('newHome.performance.ndLabel')}
+                          nuevoLabel={t('comparison.new')}
+                          sinCambioLabel={t('noChange')}
                           neutral={row.neutral}
                           sinDato={row.sinDato}
+                          esperando={row.esperando}
                         />
                       </div>
                     ))}
@@ -738,26 +876,46 @@ export default function Home() {
   )
 }
 
+/** Una fila de «Rendimiento» del Inicio. `nota`: la línea de abajo (la cuenta de «Ventas por hora laboral» o su razón sin cifra). */
+interface FilaDeRendimiento {
+  label: string
+  value: string
+  change: Cambio
+  sinDato?: boolean
+  esperando?: boolean
+  cargando?: boolean
+  neutral?: boolean
+  nota?: ReactNode
+  testId?: string
+}
+
 function TrendBadge({
   value,
-  compareBase,
   tooltipLabel,
   ndLabel,
+  nuevoLabel,
+  sinCambioLabel,
   neutral = false,
   sinDato = false,
+  esperando = false,
 }: {
-  value: number
-  compareBase: number
+  /** hz:117e7d39:D8: de `cambioDeCifra`: `'nuevo'` si antes era 0, `null` si llegó sin ese dato. */
+  value: Cambio
   tooltipLabel: string
   ndLabel: string
+  nuevoLabel: string
+  /** Lo mismo que antes: «Sin cambios», igual que las tarjetas de «Gráficas (Home)» (Codex r3 #5 de D8). */
+  sinCambioLabel: string
   /** Más descuentos o más devoluciones no es «bueno» ni «malo»: sin verde ni rojo. */
   neutral?: boolean
-  /** Codex r3 #2: sin el dato de HOY no hay insignia; «N/D» dice «sin datos del periodo anterior», que sí pudo llegar. */
+  /** Sin el dato de hoy, o sin el periodo anterior leído (cargando, caído o reintentando), no hay insignia. */
   sinDato?: boolean
+  /** Se vuelven a pedir los números: pulso gris en lugar de la flecha (founder «A», hz:117e7d39:D8). */
+  esperando?: boolean
 }) {
+  if (esperando) return <Skeleton data-testid="flecha-esperando" className="h-6 w-14 shrink-0 rounded-full" />
   if (sinDato) return null
-  const hasComparison = compareBase > 0
-  if (!hasComparison) {
+  if (value === null) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -773,12 +931,15 @@ function TrendBadge({
     )
   }
 
+  const sube = value === 'nuevo' || value > 0
   const colorClass =
-    neutral || value === 0 ? 'text-muted-foreground' : value < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'
+    neutral || value === 0 ? 'text-muted-foreground' : sube ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-      <span className={colorClass}>{value > 0 ? `+${value}%` : `${value}%`}</span>
+      <span className={colorClass}>
+        {value === 'nuevo' ? nuevoLabel : value === 0 ? sinCambioLabel : value > 0 ? `+${value}%` : `${value}%`}
+      </span>
     </span>
   )
 }

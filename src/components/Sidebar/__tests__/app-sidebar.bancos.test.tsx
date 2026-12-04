@@ -101,3 +101,19 @@ describe('Menú «Bancos» (legacy) — no aparece para nadie', () => {
     expect(Object.values(menu().subSidebarSections).flat().map(i => i.url)).toContain('contabilidad/bancos')
   })
 })
+
+// «Gráficas (Home)» es legacy (founder, 2-dic-2026): se quitó del menú Reportes. Su ruta (`reports/home-charts`) y su
+// página siguen vivas para quien tenga la liga.
+describe('Menú «Gráficas (Home)» (legacy) — no aparece para nadie', () => {
+  it('un dueño con plan completo no la ve en Reportes ni en el buscador', () => {
+    const { items, subSidebarSections } = menu()
+    const todo = [...items, ...Object.values(subSidebarSections).flat()]
+    expect(todo.map(i => i.url)).not.toContain('reports/home-charts')
+    expect(todo.map(i => i.title)).not.toContain('Gráficas (Home)')
+  })
+
+  it('«Resumen de ventas» sigue en Reportes', () => {
+    const enSecciones = Object.values(menu().subSidebarSections).flat()
+    expect(enSecciones.map(i => i.url)).toContain('reports/sales-summary')
+  })
+})

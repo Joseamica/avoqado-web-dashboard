@@ -5,6 +5,8 @@ export type RangeKind = 'day' | 'week' | 'month' | 'year' | 'custom'
 export interface DateRange {
   from: Date
   to: Date
+  /** Sólo en un periodo de comparación: cuánto se movió el periodo actual para armarlo (hz:117e7d39:D9, Codex r3 #2). */
+  mover?: DurationLikeObject
 }
 
 export interface CompareOption {
@@ -54,7 +56,7 @@ export function detectRangeKind(range: DateRange, timezone: string): RangeKind {
 const subtract = (range: DateRange, timezone: string, dur: DurationLikeObject): DateRange => {
   const from = DateTime.fromJSDate(range.from).setZone(timezone).minus(dur)
   const to = DateTime.fromJSDate(range.to).setZone(timezone).minus(dur)
-  return { from: from.toJSDate(), to: to.toJSDate() }
+  return { from: from.toJSDate(), to: to.toJSDate(), mover: dur }
 }
 
 const formatDayLabel = (date: Date, timezone: string, locale: string): string =>
@@ -127,7 +129,7 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
     // Mes completo contra mes completo: restar a cada punta dejaba noviembre contra el 1–30 de octubre (Codex r5 #3).
     const mesCompleto = (dur: DurationLikeObject): DateRange => {
       const from = DateTime.fromJSDate(range.from).setZone(timezone).minus(dur).startOf('month')
-      return { from: from.toJSDate(), to: from.endOf('month').toJSDate() }
+      return { from: from.toJSDate(), to: from.endOf('month').toJSDate(), mover: dur }
     }
     const month = mesCompleto({ months: 1 })
     const year = mesCompleto({ years: 1 })
@@ -155,10 +157,71 @@ export function buildCompareOptions(range: DateRange, timezone: string, locale: 
   const period: DateRange = {
     from: fromDt.minus({ days }).toJSDate(),
     to: toDt.minus({ days }).toJSDate(),
+    mover: { days },
   }
-  const year = subtract(range, timezone, { years: 1 })
+  // Un rango a mano de más de un año menos un año se encimaba con el actual y el día del cruce contaba en los dos lados
+  // (hz:38821b26:D3). Como el SERVIDOR en el Resumen de ventas: el comparado termina, a más tardar, un instante antes.
+  const yearRaw = subtract(range, timezone, { years: 1 })
+  const year: DateRange = { ...yearRaw, to: new Date(Math.min(+yearRaw.to, +range.from - 1)) }
   return [
     { id: 'period', labelKey: 'period', sublabel: formatRangeLabel(period, timezone, locale), range: period, compareType: 'custom' },
     { id: 'year', labelKey: 'year', sublabel: formatRangeLabel(year, timezone, locale), range: year, compareType: 'custom' },
   ]
+}
+
+/**
+ * hz:117e7d39:D9 — «hasta la misma hora», la misma definición que el Resumen de ventas (`rangoComparado` del SERVIDOR): si el periodo
+ * actual va a la mitad, el anterior se lee sólo hasta el mismo momento, movido lo mismo que el periodo. Un periodo que ya terminó o
+ * que no ha empezado se compara completo.
+ *
+ * Cuánto se movió lo dice el propio rango (`anterior.mover`, que pone `buildCompareOptions`): quien lo armó lo sabe. Deducirlo de
+ * los dos rangos falló tres rondas seguidas (Codex r1 #3, r2 #3, r3 #2: 91 días también «cuadran» con 3 meses). Sólo se deduce
+ * (años, meses o días del calendario del negocio; si no cuadra ninguno, el tiempo exacto) para un rango que no lo trae: el de
+ * arranque del hook («Hoy» contra «Ayer») y los de «Gráficas (Home)», que es legacy.
+ */
+export function cortarALaMismaHora(actual: DateRange, anterior: DateRange, timezone: string, ahora: Date = new Date()): DateRange {
+  if (+ahora <= +actual.from || +ahora >= +actual.to) return anterior
+  const corte = DateTime.fromJSDate(ahora).setZone(timezone).minus(moverDelPeriodo(actual, anterior, timezone))
+  return +corte < +anterior.to ? { from: anterior.from, to: corte.toJSDate() } : anterior
+}
+
+/**
+ * Cuánto se movió el periodo actual para armar el de comparación: lo que dice el propio rango (`mover`) o, si no lo trae, lo que se
+ * deduce de los dos (años, meses o días del calendario del negocio; si no cuadra ninguno, el tiempo exacto). Lo usan el corte «hasta la
+ * misma hora» de arriba y «Ventas por hora laboral» (hz:117e7d39:D5), que se lo manda al SERVIDOR.
+ */
+export function moverDelPeriodo(actual: DateRange, anterior: DateRange, timezone: string): DurationLikeObject {
+  const en = (d: Date) => DateTime.fromJSDate(d).setZone(timezone)
+  const [desde, hasta, antes, hastaAntes] = [en(actual.from), en(actual.to), en(anterior.from), en(anterior.to)]
+  const anios = desde.year - antes.year
+  // La unidad es la que mueve las DOS puntas del periodo (Codex r1 #3: el inicio de «últimos 30 días» también cuadra con «un mes
+  // antes», y restar un mes perdía un día). La punta final se prueba en los dos sentidos: un mes completo acaba en el último día
+  // de SU mes (30-nov ↔ 31-dic). El inicio tiene que cuadrar de ida y de vuelta (Codex r2 #3): del 31-ene, «un mes después» cae
+  // en el 28-feb, pero del 28-feb «un mes antes» es el 28-ene; ahí la unidad son los 28 días.
+  const mueve = (m: DurationLikeObject) =>
+    +antes.plus(m) === +desde &&
+    +desde.minus(m) === +antes &&
+    (+hastaAntes.plus(m) === +hasta || +hasta.minus(m) === +hastaAntes)
+  return (
+    anterior.mover ??
+    [
+      { years: anios },
+      { months: anios * 12 + desde.month - antes.month },
+      { days: Math.round(desde.startOf('day').diff(antes.startOf('day'), 'days').days) },
+    ].find(mueve) ?? { milliseconds: +desde - +antes }
+  )
+}
+
+/**
+ * hz:38821b26:D2 — el Inicio abierto de un día a otro: si el periodo elegido iba en curso en el paso anterior del reloj (`antes`) y
+ * ya terminó, devuelve el que va en curso («Hoy» pasa al día de hoy; lo mismo la semana, el mes y el año completos). `null` si no
+ * toca moverlo: uno que ya había terminado cuando se eligió («Ayer»), uno que sigue en curso o un rango a mano.
+ * Es la ÚNICA función que decide «el periodo terminó»: si un día el negocio cierra su día a otra hora, se cambia aquí.
+ */
+export function periodoEnCurso(elegido: DateRange, timezone: string, antes: number, ahora: number): DateRange | null {
+  if (antes < +elegido.from || antes > +elegido.to || ahora <= +elegido.to) return null
+  const unidad = detectRangeKind(elegido, timezone)
+  if (unidad === 'custom') return null
+  const hoy = DateTime.fromMillis(ahora).setZone(timezone)
+  return { from: hoy.startOf(unidad).toJSDate(), to: hoy.endOf(unidad).toJSDate() }
 }
