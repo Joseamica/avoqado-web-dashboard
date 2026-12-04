@@ -229,7 +229,8 @@
       "counted": "Counted",
       "result": "Result"
     },
-    "cashRounding": "Cash rounding"
+    "cashRounding": "Cash rounding",
+    "closingNote": "Closing note"
   },
   "cashMachineDoubts": {
     "title": "Cash machine payments in doubt",
