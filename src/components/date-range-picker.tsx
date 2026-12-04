@@ -181,14 +181,10 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
         return getYesterday(timezone, hora)
       case 'last7':
         return getLast7Days(timezone, hora)
-      case 'last14': {
-        // Ventana móvil de 14 días hasta este instante (no días enteros, como siempre).
-        const fourteenDaysAgo = now.minus({ days: 14 })
-        return {
-          from: fourteenDaysAgo.toJSDate(),
-          to: now.toJSDate(),
-        }
-      }
+      case 'last14':
+        // 14 días enteros, hoy incluido, como «Últimos 7» y «Últimos 30» (hz:117e7d39:D6): con la hora de corte, días de negocio, y la
+        // primera barra de «Por día» no sale partida bajo la leyenda de 4:00 a 4:00.
+        return dias(hoy.minus({ days: 13 }), hoy)
       case 'last30':
         return getLast30Days(timezone, hora)
       case 'last365':
