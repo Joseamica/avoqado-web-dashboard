@@ -1312,6 +1312,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
 
     // Using inventory - submit with inventory configuration directly
     const inventoryMethod = inventoryData.inventoryMethod
+    // hz:fadcb147:D29: si cambió la forma de venta, el costo confirmado viaja en el PRIMER guardado (sin él, el SERVIDOR vacía el
+    // viejo): ni se omite por ser el mismo número ni queda un momento sin costo entre esta petición y la del inventario.
+    const costoConfirmado = Number(step3SimpleForm.getValues().costPerUnit)
+    if (mode === 'edit' && inventoryMethod === 'QUANTITY' && costoConfirmado > 0 && !!data.soldByWeight !== !!existingProduct?.soldByWeight)
+      productData.cost = costoConfirmado
 
     if (mode === 'edit') {
       // In edit mode, update product data AND inventory configuration
