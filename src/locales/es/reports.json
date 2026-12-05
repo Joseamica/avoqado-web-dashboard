@@ -1511,7 +1511,9 @@
       "balanceIncluded": "sí incluye {{amount}} pagado con saldo de tarjetas",
       "balanceRefunded": "sí resta {{amount}} de devoluciones de lo pagado con saldo de tarjetas",
       "whenPeriod": "en el periodo",
-      "whenYear": "en lo que va del ejercicio"
+      "whenYear": "en lo que va del ejercicio",
+      "storeCredit": "El ISR estimado resta {{amount}} de devoluciones que se dieron como saldo a favor en lo que va del ejercicio; si tributas por flujo de efectivo, tu contador puede restarlas hasta que tu cliente gaste ese saldo.",
+      "costOfGoods": "El ISR estimado no resta el costo de lo vendido ({{amount}} en lo que va del ejercicio): como persona física deduces tus compras de mercancía e insumos cuando las pagas, así que sólo cuentan las que están pagadas y deducibles en tu Buzón de CFDIs."
     },
     "disclosureTariff": "No incluye IVA, IMSS, ISR de nómina ni impuesto sobre nóminas estatal; esos se calculan aparte.",
     "retencion": {
