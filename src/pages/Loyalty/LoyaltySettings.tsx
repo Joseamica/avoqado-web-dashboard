@@ -21,6 +21,7 @@ import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import loyaltyService from '@/services/loyalty.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { cn } from '@/lib/utils'
+import { useCandado } from '@/lib/llaveDeEnvio'
 import { puntosPorGasto, tieneHastaDosDecimales } from './puntosPorGasto'
 
 // ─── Schema ─────────────────────────────────────────────────────────────────
@@ -203,9 +204,10 @@ export default function LoyaltySettings() {
 		},
 	})
 
-	const onSubmit = (data: FormData) => {
-		updateMutation.mutate(data)
-	}
+	// hz:ca384958:D11: `isPending` de TanStack Query llega un redibujo tarde y el botón sigue vivo: un doble clic mandaba dos
+	// guardados. Candado síncrono (como «Guardar cambios» de la tarjeta digital, D5). Si falla, su `onError` ya avisa.
+	const candadoDeGuardar = useCandado()
+	const onSubmit = (data: FormData) => candadoDeGuardar(() => updateMutation.mutateAsync(data).catch(() => undefined))
 
 	// Format currency
 	const formatCurrency = useMemo(
