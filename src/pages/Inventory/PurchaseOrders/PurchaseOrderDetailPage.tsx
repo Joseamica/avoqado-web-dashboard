@@ -708,6 +708,10 @@ export default function PurchaseOrderDetailPage() {
                   })}
                 </TableBody>
               </Table>
+              {/* Un «Dañado» o «No se tramitará» da el renglón por resuelto: la orden se cierra sin esperarlo (hz:a66e7173:D16). */}
+              {Object.values(localItemStatuses).some(Boolean) && (
+                <p className="px-8 py-4 text-sm text-muted-foreground">{t('details.replacementHint')}</p>
+              )}
             </fieldset>
           </CardContent>
         </Card>
