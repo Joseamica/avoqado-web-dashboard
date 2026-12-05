@@ -197,10 +197,6 @@
     "receiveAllError": "Erreur lors de la réception des articles",
     "receiveNoneSuccess": "Commande annulée - articles non traités",
     "receiveNoneError": "Erreur lors de l'annulation de la commande",
-    "receiveSavedItems": "Enregistré : {{items}}",
-    "receiveFailedItem": "Non enregistré {{item}} : {{reason}}",
-    "receiveChangedItem": "{{item}} : quelqu'un d'autre l'a modifié pendant que la commande était ouverte. Elle a été rechargée : vérifiez le résultat.",
-    "receiveUnknownItem": "{{item}} : impossible de savoir s'il a été enregistré (pas de réponse). Elle a été rechargée : vérifiez le résultat.",
     "resubmit": "Corriger et renvoyer"
   },
   "items": {
