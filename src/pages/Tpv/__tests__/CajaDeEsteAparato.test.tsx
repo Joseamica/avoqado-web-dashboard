@@ -47,12 +47,13 @@ const respuesta = (ninguna: boolean, efectiva = true) => ({
   efectivoHoyEnLaAnterior: null,
 })
 
-const pintar = (tpv: FichaDeLaCaja) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <CajaDeEsteAparato venueId="v1" tpv={tpv} />
-    </QueryClientProvider>,
-  )
+const cliente = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+const conCliente = (qc: QueryClient, tpv: FichaDeLaCaja) => (
+  <QueryClientProvider client={qc}>
+    <CajaDeEsteAparato venueId="v1" tpv={tpv} />
+  </QueryClientProvider>
+)
+const pintar = (tpv: FichaDeLaCaja) => render(conCliente(cliente(), tpv))
 
 const selector = () => screen.getByRole('combobox', { name: 'Caja de este aparato' })
 
@@ -110,6 +111,31 @@ describe('CajaDeEsteAparato', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Este aparato ya no es de esta sucursal. Recarga la página.')
     expect(selector()).toHaveTextContent(PRINCIPAL)
     expect(screen.queryByText(APLICA)).not.toBeInTheDocument()
+  })
+
+  it('M1: un 403 de permisos dice el texto propio, no «Forbidden»', async () => {
+    const user = userEvent.setup()
+    h.setCaja.mockRejectedValue({
+      response: { status: 403, data: { error: 'Forbidden', message: "Permission 'cash-registers:manage' required" } },
+    })
+    pintar(pos())
+    await user.click(selector())
+    await user.click(await screen.findByRole('option', { name: NINGUNA }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Necesitas el permiso «Administrar cajas» para cambiarla.')
+    expect(screen.queryByText('Forbidden')).not.toBeInTheDocument()
+  })
+
+  it('M2: al releerse la ficha con otro valor, manda la ficha y no la respuesta vieja del PUT', async () => {
+    const user = userEvent.setup()
+    h.setCaja.mockResolvedValue(respuesta(true))
+    const qc = cliente()
+    const { rerender } = render(conCliente(qc, pos()))
+    await user.click(selector())
+    await user.click(await screen.findByRole('option', { name: NINGUNA }))
+    await waitFor(() => expect(selector()).toHaveTextContent(NINGUNA))
+    // Otro gerente la regresó a la principal antes de la relectura: la ficha nueva lo dice.
+    rerender(conCliente(qc, pos({ caja: { id: null, nombre: PRINCIPAL, ninguna: false, efectiva: true } })))
+    expect(selector()).toHaveTextContent(PRINCIPAL)
   })
 
   it('sin respuesta (red) no finge: no sabe si quedó y relee', async () => {

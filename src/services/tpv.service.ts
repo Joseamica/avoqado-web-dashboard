@@ -133,7 +133,10 @@ export const updateTpv = async (venueId: string, tpvId: string, data: { name?: s
   return response.data
 }
 
-/** Varias cajas (hz:de3ca3e4:D1): lo que contesta `PUT …/tpv/:tpvId/caja`. `efectiva: false` = la app vieja aún no la aplica. */
+/**
+ * Varias cajas (hz:de3ca3e4:D1): lo que contesta `PUT …/tpv/:tpvId/caja`. Ojo: aquí `caja` es la ELEGIDA; con `efectiva: false`
+ * la app vieja sigue en la principal. En `CajaDeLaFicha` (el GET) es al revés: `caja` es la EFECTIVA y la elegida va en `fichaNombre`.
+ */
 export interface CajaDelAparatoGuardada {
   caja: { id: string | null; nombre: string; ninguna: boolean; efectiva: boolean }
   cambio: boolean

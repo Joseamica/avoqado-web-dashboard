@@ -40,17 +40,26 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
   const { can } = useAccess()
   const queryClient = useQueryClient()
   const enVuelo = useRef(false)
-  const [guardada, setGuardada] = useState<CajaDelAparatoGuardada | null>(null)
+  // La respuesta del PUT y la ficha que había al guardarla: en cuanto la ficha releída cambia, manda la ficha (M2).
+  const [respuesta, setRespuesta] = useState<{ r: CajaDelAparatoGuardada; ficha?: CajaDeLaFicha } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const guardar = useMutation({
     mutationFn: (destino: Destino) => setCajaDelAparato(venueId, tpv.id, destino),
     onMutate: () => {
       setError(null)
-      setGuardada(null)
+      setRespuesta(null)
     },
-    onSuccess: r => setGuardada(r),
-    onError: e => setError(resultadoIncierto(e) ? t('device.caja.uncertain') : (textoDelServidor(e) ?? t('device.caja.saveError'))),
+    onSuccess: r => setRespuesta({ r, ficha: tpv.caja }),
+    onError: e =>
+      setError(
+        resultadoIncierto(e)
+          ? t('device.caja.uncertain')
+          : // El 403 de `checkPermission` trae `error: 'Forbidden'` (inglés): el permiso se lo quitaron con la ficha abierta.
+            (e as { response?: { status?: number } }).response?.status === 403
+            ? t('device.caja.noPermission')
+            : (textoDelServidor(e) ?? t('device.caja.saveError')),
+      ),
     // La ficha (`['tpv', venueId, tpvId]`) se relee siempre: con éxito trae lo guardado; con error, lo que de verdad quedó.
     onSettled: () => {
       enVuelo.current = false
@@ -60,6 +69,8 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
 
   const caja = tpv.caja
   if (!caja) return null
+  // React Query conserva la misma referencia si la ficha releída no cambió; si cambió, la respuesta vieja ya no manda.
+  const guardada = respuesta && respuesta.ficha === caja ? respuesta.r : null
 
   const puede = can('cash-registers:manage')
   const deLaFicha = tpv.sinCaja ? 'NINGUNA' : tpv.cashRegisterId ? EXTRA : 'PRINCIPAL'
@@ -103,7 +114,7 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
             {!TPV.has(tpv.type ?? '') && <SelectItem value="NINGUNA">{t('device.caja.ninguna')}</SelectItem>}
           </SelectContent>
         </Select>
-        {guardada?.cambio && <p className="text-xs text-muted-foreground">{t('device.caja.applies')}</p>}
+        {respuesta?.r.cambio && <p className="text-xs text-muted-foreground">{t('device.caja.applies')}</p>}
         {pendienteDeLaApp && (
           <p role="status" className="flex items-start gap-1.5 text-xs text-warning-foreground dark:text-warning">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

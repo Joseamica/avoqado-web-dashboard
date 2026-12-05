@@ -84,7 +84,7 @@ export function DeviceSetupBlock({
         <dl className="divide-y divide-border">
           <RenglonDelPapel venueId={venueId} tpv={tpv} fullBasePath={fullBasePath} />
           {tpv.deviceMenus && <RenglonDelMenu tpv={tpv} deviceMenus={tpv.deviceMenus} fullBasePath={fullBasePath} />}
-          <CajaDeEsteAparato venueId={venueId} tpv={tpv} />
+          <CajaDeEsteAparato key={tpv.id} venueId={venueId} tpv={tpv} />
           {superficie !== 'ninguna' && <RenglonDelCobro tpv={tpv} noCobra={papel?.noCobra ?? false} onGoTo={onGoTo} />}
           {superficie === 'diseno' && can('customer-display:read') && <RenglonDeLaPantalla venueId={venueId} tpv={tpv} onGoTo={onGoTo} />}
         </dl>
