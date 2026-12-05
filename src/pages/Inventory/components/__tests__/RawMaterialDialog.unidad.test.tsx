@@ -12,7 +12,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RawMaterialDialog } from '../RawMaterialDialog'
 
 const AVISO = 'rawMaterials.fieldHelp.unitLockedWithMovements'
-const MENSAJE_SERVIDOR = 'Este ingrediente ya tiene movimientos de inventario, así que su unidad ya no se puede cambiar.'
+const MENSAJE_SERVIDOR =
+  'Este ingrediente ya tiene existencias o se usa en compras, conteos, traslados o extras, así que su unidad ya no se puede cambiar.'
 
 const m = vi.hoisted(() => ({
   getById: vi.fn(),
@@ -100,5 +101,23 @@ describe('Editar insumo · la unidad (D40)', () => {
 
     await waitFor(() => expect(screen.getByText(MENSAJE_SERVIDOR)).toBeTruthy())
     expect(m.toast).not.toHaveBeenCalled()
+    // La unidad queda apagada y el siguiente «Guardar» SÍ manda la petición (Codex r1 #9: antes el formulario se trababa).
+    expect(selectorDeUnidad().disabled).toBe(true)
+    m.update.mockResolvedValueOnce({ data: { data: insumo(0) } })
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(2))
+  })
+
+  it('con existencia negativa, guardar otro campo no manda la existencia (Codex r1 #8: daba 400)', async () => {
+    m.update.mockResolvedValue({ data: { data: insumo(-1) } })
+    montar(-1, { puedeCambiarUnidad: false, movements: [{ id: 'mov-1' }] })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByText('save'))
+
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    const cuerpo = m.update.mock.calls[0][2]
+    expect(cuerpo).not.toHaveProperty('currentStock')
+    expect(cuerpo.unit).toBe('KILOGRAM')
   })
 })

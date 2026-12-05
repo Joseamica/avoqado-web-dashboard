@@ -76,7 +76,6 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     setValue,
     watch,
     setError,
-    clearErrors,
     formState: { errors },
   } = useForm<CreateRawMaterialDto>({
     defaultValues: {
@@ -118,13 +117,21 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   // (5 kg pasarían a ser 5 g). El SERVIDOR lo exige (409 UNIDAD_CON_MOVIMIENTOS) y lo dice en `puedeCambiarUnidad`; con
   // un SERVIDOR viejo sin ese campo, se deduce de la existencia y de los movimientos que ya trae el detalle.
   const detalleDelInsumo = rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail
+  // El 409 del SERVIDOR (algo cambió con el editor abierto) se guarda aquí y no en react-hook-form: un error en un campo
+  // que el formulario no registra trababa el siguiente «Guardar» (Codex r1 #9). Con él, la unidad queda apagada y lo demás
+  // se puede guardar.
+  const [errorDeUnidad, setErrorDeUnidad] = useState<string | null>(null)
+  useEffect(() => {
+    if (open) setErrorDeUnidad(null)
+  }, [open, rawMaterial?.id])
   const unidadBloqueada = useMemo(() => {
     if (mode !== 'edit' || !rawMaterial) return false
+    if (errorDeUnidad) return true
     if (typeof detalleDelInsumo?.puedeCambiarUnidad === 'boolean') return !detalleDelInsumo.puedeCambiarUnidad
     const existencia = Number(detalleDelInsumo?.currentStock ?? rawMaterial.currentStock ?? 0)
     const conMovimientos = Array.isArray(detalleDelInsumo?.movements) && detalleDelInsumo.movements.length > 0
     return (Number.isFinite(existencia) && existencia !== 0) || conMovimientos
-  }, [mode, rawMaterial, detalleDelInsumo])
+  }, [mode, rawMaterial, detalleDelInsumo, errorDeUnidad])
 
   // Fetch suppliers
   const { data: suppliersData, isLoading: isSuppliersLoading } = useQuery({
@@ -354,7 +361,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       } else if (error.response?.data?.code === 'UNIDAD_CON_MOVIMIENTOS') {
         // El servidor manda el texto en español; la unidad regresa a la guardada para no dejar un cambio imposible.
         if (rawMaterial?.unit) setValue('unit', rawMaterial.unit as any)
-        setError('unit', { type: 'server', message: msg || t('rawMaterials.fieldHelp.unitLockedWithMovements') })
+        setErrorDeUnidad(msg || t('rawMaterials.fieldHelp.unitLockedWithMovements'))
         scrollToField('unit')
       } else {
         toast({ title: 'Error', description: msg || 'Failed to update raw material', variant: 'destructive' })
@@ -404,8 +411,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       return
     }
 
+    // En edición la existencia no viaja: sólo cambia con un ajuste, y una existencia negativa tumbaba el guardado (D40, #8).
+    const { currentStock: _existencia, ...sinExistencia } = data
     const payload = {
-      ...data,
+      ...(mode === 'create' ? data : sinExistencia),
       gtin: data.gtin?.trim() || undefined, // Omit empty GTIN — backend Zod rejects null
       avgCostPerUnit: data.costPerUnit,
       supplierIds: selectedSuppliers.map(s => s.value),
@@ -542,22 +551,26 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
               <SearchableSelect
                 options={unitOptions}
                 value={selectedUnit}
-                onValueChange={value => {
-                  setValue('unit', value as any)
-                  clearErrors('unit')
-                }}
+                onValueChange={value => setValue('unit', value as any)}
                 placeholder={t('rawMaterials.selectUnit')}
                 searchPlaceholder={t('rawMaterials.searchUnit')}
                 emptyMessage={t('rawMaterials.noUnitFound')}
                 size="lg"
                 disabled={unidadBloqueada}
               />
-              {unidadBloqueada && (
-                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1" data-tour="ingredient-dialog-unit-locked">
-                  {t('rawMaterials.fieldHelp.unitLockedWithMovements')}
-                </p>
+              {errorDeUnidad ? (
+                <p className="text-xs text-destructive mt-1">{errorDeUnidad}</p>
+              ) : (
+                unidadBloqueada && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400 mt-1" data-tour="ingredient-dialog-unit-locked">
+                    {t('rawMaterials.fieldHelp.unitLockedWithMovements')}
+                  </p>
+                )
               )}
-              {errors.unit?.message && <p className="text-xs text-destructive mt-1">{String(errors.unit.message)}</p>}
+              {/* D40: el costo, el mínimo y el reorden NO se convierten solos: se guardan por la unidad nueva. */}
+              {mode === 'edit' && !unidadBloqueada && rawMaterial && selectedUnit !== rawMaterial.unit && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{t('rawMaterials.fieldHelp.unitChangedReviewCost')}</p>
+              )}
             </div>
           </div>
         </section>
