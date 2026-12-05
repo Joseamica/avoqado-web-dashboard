@@ -76,6 +76,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     setValue,
     watch,
     setError,
+    clearErrors,
     formState: { errors },
   } = useForm<CreateRawMaterialDto>({
     defaultValues: {
@@ -112,6 +113,18 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     queryFn: () => rawMaterialsApi.getById(venueId, rawMaterial!.id),
     enabled: !!venueId && open && mode === 'edit' && !!rawMaterial?.id,
   })
+
+  // hz:fadcb147:D40 — la unidad sólo cambia mientras el insumo nunca ha movido inventario: cambiarla no convierte nada
+  // (5 kg pasarían a ser 5 g). El SERVIDOR lo exige (409 UNIDAD_CON_MOVIMIENTOS) y lo dice en `puedeCambiarUnidad`; con
+  // un SERVIDOR viejo sin ese campo, se deduce de la existencia y de los movimientos que ya trae el detalle.
+  const detalleDelInsumo = rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail
+  const unidadBloqueada = useMemo(() => {
+    if (mode !== 'edit' || !rawMaterial) return false
+    if (typeof detalleDelInsumo?.puedeCambiarUnidad === 'boolean') return !detalleDelInsumo.puedeCambiarUnidad
+    const existencia = Number(detalleDelInsumo?.currentStock ?? rawMaterial.currentStock ?? 0)
+    const conMovimientos = Array.isArray(detalleDelInsumo?.movements) && detalleDelInsumo.movements.length > 0
+    return (Number.isFinite(existencia) && existencia !== 0) || conMovimientos
+  }, [mode, rawMaterial, detalleDelInsumo])
 
   // Fetch suppliers
   const { data: suppliersData, isLoading: isSuppliersLoading } = useQuery({
@@ -338,6 +351,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       } else if (msg.toLowerCase().includes('unique') && msg.toLowerCase().includes('sku')) {
         setError('sku', { type: 'server', message: t('rawMaterials.validation.skuDuplicate') })
         scrollToField('sku')
+      } else if (error.response?.data?.code === 'UNIDAD_CON_MOVIMIENTOS') {
+        // El servidor manda el texto en español; la unidad regresa a la guardada para no dejar un cambio imposible.
+        if (rawMaterial?.unit) setValue('unit', rawMaterial.unit as any)
+        setError('unit', { type: 'server', message: msg || t('rawMaterials.fieldHelp.unitLockedWithMovements') })
+        scrollToField('unit')
       } else {
         toast({ title: 'Error', description: msg || 'Failed to update raw material', variant: 'destructive' })
       }
@@ -519,17 +537,27 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             </div>
 
             {/* Unit */}
-            <div data-tour="ingredient-dialog-unit">
+            <div id="unit" data-tour="ingredient-dialog-unit">
               <FieldLabel htmlFor="unit" label={t('rawMaterials.fields.unit')} required helpKey="rawMaterials.fieldHelp.unit" />
               <SearchableSelect
                 options={unitOptions}
                 value={selectedUnit}
-                onValueChange={value => setValue('unit', value as any)}
+                onValueChange={value => {
+                  setValue('unit', value as any)
+                  clearErrors('unit')
+                }}
                 placeholder={t('rawMaterials.selectUnit')}
                 searchPlaceholder={t('rawMaterials.searchUnit')}
                 emptyMessage={t('rawMaterials.noUnitFound')}
                 size="lg"
+                disabled={unidadBloqueada}
               />
+              {unidadBloqueada && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1" data-tour="ingredient-dialog-unit-locked">
+                  {t('rawMaterials.fieldHelp.unitLockedWithMovements')}
+                </p>
+              )}
+              {errors.unit?.message && <p className="text-xs text-destructive mt-1">{String(errors.unit.message)}</p>}
             </div>
           </div>
         </section>
