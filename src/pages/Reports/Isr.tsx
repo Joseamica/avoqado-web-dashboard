@@ -539,7 +539,7 @@ function IsrInner() {
                   <Row label={t('isr.utilidadFiscal')} cents={data?.utilidadFiscalCents} hint={t('isr.utilidadSociedadHint')} strong />
                   <Row label={t('isr.isrCausadoSociedad')} cents={data?.isrCausadoCents} />
                   <Row
-                    label={t('isr.pagosPrevios')}
+                    label={t('isr.pagosPreviosSociedad')}
                     cents={data?.pagosProvisionalesPreviosCents}
                     hint={t('isr.pagosPreviosSociedadHint')}
                   />

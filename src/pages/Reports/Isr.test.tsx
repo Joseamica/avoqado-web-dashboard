@@ -6,6 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { useIsrProvisional } from '@/hooks/useIsr'
 import type { IsrProvisionalResponse } from '@/services/fiscal/isr.service'
 import Isr from './Isr'
+import en from '@/locales/en/reports.json'
+import es from '@/locales/es/reports.json'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -363,10 +365,18 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     expect(screen.getByText('isr.coeficienteRow')).toBeInTheDocument()
     expect(screen.getByText('0.1234')).toBeInTheDocument()
     expect(screen.getByText('isr.isrCausadoSociedad')).toBeInTheDocument()
+    expect(screen.getByText('isr.pagosPreviosSociedad')).toBeInTheDocument()
     expect(screen.getByText('isr.pagosPreviosSociedadHint')).toBeInTheDocument()
+    expect(screen.queryByText('isr.pagosPrevios')).not.toBeInTheDocument()
     expect(screen.queryByText('isr.deduccionesAcum')).not.toBeInTheDocument()
     expect(screen.queryByText('isr.costoVentasAcum')).not.toBeInTheDocument()
     expect(container.querySelector('[data-tour="isr-coeficiente"]')).not.toBeNull()
+  })
+
+  it('🔴 los pagos previos de la sociedad dicen «estimado» en el renglón, en español y en inglés (decisión A del founder, 5-dic)', () => {
+    expect(es.isr.pagosPreviosSociedad).toMatch(/\(estimado\)$/)
+    expect(en.isr.pagosPreviosSociedad).toMatch(/\(estimate\)$/)
+    expect(es.isr.pagosPreviosSociedadHint).toMatch(/^Estimado:/)
   })
 
   it('coeficiente 0: lo dice en llano («sin pago provisional»)', () => {

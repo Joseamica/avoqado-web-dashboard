@@ -1472,6 +1472,7 @@
     "ptuAplicadaHint": "Profit-sharing paid during the year is subtracted in equal parts from May to December, never above the profit.",
     "utilidadSociedadHint": "Income × coefficient − profit-sharing − losses.",
     "isrCausadoSociedad": "Tax accrued (30%)",
+    "pagosPreviosSociedad": "Prior provisional payments (estimate)",
     "pagosPreviosSociedadHint": "Estimate: it assumes you paid what this calculation said each month. If you paid a different amount, your accountant adjusts it.",
     "retencionesIsrSociedadHint": "ISR withheld from you from January to this month (captured below), for example by banks on interest. It is credited against the payment.",
     "faltaCoeficiente": {

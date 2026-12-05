@@ -1472,6 +1472,7 @@
     "ptuAplicadaHint": "La PTU pagada en el ejercicio se resta en partes iguales de mayo a diciembre, sin pasar de la utilidad.",
     "utilidadSociedadHint": "Ingresos × coeficiente − PTU − pérdidas.",
     "isrCausadoSociedad": "ISR causado (30 %)",
+    "pagosPreviosSociedad": "Pagos provisionales previos (estimado)",
     "pagosPreviosSociedadHint": "Estimado: supone que pagaste lo que este cálculo decía cada mes. Si pagaste otra cantidad, tu contador lo ajusta.",
     "retencionesIsrSociedadHint": "ISR que te retuvieron de enero a este mes (capturado abajo), por ejemplo el de los bancos sobre intereses. Se acredita al pago.",
     "faltaCoeficiente": {
