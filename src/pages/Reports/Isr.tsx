@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, HandCoins, Info, Landmark, Receipt, TrendingDown } from 'lucide-react'
+import { AlertTriangle, HandCoins, Info, Landmark, Percent, Receipt, TrendingDown } from 'lucide-react'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -14,12 +14,12 @@ import { mensajeDelMes } from '@/components/accounting/errorDelReporte'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
-import { useIsrProvisional } from '@/hooks/useIsr'
+import { useIsrProvisional, useProfitCoefficient, useSetProfitCoefficient } from '@/hooks/useIsr'
 import { avisoDeTarjetasDelIsr } from './avisoTarjetasIsr'
 import { useSalesRetention, useSetSalesRetention } from '@/hooks/useSalesRetention'
 import { useFiscalLoss, useSetFiscalLoss } from '@/hooks/useFiscalLoss'
 import { useToast } from '@/hooks/use-toast'
-import type { IsrProvisionalResponse, IsrRegime } from '@/services/fiscal/isr.service'
+import { codigoSinNumero, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 
@@ -42,6 +42,10 @@ function Row({ label, cents, hint, strong, badge }: { label: string; cents?: num
   )
 }
 
+/** «2026-01» → «enero de 2026» en el idioma del panel. */
+const nombreDelMes = (periodo: string, idioma: string) =>
+  new Date(`${periodo}-15T12:00:00Z`).toLocaleDateString(idioma, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
 /** Input clearable → `undefined` al vaciar / valor no numérico (nunca NaN en el value). */
 const parsePesos = (v: string): number | undefined => {
   if (v === '') return undefined
@@ -53,7 +57,7 @@ const parsePesos = (v: string): number | undefined => {
  * Captura manual de la retención en ventas del periodo (ISR/IVA que clientes MORALES nos retuvieron).
  * En pesos en la UI; se envía en centavos. Reduce el ISR a pagar y el IVA en flujo. Requiere accounting:manage.
  */
-export function RetencionCard({ period, enabled }: { period: string; enabled: boolean }) {
+export function RetencionCard({ period, enabled, sociedad }: { period: string; enabled: boolean; sociedad?: boolean }) {
   const { t } = useTranslation('reports')
   const { toast } = useToast()
   const query = useSalesRetention(period, { enabled })
@@ -94,7 +98,7 @@ export function RetencionCard({ period, enabled }: { period: string; enabled: bo
           <HandCoins className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-sm font-semibold text-foreground">{t('isr.retencion.title')}</h2>
         </div>
-        <p className="text-xs text-muted-foreground">{t('isr.retencion.description')}</p>
+        <p className="text-xs text-muted-foreground">{t(sociedad ? 'isr.retencion.descriptionSociedad' : 'isr.retencion.description')}</p>
         <AvisoDeCarga query={query} hayDatos={lecturaLista} />
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -243,8 +247,107 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
   )
 }
 
+/**
+ * hz:7dc9092c:D18 (D18b) · coeficiente de utilidad de una SOCIEDAD (RFC de 12) y la PTU pagada en el ejercicio, «desde» `period`: aplica
+ * a ese mes y a los siguientes hasta que se capture otro. Lo que se ve es lo que se guarda (se hidrata con lo vigente). accounting:manage.
+ */
+export function CoeficienteCard({ period, enabled }: { period: string; enabled: boolean }) {
+  const { t, i18n } = useTranslation('reports')
+  const { toast } = useToast()
+  const query = useProfitCoefficient(period, { enabled })
+  const mutation = useSetProfitCoefficient()
+  const [coef, setCoef] = useState<number | undefined>(undefined)
+  const [ptu, setPtu] = useState<number | undefined>(undefined)
+  const lecturaLista = query.data !== undefined
+  const mes = nombreDelMes(period, i18n.language)
+
+  useEffect(() => {
+    const d = query.data
+    setCoef(d?.coeficiente ?? undefined)
+    setPtu(d?.ptuPagadaCents ? d.ptuPagadaCents / 100 : undefined)
+  }, [query.data])
+
+  const onSave = () => {
+    if (coef === undefined) return
+    mutation.mutate(
+      { period, coeficiente: coef, ptuPagadaCents: Math.round((ptu ?? 0) * 100) },
+      {
+        onSuccess: () => toast({ title: t('isr.coeficiente.saved', { mes }) }),
+        onError: e =>
+          toast({
+            title: t('isr.coeficiente.saveError'),
+            description: (e as { response?: { data?: { message?: string } } })?.response?.data?.message,
+            variant: 'destructive',
+          }),
+      },
+    )
+  }
+
+  const d = query.data
+  return (
+    <Card className="border-input" data-tour="isr-coeficiente">
+      <CardContent className="py-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Percent className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold text-foreground">{t('isr.coeficiente.title')}</h2>
+        </div>
+        <p className="text-xs text-muted-foreground">{t('isr.coeficiente.description')}</p>
+        <AvisoDeCarga query={query} hayDatos={lecturaLista} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <label htmlFor="isr-coef" className="block text-xs text-muted-foreground">
+              {t('isr.coeficiente.coefLabel')}
+            </label>
+            <Input
+              id="isr-coef"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={9999.9999}
+              step="0.0001"
+              placeholder="0.0000"
+              disabled={!enabled || !lecturaLista}
+              value={coef ?? ''}
+              onChange={e => setCoef(parsePesos(e.target.value))}
+              className="h-10"
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="isr-ptu" className="block text-xs text-muted-foreground">
+              {t('isr.coeficiente.ptuLabel')}
+            </label>
+            <Input
+              id="isr-ptu"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              placeholder="0.00"
+              disabled={!enabled || !lecturaLista}
+              value={ptu ?? ''}
+              onChange={e => setPtu(parsePesos(e.target.value))}
+              className="h-10"
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <p className="text-xs text-muted-foreground">
+            {lecturaLista &&
+              (d?.coeficiente != null && d.desde
+                ? t('isr.coeficiente.vigente', { coef: d.coeficiente.toFixed(4), mes: nombreDelMes(d.desde, i18n.language) })
+                : t('isr.coeficiente.sinCapturar'))}
+          </p>
+          <Button size="sm" onClick={onSave} disabled={!enabled || !lecturaLista || coef === undefined || mutation.isPending}>
+            {mutation.isPending ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 function IsrInner() {
-  const { t } = useTranslation('reports')
+  const { t, i18n } = useTranslation('reports')
   const { fullBasePath } = useCurrentVenue()
   const { hasAccess } = useTierFeatureAccess('CFDI')
   const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
@@ -254,6 +357,12 @@ function IsrInner() {
   const data = hasAccess ? query.data : SAMPLE
   const avisoTarjetas = data ? avisoDeTarjetasDelIsr(data, t) : undefined
   const needsFiscalSetup = hasAccess && query.data?.needsFiscalSetup
+  // D18b: a la sociedad le falta un dato (el coeficiente de enero) o su RFC está en varias organizaciones: no hay número que enseñar,
+  // ni siquiera el de la caché.
+  const sinNumero = hasAccess ? codigoSinNumero(query.error) : null
+  const mesSinCoeficiente = periodoSinCoeficiente(query.error) ?? `${period.slice(0, 4)}-01`
+  const sociedad = regime === 'GENERAL' && !!data?.personaMoral
+
 
   return (
     <div className="p-4 space-y-5 bg-background">
@@ -288,9 +397,29 @@ function IsrInner() {
         ))}
       </div>
 
-      {query.data !== undefined && <AvisoDeCarga query={query} hayDatos />}
+      {query.data !== undefined && !sinNumero && <AvisoDeCarga query={query} hayDatos />}
 
-      {query.data === undefined && hasAccess && !falloDeCarga(query) ? (
+      {sinNumero ? (
+        <>
+          <div
+            className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-amber-700 dark:text-amber-400"
+            data-tour="isr-sin-numero"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">
+                {t(sinNumero === 'FALTA_COEFICIENTE_DE_UTILIDAD' ? 'isr.faltaCoeficiente.title' : 'isr.rfcVariasOrgs.title')}
+              </p>
+              <p className="text-xs font-medium">
+                {sinNumero === 'FALTA_COEFICIENTE_DE_UTILIDAD'
+                  ? t('isr.faltaCoeficiente.body', { mes: nombreDelMes(mesSinCoeficiente, i18n.language) })
+                  : t('isr.rfcVariasOrgs.body')}
+              </p>
+            </div>
+          </div>
+          {sinNumero === 'FALTA_COEFICIENTE_DE_UTILIDAD' && <CoeficienteCard period={mesSinCoeficiente} enabled={!!hasAccess} />}
+        </>
+      ) : query.data === undefined && hasAccess && !falloDeCarga(query) ? (
         <Skeleton className="h-72 rounded-2xl" />
       ) : query.data === undefined && hasAccess ? (
         // B4b (fallo 2 de la ronda 7; Codex r6 R6-2): pantalla de un mes, igual que el IVA. Con REPORT_TOO_LARGE / REPORT_TIMEOUT no hay
@@ -357,6 +486,36 @@ function IsrInner() {
                     <span className="font-medium tabular-nums text-foreground">{((data?.tasaResico ?? 0) * 100).toFixed(2)}%</span>
                   </div>
                 </>
+              ) : sociedad ? (
+                <>
+                  <Row label={t('isr.ingresosAcum')} cents={data?.ingresosAcumCents} />
+                  <div className="flex items-start justify-between gap-3 py-1">
+                    <div className="min-w-0">
+                      <span className="text-sm text-muted-foreground">{t('isr.coeficienteRow')}</span>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {data?.coeficienteDeUtilidad === 0
+                          ? t('isr.coeficienteCero')
+                          : t('isr.coeficienteDesdeHint', {
+                              mes: data?.coeficienteDesde ? nombreDelMes(data.coeficienteDesde, i18n.language) : '',
+                            })}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm tabular-nums text-foreground">{(data?.coeficienteDeUtilidad ?? 0).toFixed(4)}</span>
+                  </div>
+                  {(data?.ptuAplicadaCents ?? 0) > 0 && (
+                    <Row label={t('isr.ptuAplicada')} cents={data?.ptuAplicadaCents} hint={t('isr.ptuAplicadaHint')} />
+                  )}
+                  {(data?.perdidasFiscalesAplicadaCents ?? 0) > 0 && (
+                    <Row label={t('isr.perdidasAnteriores')} cents={data?.perdidasFiscalesAplicadaCents} hint={t('isr.perdidasHint')} />
+                  )}
+                  <Row label={t('isr.utilidadFiscal')} cents={data?.utilidadFiscalCents} hint={t('isr.utilidadSociedadHint')} strong />
+                  <Row label={t('isr.isrCausadoSociedad')} cents={data?.isrCausadoCents} />
+                  <Row
+                    label={t('isr.pagosPrevios')}
+                    cents={data?.pagosProvisionalesPreviosCents}
+                    hint={t('isr.pagosPreviosSociedadHint')}
+                  />
+                </>
               ) : (
                 <>
                   <Row label={t('isr.ingresosAcum')} cents={data?.ingresosAcumCents} />
@@ -375,7 +534,11 @@ function IsrInner() {
               )}
 
               {(data?.retencionesIsrCents ?? 0) > 0 && (
-                <Row label={t('isr.retencionesIsr')} cents={data?.retencionesIsrCents} hint={t('isr.retencionesIsrHint')} />
+                <Row
+                  label={t('isr.retencionesIsr')}
+                  cents={data?.retencionesIsrCents}
+                  hint={t(sociedad ? 'isr.retencionesIsrSociedadHint' : 'isr.retencionesIsrHint')}
+                />
               )}
 
               <div className="mt-2 rounded-lg bg-muted/40 px-3 py-2">
@@ -385,7 +548,8 @@ function IsrInner() {
             </CardContent>
           </Card>
 
-          <RetencionCard period={period} enabled={!!hasAccess} />
+          <RetencionCard period={period} enabled={!!hasAccess} sociedad={sociedad} />
+          {sociedad && <CoeficienteCard period={period} enabled={!!hasAccess} />}
           {regime === 'GENERAL' && <PerdidasCard enabled={!!hasAccess} />}
         </>
       )}
@@ -402,8 +566,9 @@ function IsrInner() {
 }
 
 /**
- * ISR · Pago provisional — estimación del ISR del periodo (PF). RESICO (tasa por tramo) o GENERAL
- * (utilidad × tarifa art-96). Gated PREMIUM (FeatureGate CFDI). Es estimación; lo valida el contador.
+ * ISR · Pago provisional — estimación del ISR del periodo. RESICO (tasa por tramo) o GENERAL: persona física, utilidad × tarifa
+ * art-96; sociedad (D18b), ingresos × coeficiente de utilidad − PTU − pérdidas, al 30 %. Gated PREMIUM (FeatureGate CFDI). Es
+ * estimación; lo valida el contador.
  */
 export default function Isr() {
   return (

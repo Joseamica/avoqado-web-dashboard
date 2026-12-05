@@ -1442,8 +1442,8 @@
   },
   "isr": {
     "title": "Income tax · Provisional payment",
-    "subtitle": "Estimate of your monthly income tax (individual, by tax ID).",
-    "preliminarBanner": "ESTIMATE: it excludes profit-sharing. VAT is computed by real rate (16%/8%/0%) and only falls back to 16% where no rate applies. The general-regime tariff is the one for the period's year (2026: Annex 8 of the 2026 RMF). Do not use as a final payment without your accountant.",
+    "subtitle": "Estimate of your monthly income tax (by tax ID).",
+    "preliminarBanner": "ESTIMATE: individuals do not subtract profit-sharing; companies subtract the profit-sharing paid that you capture. VAT is computed by real rate (16%/8%/0%) and only falls back to 16% where no rate applies. The general-regime tariff is the one for the period's year (2026: Annex 8 of the 2026 RMF). Do not use as a final payment without your accountant.",
     "zeroBody": "No sales collected this period: no income tax accrues. Remember to file even if it is zero.",
     "excedeTope": "Your cumulative income exceeds $3,500,000/year: you can no longer be in RESICO; switch to the general regime.",
     "ingresosMes": "Income collected this month",
@@ -1464,13 +1464,42 @@
     "retencionesIsrHint": "ISR your corporate clients withheld (captured below). Reduces your ISR due.",
     "perdidasAnteriores": "Prior-year losses",
     "perdidasHint": "Prior-year tax loss applied this period (captured below, capped at your profit).",
+    "coeficienteRow": "Profit coefficient",
+    "coeficienteDesdeHint": "The one you captured since {{mes}} (below).",
+    "coeficienteCero": "Coefficient 0: no provisional payment this month.",
+    "ptuAplicada": "Profit-sharing paid (applied up to this month)",
+    "ptuAplicadaHint": "Profit-sharing paid during the year is subtracted in equal parts from May to December, never above the profit.",
+    "utilidadSociedadHint": "Income × coefficient − profit-sharing − losses.",
+    "isrCausadoSociedad": "Tax accrued (30%)",
+    "pagosPreviosSociedadHint": "Estimate: it assumes you paid what this calculation said each month. If you paid a different amount, your accountant adjusts it.",
+    "retencionesIsrSociedadHint": "ISR withheld from you from January to this month (captured below), for example by banks on interest. It is credited against the payment.",
+    "faltaCoeficiente": {
+      "title": "The profit coefficient is missing",
+      "body": "Your tax ID belongs to a company: its provisional payment uses the profit coefficient from its last annual return (the SAT prefills it in your provisional payment), and the one for {{mes}} is missing. Capture it below; if you had no provisional payment that month (first year of operations, or January and February of the second), capture 0."
+    },
+    "rfcVariasOrgs": {
+      "title": "This tax ID is in several organizations",
+      "body": "A company's income tax uses a single profit coefficient and this tax ID is in more than one Avoqado organization. Contact support to keep it in just one."
+    },
+    "coeficiente": {
+      "title": "Profit coefficient (company)",
+      "description": "It is the one from your last annual return: the SAT prefills it in your provisional payment. Capture it once and it applies from the month you choose until you capture another one (for example, after filing your annual return). Capture 0 if you have no provisional payment that month. Profit-sharing paid during the year is subtracted from May to December.",
+      "coefLabel": "Coefficient (up to 4 decimals)",
+      "ptuLabel": "Profit-sharing paid during the year (pesos)",
+      "vigente": "In effect: {{coef}} since {{mes}}.",
+      "sinCapturar": "Not captured yet.",
+      "save": "Save from {{mes}}",
+      "saving": "Saving…",
+      "saved": "Coefficient saved from {{mes}}",
+      "saveError": "Could not save the coefficient"
+    },
     "isrAPagar": "Income tax to pay (estimate)",
     "regime": {
       "RESICO": "RESICO",
       "GENERAL": "General regime"
     },
     "disclosureEstimate": "This is an estimate: your accountant computes and files the final income tax.",
-    "disclosureRegime": "RESICO applies a low rate (1%–2.5%) on collections, with no deductions. The general regime applies the progressive tariff on your profit (income − deductions).",
+    "disclosureRegime": "RESICO applies a low rate (1%–2.5%) on collections, with no deductions. Under the general regime, an individual pays the progressive tariff on their profit (income − deductions) and a company (12-character tax ID) pays 30% of its income × its profit coefficient.",
     "giftCardsNotice": {
       "main": "The estimated income tax {{sold}} and {{balance}}; your accountant should adjust it using the gift cards report.",
       "soldNotIncluded": "does not include {{amount}} of gift cards sold {{when}}",
@@ -1483,6 +1512,7 @@
     "disclosureTariff": "It excludes VAT, social security, payroll income-tax withholding and state payroll tax; those are computed separately.",
     "retencion": {
       "title": "Sales withholding for the period",
+      "descriptionSociedad": "Capture the ISR withheld from you this month (for example, by banks on your interest) so it is credited, and the IVA withheld if any. The company's income tax adds up what was withheld from January to this month. Leave zero or blank if nothing was withheld.",
       "description": "If your clients are companies (personas morales), they withheld ISR and IVA when paying you. Capture it here so your ISR and IVA due aren't overstated. Leave zero or blank if nothing was withheld.",
       "isrLabel": "ISR withheld (pesos)",
       "ivaLabel": "IVA withheld (pesos)",

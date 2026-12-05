@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import i18next from 'i18next'
 import { MemoryRouter } from 'react-router-dom'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,23 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x', venue: { timezone: 'America/Mexico_City' } }),
 }))
-vi.mock('@/hooks/useIsr', () => ({ useIsrProvisional: vi.fn() }))
+vi.mock('@/hooks/useIsr', () => ({
+  useIsrProvisional: vi.fn(),
+  // La tarjeta del coeficiente (D18b), sin red ni QueryClient.
+  useProfitCoefficient: () => ({
+    data: {
+      needsFiscalSetup: false,
+      personaMoral: true,
+      rfc: 'EKU9003173C9',
+      period: '2026-01',
+      coeficiente: null,
+      desde: null,
+      ptuPagadaCents: 0,
+      capturadoEnEsteMes: false,
+    },
+  }),
+  useSetProfitCoefficient: () => ({ mutate: () => {}, isPending: false }),
+}))
 // El candado del plan (la pantalla y su FeatureGate) y su precio suelto: con acceso, sin red ni proveedor. Funciones normales,
 // no vi.fn: `mockReset: true` vaciaría un vi.fn() del factory antes de cada prueba.
 vi.mock('@/hooks/use-tier-feature-access', () => ({
@@ -190,5 +206,111 @@ describe('Isr · aviso de tarjetas de regalo con el panel en inglés', () => {
     } as never)
     const { container } = pantalla()
     expect(container.querySelector('[data-tour="isr-gift-cards-notice"]')).toBeNull()
+  })
+})
+
+// hz:7dc9092c:D18 (D18b): la sociedad (RFC de 12) en régimen general va por coeficiente de utilidad.
+describe('Isr · sociedad en régimen general (D18b)', () => {
+  const SOCIEDAD: IsrProvisionalResponse = {
+    needsFiscalSetup: false,
+    organizationId: 'org1',
+    rfc: 'EKU9003173C9',
+    period: '2026-07',
+    regime: 'GENERAL',
+    venueIds: ['v1'],
+    ingresosMesCents: 10_000_000,
+    ingresosAcumCents: 70_000_000,
+    deduccionesAcumCents: 0,
+    costoVentasAcumCents: 0,
+    deduccionInversionesAcumCents: 0,
+    perdidasFiscalesAplicadaCents: 0,
+    utilidadFiscalCents: 8_638_000,
+    tasaResico: null,
+    isrCausadoCents: 2_591_400,
+    pagosProvisionalesPreviosCents: 2_221_200,
+    retencionesIsrCents: 0,
+    isrAPagarCents: 370_200,
+    excedeTopeResico: false,
+    zeroActivity: false,
+    computedAt16Percent: false,
+    rfcSpansMultipleOrgs: false,
+    isEstimate: true,
+    personaMoral: true,
+    coeficienteDeUtilidad: 0.1234,
+    coeficienteDesde: '2026-01',
+    ptuPagadaCents: 0,
+    ptuAplicadaCents: 0,
+  }
+  const conRespuesta = (r: object) => vi.mocked(useIsrProvisional).mockReturnValue({ isLoading: false, refetch: vi.fn(), ...r } as never)
+  const aGeneral = () => fireEvent.click(screen.getByRole('button', { name: 'isr.regime.GENERAL' }))
+
+  beforeEach(() => {
+    vi.mocked(useIsrProvisional).mockReset()
+  })
+
+  it('🔴 enseña el coeficiente que usó, sin los renglones de deducciones de la persona física, y la tarjeta para capturarlo', () => {
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    const { container } = pantalla()
+    aGeneral()
+    expect(screen.getByText('isr.coeficienteRow')).toBeInTheDocument()
+    expect(screen.getByText('0.1234')).toBeInTheDocument()
+    expect(screen.getByText('isr.isrCausadoSociedad')).toBeInTheDocument()
+    expect(screen.getByText('isr.pagosPreviosSociedadHint')).toBeInTheDocument()
+    expect(screen.queryByText('isr.deduccionesAcum')).not.toBeInTheDocument()
+    expect(screen.queryByText('isr.costoVentasAcum')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-tour="isr-coeficiente"]')).not.toBeNull()
+  })
+
+  it('coeficiente 0: lo dice en llano («sin pago provisional»)', () => {
+    conRespuesta({
+      isError: false,
+      error: null,
+      data: { ...SOCIEDAD, coeficienteDeUtilidad: 0, utilidadFiscalCents: 0, isrCausadoCents: 0, isrAPagarCents: 0 },
+    })
+    pantalla()
+    aGeneral()
+    expect(screen.getByText('isr.coeficienteCero')).toBeInTheDocument()
+  })
+
+  it('🔴 sin el coeficiente de enero: el aviso y la tarjeta de enero, sin NINGÚN importe aunque haya un reporte viejo en caché', () => {
+    conRespuesta({
+      isError: true,
+      error: {
+        response: { status: 409, data: { code: 'FALTA_COEFICIENTE_DE_UTILIDAD', message: 'Falta…', details: { periodo: '2026-01' } } },
+      },
+      data: SOCIEDAD, // lo que quedó de antes: no se enseña
+    })
+    const { container } = pantalla()
+    aGeneral()
+    expect(screen.getByText('isr.faltaCoeficiente.title')).toBeInTheDocument()
+    expect(container.querySelector('[data-tour="isr-coeficiente"]')).not.toBeNull()
+    expect(screen.queryByText('isr.isrAPagar')).not.toBeInTheDocument()
+    expect(screen.queryByText('$3,702.00')).not.toBeInTheDocument()
+    expect(screen.queryByText('accountingError.body')).not.toBeInTheDocument()
+  })
+
+  it('RFC en varias organizaciones: su aviso, sin importes ni la tarjeta', () => {
+    conRespuesta({
+      isError: true,
+      error: { response: { status: 409, data: { code: 'RFC_EN_VARIAS_ORGANIZACIONES', message: 'Este RFC…' } } },
+      data: undefined,
+    })
+    const { container } = pantalla()
+    expect(screen.getByText('isr.rfcVariasOrgs.title')).toBeInTheDocument()
+    expect(container.querySelector('[data-tour="isr-coeficiente"]')).toBeNull()
+    expect(screen.queryByText('isr.isrAPagar')).not.toBeInTheDocument()
+  })
+
+  it('control · persona física en régimen general: sus renglones de siempre, sin coeficiente', () => {
+    conRespuesta({
+      isError: false,
+      error: null,
+      data: { ...SOCIEDAD, rfc: 'CACX7605101P8', personaMoral: false, coeficienteDeUtilidad: null, coeficienteDesde: null },
+    })
+    const { container } = pantalla()
+    aGeneral()
+    expect(screen.getByText('isr.deduccionesAcum')).toBeInTheDocument()
+    expect(screen.queryByText('isr.coeficienteRow')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-tour="isr-coeficiente"]')).toBeNull()
   })
 })
