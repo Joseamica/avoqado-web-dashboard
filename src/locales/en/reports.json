@@ -1492,7 +1492,8 @@
       "saving": "Saving…",
       "saved": "Coefficient saved from {{mes}}",
       "saveError": "Could not save the coefficient",
-      "soloLectura": "Only people who manage accounting can change it."
+      "soloLectura": "Only people who manage accounting can change it.",
+      "ptuInvalida": "Profit sharing goes in pesos, with no sign and up to 2 decimals."
     },
     "isrAPagar": "Income tax to pay (estimate)",
     "regime": {

@@ -14,10 +14,14 @@ import {
   type ProfitCoefficientResponse,
 } from '@/services/fiscal/isr.service'
 
-/** D18b: además de los del reporte, el dato que falta de una sociedad (409 con código) no se repite solo: no lo arregla repetir. */
+/**
+ * D18b: el dato que le falta a una sociedad (409 con código) no se reintenta en ráfaga: repetir al instante no lo arregla. Al volver
+ * el foco o la red, SÍ se pregunta otra vez: es barato (el 409 sale antes de la consulta pesada) y así, si alguien lo capturó por
+ * el MCP o en otra pestaña, el reporte aparece solo (Codex código r2 #7).
+ */
 export const reintentarIsr = (fallas: number, error: unknown) => codigoSinNumero(error) === null && reintentarReporte(3)(fallas, error)
 export const repetirIsrAlVolver = (query: { state: { error: unknown } }) =>
-  codigoSinNumero(query.state.error) === null && repetirAlVolver(query)
+  codigoSinNumero(query.state.error) !== null || repetirAlVolver(query)
 
 /** Estimación del pago provisional de ISR del venue activo. `enabled:false` desde el teaser (paywall). */
 export function useIsrProvisional(period: string, regime: IsrRegime, options?: { enabled?: boolean }) {

@@ -52,6 +52,8 @@ export interface IsrProvisionalResponse {
    * coeficiente − PTU − pérdidas, al 30 %. Opcionales: un server viejo no los manda.
    */
   personaMoral?: boolean
+  /** D18b · sociedad: la retención de ISR acumulada del ejercicio, la que se acredita (`retencionesIsrCents` es la del mes). */
+  retencionesIsrAcumCents?: number
   coeficienteDeUtilidad?: number | null
   /** Mes AAAA-MM desde el que aplica el coeficiente usado. */
   coeficienteDesde?: string | null
@@ -101,6 +103,8 @@ export interface ProfitCoefficientResponse {
   desde: string | null
   ptuPagadaCents: number
   capturadoEnEsteMes: boolean
+  /** El RFC está en locales de otra organización: el SERVIDOR niega la captura (409). Opcional: el SERVIDOR de D18b r1 no lo mandaba. */
+  rfcEnVariasOrganizaciones?: boolean
 }
 
 export async function getProfitCoefficient(venueId: string, period: string): Promise<ProfitCoefficientResponse> {

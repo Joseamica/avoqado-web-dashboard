@@ -29,11 +29,11 @@ const COEF_VACIO = {
   capturadoEnEsteMes: false,
   rfcEnVariasOrganizaciones: false,
 }
-const estado = vi.hoisted(() => ({ puedeAdministrar: true, coef: null as unknown }))
+const estado = vi.hoisted(() => ({ puedeAdministrar: true, coef: null as unknown, guardados: [] as unknown[] }))
 vi.mock('@/hooks/useIsr', () => ({
   useIsrProvisional: vi.fn(),
   useProfitCoefficient: () => ({ data: estado.coef }),
-  useSetProfitCoefficient: () => ({ mutate: () => {}, isPending: false }),
+  useSetProfitCoefficient: () => ({ mutate: (x: unknown) => estado.guardados.push(x), isPending: false }),
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => estado.puedeAdministrar }) }))
 // El candado del plan (la pantalla y su FeatureGate) y su precio suelto: con acceso, sin red ni proveedor. Funciones normales,
@@ -251,6 +251,61 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     vi.mocked(useIsrProvisional).mockReset()
     estado.puedeAdministrar = true
     estado.coef = COEF_VACIO
+    estado.guardados = []
+  })
+
+  const guardar = () => fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.save/ }))
+  const redibujar = (vista: ReturnType<typeof pantalla>) =>
+    vista.rerender(
+      <MemoryRouter>
+        <Isr />
+      </MemoryRouter>,
+    )
+
+  it('🔴 cambia sólo el coeficiente: la PTU que otro guardó mientras tanto llega y no se borra al guardar (Codex código r2 #2)', () => {
+    estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.1, desde: '2026-01' }
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    const vista = pantalla()
+    aGeneral()
+    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
+    estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.1, desde: '2026-01', ptuPagadaCents: 800_000 }
+    redibujar(vista)
+    expect((screen.getByLabelText('isr.coeficiente.ptuLabel') as HTMLInputElement).value).toBe('8000')
+    guardar()
+    expect(estado.guardados).toEqual([{ period: expect.any(String), coeficiente: 0.15 }]) // sin PTU: el SERVIDOR conserva la vigente
+  })
+
+  it('🔴 PTU con signo o con más de 2 decimales: no se manda redondeada; se dice y «Guardar» se apaga (Codex código r2 #10)', () => {
+    estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.1, desde: '2026-01', ptuPagadaCents: 500_000 }
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    pantalla()
+    aGeneral()
+    fireEvent.change(screen.getByLabelText('isr.coeficiente.ptuLabel'), { target: { value: '-0.004' } })
+    expect(screen.getByText('isr.coeficiente.ptuInvalida')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })).toBeDisabled()
+  })
+
+  it('RFC en varias organizaciones (aparece entre la carga y el guardado): «Guardar» apagado (Codex código r2 #6)', () => {
+    estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.1, desde: '2026-01', rfcEnVariasOrganizaciones: true }
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    pantalla()
+    aGeneral()
+    expect(screen.getByRole('button', { name: /isr\.coeficiente\.save/ })).toBeDisabled()
+  })
+
+  it('🔴 la sociedad enseña la retención ACUMULADA que se acredita, aunque este mes no le retuvieran (Codex código r2 #8)', () => {
+    conRespuesta({ isError: false, error: null, data: { ...SOCIEDAD, retencionesIsrCents: 0, retencionesIsrAcumCents: 200_000 } })
+    pantalla()
+    aGeneral()
+    expect(screen.getByText('isr.retencionesIsr')).toBeInTheDocument()
+    expect(screen.getByText('isr.retencionesIsrSociedadHint')).toBeInTheDocument()
+  })
+
+  it('🔴 mes sin ventas con ISR causado de meses anteriores y $0 a pagar: tampoco dice «no se causa ISR» (Codex código r2 #9)', () => {
+    conRespuesta({ isError: false, error: null, data: { ...SOCIEDAD, ingresosMesCents: 0, zeroActivity: true, isrAPagarCents: 0 } })
+    pantalla()
+    aGeneral()
+    expect(screen.queryByText('isr.zeroBody')).not.toBeInTheDocument()
   })
 
   it('🔴 el GERENTE (sin accounting:manage) ve el coeficiente pero no lo puede cambiar: campos apagados y sin «Guardar» (Codex código r1 #7)', () => {
@@ -290,8 +345,12 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     expect(screen.queryByText('isr.zeroBody')).not.toBeInTheDocument()
   })
 
-  it('control · mes sin ventas y nada a pagar: el aviso de siempre', () => {
-    conRespuesta({ isError: false, error: null, data: { ...SOCIEDAD, ingresosMesCents: 0, zeroActivity: true, isrAPagarCents: 0 } })
+  it('control · mes sin ventas y sin ISR causado: el aviso de siempre', () => {
+    conRespuesta({
+      isError: false,
+      error: null,
+      data: { ...SOCIEDAD, ingresosMesCents: 0, zeroActivity: true, isrCausadoCents: 0, pagosProvisionalesPreviosCents: 0, isrAPagarCents: 0 },
+    })
     pantalla()
     aGeneral()
     expect(screen.getByText('isr.zeroBody')).toBeInTheDocument()

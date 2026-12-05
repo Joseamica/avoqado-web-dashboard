@@ -261,26 +261,29 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   const puedeCambiar = useAccess().can('accounting:manage')
   const [coef, setCoef] = useState<number | undefined>(undefined)
   const [ptu, setPtu] = useState<number | undefined>(undefined)
-  // Borrador sin guardar: una recarga (otra pestaña, otro contador) no lo pisa (Codex código r1 #8). Se suelta al guardar.
-  const editando = useRef(false)
+  // Borrador por campo: una recarga no pisa lo que se está escribiendo (Codex código r1 #8), pero el campo que nadie tocó sigue
+  // a lo guardado, y la PTU sólo se manda si se tocó: así no se borra la que otro acaba de guardar (Codex código r2 #2).
+  const editado = useRef({ coef: false, ptu: false })
   const lecturaLista = query.data !== undefined
   const mes = nombreDelMes(period, i18n.language)
-  const editable = enabled && lecturaLista && puedeCambiar
+  const enVarias = !!query.data?.rfcEnVariasOrganizaciones
+  const editable = enabled && lecturaLista && puedeCambiar && !enVarias
+  // Pesos con hasta 2 decimales y sin signo, ANTES de pasarlos a centavos (Codex código r2 #10).
+  const ptuValida = ptu === undefined || /^\d+(\.\d{1,2})?$/.test(String(ptu))
 
   useEffect(() => {
-    if (editando.current) return
     const d = query.data
-    setCoef(d?.coeficiente ?? undefined)
-    setPtu(d?.ptuPagadaCents ? d.ptuPagadaCents / 100 : undefined)
+    if (!editado.current.coef) setCoef(d?.coeficiente ?? undefined)
+    if (!editado.current.ptu) setPtu(d?.ptuPagadaCents ? d.ptuPagadaCents / 100 : undefined)
   }, [query.data])
 
   const onSave = () => {
-    if (coef === undefined) return
+    if (coef === undefined || !ptuValida) return
     mutation.mutate(
-      { period, coeficiente: coef, ptuPagadaCents: Math.round((ptu ?? 0) * 100) },
+      { period, coeficiente: coef, ...(editado.current.ptu ? { ptuPagadaCents: Math.round((ptu ?? 0) * 100) } : {}) },
       {
         onSuccess: () => {
-          editando.current = false
+          editado.current = { coef: false, ptu: false }
           toast({ title: t('isr.coeficiente.saved', { mes }) })
         },
         onError: e =>
@@ -319,7 +322,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               disabled={!editable}
               value={coef ?? ''}
               onChange={e => {
-                editando.current = true
+                editado.current.coef = true
                 setCoef(parsePesos(e.target.value))
               }}
               className="h-10"
@@ -338,8 +341,9 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               placeholder="0.00"
               disabled={!editable}
               value={ptu ?? ''}
+              aria-invalid={!ptuValida}
               onChange={e => {
-                editando.current = true
+                editado.current.ptu = true
                 setPtu(parsePesos(e.target.value))
               }}
               className="h-10"
@@ -353,9 +357,10 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
                 ? t('isr.coeficiente.vigente', { coef: d.coeficiente.toFixed(4), mes: nombreDelMes(d.desde, i18n.language) })
                 : t('isr.coeficiente.sinCapturar'))}
             {lecturaLista && !puedeCambiar && <span className="block">{t('isr.coeficiente.soloLectura')}</span>}
+            {!ptuValida && <span className="block text-destructive">{t('isr.coeficiente.ptuInvalida')}</span>}
           </p>
           {puedeCambiar && (
-            <Button size="sm" onClick={onSave} disabled={!editable || coef === undefined || mutation.isPending}>
+            <Button size="sm" onClick={onSave} disabled={!editable || coef === undefined || !ptuValida || mutation.isPending}>
               {mutation.isPending ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
             </Button>
           )}
@@ -381,6 +386,8 @@ function IsrInner() {
   const sinNumero = hasAccess ? codigoSinNumero(query.error) : null
   const mesSinCoeficiente = periodoSinCoeficiente(query.error) ?? `${period.slice(0, 4)}-01`
   const sociedad = regime === 'GENERAL' && !!data?.personaMoral
+  // La sociedad acredita la retención ACUMULADA del ejercicio; `retencionesIsrCents` es la del mes (Codex código r2 #8).
+  const retencionAcreditada = sociedad ? (data?.retencionesIsrAcumCents ?? data?.retencionesIsrCents) : data?.retencionesIsrCents
 
 
   return (
@@ -467,8 +474,9 @@ function IsrInner() {
             <p className="text-xs font-medium">{t('isr.preliminarBanner')}</p>
           </div>
 
-          {/* Sin ventas del mes y nada a pagar: una sociedad cuyo coeficiente subió puede deber aunque el mes no vendiera (Codex código r1 #12). */}
-          {data?.zeroActivity && !(data.isrAPagarCents > 0) && (
+          {/* «No se causa ISR» sólo si de verdad no hay ISR causado: con ventas de meses anteriores el acumulado sí causa, aunque este
+              mes no vendiera (Codex código r1 #12 y r2 #9). */}
+          {data?.zeroActivity && !(data.isrCausadoCents > 0) && (
             <div className="flex items-start gap-2 rounded-lg border border-input bg-muted/40 p-3 text-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               <p className="text-xs font-medium">{t('isr.zeroBody')}</p>
@@ -553,10 +561,10 @@ function IsrInner() {
                 </>
               )}
 
-              {(data?.retencionesIsrCents ?? 0) > 0 && (
+              {(retencionAcreditada ?? 0) > 0 && (
                 <Row
                   label={t('isr.retencionesIsr')}
-                  cents={data?.retencionesIsrCents}
+                  cents={retencionAcreditada}
                   hint={t(sociedad ? 'isr.retencionesIsrSociedadHint' : 'isr.retencionesIsrHint')}
                 />
               )}

@@ -1492,7 +1492,8 @@
       "saving": "Guardando…",
       "saved": "Coeficiente guardado desde {{mes}}",
       "saveError": "No se pudo guardar el coeficiente",
-      "soloLectura": "Sólo quien administra la contabilidad puede cambiarlo."
+      "soloLectura": "Sólo quien administra la contabilidad puede cambiarlo.",
+      "ptuInvalida": "La PTU va en pesos, sin signo y con hasta 2 decimales."
     },
     "isrAPagar": "ISR a pagar (estimado)",
     "regime": {
