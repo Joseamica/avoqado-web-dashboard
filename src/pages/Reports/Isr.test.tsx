@@ -37,6 +37,8 @@ const estado = vi.hoisted(() => ({
   guardados: [] as unknown[],
   // Las opciones del último envío: la prueba decide cuándo «contesta» el servidor (onSettled).
   enVuelo: undefined as { onSettled?: () => void } | undefined,
+  // Un guardado del coeficiente que mandó OTRA tarjeta (otro mes, ya desmontada) y sigue sin respuesta.
+  guardandoEnOtra: false,
 }))
 vi.mock('@/hooks/useIsr', () => ({
   useIsrProvisional: vi.fn(),
@@ -48,6 +50,7 @@ vi.mock('@/hooks/useIsr', () => ({
     },
     isPending: false,
   }),
+  useGuardandoCoeficiente: () => estado.guardandoEnOtra,
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => estado.puedeAdministrar }) }))
 // El candado del plan (la pantalla y su FeatureGate) y su precio suelto: con acceso, sin red ni proveedor. Funciones normales,
@@ -266,6 +269,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     estado.puedeAdministrar = true
     estado.coef = COEF_VACIO
     estado.guardados = []
+    estado.guardandoEnOtra = false
     estado.enVuelo = undefined
   })
 
@@ -301,6 +305,17 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     act(() => estado.enVuelo?.onSettled?.()) // contestó el servidor: se puede volver a guardar
     guardar()
     expect(estado.guardados).toHaveLength(2)
+  })
+
+  it('🔴 cambiar de mes y volver mientras sigue el primer envío: no sale otro que lo pise (Codex código r3 #2)', () => {
+    estado.guardandoEnOtra = true // el «Guardar desde enero» de la tarjeta anterior sigue en vuelo
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    pantalla()
+    aGeneral()
+    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.2' } })
+    fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.sav/ })) // «Guardar…» o «Guardando…»
+    expect(estado.guardados).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'isr.coeficiente.saving' })).toBeDisabled()
   })
 
   it('🔴 PTU con signo o con más de 2 decimales: no se manda redondeada; se dice y «Guardar» se apaga (Codex código r2 #10)', () => {

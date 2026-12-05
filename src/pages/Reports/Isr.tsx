@@ -15,7 +15,7 @@ import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
-import { useIsrProvisional, useProfitCoefficient, useSetProfitCoefficient } from '@/hooks/useIsr'
+import { useGuardandoCoeficiente, useIsrProvisional, useProfitCoefficient, useSetProfitCoefficient } from '@/hooks/useIsr'
 import { avisoDeTarjetasDelIsr } from './avisoTarjetasIsr'
 import { useSalesRetention, useSetSalesRetention } from '@/hooks/useSalesRetention'
 import { useFiscalLoss, useSetFiscalLoss } from '@/hooks/useFiscalLoss'
@@ -258,6 +258,9 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   const { toast } = useToast()
   const query = useProfitCoefficient(period, { enabled })
   const mutation = useSetProfitCoefficient()
+  // Otra tarjeta (otro mes, ya desmontada) puede seguir guardando: su envío también cuenta (Codex código r3 #2).
+  const guardandoEnOtra = useGuardandoCoeficiente()
+  const guardando = mutation.isPending || guardandoEnOtra
   const puedeCambiar = useAccess().can('accounting:manage')
   const [coef, setCoef] = useState<number | undefined>(undefined)
   const [ptu, setPtu] = useState<number | undefined>(undefined)
@@ -280,7 +283,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   }, [query.data])
 
   const onSave = () => {
-    if (coef === undefined || !ptuValida || enVuelo.current) return
+    if (coef === undefined || !ptuValida || enVuelo.current || guardando) return
     enVuelo.current = true
     mutation.mutate(
       { period, coeficiente: coef, ...(editado.current.ptu ? { ptuPagadaCents: Math.round((ptu ?? 0) * 100) } : {}) },
@@ -366,8 +369,8 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
             {!ptuValida && <span className="block text-destructive">{t('isr.coeficiente.ptuInvalida')}</span>}
           </p>
           {puedeCambiar && (
-            <Button size="sm" onClick={onSave} disabled={!editable || coef === undefined || !ptuValida || mutation.isPending}>
-              {mutation.isPending ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
+            <Button size="sm" onClick={onSave} disabled={!editable || coef === undefined || !ptuValida || guardando}>
+              {guardando ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
             </Button>
           )}
         </div>

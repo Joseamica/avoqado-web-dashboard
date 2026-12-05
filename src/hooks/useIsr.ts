@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { reintentarReporte, repetirAlVolver } from '@/components/accounting/errorDelReporte'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -53,15 +53,27 @@ export function useProfitCoefficient(period: string, options?: { enabled?: boole
   })
 }
 
+const guardadoDelCoeficiente = (venueId: string | null | undefined) => [...profitCoefficientKeys.all, 'guardar', venueId] as const
+
 /** Guarda el coeficiente «desde» un mes. Invalida el ISR (lo usa la sociedad en régimen general). */
 export function useSetProfitCoefficient() {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
   return useMutation({
+    mutationKey: guardadoDelCoeficiente(venueId),
     mutationFn: (input: { period: string; coeficiente: number; ptuPagadaCents?: number }) => setProfitCoefficient(venueId!, input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: profitCoefficientKeys.all })
       qc.invalidateQueries({ queryKey: isrKeys.all })
     },
   })
+}
+
+/**
+ * Un guardado del coeficiente sigue sin respuesta en esta sucursal, aunque lo mandó la tarjeta de otro mes que ya se desmontó: al
+ * volver a ese mes no sale un segundo envío que el primero, si llega al último, pisaría (Codex código r3 #2).
+ */
+export function useGuardandoCoeficiente() {
+  const { venueId } = useCurrentVenue()
+  return useIsMutating({ mutationKey: guardadoDelCoeficiente(venueId) }) > 0
 }
