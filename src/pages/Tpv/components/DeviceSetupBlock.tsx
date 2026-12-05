@@ -19,6 +19,7 @@ import { papelCorto, papelDelAparato, type AreaDeLaFicha } from '../papelDelApar
 import { CajaDeEsteAparato } from './CajaDeEsteAparato'
 import { DeviceMenusEditor } from './DeviceMenusEditor'
 import type { SeccionDeLaFicha } from './useIrALaSeccion'
+import type { CajaDeLaFicha } from '@/services/tpv.service'
 
 export interface DeviceMenusDeLaFicha {
   menus: Array<{ id: string; name: string }>
@@ -37,9 +38,10 @@ export interface FichaDelBloque {
   fulfillmentArea?: AreaDeLaFicha | null
   areaTicketsEnabled?: boolean
   deviceMenus?: DeviceMenusDeLaFicha
-  /** Varias cajas (hz:de3ca3e4:D1): la caja de la ficha. Ausentes = SERVIDOR sin varias cajas (no se pinta el renglón). */
+  /** Varias cajas (hz:de3ca3e4:D1): la caja de la ficha. Sin `caja` = SERVIDOR sin varias cajas (no se pinta el renglón). */
   cashRegisterId?: string | null
   sinCaja?: boolean
+  caja?: CajaDeLaFicha
 }
 
 const PASOS = [

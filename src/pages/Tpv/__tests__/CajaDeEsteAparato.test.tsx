@@ -38,6 +38,7 @@ const pos = (extra: Partial<FichaDeLaCaja> = {}): FichaDeLaCaja => ({
   type: 'POS_ANDROID',
   cashRegisterId: null,
   sinCaja: false,
+  caja: { id: null, nombre: PRINCIPAL, ninguna: false, efectiva: true },
   ...extra,
 })
 const respuesta = (ninguna: boolean, efectiva = true) => ({
@@ -69,7 +70,7 @@ describe('CajaDeEsteAparato', () => {
   })
 
   it('un aparato en «Ninguna» lo dice', () => {
-    pintar(pos({ sinCaja: true }))
+    pintar(pos({ sinCaja: true, caja: { id: null, nombre: 'Ninguna', ninguna: true, efectiva: true } }))
     expect(selector()).toHaveTextContent(NINGUNA)
   })
 
@@ -145,11 +146,33 @@ describe('CajaDeEsteAparato', () => {
     expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([PRINCIPAL])
   })
 
-  it('no aparece en impresoras ni KDS, ni con un SERVIDOR que todavía no manda la caja', () => {
-    const { unmount } = pintar(pos({ type: 'KDS' }))
+  it('sin `caja` en la ficha (impresora, KDS, SERVIDOR viejo o lectura fallida) el renglón no sale', () => {
+    pintar(pos({ type: 'KDS', caja: undefined }))
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-    unmount()
-    pintar(pos({ sinCaja: undefined }))
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('app vieja: al abrir ya muestra lo que pide la ficha y dice que hay que actualizar', () => {
+    pintar(pos({ sinCaja: true, caja: { id: null, nombre: PRINCIPAL, ninguna: false, efectiva: false, fichaNombre: 'Ninguna' } }))
+    expect(selector()).toHaveTextContent(NINGUNA)
+    expect(screen.getByText('Actualiza la app de Caja 1 para pasarla a Ninguna')).toBeInTheDocument()
+    expect(h.setCaja).not.toHaveBeenCalled()
+  })
+
+  it('una caja extra de la ficha se ve por su nombre (sin elegirse) y deja pasar a la principal', async () => {
+    const user = userEvent.setup()
+    h.setCaja.mockResolvedValue(respuesta(false))
+    pintar(pos({ cashRegisterId: 'cr1', caja: { id: 'cr1', nombre: 'Barra', ninguna: false, efectiva: true } }))
+    expect(selector()).toHaveTextContent('Barra')
+    await user.click(selector())
+    expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual(['Barra', PRINCIPAL, NINGUNA])
+    expect(screen.getByRole('option', { name: 'Barra' })).toHaveAttribute('aria-disabled', 'true')
+    await user.click(screen.getByRole('option', { name: PRINCIPAL }))
+    expect(h.setCaja).toHaveBeenCalledWith('v1', 't1', 'PRINCIPAL')
+  })
+
+  it('caja extra pedida por la ficha con app vieja: muestra la extra y el aviso con su nombre', () => {
+    pintar(pos({ cashRegisterId: 'cr1', caja: { id: null, nombre: PRINCIPAL, ninguna: false, efectiva: false, fichaNombre: 'Barra' } }))
+    expect(selector()).toHaveTextContent('Barra')
+    expect(screen.getByText('Actualiza la app de Caja 1 para pasarla a Barra')).toBeInTheDocument()
   })
 })

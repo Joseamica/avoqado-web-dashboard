@@ -4,23 +4,27 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAccess } from '@/hooks/use-access'
-import { setCajaDelAparato, type CajaDelAparatoGuardada } from '@/services/tpv.service'
+import { setCajaDelAparato, type CajaDeLaFicha, type CajaDelAparatoGuardada } from '@/services/tpv.service'
 import { textoDelServidor } from '@/utils/apiError'
 import { resultadoIncierto } from '../customer-display/errores'
 
-/** Lo que el renglón lee de la ficha del aparato. `sinCaja` ausente = un SERVIDOR que todavía no tiene varias cajas. */
+/**
+ * Lo que el renglón lee de la ficha del aparato. Sin `caja` no se pinta: el SERVIDOR sólo la manda en TPV y POS, y no la manda
+ * si no tiene varias cajas o si no pudo leerla. `sinCaja`/`cashRegisterId` dicen QUÉ pide la ficha (no por el nombre).
+ */
 export interface FichaDeLaCaja {
   id: string
   name: string
   type?: string
   cashRegisterId?: string | null
   sinCaja?: boolean
+  caja?: CajaDeLaFicha
 }
 
 type Destino = 'PRINCIPAL' | 'NINGUNA'
+/** Una caja extra (parte 2) que ya trae la ficha: se muestra, pero todavía no se puede elegir desde aquí. */
+const EXTRA = 'EXTRA'
 
-/** Los aparatos que cobran (y por eso tienen caja). Impresoras y KDS no. */
-const CON_CAJA = new Set(['TPV_ANDROID', 'TPV_IOS', 'POS_ANDROID', 'POS_IOS', 'POS_DESKTOP'])
 /** Una terminal de cobro siempre cobra en una caja: el SERVIDOR rechaza «Ninguna» (`CAJA_NINGUNA_NO_EN_TPV`). */
 const TPV = new Set(['TPV_ANDROID', 'TPV_IOS'])
 
@@ -29,7 +33,7 @@ const TPV = new Set(['TPV_ANDROID', 'TPV_IOS'])
  * «Caja principal» y «Ninguna». Guarda al elegir (`PUT …/caja`); mientras guarda el selector se apaga y dice «Guardando…»
  * (un solo PUT aunque se elija dos veces). Un rechazo del SERVIDOR regresa el selector y dice su texto; sin respuesta no
  * se finge nada: se relee la ficha.
- * ponytail: `efectiva` sólo se sabe tras guardar (la ficha no la trae); una caja extra (parte 2) no tiene opción todavía.
+ * ponytail: una caja extra (parte 2) sólo se muestra; elegirla llega con la parte 2.
  */
 export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: FichaDeLaCaja }) {
   const { t } = useTranslation('tpv')
@@ -54,12 +58,15 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
     },
   })
 
-  if (!tpv.type || !CON_CAJA.has(tpv.type) || tpv.sinCaja === undefined) return null
+  const caja = tpv.caja
+  if (!caja) return null
 
   const puede = can('cash-registers:manage')
-  const deLaFicha: Destino = tpv.sinCaja ? 'NINGUNA' : 'PRINCIPAL'
+  const deLaFicha = tpv.sinCaja ? 'NINGUNA' : tpv.cashRegisterId ? EXTRA : 'PRINCIPAL'
+  // El nombre de lo que pide la ficha: con app vieja (`efectiva: false`) no es la que usa hoy.
+  const nombreDeLaFicha = caja.efectiva ? caja.nombre : (caja.fichaNombre ?? caja.nombre)
   // Mientras guarda se ve lo elegido; al terminar, lo que dijo el SERVIDOR (y luego la ficha releída). Con error, lo de antes.
-  const valor: Destino = guardar.isPending
+  const valor = guardar.isPending
     ? (guardar.variables ?? deLaFicha)
     : guardada
       ? guardada.caja.ninguna
@@ -67,8 +74,11 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
         : 'PRINCIPAL'
       : deLaFicha
 
+  // «Actualiza la app…»: tras guardar, lo que contestó el PUT; si no, lo que trae la ficha desde que se abre.
+  const pendienteDeLaApp = guardada ? (guardada.caja.efectiva ? null : guardada.caja.nombre) : caja.efectiva ? null : nombreDeLaFicha
+
   const elegir = (destino: string) => {
-    if (enVuelo.current || destino === valor) return
+    if (enVuelo.current || destino === valor || destino === EXTRA) return
     enVuelo.current = true
     guardar.mutate(destino as Destino)
   }
@@ -84,15 +94,20 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
             {guardar.isPending ? <span>{t('device.caja.saving')}</span> : <SelectValue />}
           </SelectTrigger>
           <SelectContent>
+            {valor === EXTRA && (
+              <SelectItem value={EXTRA} disabled>
+                {nombreDeLaFicha}
+              </SelectItem>
+            )}
             <SelectItem value="PRINCIPAL">{t('device.caja.principal')}</SelectItem>
-            {!TPV.has(tpv.type) && <SelectItem value="NINGUNA">{t('device.caja.ninguna')}</SelectItem>}
+            {!TPV.has(tpv.type ?? '') && <SelectItem value="NINGUNA">{t('device.caja.ninguna')}</SelectItem>}
           </SelectContent>
         </Select>
         {guardada?.cambio && <p className="text-xs text-muted-foreground">{t('device.caja.applies')}</p>}
-        {guardada && !guardada.caja.efectiva && (
+        {pendienteDeLaApp && (
           <p role="status" className="flex items-start gap-1.5 text-xs text-warning-foreground dark:text-warning">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {t('device.caja.needsUpdate', { aparato: tpv.name, caja: guardada.caja.nombre })}
+            {t('device.caja.needsUpdate', { aparato: tpv.name, caja: pendienteDeLaApp })}
           </p>
         )}
         {error && (
