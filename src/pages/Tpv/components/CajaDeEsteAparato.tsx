@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Info } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAccess } from '@/hooks/use-access'
-import { setCajaDelAparato, type CajaDeLaFicha, type CajaDelAparatoGuardada } from '@/services/tpv.service'
+import { getTpvById, setCajaDelAparato, type CajaDeLaFicha, type CajaDelAparatoGuardada } from '@/services/tpv.service'
 import { textoDelServidor } from '@/utils/apiError'
 import { resultadoIncierto } from '../customer-display/errores'
 
@@ -40,8 +40,15 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
   const { can } = useAccess()
   const queryClient = useQueryClient()
   const enVuelo = useRef(false)
-  // La respuesta del PUT y la ficha que había al guardarla: en cuanto la ficha releída cambia, manda la ficha (M2).
-  const [respuesta, setRespuesta] = useState<{ r: CajaDelAparatoGuardada; ficha?: CajaDeLaFicha } | null>(null)
+  // Cuándo se leyó la ficha (`['tpv', venueId, tpvId]`, la de TpvId). Sólo se escucha, nunca la pide: la pide la ficha.
+  const { dataUpdatedAt: fichaLeidaEn } = useQuery({
+    queryKey: ['tpv', venueId, tpv.id],
+    queryFn: () => getTpvById(venueId, tpv.id),
+    enabled: false,
+  })
+  // La respuesta del PUT manda sólo hasta la PRIMERA relectura de la ficha tras guardar (M2, Codex r1 #6). No se compara la
+  // referencia de `caja`: si la relectura trae lo mismo que antes (otro dueño la regresó), React Query conserva el objeto.
+  const [respuesta, setRespuesta] = useState<{ r: CajaDelAparatoGuardada; fichaLeidaEn: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const guardar = useMutation({
@@ -50,7 +57,7 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
       setError(null)
       setRespuesta(null)
     },
-    onSuccess: r => setRespuesta({ r, ficha: tpv.caja }),
+    onSuccess: r => setRespuesta({ r, fichaLeidaEn }),
     onError: e =>
       setError(
         resultadoIncierto(e)
@@ -69,8 +76,7 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
 
   const caja = tpv.caja
   if (!caja) return null
-  // React Query conserva la misma referencia si la ficha releída no cambió; si cambió, la respuesta vieja ya no manda.
-  const guardada = respuesta && respuesta.ficha === caja ? respuesta.r : null
+  const guardada = respuesta && respuesta.fichaLeidaEn === fichaLeidaEn ? respuesta.r : null
 
   const puede = can('cash-registers:manage')
   const deLaFicha = tpv.sinCaja ? 'NINGUNA' : tpv.cashRegisterId ? EXTRA : 'PRINCIPAL'

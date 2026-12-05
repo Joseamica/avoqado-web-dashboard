@@ -2,7 +2,7 @@
  * Varias cajas (hz:de3ca3e4:D1, Task 12): «Caja de este aparato» en la ficha. Sólo «Caja principal» y «Ninguna» (las cajas extra
  * son de la parte 2). Los textos se afirman en español, tal cual los fija el plan.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,9 +12,9 @@ import es from '@/locales/es/tpv.json'
 Element.prototype.hasPointerCapture = () => false
 Element.prototype.releasePointerCapture = () => {}
 
-const h = vi.hoisted(() => ({ permisos: [] as string[], setCaja: vi.fn() }))
+const h = vi.hoisted(() => ({ permisos: [] as string[], setCaja: vi.fn(), getTpv: vi.fn() }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p) }) }))
-vi.mock('@/services/tpv.service', () => ({ setCajaDelAparato: h.setCaja }))
+vi.mock('@/services/tpv.service', () => ({ setCajaDelAparato: h.setCaja, getTpvById: h.getTpv }))
 // El `t` de verdad con el JSON en español: así la prueba afirma el texto exacto, no la llave.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -125,17 +125,48 @@ describe('CajaDeEsteAparato', () => {
     expect(screen.queryByText('Forbidden')).not.toBeInTheDocument()
   })
 
-  it('M2: al releerse la ficha con otro valor, manda la ficha y no la respuesta vieja del PUT', async () => {
+  // M2 / Codex r1 #6: con el QueryClient de verdad, como la ficha (`['tpv', venueId, tpvId]`). Si la relectura trae lo mismo que había
+  // antes de guardar, React Query conserva la MISMA referencia de `caja`: compararla no sirve para saber que ya se releyó.
+  const conFichaReal = (fichaAlAbrir: FichaDeLaCaja) => {
+    const qc = cliente()
+    qc.setQueryData(['tpv', 'v1', 't1'], fichaAlAbrir)
+    function Ficha() {
+      const { data } = useQuery({
+        queryKey: ['tpv', 'v1', 't1'],
+        queryFn: () => h.getTpv() as Promise<FichaDeLaCaja>,
+        staleTime: Infinity, // sólo relee al guardar (invalidateQueries), como pasa con la ficha abierta
+      })
+      return data ? <CajaDeEsteAparato venueId="v1" tpv={data} /> : null
+    }
+    return render(
+      <QueryClientProvider client={qc}>
+        <Ficha />
+      </QueryClientProvider>,
+    )
+  }
+
+  it('M2: otro dueño la regresó antes de la relectura: manda la ficha releída aunque traiga lo mismo que antes', async () => {
     const user = userEvent.setup()
     h.setCaja.mockResolvedValue(respuesta(true))
-    const qc = cliente()
-    const { rerender } = render(conCliente(qc, pos()))
+    h.getTpv.mockResolvedValue(pos()) // el SERVIDOR ya dice «Caja principal» otra vez
+    conFichaReal(pos())
     await user.click(selector())
     await user.click(await screen.findByRole('option', { name: NINGUNA }))
-    await waitFor(() => expect(selector()).toHaveTextContent(NINGUNA))
-    // Otro gerente la regresó a la principal antes de la relectura: la ficha nueva lo dice.
-    rerender(conCliente(qc, pos({ caja: { id: null, nombre: PRINCIPAL, ninguna: false, efectiva: true } })))
-    expect(selector()).toHaveTextContent(PRINCIPAL)
+    await waitFor(() => expect(h.getTpv).toHaveBeenCalled())
+    await waitFor(() => expect(selector()).toHaveTextContent(PRINCIPAL))
+  })
+
+  it('M2: si la relectura trae lo guardado, se queda en lo guardado', async () => {
+    const user = userEvent.setup()
+    h.setCaja.mockResolvedValue(respuesta(true))
+    h.getTpv.mockResolvedValue(pos({ sinCaja: true, caja: { id: null, nombre: 'Ninguna', ninguna: true, efectiva: true } }))
+    conFichaReal(pos())
+    await user.click(selector())
+    await user.click(await screen.findByRole('option', { name: NINGUNA }))
+    await waitFor(() => expect(h.getTpv).toHaveBeenCalled())
+    await waitFor(() => expect(selector()).toBeEnabled())
+    expect(selector()).toHaveTextContent(NINGUNA)
+    expect(screen.getByText(APLICA)).toBeInTheDocument()
   })
 
   it('sin respuesta (red) no finge: no sabe si quedó y relee', async () => {
