@@ -264,6 +264,8 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   // Borrador por campo: una recarga no pisa lo que se está escribiendo (Codex código r1 #8), pero el campo que nadie tocó sigue
   // a lo guardado, y la PTU sólo se manda si se tocó: así no se borra la que otro acaba de guardar (Codex código r2 #2).
   const editado = useRef({ coef: false, ptu: false })
+  // Candado síncrono: el `isPending` de la mutación llega tarde y un doble clic mandaba dos PUT (full-testing D18b, F2).
+  const enVuelo = useRef(false)
   const lecturaLista = query.data !== undefined
   const mes = nombreDelMes(period, i18n.language)
   const enVarias = !!query.data?.rfcEnVariasOrganizaciones
@@ -278,10 +280,14 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   }, [query.data])
 
   const onSave = () => {
-    if (coef === undefined || !ptuValida) return
+    if (coef === undefined || !ptuValida || enVuelo.current) return
+    enVuelo.current = true
     mutation.mutate(
       { period, coeficiente: coef, ...(editado.current.ptu ? { ptuPagadaCents: Math.round((ptu ?? 0) * 100) } : {}) },
       {
+        onSettled: () => {
+          enVuelo.current = false
+        },
         onSuccess: () => {
           editado.current = { coef: false, ptu: false }
           toast({ title: t('isr.coeficiente.saved', { mes }) })

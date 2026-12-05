@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import i18next from 'i18next'
 import { MemoryRouter } from 'react-router-dom'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -31,11 +31,23 @@ const COEF_VACIO = {
   capturadoEnEsteMes: false,
   rfcEnVariasOrganizaciones: false,
 }
-const estado = vi.hoisted(() => ({ puedeAdministrar: true, coef: null as unknown, guardados: [] as unknown[] }))
+const estado = vi.hoisted(() => ({
+  puedeAdministrar: true,
+  coef: null as unknown,
+  guardados: [] as unknown[],
+  // Las opciones del último envío: la prueba decide cuándo «contesta» el servidor (onSettled).
+  enVuelo: undefined as { onSettled?: () => void } | undefined,
+}))
 vi.mock('@/hooks/useIsr', () => ({
   useIsrProvisional: vi.fn(),
   useProfitCoefficient: () => ({ data: estado.coef }),
-  useSetProfitCoefficient: () => ({ mutate: (x: unknown) => estado.guardados.push(x), isPending: false }),
+  useSetProfitCoefficient: () => ({
+    mutate: (x: unknown, o?: { onSettled?: () => void }) => {
+      estado.guardados.push(x)
+      estado.enVuelo = o
+    },
+    isPending: false,
+  }),
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => estado.puedeAdministrar }) }))
 // El candado del plan (la pantalla y su FeatureGate) y su precio suelto: con acceso, sin red ni proveedor. Funciones normales,
@@ -254,6 +266,7 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     estado.puedeAdministrar = true
     estado.coef = COEF_VACIO
     estado.guardados = []
+    estado.enVuelo = undefined
   })
 
   const guardar = () => fireEvent.click(screen.getByRole('button', { name: /isr\.coeficiente\.save/ }))
@@ -275,6 +288,19 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     expect((screen.getByLabelText('isr.coeficiente.ptuLabel') as HTMLInputElement).value).toBe('8000')
     guardar()
     expect(estado.guardados).toEqual([{ period: expect.any(String), coeficiente: 0.15 }]) // sin PTU: el SERVIDOR conserva la vigente
+  })
+
+  it('🔴 doble clic en «Guardar»: sale UN solo envío aunque `isPending` llegue tarde (full-testing D18b, F2)', () => {
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    pantalla()
+    aGeneral()
+    fireEvent.change(screen.getByLabelText('isr.coeficiente.coefLabel'), { target: { value: '0.15' } })
+    guardar()
+    guardar() // el segundo clic llega antes de que el botón se apague
+    expect(estado.guardados).toHaveLength(1)
+    act(() => estado.enVuelo?.onSettled?.()) // contestó el servidor: se puede volver a guardar
+    guardar()
+    expect(estado.guardados).toHaveLength(2)
   })
 
   it('🔴 PTU con signo o con más de 2 decimales: no se manda redondeada; se dice y «Guardar» se apaga (Codex código r2 #10)', () => {
