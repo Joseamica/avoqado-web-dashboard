@@ -47,12 +47,17 @@ function insumo(currentStock: number, extra: Record<string, unknown> = {}) {
   } as any
 }
 
-function montar(mode: 'edit' | 'create', currentStock = 0) {
-  m.getById.mockResolvedValue({ data: insumo(currentStock) })
+function montar(mode: 'edit' | 'create', currentStock = 0, extra: Record<string, unknown> = {}) {
+  m.getById.mockResolvedValue({ data: insumo(currentStock, extra) })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <RawMaterialDialog open onOpenChange={() => undefined} mode={mode} rawMaterial={mode === 'edit' ? insumo(currentStock) : undefined} />
+      <RawMaterialDialog
+        open
+        onOpenChange={() => undefined}
+        mode={mode}
+        rawMaterial={mode === 'edit' ? insumo(currentStock, extra) : undefined}
+      />
     </QueryClientProvider>,
   )
 }
@@ -69,6 +74,13 @@ describe('Insumo · la unidad se elige al crear (D40)', () => {
     await waitFor(() => expect(m.getById).toHaveBeenCalled())
     expect(selectorDeUnidad().disabled).toBe(true)
     expect(screen.getByText('rawMaterials.fieldHelp.unitLocked')).toBeTruthy()
+  })
+
+  it('una unidad válida que la lista no ofrece (hora) se ve en el campo apagado, no «Seleccionar unidad»', async () => {
+    montar('edit', 0, { unit: 'HOUR' })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    expect(selectorDeUnidad().disabled).toBe(true)
+    expect(selectorDeUnidad().textContent).toContain('units.HOUR')
   })
 
   it('al crear, la unidad se puede elegir y avisa que después ya no se puede cambiar', () => {
