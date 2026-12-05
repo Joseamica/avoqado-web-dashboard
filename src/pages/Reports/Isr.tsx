@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, HandCoins, Info, Landmark, Percent, Receipt, TrendingDown } from 'lucide-react'
@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { mensajeDelMes } from '@/components/accounting/errorDelReporte'
 import { FeatureGate } from '@/components/billing/FeatureGate'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useIsrProvisional, useProfitCoefficient, useSetProfitCoefficient } from '@/hooks/useIsr'
@@ -249,19 +250,25 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
 
 /**
  * hz:7dc9092c:D18 (D18b) · coeficiente de utilidad de una SOCIEDAD (RFC de 12) y la PTU pagada en el ejercicio, «desde» `period`: aplica
- * a ese mes y a los siguientes hasta que se capture otro. Lo que se ve es lo que se guarda (se hidrata con lo vigente). accounting:manage.
+ * a ese mes y a los siguientes hasta que se capture otro. Lo que se ve es lo que se guarda (se hidrata con lo vigente). Sólo quien tiene
+ * accounting:manage lo cambia; los demás lo ven (Codex código r1 #7). Lo que la persona está escribiendo no se pisa con una recarga.
  */
 export function CoeficienteCard({ period, enabled }: { period: string; enabled: boolean }) {
   const { t, i18n } = useTranslation('reports')
   const { toast } = useToast()
   const query = useProfitCoefficient(period, { enabled })
   const mutation = useSetProfitCoefficient()
+  const puedeCambiar = useAccess().can('accounting:manage')
   const [coef, setCoef] = useState<number | undefined>(undefined)
   const [ptu, setPtu] = useState<number | undefined>(undefined)
+  // Borrador sin guardar: una recarga (otra pestaña, otro contador) no lo pisa (Codex código r1 #8). Se suelta al guardar.
+  const editando = useRef(false)
   const lecturaLista = query.data !== undefined
   const mes = nombreDelMes(period, i18n.language)
+  const editable = enabled && lecturaLista && puedeCambiar
 
   useEffect(() => {
+    if (editando.current) return
     const d = query.data
     setCoef(d?.coeficiente ?? undefined)
     setPtu(d?.ptuPagadaCents ? d.ptuPagadaCents / 100 : undefined)
@@ -272,7 +279,10 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
     mutation.mutate(
       { period, coeficiente: coef, ptuPagadaCents: Math.round((ptu ?? 0) * 100) },
       {
-        onSuccess: () => toast({ title: t('isr.coeficiente.saved', { mes }) }),
+        onSuccess: () => {
+          editando.current = false
+          toast({ title: t('isr.coeficiente.saved', { mes }) })
+        },
         onError: e =>
           toast({
             title: t('isr.coeficiente.saveError'),
@@ -306,9 +316,12 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               max={9999.9999}
               step="0.0001"
               placeholder="0.0000"
-              disabled={!enabled || !lecturaLista}
+              disabled={!editable}
               value={coef ?? ''}
-              onChange={e => setCoef(parsePesos(e.target.value))}
+              onChange={e => {
+                editando.current = true
+                setCoef(parsePesos(e.target.value))
+              }}
               className="h-10"
             />
           </div>
@@ -323,9 +336,12 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
+              disabled={!editable}
               value={ptu ?? ''}
-              onChange={e => setPtu(parsePesos(e.target.value))}
+              onChange={e => {
+                editando.current = true
+                setPtu(parsePesos(e.target.value))
+              }}
               className="h-10"
             />
           </div>
@@ -336,10 +352,13 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               (d?.coeficiente != null && d.desde
                 ? t('isr.coeficiente.vigente', { coef: d.coeficiente.toFixed(4), mes: nombreDelMes(d.desde, i18n.language) })
                 : t('isr.coeficiente.sinCapturar'))}
+            {lecturaLista && !puedeCambiar && <span className="block">{t('isr.coeficiente.soloLectura')}</span>}
           </p>
-          <Button size="sm" onClick={onSave} disabled={!enabled || !lecturaLista || coef === undefined || mutation.isPending}>
-            {mutation.isPending ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
-          </Button>
+          {puedeCambiar && (
+            <Button size="sm" onClick={onSave} disabled={!editable || coef === undefined || mutation.isPending}>
+              {mutation.isPending ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>
@@ -417,7 +436,7 @@ function IsrInner() {
               </p>
             </div>
           </div>
-          {sinNumero === 'FALTA_COEFICIENTE_DE_UTILIDAD' && <CoeficienteCard period={mesSinCoeficiente} enabled={!!hasAccess} />}
+          {sinNumero === 'FALTA_COEFICIENTE_DE_UTILIDAD' && <CoeficienteCard key={mesSinCoeficiente} period={mesSinCoeficiente} enabled={!!hasAccess} />}
         </>
       ) : query.data === undefined && hasAccess && !falloDeCarga(query) ? (
         <Skeleton className="h-72 rounded-2xl" />
@@ -448,7 +467,8 @@ function IsrInner() {
             <p className="text-xs font-medium">{t('isr.preliminarBanner')}</p>
           </div>
 
-          {data?.zeroActivity && (
+          {/* Sin ventas del mes y nada a pagar: una sociedad cuyo coeficiente subió puede deber aunque el mes no vendiera (Codex código r1 #12). */}
+          {data?.zeroActivity && !(data.isrAPagarCents > 0) && (
             <div className="flex items-start gap-2 rounded-lg border border-input bg-muted/40 p-3 text-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               <p className="text-xs font-medium">{t('isr.zeroBody')}</p>
@@ -549,7 +569,7 @@ function IsrInner() {
           </Card>
 
           <RetencionCard period={period} enabled={!!hasAccess} sociedad={sociedad} />
-          {sociedad && <CoeficienteCard period={period} enabled={!!hasAccess} />}
+          {sociedad && <CoeficienteCard key={period} period={period} enabled={!!hasAccess} />}
           {regime === 'GENERAL' && <PerdidasCard enabled={!!hasAccess} />}
         </>
       )}

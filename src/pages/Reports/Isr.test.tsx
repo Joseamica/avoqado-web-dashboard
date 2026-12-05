@@ -16,23 +16,26 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/x', venue: { timezone: 'America/Mexico_City' } }),
 }))
+// La tarjeta del coeficiente (D18b), sin red ni QueryClient. Estado compartido (no vi.fn: `mockReset: true` los vacía) para que una
+// prueba cambie lo que llega del servidor o el permiso de quien la ve.
+const COEF_VACIO = {
+  needsFiscalSetup: false,
+  personaMoral: true,
+  rfc: 'EKU9003173C9',
+  period: '2026-01',
+  coeficiente: null as number | null,
+  desde: null as string | null,
+  ptuPagadaCents: 0,
+  capturadoEnEsteMes: false,
+  rfcEnVariasOrganizaciones: false,
+}
+const estado = vi.hoisted(() => ({ puedeAdministrar: true, coef: null as unknown }))
 vi.mock('@/hooks/useIsr', () => ({
   useIsrProvisional: vi.fn(),
-  // La tarjeta del coeficiente (D18b), sin red ni QueryClient.
-  useProfitCoefficient: () => ({
-    data: {
-      needsFiscalSetup: false,
-      personaMoral: true,
-      rfc: 'EKU9003173C9',
-      period: '2026-01',
-      coeficiente: null,
-      desde: null,
-      ptuPagadaCents: 0,
-      capturadoEnEsteMes: false,
-    },
-  }),
+  useProfitCoefficient: () => ({ data: estado.coef }),
   useSetProfitCoefficient: () => ({ mutate: () => {}, isPending: false }),
 }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => estado.puedeAdministrar }) }))
 // El candado del plan (la pantalla y su FeatureGate) y su precio suelto: con acceso, sin red ni proveedor. Funciones normales,
 // no vi.fn: `mockReset: true` vaciaría un vi.fn() del factory antes de cada prueba.
 vi.mock('@/hooks/use-tier-feature-access', () => ({
@@ -246,6 +249,52 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
 
   beforeEach(() => {
     vi.mocked(useIsrProvisional).mockReset()
+    estado.puedeAdministrar = true
+    estado.coef = COEF_VACIO
+  })
+
+  it('🔴 el GERENTE (sin accounting:manage) ve el coeficiente pero no lo puede cambiar: campos apagados y sin «Guardar» (Codex código r1 #7)', () => {
+    estado.puedeAdministrar = false
+    estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.1234, desde: '2026-01' }
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    pantalla()
+    aGeneral()
+    expect(screen.getByLabelText('isr.coeficiente.coefLabel')).toBeDisabled()
+    expect(screen.getByLabelText('isr.coeficiente.ptuLabel')).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /isr\.coeficiente\.save/ })).not.toBeInTheDocument()
+    expect(screen.getByText('isr.coeficiente.soloLectura')).toBeInTheDocument()
+  })
+
+  it('🔴 lo que la contadora está escribiendo no se pisa si el coeficiente se recarga (Codex código r1 #8)', () => {
+    estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.1, desde: '2026-01' }
+    conRespuesta({ isError: false, error: null, data: SOCIEDAD })
+    const vista = pantalla()
+    aGeneral()
+    const campo = screen.getByLabelText('isr.coeficiente.coefLabel') as HTMLInputElement
+    expect(campo.value).toBe('0.1')
+    fireEvent.change(campo, { target: { value: '0.15' } })
+    // Otro contador guardó 0.2 desde julio y llega la recarga.
+    estado.coef = { ...COEF_VACIO, period: '2026-07', coeficiente: 0.2, desde: '2026-07', capturadoEnEsteMes: true }
+    vista.rerender(
+      <MemoryRouter>
+        <Isr />
+      </MemoryRouter>,
+    )
+    expect((screen.getByLabelText('isr.coeficiente.coefLabel') as HTMLInputElement).value).toBe('0.15')
+  })
+
+  it('🔴 mes sin ventas pero con ISR a pagar (el coeficiente subió): no dice «no se causa ISR» (Codex código r1 #12)', () => {
+    conRespuesta({ isError: false, error: null, data: { ...SOCIEDAD, ingresosMesCents: 0, zeroActivity: true } })
+    pantalla()
+    aGeneral()
+    expect(screen.queryByText('isr.zeroBody')).not.toBeInTheDocument()
+  })
+
+  it('control · mes sin ventas y nada a pagar: el aviso de siempre', () => {
+    conRespuesta({ isError: false, error: null, data: { ...SOCIEDAD, ingresosMesCents: 0, zeroActivity: true, isrAPagarCents: 0 } })
+    pantalla()
+    aGeneral()
+    expect(screen.getByText('isr.zeroBody')).toBeInTheDocument()
   })
 
   it('🔴 enseña el coeficiente que usó, sin los renglones de deducciones de la persona física, y la tarjeta para capturarlo', () => {

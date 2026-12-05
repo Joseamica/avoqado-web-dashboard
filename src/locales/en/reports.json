@@ -1491,7 +1491,8 @@
       "save": "Save from {{mes}}",
       "saving": "Saving…",
       "saved": "Coefficient saved from {{mes}}",
-      "saveError": "Could not save the coefficient"
+      "saveError": "Could not save the coefficient",
+      "soloLectura": "Only people who manage accounting can change it."
     },
     "isrAPagar": "Income tax to pay (estimate)",
     "regime": {

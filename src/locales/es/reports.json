@@ -1491,7 +1491,8 @@
       "save": "Guardar desde {{mes}}",
       "saving": "Guardando…",
       "saved": "Coeficiente guardado desde {{mes}}",
-      "saveError": "No se pudo guardar el coeficiente"
+      "saveError": "No se pudo guardar el coeficiente",
+      "soloLectura": "Sólo quien administra la contabilidad puede cambiarlo."
     },
     "isrAPagar": "ISR a pagar (estimado)",
     "regime": {
