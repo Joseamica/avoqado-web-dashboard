@@ -557,7 +557,7 @@ function IsrInner() {
                 <>
                   <Row label={t('isr.ingresosAcum')} cents={data?.ingresosAcumCents} />
                   <Row label={t('isr.deduccionesAcum')} cents={data?.deduccionesAcumCents} hint={t('isr.deduccionesHint')} />
-                  <Row label={t('isr.costoVentasAcum')} cents={data?.costoVentasAcumCents} hint={t('isr.costoVentasHint')} />
+                  {/* Sin «Costo de ventas»: la persona física deduce la compra pagada (D18) y el servidor lo manda en 0; el aviso dice cuánto costo hubo. */}
                   {(data?.deduccionInversionesAcumCents ?? 0) > 0 && (
                     <Row label={t('isr.deduccionInversiones')} cents={data?.deduccionInversionesAcumCents} hint={t('isr.deduccionInversionesHint')} />
                   )}
