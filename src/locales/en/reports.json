@@ -1511,7 +1511,9 @@
       "balanceIncluded": "does include {{amount}} paid with gift card balance",
       "balanceRefunded": "does subtract {{amount}} of refunds on what was paid with gift card balance",
       "whenPeriod": "in the period",
-      "whenYear": "so far this fiscal year"
+      "whenYear": "so far this fiscal year",
+      "storeCredit": "The estimated income tax subtracts {{amount}} of refunds given as store credit so far this fiscal year; if you file on a cash basis, your accountant can subtract them only once your customer spends that credit.",
+      "costOfGoods": "The estimated income tax does not subtract the cost of goods sold ({{amount}} so far this fiscal year): as an individual you deduct your merchandise and supply purchases when you pay them, so only purchases that are paid and deductible in your CFDI mailbox count."
     },
     "disclosureTariff": "It excludes VAT, social security, payroll income-tax withholding and state payroll tax; those are computed separately.",
     "retencion": {

@@ -70,6 +70,63 @@ describe('avisoDeTarjetasDelIsr (el aviso de tarjetas de regalo del ISR por idio
     }
   })
 
+  // hz:7dc9092c:D18: el server pega al de tarjetas el de devoluciones a saldo (S8b) y el del costo de lo vendido (D18), y manda su cifra.
+  const COSTO_DEL_SERVER =
+    'El ISR estimado no resta el costo de lo vendido ($1,011.74 en lo que va del ejercicio): como persona física deduces tus compras de mercancía e insumos cuando las pagas, así que sólo cuentan las que están pagadas y deducibles en tu Buzón de CFDIs.'
+  const SALDO_DEL_SERVER =
+    'El ISR estimado resta $80.00 de devoluciones que se dieron como saldo a favor en lo que va del ejercicio; si tributas por flujo de efectivo, tu contador puede restarlas hasta que tu cliente gaste ese saldo.'
+  const COSTO_EN =
+    'The estimated income tax does not subtract the cost of goods sold ($1,011.74 so far this fiscal year): as an individual you deduct your merchandise and supply purchases when you pay them, so only purchases that are paid and deductible in your CFDI mailbox count.'
+
+  it('🔴 en inglés, sólo el costo de lo vendido (sin tarjetas): su aviso con la cifra, y nunca «$0.00 de tarjetas» (full-testing #509, H1)', () => {
+    const aviso = avisoDeTarjetasDelIsr(
+      {
+        regime: 'GENERAL',
+        avisoTarjetasDeRegalo: COSTO_DEL_SERVER,
+        tarjetasCobradasNoIncluidasCents: 0,
+        pagadoConSaldoIncluidoCents: 0,
+        costoDeVentasNoRestadoCents: 101174,
+      },
+      t,
+    )
+    expect(aviso).toBe(COSTO_EN)
+    expect(aviso).not.toMatch(/gift card/)
+  })
+
+  it('🔴 en inglés, tarjetas + saldo a favor + costo: los tres, en el orden del server', () => {
+    const aviso = avisoDeTarjetasDelIsr(
+      {
+        ...BASE,
+        regime: 'GENERAL',
+        avisoTarjetasDeRegalo: `${AVISO_DEL_SERVER} ${SALDO_DEL_SERVER} ${COSTO_DEL_SERVER}`,
+        devueltoASaldoAvisadoCents: 8000,
+        costoDeVentasNoRestadoCents: 101174,
+      },
+      t,
+    )
+    expect(aviso).toBe(
+      'The estimated income tax does not include $1,500.00 of gift cards sold so far this fiscal year and does include $300.00 paid with gift card balance; your accountant should adjust it using the gift cards report. ' +
+        'The estimated income tax subtracts $80.00 of refunds given as store credit so far this fiscal year; if you file on a cash basis, your accountant can subtract them only once your customer spends that credit. ' +
+        COSTO_EN,
+    )
+  })
+
+  it('en inglés, un server sin esas cifras y sin tarjetas: su texto, antes que un aviso de tarjetas en $0.00', () => {
+    const delServer = {
+      regime: 'GENERAL' as const,
+      avisoTarjetasDeRegalo: SALDO_DEL_SERVER,
+      tarjetasCobradasNoIncluidasCents: 0,
+      pagadoConSaldoIncluidoCents: 0,
+    }
+    expect(avisoDeTarjetasDelIsr(delServer, t)).toBe(SALDO_DEL_SERVER)
+  })
+
+  it('el es de los avisos de saldo a favor y de costo dice lo mismo que el server', () => {
+    const lleno = (plantilla: string, amount: string) => plantilla.replace('{{amount}}', amount)
+    expect(lleno(es.isr.giftCardsNotice.storeCredit, '$80.00')).toBe(SALDO_DEL_SERVER)
+    expect(lleno(es.isr.giftCardsNotice.costOfGoods, '$1,011.74')).toBe(COSTO_DEL_SERVER)
+  })
+
   it('es y en tienen las mismas llaves del aviso, y el es dice lo mismo que el server', () => {
     const hojas = (o: Record<string, unknown>) => Object.keys(o).sort()
     expect(hojas(es.isr.giftCardsNotice)).toEqual(hojas(en.isr.giftCardsNotice))

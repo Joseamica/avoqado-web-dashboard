@@ -48,6 +48,12 @@ export interface IsrProvisionalResponse {
   tarjetasCobradasNoIncluidasCents?: number
   pagadoConSaldoIncluidoCents?: number
   /**
+   * hz:7dc9092c:D18: las cifras de los otros dos avisos que el server pega al de tarjetas (devoluciones a saldo a favor, S8b, y costo
+   * de lo vendido que la persona física no resta, D18); sólo cuando su aviso va en el texto. Opcionales: un server viejo no las manda.
+   */
+  devueltoASaldoAvisadoCents?: number
+  costoDeVentasNoRestadoCents?: number
+  /**
    * hz:7dc9092c:D18 (D18b): RFC de 12 caracteres. En GENERAL la sociedad paga por coeficiente de utilidad (LISR art. 14): ingresos ×
    * coeficiente − PTU − pérdidas, al 30 %. Opcionales: un server viejo no los manda.
    */
