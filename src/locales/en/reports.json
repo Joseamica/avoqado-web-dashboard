@@ -1443,7 +1443,7 @@
   "isr": {
     "title": "Income tax · Provisional payment",
     "subtitle": "Estimate of your monthly income tax (individual, by tax ID).",
-    "preliminarBanner": "ESTIMATE: it excludes prior-year losses and profit-sharing. VAT is computed by real rate (16%/8%/0%) and only falls back to 16% where no rate applies. The general-regime tariff is the 2024/2025 one (in force in 2026 unless newly published). Do not use as a final payment without your accountant.",
+    "preliminarBanner": "ESTIMATE: it excludes profit-sharing. VAT is computed by real rate (16%/8%/0%) and only falls back to 16% where no rate applies. The general-regime tariff is the one for the period's year (2026: Annex 8 of the 2026 RMF). Do not use as a final payment without your accountant.",
     "zeroBody": "No sales collected this period: no income tax accrues. Remember to file even if it is zero.",
     "excedeTope": "Your cumulative income exceeds $3,500,000/year: you can no longer be in RESICO; switch to the general regime.",
     "ingresosMes": "Income collected this month",
