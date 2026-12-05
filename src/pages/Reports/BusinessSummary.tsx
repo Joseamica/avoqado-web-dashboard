@@ -70,8 +70,10 @@ export default function BusinessSummary() {
   const inv = data?.invoicing
   const col = data?.collection
   const rec = data?.reconciliation
-  // «Sin ventas» no es «sin movimientos» (B4b, Codex r5 R5-10): un periodo sólo con devoluciones muestra su resumen.
-  const hasZeroSales = !isLoading && !isError && data?.metrics?.salesCount === 0 && data?.metrics?.refundCount === 0
+  // «Sin ventas» no es «sin movimientos» (B4b, Codex r5 R5-10): un periodo sólo con devoluciones muestra su resumen. Tampoco un
+  // periodo al que sólo le regresó mercancía de ventas anteriores (costo de ventas negativo, hz:fadcb147:D30).
+  const cogsCents = data?.result?.cogsCents ?? 0
+  const hasZeroSales = !isLoading && !isError && data?.metrics?.salesCount === 0 && data?.metrics?.refundCount === 0 && cogsCents === 0
 
   return (
     <div className="p-4 space-y-5 bg-background">
@@ -153,12 +155,14 @@ export default function BusinessSummary() {
               accent="green"
               tooltip={t('businessSummary.netAfterFeesTip')}
             />
-            {/* Costo de ventas + utilidad bruta: solo cuando hay inventario consumido (COGS > 0). */}
-            {(data?.result.cogsCents ?? 0) > 0 && (
+            {/* Costo de ventas + utilidad bruta: sólo si hubo movimiento de inventario. Negativo = regresó al inventario más de lo que
+                salió en el periodo (reembolsos con «Reabastecer» de ventas anteriores, hz:fadcb147:D30): se ve y se explica. */}
+            {cogsCents !== 0 && (
               <>
                 <MetricCard
                   label={t('businessSummary.cogs')}
-                  value={Currency(data?.result.cogsCents ?? 0, true)}
+                  value={Currency(cogsCents, true)}
+                  subValue={cogsCents < 0 ? t('businessSummary.cogsReturned') : undefined}
                   icon={<Boxes className="w-4 h-4" />}
                   accent="red"
                   tooltip={t('businessSummary.cogsTip')}
