@@ -35,9 +35,11 @@ interface POActionsProps {
   hasUnsavedChanges?: boolean
   onSave?: () => void
   isSaving?: boolean
+  /** Con un envío en duda la orden no se edita ni se cancela hasta repetirlo (hz:a66e7173:D14, Codex r5 #4). */
+  bloqueada?: boolean
 }
 
-export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, isSaving = false }: POActionsProps) {
+export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, isSaving = false, bloqueada = false }: POActionsProps) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const navigate = useNavigate()
   const { venueId, fullBasePath } = useCurrentVenue()
@@ -361,6 +363,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   }
 
   const isLoading =
+    bloqueada ||
     approveMutation.isPending ||
     sendMutation.isPending ||
     confirmMutation.isPending ||

@@ -377,6 +377,7 @@ export function IssueRefundSheet({
           {tab === 'items' && itemStep === 'restock' && (
             <RestockBody
               items={restockableItems}
+              qtyOf={effectiveQty}
               selectedIds={restockItemIds}
               onToggle={toggleRestock}
               venueName={venueName}
@@ -416,8 +417,9 @@ export function IssueRefundSheet({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center gap-3 px-6 py-4 border-t border-border/60">
+        {/* Footer — `flex-wrap`: en «Reabastecer existencias» van tres botones y a 375 px no caben en un renglón; sin él,
+            la ventana se ensancha más que la pantalla y corta el importe de la fila (hz:fadcb147:D36). */}
+        <div className="flex flex-wrap items-center justify-end gap-3 px-6 py-4 border-t border-border/60">
           {tab === 'items' && itemStep === 'restock' && (
             <Button
               variant="secondary"
@@ -614,12 +616,15 @@ function ItemsSelectBody({
 
 function RestockBody({
   items,
+  qtyOf,
   selectedIds,
   onToggle,
   venueName,
   t,
 }: {
   items: RefundableItem[]
+  /** Piezas que se devuelven de cada renglón (las mismas del paso anterior): son las que regresan al inventario. */
+  qtyOf: (item: RefundableItem) => number
   selectedIds: Set<string>
   onToggle: (id: string) => void
   venueName?: string
@@ -644,29 +649,33 @@ function RestockBody({
           <span>{t('refund.items.column.item', { defaultValue: 'Artículos' })}</span>
           <span>{t('refund.items.column.amount', { defaultValue: 'Importe' })}</span>
         </div>
-        {items.map(i => (
-          <label
-            key={i.id}
-            className="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-muted/30"
-          >
-            <Checkbox
-              className="mt-0.5"
-              checked={selectedIds.has(i.id)}
-              onCheckedChange={() => onToggle(i.id)}
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                {i.quantity > 1 && (
-                  <Badge variant="secondary" className="font-medium shrink-0">
-                    {i.quantity}x
-                  </Badge>
-                )}
-                <span className="font-medium">{i.productName}</span>
+        {items.map(i => {
+          // hz:fadcb147:D36: lo que de verdad regresa (1 de 2 ⇒ «1x … $100.00»), no el renglón entero.
+          const qty = qtyOf(i)
+          return (
+            <label
+              key={i.id}
+              className="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-muted/30"
+            >
+              <Checkbox
+                className="mt-0.5"
+                checked={selectedIds.has(i.id)}
+                onCheckedChange={() => onToggle(i.id)}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  {i.quantity > 1 && (
+                    <Badge variant="secondary" className="font-medium shrink-0">
+                      {qty}x
+                    </Badge>
+                  )}
+                  <span className="font-medium">{i.productName}</span>
+                </div>
               </div>
-            </div>
-            <span className="font-medium whitespace-nowrap">{Currency(i.chargedTotal ?? i.total)}</span>
-          </label>
-        ))}
+              <span className="font-medium whitespace-nowrap">{Currency(lineRefundAmount(i, qty))}</span>
+            </label>
+          )
+        })}
       </div>
     </>
   )

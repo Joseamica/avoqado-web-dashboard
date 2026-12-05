@@ -105,7 +105,8 @@
     "disclosureInvoiced": "«Facturado» es una aproximación con los CFDIs timbrados del periodo; puede no coincidir al centavo con cada venta.",
     "disclosureResult": "«Ingreso − comisiones» no es utilidad: todavía no resta costo de ventas, nómina ni otros gastos.",
     "cogs": "Costo de ventas",
-    "cogsTip": "Costo del inventario consumido en lo vendido (recetas y productos, FIFO).",
+    "cogsTip": "Costo del inventario consumido en lo vendido (recetas y productos, FIFO). Lo que regresa al inventario por un reembolso con «Reabastecer» se resta en el periodo en que regresa.",
+    "cogsReturned": "Negativo: regresó al inventario más de lo que salió (reembolsos con «Reabastecer» de ventas anteriores).",
     "grossProfit": "Utilidad bruta",
     "grossProfitTip": "Ingreso neto menos costo de ventas. No resta gastos, nómina ni impuestos."
   },
