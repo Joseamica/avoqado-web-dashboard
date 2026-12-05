@@ -264,6 +264,23 @@ it('🔴 respuesta perdida: «No se supo si se guardó» con un solo botón que 
   await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
 })
 
+it('mientras el primer envío viaja no sale «No se supo si se guardó»: el rojo sólo con duda de verdad (QA con red lenta)', async () => {
+  let entra!: (valor: unknown) => void
+  const envio = vi
+    .spyOn(purchaseOrderService, 'recibirEnvio')
+    .mockImplementationOnce(() => new Promise(resolver => (entra = resolver)) as any)
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  guardar()
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
+  entra({ success: true })
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
+  expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
+})
+
 it('un 2xx que no es el del servidor (sin success:true) también queda en duda', async () => {
   vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue('<html>portal</html>' as any)
   mount(conDos)

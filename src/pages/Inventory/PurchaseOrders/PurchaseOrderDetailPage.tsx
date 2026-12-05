@@ -100,7 +100,9 @@ export default function PurchaseOrderDetailPage() {
   // El envío en duda vive fuera del componente (sobrevive a salir y volver a la orden); esto sólo repinta cuando cambia.
   const [, repintar] = useReducer((n: number) => n + 1, 0)
   const orden = venue?.id && poId ? llaveDeLaOrden(venue.id, poId) : null
-  const duda = orden ? envioEnDuda(orden) : undefined
+  // El envío se anota ANTES de mandarlo; mientras viaja por primera vez todavía no hay duda (QA con red lenta, 4-dic).
+  const [enviandoNuevo, setEnviandoNuevo] = useState(false)
+  const duda = orden && !enviandoNuevo ? envioEnDuda(orden) : undefined
   const candado = useCandado()
 
   // Fetch purchase order
@@ -277,6 +279,7 @@ export default function PurchaseOrderDetailPage() {
         if (items.length) {
           envio = { llave: llaveNueva(), items }
           anotarEnvio(orden!, envio)
+          setEnviandoNuevo(true)
         }
       }
       const pedidos = previo ? [] : estadosPorGuardar
@@ -293,6 +296,7 @@ export default function PurchaseOrderDetailPage() {
           !!previo,
         )
         if (desenlace !== 'DUDA') soltarEnvio(orden!)
+        setEnviandoNuevo(false)
       }
       // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): con el envío en duda o rechazado se
       // quedan capturados para el siguiente «Guardar», y no reabren una orden que alguien canceló (Codex r5 #4 y #6).
@@ -363,6 +367,7 @@ export default function PurchaseOrderDetailPage() {
       toast(recargo ? { description: t('actions.receiveSuccess') } : { description: [t('actions.receiveSuccess'), recarga].join('\n') })
     },
     onSettled: () => {
+      setEnviandoNuevo(false)
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
       queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
     },
