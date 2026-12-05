@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
 import type { ReactNode } from 'react'
@@ -15,7 +15,7 @@ import LoyaltySettings from '../LoyaltySettings'
  * chica (siempre a la vista). jsdom no pinta, así que esto fija la estructura; la prueba visual va en el navegador.
  * D27: la sección de expiración dice cómo vence y desde cuándo cuentan los puntos que ya había.
  */
-const h = vi.hoisted(() => ({ config: null as unknown, guardados: [] as unknown[] }))
+const h = vi.hoisted(() => ({ config: null as unknown, guardados: [] as unknown[], espera: null as null | Promise<void> }))
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'cvenue000000000000000000', fullBasePath: '/venues/cafe' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
@@ -31,6 +31,7 @@ vi.mock('@/services/loyalty.service', () => ({
 		getConfig: async () => h.config,
 		updateConfig: async (_v: string, datos: unknown) => {
 			h.guardados.push(datos)
+			if (h.espera) await h.espera
 			return h.config
 		},
 	},
@@ -82,6 +83,7 @@ async function pintar() {
 beforeEach(() => {
 	h.config = CONFIG
 	h.guardados = []
+	h.espera = null
 	zona.actual = 'America/Mexico_City'
 })
 afterEach(() => ponerAncho(anchoOriginal))
@@ -246,5 +248,59 @@ describe('LoyaltySettings · textos (D32)', () => {
 		expect(screen.getByTestId('loyalty-preview-card').querySelector('h3')).toHaveTextContent('Vista previa')
 		expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('title', loyaltyEs.info.loyalty)
 		expect(loyaltyEs.info.loyalty).toMatch(/cómo se ganan/)
+	})
+})
+
+// hz:ca384958:D11: `isPending` de TanStack Query llega un redibujo tarde y el botón sigue vivo: un doble clic mandaba dos PUT.
+describe('LoyaltySettings · «Guardar Cambios» con doble clic (D11)', () => {
+	it('dos y tres clics en el MISMO act mandan UN solo guardado; ya terminado, otro cambio sí guarda', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		let terminar: () => void = () => undefined
+		h.espera = new Promise<void>(resolver => {
+			terminar = resolver
+		})
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+
+		act(() => {
+			boton.click()
+			boton.click()
+			boton.click()
+		})
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		await act(async () => terminar())
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		expect(h.guardados).toHaveLength(1)
+
+		// Ya guardado y con el candado suelto, otro cambio vuelve a guardar.
+		h.espera = null
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '3' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(2))
+		expect(h.guardados[1]).toEqual({ pointsPerDollar: 3 })
+	})
+
+	it('si el guardado falla, el candado se suelta y el siguiente clic vuelve a intentar', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		let fallar: (e: Error) => void = () => undefined
+		h.espera = new Promise<void>((_, rechazar) => {
+			fallar = rechazar
+		})
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		act(() => {
+			boton.click()
+			boton.click()
+		})
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		await act(async () => fallar(new Error('boom')))
+
+		h.espera = null
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(2))
 	})
 })
