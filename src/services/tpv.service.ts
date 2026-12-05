@@ -133,6 +133,22 @@ export const updateTpv = async (venueId: string, tpvId: string, data: { name?: s
   return response.data
 }
 
+/** Varias cajas (hz:de3ca3e4:D1): lo que contesta `PUT …/tpv/:tpvId/caja`. `efectiva: false` = la app vieja aún no la aplica. */
+export interface CajaDelAparatoGuardada {
+  caja: { id: string | null; nombre: string; ninguna: boolean; efectiva: boolean }
+  cambio: boolean
+  efectivoHoyEnLaAnterior: { cents: number; cajaNombre: string } | null
+}
+
+/** Elegir la caja de un aparato (parte 1: sólo la principal o «Ninguna»). Pide `cash-registers:manage`. */
+export const setCajaDelAparato = async (venueId: string, tpvId: string, destino: 'PRINCIPAL' | 'NINGUNA') => {
+  const response = await api.put<CajaDelAparatoGuardada>(`/api/v1/dashboard/venues/${venueId}/tpv/${tpvId}/caja`, {
+    id: null,
+    ninguna: destino === 'NINGUNA',
+  })
+  return response.data
+}
+
 /**
  * Delete a terminal (only non-activated terminals can be deleted)
  * Activated terminals should be RETIRED instead

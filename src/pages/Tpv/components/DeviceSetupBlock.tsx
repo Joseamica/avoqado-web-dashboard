@@ -16,6 +16,7 @@ import { getAreaTicketOverview } from '@/services/areaTickets.service'
 import { esDisenoDeFabrica, superficieDeLaPantalla } from '../customer-display/model'
 import { useCustomerDisplay, usePasosDelCobro } from '../customer-display/queries'
 import { papelCorto, papelDelAparato, type AreaDeLaFicha } from '../papelDelAparato'
+import { CajaDeEsteAparato } from './CajaDeEsteAparato'
 import { DeviceMenusEditor } from './DeviceMenusEditor'
 import type { SeccionDeLaFicha } from './useIrALaSeccion'
 
@@ -36,6 +37,9 @@ export interface FichaDelBloque {
   fulfillmentArea?: AreaDeLaFicha | null
   areaTicketsEnabled?: boolean
   deviceMenus?: DeviceMenusDeLaFicha
+  /** Varias cajas (hz:de3ca3e4:D1): la caja de la ficha. Ausentes = SERVIDOR sin varias cajas (no se pinta el renglón). */
+  cashRegisterId?: string | null
+  sinCaja?: boolean
 }
 
 const PASOS = [
@@ -78,6 +82,7 @@ export function DeviceSetupBlock({
         <dl className="divide-y divide-border">
           <RenglonDelPapel venueId={venueId} tpv={tpv} fullBasePath={fullBasePath} />
           {tpv.deviceMenus && <RenglonDelMenu tpv={tpv} deviceMenus={tpv.deviceMenus} fullBasePath={fullBasePath} />}
+          <CajaDeEsteAparato venueId={venueId} tpv={tpv} />
           {superficie !== 'ninguna' && <RenglonDelCobro tpv={tpv} noCobra={papel?.noCobra ?? false} onGoTo={onGoTo} />}
           {superficie === 'diseno' && can('customer-display:read') && <RenglonDeLaPantalla venueId={venueId} tpv={tpv} onGoTo={onGoTo} />}
         </dl>

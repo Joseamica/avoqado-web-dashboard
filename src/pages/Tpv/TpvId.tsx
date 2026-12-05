@@ -173,6 +173,9 @@ interface TpvData {
   fulfillmentArea?: AreaDeLaFicha | null
   areaTicketsEnabled?: boolean
   deviceMenus?: DeviceMenusDeLaFicha
+  // Varias cajas (hz:de3ca3e4:D1): columnas del aparato tal cual. Un SERVIDOR sin varias cajas no las manda.
+  cashRegisterId?: string | null
+  sinCaja?: boolean
   // Bloqueo de pantalla: el último cambio de la bitácora (hz:5e806e4b). Un SERVIDOR viejo no lo manda.
   screenLock?: { lastChange: ScreenLockLastChange | null }
   // Sólo el POS de Windows lo manda (hz:a5fa2439:D2); se valida campo por campo en `getDevicePerformance`.

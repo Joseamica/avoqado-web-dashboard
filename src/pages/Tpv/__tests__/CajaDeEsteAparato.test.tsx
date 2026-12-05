@@ -1,0 +1,155 @@
+/**
+ * Varias cajas (hz:de3ca3e4:D1, Task 12): «Caja de este aparato» en la ficha. Sólo «Caja principal» y «Ninguna» (las cajas extra
+ * son de la parte 2). Los textos se afirman en español, tal cual los fija el plan.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import es from '@/locales/es/tpv.json'
+
+// jsdom no implementa la captura del puntero que usa el Select de Radix al abrirse.
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.releasePointerCapture = () => {}
+
+const h = vi.hoisted(() => ({ permisos: [] as string[], setCaja: vi.fn() }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p) }) }))
+vi.mock('@/services/tpv.service', () => ({ setCajaDelAparato: h.setCaja }))
+// El `t` de verdad con el JSON en español: así la prueba afirma el texto exacto, no la llave.
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (k: string, o?: Record<string, string>) => {
+      const v = k.split('.').reduce<unknown>((acc, p) => (acc as Record<string, unknown> | undefined)?.[p], es)
+      if (typeof v !== 'string') return k
+      return v.replace(/\{\{(\w+)\}\}/g, (_m, n: string) => o?.[n] ?? '')
+    },
+  }),
+}))
+
+import { CajaDeEsteAparato, type FichaDeLaCaja } from '../components/CajaDeEsteAparato'
+
+const PRINCIPAL = 'Caja principal'
+const NINGUNA = 'Ninguna — no pide caja; su efectivo sólo sale en «Cierre del día»'
+const APLICA = 'Cambia desde el siguiente cobro (si el aparato está sin internet, al conectarse). Lo que ya cobró se queda en su caja.'
+
+const pos = (extra: Partial<FichaDeLaCaja> = {}): FichaDeLaCaja => ({
+  id: 't1',
+  name: 'Caja 1',
+  type: 'POS_ANDROID',
+  cashRegisterId: null,
+  sinCaja: false,
+  ...extra,
+})
+const respuesta = (ninguna: boolean, efectiva = true) => ({
+  caja: { id: null, nombre: ninguna ? 'Ninguna' : PRINCIPAL, ninguna, efectiva },
+  cambio: true,
+  efectivoHoyEnLaAnterior: null,
+})
+
+const pintar = (tpv: FichaDeLaCaja) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <CajaDeEsteAparato venueId="v1" tpv={tpv} />
+    </QueryClientProvider>,
+  )
+
+const selector = () => screen.getByRole('combobox', { name: 'Caja de este aparato' })
+
+describe('CajaDeEsteAparato', () => {
+  beforeEach(() => {
+    h.permisos = ['cash-registers:manage']
+  })
+
+  it('muestra la caja del aparato y ofrece «Caja principal» y «Ninguna» en un POS', async () => {
+    const user = userEvent.setup()
+    pintar(pos())
+    expect(selector()).toHaveTextContent(PRINCIPAL)
+    await user.click(selector())
+    expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([PRINCIPAL, NINGUNA])
+  })
+
+  it('un aparato en «Ninguna» lo dice', () => {
+    pintar(pos({ sinCaja: true }))
+    expect(selector()).toHaveTextContent(NINGUNA)
+  })
+
+  it('al cambiar llama al PUT, dice «Guardando…» mientras tanto y luego cuándo aplica', async () => {
+    const user = userEvent.setup()
+    let responder: (r: unknown) => void = () => {}
+    h.setCaja.mockReturnValue(new Promise(r => (responder = r)))
+    pintar(pos())
+    await user.click(selector())
+    await user.click(await screen.findByRole('option', { name: NINGUNA }))
+    expect(h.setCaja).toHaveBeenCalledWith('v1', 't1', 'NINGUNA')
+    expect(selector()).toBeDisabled()
+    expect(selector()).toHaveTextContent('Guardando…')
+    responder(respuesta(true))
+    expect(await screen.findByText(APLICA)).toBeInTheDocument()
+    await waitFor(() => expect(selector()).toBeEnabled())
+    expect(selector()).toHaveTextContent(NINGUNA)
+  })
+
+  it('con efectiva: false dice que hay que actualizar la app', async () => {
+    const user = userEvent.setup()
+    h.setCaja.mockResolvedValue(respuesta(true, false))
+    pintar(pos())
+    await user.click(selector())
+    await user.click(await screen.findByRole('option', { name: NINGUNA }))
+    expect(await screen.findByText('Actualiza la app de Caja 1 para pasarla a Ninguna')).toBeInTheDocument()
+  })
+
+  it('si el SERVIDOR lo rechaza, sale su texto y el selector regresa a lo de antes', async () => {
+    const user = userEvent.setup()
+    h.setCaja.mockRejectedValue({
+      response: { status: 409, data: { message: 'Este aparato ya no es de esta sucursal. Recarga la página.', code: 'TERMINAL_MOVED' } },
+    })
+    pintar(pos())
+    await user.click(selector())
+    await user.click(await screen.findByRole('option', { name: NINGUNA }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este aparato ya no es de esta sucursal. Recarga la página.')
+    expect(selector()).toHaveTextContent(PRINCIPAL)
+    expect(screen.queryByText(APLICA)).not.toBeInTheDocument()
+  })
+
+  it('sin respuesta (red) no finge: no sabe si quedó y relee', async () => {
+    const user = userEvent.setup()
+    h.setCaja.mockRejectedValue({ message: 'Network Error' })
+    pintar(pos())
+    await user.click(selector())
+    await user.click(await screen.findByRole('option', { name: NINGUNA }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No supimos si se guardó')
+  })
+
+  it('doble elección rápida: un solo PUT (el selector se apaga mientras guarda)', async () => {
+    const user = userEvent.setup()
+    h.setCaja.mockReturnValue(new Promise(() => {}))
+    pintar(pos())
+    await user.click(selector())
+    await user.click(await screen.findByRole('option', { name: NINGUNA }))
+    await user.click(selector())
+    expect(screen.queryByRole('option')).not.toBeInTheDocument()
+    expect(h.setCaja).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin «Administrar cajas» el selector está apagado y dice por qué', () => {
+    h.permisos = []
+    pintar(pos())
+    expect(selector()).toBeDisabled()
+    expect(screen.getByText('Necesitas el permiso «Administrar cajas» para cambiarla.')).toBeInTheDocument()
+  })
+
+  it('una TPV no ofrece «Ninguna»', async () => {
+    const user = userEvent.setup()
+    pintar(pos({ type: 'TPV_ANDROID' }))
+    await user.click(selector())
+    expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([PRINCIPAL])
+  })
+
+  it('no aparece en impresoras ni KDS, ni con un SERVIDOR que todavía no manda la caja', () => {
+    const { unmount } = pintar(pos({ type: 'KDS' }))
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    unmount()
+    pintar(pos({ sinCaja: undefined }))
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+})
