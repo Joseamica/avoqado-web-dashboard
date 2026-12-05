@@ -149,6 +149,7 @@
     "received": "Recibido",
     "damaged": "Dañado",
     "notProcessed": "No tramitado",
+    "replacementHint": "Si el proveedor lo repone, regístralo en una orden de compra nueva.",
     "actions": {
       "approve": "Aprobar",
       "reject": "Rechazar",

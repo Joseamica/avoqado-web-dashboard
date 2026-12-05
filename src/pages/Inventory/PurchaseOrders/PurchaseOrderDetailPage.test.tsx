@@ -526,3 +526,12 @@ it('🔴 una recarga que trae otra cosa (un portal con 200) no borra la orden ni
   expect(screen.getByText('Azucar')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'actions.receiveRepeat' })).toBeInTheDocument()
 })
+
+it('al marcar un renglón «Dañado» avisa que la reposición va en una orden nueva (hz:a66e7173:D16)', async () => {
+  mount({ ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } as PurchaseOrder)
+  await screen.findByText('Azucar')
+  expect(screen.queryByText('details.replacementHint')).toBeNull()
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  expect(screen.getByText('details.replacementHint')).toBeInTheDocument()
+})

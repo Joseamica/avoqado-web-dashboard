@@ -149,6 +149,7 @@
     "received": "Received",
     "damaged": "Damaged",
     "notProcessed": "Not processed",
+    "replacementHint": "If the supplier replaces it, record it in a new purchase order.",
     "actions": {
       "approve": "Approve",
       "reject": "Reject",
