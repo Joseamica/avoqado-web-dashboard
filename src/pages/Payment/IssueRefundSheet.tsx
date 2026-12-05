@@ -417,8 +417,9 @@ export function IssueRefundSheet({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center gap-3 px-6 py-4 border-t border-border/60">
+        {/* Footer — `flex-wrap`: en «Reabastecer existencias» van tres botones y a 375 px no caben en un renglón; sin él,
+            la ventana se ensancha más que la pantalla y corta el importe de la fila (hz:fadcb147:D36). */}
+        <div className="flex flex-wrap items-center justify-end gap-3 px-6 py-4 border-t border-border/60">
           {tab === 'items' && itemStep === 'restock' && (
             <Button
               variant="secondary"
