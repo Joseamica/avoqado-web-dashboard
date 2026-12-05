@@ -72,7 +72,7 @@ export default function BusinessSummary() {
   const rec = data?.reconciliation
   // «Sin ventas» no es «sin movimientos» (B4b, Codex r5 R5-10): un periodo sólo con devoluciones muestra su resumen. Tampoco un
   // periodo al que sólo le regresó mercancía de ventas anteriores (costo de ventas negativo, hz:fadcb147:D30).
-  const cogsCents = data?.result.cogsCents ?? 0
+  const cogsCents = data?.result?.cogsCents ?? 0
   const hasZeroSales = !isLoading && !isError && data?.metrics?.salesCount === 0 && data?.metrics?.refundCount === 0 && cogsCents === 0
 
   return (
