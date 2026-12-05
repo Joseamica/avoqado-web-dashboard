@@ -268,10 +268,7 @@ export const purchaseOrderService = {
   /**
    * Get all purchase orders for a venue
    */
-  getPurchaseOrders: async (
-    venueId: string,
-    filters?: { status?: PurchaseOrderStatus[]; supplierId?: string }
-  ) => {
+  getPurchaseOrders: async (venueId: string, filters?: { status?: PurchaseOrderStatus[]; supplierId?: string }) => {
     const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders`, { params: filters })
     return data
   },
@@ -364,15 +361,8 @@ export const purchaseOrderService = {
   /**
    * Update purchase order fees (tax rate and/or commission rate)
    */
-  updatePurchaseOrderFees: async (
-    venueId: string,
-    poId: string,
-    fees: { taxRate?: number; commissionRate?: number }
-  ) => {
-    const { data } = await api.put(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/fees`,
-      fees
-    )
+  updatePurchaseOrderFees: async (venueId: string, poId: string, fees: { taxRate?: number; commissionRate?: number }) => {
+    const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/fees`, fees)
     return data
   },
 
@@ -387,11 +377,25 @@ export const purchaseOrderService = {
       receiveStatus: PurchaseOrderItemStatus
       quantityReceived?: number
       notes?: string
-    }
+    },
   ) => {
-    const { data } = await api.put(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/items/${itemId}/status`,
-      status
+    // Sin la repetición sola tras un error de red (hz:a66e7173:D14): el panel dice qué renglón no se supo y recarga la orden.
+    const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/items/${itemId}/status`, status, {
+      repetible: false,
+    })
+    return data
+  },
+
+  /**
+   * «Recibir artículo» del panel (hz:a66e7173:D14): manda cuántos llegaron AHORA de cada renglón (nunca el total) con un número
+   * de envío. La misma ruta de servicio que la tablet: repetir el mismo número no suma dos veces. Sin la repetición sola del
+   * cliente HTTP: si la respuesta se pierde, sólo el botón «Repetir» vuelve a mandarlo, con el mismo número.
+   */
+  recibirEnvio: async (venueId: string, poId: string, items: { itemId: string; receivedQuantity: number }[], llave: string) => {
+    const { data } = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/receive-delivery`,
+      { items },
+      { headers: { 'Idempotency-Key': llave }, repetible: false },
     )
     return data
   },
@@ -400,9 +404,7 @@ export const purchaseOrderService = {
    * Recalculate purchase order status based on item statuses
    */
   recalculateStatus: async (venueId: string, poId: string) => {
-    const { data } = await api.post(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/recalculate-status`
-    )
+    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/recalculate-status`)
     return data
   },
 
@@ -410,10 +412,7 @@ export const purchaseOrderService = {
    * Mark all items in a purchase order as RECEIVED
    */
   receiveAllItems: async (venueId: string, poId: string, receivedDate?: string) => {
-    const { data } = await api.post(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/receive-all`,
-      { receivedDate }
-    )
+    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/receive-all`, { receivedDate })
     return data
   },
 
@@ -421,26 +420,17 @@ export const purchaseOrderService = {
    * Mark all items in a purchase order as NOT_PROCESSED
    */
   receiveNoItems: async (venueId: string, poId: string, reason?: string) => {
-    const { data } = await api.post(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/receive-none`,
-      { reason }
-    )
+    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/receive-none`, { reason })
     return data
   },
 
   /**
    * Generate labels for purchase order items
    */
-  generateLabels: async (
-    venueId: string,
-    poId: string,
-    config: LabelGenerationConfig
-  ): Promise<{ blob: Blob; totalLabels: number }> => {
-    const response = await api.post(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/labels`,
-      config,
-      { responseType: 'blob' }
-    )
+  generateLabels: async (venueId: string, poId: string, config: LabelGenerationConfig): Promise<{ blob: Blob; totalLabels: number }> => {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/labels`, config, {
+      responseType: 'blob',
+    })
 
     const totalLabels = parseInt(response.headers['x-total-labels'] || '0', 10)
 
@@ -454,10 +444,7 @@ export const purchaseOrderService = {
    * Generate PDF for purchase order
    */
   generatePDF: async (venueId: string, poId: string): Promise<Blob> => {
-    const response = await api.get(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/pdf`,
-      { responseType: 'blob' }
-    )
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/pdf`, { responseType: 'blob' })
 
     return response.data
   },
