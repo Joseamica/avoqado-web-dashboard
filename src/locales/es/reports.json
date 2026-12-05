@@ -1443,8 +1443,8 @@
   },
   "isr": {
     "title": "ISR · Pago provisional",
-    "subtitle": "Estimación de tu ISR del mes (persona física, por RFC).",
-    "preliminarBanner": "ESTIMACIÓN: no incluye la PTU. El IVA se calcula por tasa real (16%/8%/0%) y sólo cae a 16% donde no haya tasa. La tarifa del régimen general es la del año del periodo (2026: Anexo 8 de la RMF 2026). No lo uses como pago final sin tu contador.",
+    "subtitle": "Estimación de tu ISR del mes (por RFC).",
+    "preliminarBanner": "ESTIMACIÓN: la persona física no resta la PTU; la sociedad resta la PTU pagada que captures. El IVA se calcula por tasa real (16%/8%/0%) y sólo cae a 16% donde no haya tasa. La tarifa del régimen general es la del año del periodo (2026: Anexo 8 de la RMF 2026). No lo uses como pago final sin tu contador.",
     "zeroBody": "Sin ventas cobradas este periodo: no se causa ISR. Recuerda presentar tu declaración aunque sea en ceros.",
     "excedeTope": "Tus ingresos acumulados rebasan los $3,500,000 anuales: ya no puedes tributar en RESICO; cambia a régimen general.",
     "ingresosMes": "Ingresos cobrados del mes",
@@ -1465,13 +1465,45 @@
     "retencionesIsrHint": "ISR que tus clientes morales te retuvieron (capturado abajo). Reduce tu ISR a pagar.",
     "perdidasAnteriores": "Pérdidas de ejercicios anteriores",
     "perdidasHint": "Pérdida fiscal de años previos aplicada este periodo (capturada abajo, topada a tu utilidad).",
+    "coeficienteRow": "Coeficiente de utilidad",
+    "coeficienteDesdeHint": "El que capturaste desde {{mes}} (abajo).",
+    "coeficienteCero": "Coeficiente 0: este mes no hay pago provisional.",
+    "ptuAplicada": "PTU pagada (aplicada hasta este mes)",
+    "ptuAplicadaHint": "La PTU pagada en el ejercicio se resta en partes iguales de mayo a diciembre, sin pasar de la utilidad.",
+    "utilidadSociedadHint": "Ingresos × coeficiente − PTU − pérdidas.",
+    "isrCausadoSociedad": "ISR causado (30 %)",
+    "pagosPreviosSociedad": "Pagos provisionales previos (estimado)",
+    "pagosPreviosSociedadHint": "Estimado: supone que pagaste lo que este cálculo decía cada mes. Si pagaste otra cantidad, tu contador lo ajusta.",
+    "retencionesIsrSociedadHint": "ISR que te retuvieron de enero a este mes (capturado abajo), por ejemplo el de los bancos sobre intereses. Se acredita al pago.",
+    "faltaCoeficiente": {
+      "title": "Falta el coeficiente de utilidad",
+      "body": "Tu RFC es de una sociedad: su pago provisional se calcula con el coeficiente de utilidad de su última declaración anual (el SAT lo precarga en tu pago provisional), y falta el de {{mes}}. Captúralo abajo; si ese mes no te tocaba pago provisional (primer año de operaciones, o enero y febrero del segundo), captura 0."
+    },
+    "rfcVariasOrgs": {
+      "title": "Este RFC está en varias organizaciones",
+      "body": "El ISR de una sociedad usa un solo coeficiente de utilidad y este RFC está en más de una organización de Avoqado. Escríbenos a soporte para dejarlo en una sola."
+    },
+    "coeficiente": {
+      "title": "Coeficiente de utilidad (sociedad)",
+      "description": "Es el de tu última declaración anual: el SAT lo precarga en tu pago provisional. Se captura una vez y aplica desde el mes que elijas hasta que captures otro (por ejemplo, al presentar tu anual). Captura 0 si ese mes no te toca pago provisional. La PTU pagada en el ejercicio se resta de mayo a diciembre.",
+      "coefLabel": "Coeficiente (hasta 4 decimales)",
+      "ptuLabel": "PTU pagada en el ejercicio (pesos)",
+      "vigente": "Vigente: {{coef}} desde {{mes}}.",
+      "sinCapturar": "Aún no capturado.",
+      "save": "Guardar desde {{mes}}",
+      "saving": "Guardando…",
+      "saved": "Coeficiente guardado desde {{mes}}",
+      "saveError": "No se pudo guardar el coeficiente",
+      "soloLectura": "Sólo quien administra la contabilidad puede cambiarlo.",
+      "ptuInvalida": "La PTU va en pesos, sin signo y con hasta 2 decimales."
+    },
     "isrAPagar": "ISR a pagar (estimado)",
     "regime": {
       "RESICO": "RESICO",
       "GENERAL": "Régimen general"
     },
     "disclosureEstimate": "Es una estimación: el ISR definitivo lo calcula y presenta tu contador.",
-    "disclosureRegime": "RESICO aplica una tasa baja (1%–2.5%) sobre lo cobrado, sin deducciones. El régimen general aplica la tarifa progresiva sobre tu utilidad (ingresos − deducciones).",
+    "disclosureRegime": "RESICO aplica una tasa baja (1%–2.5%) sobre lo cobrado, sin deducciones. En régimen general, la persona física paga la tarifa progresiva sobre su utilidad (ingresos − deducciones) y la sociedad (RFC de 12) el 30 % de sus ingresos × su coeficiente de utilidad.",
     "giftCardsNotice": {
       "main": "El ISR estimado {{sold}} y {{balance}}; tu contador debe ajustarlo con el reporte de tarjetas.",
       "soldNotIncluded": "no incluye {{amount}} de tarjetas de regalo cobradas {{when}}",
@@ -1484,6 +1516,7 @@
     "disclosureTariff": "No incluye IVA, IMSS, ISR de nómina ni impuesto sobre nóminas estatal; esos se calculan aparte.",
     "retencion": {
       "title": "Retención en ventas del periodo",
+      "descriptionSociedad": "Captura el ISR que te retuvieron en este mes (por ejemplo, el de los bancos sobre tus intereses) para acreditarlo, y el IVA retenido si hubo. El ISR de la sociedad suma lo retenido de enero a este mes. Déjalo en cero o vacío si no te retuvieron.",
       "description": "Si tus clientes son personas MORALES, te retuvieron ISR e IVA al pagarte. Captúralo aquí para que tu ISR e IVA a pagar no queden inflados. Déjalo en cero o vacío si no te retuvieron.",
       "isrLabel": "ISR retenido (pesos)",
       "ivaLabel": "IVA retenido (pesos)",

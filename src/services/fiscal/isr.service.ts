@@ -47,6 +47,19 @@ export interface IsrProvisionalResponse {
    */
   tarjetasCobradasNoIncluidasCents?: number
   pagadoConSaldoIncluidoCents?: number
+  /**
+   * hz:7dc9092c:D18 (D18b): RFC de 12 caracteres. En GENERAL la sociedad paga por coeficiente de utilidad (LISR art. 14): ingresos ×
+   * coeficiente − PTU − pérdidas, al 30 %. Opcionales: un server viejo no los manda.
+   */
+  personaMoral?: boolean
+  /** D18b · sociedad: la retención de ISR acumulada del ejercicio, la que se acredita (`retencionesIsrCents` es la del mes). */
+  retencionesIsrAcumCents?: number
+  coeficienteDeUtilidad?: number | null
+  /** Mes AAAA-MM desde el que aplica el coeficiente usado. */
+  coeficienteDesde?: string | null
+  /** PTU pagada en el ejercicio (capturada) y la parte que se restó hasta este mes (octavos de mayo a diciembre, topada). */
+  ptuPagadaCents?: number
+  ptuAplicadaCents?: number
 }
 
 export async function getIsrProvisional(venueId: string, period?: string, regime: IsrRegime = 'RESICO'): Promise<IsrProvisionalResponse> {
@@ -59,4 +72,57 @@ export async function getIsrProvisional(venueId: string, period?: string, regime
 export const isrKeys = {
   all: ['isr'] as const,
   byPeriod: (venueId: string | null, period: string, regime: IsrRegime) => [...isrKeys.all, venueId, period, regime] as const,
+}
+
+/**
+ * D18b: los dos 409 con los que el ISR de una sociedad NO tiene número (falta el coeficiente de enero, o el RFC está en varias
+ * organizaciones). No se reintentan ni se muestran importes: es un dato que falta, no una falla.
+ */
+export const CODIGOS_SIN_NUMERO = ['FALTA_COEFICIENTE_DE_UTILIDAD', 'RFC_EN_VARIAS_ORGANIZACIONES'] as const
+export type CodigoSinNumero = (typeof CODIGOS_SIN_NUMERO)[number]
+type RespuestaDeError = { response?: { data?: { code?: unknown; details?: { periodo?: unknown } } } } | null | undefined
+
+export function codigoSinNumero(error: unknown): CodigoSinNumero | null {
+  const code = (error as RespuestaDeError)?.response?.data?.code
+  return CODIGOS_SIN_NUMERO.find(c => c === code) ?? null
+}
+
+/** El mes AAAA-MM cuyo coeficiente falta (el enero del ejercicio), si el server lo mandó. */
+export function periodoSinCoeficiente(error: unknown): string | null {
+  const p = (error as RespuestaDeError)?.response?.data?.details?.periodo
+  return typeof p === 'string' && /^\d{4}-\d{2}$/.test(p) ? p : null
+}
+
+/** Coeficiente de utilidad de una sociedad (D18b), «desde» un mes. accounting:read / accounting:manage. */
+export interface ProfitCoefficientResponse {
+  needsFiscalSetup: boolean
+  personaMoral: boolean
+  rfc: string | null
+  period: string
+  coeficiente: number | null
+  desde: string | null
+  ptuPagadaCents: number
+  capturadoEnEsteMes: boolean
+  /** El RFC está en locales de otra organización: el SERVIDOR niega la captura (409). Opcional: el SERVIDOR de D18b r1 no lo mandaba. */
+  rfcEnVariasOrganizaciones?: boolean
+}
+
+export async function getProfitCoefficient(venueId: string, period: string): Promise<ProfitCoefficientResponse> {
+  const res = await api.get<ProfitCoefficientResponse>(`/api/v1/dashboard/venues/${venueId}/accounting/isr-coefficient`, {
+    params: { period },
+  })
+  return res.data
+}
+
+export async function setProfitCoefficient(
+  venueId: string,
+  input: { period: string; coeficiente: number; ptuPagadaCents?: number },
+): Promise<ProfitCoefficientResponse> {
+  const res = await api.put<ProfitCoefficientResponse>(`/api/v1/dashboard/venues/${venueId}/accounting/isr-coefficient`, input)
+  return res.data
+}
+
+export const profitCoefficientKeys = {
+  all: ['isrCoefficient'] as const,
+  byPeriod: (venueId: string | null, period: string) => [...profitCoefficientKeys.all, venueId, period] as const,
 }
