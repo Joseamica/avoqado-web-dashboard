@@ -472,4 +472,17 @@ describe('Isr · sociedad en régimen general (D18b)', () => {
     expect(screen.queryByText('isr.coeficienteRow')).not.toBeInTheDocument()
     expect(container.querySelector('[data-tour="isr-coeficiente"]')).toBeNull()
   })
+
+  it('🔴 persona física: sin el renglón «Costo de ventas», que el servidor manda siempre en 0 desde D18 (revisión de apps viejas, 5-dic)', () => {
+    conRespuesta({
+      isError: false,
+      error: null,
+      data: { ...SOCIEDAD, rfc: 'CACX7605101P8', personaMoral: false, coeficienteDeUtilidad: null, coeficienteDesde: null },
+    })
+    pantalla()
+    aGeneral()
+    expect(screen.getByText('isr.deduccionesAcum')).toBeInTheDocument()
+    expect(screen.queryByText('isr.costoVentasAcum')).not.toBeInTheDocument()
+    expect(screen.queryByText('isr.costoVentasHint')).not.toBeInTheDocument()
+  })
 })
