@@ -51,6 +51,22 @@ export interface OnlineOrderingSettings {
   cardOnlineNadie?: boolean
   /** D661: ¿esa tarjeta se ofrece AHORA? Sólo mientras una caja actualizada avisa a tiempo. Opcional: un servidor viejo no lo manda. */
   cardNadie?: { enabled: boolean; lastAlertAt: string | null; fastAlertAt: string | null; offeredNow: boolean }
+  /** «Recibir pedidos aunque no haya nadie en caja» (sólo con «Nadie»). Opcional: un servidor viejo no lo manda y el panel no pinta el interruptor. */
+  prepareOnArrival?: boolean
+  /** Ninguna caja puede recibir esos pedidos todavía (prender se rechaza con 409 `NO_AL_LLEGAR_DEVICE`). */
+  alLlegarBloqueo?: 'NO_AL_LLEGAR_DEVICE' | null
+  /** Cajas vistas en 7 días que no verán los pedidos al llegar hasta actualizarse (tope 100). */
+  alLlegarCajasViejas?: CajaVieja[]
+  alLlegarCajasViejasHayMas?: boolean
+}
+
+export interface CajaVieja {
+  deviceKey: string
+  terminalId: string | null
+  nombre: string | null
+  app: 'TPV_PAX' | 'TPV_NEXGO' | 'POS' | 'DESCONOCIDA'
+  version: string | null
+  camino: 'AVISO_TPV' | 'TMS' | 'ACTUALIZADOR_POS' | 'ABRIR_APP_NUEVA'
 }
 
 export type CardMerchantStatus = 'NOT_CONNECTED' | 'NOT_CHARGEABLE' | 'READY'
@@ -65,7 +81,7 @@ export type OnlineOrderingSettingsSaved = Omit<OnlineOrderingSettings, 'store' |
 export type OnlineOrderingSettingsInput = Pick<
   OnlineOrderingSettings,
   'enabled' | 'minOrderAmount' | 'defaultPrepMinutes' | 'acceptsPayAtPickup' | 'acceptsCardOnline' | 'manualPause' | 'pausedUntil' | 'hours'
-> & { requiresAcceptance: boolean; cardOnlineNadie: boolean }
+> & { requiresAcceptance: boolean; cardOnlineNadie: boolean; prepareOnArrival: boolean }
 
 /** 400 del PUT /settings cuando falta algo para abrir la tienda. */
 export interface StoreRequirementsMissingBody {
@@ -186,6 +202,22 @@ export interface FolioOrder extends InboxOrder {
   channel?: string | null
 }
 
+/** Un pedido guardado «Se prepara al llegar» (sin caja prendida o fuera de horario). `total` en PESOS. */
+export interface GuardadoParaCaja {
+  guardadoId: string
+  folio: string
+  customerName: string | null
+  total: number
+  lines: Array<{ name: string; quantity: number; note?: string | null; modifiers?: Array<{ name: string; quantity: number }> }>
+  valeHasta: string
+  abrimos: string | null
+  createdAt: string
+  /** `null` = vivo; cerrado en las últimas 2 h si trae valor. `YA_LLEGO` sólo lo escribe el panel en su caché al cancelar (el SERVIDOR no lista un guardado que llegó: ya es un folio de «Por pagar»). */
+  desenlace: null | 'VENCIDO' | 'CANCELADO' | 'YA_LLEGO'
+}
+
+export type GuardadoCancelOutcome = 'CANCELADO' | 'CANCELADO_POR_CLIENTA' | 'YA_LLEGO' | 'VENCIDO'
+
 /** `GET …/online-ordering/orders/to-pay` (sin latido: el panel no cuenta como aparato que cobra). Dinero en PESOS. */
 export interface ToPayResponse {
   serverTime: string
@@ -193,10 +225,12 @@ export interface ToPayResponse {
   requiresAcceptance: boolean
   showTile: boolean
   pollSeconds: number
-  counts: { toPay: number; toDeliver: number }
+  counts: { toPay: number; toDeliver: number; alLlegar?: number }
   toPay: FolioOrder[]
   toDeliver: FolioOrder[]
-  nextCursors: { toPay: string | null; toDeliver: string | null }
+  /** Ausente en un servidor viejo. */
+  alLlegar?: GuardadoParaCaja[]
+  nextCursors: { toPay: string | null; toDeliver: string | null; alLlegar?: string | null }
   store: (StoreState & { status: StoreStatus }) | null
 }
 
