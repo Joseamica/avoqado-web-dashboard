@@ -279,4 +279,24 @@ describe('ficha de producto: el costo al cambiar a venta por peso (D19)', () => 
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
     expect(svc.updateProduct.mock.calls[0][2]).not.toHaveProperty('cost')
   })
+
+  // hz:fadcb147:D29: el SERVIDOR vacía el costo si cambia la forma de venta y el costo no viaja; confirmar el MISMO número debe viajar.
+  it('pasar a peso y confirmar el mismo número: el costo viaja igual', async () => {
+    svc.getProduct.mockResolvedValue({ ...producto('REGULAR'), cost: 40 })
+    pintar()
+    await userEvent.click(await screen.findByRole('switch', { name: 'products.detail.soldByWeight' }))
+    await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' })) // D19: lleva al costo por kilo
+    await userEvent.type(await screen.findByLabelText('products.detail.inventory.costPerKg'), '40')
+    await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
+    await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
+    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ soldByWeight: true, unit: 'KILOGRAM', cost: 40 })
+  })
+
+  it('REGRESIÓN — sin cambiar la forma de venta, el mismo costo no viaja', async () => {
+    svc.getProduct.mockResolvedValue({ ...producto('REGULAR'), cost: 40 })
+    pintar()
+    await guardarSinTocarElTipo()
+    await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
+    expect(svc.updateProduct.mock.calls[0][2]).not.toHaveProperty('cost')
+  })
 })

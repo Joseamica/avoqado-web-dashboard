@@ -1,0 +1,53 @@
+import { expect, it, vi } from 'vitest'
+import { anotarEnvio, cantidadQueLlego, desenlaceDe, envioEnDuda, faltaPorRecibir, soltarEnvio } from './recepcionDelPanel'
+
+const error = (status?: number, code?: string) => ({
+  ok: false as const,
+  error: status ? { response: { status, data: { code, message: 'texto del servidor' } } } : new Error('red'),
+})
+
+it('cantidadQueLlego: mayor que 0 y a lo más 3 decimales (Codex r3 #2)', () => {
+  expect(cantidadQueLlego('1.5')).toBe(1.5)
+  expect(cantidadQueLlego(' 2,25 ')).toBe(2.25)
+  expect(cantidadQueLlego('0.001')).toBe(0.001)
+  for (const malo of ['0', '0.000', '-1', '0.0004', '1e3', 'abc', '', '1.2.3']) expect(cantidadQueLlego(malo)).toBeNull()
+})
+
+it('faltaPorRecibir sin ruido del flotante', () => {
+  expect(faltaPorRecibir(1.7, 0.6)).toBe(1.1)
+  expect(faltaPorRecibir(3, 5)).toBe(0)
+})
+
+it('desenlaceDe: sólo un success:true es GUARDADO; sin respuesta, 5xx, 408 y 429 son DUDA', () => {
+  expect(desenlaceDe({ ok: true, data: { success: true } }, false)).toBe('GUARDADO')
+  expect(desenlaceDe({ ok: true, data: '<html>' }, false)).toBe('DUDA')
+  for (const s of [undefined, 500, 502, 408, 429]) expect(desenlaceDe(error(s), false)).toBe('DUDA')
+})
+
+it('desenlaceDe: un 4xx es RECHAZADO; tras una duda, sólo 401/403 siguen en duda', () => {
+  expect(desenlaceDe(error(400), false)).toBe('RECHAZADO')
+  expect(desenlaceDe(error(401), false)).toBe('RECHAZADO')
+  expect(desenlaceDe(error(400), true)).toBe('RECHAZADO')
+  expect(desenlaceDe(error(404), true)).toBe('RECHAZADO')
+  expect(desenlaceDe(error(409, 'RECEIVE_KEY_REUSED'), true)).toBe('RECHAZADO')
+  expect(desenlaceDe(error(401), true)).toBe('DUDA')
+  expect(desenlaceDe(error(403), true)).toBe('DUDA')
+})
+
+it('desenlaceDe: tras una duda, un 4xx sin el cuerpo del servidor (HTML de un intermediario) sigue en duda (Codex r5 #3)', () => {
+  const html = { response: { status: 404, data: '<html>Not Found</html>' } }
+  expect(desenlaceDe({ ok: false, error: html }, true)).toBe('DUDA')
+  expect(desenlaceDe({ ok: false, error: html }, false)).toBe('RECHAZADO')
+})
+
+it('si la pestaña no deja guardar, la duda vive en la memoria de la página (Codex r5 #2)', () => {
+  const guardar = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('QuotaExceededError')
+  })
+  const envio = { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4 }] }
+  anotarEnvio('v:po-lleno', envio)
+  expect(envioEnDuda('v:po-lleno')).toEqual(envio)
+  soltarEnvio('v:po-lleno')
+  expect(envioEnDuda('v:po-lleno')).toBeUndefined()
+  guardar.mockRestore()
+})

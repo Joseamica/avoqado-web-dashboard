@@ -198,9 +198,12 @@ export default function ProductId() {
         ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
       }
 
-      // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo).
+      // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
+      // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
       const costo = Number(formValues.costPerUnit)
-      if (trackInventory && inventoryMethod === 'QUANTITY' && costo > 0 && costo !== Number(data?.cost)) payload.cost = costo
+      const cambioLaForma = !!formValues.soldByWeight !== !!data?.soldByWeight
+      if (trackInventory && inventoryMethod === 'QUANTITY' && costo > 0 && (cambioLaForma || costo !== Number(data?.cost)))
+        payload.cost = costo
 
       // Add unit if tracking inventory
       if (trackInventory && formValues.unit) {
