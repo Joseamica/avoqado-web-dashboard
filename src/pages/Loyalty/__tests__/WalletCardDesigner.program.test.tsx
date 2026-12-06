@@ -5,6 +5,8 @@ import i18next from 'i18next'
 import type { ReactElement } from 'react'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { describe, expect, it, vi } from 'vitest'
+import commonEn from '@/locales/en/common.json'
+import loyaltyEn from '@/locales/en/loyalty.json'
 import commonEs from '@/locales/es/common.json'
 import loyaltyEs from '@/locales/es/loyalty.json'
 import WalletCardDesigner from '../WalletCardDesigner'
@@ -138,6 +140,7 @@ async function pintar(
     servidorViejo?: boolean
     categoriasFallan?: number
     sinPermisos?: string[]
+    idioma?: 'es' | 'en'
   } = {},
 ) {
   m.productos = opciones.productos ?? [CAFE, PAN]
@@ -148,12 +151,13 @@ async function pintar(
   m.hayMas = opciones.hayMas ?? false
   m.buscadorCaido = opciones.buscadorCaido ?? false
   responder(config)
+  const idioma = opciones.idioma ?? 'es'
   const i18n = i18next.createInstance()
   await i18n.use(initReactI18next).init({
-    lng: 'es',
+    lng: idioma,
     ns: ['loyalty', 'common'],
     defaultNS: 'loyalty',
-    resources: { es: { loyalty: loyaltyEs, common: commonEs } },
+    resources: { es: { loyalty: loyaltyEs, common: commonEs }, en: { loyalty: loyaltyEn, common: commonEn } },
     interpolation: { escapeValue: false },
   })
   const user = userEvent.setup()
@@ -166,7 +170,7 @@ async function pintar(
   )
   // Sin `loyalty:update` el botón no está: se espera a que cargue la sección (el interruptor sale con la configuración).
   if (m.sinPermisos.length > 0) await screen.findByRole('switch', { name: 'Tarjeta de sellos activa' })
-  else await screen.findByRole('button', { name: 'Guardar programa' })
+  else await screen.findByRole('button', { name: idioma === 'en' ? 'Save program' : 'Guardar programa' })
   return { user, unmount }
 }
 
@@ -580,5 +584,67 @@ describe('cajas que todavía no aplican la regla (D1b)', () => {
     await pintar({ ...conPremio, stampsEnabled: false, stampRulesOutdatedDevices: [BARRA] })
     expect(await screen.findByText(CAFE.name)).toBeInTheDocument()
     expect(screen.queryByText(/todavía no aplica/)).not.toBeInTheDocument()
+  })
+})
+
+// hz:ca384958:D4 · fase 3: la llegada a una clase pagada con paquete también suma. El panel lo dice bajo «¿Qué da sello?» sólo si el
+// negocio vende paquetes (`sellsCreditPacks`, campo nuevo y opcional del SERVIDOR) y la tarjeta de sellos está prendida.
+describe('la llegada con paquete (fase 3)', () => {
+  const NO_SUMAN = 'Las clases con paquete no suman al llegar. Para eso, elige aquí las clases o su categoría.'
+  const TAMBIEN_SUMA =
+    'Si una clase o servicio de esta lista lo pagó uno de sus paquetes, la clienta también suma al llegar, con el mismo tope por día.'
+  const conPaquetes = { ...configBase, stampRewardProductId: CAFE.id, sellsCreditPacks: true }
+
+  it('con paquetes y la lista vacía dice que las clases con paquete no suman al llegar', async () => {
+    await pintar(conPaquetes)
+    expect(screen.getByText(NO_SUMAN)).toBeInTheDocument()
+    expect(screen.queryByText(TAMBIEN_SUMA)).not.toBeInTheDocument()
+  })
+
+  it('con una clase elegida dice que la llegada con paquete también suma, con el mismo tope', async () => {
+    await pintar({ ...conPaquetes, stampEarnProductIds: [PAN.id] })
+    expect(screen.getByText(TAMBIEN_SUMA)).toBeInTheDocument()
+    expect(screen.queryByText(NO_SUMAN)).not.toBeInTheDocument()
+  })
+
+  it('en inglés dice lo mismo', async () => {
+    const { unmount } = await pintar(conPaquetes, { idioma: 'en' })
+    expect(
+      screen.getByText("Package classes don't earn a stamp on arrival. To make them earn, pick the classes or their category here."),
+    ).toBeInTheDocument()
+    unmount()
+    await pintar({ ...conPaquetes, stampEarnProductIds: [PAN.id] }, { idioma: 'en' })
+    expect(
+      screen.getByText(
+        'If one of your packages paid for a class or service on this list, the client also earns on arrival, within the same daily limit.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('con los sellos apagados no dice nada, y sigue al interruptor de la pantalla', async () => {
+    const { unmount } = await pintar({ ...conPaquetes, stampsEnabled: false })
+    expect(screen.queryByText(NO_SUMAN)).not.toBeInTheDocument()
+    unmount()
+
+    const { user } = await pintar(conPaquetes)
+    expect(screen.getByText(NO_SUMAN)).toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Tarjeta de sellos activa' }))
+    expect(screen.queryByText(NO_SUMAN)).not.toBeInTheDocument()
+  })
+
+  it('sin paquetes (false) o con un SERVIDOR anterior (sin el campo) no dice nada', async () => {
+    const { unmount } = await pintar({ ...conPaquetes, sellsCreditPacks: false })
+    expect(screen.queryByText(NO_SUMAN)).not.toBeInTheDocument()
+    unmount()
+    const { sellsCreditPacks: _sinElCampo, ...servidorAnterior } = conPaquetes
+    await pintar({ ...servidorAnterior, stampEarnProductIds: [PAN.id] })
+    expect(await screen.findByText(PAN.name)).toBeInTheDocument()
+    expect(screen.queryByText(TAMBIEN_SUMA)).not.toBeInTheDocument()
+  })
+
+  it('guardar manda el mismo cuerpo: el campo sólo se lee, nunca se manda', async () => {
+    const { user } = await pintar(conPaquetes)
+    await guardar(user)
+    expect(await cuerpoGuardado()).not.toHaveProperty('sellsCreditPacks')
   })
 })
