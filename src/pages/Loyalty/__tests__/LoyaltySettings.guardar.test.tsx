@@ -446,20 +446,42 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		expect(boton).toBeDisabled()
 	})
 
-	it('sin cambios pendientes, la lectura con el cambio de otro administrador se ve (también con la misma hora)', async () => {
+	it('una lectura de fondo no toca el formulario; el cambio de otro administrador se ve al guardar (Codex r4 #1)', async () => {
 		ponerAncho(1440)
 		const boton = await pintar()
+		const interruptor = () => screen.getAllByRole('switch')[1]
+		expect(interruptor()).toHaveAttribute('aria-checked', 'true')
+		// Otro administrador apagó la expiración y una lectura (volver a la pestaña) lo trae.
+		h.config = { ...CONFIG, pointsExpireDays: null, updatedAt: '2026-12-01T10:00:00.000Z' }
+		await llegaLaLectura('2026-12-01T10:00:00.000Z')
+		expect(interruptor()).toHaveAttribute('aria-checked', 'true')
+		expect(boton).toBeDisabled()
+		// El dueño guarda otra cosa: sólo viaja su campo, y la respuesta trae el apagado del otro administrador.
 		fireEvent.change(campo(), { target: { value: '2' } })
 		await waitFor(() => expect(boton).not.toBeDisabled())
-		const mismaHora = '2026-12-06T10:00:00.000Z'
-		h.respuestaDelGuardado = { ...CONFIG, pointsPerDollar: 2, updatedAt: mismaHora }
 		fireEvent.click(boton)
-		await waitFor(() => expect(boton).toBeDisabled())
-		// Otro administrador apagó la expiración en el mismo milisegundo.
-		h.config = { ...CONFIG, pointsPerDollar: 2, pointsExpireDays: null, updatedAt: mismaHora }
-		await leerOtraVez()
-		await waitFor(() => expect(screen.getAllByRole('switch')[1]).toHaveAttribute('aria-checked', 'false'))
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		expect(h.guardados[0]).toEqual({ pointsPerDollar: 2 })
+		await waitFor(() => expect(interruptor()).toHaveAttribute('aria-checked', 'false'))
 		expect(boton).toBeDisabled()
+	})
+
+	it('una lectura que llega mientras escribe «1.05» no corta el decimal cuando el campo vuelve a valer lo guardado (Codex r4 #1)', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		const input = () => campo() as HTMLInputElement
+		fireEvent.change(input(), { target: { value: '1.2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		h.config = { ...CONFIG, pointsPerDollar: 2, updatedAt: '2026-12-01T10:00:00.000Z' }
+		await llegaLaLectura('2026-12-01T10:00:00.000Z')
+		fireEvent.change(input(), { target: { value: '1.0' } })
+		await act(async () => new Promise(r => setTimeout(r, 30)))
+		expect(input().value).toBe('1.0')
+		fireEvent.change(input(), { target: { value: '1.05' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		expect(h.guardados[0]).toEqual({ pointsPerDollar: 1.05 })
 	})
 
 	it('otro administrador guardó DESPUÉS que yo y su lectura llegó mientras guardaba: gana la versión más nueva, sin pendiente mío', async () => {
