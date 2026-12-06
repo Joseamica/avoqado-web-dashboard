@@ -167,14 +167,23 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     queryFn: () => rolePermissionService.getRoleHierarchyInfo(),
     enabled: open,
   })
-  const dependencias = jerarquiaQuery.data?.data?.dependenciasDelEditor
+  const dependenciasDelGet = jerarquiaQuery.data?.data?.dependenciasDelEditor
+  // Las del borrador, como la versión: si el SERVIDOR publica otras con el editor abierto, lo que se ve y lo que se manda
+  // salen de las mismas, y el SERVIDOR contesta su 409 con «Recargar» (Codex r8 #7).
+  const [dependenciasAlAbrir, setDependenciasAlAbrir] = useState<typeof dependenciasDelGet>(undefined)
+  const dependencias = hasChanges ? (dependenciasAlAbrir ?? dependenciasDelGet) : dependenciasDelGet
 
   const currentRolePermission = rolePermissionsQuery.data?.data.find(rp => rp.role === role)
   // Sin `admiteCambios`, sin `version` o sin dependencias (SERVIDOR viejo): el editor se comporta como hoy y manda `permissions`.
-  const modoNuevoDelGet = currentRolePermission?.admiteCambios === true && currentRolePermission.version !== undefined && !!dependencias
+  const modoNuevoDelGet = currentRolePermission?.admiteCambios === true && currentRolePermission.version !== undefined && !!dependenciasDelGet
   // Sin la lectura no hay qué marcar: lo no marcado viaja como «quitado» y el rol perdería casi todos sus permisos. También se
   // espera la jerarquía: decide si el editor manda `cambios` o `permissions`.
-  const permisosListos = currentRolePermission !== undefined && !jerarquiaQuery.isLoading
+  // Si el SERVIDOR edita por cambios y la lectura de dependencias FALLÓ, se espera a «Reintentar»: el editor viejo no cumple lo de
+  // «Todos los permisos» ni la versión de «Revertir» (Codex r8 #2).
+  const permisosListos =
+    currentRolePermission !== undefined &&
+    !jerarquiaQuery.isLoading &&
+    !(currentRolePermission.admiteCambios === true && !dependenciasDelGet && jerarquiaQuery.isError)
   // Es otra lectura: guardar la apariencia sin ella pondría el nombre de fábrica encima del propio.
   const aparienciaLista = configQuery.data !== undefined
   // Sin borrador manda la lectura; con borrador, el formato con que se empezó a editar (Codex f3 r1 #3).
@@ -191,6 +200,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     if (open && permisosListos && currentRolePermission && !hasChanges) {
       setPendiente(null)
       setModoAlAbrir(modoNuevoDelGet)
+      setDependenciasAlAbrir(dependenciasDelGet)
       if (modoNuevoDelGet) {
         // Se pinta con `permisosAbiertos` (`*:refund` marca «Realizar reembolsos», r1 #12). Con «Todos los permisos», todo
         // lo conocido queda marcado (y en gris mientras siga prendido).
@@ -212,7 +222,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         setWildcard(false)
       }
     }
-  }, [open, permisosListos, modoNuevoDelGet, currentRolePermission, hasChanges, allPermissions])
+  }, [open, permisosListos, modoNuevoDelGet, dependenciasDelGet, currentRolePermission, hasChanges, allPermissions])
 
   // Con qué se llenó CADA campo de apariencia la última vez (nombre, descripción, color, vendedor); `null` = todavía no se
   // llenan desde que se abrió.
@@ -315,7 +325,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       } else {
         setAntesDeTodos(modifiedPermissions)
         setAccionTodos(tieneTodos ? null : 'prender')
-        setModifiedPermissions([...new Set([...modifiedPermissions, ...allPermissions])])
+        // Si llegó con «Todos», vuelve a lo que llegó, también lo que no tiene casilla: si no, se guardaría su baja (Codex r8 #1).
+        setModifiedPermissions(tieneTodos ? inicial : [...new Set([...modifiedPermissions, ...allPermissions])])
       }
       return
     }
@@ -331,7 +342,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
     setWildcard(!isFullAccess)
     setHasChanges(true)
-  }, [isFullAccess, allPermissions, isOwnRole, modoNuevo, todosPrendido, tieneTodos, antesDeTodos, modifiedPermissions])
+  }, [isFullAccess, allPermissions, isOwnRole, modoNuevo, todosPrendido, tieneTodos, antesDeTodos, modifiedPermissions, inicial])
 
   // Prender o apagar casillas en el editor nuevo: lo que arrastra se pregunta antes, junto a la casilla.
   const aplicar = useCallback((permisos: string[], prender: boolean, extra: string[]) => {
@@ -550,7 +561,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         description: t('rolePermissions.revertSuccessDesc', { role: roleLabel }),
       })
       setHasChanges(false)
-      onClose()
+      // La apariencia sin guardar se queda a la vista para guardarla: cerrar la perdería sin «Descartar» (Codex r8 #4).
+      if (!hasConfigChanges) onClose()
     },
     onError: (error: any) => {
       if (avisoDelServidor(error)) return
@@ -576,7 +588,13 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   }, [open, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, roleConfigs, role])
 
   const guardarTodo = useCallback(async () => {
-    if ((hasChanges && !permisosListos) || (hasConfigChanges && !aparienciaLista)) return
+    if ((hasChanges && !permisosListos) || (hasConfigChanges && !aparienciaLista) || conflicto) return
+    // Con borrador y una lectura con otra versión (otra pestaña guardó): «Recargar» antes de escribir nada, tampoco la
+    // apariencia, ni cerrar como si no hubiera cambios (Codex r8 #3 y #5).
+    if (modoNuevo && hasChanges && currentRolePermission?.version !== versionAlAbrir) {
+      setConflicto(t('rolePermissions.dependencias.recargaLaPagina'))
+      return
+    }
     setConflicto(null)
     setPermisoNecesario(null)
 
@@ -694,6 +712,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     inicial,
     guardarMutation,
     soloLectura,
+    conflicto,
+    versionAlAbrir,
   ])
   // Mientras se guarda (también la apariencia, que va primero y espera al servidor) nada del editor se puede tocar:
   // lo que se manda es la lista de cuando se tocó «Guardar».
@@ -807,6 +827,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           (!hasChanges && !hasConfigChanges) ||
           (soloLectura && !hasConfigChanges) ||
           ocupado ||
+          // Con el aviso de «Recargar», otro intento chocaría igual.
+          conflicto !== null ||
           // Wait for rolePermissionsData to load before allowing save. Without
           // this guard a click during the initial fetch sends modifiedPermissions=[]
           // and wipes the role (see handleSave comment).
@@ -839,6 +861,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           disabled={ocupado}
           aria-disabled={ocupado || undefined}
           aria-busy={ocupado || undefined}
+          // `disabled` apaga los controles; esto, también lo que sólo pliega o despliega una sección (Codex r8 #6).
+          style={ocupado ? { pointerEvents: 'none' } : undefined}
           className="min-w-0 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6"
         >
           {/* Self-modification warning */}
@@ -1002,6 +1026,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           </Collapsible>
 
           <AvisoDeCarga query={rolePermissionsQuery} hayDatos={permisosListos} />
+          <AvisoDeCarga query={jerarquiaQuery} hayDatos={permisosListos} />
           {(rolePermissionsQuery.isLoading || jerarquiaQuery.isLoading) && <Skeleton className="h-96 w-full rounded-xl" />}
           {permisosListos && (
             <>

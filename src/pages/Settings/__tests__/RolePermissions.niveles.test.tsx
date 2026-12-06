@@ -646,8 +646,10 @@ describe('Roles y permisos — rumbo B', () => {
     expect(radio('basico').closest('fieldset')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getAllByText(/Guardando/).length).toBeGreaterThan(0)
 
-    await userEvent.click(cancelar)
-    await userEvent.click(radio('basico'))
+    // Aunque un clic llegara (el editor tampoco responde a clics: r8 #6), no cambia nada.
+    const aLaFuerza = userEvent.setup({ pointerEventsCheck: 0 })
+    await aLaFuerza.click(cancelar)
+    await aLaFuerza.click(radio('basico'))
     expect(screen.getAllByText(/También se apagar/).length).toBeGreaterThan(0)
     expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true')
     expect(h.guardar).toHaveBeenCalledTimes(1)
@@ -681,13 +683,10 @@ describe('Roles y permisos — rumbo B', () => {
     expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true')
     expect(radio('basico')).toBeEnabled()
 
-    h.guardar.mockRejectedValueOnce({
-      response: { status: 409, data: { code: 'EDITOR_DESACTUALIZADO', message: 'Otra persona cambió este puesto.' } },
-    })
-    const [, , cambios, version] = await guardar()
-    expect(version).toBe(V1)
-    expect(cambios.accesoTotal).toBeUndefined()
+    // La lectura nueva ya dice que otra pestaña guardó: «Recargar» sin escribir nada (r8 #3).
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     expect(await screen.findByRole('button', { name: 'Recargar' }, ESPERA)).toBeInTheDocument()
+    expect(h.guardar).not.toHaveBeenCalled()
   })
 
   it('sin borrador, una lectura nueva se toma entera', async () => {
@@ -778,5 +777,129 @@ describe('Roles y permisos — rumbo B', () => {
     await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
     expect(h.borrar.mock.calls[0][2]).toBe(V1)
     expect(await screen.findByRole('button', { name: 'Recargar' }, ESPERA)).toBeInTheDocument()
+  })
+})
+
+describe('Roles y permisos — Codex r8', () => {
+  const apagarSiPregunta = async () => {
+    const botones = screen.queryAllByRole('button', { name: /^Apagar/ })
+    if (botones.length) await userEvent.click(botones[0])
+  }
+  const lecturaNueva = async (qc: QueryClient, respuesta: unknown) => {
+    h.getAll.mockResolvedValue(respuesta)
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['rolePermissions', 'v-1'] })
+    })
+    await waitFor(() => expect(h.getAll).toHaveBeenCalledTimes(2), ESPERA)
+  }
+
+  it('en un puesto con «Todos»: apagar, quitar algo que arrastra un permiso sin casilla y volver a prender no guarda ninguna baja (#1)', async () => {
+    h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: { ...DEPS, 'x-oculto:manage': ['payments:read'] } } })
+    h.getAll.mockResolvedValue(puesto([...TODAS, 'x-oculto:manage'], { accesoTotal: true }))
+    renderEditor()
+    const todos = await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA)
+    await userEvent.click(todos)
+    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
+    await userEvent.click(await casilla(/^Ver pagos y transacciones$/))
+    await apagarSiPregunta()
+    await waitFor(async () => expect(await casilla(/^Ver pagos y transacciones$/)).not.toBeChecked(), ESPERA)
+    await userEvent.click(todos)
+    await waitFor(() => expect(todos).toBeChecked(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
+    expect(h.guardar).not.toHaveBeenCalled()
+  })
+
+  it('si falla la lectura de dependencias con un SERVIDOR que edita por cambios, no abre el editor viejo: avisa y reintenta (#2)', async () => {
+    h.hierarchy.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
+    renderEditor()
+    const reintentar = await screen.findByRole('button', { name: 'Reintentar' }, ESPERA)
+    expect(screen.queryByRole('switch', { name: 'Todos los permisos' })).not.toBeInTheDocument()
+    await userEvent.click(reintentar)
+    await screen.findByTestId('nivel-todos', {}, ESPERA)
+    expect(radio('basico')).toBeDisabled()
+  })
+
+  it('con borrador y una lectura nueva, «Guardar Cambios» enseña «Recargar» sin escribir nada, ni la apariencia (#3)', async () => {
+    const updateConfigsAsync = vi.fn(async () => {})
+    h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    const qc = renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.click(await screen.findByRole('button', { name: /Apariencia/ }, ESPERA))
+    const nombre = await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Jefa de piso')
+    await lecturaNueva(qc, puesto(nivelesDeFabrica('ampliado'), { version: V2 }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    expect(await screen.findByRole('button', { name: 'Recargar' }, ESPERA)).toBeInTheDocument()
+    expect(updateConfigsAsync).not.toHaveBeenCalled()
+    expect(h.guardar).not.toHaveBeenCalled()
+    // Con el aviso, «Guardar Cambios» espera a «Recargar»: otro intento chocaría igual.
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+  })
+
+  it('prender y apagar «Todos» sin cambiar nada, con una lectura nueva: «Guardar Cambios» enseña «Recargar» en vez de cerrar (#5)', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    const qc = renderEditor()
+    const todos = await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA)
+    await userEvent.click(todos)
+    await userEvent.click(todos)
+    await lecturaNueva(qc, puesto(nivelesDeFabrica('ampliado'), { version: V2 }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    expect(await screen.findByRole('button', { name: 'Recargar' }, ESPERA)).toBeInTheDocument()
+    expect(h.onClose).not.toHaveBeenCalled()
+    expect(h.guardar).not.toHaveBeenCalled()
+  })
+
+  it('«Revertir a Predeterminados» con la apariencia sin guardar no cierra el editor ni la pierde (#4)', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await userEvent.click(await screen.findByRole('button', { name: /Apariencia/ }, ESPERA))
+    const nombre = await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Jefa de piso')
+    await userEvent.click(screen.getByRole('button', { name: 'Revertir a Predeterminados' }))
+    const dialogos = await screen.findAllByRole('dialog', {}, ESPERA)
+    await userEvent.click(within(dialogos[dialogos.length - 1]).getByRole('button', { name: 'Revertir a Predeterminados' }))
+    await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
+    await waitFor(() => expect(h.toast).toHaveBeenCalled(), ESPERA)
+    expect(h.onClose).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso')
+  })
+
+  it('mientras dice «Guardando…» no responde a clics, tampoco los encabezados que pliegan secciones (#6)', async () => {
+    let terminar: (v: unknown) => void = () => {}
+    h.guardar.mockImplementation(() => new Promise(r => (terminar = r)))
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalled(), ESPERA)
+    const editor = screen.getByTestId('nivel-ampliado').closest('fieldset') as HTMLElement
+    expect(getComputedStyle(editor).pointerEvents).toBe('none')
+    await act(async () => terminar({ success: true, data: {} }))
+  })
+
+  it('si el SERVIDOR publica otras dependencias con un borrador abierto, lo que se manda sale de las de antes (#7)', async () => {
+    const { 'orders:merge': _fusionar, ...sinFusionar } = DEPS
+    h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: sinFusionar } })
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    const qc = renderEditor()
+    await userEvent.type(await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA), 'Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await waitFor(async () => expect(await casilla(/Fusionar cuentas/)).toBeChecked(), ESPERA)
+
+    h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: DEPS } })
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['roleHierarchyInfo'] })
+    })
+    await waitFor(() => expect(h.hierarchy).toHaveBeenCalledTimes(2), ESPERA)
+
+    const [, , cambios] = await guardar()
+    expect(cambios.marcar).toEqual(['orders:merge'])
   })
 })
