@@ -76,6 +76,7 @@
         "dejaran_other": "Dejarán de poder ({{count}}):",
         "otros": "Otros permisos sin casilla",
         "noQuitadas": "Se quedan prendidas porque otros permisos dependen de ellas: {{lista}}.",
+        "conToques": "Incluye lo que ya cambiaste a mano en este puesto: es todo lo que se va a guardar.",
         "sinCambiosConOmitidas": "Ya está todo lo que se puede aplicar en este negocio.",
         "dineroSube": "Dinero que sube: {{lista}}.",
         "dineroBaja": "Dinero que baja: {{lista}}.",

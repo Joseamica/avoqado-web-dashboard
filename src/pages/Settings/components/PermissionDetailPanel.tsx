@@ -389,6 +389,7 @@ export function PermissionDetailPanel({
   // hasAnyEnabled drives the visual switch indicator (checked when ≥1 perm is on).
   // Kept as-is for visual continuity. The bug was in toggleAll, not the indicator.
   const hasAnyEnabled = enabledCount > 0
+  const isFullyEnabled = enabledCount === categoryPermissions.length
 
   // El interruptor de la categoría: ninguna casilla → prende todas; alguna o todas → apaga las marcadas (como Square).
   // Antes, «a medias» completaba la categoría y prendía en silencio reembolsos y demás (Codex D12 r1 #6).
@@ -402,7 +403,8 @@ export function PermissionDetailPanel({
       dep.pedir(`categoria:${categoryKey}`, candidatos, !hasAnyEnabled)
       return
     }
-    if (hasAnyEnabled) {
+    // Sin el contexto de dependencias (conjuntos de permisos) el toque en «a medias» completa, como en develop.
+    if (isFullyEnabled) {
       categoryPermissions.forEach(permission => {
         if (isOwnRole && CRITICAL_PERMISSIONS.includes(permission)) return
         if (selectedPermissions.has(permission)) onChange(permission, false)
@@ -412,7 +414,7 @@ export function PermissionDetailPanel({
         if (!selectedPermissions.has(permission)) onChange(permission, true)
       })
     }
-  }, [disabled, categoryPermissions, hasAnyEnabled, selectedPermissions, onChange, isOwnRole, dep, categoryKey])
+  }, [disabled, categoryPermissions, hasAnyEnabled, isFullyEnabled, selectedPermissions, onChange, isOwnRole, dep, categoryKey])
 
   if (!category) return null
 

@@ -7,6 +7,9 @@ import { StaffRole } from '@/types'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEPENDENCIAS_DEL_EDITOR } from '@/lib/permissions/__fixtures__/dependenciasDelEditor.fixture'
 import { casillasDelNivel } from '@/lib/permissions/nivelesDePermisos'
+import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
+import { resolvePermissions } from '@/lib/permissions/permissionDependencies'
+import { expandirComodines } from '@/lib/permissions/comodines'
 
 /**
  * Roles y permisos con niveles (D12, hz:1d10e3f9:D12) sobre el SERVIDOR de la fase 3 («Permisos como Square», hz:e255fb63:D3): el editor manda sólo
@@ -37,7 +40,7 @@ const h = vi.hoisted(() => ({
   },
 }))
 
-const auth = { staffInfo: { role: 'OWNER' }, checkFeatureAccess: () => true, checkModuleAccess: () => true }
+const auth = { staffInfo: { role: 'OWNER' }, checkFeatureAccess: (_f: string) => true, checkModuleAccess: () => true }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
@@ -110,6 +113,7 @@ beforeEach(() => {
   h.roleConfig = roleConfigDeFabrica
   for (const f of [h.getAll, h.hierarchy, h.update, h.guardar, h.borrar, h.onClose, h.toast]) f.mockReset()
   auth.staffInfo.role = 'OWNER'
+  auth.checkFeatureAccess = () => true
   h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: DEPS } })
   h.update.mockResolvedValue({ success: true, data: {} })
   h.guardar.mockResolvedValue({ success: true, data: {} })
@@ -476,5 +480,88 @@ describe('Roles y permisos — rumbo C: el aviso es lo que se guarda', () => {
     const aviso = await screen.findByRole('dialog')
     expect(aviso).not.toHaveTextContent('ya tiene exactamente ese nivel')
     expect(aviso).toHaveTextContent('No se aplicaron')
+  })
+})
+
+/**
+ * La prueba que cierra la familia «el aviso no dice lo que se guarda» (D12, r3): en cada combinación de puesto, toques a mano,
+ * nivel y funciones apagadas, lo que lista el aviso es EXACTAMENTE el cuerpo del PUT, y ese cuerpo nunca manda lo que el puesto
+ * ya tenía ni quita lo que no tenía.
+ */
+describe('Roles y permisos — el aviso del nivel es el cuerpo del PUT (tabla)', () => {
+  const delAviso = (prefijo: 'marcar' | 'desmarcar') =>
+    screen
+      .queryAllByTestId(new RegExp(`^aviso-${prefijo}-`))
+      .map(e => e.getAttribute('data-testid')!.replace(`aviso-${prefijo}-`, ''))
+      .sort()
+  const cajero = expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || []), [...TODAS]).filter(p =>
+    TODAS.includes(p),
+  )
+  const puestos: Array<[string, string[]]> = [
+    ['Básico', nivelesDeFabrica('basico')],
+    ['Ampliado', nivelesDeFabrica('ampliado')],
+    ['CAJERO de fábrica', cajero],
+  ]
+  const casos = puestos.flatMap(([nombre, inicial]) =>
+    [false, true].flatMap(aMano =>
+      [false, true].flatMap(sinMesas =>
+        (['basico', 'ampliado', 'completo'] as const).map(nivel => [nombre, inicial, aMano, sinMesas, nivel] as const),
+      ),
+    ),
+  )
+  for (const [n, inicial, aMano, sinMesas, nivel] of casos)
+    it(`${n} · a mano ${aMano} · sin mesas ${sinMesas} · nivel ${nivel}`, async () => {
+      ;(auth as { checkFeatureAccess: (f: string) => boolean }).checkFeatureAccess = f => !(sinMesas && f === 'RESERVATIONS')
+      h.getAll.mockResolvedValue(puesto(inicial))
+      renderEditor()
+      await screen.findByTestId('nivel-basico', {}, ESPERA)
+      if (aMano) {
+        for (const [texto, nombre] of [
+          ['Exportar datos de analíticas', /Exportar datos de analíticas/],
+          ['Fusionar cuentas', /Fusionar cuentas/],
+        ] as const) {
+          const caja = await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
+          await userEvent.clear(caja)
+          await userEvent.type(caja, texto)
+          await userEvent.click(await casilla(nombre))
+          for (const b of ['Activar las dos', 'Apagar las dos']) {
+            const confirmar = screen.queryAllByRole('button', { name: b })
+            if (confirmar.length) await userEvent.click(confirmar[0])
+          }
+        }
+      }
+      await userEvent.click(screen.getByTestId(`nivel-${nivel}`))
+      const aviso = await screen.findByRole('dialog')
+      const marcar = delAviso('marcar')
+      const desmarcar = delAviso('desmarcar')
+      const aplicar = within(aviso).getByRole('button', { name: 'Aplicar nivel' })
+      if (marcar.length + desmarcar.length === 0) {
+        expect(aplicar).toBeDisabled()
+        return
+      }
+      await userEvent.click(aplicar)
+      const [, , cambios] = await guardar()
+      expect([...cambios.marcar].sort()).toEqual(marcar)
+      expect([...cambios.desmarcar].sort()).toEqual(desmarcar)
+      for (const p of cambios.marcar) expect(inicial).not.toContain(p)
+      for (const p of cambios.desmarcar) expect(inicial).toContain(p)
+    })
+})
+
+describe('Roles y permisos — nada se toca mientras se guarda (r3 #1)', () => {
+  it('mientras responde el guardado de la apariencia el selector de nivel está apagado', async () => {
+    let terminar: () => void = () => {}
+    h.roleConfig = {
+      ...roleConfigDeFabrica,
+      configQuery: { data: [{ role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }] },
+      updateConfigsAsync: () => new Promise<void>(r => (terminar = r)),
+    }
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click((await screen.findAllByText('Apariencia', {}, ESPERA))[0])
+    await userEvent.type(await screen.findByLabelText(/Nombre/, {}, ESPERA), ' X')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(radio('completo')).toBeDisabled(), ESPERA)
+    await act(async () => terminar())
   })
 })

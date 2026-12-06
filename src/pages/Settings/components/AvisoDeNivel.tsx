@@ -28,12 +28,15 @@ export function AvisoDeNivel({
   nivel,
   resultado,
   personas,
+  conToques = false,
   onCancelar,
   onAplicar,
 }: {
   nivel: NivelDePermisos
   resultado: ResultadoDeNivel
   personas: number
+  /** Hay cambios hechos a mano en el editor: la lista de abajo ya los incluye, porque es lo que se va a guardar. */
+  conToques?: boolean
   onCancelar: () => void
   onAplicar: () => void
 }) {
@@ -84,6 +87,7 @@ export function AvisoDeNivel({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {conToques && <p className="text-sm text-muted-foreground">{t('rolePermissions.niveles.aviso.conToques')}</p>}
           {sinCambios && (
             <p className="text-sm">
               {resultado.omitidas.length + resultado.noQuitadas.length > 0

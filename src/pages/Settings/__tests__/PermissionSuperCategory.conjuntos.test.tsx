@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import i18n from '@/i18n'
 import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
 import PermissionSuperCategory from '../components/PermissionSuperCategory'
+import PermissionDetailPanel from '../components/PermissionDetailPanel'
 
 /**
  * El editor de CONJUNTOS de permisos usa este mismo componente sin las dependencias a la vista: su «Seleccionar Todo» de
@@ -32,6 +33,22 @@ describe('PermissionSuperCategory sin dependencias a la vista (conjuntos)', () =
     )
     const boton = (await screen.findAllByRole('button', { name: 'Seleccionar Todo' }))[0]
     await userEvent.click(boton)
+    expect(onChange).toHaveBeenCalledWith('payments:refund', true)
+    expect(onChange).not.toHaveBeenCalledWith('payments:read', false)
+  })
+
+  it('el interruptor de la categoría en computadora, a medias y sin dependencias a la vista, completa (r3 #5)', async () => {
+    const onChange = vi.fn()
+    render(
+      <PermissionDetailPanel
+        categoryKey="PAYMENTS"
+        selectedPermissions={new Set(['payments:read'])}
+        defaultPermissions={[]}
+        impliedMap={new Map()}
+        onChange={onChange}
+      />,
+    )
+    await userEvent.click((await screen.findAllByRole('switch'))[0])
     expect(onChange).toHaveBeenCalledWith('payments:refund', true)
     expect(onChange).not.toHaveBeenCalledWith('payments:read', false)
   })

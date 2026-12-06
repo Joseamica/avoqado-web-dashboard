@@ -105,14 +105,13 @@ describe('aplicarNivel', () => {
     const r = aplicarNivel('completo', { ...base, visibles: vis, actuales: [] })
     expect(r.marcadas).not.toContain(oculto)
   })
-  it('omite lo que quien edita no puede conceder (o lo que eso necesita) y lo dice', () => {
+  it('«Permitir pagar después» y lo demás del catálogo lo concede quien edita igual que lo acepta el SERVIDOR (r3 #4)', () => {
     const r = aplicarNivel('completo', { ...base, puestoDeQuienEdita: StaffRole.MANAGER, actuales: [] })
-    const noPuede = casillasDelNivel('completo').filter(p => !puedeConceder(StaffRole.MANAGER, p))
-    expect(noPuede.length).toBeGreaterThan(0)
-    for (const p of noPuede) {
-      expect(r.omitidas).toContain(p)
-      expect(r.marcadas).not.toContain(p)
-    }
+    expect(r.omitidas).not.toContain('tpv-payments:pay-later')
+    expect(r.marcadas).toContain('tpv-payments:pay-later')
+    expect(aplicarNivel('basico', { ...base, puestoDeQuienEdita: StaffRole.MANAGER, actuales: [] }).marcadas).toContain(
+      'tpv-payments:pay-later',
+    )
   })
   it('lo que arrastra un nivel queda marcado igual que lo haría el guardado', () => {
     const r = aplicarNivel('completo', { ...base, actuales: [] })
@@ -124,20 +123,10 @@ describe('aplicarNivel — Codex r1 (D12)', () => {
   const visibles = new Set(CATALOGO)
   const base = { visibles, dependencias: DEPENDENCIAS_DEL_EDITOR, puestoDeQuienEdita: StaffRole.OWNER }
 
-  it('lo ya marcado no intenta conceder de nuevo sus requisitos (el PUT no lleva lo que quien edita no puede dar)', () => {
-    // Un puesto que ya trae una casilla con requisito ausente y no concedible: se queda como está y no arrastra nada.
-    const actuales = [...casillasDelNivel('completo')].filter(p => p !== 'tpv-commands:bulk')
-    const r = aplicarNivel('completo', { ...base, puestoDeQuienEdita: StaffRole.MANAGER, actuales })
-    const nuevas = r.marcadas.filter(p => !actuales.includes(p))
-    for (const p of nuevas) expect(puedeConceder(StaffRole.MANAGER, p)).toBe(true)
-  })
-
-  it('puedeConceder cuenta lo que el puesto tiene por dependencia de fábrica (igual que el SERVIDOR)', () => {
-    const implicito = [...resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.OWNER] || [])].find(
-      p => CATALOGO.includes(p) && !(DEFAULT_PERMISSIONS[StaffRole.OWNER] || []).includes(p),
-    )
-    if (implicito) expect(puedeConceder(StaffRole.OWNER, implicito)).toBe(true)
-    expect(puedeConceder(StaffRole.MANAGER, 'billing:subscriptions:manage')).toBe(false)
+  it('puedeConceder sólo frena lo sensible (todo el acceso y lo de sistema), como el guardado del SERVIDOR', () => {
+    expect(puedeConceder(StaffRole.MANAGER, 'billing:subscriptions:manage')).toBe(true)
+    expect(puedeConceder(StaffRole.MANAGER, '*:*')).toBe(false)
+    expect(puedeConceder(StaffRole.MANAGER, 'system:manage')).toBe(false)
   })
 
   it('el aviso de dinero nombra ruteo de pagos, suscripción, métodos de pago y compra de tokens', () => {
@@ -146,6 +135,7 @@ describe('aplicarNivel — Codex r1 (D12)', () => {
       'billing:subscriptions:manage',
       'billing:payment-methods:manage',
       'billing:tokens:purchase',
+      'tender-types:manage',
     ])
       expect(CASILLAS_DE_DINERO).toContain(p)
   })
@@ -181,5 +171,30 @@ describe('aplicarNivel — Codex r1 (D12)', () => {
     const r = aplicarNivel('completo', { ...base, actuales: [] })
     const fuera = r.cambios.marcar.filter(p => !visibles.has(p))
     expect(fuera).toEqual([])
+  })
+})
+
+describe('aviso = lo que se guarda (r3 #3 y #2)', () => {
+  const visibles = new Set(CATALOGO)
+  const base = { visibles, dependencias: DEPENDENCIAS_DEL_EDITOR, puestoDeQuienEdita: StaffRole.OWNER }
+
+  it('un requisito que el puesto ya tenía no entra a «marcar» (CAJERO + Ampliado no anuncia «Realizar reembolsos»)', () => {
+    const inicial = [...resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || [])].filter(p => CATALOGO.includes(p))
+    const r = aplicarNivel('ampliado', { ...base, actuales: inicial, inicial })
+    for (const p of r.cambios.marcar) expect(inicial).not.toContain(p)
+    for (const p of r.cambios.desmarcar) expect(inicial).toContain(p)
+  })
+
+  it('el aviso parte del puesto al abrir, no del borrador: lo que el dueño ya quitó o puso a mano se cuenta igual que el PUT', () => {
+    const inicial = casillasDelNivel('ampliado')
+    const borrador = inicial.filter(p => p !== 'analytics:export')
+    const r = aplicarNivel('ampliado', { ...base, actuales: borrador, inicial })
+    expect(r.cambios).toEqual({ marcar: [], desmarcar: [] })
+    const r2 = aplicarNivel('basico', {
+      ...base,
+      actuales: [...casillasDelNivel('basico'), 'payments:refund'],
+      inicial: casillasDelNivel('basico'),
+    })
+    expect(r2.cambios.desmarcar).not.toContain('payments:refund')
   })
 })

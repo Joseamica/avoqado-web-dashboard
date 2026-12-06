@@ -574,7 +574,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     )
   }, [open, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, roleConfigs, role])
 
-  const handleSave = useCallback(async () => {
+  const guardarTodo = useCallback(async () => {
     if ((hasChanges && !permisosListos) || (hasConfigChanges && !aparienciaLista)) return
     setConflicto(null)
     setPermisoNecesario(null)
@@ -693,6 +693,17 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     guardarMutation,
     soloLectura,
   ])
+  // Mientras se guarda (también la apariencia, que va primero y espera al servidor) nada del editor se puede tocar:
+  // lo que se manda es la lista de cuando se tocó «Guardar».
+  const [guardando, setGuardando] = useState(false)
+  const handleSave = useCallback(async () => {
+    setGuardando(true)
+    try {
+      await guardarTodo()
+    } finally {
+      setGuardando(false)
+    }
+  }, [guardarTodo])
 
   const handleClose = useCallback(() => {
     if (hasChanges || hasConfigChanges) {
@@ -708,7 +719,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     onClose()
   }, [onClose])
 
-  const ocupado = updateMutation.isPending || guardarMutation.isPending || revertMutation.isPending || recargando
+  const ocupado =
+    updateMutation.isPending || guardarMutation.isPending || revertMutation.isPending || recargando || guardando || isUpdatingConfig
   // Con «Todos los permisos» prendido las casillas quedan marcadas y en gris: para quitar una, primero se apaga.
   const casillasBloqueadas = ocupado || soloLectura || (modoNuevo && todosPrendido)
 
@@ -744,10 +756,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         dependencias,
         puestoDeQuienEdita: staffInfo?.role ?? '',
         actuales: modifiedPermissions,
+        inicial,
       })
       setNivelPendiente({ nivel, resultado })
     },
-    [dependencias, visibles, staffInfo?.role, modifiedPermissions],
+    [dependencias, visibles, staffInfo?.role, modifiedPermissions, inicial],
   )
   const confirmarNivel = useCallback(() => {
     if (nivelPendiente && (nivelPendiente.resultado.suben.length > 0 || nivelPendiente.resultado.bajan.length > 0)) {
@@ -1087,6 +1100,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           nivel={nivelPendiente.nivel}
           resultado={nivelPendiente.resultado}
           personas={currentRolePermission?.staffCount ?? 0}
+          conToques={hasChanges}
           onCancelar={() => setNivelPendiente(null)}
           onAplicar={confirmarNivel}
         />

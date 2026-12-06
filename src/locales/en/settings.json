@@ -76,6 +76,7 @@
         "dejaran_other": "Will no longer ({{count}}):",
         "otros": "Other permissions without a checkbox",
         "noQuitadas": "These stay on because other permissions depend on them: {{lista}}.",
+        "conToques": "Includes what you already changed by hand on this role: it is everything that will be saved.",
         "sinCambiosConOmitidas": "Everything that can be applied in this business is already on.",
         "dineroSube": "Money permissions added: {{lista}}.",
         "dineroBaja": "Money permissions removed: {{lista}}.",

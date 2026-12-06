@@ -406,6 +406,7 @@ export const CASILLAS_DE_DINERO: readonly string[] = [
   'billing:subscriptions:manage',
   'billing:payment-methods:manage',
   'billing:tokens:purchase',
+  'tender-types:manage',
 ]
 
 export type NivelDeLaLista =
@@ -435,16 +436,19 @@ export function nivelDeLaLista(marcadas: Iterable<string>, visibles?: ReadonlySe
 }
 
 const MIOS = new Map<string, Set<string>>()
-/** ¿Puede quien edita conceder `permiso`? Igual que el SERVIDOR (`ungrantablePermissions`): por lo de fábrica de SU puesto, con sus dependencias. */
+/**
+ * ¿Puede quien edita conceder `permiso`? Igual que el guardado de lista exacta del SERVIDOR: sólo frena lo SENSIBLE (todo el acceso
+ * y lo de sistema), que mide contra lo de fábrica de SU puesto. Ninguna casilla del catálogo es sensible: cualquier otra se concede,
+ * porque a mano el SERVIDOR también la acepta (r3 #4: «Permitir pagar después»).
+ */
 export function puedeConceder(puestoDeQuienEdita: string, permiso: string): boolean {
+  if (permiso !== '*:*' && !permiso.startsWith('system:')) return true
   let mios = MIOS.get(puestoDeQuienEdita)
   if (!mios) {
     mios = resolvePermissions([...((DEFAULT_PERMISSIONS as Record<string, readonly string[]>)[puestoDeQuienEdita] ?? [])])
     MIOS.set(puestoDeQuienEdita, mios)
   }
-  if (mios.has('*:*') || mios.has(permiso)) return true
-  const [recurso, accion] = permiso.split(':')
-  return mios.has(`${recurso}:*`) || mios.has(`*:${accion}`)
+  return mios.has('*:*') || mios.has(permiso)
 }
 
 export interface OpcionesDeNivel {
@@ -455,6 +459,8 @@ export interface OpcionesDeNivel {
   puestoDeQuienEdita: string
   /** Lo que ya tiene el puesto (también lo que no tiene casilla): lo oculto se conserva tal cual. */
   actuales: readonly string[]
+  /** El puesto como estaba al abrir: contra él se calcula lo que se guarda (y lo que enseña el aviso), igual que el PUT. */
+  inicial?: readonly string[]
 }
 
 export interface ResultadoDeNivel {
@@ -526,7 +532,7 @@ export function aplicarNivel(nivel: NivelDePermisos, o: OpcionesDeNivel): Result
     }
   }
   const marcadas = [...new Set([...[...actuales].filter(p => !o.visibles.has(p)), ...deseadas])]
-  const cambios = cambiosDelRol(o.actuales, marcadas, o.dependencias)
+  const cambios = cambiosDelRol(o.inicial ?? o.actuales, marcadas, o.dependencias)
   return { marcadas, omitidas: [...omitidas], noQuitadas: [...noQuitadas], cambios, suben: cambios.marcar, bajan: cambios.desmarcar }
 }
 
