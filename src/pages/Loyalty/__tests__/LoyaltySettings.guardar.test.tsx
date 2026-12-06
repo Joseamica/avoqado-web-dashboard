@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import i18next from 'i18next'
 import type { ReactNode } from 'react'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
 	guardados: [] as unknown[],
 	espera: null as null | Promise<void>,
 	lecturaFalla: false,
+	/** Si se pone, el PUT contesta esto (una respuesta que el servidor armó ANTES de otro cambio). */
+	respuestaDelGuardado: null as unknown,
 }))
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'cvenue000000000000000000', fullBasePath: '/venues/cafe' }) }))
@@ -41,6 +43,7 @@ vi.mock('@/services/loyalty.service', () => ({
 		updateConfig: async (_v: string, datos: Record<string, unknown>) => {
 			h.guardados.push(datos)
 			if (h.espera) await h.espera
+			if (h.respuestaDelGuardado) return h.respuestaDelGuardado
 			h.config = { ...(h.config as object), ...datos, updatedAt: new Date().toISOString() }
 			return h.config
 		},
@@ -97,6 +100,8 @@ beforeEach(() => {
 	h.guardados = []
 	h.espera = null
 	h.lecturaFalla = false
+	h.respuestaDelGuardado = null
+	onlineManager.setOnline(true)
 	zona.actual = 'America/Mexico_City'
 })
 afterEach(() => ponerAncho(anchoOriginal))
@@ -395,5 +400,127 @@ describe('LoyaltySettings · lo que se escribe mientras dice «Guardando…» (D
 		fireEvent.click(boton)
 		await waitFor(() => expect(h.guardados).toHaveLength(1))
 		expect(h.guardados[0]).toEqual({ pointsPerDollar: 4 })
+	})
+})
+
+// Codex r1 de hz:77672fb6:D4: lecturas que se cruzan con el guardado, y el guardado que espera a la red.
+describe('LoyaltySettings · lecturas cruzadas con «Guardando…» (D4, Codex r1)', () => {
+	function guardadoEnEspera() {
+		let terminar: () => void = () => undefined
+		h.espera = new Promise<void>(resolver => {
+			terminar = resolver
+		})
+		return async () => {
+			h.espera = null
+			await act(async () => terminar())
+		}
+	}
+	const leerOtraVez = () => act(async () => cliente.invalidateQueries({ queryKey: ['loyalty-config'] }))
+	/** La lectura llega y la pantalla la procesa MIENTRAS el guardado sigue en «Guardando…». */
+	async function llegaLaLectura(updatedAt: string) {
+		await leerOtraVez()
+		await waitFor(() =>
+			expect(cliente.getQueryData<LoyaltyConfig>(['loyalty-config', 'cvenue000000000000000000'])?.updatedAt).toBe(updatedAt),
+		)
+		await act(async () => new Promise(r => setTimeout(r, 30)))
+	}
+
+	it('#1 apaga la expiración mientras guarda y una lectura con la expiración ya guardada llega antes: se queda apagada', async () => {
+		h.config = { ...CONFIG, pointsExpireDays: null, pointsExpireSince: null }
+		ponerAncho(1440)
+		const boton = await pintar()
+		const interruptor = () => screen.getAllByRole('switch')[1]
+		fireEvent.click(interruptor())
+		await waitFor(() => expect(interruptor()).toHaveAttribute('aria-checked', 'true'))
+		const terminar = guardadoEnEspera()
+		fireEvent.click(boton)
+		await waitFor(() => expect(boton).toHaveTextContent('Guardando'))
+
+		fireEvent.click(interruptor())
+		await waitFor(() => expect(interruptor()).toHaveAttribute('aria-checked', 'false'))
+		// El SERVIDOR ya guardó los 365 días y una lectura (volver a la pestaña) lo trae antes que la respuesta del guardado.
+		h.config = { ...(h.config as LoyaltyConfig), pointsExpireDays: 365, updatedAt: '2026-12-06T10:00:00.000Z' }
+		await llegaLaLectura('2026-12-06T10:00:00.000Z')
+		expect(boton).toHaveTextContent('Guardando')
+		h.respuestaDelGuardado = h.config
+		await terminar()
+		await waitFor(() => expect(boton).toHaveTextContent('Guardar Cambios'))
+
+		expect(interruptor()).toHaveAttribute('aria-checked', 'false')
+		expect(boton).not.toBeDisabled()
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(2))
+		expect(h.guardados[1]).toEqual({ pointsExpireDays: null })
+	})
+
+	it('#2 otro administrador cambia el mínimo mientras guardo y la respuesta del guardado es anterior: se ve su cambio, sin quedar pendiente mío', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		const terminar = guardadoEnEspera()
+		fireEvent.click(boton)
+		await waitFor(() => expect(boton).toHaveTextContent('Guardando'))
+
+		// Mi guardado entró primero (10:00); después el otro administrador subió el mínimo a 500 (10:05) y una lectura lo trae.
+		const mio = { ...CONFIG, pointsPerDollar: 2, updatedAt: '2026-12-06T10:00:00.000Z' }
+		h.config = { ...mio, minPointsRedeem: 500, updatedAt: '2026-12-06T10:05:00.000Z' }
+		await llegaLaLectura('2026-12-06T10:05:00.000Z')
+		expect(boton).toHaveTextContent('Guardando')
+		h.respuestaDelGuardado = mio
+		await terminar()
+		await waitFor(() => expect(boton).toHaveTextContent('Guardar Cambios'))
+		await leerOtraVez()
+
+		expect(screen.getByDisplayValue('500')).toBeInTheDocument()
+		expect(screen.getByTestId('loyalty-points-per-dollar')).toHaveValue(2)
+		expect(boton).toBeDisabled()
+		expect(h.guardados).toEqual([{ pointsPerDollar: 2 }])
+	})
+
+	it('#2b una lectura vieja que llega tarde no regresa lo ya guardado', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		fireEvent.click(boton)
+		await waitFor(() => expect(boton).toBeDisabled())
+		// Una lectura que salió antes del guardado contesta ahora con lo de antes.
+		h.config = CONFIG
+		await leerOtraVez()
+		expect(screen.getByTestId('loyalty-points-per-dollar')).toHaveValue(2)
+		expect(boton).toBeDisabled()
+	})
+
+	it('#3 sin red el guardado espera; lo que escribo mientras no se cuela en ese guardado', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		onlineManager.setOnline(false)
+		fireEvent.click(boton)
+		await waitFor(() => expect(boton).toHaveTextContent('Guardando'))
+		fireEvent.change(screen.getByDisplayValue('100'), { target: { value: '250' } })
+		await act(async () => onlineManager.setOnline(true))
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		expect(h.guardados[0]).toEqual({ pointsPerDollar: 2 })
+		await waitFor(() => expect(boton).toHaveTextContent('Guardar Cambios'))
+		expect(screen.getByDisplayValue('250')).toBeInTheDocument()
+		expect(boton).not.toBeDisabled()
+	})
+
+	it('#4 acorto los días, guardo y la lectura de después falla: el aviso ya no dice «Al guardar…»', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(screen.getByDisplayValue('365'), { target: { value: '30' } })
+		const regla = () => screen.getByTestId('loyalty-expiration-rule')
+		await waitFor(() => expect(regla()).toHaveTextContent('Al guardar'))
+		h.lecturaFalla = true
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		await waitFor(() => expect(boton).toBeDisabled())
+		await act(async () => new Promise(r => setTimeout(r, 50)))
+		expect(regla()).toHaveTextContent(/pasa 30 días/)
+		expect(regla()).not.toHaveTextContent('Al guardar')
 	})
 })
