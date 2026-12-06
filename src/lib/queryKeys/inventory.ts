@@ -4,6 +4,8 @@ export const inventoryKeys = {
   products: (venueId: string) => ['products', venueId] as const,
   productsSummary: (venueId: string) => ['products', venueId, 'inventory-summary'] as const,
   rawMaterials: (venueId: string) => ['rawMaterials', venueId] as const,
+  /** Lista del diálogo «Registrar producción» (hz:ddfcd1d0:D4). Cuelga de `rawMaterials`: refrescar insumos la refresca. */
+  productionRawMaterials: (venueId: string, search: string) => ['rawMaterials', venueId, 'production', search] as const,
   productMovements: (venueId: string, productId: string) =>
     ['productInventoryMovements', venueId, productId] as const,
   rawMaterialMovements: (venueId: string, rawMaterialId: string) =>

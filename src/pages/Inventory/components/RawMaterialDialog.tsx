@@ -93,10 +93,12 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       perishable: false,
       shelfLifeDays: undefined,
       description: '',
+      producedInHouse: false,
     },
   })
 
   const perishable = watch('perishable')
+  const producedInHouse = watch('producedInHouse') ?? false
   const selectedCategory = watch('category')
   const selectedUnit = watch('unit')
 
@@ -225,6 +227,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         shelfLifeDays: rawMaterial.shelfLifeDays || undefined,
         notifyOnLowStock: rawMaterial.notifyOnLowStock ?? true,
         description: rawMaterial.description || '',
+        producedInHouse: rawMaterial.producedInHouse ?? false,
       })
     } else if (open && mode === 'create') {
       reset({
@@ -242,6 +245,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         perishable: false,
         shelfLifeDays: undefined,
         description: '',
+        producedInHouse: false,
       })
     }
     if (open) {
@@ -391,6 +395,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       return
     }
 
+    // $0 sólo si lo hacen ellos (hz:ddfcd1d0:D4): su costo ya va en la receta del producto que lo vende. El SERVIDOR lo exige igual.
+    if (!(data.costPerUnit > 0) && !data.producedInHouse) {
+      setError('costPerUnit', { type: 'validate', message: t('validation.costRequiresInHouse') })
+      scrollToField('costPerUnit')
+      return
+    }
+
     // En edición la existencia no viaja (sólo cambia con «Ajustar Stock»): una existencia negativa, que deja una venta sin
     // existencia, tumbaba el guardado con 400 en un SERVIDOR que exige ≥ 0 (hz:fadcb147:D40).
     const comun = {
@@ -402,8 +413,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     if (mode === 'create') {
       createMutation.mutate({ ...data, ...comun })
     } else {
-      const { currentStock: _existencia, ...sinExistencia } = data
-      updateMutation.mutate({ ...sinExistencia, ...comun })
+      // La casilla viaja sólo si se tocó (Codex r4 #10): una ficha abierta antes no regresa lo que otro cambió.
+      const { currentStock: _existencia, producedInHouse: casilla, ...sinExistencia } = data
+      const tocoLaCasilla = (casilla ?? false) !== (rawMaterial?.producedInHouse ?? false)
+      updateMutation.mutate({ ...sinExistencia, ...comun, ...(tocoLaCasilla ? { producedInHouse: casilla } : {}) })
     }
   }
 
@@ -806,7 +819,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                     <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">/ {unitAbbr}</span>
                   )}
                 </div>
-                {errors.costPerUnit && <p className="text-xs text-destructive mt-1">{t('validation.required')}</p>}
+                {errors.costPerUnit && (
+                  <p className="text-xs text-destructive mt-1">{errors.costPerUnit.message || t('validation.required')}</p>
+                )}
                 {/* Sanity check for unit confusion: $X/g > $1 almost always means
                     the user meant $X/kg. Same for ml vs liter. Surfaces the bug
                     that took us all day to track down (Dátiles $224.20/g). */}
@@ -832,6 +847,21 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             )
           })()}
 
+          {/* «Lo hacemos aquí» (hz:ddfcd1d0:D4): la pieza que preparan ellos y va dentro de otra receta */}
+          <div className="mt-5 flex items-start gap-3 rounded-lg border border-input p-4" data-tour="ingredient-dialog-produced-in-house">
+            <Checkbox
+              id="producedInHouse"
+              checked={producedInHouse}
+              onCheckedChange={checked => setValue('producedInHouse', checked === true)}
+              className="mt-0.5"
+            />
+            <div>
+              <Label htmlFor="producedInHouse" className="cursor-pointer text-base font-medium">
+                {t('rawMaterials.fields.producedInHouse')}
+              </Label>
+              <p className="text-xs text-muted-foreground mt-0.5">{t('rawMaterials.fieldHelp.producedInHouse')}</p>
+            </div>
+          </div>
         </section>
 
         {/* Perishable Section */}

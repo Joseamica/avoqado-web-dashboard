@@ -24,6 +24,8 @@ export interface RawMaterial {
   perishable: boolean
   shelfLifeDays?: number // Used to calculate batch expiration dates
   notifyOnLowStock: boolean
+  /** «Lo hacemos aquí» (hz:ddfcd1d0:D4): se repone con «Registrar producción»; puede ir a $0. Un SERVIDOR viejo no lo manda. */
+  producedInHouse?: boolean
   active: boolean
   lastCountAt?: string
   lastRestockAt?: string
@@ -50,6 +52,7 @@ export interface CreateRawMaterialDto {
   perishable: boolean
   shelfLifeDays?: number // Required if perishable=true
   notifyOnLowStock?: boolean
+  producedInHouse?: boolean
 }
 
 export interface UpdateRawMaterialDto {
@@ -68,6 +71,8 @@ export interface UpdateRawMaterialDto {
   shelfLifeDays?: number
   active?: boolean
   notifyOnLowStock?: boolean
+  /** Sólo si se tocó la casilla (Codex r4 #10): una ficha vieja no regresa lo que otro cambió. */
+  producedInHouse?: boolean
 }
 
 export interface AdjustStockDto {
@@ -115,6 +120,44 @@ export const rawMaterialsApi = {
 
   getRecipes: (venueId: string, rawMaterialId: string) =>
     api.get(`/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/recipes`),
+}
+
+// ===========================================
+// PRODUCCIÓN (hz:ddfcd1d0:D4): entrada de los insumos «Lo hacemos aquí»
+// ===========================================
+
+export interface InsumoDeProduccion {
+  id: string
+  name: string
+  unit: string
+  /** Decimal en texto; puede ser negativo (ventas por receta sin piezas registradas). */
+  currentStock: string
+}
+
+export interface PaginaDeInsumosDeProduccion {
+  items: InsumoDeProduccion[]
+  total: number
+  hasMore: boolean
+  nextOffset: number | null
+}
+
+export interface RegistroDeProduccion {
+  idempotencyKey: string
+  items: { rawMaterialId: string; quantity: number }[]
+}
+
+export const productionApi = {
+  listRawMaterials: (venueId: string, params: { search?: string; offset?: number; limit?: number }) =>
+    api.get<{ success: boolean; data: PaginaDeInsumosDeProduccion }>(
+      `/api/v1/dashboard/venues/${venueId}/inventory/production/raw-materials`,
+      { params },
+    ),
+
+  register: (venueId: string, body: RegistroDeProduccion) =>
+    api.post<{ success: boolean; data: { runId: string; replayed: boolean } }>(
+      `/api/v1/dashboard/venues/${venueId}/inventory/production`,
+      body,
+    ),
 }
 
 // ===========================================
