@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -19,6 +19,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import loyaltyService from '@/services/loyalty.service'
+import type { LoyaltyConfig, UpdateLoyaltyConfigRequest } from '@/types/customer'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { cn } from '@/lib/utils'
 import { useCandado } from '@/lib/llaveDeEnvio'
@@ -40,6 +41,24 @@ const schema = z.object({
 })
 
 type FormData = z.infer<typeof schema>
+const CAMPOS = Object.keys(schema.shape) as (keyof FormData)[]
+/** ¿`a` es una versión del SERVIDOR posterior a `b` (por `updatedAt`)? Sin fecha legible, no. */
+function esMasNueva(a: Pick<LoyaltyConfig, 'updatedAt'>, b: Pick<LoyaltyConfig, 'updatedAt'>): boolean {
+	return Date.parse(a.updatedAt) > Date.parse(b.updatedAt)
+}
+
+/** Lo que el formulario muestra de una configuración del SERVIDOR. */
+function aFormulario(config: LoyaltyConfig): FormData {
+	return {
+		active: config.active,
+		pointsPerDollar: config.pointsPerDollar,
+		pointsPerVisit: config.pointsPerVisit,
+		redemptionRate: config.redemptionRate,
+		minPointsRedeem: config.minPointsRedeem,
+		// 0 días es «sin vencimiento» para el SERVIDOR: se muestra apagado, así el campo (mínimo 1) no frena el guardado (Codex r6 #3).
+		pointsExpireDays: config.pointsExpireDays && config.pointsExpireDays > 0 ? config.pointsExpireDays : null,
+	}
+}
 
 /** «26 de noviembre de 2026» en la zona del negocio. Una zona vieja que el navegador no conoce («GMT-6») no tumba la pantalla (Codex r5 #5). */
 function fechaLarga(iso: string, locale: string, timeZone: string): string {
@@ -127,12 +146,20 @@ export default function LoyaltySettings() {
 	const { t: tCommon } = useTranslation()
 
 	const [enableExpiration, setEnableExpiration] = useState(false)
+	// La versión del SERVIDOR que el formulario tiene como base: los avisos (la expiración) comparan contra ESTA, no contra la copia en
+	// memoria, que puede traer una lectura vieja (Codex r2 #3).
+	const [vigente, setVigente] = useState<LoyaltyConfig | null>(null)
 	const { venueTimezone } = useVenueDateTime()
 
 	// Fetch loyalty config
+	// hz:77672fb6:D4 (Codex r5 #1): copia PROPIA de esta pantalla, que no se queda en memoria al salir (`gcTime: 0`). Como el formulario
+	// sólo se escribe al abrir y al guardar, al volver por el menú tiene que esperar una lectura fresca, no la copia de la visita
+	// anterior. Cuelga de ['loyalty-config', venueId]: lo que invalida esa clave (otras pantallas de lealtad) también la alcanza.
+	const claveDeAjustes = useMemo(() => ['loyalty-config', venueId, 'ajustes'], [venueId])
 	const configQuery = useQuery({
-		queryKey: ['loyalty-config', venueId],
+		queryKey: claveDeAjustes,
 		queryFn: () => loyaltyService.getConfig(venueId),
+		gcTime: 0,
 	})
 	const { data: config, isLoading } = configQuery
 
@@ -140,6 +167,7 @@ export default function LoyaltySettings() {
 		register,
 		handleSubmit,
 		setValue,
+		getValues,
 		watch,
 		reset,
 		formState: { errors, isDirty, dirtyFields },
@@ -155,21 +183,31 @@ export default function LoyaltySettings() {
 		},
 	})
 
-	// Update form when config loads
-	useEffect(() => {
-		if (config) {
-			reset({
-				active: config.active,
-				pointsPerDollar: config.pointsPerDollar,
-				pointsPerVisit: config.pointsPerVisit,
-				redemptionRate: config.redemptionRate,
-				minPointsRedeem: config.minPointsRedeem,
-				// 0 días es «sin vencimiento» para el SERVIDOR: se muestra apagado, así el campo (mínimo 1) no frena el guardado (Codex r6 #3).
-				pointsExpireDays: config.pointsExpireDays && config.pointsExpireDays > 0 ? config.pointsExpireDays : null,
-			})
-			setEnableExpiration(!!config.pointsExpireDays && config.pointsExpireDays > 0)
-		}
-	}, [config, reset])
+	// hz:77672fb6:D4 (founder, 6-dic: «lo que tú decidas» → B): mientras dice «Guardando…» los campos se ven en gris y no se puede
+	// escribir; al terminar, el formulario toma LO GUARDADO (la respuesta del PUT), aunque la lectura de después falle. Antes, cada
+	// lectura hacía `reset` de todo: lo que el DUEÑO escribía mientras guardaba desaparecía con el botón apagado. Se probó primero
+	// seguir escribiendo y mezclar (A): dos rondas de Codex encontraron casos de la misma familia (lecturas que se cruzan con lo
+	// escrito); con los campos quietos no hay nada que mezclar (docs/audit/2026-12-06-d4-puntos-guardando/ del workspace).
+	// El formulario lo escriben: abrir la pantalla (o cambiar de negocio), terminar de guardar, y una lectura más nueva cuando el DUEÑO
+	// no tiene nada pendiente (ver el efecto junto a `camposQuietos`). Con cambios pendientes, una lectura no los toca: lo que otro
+	// administrador cambie se ve al guardar (la respuesta trae todo al día y sólo viajan los campos de este dueño) o al recargar.
+	// Al aplicar una versión sólo cambia en pantalla el campo cuyo número de verdad cambió («1.0» de «1.05», Codex r3 #1 y r4 #1).
+	const base = useRef<{ venueId: string } | null>(null)
+	const [guardando, setGuardando] = useState(false)
+	const focoAntes = useRef<HTMLElement | null>(null)
+	const ponerDelServidor = useCallback(
+		(version: LoyaltyConfig) => {
+			const valores = aFormulario(version)
+			const actuales = getValues()
+			reset(valores, { keepValues: true })
+			for (const campo of CAMPOS) if (!Object.is(actuales[campo], valores[campo])) setValue(campo, valores[campo])
+			setEnableExpiration(valores.pointsExpireDays !== null)
+			base.current = { venueId: version.venueId }
+			setVigente(version)
+		},
+		[getValues, reset, setValue],
+	)
+
 
 	const watchedActive = watch('active')
 	const watchedRedemptionRate = watch('redemptionRate')
@@ -180,19 +218,18 @@ export default function LoyaltySettings() {
 
 	// Update mutation
 	const updateMutation = useMutation({
-		// Sólo lo que se cambió (D27, Codex r2 #3): si otro administrador apagó la expiración mientras éste editaba los puntos por peso,
-		// guardar no la vuelve a prender con el valor viejo del formulario.
-		mutationFn: (data: FormData) =>
-			loyaltyService.updateConfig(venueId, {
-				...(dirtyFields.active ? { active: data.active } : {}),
-				...(dirtyFields.pointsPerDollar ? { pointsPerDollar: data.pointsPerDollar } : {}),
-				...(dirtyFields.pointsPerVisit ? { pointsPerVisit: data.pointsPerVisit } : {}),
-				...(dirtyFields.redemptionRate ? { redemptionRate: data.redemptionRate } : {}),
-				...(dirtyFields.minPointsRedeem ? { minPointsRedeem: data.minPointsRedeem } : {}),
-				...(dirtyFields.pointsExpireDays ? { pointsExpireDays: enableExpiration ? data.pointsExpireDays : null } : {}),
-			}),
-		onSuccess: () => {
+		mutationFn: (cambios: UpdateLoyaltyConfigRequest) => loyaltyService.updateConfig(venueId, cambios),
+		// hz:77672fb6:D4: lo guardado es la base nueva en cuanto llega. Si una lectura que llegó mientras guardaba es más nueva que la
+		// respuesta (otro administrador guardó después), gana ésa. La copia en memoria también queda al día, para que la pantalla no
+		// compare contra lo de antes aunque la lectura de después falle.
+		onSuccess: guardado => {
+			const clave = claveDeAjustes
+			const enMemoria = queryClient.getQueryData<LoyaltyConfig>(clave)
+			const masNueva = enMemoria && enMemoria.venueId === guardado.venueId && esMasNueva(enMemoria, guardado) ? enMemoria : guardado
+			if (masNueva === guardado) queryClient.setQueryData<LoyaltyConfig>(clave, anterior => (anterior ? { ...anterior, ...guardado } : guardado))
+			ponerDelServidor(masNueva)
 			toast({ title: t('settings.toasts.updateSuccess') })
+			// Las demás pantallas de lealtad (tarjeta digital, promociones, ficha del cliente) leen ['loyalty-config', venueId].
 			queryClient.invalidateQueries({ queryKey: ['loyalty-config', venueId] })
 		},
 		onError: (error: any) => {
@@ -205,9 +242,54 @@ export default function LoyaltySettings() {
 	})
 
 	// hz:ca384958:D11: `isPending` de TanStack Query llega un redibujo tarde y el botón sigue vivo: un doble clic mandaba dos
-	// guardados. Candado síncrono (como «Guardar cambios» de la tarjeta digital, D5). Si falla, su `onError` ya avisa.
+	// guardados. Candado síncrono (como «Guardar cambios» de la tarjeta digital, D5). Si falla, su `onError` ya avisa y lo escrito se
+	// queda, pendiente de guardar.
 	const candadoDeGuardar = useCandado()
-	const onSubmit = (data: FormData) => candadoDeGuardar(() => updateMutation.mutateAsync(data).catch(() => undefined))
+	const onSubmit = (data: FormData) =>
+		candadoDeGuardar(async () => {
+			// Sólo lo que se cambió (D27, Codex r2 #3): si otro administrador apagó la expiración mientras éste editaba los puntos por peso,
+			// guardar no la vuelve a prender con el valor viejo del formulario. Se arma AL TOCAR «Guardar»: sin red el guardado espera.
+			const cambios: UpdateLoyaltyConfigRequest = {
+				...(dirtyFields.active ? { active: data.active } : {}),
+				...(dirtyFields.pointsPerDollar ? { pointsPerDollar: data.pointsPerDollar } : {}),
+				...(dirtyFields.pointsPerVisit ? { pointsPerVisit: data.pointsPerVisit } : {}),
+				...(dirtyFields.redemptionRate ? { redemptionRate: data.redemptionRate } : {}),
+				...(dirtyFields.minPointsRedeem ? { minPointsRedeem: data.minPointsRedeem } : {}),
+				...(dirtyFields.pointsExpireDays ? { pointsExpireDays: enableExpiration ? data.pointsExpireDays : null } : {}),
+			}
+			// Al guardar con Enter, el fieldset deshabilitado le quita el foco al campo: al terminar se le regresa (Codex r3 #2).
+			focoAntes.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+			setGuardando(true)
+			try {
+				await updateMutation.mutateAsync(cambios)
+			} catch {
+				// Su `onError` ya avisa.
+			} finally {
+				setGuardando(false)
+			}
+		})
+	// Los campos quietos desde el toque: `isPending` llega un redibujo tarde.
+	const camposQuietos = guardando || updateMutation.isPending
+	// Una lectura MÁS NUEVA se pone sola si AL LLEGAR el DUEÑO no tiene nada pendiente ni está guardando: así lo último del SERVIDOR se
+	// ve (volver a la pantalla, salir y volver a media «Guardando…», otro administrador que guardó; Codex D4-mac r1 #1 y r2 #1 y #3).
+	// Se decide al llegar, nunca después: si llegó con cambios pendientes y el DUEÑO teclea hasta que el campo vuelve a valer lo
+	// guardado («1.0» a media escritura de «1.05»), no se aplica tarde encima de lo que escribe (Codex r4 #1).
+	const sinPendientes = useRef(true)
+	sinPendientes.current = !isDirty && !camposQuietos
+	useEffect(() => {
+		if (!config) return
+		// La primera lectura, o la de otro negocio (cambio de sucursal: nada de lo escrito para el anterior se conserva).
+		if (base.current?.venueId !== config.venueId) return ponerDelServidor(config)
+		if (sinPendientes.current && vigente && esMasNueva(config, vigente)) ponerDelServidor(config)
+	}, [config, vigente, ponerDelServidor])
+	useEffect(() => {
+		if (camposQuietos || !focoAntes.current) return
+		const elemento = focoAntes.current
+		focoAntes.current = null
+		const sinFoco = !document.activeElement || document.activeElement === document.body
+		// Sin mover la pantalla: el DUEÑO pudo subir a revisar otra sección mientras guardaba (Codex r4 #2).
+		if (sinFoco && elemento.isConnected) elemento.focus({ preventScroll: true })
+	}, [camposQuietos])
 
 	// Format currency
 	const formatCurrency = useMemo(
@@ -229,13 +311,14 @@ export default function LoyaltySettings() {
 	// D27: desde qué día cuentan sus días los puntos que los clientes ya tenían (el SERVIDOR la fija al prender, reactivar o acortar).
 	// Lo que el SERVIDOR hará al guardar (updateLoyaltyConfig): el reloj arranca HOY si el vencimiento queda prendido (programa activo y días)
 	// y antes no lo estaba, o si se acortan los días. Si no, sigue contando desde la fecha guardada. El texto dice exactamente eso (Codex r8 #2).
-	const vencimientoGuardado = !!config?.active && (config?.pointsExpireDays ?? 0) > 0
+	const guardada = vigente ?? config
+	const vencimientoGuardado = !!guardada?.active && (guardada?.pointsExpireDays ?? 0) > 0
 	const vencimientoAlGuardar = !!watchedActive && enableExpiration && (watchedExpireDays ?? 0) > 0
 	const arrancaAlGuardar =
-		vencimientoAlGuardar && (!vencimientoGuardado || (watchedExpireDays ?? 0) < (config?.pointsExpireDays ?? 0))
+		vencimientoAlGuardar && (!vencimientoGuardado || (watchedExpireDays ?? 0) < (guardada?.pointsExpireDays ?? 0))
 	const expiraDesde =
-		vencimientoAlGuardar && !arrancaAlGuardar && config?.pointsExpireSince
-			? fechaLarga(config.pointsExpireSince, getIntlLocale(i18n.language), venueTimezone)
+		vencimientoAlGuardar && !arrancaAlGuardar && guardada?.pointsExpireSince
+			? fechaLarga(guardada.pointsExpireSince, getIntlLocale(i18n.language), venueTimezone)
 			: null
 
 
@@ -285,6 +368,12 @@ export default function LoyaltySettings() {
 			</div>
 
 			<form onSubmit={handleSubmit(onSubmit)}>
+				{/* hz:77672fb6:D4: mientras dice «Guardando…», todo en gris (un `fieldset` deshabilitado apaga campos e interruptores). */}
+				{/* Para lectores de pantalla: al guardar con Enter el foco sale del campo y el botón en gris no lo anuncia (Codex r5 #2). */}
+				<span role="status" aria-live="polite" className="sr-only" data-testid="loyalty-saving-status">
+					{camposQuietos ? t('settings.saving') : ''}
+				</span>
+				<fieldset disabled={camposQuietos} aria-busy={camposQuietos} className="m-0 min-w-0 border-0 p-0" data-testid="loyalty-fields">
 				<div className="grid grid-cols-12 gap-4">
 					{/* ━━━━━━━━━━━━━━━ LEFT COLUMN (8 cols) ━━━━━━━━━━━━━━━ */}
 					<div className="col-span-12 lg:col-span-8 space-y-4">
@@ -539,6 +628,7 @@ export default function LoyaltySettings() {
 						</GlassCard>
 					</div>
 				</div>
+				</fieldset>
 
 				{/* ── Save Button ──
 				    D29 (25-nov): antes vivía bajo la vista previa pegajosa, que lo tapaba al bajar (y en una ventana baja lo dejaba fuera de
