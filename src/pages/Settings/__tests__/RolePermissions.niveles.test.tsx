@@ -708,4 +708,74 @@ describe('Roles y permisos — rumbo B', () => {
     expect(cambios.accesoTotal).toBe(false)
     expect(version).toBe(V2)
   })
+
+  it('mientras dice «Guardando…» la X no abre «Cambios sin Guardar» ni cierra el editor (Codex r7 #1)', async () => {
+    let terminar: (v: unknown) => void = () => {}
+    h.guardar.mockImplementation(() => new Promise(r => (terminar = r)))
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalled(), ESPERA)
+
+    const cerrar = screen.getByRole('button', { name: 'Cerrar' })
+    expect(cerrar).toBeDisabled()
+    await userEvent.click(cerrar)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument()
+    expect(h.onClose).not.toHaveBeenCalled()
+    await act(async () => terminar({ success: true, data: {} }))
+  })
+
+  it('con «Todos los permisos» prendido otra vez, «Apagar las dos» queda en gris y no guarda (Codex r7 #2)', async () => {
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
+    h.guardar.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          message: 'No se puede quitar «payments:read»: lo necesita «payments:hidden». Quita las dos.',
+          code: 'PERMISO_NECESARIO',
+          details: { permiso: 'payments:read', loNecesita: 'payments:hidden' },
+        },
+      },
+    })
+    renderEditor()
+    const todos = await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA)
+    await userEvent.click(todos)
+    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
+    await userEvent.click(await casilla(/^Ver pagos y transacciones$/))
+    await apagarSiPregunta()
+    await guardar()
+    const apagarLasDos = await screen.findByRole('button', { name: 'Apagar las dos' }, ESPERA)
+
+    await userEvent.click(todos)
+    await waitFor(() => expect(todos).toBeChecked(), ESPERA)
+    expect(apagarLasDos).toBeDisabled()
+    await userEvent.click(apagarLasDos)
+    expect(h.guardar).toHaveBeenCalledTimes(1)
+  })
+
+  it('«Revertir a Predeterminados» con borrador usa la versión con que se abrió: da su 409 con «Recargar» (Codex r7 #3)', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    const qc = renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+
+    // Otra pestaña guarda: llega una lectura nueva con otra versión.
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico').filter(p => p !== 'payments:read'), { version: V2 }))
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['rolePermissions', 'v-1'] })
+    })
+    await waitFor(() => expect(h.getAll).toHaveBeenCalledTimes(2), ESPERA)
+
+    h.borrar.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'EDITOR_DESACTUALIZADO', message: 'Otra persona cambió este puesto.' } },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Revertir a Predeterminados' }))
+    const dialogo = (await screen.findAllByRole('dialog', {}, ESPERA)).at(-1)!
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Revertir a Predeterminados' }))
+    await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
+    expect(h.borrar.mock.calls[0][2]).toBe(V1)
+    expect(await screen.findByRole('button', { name: 'Recargar' }, ESPERA)).toBeInTheDocument()
+  })
 })

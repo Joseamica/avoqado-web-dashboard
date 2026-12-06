@@ -707,13 +707,17 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
   }, [guardarTodo])
 
+  const ocupado =
+    updateMutation.isPending || guardarMutation.isPending || revertMutation.isPending || recargando || guardando || isUpdatingConfig
+  // Mientras se guarda no se cierra ni se descarta: la petición ya salió y «Descartar» mentiría (Codex r7 #1).
   const handleClose = useCallback(() => {
+    if (ocupado) return
     if (hasChanges || hasConfigChanges) {
       setShowUnsavedDialog(true)
       return
     }
     onClose()
-  }, [hasChanges, hasConfigChanges, onClose])
+  }, [ocupado, hasChanges, hasConfigChanges, onClose])
 
   const confirmDiscard = useCallback(() => {
     setShowUnsavedDialog(false)
@@ -721,8 +725,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     onClose()
   }, [onClose])
 
-  const ocupado =
-    updateMutation.isPending || guardarMutation.isPending || revertMutation.isPending || recargando || guardando || isUpdatingConfig
   // Con «Todos los permisos» prendido las casillas quedan marcadas y en gris: para quitar una, primero se apaga.
   const casillasBloqueadas = ocupado || soloLectura || (modoNuevo && todosPrendido)
 
@@ -788,7 +790,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           variant="ghost"
           size="sm"
           onClick={() => {
-            setVersionDeRestablecer(currentRolePermission.version)
+            // Con borrador, la versión con que se abrió (como «Guardar»): si otra pestaña guardó, 409 y «Recargar» (Codex r7 #3).
+            setVersionDeRestablecer(modoNuevo ? versionAlAbrir : currentRolePermission.version)
             setShowRevertDialog(true)
           }}
           disabled={ocupado}
@@ -829,7 +832,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   return (
     <>
-      <FullScreenModal open={open} onClose={handleClose} title={roleLabel} actions={headerActions}>
+      <FullScreenModal open={open} onClose={handleClose} closeDisabled={ocupado} title={roleLabel} actions={headerActions}>
         {/* Mientras se guarda o se recarga, TODO lo de adentro queda inerte (casillas, interruptores, niveles, «Apagar»/«Cancelar»):
             lo que se manda es lo del toque en «Guardar» y la pantalla no puede apartarse de eso (rumbo B, Codex r6 #1). */}
         <fieldset
@@ -869,7 +872,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
             <Alert variant="destructive" className="flex items-center justify-between gap-4">
               <AlertDescription>{permisoNecesario.mensaje}</AlertDescription>
               {permisoNecesario.loNecesita && (
-                <Button size="sm" variant="outline" onClick={apagarLasDos} className="shrink-0">
+                <Button size="sm" variant="outline" onClick={apagarLasDos} disabled={casillasBloqueadas} className="shrink-0">
                   {t('rolePermissions.dependencias.apagarLasDos')}
                 </Button>
               )}
