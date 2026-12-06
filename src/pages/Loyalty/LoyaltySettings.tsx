@@ -209,10 +209,14 @@ export default function LoyaltySettings() {
 		[getValues, reset, setValue],
 	)
 
+	// Al abrir, si hay una lectura en camino (copia de antes en memoria, o una lectura de fondo que sigue viajando), se espera ESA
+	// lectura y no la copia: el formulario sólo se escribe al abrir, así que lo que llegue después ya no lo cambia (Codex D4-mac r1 #1).
+	// Si la lectura falla, se usa la copia que había.
+	const esperandoLectura = configQuery.isFetching && base.current?.venueId !== venueId
 	useEffect(() => {
 		// La primera lectura, o la de otro negocio (cambio de sucursal: nada de lo escrito para el anterior se conserva).
-		if (config && base.current?.venueId !== config.venueId) ponerDelServidor(config)
-	}, [config, ponerDelServidor])
+		if (config && !esperandoLectura && base.current?.venueId !== config.venueId) ponerDelServidor(config)
+	}, [config, esperandoLectura, ponerDelServidor])
 
 	const watchedActive = watch('active')
 	const watchedRedemptionRate = watch('redemptionRate')
@@ -304,7 +308,9 @@ export default function LoyaltySettings() {
 	// D27: desde qué día cuentan sus días los puntos que los clientes ya tenían (el SERVIDOR la fija al prender, reactivar o acortar).
 	// Lo que el SERVIDOR hará al guardar (updateLoyaltyConfig): el reloj arranca HOY si el vencimiento queda prendido (programa activo y días)
 	// y antes no lo estaba, o si se acortan los días. Si no, sigue contando desde la fecha guardada. El texto dice exactamente eso (Codex r8 #2).
-	const guardada = vigente ?? config
+	// Contra la versión más nueva que se conozca del SERVIDOR: una lectura de fondo no toca el formulario, pero si trae días que otro
+	// administrador cambió, el aviso tiene que comparar contra ésos, que son los que el SERVIDOR comparará (Codex D4-mac r1 #2).
+	const guardada = vigente && config && config.venueId === vigente.venueId && esMasNueva(config, vigente) ? config : (vigente ?? config)
 	const vencimientoGuardado = !!guardada?.active && (guardada?.pointsExpireDays ?? 0) > 0
 	const vencimientoAlGuardar = !!watchedActive && enableExpiration && (watchedExpireDays ?? 0) > 0
 	const arrancaAlGuardar =
@@ -315,7 +321,7 @@ export default function LoyaltySettings() {
 			: null
 
 
-	if (isLoading) {
+	if (isLoading || esperandoLectura) {
 		return (
 			<div className="p-6 space-y-6">
 				<div className="animate-pulse space-y-2">

@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
 	respuestaDelGuardado: null as unknown,
 	/** Si se pone, el PUT falla DESPUÉS de esperar (el servidor pudo guardar y la respuesta se perdió). */
 	guardadoFalla: false,
+	/** Si se pone, la lectura espera a que se suelte (una lectura que sigue en camino). */
+	esperaLectura: null as null | Promise<void>,
 }))
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'cvenue000000000000000000', fullBasePath: '/venues/cafe' }) }))
@@ -38,6 +40,7 @@ vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ venueTimezone: z
 vi.mock('@/services/loyalty.service', () => ({
 	default: {
 		getConfig: async () => {
+			if (h.esperaLectura) await h.esperaLectura
 			if (h.lecturaFalla) throw new Error('lectura caída')
 			return h.config
 		},
@@ -109,6 +112,7 @@ beforeEach(() => {
 	h.lecturaFalla = false
 	h.respuestaDelGuardado = null
 	h.guardadoFalla = false
+	h.esperaLectura = null
 	onlineManager.setOnline(true)
 	zona.actual = 'America/Mexico_City'
 })
@@ -591,6 +595,59 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		const boton = await pintar(true)
 		await waitFor(() => expect(screen.getByDisplayValue('500')).toBeInTheDocument())
 		expect(boton).toBeDisabled()
+	})
+
+	it('vuelve por el menú con una lectura todavía en camino: ve lo que esa lectura trae, no la copia de antes (Codex D4-mac r1 #1)', async () => {
+		ponerAncho(1440)
+		await pintar()
+		expect(screen.getByDisplayValue('100')).toBeInTheDocument()
+		// Otro administrador cambió el mínimo; una lectura de fondo sale y tarda.
+		let soltar: () => void = () => undefined
+		h.esperaLectura = new Promise<void>(r => {
+			soltar = r
+		})
+		h.config = { ...CONFIG, minPointsRedeem: 500, updatedAt: '2026-12-01T10:00:00.000Z' }
+		await act(async () => {
+			void cliente.invalidateQueries({ queryKey: ['loyalty-config'] })
+		})
+		desmontar()
+		const abierta = pintar(true)
+		h.esperaLectura = null
+		await act(async () => soltar())
+		const boton = await abierta
+		await waitFor(() => expect(screen.getByDisplayValue('500')).toBeInTheDocument())
+		expect(boton).toBeDisabled()
+	})
+
+	it('sale a media «Guardando…», otro administrador cambia el mínimo y vuelve: ve el cambio (Codex D4-mac r1 #1)', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(campo(), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		const terminar = guardadoEnEspera()
+		h.respuestaDelGuardado = { ...CONFIG, pointsPerDollar: 2, updatedAt: '2026-12-01T10:00:00.000Z' }
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		desmontar()
+		await terminar()
+		h.config = { ...CONFIG, pointsPerDollar: 2, minPointsRedeem: 500, updatedAt: '2026-12-01T10:05:00.000Z' }
+		const otra = await pintar(true)
+		await waitFor(() => expect(screen.getByDisplayValue('500')).toBeInTheDocument())
+		expect(screen.getByDisplayValue('2')).toBeInTheDocument()
+		expect(otra).toBeDisabled()
+	})
+
+	it('otro administrador alargó los días y una lectura lo trajo: al escribir menos días, el aviso dice que empiezan a contar al guardar (Codex D4-mac r1 #2)', async () => {
+		ponerAncho(1440)
+		h.config = { ...CONFIG, pointsExpireDays: 30 }
+		await pintar()
+		h.config = { ...CONFIG, pointsExpireDays: 365, updatedAt: '2026-12-01T10:00:00.000Z' }
+		await llegaLaLectura('2026-12-01T10:00:00.000Z')
+		fireEvent.change(screen.getByDisplayValue('30'), { target: { value: '60' } })
+		const regla = () => screen.getByTestId('loyalty-expiration-rule')
+		await waitFor(() => expect(regla()).toHaveTextContent(/pasa 60 días/))
+		expect(regla()).toHaveTextContent('Al guardar, los días sin movimientos empiezan a contar desde hoy')
+		expect(regla()).not.toHaveTextContent(/a lo más, desde el/)
 	})
 
 	it('mientras guarda, un aviso para lectores de pantalla dice «Guardando…» (Codex r5 #2)', async () => {
