@@ -108,7 +108,15 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
       <dd className="min-w-0 flex-1 space-y-1 text-sm">
         <Select value={valor} onValueChange={elegir} disabled={!puede || guardar.isPending}>
           <SelectTrigger id={`caja-${tpv.id}`} className="h-10 w-full sm:max-w-md" data-tour="device-setup-caja-select">
-            {guardar.isPending ? <span>{t('device.caja.saving')}</span> : <SelectValue />}
+            {guardar.isPending ? (
+              <span>{t('device.caja.saving')}</span>
+            ) : (
+              // Cerrado, «Ninguna» va corto: el texto largo de la lista no cabe en el selector y se cortaba (D5, 6-dic). Siempre con
+              // texto propio: Radix deja de pintar el de la opción si un `SelectValue` alterna entre tener y no tener hijos.
+              <SelectValue>
+                {valor === 'NINGUNA' ? t('device.caja.ningunaCorto') : valor === EXTRA ? nombreDeLaFicha : t('device.caja.principal')}
+              </SelectValue>
+            )}
           </SelectTrigger>
           <SelectContent>
             {valor === EXTRA && (

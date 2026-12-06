@@ -70,9 +70,10 @@ describe('CajaDeEsteAparato', () => {
     expect((await screen.findAllByRole('option')).map(o => o.textContent)).toEqual([PRINCIPAL, NINGUNA])
   })
 
-  it('un aparato en «Ninguna» lo dice', () => {
+  it('un aparato en «Ninguna» lo dice, corto en el selector cerrado (el texto largo no cabe y se cortaba)', () => {
     pintar(pos({ sinCaja: true, caja: { id: null, nombre: 'Ninguna', ninguna: true, efectiva: true } }))
-    expect(selector()).toHaveTextContent(NINGUNA)
+    expect(selector()).toHaveTextContent(/^Ninguna$/)
+    expect(selector()).not.toHaveTextContent(NINGUNA)
   })
 
   it('al cambiar llama al PUT, dice «Guardando…» mientras tanto y luego cuándo aplica', async () => {
@@ -88,7 +89,7 @@ describe('CajaDeEsteAparato', () => {
     responder(respuesta(true))
     expect(await screen.findByText(APLICA)).toBeInTheDocument()
     await waitFor(() => expect(selector()).toBeEnabled())
-    expect(selector()).toHaveTextContent(NINGUNA)
+    expect(selector()).toHaveTextContent(/^Ninguna$/)
   })
 
   it('con efectiva: false dice que hay que actualizar la app', async () => {
@@ -165,7 +166,7 @@ describe('CajaDeEsteAparato', () => {
     await user.click(await screen.findByRole('option', { name: NINGUNA }))
     await waitFor(() => expect(h.getTpv).toHaveBeenCalled())
     await waitFor(() => expect(selector()).toBeEnabled())
-    expect(selector()).toHaveTextContent(NINGUNA)
+    await waitFor(() => expect(selector()).toHaveTextContent(/^Ninguna$/))
     expect(screen.getByText(APLICA)).toBeInTheDocument()
   })
 
@@ -210,7 +211,7 @@ describe('CajaDeEsteAparato', () => {
 
   it('app vieja: al abrir ya muestra lo que pide la ficha y dice que hay que actualizar', () => {
     pintar(pos({ sinCaja: true, caja: { id: null, nombre: PRINCIPAL, ninguna: false, efectiva: false, fichaNombre: 'Ninguna' } }))
-    expect(selector()).toHaveTextContent(NINGUNA)
+    expect(selector()).toHaveTextContent(/^Ninguna$/)
     expect(screen.getByText('Actualiza la app de Caja 1 para pasarla a Ninguna')).toBeInTheDocument()
     expect(h.setCaja).not.toHaveBeenCalled()
   })

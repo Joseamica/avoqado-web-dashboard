@@ -1140,6 +1140,7 @@
       "label": "This device's cash register",
       "principal": "Main cash register",
       "ninguna": "None — doesn't ask for a register; its cash only shows in «End of day»",
+      "ningunaCorto": "None",
       "saving": "Saving…",
       "applies": "Changes from the next payment (if the device is offline, once it reconnects). What it already charged stays in its register.",
       "needsUpdate": "Update the app on {{aparato}} to move it to {{caja}}",

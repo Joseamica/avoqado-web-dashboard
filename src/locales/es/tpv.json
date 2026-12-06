@@ -1161,6 +1161,7 @@
       "label": "Caja de este aparato",
       "principal": "Caja principal",
       "ninguna": "Ninguna — no pide caja; su efectivo sólo sale en «Cierre del día»",
+      "ningunaCorto": "Ninguna",
       "saving": "Guardando…",
       "applies": "Cambia desde el siguiente cobro (si el aparato está sin internet, al conectarse). Lo que ya cobró se queda en su caja.",
       "needsUpdate": "Actualiza la app de {{aparato}} para pasarla a {{caja}}",
