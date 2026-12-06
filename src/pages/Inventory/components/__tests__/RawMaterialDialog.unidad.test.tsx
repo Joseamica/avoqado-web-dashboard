@@ -125,6 +125,22 @@ describe('Insumo · costo por unidad con sus decimales (D1)', () => {
     expect(cuerpo.avgCostPerUnit).toBe(0.00549)
   })
 
+  // Codex D1 código r11 #5: antes de D1 la calculadora leía «1e2» como 100; la de 8 decimales lo rechazaba.
+  it('la calculadora acepta notación científica como antes: $5.49 por 1e2 g da $0.0549 el gramo', async () => {
+    m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
+    montar('edit', 0, { unit: 'GRAM', costPerUnit: 0.02 })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+
+    fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: '5.49' } })
+    fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: '1e2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'g' }))
+    expect(screen.getAllByText('rawMaterials.costCalculator.applied').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByText('save'))
+
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][2].costPerUnit).toBe(0.0549)
+  })
+
   // Codex D1 código r2 #5: $600.40 ÷ 128,000 g = 0.004690625 justo; en punto flotante sale 0.0046906249… y redondeaba hacia abajo.
   it('la calculadora redondea el cociente exacto: $600.40 por 128 kg da $0.00469063 el gramo', async () => {
     m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
@@ -179,7 +195,6 @@ describe('Insumo · la calculadora sólo se aplica si cabe, y guardar no pisa el
   }
 
   it.each([
-    ['notación científica', '5.49', '1e2', 'g', 'rawMaterials.costCalculator.invalida'],
     ['un costo que saldría en $0', '0.00000001', '1000', 'kg', 'rawMaterials.costCalculator.muyChico'],
     ['un millón o más por unidad', '2000000', '1', 'g', 'rawMaterials.costCalculator.muyGrande'],
   ])('con %s no dice «Aplicado», explica por qué y no guarda el costo de antes', async (_caso, precio, cantidad, unidad, texto) => {

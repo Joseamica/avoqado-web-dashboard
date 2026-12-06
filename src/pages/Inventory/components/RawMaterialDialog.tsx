@@ -58,23 +58,26 @@ const PURCHASE_UNIT_OPTIONS: Record<string, { label: string; toBase: number }[]>
  * Costo por unidad del insumo con 8 decimales, los del SERVIDOR (hz:ca369b5a:D1), redondeando el cociente EXACTO: en punto flotante
  * $600.40 ÷ 128,000 g da 0.0046906249… y bajaba a 0.00469062 en vez de 0.00469063 (Codex D1 código r2 #5). Cada `toBase` es un
  * entero o 1/entero (1/12 de docena). `null` mientras falte el precio o la cantidad, o sean cero (la calculadora no se usa). Si
- * no da un costo que el SERVIDOR guarde (Codex D1 código r3 #5), el motivo: «1e2» u otra cosa que no es un decimal simple, menos de
- * $0.00000001 (se guardaría en $0) o $1,000,000 o más (no cabe en la columna).
+ * no da un costo que el SERVIDOR guarde (Codex D1 código r3 #5), el motivo: menos de $0.00000001 (se guardaría en $0), $1,000,000 o
+ * más (no cabe en la columna), o algo que no es un número (el campo es numérico: casi nunca llega). La notación científica («1e2» =
+ * 100) se acepta, como antes de D1 (Codex D1 código r11 #5); un número negativo deja la calculadora sin usar, como antes.
  */
 export type ResultadoCalculadora = number | 'invalida' | 'muyChico' | 'muyGrande' | null
 
 function costoPorUnidad(precio: string, cantidad: string, toBase: number): ResultadoCalculadora {
   if (!precio.trim() || !cantidad.trim()) return null
   const fraccion = (texto: string) => {
-    const m = /^(\d*)(?:\.(\d*))?$/.exec(texto.trim())
-    if (!m || !(m[1] || m[2])) return null
-    const decimales = m[2] ?? ''
-    return { n: BigInt(m[1] + decimales || '0'), d: BigInt(10) ** BigInt(decimales.length) }
+    const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,3}))?$/.exec(texto.trim())
+    if (!m || !(m[2] || m[3])) return null
+    const decimales = m[3] ?? ''
+    const exponente = Number(m[4] ?? 0) - decimales.length
+    const n = BigInt(m[2] + decimales || '0') * BigInt(10) ** BigInt(Math.max(exponente, 0))
+    return { negativo: m[1] === '-', n, d: BigInt(10) ** BigInt(Math.max(-exponente, 0)) }
   }
   const p = fraccion(precio)
   const q = fraccion(cantidad)
   if (!p || !q) return 'invalida'
-  if (p.n === BigInt(0) || q.n === BigInt(0)) return null
+  if (p.n === BigInt(0) || q.n === BigInt(0) || p.negativo || q.negativo) return null
   const [baseN, baseD] = toBase >= 1 ? [BigInt(Math.round(toBase)), BigInt(1)] : [BigInt(1), BigInt(Math.round(1 / toBase))]
   // precio ÷ (cantidad × base) × 10^8, redondeado a la mitad hacia arriba, como Postgres.
   const num = p.n * q.d * baseD * BigInt(10) ** BigInt(8)
