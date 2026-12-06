@@ -194,7 +194,7 @@ export default function PurchaseOrderDetailPage() {
         items.push({
           ...item,
           id: `${item.id}-remaining`,
-          quantityOrdered: quantityOrdered - localReceivedQty,
+          quantityOrdered: faltaPorRecibir(quantityOrdered, localReceivedQty),
           total: subtotal.falta,
           isSplitRemaining: true,
           originalItemId: item.id,

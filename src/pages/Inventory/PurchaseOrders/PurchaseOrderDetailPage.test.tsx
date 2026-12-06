@@ -574,3 +574,26 @@ it('renglón recibido a medias: cada fila lleva su subtotal, también en present
 
   expect(screen.getByText('$1,400.00')).toBeInTheDocument()
 })
+
+// hz:ca369b5a:D2 · La fila de lo que falta muestra la cantidad en milésimas exactas: 10 − 9.9 es 0.1, no 0.09999999999999964.
+it('renglón recibido a medias con decimales: la fila de lo que falta muestra 0.1, sin el ruido del flotante', async () => {
+  mount({
+    ...order,
+    subtotal: '100',
+    items: [
+      renglon('a', 'Harina', {
+        receiveStatus: PurchaseOrderItemStatus.RECEIVED,
+        quantityOrdered: 10,
+        quantityReceived: 9.9,
+        unitPrice: '10',
+        total: '100',
+      }),
+    ],
+  } as PurchaseOrder)
+  await screen.findAllByText('Harina')
+  const [harinaRecibida, harinaFalta] = screen.getAllByText('Harina').map(n => n.closest('tr')!)
+  expect(within(harinaRecibida).getByText('$99.00')).toBeInTheDocument()
+  expect(within(harinaFalta).getByText(/^0\.1\s/)).toBeInTheDocument()
+  expect(within(harinaFalta).getByText('$1.00')).toBeInTheDocument()
+  expect(screen.queryByText(/0\.0999/)).not.toBeInTheDocument()
+})
