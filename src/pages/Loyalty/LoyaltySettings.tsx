@@ -43,11 +43,15 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>
 const CAMPOS = Object.keys(schema.shape) as (keyof FormData)[]
 
-/** ¿`a` es una versión del SERVIDOR posterior a `b`? Sin fecha legible en alguna, se toma como nueva (como antes: se aplica). */
-function esMasNueva(a: Pick<LoyaltyConfig, 'updatedAt'>, b: Pick<LoyaltyConfig, 'updatedAt'>): boolean {
+/**
+ * ¿`a` es una versión del SERVIDOR posterior a `b`? `mismaHoraCuenta`: dos escrituras en el mismo milisegundo empatan (la columna
+ * sólo distingue milisegundos, Codex r2 #3); una lectura con la misma hora que la base sí se aplica. Sin fecha legible en alguna,
+ * se toma como nueva (como antes: se aplica).
+ */
+function esMasNueva(a: Pick<LoyaltyConfig, 'updatedAt'>, b: Pick<LoyaltyConfig, 'updatedAt'>, mismaHoraCuenta = false): boolean {
 	const fa = Date.parse(a.updatedAt)
 	const fb = Date.parse(b.updatedAt)
-	return Number.isNaN(fa) || Number.isNaN(fb) || fa > fb
+	return Number.isNaN(fa) || Number.isNaN(fb) || fa > fb || (mismaHoraCuenta && fa === fb)
 }
 
 /** Lo que el formulario muestra de una configuración del SERVIDOR. */
@@ -149,6 +153,9 @@ export default function LoyaltySettings() {
 	const { t: tCommon } = useTranslation()
 
 	const [enableExpiration, setEnableExpiration] = useState(false)
+	// La versión del SERVIDOR que el formulario tiene como base: los avisos (la expiración) comparan contra ESTA, no contra la copia en
+	// memoria, que puede traer una lectura vieja (Codex r2 #3).
+	const [vigente, setVigente] = useState<LoyaltyConfig | null>(null)
 	const { venueTimezone } = useVenueDateTime()
 
 	// Fetch loyalty config
@@ -180,34 +187,47 @@ export default function LoyaltySettings() {
 
 	// hz:77672fb6:D4: lo que el SERVIDOR tiene pasa a ser la base del formulario, SIN pisar lo que la persona ya escribió encima.
 	// Antes, cada lectura hacía `reset` de todo: lo que el DUEÑO escribía mientras decía «Guardando…» desaparecía al llegar la
-	// lectura de después, con el botón apagado. `referencia` = contra qué se mide «lo escribió después»: la base anterior (al llegar
-	// una lectura) o lo que se mandó (al terminar de guardar). Lo que no cambió toma el valor del SERVIDOR (también lo que otro
-	// administrador guardó). `keepDirtyValues` de react-hook-form no sirve aquí: deja `isDirty` en falso con un campo cambiado.
+	// lectura de después, con el botón apagado. `referencias` = contra qué se mide «lo escribió»: la base anterior (al llegar una
+	// lectura), lo que se mandó (al terminar de guardar), o las dos (tras un guardado fallido: el SERVIDOR pudo guardarlo y perderse la
+	// respuesta, Codex r2 #2). Lo que no cambió toma el valor del SERVIDOR (también lo que otro administrador guardó). Un campo cuyo
+	// número no cambia no se reescribe: el DUEÑO puede estar a media escritura («2.» de «2.5») y perdería el punto (Codex r2 #1).
+	// `keepDirtyValues` de react-hook-form no sirve aquí: deja `isDirty` en falso con un campo cambiado.
 	// La base sólo AVANZA: una versión del SERVIDOR (por `updatedAt`) más vieja que la base se ignora (Codex r1 #2).
 	const base = useRef<{ venueId: string; updatedAt: string; valores: FormData } | null>(null)
 	// Lo que se mandó al guardar, mientras sigue «Guardando…» (también si espera la red): las lecturas que llegan entretanto esperan a
 	// la respuesta del guardado, porque contra la base vieja confundirían lo que el DUEÑO cambió con lo que no (Codex r1 #1).
 	const enVuelo = useRef<FormData | null>(null)
 	const tomarDelServidor = useCallback(
-		(guardado: LoyaltyConfig, referencia: FormData | null) => {
+		(guardado: LoyaltyConfig, referencias: FormData[]) => {
 			const delServidor = aFormulario(guardado)
 			const actuales = getValues()
-			const escritos = referencia ? CAMPOS.filter(campo => !Object.is(actuales[campo], referencia[campo])) : []
-			reset(delServidor)
-			for (const campo of escritos) setValue(campo, actuales[campo], { shouldDirty: true })
+			const escritos = CAMPOS.filter(campo => referencias.some(referencia => !Object.is(actuales[campo], referencia[campo])))
+			const quedan: FormData = { ...delServidor }
+			for (const campo of escritos) Object.assign(quedan, { [campo]: actuales[campo] })
+			// 1) lo del SERVIDOR es la base, sin tocar los campos; 2) sólo cambia en pantalla lo que el SERVIDOR trae distinto y nadie
+			// escribió; 3) «pendiente de guardar» = lo que queda contra esa base.
+			reset(delServidor, { keepValues: true })
+			for (const campo of CAMPOS) {
+				if (!escritos.includes(campo) && !Object.is(actuales[campo], delServidor[campo])) setValue(campo, delServidor[campo])
+			}
+			reset(quedan, { keepValues: true, keepDefaultValues: true })
 			if (!escritos.includes('pointsExpireDays')) setEnableExpiration(delServidor.pointsExpireDays !== null)
 			base.current = { venueId: guardado.venueId, updatedAt: guardado.updatedAt, valores: delServidor }
+			setVigente(guardado)
 		},
 		[getValues, reset, setValue],
 	)
 
-	/** Una lectura del SERVIDOR: avanza la base si es más nueva. Otro negocio (cambio de sucursal) no conserva nada de lo escrito. */
+	/**
+	 * Una lectura del SERVIDOR: avanza la base si no es más vieja. Otro negocio (cambio de sucursal) no conserva nada de lo escrito.
+	 * `tambienContra`: lo que se mandó en un guardado que falló (cuenta como escrito todo lo que difiera de la base O de eso).
+	 */
 	const leerDelServidor = useCallback(
-		(leida: LoyaltyConfig) => {
+		(leida: LoyaltyConfig, tambienContra?: FormData) => {
 			const anterior = base.current
-			if (!anterior || anterior.venueId !== leida.venueId) return tomarDelServidor(leida, null)
-			if (enVuelo.current || !esMasNueva(leida, anterior)) return
-			tomarDelServidor(leida, anterior.valores)
+			if (!anterior || anterior.venueId !== leida.venueId) return tomarDelServidor(leida, [])
+			if (enVuelo.current || !esMasNueva(leida, anterior, true)) return
+			tomarDelServidor(leida, tambienContra ? [anterior.valores, tambienContra] : [anterior.valores])
 		},
 		[tomarDelServidor],
 	)
@@ -235,7 +255,7 @@ export default function LoyaltySettings() {
 			const enMemoria = queryClient.getQueryData<LoyaltyConfig>(clave)
 			const masNueva = enMemoria && enMemoria.venueId === guardado.venueId && esMasNueva(enMemoria, guardado) ? enMemoria : guardado
 			if (masNueva === guardado) queryClient.setQueryData<LoyaltyConfig>(clave, anterior => (anterior ? { ...anterior, ...guardado } : guardado))
-			tomarDelServidor(masNueva, datos)
+			tomarDelServidor(masNueva, [datos])
 			toast({ title: t('settings.toasts.updateSuccess') })
 			queryClient.invalidateQueries({ queryKey: clave })
 		},
@@ -265,16 +285,17 @@ export default function LoyaltySettings() {
 				...(dirtyFields.pointsExpireDays ? { pointsExpireDays: enableExpiration ? data.pointsExpireDays : null } : {}),
 			}
 			enVuelo.current = data
+			let fallo = false
 			try {
 				await updateMutation.mutateAsync({ datos: data, cambios })
 			} catch {
-				// Su `onError` ya avisa.
+				fallo = true // Su `onError` ya avisa.
 			} finally {
 				enVuelo.current = null
 			}
-			// Lo que llegó del SERVIDOR mientras guardaba (y no se aplicó) se aplica ahora, si es más nuevo que la base.
+			// Lo que llegó del SERVIDOR mientras guardaba (y no se aplicó) se aplica ahora, si no es más viejo que la base.
 			const enMemoria = queryClient.getQueryData<LoyaltyConfig>(['loyalty-config', venueId])
-			if (enMemoria) leerDelServidor(enMemoria)
+			if (enMemoria) leerDelServidor(enMemoria, fallo ? data : undefined)
 		})
 
 	// Format currency
@@ -297,13 +318,14 @@ export default function LoyaltySettings() {
 	// D27: desde qué día cuentan sus días los puntos que los clientes ya tenían (el SERVIDOR la fija al prender, reactivar o acortar).
 	// Lo que el SERVIDOR hará al guardar (updateLoyaltyConfig): el reloj arranca HOY si el vencimiento queda prendido (programa activo y días)
 	// y antes no lo estaba, o si se acortan los días. Si no, sigue contando desde la fecha guardada. El texto dice exactamente eso (Codex r8 #2).
-	const vencimientoGuardado = !!config?.active && (config?.pointsExpireDays ?? 0) > 0
+	const guardada = vigente ?? config
+	const vencimientoGuardado = !!guardada?.active && (guardada?.pointsExpireDays ?? 0) > 0
 	const vencimientoAlGuardar = !!watchedActive && enableExpiration && (watchedExpireDays ?? 0) > 0
 	const arrancaAlGuardar =
-		vencimientoAlGuardar && (!vencimientoGuardado || (watchedExpireDays ?? 0) < (config?.pointsExpireDays ?? 0))
+		vencimientoAlGuardar && (!vencimientoGuardado || (watchedExpireDays ?? 0) < (guardada?.pointsExpireDays ?? 0))
 	const expiraDesde =
-		vencimientoAlGuardar && !arrancaAlGuardar && config?.pointsExpireSince
-			? fechaLarga(config.pointsExpireSince, getIntlLocale(i18n.language), venueTimezone)
+		vencimientoAlGuardar && !arrancaAlGuardar && guardada?.pointsExpireSince
+			? fechaLarga(guardada.pointsExpireSince, getIntlLocale(i18n.language), venueTimezone)
 			: null
 
 
