@@ -79,7 +79,10 @@ const ponerAncho = (ancho: number) => Object.defineProperty(window, 'innerWidth'
 
 let cliente: QueryClient
 
-async function pintar() {
+let desmontar: () => void = () => undefined
+
+/** `mismoCliente`: vuelve a abrir la pantalla con la memoria de TanStack de la vez anterior (salir y volver por el menú). */
+async function pintar(mismoCliente = false) {
 	const i18n = i18next.createInstance()
 	await i18n.use(initReactI18next).init({
 		lng: 'es',
@@ -88,13 +91,14 @@ async function pintar() {
 		resources: { es: { loyalty: loyaltyEs, common: commonEs } },
 		interpolation: { escapeValue: false },
 	})
-	render(
+	if (!mismoCliente) cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+	;({ unmount: desmontar } = render(
 		<I18nextProvider i18n={i18n}>
-			<QueryClientProvider client={(cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
+			<QueryClientProvider client={cliente}>
 				<LoyaltySettings />
 			</QueryClientProvider>
 		</I18nextProvider>,
-	)
+	))
 	return screen.findByRole('button', { name: 'Guardar Cambios' })
 }
 
@@ -344,7 +348,7 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		}
 	}
 	const leerOtraVez = () => act(async () => cliente.invalidateQueries({ queryKey: ['loyalty-config'] }))
-	const enMemoria = () => cliente.getQueryData<LoyaltyConfig>(['loyalty-config', 'cvenue000000000000000000'])
+	const enMemoria = () => cliente.getQueryData<LoyaltyConfig>(['loyalty-config', 'cvenue000000000000000000', 'ajustes'])
 	/** La lectura llega y la pantalla la procesa (también mientras sigue «Guardando…»). */
 	async function llegaLaLectura(updatedAt: string) {
 		await leerOtraVez()
@@ -574,6 +578,32 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		fireEvent.change(input(), { target: { value: '1.0' } })
 		await act(async () => new Promise(r => setTimeout(r, 30)))
 		expect(input().value).toBe('1.0')
+	})
+
+	it('sale de la pantalla, otro administrador cambia el mínimo y vuelve por el menú: ve el cambio (Codex r5 #1)', async () => {
+		ponerAncho(1440)
+		await pintar()
+		expect(screen.getByDisplayValue('100')).toBeInTheDocument()
+		desmontar()
+		// Ir a otra pantalla y volver por el menú toma más que un instante.
+		await act(async () => new Promise(r => setTimeout(r, 20)))
+		h.config = { ...CONFIG, minPointsRedeem: 500, updatedAt: '2026-12-01T10:00:00.000Z' }
+		const boton = await pintar(true)
+		await waitFor(() => expect(screen.getByDisplayValue('500')).toBeInTheDocument())
+		expect(boton).toBeDisabled()
+	})
+
+	it('mientras guarda, un aviso para lectores de pantalla dice «Guardando…» (Codex r5 #2)', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(campo(), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		const terminar = guardadoEnEspera()
+		fireEvent.click(boton)
+		await waitFor(() => expect(screen.getByTestId('loyalty-saving-status')).toHaveTextContent('Guardando'))
+		expect(screen.getByTestId('loyalty-saving-status')).toHaveAttribute('role', 'status')
+		await terminar()
+		await waitFor(() => expect(screen.getByTestId('loyalty-saving-status')).toHaveTextContent(''))
 	})
 })
 

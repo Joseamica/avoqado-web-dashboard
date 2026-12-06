@@ -152,9 +152,14 @@ export default function LoyaltySettings() {
 	const { venueTimezone } = useVenueDateTime()
 
 	// Fetch loyalty config
+	// hz:77672fb6:D4 (Codex r5 #1): copia PROPIA de esta pantalla, que no se queda en memoria al salir (`gcTime: 0`). Como el formulario
+	// sólo se escribe al abrir y al guardar, al volver por el menú tiene que esperar una lectura fresca, no la copia de la visita
+	// anterior. Cuelga de ['loyalty-config', venueId]: lo que invalida esa clave (otras pantallas de lealtad) también la alcanza.
+	const claveDeAjustes = useMemo(() => ['loyalty-config', venueId, 'ajustes'], [venueId])
 	const configQuery = useQuery({
-		queryKey: ['loyalty-config', venueId],
+		queryKey: claveDeAjustes,
 		queryFn: () => loyaltyService.getConfig(venueId),
+		gcTime: 0,
 	})
 	const { data: config, isLoading } = configQuery
 
@@ -223,13 +228,14 @@ export default function LoyaltySettings() {
 		// respuesta (otro administrador guardó después), gana ésa. La copia en memoria también queda al día, para que la pantalla no
 		// compare contra lo de antes aunque la lectura de después falle.
 		onSuccess: guardado => {
-			const clave = ['loyalty-config', venueId]
+			const clave = claveDeAjustes
 			const enMemoria = queryClient.getQueryData<LoyaltyConfig>(clave)
 			const masNueva = enMemoria && enMemoria.venueId === guardado.venueId && esMasNueva(enMemoria, guardado) ? enMemoria : guardado
 			if (masNueva === guardado) queryClient.setQueryData<LoyaltyConfig>(clave, anterior => (anterior ? { ...anterior, ...guardado } : guardado))
 			ponerDelServidor(masNueva)
 			toast({ title: t('settings.toasts.updateSuccess') })
-			queryClient.invalidateQueries({ queryKey: clave })
+			// Las demás pantallas de lealtad (tarjeta digital, promociones, ficha del cliente) leen ['loyalty-config', venueId].
+			queryClient.invalidateQueries({ queryKey: ['loyalty-config', venueId] })
 		},
 		onError: (error: any) => {
 			toast({
@@ -356,6 +362,10 @@ export default function LoyaltySettings() {
 
 			<form onSubmit={handleSubmit(onSubmit)}>
 				{/* hz:77672fb6:D4: mientras dice «Guardando…», todo en gris (un `fieldset` deshabilitado apaga campos e interruptores). */}
+				{/* Para lectores de pantalla: al guardar con Enter el foco sale del campo y el botón en gris no lo anuncia (Codex r5 #2). */}
+				<span role="status" aria-live="polite" className="sr-only" data-testid="loyalty-saving-status">
+					{camposQuietos ? t('settings.saving') : ''}
+				</span>
 				<fieldset disabled={camposQuietos} aria-busy={camposQuietos} className="m-0 min-w-0 border-0 p-0" data-testid="loyalty-fields">
 				<div className="grid grid-cols-12 gap-4">
 					{/* ━━━━━━━━━━━━━━━ LEFT COLUMN (8 cols) ━━━━━━━━━━━━━━━ */}
