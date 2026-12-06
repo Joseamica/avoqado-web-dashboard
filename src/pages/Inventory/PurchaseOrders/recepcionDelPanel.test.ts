@@ -1,5 +1,13 @@
 import { expect, it, vi } from 'vitest'
-import { anotarEnvio, cantidadQueLlego, desenlaceDe, envioEnDuda, faltaPorRecibir, soltarEnvio } from './recepcionDelPanel'
+import {
+  anotarEnvio,
+  cantidadQueLlego,
+  desenlaceDe,
+  envioEnDuda,
+  faltaPorRecibir,
+  soltarEnvio,
+  subtotalesPartidos,
+} from './recepcionDelPanel'
 
 const error = (status?: number, code?: string) => ({
   ok: false as const,
@@ -50,4 +58,11 @@ it('si la pestaña no deja guardar, la duda vive en la memoria de la página (Co
   soltarEnvio('v:po-lleno')
   expect(envioEnDuda('v:po-lleno')).toBeUndefined()
   guardar.mockRestore()
+})
+
+it('subtotalesPartidos: lo recibido = cantidad × precio y lo que falta = el resto, para que sumen el renglón (hz:ca369b5a:D2)', () => {
+  expect(subtotalesPartidos(300, 30, 5)).toEqual({ recibido: 150, falta: 150 })
+  expect(subtotalesPartidos(100, 33.333333, 1)).toEqual({ recibido: 33.33, falta: 66.67 })
+  // 1 × 1.005 da 100.49999… centavos en flotante; se redondea como el servidor (mitad hacia arriba).
+  expect(subtotalesPartidos(2.01, 1.005, 1)).toEqual({ recibido: 1.01, falta: 1 })
 })
