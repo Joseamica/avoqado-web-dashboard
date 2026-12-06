@@ -319,11 +319,12 @@ export interface LinkableProductsPage {
 /** Busca platillos para ligar a un extra: página acotada en el servidor (nunca el menú entero). */
 export const searchLinkableProducts = async (
   venueId: string,
-  params: { search?: string; cursor?: string | null },
+  params: { search?: string; cursor?: string | null; limit?: number },
 ): Promise<LinkableProductsPage> => {
   const query = new URLSearchParams()
   if (params.search) query.append('search', params.search)
   if (params.cursor) query.append('cursor', params.cursor)
+  if (params.limit) query.append('limit', String(params.limit))
   const qs = query.toString()
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/modifier-linkable-products${qs ? `?${qs}` : ''}`)
   return response.data as LinkableProductsPage
