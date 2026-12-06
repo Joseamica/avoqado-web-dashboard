@@ -121,7 +121,7 @@ function PermissionCategoryGroup({
   }, [category.permissions, categoryKey, searchTerm, t])
 
   // Check selection state for this category
-  const { allSelected, noneSelected: _noneSelected } = useMemo(() => {
+  const { allSelected, noneSelected } = useMemo(() => {
     const selected = category.permissions.filter(p => selectedPermissions.has(p))
     return {
       allSelected: selected.length === category.permissions.length,
@@ -130,6 +130,9 @@ function PermissionCategoryGroup({
   }, [category.permissions, selectedPermissions])
 
   const dep = useDependenciasDelEditor()
+  // En el editor de PUESTOS (con dependencias a la vista) «a medias» el botón APAGA, como Square: nunca completa la categoría
+  // de un golpe y concede dinero sin que se vea. El editor de conjuntos no trae ese contexto y queda como en develop.
+  const apagaAlTocar = dep ? !noneSelected : allSelected
 
   // Toggle all permissions in this category
   const toggleAll = () => {
@@ -138,15 +141,15 @@ function PermissionCategoryGroup({
     // Editor de roles con dependencias a la vista (hz:e255fb63:D3): lo que arrastra, primero se pregunta.
     if (dep) {
       const candidatos = category.permissions.filter(p =>
-        allSelected ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
+        apagaAlTocar ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
       )
-      dep.pedir(`movil:${categoryKey}`, candidatos, !allSelected)
+      dep.pedir(`movil:${categoryKey}`, candidatos, !apagaAlTocar)
       return
     }
 
     category.permissions.forEach(permission => {
       // Skip critical permissions when deselecting
-      if (!allSelected) {
+      if (!apagaAlTocar) {
         // Selecting all
         if (!selectedPermissions.has(permission)) {
           onChange(permission, true)
@@ -180,7 +183,7 @@ function PermissionCategoryGroup({
           disabled={disabled}
           className="h-6 sm:h-7 px-1.5 sm:px-2 text-[10px] sm:text-xs text-muted-foreground hover:text-foreground flex-shrink-0"
         >
-          {allSelected ? t('rolePermissions.deselectAll', 'Deselect All') : t('rolePermissions.selectAll', 'Select All')}
+          {apagaAlTocar ? t('rolePermissions.deselectAll', 'Deselect All') : t('rolePermissions.selectAll', 'Select All')}
         </Button>
       </div>
       <AvisoDeDependencia ancla={`movil:${categoryKey}`} />

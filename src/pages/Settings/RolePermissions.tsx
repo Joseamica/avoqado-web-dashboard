@@ -18,10 +18,32 @@ import { getModifiableRoles, PERMISSION_CATEGORIES } from '@/lib/permissions/rol
 import rolePermissionService from '@/services/rolePermission.service'
 import permissionSetService, { type PermissionSet } from '@/services/permissionSet.service'
 import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
+import { useCategoriasVisibles } from './components/useCasillasVisibles'
+import { nivelDeLaLista, type NivelDeLaLista } from '@/lib/permissions/nivelesDePermisos'
 
 import PermissionEditorModal from './components/PermissionEditorModal'
 import PermissionSetEditorModal from './components/PermissionSetEditorModal'
 import { includesNormalized } from '@/lib/utils'
+
+/** El nivel de un puesto, con las MISMAS casillas que ve el editor (`permisosAbiertos`); sin ellas (servidor viejo) no se dice. */
+function etiquetaDelNivel(
+  datos: { permisosAbiertos?: string[]; accesoTotal?: boolean; admiteCambios?: boolean } | undefined,
+  visibles: ReadonlySet<string>,
+  t: any,
+): { texto: string; cercano?: string } | null {
+  if (!datos?.admiteCambios || !datos.permisosAbiertos) return null
+  if (datos.accesoTotal) return { texto: t('rolePermissions.allPermissions', 'All access') }
+  const n: NivelDeLaLista = nivelDeLaLista(datos.permisosAbiertos, visibles)
+  if (n.nivel !== 'personalizado') return { texto: t(`rolePermissions.niveles.${n.nivel}.nombre`) }
+  return {
+    texto: t('rolePermissions.niveles.personalizado').replace(/\.$/, ''),
+    cercano: t('rolePermissions.niveles.cercano', {
+      nivel: t(`rolePermissions.niveles.${n.cercano}.nombre`),
+      sobran: n.sobran,
+      faltan: n.faltan,
+    }),
+  }
+}
 
 /** Compute a short access summary from permissions list */
 function getAccessSummary(permissions: string[], t: any): string {
@@ -51,6 +73,7 @@ export default function RolePermissions() {
   const { t } = useTranslation('settings')
   const { t: tCommon } = useTranslation('common')
   const { getDisplayName: getRoleDisplayName } = useRoleConfig()
+  const { casillasVisibles } = useCategoriasVisibles()
 
   const [editingRole, setEditingRole] = useState<StaffRole | null>(null)
   const [editingPermissionSet, setEditingPermissionSet] = useState<PermissionSet | null>(null)
@@ -93,11 +116,12 @@ export default function RolePermissions() {
           label: getRoleDisplayName(role),
           permissions,
           accessSummary,
+          nivel: etiquetaDelNivel(roleData, casillasVisibles, t),
           staffCount: roleData?.staffCount || 0,
           isCustom: roleData?.isCustom || false,
         }
       })
-  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t])
+  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t, casillasVisibles])
 
   // Build permission set rows (filtered)
   const permissionSetRows = useMemo(() => {
@@ -215,6 +239,7 @@ export default function RolePermissions() {
               {/* Table header */}
               <div className="flex items-center gap-4 px-4 sm:px-6 py-3 bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 <span className="w-[180px] sm:w-[220px] shrink-0">{t('rolePermissions.columnName', 'Nombre')}</span>
+                <span className="w-[130px] hidden md:block shrink-0">{t('rolePermissions.niveles.columna')}</span>
                 <span className="flex-1 hidden sm:block">{t('rolePermissions.columnAccess', 'Acceso')}</span>
                 <span className="w-[80px] sm:w-[100px] text-right shrink-0">{t('rolePermissions.columnEmployees', 'Empleados')}</span>
               </div>
@@ -240,6 +265,13 @@ export default function RolePermissions() {
                           </Badge>
                         )}
                       </div>
+                      <span
+                        className="w-[130px] hidden md:block shrink-0 text-sm"
+                        data-testid={`nivel-de-${row.role}`}
+                        title={row.nivel?.cercano}
+                      >
+                        {row.nivel ? <span className="font-medium">{row.nivel.texto}</span> : null}
+                      </span>
                       <span className="flex-1 hidden sm:block text-sm text-muted-foreground line-clamp-2">{row.accessSummary}</span>
                       <span className="w-[80px] sm:w-[100px] text-sm text-muted-foreground text-right shrink-0 tabular-nums">
                         {row.staffCount}
@@ -262,6 +294,7 @@ export default function RolePermissions() {
                           {t('rolePermissions.permissionSets.badge', 'Conjunto')}
                         </Badge>
                       </div>
+                      <span className="w-[130px] hidden md:block shrink-0" />
                       <span className="flex-1 hidden sm:block text-sm text-muted-foreground line-clamp-2">
                         {getAccessSummary(set.permissions, t)}
                       </span>
@@ -275,7 +308,6 @@ export default function RolePermissions() {
             </div>
           )}
         </div>
-
       </div>
 
       {/* Role Permission Editor Modal */}
