@@ -60,13 +60,13 @@
       "motivoPropio": "No puedes cambiar el nivel de tu propio puesto: hay permisos que se protegen. Ajusta las casillas sueltas.",
       "motivoSoloLectura": "Este puesto no se edita por casillas.",
       "motivoAviso": "Resuelve primero el aviso de arriba.",
-      "motivoOcupado": "Espera a que termine de guardar.",
+      "motivoOcupado": "Guardando… Espera a que termine.",
+      "motivoTodos": "Apaga «Todos los permisos» para elegir un nivel.",
       "personalizar": { "nombre": "Personalizar", "frase": "Tú eliges cada casilla, abajo.", "ejemplos": "Para un puesto que no encaja en un nivel" },
       "motivoViejo": "Recarga la página para elegir un nivel.",
       "nota": {
         "aplicado": "Nivel {{nivel}} aplicado.",
         "yaTiene": "Ya tiene ese nivel.",
-        "apagoTodos": "Se apagó «Todos los permisos».",
         "dinero": "Dinero que se prendió: {{lista}}.",
         "omitidas": "No se marcaron (tu puesto no puede darlas o dependen de algo que no ves): {{lista}}.",
         "noQuitadas": "Se quedaron prendidas porque otros permisos dependen de ellas: {{lista}}."

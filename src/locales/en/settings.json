@@ -60,13 +60,13 @@
       "motivoPropio": "You can't change the level of your own role: some permissions are protected. Adjust individual checkboxes.",
       "motivoSoloLectura": "This role isn't edited by checkboxes.",
       "motivoAviso": "Resolve the notice above first.",
-      "motivoOcupado": "Wait for the save to finish.",
+      "motivoOcupado": "Saving… Wait for it to finish.",
+      "motivoTodos": "Turn off «All permissions» to choose a level.",
       "personalizar": { "nombre": "Personalizar", "frase": "You pick each checkbox, below.", "ejemplos": "For a role that fits no level" },
       "motivoViejo": "Reload the page to choose a level.",
       "nota": {
         "aplicado": "{{nivel}} level applied.",
         "yaTiene": "It already has that level.",
-        "apagoTodos": "«All permissions» was turned off.",
         "dinero": "Money permissions turned on: {{lista}}.",
         "omitidas": "Not turned on (your role cannot grant them or they depend on something you cannot see): {{lista}}.",
         "noQuitadas": "Left on because other permissions depend on them: {{lista}}."

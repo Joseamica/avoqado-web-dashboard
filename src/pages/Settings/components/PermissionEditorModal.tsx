@@ -87,7 +87,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [inicial, setInicial] = useState<string[]>([])
   // Lo que el dueño hizo con «Todos los permisos»; `null` = no lo movió.
   const [accionTodos, setAccionTodos] = useState<'prender' | 'apagar' | null>(null)
+  // El borrador justo antes de prender «Todos los permisos»: apagarlo lo regresa tal cual (rumbo B). Al abrir, lo marcado.
   const [antesDeTodos, setAntesDeTodos] = useState<string[]>([])
+  // «Todos los permisos» de la lectura con que se abrió el borrador, como la versión: una lectura nueva (otra pestaña guardó)
+  // no lo cambia mientras haya borrador (rumbo B, Codex r6 #2).
+  const [accesoTotalAlAbrir, setAccesoTotalAlAbrir] = useState(false)
   // La `version` del GET con que se pintó el editor; cada PUT la lleva (r1 #10).
   const [versionAlAbrir, setVersionAlAbrir] = useState<string | undefined>(undefined)
   // «Restablecer» guarda la versión al abrir su confirmación y no la refresca aunque la lista se recargue (r1 #10).
@@ -194,6 +198,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         const marcados = currentRolePermission.accesoTotal ? [...new Set([...abiertos, ...allPermissions])] : abiertos
         setModifiedPermissions(marcados)
         setInicial(marcados)
+        setAntesDeTodos(marcados)
+        setAccesoTotalAlAbrir(currentRolePermission.accesoTotal === true)
         setAccionTodos(null)
         setVersionAlAbrir(currentRolePermission.version)
         return
@@ -291,7 +297,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Full access toggle
   // Editor nuevo: «Todos los permisos» es un modo, como el «Acceso completo» de Square: prendido, todo marcado y en gris.
-  const tieneTodos = currentRolePermission?.accesoTotal === true
+  const tieneTodos = accesoTotalAlAbrir
   const todosPrendido = accionTodos === 'prender' || (tieneTodos && accionTodos !== 'apagar')
   const isFullAccess = modoNuevo
     ? todosPrendido
@@ -301,19 +307,14 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     if (modoNuevo) {
       setPendiente(null)
       setHasChanges(true)
+      // Apagarlo regresa el borrador de antes de prenderlo; si el puesto llegó con «Todos», todo lo conocido queda marcado y
+      // el dueño quita después sólo lo que quiera (A-2, r1 #9).
       if (todosPrendido) {
-        // Apagarlo deja todo lo conocido marcado: el dueño quita después sólo lo que quiera (A-2, r1 #9).
-        if (tieneTodos) setAccionTodos('apagar')
-        else {
-          setAccionTodos(null)
-          setModifiedPermissions(antesDeTodos)
-        }
-      } else if (tieneTodos) {
-        setAccionTodos(null)
-        setModifiedPermissions(inicial)
+        setAccionTodos(tieneTodos ? 'apagar' : null)
+        setModifiedPermissions(antesDeTodos)
       } else {
         setAntesDeTodos(modifiedPermissions)
-        setAccionTodos('prender')
+        setAccionTodos(tieneTodos ? null : 'prender')
         setModifiedPermissions([...new Set([...modifiedPermissions, ...allPermissions])])
       }
       return
@@ -330,7 +331,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
     setWildcard(!isFullAccess)
     setHasChanges(true)
-  }, [isFullAccess, allPermissions, isOwnRole, modoNuevo, todosPrendido, tieneTodos, antesDeTodos, inicial, modifiedPermissions])
+  }, [isFullAccess, allPermissions, isOwnRole, modoNuevo, todosPrendido, tieneTodos, antesDeTodos, modifiedPermissions])
 
   // Prender o apagar casillas en el editor nuevo: lo que arrastra se pregunta antes, junto a la casilla.
   const aplicar = useCallback((permisos: string[], prender: boolean, extra: string[]) => {
@@ -625,7 +626,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           ? { marcar: [], desmarcar: [], accesoTotal: true }
           : { ...cambiosDelRol(inicial, modifiedPermissions, dependencias), ...(accionTodos === 'apagar' ? { accesoTotal: false } : {}) }
       if (cambios && (cambios.marcar.length > 0 || cambios.desmarcar.length > 0 || cambios.accesoTotal !== undefined)) {
-        guardarMutation.mutate(cambios)
+        // Se espera la respuesta: «Guardando…» (y el editor inerte) dura toda la petición. El error ya lo avisa `onError`.
+        await guardarMutation.mutateAsync(cambios).catch(() => undefined)
         return
       }
       setHasChanges(false)
@@ -739,32 +741,30 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           ? t('rolePermissions.niveles.motivoAviso')
           : ocupado
             ? t('rolePermissions.niveles.motivoOcupado')
-            : null
+            : todosPrendido
+              ? t('rolePermissions.niveles.motivoTodos')
+              : null
   // Tocar un nivel marca las casillas AL MOMENTO, en el borrador (como tocar cualquier casilla): «Guardar» manda lo que se ve.
-  // La nota de debajo dice sólo lo que hizo ESE toque y deja «Deshacer»; desaparece en cuanto el borrador cambia por otro lado.
+  // La nota de debajo dice sólo lo que hizo ESE toque; desaparece en cuanto el borrador cambia por otro lado. Con «Todos los
+  // permisos» prendido no hay nivel (rumbo B): el selector queda en gris hasta apagarlo.
   const [nota, setNota] = useState<{
     nivel: NivelDePermisos
     despues: string[]
     dinero: string[]
     omitidas: string[]
     noQuitadas: string[]
-    apagoTodos: boolean
     yaTiene: boolean
   } | null>(null)
   const notaVisible = nota && nota.despues === modifiedPermissions ? nota : null
   const elegirNivel = useCallback(
     (nivel: NivelDePermisos) => {
-      if (!dependencias) return
-      // «Todos los permisos» prendido en esta sesión (sin guardar) marcó también lo oculto: el nivel parte de lo de antes.
-      const base = todosPrendido && !tieneTodos ? antesDeTodos : modifiedPermissions
-      const r = aplicarNivel(nivel, { visibles, dependencias, puestoDeQuienEdita: staffInfo?.role ?? '', actuales: base })
-      const apagoTodos = todosPrendido
-      const sinCambios = r.cambios.marcar.length === 0 && r.cambios.desmarcar.length === 0 && !apagoTodos
-      const yaTiene = sinCambios && nivelDeLaLista(base, visibles).nivel === nivel
+      if (!dependencias || todosPrendido || ocupado) return
+      const r = aplicarNivel(nivel, { visibles, dependencias, puestoDeQuienEdita: staffInfo?.role ?? '', actuales: modifiedPermissions })
+      const sinCambios = r.cambios.marcar.length === 0 && r.cambios.desmarcar.length === 0
+      const yaTiene = sinCambios && nivelDeLaLista(modifiedPermissions, visibles).nivel === nivel
       const despues = sinCambios ? modifiedPermissions : r.marcadas
       if (!sinCambios) {
         setModifiedPermissions(despues)
-        if (apagoTodos) setAccionTodos(tieneTodos ? 'apagar' : null)
         setWildcard(false)
         setPendiente(null)
         setHasChanges(true)
@@ -775,11 +775,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         dinero: r.cambios.marcar.filter(p => CASILLAS_DE_DINERO.includes(p)),
         omitidas: r.omitidas,
         noQuitadas: r.noQuitadas,
-        apagoTodos,
         yaTiene,
       })
     },
-    [dependencias, visibles, staffInfo?.role, modifiedPermissions, todosPrendido, tieneTodos, antesDeTodos],
+    [dependencias, visibles, staffInfo?.role, modifiedPermissions, todosPrendido, ocupado],
   )
   // Header actions
   const headerActions = (
@@ -804,10 +803,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         disabled={
           (!hasChanges && !hasConfigChanges) ||
           (soloLectura && !hasConfigChanges) ||
-          updateMutation.isPending ||
-          guardarMutation.isPending ||
-          recargando ||
-          isUpdatingConfig ||
+          ocupado ||
           // Wait for rolePermissionsData to load before allowing save. Without
           // this guard a click during the initial fetch sends modifiedPermissions=[]
           // and wipes the role (see handleSave comment).
@@ -816,7 +812,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         size="sm"
         className="min-w-[100px]"
       >
-        {updateMutation.isPending || guardarMutation.isPending ? (
+        {guardando || updateMutation.isPending || guardarMutation.isPending ? (
           <>
             <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-1.5" />
             {t('rolePermissions.saving')}
@@ -834,7 +830,14 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   return (
     <>
       <FullScreenModal open={open} onClose={handleClose} title={roleLabel} actions={headerActions}>
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Mientras se guarda o se recarga, TODO lo de adentro queda inerte (casillas, interruptores, niveles, «Apagar»/«Cancelar»):
+            lo que se manda es lo del toque en «Guardar» y la pantalla no puede apartarse de eso (rumbo B, Codex r6 #1). */}
+        <fieldset
+          disabled={ocupado}
+          aria-disabled={ocupado || undefined}
+          aria-busy={ocupado || undefined}
+          className="min-w-0 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6"
+        >
           {/* Self-modification warning */}
           {isOwnRole && (
             <Alert className="bg-yellow-50 dark:bg-yellow-950/50 border-yellow-200 dark:border-yellow-800">
@@ -1094,7 +1097,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
               </DependenciasDelEditorContext.Provider>
             </>
           )}
-        </div>
+        </fieldset>
       </FullScreenModal>
 
       {/* Unsaved changes dialog */}

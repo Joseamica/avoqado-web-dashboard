@@ -6,13 +6,12 @@ export interface DatosDeNota {
   dinero: string[]
   omitidas: string[]
   noQuitadas: string[]
-  apagoTodos: boolean
   yaTiene: boolean
 }
 
 /**
- * Lo que hizo el último toque en un nivel, y nada más: el dinero que se prendió, si se apagó «Todos los permisos» y lo que no se
- * pudo marcar. No dice qué va a guardar «Guardar»: eso es lo que se ve en pantalla.
+ * Lo que hizo el último toque en un nivel, y nada más: el dinero que se prendió y lo que no se pudo marcar. No dice qué va a
+ * guardar «Guardar»: eso es lo que se ve en pantalla.
  */
 export function NotaDeNivel({ nota }: { nota: DatosDeNota }) {
   const { t } = useTranslation('settings')
@@ -21,7 +20,6 @@ export function NotaDeNivel({ nota }: { nota: DatosDeNota }) {
   const base = 'rolePermissions.niveles.nota'
   const lineas = [
     nota.yaTiene ? t(`${base}.yaTiene`) : t(`${base}.aplicado`, { nivel: t(`rolePermissions.niveles.${nota.nivel}.nombre`) }),
-    nota.apagoTodos && t(`${base}.apagoTodos`),
     nota.dinero.length > 0 && t(`${base}.dinero`, { lista: lista(nota.dinero) }),
     nota.omitidas.length > 0 && t(`${base}.omitidas`, { lista: lista(nota.omitidas) }),
     nota.noQuitadas.length > 0 && t(`${base}.noQuitadas`, { lista: lista(nota.noQuitadas) }),

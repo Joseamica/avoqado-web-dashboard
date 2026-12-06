@@ -168,34 +168,13 @@ describe('Roles y permisos — niveles', () => {
     expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
   })
 
-  it('con «Todos los permisos» prendido, tocar un nivel lo apaga, lo dice y guarda accesoTotal falso con la lista del nivel', async () => {
-    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
-    renderEditor()
-    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
-    expect(await screen.findByTestId('nota-de-nivel')).toHaveTextContent('Se apagó «Todos los permisos».')
-    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).not.toBeChecked()
-    const [, , cambios] = await guardar()
-    expect(cambios.accesoTotal).toBe(false)
-  })
-
-  it('con «Todos los permisos» prendido, un segundo nivel no lo vuelve a prender y Guardar manda accesoTotal falso (Codex r5 #1)', async () => {
-    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
-    renderEditor()
-    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
-    await userEvent.click(radio('ampliado'))
-    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
-    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).not.toBeChecked()
-    const [, , cambios] = await guardar()
-    expect(cambios.accesoTotal).toBe(false)
-  })
-
-  it('prender «Todos los permisos» y luego un nivel no deja lo oculto que el interruptor marcó (Codex r5 #2)', async () => {
+  it('prender y apagar «Todos los permisos» no deja lo oculto que el interruptor marcó: Guardar no escribe nada (Codex r5 #2)', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     renderEditor()
-    await userEvent.click(await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA))
-    await userEvent.click(radio('basico'))
+    const todos = await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA)
+    await userEvent.click(todos)
+    await userEvent.click(todos)
     await waitFor(() => expect(radio('basico')).toHaveAttribute('aria-checked', 'true'), ESPERA)
-    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).not.toBeChecked()
     await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
     expect(h.guardar).not.toHaveBeenCalled()
@@ -581,5 +560,152 @@ describe('Roles y permisos — nada se toca mientras se guarda (r3 #1)', () => {
     // «Revertir» tampoco: su respuesta podría cruzarse con el guardado que está en vuelo (Codex r4 #2).
     expect(screen.getByRole('button', { name: 'Revertir a Predeterminados' })).toBeDisabled()
     await act(async () => terminar())
+  })
+})
+
+/**
+ * Rumbo B (founder, 6-dic, «b»), como el «Acceso completo» de Square: con «Todos los permisos» prendido, niveles, casillas e
+ * interruptores se ven marcados y en gris; mientras dice «Guardando…» el editor entero queda inerte; y una lectura nueva del
+ * puesto no se mezcla con un borrador.
+ */
+describe('Roles y permisos — rumbo B', () => {
+  const apagarSiPregunta = async () => {
+    const botones = screen.queryAllByRole('button', { name: /^Apagar/ })
+    if (botones.length) await userEvent.click(botones[0])
+  }
+
+  it('con «Todos los permisos» prendido, niveles, casillas e interruptores se ven marcados, en gris y lo explica', async () => {
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
+    renderEditor()
+    await screen.findByTestId('nivel-todos', {}, ESPERA)
+    for (const n of ['basico', 'ampliado', 'completo', 'personalizar']) expect(radio(n)).toBeDisabled()
+    expect(screen.getByText('Apaga «Todos los permisos» para elegir un nivel.')).toBeInTheDocument()
+    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
+    const reembolsos = await casilla(/^Realizar reembolsos/)
+    expect(reembolsos).toBeChecked()
+    expect(reembolsos).toBeDisabled()
+    const interruptor = screen.getByRole('switch', { name: 'Deseleccionar Todo' })
+    expect(interruptor).toBeChecked()
+    expect(interruptor).toBeDisabled()
+  })
+
+  it('prender y apagar «Todos los permisos» regresa exactamente el borrador de antes', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    const todos = screen.getByRole('switch', { name: 'Todos los permisos' })
+    await userEvent.click(todos)
+    expect(radio('basico')).toBeDisabled()
+    await userEvent.click(todos)
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    const [, , cambios] = await guardar()
+    expect(cambios.accesoTotal).toBeUndefined()
+    expect(cambios.desmarcar).toEqual([])
+    expect(cambios.marcar).toEqual(expect.arrayContaining(['payments:refund']))
+  })
+
+  it('en un puesto que ya tenía «Todos»: apagar, quitar una, prender y apagar conserva lo quitado', async () => {
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
+    renderEditor()
+    const todos = await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA)
+    await userEvent.click(todos)
+    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
+    await userEvent.click(await casilla(/^Realizar reembolsos/))
+    await apagarSiPregunta()
+    await waitFor(async () => expect(await casilla(/^Realizar reembolsos/)).not.toBeChecked(), ESPERA)
+    await userEvent.click(todos)
+    expect(await casilla(/^Realizar reembolsos/)).toBeChecked()
+    await userEvent.click(todos)
+    await waitFor(async () => expect(await casilla(/^Realizar reembolsos/)).not.toBeChecked(), ESPERA)
+    const [, , cambios] = await guardar()
+    expect(cambios.accesoTotal).toBe(false)
+    expect(cambios.desmarcar).toContain('payments:refund')
+  })
+
+  it('mientras dice «Guardando…» todo el editor queda inerte, lo dice, y lo que se toque no cambia nada', async () => {
+    let terminar: (v: unknown) => void = () => {}
+    h.guardar.mockImplementation(() => new Promise(r => (terminar = r)))
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
+    await userEvent.click(await casilla(/^Ver pagos y transacciones$/))
+    const aviso = (await screen.findAllByRole('status')).find(e => /También se apagar/.test(e.textContent ?? ''))!
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalled(), ESPERA)
+
+    const cancelar = within(aviso).getByRole('button', { name: 'Cancelar' })
+    expect(cancelar).toBeDisabled()
+    expect(within(aviso).getByRole('button', { name: /^Apagar/ })).toBeDisabled()
+    for (const n of ['basico', 'ampliado', 'completo']) expect(radio(n)).toBeDisabled()
+    expect(await casilla(/^Realizar reembolsos/)).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Deseleccionar Todo' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Revertir a Predeterminados' })).toBeDisabled()
+    expect(radio('basico').closest('fieldset')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getAllByText(/Guardando/).length).toBeGreaterThan(0)
+
+    await userEvent.click(cancelar)
+    await userEvent.click(radio('basico'))
+    expect(screen.getAllByText(/También se apagar/).length).toBeGreaterThan(0)
+    expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true')
+    expect(h.guardar).toHaveBeenCalledTimes(1)
+    await act(async () => terminar({ success: true, data: {} }))
+  })
+
+  it('doble clic en «Guardar Cambios» manda una sola petición', async () => {
+    let terminar: (v: unknown) => void = () => {}
+    h.guardar.mockImplementation(() => new Promise(r => (terminar = r)))
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalled(), ESPERA)
+    expect(h.guardar).toHaveBeenCalledTimes(1)
+    await act(async () => terminar({ success: true, data: {} }))
+  })
+
+  it('una lectura nueva con «Todos los permisos» no se mezcla con el borrador: el guardado da su 409 con «Recargar»', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    const qc = renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true, version: V2 }))
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['rolePermissions', 'v-1'] })
+    })
+    await waitFor(() => expect(h.getAll).toHaveBeenCalledTimes(2), ESPERA)
+    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).not.toBeChecked()
+    expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true')
+    expect(radio('basico')).toBeEnabled()
+
+    h.guardar.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'EDITOR_DESACTUALIZADO', message: 'Otra persona cambió este puesto.' } },
+    })
+    const [, , cambios, version] = await guardar()
+    expect(version).toBe(V1)
+    expect(cambios.accesoTotal).toBeUndefined()
+    expect(await screen.findByRole('button', { name: 'Recargar' }, ESPERA)).toBeInTheDocument()
+  })
+
+  it('sin borrador, una lectura nueva se toma entera', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    const qc = renderEditor()
+    expect(await screen.findByTestId('nivel-basico', {}, ESPERA)).toHaveAttribute('aria-checked', 'true')
+
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true, version: V2 }))
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['rolePermissions', 'v-1'] })
+    })
+    const todos = screen.getByRole('switch', { name: 'Todos los permisos' })
+    await waitFor(() => expect(todos).toBeChecked(), ESPERA)
+    expect(radio('basico')).toBeDisabled()
+
+    await userEvent.click(todos)
+    const [, , cambios, version] = await guardar()
+    expect(cambios.accesoTotal).toBe(false)
+    expect(version).toBe(V2)
   })
 })
