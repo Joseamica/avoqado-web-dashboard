@@ -236,6 +236,8 @@
       "earnTitle": "¿Qué da sello?",
       "earnAll": "Todas las compras dan sello",
       "earnSome": "Sólo dan sello las compras que traen alguno de estos productos o categorías.",
+      "earnArrivalAll": "Las clases con paquete no suman al llegar. Para eso, elige aquí las clases o su categoría.",
+      "earnArrivalSome": "Si una clase o servicio de esta lista lo pagó uno de sus paquetes, la clienta también suma al llegar, con el mismo tope por día.",
       "earnProducts": "Productos, servicios o clases",
       "earnProductsPlaceholder": "Busca por nombre…",
       "earnCategories": "Categorías",

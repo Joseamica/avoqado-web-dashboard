@@ -463,6 +463,8 @@ export default function WalletCardDesigner() {
                     categoryIds={programa.stampEarnCategoryIds}
                     onProductsChange={ids => setPrograma(p => ({ ...p, stampEarnProductIds: ids }))}
                     onCategoriesChange={ids => setPrograma(p => ({ ...p, stampEarnCategoryIds: ids }))}
+                    // Con los sellos apagados no se promete nada; un SERVIDOR anterior no manda el campo (= no vende paquetes).
+                    vendePaquetes={config.sellsCreditPacks === true && programa.stampsEnabled}
                   />
 
                   <div className="mt-4 space-y-2">
