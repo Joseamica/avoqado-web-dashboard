@@ -126,20 +126,23 @@ describe('Insumo · costo por unidad con sus decimales (D1)', () => {
   })
 
   // Codex D1 código r11 #5: antes de D1 la calculadora leía «1e2» como 100; la de 8 decimales lo rechazaba.
-  it.each(['1e2', '1e+0002', '100e0'])('la calculadora acepta notación científica como antes: $5.49 por %s g da $0.0549 el gramo', async cantidad => {
-    m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
-    montar('edit', 0, { unit: 'GRAM', costPerUnit: 0.02 })
-    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+  it.each(['1e2', '1e+0002', '100e0'])(
+    'la calculadora acepta notación científica como antes: $5.49 por %s g da $0.0549 el gramo',
+    async cantidad => {
+      m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
+      montar('edit', 0, { unit: 'GRAM', costPerUnit: 0.02 })
+      await waitFor(() => expect(m.getById).toHaveBeenCalled())
 
-    fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: '5.49' } })
-    fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: cantidad } })
-    fireEvent.click(screen.getByRole('button', { name: 'g' }))
-    expect(screen.getAllByText('rawMaterials.costCalculator.applied').length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByText('save'))
+      fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: '5.49' } })
+      fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: cantidad } })
+      fireEvent.click(screen.getByRole('button', { name: 'g' }))
+      expect(screen.getAllByText('rawMaterials.costCalculator.applied').length).toBeGreaterThan(0)
+      fireEvent.click(screen.getByText('save'))
 
-    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
-    expect(m.update.mock.calls[0][2].costPerUnit).toBe(0.0549)
-  })
+      await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+      expect(m.update.mock.calls[0][2].costPerUnit).toBe(0.0549)
+    },
+  )
 
   // Codex D1 código r2 #5: $600.40 ÷ 128,000 g = 0.004690625 justo; en punto flotante sale 0.0046906249… y redondeaba hacia abajo.
   it('la calculadora redondea el cociente exacto: $600.40 por 128 kg da $0.00469063 el gramo', async () => {
@@ -185,9 +188,9 @@ describe('Insumo · costo por unidad con sus decimales (D1)', () => {
  * que había al abrirlo, y una compra que entró mientras tanto (que sube el costo y el promedio) quedaba pisada.
  */
 describe('Insumo · la calculadora sólo se aplica si cabe, y guardar no pisa el costo (D1 r3)', () => {
-  async function conCalculadora(precio: string, cantidad: string, unidad: string) {
+  async function conCalculadora(precio: string, cantidad: string, unidad: string, costo = 0.02) {
     m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
-    montar('edit', 0, { unit: 'GRAM', costPerUnit: 0.02 })
+    montar('edit', 0, { unit: 'GRAM', costPerUnit: costo })
     await waitFor(() => expect(m.getById).toHaveBeenCalled())
     fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: precio } })
     fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: cantidad } })
@@ -232,5 +235,23 @@ describe('Insumo · la calculadora sólo se aplica si cabe, y guardar no pisa el
     const cuerpo = m.update.mock.calls[0][2]
     expect(cuerpo.costPerUnit).toBe(22.5)
     expect(cuerpo.avgCostPerUnit).toBe(22.5)
+  })
+
+  // Codex D1 código r13 #3: una compra recibida con el editor abierto subió el costo; el dueño calcula el MISMO costo con que abrió,
+  // ve «Aplicado ✓» y guarda: ese costo viaja, aunque sea igual al de cuando abrió.
+  it('el costo que aplica la calculadora viaja aunque sea igual al de cuando se abrió', async () => {
+    await conCalculadora('5.49', '100', 'g', 0.0549)
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][2].costPerUnit).toBe(0.0549)
+  })
+
+  // Codex D1 código r13 #5: «0e401» es un cero que el campo numérico acepta; como antes, la calculadora no se usa y guardar no se traba.
+  it('una cantidad que es cero escrita en notación científica deja la calculadora sin usar y no traba «Guardar»', async () => {
+    await conCalculadora('5.49', '0e401', 'g')
+    expect(screen.queryByText('rawMaterials.costCalculator.applied')).toBeNull()
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][2]).not.toHaveProperty('costPerUnit')
   })
 })

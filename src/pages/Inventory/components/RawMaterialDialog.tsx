@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -57,28 +57,27 @@ const PURCHASE_UNIT_OPTIONS: Record<string, { label: string; toBase: number }[]>
 /**
  * Costo por unidad del insumo con 8 decimales, los del SERVIDOR (hz:ca369b5a:D1), redondeando el cociente EXACTO: en punto flotante
  * $600.40 ÷ 128,000 g da 0.0046906249… y bajaba a 0.00469062 en vez de 0.00469063 (Codex D1 código r2 #5). Cada `toBase` es un
- * entero o 1/entero (1/12 de docena). `null` mientras falte el precio o la cantidad, o sean cero (la calculadora no se usa). Si
- * no da un costo que el SERVIDOR guarde (Codex D1 código r3 #5), el motivo: menos de $0.00000001 (se guardaría en $0), $1,000,000 o
- * más (no cabe en la columna), o algo que no es un número (el campo es numérico: casi nunca llega). La notación científica («1e2» =
- * 100) se acepta, como antes de D1 (Codex D1 código r11 #5); un número negativo deja la calculadora sin usar, como antes.
+ * entero o 1/entero (1/12 de docena). Los números se leen con `Number`, como el campo numérico y como antes de D1 («1e2»,
+ * «1e+0002», «0e401»; Codex D1 código r11 #5, r12 #2, r13 #5); la cuenta va sobre su forma decimal más corta (`String(0.1)` es
+ * «0.1»). `null` mientras falte el precio o la cantidad, o no sean mayores a cero (la calculadora no se usa, como antes). Si no da
+ * un costo que el SERVIDOR guarde (Codex D1 código r3 #5), el motivo: menos de $0.00000001 (se guardaría en $0) o $1,000,000 o más.
  */
-export type ResultadoCalculadora = number | 'invalida' | 'muyChico' | 'muyGrande' | null
+export type ResultadoCalculadora = number | 'muyChico' | 'muyGrande' | null
 
 function costoPorUnidad(precio: string, cantidad: string, toBase: number): ResultadoCalculadora {
-  if (!precio.trim() || !cantidad.trim()) return null
-  const fraccion = (texto: string) => {
-    const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(texto.trim())
-    // El campo es numérico: sólo llegan números que caben en un double (exponente de ±400 a lo más, con o sin ceros: «1e+0002»).
-    if (!m || !(m[2] || m[3]) || Math.abs(Number(m[4] ?? 0)) > 400) return null
-    const decimales = m[3] ?? ''
-    const exponente = Number(m[4] ?? 0) - decimales.length
-    const n = BigInt(m[2] + decimales || '0') * BigInt(10) ** BigInt(Math.max(exponente, 0))
-    return { negativo: m[1] === '-', n, d: BigInt(10) ** BigInt(Math.max(-exponente, 0)) }
+  const a = Number(precio)
+  const b = Number(cantidad)
+  if (!precio.trim() || !cantidad.trim() || !(a > 0) || !(b > 0) || !Number.isFinite(a) || !Number.isFinite(b)) return null
+  const fraccion = (x: number) => {
+    const [, entero, decimales = '', exp = '0'] = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(x))!
+    const exponente = Number(exp) - decimales.length
+    return {
+      n: BigInt(entero + decimales) * BigInt(10) ** BigInt(Math.max(exponente, 0)),
+      d: BigInt(10) ** BigInt(Math.max(-exponente, 0)),
+    }
   }
-  const p = fraccion(precio)
-  const q = fraccion(cantidad)
-  if (!p || !q) return 'invalida'
-  if (p.n === BigInt(0) || q.n === BigInt(0) || p.negativo || q.negativo) return null
+  const p = fraccion(a)
+  const q = fraccion(b)
   const [baseN, baseD] = toBase >= 1 ? [BigInt(Math.round(toBase)), BigInt(1)] : [BigInt(1), BigInt(Math.round(1 / toBase))]
   // precio ÷ (cantidad × base) × 10^8, redondeado a la mitad hacia arriba, como Postgres.
   const num = p.n * q.d * baseD * BigInt(10) ** BigInt(8)
@@ -111,9 +110,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     setValue,
     watch,
     setError,
-    getFieldState,
-    // Leer `dirtyFields` suscribe el formulario a lo tocado: sin eso `getFieldState(...).isDirty` no se actualiza.
-    formState: { errors, dirtyFields: _camposTocados },
+    formState: { errors },
   } = useForm<CreateRawMaterialDto>({
     defaultValues: {
       name: '',
@@ -244,8 +241,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     return opciones
   }, [t, unidadGuardada])
 
+  // ¿El dueño eligió un costo (lo tecleó o lo aplicó la calculadora)? Sólo entonces viaja al guardar (Codex D1 código r3 #6), aunque
+  // sea igual al de cuando abrió: una compra recibida mientras tanto lo pudo cambiar (Codex D1 código r13 #3).
+  const costoElegido = useRef(false)
+
   // Reset form when dialog opens with edit data
   useEffect(() => {
+    costoElegido.current = false
     if (open && mode === 'edit' && rawMaterial) {
       reset({
         name: rawMaterial.name,
@@ -323,8 +325,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const calculadora: ResultadoCalculadora =
     opcionDeCompra && !manualCostMode ? costoPorUnidad(purchasePrice, purchaseQty, opcionDeCompra.toBase) : null
   useEffect(() => {
-    // shouldDirty: un costo que viene de la calculadora es un costo tocado, y viaja al guardar (r3 #6).
-    if (typeof calculadora === 'number') setValue('costPerUnit', calculadora, { shouldDirty: true })
+    // Un costo que viene de la calculadora es un costo elegido, y viaja al guardar (r3 #6).
+    if (typeof calculadora !== 'number') return
+    setValue('costPerUnit', calculadora, { shouldDirty: true })
+    costoElegido.current = true
   }, [calculadora, setValue])
 
   // Create mutation
@@ -447,7 +451,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       // El costo sólo viaja si se tocó (Codex D1 código r3 #6): el formulario trae el de cuando se abrió, y una compra recibida
       // mientras tanto sube el costo y el promedio; guardar sólo la descripción los regresaba al costo viejo.
       const { currentStock: _existencia, costPerUnit, ...sinExistencia } = data
-      const costo = getFieldState('costPerUnit').isDirty ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}
+      const costo = costoElegido.current ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}
       updateMutation.mutate({ ...sinExistencia, ...comun, ...costo })
     }
   }
@@ -841,7 +845,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                     id="costPerUnit"
                     type="number"
                     step="any"
-                    {...register('costPerUnit', { required: true, valueAsNumber: true })}
+                    {...register('costPerUnit', {
+                      required: true,
+                      valueAsNumber: true,
+                      onChange: () => (costoElegido.current = true),
+                    })}
                     readOnly={calculatorActive}
                     className={`h-12 text-base pl-8 ${unitAbbr ? 'pr-16' : ''} ${
                       calculatorActive ? 'border-primary/50 ring-1 ring-primary/20 bg-primary/5 text-foreground font-semibold' : ''
