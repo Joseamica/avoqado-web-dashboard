@@ -38,6 +38,7 @@ import {
   faltaPorRecibir,
   llaveDeLaOrden,
   soltarEnvio,
+  subtotalesPartidos,
   type Desenlace,
   type Envio,
 } from './recepcionDelPanel'
@@ -177,11 +178,14 @@ export default function PurchaseOrderDetailPage() {
 
       // Item is partially received (0 < received < ordered)
       if (localReceivedQty > 0 && localReceivedQty < quantityOrdered) {
+        // Cada fila lleva SU subtotal, no el del renglón entero (hz:ca369b5a:D2).
+        const subtotal = subtotalesPartidos(Number(item.total), Number(item.unitPrice), localReceivedQty)
         // First row: Received portion
         items.push({
           ...item,
           id: `${item.id}-received`,
           quantityOrdered: localReceivedQty,
+          total: subtotal.recibido,
           isSplitRemaining: false,
           originalItemId: item.id,
         })
@@ -191,6 +195,7 @@ export default function PurchaseOrderDetailPage() {
           ...item,
           id: `${item.id}-remaining`,
           quantityOrdered: quantityOrdered - localReceivedQty,
+          total: subtotal.falta,
           isSplitRemaining: true,
           originalItemId: item.id,
         })

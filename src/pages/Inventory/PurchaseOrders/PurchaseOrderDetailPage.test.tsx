@@ -535,3 +535,42 @@ it('al marcar un renglón «Dañado» avisa que la reposición va en una orden n
   fireEvent.click(await screen.findByText('actions.markAsDamaged'))
   expect(screen.getByText('details.replacementHint')).toBeInTheDocument()
 })
+
+// hz:ca369b5a:D2 · Un renglón recibido a medias se pinta en dos filas; cada una lleva SU subtotal, no el del renglón entero.
+it('renglón recibido a medias: cada fila lleva su subtotal, también en presentación, y el Subtotal general no cambia', async () => {
+  const recibido = { receiveStatus: PurchaseOrderItemStatus.RECEIVED }
+  mount({
+    ...order,
+    subtotal: '1400',
+    items: [
+      renglon('a', 'Harina', { ...recibido, quantityReceived: 5, unitPrice: '30', total: '300' }),
+      renglon('b', 'Azucar', { quantityOrdered: 2, unitPrice: '50', total: '100' }),
+      renglon('c', 'Huevo', {
+        ...recibido,
+        quantityOrdered: 4,
+        quantityReceived: 1,
+        unitPrice: '250',
+        total: '1000',
+        presentationName: 'caja',
+      }),
+    ],
+  } as PurchaseOrder)
+  const filas = (nombre: string) => screen.getAllByText(nombre).map(n => n.closest('tr')!)
+  await screen.findByText('Azucar')
+
+  const [harinaRecibida, harinaFalta] = filas('Harina')
+  expect(within(harinaRecibida).getByText('$150.00')).toBeInTheDocument()
+  expect(within(harinaFalta).getByText('$150.00')).toBeInTheDocument()
+  expect(screen.queryByText('$300.00')).not.toBeInTheDocument()
+
+  expect(within(filas('Azucar')[0]).getByText('$100.00')).toBeInTheDocument()
+
+  const [huevoRecibido, huevoFalta] = filas('Huevo')
+  expect(within(huevoRecibido).getByText('1 caja')).toBeInTheDocument()
+  expect(within(huevoRecibido).getAllByText('$250.00')).toHaveLength(2) // precio por caja y subtotal de 1 caja
+  expect(within(huevoFalta).getByText('3 caja')).toBeInTheDocument()
+  expect(within(huevoFalta).getByText('$750.00')).toBeInTheDocument()
+  expect(screen.queryByText('$1,000.00')).not.toBeInTheDocument()
+
+  expect(screen.getByText('$1,400.00')).toBeInTheDocument()
+})
