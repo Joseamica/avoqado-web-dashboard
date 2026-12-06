@@ -45,7 +45,7 @@
       "card": "Tarjeta en terminal",
       "bankTransfer": "Transferencia",
       "giftCard": "Saldo a favor",
-      "tender": "Forma de pago original",
+      "tender": "Tipo de pago del negocio",
       "storeCredit": "Saldo a favor"
     },
     "reasons": {
