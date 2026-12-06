@@ -67,8 +67,9 @@ export type ResultadoCalculadora = number | 'invalida' | 'muyChico' | 'muyGrande
 function costoPorUnidad(precio: string, cantidad: string, toBase: number): ResultadoCalculadora {
   if (!precio.trim() || !cantidad.trim()) return null
   const fraccion = (texto: string) => {
-    const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,3}))?$/.exec(texto.trim())
-    if (!m || !(m[2] || m[3])) return null
+    const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(texto.trim())
+    // El campo es numérico: sólo llegan números que caben en un double (exponente de ±400 a lo más, con o sin ceros: «1e+0002»).
+    if (!m || !(m[2] || m[3]) || Math.abs(Number(m[4] ?? 0)) > 400) return null
     const decimales = m[3] ?? ''
     const exponente = Number(m[4] ?? 0) - decimales.length
     const n = BigInt(m[2] + decimales || '0') * BigInt(10) ** BigInt(Math.max(exponente, 0))

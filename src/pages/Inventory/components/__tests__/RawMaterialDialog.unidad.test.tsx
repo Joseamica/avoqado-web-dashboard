@@ -126,13 +126,13 @@ describe('Insumo · costo por unidad con sus decimales (D1)', () => {
   })
 
   // Codex D1 código r11 #5: antes de D1 la calculadora leía «1e2» como 100; la de 8 decimales lo rechazaba.
-  it('la calculadora acepta notación científica como antes: $5.49 por 1e2 g da $0.0549 el gramo', async () => {
+  it.each(['1e2', '1e+0002', '100e0'])('la calculadora acepta notación científica como antes: $5.49 por %s g da $0.0549 el gramo', async cantidad => {
     m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
     montar('edit', 0, { unit: 'GRAM', costPerUnit: 0.02 })
     await waitFor(() => expect(m.getById).toHaveBeenCalled())
 
     fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: '5.49' } })
-    fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: '1e2' } })
+    fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: cantidad } })
     fireEvent.click(screen.getByRole('button', { name: 'g' }))
     expect(screen.getAllByText('rawMaterials.costCalculator.applied').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByText('save'))
