@@ -162,3 +162,60 @@ describe('Insumo · costo por unidad con sus decimales (D1)', () => {
     expect(campo.validity.stepMismatch).toBe(false)
   })
 })
+
+/**
+ * hz:ca369b5a:D1 · Codex código r3 #5 y #6. La calculadora sólo se aplica si da un costo que el SERVIDOR guarda (> $0 con 8 decimales
+ * y < $1,000,000); si no, lo dice y no deja guardar el costo de antes. Y editar otro campo no manda el costo: el formulario trae el
+ * que había al abrirlo, y una compra que entró mientras tanto (que sube el costo y el promedio) quedaba pisada.
+ */
+describe('Insumo · la calculadora sólo se aplica si cabe, y guardar no pisa el costo (D1 r3)', () => {
+  async function conCalculadora(precio: string, cantidad: string, unidad: string) {
+    m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
+    montar('edit', 0, { unit: 'GRAM', costPerUnit: 0.02 })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: precio } })
+    fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: cantidad } })
+    fireEvent.click(screen.getByRole('button', { name: unidad }))
+  }
+
+  it.each([
+    ['notación científica', '5.49', '1e2', 'g', 'rawMaterials.costCalculator.invalida'],
+    ['un costo que saldría en $0', '0.00000001', '1000', 'kg', 'rawMaterials.costCalculator.muyChico'],
+    ['un millón o más por unidad', '2000000', '1', 'g', 'rawMaterials.costCalculator.muyGrande'],
+  ])('con %s no dice «Aplicado», explica por qué y no guarda el costo de antes', async (_caso, precio, cantidad, unidad, texto) => {
+    await conCalculadora(precio, cantidad, unidad)
+    expect(screen.queryByText('rawMaterials.costCalculator.applied')).toBeNull()
+    expect(screen.getAllByText(texto).length).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getByText('save'))
+    await new Promise(r => setTimeout(r, 50))
+    expect(m.update).not.toHaveBeenCalled()
+  })
+
+  it('cambiar sólo la descripción no manda el costo ni el promedio', async () => {
+    m.update.mockResolvedValue({ data: { data: insumo(0) } })
+    montar('edit', 0)
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    fireEvent.change(document.getElementById('description') as HTMLTextAreaElement, { target: { value: 'Costal de 25 kg' } })
+    fireEvent.click(screen.getByText('save'))
+
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    const cuerpo = m.update.mock.calls[0][2]
+    expect(cuerpo.description).toBe('Costal de 25 kg')
+    expect(cuerpo).not.toHaveProperty('costPerUnit')
+    expect(cuerpo).not.toHaveProperty('avgCostPerUnit')
+  })
+
+  it('cambiar el costo a mano sí lo manda, con el promedio', async () => {
+    m.update.mockResolvedValue({ data: { data: insumo(0) } })
+    montar('edit', 0)
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    fireEvent.change(document.getElementById('costPerUnit') as HTMLInputElement, { target: { value: '22.5' } })
+    fireEvent.click(screen.getByText('save'))
+
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    const cuerpo = m.update.mock.calls[0][2]
+    expect(cuerpo.costPerUnit).toBe(22.5)
+    expect(cuerpo.avgCostPerUnit).toBe(22.5)
+  })
+})

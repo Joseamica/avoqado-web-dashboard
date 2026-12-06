@@ -226,7 +226,10 @@
       "unit": "Unit",
       "applied": "Applied ✓",
       "manualEdit": "Edit manually",
-      "useCalculator": "Use calculator"
+      "useCalculator": "Use calculator",
+      "invalida": "Use only digits and a decimal point for the price and quantity (e.g. 5.49).",
+      "muyChico": "The cost per unit is below $0.00000001 and would be saved as $0: use a larger unit.",
+      "muyGrande": "The cost per unit is $1,000,000 or more: check the price and quantity."
     }
   },
   "productStock": {
