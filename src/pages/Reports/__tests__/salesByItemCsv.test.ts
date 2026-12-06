@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ItemSalesMetrics } from '@/services/reports/salesByItem.service'
-import { csvDeVentas, type EncabezadosCsv } from '../salesByItemCsv'
+import { ajusteDeRedondeo, csvDeVentas, type EncabezadosCsv } from '../salesByItemCsv'
 
 const encabezados: EncabezadosCsv = {
   primera: 'Artículo',
@@ -107,5 +107,64 @@ describe('csvDeVentas', () => {
     const lineas = csvDeVentas(conComillas, totales, encabezados, true).split('\n')
     expect(lineas[1].startsWith('"Playera ""Clásica"" · S",')).toBe(true)
     expect(lineas[1].endsWith(',"Playera ""Clásica"""')).toBe(true)
+  })
+})
+
+describe('csvDeVentas — Mostrar por: Marca (hz:5fad4f26:D18)', () => {
+  const porMarca: EncabezadosCsv = { ...encabezados, primera: 'Marca', producto: undefined, porMarca: { ajuste: 'Ajuste de redondeo' } }
+  const marca = (productName: string, grossSales: number, discounts = 0, itemsSold = 1): ItemSalesMetrics => ({
+    productId: null,
+    productName,
+    productSku: null,
+    categoryName: null,
+    unit: 'c/u',
+    itemsSold,
+    unitsSold: itemsSold,
+    grossSales,
+    discounts,
+    netSales: grossSales - discounts,
+  })
+
+  it('un renglón por marca y «Sin marca», con los centavos que enseña la pantalla', () => {
+    const filas = [marca('Sabritas', 800, 20, 30), marca('Sin marca', 150, 10, 5)]
+    const csv = csvDeVentas(filas, { itemsSold: 35, unitsSold: 35, grossSales: 950, discounts: 30, netSales: 920 }, porMarca, false)
+    expect(csv).toBe(
+      '\uFEFF' +
+        '"Marca","Unidad","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos"\n' +
+        '"Sabritas","c/u","30","30","800.00","20.00"\n' +
+        '"Sin marca","c/u","5","5","150.00","10.00"\n' +
+        '"Total","","35","35","950.00","30.00"',
+    )
+  })
+
+  it('🔴 1.005 se ve $1.01 en pantalla y en el archivo (no «1.00» de toFixed); si los renglones no suman el total, va el ajuste', () => {
+    // Dos marcas de $1.005 se ven $1.01 y $1.01; el total del servidor es 2.01. Lo que se ve suma: 1.01 + 1.01 − 0.01 = 2.01.
+    const filas = [marca('Bimbo', 1.005), marca('Marinela', 1.005)]
+    const totales = { itemsSold: 2, unitsSold: 2, grossSales: 2.01, discounts: 0, netSales: 2.01 }
+    expect(ajusteDeRedondeo(filas, totales)).toEqual({ grossSales: -0.01, discounts: 0 })
+    const lineas = csvDeVentas(filas, totales, porMarca, false).split('\n')
+    expect(lineas[1]).toBe('"Bimbo","c/u","1","1","1.01","0.00"')
+    expect(lineas[3]).toBe('"Ajuste de redondeo","","","","-0.01","0.00"')
+    expect(lineas[4]).toBe('"Total","","2","2","2.01","0.00"')
+  })
+
+  it('cuando cuadran no hay renglón de ajuste', () => {
+    const filas = [marca('Bimbo', 10), marca('Marinela', 5)]
+    expect(ajusteDeRedondeo(filas, { grossSales: 15, discounts: 0 })).toBeNull()
+    expect(csvDeVentas(filas, { itemsSold: 2, unitsSold: 2, grossSales: 15, discounts: 0, netSales: 15 }, porMarca, false)).not.toMatch(
+      /Ajuste/,
+    )
+  })
+
+  it('REGRESIÓN — sin `porMarca` (los demás «Mostrar por») el archivo sigue con toFixed y sin ajuste', () => {
+    const filas = [marca('Bimbo', 1.005), marca('Marinela', 1.005)]
+    const csv = csvDeVentas(
+      filas,
+      { itemsSold: 2, unitsSold: 2, grossSales: 2.01, discounts: 0, netSales: 2.01 },
+      { ...porMarca, porMarca: undefined },
+      false,
+    )
+    expect(csv).toContain('"Bimbo","c/u","1","1","1.00","0.00"')
+    expect(csv).not.toMatch(/Ajuste/)
   })
 })

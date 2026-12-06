@@ -895,6 +895,8 @@ export interface Product {
   gtin?: string | null
   name: string
   description: string | null
+  /** Marca (hz:5fad4f26:D18), sólo para reportes. `null` o sin valor = sin marca. */
+  brand?: string | null
 
   // Category
   categoryId: string

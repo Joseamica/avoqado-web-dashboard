@@ -80,6 +80,8 @@ import { ProductOptionalSection } from './ProductOptionalSection'
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog'
 import { PrintStationField } from '@/components/PrintStationField'
+import { MarcaDelProductoField } from '@/pages/Menu/Products/components/MarcaDelProductoField'
+import { limpiarMarca, marcasKey } from '@/pages/Menu/Products/marcaDelProducto'
 import api from '@/api'
 import { cn, includesNormalized } from '@/lib/utils'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
@@ -142,6 +144,8 @@ interface ProductWizardDialogProps {
 interface Step1FormData {
   name: string
   description?: string
+  /** Marca (hz:5fad4f26:D18), sólo para reportes. Vacía = sin marca. */
+  brand?: string | null
   price: number
   // Venta por peso: price pasa a ser precio/kg y el backend fuerza unit=KILOGRAM.
   soldByWeight?: boolean
@@ -323,6 +327,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     defaultValues: {
       name: '',
       description: '',
+      brand: null,
       price: undefined,
       soldByWeight: false,
       categoryId: '',
@@ -830,6 +835,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     queryClient.invalidateQueries({ queryKey: ['products', venueDelEnvio] })
     queryClient.invalidateQueries({ queryKey: ['products-with-recipes', venueDelEnvio] })
     queryClient.invalidateQueries({ queryKey: IVA_QUERY_KEY(venueDelEnvio) }) // el primer encendido pudo prender el IVA por producto
+    queryClient.invalidateQueries({ queryKey: marcasKey(venueDelEnvio) }) // una marca nueva sale en el selector de los demás productos
     // Llenan el formulario una sola vez al abrir: con la copia de antes, guardar sin tocar nada devolvía todo a como estaba.
     for (const lectura of ['product', 'product-detail', 'product-wizard-progress', 'product-recipe']) {
       queryClient.invalidateQueries({ queryKey: [lectura, venueDelEnvio, productoCompletado], refetchType: 'all' })
@@ -900,6 +906,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       // Populate step1Form with existing product data
       step1Form.setValue('name', existingProduct.name || '')
       step1Form.setValue('description', existingProduct.description || '')
+      step1Form.setValue('brand', (existingProduct as { brand?: string | null }).brand ?? null)
       step1Form.setValue('price', Number(existingProduct.price) || 0)
       step1Form.setValue('soldByWeight', (existingProduct as any).soldByWeight ?? false)
       step1Form.setValue('categoryId', existingProduct.categoryId || '')
@@ -1166,6 +1173,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     const needsModifiers = effectiveProductType ? !NO_MODIFIER_GROUP_TYPES.includes(effectiveProductType as ProductType) : true
     const trimmedSku = data.sku?.trim()
     const trimmedGtin = data.gtin?.trim()
+    // Marca (hz:5fad4f26:D18): al crear, sólo si trae; al editar, sólo si cambió (`null` = quitarla). Sin marcas, el envío es el de siempre.
+    const marca = limpiarMarca(data.brand)
+    const marcaAntes = mode === 'edit' ? ((existingProduct as { brand?: string | null } | undefined)?.brand ?? null) : null
     let productData: any = {
       name: data.name,
       description: data.description,
@@ -1181,6 +1191,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       // auto-generates SKU when omitted/empty.
       ...(trimmedSku ? { sku: trimmedSku } : {}),
       ...(trimmedGtin ? { gtin: trimmedGtin } : {}),
+      ...(marca !== marcaAntes ? { brand: marca } : {}),
       // SAT fiscal codes (CFDI). Only sent for CFDI venues; null clears so the
       // product falls back to its category's keys.
       ...(hasCfdi
@@ -2974,7 +2985,18 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                   <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2">
                     <div className="min-w-0">{coreName}</div>
                     <div className="min-w-0 space-y-4">{corePrice}</div>
-                    <div className="min-w-0">{coreCategory}</div>
+                    <div className="min-w-0 space-y-5">
+                      {coreCategory}
+                      {/* Marca (hz:5fad4f26:D18): datos generales, sólo para reportes. Una familia nueva no la lleva (cada variante la suya). */}
+                      {!conVariantesActiva && (
+                        <MarcaDelProductoField
+                          venueId={venueId}
+                          value={step1Form.watch('brand')}
+                          onChange={m => step1Form.setValue('brand', m, { shouldDirty: true })}
+                          triggerClassName="h-12 max-w-none text-base"
+                        />
+                      )}
+                    </div>
                     <div className="min-w-0">{corePhoto}</div>
                   </div>
                 </section>

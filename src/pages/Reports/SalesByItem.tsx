@@ -42,7 +42,7 @@ import {
 import { SalesByItemChart } from './components/SalesByItemChart'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { agruparVentasPorFamilia } from './salesByItemFamilies'
-import { csvDeVentas } from './salesByItemCsv'
+import { ajusteDeRedondeo, csvDeVentas } from './salesByItemCsv'
 
 // ============================================
 // Types
@@ -78,6 +78,7 @@ const GROUP_BY_OPTIONS: GroupByOption[] = [
   'source',
   'serviceOption',
   'itemType',
+  'brand',
 ]
 
 // LocalStorage key for persisting user preferences
@@ -500,6 +501,13 @@ export default function SalesByItem() {
   // para no llenar de ceros el reporte de quien no liga extras. No cambian ninguna columna de siempre.
   const showPackageColumns = groupBy === 'none' && (apiResponse?.items ?? []).some(i => (i.unitsInsidePackages ?? 0) > 0)
 
+  // «Mostrar por: Marca» (hz:5fad4f26:D18): cada renglón es el subtotal de una marca. Si por centavos los renglones (como se ven) no
+  // suman el total del servidor, la diferencia va en su propio renglón, en la tabla y en el CSV: todo lo que se ve suma el total.
+  const ajusteDeMarca = useMemo(
+    () => (groupBy === 'brand' && apiResponse ? ajusteDeRedondeo(apiResponse.items, apiResponse.totals) : null),
+    [groupBy, apiResponse],
+  )
+
   // Handle date range change
   const handleDateRangeUpdate = (values: { range: { from: Date; to: Date | undefined } }) => {
     if (values.range.from && values.range.to) {
@@ -536,6 +544,7 @@ export default function SalesByItem() {
         paquete: showPackageColumns
           ? { dentro: t('salesByItem.columns.insidePackages'), total: t('salesByItem.columns.totalUnits') }
           : undefined,
+        porMarca: groupBy === 'brand' ? { ajuste: t('salesByItem.roundingAdjustment') } : undefined,
       },
       filas.some(f => f.tipo === 'familia'),
     )
@@ -1069,6 +1078,22 @@ export default function SalesByItem() {
                     </Fragment>
                   )
                 })}
+                {ajusteDeMarca && (
+                  <tr data-tour="sales-by-item-rounding" className="border-b border-border/30 text-muted-foreground">
+                    <td className="px-4 py-3">
+                      <span className="text-sm">{t('salesByItem.roundingAdjustment')}</span>
+                    </td>
+                    <td className="px-4 py-3 hidden sm:table-cell" />
+                    <td className="px-4 py-3" />
+                    <td className="px-4 py-3 hidden sm:table-cell" />
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-sm font-mono">{Currency(ajusteDeMarca.grossSales)}</span>
+                    </td>
+                    <td className="px-4 py-3 text-right hidden md:table-cell">
+                      <span className="text-sm font-mono">{Currency(ajusteDeMarca.discounts)}</span>
+                    </td>
+                  </tr>
+                )}
               </tbody>
               <tfoot>
                 <tr className="bg-muted/40 font-semibold">

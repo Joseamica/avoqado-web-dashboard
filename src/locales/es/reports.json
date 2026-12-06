@@ -1112,7 +1112,9 @@
           "serviceOption": "Opción de servicio",
           "serviceOptionDesc": "Agrupa por tipo de servicio",
           "itemType": "Tipo de artículo",
-          "itemTypeDesc": "Agrupa por tipo de producto"
+          "itemTypeDesc": "Agrupa por tipo de producto",
+          "brand": "Marca",
+          "brandDesc": "Agrupa por la marca del producto (Sabritas, Peñafiel…)"
         }
       },
       "filterBy": {
@@ -1132,7 +1134,8 @@
     "totals": {
       "label": "Total"
     },
-    "insidePackagesHelp": "Unidades que se vendieron como extra ligado a este platillo (por ejemplo, dentro de un paquete). No suman dinero: el precio va en el producto principal. «Total» = unidades vendidas + dentro de paquete. Se usa la liga actual del extra: si la cambias, también cambian los días pasados."
+    "insidePackagesHelp": "Unidades que se vendieron como extra ligado a este platillo (por ejemplo, dentro de un paquete). No suman dinero: el precio va en el producto principal. «Total» = unidades vendidas + dentro de paquete. Se usa la liga actual del extra: si la cambias, también cambian los días pasados.",
+    "roundingAdjustment": "Ajuste de redondeo"
   },
   "salesByCategory": {
     "title": "Ventas por categoría",

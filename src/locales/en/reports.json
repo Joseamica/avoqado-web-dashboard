@@ -1112,7 +1112,9 @@
           "serviceOption": "Service option",
           "serviceOptionDesc": "Group by service type",
           "itemType": "Item type",
-          "itemTypeDesc": "Group by product type"
+          "itemTypeDesc": "Group by product type",
+          "brand": "Brand",
+          "brandDesc": "Groups by the product's brand"
         }
       },
       "filterBy": {
@@ -1132,7 +1134,8 @@
     "totals": {
       "label": "Total"
     },
-    "insidePackagesHelp": "Units sold as an extra linked to this item (for example, inside a combo). They add no money: the price is in the main product. “Total” = units sold + inside packages. It uses the extra's current link: if you change it, past days change too."
+    "insidePackagesHelp": "Units sold as an extra linked to this item (for example, inside a combo). They add no money: the price is in the main product. “Total” = units sold + inside packages. It uses the extra's current link: if you change it, past days change too.",
+    "roundingAdjustment": "Rounding adjustment"
   },
   "salesByCategory": {
     "title": "Sales by Category",

@@ -14,6 +14,8 @@ export interface BasicCSVRow {
 
 export interface AdvancedCSVRow extends BasicCSVRow {
   cost?: string
+  /** Marca del producto (hz:5fad4f26:D18): «Marca» en la plantilla, «Vendor» en Shopify. */
+  brand?: string
   tags?: string
   allergens?: string
   track_inventory?: string
@@ -44,6 +46,8 @@ export interface ParsedProduct {
   price: number
   cost?: number
   description?: string
+  /** Marca (hz:5fad4f26:D18). Sin valor = la marca del producto no se toca. */
+  brand?: string
   type: 'FOOD' | 'BEVERAGE' | 'ALCOHOL' | 'RETAIL' | 'SERVICE'
   tags?: string[]
   allergens?: string[]
@@ -199,6 +203,7 @@ export const SYSTEM_FIELDS = [
   { key: 'description', label: 'Description', required: false, description: 'Item details' },
   { key: 'type', label: 'Type', required: false, description: 'FOOD, BEVERAGE, etc.' },
   { key: 'cost', label: 'Cost', required: false, description: 'Item cost' },
+  { key: 'brand', label: 'Brand', required: false, description: 'Product brand, e.g. Sabritas (not the supplier)' },
   { key: 'tags', label: 'Tags', required: false, description: 'Pipe separated tags' },
   { key: 'modifier_groups', label: 'Modifier Groups', required: false, description: 'Complex modifier string' },
   { key: 'modifiers', label: 'Modifiers', required: false, description: 'Complex modifiers string' },
@@ -214,6 +219,8 @@ export const SYSTEM_FIELDS = [
 /** Los encabezados de familia de la plantilla en español, de Shopify («Option1 Name») y de Square («Option Name 1»). */
 const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = {
   family: ['familia'],
+  // La «Marca» de la plantilla en español y el «Vendor» de Shopify (ahí es la marca, no el proveedor).
+  brand: ['marca', 'vendor'],
   ...Object.fromEntries(
     [1, 2, 3].flatMap(n => [
       [`option${n}Name`, [`opcion ${n}`, `option${n} name`, `option name ${n}`]],
@@ -420,6 +427,9 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
 
     const family = familiaDe(row)
     if (family) product.family = family
+    // Marca (hz:5fad4f26:D18): sólo si la celda trae algo; vacía = la marca del producto no se toca.
+    const brand = row.brand?.replace(/\s+/g, ' ').trim()
+    if (brand) product.brand = brand
 
     // Add advanced fields if present
     if (isAdvanced) {
@@ -513,6 +523,8 @@ export async function exportCurrentMenu(
       })
     })
   } else {
+    // Marca (hz:5fad4f26:D18): la columna va AL FINAL y sólo si algún producto tiene marca; sin marcas el archivo es el de siempre.
+    const conMarca = products.some(p => typeof p.brand === 'string' && p.brand.trim() !== '')
     // Advanced template header
     rows.push([
       'name',
@@ -530,6 +542,7 @@ export async function exportCurrentMenu(
       'min_stock',
       'modifier_groups',
       'modifiers',
+      ...(conMarca ? ['brand'] : []),
     ])
 
     // Add products with full details
@@ -582,6 +595,7 @@ export async function exportCurrentMenu(
           product.inventory?.minimumStock?.toString() || '',
           modifierGroupsStr,
           modifiersStr,
+          ...(conMarca ? [product.brand || ''] : []),
         ])
       })
     })

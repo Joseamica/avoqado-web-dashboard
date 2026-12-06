@@ -23,6 +23,8 @@ export type GroupByOption =
   | 'source'
   | 'serviceOption'
   | 'itemType'
+  /** Marca del producto (hz:5fad4f26:D18): un renglón por marca y uno «Sin marca». */
+  | 'brand'
 
 export interface ItemSalesMetrics {
   productId: string | null
