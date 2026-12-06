@@ -41,8 +41,6 @@ const schema = z.object({
 })
 
 type FormData = z.infer<typeof schema>
-const CAMPOS = Object.keys(schema.shape) as (keyof FormData)[]
-
 /**
  * ¿`a` es una versión del SERVIDOR posterior a `b`? `mismaHoraCuenta`: dos escrituras en el mismo milisegundo empatan (la columna
  * sólo distingue milisegundos, Codex r2 #3); una lectura con la misma hora que la base sí se aplica. Sin fecha legible en alguna,
@@ -169,7 +167,6 @@ export default function LoyaltySettings() {
 		register,
 		handleSubmit,
 		setValue,
-		getValues,
 		watch,
 		reset,
 		formState: { errors, isDirty, dirtyFields },
@@ -185,56 +182,35 @@ export default function LoyaltySettings() {
 		},
 	})
 
-	// hz:77672fb6:D4: lo que el SERVIDOR tiene pasa a ser la base del formulario, SIN pisar lo que la persona ya escribió encima.
-	// Antes, cada lectura hacía `reset` de todo: lo que el DUEÑO escribía mientras decía «Guardando…» desaparecía al llegar la
-	// lectura de después, con el botón apagado. `referencias` = contra qué se mide «lo escribió»: la base anterior (al llegar una
-	// lectura), lo que se mandó (al terminar de guardar), o las dos (tras un guardado fallido: el SERVIDOR pudo guardarlo y perderse la
-	// respuesta, Codex r2 #2). Lo que no cambió toma el valor del SERVIDOR (también lo que otro administrador guardó). Un campo cuyo
-	// número no cambia no se reescribe: el DUEÑO puede estar a media escritura («2.» de «2.5») y perdería el punto (Codex r2 #1).
-	// `keepDirtyValues` de react-hook-form no sirve aquí: deja `isDirty` en falso con un campo cambiado.
-	// La base sólo AVANZA: una versión del SERVIDOR (por `updatedAt`) más vieja que la base se ignora (Codex r1 #2).
-	const base = useRef<{ venueId: string; updatedAt: string; valores: FormData } | null>(null)
-	// Lo que se mandó al guardar, mientras sigue «Guardando…» (también si espera la red): las lecturas que llegan entretanto esperan a
-	// la respuesta del guardado, porque contra la base vieja confundirían lo que el DUEÑO cambió con lo que no (Codex r1 #1).
-	const enVuelo = useRef<FormData | null>(null)
-	const tomarDelServidor = useCallback(
-		(guardado: LoyaltyConfig, referencias: FormData[]) => {
-			const delServidor = aFormulario(guardado)
-			const actuales = getValues()
-			const escritos = CAMPOS.filter(campo => referencias.some(referencia => !Object.is(actuales[campo], referencia[campo])))
-			const quedan: FormData = { ...delServidor }
-			for (const campo of escritos) Object.assign(quedan, { [campo]: actuales[campo] })
-			// 1) lo del SERVIDOR es la base, sin tocar los campos; 2) sólo cambia en pantalla lo que el SERVIDOR trae distinto y nadie
-			// escribió; 3) «pendiente de guardar» = lo que queda contra esa base.
-			reset(delServidor, { keepValues: true })
-			for (const campo of CAMPOS) {
-				if (!escritos.includes(campo) && !Object.is(actuales[campo], delServidor[campo])) setValue(campo, delServidor[campo])
-			}
-			reset(quedan, { keepValues: true, keepDefaultValues: true })
-			if (!escritos.includes('pointsExpireDays')) setEnableExpiration(delServidor.pointsExpireDays !== null)
-			base.current = { venueId: guardado.venueId, updatedAt: guardado.updatedAt, valores: delServidor }
-			setVigente(guardado)
+	// hz:77672fb6:D4 (founder, 6-dic: «lo que tú decidas» → B): mientras dice «Guardando…» los campos se ven en gris y no se puede
+	// escribir; al terminar, el formulario toma LO GUARDADO (la respuesta del PUT), aunque la lectura de después falle. Antes, cada
+	// lectura hacía `reset` de todo: lo que el DUEÑO escribía mientras guardaba desaparecía con el botón apagado. Se probó primero
+	// seguir escribiendo y mezclar (A): dos rondas de Codex encontraron casos de la misma familia (lecturas que se cruzan con lo
+	// escrito); con los campos quietos no hay nada que mezclar (docs/audit/2026-12-06-d4-puntos-guardando/ del workspace).
+	// Una lectura del SERVIDOR se aplica sólo si: no está guardando, no hay cambios sin guardar (lo que el DUEÑO escribió no se pisa;
+	// al guardar sólo viajan sus campos, así que no pisa lo de otro administrador, y la respuesta trae todo al día) y no es más vieja
+	// que lo que el formulario ya tiene (`updatedAt`; la misma hora sí se aplica: dos escrituras en el mismo milisegundo empatan).
+	const base = useRef<{ venueId: string; updatedAt: string } | null>(null)
+	const [guardando, setGuardando] = useState(false)
+	const ponerDelServidor = useCallback(
+		(version: LoyaltyConfig) => {
+			const valores = aFormulario(version)
+			reset(valores)
+			setEnableExpiration(valores.pointsExpireDays !== null)
+			base.current = { venueId: version.venueId, updatedAt: version.updatedAt }
+			setVigente(version)
 		},
-		[getValues, reset, setValue],
-	)
-
-	/**
-	 * Una lectura del SERVIDOR: avanza la base si no es más vieja. Otro negocio (cambio de sucursal) no conserva nada de lo escrito.
-	 * `tambienContra`: lo que se mandó en un guardado que falló (cuenta como escrito todo lo que difiera de la base O de eso).
-	 */
-	const leerDelServidor = useCallback(
-		(leida: LoyaltyConfig, tambienContra?: FormData) => {
-			const anterior = base.current
-			if (!anterior || anterior.venueId !== leida.venueId) return tomarDelServidor(leida, [])
-			if (enVuelo.current || !esMasNueva(leida, anterior, true)) return
-			tomarDelServidor(leida, tambienContra ? [anterior.valores, tambienContra] : [anterior.valores])
-		},
-		[tomarDelServidor],
+		[reset],
 	)
 
 	useEffect(() => {
-		if (config) leerDelServidor(config)
-	}, [config, leerDelServidor])
+		if (!config) return
+		const anterior = base.current
+		// Otro negocio (cambio de sucursal): nada de lo escrito para el anterior se conserva.
+		if (!anterior || anterior.venueId !== config.venueId) return ponerDelServidor(config)
+		if (guardando || isDirty || !esMasNueva(config, anterior, true)) return
+		ponerDelServidor(config)
+	}, [config, guardando, isDirty, ponerDelServidor])
 
 	const watchedActive = watch('active')
 	const watchedRedemptionRate = watch('redemptionRate')
@@ -245,17 +221,16 @@ export default function LoyaltySettings() {
 
 	// Update mutation
 	const updateMutation = useMutation({
-		mutationFn: ({ cambios }: { datos: FormData; cambios: UpdateLoyaltyConfigRequest }) => loyaltyService.updateConfig(venueId, cambios),
-		// hz:77672fb6:D4: lo guardado es la base nueva en cuanto llega, sin esperar la lectura de después: si esa lectura falla, el botón
-		// igual se apaga. Si una lectura que llegó mientras guardaba es más nueva que la respuesta (otro administrador guardó después),
-		// gana ésa. Lo que se escribió MIENTRAS guardaba se queda, pendiente de guardar. La copia en memoria también queda al día, para
-		// que los avisos de la pantalla (la expiración) no comparen contra lo de antes aunque la lectura falle (Codex r1 #4).
-		onSuccess: (guardado, { datos }) => {
+		mutationFn: (cambios: UpdateLoyaltyConfigRequest) => loyaltyService.updateConfig(venueId, cambios),
+		// hz:77672fb6:D4: lo guardado es la base nueva en cuanto llega. Si una lectura que llegó mientras guardaba es más nueva que la
+		// respuesta (otro administrador guardó después), gana ésa. La copia en memoria también queda al día, para que la pantalla no
+		// compare contra lo de antes aunque la lectura de después falle.
+		onSuccess: guardado => {
 			const clave = ['loyalty-config', venueId]
 			const enMemoria = queryClient.getQueryData<LoyaltyConfig>(clave)
 			const masNueva = enMemoria && enMemoria.venueId === guardado.venueId && esMasNueva(enMemoria, guardado) ? enMemoria : guardado
 			if (masNueva === guardado) queryClient.setQueryData<LoyaltyConfig>(clave, anterior => (anterior ? { ...anterior, ...guardado } : guardado))
-			tomarDelServidor(masNueva, [datos])
+			ponerDelServidor(masNueva)
 			toast({ title: t('settings.toasts.updateSuccess') })
 			queryClient.invalidateQueries({ queryKey: clave })
 		},
@@ -269,13 +244,13 @@ export default function LoyaltySettings() {
 	})
 
 	// hz:ca384958:D11: `isPending` de TanStack Query llega un redibujo tarde y el botón sigue vivo: un doble clic mandaba dos
-	// guardados. Candado síncrono (como «Guardar cambios» de la tarjeta digital, D5). Si falla, su `onError` ya avisa.
+	// guardados. Candado síncrono (como «Guardar cambios» de la tarjeta digital, D5). Si falla, su `onError` ya avisa y lo escrito se
+	// queda, pendiente de guardar.
 	const candadoDeGuardar = useCandado()
 	const onSubmit = (data: FormData) =>
 		candadoDeGuardar(async () => {
 			// Sólo lo que se cambió (D27, Codex r2 #3): si otro administrador apagó la expiración mientras éste editaba los puntos por peso,
-			// guardar no la vuelve a prender con el valor viejo del formulario. Se arma AL TOCAR «Guardar» (hz:77672fb6:D4, Codex r1 #3):
-			// sin red el guardado espera, y lo que se escriba mientras no se cuela en él.
+			// guardar no la vuelve a prender con el valor viejo del formulario. Se arma AL TOCAR «Guardar»: sin red el guardado espera.
 			const cambios: UpdateLoyaltyConfigRequest = {
 				...(dirtyFields.active ? { active: data.active } : {}),
 				...(dirtyFields.pointsPerDollar ? { pointsPerDollar: data.pointsPerDollar } : {}),
@@ -284,19 +259,17 @@ export default function LoyaltySettings() {
 				...(dirtyFields.minPointsRedeem ? { minPointsRedeem: data.minPointsRedeem } : {}),
 				...(dirtyFields.pointsExpireDays ? { pointsExpireDays: enableExpiration ? data.pointsExpireDays : null } : {}),
 			}
-			enVuelo.current = data
-			let fallo = false
+			setGuardando(true)
 			try {
-				await updateMutation.mutateAsync({ datos: data, cambios })
+				await updateMutation.mutateAsync(cambios)
 			} catch {
-				fallo = true // Su `onError` ya avisa.
+				// Su `onError` ya avisa.
 			} finally {
-				enVuelo.current = null
+				setGuardando(false)
 			}
-			// Lo que llegó del SERVIDOR mientras guardaba (y no se aplicó) se aplica ahora, si no es más viejo que la base.
-			const enMemoria = queryClient.getQueryData<LoyaltyConfig>(['loyalty-config', venueId])
-			if (enMemoria) leerDelServidor(enMemoria, fallo ? data : undefined)
 		})
+	// Los campos quietos desde el toque: `isPending` llega un redibujo tarde.
+	const camposQuietos = guardando || updateMutation.isPending
 
 	// Format currency
 	const formatCurrency = useMemo(
@@ -375,6 +348,8 @@ export default function LoyaltySettings() {
 			</div>
 
 			<form onSubmit={handleSubmit(onSubmit)}>
+				{/* hz:77672fb6:D4: mientras dice «Guardando…», todo en gris (un `fieldset` deshabilitado apaga campos e interruptores). */}
+				<fieldset disabled={camposQuietos} aria-busy={camposQuietos} className="m-0 min-w-0 border-0 p-0" data-testid="loyalty-fields">
 				<div className="grid grid-cols-12 gap-4">
 					{/* ━━━━━━━━━━━━━━━ LEFT COLUMN (8 cols) ━━━━━━━━━━━━━━━ */}
 					<div className="col-span-12 lg:col-span-8 space-y-4">
@@ -629,6 +604,7 @@ export default function LoyaltySettings() {
 						</GlassCard>
 					</div>
 				</div>
+				</fieldset>
 
 				{/* ── Save Button ──
 				    D29 (25-nov): antes vivía bajo la vista previa pegajosa, que lo tapaba al bajar (y en una ventana baja lo dejaba fuera de
