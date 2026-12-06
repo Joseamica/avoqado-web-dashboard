@@ -58,7 +58,7 @@ interface PermissionEditorModalProps {
 }
 
 export function PermissionEditorModal({ open, onClose, role, venueId }: PermissionEditorModalProps) {
-  const { staffInfo, checkFeatureAccess, checkModuleAccess } = useAuth()
+  const { staffInfo } = useAuth()
   const { t } = useTranslation('settings')
   const { t: tCommon } = useTranslation('common')
   const { toast } = useToast()

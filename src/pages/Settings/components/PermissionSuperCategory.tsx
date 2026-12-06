@@ -121,10 +121,9 @@ function PermissionCategoryGroup({
   }, [category.permissions, categoryKey, searchTerm, t])
 
   // Check selection state for this category
-  const { allSelected, noneSelected } = useMemo(() => {
+  const { noneSelected } = useMemo(() => {
     const selected = category.permissions.filter(p => selectedPermissions.has(p))
     return {
-      allSelected: selected.length === category.permissions.length,
       noneSelected: selected.length === 0,
     }
   }, [category.permissions, selectedPermissions])
