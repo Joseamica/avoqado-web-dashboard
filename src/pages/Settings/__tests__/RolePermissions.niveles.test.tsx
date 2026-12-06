@@ -16,6 +16,7 @@ const ESPERA = { timeout: 15000 }
 vi.setConfig({ testTimeout: 60000 })
 
 const V1 = '2026-12-01T10:00:00.000Z'
+const V2 = '2026-12-01T11:00:00.000Z'
 const DEPS = DEPENDENCIAS_DEL_EDITOR
 const TODAS = Object.values(PERMISSION_CATEGORIES).flatMap(c => c.permissions as readonly string[])
 
@@ -247,5 +248,62 @@ describe('Roles y permisos — categoría anidada y su interruptor', () => {
     renderEditor()
     await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
     expect(await screen.findByTestId('categoria-le-queda')).toHaveTextContent('A la persona le queda: Ver pagos y transacciones.')
+  })
+})
+
+describe('Roles y permisos — recuperaciones', () => {
+  const buscarPermiso = async (texto: string) => {
+    const caja = await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
+    await userEvent.clear(caja)
+    await userEvent.type(caja, texto)
+  }
+
+  it('«Recargar» sigue avisando hasta que las dos lecturas nuevas llegan, y guarda con la versión nueva', async () => {
+    const aviso = 'Recarga la página: los permisos cambiaron desde que la abriste.'
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    h.guardar.mockRejectedValueOnce({ response: { status: 409, data: { message: aviso, code: 'EDITOR_DESACTUALIZADO' } } })
+    renderEditor()
+    await buscarPermiso('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Activar las dos' }))[0])
+    await guardar()
+    expect(await screen.findByText(aviso, {}, ESPERA)).toBeInTheDocument()
+
+    let llega: (v: unknown) => void = () => {}
+    h.getAll.mockImplementationOnce(() => new Promise(r => (llega = r)))
+    await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
+    // Mientras la lectura nueva no llega, el editor no finge estar al día.
+    expect(screen.getByText(aviso)).toBeInTheDocument()
+    llega(puesto(['orders:read'], { version: V2 }))
+    await waitFor(() => expect(screen.queryByText(aviso)).not.toBeInTheDocument(), ESPERA)
+
+    h.guardar.mockClear()
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Activar las dos' }))[0])
+    const [, , , version] = await guardar()
+    expect(version).toBe(V2)
+  })
+
+  it('«Apagar las dos» manda también lo que se tocó después del aviso', async () => {
+    h.getAll.mockResolvedValue(puesto(['payments:read', 'tables:read']))
+    const mensaje = 'No se puede quitar «payments:read»: lo necesita «payments:hidden». Quita las dos.'
+    h.guardar.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: { message: mensaje, code: 'PERMISO_NECESARIO', details: { permiso: 'payments:read', loNecesita: 'payments:hidden' } },
+      },
+    })
+    renderEditor()
+    await buscarPermiso('pagos y transacciones')
+    await userEvent.click(await casilla(/Ver pagos y transacciones/))
+    await guardar()
+    await screen.findByRole('button', { name: 'Apagar las dos' }, ESPERA)
+    // Después del aviso, el dueño apaga otra casilla.
+    await buscarPermiso('Ver mesas')
+    await userEvent.click(await casilla(/^Ver mesas/))
+    await userEvent.click(screen.getByRole('button', { name: 'Apagar las dos' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalledTimes(2), ESPERA)
+    const [, , cambios] = h.guardar.mock.calls[1] as [string, StaffRole, Cambios, string]
+    expect([...cambios.desmarcar].sort()).toEqual(['payments:hidden', 'payments:read', 'tables:read'])
   })
 })
