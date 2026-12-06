@@ -125,6 +125,35 @@ describe('Insumo · costo por unidad con sus decimales (D1)', () => {
     expect(cuerpo.avgCostPerUnit).toBe(0.00549)
   })
 
+  // Codex D1 código r2 #5: $600.40 ÷ 128,000 g = 0.004690625 justo; en punto flotante sale 0.0046906249… y redondeaba hacia abajo.
+  it('la calculadora redondea el cociente exacto: $600.40 por 128 kg da $0.00469063 el gramo', async () => {
+    m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
+    montar('edit', 0, { unit: 'GRAM', costPerUnit: 0.005 })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+
+    fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: '600.40' } })
+    fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: '128' } })
+    fireEvent.click(screen.getByRole('button', { name: 'kg' }))
+    fireEvent.click(screen.getByText('save'))
+
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][2].costPerUnit).toBe(0.00469063)
+  })
+
+  it('una docena comprada por pieza: 3 piezas a $10 dan $40 la docena', async () => {
+    m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'DOZEN' }) } })
+    montar('edit', 0, { unit: 'DOZEN', costPerUnit: 1 })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+
+    fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: '10' } })
+    fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'pzas' }))
+    fireEvent.click(screen.getByText('save'))
+
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][2].costPerUnit).toBe(40)
+  })
+
   it('el costo escrito a mano acepta más de 2 decimales', async () => {
     montar('edit', 0, { unit: 'GRAM' })
     await waitFor(() => expect(m.getById).toHaveBeenCalled())

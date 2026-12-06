@@ -54,6 +54,28 @@ const PURCHASE_UNIT_OPTIONS: Record<string, { label: string; toBase: number }[]>
   ],
 }
 
+/**
+ * Costo por unidad del insumo con 8 decimales, los del SERVIDOR (hz:ca369b5a:D1), redondeando el cociente EXACTO: en punto flotante
+ * $600.40 ÷ 128,000 g da 0.0046906249… y bajaba a 0.00469062 en vez de 0.00469063 (Codex D1 código r2 #5). Cada `toBase` es un
+ * entero o 1/entero (1/12 de docena). `null` si lo escrito no es un número decimal simple.
+ */
+function costoPorUnidad(precio: string, cantidad: string, toBase: number): number | null {
+  const fraccion = (texto: string) => {
+    const m = /^(\d*)(?:\.(\d*))?$/.exec(texto.trim())
+    if (!m || !(m[1] || m[2])) return null
+    const decimales = m[2] ?? ''
+    return { n: BigInt(m[1] + decimales || '0'), d: BigInt(10) ** BigInt(decimales.length) }
+  }
+  const p = fraccion(precio)
+  const q = fraccion(cantidad)
+  if (!p || !q || p.n === BigInt(0) || q.n === BigInt(0)) return null
+  const [baseN, baseD] = toBase >= 1 ? [BigInt(Math.round(toBase)), BigInt(1)] : [BigInt(1), BigInt(Math.round(1 / toBase))]
+  // precio ÷ (cantidad × base) × 10^8, redondeado a la mitad hacia arriba, como Postgres.
+  const num = p.n * q.d * baseD * BigInt(10) ** BigInt(8)
+  const den = p.d * q.n * baseN
+  return Number((BigInt(2) * num + den) / (BigInt(2) * den)) / 1e8
+}
+
 interface RawMaterialDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -281,14 +303,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
   // Auto-calculate cost per unit from purchase inputs
   useEffect(() => {
-    const price = parseFloat(purchasePrice)
-    const qty = parseFloat(purchaseQty)
     const selectedOpt = PURCHASE_UNIT_OPTIONS[selectedUnit]?.find(o => o.label === purchaseUnit)
-    if (price > 0 && qty > 0 && selectedOpt) {
-      const result = price / (qty * selectedOpt.toBase)
-      // 8 decimales, los del costo por unidad en el SERVIDOR (hz:ca369b5a:D1): a 2, $5.49 el kilo quedaba en $0.01 el gramo.
-      setValue('costPerUnit', Math.round(result * 1e8) / 1e8)
-    }
+    // A 2 decimales, $5.49 el kilo quedaba en $0.01 el gramo (hz:ca369b5a:D1).
+    const costo = selectedOpt ? costoPorUnidad(purchasePrice, purchaseQty, selectedOpt.toBase) : null
+    if (costo !== null) setValue('costPerUnit', costo)
   }, [purchasePrice, purchaseQty, purchaseUnit, selectedUnit, setValue])
 
   // Create mutation
@@ -810,7 +828,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                 {errors.costPerUnit && <p className="text-xs text-destructive mt-1">{t('validation.required')}</p>}
                 {/* Sanity check for unit confusion: $X/g > $1 almost always means
                     the user meant $X/kg. Same for ml vs liter. Surfaces the bug
-                    that took us all day to track down (Dátiles $224.20/g). */}
+                    that took us all day to track down (Dátiles $224.20/g). El ejemplo va con los 8 decimales que se
+                    guardan (hz:ca369b5a:D1): con 4, $5.49/kg decía $0.0055/g y quien lo copiaba quedaba 0.2 % arriba. */}
                 {(() => {
                   const cost = Number(watch('costPerUnit') || 0)
                   if (cost <= 1) return null
@@ -824,7 +843,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                     <div className="mt-2 rounded-md border border-amber-300 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 px-3 py-2">
                       <p className="text-xs text-amber-800 dark:text-amber-300">
                         <strong>¿Estás seguro?</strong> ${cost.toFixed(2)} por {smallUnit} = ${bigUnitTotal} por {bigUnit}.
-                        Si lo compras por {bigUnit}, divide entre 1000 (ej: ${cost.toFixed(2)}/kg → ${(cost / 1000).toFixed(4)}/g).
+                        Si lo compras por {bigUnit}, divide entre 1000 (ej: ${cost.toFixed(2)}/kg → ${Number((cost / 1000).toFixed(8))}/g).
                       </p>
                     </div>
                   )
