@@ -160,17 +160,6 @@ describe('Roles y permisos — niveles', () => {
     expect(cambios.desmarcar).toEqual(expect.arrayContaining(['payments:refund', 'orders:comp']))
   })
 
-  it('«Deshacer» devuelve el borrador de antes del toque', async () => {
-    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
-    renderEditor()
-    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
-    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
-    await userEvent.click(within(screen.getByTestId('nota-de-nivel')).getByRole('button', { name: 'Deshacer' }))
-    expect(radio('basico')).toHaveAttribute('aria-checked', 'true')
-    expect(screen.queryByTestId('nota-de-nivel')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
-  })
-
   it('tocar el nivel que ya tiene dice «Ya tiene ese nivel» y no cambia nada', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     renderEditor()
@@ -187,6 +176,38 @@ describe('Roles y permisos — niveles', () => {
     expect(screen.getByRole('switch', { name: 'Todos los permisos' })).not.toBeChecked()
     const [, , cambios] = await guardar()
     expect(cambios.accesoTotal).toBe(false)
+  })
+
+  it('con «Todos los permisos» prendido, un segundo nivel no lo vuelve a prender y Guardar manda accesoTotal falso (Codex r5 #1)', async () => {
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
+    await userEvent.click(radio('ampliado'))
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).not.toBeChecked()
+    const [, , cambios] = await guardar()
+    expect(cambios.accesoTotal).toBe(false)
+  })
+
+  it('prender «Todos los permisos» y luego un nivel no deja lo oculto que el interruptor marcó (Codex r5 #2)', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByRole('switch', { name: 'Todos los permisos' }, ESPERA))
+    await userEvent.click(radio('basico'))
+    await waitFor(() => expect(radio('basico')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
+    expect(h.guardar).not.toHaveBeenCalled()
+  })
+
+  it('«Ya tiene ese nivel» sólo sale si el nivel que se ve en pantalla es el tocado (Codex r5 #7)', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('completo')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
+    const nota = await screen.findByTestId('nota-de-nivel')
+    const marcado = radio('completo').getAttribute('aria-checked') === 'true'
+    expect(nota.textContent?.includes('Ya tiene ese nivel.')).toBe(marcado)
   })
 
   it('Básico → Ampliado → Básico en pantalla reemplaza lo de Ampliado y no guarda reembolsos (Codex r4 #1)', async () => {
@@ -447,7 +468,7 @@ describe('Roles y permisos — «Todos los permisos» se llama igual en la tabla
 /**
  * La prueba que cierra la familia «lo que se ve ≠ lo que se guarda» (D12, rumbo A): tocar un nivel marca el borrador al momento;
  * en cada combinación de puesto, toque a mano, nivel y funciones apagadas, la nota dice EXACTAMENTE el dinero que se prendió en
- * ese toque, «Deshacer» devuelve el borrador previo, y «Guardar» manda cambiosDelRol(puesto al abrir, borrador).
+ * ese toque, «Guardar» manda cambiosDelRol(puesto al abrir, borrador).
  */
 describe('Roles y permisos — tocar un nivel marca el borrador y «Guardar» manda lo que se ve (tabla)', () => {
   const cajero = expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || []), [...TODAS]).filter(p =>
@@ -517,29 +538,6 @@ describe('Roles y permisos — tocar un nivel marca el borrador y «Guardar» ma
       for (const p of cambios.marcar) expect(c.inicial).not.toContain(p)
       for (const p of cambios.desmarcar) expect(c.inicial).toContain(p)
       expect(borrador).toBeDefined()
-    })
-
-  for (const c of casos)
-    it(`${nombreDe(c)}: «Deshacer» devuelve el borrador de antes del toque`, async () => {
-      const { borrador } = await prepara(c)
-      await userEvent.click(screen.getByTestId(`nivel-${c.nivel}`))
-      const deshacer = within(await screen.findByTestId('nota-de-nivel')).queryByRole('button', { name: 'Deshacer' })
-      if (!deshacer) return // «Ya tiene ese nivel»: no cambió nada
-      await userEvent.click(deshacer)
-      const esperado = cambiosDelRol(c.inicial, borrador, DEPS)
-      if (esperado.marcar.length + esperado.desmarcar.length === 0) {
-        const boton = screen.getByRole('button', { name: 'Guardar Cambios' })
-        if (!c.aMano) expect(boton).toBeDisabled()
-        else {
-          await userEvent.click(boton)
-          await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
-        }
-        expect(h.guardar).not.toHaveBeenCalled()
-        return
-      }
-      const [, , cambios] = await guardar()
-      expect([...cambios.marcar].sort()).toEqual([...esperado.marcar].sort())
-      expect([...cambios.desmarcar].sort()).toEqual([...esperado.desmarcar].sort())
     })
 })
 

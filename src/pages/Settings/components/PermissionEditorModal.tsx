@@ -750,25 +750,21 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     noQuitadas: string[]
     apagoTodos: boolean
     yaTiene: boolean
-    antes: { permisos: string[]; accionTodos: 'prender' | 'apagar' | null; hasChanges: boolean }
   } | null>(null)
   const notaVisible = nota && nota.despues === modifiedPermissions ? nota : null
   const elegirNivel = useCallback(
     (nivel: NivelDePermisos) => {
       if (!dependencias) return
-      const r = aplicarNivel(nivel, {
-        visibles,
-        dependencias,
-        puestoDeQuienEdita: staffInfo?.role ?? '',
-        actuales: modifiedPermissions,
-      })
+      // «Todos los permisos» prendido en esta sesión (sin guardar) marcó también lo oculto: el nivel parte de lo de antes.
+      const base = todosPrendido && !tieneTodos ? antesDeTodos : modifiedPermissions
+      const r = aplicarNivel(nivel, { visibles, dependencias, puestoDeQuienEdita: staffInfo?.role ?? '', actuales: base })
       const apagoTodos = todosPrendido
-      const yaTiene = r.cambios.marcar.length === 0 && r.cambios.desmarcar.length === 0 && !apagoTodos
-      const antes = { permisos: modifiedPermissions, accionTodos, hasChanges }
-      const despues = yaTiene ? modifiedPermissions : r.marcadas
-      if (!yaTiene) {
+      const sinCambios = r.cambios.marcar.length === 0 && r.cambios.desmarcar.length === 0 && !apagoTodos
+      const yaTiene = sinCambios && nivelDeLaLista(base, visibles).nivel === nivel
+      const despues = sinCambios ? modifiedPermissions : r.marcadas
+      if (!sinCambios) {
         setModifiedPermissions(despues)
-        setAccionTodos(tieneTodos && apagoTodos ? 'apagar' : null)
+        if (apagoTodos) setAccionTodos(tieneTodos ? 'apagar' : null)
         setWildcard(false)
         setPendiente(null)
         setHasChanges(true)
@@ -781,18 +777,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         noQuitadas: r.noQuitadas,
         apagoTodos,
         yaTiene,
-        antes,
       })
     },
-    [dependencias, visibles, staffInfo?.role, modifiedPermissions, todosPrendido, tieneTodos, accionTodos, hasChanges],
+    [dependencias, visibles, staffInfo?.role, modifiedPermissions, todosPrendido, tieneTodos, antesDeTodos],
   )
-  const deshacerNivel = useCallback(() => {
-    if (!nota) return
-    setModifiedPermissions(nota.antes.permisos)
-    setAccionTodos(nota.antes.accionTodos)
-    setHasChanges(nota.antes.hasChanges)
-    setNota(null)
-  }, [nota])
   // Header actions
   const headerActions = (
     <div className="flex items-center gap-2">
@@ -1035,7 +1023,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                 actual={nivelActual}
                 onElegir={elegirNivel}
                 motivoApagado={motivoNivelApagado}
-                nota={notaVisible ? <NotaDeNivel nota={notaVisible} onDeshacer={deshacerNivel} /> : null}
+                nota={notaVisible ? <NotaDeNivel nota={notaVisible} /> : null}
               />
 
               {/* Search */}

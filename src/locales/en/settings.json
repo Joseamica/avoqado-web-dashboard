@@ -69,8 +69,7 @@
         "apagoTodos": "«All permissions» was turned off.",
         "dinero": "Money permissions turned on: {{lista}}.",
         "omitidas": "Not turned on (your role cannot grant them or they depend on something you cannot see): {{lista}}.",
-        "noQuitadas": "Left on because other permissions depend on them: {{lista}}.",
-        "deshacer": "Undo"
+        "noQuitadas": "Left on because other permissions depend on them: {{lista}}."
       },
       "columna": "Level",
       "categoria": {

@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/components/ui/button'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 export interface DatosDeNota {
@@ -15,7 +14,7 @@ export interface DatosDeNota {
  * Lo que hizo el último toque en un nivel, y nada más: el dinero que se prendió, si se apagó «Todos los permisos» y lo que no se
  * pudo marcar. No dice qué va a guardar «Guardar»: eso es lo que se ve en pantalla.
  */
-export function NotaDeNivel({ nota, onDeshacer }: { nota: DatosDeNota; onDeshacer: () => void }) {
+export function NotaDeNivel({ nota }: { nota: DatosDeNota }) {
   const { t } = useTranslation('settings')
   const lista = (ps: readonly string[]) =>
     new Intl.ListFormat(undefined, { type: 'conjunction' }).format(ps.map(p => formatPermissionLabel(p, t)))
@@ -32,11 +31,6 @@ export function NotaDeNivel({ nota, onDeshacer }: { nota: DatosDeNota; onDeshace
       {lineas.map(l => (
         <p key={l}>{l}</p>
       ))}
-      {!nota.yaTiene && (
-        <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onDeshacer}>
-          {t(`${base}.deshacer`)}
-        </Button>
-      )}
     </div>
   )
 }
