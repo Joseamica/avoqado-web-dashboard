@@ -28,6 +28,11 @@ export interface CategorySalesMetrics {
   grossSales: number
   discounts: number
   netSales: number
+  /**
+   * Área de reportes de la categoría (hz:5fad4f26:D1). El servidor sólo la manda si ALGUNA categoría del negocio tiene área
+   * (`null` = esta no tiene). Sin áreas el campo no viene y el reporte se pinta como siempre.
+   */
+  reportArea?: string | null
 }
 
 export interface TimePeriodCategoryMetrics {
@@ -52,6 +57,11 @@ export interface SalesByCategoryResponse {
     discounts: number
     netSales: number
   }
+  /**
+   * Las áreas de reportes se pidieron y el SERVIDOR no pudo leerlas (hz:5fad4f26:D1): las ventas son las de siempre, pero sin
+   * agrupar. La pantalla lo avisa, para que la tabla plana no parezca la de un negocio sin áreas.
+   */
+  reportAreasUnavailable?: true
 }
 
 export interface SalesByCategoryFilters {
@@ -75,6 +85,7 @@ interface RawItemMetrics {
   grossSales: number
   discounts: number
   netSales: number
+  reportArea?: string | null
 }
 
 interface RawSalesByItemResponse {
@@ -89,6 +100,7 @@ interface RawSalesByItemResponse {
     discounts: number
     netSales: number
   }
+  reportAreasUnavailable?: boolean
 }
 
 interface ApiResponse<T> {
@@ -113,6 +125,8 @@ export async function fetchSalesByCategory(filters: SalesByCategoryFilters): Pro
       endDate: filters.endDate,
       reportType: filters.reportType || 'summary',
       groupBy: 'category',
+      // Sólo esta pantalla usa el área de reportes de cada categoría: se pide aquí («Ventas por artículo» no la pide).
+      includeReportAreas: true,
       startHour: filters.startHour,
       endHour: filters.endHour,
       ...DIA_DE_NEGOCIO, // hz:117e7d39:D6
@@ -135,9 +149,11 @@ export async function fetchSalesByCategory(filters: SalesByCategoryFilters): Pro
       grossSales: item.grossSales,
       discounts: item.discounts,
       netSales: item.netSales,
+      ...(item.reportArea !== undefined ? { reportArea: item.reportArea } : {}),
     })),
     byPeriod: raw.byPeriod,
     totals: raw.totals,
+    ...(raw.reportAreasUnavailable ? { reportAreasUnavailable: true as const } : {}),
   }
 }
 

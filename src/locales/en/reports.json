@@ -1171,6 +1171,15 @@
     },
     "totals": {
       "label": "Total"
+    },
+    "areas": {
+      "column": "Area",
+      "none": "No area",
+      "subtotal": "Subtotal",
+      "rounding": "Rounding adjustment",
+      "unavailable": "We couldn't load the areas, so the report is shown ungrouped. The sales are complete.",
+      "categoryCount_one": "{{count}} category",
+      "categoryCount_other": "{{count}} categories"
     }
   },
   "paymentMethods": {

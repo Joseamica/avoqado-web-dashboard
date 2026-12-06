@@ -1,7 +1,8 @@
-import { useState, useMemo } from 'react'
+import { Fragment, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -20,9 +21,15 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
-import { fetchSalesByCategory, salesByCategoryKeys, type ReportType } from '@/services/reports/salesByCategory.service'
+import {
+  fetchSalesByCategory,
+  salesByCategoryKeys,
+  type CategorySalesMetrics,
+  type ReportType,
+} from '@/services/reports/salesByCategory.service'
 import { ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Download, MoreVertical, Tags, Settings2, ArrowUpDown } from 'lucide-react'
 import { SalesByCategoryChart } from './components/SalesByCategoryChart'
+import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, hayAreas, ordenarCategorias } from './salesByCategoryAreas'
 
 // ============================================
 // Types
@@ -194,6 +201,7 @@ const SalesByCategorySkeleton = () => (
 // ============================================
 export default function SalesByCategory() {
   const { t, i18n } = useTranslation('reports')
+  const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { activeVenue } = useAuth()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
@@ -298,19 +306,19 @@ export default function SalesByCategory() {
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
   // Sort categories
-  const sortedCategories = useMemo(() => {
-    if (!apiResponse?.categories) return []
-    return [...apiResponse.categories].sort((a, b) => {
-      const aValue = a[sort.field]
-      const bValue = b[sort.field]
-      if (typeof aValue === 'string' && typeof bValue === 'string') {
-        return sort.direction === 'asc' ? aValue.localeCompare(bValue) : bValue.localeCompare(aValue)
-      }
-      const numA = Number(aValue) || 0
-      const numB = Number(bValue) || 0
-      return sort.direction === 'asc' ? numA - numB : numB - numA
-    })
+  const sortedCategories = useMemo(() => ordenarCategorias(apiResponse?.categories ?? [], sort), [apiResponse?.categories, sort])
+
+  // Área de reportes (hz:5fad4f26:D1): si ALGUNA categoría tiene área, van juntas bajo su área con su subtotal y «Sin área» al
+  // final. Si ninguna tiene (`null`), la tabla es la de siempre.
+  const gruposPorArea = useMemo(() => {
+    const categorias = apiResponse?.categories ?? []
+    return hayAreas(categorias) ? agruparPorArea(categorias, sort) : null
   }, [apiResponse?.categories, sort])
+  // Con áreas, lo que por centavos le falta a la suma de los subtotales para dar el total del SERVIDOR (casi siempre, nada).
+  const ajuste = useMemo(
+    () => (gruposPorArea && apiResponse ? ajusteDeRedondeo(apiResponse.categories, apiResponse.totals) : null),
+    [gruposPorArea, apiResponse],
+  )
 
   const handleDateRangeUpdate = (values: { range: { from: Date; to: Date | undefined } }) => {
     if (values.range.from && values.range.to) {
@@ -322,40 +330,21 @@ export default function SalesByCategory() {
   const handleExportCSV = () => {
     if (!apiResponse) return
 
-    const rows: string[][] = []
-    rows.push([
-      t('salesByCategory.columns.category'),
-      t('salesByCategory.columns.itemsSold'),
-      t('salesByCategory.columns.unitsSold'),
-      t('salesByCategory.columns.grossSales'),
-      t('salesByCategory.columns.discounts'),
-      t('salesByCategory.columns.share'),
-    ])
-
-    const totalGross = apiResponse.totals.grossSales || 0
-    sortedCategories.forEach(cat => {
-      const share = totalGross > 0 ? (cat.grossSales / totalGross) * 100 : 0
-      rows.push([
-        cat.categoryName,
-        cat.itemsSold.toString(),
-        cat.unitsSold.toString(),
-        cat.grossSales.toFixed(2),
-        cat.discounts.toFixed(2),
-        `${share.toFixed(1)}%`,
-      ])
+    // Sin áreas es el archivo de siempre; con áreas lleva la columna «Área» al final y un subtotal por área.
+    const csv = csvDeVentasPorCategoria(apiResponse.categories, apiResponse.totals, sort, {
+      categoria: t('salesByCategory.columns.category'),
+      articulos: t('salesByCategory.columns.itemsSold'),
+      unidades: t('salesByCategory.columns.unitsSold'),
+      brutas: t('salesByCategory.columns.grossSales'),
+      descuentos: t('salesByCategory.columns.discounts'),
+      participacion: t('salesByCategory.columns.share'),
+      total: t('salesByCategory.totals.label'),
+      area: t('salesByCategory.areas.column'),
+      sinArea: t('salesByCategory.areas.none'),
+      subtotal: t('salesByCategory.areas.subtotal'),
+      ajuste: t('salesByCategory.areas.rounding'),
     })
-
-    rows.push([
-      t('salesByCategory.totals.label'),
-      apiResponse.totals.itemsSold.toString(),
-      apiResponse.totals.unitsSold.toString(),
-      apiResponse.totals.grossSales.toFixed(2),
-      apiResponse.totals.discounts.toFixed(2),
-      '100%',
-    ])
-
-    const csvContent = rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
-    const blob = new Blob(['﻿' + csvContent], { type: 'text/csv;charset=utf-8;' })
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
     link.download = `sales-by-category-${dateRange.from.toISOString().split('T')[0]}-${dateRange.to.toISOString().split('T')[0]}.csv`
@@ -364,6 +353,38 @@ export default function SalesByCategory() {
   }
 
   const totalGross = apiResponse?.totals.grossSales || 0
+
+  // Un renglón de categoría: el de siempre. `bajoArea` sólo lo recorre a la derecha cuando va debajo del renglón de su área.
+  const renglonDeCategoria = (cat: CategorySalesMetrics, key: string, bajoArea: boolean) => {
+    const share = totalGross > 0 ? (cat.grossSales / totalGross) * 100 : 0
+    return (
+      <tr key={key} className="border-b border-border/30 hover:bg-muted/20 transition-colors">
+        <td className={cn('px-4 py-3', bajoArea && 'pl-8')}>
+          <span className="text-sm font-medium">{cat.categoryName}</span>
+        </td>
+        <td className="px-4 py-3 text-right">
+          <span className="text-sm font-mono">{cat.itemsSold}</span>
+        </td>
+        <td className="px-4 py-3 text-right hidden sm:table-cell">
+          <span className="text-sm font-mono">{cat.unitsSold}</span>
+        </td>
+        <td className="px-4 py-3 text-right">
+          <span className="text-sm font-mono">{Currency(cat.grossSales)}</span>
+        </td>
+        <td className="px-4 py-3 text-right hidden md:table-cell">
+          <span className="text-sm font-mono text-muted-foreground">{cat.discounts > 0 ? `-${Currency(cat.discounts)}` : '—'}</span>
+        </td>
+        <td className="px-4 py-3 hidden lg:table-cell">
+          <div className="flex items-center gap-2 justify-end">
+            <div className="h-1.5 w-20 rounded-full bg-muted overflow-hidden">
+              <div className="h-full rounded-full bg-emerald-500/70" style={{ width: `${Math.min(share, 100)}%` }} />
+            </div>
+            <span className="text-xs font-mono text-muted-foreground tabular-nums w-10 text-right">{share.toFixed(1)}%</span>
+          </div>
+        </td>
+      </tr>
+    )
+  }
 
   return (
     <div className="p-4 md:p-6 space-y-6">
@@ -583,6 +604,17 @@ export default function SalesByCategory() {
 
       {/* Debajo de los filtros: sin red son la salida a un periodo ya leído. */}
       <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+      {/* Las ventas llegaron pero el SERVIDOR no pudo leer las áreas: se dice, para que la tabla plana no parezca la de un negocio sin áreas. */}
+      {apiResponse?.reportAreasUnavailable && (
+        <SummaryQueryBoundary
+          isError
+          message={t('salesByCategory.areas.unavailable')}
+          retryLabel={tCommon('retry')}
+          onRetry={() => reportQuery.refetch()}
+        >
+          {null}
+        </SummaryQueryBoundary>
+      )}
       {isLoading && <SalesByCategorySkeleton />}
 
       {/* Chart - Only show for time-based reports */}
@@ -646,38 +678,64 @@ export default function SalesByCategory() {
                 </tr>
               </thead>
               <tbody>
-                {sortedCategories.map((cat, index) => {
-                  const share = totalGross > 0 ? (cat.grossSales / totalGross) * 100 : 0
-                  return (
-                    <tr key={`${cat.categoryName}-${index}`} className="border-b border-border/30 hover:bg-muted/20 transition-colors">
-                      <td className="px-4 py-3">
-                        <span className="text-sm font-medium">{cat.categoryName}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <span className="text-sm font-mono">{cat.itemsSold}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right hidden sm:table-cell">
-                        <span className="text-sm font-mono">{cat.unitsSold}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <span className="text-sm font-mono">{Currency(cat.grossSales)}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right hidden md:table-cell">
-                        <span className="text-sm font-mono text-muted-foreground">
-                          {cat.discounts > 0 ? `-${Currency(cat.discounts)}` : '—'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 hidden lg:table-cell">
-                        <div className="flex items-center gap-2 justify-end">
-                          <div className="h-1.5 w-20 rounded-full bg-muted overflow-hidden">
-                            <div className="h-full rounded-full bg-emerald-500/70" style={{ width: `${Math.min(share, 100)}%` }} />
-                          </div>
-                          <span className="text-xs font-mono text-muted-foreground tabular-nums w-10 text-right">{share.toFixed(1)}%</span>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
+                {gruposPorArea
+                  ? gruposPorArea.map(grupo => {
+                      const share = totalGross > 0 ? (grupo.subtotal.grossSales / totalGross) * 100 : 0
+                      return (
+                        <Fragment key={grupo.area ?? '__sin-area__'}>
+                          {/* El renglón del área lleva su subtotal; debajo, sus categorías. */}
+                          <tr data-area-row className="border-b border-border/40 bg-muted/20 font-semibold">
+                            <td className="px-4 py-3">
+                              <span className="text-sm">{grupo.area ?? t('salesByCategory.areas.none')}</span>
+                              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                {t('salesByCategory.areas.categoryCount', { count: grupo.categorias.length })}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <span className="text-sm font-mono">{grupo.subtotal.itemsSold}</span>
+                            </td>
+                            <td className="px-4 py-3 text-right hidden sm:table-cell">
+                              <span className="text-sm font-mono">{grupo.subtotal.unitsSold}</span>
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <span className="text-sm font-mono">{Currency(grupo.subtotal.grossSales)}</span>
+                            </td>
+                            <td className="px-4 py-3 text-right hidden md:table-cell">
+                              <span className="text-sm font-mono">
+                                {grupo.subtotal.discounts > 0 ? `-${Currency(grupo.subtotal.discounts)}` : '—'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 hidden lg:table-cell">
+                              <div className="flex items-center gap-2 justify-end">
+                                <span className="text-xs font-mono tabular-nums w-10 text-right">{share.toFixed(1)}%</span>
+                              </div>
+                            </td>
+                          </tr>
+                          {grupo.categorias.map((cat, index) =>
+                            renglonDeCategoria(cat, `${grupo.area ?? ''}-${cat.categoryName}-${index}`, true),
+                          )}
+                        </Fragment>
+                      )
+                    })
+                  : sortedCategories.map((cat, index) => renglonDeCategoria(cat, `${cat.categoryName}-${index}`, false))}
+                {/* Renglones → subtotales → ajuste → total: con él, todo lo que se ve suma el total del SERVIDOR. */}
+                {ajuste && (
+                  <tr data-rounding-row className="border-b border-border/40 text-muted-foreground">
+                    <td className="px-4 py-3">
+                      <span className="text-sm">{t('salesByCategory.areas.rounding')}</span>
+                    </td>
+                    <td className="px-4 py-3" />
+                    <td className="px-4 py-3 hidden sm:table-cell" />
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-sm font-mono">{Currency(ajuste.grossSales)}</span>
+                    </td>
+                    <td className="px-4 py-3 text-right hidden md:table-cell">
+                      {/* La columna enseña los descuentos con signo de menos: el ajuste lleva el mismo sentido. */}
+                      <span className="text-sm font-mono">{ajuste.discounts === 0 ? '—' : Currency(-ajuste.discounts)}</span>
+                    </td>
+                    <td className="px-4 py-3 hidden lg:table-cell" />
+                  </tr>
+                )}
               </tbody>
               <tfoot>
                 <tr className="bg-muted/40 font-semibold">

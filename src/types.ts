@@ -998,6 +998,11 @@ export interface MenuCategory {
   parent?: MenuCategory | null
   children?: MenuCategory[]
 
+  /** Área para reportes (hz:5fad4f26:D1): etiqueta opcional que junta varias categorías en un total. `null` = sin área. */
+  reportArea?: string | null
+  /** Sólo en la ficha de UNA categoría: las áreas de reportes que ya tiene el negocio (también las de categorías eliminadas). */
+  reportAreas?: string[]
+
   // Scheduling
   active: boolean
   availableFrom: string | null
