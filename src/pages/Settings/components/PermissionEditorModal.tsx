@@ -1032,7 +1032,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
               </div>
 
               {/* Two-column layout: Category Nav | Detail Panel */}
-              <DependenciasDelEditorContext.Provider value={editorDeDependencias}>
+              <DependenciasDelEditorContext.Provider value={editorDeDependencias && { ...editorDeDependencias, ocupado }}>
                 <div className="grid gap-5 md:grid-cols-[280px_1fr] lg:grid-cols-[320px_1fr] min-h-[400px]">
                   {/* Left: Category navigation (desktop) */}
                   <div className="hidden md:block rounded-xl border border-border overflow-hidden sticky top-0 self-start h-[calc(100vh-320px)]">

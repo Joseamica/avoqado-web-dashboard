@@ -210,6 +210,29 @@ describe('Roles y permisos — niveles', () => {
     expect(nota.textContent?.includes('Ya tiene ese nivel.')).toBe(marcado)
   })
 
+  it('mientras dice «Guardando…» la confirmación «También se apagarán…» no se puede aceptar (Codex r6 #1)', async () => {
+    let terminar: (v: unknown) => void = () => {}
+    h.guardar.mockImplementation(() => new Promise(r => (terminar = r)))
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
+    await userEvent.click(await casilla(/^Ver pagos y transacciones$/))
+    const aviso = (await screen.findAllByRole('status')).find(e => /También se apagar/.test(e.textContent ?? ''))!
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalled(), ESPERA)
+    expect(within(aviso).getByRole('button', { name: /^Apagar/ })).toBeDisabled()
+    await act(async () => terminar({ success: true, data: {} }))
+  })
+
+  it('«Confirmar entrega externa» cuenta como dinero en la nota de Ampliado (Codex r6 #4)', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    const nota = await screen.findByTestId('nota-de-nivel')
+    expect(nota.textContent).toMatch(/Confirmar entrega externa/)
+  })
+
   it('Básico → Ampliado → Básico en pantalla reemplaza lo de Ampliado y no guarda reembolsos (Codex r4 #1)', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     renderEditor()

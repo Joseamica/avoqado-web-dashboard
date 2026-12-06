@@ -28,6 +28,8 @@ export interface EditorDeDependencias {
   pendiente: PeticionPendiente | null
   confirmar: () => void
   cancelar: () => void
+  /** Hay un guardado o una lectura en vuelo: la confirmación no se puede aceptar (Codex r6 #1). */
+  ocupado?: boolean
   /** El mapa del SERVIDOR (para acomodar lo avanzado debajo de lo básico). */
   dependencias?: Readonly<Record<string, readonly string[]>>
 }
@@ -103,7 +105,7 @@ export function AvisoDeDependencia({ ancla }: { ancla: string }) {
     <div role="status" className="mt-1 mb-2 rounded-lg border border-input bg-muted/40 p-3 text-sm space-y-2">
       <p className="text-foreground">{texto}</p>
       <div className="flex gap-2">
-        <Button type="button" size="sm" onClick={dep.confirmar}>
+        <Button type="button" size="sm" disabled={dep.ocupado} onClick={dep.confirmar}>
           {boton}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={dep.cancelar}>

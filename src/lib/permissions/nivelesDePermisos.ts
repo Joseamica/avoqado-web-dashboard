@@ -379,6 +379,7 @@ export const CASILLAS_DE_DINERO: readonly string[] = [
   'tpv-orders:void',
   'tpv-orders:discount',
   'discounts:apply',
+  'area-tickets:confirm-external',
   'cash-out:withdraw',
   'cash-out:manage',
   'cash-drawer:pay-out',
