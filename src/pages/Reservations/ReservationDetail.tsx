@@ -34,6 +34,7 @@ import reservationService from '@/services/reservation.service'
 import type { RescheduleNotificationChannel } from '@/types/reservation'
 import { avisoPorOmision, CANALES_DE_AVISO, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
+import { CambiarDeClase } from './components/CambiarDeClase'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
 
@@ -52,6 +53,7 @@ export default function ReservationDetail() {
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [showNoShowDialog, setShowNoShowDialog] = useState(false)
   const [showRescheduleDialog, setShowRescheduleDialog] = useState(false)
+  const [showChangeClass, setShowChangeClass] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [rescheduleStart, setRescheduleStart] = useState('')
   const [rescheduleEnd, setRescheduleEnd] = useState('')
@@ -317,6 +319,11 @@ export default function ReservationDetail() {
               variant="outline"
               className="shrink-0"
               onClick={() => {
+                // hz:ea4f509b:D2: una reserva de CLASE se cambia a otra clase (no a otra hora: se quedaba en la clase vieja).
+                if (reservation.classSessionId) {
+                  setShowChangeClass(true)
+                  return
+                }
                 // Viene marcado el canal por el que de verdad le llega: WhatsApp, correo o, sin datos, ninguno.
                 setRescheduleChannel(avisoPorOmision(reservation))
                 setShowRescheduleDialog(true)
@@ -661,6 +668,10 @@ export default function ReservationDetail() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {reservation.classSessionId && showChangeClass && (
+        <CambiarDeClase open={showChangeClass} onClose={() => setShowChangeClass(false)} venueId={venueId} reservation={reservation} />
+      )}
 
       {/* Reschedule — FullScreenModal */}
       <FullScreenModal

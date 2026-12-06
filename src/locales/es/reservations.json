@@ -169,6 +169,24 @@
       "status": "Estado",
       "waiting": "Esperando pago"
     },
+    "changeClass": {
+      "title": "Cambiar a otra clase",
+      "confirm": "Cambiar de clase",
+      "pickClass": "Elige la clase",
+      "current": "Ahora está en la clase del {{when}}",
+      "coach": "con {{name}}",
+      "spotsLeft_one": "{{count}} lugar libre",
+      "spotsLeft_other": "{{count}} lugares libres",
+      "full": "Sin cupo",
+      "empty": "No hay otras clases de {{product}} en los próximos 30 días. Créalas en el horario de clases.",
+      "loadError": "No se pudieron cargar las clases.",
+      "retry": "Reintentar",
+      "pickSpots_one": "Elige {{count}} lugar",
+      "pickSpots_other": "Elige {{count}} lugares",
+      "spotsHint": "Los lugares en gris ya están ocupados.",
+      "noNotice": "Al cliente no le llega aviso automático del cambio: avísale tú.",
+      "success": "Reserva cambiada de clase"
+    },
     "reschedule": {
       "title": "Reagendar Reservación",
       "newDate": "Nueva fecha",
@@ -820,6 +838,8 @@
     "confirm": "Sí, llegó",
     "success": "Llegada corregida",
     "alreadyUndone": "Ya estaba corregida",
+    "spotsTaken_one": "Su lugar ya lo tenía otra persona: quedó sin lugar asignado.",
+    "spotsTaken_other": "{{count}} de sus lugares ya los tenía otra persona: quedó sin esos lugares.",
     "passTitle": "Se corrige desde la app del pase",
     "passBooking": "Esta reserva vino de un pase (TotalPass/Wellhub); corrígela desde su app",
     "notApplicable": "Ya se corrigió o ya no está como “No Show”",

@@ -1,3 +1,4 @@
+import type { LayoutConfig } from '@/pages/Menu/Services/ClassLayoutEditor'
 // Reservation Types
 
 export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW'
@@ -38,7 +39,11 @@ export interface Reservation {
     id: string
     name: string
     price: number | null
+    /** Mapa de lugares de la clase (Ajustes del servicio); `null` = sin mapa. Opcional: un server viejo no lo manda. */
+    layoutConfig?: LayoutConfig | null
   } | null
+  /** Lugares apartados (ids del mapa). Opcional: un server viejo no lo manda. */
+  spotIds?: string[]
   /** Ordered list of product ids for multi-service appointments (Square
    *  pattern): lead service in `productId`, full list here. */
   productIds?: string[]
@@ -145,6 +150,8 @@ export interface UndoNoShowResult {
   reservation: Reservation
   plan: UndoNoShowPlan
   correction: { id: string; pending: string[]; resolvedAt: string | null }
+  /** Lugares que tenía y ya ocupa otra reserva: no se le regresan (hz:ea4f509b:D2). */
+  lugaresQuitados?: string[]
 }
 
 export interface WaitlistEntry {

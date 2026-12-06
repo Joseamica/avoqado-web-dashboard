@@ -129,7 +129,19 @@ export const reservationService = {
   },
 
   async resolveNoShowCorrection(venueId: string, id: string, note?: string): Promise<{ resolvedAt: string }> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show/undo/resolve`, note ? { note } : {}, { repetible: true })
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show/undo/resolve`, note ? { note } : {}, {
+      repetible: true,
+    })
+    return response.data
+  },
+
+  /** hz:ea4f509b:D2: una reserva de CLASE se mueve a otra clase del mismo servicio (con mapa, con sus lugares). */
+  async rescheduleClass(
+    venueId: string,
+    id: string,
+    data: { classSessionId: string; spotIds?: string[]; fromClassSessionId?: string },
+  ): Promise<Reservation> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule-class`, data)
     return response.data
   },
 
@@ -224,40 +236,22 @@ export const reservationService = {
   },
 
   async getStaffSchedule(venueId: string, staffVenueId: string): Promise<StaffScheduleResult> {
-    const response = await api.get(
-      `/api/v1/dashboard/venues/${venueId}/reservations/staff/${staffVenueId}/schedule`,
-    )
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/staff/${staffVenueId}/schedule`)
     return response.data
   },
 
-  async replaceStaffSchedule(
-    venueId: string,
-    staffVenueId: string,
-    data: StaffSchedulePayload,
-  ): Promise<StaffScheduleResult> {
-    const response = await api.put(
-      `/api/v1/dashboard/venues/${venueId}/reservations/staff/${staffVenueId}/schedule`,
-      data,
-    )
+  async replaceStaffSchedule(venueId: string, staffVenueId: string, data: StaffSchedulePayload): Promise<StaffScheduleResult> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/staff/${staffVenueId}/schedule`, data)
     return response.data
   },
 
   async getProductStaff(venueId: string, productId: string): Promise<ProductStaffResult> {
-    const response = await api.get(
-      `/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`,
-    )
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`)
     return response.data
   },
 
-  async replaceProductStaff(
-    venueId: string,
-    productId: string,
-    staffVenueIds: string[],
-  ): Promise<ProductStaffResult> {
-    const response = await api.put(
-      `/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`,
-      { staffVenueIds },
-    )
+  async replaceProductStaff(venueId: string, productId: string, staffVenueIds: string[]): Promise<ProductStaffResult> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, { staffVenueIds })
     return response.data
   },
 }

@@ -40,6 +40,8 @@ export interface ClassSession {
   noShows?: ClassSessionNoShow[]
   /** Cuántas faltas tiene la clase en total; si es mayor que `noShows.length`, la lista viene recortada por el servidor. */
   noShowsTotal?: number
+  /** Reservas activas de la sesión; `spotIds` = lugares ocupados (hz:ea4f509b:D2). Opcional: un server viejo no lo manda. */
+  reservations?: Array<{ id: string; partySize: number; spotIds?: string[] }>
 }
 
 export interface ClassSessionNoShow {

@@ -169,6 +169,24 @@
       "status": "Status",
       "waiting": "Awaiting payment"
     },
+    "changeClass": {
+      "title": "Move to another class",
+      "confirm": "Move class",
+      "pickClass": "Choose the class",
+      "current": "Currently in the class on {{when}}",
+      "coach": "with {{name}}",
+      "spotsLeft_one": "{{count}} spot left",
+      "spotsLeft_other": "{{count}} spots left",
+      "full": "Full",
+      "empty": "There are no other {{product}} classes in the next 30 days. Create them in the class schedule.",
+      "loadError": "Classes could not be loaded.",
+      "retry": "Retry",
+      "pickSpots_one": "Choose {{count}} spot",
+      "pickSpots_other": "Choose {{count}} spots",
+      "spotsHint": "Grey spots are already taken.",
+      "noNotice": "The customer is not notified automatically: let them know.",
+      "success": "Reservation moved to another class"
+    },
     "reschedule": {
       "title": "Reschedule Reservation",
       "newDate": "New date",
@@ -820,6 +838,8 @@
     "confirm": "Yes, they showed up",
     "success": "Arrival corrected",
     "alreadyUndone": "It was already corrected",
+    "spotsTaken_one": "Someone else already had their spot: it is no longer assigned.",
+    "spotsTaken_other": "Someone else already had {{count}} of their spots: they are no longer assigned.",
     "passTitle": "Fix it from the pass app",
     "passBooking": "This booking came from a pass (TotalPass/Wellhub); fix it from its app",
     "notApplicable": "It was already corrected or is no longer marked as “No Show”",

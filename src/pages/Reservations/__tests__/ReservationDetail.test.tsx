@@ -66,11 +66,14 @@ const svc = vi.hoisted(() => ({
   undoNoShow: vi.fn(),
   resolveNoShowCorrection: vi.fn(),
   reschedule: vi.fn(),
+  rescheduleClass: vi.fn(),
   checkIn: vi.fn(),
   confirmReservation: vi.fn(),
   complete: vi.fn(),
 }))
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
+const clases = vi.hoisted(() => ({ getClassSessions: vi.fn() }))
+vi.mock('@/services/classSession.service', () => ({ default: clases }))
 
 import ReservationDetail from '../ReservationDetail'
 
@@ -532,6 +535,26 @@ describe('ReservationDetail — «Sí llegó» (deshacer un No Show)', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'undoNoShow.success', description: undefined }))
   })
 
+  // hz:ea4f509b:D2 (Codex r2 #5): su lugar ya lo tenía otra persona; la corrección no se lo regresa y lo dice.
+  it('si otra persona ya tenía su lugar, el aviso de éxito lo dice', async () => {
+    mockReservation = noShow()
+    svc.undoNoShow.mockResolvedValue({
+      outcome: 'UNDONE',
+      reservation: noShow(),
+      plan: PLAN_LIMPIO,
+      correction: { id: 'c1', pending: [], resolvedAt: null },
+      lugaresQuitados: ['0-1'],
+    })
+    await renderDetail()
+    const dialogo = await tocarSiLlego()
+
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'undoNoShow.confirm' }))
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({ title: 'undoNoShow.success', description: 'undoNoShow.spotsTaken:{"count":1}' }),
+    )
+  })
+
   it('si otra persona ya la había corregido (ALREADY_UNDONE) lo dice y no anuncia un éxito nuevo', async () => {
     mockReservation = noShow()
     svc.undoNoShow.mockResolvedValue({
@@ -823,6 +846,205 @@ describe('ReservationDetail — Reagendar', () => {
     mockReservation = { ...createTestReservation('CONFIRMED'), guestPhone: null, guestEmail: null }
     await abrirReagendar()
     expect(document.getElementById('reschedule-channel-none')?.getAttribute('data-state')).toBe('checked')
+  })
+})
+
+// hz:ea4f509b:D2: «Reagendar» en una reserva de CLASE usaba el reagendado de citas (cambiaba la hora y la dejaba en la clase vieja).
+// Ahora abre «Cambiar a otra clase»: otra clase del mismo servicio y, con mapa, sus lugares.
+describe('ReservationDetail — Reagendar una CLASE', () => {
+  const mapa = {
+    rows: 1,
+    cols: 3,
+    iconType: 'reformer',
+    showInstructor: false,
+    spots: [
+      { id: '0-0', row: 0, col: 0, label: '1', enabled: true },
+      { id: '0-1', row: 0, col: 1, label: '2', enabled: true },
+      { id: '0-2', row: 0, col: 2, label: '', enabled: false },
+    ],
+  }
+  const sesion = (id: string, startsAt: string, reservations: Array<{ id: string; partySize: number; spotIds: string[] }> = []) => ({
+    id,
+    productId: 'p-yoga',
+    startsAt,
+    endsAt: startsAt.replace('T15', 'T16'),
+    capacity: 10,
+    available: 10 - reservations.length,
+    status: 'SCHEDULED',
+    assignedStaff: null,
+    reservations,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    svc.getReservation.mockImplementation(async () => mockReservation)
+    svc.rescheduleClass.mockResolvedValue({})
+    clases.getClassSessions.mockResolvedValue([
+      sesion('sess-1', '2099-01-01T15:00:00.000Z'),
+      sesion('sess-2', '2099-01-02T15:00:00.000Z', [{ id: 'otra', partySize: 1, spotIds: ['0-0'] }]),
+      sesion('sess-3', '2099-01-03T15:00:00.000Z'),
+    ])
+    mockReservation = {
+      ...createTestReservation('CONFIRMED'),
+      partySize: 1,
+      classSessionId: 'sess-1',
+      productId: 'p-yoga',
+      product: { id: 'p-yoga', name: 'Yoga', price: null, layoutConfig: mapa as any },
+      spotIds: ['0-0'],
+    }
+  })
+
+  async function abrir() {
+    await renderDetail()
+    fireEvent.click(screen.getByText('actions.reschedule'))
+    await screen.findAllByText('detail.changeClass.title')
+    return screen.findAllByRole('radio')
+  }
+
+  it('abre «Cambiar a otra clase», no el reagendado de citas, y no ofrece la clase actual', async () => {
+    const filas = await abrir()
+    expect(screen.queryByText('detail.reschedule.title')).toBeNull()
+    expect(filas).toHaveLength(2)
+    expect(clases.getClassSessions).toHaveBeenCalledWith(
+      'test-venue',
+      expect.objectContaining({ productId: 'p-yoga', status: 'SCHEDULED' }),
+    )
+  })
+
+  it('con su lugar libre en la otra clase, viene marcado y se manda con la clase nueva', async () => {
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
+    expect(screen.getByRole('button', { name: '1' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+
+    await waitFor(() => expect(svc.rescheduleClass).toHaveBeenCalledTimes(1))
+    expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+      classSessionId: 'sess-3',
+      spotIds: ['0-0'],
+      fromClassSessionId: 'sess-1',
+    })
+    expect(svc.reschedule).not.toHaveBeenCalled()
+  })
+
+  it('si su lugar ya está ocupado ahí, sale apagado y hay que elegir otro antes de confirmar', async () => {
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-02/ }))
+    expect((screen.getByRole('button', { name: '1' }) as HTMLButtonElement).disabled).toBe(true)
+    const confirmar = screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
+    expect(confirmar.disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+    expect(confirmar.disabled).toBe(false)
+    fireEvent.click(confirmar)
+    await waitFor(() =>
+      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+        classSessionId: 'sess-2',
+        spotIds: ['0-1'],
+        fromClassSessionId: 'sess-1',
+      }),
+    )
+  })
+
+  // Codex r1 #5: otra persona tomó el lugar marcado; el SERVIDOR lo rechazó y la lista se volvió a leer.
+  it('🔴 el lugar marcado que otro tomó deja de contar: hay que elegir otro antes de confirmar', async () => {
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
+    clases.getClassSessions.mockResolvedValue([
+      sesion('sess-1', '2099-01-01T15:00:00.000Z'),
+      sesion('sess-2', '2099-01-02T15:00:00.000Z', [{ id: 'otra', partySize: 1, spotIds: ['0-0'] }]),
+      sesion('sess-3', '2099-01-03T15:00:00.000Z', [{ id: 'gana', partySize: 1, spotIds: ['0-0'] }]),
+    ])
+    svc.rescheduleClass.mockRejectedValueOnce({ response: { data: { message: 'Los lugares 0-0 ya estan reservados' } } })
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+
+    const uno = await waitFor(() => {
+      const b = screen.getByRole('button', { name: '1' }) as HTMLButtonElement
+      expect(b.disabled).toBe(true)
+      return b
+    })
+    expect(uno.getAttribute('aria-pressed')).toBe('false')
+    const confirmar = screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
+    expect(confirmar.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+    expect(confirmar.disabled).toBe(false)
+  })
+
+  it('🔴 con mapa, una clase sin lugares libres sale «Sin cupo» aunque su cupo numérico diga que hay', async () => {
+    clases.getClassSessions.mockResolvedValue([
+      sesion('sess-1', '2099-01-01T15:00:00.000Z'),
+      sesion('sess-4', '2099-01-04T15:00:00.000Z', [
+        { id: 'a', partySize: 1, spotIds: ['0-0'] },
+        { id: 'b', partySize: 1, spotIds: ['0-1'] },
+      ]),
+    ])
+    await abrir()
+    const fila = screen.getByRole('radio', { name: /2099-01-04/ }) as HTMLButtonElement
+    expect(fila.disabled).toBe(true)
+    expect(fila.textContent).toContain('detail.changeClass.full')
+  })
+
+  // Codex r2 #8: el lugar marcado sigue libre, pero otra persona llenó el cupo de la clase con otro lugar.
+  it('🔴 si la clase marcada se llenó, «Sin cupo» y el botón se apaga aunque el lugar marcado siga libre', async () => {
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
+    clases.getClassSessions.mockResolvedValue([
+      sesion('sess-1', '2099-01-01T15:00:00.000Z'),
+      { ...sesion('sess-3', '2099-01-03T15:00:00.000Z', [{ id: 'llena', partySize: 1, spotIds: ['0-1'] }]), available: 0 },
+    ])
+    svc.rescheduleClass.mockRejectedValueOnce({ response: { data: { message: 'No hay cupo en el nuevo horario.' } } })
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /2099-01-03/ }).textContent).toContain('detail.changeClass.full'))
+    const confirmar = screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
+    expect(confirmar.disabled).toBe(true)
+  })
+
+  // Codex r2 #7: el dueño prendió el mapa con el diálogo abierto; el SERVIDOR pide lugar y el diálogo vuelve a leer la reserva.
+  it('🔴 si el mapa se prendió mientras tanto, tras el aviso aparece el mapa y pide elegir lugar', async () => {
+    mockReservation = { ...mockReservation!, spotIds: [], product: { id: 'p-yoga', name: 'Yoga', price: null, layoutConfig: null } }
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
+    expect(screen.queryByText('detail.changeClass.pickSpots')).toBeNull()
+    mockReservation = { ...mockReservation!, product: { id: 'p-yoga', name: 'Yoga', price: null, layoutConfig: mapa as any } }
+    svc.rescheduleClass.mockRejectedValueOnce({
+      response: { data: { code: 'SPOT_SELECTION_REQUIRED', message: 'Elige 1 lugar en la nueva clase.' } },
+    })
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+
+    await screen.findByText('detail.changeClass.pickSpots')
+    const confirmar = screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
+    expect(confirmar.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+    expect(confirmar.disabled).toBe(false)
+  })
+
+  // Codex r2 #7: otro ya la movió; el diálogo de antes no sirve y se cierra para que la ficha enseñe dónde quedó.
+  it('si otro ya la movió (RESERVATION_CHANGED), cierra el diálogo y vuelve a leer la reserva', async () => {
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
+    const lecturas = svc.getReservation.mock.calls.length
+    svc.rescheduleClass.mockRejectedValueOnce({
+      response: { data: { code: 'RESERVATION_CHANGED', message: 'Esta reserva ya cambió de clase.' } },
+    })
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+
+    await waitFor(() => expect(screen.queryAllByText('detail.changeClass.title')).toHaveLength(0))
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(lecturas))
+  })
+
+  it('sin mapa no pide lugares y manda sólo la clase', async () => {
+    mockReservation = { ...mockReservation!, product: { id: 'p-yoga', name: 'Yoga', price: null, layoutConfig: null } }
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
+    expect(screen.queryByText('detail.changeClass.pickSpots')).toBeNull()
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+    await waitFor(() =>
+      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+        classSessionId: 'sess-3',
+        spotIds: undefined,
+        fromClassSessionId: 'sess-1',
+      }),
+    )
   })
 })
 
