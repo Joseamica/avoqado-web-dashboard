@@ -6,7 +6,9 @@ import i18n from '@/i18n'
 import { StaffRole } from '@/types'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEPENDENCIAS_DEL_EDITOR } from '@/lib/permissions/__fixtures__/dependenciasDelEditor.fixture'
-import { casillasDelNivel } from '@/lib/permissions/nivelesDePermisos'
+import { casillasDelNivel, aplicarNivel, CASILLAS_DE_DINERO } from '@/lib/permissions/nivelesDePermisos'
+import { cambiosDelRol } from '@/lib/permissions/cambiosDelRol'
+import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { expandirComodines } from '@/lib/permissions/comodines'
@@ -132,16 +134,13 @@ describe('Roles y permisos — niveles', () => {
     )
   })
 
-  it('subir a Ampliado avisa a cuánta gente cambia y qué dinero sube, y guarda el mismo cambios de siempre', async () => {
+  it('subir a Ampliado marca las casillas al momento, dice el dinero que se prendió y guarda lo que se ve', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     renderEditor()
     await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
-    const aviso = await screen.findByRole('dialog')
-    expect(aviso).toHaveTextContent('Esto cambia lo que pueden hacer 3 personas con este puesto.')
-    expect(aviso).toHaveTextContent(/Dinero que sube:.*Realizar reembolsos/)
-    expect(h.guardar).not.toHaveBeenCalled()
-    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
     await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    expect(screen.getByTestId('nota-de-nivel')).toHaveTextContent(/Dinero que se prendió:.*Realizar reembolsos/)
+    expect(h.guardar).not.toHaveBeenCalled()
 
     const [, , cambios, version] = await guardar()
     expect(cambios.desmarcar).toEqual([])
@@ -149,33 +148,57 @@ describe('Roles y permisos — niveles', () => {
     expect(version).toBe(V1)
   })
 
-  it('bajar a Básico avisa el dinero que baja y manda lo quitado', async () => {
+  it('bajar a Básico quita las casillas al momento y manda lo quitado', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('ampliado')))
     renderEditor()
     expect(await screen.findByTestId('nivel-ampliado', {}, ESPERA)).toHaveAttribute('aria-checked', 'true')
     await userEvent.click(radio('basico'))
-    const aviso = await screen.findByRole('dialog')
-    expect(aviso).toHaveTextContent(/Dinero que baja:.*Realizar reembolsos/)
-    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
+    await waitFor(() => expect(radio('basico')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    expect(screen.getByTestId('nota-de-nivel')).not.toHaveTextContent('Dinero que se prendió')
     const [, , cambios] = await guardar()
     expect(cambios.marcar).toEqual([])
     expect(cambios.desmarcar).toEqual(expect.arrayContaining(['payments:refund', 'orders:comp']))
   })
 
-  it('Cancelar el aviso no cambia nada', async () => {
+  it('«Deshacer» devuelve el borrador de antes del toque', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     renderEditor()
-    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    await userEvent.click(within(screen.getByTestId('nota-de-nivel')).getByRole('button', { name: 'Deshacer' }))
     expect(radio('basico')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByTestId('nota-de-nivel')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
   })
 
-  it('con «Todos los permisos» prendido el selector está apagado y lo explica', async () => {
+  it('tocar el nivel que ya tiene dice «Ya tiene ese nivel» y no cambia nada', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
+    expect(await screen.findByTestId('nota-de-nivel')).toHaveTextContent('Ya tiene ese nivel.')
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+  })
+
+  it('con «Todos los permisos» prendido, tocar un nivel lo apaga, lo dice y guarda accesoTotal falso con la lista del nivel', async () => {
     h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
     renderEditor()
-    expect(await screen.findByText('Apaga «Todos los permisos» para elegir un nivel.', {}, ESPERA)).toBeInTheDocument()
-    expect(radio('basico')).toBeDisabled()
+    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
+    expect(await screen.findByTestId('nota-de-nivel')).toHaveTextContent('Se apagó «Todos los permisos».')
+    expect(screen.getByRole('switch', { name: 'Todos los permisos' })).not.toBeChecked()
+    const [, , cambios] = await guardar()
+    expect(cambios.accesoTotal).toBe(false)
+  })
+
+  it('Básico → Ampliado → Básico en pantalla reemplaza lo de Ampliado y no guarda reembolsos (Codex r4 #1)', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    await userEvent.click(radio('basico'))
+    await waitFor(() => expect(radio('basico')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
+    expect(h.guardar).not.toHaveBeenCalled()
   })
 
   it('en su propio puesto el selector está apagado y lo explica', async () => {
@@ -193,7 +216,6 @@ describe('Roles y permisos — niveles', () => {
     })
     renderEditor()
     await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aplicar nivel' }))
     await guardar()
     expect(await screen.findByText('Otra persona cambió este puesto.', {}, ESPERA)).toBeInTheDocument()
     expect(radio('completo')).toBeDisabled()
@@ -205,8 +227,6 @@ describe('Roles y permisos — niveles', () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     renderEditor()
     await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
-    const aviso = await screen.findByRole('dialog')
-    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
     const [, , cambios] = await guardar()
     // Lo que el DUEÑO de fábrica no posee jamás viaja en `marcar`.
     expect(cambios.marcar).not.toContain('billing:subscriptions:manage')
@@ -311,18 +331,6 @@ describe('Roles y permisos — recuperaciones', () => {
     expect([...cambios.desmarcar].sort()).toEqual(['payments:hidden', 'payments:read', 'tables:read'])
   })
 
-  it('un aviso de nivel abierto se cierra si el puesto cambió por detrás (otra persona lo guardó)', async () => {
-    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
-    const qc = renderEditor()
-    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
-    await screen.findByRole('dialog')
-    h.getAll.mockResolvedValue(puesto([...nivelesDeFabrica('basico'), 'payments:refund'], { version: V2 }))
-    await act(async () => {
-      await qc.invalidateQueries({ queryKey: ['rolePermissions', 'v-1'] })
-    })
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Aplicar nivel' })).not.toBeInTheDocument(), ESPERA)
-  })
-
   it('tocar la casilla padre avisa lo que apaga en otras categorías antes de apagarlo', async () => {
     h.getAll.mockResolvedValue(puesto(['payments:read', 'payments:refund', 'payments:refund-to-cash']))
     renderEditor()
@@ -338,7 +346,6 @@ describe('Roles y permisos — recuperaciones', () => {
     h.guardar.mockRejectedValueOnce({ response: { status: 409, data: { message: aviso, code: 'EDITOR_DESACTUALIZADO' } } })
     renderEditor()
     await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aplicar nivel' }))
     await guardar()
     await screen.findByText(aviso, {}, ESPERA)
     h.getAll.mockRejectedValueOnce(new Error('sin red'))
@@ -384,7 +391,7 @@ describe('Roles y permisos — Personalizar', () => {
     const opcion = await screen.findByTestId('nivel-personalizar', {}, ESPERA)
     expect(opcion).toHaveAttribute('aria-checked', 'true')
     await userEvent.click(opcion)
-    expect(screen.queryByRole('button', { name: 'Aplicar nivel' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('nota-de-nivel')).not.toBeInTheDocument()
   })
 })
 
@@ -437,63 +444,12 @@ describe('Roles y permisos — «Todos los permisos» se llama igual en la tabla
   })
 })
 
-describe('Roles y permisos — rumbo C: el aviso es lo que se guarda', () => {
-  const marcarDelAviso = () =>
-    screen
-      .getAllByTestId(/^aviso-marcar-/)
-      .map(e => e.getAttribute('data-testid')!.replace('aviso-marcar-', ''))
-      .sort()
-
-  it('el aviso lista TODO lo que sube, también «Gestionar tipos de pago» que no está en la lista de dinero, igual que el PUT', async () => {
-    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
-    renderEditor()
-    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
-    const aviso = await screen.findByRole('dialog')
-    expect(aviso).toHaveTextContent('Gestionar tipos de pago')
-    const delAviso = marcarDelAviso()
-    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
-    const [, , cambios] = await guardar()
-    expect([...cambios.marcar].sort()).toEqual(delAviso)
-  })
-
-  it('el aviso lista TODO lo que baja, igual que el PUT', async () => {
-    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('ampliado')))
-    renderEditor()
-    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
-    const aviso = await screen.findByRole('dialog')
-    const bajan = screen
-      .getAllByTestId(/^aviso-desmarcar-/)
-      .map(e => e.getAttribute('data-testid')!.replace('aviso-desmarcar-', ''))
-      .sort()
-    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
-    const [, , cambios] = await guardar()
-    expect([...cambios.desmarcar].sort()).toEqual(bajan)
-  })
-
-  it('repetir un nivel con casillas omitidas no dice «ya tiene exactamente ese nivel»', async () => {
-    auth.staffInfo.role = StaffRole.ADMIN
-    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
-    renderEditor()
-    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aplicar nivel' }))
-    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
-    const aviso = await screen.findByRole('dialog')
-    expect(aviso).not.toHaveTextContent('ya tiene exactamente ese nivel')
-    expect(aviso).toHaveTextContent('No se aplicaron')
-  })
-})
-
 /**
- * La prueba que cierra la familia «el aviso no dice lo que se guarda» (D12, r3): en cada combinación de puesto, toques a mano,
- * nivel y funciones apagadas, lo que lista el aviso es EXACTAMENTE el cuerpo del PUT, y ese cuerpo nunca manda lo que el puesto
- * ya tenía ni quita lo que no tenía.
+ * La prueba que cierra la familia «lo que se ve ≠ lo que se guarda» (D12, rumbo A): tocar un nivel marca el borrador al momento;
+ * en cada combinación de puesto, toque a mano, nivel y funciones apagadas, la nota dice EXACTAMENTE el dinero que se prendió en
+ * ese toque, «Deshacer» devuelve el borrador previo, y «Guardar» manda cambiosDelRol(puesto al abrir, borrador).
  */
-describe('Roles y permisos — el aviso del nivel es el cuerpo del PUT (tabla)', () => {
-  const delAviso = (prefijo: 'marcar' | 'desmarcar') =>
-    screen
-      .queryAllByTestId(new RegExp(`^aviso-${prefijo}-`))
-      .map(e => e.getAttribute('data-testid')!.replace(`aviso-${prefijo}-`, ''))
-      .sort()
+describe('Roles y permisos — tocar un nivel marca el borrador y «Guardar» manda lo que se ve (tabla)', () => {
   const cajero = expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || []), [...TODAS]).filter(p =>
     TODAS.includes(p),
   )
@@ -505,46 +461,85 @@ describe('Roles y permisos — el aviso del nivel es el cuerpo del PUT (tabla)',
   const casos = puestos.flatMap(([nombre, inicial]) =>
     [false, true].flatMap(aMano =>
       [false, true].flatMap(sinMesas =>
-        (['basico', 'ampliado', 'completo'] as const).map(nivel => [nombre, inicial, aMano, sinMesas, nivel] as const),
+        (['basico', 'ampliado', 'completo'] as const).map(nivel => ({ nombre, inicial, aMano, sinMesas, nivel })),
       ),
     ),
   )
-  for (const [n, inicial, aMano, sinMesas, nivel] of casos)
-    it(`${n} · a mano ${aMano} · sin mesas ${sinMesas} · nivel ${nivel}`, async () => {
-      ;(auth as { checkFeatureAccess: (f: string) => boolean }).checkFeatureAccess = f => !(sinMesas && f === 'RESERVATIONS')
-      h.getAll.mockResolvedValue(puesto(inicial))
-      renderEditor()
-      await screen.findByTestId('nivel-basico', {}, ESPERA)
-      if (aMano) {
-        for (const [texto, nombre] of [
-          ['Exportar datos de analíticas', /Exportar datos de analíticas/],
-          ['Fusionar cuentas', /Fusionar cuentas/],
-        ] as const) {
-          const caja = await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
-          await userEvent.clear(caja)
-          await userEvent.type(caja, texto)
-          await userEvent.click(await casilla(nombre))
-          for (const b of ['Activar las dos', 'Apagar las dos']) {
-            const confirmar = screen.queryAllByRole('button', { name: b })
-            if (confirmar.length) await userEvent.click(confirmar[0])
-          }
+  const OCULTAS = new Set([...PERMISSION_CATEGORIES.TABLES.permissions, ...PERMISSION_CATEGORIES.RESERVATIONS.permissions] as string[])
+  const etiqueta = (p: string) => formatPermissionLabel(p, i18n.getFixedT('es', 'settings'))
+  const tocarAMano = async () => {
+    const caja = await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA)
+    await userEvent.clear(caja)
+    await userEvent.type(caja, 'Exportar datos de analíticas')
+    await userEvent.click(await casilla(/Exportar datos de analíticas/))
+  }
+  const prepara = async (c: (typeof casos)[number]) => {
+    auth.checkFeatureAccess = f => !(c.sinMesas && f === 'RESERVATIONS')
+    h.getAll.mockResolvedValue(puesto(c.inicial))
+    renderEditor()
+    await screen.findByTestId('nivel-basico', {}, ESPERA)
+    const borrador = c.aMano
+      ? c.inicial.includes('analytics:export')
+        ? c.inicial.filter(p => p !== 'analytics:export')
+        : [...c.inicial, 'analytics:export']
+      : c.inicial
+    if (c.aMano) await tocarAMano()
+    const visibles = new Set(TODAS.filter(p => !(c.sinMesas && OCULTAS.has(p))))
+    const r = aplicarNivel(c.nivel, { visibles, dependencias: DEPS, puestoDeQuienEdita: StaffRole.OWNER, actuales: borrador })
+    return { borrador, r }
+  }
+  const nombreDe = (c: (typeof casos)[number]) => `${c.nombre} · a mano ${c.aMano} · sin mesas ${c.sinMesas} · nivel ${c.nivel}`
+
+  for (const c of casos)
+    it(`${nombreDe(c)}: la nota es el dinero de ese toque y Guardar manda lo de pantalla`, async () => {
+      const { borrador, r } = await prepara(c)
+      await userEvent.click(screen.getByTestId(`nivel-${c.nivel}`))
+      const nota = await screen.findByTestId('nota-de-nivel')
+      const dinero = r.cambios.marcar.filter(p => CASILLAS_DE_DINERO.includes(p))
+      if (dinero.length === 0) expect(nota).not.toHaveTextContent('Dinero que se prendió')
+      else for (const p of dinero) expect(nota).toHaveTextContent(etiqueta(p))
+      const esperado = cambiosDelRol(c.inicial, r.marcadas, DEPS)
+      const vacio = esperado.marcar.length + esperado.desmarcar.length === 0
+      if (vacio) {
+        // Nada que mandar: «Guardar» está apagado (sin toques a mano) o cierra sin escribir.
+        const boton = screen.getByRole('button', { name: 'Guardar Cambios' })
+        if (!c.aMano) expect(boton).toBeDisabled()
+        else {
+          await userEvent.click(boton)
+          await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
         }
-      }
-      await userEvent.click(screen.getByTestId(`nivel-${nivel}`))
-      const aviso = await screen.findByRole('dialog')
-      const marcar = delAviso('marcar')
-      const desmarcar = delAviso('desmarcar')
-      const aplicar = within(aviso).getByRole('button', { name: 'Aplicar nivel' })
-      if (marcar.length + desmarcar.length === 0) {
-        expect(aplicar).toBeDisabled()
+        expect(h.guardar).not.toHaveBeenCalled()
         return
       }
-      await userEvent.click(aplicar)
       const [, , cambios] = await guardar()
-      expect([...cambios.marcar].sort()).toEqual(marcar)
-      expect([...cambios.desmarcar].sort()).toEqual(desmarcar)
-      for (const p of cambios.marcar) expect(inicial).not.toContain(p)
-      for (const p of cambios.desmarcar) expect(inicial).toContain(p)
+      expect([...cambios.marcar].sort()).toEqual([...esperado.marcar].sort())
+      expect([...cambios.desmarcar].sort()).toEqual([...esperado.desmarcar].sort())
+      for (const p of cambios.marcar) expect(c.inicial).not.toContain(p)
+      for (const p of cambios.desmarcar) expect(c.inicial).toContain(p)
+      expect(borrador).toBeDefined()
+    })
+
+  for (const c of casos)
+    it(`${nombreDe(c)}: «Deshacer» devuelve el borrador de antes del toque`, async () => {
+      const { borrador } = await prepara(c)
+      await userEvent.click(screen.getByTestId(`nivel-${c.nivel}`))
+      const deshacer = within(await screen.findByTestId('nota-de-nivel')).queryByRole('button', { name: 'Deshacer' })
+      if (!deshacer) return // «Ya tiene ese nivel»: no cambió nada
+      await userEvent.click(deshacer)
+      const esperado = cambiosDelRol(c.inicial, borrador, DEPS)
+      if (esperado.marcar.length + esperado.desmarcar.length === 0) {
+        const boton = screen.getByRole('button', { name: 'Guardar Cambios' })
+        if (!c.aMano) expect(boton).toBeDisabled()
+        else {
+          await userEvent.click(boton)
+          await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
+        }
+        expect(h.guardar).not.toHaveBeenCalled()
+        return
+      }
+      const [, , cambios] = await guardar()
+      expect([...cambios.marcar].sort()).toEqual([...esperado.marcar].sort())
+      expect([...cambios.desmarcar].sort()).toEqual([...esperado.desmarcar].sort())
     })
 })
 
@@ -562,6 +557,8 @@ describe('Roles y permisos — nada se toca mientras se guarda (r3 #1)', () => {
     await userEvent.type(await screen.findByLabelText(/Nombre/, {}, ESPERA), ' X')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await waitFor(() => expect(radio('completo')).toBeDisabled(), ESPERA)
+    // «Revertir» tampoco: su respuesta podría cruzarse con el guardado que está en vuelo (Codex r4 #2).
+    expect(screen.getByRole('button', { name: 'Revertir a Predeterminados' })).toBeDisabled()
     await act(async () => terminar())
   })
 })

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { NIVELES, type NivelDeLaLista, type NivelDePermisos } from '@/lib/permissions/nivelesDePermisos'
@@ -10,12 +11,15 @@ export function NivelDelPuesto({
   actual,
   onElegir,
   motivoApagado,
+  nota,
 }: {
   /** `todos`: el puesto tiene «Todos los permisos» (un modo propio, no un nivel). */
   actual: NivelDeLaLista | { nivel: 'todos' }
   onElegir: (nivel: NivelDePermisos) => void
   /** Si hay motivo, el selector queda apagado y lo explica (nunca desaparece en silencio). */
   motivoApagado?: string | null
+  /** Lo que hizo el último toque (con «Deshacer»). */
+  nota?: ReactNode
 }) {
   const { t } = useTranslation('settings')
   const apagado = !!motivoApagado
@@ -83,6 +87,7 @@ export function NivelDelPuesto({
         </p>
       )}
       {motivoApagado && <p className="text-xs text-muted-foreground">{motivoApagado}</p>}
+      {nota}
     </section>
   )
 }

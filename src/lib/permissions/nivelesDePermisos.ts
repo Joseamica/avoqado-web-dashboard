@@ -459,8 +459,6 @@ export interface OpcionesDeNivel {
   puestoDeQuienEdita: string
   /** Lo que ya tiene el puesto (también lo que no tiene casilla): lo oculto se conserva tal cual. */
   actuales: readonly string[]
-  /** El puesto como estaba al abrir: contra él se calcula lo que se guarda (y lo que enseña el aviso), igual que el PUT. */
-  inicial?: readonly string[]
 }
 
 export interface ResultadoDeNivel {
@@ -470,7 +468,7 @@ export interface ResultadoDeNivel {
   omitidas: string[]
   /** Casillas que el nivel apagaría pero se quedan prendidas porque algo que no se ve (o que sigue prendido) depende de ellas. */
   noQuitadas: string[]
-  /** LO QUE SE GUARDA: el mismo cálculo que arma el PUT (`cambiosDelRol`). El aviso sale de aquí, sin otra cuenta. */
+  /** Lo que cambió ESTE toque, contra el borrador de antes (`cambiosDelRol`). */
   cambios: CambiosDeCasillas
   /** Alias de `cambios.marcar` y `cambios.desmarcar`. */
   suben: string[]
@@ -532,7 +530,7 @@ export function aplicarNivel(nivel: NivelDePermisos, o: OpcionesDeNivel): Result
     }
   }
   const marcadas = [...new Set([...[...actuales].filter(p => !o.visibles.has(p)), ...deseadas])]
-  const cambios = cambiosDelRol(o.inicial ?? o.actuales, marcadas, o.dependencias)
+  const cambios = cambiosDelRol(o.actuales, marcadas, o.dependencias)
   return { marcadas, omitidas: [...omitidas], noQuitadas: [...noQuitadas], cambios, suben: cambios.marcar, bajan: cambios.desmarcar }
 }
 

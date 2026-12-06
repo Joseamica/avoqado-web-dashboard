@@ -174,27 +174,22 @@ describe('aplicarNivel — Codex r1 (D12)', () => {
   })
 })
 
-describe('aviso = lo que se guarda (r3 #3 y #2)', () => {
+describe('lo que cambia un toque de nivel (D12, rumbo A)', () => {
   const visibles = new Set(CATALOGO)
   const base = { visibles, dependencias: DEPENDENCIAS_DEL_EDITOR, puestoDeQuienEdita: StaffRole.OWNER }
 
-  it('un requisito que el puesto ya tenía no entra a «marcar» (CAJERO + Ampliado no anuncia «Realizar reembolsos»)', () => {
-    const inicial = [...resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || [])].filter(p => CATALOGO.includes(p))
-    const r = aplicarNivel('ampliado', { ...base, actuales: inicial, inicial })
-    for (const p of r.cambios.marcar) expect(inicial).not.toContain(p)
-    for (const p of r.cambios.desmarcar) expect(inicial).toContain(p)
+  it('un requisito que el borrador ya tenía no cuenta como algo que el toque prendió (CAJERO + Ampliado)', () => {
+    const actuales = [...resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || [])].filter(p => CATALOGO.includes(p))
+    const r = aplicarNivel('ampliado', { ...base, actuales })
+    for (const p of r.cambios.marcar) expect(actuales).not.toContain(p)
+    for (const p of r.cambios.desmarcar) expect(actuales).toContain(p)
   })
 
-  it('el aviso parte del puesto al abrir, no del borrador: lo que el dueño ya quitó o puso a mano se cuenta igual que el PUT', () => {
-    const inicial = casillasDelNivel('ampliado')
-    const borrador = inicial.filter(p => p !== 'analytics:export')
-    const r = aplicarNivel('ampliado', { ...base, actuales: borrador, inicial })
-    expect(r.cambios).toEqual({ marcar: [], desmarcar: [] })
-    const r2 = aplicarNivel('basico', {
-      ...base,
-      actuales: [...casillasDelNivel('basico'), 'payments:refund'],
-      inicial: casillasDelNivel('basico'),
-    })
-    expect(r2.cambios.desmarcar).not.toContain('payments:refund')
+  it('Básico → Ampliado → Básico sobre el borrador deja la lista de Básico', () => {
+    const b = casillasDelNivel('basico')
+    const amp = aplicarNivel('ampliado', { ...base, actuales: b }).marcadas
+    const vuelta = aplicarNivel('basico', { ...base, actuales: amp })
+    expect(vuelta.marcadas.filter(p => !casillasDelNivel('basico').includes(p) && CATALOGO.includes(p))).toEqual([])
+    expect(vuelta.cambios.desmarcar).toContain('payments:refund')
   })
 })

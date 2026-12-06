@@ -25,12 +25,12 @@ import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { expandirComodines } from '@/lib/permissions/comodines'
 import { cambiosDelRol, loQueNecesita, losQueLoNecesitan } from '@/lib/permissions/cambiosDelRol'
-import { aplicarNivel, nivelDeLaLista, type NivelDePermisos, type ResultadoDeNivel } from '@/lib/permissions/nivelesDePermisos'
+import { aplicarNivel, nivelDeLaLista, CASILLAS_DE_DINERO, type NivelDePermisos } from '@/lib/permissions/nivelesDePermisos'
 import { categoriaTrasBuscar, filterPermissionsBySearch, formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 import PermissionSearch from './PermissionSearch'
 import NivelDelPuesto from './NivelDelPuesto'
-import AvisoDeNivel from './AvisoDeNivel'
+import NotaDeNivel from './NotaDeNivel'
 import { useCategoriasVisibles } from './useCasillasVisibles'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
@@ -725,7 +725,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const casillasBloqueadas = ocupado || soloLectura || (modoNuevo && todosPrendido)
 
   // Niveles (Básico · Ampliado · Completo), D12: un atajo que marca una lista; el guardado es el de siempre.
-  const [nivelPendiente, setNivelPendiente] = useState<{ nivel: NivelDePermisos; resultado: ResultadoDeNivel } | null>(null)
   const nivelActual = useMemo(
     () => (modoNuevo && todosPrendido ? ({ nivel: 'todos' } as const) : nivelDeLaLista(modifiedPermissions, visibles)),
     [modifiedPermissions, visibles, modoNuevo, todosPrendido],
@@ -734,43 +733,66 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     ? t('rolePermissions.niveles.motivoViejo')
     : soloLectura
       ? t('rolePermissions.niveles.motivoSoloLectura')
-      : todosPrendido
-        ? t('rolePermissions.niveles.motivoTodos')
-        : isOwnRole
-          ? t('rolePermissions.niveles.motivoPropio')
-          : conflicto || permisoNecesario
-            ? t('rolePermissions.niveles.motivoAviso')
-            : ocupado
-              ? t('rolePermissions.niveles.motivoOcupado')
-              : null
-  // Si el puesto cambió por detrás (otra persona lo guardó), el aviso abierto describe algo viejo: se cierra.
-  const versionDeLaLectura = currentRolePermission?.version
-  useEffect(() => {
-    setNivelPendiente(null)
-  }, [versionDeLaLectura])
+      : isOwnRole
+        ? t('rolePermissions.niveles.motivoPropio')
+        : conflicto || permisoNecesario
+          ? t('rolePermissions.niveles.motivoAviso')
+          : ocupado
+            ? t('rolePermissions.niveles.motivoOcupado')
+            : null
+  // Tocar un nivel marca las casillas AL MOMENTO, en el borrador (como tocar cualquier casilla): «Guardar» manda lo que se ve.
+  // La nota de debajo dice sólo lo que hizo ESE toque y deja «Deshacer»; desaparece en cuanto el borrador cambia por otro lado.
+  const [nota, setNota] = useState<{
+    nivel: NivelDePermisos
+    despues: string[]
+    dinero: string[]
+    omitidas: string[]
+    noQuitadas: string[]
+    apagoTodos: boolean
+    yaTiene: boolean
+    antes: { permisos: string[]; accionTodos: 'prender' | 'apagar' | null; hasChanges: boolean }
+  } | null>(null)
+  const notaVisible = nota && nota.despues === modifiedPermissions ? nota : null
   const elegirNivel = useCallback(
     (nivel: NivelDePermisos) => {
       if (!dependencias) return
-      const resultado = aplicarNivel(nivel, {
+      const r = aplicarNivel(nivel, {
         visibles,
         dependencias,
         puestoDeQuienEdita: staffInfo?.role ?? '',
         actuales: modifiedPermissions,
-        inicial,
       })
-      setNivelPendiente({ nivel, resultado })
+      const apagoTodos = todosPrendido
+      const yaTiene = r.cambios.marcar.length === 0 && r.cambios.desmarcar.length === 0 && !apagoTodos
+      const antes = { permisos: modifiedPermissions, accionTodos, hasChanges }
+      const despues = yaTiene ? modifiedPermissions : r.marcadas
+      if (!yaTiene) {
+        setModifiedPermissions(despues)
+        setAccionTodos(tieneTodos && apagoTodos ? 'apagar' : null)
+        setWildcard(false)
+        setPendiente(null)
+        setHasChanges(true)
+      }
+      setNota({
+        nivel,
+        despues,
+        dinero: r.cambios.marcar.filter(p => CASILLAS_DE_DINERO.includes(p)),
+        omitidas: r.omitidas,
+        noQuitadas: r.noQuitadas,
+        apagoTodos,
+        yaTiene,
+        antes,
+      })
     },
-    [dependencias, visibles, staffInfo?.role, modifiedPermissions, inicial],
+    [dependencias, visibles, staffInfo?.role, modifiedPermissions, todosPrendido, tieneTodos, accionTodos, hasChanges],
   )
-  const confirmarNivel = useCallback(() => {
-    if (nivelPendiente && (nivelPendiente.resultado.suben.length > 0 || nivelPendiente.resultado.bajan.length > 0)) {
-      setModifiedPermissions(nivelPendiente.resultado.marcadas)
-      setWildcard(false)
-      setPendiente(null)
-      setHasChanges(true)
-    }
-    setNivelPendiente(null)
-  }, [nivelPendiente])
+  const deshacerNivel = useCallback(() => {
+    if (!nota) return
+    setModifiedPermissions(nota.antes.permisos)
+    setAccionTodos(nota.antes.accionTodos)
+    setHasChanges(nota.antes.hasChanges)
+    setNota(null)
+  }, [nota])
   // Header actions
   const headerActions = (
     <div className="flex items-center gap-2">
@@ -782,7 +804,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
             setVersionDeRestablecer(currentRolePermission.version)
             setShowRevertDialog(true)
           }}
-          disabled={revertMutation.isPending}
+          disabled={ocupado}
           className="text-destructive hover:text-destructive"
         >
           <RotateCcw className="h-4 w-4 mr-1.5" />
@@ -1009,7 +1031,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                 />
               </div>
 
-              <NivelDelPuesto actual={nivelActual} onElegir={elegirNivel} motivoApagado={motivoNivelApagado} />
+              <NivelDelPuesto
+                actual={nivelActual}
+                onElegir={elegirNivel}
+                motivoApagado={motivoNivelApagado}
+                nota={notaVisible ? <NotaDeNivel nota={notaVisible} onDeshacer={deshacerNivel} /> : null}
+              />
 
               {/* Search */}
               <div id="casillas-del-puesto">
@@ -1095,17 +1122,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       />
 
       {/* Aplicar un nivel: el aviso sale de los mismos cambios que se guardan */}
-      {nivelPendiente && (
-        <AvisoDeNivel
-          nivel={nivelPendiente.nivel}
-          resultado={nivelPendiente.resultado}
-          personas={currentRolePermission?.staffCount ?? 0}
-          conToques={hasChanges}
-          onCancelar={() => setNivelPendiente(null)}
-          onAplicar={confirmarNivel}
-        />
-      )}
-
       {/* Revert dialog */}
       <SimpleConfirmDialog
         open={showRevertDialog}
