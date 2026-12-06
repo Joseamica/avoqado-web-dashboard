@@ -11,7 +11,8 @@ export function NivelDelPuesto({
   onElegir,
   motivoApagado,
 }: {
-  actual: NivelDeLaLista
+  /** `todos`: el puesto tiene «Todos los permisos» (un modo propio, no un nivel). */
+  actual: NivelDeLaLista | { nivel: 'todos' }
   onElegir: (nivel: NivelDePermisos) => void
   /** Si hay motivo, el selector queda apagado y lo explica (nunca desaparece en silencio). */
   motivoApagado?: string | null
@@ -66,6 +67,11 @@ export function NivelDelPuesto({
           <div className="text-xs text-muted-foreground/80 mt-1.5 font-medium">{t('rolePermissions.niveles.personalizar.ejemplos')}</div>
         </button>
       </div>
+      {actual.nivel === 'todos' && (
+        <p className="text-xs text-foreground" data-testid="nivel-todos">
+          <span className="font-semibold">{t('rolePermissions.allPermissions')}</span>
+        </p>
+      )}
       {actual.nivel === 'personalizado' && (
         <p className="text-xs text-foreground" data-testid="nivel-personalizado">
           <span className="font-semibold">{t('rolePermissions.niveles.personalizado')}</span>{' '}

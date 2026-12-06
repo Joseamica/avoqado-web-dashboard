@@ -344,8 +344,8 @@ describe('Roles y permisos — recuperaciones', () => {
     expect(radio('completo')).toBeDisabled()
   })
 
-  it('«Apagar las dos» conserva las dos bajas del intento aunque se vuelva a marcar una', async () => {
-    h.getAll.mockResolvedValue(puesto(['payments:read', 'payments:refund']))
+  it('«Apagar las dos» apaga sólo esas dos, nunca una tercera que se volvió a marcar', async () => {
+    h.getAll.mockResolvedValue(puesto(['payments:read', 'orders:read', 'orders:create']))
     const mensaje = 'No se puede quitar «payments:read»: lo necesita «payments:hidden». Quita las dos.'
     h.guardar.mockRejectedValueOnce({
       response: {
@@ -354,15 +354,22 @@ describe('Roles y permisos — recuperaciones', () => {
       },
     })
     renderEditor()
-    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
-    await userEvent.click(await casilla(/^Realizar reembolsos/))
+    await buscarPermiso('pagos y transacciones')
+    await userEvent.click(await casilla(/^Ver pagos y transacciones$/))
+    await buscarPermiso('Crear pedidos')
+    await userEvent.click(await casilla(/^Crear pedidos/))
     await guardar()
     await screen.findByRole('button', { name: 'Apagar las dos' }, ESPERA)
-    await userEvent.click(await casilla(/^Realizar reembolsos/))
+    // Después del aviso el dueño vuelve a marcar «Crear pedidos»: no es una de las dos.
+    await buscarPermiso('Crear pedidos')
+    await userEvent.click(await casilla(/^Crear pedidos/))
+    const activar = screen.queryAllByRole('button', { name: 'Activar las dos' })
+    if (activar.length) await userEvent.click(activar[0])
+    await waitFor(async () => expect(await casilla(/^Crear pedidos/)).toBeChecked(), ESPERA)
     await userEvent.click(screen.getByRole('button', { name: 'Apagar las dos' }))
     await waitFor(() => expect(h.guardar).toHaveBeenCalledTimes(2), ESPERA)
     const [, , cambios] = h.guardar.mock.calls[1] as [string, StaffRole, Cambios, string]
-    expect(cambios.desmarcar).toEqual(expect.arrayContaining(['payments:refund', 'payments:hidden']))
+    expect([...cambios.desmarcar].sort()).toEqual(['payments:hidden', 'payments:read'])
   })
 })
 
@@ -389,5 +396,39 @@ describe('Roles y permisos — vista del celular', () => {
     const [, , cambios] = await guardar()
     expect(cambios.marcar).toEqual([])
     expect(cambios.desmarcar).toEqual(expect.arrayContaining(['payments:read', 'payments:create']))
+  })
+})
+
+describe('Roles y permisos — «Recargar» no pierde lo que se toca mientras espera', () => {
+  it('mientras la lectura nueva no llega, las casillas y «Guardar Cambios» están apagados', async () => {
+    const aviso = 'Recarga la página: los permisos cambiaron desde que la abriste.'
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    h.guardar.mockRejectedValueOnce({ response: { status: 409, data: { message: aviso, code: 'EDITOR_DESACTUALIZADO' } } })
+    renderEditor()
+    await userEvent.type(await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA), 'Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Activar las dos' }))[0])
+    await guardar()
+    await screen.findByText(aviso, {}, ESPERA)
+
+    let llega: (v: unknown) => void = () => {}
+    h.getAll.mockImplementationOnce(() => new Promise(r => (llega = r)))
+    await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
+    expect(await casilla(/Fusionar cuentas/)).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+    llega(puesto(['orders:read'], { version: V2 }))
+    await waitFor(() => expect(screen.queryByText(aviso)).not.toBeInTheDocument(), ESPERA)
+    await waitFor(async () => expect(await casilla(/Fusionar cuentas/)).toBeEnabled(), ESPERA)
+  })
+})
+
+describe('Roles y permisos — «Todos los permisos» se llama igual en la tabla y en el editor', () => {
+  it('con acceso total el editor lo dice y no pretende ser «Personalizado»', async () => {
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
+    renderEditor()
+    const etiqueta = await screen.findByTestId('nivel-todos', {}, ESPERA)
+    expect(etiqueta).toHaveTextContent(i18n.t('rolePermissions.allPermissions', { ns: 'settings' }))
+    expect(screen.queryByTestId('nivel-personalizado')).not.toBeInTheDocument()
+    expect(radio('personalizar')).toHaveAttribute('aria-checked', 'false')
   })
 })

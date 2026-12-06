@@ -32,11 +32,7 @@ import {
   type NivelDePermisos,
   type ResultadoDeNivel,
 } from '@/lib/permissions/nivelesDePermisos'
-import {
-  categoriaTrasBuscar,
-  filterPermissionsBySearch,
-  formatPermissionLabel,
-} from '@/lib/permissions/permissionGroups'
+import { categoriaTrasBuscar, filterPermissionsBySearch, formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 import PermissionSearch from './PermissionSearch'
 import NivelDelPuesto from './NivelDelPuesto'
@@ -102,6 +98,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // «Restablecer» guarda la versión al abrir su confirmación y no la refresca aunque la lista se recargue (r1 #10).
   const [versionDeRestablecer, setVersionDeRestablecer] = useState<string | undefined>(undefined)
   const [pendiente, setPendiente] = useState<PeticionPendiente | null>(null)
+  // «Recargar» en curso: mientras la lectura nueva no llega, el editor no se toca (lo que se cambiara se perdería al llegar).
+  const [recargando, setRecargando] = useState(false)
   // 409 (otra persona cambió el puesto, o ya se guardó con la versión nueva): el texto del servidor con «Recargar».
   const [conflicto, setConflicto] = useState<string | null>(null)
   // 400 PERMISO_NECESARIO: el texto del servidor con «Apagar las dos», que manda también el permiso que obliga.
@@ -109,6 +107,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     mensaje: string
     cambios: CambiosDelPuesto
     loNecesita: string | null
+    permiso: string | null
   } | null>(null)
   // Con qué formato se pintó el editor. Mientras haya un borrador, el formato se queda como al empezar a editar aunque la
   // lectura se refresque con el otro (Codex f3 r1 #3): un borrador viejo guarda a la vieja y recibe el 409 con «Recargar».
@@ -462,11 +461,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           permiso: formatPermissionLabel(permiso, t),
           loNecesita: formatPermissionLabel(delDetalle, t),
         })
-        setPermisoNecesario({ mensaje, cambios, loNecesita: delDetalle })
+        setPermisoNecesario({ mensaje, cambios, loNecesita: delDetalle, permiso })
         return true
       }
       const loNecesita = /lo necesita «([^»]+)»/.exec(String(data?.message ?? ''))?.[1] ?? null
-      setPermisoNecesario({ mensaje: motivoDelError(error), cambios, loNecesita })
+      setPermisoNecesario({
+        mensaje: motivoDelError(error),
+        cambios,
+        loNecesita,
+        permiso: /quitar «([^»]+)»/.exec(String(data?.message ?? ''))?.[1] ?? null,
+      })
       return true
     }
     // Un 400 CAMBIOS_INVALIDOS que pide recargar (p. ej. «Falta la versión que se leyó; recarga la página»): también con
@@ -503,7 +507,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // «Recargar»: el aviso y el borrador se sueltan hasta que las DOS lecturas nuevas llegaron; si no, el editor se
   // reabriría con la lectura vieja (y su versión) y volvería a chocar con el 409 (D12).
   const recargar = useCallback(async () => {
+    setRecargando(true)
     const lecturas = await Promise.allSettled([rolePermissionsQuery.refetch(), jerarquiaQuery.refetch()])
+    setRecargando(false)
     // Si alguna lectura falló, el editor sigue con su aviso: soltar el borrador lo reabriría con la versión vieja.
     if (lecturas.some(l => l.status === 'rejected' || l.value.isError)) {
       toast({ title: tCommon('error'), description: t('rolePermissions.dependencias.recargaFallo'), variant: 'destructive' })
@@ -520,13 +526,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // lo que el dueño tocó después del aviso.
   const apagarLasDos = useCallback(() => {
     if (!permisoNecesario?.loNecesita || !dependencias) return
-    const { loNecesita, cambios: delIntento } = permisoNecesario
-    const siguientes = modifiedPermissions.filter(p => p !== loNecesita)
+    const { loNecesita, permiso, cambios: delIntento } = permisoNecesario
+    // «Las dos» son EXACTAMENTE la que el servidor dijo que no se podía quitar y la que la necesita. Lo demás sale de lo
+    // marcado ahora, para no perder lo que el dueño tocó después del aviso ni apagar una tercera que volvió a marcar.
+    // Sin saber cuál era la primera (servidor viejo), se usan las bajas del intento rechazado.
+    const lasDos = permiso ? [permiso, loNecesita] : [...delIntento.desmarcar, loNecesita]
+    const siguientes = modifiedPermissions.filter(p => !lasDos.includes(p))
     const cambios = cambiosDelRol(inicial, siguientes, dependencias)
+    const desmarcar = [...new Set([...cambios.desmarcar, ...lasDos])]
     setPermisoNecesario(null)
     setModifiedPermissions(siguientes)
-    // Las bajas del intento rechazado se conservan (el botón dice «las dos»), y se suma lo tocado después del aviso.
-    const desmarcar = [...new Set([...cambios.desmarcar, ...delIntento.desmarcar, loNecesita])]
     guardarMutation.mutate({
       ...cambios,
       ...(accionTodos === 'apagar' ? { accesoTotal: false } : {}),
@@ -704,13 +713,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     onClose()
   }, [onClose])
 
-  const ocupado = updateMutation.isPending || guardarMutation.isPending || revertMutation.isPending
+  const ocupado = updateMutation.isPending || guardarMutation.isPending || revertMutation.isPending || recargando
   // Con «Todos los permisos» prendido las casillas quedan marcadas y en gris: para quitar una, primero se apaga.
   const casillasBloqueadas = ocupado || soloLectura || (modoNuevo && todosPrendido)
 
   // Niveles (Básico · Ampliado · Completo), D12: un atajo que marca una lista; el guardado es el de siempre.
   const [nivelPendiente, setNivelPendiente] = useState<{ nivel: NivelDePermisos; resultado: ResultadoDeNivel } | null>(null)
-  const nivelActual = useMemo(() => nivelDeLaLista(modifiedPermissions, visibles), [modifiedPermissions, visibles])
+  const nivelActual = useMemo(
+    () => (modoNuevo && todosPrendido ? ({ nivel: 'todos' } as const) : nivelDeLaLista(modifiedPermissions, visibles)),
+    [modifiedPermissions, visibles, modoNuevo, todosPrendido],
+  )
   const motivoNivelApagado = !modoNuevo
     ? t('rolePermissions.niveles.motivoViejo')
     : soloLectura
@@ -802,6 +814,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           (soloLectura && !hasConfigChanges) ||
           updateMutation.isPending ||
           guardarMutation.isPending ||
+          recargando ||
           isUpdatingConfig ||
           // Wait for rolePermissionsData to load before allowing save. Without
           // this guard a click during the initial fetch sends modifiedPermissions=[]
