@@ -68,6 +68,8 @@ const configBase = {
   stampEarnCategoryIds: [] as string[],
   // Foto interna del servidor: el panel ni la muestra ni la manda.
   stampEarnCategoryProductIds: ['interno-1'],
+  // D1b: un SERVIDOR nuevo con todas las cajas al día (sin aviso de cajas viejas).
+  stampRulesOutdatedDevices: [] as unknown[],
 }
 
 const ok = (data: unknown) => Promise.resolve({ data })
@@ -497,5 +499,86 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
       await guardar(user)
       expect(await cuerpoGuardado()).toMatchObject({ stampRewardCategoryId: 'cat-postres', stampRewardProductId: null })
     })
+  })
+})
+
+// D1b (hz:ca384958:D2): una caja anterior regala lo más caro de la cuenta y no respeta «qué da sello». El SERVIDOR dice cuáles
+// (`stampRulesOutdatedDevices`); el panel las lista junto al selector en cuanto la regla está en uso.
+describe('cajas que todavía no aplican la regla (D1b)', () => {
+  const BARRA = { name: 'Barra', platform: 'POS_ANDROID', appVersion: '2.25.60' }
+  const IPAD = { name: 'iPad de recepción', platform: 'POS_IOS', appVersion: '1.15.12' }
+  const conPremio = { ...configBase, stampRewardProductId: CAFE.id }
+
+  it('🔴 con un producto de premio lista las cajas viejas con su app y su versión, y qué hacer', async () => {
+    await pintar({ ...conPremio, stampRulesOutdatedDevices: [BARRA, IPAD] })
+    const aviso = await screen.findByRole('status', { name: '2 cajas todavía no aplican esta regla' })
+    expect(within(aviso).getByText('Barra')).toBeInTheDocument()
+    expect(within(aviso).getByText('POS Android · versión 2.25.60')).toBeInTheDocument()
+    expect(within(aviso).getByText('iPad de recepción')).toBeInTheDocument()
+    expect(within(aviso).getByText('POS iPad o iPhone · versión 1.15.12')).toBeInTheDocument()
+    expect(within(aviso).getByText(/regalan el artículo más caro de la cuenta/)).toBeInTheDocument()
+    expect(within(aviso).getByText(/Actualiza las de Android y Windows a la 2\.25\.70/)).toBeInTheDocument()
+    expect(within(aviso).getByText(/En iPad o iPhone todavía no hay una versión/)).toBeInTheDocument()
+  })
+
+  it('una sola caja de Android: singular, sin la línea de iPad, y «versión desconocida» si no la reportó', async () => {
+    await pintar({ ...conPremio, stampRulesOutdatedDevices: [{ ...BARRA, appVersion: null }] })
+    const aviso = await screen.findByRole('status', { name: '1 caja todavía no aplica esta regla' })
+    expect(within(aviso).getByText('POS Android · versión desconocida')).toBeInTheDocument()
+    expect(within(aviso).queryByText(/En iPad o iPhone/)).not.toBeInTheDocument()
+  })
+
+  it('con más de 5 cajas enseña 5 y dice cuántas faltan', async () => {
+    const siete = Array.from({ length: 7 }, (_, i) => ({ ...BARRA, name: `Caja ${i + 1}` }))
+    await pintar({ ...conPremio, stampRulesOutdatedDevices: siete })
+    const aviso = await screen.findByRole('status', { name: '7 cajas todavía no aplican esta regla' })
+    expect(within(aviso).getByText('Caja 5')).toBeInTheDocument()
+    expect(within(aviso).queryByText('Caja 6')).not.toBeInTheDocument()
+    expect(within(aviso).getByText('y 2 más')).toBeInTheDocument()
+  })
+
+  it('todas las cajas al día: no hay aviso', async () => {
+    await pintar({ ...conPremio, stampRulesOutdatedDevices: [] })
+    expect(await screen.findByText(CAFE.name)).toBeInTheDocument()
+    expect(screen.queryByText(/todavía no aplica/)).not.toBeInTheDocument()
+  })
+
+  it('si el SERVIDOR no supo (null) o es anterior (sin el campo), dice el aviso general sin lista', async () => {
+    const general = /Las cajas de Android o Windows anteriores a la 2\.25\.70 y las de iPad o iPhone todavía no aplican esta regla/
+    const { unmount } = await pintar({ ...conPremio, stampRulesOutdatedDevices: null })
+    expect(await screen.findByText(general)).toBeInTheDocument()
+    unmount()
+    const { stampRulesOutdatedDevices: _sinElCampo, ...servidorAnterior } = conPremio
+    await pintar(servidorAnterior)
+    expect(await screen.findByText(general)).toBeInTheDocument()
+  })
+
+  it('«qué da sello» también es regla nueva: con un monto fijo de premio, el aviso sale igual', async () => {
+    await pintar({
+      ...configBase,
+      stampRewardType: 'FIXED_AMOUNT',
+      stampRewardValue: 50,
+      stampEarnProductIds: [PAN.id],
+      stampRulesOutdatedDevices: [BARRA],
+    })
+    expect(await screen.findByRole('status', { name: '1 caja todavía no aplica esta regla' })).toBeInTheDocument()
+  })
+
+  it('sin reglas nuevas (monto fijo y toda venta da sello) las cajas viejas sí lo aplican: no hay aviso', async () => {
+    await pintar({ ...configBase, stampRewardType: 'FIXED_AMOUNT', stampRewardValue: 50, stampRulesOutdatedDevices: [BARRA] })
+    expect(screen.queryByText(/todavía no aplica/)).not.toBeInTheDocument()
+  })
+
+  it('sigue lo que el dueño elige en pantalla: cambiar el premio a monto fijo quita el aviso', async () => {
+    const { user } = await pintar({ ...conPremio, stampRulesOutdatedDevices: [BARRA] })
+    expect(await screen.findByRole('status', { name: '1 caja todavía no aplica esta regla' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Un monto fijo' }))
+    expect(screen.queryByText(/todavía no aplica/)).not.toBeInTheDocument()
+  })
+
+  it('con el programa apagado no hay aviso (las cajas no regalan nada)', async () => {
+    await pintar({ ...conPremio, stampsEnabled: false, stampRulesOutdatedDevices: [BARRA] })
+    expect(await screen.findByText(CAFE.name)).toBeInTheDocument()
+    expect(screen.queryByText(/todavía no aplica/)).not.toBeInTheDocument()
   })
 })

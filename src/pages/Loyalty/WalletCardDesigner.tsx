@@ -20,7 +20,7 @@ import loyaltyService from '@/services/loyalty.service'
 import CounterPosterCard from './components/CounterPosterCard'
 import { SectionHeader } from './components/SectionHeader'
 import { WalletCardPreview } from './components/WalletCardPreview'
-import { QueDaSello, QueSeRegala, type DestinoDelPremio } from './components/ReglasDeSellos'
+import { CajasQueNoAplican, QueDaSello, QueSeRegala, type DestinoDelPremio } from './components/ReglasDeSellos'
 import { useCatalogoDeSellos } from './components/useCatalogoDeSellos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useCandado } from '@/lib/llaveDeEnvio'
@@ -229,6 +229,11 @@ export default function WalletCardDesigner() {
   const premioElegido = programa.premioDe === 'PRODUCT' ? !!programa.stampRewardProductId : !!programa.stampRewardCategoryId
   const sinPremio = programa.stampRewardType === 'FREE_PRODUCT' && !premioElegido
   const falta = intentoSinPremio && sinPremio && programa.stampsEnabled
+  // D1b: «qué da sello» y el premio de un producto o una categoría son reglas que una caja anterior no aplica.
+  const usaReglasNuevas =
+    programa.stampEarnProductIds.length > 0 ||
+    programa.stampEarnCategoryIds.length > 0 ||
+    (programa.stampRewardType === 'FREE_PRODUCT' && premioElegido)
   // Lo elegido como premio ya no se vende o ya no existe: se AVISA (los clientes siguen ganando ese premio), pero no se bloquea guardar:
   // el servidor deja reenviar sin cambios lo que se archivó después y apagar nunca se bloquea.
   const premioArchivado =
@@ -517,6 +522,12 @@ export default function WalletCardDesigner() {
                       </div>
                     )}
                   </div>
+
+                  {programa.stampsEnabled && usaReglasNuevas && (
+                    <div className="mt-4">
+                      <CajasQueNoAplican cajas={config?.stampRulesOutdatedDevices} />
+                    </div>
+                  )}
 
                   <div className="mt-5 flex justify-end">
                     <PermissionGate permission="loyalty:update">

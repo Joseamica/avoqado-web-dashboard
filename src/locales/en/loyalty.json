@@ -273,7 +273,24 @@
       "categoriesEmpty": "You don't have categories yet: create them in Menu Maker › Categories, or choose \"One product\".",
       "categoriesFailed": "We couldn't load the categories.",
       "categoriesForbidden": "You don't have permission to see the categories. Ask your administrator.",
-      "categoriesLoading": "Loading categories…"
+      "categoriesLoading": "Loading categories…",
+      "outdated": {
+        "title_one": "{{count}} register does not apply this rule yet",
+        "title_other": "{{count}} registers do not apply this rule yet",
+        "consequence": "They still give away the most expensive item on the bill and may tell the customer the purchase earns a stamp when it does not.",
+        "device": "{{platform}} · version {{version}}",
+        "unknownVersion": "unknown",
+        "more_one": "and {{count}} more",
+        "more_other": "and {{count}} more",
+        "updateAndroid": "Update the Android and Windows ones to {{version}} or newer.",
+        "iosPending": "There is no iPad or iPhone version that applies it yet.",
+        "general": "Android or Windows registers older than {{version}} and iPad or iPhone registers do not apply this rule yet: they give away the most expensive item on the bill.",
+        "platform": {
+          "POS_ANDROID": "Android POS",
+          "POS_DESKTOP": "Windows POS",
+          "POS_IOS": "iPad or iPhone POS"
+        }
+      }
     },
     "poster": {
       "title": "Counter poster",

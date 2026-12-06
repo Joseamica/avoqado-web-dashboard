@@ -81,6 +81,14 @@ export interface FichaDelPrograma {
 	archived: boolean
 }
 
+/** Una caja (POS de ANDROID, WINDOWS o iOS) que todavía no aplica las reglas nuevas de la tarjeta de sellos. */
+export interface CajaQueNoAplica {
+	name: string
+	/** POS_ANDROID · POS_DESKTOP (WINDOWS) · POS_IOS */
+	platform: string
+	appVersion: string | null
+}
+
 export interface LoyaltyConfig {
 	id: string
 	venueId: string
@@ -122,6 +130,11 @@ export interface LoyaltyConfig {
 	stampEarnCategories?: FichaDelPrograma[]
 	stampRewardProduct?: FichaDelPrograma | null
 	stampRewardCategory?: FichaDelPrograma | null
+	/**
+	 * D1b: las cajas del negocio que todavía NO aplican «qué da sello» ni el premio de un producto o una categoría (regalan lo más caro).
+	 * `[]` = todas al día; `null` = el SERVIDOR no lo pudo leer; ausente = un SERVIDOR anterior.
+	 */
+	stampRulesOutdatedDevices?: CajaQueNoAplica[] | null
 
 	createdAt: string
 	updatedAt: string

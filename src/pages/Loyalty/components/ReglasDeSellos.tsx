@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { Smartphone } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -11,6 +12,7 @@ import { falloDeCarga } from '@/lib/falloDeCarga'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { cn } from '@/lib/utils'
 import { searchLinkableProducts } from '@/services/menu.service'
+import type { CajaQueNoAplica } from '@/types/customer'
 
 import { PRODUCTOS_POR_PAGINA, type CatalogoDeSellos } from './useCatalogoDeSellos'
 
@@ -298,6 +300,59 @@ export function QueSeRegala({
           </Button>
         </div>
       )}
+    </div>
+  )
+}
+
+/** La versión de ANDROID y WINDOWS que trae la caja nueva de la tarjeta de sellos. iOS todavía no la tiene (va después). */
+const VERSION_DE_LA_CAJA_NUEVA = '2.25.70'
+const CAJAS_A_LA_VISTA = 5
+
+/**
+ * D1b (hz:ca384958:D2): una caja anterior regala lo más caro de la cuenta y le dice al cliente que suma sello aunque no sume. Se avisa
+ * junto al selector con la lista que manda el SERVIDOR; sin lista (`null`: no la pudo leer; ausente: un SERVIDOR anterior), el aviso
+ * general. Con la lista vacía, nada: todas sus cajas ya lo aplican.
+ */
+export function CajasQueNoAplican({ cajas }: { cajas: CajaQueNoAplica[] | null | undefined }) {
+  const { t } = useTranslation('loyalty')
+  if (cajas == null) {
+    return (
+      <p role="status" className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">
+        {t('card.program.outdated.general', { version: VERSION_DE_LA_CAJA_NUEVA })}
+      </p>
+    )
+  }
+  if (cajas.length === 0) return null
+  const titulo = t('card.program.outdated.title', { count: cajas.length })
+  const hayIos = cajas.some(c => c.platform === 'POS_IOS')
+  const hayAndroidOWindows = cajas.some(c => c.platform !== 'POS_IOS')
+  return (
+    <div role="status" aria-label={titulo} className="rounded-xl border border-input bg-muted/40 p-3 text-xs">
+      <div className="flex items-center gap-2 font-medium text-foreground">
+        <Smartphone className="h-4 w-4 text-muted-foreground" aria-hidden />
+        {titulo}
+      </div>
+      <p className="mt-1 text-muted-foreground">{t('card.program.outdated.consequence')}</p>
+      <ul className="mt-2 space-y-1">
+        {cajas.slice(0, CAJAS_A_LA_VISTA).map((caja, i) => (
+          <li key={`${caja.name}-${i}`} className="flex flex-wrap justify-between gap-x-3">
+            <span className="text-foreground">{caja.name}</span>
+            <span className="text-muted-foreground">
+              {t('card.program.outdated.device', {
+                platform: t(`card.program.outdated.platform.${caja.platform}`, { defaultValue: caja.platform }),
+                version: caja.appVersion ?? t('card.program.outdated.unknownVersion'),
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {cajas.length > CAJAS_A_LA_VISTA && (
+        <p className="mt-1 text-muted-foreground">{t('card.program.outdated.more', { count: cajas.length - CAJAS_A_LA_VISTA })}</p>
+      )}
+      {hayAndroidOWindows && (
+        <p className="mt-2 text-foreground">{t('card.program.outdated.updateAndroid', { version: VERSION_DE_LA_CAJA_NUEVA })}</p>
+      )}
+      {hayIos && <p className="mt-1 text-foreground">{t('card.program.outdated.iosPending')}</p>}
     </div>
   )
 }

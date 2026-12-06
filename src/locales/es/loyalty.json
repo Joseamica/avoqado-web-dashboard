@@ -273,7 +273,24 @@
       "categoriesEmpty": "Aún no tienes categorías: créalas en Creador de menú › Categorías, o elige «Un producto».",
       "categoriesFailed": "No pudimos cargar las categorías.",
       "categoriesForbidden": "No tienes permiso para ver las categorías. Pídeselo a tu administrador.",
-      "categoriesLoading": "Cargando categorías…"
+      "categoriesLoading": "Cargando categorías…",
+      "outdated": {
+        "title_one": "{{count}} caja todavía no aplica esta regla",
+        "title_other": "{{count}} cajas todavía no aplican esta regla",
+        "consequence": "Todavía regalan el artículo más caro de la cuenta y pueden decirle al cliente que su compra suma un sello aunque no lo sume.",
+        "device": "{{platform}} · versión {{version}}",
+        "unknownVersion": "desconocida",
+        "more_one": "y {{count}} más",
+        "more_other": "y {{count}} más",
+        "updateAndroid": "Actualiza las de Android y Windows a la {{version}} o más nueva.",
+        "iosPending": "En iPad o iPhone todavía no hay una versión que la aplique.",
+        "general": "Las cajas de Android o Windows anteriores a la {{version}} y las de iPad o iPhone todavía no aplican esta regla: regalan el artículo más caro de la cuenta.",
+        "platform": {
+          "POS_ANDROID": "POS Android",
+          "POS_DESKTOP": "POS Windows",
+          "POS_IOS": "POS iPad o iPhone"
+        }
+      }
     },
     "poster": {
       "title": "Cartel para el mostrador",
