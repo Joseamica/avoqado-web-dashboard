@@ -45,7 +45,7 @@
       "card": "Card on terminal",
       "bankTransfer": "Bank transfer",
       "giftCard": "Store credit",
-      "tender": "Original payment method",
+      "tender": "Business payment type",
       "storeCredit": "Store credit"
     },
     "reasons": {
