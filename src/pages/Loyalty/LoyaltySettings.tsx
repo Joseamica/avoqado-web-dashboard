@@ -41,6 +41,7 @@ const schema = z.object({
 })
 
 type FormData = z.infer<typeof schema>
+const CAMPOS = Object.keys(schema.shape) as (keyof FormData)[]
 /**
  * ¿`a` es una versión del SERVIDOR posterior a `b`? `mismaHoraCuenta`: dos escrituras en el mismo milisegundo empatan (la columna
  * sólo distingue milisegundos, Codex r2 #3); una lectura con la misma hora que la base sí se aplica. Sin fecha legible en alguna,
@@ -167,6 +168,7 @@ export default function LoyaltySettings() {
 		register,
 		handleSubmit,
 		setValue,
+		getValues,
 		watch,
 		reset,
 		formState: { errors, isDirty, dirtyFields },
@@ -190,21 +192,29 @@ export default function LoyaltySettings() {
 	// Una lectura del SERVIDOR se aplica sólo si: no está guardando, no hay cambios sin guardar (lo que el DUEÑO escribió no se pisa;
 	// al guardar sólo viajan sus campos, así que no pisa lo de otro administrador, y la respuesta trae todo al día) y no es más vieja
 	// que lo que el formulario ya tiene (`updatedAt`; la misma hora sí se aplica: dos escrituras en el mismo milisegundo empatan).
+	// Al aplicar una versión sólo cambia en pantalla el campo cuyo número de verdad cambió: el DUEÑO puede ir a media escritura
+	// («1.0» de «1.05» vale lo mismo que el 1 guardado) y reescribirlo le borraría el «.0» (Codex r3 #1). Una versión ya aplicada
+	// no se vuelve a aplicar.
 	const base = useRef<{ venueId: string; updatedAt: string } | null>(null)
+	const aplicada = useRef<LoyaltyConfig | null>(null)
 	const [guardando, setGuardando] = useState(false)
+	const focoAntes = useRef<HTMLElement | null>(null)
 	const ponerDelServidor = useCallback(
 		(version: LoyaltyConfig) => {
 			const valores = aFormulario(version)
-			reset(valores)
+			const actuales = getValues()
+			reset(valores, { keepValues: true })
+			for (const campo of CAMPOS) if (!Object.is(actuales[campo], valores[campo])) setValue(campo, valores[campo])
 			setEnableExpiration(valores.pointsExpireDays !== null)
 			base.current = { venueId: version.venueId, updatedAt: version.updatedAt }
+			aplicada.current = version
 			setVigente(version)
 		},
-		[reset],
+		[getValues, reset, setValue],
 	)
 
 	useEffect(() => {
-		if (!config) return
+		if (!config || config === aplicada.current) return
 		const anterior = base.current
 		// Otro negocio (cambio de sucursal): nada de lo escrito para el anterior se conserva.
 		if (!anterior || anterior.venueId !== config.venueId) return ponerDelServidor(config)
@@ -259,6 +269,8 @@ export default function LoyaltySettings() {
 				...(dirtyFields.minPointsRedeem ? { minPointsRedeem: data.minPointsRedeem } : {}),
 				...(dirtyFields.pointsExpireDays ? { pointsExpireDays: enableExpiration ? data.pointsExpireDays : null } : {}),
 			}
+			// Al guardar con Enter, el fieldset deshabilitado le quita el foco al campo: al terminar se le regresa (Codex r3 #2).
+			focoAntes.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
 			setGuardando(true)
 			try {
 				await updateMutation.mutateAsync(cambios)
@@ -270,6 +282,13 @@ export default function LoyaltySettings() {
 		})
 	// Los campos quietos desde el toque: `isPending` llega un redibujo tarde.
 	const camposQuietos = guardando || updateMutation.isPending
+	useEffect(() => {
+		if (camposQuietos || !focoAntes.current) return
+		const elemento = focoAntes.current
+		focoAntes.current = null
+		const sinFoco = !document.activeElement || document.activeElement === document.body
+		if (sinFoco && elemento.isConnected) elemento.focus()
+	}, [camposQuietos])
 
 	// Format currency
 	const formatCurrency = useMemo(

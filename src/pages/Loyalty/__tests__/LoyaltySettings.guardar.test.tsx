@@ -474,9 +474,11 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		h.config = { ...mio, minPointsRedeem: 500, updatedAt: '2026-12-06T10:05:00.000Z' }
 		await llegaLaLectura('2026-12-06T10:05:00.000Z')
 		h.respuestaDelGuardado = mio
+		// La lectura de después falla: lo que se ve sale SÓLO de elegir entre la respuesta y la versión en memoria (Codex r3 #3).
+		h.lecturaFalla = true
 		await terminar()
 		await waitFor(() => expect(boton).toHaveTextContent('Guardar Cambios'))
-		await leerOtraVez()
+		await act(async () => new Promise(r => setTimeout(r, 30)))
 		expect(screen.getByDisplayValue('500')).toBeInTheDocument()
 		expect(campo()).toHaveValue(2)
 		expect(boton).toBeDisabled()
@@ -540,4 +542,16 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		expect(screen.getByDisplayValue('30')).toBeInTheDocument()
 		expect(regla()).not.toHaveTextContent('Al guardar')
 	})
+
+	it('a media escritura de «1.05» el campo vuelve a valer lo guardado («1.0»): no se reescribe (Codex r3 #1)', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		const input = () => campo() as HTMLInputElement
+		fireEvent.change(input(), { target: { value: '1.2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		fireEvent.change(input(), { target: { value: '1.0' } })
+		await act(async () => new Promise(r => setTimeout(r, 30)))
+		expect(input().value).toBe('1.0')
+	})
 })
+
