@@ -25,7 +25,6 @@ import {
 } from 'lucide-react'
 import { useIngredientCreationTour } from '@/hooks/useIngredientCreationTour'
 import { AvisoDeProduccionEnDuda, RegisterProductionDialog } from './components/RegisterProductionDialog'
-import { productionApi } from '@/services/inventory.service'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
@@ -60,7 +59,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { PermissionGate } from '@/components/PermissionGate'
-import { useAccess } from '@/hooks/use-access'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { FilterPill } from '@/components/filters/FilterPill'
@@ -72,7 +70,6 @@ export default function RawMaterials() {
   const { t } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
-  const { can } = useAccess()
   const { checkFeatureAccess } = useAuth()
   const hasChatbot = checkFeatureAccess('CHATBOT')
   const { toast } = useToast()
@@ -88,15 +85,6 @@ export default function RawMaterials() {
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [adjustStockDialogOpen, setAdjustStockDialogOpen] = useState(false)
   const [productionDialogOpen, setProductionDialogOpen] = useState(false)
-  // «Registrar producción» sólo aparece si hay algo «Lo hacemos aquí» (hz:ddfcd1d0:D4): una página o tope de 1, sólo el total.
-  const { data: insumosHechosAqui = 0 } = useQuery({
-    queryKey: ['rawMaterials', venueId, 'production-count'],
-    queryFn: async () => (await productionApi.listRawMaterials(venueId, { limit: 1 })).data.data.total,
-    enabled: !!venueId && can('inventory:adjust'),
-    staleTime: 30_000,
-    retry: 1,
-    refetchOnWindowFocus: false,
-  })
   const [wasteLogDialogOpen, setWasteLogDialogOpen] = useState(false)
   const [movementsDialogOpen, setMovementsDialogOpen] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -968,14 +956,14 @@ export default function RawMaterials() {
                 {t('tour.launchButton', { defaultValue: '¿Cómo agregar un ingrediente?' })}
               </span>
             </Button>
-            {insumosHechosAqui > 0 && (
-              <PermissionGate permission="inventory:adjust">
-                <Button variant="outline" data-tour="production-register-btn" onClick={() => setProductionDialogOpen(true)}>
-                  <CookingPot className="h-4 w-4 mr-2" />
-                  {t('rawMaterials.production.open')}
-                </Button>
-              </PermissionGate>
-            )}
+            {/* «Registrar producción» (hz:ddfcd1d0:D4) siempre a la vista de quien puede ajustar: si aún no hay nada «Lo hacemos
+                aquí», el diálogo explica cómo empezar (Codex código r1 #10). */}
+            <PermissionGate permission="inventory:adjust">
+              <Button variant="outline" data-tour="production-register-btn" onClick={() => setProductionDialogOpen(true)}>
+                <CookingPot className="h-4 w-4 mr-2" />
+                {t('rawMaterials.production.open')}
+              </Button>
+            </PermissionGate>
             <PermissionGate permission="inventory:create">
               <Button
                 data-tour="ingredient-add-btn"

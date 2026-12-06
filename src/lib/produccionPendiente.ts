@@ -1,71 +1,107 @@
 /**
- * hz:ddfcd1d0:D4 · «Registrar producción»: los registros cuya respuesta se perdió (red o 5xx). Viven en el navegador por
- * sucursal, como LISTA por clave (Codex r4 #3): otra pestaña agrega el suyo sin pisar, y cada uno se quita sólo con la
- * respuesta de SU clave. «Confirmar ahora» reenvía la misma clave: el SERVIDOR aplica una vez o devuelve lo ya guardado.
+ * hz:ddfcd1d0:D4 · «Registrar producción»: los registros cuya respuesta no llegó. Viven en el navegador, CADA UNO EN SU LLAVE
+ * (`produccion-en-duda:<sucursal>:<clave>`, Codex código r1 #2): guardar o quitar uno nunca reescribe a los demás, así que dos
+ * pestañas no se borran entre sí. «Confirmar ahora» reenvía la misma clave: el SERVIDOR aplica una vez o devuelve lo ya guardado.
+ *
+ * Mientras la petición va en camino, el registro guarda `enviando` (la hora en que salió). Así TODAS las pestañas, y la misma
+ * tras recargar, saben que todavía puede contestar y no lo enseñan como «no se confirmó» (Codex código r1 #3). Si la pestaña
+ * se cierra a medio envío, al pasar la ventana queda «no se confirmó», con su clave original.
  */
 export interface PendienteDeProduccion {
   clave: string
   /** ISO, la hora en que se tocó «Registrar». */
   hora: string
   items: { rawMaterialId: string; name: string; unit: string; quantity: number }[]
+  /** ISO, cuándo salió la petición que todavía no contesta. */
+  enviando?: string
 }
 
-const llave = (venueId: string) => `produccion-en-duda:${venueId}`
+/** Tiempo límite de la petición (`productionApi.register`). */
+export const TIEMPO_LIMITE_DEL_ENVIO_MS = 30_000
+/** Lo más que dura un envío: su tiempo límite, el único reintento de `api.ts` tras 1 s (otro tiempo límite) y holgura. */
+export const VENTANA_DE_ENVIO_MS = 2 * TIEMPO_LIMITE_DEL_ENVIO_MS + 30_000
+
+const prefijo = (venueId: string) => `produccion-en-duda:${venueId}:`
 const oyentes = new Set<() => void>()
-/** Claves que esta pestaña está mandando ahora: guardadas, pero todavía no «sin confirmar» (el aviso no las enseña). */
-const enVuelo = new Set<string>()
+const avisar = () => oyentes.forEach(f => f())
 
-export function leerCrudo(venueId: string): string {
-  return localStorage.getItem(llave(venueId)) ?? '[]'
+function llavesDe(venueId: string): string[] {
+  const p = prefijo(venueId)
+  const llaves: string[] = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (k?.startsWith(p)) llaves.push(k)
+  }
+  return llaves.sort()
 }
 
-/** Foto para `useSyncExternalStore`: cambia si cambia la lista guardada o lo que va en camino. */
+/** Foto para `useSyncExternalStore`: el mismo texto mientras no cambie ningún registro de la sucursal. */
 export function fotoDePendientes(venueId: string): string {
-  return `${[...enVuelo].join(',')}|${leerCrudo(venueId)}`
+  return JSON.stringify(llavesDe(venueId).map(k => localStorage.getItem(k)))
 }
 
-/** Los que de verdad quedaron sin confirmar: guardados y que ya no van en camino. */
-export function pendientesSinConfirmar(foto: string): PendienteDeProduccion[] {
-  const corte = foto.indexOf('|')
-  const camino = new Set(foto.slice(0, corte).split(',').filter(Boolean))
+function esPendiente(v: unknown): v is PendienteDeProduccion {
+  const p = v as PendienteDeProduccion | null
+  return !!p && typeof p.clave === 'string' && typeof p.hora === 'string' && Array.isArray(p.items)
+}
+
+/** Los registros de una foto, del más viejo al más nuevo. Un valor roto se ignora. */
+export function pendientesDeFoto(foto: string): PendienteDeProduccion[] {
+  let crudos: unknown
   try {
-    const v = JSON.parse(foto.slice(corte + 1))
-    return Array.isArray(v) ? v.filter((p: PendienteDeProduccion) => !camino.has(p.clave)) : []
+    crudos = JSON.parse(foto)
   } catch {
     return []
   }
+  if (!Array.isArray(crudos)) return []
+  return crudos
+    .flatMap(c => {
+      try {
+        const v = typeof c === 'string' ? JSON.parse(c) : null
+        return esPendiente(v) ? [v] : []
+      } catch {
+        return []
+      }
+    })
+    .sort((a, b) => a.hora.localeCompare(b.hora))
 }
 
-export function marcarEnVuelo(clave: string, va: boolean) {
-  if (va) enVuelo.add(clave)
-  else enVuelo.delete(clave)
-  oyentes.forEach(f => f())
+export const leerPendientes = (venueId: string) => pendientesDeFoto(fotoDePendientes(venueId))
+
+/** ¿Su petición todavía puede contestar? */
+export function estaEnCamino(p: PendienteDeProduccion, ahora = Date.now()): boolean {
+  if (!p.enviando) return false
+  const salio = Date.parse(p.enviando)
+  return Number.isFinite(salio) && Math.abs(ahora - salio) < VENTANA_DE_ENVIO_MS
 }
 
-export function leerPendientes(venueId: string): PendienteDeProduccion[] {
-  try {
-    const v = JSON.parse(leerCrudo(venueId))
-    return Array.isArray(v) ? v : []
-  } catch {
-    return []
-  }
+/** Milisegundos hasta que el primer envío en camino pase a «no se confirmó» (para volver a pintar); null si no hay. */
+export function proximoVencimiento(lista: PendienteDeProduccion[], ahora = Date.now()): number | null {
+  const restos = lista.filter(p => estaEnCamino(p, ahora)).map(p => Date.parse(p.enviando!) + VENTANA_DE_ENVIO_MS - ahora)
+  return restos.length ? Math.max(0, Math.min(...restos)) : null
 }
 
-function escribir(venueId: string, lista: PendienteDeProduccion[]) {
-  if (lista.length) localStorage.setItem(llave(venueId), JSON.stringify(lista))
-  else localStorage.removeItem(llave(venueId))
-  oyentes.forEach(f => f())
-}
-
-export function agregarPendiente(venueId: string, p: PendienteDeProduccion) {
-  escribir(venueId, [...leerPendientes(venueId).filter(x => x.clave !== p.clave), p])
+/** Guarda (o reescribe) SÓLO ese registro. Lanza si el navegador no puede guardar: entonces no se manda nada. */
+export function guardarPendiente(venueId: string, p: PendienteDeProduccion) {
+  localStorage.setItem(prefijo(venueId) + p.clave, JSON.stringify(p))
+  avisar()
 }
 
 export function quitarPendiente(venueId: string, clave: string) {
-  escribir(
-    venueId,
-    leerPendientes(venueId).filter(x => x.clave !== clave),
-  )
+  localStorage.removeItem(prefijo(venueId) + clave)
+  avisar()
+}
+
+/** Terminó sin respuesta que lo resuelva: se queda, ya como «no se confirmó». */
+export function terminarEnvio(venueId: string, clave: string) {
+  const v = pendientesDeFoto(JSON.stringify([localStorage.getItem(prefijo(venueId) + clave)]))[0]
+  if (!v) return
+  const { enviando: _enviando, ...sinEnvio } = v
+  try {
+    guardarPendiente(venueId, sinEnvio)
+  } catch {
+    // Sin espacio: su `enviando` vence solo en VENTANA_DE_ENVIO_MS y entonces sí sale como «no se confirmó».
+  }
 }
 
 /** Para `useSyncExternalStore`: esta pestaña y las otras (evento `storage`). */
@@ -89,12 +125,31 @@ export function leerCantidad(texto: string): number | '' | null {
 
 export const nuevaClaveDeProduccion = () => `prod-${crypto.randomUUID()}`
 
+/** Rechazos del SERVIDOR que prueban que esa clave NO se aplicó (cada uno sale antes de guardar la corrida). */
+const RECHAZOS_DE_PRODUCCION = new Set([
+  'PRODUCTION_KEY_REUSED',
+  'RAW_MATERIAL_NOT_FOUND',
+  'RAW_MATERIAL_INACTIVE',
+  'NOT_PRODUCED_IN_HOUSE',
+  'PRODUCTION_COST_TOO_HIGH',
+])
+
 /**
- * ¿La respuesta prueba que ese registro NO se aplicó? El SERVIDOR revisa la clave antes que todo lo demás: un 400, 404, 409 o
- * 422 con la misma clave y los mismos renglones quiere decir que no hay corrida guardada. Un 401/403 (sesión, permiso, plan)
- * corre antes de mirar la clave, y 408/429/5xx o la red no dicen nada: el pendiente se queda.
+ * ¿La respuesta prueba que ese registro NO se aplicó? Sólo un rechazo identificado, con su código (Codex código r1 #4). Un 404
+ * genérico (una versión del SERVIDOR sin la ruta, una página de error de un proxy), 401/403, 408/429/5xx o la red no dicen nada:
+ * el pendiente se queda.
  */
 export function quitaElPendiente(error: unknown): boolean {
-  const status = (error as { response?: { status?: number } } | null)?.response?.status
-  return status === 400 || status === 404 || status === 409 || status === 422
+  const r = (error as { response?: { status?: number; data?: { code?: unknown } } } | null)?.response
+  return (
+    (r?.status === 400 || r?.status === 404 || r?.status === 409 || r?.status === 422) &&
+    typeof r.data?.code === 'string' &&
+    RECHAZOS_DE_PRODUCCION.has(r.data.code)
+  )
+}
+
+/** ¿La respuesta trae el comprobante de la corrida? Sólo eso cierra la duda (un 2xx sin `runId` no, Codex código r1 #4). */
+export function confirmaElRegistro(respuesta: unknown): boolean {
+  const runId = (respuesta as { data?: { data?: { runId?: unknown } } } | null)?.data?.data?.runId
+  return typeof runId === 'string' && runId.length > 0
 }

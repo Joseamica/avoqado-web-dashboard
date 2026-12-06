@@ -395,8 +395,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       return
     }
 
+    // En edición, el costo y la casilla viajan sólo si se tocaron (Codex r4 #10 y código r1 #6): una ficha abierta antes no regresa
+    // lo que otro cambió (un $4 viejo encima de un $0), y un insumo viejo en $0 se puede renombrar.
+    const tocoLaCasilla = mode === 'create' || (data.producedInHouse ?? false) !== (rawMaterial?.producedInHouse ?? false)
+    const tocoElCosto = mode === 'create' || data.costPerUnit !== Number(rawMaterial?.costPerUnit)
+
     // $0 sólo si lo hacen ellos (hz:ddfcd1d0:D4): su costo ya va en la receta del producto que lo vende. El SERVIDOR lo exige igual.
-    if (!(data.costPerUnit > 0) && !data.producedInHouse) {
+    if ((tocoElCosto || tocoLaCasilla) && !(data.costPerUnit > 0) && !data.producedInHouse) {
       setError('costPerUnit', { type: 'validate', message: t('validation.costRequiresInHouse') })
       scrollToField('costPerUnit')
       return
@@ -406,17 +411,19 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     // existencia, tumbaba el guardado con 400 en un SERVIDOR que exige ≥ 0 (hz:fadcb147:D40).
     const comun = {
       gtin: data.gtin?.trim() || undefined, // Omit empty GTIN — backend Zod rejects null
-      avgCostPerUnit: data.costPerUnit,
       supplierIds: selectedSuppliers.map(s => s.value),
     }
 
     if (mode === 'create') {
-      createMutation.mutate({ ...data, ...comun })
+      createMutation.mutate({ ...data, ...comun, avgCostPerUnit: data.costPerUnit })
     } else {
-      // La casilla viaja sólo si se tocó (Codex r4 #10): una ficha abierta antes no regresa lo que otro cambió.
-      const { currentStock: _existencia, producedInHouse: casilla, ...sinExistencia } = data
-      const tocoLaCasilla = (casilla ?? false) !== (rawMaterial?.producedInHouse ?? false)
-      updateMutation.mutate({ ...sinExistencia, ...comun, ...(tocoLaCasilla ? { producedInHouse: casilla } : {}) })
+      const { currentStock: _existencia, producedInHouse: casilla, costPerUnit, ...resto } = data
+      updateMutation.mutate({
+        ...resto,
+        ...comun,
+        ...(tocoElCosto ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}),
+        ...(tocoLaCasilla ? { producedInHouse: casilla } : {}),
+      })
     }
   }
 

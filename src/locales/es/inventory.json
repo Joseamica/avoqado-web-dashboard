@@ -252,6 +252,10 @@
       "inDoubt": "Tu registro de las {{time}} ({{items}}) no se confirmó.",
       "inDoubtHint": "«Confirmar ahora» lo termina sin sumar dos veces. Si lo descartas, antes revisa en la lista si las piezas ya subieron.",
       "confirmNow": "Confirmar ahora",
+      "summaryItem": "{{name}}: {{quantity}} (quedarán {{after}})",
+      "sending": "Tu registro de las {{time}} ({{items}}) va en camino. Espera su respuesta antes de registrar otro.",
+      "storageFailed": "No se registró: este navegador no pudo guardar el registro. Intenta otra vez; si sigue, usa otro navegador.",
+      "listOffline": "Sin conexión: no se puede cargar la lista. Intenta cuando vuelva la red.",
       "discard": "Descartar"
     }
   },

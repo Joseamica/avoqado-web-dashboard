@@ -2,11 +2,12 @@
  * hz:ddfcd1d0:D4 · «Registrar producción»: el panadero dice cuántas piezas horneó de cada insumo «Lo hacemos aquí» (la pieza
  * que va dentro de la receta del producto que se vende) y entran como un lote cada una.
  *
- * Exactamente una vez: cada intento lleva su clave, guardada en el navegador ANTES de mandar. Si la respuesta se pierde queda el
- * aviso «no se confirmó» con «Confirmar ahora» (la MISMA clave: el SERVIDOR aplica una vez o devuelve lo ya guardado). Sin red al
- * tocar no se manda ni se guarda nada (Codex r4 #4), y la mutación nunca se pausa para salir sola al volver la red.
+ * Exactamente una vez: cada intento lleva su clave, guardada en el navegador ANTES de mandar y marcada «en camino» para todas
+ * las pestañas. Si la respuesta se pierde queda el aviso «no se confirmó» con «Confirmar ahora» (la MISMA clave: el SERVIDOR
+ * aplica una vez o devuelve lo ya guardado). Sin red al tocar, o si el navegador no puede guardar la clave, no se manda nada
+ * (Codex r4 #4, código r1 #12), y la mutación nunca se pausa para salir sola al volver la red.
  */
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Loader2, Search } from 'lucide-react'
@@ -21,23 +22,45 @@ import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { useVenueDateTime } from '@/utils/datetime'
 import { inventoryKeys, invalidateStockOverviewQueries } from '@/lib/queryKeys/inventory'
 import {
-  agregarPendiente,
+  confirmaElRegistro,
+  estaEnCamino,
   fotoDePendientes,
+  guardarPendiente,
   leerCantidad,
-  marcarEnVuelo,
   nuevaClaveDeProduccion,
-  pendientesSinConfirmar,
+  pendientesDeFoto,
+  proximoVencimiento,
   quitaElPendiente,
   quitarPendiente,
   suscribirPendientes,
+  terminarEnvio,
   type PendienteDeProduccion,
 } from '@/lib/produccionPendiente'
 import { productionApi, type InsumoDeProduccion } from '@/services/inventory.service'
 
-/** Sólo los que terminaron sin respuesta: lo que va en camino no se avisa (la pantalla no puede decir «no se confirmó» antes). */
-function usePendientes(venueId: string | null): PendienteDeProduccion[] {
-  const foto = useSyncExternalStore(suscribirPendientes, () => (venueId ? fotoDePendientes(venueId) : '|[]'))
-  return useMemo(() => pendientesSinConfirmar(foto), [foto])
+/**
+ * Los registros de la sucursal, partidos en «en camino» (su petición todavía puede contestar, en esta pestaña o en otra) y «no se
+ * confirmó». Cuando vence un envío en camino se vuelve a pintar solo.
+ */
+function usePendientes(venueId: string | null) {
+  const foto = useSyncExternalStore(suscribirPendientes, () => (venueId ? fotoDePendientes(venueId) : '[]'))
+  const lista = useMemo(() => pendientesDeFoto(foto), [foto])
+  const [vuelta, repintar] = useReducer((n: number) => n + 1, 0)
+  const partes = useMemo(() => {
+    const ahora = Date.now()
+    return {
+      enCamino: lista.filter(p => estaEnCamino(p, ahora)),
+      enDuda: lista.filter(p => !estaEnCamino(p, ahora)),
+      vence: proximoVencimiento(lista, ahora),
+      vuelta,
+    }
+  }, [lista, vuelta])
+  useEffect(() => {
+    if (partes.vence === null) return
+    const id = setTimeout(repintar, partes.vence + 100)
+    return () => clearTimeout(id)
+  }, [partes])
+  return partes
 }
 
 function useRegistrarProduccion() {
@@ -55,6 +78,12 @@ function useRegistrarProduccion() {
         items: p.items.map(i => ({ rawMaterialId: i.rawMaterialId, quantity: i.quantity })),
       }),
     onSuccess: (respuesta, { venueId, p }) => {
+      // Sólo el comprobante de la corrida cierra la duda: un 2xx sin él la deja como «no se confirmó» (Codex código r1 #4).
+      if (!confirmaElRegistro(respuesta)) {
+        terminarEnvio(venueId, p.clave)
+        toast({ title: tCommon('error'), description: t('rawMaterials.production.notConfirmed'), variant: 'destructive' })
+        return
+      }
       quitarPendiente(venueId, p.clave)
       for (const i of p.items) invalidateStockOverviewQueries(queryClient, venueId, { kind: 'ingredient', id: i.rawMaterialId })
       queryClient.invalidateQueries({ queryKey: inventoryKeys.history(venueId) })
@@ -64,13 +93,13 @@ function useRegistrarProduccion() {
     },
     onError: (error, { venueId, p }) => {
       if (quitaElPendiente(error)) quitarPendiente(venueId, p.clave)
+      else terminarEnvio(venueId, p.clave)
       const r = (error as { response?: { status?: number; data?: { message?: unknown } } } | null)?.response
       const mensaje = r?.status !== undefined && r.status < 500 && typeof r.data?.message === 'string' ? r.data.message : ''
       toast({ title: tCommon('error'), description: mensaje || t('rawMaterials.production.notConfirmed'), variant: 'destructive' })
     },
-    onSettled: (_r, _e, { p }) => {
+    onSettled: () => {
       enVuelo.current = false
-      marcarEnVuelo(p.clave, false)
     },
   })
 
@@ -81,9 +110,14 @@ function useRegistrarProduccion() {
       toast({ title: t('rawMaterials.production.offline'), variant: 'destructive' })
       return false
     }
+    try {
+      guardarPendiente(venueId, { ...p, enviando: new Date().toISOString() })
+    } catch {
+      // Sin la clave guardada no se manda: si la respuesta se perdiera, no habría cómo confirmarla (Codex código r1 #12).
+      toast({ title: tCommon('error'), description: t('rawMaterials.production.storageFailed'), variant: 'destructive' })
+      return false
+    }
     enVuelo.current = true
-    marcarEnVuelo(p.clave, true)
-    agregarPendiente(venueId, p)
     // Un rechazo que prueba que no se aplicó deja el diálogo abierto para corregir; lo demás lo cierra.
     mutation.mutate({ venueId, p }, { onSuccess: () => alCerrar?.(), onError: e => !quitaElPendiente(e) && alCerrar?.() })
     return true
@@ -96,23 +130,27 @@ function useRegistrarProduccion() {
 export function AvisoDeProduccionEnDuda() {
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
-  const pendientes = usePendientes(venueId)
+  const { enCamino, enDuda } = usePendientes(venueId)
   const { mandar, isPending } = useRegistrarProduccion()
   const { formatTime } = useVenueDateTime()
   const { formatUnitWithQuantity } = useUnitTranslation()
-  if (!venueId || pendientes.length === 0) return null
+  if (!venueId || enCamino.length + enDuda.length === 0) return null
+  const renglones = (p: PendienteDeProduccion) =>
+    p.items.map(i => `${i.name}: ${i.quantity} ${formatUnitWithQuantity(i.quantity, i.unit)}`).join(', ')
   return (
     <div className="space-y-2" data-tour="production-in-doubt">
-      {pendientes.map(p => (
+      {/* En camino, en esta pestaña o en otra: todavía puede contestar, así que no hay «Confirmar» ni «Descartar». */}
+      {enCamino.map(p => (
+        <Alert key={p.clave} className="border-input">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <AlertDescription>{t('rawMaterials.production.sending', { time: formatTime(p.hora), items: renglones(p) })}</AlertDescription>
+        </Alert>
+      ))}
+      {enDuda.map(p => (
         <Alert key={p.clave} className="border-input">
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription className="space-y-2">
-            <p>
-              {t('rawMaterials.production.inDoubt', {
-                time: formatTime(p.hora),
-                items: p.items.map(i => `${i.name}: ${i.quantity} ${formatUnitWithQuantity(i.quantity, i.unit)}`).join(', '),
-              })}
-            </p>
+            <p>{t('rawMaterials.production.inDoubt', { time: formatTime(p.hora), items: renglones(p) })}</p>
             <p className="text-xs text-muted-foreground">{t('rawMaterials.production.inDoubtHint')}</p>
             <div className="flex gap-2">
               <Button size="sm" disabled={isPending} onClick={() => mandar(venueId, p)}>
@@ -144,6 +182,9 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
   // Lo capturado se guarda con el insumo que se tenía en la mano: buscar otra cosa no lo saca (bounded-data, regla 🔴).
   const [capturas, setCapturas] = useState<Map<string, { insumo: InsumoDeProduccion; texto: string }>>(new Map())
   const { mandar, isPending } = useRegistrarProduccion()
+  // Mientras un registro de esta sucursal va en camino (aquí o en otra pestaña) no sale otro: si fuera la misma horneada con otra
+  // clave se sumaría dos veces (Codex código r1 #3). Normalmente dura menos de un segundo; a lo más, VENTANA_DE_ENVIO_MS.
+  const { enCamino } = usePendientes(venueId)
 
   const lista = useInfiniteQuery({
     queryKey: inventoryKeys.productionRawMaterials(venueId ?? '', busquedaServidor),
@@ -174,7 +215,7 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
   }
 
   const registrar = () => {
-    if (!venueId || hayInvalidas || aMandar.length === 0) return
+    if (!venueId || hayInvalidas || aMandar.length === 0 || enCamino.length > 0) return
     const p: PendienteDeProduccion = {
       clave: nuevaClaveDeProduccion(),
       hora: new Date().toISOString(),
@@ -202,7 +243,7 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
         <Button
           data-tour="production-dialog-submit"
           onClick={registrar}
-          disabled={isPending || hayInvalidas || aMandar.length === 0}
+          disabled={isPending || hayInvalidas || aMandar.length === 0 || enCamino.length > 0}
           className="h-10 px-6"
         >
           {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -226,9 +267,12 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
             />
           </div>
 
+          {/* Sin datos todavía: sin red la consulta queda en pausa, y eso no es «no tienes nada marcado» (Codex código r1 #10). */}
           {lista.isError ? (
             <p className="text-sm text-destructive">{t('rawMaterials.production.loadError')}</p>
-          ) : lista.isLoading ? (
+          ) : lista.isPending && lista.fetchStatus === 'paused' ? (
+            <p className="text-sm text-muted-foreground">{t('rawMaterials.production.listOffline')}</p>
+          ) : lista.isPending ? (
             <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
           ) : insumos.length === 0 ? (
             <p className="text-sm text-muted-foreground">
@@ -244,6 +288,7 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
                   <div key={insumo.id} className="flex items-center justify-between gap-4 py-3">
                     <div>
                       <p className="font-medium">{insumo.name}</p>
+                      {insumo.sku && <p className="text-xs text-muted-foreground">SKU {insumo.sku}</p>}
                       <p className={`text-xs ${existencia < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
                         {t('rawMaterials.production.stock', {
                           stock: `${existencia} ${formatUnitWithQuantity(existencia, insumo.unit)}`,
@@ -270,7 +315,17 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
           {aMandar.length > 0 && (
             <p className="text-sm rounded-lg bg-muted px-3 py-2" data-tour="production-dialog-summary">
               {t('rawMaterials.production.summary', {
-                items: aMandar.map(r => `${r.insumo.name}: ${r.cantidad} ${formatUnitWithQuantity(r.cantidad, r.insumo.unit)}`).join(' · '),
+                // «antes → después» (spec-b, Codex código r1 #10): lo que queda en existencia, aunque viniera en negativo.
+                items: aMandar
+                  .map(r => {
+                    const quedan = Math.round((Number(r.insumo.currentStock) + r.cantidad) * 1000) / 1000
+                    return t('rawMaterials.production.summaryItem', {
+                      name: r.insumo.name,
+                      quantity: `${r.cantidad} ${formatUnitWithQuantity(r.cantidad, r.insumo.unit)}`,
+                      after: `${quedan} ${formatUnitWithQuantity(quedan, r.insumo.unit)}`,
+                    })
+                  })
+                  .join(' · '),
               })}
             </p>
           )}

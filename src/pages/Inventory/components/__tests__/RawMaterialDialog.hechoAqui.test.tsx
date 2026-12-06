@@ -68,7 +68,26 @@ describe('Insumo · «Lo hacemos aquí» (D4)', () => {
     await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
     const cuerpo = m.update.mock.calls[0][2]
     expect(cuerpo).not.toHaveProperty('producedInHouse')
-    expect(cuerpo.costPerUnit).toBe(0)
+    // Ni el costo: una ficha abierta antes no regresa un costo viejo encima del que otro guardó (Codex código r1 #6).
+    expect(cuerpo).not.toHaveProperty('costPerUnit')
+    expect(cuerpo).not.toHaveProperty('avgCostPerUnit')
+  })
+
+  it('cambiar el costo sí lo manda, con el costo promedio igual', async () => {
+    editar({ producedInHouse: false, costPerUnit: 4 })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    fireEvent.change(document.getElementById('costPerUnit') as HTMLInputElement, { target: { value: '5' } })
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][2]).toMatchObject({ costPerUnit: 5, avgCostPerUnit: 5 })
+  })
+
+  it('un insumo comprado que ya estaba en $0 se puede renombrar (no se toca el costo ni la casilla)', async () => {
+    editar({ producedInHouse: false, costPerUnit: 0 })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][2]).not.toHaveProperty('costPerUnit')
   })
 
   it('desmarcarla con costo $0 no guarda y pide el costo o la casilla', async () => {

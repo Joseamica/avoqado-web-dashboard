@@ -75,7 +75,7 @@ async function setup(page: Page, opts: { perderRespuestas?: number } = {}) {
     const search = new URL(r.request().url()).searchParams.get('search') ?? ''
     const items = lista()
       .filter(i => i.name.toLowerCase().includes(search.toLowerCase()))
-      .map(i => ({ id: i.id, name: i.name, unit: i.unit, currentStock: String(i.currentStock) }))
+      .map(i => ({ id: i.id, name: i.name, sku: i.sku, unit: i.unit, currentStock: String(i.currentStock) }))
     return ok(r, { items, total: items.length, hasMore: false, nextOffset: null })
   })
   await page.route(ruta(/\/inventory\/production$/), r => {
@@ -106,7 +106,9 @@ test('registra 40 conchas y la lista de insumos cambia sin recargar; el buscador
   await expect(buscador).toBeFocused()
   await expect(buscador).toHaveValue('conc')
   await page.getByLabel('Cantidad de Concha horneada').fill('40')
-  await expect(page.locator('[data-tour="production-dialog-summary"]')).toContainText('Concha horneada: 40')
+  await expect(page.getByText('SKU C-CONCHA')).toBeVisible()
+  // Venía en −2: el resumen dice cuánto queda (Codex código r1 #10).
+  await expect(page.locator('[data-tour="production-dialog-summary"]')).toContainText('Concha horneada: 40 pzas (quedarán 38 pzas)')
   await page.locator('[data-tour="production-dialog-submit"]').click()
   await expect(page.getByText('Producción registrada').first()).toBeVisible()
   // 🔴 la prueba es la fila, no el aviso:

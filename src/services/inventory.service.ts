@@ -1,6 +1,7 @@
 import api from '@/api'
 import type { AxiosRequestConfig } from 'axios'
 import type { WasteReasonCode, WasteSummary } from '@/lib/inventoryWaste'
+import { TIEMPO_LIMITE_DEL_ENVIO_MS } from '@/lib/produccionPendiente'
 
 // ===========================================
 // RAW MATERIALS API
@@ -129,6 +130,8 @@ export const rawMaterialsApi = {
 export interface InsumoDeProduccion {
   id: string
   name: string
+  /** Distingue dos insumos con el mismo nombre (Codex código r1 #9). Opcional: un SERVIDOR anterior no lo manda. */
+  sku?: string
   unit: string
   /** Decimal en texto; puede ser negativo (ventas por receta sin piezas registradas). */
   currentStock: string
@@ -153,10 +156,12 @@ export const productionApi = {
       { params },
     ),
 
+  // Con tiempo límite: así «en camino» dura lo que dice VENTANA_DE_ENVIO_MS y después la pantalla puede decir «no se confirmó».
   register: (venueId: string, body: RegistroDeProduccion) =>
     api.post<{ success: boolean; data: { runId: string; replayed: boolean } }>(
       `/api/v1/dashboard/venues/${venueId}/inventory/production`,
       body,
+      { timeout: TIEMPO_LIMITE_DEL_ENVIO_MS },
     ),
 }
 
