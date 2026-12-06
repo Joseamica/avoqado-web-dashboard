@@ -110,6 +110,7 @@ import {
   getDevicePerformance,
   getDeviceRole,
   asignadasQueBloquean,
+  cuentasQueHeredaDelNegocio,
   llaveDeAngelPayEnOtroNegocio,
   looksLikeWindows,
   sePuedeVincular,
@@ -485,6 +486,19 @@ function TpvIdContent() {
   // Get assigned merchant accounts (full objects)
   const assignedMerchantIds = cuentasLeidas ?? []
   const assignedMerchantAccounts = merchantAccounts.filter((m: MerchantAccount) => assignedMerchantIds.includes(m.id))
+  // Las cuentas del negocio de la terminal: sin cuentas propias, cobra con ellas (misma llave que el resto del panel).
+  const terminalVenueId = terminalDetails?.venueId
+  const venuePaymentConfigQuery = useQuery({
+    queryKey: ['venue-payment-config', terminalVenueId],
+    queryFn: () => paymentProviderAPI.getVenuePaymentConfig(terminalVenueId!),
+    enabled: isSuperAdmin && Boolean(terminalVenueId) && canConfigurePayments(tpv?.capabilities),
+  })
+  const configDelNegocio = venuePaymentConfigQuery.data
+  const cuentasHeredadas = cuentasQueHeredaDelNegocio<MerchantAccount>(assignedMerchantIds, [
+    configDelNegocio?.primaryAccount,
+    configDelNegocio?.secondaryAccount,
+    configDelNegocio?.tertiaryAccount,
+  ])
   // Sólo lo que el SERVIDOR aceptaría vincular a ESTA terminal (marca y negocio del usuario de AngelPay).
   const sinAsignar = merchantAccounts.filter((m: MerchantAccount) => !assignedMerchantIds.includes(m.id))
   // El SERVIDOR revisa la lista completa: con una asignada que no pasa, cualquier vínculo nuevo fallaría.
@@ -1508,6 +1522,27 @@ function TpvIdContent() {
                                     </div>
                                   ))}
                                 </div>
+                              ) : cuentasHeredadas.length > 0 ? (
+                                <div className="space-y-2">
+                                  <p className="text-xs text-muted-foreground">
+                                    Esta terminal no tiene cuentas propias: cobra con las del negocio. Si le vinculas una, cobrará sólo con ésa.
+                                  </p>
+                                  {cuentasHeredadas.map((account: MerchantAccount) => (
+                                    <div key={account.id} className="flex items-center gap-3 rounded-lg border border-dashed border-border p-3">
+                                      <CreditCard className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm font-medium">{account.displayName || account.externalMerchantId}</p>
+                                        <p className="text-xs text-muted-foreground">{account.provider?.name || 'Proveedor desconocido'}</p>
+                                      </div>
+                                      <Badge variant="outline" className="shrink-0 text-xs font-normal text-muted-foreground">
+                                        Del negocio
+                                      </Badge>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : configDelNegocio === undefined ? (
+                                // Sin leer las cuentas del negocio no se afirma «no hay».
+                                <AvisoDeCarga query={venuePaymentConfigQuery} hayDatos={false} />
                               ) : (
                                 <p className="rounded-lg border border-dashed border-border p-3 text-center text-sm text-muted-foreground">
                                   No hay cuentas de comercio asignadas
