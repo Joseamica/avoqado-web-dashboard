@@ -4,6 +4,7 @@ import { resolvePermissions } from './permissionDependencies'
 import { expandirComodines } from './comodines'
 import { DEPENDENCIAS_DEL_EDITOR } from './__fixtures__/dependenciasDelEditor.fixture'
 import { CLASIFICACION, CASILLAS_DE_DINERO, casillasDelNivel, nivelDeLaLista, aplicarNivel, puedeConceder } from './nivelesDePermisos'
+import { cambiosDelRol } from './cambiosDelRol'
 import { StaffRole } from '@/types'
 
 const CATALOGO = Object.values(PERMISSION_CATEGORIES).flatMap(c => c.permissions as readonly string[])
@@ -123,15 +124,6 @@ describe('aplicarNivel — Codex r1 (D12)', () => {
   const visibles = new Set(CATALOGO)
   const base = { visibles, dependencias: DEPENDENCIAS_DEL_EDITOR, puestoDeQuienEdita: StaffRole.OWNER }
 
-  it('lo que el nivel arrastra a una categoría oculta sube en el aviso', () => {
-    const ocultas = new Set(PERMISSION_CATEGORIES.TABLES.permissions as readonly string[])
-    const vis = new Set(CATALOGO.filter(p => !ocultas.has(p)))
-    const r = aplicarNivel('basico', { ...base, visibles: vis, actuales: [] })
-    const arrastradas = r.marcadas.filter(p => ocultas.has(p))
-    expect(arrastradas.length).toBeGreaterThan(0)
-    for (const p of arrastradas) expect(r.suben).toContain(p)
-  })
-
   it('lo ya marcado no intenta conceder de nuevo sus requisitos (el PUT no lleva lo que quien edita no puede dar)', () => {
     // Un puesto que ya trae una casilla con requisito ausente y no concedible: se queda como está y no arrastra nada.
     const actuales = [...casillasDelNivel('completo')].filter(p => p !== 'tpv-commands:bulk')
@@ -156,5 +148,38 @@ describe('aplicarNivel — Codex r1 (D12)', () => {
       'billing:tokens:purchase',
     ])
       expect(CASILLAS_DE_DINERO).toContain(p)
+  })
+
+  it('rumbo C: un nivel no toca una categoría oculta ni arrastra de ella; la casilla que lo necesitaba se omite', () => {
+    const ocultas = new Set(PERMISSION_CATEGORIES.TABLES.permissions as readonly string[])
+    const vis = new Set(CATALOGO.filter(p => !ocultas.has(p)))
+    const r = aplicarNivel('basico', { ...base, visibles: vis, actuales: [] })
+    expect(r.marcadas.filter(p => ocultas.has(p))).toEqual([])
+    expect(r.cambios.marcar.filter(p => ocultas.has(p))).toEqual([])
+    expect(r.omitidas.length).toBeGreaterThan(0)
+  })
+
+  it('rumbo C: bajar de nivel no quita una casilla de la que depende un permiso sin casilla (venues:manage)', () => {
+    const actuales = [...casillasDelNivel('completo'), 'venues:manage']
+    const r = aplicarNivel('basico', { ...base, actuales })
+    expect(r.marcadas).toContain('venues:manage')
+    expect(r.marcadas).toContain('venues:read')
+    expect(r.cambios.desmarcar).not.toContain('venues:manage')
+    expect(r.cambios.desmarcar).not.toContain('venues:read')
+    expect(r.noQuitadas).toContain('venues:read')
+  })
+
+  it('rumbo C: el aviso (cambios) sale de la misma función que arma el PUT', () => {
+    const actuales = casillasDelNivel('basico')
+    const r = aplicarNivel('ampliado', { ...base, actuales })
+    expect(r.cambios).toEqual(cambiosDelRol(actuales, r.marcadas, DEPENDENCIAS_DEL_EDITOR))
+    expect(r.suben).toEqual(r.cambios.marcar)
+    expect(r.bajan).toEqual(r.cambios.desmarcar)
+  })
+
+  it('rumbo C: nunca marca algo sin casilla ni de categoría oculta por arrastre', () => {
+    const r = aplicarNivel('completo', { ...base, actuales: [] })
+    const fuera = r.cambios.marcar.filter(p => !visibles.has(p))
+    expect(fuera).toEqual([])
   })
 })

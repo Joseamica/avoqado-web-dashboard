@@ -432,3 +432,49 @@ describe('Roles y permisos — «Todos los permisos» se llama igual en la tabla
     expect(radio('personalizar')).toHaveAttribute('aria-checked', 'false')
   })
 })
+
+describe('Roles y permisos — rumbo C: el aviso es lo que se guarda', () => {
+  const marcarDelAviso = () =>
+    screen
+      .getAllByTestId(/^aviso-marcar-/)
+      .map(e => e.getAttribute('data-testid')!.replace('aviso-marcar-', ''))
+      .sort()
+
+  it('el aviso lista TODO lo que sube, también «Gestionar tipos de pago» que no está en la lista de dinero, igual que el PUT', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
+    const aviso = await screen.findByRole('dialog')
+    expect(aviso).toHaveTextContent('Gestionar tipos de pago')
+    const delAviso = marcarDelAviso()
+    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
+    const [, , cambios] = await guardar()
+    expect([...cambios.marcar].sort()).toEqual(delAviso)
+  })
+
+  it('el aviso lista TODO lo que baja, igual que el PUT', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('ampliado')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-basico', {}, ESPERA))
+    const aviso = await screen.findByRole('dialog')
+    const bajan = screen
+      .getAllByTestId(/^aviso-desmarcar-/)
+      .map(e => e.getAttribute('data-testid')!.replace('aviso-desmarcar-', ''))
+      .sort()
+    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
+    const [, , cambios] = await guardar()
+    expect([...cambios.desmarcar].sort()).toEqual(bajan)
+  })
+
+  it('repetir un nivel con casillas omitidas no dice «ya tiene exactamente ese nivel»', async () => {
+    auth.staffInfo.role = StaffRole.ADMIN
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aplicar nivel' }))
+    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
+    const aviso = await screen.findByRole('dialog')
+    expect(aviso).not.toHaveTextContent('ya tiene exactamente ese nivel')
+    expect(aviso).toHaveTextContent('No se aplicaron')
+  })
+})

@@ -12,7 +12,7 @@
  */
 import { PERMISSION_CATEGORIES, DEFAULT_PERMISSIONS } from './defaultPermissions'
 import { resolvePermissions } from './permissionDependencies'
-import { loQueNecesita, type Dependencias } from './cambiosDelRol'
+import { cambiosDelRol, loQueNecesita, losQueLoNecesitan, type CambiosDeCasillas, type Dependencias } from './cambiosDelRol'
 
 export type NivelDePermisos = 'basico' | 'ampliado' | 'completo'
 type Clase = NivelDePermisos | 'fuera'
@@ -460,40 +460,74 @@ export interface OpcionesDeNivel {
 export interface ResultadoDeNivel {
   /** La lista completa que queda marcada. */
   marcadas: string[]
-  /** Casillas del nivel que NO se marcaron porque quien edita no puede conceder ellas o lo que necesitan. */
+  /** Casillas del nivel que NO se marcaron (quien edita no puede conceder ellas o lo que necesitan, o lo que necesitan no es visible). */
   omitidas: string[]
-  /** Lo que sube y lo que baja frente a lo que tenía, sólo casillas visibles. */
+  /** Casillas que el nivel apagaría pero se quedan prendidas porque algo que no se ve (o que sigue prendido) depende de ellas. */
+  noQuitadas: string[]
+  /** LO QUE SE GUARDA: el mismo cálculo que arma el PUT (`cambiosDelRol`). El aviso sale de aquí, sin otra cuenta. */
+  cambios: CambiosDeCasillas
+  /** Alias de `cambios.marcar` y `cambios.desmarcar`. */
   suben: string[]
   bajan: string[]
 }
 
 /**
- * Aplica un nivel: lo VISIBLE queda exactamente como el nivel; lo oculto y lo que no tiene casilla se conserva. Una casilla
- * que quien edita no puede conceder (o cuyo requisito no puede conceder) se omite y se devuelve en `omitidas`.
+ * Aplica un nivel (rumbo C, founder 5-dic): el nivel SÓLO marca las casillas que el dueño ve en pantalla. Lo oculto y lo que no
+ * tiene casilla (p. ej. `venues:manage`) se queda exactamente como estaba; nunca se arrastra algo de ahí. Una casilla del nivel
+ * que necesita algo oculto (y no marcado), o que quien edita no puede conceder, se omite; una casilla que habría que apagar
+ * pero de la que depende algo no visible (o algo que sigue prendido) se queda prendida. Todo se dice en el resultado.
  */
 export function aplicarNivel(nivel: NivelDePermisos, o: OpcionesDeNivel): ResultadoDeNivel {
   const actuales = new Set(o.actuales)
-  const omitidas: string[] = []
-  const ok = new Set<string>()
-  for (const p of casillasDelNivel(nivel).filter(x => o.visibles.has(x))) {
-    // Lo que ya tiene el puesto se queda y no se vuelve a «conceder». Lo nuevo, con todo lo que arrastra, lo tiene que poder dar quien edita.
-    if (actuales.has(p)) {
-      ok.add(p)
-      continue
+  const omitidas = new Set<string>()
+  const noQuitadas = new Set<string>()
+  const deseadas = new Set(casillasDelNivel(nivel).filter(x => o.visibles.has(x)))
+  const necesita = (p: string) => loQueNecesita(p, o.dependencias)
+  let cambio = true
+  while (cambio) {
+    cambio = false
+    // Encender: todo lo nuevo que hace falta tiene que ser visible y concedible; si no, la casilla se omite.
+    for (const p of [...deseadas]) {
+      if (actuales.has(p)) continue
+      const faltan = [p, ...necesita(p).filter(d => !actuales.has(d))]
+      const sePuede = faltan.every(x => o.visibles.has(x) && puedeConceder(o.puestoDeQuienEdita, x))
+      if (!sePuede) {
+        deseadas.delete(p)
+        omitidas.add(p)
+        cambio = true
+        continue
+      }
+      for (const d of faltan)
+        if (!deseadas.has(d)) {
+          deseadas.add(d)
+          cambio = true
+        }
     }
-    const nuevas = [p, ...loQueNecesita(p, o.dependencias).filter(d => !actuales.has(d))]
-    if (nuevas.some(x => !puedeConceder(o.puestoDeQuienEdita, x))) omitidas.push(p)
-    else ok.add(p)
+    // Apagar: una casilla visible prendida que el nivel no quiere se queda si algo prendido que NO se apaga depende de ella.
+    const quedan = new Set([...deseadas, ...[...actuales].filter(x => !o.visibles.has(x))])
+    for (const q of [...actuales].filter(x => o.visibles.has(x) && !deseadas.has(x))) {
+      const dependientesQueQuedan = losQueLoNecesitan([q], quedan, o.dependencias)
+      if (dependientesQueQuedan.length > 0) {
+        deseadas.add(q)
+        noQuitadas.add(q)
+        quedan.add(q)
+        cambio = true
+      }
+    }
+    // Lo que se queda prendido arrastra su cadena: nada de lo que necesita se apaga.
+    for (const x of [...deseadas, ...[...actuales].filter(y => !o.visibles.has(y))]) {
+      for (const d of necesita(x)) {
+        if (actuales.has(d) && o.visibles.has(d) && !deseadas.has(d)) {
+          deseadas.add(d)
+          noQuitadas.add(d)
+          cambio = true
+        }
+      }
+    }
   }
-  // Lo oculto y lo que no tiene casilla se conserva; lo que el nivel arrastra para lo NUEVO se marca igual que lo haría el guardado.
-  const arrastradas = [...ok].filter(p => !actuales.has(p)).flatMap(p => loQueNecesita(p, o.dependencias))
-  const conservadas = [...actuales].filter(p => !o.visibles.has(p))
-  const marcadas = [...new Set([...conservadas, ...ok, ...arrastradas])]
-  const antes = new Set([...actuales].filter(p => o.visibles.has(p)))
-  // Lo que sube cuenta TODO lo que queda marcado y antes no (también lo arrastrado a categorías ocultas).
-  const suben = marcadas.filter(p => !actuales.has(p))
-  const bajan = [...antes].filter(p => !ok.has(p))
-  return { marcadas, omitidas, suben, bajan }
+  const marcadas = [...new Set([...[...actuales].filter(p => !o.visibles.has(p)), ...deseadas])]
+  const cambios = cambiosDelRol(o.actuales, marcadas, o.dependencias)
+  return { marcadas, omitidas: [...omitidas], noQuitadas: [...noQuitadas], cambios, suben: cambios.marcar, bajan: cambios.desmarcar }
 }
 
 /** Las casillas visibles de una lista de categorías (clave de `PERMISSION_CATEGORIES`). */

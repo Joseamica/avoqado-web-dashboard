@@ -25,17 +25,12 @@ import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { expandirComodines } from '@/lib/permissions/comodines'
 import { cambiosDelRol, loQueNecesita, losQueLoNecesitan } from '@/lib/permissions/cambiosDelRol'
-import {
-  CASILLAS_DE_DINERO,
-  aplicarNivel,
-  nivelDeLaLista,
-  type NivelDePermisos,
-  type ResultadoDeNivel,
-} from '@/lib/permissions/nivelesDePermisos'
+import { aplicarNivel, nivelDeLaLista, type NivelDePermisos, type ResultadoDeNivel } from '@/lib/permissions/nivelesDePermisos'
 import { categoriaTrasBuscar, filterPermissionsBySearch, formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 import PermissionSearch from './PermissionSearch'
 import NivelDelPuesto from './NivelDelPuesto'
+import AvisoDeNivel from './AvisoDeNivel'
 import { useCategoriasVisibles } from './useCasillasVisibles'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
@@ -763,32 +758,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
     setNivelPendiente(null)
   }, [nivelPendiente])
-  const textoDelAviso = (() => {
-    if (!nivelPendiente) return ''
-    const { resultado } = nivelPendiente
-    const nombres = (ps: string[]) =>
-      new Intl.ListFormat(undefined, { type: 'conjunction' }).format(ps.map(p => formatPermissionLabel(p, t)))
-    if (resultado.suben.length === 0 && resultado.bajan.length === 0)
-      return [
-        t('rolePermissions.niveles.aviso.sinCambios'),
-        resultado.omitidas.length > 0 ? t('rolePermissions.niveles.aviso.omitidas', { lista: nombres(resultado.omitidas) }) : '',
-      ]
-        .filter(Boolean)
-        .join(' ')
-    const dineroSube = resultado.suben.filter(p => CASILLAS_DE_DINERO.includes(p))
-    const dineroBaja = resultado.bajan.filter(p => CASILLAS_DE_DINERO.includes(p))
-    const gente = currentRolePermission?.staffCount ?? 0
-    return [
-      gente > 0 ? t('rolePermissions.niveles.aviso.personas', { count: gente }) : t('rolePermissions.niveles.aviso.personasCero'),
-      t('rolePermissions.niveles.aviso.cambios', { suben: resultado.suben.length, bajan: resultado.bajan.length }),
-      dineroSube.length > 0 ? t('rolePermissions.niveles.aviso.dineroSube', { lista: nombres(dineroSube) }) : '',
-      dineroBaja.length > 0 ? t('rolePermissions.niveles.aviso.dineroBaja', { lista: nombres(dineroBaja) }) : '',
-      resultado.omitidas.length > 0 ? t('rolePermissions.niveles.aviso.omitidas', { lista: nombres(resultado.omitidas) }) : '',
-    ]
-      .filter(Boolean)
-      .join(' ')
-  })()
-
   // Header actions
   const headerActions = (
     <div className="flex items-center gap-2">
@@ -1112,18 +1081,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         variant="destructive"
       />
 
-      {/* Aplicar un nivel: siempre dice a cuánta gente cambia y qué dinero sube o baja */}
-      <SimpleConfirmDialog
-        open={nivelPendiente !== null}
-        onOpenChange={abierto => !abierto && setNivelPendiente(null)}
-        title={t('rolePermissions.niveles.aviso.titulo', {
-          nivel: nivelPendiente ? t(`rolePermissions.niveles.${nivelPendiente.nivel}.nombre`) : '',
-        })}
-        message={textoDelAviso}
-        confirmLabel={t('rolePermissions.niveles.aviso.aplicar')}
-        cancelLabel={t('rolePermissions.cancel')}
-        onConfirm={confirmarNivel}
-      />
+      {/* Aplicar un nivel: el aviso sale de los mismos cambios que se guardan */}
+      {nivelPendiente && (
+        <AvisoDeNivel
+          nivel={nivelPendiente.nivel}
+          resultado={nivelPendiente.resultado}
+          personas={currentRolePermission?.staffCount ?? 0}
+          onCancelar={() => setNivelPendiente(null)}
+          onAplicar={confirmarNivel}
+        />
+      )}
 
       {/* Revert dialog */}
       <SimpleConfirmDialog
