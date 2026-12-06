@@ -158,6 +158,8 @@ export function QuickCreateRawMaterialSheet({ open, onOpenChange, initialName, o
                 ))}
               </SelectContent>
             </Select>
+            {/* hz:fadcb147:D40: la unidad ya no se cambia después de crear el ingrediente. */}
+            <p className="text-xs text-muted-foreground">{t('rawMaterials.fieldHelp.unitChooseCarefully')}</p>
           </div>
 
           {/* Cost Per Unit */}

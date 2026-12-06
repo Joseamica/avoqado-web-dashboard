@@ -14,7 +14,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { RawMaterialPresentationsSection } from './RawMaterialPresentationsSection'
 import { useToast } from '@/hooks/use-toast'
-import { rawMaterialsApi, type RawMaterial, type CreateRawMaterialDto } from '@/services/inventory.service'
+import { rawMaterialsApi, type RawMaterial, type CreateRawMaterialDto, type UpdateRawMaterialDto } from '@/services/inventory.service'
 import { supplierService } from '@/services/supplier.service'
 import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkles, Timer, Truck } from 'lucide-react'
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
@@ -193,14 +193,19 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     [t],
   )
 
-  const unitOptions = useMemo<SearchableSelectOption[]>(
-    () =>
-      ALL_UNIT_OPTIONS.map(unit => ({
-        value: unit.value,
-        label: `${unit.label} (${t(`units.${unit.value}`)})`,
-      })),
-    [t],
-  )
+  const unidadGuardada = rawMaterial?.unit
+  const unitOptions = useMemo<SearchableSelectOption[]>(() => {
+    const opciones: SearchableSelectOption[] = ALL_UNIT_OPTIONS.map(unit => ({
+      value: unit.value,
+      label: `${unit.label} (${t(`units.${unit.value}`)})`,
+    }))
+    // hz:fadcb147:D40 (Codex r3 #5): una unidad válida que esta lista no ofrece (hora, °C…, dada de alta por API o MCP)
+    // se muestra igual; si no, el campo apagado diría «Seleccionar unidad».
+    if (unidadGuardada && !opciones.some(o => o.value === unidadGuardada)) {
+      opciones.push({ value: unidadGuardada, label: t(`units.${unidadGuardada}`) })
+    }
+    return opciones
+  }, [t, unidadGuardada])
 
   // Reset form when dialog opens with edit data
   useEffect(() => {
@@ -317,7 +322,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
   // Update mutation
   const updateMutation = useMutation({
-    mutationFn: (data: CreateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.update(venueId, rawMaterial!.id, data),
+    mutationFn: (data: UpdateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.update(venueId, rawMaterial!.id, data),
     onSuccess: async () => {
       if (selectedSuppliers.length > 0) {
         await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'))
@@ -386,17 +391,19 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       return
     }
 
-    const payload = {
-      ...data,
+    // En edición la existencia no viaja (sólo cambia con «Ajustar Stock»): una existencia negativa, que deja una venta sin
+    // existencia, tumbaba el guardado con 400 en un SERVIDOR que exige ≥ 0 (hz:fadcb147:D40).
+    const comun = {
       gtin: data.gtin?.trim() || undefined, // Omit empty GTIN — backend Zod rejects null
       avgCostPerUnit: data.costPerUnit,
       supplierIds: selectedSuppliers.map(s => s.value),
     }
 
     if (mode === 'create') {
-      createMutation.mutate(payload)
+      createMutation.mutate({ ...data, ...comun })
     } else {
-      updateMutation.mutate(payload)
+      const { currentStock: _existencia, ...sinExistencia } = data
+      updateMutation.mutate({ ...sinExistencia, ...comun })
     }
   }
 
@@ -529,7 +536,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                 searchPlaceholder={t('rawMaterials.searchUnit')}
                 emptyMessage={t('rawMaterials.noUnitFound')}
                 size="lg"
+                disabled={mode === 'edit'}
               />
+              {/* hz:fadcb147:D40 (founder, 5-dic): la unidad se elige al crear y ya no se cambia; cambiarla no convertiría lo
+                  registrado (5 kg leídos como 5 g). El SERVIDOR contesta 409 UNIDAD_FIJA si llega otra. */}
+              <p className="text-xs text-muted-foreground mt-1">
+                {t(mode === 'edit' ? 'rawMaterials.fieldHelp.unitLocked' : 'rawMaterials.fieldHelp.unitChooseCarefully')}
+              </p>
             </div>
           </div>
         </section>

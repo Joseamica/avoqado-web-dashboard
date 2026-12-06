@@ -21,7 +21,7 @@ export function PhotoEvidenceModal({ entry, type, open, onClose }: PhotoEvidence
   const lat = type === 'clockIn' || type === 'facade' ? entry.clockInLat : entry.clockOutLat
   const lon = type === 'clockIn' || type === 'facade' ? entry.clockInLon : entry.clockOutLon
   const time = type === 'clockIn' || type === 'facade' ? entry.clockIn : entry.clockOut
-  const label = type === 'clockIn' ? 'Foto Entrada' : type === 'facade' ? 'Foto Mueble' : type === 'deposit' ? 'Voucher de Deposito' : 'Foto Salida'
+  const label = type === 'clockIn' ? 'Foto Entrada' : type === 'facade' ? 'Foto Mueble' : type === 'deposit' ? 'Voucher de Depósito' : 'Foto Salida'
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>

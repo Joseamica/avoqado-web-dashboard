@@ -69,18 +69,33 @@ export function useGeneratePolicies() {
               ...(detenidos > 0 ? [t('journal.toast.generateStuckFee', { count: detenidos })] : []),
             ].join(' ')
           : undefined
+      // D16: un pedido cancelado cuya póliza usa una cuenta ya inactiva no se anula (se anula con las mismas cuentas): se dice cuál.
+      // El catálogo no tiene botón para reactivarla, así que el texto pide a soporte; al volver a generar se anula solo.
+      const sinAnular = r.espejosPendientesPorCuentaInactiva
+      const descripcion =
+        [
+          esperan,
+          sinAnular && t('journal.toast.generateInactiveAccount', { count: sinAnular.pendientes, cuentas: sinAnular.cuentas.join(', ') }),
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined
       if (r.missingMappings.length > 0) {
         toast({ title: t('journal.toast.generateMapping'), description: r.missingMappings.join(', '), variant: 'destructive' })
       } else if (r.posted === 0) {
-        toast({ title: t('journal.toast.generateNone', { already: r.alreadyPosted }), description: esperan })
+        toast({ title: t('journal.toast.generateNone', { already: r.alreadyPosted }), description: descripcion })
       } else {
-        toast({ title: t('journal.toast.generated', { posted: r.posted }), description: esperan })
+        toast({ title: t('journal.toast.generated', { posted: r.posted }), description: descripcion })
       }
     },
-    onError: (err: any) => {
+    onError: (err: any, period) => {
+      const data = err?.response?.data
       toast({
         title: t('journal.toast.generateError'),
-        description: err?.response?.data?.message ?? err?.message ?? '',
+        // D14: el mes cerrado se dice en el idioma del panel (el servidor lo manda en español).
+        description:
+          data?.code === 'CONTABILIDAD_PERIODO_CERRADO' && period
+            ? t('journal.toast.generatePeriodClosed', { period })
+            : (data?.message ?? err?.message ?? ''),
         variant: 'destructive',
       })
     },

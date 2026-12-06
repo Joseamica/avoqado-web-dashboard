@@ -7,7 +7,7 @@
 
 import React, { useMemo } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Building2, Store, Users, BarChart3, ChevronsUpDown, ChevronRight, Receipt, MapPin, Clock, Smartphone } from 'lucide-react'
+import { LayoutDashboard, Building2, Store, Users, BarChart3, ChevronsUpDown, ChevronRight, Receipt, MapPin, Clock, Smartphone, ScrollText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { useAuth } from '@/context/AuthContext'
@@ -99,6 +99,12 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                 },
               ]
             : []),
+          // hz:0b19f986:D8: la bitácora de la organización (quién cambió qué), igual que en la vista clásica.
+          {
+            name: t('organization:sidebar.activityLog'),
+            href: `${basePath}/activity-log`,
+            icon: ScrollText,
+          },
         ],
       },
       {
@@ -145,7 +151,8 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                       {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi Organización' })}
                     </span>
                     <span className="text-xs truncate text-muted-foreground">
-                      {venues.length} {t('organization:venues', { defaultValue: 'tiendas' })}
+                      {/* hz:0b19f986:D9: `organization:venues` es un objeto (pintaba el error de i18next); texto con plural. */}
+                      {t('organization:venuesCount', { count: venues.length })}
                     </span>
                   </div>
                   <ChevronsUpDown className="ml-auto" />

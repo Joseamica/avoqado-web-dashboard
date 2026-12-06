@@ -8,7 +8,7 @@ import { cambioDeCifra } from '@/lib/cambioDeCifra'
 import { useSocket } from '@/context/SocketContext'
 import { usePaymentSocketEvents, type PaymentSocketEvent } from '@/hooks/use-payment-socket-events'
 import { DateTime } from 'luxon'
-import { diasDeNegocio } from '@/lib/diasDeNegocio'
+import { diasDeNegocio, HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import {
   DashboardProgressiveService,
   type DesgloseDeVentas,
@@ -82,13 +82,22 @@ const FAMILIAS = ['basic_metrics', 'home_ventas', 'home_indicadores', 'home_vent
  * `conIndicadores`: pide órdenes y reservas (sólo «Gráficas (Home)» las enseña, y sólo si su tablero las trae).
  * `relojEnPausa`: la comparación no está a la vista (otra pestaña del Inicio): el reloj no pide nada y se pone al día al volver.
  * `conVentasPorHora`: la fila «Ventas por hora laboral» del Inicio (hz:117e7d39:D5; sólo restaurantes y con permiso de Asistencia).
+ * `conDiaDeNegocio`: los días van de 4:00 a. m. a 4:00 a. m. (hz:117e7d39:D6): los rangos por omisión cortan a `HORA_DE_CORTE` y cada
+ * petición lleva la marca `diaDeNegocio=1`. Sólo el Inicio la pasa; «Gráficas (Home)» (legacy) no, y queda con el calendario.
  */
 export const useDashboardData = ({
   conDesglose = false,
   conIndicadores = false,
   relojEnPausa = false,
   conVentasPorHora = false,
-}: { conDesglose?: boolean; conIndicadores?: boolean; relojEnPausa?: boolean; conVentasPorHora?: boolean } = {}) => {
+  conDiaDeNegocio = false,
+}: {
+  conDesglose?: boolean
+  conIndicadores?: boolean
+  relojEnPausa?: boolean
+  conVentasPorHora?: boolean
+  conDiaDeNegocio?: boolean
+} = {}) => {
   const { t } = useTranslation('home')
   const queryClient = useQueryClient()
   const { venueId } = useCurrentVenue()
@@ -98,6 +107,7 @@ export const useDashboardData = ({
 
   // Get venue timezone for date calculations
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
+  const hora = conDiaDeNegocio ? HORA_DE_CORTE : 0
 
   const [compareType, setCompareType] = useState<ComparisonPeriod>('day')
   const [comparisonLabel, setComparisonLabel] = useState(t('comparison.yesterday'))
@@ -105,51 +115,51 @@ export const useDashboardData = ({
 
   // Define ranges using venue timezone — default to Today
   const [selectedRange, setSelectedRange] = useState(() => {
-    return getToday(venueTimezone)
+    return getToday(venueTimezone, hora)
   })
 
   const [compareRange, setCompareRange] = useState(() => {
-    return getYesterday(venueTimezone)
+    return getYesterday(venueTimezone, hora)
   })
 
   // Initialize progressive loading service
-  const dashboardService = useMemo(() => new DashboardProgressiveService(venueId), [venueId])
+  const dashboardService = useMemo(() => new DashboardProgressiveService(venueId, conDiaDeNegocio), [venueId, conDiaDeNegocio])
 
   // Handler for "Today" filter
   const handleToday = useCallback(() => {
-    const todayRange = getToday(venueTimezone)
-    const yesterdayRange = getYesterday(venueTimezone)
+    const todayRange = getToday(venueTimezone, hora)
+    const yesterdayRange = getYesterday(venueTimezone, hora)
 
     setSelectedRange(todayRange)
     setCompareRange(yesterdayRange)
     setCompareType('day')
     setComparisonLabel(t('comparison.yesterday'))
     setActiveFilter('today')
-  }, [t, venueTimezone])
+  }, [t, venueTimezone, hora])
 
   // Handler for "Last 7 days" filter
   const handleLast7Days = useCallback(() => {
-    const range = getLast7Days(venueTimezone)
-    const prevRange = getPreviousPeriod(range, venueTimezone)
+    const range = getLast7Days(venueTimezone, hora)
+    const prevRange = getPreviousPeriod(range, venueTimezone, hora)
 
     setSelectedRange(range)
     setCompareRange(prevRange)
     setCompareType('week')
     setComparisonLabel(t('comparison.prev7days'))
     setActiveFilter('7days')
-  }, [t, venueTimezone])
+  }, [t, venueTimezone, hora])
 
   // Handler for "Last 30 days" filter
   const handleLast30Days = useCallback(() => {
-    const range = getLast30Days(venueTimezone)
-    const prevRange = getPreviousPeriod(range, venueTimezone)
+    const range = getLast30Days(venueTimezone, hora)
+    const prevRange = getPreviousPeriod(range, venueTimezone, hora)
 
     setSelectedRange(range)
     setCompareRange(prevRange)
     setCompareType('month')
     setComparisonLabel(t('comparison.prev30days'))
     setActiveFilter('30days')
-  }, [t, venueTimezone])
+  }, [t, venueTimezone, hora])
 
   // hz:117e7d39:D9: si el periodo actual va a la mitad, el anterior se lee «hasta la misma hora» (como el Resumen de ventas): «Hoy» a
   // las 12:00 contra «Ayer» completo decía que habías bajado.
@@ -280,11 +290,11 @@ export const useDashboardData = ({
   })
 
   // hz:117e7d39:D5: «Ventas por hora laboral» en días de negocio (4:00 a. m.). UNA lectura trae el periodo y su comparación, que el
-  // SERVIDOR corta a la misma hora si el periodo va a la mitad: no hay dos lecturas que se mezclen. Las fechas dependen del reloj
-  // (antes de las 4:00, «Hoy» es el día de negocio de ayer): al pasar las 4:00, el siguiente paso pide el día nuevo.
+  // SERVIDOR corta a la misma hora si el periodo va a la mitad: no hay dos lecturas que se mezclen. Cada extremo del periodo es su día
+  // de negocio (hz:117e7d39:D6): al pasar las 4:00, el Inicio mueve el periodo (`periodoEnCurso`) y con él se pide el día nuevo.
   const diasPorHora = useMemo(
-    () => diasDeNegocio(selectedRange, compareRange, venueTimezone, new Date(ahora)),
-    [selectedRange, compareRange, venueTimezone, ahora],
+    () => diasDeNegocio(selectedRange, compareRange, venueTimezone, hora),
+    [selectedRange, compareRange, venueTimezone, hora],
   )
   // Más de 366 días el SERVIDOR no los lee: la fila lo dice y no se pide (Codex panel r2 #6).
   const porHoraDemasiadosDias =

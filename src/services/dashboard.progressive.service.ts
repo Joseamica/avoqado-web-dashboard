@@ -1,4 +1,5 @@
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 // Types for chunked data loading
 /** «Ventas netas», brutas, descuentos y devoluciones del Inicio: las mismas del Resumen de ventas (Asana 1221065540549451). */
@@ -93,9 +94,12 @@ export interface DateRange {
 // API service for progressive dashboard data loading
 export class DashboardProgressiveService {
   private venueId: string
+  /** hz:117e7d39:D6: la marca del día de negocio en cada petición. Sólo el Inicio la pide; «Gráficas (Home)» y su exporte, no. */
+  private marca: Partial<typeof DIA_DE_NEGOCIO>
 
-  constructor(venueId: string) {
+  constructor(venueId: string, diaDeNegocio = false) {
     this.venueId = venueId
+    this.marca = diaDeNegocio ? DIA_DE_NEGOCIO : {}
   }
 
   // Get basic metrics (priority load)
@@ -105,7 +109,7 @@ export class DashboardProgressiveService {
    */
   async getVentasDelInicio(dateRange: DateRange): Promise<{ ventas: DesgloseDeVentas | null }> {
     const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/basic-metrics/ventas`, {
-      params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString() },
+      params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString(), ...this.marca },
     })
     return response.data
   }
@@ -116,6 +120,7 @@ export class DashboardProgressiveService {
         fromDate: dateRange.from.toISOString(),
         toDate: dateRange.to.toISOString(),
         responseMode: 'aggregated-v1',
+        ...this.marca,
       },
     })
     return response.data
@@ -138,6 +143,7 @@ export class DashboardProgressiveService {
           kind,
           limit: 500,
           ...(cursor ? { cursor } : {}),
+          ...this.marca,
         },
       })
       const page = response.data as { items?: any[]; nextCursor?: string | null; legacyUnavailable?: true }
@@ -182,6 +188,7 @@ export class DashboardProgressiveService {
       params: {
         fromDate: dateRange.from.toISOString(),
         toDate: dateRange.to.toISOString(),
+        ...this.marca,
       },
     })
     return response.data
@@ -189,7 +196,7 @@ export class DashboardProgressiveService {
 
   async getIndicadores(dateRange: DateRange): Promise<IndicadoresDelTablero> {
     const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/metrics/indicadores`, {
-      params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString() },
+      params: { fromDate: dateRange.from.toISOString(), toDate: dateRange.to.toISOString(), ...this.marca },
     })
     return response.data
   }
@@ -199,7 +206,10 @@ export class DashboardProgressiveService {
     dias: { desde: string; hasta: string; anteriorDesde: string; anteriorHasta: string; mover: string },
     signal?: AbortSignal,
   ): Promise<VentasPorHoraLaboral> {
-    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/ventas-por-hora-laboral`, { params: dias, signal })
+    const response = await api.get(`/api/v1/dashboard/venues/${this.venueId}/ventas-por-hora-laboral`, {
+      params: { ...dias, ...this.marca },
+      signal,
+    })
     return response.data
   }
 
@@ -219,6 +229,7 @@ export class DashboardProgressiveService {
       params: {
         fromDate: dateRange.from.toISOString(),
         toDate: dateRange.to.toISOString(),
+        ...this.marca,
       },
     })
     return response.data

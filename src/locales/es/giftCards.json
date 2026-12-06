@@ -303,6 +303,7 @@
     "pending": {
       "title": "Pendientes de revisión contable",
       "help": "Estas operaciones no generan póliza automática: una tarjeta vendida es saldo que le debes al cliente, no una venta. Revísalas con tu contador.",
+      "calendarDays": "Los pendientes contables van por día de calendario (de 12:00 a. m. a 11:59 p. m.).",
       "error": "No pudimos cargar los pendientes.",
       "empty": "No hay pendientes en este periodo.",
       "notice": "Estos cobros no generan póliza automática: regístralos a mano en la contabilidad. El costo de la mercancía que se pagó con saldo ya está en la póliza de costo de ventas; falta el ingreso del canje y, en la venta de tarjetas, el saldo que se le debe al cliente.",

@@ -4,6 +4,9 @@ import { Link } from 'react-router-dom'
 import { DateTime } from 'luxon'
 import { AlertTriangle, Download, Info, Loader2 } from 'lucide-react'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { fechaDelNegocio } from '@/components/fechasDelSelector'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -23,8 +26,11 @@ import { cn } from '@/lib/utils'
 import type { PendingAccountingKind, PendingAccountingRow } from '@/types/giftCard'
 import { avisoDeError, esIdiomaEspanol } from '../giftCardText'
 
+// «Hasta» es hoy de calendario: los pendientes contables van así (hz:117e7d39:D6, Codex plan r2 #7) y a la 1:30 no pierden las horas de
+// hoy. El resumen lee los mismos días como días de negocio (la marca): hasta hoy cubre lo que va del día de negocio en curso. «Desde» es el
+// día 1 del mes del HOY DE NEGOCIO (Codex código r1 #7): el 1-dic a la 1:30 todavía es el 30-nov, y el mes es noviembre, como en el MCP.
 const hoyEn = (zona: string) => DateTime.now().setZone(zona).toISODate() ?? ''
-const inicioDeMesEn = (zona: string) => DateTime.now().setZone(zona).startOf('month').toISODate() ?? ''
+const inicioDeMesEn = (zona: string) => fechaDelNegocio(new Date(), zona, HORA_DE_CORTE).startOf('month').toISODate() ?? ''
 /** Orden fijo de los totales por tipo (D5 r1, I2): venta y su cancelación (pasivo), pago con saldo y su reverso (canje). */
 const TIPOS_DE_PENDIENTE: readonly PendingAccountingKind[] = ['VENTA_DE_TARJETAS', 'CANCELACION_DE_VENTA', 'COBRO_CON_SALDO', 'REVERSO_DE_SALDO']
 
@@ -131,7 +137,11 @@ export function GiftCardReports({ venueId }: { venueId: string }) {
             {t('reports.rangeError')}
           </p>
         )}
-        <h2 className="text-base font-semibold">{t('reports.summaryTitle')}</h2>
+        {/* El resumen va por día de negocio (4:00 a. m.); los pendientes, más abajo, por día de calendario. */}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-base font-semibold">{t('reports.summaryTitle')}</h2>
+          <LeyendaDelCorte />
+        </div>
         <SummaryQueryBoundary
           isLoading={rangoValido && summary.isLoading}
           isError={falloDeCarga(summary) && !s}
@@ -208,6 +218,7 @@ export function GiftCardReports({ venueId }: { venueId: string }) {
         <div>
           <h2 className="text-base font-semibold">{t('reports.pending.title')}</h2>
           <p className="text-sm text-muted-foreground">{t('reports.pending.help')}</p>
+          <p className="text-xs text-muted-foreground">{t('reports.pending.calendarDays')}</p>
         </div>
         {rangoValido && pending.data !== undefined && <AvisoDeCarga query={pending} hayDatos />}
         {/* Con el rango inválido no se enseñan los pendientes del rango anterior (`keepPreviousData`). */}

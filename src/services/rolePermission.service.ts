@@ -26,6 +26,19 @@ export interface RolePermission {
   } | null
   modifiedAt: string | null
   staffCount?: number
+  /**
+   * «Permisos como Square» (hz:e255fb63:D3, fase 3). Opcionales: un SERVIDOR viejo no los manda y el editor sigue como hoy.
+   * - `admiteCambios`: el SERVIDOR acepta `cambios` (sólo las casillas tocadas) para este puesto.
+   * - `accesoTotal`: el puesto tiene «Todos los permisos» (`*:*`).
+   * - `permisosAbiertos`: lo que el puesto puede, con los comodines ya abiertos (`*:refund` → `payments:refund`); con esto
+   *   se pintan las casillas.
+   * - `version`: lo que el editor devuelve al guardar o restablecer; si otra persona cambió el puesto, 409.
+   */
+  admiteCambios?: boolean
+  accesoTotal?: boolean
+  permisosAbiertos?: string[]
+  listaExacta?: boolean
+  version?: string
 }
 
 export interface RoleHierarchyInfo {
@@ -34,6 +47,15 @@ export interface RoleHierarchyInfo {
   criticalPermissions: string[]
   defaultPermissions: Record<StaffRole, string[]>
   userRole: StaffRole
+  /** Qué necesita cada permiso, también los que no tienen casilla (hz:e255fb63:D3). Opcional: un SERVIDOR viejo no lo manda. */
+  dependenciasDelEditor?: Record<string, readonly string[]>
+}
+
+/** Lo que el dueño tocó en el editor nuevo; `accesoTotal` sólo si movió «Todos los permisos». */
+export interface CambiosDelPuesto {
+  marcar: string[]
+  desmarcar: string[]
+  accesoTotal?: boolean
 }
 
 export interface UpdateRolePermissionsRequest {
@@ -100,10 +122,28 @@ export const rolePermissionService = {
   },
 
   /**
-   * Delete custom permissions for a role (revert to defaults)
+   * Guarda SÓLO las casillas que el dueño tocó, con la `version` con que se abrió el editor (hz:e255fb63:D3). Sin el reintento
+   * automático de `api.ts`: repetirlo con la misma versión daría 409 aunque el primero sí se guardó, y el dueño debe ver el
+   * resultado real.
    */
-  async deleteRolePermissions(venueId: string, role: StaffRole): Promise<RolePermissionResponse> {
-    const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`)
+  async guardarCambios(venueId: string, role: StaffRole, cambios: CambiosDelPuesto, version: string): Promise<RolePermissionResponse> {
+    const response = await api.put(
+      `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
+      { cambios, version },
+      { repetible: false },
+    )
+    return response.data
+  },
+
+  /**
+   * Delete custom permissions for a role (revert to defaults). `version` (la del GET) sólo la manda el editor nuevo.
+   */
+  async deleteRolePermissions(venueId: string, role: StaffRole, version?: string): Promise<RolePermissionResponse> {
+    const response = await api.delete(
+      `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
+      // Sin reintento: la repetición de una respuesta perdida llevaría la versión vieja y daría un 409 falso.
+      version ? { params: { version }, repetible: false } : undefined,
+    )
     return response.data
   },
 

@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { FilterPill, FilterPopoverHeader, FilterPopoverFooter } from '@/components/filters/FilterPill'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { DIA_DE_NEGOCIO, HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { useToast } from '@/hooks/use-toast'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
@@ -217,6 +219,8 @@ export function SalesSummaryExportDialog({
         ...(mode === 'detailed' && shiftId ? { shiftId } : {}),
         ...(mode === 'summary' ? { sections: effectiveSections.join(',') } : { columns: Array.from(columns).join(',') }),
         ...(mode === 'summary' && effectiveSections.includes('byPeriod') ? { reportType: periodType } : {}),
+        // hz:117e7d39:D6: el archivo agrupa por día de negocio, igual que la pantalla (las fechas ya son de 4:00 a 3:59:59.999).
+        ...DIA_DE_NEGOCIO,
       }
       const response = await api.get(endpoint, { params, responseType: 'blob' })
       const ext = format === 'xlsx' ? 'xlsx' : format
@@ -324,8 +328,12 @@ export function SalesSummaryExportDialog({
             initialDateFrom={dateRange.from}
             initialDateTo={dateRange.to}
             showCompare={false}
+            horaDeCorte={HORA_DE_CORTE}
             onUpdate={({ range }) => range?.from && range?.to && setDateRange({ from: range.from, to: range.to })}
           />
+          <div className="mt-2">
+            <LeyendaDelCorte />
+          </div>
         </section>
 
         {/* Editable filter pills (FilterPill pattern) — seeded from the page, changeable here.

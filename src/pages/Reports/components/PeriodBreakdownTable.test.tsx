@@ -5,6 +5,8 @@ import type { TimePeriodMetrics } from '@/services/reports/salesSummary.service'
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 
 import { PeriodBreakdownTable } from './PeriodBreakdownTable'
+import en from '@/locales/en/reports.json'
+import es from '@/locales/es/reports.json'
 
 const BASE: TimePeriodMetrics['metrics'] = {
   grossSales: 100, items: 100, serviceCosts: 0, discounts: 0, netSales: 100, deferredSales: 0, taxes: 0, refunds: 0, tips: 10,
@@ -243,5 +245,31 @@ describe('PeriodBreakdownTable · redondeo de efectivo (27-nov)', () => {
   it('control · con todo en 0 (o sin el campo) no sale, ni con todas las métricas', () => {
     render(<PeriodBreakdownTable periods={[periodo({ cashRounding: 0 }), periodo({}, 22)]} selectedMetrics={[]} reportType="days" />)
     expect(screen.queryByText('salesSummary.rows.cashRounding')).not.toBeInTheDocument()
+  })
+})
+
+// hz:117e7d39:D6 (retoque de la tanda final): con el día de negocio el eje de «Resumen por horas» empieza a las 4:00; el subtítulo de la
+// tabla ya no puede decir «0:00-23:59». Sin la hora de corte, el texto de siempre.
+describe('PeriodBreakdownTable · el subtítulo del día de negocio', () => {
+  it.each(['hourlySum', 'hours', 'dailySum'] as const)(
+    '🔴 %s con la hora de corte dice el día de 4:00 a 3:59 del siguiente',
+    reportType => {
+      render(<PeriodBreakdownTable periods={[periodo({})]} selectedMetrics={[]} reportType={reportType} horaDeCorte={4} />)
+      expect(screen.getByText('salesSummary.periodTable.allDayBusinessSubtitle')).toBeInTheDocument()
+      expect(screen.queryByText('salesSummary.periodTable.allDaySubtitle')).not.toBeInTheDocument()
+    },
+  )
+
+  it('regresión: sin la hora de corte, «Todo el día (0:00-23:59 …)» como siempre', () => {
+    render(<PeriodBreakdownTable periods={[periodo({})]} selectedMetrics={[]} reportType="hourlySum" />)
+    expect(screen.getByText('salesSummary.periodTable.allDaySubtitle')).toBeInTheDocument()
+  })
+
+  it('los textos en español e inglés dicen la hora del corte y la zona; el de 0:00-23:59 no cambia', () => {
+    expect(es.salesSummary.periodTable.allDayBusinessSubtitle).toBe(
+      'Todo el día (4:00 a. m. – 3:59 a. m. del día siguiente, hora de {{timezone}})',
+    )
+    expect(en.salesSummary.periodTable.allDayBusinessSubtitle).toBe('All day (4:00 a.m. – 3:59 a.m. the next day, {{timezone}} time)')
+    expect(es.salesSummary.periodTable.allDaySubtitle).toBe('Todo el día (0:00-23:59 hora de {{timezone}})')
   })
 })

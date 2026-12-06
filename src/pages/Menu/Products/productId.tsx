@@ -198,6 +198,13 @@ export default function ProductId() {
         ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
       }
 
+      // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
+      // hz:fadcb147:D29: entonces viaja SIEMPRE, aunque sea el mismo número (sin él, el SERVIDOR vacía el costo viejo).
+      const costo = Number(formValues.costPerUnit)
+      const cambioLaForma = !!formValues.soldByWeight !== !!data?.soldByWeight
+      if (trackInventory && inventoryMethod === 'QUANTITY' && costo > 0 && (cambioLaForma || costo !== Number(data?.cost)))
+        payload.cost = costo
+
       // Add unit if tracking inventory
       if (trackInventory && formValues.unit) {
         payload.unit = formValues.unit
@@ -455,10 +462,19 @@ export default function ProductId() {
     }
   }
 
+  // hz:7dc9092c:D19: cada venta guarda el costo del producto por unidad de venta (pieza o kilo). Si cambió la forma de venta, el costo
+  // guardado ya no vale: el interruptor lo vacía y no se guarda hasta escribir el nuevo.
+  const costoPorConfirmar = Number(data?.cost) > 0 && !!form.watch('soldByWeight') !== !!data?.soldByWeight
+
   // Manejador del submit
   // function onSubmit(formValues: z.infer<typeof FormSchema>) {
   function onSubmit(formValues: any) {
     if (!modificadoresListos) return
+    if (costoPorConfirmar && trackInventory && inventoryMethod === 'QUANTITY' && !(Number(formValues.costPerUnit) > 0)) {
+      navigate(`${location.pathname}#inventory`, { replace: true })
+      form.setError('costPerUnit', { type: 'required', message: t('products.detail.inventory.costChanged') })
+      return
+    }
     // `venderEn` no va en el cuerpo del producto (el payload se arma campo por campo): lo lee el onSuccess de este guardado.
     const conCanales = venderEn.cambio ? { ...formValues, venderEn: venderEn.envio() } : formValues
     if (pideAvisoIva) {
@@ -1020,7 +1036,13 @@ export default function ProductId() {
                         <FormDescription>{t('products.detail.soldByWeightDesc')}</FormDescription>
                       </div>
                       <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={checked => {
+                            field.onChange(checked)
+                            if (Number(data.cost) > 0) form.setValue('costPerUnit', checked === !!data.soldByWeight ? String(data.cost) : '')
+                          }}
+                        />
                       </FormControl>
                     </FormItem>
                   )}
@@ -1198,7 +1220,9 @@ export default function ProductId() {
                           name="costPerUnit"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>{t('products.detail.inventory.costPerUnit')}</FormLabel>
+                              <FormLabel>
+                                {t(form.watch('soldByWeight') ? 'products.detail.inventory.costPerKg' : 'products.detail.inventory.costPerUnit')}
+                              </FormLabel>
                               <FormControl>
                                 <Input
                                   type="number"
@@ -1207,7 +1231,9 @@ export default function ProductId() {
                                   {...field}
                                 />
                               </FormControl>
-                              <FormDescription className="text-xs">{t('products.detail.inventory.costPerUnitHelp')}</FormDescription>
+                              <FormDescription className="text-xs">
+                                {t(form.watch('soldByWeight') ? 'products.detail.inventory.costPerKgHelp' : 'products.detail.inventory.costPerUnitHelp')}
+                              </FormDescription>
                               <FormMessage />
                             </FormItem>
                           )}

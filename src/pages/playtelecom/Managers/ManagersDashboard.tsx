@@ -311,8 +311,8 @@ export function ManagersDashboard() {
       storesClosed: venuesData ? Math.max(venuesData.length - (overview?.activeStores ?? 0), 0) : overview?.totalStores ? overview.totalStores - (overview.activeStores ?? 0) : 0,
       incidents: [
         { label: t('playtelecom:managers.kpi.punctuality', { defaultValue: 'Puntualidad' }), count: punctualityCount || 'OK', severity: punctualityCount ? 'critical' as const : 'ok' as const, anomalyType: 'NO_CHECKINS' as const },
-        { label: t('playtelecom:managers.kpi.location', { defaultValue: 'Localizacion y Fotos' }), count: locationCount || 'OK', severity: locationCount ? 'critical' as const : 'ok' as const, anomalyType: 'GPS_VIOLATION' as const },
-        { label: t('playtelecom:managers.kpi.deposit', { defaultValue: 'Deposito' }), count: depositCount || 'OK', severity: depositCount ? 'critical' as const : 'ok' as const, anomalyType: 'PENDING_DEPOSITS' as const },
+        { label: t('playtelecom:managers.kpi.location', { defaultValue: 'Localización y Fotos' }), count: locationCount || 'OK', severity: locationCount ? 'critical' as const : 'ok' as const, anomalyType: 'GPS_VIOLATION' as const },
+        { label: t('playtelecom:managers.kpi.deposit', { defaultValue: 'Depósito' }), count: depositCount || 'OK', severity: depositCount ? 'critical' as const : 'ok' as const, anomalyType: 'PENDING_DEPOSITS' as const },
       ],
       stockByCategory: stockCategories,
       totalCashInField: (overview?.todayCashSales ?? 0) - (overview?.approvedDeposits ?? 0),

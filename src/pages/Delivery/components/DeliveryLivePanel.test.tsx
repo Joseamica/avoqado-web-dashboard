@@ -86,6 +86,13 @@ beforeEach(() => {
 })
 
 describe('DeliveryLivePanel', () => {
+  // hz:117e7d39:D6 (Codex código r1 #8): el «Hoy» de delivery es el día de negocio en el SERVIDOR (de 4:00 a 4:00); la tarjeta lo dice.
+  it('🔴 «Hoy» dice la leyenda del corte (días de 4:00 a. m. a 4:00 a. m.)', async () => {
+    renderPanel([])
+    expect(await screen.findByText('live.statsTitle')).toBeInTheDocument()
+    expect(screen.getByText('dateRange.leyendaDelCorte')).toBeInTheDocument()
+  })
+
   it('sin internet: las cifras del día dicen su error, no «sin pedidos»', async () => {
     onlineManager.setOnline(false)
     try {

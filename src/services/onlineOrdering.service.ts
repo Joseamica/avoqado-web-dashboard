@@ -12,6 +12,7 @@ import type {
   CardRefundResolveMethod,
   CardRefundResult,
   Inbox,
+  GuardadoCancelOutcome,
   InboxOrder,
   MenuCategoriesSummary,
   MenuProductsPage,
@@ -81,8 +82,14 @@ export const getInbox = async (venueId: string, opts: { tray: boolean; status?: 
 }
 
 /** Folios de «Nadie»: por pagar y por entregar. Sin cabecera de latido a propósito. `section`+`cursor` piden la siguiente página. */
-export const getToPay = async (venueId: string, params?: { section?: 'toPay' | 'toDeliver'; cursor?: string }): Promise<ToPayResponse> =>
-  (await api.get(`${base(venueId)}/orders/to-pay`, { params })).data.data
+export const getToPay = async (
+  venueId: string,
+  params?: { section?: 'toPay' | 'toDeliver' | 'alLlegar'; cursor?: string },
+): Promise<ToPayResponse> => (await api.get(`${base(venueId)}/orders/to-pay`, { params })).data.data
+
+/** «Se prepara al llegar»: cancela un guardado. El desenlace dice qué pasó de verdad (puede haber llegado o vencido antes). */
+export const cancelarGuardado = async (venueId: string, guardadoId: string): Promise<{ outcome: GuardadoCancelOutcome }> =>
+  (await api.post(`${base(venueId)}/guardados/${guardadoId}/cancel`)).data.data
 
 const act = async (venueId: string, orderId: string, action: string, body: object = {}): Promise<ActionResult> =>
   (await api.post(`${base(venueId)}/orders/${orderId}/${action}`, body)).data.data

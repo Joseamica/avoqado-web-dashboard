@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { GlobalPeriodosResponse } from '@/services/cfdi.service'
 import { principalParaElListado, rangoFiscal } from './facturaGlobalUi'
+import { useVenueDateTime } from '@/utils/datetime'
 
 const VARIANTE = { APARTADA: 'secondary', RECHAZADA: 'destructive', DETENIDA: 'outline' } as const
 
@@ -24,6 +25,7 @@ export function GlobalOtrasPeriodicidades({
   onVerExcluidas: (principalId: string) => void
 }) {
   const { t, i18n } = useTranslation('cfdi')
+  const { venueTimezone } = useVenueDateTime()
   if (!otras || otras.globales.length === 0) return null
 
   return (
@@ -36,7 +38,7 @@ export function GlobalOtrasPeriodicidades({
         {otras.globales.map(o => (
           <li key={o.cfdiId} data-testid={`otra-${o.cfdiId}`} className="space-y-1 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{rangoFiscal(o.desde, o.hasta, i18n.language)}</span>
+              <span className="font-medium">{rangoFiscal(o.desde, o.hasta, i18n.language, venueTimezone)}</span>
               <span className="text-xs text-muted-foreground">{t(`periodicity.${o.periodicidad}`)}</span>
               <Badge variant={VARIANTE[o.estado] ?? 'outline'}>{t(`globalInvoice.periods.other.estados.${o.estado}`)}</Badge>
               {o.folio && <span className="text-xs text-muted-foreground">{t('globalInvoice.periods.folio', { folio: o.folio })}</span>}

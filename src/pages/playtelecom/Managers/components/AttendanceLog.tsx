@@ -189,7 +189,7 @@ export function AttendanceLog({
       <div className="px-6 py-4 border-b border-border/50 flex flex-col gap-3 bg-card/80">
         <div className="flex justify-between items-center">
           <h3 className="font-semibold flex items-center gap-2">
-            {t('managers.attendance.title', { defaultValue: 'Bitacora de Asistencia y Validacion' })}
+            {t('managers.attendance.title', { defaultValue: 'Bitácora de Asistencia y Validación' })}
           </h3>
           {incidentCount > 0 && (
             <div className="text-xs text-red-400 font-semibold flex items-center gap-2">
@@ -205,13 +205,13 @@ export function AttendanceLog({
         {/* Stripe-style Filter Pills */}
         <div className="flex flex-wrap items-center gap-2">
           <FilterPill
-            label={t('managers.attendance.filterValidation', { defaultValue: 'Validacion' })}
+            label={t('managers.attendance.filterValidation', { defaultValue: 'Validación' })}
             activeValue={getFilterDisplayLabel(statusFilter, statusOptions)}
             isActive={statusFilter.length > 0}
             onClear={() => setStatusFilter([])}
           >
             <CheckboxFilterContent
-              title={t('managers.attendance.filterValidation', { defaultValue: 'Validacion' })}
+              title={t('managers.attendance.filterValidation', { defaultValue: 'Validación' })}
               options={statusOptions}
               selectedValues={statusFilter}
               onApply={setStatusFilter}

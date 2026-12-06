@@ -229,7 +229,8 @@
       "counted": "Contado",
       "result": "Resultado"
     },
-    "cashRounding": "Redondeo de efectivo"
+    "cashRounding": "Redondeo de efectivo",
+    "closingNote": "Nota del cierre"
   },
   "cashMachineDoubts": {
     "title": "Cobros de la máquina en duda",

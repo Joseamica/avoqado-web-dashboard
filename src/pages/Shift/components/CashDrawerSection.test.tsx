@@ -95,3 +95,31 @@ describe('CashDrawerSection · redondeo de efectivo', () => {
     expect(within(otra).queryByText('drawer.cashRounding')).not.toBeInTheDocument()
   })
 })
+
+/** hz:38821b26:D8: el SERVIDOR ya devolvía `closingNote` y la tabla no la pintaba; el dueño no veía ninguna nota de cierre. */
+describe('CashDrawerSection · nota del cierre', () => {
+  it('🔴 una caja cerrada con nota la enseña en el historial, completa', async () => {
+    const nota = 'Faltó cambio · Contó $3,344.50 · Fondo para mañana: $2,000.00 · Para retirar: $1,344.50'
+    h.sessions = [caja({ id: 'a', status: 'CLOSED', closedAt: '2026-11-28T03:00:00.000Z', closingNote: nota })]
+    pintar()
+    const tabla = await screen.findByRole('table')
+    expect(within(tabla).getByText('drawer.closingNote')).toBeInTheDocument()
+    expect(within(tabla).getByText(nota)).toBeInTheDocument()
+    // El renglón de la nota abarca exactamente las columnas de la tabla (una de más agrega una columna vacía).
+    expect((within(tabla).getByText(nota).closest('td') as HTMLTableCellElement).colSpan).toBe(tabla.querySelectorAll('thead th').length)
+  })
+
+  it('con la columna de redondeo, la nota abarca también esa columna', async () => {
+    h.sessions = [caja({ id: 'a', status: 'CLOSED', cashRounding: 0.08, closingNote: 'nota' })]
+    pintar()
+    const tabla = await screen.findByRole('table')
+    expect((within(tabla).getByText('nota').closest('td') as HTMLTableCellElement).colSpan).toBe(tabla.querySelectorAll('thead th').length)
+  })
+
+  it('sin nota (o sólo espacios) no agrega nada', async () => {
+    h.sessions = [caja({ id: 'a', status: 'CLOSED' }), caja({ id: 'b', status: 'CLOSED', closingNote: '   ' })]
+    pintar()
+    const tabla = await screen.findByRole('table')
+    expect(within(tabla).queryByText('drawer.closingNote')).not.toBeInTheDocument()
+  })
+})

@@ -4,6 +4,9 @@ import api from '@/api'
 import { AddToAIButton } from '@/components/AddToAIButton'
 import DataTable from '@/components/data-table'
 import { DateRangePicker } from '@/components/date-range-picker'
+import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
+import { diasEnteros, fechaDelNegocio } from '@/components/fechasDelSelector'
+import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
 import {
   AmountFilterContent,
@@ -56,7 +59,6 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ArrowUpDown, Clock, Download, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
-import { DateTime } from 'luxon'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -156,10 +158,11 @@ export default function Orders() {
   // «Activos» y «Completados» no viajan en la dirección (sólo «Cancelados», a donde lleva el Resumen): se quedan aquí.
   const [otraPestana, setOtraPestana] = useState<'all' | 'active' | 'completed'>('all')
   const activeStatusTab: string = desdeLaDireccion.tab ?? otraPestana
-  // Default de las fechas: los últimos 12 meses.
+  // Default de las fechas: los últimos 12 meses, en días de negocio (hz:117e7d39:D6: de las 4:00 a las 3:59:59.999). Es el mismo rango
+  // que entrega el selector con `HORA_DE_CORTE`: así `escribirDireccion` lo reconoce y no lo escribe en la dirección.
   const rangoPorDefecto = useMemo(() => {
-    const now = DateTime.now().setZone(venueTimezone)
-    return { from: now.minus({ days: 365 }).startOf('day').toJSDate(), to: now.endOf('day').toJSDate() }
+    const hoy = fechaDelNegocio(new Date(), venueTimezone, HORA_DE_CORTE)
+    return diasEnteros(hoy.minus({ days: 365 }), hoy, HORA_DE_CORTE)
   }, [venueTimezone])
   const dateRange = useMemo(
     () => (desdeLaDireccion.from && desdeLaDireccion.to ? { from: desdeLaDireccion.from, to: desdeLaDireccion.to } : rangoPorDefecto),
@@ -1283,6 +1286,7 @@ export default function Orders() {
               initialDateTo={dateRange.to}
               showCompare={false}
               align="start"
+              horaDeCorte={HORA_DE_CORTE}
               onUpdate={({ range }) => {
                 setDateRange({
                   from: range.from,
@@ -1290,6 +1294,7 @@ export default function Orders() {
                 })
               }}
             />
+            <LeyendaDelCorte />
 
             <FilterPillBar onReset={resetFilters} resetLabel={t('filters.reset', { defaultValue: 'Borrar filtros' })}>
               {/* Type Filter Pill */}
@@ -1754,6 +1759,7 @@ export default function Orders() {
         segundoPlano={venueId ? { venueId, kind: 'ordenes' } : undefined}
         activeFilterSummary={exportFilterSummary}
         envioBloqueado={exportarBloqueado}
+        horaDeCorte={HORA_DE_CORTE}
       />
     </div>
   )

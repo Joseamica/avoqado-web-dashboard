@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
-import { DateTime } from 'luxon'
+import { type DurationLikeObject } from 'luxon'
 
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { diaDelNegocio, instantesDelNegocio } from '@/components/fechasDelSelector'
+import { diaDelNegocio, diasEnteros, fechaDelNegocio, instantesDelNegocio } from '@/components/fechasDelSelector'
 
 interface DateRange {
   from: Date
@@ -19,90 +19,39 @@ type PresetId = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 
 interface Preset {
   id: PresetId
   labelKey: string
-  /** Compute the range in venue tz; returns Date instants (UTC) */
-  build: (tz: string) => DateRange | null
+  /** Compute the range in venue tz (and its business-day hour); returns Date instants (UTC) */
+  build: (tz: string, hora: number) => DateRange | null
 }
 
+// El periodo (día, semana, mes o año) que contiene el día de negocio de hoy, movido `antes` (hz:117e7d39:D6: con hora 4, a la 1:30
+// «Hoy» todavía es ayer y cada día empieza a las 4:00; con 0, el calendario de siempre).
+const periodo =
+  (unidad: 'day' | 'week' | 'month' | 'year', antes: DurationLikeObject = {}) =>
+  (tz: string, hora: number): DateRange => {
+    const fecha = fechaDelNegocio(new Date(), tz, hora).minus(antes)
+    return diasEnteros(fecha.startOf(unidad), fecha.endOf(unidad), hora)
+  }
+
 const presets: Preset[] = [
-  {
-    id: 'today',
-    labelKey: 'newHome.datePicker.today',
-    build: tz => {
-      const now = DateTime.now().setZone(tz)
-      return { from: now.startOf('day').toJSDate(), to: now.endOf('day').toJSDate() }
-    },
-  },
-  {
-    id: 'yesterday',
-    labelKey: 'newHome.datePicker.yesterday',
-    build: tz => {
-      const y = DateTime.now().setZone(tz).minus({ days: 1 })
-      return { from: y.startOf('day').toJSDate(), to: y.endOf('day').toJSDate() }
-    },
-  },
-  {
-    id: 'thisWeek',
-    labelKey: 'newHome.datePicker.thisWeek',
-    build: tz => {
-      const now = DateTime.now().setZone(tz)
-      return { from: now.startOf('week').toJSDate(), to: now.endOf('week').toJSDate() }
-    },
-  },
-  {
-    id: 'lastWeek',
-    labelKey: 'newHome.datePicker.lastWeek',
-    build: tz => {
-      const w = DateTime.now().setZone(tz).minus({ weeks: 1 })
-      return { from: w.startOf('week').toJSDate(), to: w.endOf('week').toJSDate() }
-    },
-  },
-  {
-    id: 'thisMonth',
-    labelKey: 'newHome.datePicker.thisMonth',
-    build: tz => {
-      const now = DateTime.now().setZone(tz)
-      return { from: now.startOf('month').toJSDate(), to: now.endOf('month').toJSDate() }
-    },
-  },
-  {
-    id: 'lastMonth',
-    labelKey: 'newHome.datePicker.lastMonth',
-    build: tz => {
-      const m = DateTime.now().setZone(tz).minus({ months: 1 })
-      return { from: m.startOf('month').toJSDate(), to: m.endOf('month').toJSDate() }
-    },
-  },
-  {
-    id: 'thisYear',
-    labelKey: 'newHome.datePicker.thisYear',
-    build: tz => {
-      const now = DateTime.now().setZone(tz)
-      return { from: now.startOf('year').toJSDate(), to: now.endOf('year').toJSDate() }
-    },
-  },
-  {
-    id: 'lastYear',
-    labelKey: 'newHome.datePicker.lastYear',
-    build: tz => {
-      const y = DateTime.now().setZone(tz).minus({ years: 1 })
-      return { from: y.startOf('year').toJSDate(), to: y.endOf('year').toJSDate() }
-    },
-  },
-  {
-    id: 'custom',
-    labelKey: 'newHome.datePicker.custom',
-    build: () => null,
-  },
+  { id: 'today', labelKey: 'newHome.datePicker.today', build: periodo('day') },
+  { id: 'yesterday', labelKey: 'newHome.datePicker.yesterday', build: periodo('day', { days: 1 }) },
+  { id: 'thisWeek', labelKey: 'newHome.datePicker.thisWeek', build: periodo('week') },
+  { id: 'lastWeek', labelKey: 'newHome.datePicker.lastWeek', build: periodo('week', { weeks: 1 }) },
+  { id: 'thisMonth', labelKey: 'newHome.datePicker.thisMonth', build: periodo('month') },
+  { id: 'lastMonth', labelKey: 'newHome.datePicker.lastMonth', build: periodo('month', { months: 1 }) },
+  { id: 'thisYear', labelKey: 'newHome.datePicker.thisYear', build: periodo('year') },
+  { id: 'lastYear', labelKey: 'newHome.datePicker.lastYear', build: periodo('year', { years: 1 }) },
+  { id: 'custom', labelKey: 'newHome.datePicker.custom', build: () => null },
 ]
 
-const detectActivePreset = (range: DateRange, tz: string): PresetId => {
+const detectActivePreset = (range: DateRange, tz: string, hora: number): PresetId => {
   const target = (built: DateRange | null) => {
     if (!built) return false
     return Math.abs(built.from.getTime() - range.from.getTime()) < 60_000 && Math.abs(built.to.getTime() - range.to.getTime()) < 60_000
   }
   for (const preset of presets) {
     if (preset.id === 'custom') continue
-    if (target(preset.build(tz))) return preset.id
+    if (target(preset.build(tz, hora))) return preset.id
   }
   return 'custom'
 }
@@ -114,32 +63,35 @@ interface HomeDatePickerProps {
   onChange: (range: DateRange) => void
   /** Optional CSS classes for the trigger button */
   className?: string
+  /** Hora en que empieza el día de negocio (hz:117e7d39:D6); el Inicio de la fase 1 pasa `HORA_DE_CORTE`. Con 0, el calendario. */
+  horaDeCorte?: number
 }
 
-export function HomeDatePicker({ range, venueTimezone, locale, onChange, className }: HomeDatePickerProps) {
+export function HomeDatePicker({ range, venueTimezone, locale, onChange, className, horaDeCorte = 0 }: HomeDatePickerProps) {
   const { t } = useTranslation('home')
   const [open, setOpen] = useState(false)
 
-  const activePreset = useMemo(() => detectActivePreset(range, venueTimezone), [range, venueTimezone])
+  const activePreset = useMemo(() => detectActivePreset(range, venueTimezone, horaDeCorte), [range, venueTimezone, horaDeCorte])
 
+  // El día de negocio de cada extremo: con las 4:00, el 5 solo dice «5 dic», no «5 dic – 6 dic».
   const triggerLabel = useMemo(() => {
-    const fromDt = DateTime.fromJSDate(range.from).setZone(venueTimezone).setLocale(locale)
-    const toDt = DateTime.fromJSDate(range.to).setZone(venueTimezone).setLocale(locale)
+    const fromDt = fechaDelNegocio(range.from, venueTimezone, horaDeCorte).setLocale(locale)
+    const toDt = fechaDelNegocio(range.to, venueTimezone, horaDeCorte).setLocale(locale)
     if (fromDt.hasSame(toDt, 'day')) return fromDt.toFormat('d LLL')
     if (fromDt.hasSame(toDt, 'year')) return `${fromDt.toFormat('d LLL')} – ${toDt.toFormat('d LLL')}`
     return `${fromDt.toFormat('d LLL yyyy')} – ${toDt.toFormat('d LLL yyyy')}`
-  }, [range, venueTimezone, locale])
+  }, [range, venueTimezone, locale, horaDeCorte])
 
   // El calendario pinta y devuelve DÍAS a la medianoche del navegador; el Inicio guarda INSTANTES del día del negocio.
   // Sin traducir, con la computadora en otra zona marcaba y mandaba el día de al lado (hz:38821b26:D1).
   const calendarSelected = useMemo(
-    () => ({ from: diaDelNegocio(range.from, venueTimezone), to: diaDelNegocio(range.to, venueTimezone) }),
-    [range, venueTimezone],
+    () => ({ from: diaDelNegocio(range.from, venueTimezone, horaDeCorte), to: diaDelNegocio(range.to, venueTimezone, horaDeCorte) }),
+    [range, venueTimezone, horaDeCorte],
   )
   const defaultMonth = calendarSelected.from
 
   const applyPreset = (preset: Preset) => {
-    const built = preset.build(venueTimezone)
+    const built = preset.build(venueTimezone, horaDeCorte)
     if (!built) return // 'custom' has no built range; user uses calendar directly
     onChange(built)
     setOpen(false)
@@ -148,7 +100,7 @@ export function HomeDatePicker({ range, venueTimezone, locale, onChange, classNa
   const handleCalendarSelect = (value: { from?: Date; to?: Date } | undefined) => {
     if (!value?.from) return
     // Año, mes y día que marcó el calendario, construidos en la zona del negocio (un solo día = ese día entero).
-    onChange(instantesDelNegocio({ from: value.from, to: value.to }, venueTimezone))
+    onChange(instantesDelNegocio({ from: value.from, to: value.to }, venueTimezone, horaDeCorte))
     if (value.to) setOpen(false)
   }
 

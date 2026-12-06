@@ -6,6 +6,7 @@
  * config, así que la `operationKey` del cuerpo viaja igual); aquí no se repiten.
  */
 import api from '@/api'
+import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 import type {
   ConfirmacionDeLiberar,
   GiftCardAging,
@@ -104,7 +105,8 @@ export const releaseGiftCardSaleCancel = async (
 
 /** GET /summary — agregados del periodo (`YYYY-MM-DD` en la zona del negocio; el server convierte). */
 export const getGiftCardSummary = async (venueId: string, r: { from: string; to: string }): Promise<GiftCardSummary> =>
-  (await api.get(`${base(venueId)}/summary`, { params: r })).data.data
+  // hz:117e7d39:D6: el resumen del periodo va por día de negocio; antigüedad y pendientes contables siguen en calendario.
+  (await api.get(`${base(venueId)}/summary`, { params: { ...r, ...DIA_DE_NEGOCIO } })).data.data
 
 /** GET /aging — saldo vivo a una fecha, por antigüedad (cubos de C4). */
 export const getGiftCardAging = async (venueId: string, at: string): Promise<GiftCardAging> =>
