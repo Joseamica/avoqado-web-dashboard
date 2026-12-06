@@ -94,7 +94,8 @@
       "suppliers": "Suppliers",
       "suppliersPlaceholder": "Search and select suppliers...",
       "noSuppliersFound": "No suppliers found",
-      "suppliersHint": "Select the suppliers that provide this ingredient"
+      "suppliersHint": "Select the suppliers that provide this ingredient",
+      "producedInHouse": "We make it here"
     },
     "validation": {
       "gtinDuplicate": "An ingredient with this GTIN code already exists in this venue",
@@ -215,7 +216,8 @@
       "costPerUnit": "The cost per unit of measurement you selected. For example, if you selected 'kg', enter the cost per kilogram. If 'liters', enter cost per liter.",
       "notifyOnLowStock": "Sends email and in-app notifications when stock reaches the reorder point. The alert is still recorded on the dashboard even if disabled.",
       "perishable": "Check this if the ingredient has an expiration date or limited shelf life (meat, dairy, produce). Enables expiration tracking and alerts.",
-      "shelfLifeDays": "The number of days this ingredient stays fresh after receiving it. This is used to automatically calculate expiration dates for each batch you receive. For example, if milk has a 7-day shelf life, a batch received today will expire in 7 days."
+      "shelfLifeDays": "The number of days this ingredient stays fresh after receiving it. This is used to automatically calculate expiration dates for each batch you receive. For example, if milk has a 7-day shelf life, a batch received today will expire in 7 days.",
+      "producedInHouse": "Bread, sauces or anything you prepare that goes inside another recipe. It shows up in «Register production». Its cost is already in the recipe of the product that sells it: you can leave it at $0."
     },
     "costCalculator": {
       "sectionTitle": "Cost & Purchase",
@@ -227,6 +229,30 @@
       "applied": "Applied ✓",
       "manualEdit": "Edit manually",
       "useCalculator": "Use calculator"
+    },
+    "production": {
+      "open": "Register production",
+      "title": "Register production",
+      "description": "Enter how much you prepared of each item (for example, the conchas that came out of the oven). It is added to its stock.",
+      "search": "Search by name",
+      "stock": "Stock: {{stock}}",
+      "quantityFor": "Quantity of {{name}}",
+      "invalidQuantity": "Enter a number greater than zero, with up to 3 decimals.",
+      "summary": "You will register: {{items}}",
+      "submit": "Register",
+      "showing": "Showing {{shown}} of {{total}}",
+      "loadMore": "Load more",
+      "empty": "Nothing is marked «We make it here» yet. Open the ingredient (for example, «Baked concha») and check the box.",
+      "noMatches": "Nothing matches your search.",
+      "loadError": "The list could not be loaded. Check your connection and try again.",
+      "registered": "Production registered",
+      "alreadyRegistered": "This production was already registered; nothing was added twice.",
+      "notConfirmed": "We don’t know if it was registered. Check the notice in Ingredients and tap «Confirm now»: it is never added twice.",
+      "offline": "No connection: nothing was registered. Try again when the connection is back.",
+      "inDoubt": "Your registration at {{time}} ({{items}}) was not confirmed.",
+      "inDoubtHint": "«Confirm now» finishes it without adding twice. If you discard it, first check in the list whether the pieces already went up.",
+      "confirmNow": "Confirm now",
+      "discard": "Discard"
     }
   },
   "productStock": {
@@ -1121,7 +1147,8 @@
     "negativeStockWarning": "This adjustment will result in negative stock. Stock cannot be negative.",
     "optionalPriceFloor": "Optional price floor - suggested price will not go below this value",
     "invalidStockLevels": "Invalid stock levels",
-    "minimumStockMustBeLessOrEqualToReorderPoint": "Minimum stock must be less than or equal to reorder point. The reorder point is when a purchase order is triggered, so it should be higher than minimum stock to account for delivery time."
+    "minimumStockMustBeLessOrEqualToReorderPoint": "Minimum stock must be less than or equal to reorder point. The reorder point is when a purchase order is triggered, so it should be higher than minimum stock to account for delivery time.",
+    "costRequiresInHouse": "The cost must be greater than zero. If you make it yourselves and its cost is already in the recipe, check «We make it here»."
   },
   "pricingStrategy": {
     "manualDescription": "Manually set product prices",
