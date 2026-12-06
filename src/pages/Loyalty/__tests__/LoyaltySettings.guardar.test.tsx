@@ -15,7 +15,12 @@ import LoyaltySettings from '../LoyaltySettings'
  * chica (siempre a la vista). jsdom no pinta, así que esto fija la estructura; la prueba visual va en el navegador.
  * D27: la sección de expiración dice cómo vence y desde cuándo cuentan los puntos que ya había.
  */
-const h = vi.hoisted(() => ({ config: null as unknown, guardados: [] as unknown[], espera: null as null | Promise<void> }))
+const h = vi.hoisted(() => ({
+	config: null as unknown,
+	guardados: [] as unknown[],
+	espera: null as null | Promise<void>,
+	lecturaFalla: false,
+}))
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'cvenue000000000000000000', fullBasePath: '/venues/cafe' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
@@ -28,10 +33,15 @@ const zona = vi.hoisted(() => ({ actual: 'America/Mexico_City' }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ venueTimezone: zona.actual }) }))
 vi.mock('@/services/loyalty.service', () => ({
 	default: {
-		getConfig: async () => h.config,
-		updateConfig: async (_v: string, datos: unknown) => {
+		getConfig: async () => {
+			if (h.lecturaFalla) throw new Error('lectura caída')
+			return h.config
+		},
+		// Como el SERVIDOR: guarda lo que llega y contesta la configuración ya guardada.
+		updateConfig: async (_v: string, datos: Record<string, unknown>) => {
 			h.guardados.push(datos)
 			if (h.espera) await h.espera
+			h.config = { ...(h.config as object), ...datos, updatedAt: new Date().toISOString() }
 			return h.config
 		},
 	},
@@ -61,6 +71,8 @@ const CONFIG: LoyaltyConfig = {
 const anchoOriginal = window.innerWidth
 const ponerAncho = (ancho: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: ancho })
 
+let cliente: QueryClient
+
 async function pintar() {
 	const i18n = i18next.createInstance()
 	await i18n.use(initReactI18next).init({
@@ -72,7 +84,7 @@ async function pintar() {
 	})
 	render(
 		<I18nextProvider i18n={i18n}>
-			<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+			<QueryClientProvider client={(cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
 				<LoyaltySettings />
 			</QueryClientProvider>
 		</I18nextProvider>,
@@ -84,6 +96,7 @@ beforeEach(() => {
 	h.config = CONFIG
 	h.guardados = []
 	h.espera = null
+	h.lecturaFalla = false
 	zona.actual = 'America/Mexico_City'
 })
 afterEach(() => ponerAncho(anchoOriginal))
@@ -270,7 +283,10 @@ describe('LoyaltySettings · «Guardar Cambios» con doble clic (D11)', () => {
 		})
 		await waitFor(() => expect(h.guardados).toHaveLength(1))
 		await act(async () => terminar())
-		await waitFor(() => expect(boton).not.toBeDisabled())
+		// Ya guardado y sin más cambios: el formulario queda limpio (botón apagado) con lo que se guardó (hz:77672fb6:D4).
+		await waitFor(() => expect(boton).toHaveTextContent('Guardar Cambios'))
+		expect(boton).toBeDisabled()
+		expect(screen.getByTestId('loyalty-points-per-dollar')).toHaveValue(2)
 		expect(h.guardados).toHaveLength(1)
 
 		// Ya guardado y con el candado suelto, otro cambio vuelve a guardar.
@@ -302,5 +318,82 @@ describe('LoyaltySettings · «Guardar Cambios» con doble clic (D11)', () => {
 		await waitFor(() => expect(boton).not.toBeDisabled())
 		fireEvent.click(boton)
 		await waitFor(() => expect(h.guardados).toHaveLength(2))
+	})
+})
+
+// hz:77672fb6:D4 (Codex en la auditoría de D11): lo que el DUEÑO escribe mientras dice «Guardando…» se borraba al llegar la lectura.
+describe('LoyaltySettings · lo que se escribe mientras dice «Guardando…» (D4)', () => {
+	async function guardarDosYEscribirMientras(escribir: () => void) {
+		ponerAncho(1440)
+		const boton = await pintar()
+		let terminar: () => void = () => undefined
+		h.espera = new Promise<void>(resolver => {
+			terminar = resolver
+		})
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		fireEvent.click(boton)
+		await waitFor(() => expect(boton).toHaveTextContent('Guardando'))
+		escribir()
+		h.espera = null
+		await act(async () => terminar())
+		await waitFor(() => expect(boton).toHaveTextContent('Guardar Cambios'))
+		return boton
+	}
+
+	it('escribe 3 en el mismo campo mientras guarda 2: se queda el 3 y el botón sigue vivo para guardarlo', async () => {
+		const boton = await guardarDosYEscribirMientras(() =>
+			fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '3' } }),
+		)
+		// La lectura que sigue al guardado (invalidate) ya llegó: el 3 no se pisa.
+		await waitFor(() => expect((h.config as LoyaltyConfig).pointsPerDollar).toBe(2))
+		await act(async () => new Promise(r => setTimeout(r, 50)))
+		expect(screen.getByTestId('loyalty-points-per-dollar')).toHaveValue(3)
+		expect(boton).not.toBeDisabled()
+
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(2))
+		expect(h.guardados[1]).toEqual({ pointsPerDollar: 3 })
+		await waitFor(() => expect(boton).toBeDisabled())
+		expect(screen.getByTestId('loyalty-points-per-dollar')).toHaveValue(3)
+	})
+
+	it('cambia OTRO campo mientras guarda: lo guardado queda limpio y sólo el campo nuevo se manda después', async () => {
+		const boton = await guardarDosYEscribirMientras(() =>
+			fireEvent.change(screen.getByDisplayValue('100'), { target: { value: '250' } }),
+		)
+		await act(async () => new Promise(r => setTimeout(r, 50)))
+		expect(screen.getByTestId('loyalty-points-per-dollar')).toHaveValue(2)
+		expect(screen.getByDisplayValue('250')).toBeInTheDocument()
+		expect(boton).not.toBeDisabled()
+
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(2))
+		expect(h.guardados[1]).toEqual({ minPointsRedeem: 250 })
+	})
+
+	it('si la lectura después de guardar falla, el botón igual se apaga: lo guardado ya no cuenta como pendiente', async () => {
+		const boton = await guardarDosYEscribirMientras(() => {
+			h.lecturaFalla = true
+		})
+		await act(async () => new Promise(r => setTimeout(r, 50)))
+		expect(screen.getByTestId('loyalty-points-per-dollar')).toHaveValue(2)
+		expect(boton).toBeDisabled()
+	})
+
+	it('otro administrador cambió algo y llega en la lectura: se ve, sin pisar lo que este dueño está escribiendo', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '4' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		// Otro administrador guarda el mínimo de canje: llega una lectura nueva.
+		h.config = { ...(h.config as LoyaltyConfig), minPointsRedeem: 500, updatedAt: '2026-12-06T00:00:00.000Z' }
+		await act(async () => cliente.invalidateQueries({ queryKey: ['loyalty-config'] }))
+		await waitFor(() => expect(screen.getByDisplayValue('500')).toBeInTheDocument())
+		expect(screen.getByTestId('loyalty-points-per-dollar')).toHaveValue(4)
+		expect(boton).not.toBeDisabled()
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		expect(h.guardados[0]).toEqual({ pointsPerDollar: 4 })
 	})
 })

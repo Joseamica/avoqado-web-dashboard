@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -19,6 +19,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import loyaltyService from '@/services/loyalty.service'
+import type { LoyaltyConfig } from '@/types/customer'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { cn } from '@/lib/utils'
 import { useCandado } from '@/lib/llaveDeEnvio'
@@ -40,6 +41,20 @@ const schema = z.object({
 })
 
 type FormData = z.infer<typeof schema>
+const CAMPOS = Object.keys(schema.shape) as (keyof FormData)[]
+
+/** Lo que el formulario muestra de una configuración del SERVIDOR. */
+function aFormulario(config: LoyaltyConfig): FormData {
+	return {
+		active: config.active,
+		pointsPerDollar: config.pointsPerDollar,
+		pointsPerVisit: config.pointsPerVisit,
+		redemptionRate: config.redemptionRate,
+		minPointsRedeem: config.minPointsRedeem,
+		// 0 días es «sin vencimiento» para el SERVIDOR: se muestra apagado, así el campo (mínimo 1) no frena el guardado (Codex r6 #3).
+		pointsExpireDays: config.pointsExpireDays && config.pointsExpireDays > 0 ? config.pointsExpireDays : null,
+	}
+}
 
 /** «26 de noviembre de 2026» en la zona del negocio. Una zona vieja que el navegador no conoce («GMT-6») no tumba la pantalla (Codex r5 #5). */
 function fechaLarga(iso: string, locale: string, timeZone: string): string {
@@ -140,6 +155,7 @@ export default function LoyaltySettings() {
 		register,
 		handleSubmit,
 		setValue,
+		getValues,
 		watch,
 		reset,
 		formState: { errors, isDirty, dirtyFields },
@@ -155,21 +171,31 @@ export default function LoyaltySettings() {
 		},
 	})
 
-	// Update form when config loads
+	// hz:77672fb6:D4: lo que el SERVIDOR tiene pasa a ser la base del formulario, SIN pisar lo que la persona ya escribió encima.
+	// Antes, cada lectura hacía `reset` de todo: lo que el DUEÑO escribía mientras decía «Guardando…» desaparecía al llegar la
+	// lectura de después, con el botón apagado. `referencia` = contra qué se mide «lo escribió después»: la base anterior (al llegar
+	// una lectura) o lo que se mandó (al terminar de guardar). Lo que no cambió toma el valor del SERVIDOR (también lo que otro
+	// administrador guardó). `keepDirtyValues` de react-hook-form no sirve aquí: deja `isDirty` en falso con un campo cambiado.
+	const base = useRef<{ venueId: string; valores: FormData } | null>(null)
+	const tomarDelServidor = useCallback(
+		(guardado: LoyaltyConfig, referencia: FormData | null) => {
+			const delServidor = aFormulario(guardado)
+			const actuales = getValues()
+			const escritos = referencia ? CAMPOS.filter(campo => !Object.is(actuales[campo], referencia[campo])) : []
+			reset(delServidor)
+			for (const campo of escritos) setValue(campo, actuales[campo], { shouldDirty: true })
+			if (!escritos.includes('pointsExpireDays')) setEnableExpiration(delServidor.pointsExpireDays !== null)
+			base.current = { venueId: guardado.venueId, valores: delServidor }
+		},
+		[getValues, reset, setValue],
+	)
+
 	useEffect(() => {
-		if (config) {
-			reset({
-				active: config.active,
-				pointsPerDollar: config.pointsPerDollar,
-				pointsPerVisit: config.pointsPerVisit,
-				redemptionRate: config.redemptionRate,
-				minPointsRedeem: config.minPointsRedeem,
-				// 0 días es «sin vencimiento» para el SERVIDOR: se muestra apagado, así el campo (mínimo 1) no frena el guardado (Codex r6 #3).
-				pointsExpireDays: config.pointsExpireDays && config.pointsExpireDays > 0 ? config.pointsExpireDays : null,
-			})
-			setEnableExpiration(!!config.pointsExpireDays && config.pointsExpireDays > 0)
-		}
-	}, [config, reset])
+		if (!config) return
+		// Otro negocio (cambio de sucursal): nada de lo escrito para el anterior se conserva.
+		const anterior = base.current
+		tomarDelServidor(config, anterior && anterior.venueId === config.venueId ? anterior.valores : null)
+	}, [config, tomarDelServidor])
 
 	const watchedActive = watch('active')
 	const watchedRedemptionRate = watch('redemptionRate')
@@ -191,7 +217,10 @@ export default function LoyaltySettings() {
 				...(dirtyFields.minPointsRedeem ? { minPointsRedeem: data.minPointsRedeem } : {}),
 				...(dirtyFields.pointsExpireDays ? { pointsExpireDays: enableExpiration ? data.pointsExpireDays : null } : {}),
 			}),
-		onSuccess: () => {
+		// hz:77672fb6:D4: lo guardado (la respuesta del PUT) es la base nueva en cuanto llega, sin esperar la lectura de después: si
+		// esa lectura falla, el botón igual se apaga. Lo que se escribió MIENTRAS guardaba se queda, pendiente de guardar.
+		onSuccess: (guardado, enviado) => {
+			tomarDelServidor(guardado, enviado)
 			toast({ title: t('settings.toasts.updateSuccess') })
 			queryClient.invalidateQueries({ queryKey: ['loyalty-config', venueId] })
 		},
