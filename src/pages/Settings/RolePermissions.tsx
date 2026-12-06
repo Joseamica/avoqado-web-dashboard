@@ -18,6 +18,7 @@ import { getModifiableRoles, PERMISSION_CATEGORIES } from '@/lib/permissions/rol
 import rolePermissionService from '@/services/rolePermission.service'
 import permissionSetService, { type PermissionSet } from '@/services/permissionSet.service'
 import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
+import { useCategoriasVisibles } from './components/useCasillasVisibles'
 import { nivelDeLaLista, type NivelDeLaLista } from '@/lib/permissions/nivelesDePermisos'
 
 import PermissionEditorModal from './components/PermissionEditorModal'
@@ -27,11 +28,12 @@ import { includesNormalized } from '@/lib/utils'
 /** El nivel de un puesto, con las MISMAS casillas que ve el editor (`permisosAbiertos`); sin ellas (servidor viejo) no se dice. */
 function etiquetaDelNivel(
   datos: { permisosAbiertos?: string[]; accesoTotal?: boolean; admiteCambios?: boolean } | undefined,
+  visibles: ReadonlySet<string>,
   t: any,
 ): { texto: string; cercano?: string } | null {
   if (!datos?.admiteCambios || !datos.permisosAbiertos) return null
   if (datos.accesoTotal) return { texto: t('rolePermissions.allPermissions', 'All access') }
-  const n: NivelDeLaLista = nivelDeLaLista(datos.permisosAbiertos)
+  const n: NivelDeLaLista = nivelDeLaLista(datos.permisosAbiertos, visibles)
   if (n.nivel !== 'personalizado') return { texto: t(`rolePermissions.niveles.${n.nivel}.nombre`) }
   return {
     texto: t('rolePermissions.niveles.personalizado').replace(/\.$/, ''),
@@ -71,6 +73,7 @@ export default function RolePermissions() {
   const { t } = useTranslation('settings')
   const { t: tCommon } = useTranslation('common')
   const { getDisplayName: getRoleDisplayName } = useRoleConfig()
+  const { casillasVisibles } = useCategoriasVisibles()
 
   const [editingRole, setEditingRole] = useState<StaffRole | null>(null)
   const [editingPermissionSet, setEditingPermissionSet] = useState<PermissionSet | null>(null)
@@ -113,12 +116,12 @@ export default function RolePermissions() {
           label: getRoleDisplayName(role),
           permissions,
           accessSummary,
-          nivel: etiquetaDelNivel(roleData, t),
+          nivel: etiquetaDelNivel(roleData, casillasVisibles, t),
           staffCount: roleData?.staffCount || 0,
           isCustom: roleData?.isCustom || false,
         }
       })
-  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t])
+  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t, casillasVisibles])
 
   // Build permission set rows (filtered)
   const permissionSetRows = useMemo(() => {
@@ -262,7 +265,11 @@ export default function RolePermissions() {
                           </Badge>
                         )}
                       </div>
-                      <span className="w-[130px] hidden md:block shrink-0 text-sm" data-testid={`nivel-de-${row.role}`} title={row.nivel?.cercano}>
+                      <span
+                        className="w-[130px] hidden md:block shrink-0 text-sm"
+                        data-testid={`nivel-de-${row.role}`}
+                        title={row.nivel?.cercano}
+                      >
                         {row.nivel ? <span className="font-medium">{row.nivel.texto}</span> : null}
                       </span>
                       <span className="flex-1 hidden sm:block text-sm text-muted-foreground line-clamp-2">{row.accessSummary}</span>
@@ -301,7 +308,6 @@ export default function RolePermissions() {
             </div>
           )}
         </div>
-
       </div>
 
       {/* Role Permission Editor Modal */}

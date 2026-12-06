@@ -118,3 +118,43 @@ describe('aplicarNivel', () => {
     for (const p of r.marcadas) for (const d of DEPENDENCIAS_DEL_EDITOR[p] ?? []) expect(r.marcadas).toContain(d)
   })
 })
+
+describe('aplicarNivel — Codex r1 (D12)', () => {
+  const visibles = new Set(CATALOGO)
+  const base = { visibles, dependencias: DEPENDENCIAS_DEL_EDITOR, puestoDeQuienEdita: StaffRole.OWNER }
+
+  it('lo que el nivel arrastra a una categoría oculta sube en el aviso', () => {
+    const ocultas = new Set(PERMISSION_CATEGORIES.TABLES.permissions as readonly string[])
+    const vis = new Set(CATALOGO.filter(p => !ocultas.has(p)))
+    const r = aplicarNivel('basico', { ...base, visibles: vis, actuales: [] })
+    const arrastradas = r.marcadas.filter(p => ocultas.has(p))
+    expect(arrastradas.length).toBeGreaterThan(0)
+    for (const p of arrastradas) expect(r.suben).toContain(p)
+  })
+
+  it('lo ya marcado no intenta conceder de nuevo sus requisitos (el PUT no lleva lo que quien edita no puede dar)', () => {
+    // Un puesto que ya trae una casilla con requisito ausente y no concedible: se queda como está y no arrastra nada.
+    const actuales = [...casillasDelNivel('completo')].filter(p => p !== 'tpv-commands:bulk')
+    const r = aplicarNivel('completo', { ...base, puestoDeQuienEdita: StaffRole.MANAGER, actuales })
+    const nuevas = r.marcadas.filter(p => !actuales.includes(p))
+    for (const p of nuevas) expect(puedeConceder(StaffRole.MANAGER, p)).toBe(true)
+  })
+
+  it('puedeConceder cuenta lo que el puesto tiene por dependencia de fábrica (igual que el SERVIDOR)', () => {
+    const implicito = [...resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.OWNER] || [])].find(
+      p => CATALOGO.includes(p) && !(DEFAULT_PERMISSIONS[StaffRole.OWNER] || []).includes(p),
+    )
+    if (implicito) expect(puedeConceder(StaffRole.OWNER, implicito)).toBe(true)
+    expect(puedeConceder(StaffRole.MANAGER, 'billing:subscriptions:manage')).toBe(false)
+  })
+
+  it('el aviso de dinero nombra ruteo de pagos, suscripción, métodos de pago y compra de tokens', () => {
+    for (const p of [
+      'payments:routing-manage',
+      'billing:subscriptions:manage',
+      'billing:payment-methods:manage',
+      'billing:tokens:purchase',
+    ])
+      expect(CASILLAS_DE_DINERO).toContain(p)
+  })
+})

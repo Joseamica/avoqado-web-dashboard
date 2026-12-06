@@ -62,6 +62,7 @@
       "motivoSoloLectura": "This role isn't edited by checkboxes.",
       "motivoAviso": "Resolve the notice above first.",
       "motivoOcupado": "Wait for the save to finish.",
+      "personalizar": { "nombre": "Personalizar", "frase": "You pick each checkbox, below.", "ejemplos": "For a role that fits no level" },
       "motivoViejo": "Reload the page to choose a level.",
       "aviso": {
         "titulo": "Apply the {{nivel}} level",
@@ -786,6 +787,7 @@
       "apagar": "Turn off",
       "cancelar": "Cancel",
       "sinPermisosNuevos": "From now on this role won't automatically get Avoqado's new permissions",
+      "recargaFallo": "Could not reload the role. Check your connection and tap “Reload” again.",
       "recargar": "Reload",
       "recargaLaPagina": "Reload the page: the permissions changed since you opened them.",
       "noSePuedeQuitar": "Can't remove «{{permiso}}»: «{{loNecesita}}» needs it. Remove both.",

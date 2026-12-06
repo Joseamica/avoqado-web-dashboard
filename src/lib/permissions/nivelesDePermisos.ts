@@ -10,8 +10,8 @@
  * - Ampliado = lo que hoy tiene el gerente de fábrica (decisión A del founder, 5-dic).
  * - Completo = todo menos pagar o cambiar el plan de Avoqado (`fuera`).
  */
-import { PERMISSION_CATEGORIES } from './defaultPermissions'
-import { DEFAULT_PERMISSIONS } from './defaultPermissions'
+import { PERMISSION_CATEGORIES, DEFAULT_PERMISSIONS } from './defaultPermissions'
+import { resolvePermissions } from './permissionDependencies'
 import { loQueNecesita, type Dependencias } from './cambiosDelRol'
 
 export type NivelDePermisos = 'basico' | 'ampliado' | 'completo'
@@ -402,6 +402,10 @@ export const CASILLAS_DE_DINERO: readonly string[] = [
   'creditPacks:delete',
   'giftCards:manage',
   'loyalty:adjust',
+  'payments:routing-manage',
+  'billing:subscriptions:manage',
+  'billing:payment-methods:manage',
+  'billing:tokens:purchase',
 ]
 
 export type NivelDeLaLista =
@@ -430,13 +434,17 @@ export function nivelDeLaLista(marcadas: Iterable<string>, visibles?: ReadonlySe
   return mejor!
 }
 
-/** ¿Puede quien edita conceder `permiso`? Igual que el SERVIDOR (`ungrantablePermissions`): por lo de fábrica de SU puesto. */
+const MIOS = new Map<string, Set<string>>()
+/** ¿Puede quien edita conceder `permiso`? Igual que el SERVIDOR (`ungrantablePermissions`): por lo de fábrica de SU puesto, con sus dependencias. */
 export function puedeConceder(puestoDeQuienEdita: string, permiso: string): boolean {
-  const mios = (DEFAULT_PERMISSIONS as Record<string, readonly string[]>)[puestoDeQuienEdita] ?? []
-  if (mios.includes('*:*')) return true
-  if (mios.includes(permiso)) return true
+  let mios = MIOS.get(puestoDeQuienEdita)
+  if (!mios) {
+    mios = resolvePermissions([...((DEFAULT_PERMISSIONS as Record<string, readonly string[]>)[puestoDeQuienEdita] ?? [])])
+    MIOS.set(puestoDeQuienEdita, mios)
+  }
+  if (mios.has('*:*') || mios.has(permiso)) return true
   const [recurso, accion] = permiso.split(':')
-  return mios.includes(`${recurso}:*`) || mios.includes(`*:${accion}`)
+  return mios.has(`${recurso}:*`) || mios.has(`*:${accion}`)
 }
 
 export interface OpcionesDeNivel {
@@ -468,17 +476,22 @@ export function aplicarNivel(nivel: NivelDePermisos, o: OpcionesDeNivel): Result
   const omitidas: string[] = []
   const ok = new Set<string>()
   for (const p of casillasDelNivel(nivel).filter(x => o.visibles.has(x))) {
-    // Lo que ya tiene el puesto no se vuelve a «conceder». Lo nuevo, con todo lo que arrastra, lo tiene que poder dar quien edita.
-    const nuevas = actuales.has(p) ? [] : [p, ...loQueNecesita(p, o.dependencias).filter(d => !actuales.has(d))]
+    // Lo que ya tiene el puesto se queda y no se vuelve a «conceder». Lo nuevo, con todo lo que arrastra, lo tiene que poder dar quien edita.
+    if (actuales.has(p)) {
+      ok.add(p)
+      continue
+    }
+    const nuevas = [p, ...loQueNecesita(p, o.dependencias).filter(d => !actuales.has(d))]
     if (nuevas.some(x => !puedeConceder(o.puestoDeQuienEdita, x))) omitidas.push(p)
     else ok.add(p)
   }
-  // Lo oculto y lo que no tiene casilla se conserva; lo que el nivel arrastra (requisitos) se marca igual que lo haría el guardado.
-  const arrastradas = [...ok].flatMap(p => loQueNecesita(p, o.dependencias))
+  // Lo oculto y lo que no tiene casilla se conserva; lo que el nivel arrastra para lo NUEVO se marca igual que lo haría el guardado.
+  const arrastradas = [...ok].filter(p => !actuales.has(p)).flatMap(p => loQueNecesita(p, o.dependencias))
   const conservadas = [...actuales].filter(p => !o.visibles.has(p))
   const marcadas = [...new Set([...conservadas, ...ok, ...arrastradas])]
   const antes = new Set([...actuales].filter(p => o.visibles.has(p)))
-  const suben = [...ok].filter(p => !antes.has(p))
+  // Lo que sube cuenta TODO lo que queda marcado y antes no (también lo arrastrado a categorías ocultas).
+  const suben = marcadas.filter(p => !actuales.has(p))
   const bajan = [...antes].filter(p => !ok.has(p))
   return { marcadas, omitidas, suben, bajan }
 }

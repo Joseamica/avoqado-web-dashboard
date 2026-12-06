@@ -131,77 +131,66 @@ function PermissionRow({
   const faltan = dep ? dep.faltan(permission) : []
   return (
     <div>
-    <label
-      className={cn(
-        'flex items-start gap-3 py-2.5 px-1 rounded-lg cursor-pointer transition-colors',
-        'hover:bg-accent/40',
-        indented && 'pl-9',
-        isCritical && 'cursor-not-allowed',
-        impliedBy && 'cursor-not-allowed bg-muted/40',
-        disabled && 'cursor-not-allowed opacity-60',
-      )}
-    >
-      <Checkbox
-        checked={estado ?? isEnabled}
-        onCheckedChange={(checked) => {
-          if (isCritical || disabled || impliedBy) return
-          if (alTocar) alTocar()
-          else if (dep) dep.pedir(permission, [permission], !!checked)
-          else onChange(permission, !!checked)
-        }}
-        disabled={disabled || isCritical || !!impliedBy}
+      <label
         className={cn(
-          'h-5 w-5 rounded mt-0.5 flex-shrink-0',
-          (isEnabled || estado === 'indeterminate') &&
-            'data-[state=checked]:bg-foreground data-[state=checked]:border-foreground data-[state=indeterminate]:bg-foreground data-[state=indeterminate]:border-foreground dark:data-[state=checked]:bg-foreground dark:data-[state=checked]:border-foreground dark:data-[state=indeterminate]:bg-foreground dark:data-[state=indeterminate]:border-foreground',
+          'flex items-start gap-3 py-2.5 px-1 rounded-lg cursor-pointer transition-colors',
+          'hover:bg-accent/40',
+          indented && 'pl-9',
+          isCritical && 'cursor-not-allowed',
+          impliedBy && 'cursor-not-allowed bg-muted/40',
+          disabled && 'cursor-not-allowed opacity-60',
         )}
-      />
-      <div className="flex-1 min-w-0">
-        <span className={cn(
-          'text-sm select-none',
-          isEnabled ? 'text-foreground' : 'text-muted-foreground',
-        )}>
-          {label}
-        </span>
-        {!isEnabled && <LineaNecesita faltan={faltan} />}
-        {impliedBy && (
-          <span className="ml-2 text-xs text-muted-foreground italic">
-            {t('rolePermissions.impliedByInline')} {formatPermissionLabel(impliedBy, t)}
-          </span>
+      >
+        <Checkbox
+          checked={estado ?? isEnabled}
+          onCheckedChange={checked => {
+            if (isCritical || disabled || impliedBy) return
+            if (alTocar) alTocar()
+            else if (dep) dep.pedir(permission, [permission], !!checked)
+            else onChange(permission, !!checked)
+          }}
+          disabled={disabled || isCritical || !!impliedBy}
+          className={cn(
+            'h-5 w-5 rounded mt-0.5 flex-shrink-0',
+            (isEnabled || estado === 'indeterminate') &&
+              'data-[state=checked]:bg-foreground data-[state=checked]:border-foreground data-[state=indeterminate]:bg-foreground data-[state=indeterminate]:border-foreground dark:data-[state=checked]:bg-foreground dark:data-[state=checked]:border-foreground dark:data-[state=indeterminate]:bg-foreground dark:data-[state=indeterminate]:border-foreground',
+          )}
+        />
+        <div className="flex-1 min-w-0">
+          <span className={cn('text-sm select-none', isEnabled ? 'text-foreground' : 'text-muted-foreground')}>{label}</span>
+          {!isEnabled && <LineaNecesita faltan={faltan} />}
+          {impliedBy && (
+            <span className="ml-2 text-xs text-muted-foreground italic">
+              {t('rolePermissions.impliedByInline')} {formatPermissionLabel(impliedBy, t)}
+            </span>
+          )}
+          {description && <p className="text-xs text-muted-foreground/70 mt-0.5 leading-relaxed">{description}</p>}
+        </div>
+        {isCritical && (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="cursor-help flex-shrink-0 mt-0.5">
+                  <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="left" className="max-w-xs">
+                <p className="text-sm">{t('rolePermissions.criticalPermissionTooltip')}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         )}
-        {description && (
-          <p className="text-xs text-muted-foreground/70 mt-0.5 leading-relaxed">
-            {description}
-          </p>
-        )}
-      </div>
-      {isCritical && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="cursor-help flex-shrink-0 mt-0.5">
-                <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="left" className="max-w-xs">
-              <p className="text-sm">
-                {t('rolePermissions.criticalPermissionTooltip')}
-              </p>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+      </label>
+      {/* Marcada sin su dependencia (Codex f3 r1 #5): fuera del <label> para que «Activar» no mueva la casilla. */}
+      {isEnabled && dep && (
+        <LineaNecesita
+          faltan={faltan}
+          disabled={disabled}
+          onActivar={() => dep.pedir(permission, faltan, true)}
+          className={cn('block text-xs text-muted-foreground -mt-1.5 mb-1 pl-9', indented && 'pl-[4.5rem]')}
+        />
       )}
-    </label>
-    {/* Marcada sin su dependencia (Codex f3 r1 #5): fuera del <label> para que «Activar» no mueva la casilla. */}
-    {isEnabled && dep && (
-      <LineaNecesita
-        faltan={faltan}
-        disabled={disabled}
-        onActivar={() => dep.pedir(permission, faltan, true)}
-        className={cn('block text-xs text-muted-foreground -mt-1.5 mb-1 pl-9', indented && 'pl-[4.5rem]')}
-      />
-    )}
-    <AvisoDeDependencia ancla={permission} />
+      <AvisoDeDependencia ancla={permission} />
     </div>
   )
 }
@@ -230,9 +219,7 @@ function PermissionGroupSection({
   t: (key: string, options?: { defaultValue?: string }) => string
 }) {
   const dep = useDependenciasDelEditor()
-  const allGroupPermissions = group.parentPermission
-    ? [group.parentPermission, ...group.children]
-    : group.children
+  const allGroupPermissions = group.parentPermission ? [group.parentPermission, ...group.children] : group.children
 
   const enabledCount = allGroupPermissions.filter(p => selectedPermissions.has(p)).length
   const totalCount = allGroupPermissions.length
@@ -242,11 +229,7 @@ function PermissionGroupSection({
   const groupLabel = formatPermissionLabel(group.id, t)
   const groupDescription = getPermissionDescription(group.id, t)
 
-  const checkedState: boolean | 'indeterminate' = allEnabled
-    ? true
-    : someEnabled
-      ? 'indeterminate'
-      : false
+  const checkedState: boolean | 'indeterminate' = allEnabled ? true : someEnabled ? 'indeterminate' : false
 
   const handleToggleAll = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -274,17 +257,11 @@ function PermissionGroupSection({
     <div>
       {/* Group header */}
       <div
-        className={cn(
-          'flex items-start gap-2 py-2.5 px-1 rounded-lg transition-colors cursor-pointer',
-          'hover:bg-accent/40',
-        )}
+        className={cn('flex items-start gap-2 py-2.5 px-1 rounded-lg transition-colors cursor-pointer', 'hover:bg-accent/40')}
         onClick={onToggleExpand}
       >
         <ChevronDown
-          className={cn(
-            'h-4 w-4 mt-1 flex-shrink-0 text-muted-foreground transition-transform duration-200',
-            !isExpanded && '-rotate-90',
-          )}
+          className={cn('h-4 w-4 mt-1 flex-shrink-0 text-muted-foreground transition-transform duration-200', !isExpanded && '-rotate-90')}
         />
         <div onClick={handleToggleAll} className="flex-shrink-0 mt-0.5">
           <Checkbox
@@ -298,17 +275,10 @@ function PermissionGroupSection({
           />
         </div>
         <div className="flex-1 min-w-0">
-          <span className={cn(
-            'text-sm select-none font-medium',
-            enabledCount > 0 ? 'text-foreground' : 'text-muted-foreground',
-          )}>
+          <span className={cn('text-sm select-none font-medium', enabledCount > 0 ? 'text-foreground' : 'text-muted-foreground')}>
             {groupLabel}
           </span>
-          {groupDescription && !isExpanded && (
-            <p className="text-xs text-muted-foreground/70 mt-0.5 leading-relaxed">
-              {groupDescription}
-            </p>
-          )}
+          {groupDescription && !isExpanded && <p className="text-xs text-muted-foreground/70 mt-0.5 leading-relaxed">{groupDescription}</p>}
         </div>
       </div>
 
@@ -317,11 +287,7 @@ function PermissionGroupSection({
       {/* Expanded children */}
       {isExpanded && (
         <div className="ml-6 border-l border-border/50 pl-1">
-          {groupDescription && (
-            <p className="text-xs text-muted-foreground/70 py-1.5 px-1 leading-relaxed">
-              {groupDescription}
-            </p>
-          )}
+          {groupDescription && <p className="text-xs text-muted-foreground/70 py-1.5 px-1 leading-relaxed">{groupDescription}</p>}
           {group.children.map(permission => {
             const isEnabled = selectedPermissions.has(permission)
             const isCritical = isOwnRole && CRITICAL_PERMISSIONS.includes(permission)
@@ -371,10 +337,7 @@ export function PermissionDetailPanel({
   }, [categoryKey, categoryPermissions, searchTerm, t])
 
   // Build hierarchy
-  const { flatPermissions, groups } = useMemo(
-    () => buildPermissionHierarchy(filteredPermissions),
-    [filteredPermissions],
-  )
+  const { flatPermissions, groups } = useMemo(() => buildPermissionHierarchy(filteredPermissions), [filteredPermissions])
 
   // Lo avanzado debajo de lo básico: sólo con las dependencias del SERVIDOR (editor nuevo); sin ellas, todo suelto como antes.
   const dep = useDependenciasDelEditor()
@@ -395,7 +358,7 @@ export function PermissionDetailPanel({
       alTocar: () => {
         if (!dep) return
         if (!selectedPermissions.has(padre)) dep.pedir(padre, [padre], true)
-        else dep.pedir(padre, marcadas.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p))), false)
+        else if (!(isOwnRole && CRITICAL_PERMISSIONS.includes(padre))) dep.pedir(padre, [padre], false)
       },
     }
   }
@@ -407,9 +370,7 @@ export function PermissionDetailPanel({
     (group: PermissionGroup) => {
       if (group.id in expandOverrides) return expandOverrides[group.id]
       // Auto-expand when any permission in the group is enabled
-      const all = group.parentPermission
-        ? [group.parentPermission, ...group.children]
-        : group.children
+      const all = group.parentPermission ? [group.parentPermission, ...group.children] : group.children
       return all.some(p => selectedPermissions.has(p))
     },
     [expandOverrides, selectedPermissions],
@@ -456,11 +417,7 @@ export function PermissionDetailPanel({
   if (!category) return null
 
   if (filteredPermissions.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-48 text-muted-foreground text-sm">
-        {t('rolePermissions.noResultsFound')}
-      </div>
-    )
+    return <div className="flex items-center justify-center h-48 text-muted-foreground text-sm">{t('rolePermissions.noResultsFound')}</div>
   }
 
   const marcadasDeLaCategoria = categoryPermissions.filter(p => selectedPermissions.has(p))
@@ -482,11 +439,7 @@ export function PermissionDetailPanel({
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h3 className="text-lg font-semibold">{categoryLabel}</h3>
-            {categoryDescription && (
-              <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                {categoryDescription}
-              </p>
-            )}
+            {categoryDescription && <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">{categoryDescription}</p>}
           </div>
           <Switch
             checked={hasAnyEnabled}
@@ -545,7 +498,7 @@ export function PermissionDetailPanel({
                   selectedPermissions={selectedPermissions}
                   disabled={disabled}
                   isOwnRole={isOwnRole}
-                impliedMap={impliedMap}
+                  impliedMap={impliedMap}
                   onChange={onChange}
                   isExpanded={isGroupExpanded(group)}
                   onToggleExpand={() => toggleGroupExpand(group)}

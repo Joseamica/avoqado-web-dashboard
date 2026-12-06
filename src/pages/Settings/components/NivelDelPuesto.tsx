@@ -24,7 +24,7 @@ export function NivelDelPuesto({
         <h3 className="text-sm font-semibold">{t('rolePermissions.niveles.titulo')}</h3>
         <p className="text-xs text-muted-foreground mt-0.5">{t('rolePermissions.niveles.ayuda')}</p>
       </div>
-      <div role="radiogroup" aria-label={t('rolePermissions.niveles.titulo')} className="grid gap-3 md:grid-cols-3">
+      <div role="radiogroup" aria-label={t('rolePermissions.niveles.titulo')} className="grid gap-3 md:grid-cols-4">
         {NIVELES.map(nivel => {
           const elegido = actual.nivel === nivel
           return (
@@ -48,6 +48,23 @@ export function NivelDelPuesto({
             </button>
           )
         })}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={actual.nivel === 'personalizado'}
+          disabled={apagado}
+          onClick={() => document.getElementById('casillas-del-puesto')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
+          data-testid="nivel-personalizar"
+          className={cn(
+            'text-left rounded-lg border p-3 transition-colors cursor-pointer',
+            actual.nivel === 'personalizado' ? 'border-foreground ring-1 ring-foreground' : 'border-border hover:bg-accent/40',
+            apagado && 'cursor-not-allowed opacity-60 hover:bg-transparent',
+          )}
+        >
+          <div className="text-sm font-semibold">{t('rolePermissions.niveles.personalizar.nombre')}</div>
+          <div className="text-xs text-muted-foreground mt-1">{t('rolePermissions.niveles.personalizar.frase')}</div>
+          <div className="text-xs text-muted-foreground/80 mt-1.5 font-medium">{t('rolePermissions.niveles.personalizar.ejemplos')}</div>
+        </button>
       </div>
       {actual.nivel === 'personalizado' && (
         <p className="text-xs text-foreground" data-testid="nivel-personalizado">

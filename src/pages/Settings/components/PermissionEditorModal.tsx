@@ -28,23 +28,19 @@ import { cambiosDelRol, loQueNecesita, losQueLoNecesitan } from '@/lib/permissio
 import {
   CASILLAS_DE_DINERO,
   aplicarNivel,
-  casillasDeCategorias,
   nivelDeLaLista,
   type NivelDePermisos,
   type ResultadoDeNivel,
 } from '@/lib/permissions/nivelesDePermisos'
 import {
-  DASHBOARD_SUPER_CATEGORIES,
-  TPV_SUPER_CATEGORIES,
-  filterCategoriesByModules,
   categoriaTrasBuscar,
   filterPermissionsBySearch,
   formatPermissionLabel,
-  type SuperCategory,
 } from '@/lib/permissions/permissionGroups'
 
 import PermissionSearch from './PermissionSearch'
 import NivelDelPuesto from './NivelDelPuesto'
+import { useCategoriasVisibles } from './useCasillasVisibles'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
 import PermissionSuperCategory from './PermissionSuperCategory'
@@ -281,38 +277,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     }
   }, [open])
 
-  // Feature filtering
-  const filterCategoriesByFeatures = useCallback(
-    (superCategories: SuperCategory[]) => {
-      const categoryFeatureMap: Record<string, string> = {
-        INVENTORY: 'INVENTORY_TRACKING',
-        LOYALTY: 'LOYALTY_PROGRAM',
-        TABLES: 'RESERVATIONS',
-        RESERVATIONS: 'RESERVATIONS',
-        // «Pedidos» (cuentas del POS) NO depende de los pedidos en línea: escondida, el dueño no podía apagar permisos como
-        // «Ver el historial de ventas de todo el equipo» en un negocio sin tienda en línea.
-      }
-
-      return filterCategoriesByModules(superCategories, checkModuleAccess)
-        .map(superCat => ({
-          ...superCat,
-          categoryKeys: superCat.categoryKeys.filter(catKey => {
-            const requiredFeature = categoryFeatureMap[catKey]
-            if (!requiredFeature) return true
-            return checkFeatureAccess(requiredFeature)
-          }),
-        }))
-        .filter(superCat => superCat.categoryKeys.length > 0)
-    },
-    [checkFeatureAccess, checkModuleAccess],
-  )
-
-  // Combined categories (no Dashboard/TPV split — flat list like Square)
-  const allSuperCategories = useMemo(() => {
-    const dashboard = filterCategoriesByFeatures(DASHBOARD_SUPER_CATEGORIES)
-    const tpv = filterCategoriesByFeatures(TPV_SUPER_CATEGORIES)
-    return [...dashboard, ...tpv]
-  }, [filterCategoriesByFeatures])
+  // Categorías que este negocio ve (la misma lista que usa la tabla de puestos para decir el nivel).
+  const { superCategorias: allSuperCategories, casillasVisibles: visibles } = useCategoriasVisibles()
 
   const filteredAllCategories = useMemo(
     () => filterPermissionsBySearch(allSuperCategories, debouncedSearchTerm, t),
@@ -537,28 +503,35 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // «Recargar»: el aviso y el borrador se sueltan hasta que las DOS lecturas nuevas llegaron; si no, el editor se
   // reabriría con la lectura vieja (y su versión) y volvería a chocar con el 409 (D12).
   const recargar = useCallback(async () => {
-    await Promise.allSettled([rolePermissionsQuery.refetch(), jerarquiaQuery.refetch()])
+    const lecturas = await Promise.allSettled([rolePermissionsQuery.refetch(), jerarquiaQuery.refetch()])
+    // Si alguna lectura falló, el editor sigue con su aviso: soltar el borrador lo reabriría con la versión vieja.
+    if (lecturas.some(l => l.status === 'rejected' || l.value.isError)) {
+      toast({ title: tCommon('error'), description: t('rolePermissions.dependencias.recargaFallo'), variant: 'destructive' })
+      return
+    }
     setConflicto(null)
     setPermisoNecesario(null)
     setPendiente(null)
     setAccionTodos(null)
     setHasChanges(false)
-  }, [rolePermissionsQuery, jerarquiaQuery])
+  }, [rolePermissionsQuery, jerarquiaQuery, toast, tCommon, t])
 
   // «Apagar las dos»: los cambios se rehacen con lo marcado AHORA (no con la foto del intento fallido), para no perder
   // lo que el dueño tocó después del aviso.
   const apagarLasDos = useCallback(() => {
     if (!permisoNecesario?.loNecesita || !dependencias) return
-    const { loNecesita } = permisoNecesario
+    const { loNecesita, cambios: delIntento } = permisoNecesario
     const siguientes = modifiedPermissions.filter(p => p !== loNecesita)
     const cambios = cambiosDelRol(inicial, siguientes, dependencias)
     setPermisoNecesario(null)
     setModifiedPermissions(siguientes)
+    // Las bajas del intento rechazado se conservan (el botón dice «las dos»), y se suma lo tocado después del aviso.
+    const desmarcar = [...new Set([...cambios.desmarcar, ...delIntento.desmarcar, loNecesita])]
     guardarMutation.mutate({
       ...cambios,
       ...(accionTodos === 'apagar' ? { accesoTotal: false } : {}),
-      marcar: cambios.marcar.filter(p => p !== loNecesita),
-      desmarcar: [...new Set([...cambios.desmarcar, loNecesita])],
+      marcar: cambios.marcar.filter(p => !desmarcar.includes(p)),
+      desmarcar,
     })
   }, [permisoNecesario, guardarMutation, modifiedPermissions, inicial, dependencias, accionTodos])
 
@@ -737,7 +710,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   // Niveles (Básico · Ampliado · Completo), D12: un atajo que marca una lista; el guardado es el de siempre.
   const [nivelPendiente, setNivelPendiente] = useState<{ nivel: NivelDePermisos; resultado: ResultadoDeNivel } | null>(null)
-  const visibles = useMemo(() => casillasDeCategorias(allSuperCategories.flatMap(c => c.categoryKeys)), [allSuperCategories])
   const nivelActual = useMemo(() => nivelDeLaLista(modifiedPermissions, visibles), [modifiedPermissions, visibles])
   const motivoNivelApagado = !modoNuevo
     ? t('rolePermissions.niveles.motivoViejo')
@@ -752,6 +724,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
             : ocupado
               ? t('rolePermissions.niveles.motivoOcupado')
               : null
+  // Si el puesto cambió por detrás (otra persona lo guardó), el aviso abierto describe algo viejo: se cierra.
+  const versionDeLaLectura = currentRolePermission?.version
+  useEffect(() => {
+    setNivelPendiente(null)
+  }, [versionDeLaLectura])
   const elegirNivel = useCallback(
     (nivel: NivelDePermisos) => {
       if (!dependencias) return
@@ -777,9 +754,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const textoDelAviso = (() => {
     if (!nivelPendiente) return ''
     const { resultado } = nivelPendiente
-    if (resultado.suben.length === 0 && resultado.bajan.length === 0) return t('rolePermissions.niveles.aviso.sinCambios')
     const nombres = (ps: string[]) =>
       new Intl.ListFormat(undefined, { type: 'conjunction' }).format(ps.map(p => formatPermissionLabel(p, t)))
+    if (resultado.suben.length === 0 && resultado.bajan.length === 0)
+      return [
+        t('rolePermissions.niveles.aviso.sinCambios'),
+        resultado.omitidas.length > 0 ? t('rolePermissions.niveles.aviso.omitidas', { lista: nombres(resultado.omitidas) }) : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
     const dineroSube = resultado.suben.filter(p => CASILLAS_DE_DINERO.includes(p))
     const dineroBaja = resultado.bajan.filter(p => CASILLAS_DE_DINERO.includes(p))
     const gente = currentRolePermission?.staffCount ?? 0
@@ -1034,7 +1017,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
               <NivelDelPuesto actual={nivelActual} onElegir={elegirNivel} motivoApagado={motivoNivelApagado} />
 
               {/* Search */}
-              <PermissionSearch value={searchTerm} onChange={setSearchTerm} className="max-w-lg" />
+              <div id="casillas-del-puesto">
+                <PermissionSearch value={searchTerm} onChange={setSearchTerm} className="max-w-lg" />
+              </div>
 
               {/* Two-column layout: Category Nav | Detail Panel */}
               <DependenciasDelEditorContext.Provider value={editorDeDependencias}>

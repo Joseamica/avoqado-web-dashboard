@@ -62,6 +62,7 @@
       "motivoSoloLectura": "Este puesto no se edita por casillas.",
       "motivoAviso": "Resuelve primero el aviso de arriba.",
       "motivoOcupado": "Espera a que termine de guardar.",
+      "personalizar": { "nombre": "Personalizar", "frase": "Tú eliges cada casilla, abajo.", "ejemplos": "Para un puesto que no encaja en un nivel" },
       "motivoViejo": "Recarga la página para elegir un nivel.",
       "aviso": {
         "titulo": "Aplicar el nivel {{nivel}}",
@@ -791,6 +792,7 @@
       "apagar": "Apagar",
       "cancelar": "Cancelar",
       "sinPermisosNuevos": "Desde ahora este puesto no recibe solo los permisos nuevos de Avoqado",
+      "recargaFallo": "No se pudo recargar el puesto. Revisa tu conexión y vuelve a tocar «Recargar».",
       "recargar": "Recargar",
       "recargaLaPagina": "Recarga la página: los permisos cambiaron desde que la abriste.",
       "noSePuedeQuitar": "No se puede quitar «{{permiso}}»: lo necesita «{{loNecesita}}». Quita las dos.",
