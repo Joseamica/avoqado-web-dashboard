@@ -110,6 +110,7 @@ export function QueDaSello({
   categoryIds,
   onProductsChange,
   onCategoriesChange,
+  vendePaquetes,
 }: {
   venueId: string
   catalogo: CatalogoDeSellos
@@ -117,6 +118,8 @@ export function QueDaSello({
   categoryIds: string[]
   onProductsChange: (ids: string[]) => void
   onCategoriesChange: (ids: string[]) => void
+  /** El negocio vende paquetes y la tarjeta de sellos está prendida: se dice si la llegada a una clase pagada con paquete suma. */
+  vendePaquetes: boolean
 }) {
   const { t } = useTranslation('loyalty')
   const { categorias, categoriasQuery, etiquetaDeCategoria } = catalogo
@@ -133,6 +136,11 @@ export function QueDaSello({
       <div>
         <Label className="text-sm">{t('card.program.earnTitle')}</Label>
         <p className="mt-0.5 text-xs text-muted-foreground">{t(vacio ? 'card.program.earnAll' : 'card.program.earnSome')}</p>
+        {vendePaquetes && (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t(vacio ? 'card.program.earnArrivalAll' : 'card.program.earnArrivalSome')}
+          </p>
+        )}
       </div>
 
       <div className="space-y-2">
