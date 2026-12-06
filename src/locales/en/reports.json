@@ -1048,7 +1048,8 @@
     "variantes_other": "{{count}} variants",
     "verVariantes": "Show variants of {{name}}",
     "chart": {
-      "title": "Sales by Period"
+      "title": "Sales by Period",
+      "noData": "No sales in this period"
     },
     "columns": {
       "item": "Item",
@@ -1135,7 +1136,8 @@
       "label": "Total"
     },
     "insidePackagesHelp": "Units sold as an extra linked to this item (for example, inside a combo). They add no money: the price is in the main product. “Total” = units sold + inside packages. It uses the extra's current link: if you change it, past days change too.",
-    "roundingAdjustment": "Rounding adjustment"
+    "roundingAdjustment": "Rounding adjustment",
+    "noBrand": "No brand"
   },
   "salesByCategory": {
     "title": "Sales by Category",

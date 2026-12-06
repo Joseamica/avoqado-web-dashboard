@@ -492,10 +492,13 @@ export default function SalesByItem() {
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
   // Ordena y junta las variantes de una familia en una fila (sin familias, es la misma tabla de siempre)
-  const filas = useMemo(
-    () => (apiResponse?.items ? agruparVentasPorFamilia(apiResponse.items, sort) : []),
-    [apiResponse?.items, sort],
+  // «Mostrar por: Marca» (Codex D18 #9): el renglón de lo que no tiene marca llega con `noBrand` y se nombra en el idioma del panel,
+  // en la tabla y en el CSV. Una marca real que se llame «Sin marca» llega sin la bandera y se enseña como se escribió.
+  const itemsVisibles = useMemo(
+    () => apiResponse?.items.map(item => (item.noBrand ? { ...item, productName: t('salesByItem.noBrand') } : item)),
+    [apiResponse?.items, t],
   )
+  const filas = useMemo(() => (itemsVisibles ? agruparVentasPorFamilia(itemsVisibles, sort) : []), [itemsVisibles, sort])
 
   // «Dentro de paquete» (founder «B», 20-nov): las dos columnas salen sólo por producto y cuando el periodo trae extras ligados,
   // para no llenar de ceros el reporte de quien no liga extras. No cambian ninguna columna de siempre.
@@ -1090,7 +1093,8 @@ export default function SalesByItem() {
                       <span className="text-sm font-mono">{Currency(ajusteDeMarca.grossSales)}</span>
                     </td>
                     <td className="px-4 py-3 text-right hidden md:table-cell">
-                      <span className="text-sm font-mono">{Currency(ajusteDeMarca.discounts)}</span>
+                      {/* Con el signo de su columna, que enseña los descuentos como −$X (igual que el CSV: Codex D18 #10). */}
+                      <span className="text-sm font-mono">{Currency(ajusteDeMarca.discounts === 0 ? 0 : -ajusteDeMarca.discounts)}</span>
                     </td>
                   </tr>
                 )}

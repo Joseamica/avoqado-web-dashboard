@@ -131,9 +131,9 @@ describe('csvDeVentas — Mostrar por: Marca (hz:5fad4f26:D18)', () => {
     expect(csv).toBe(
       '\uFEFF' +
         '"Marca","Unidad","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos"\n' +
-        '"Sabritas","c/u","30","30","800.00","20.00"\n' +
-        '"Sin marca","c/u","5","5","150.00","10.00"\n' +
-        '"Total","","35","35","950.00","30.00"',
+        '"Sabritas","c/u","30","30","800.00","-20.00"\n' +
+        '"Sin marca","c/u","5","5","150.00","-10.00"\n' +
+        '"Total","","35","35","950.00","-30.00"',
     )
   })
 
@@ -146,6 +146,16 @@ describe('csvDeVentas — Mostrar por: Marca (hz:5fad4f26:D18)', () => {
     expect(lineas[1]).toBe('"Bimbo","c/u","1","1","1.01","0.00"')
     expect(lineas[3]).toBe('"Ajuste de redondeo","","","","-0.01","0.00"')
     expect(lineas[4]).toBe('"Total","","2","2","2.01","0.00"')
+  })
+
+  it('🔴 los descuentos llevan el MISMO signo que la tabla (−$20.00 → «-20.00»), también su ajuste (Codex D18 #10)', () => {
+    const filas = [marca('Bimbo', 10, 1.005), marca('Marinela', 10, 1.005)]
+    const totales = { itemsSold: 2, unitsSold: 2, grossSales: 20, discounts: 2.01, netSales: 17.99 }
+    const lineas = csvDeVentas(filas, totales, porMarca, false).split('\n')
+    expect(lineas[1]).toBe('"Bimbo","c/u","1","1","10.00","-1.01"')
+    // La tabla enseña los descuentos con signo menos; el ajuste (−0.01 de descuento) se enseña igual: +0.01 en esa columna.
+    expect(lineas[3]).toBe('"Ajuste de redondeo","","","","0.00","0.01"')
+    expect(lineas[4]).toBe('"Total","","2","2","20.00","-2.01"')
   })
 
   it('cuando cuadran no hay renglón de ajuste', () => {
@@ -166,5 +176,21 @@ describe('csvDeVentas — Mostrar por: Marca (hz:5fad4f26:D18)', () => {
     )
     expect(csv).toContain('"Bimbo","c/u","1","1","1.00","0.00"')
     expect(csv).not.toMatch(/Ajuste/)
+  })
+})
+
+describe('csvDeVentas — celdas de texto que una hoja leería como fórmula (Codex D18 #8)', () => {
+  it.each(['=1+1', '+52', '-Marca', '@SUMA', '\tMarca', '\rMarca'])(
+    '«%s» sale con apóstrofo delante; los importes siguen siendo números',
+    nombre => {
+      const lineas = csvDeVentas([{ ...filas[1], productName: nombre }], totales, encabezados, false).split('\n')
+      expect(lineas[1].startsWith(`"'${nombre}"`)).toBe(true)
+      expect(lineas[1]).toContain('"100.50"')
+    },
+  )
+
+  it('REGRESIÓN — un nombre normal sale igual que siempre', () => {
+    const lineas = csvDeVentas(filas, totales, encabezados, false).split('\n')
+    expect(lineas[2].startsWith('"Pan dulce"')).toBe(true)
   })
 })

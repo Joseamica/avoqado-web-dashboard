@@ -5,8 +5,11 @@
 import i18n from '@/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import esReports from '@/locales/es/reports.json'
+import enReports from '@/locales/en/reports.json'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SalesByItemResponse } from '@/services/reports/salesByItem.service'
 
 const m = vi.hoisted(() => ({
@@ -112,5 +115,63 @@ describe('Ventas por artículo — Mostrar por: Marca', () => {
     montar()
     const ajuste = await screen.findByText('Ajuste de redondeo')
     expect(within(ajuste.closest('tr') as HTMLElement).getByText(/-\$0\.01|\$-0\.01|−\$0\.01/)).toBeInTheDocument()
+  })
+
+  it('🔴 «Sin marca» llega como bandera del servidor y se traduce; una marca real llamada así va aparte (Codex D18 #9)', async () => {
+    m.respuesta = respuesta([{ ...marca('Sin marca', 150, 5), noBrand: true }, marca('Sin marca', 40, 2)], {
+      itemsSold: 7,
+      unitsSold: 7,
+      grossSales: 190,
+      discounts: 0,
+      netSales: 190,
+    })
+    await i18n.changeLanguage('en')
+    try {
+      montar()
+      expect(await screen.findByText('No brand')).toBeInTheDocument()
+      // La marca REAL «Sin marca» (sin bandera) se enseña como se escribió.
+      expect(screen.getByText('Sin marca')).toBeInTheDocument()
+    } finally {
+      await i18n.changeLanguage('es')
+    }
+  })
+
+  it('el reporte vacío tiene su texto (no la llave «salesByItem.chart.noData») en español y en inglés', () => {
+    expect((esReports as any).salesByItem.chart.noData).toBeTruthy()
+    expect((enReports as any).salesByItem.chart.noData).toBeTruthy()
+    expect((enReports as any).salesByItem.noBrand).toBe('No brand')
+    expect((esReports as any).salesByItem.noBrand).toBe('Sin marca')
+  })
+
+  describe('🔴 el CSV dice lo mismo que la tabla (Codex D18 #9 y #10)', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('mismos nombres (traducidos) y mismo signo de descuentos que se ven', async () => {
+      const partes: string[] = []
+      vi.stubGlobal(
+        'Blob',
+        class {
+          constructor(p: string[]) {
+            partes.push(...p)
+          }
+        },
+      )
+      vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined })
+      m.respuesta = respuesta(
+        [
+          { ...marca('Sabritas', 100, 3), discounts: 10, netSales: 90 },
+          { ...marca('Sin marca', 50, 2), noBrand: true },
+        ],
+        { itemsSold: 5, unitsSold: 5, grossSales: 150, discounts: 10, netSales: 140 },
+      )
+      montar()
+      const fila = (await screen.findByText('Sabritas')).closest('tr') as HTMLElement
+      expect(within(fila).getByText(/-\$10\.00/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: /Exportar CSV/ }))
+      const csv = partes.join('')
+      expect(csv).toContain('"Sabritas","c/u","3","3","100.00","-10.00"')
+      expect(csv).toContain('"Sin marca","c/u","2","2","50.00","0.00"')
+      expect(csv).toContain('"-10.00"')
+    })
   })
 })

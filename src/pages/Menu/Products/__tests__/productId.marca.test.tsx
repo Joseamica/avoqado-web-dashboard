@@ -184,6 +184,22 @@ describe('ficha de producto: Marca', () => {
     expect(svc.updateProduct.mock.calls[0][2]).not.toHaveProperty('brand')
   })
 
+  it('🔴 la etiqueta «Marca» va ARRIBA del selector (como «Nombre» y «Precio») y el desplegable mide lo mismo que el selector', async () => {
+    svc.getProduct.mockResolvedValue(producto({ brand: null }))
+    renderFicha()
+    const campo = await campoMarca()
+    // Una columna: la etiqueta, el selector y la ayuda, uno debajo del otro (antes la etiqueta, en línea, quedaba a la izquierda).
+    const bloque = campo.closest('[data-tour="product-brand"]') as HTMLElement
+    expect(bloque.className).toMatch(/\bgrid\b|\bflex-col\b/)
+    await userEvent.click(campo)
+    const desplegable = (await screen.findByPlaceholderText('products.brand.searchPlaceholder')).closest(
+      '[data-radix-popper-content-wrapper] > *',
+    ) as HTMLElement
+    // Tailwind 4: `w-[--var]` no genera nada; el ancho del selector va con `var(...)`, y sin un mínimo que lo haga más ancho.
+    expect(desplegable.className).toContain('w-[var(--radix-popover-trigger-width)]')
+    expect(desplegable.className).not.toMatch(/min-w-/)
+  })
+
   it('los textos existen en español y en inglés', () => {
     for (const json of [esMenu, enMenu] as Array<{ products: { brand?: Record<string, string> } }>) {
       for (const k of ['label', 'help', 'none', 'searchPlaceholder', 'existingHeading', 'newBrand', 'loading', 'loadError', 'tooLong'])

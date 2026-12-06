@@ -4,6 +4,7 @@
  */
 import type { ItemSalesMetrics, SalesByItemResponse } from '@/services/reports/salesByItem.service'
 import { centavosVisibles, importeVisible } from '@/utils/importeVisible'
+import { textoSeguroCsv } from '@/utils/textoSeguroCsv'
 
 export interface EncabezadosCsv {
   /** Etiqueta de la primera columna (Artículo, o la dimensión de «Mostrar por»). */
@@ -26,7 +27,8 @@ export interface EncabezadosCsv {
   /**
    * «Mostrar por: Marca» (hz:5fad4f26:D18): los importes van con los centavos que enseña la pantalla (`importeVisible`) y, si por
    * centavos los renglones no suman el total del servidor, antes del total va el renglón del ajuste, como en la tabla. Sin esta llave
-   * el archivo es el de siempre (con `toFixed`), así que los demás «Mostrar por» no cambian.
+   * el archivo es el de siempre (con `toFixed`), así que los demás «Mostrar por» no cambian. Los descuentos llevan el signo que enseña
+   * la tabla (−$20.00 → «-20.00», Codex D18 #10), también los del ajuste y del total: la suma de la columna da el total.
    */
   porMarca?: { ajuste: string }
 }
@@ -55,6 +57,10 @@ export function csvDeVentas(
 ): string {
   const rows: string[][] = []
   const importe = encabezados.porMarca ? importeVisible : (n: number) => n.toFixed(2)
+  // Por marca, el descuento con el signo de la tabla (que lo enseña como −$X). Nunca «-0.00».
+  const descuento = encabezados.porMarca ? (n: number) => (n === 0 ? importe(0) : importe(-n).replace(/^-0\.00$/, '0.00')) : importe
+  // El texto que escribió alguien (nombre, SKU, categoría, promoción, familia) no puede salir como fórmula (Codex D18 #8).
+  const texto = (s: string) => textoSeguroCsv(s)
 
   const headerRow = [encabezados.primera]
   if (encabezados.producto) {
@@ -70,12 +76,16 @@ export function csvDeVentas(
 
   // Plano: un renglón por variante (como Square), cada uno con el nombre de su venta.
   filas.forEach(item => {
-    const dataRow = [item.productName]
+    const dataRow = [texto(item.productName)]
     if (encabezados.producto) {
-      dataRow.push(item.productSku || '', item.categoryName || '', (item.promotions ?? []).map(p => `${p.name} (${p.unitsSold})`).join(' · '))
+      dataRow.push(
+        texto(item.productSku || ''),
+        texto(item.categoryName || ''),
+        texto((item.promotions ?? []).map(p => `${p.name} (${p.unitsSold})`).join(' · ')),
+      )
     }
-    dataRow.push(item.unit, item.itemsSold.toString(), item.unitsSold.toString(), importe(item.grossSales), importe(item.discounts))
-    if (conFamilia) dataRow.push(item.productGroupName || '')
+    dataRow.push(item.unit, item.itemsSold.toString(), item.unitsSold.toString(), importe(item.grossSales), descuento(item.discounts))
+    if (conFamilia) dataRow.push(texto(item.productGroupName || ''))
     if (encabezados.paquete) {
       dataRow.push(String(item.unitsInsidePackages ?? 0), String(item.totalUnits ?? item.unitsSold + (item.unitsInsidePackages ?? 0)))
     }
@@ -86,7 +96,7 @@ export function csvDeVentas(
   if (encabezados.porMarca && ajuste) {
     const ajusteRow = [encabezados.porMarca.ajuste]
     if (encabezados.producto) ajusteRow.push('', '', '')
-    ajusteRow.push('', '', '', importe(ajuste.grossSales), importe(ajuste.discounts))
+    ajusteRow.push('', '', '', importe(ajuste.grossSales), descuento(ajuste.discounts))
     if (conFamilia) ajusteRow.push('')
     if (encabezados.paquete) ajusteRow.push('', '')
     rows.push(ajusteRow)
@@ -94,7 +104,7 @@ export function csvDeVentas(
 
   const totalsRow = [encabezados.total]
   if (encabezados.producto) totalsRow.push('', '', '')
-  totalsRow.push('', totales.itemsSold.toString(), totales.unitsSold.toString(), importe(totales.grossSales), importe(totales.discounts))
+  totalsRow.push('', totales.itemsSold.toString(), totales.unitsSold.toString(), importe(totales.grossSales), descuento(totales.discounts))
   if (conFamilia) totalsRow.push('')
   if (encabezados.paquete) {
     const dentro = totales.unitsInsidePackages ?? 0

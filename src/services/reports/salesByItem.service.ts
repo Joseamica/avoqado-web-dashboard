@@ -71,6 +71,8 @@ export interface ItemSalesMetrics {
   unitsInsidePackages?: number
   /** `unitsSold + unitsInsidePackages`. Sólo con `groupBy = 'none'`. */
   totalUnits?: number
+  /** «Mostrar por: Marca» (Codex D18 #9): el renglón de lo que NO tiene marca. El panel lo nombra en su idioma («Sin marca», «No brand»). */
+  noBrand?: true
 }
 
 export interface TimePeriodItemMetrics {

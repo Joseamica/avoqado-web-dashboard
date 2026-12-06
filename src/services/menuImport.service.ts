@@ -2,6 +2,7 @@
 
 import api from '@/api'
 import Papa from 'papaparse'
+import { quitarEscapeCsv, textoSeguroCsv } from '@/utils/textoSeguroCsv'
 
 export interface BasicCSVRow {
   name: string
@@ -228,6 +229,8 @@ const ALIAS: Partial<Record<(typeof SYSTEM_FIELDS)[number]['key'], string[]>> = 
     ]),
   ),
 }
+/** Campos que sólo se adivinan por nombre exacto, nunca por parecido. */
+const SOLO_NOMBRE_EXACTO = new Set<string>(['brand'])
 const normal = (s: string) =>
   s
     .normalize('NFD')
@@ -248,14 +251,20 @@ export function adivinarMapeo(headers: string[]): Record<string, string> {
     usadas.add(h)
   }
   for (const f of SYSTEM_FIELDS) {
+    // Por PRIORIDAD de nombre (clave, etiqueta, alias en su orden), no por el orden de las columnas: con «Vendor» antes que «Brand»,
+    // gana «Brand» y «Vendor» queda de respaldo (Codex D18 #7).
     const nombres = [f.key, f.label, ...(ALIAS[f.key] ?? [])].map(normal)
-    tomar(
-      f.key,
-      headers.find(h => !usadas.has(h) && nombres.includes(normal(h))),
-    )
+    for (const nombre of nombres) {
+      const h = headers.find(h => !usadas.has(h) && normal(h) === nombre)
+      if (h) {
+        tomar(f.key, h)
+        break
+      }
+    }
   }
   for (const f of SYSTEM_FIELDS)
-    if (!mapeo[f.key])
+    // La marca sólo por nombre exacto: un encabezado parecido («brand_notes») se elige a mano (Codex D18 #7).
+    if (!mapeo[f.key] && !SOLO_NOMBRE_EXACTO.has(f.key))
       tomar(
         f.key,
         headers.find(h => !usadas.has(h) && h.toLowerCase().includes(f.key.toLowerCase())),
@@ -428,7 +437,8 @@ export function transformCSVData(data: AdvancedCSVRow[], isAdvanced: boolean): P
     const family = familiaDe(row)
     if (family) product.family = family
     // Marca (hz:5fad4f26:D18): sólo si la celda trae algo; vacía = la marca del producto no se toca.
-    const brand = row.brand?.replace(/\s+/g, ' ').trim()
+    // Un archivo exportado por nosotros protege con apóstrofo la marca que parece fórmula («'=X»): al volver a importarlo, se quita.
+    const brand = row.brand === undefined ? undefined : quitarEscapeCsv(row.brand.replace(/\s+/g, ' ').trim())
     if (brand) product.brand = brand
 
     // Add advanced fields if present
@@ -595,7 +605,8 @@ export async function exportCurrentMenu(
           product.inventory?.minimumStock?.toString() || '',
           modifierGroupsStr,
           modifiersStr,
-          ...(conMarca ? [product.brand || ''] : []),
+          // Texto que escribió alguien: si parece fórmula, con apóstrofo delante (Codex D18 #8). Re-importar lo quita.
+          ...(conMarca ? [textoSeguroCsv(product.brand || '')] : []),
         ])
       })
     })

@@ -286,6 +286,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Single-step wizard - no step navigation needed
   const [createdProductId, setCreatedProductId] = useState<string | undefined>(productId)
   const sesion = useRef(0) // sube cada vez que el asistente se cierra (ver handleWizardComplete)
+  // Marca (Codex D18 #6): la que traía el producto al ABRIR el asistente y si la persona tocó el campo en esta apertura. Al editar, la
+  // marca sólo viaja si la tocó y quedó distinta de la que se cargó: si otra persona la cambió mientras tanto (la ficha se vuelve a
+  // leer, el formulario no), guardar otro campo no la regresa.
+  const marcaCargada = useRef<string | null>(null)
+  const marcaTocada = useRef(false)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
   const inventarioEnDuda = useRef(false) // un envío falló a medias: el método en el SERVIDOR ya no es por fuerza el que se leyó
@@ -889,6 +894,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step2Form.reset()
     step3SimpleForm.reset()
     step3RecipeForm.reset()
+    marcaCargada.current = null
+    marcaTocada.current = false
   }, [productId, step1Form, step2Form, step3SimpleForm, step3RecipeForm, resetImage, reiniciarVenderEn])
 
   // Handle dialog close
@@ -906,7 +913,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       // Populate step1Form with existing product data
       step1Form.setValue('name', existingProduct.name || '')
       step1Form.setValue('description', existingProduct.description || '')
-      step1Form.setValue('brand', (existingProduct as { brand?: string | null }).brand ?? null)
+      marcaCargada.current = limpiarMarca((existingProduct as { brand?: string | null }).brand)
+      marcaTocada.current = false
+      step1Form.setValue('brand', marcaCargada.current)
       step1Form.setValue('price', Number(existingProduct.price) || 0)
       step1Form.setValue('soldByWeight', (existingProduct as any).soldByWeight ?? false)
       step1Form.setValue('categoryId', existingProduct.categoryId || '')
@@ -1173,9 +1182,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     const needsModifiers = effectiveProductType ? !NO_MODIFIER_GROUP_TYPES.includes(effectiveProductType as ProductType) : true
     const trimmedSku = data.sku?.trim()
     const trimmedGtin = data.gtin?.trim()
-    // Marca (hz:5fad4f26:D18): al crear, sólo si trae; al editar, sólo si cambió (`null` = quitarla). Sin marcas, el envío es el de siempre.
+    // Marca (hz:5fad4f26:D18): al crear, sólo si trae; al editar, sólo si la persona la tocó en esta apertura y quedó distinta de la que
+    // se cargó al abrir (`null` = quitarla; Codex D18 #6). Sin marcas, el envío es el de siempre.
     const marca = limpiarMarca(data.brand)
-    const marcaAntes = mode === 'edit' ? ((existingProduct as { brand?: string | null } | undefined)?.brand ?? null) : null
+    const mandarMarca = mode === 'edit' ? marcaTocada.current && marca !== marcaCargada.current : marca !== null
     let productData: any = {
       name: data.name,
       description: data.description,
@@ -1191,7 +1201,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       // auto-generates SKU when omitted/empty.
       ...(trimmedSku ? { sku: trimmedSku } : {}),
       ...(trimmedGtin ? { gtin: trimmedGtin } : {}),
-      ...(marca !== marcaAntes ? { brand: marca } : {}),
+      ...(mandarMarca ? { brand: marca } : {}),
       // SAT fiscal codes (CFDI). Only sent for CFDI venues; null clears so the
       // product falls back to its category's keys.
       ...(hasCfdi
@@ -2992,7 +3002,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                         <MarcaDelProductoField
                           venueId={venueId}
                           value={step1Form.watch('brand')}
-                          onChange={m => step1Form.setValue('brand', m, { shouldDirty: true })}
+                          onChange={m => {
+                            marcaTocada.current = true
+                            step1Form.setValue('brand', m, { shouldDirty: true })
+                          }}
                           triggerClassName="h-12 max-w-none text-base"
                         />
                       )}

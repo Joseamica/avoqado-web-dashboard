@@ -67,7 +67,8 @@ export function MarcaDelProductoField({ venueId, value, onChange, disabled, trig
   }
 
   return (
-    <div data-tour="product-brand" className="space-y-1.5">
+    // Una columna, como los demás campos del formulario: la etiqueta ARRIBA del selector (en línea quedaba a su izquierda).
+    <div data-tour="product-brand" className="grid gap-2">
       <Label htmlFor="product-brand" className="text-sm font-medium">
         {t('products.brand.label')}
       </Label>
@@ -96,7 +97,8 @@ export function MarcaDelProductoField({ venueId, value, onChange, disabled, trig
             <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[--radix-popover-trigger-width] min-w-64 p-0" align="start">
+        {/* Del mismo ancho que el selector. En Tailwind 4 `w-[--var]` no genera nada: va con `var(...)`. */}
+        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
           {/* El filtro es nuestro (sin acentos): el de cmdk no junta «penafiel» con «Peñafiel». */}
           <Command shouldFilter={false}>
             <CommandInput

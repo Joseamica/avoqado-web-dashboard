@@ -1048,7 +1048,8 @@
     "variantes_other": "{{count}} variantes",
     "verVariantes": "Ver variantes de {{name}}",
     "chart": {
-      "title": "Ventas por período"
+      "title": "Ventas por período",
+      "noData": "No hay ventas en este periodo"
     },
     "columns": {
       "item": "Artículo",
@@ -1135,7 +1136,8 @@
       "label": "Total"
     },
     "insidePackagesHelp": "Unidades que se vendieron como extra ligado a este platillo (por ejemplo, dentro de un paquete). No suman dinero: el precio va en el producto principal. «Total» = unidades vendidas + dentro de paquete. Se usa la liga actual del extra: si la cambias, también cambian los días pasados.",
-    "roundingAdjustment": "Ajuste de redondeo"
+    "roundingAdjustment": "Ajuste de redondeo",
+    "noBrand": "Sin marca"
   },
   "salesByCategory": {
     "title": "Ventas por categoría",

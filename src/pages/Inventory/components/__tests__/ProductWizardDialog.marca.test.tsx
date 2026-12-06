@@ -114,8 +114,11 @@ const rawMaterials = [
   { id: 'rm2', name: 'Leche', unit: 'LITER', category: 'DAIRY', costPerUnit: 30, currentStock: 20 },
 ]
 
-function mount({ mode = 'create', productType = 'REGULAR' }: { mode?: 'create' | 'edit'; productType?: ProductType } = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+function mount({
+  mode = 'create',
+  productType = 'REGULAR',
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }),
+}: { mode?: 'create' | 'edit'; productType?: ProductType; client?: QueryClient } = {}) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -227,6 +230,40 @@ describe('ProductWizardDialog: Marca', () => {
     http.get.mockResolvedValue({ data: { data: { ...existingProduct, brand: 'Sabritas' } } })
     mount({ mode: 'edit' })
     await screen.findByDisplayValue('Café en grano')
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
+    expect(http.put.mock.calls[0][1]).not.toHaveProperty('brand')
+  })
+
+  it('🔴 si OTRA persona cambió la marca mientras el asistente sigue abierto, guardar otro campo no la regresa (Codex D18 #6)', async () => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, brand: 'Sabritas' } } })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    mount({ mode: 'edit', client })
+    const nombre = await screen.findByDisplayValue('Café en grano')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'products.brand.label' })).toHaveTextContent('Sabritas'))
+
+    // GERENTE B guarda «Bimbo»: la ficha se vuelve a leer con el asistente abierto.
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, brand: 'Bimbo' } } })
+    const lecturas = http.get.mock.calls.length
+    await client.invalidateQueries()
+    await waitFor(() => expect(http.get.mock.calls.length).toBeGreaterThan(lecturas))
+
+    // GERENTE A sólo cambia el nombre y guarda.
+    change(nombre, 'Café en grano 1 kg')
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
+    expect(http.put.mock.calls[0][1]).toMatchObject({ name: 'Café en grano 1 kg' })
+    expect(http.put.mock.calls[0][1]).not.toHaveProperty('brand')
+  })
+
+  it('elegir la misma marca que se cargó al abrir no la manda', async () => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, brand: 'Sabritas' } } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    const campo = await screen.findByRole('combobox', { name: 'products.brand.label' })
+    await waitFor(() => expect(campo).toHaveTextContent('Sabritas'))
+    await userEvent.click(campo)
+    await userEvent.click(await screen.findByRole('option', { name: /Sabritas/ }))
     await userEvent.click(screen.getByRole('button', { name: 'save' }))
     await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
     expect(http.put.mock.calls[0][1]).not.toHaveProperty('brand')
