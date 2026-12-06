@@ -103,3 +103,33 @@ describe('Insumo · la unidad se elige al crear (D40)', () => {
     expect(cuerpo.unit).toBe('KILOGRAM')
   })
 })
+
+/**
+ * hz:ca369b5a:D1 · El costo por unidad se guarda con 8 decimales en el SERVIDOR. La calculadora lo redondeaba a 2: un insumo en
+ * gramos comprado a $5.49 el kilo quedaba en $0.01 el gramo (82 % más caro), y el campo a mano rechazaba $0.0055 (paso de 0.01).
+ */
+describe('Insumo · costo por unidad con sus decimales (D1)', () => {
+  it('la calculadora guarda $5.49 por 1 kg como $0.00549 el gramo, no $0.01', async () => {
+    m.update.mockResolvedValue({ data: { data: insumo(0, { unit: 'GRAM' }) } })
+    montar('edit', 0, { unit: 'GRAM', costPerUnit: 0.005 })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+
+    fireEvent.change(screen.getByPlaceholderText('Ej: 203.57'), { target: { value: '5.49' } })
+    fireEvent.change(screen.getByPlaceholderText('Ej: 908'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'kg' }))
+    fireEvent.click(screen.getByText('save'))
+
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    const cuerpo = m.update.mock.calls[0][2]
+    expect(cuerpo.costPerUnit).toBe(0.00549)
+    expect(cuerpo.avgCostPerUnit).toBe(0.00549)
+  })
+
+  it('el costo escrito a mano acepta más de 2 decimales', async () => {
+    montar('edit', 0, { unit: 'GRAM' })
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    const campo = document.getElementById('costPerUnit') as HTMLInputElement
+    fireEvent.change(campo, { target: { value: '0.0055' } })
+    expect(campo.validity.stepMismatch).toBe(false)
+  })
+})

@@ -286,7 +286,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const selectedOpt = PURCHASE_UNIT_OPTIONS[selectedUnit]?.find(o => o.label === purchaseUnit)
     if (price > 0 && qty > 0 && selectedOpt) {
       const result = price / (qty * selectedOpt.toBase)
-      setValue('costPerUnit', Math.round(result * 100) / 100)
+      // 8 decimales, los del costo por unidad en el SERVIDOR (hz:ca369b5a:D1): a 2, $5.49 el kilo quedaba en $0.01 el gramo.
+      setValue('costPerUnit', Math.round(result * 1e8) / 1e8)
     }
   }, [purchasePrice, purchaseQty, purchaseUnit, selectedUnit, setValue])
 
@@ -794,7 +795,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                   <Input
                     id="costPerUnit"
                     type="number"
-                    step="0.01"
+                    step="any"
                     {...register('costPerUnit', { required: true, valueAsNumber: true })}
                     readOnly={calculatorActive}
                     className={`h-12 text-base pl-8 ${unitAbbr ? 'pr-16' : ''} ${
