@@ -49,6 +49,39 @@
     "submit": "Actualizar contraseña"
   },
   "rolePermissions": {
+    "niveles": {
+      "titulo": "Nivel de permisos",
+      "ayuda": "Un nivel marca una lista de casillas por ti. Debajo ves cada casilla y puedes ajustarla.",
+      "basico": { "nombre": "Básico", "frase": "Permisos básicos para vender y cobrar, sin movimientos de dinero delicados.", "ejemplos": "Ejemplos: meseros, cajeros, anfitriones" },
+      "ampliado": { "nombre": "Ampliado", "frase": "Más permisos, como reembolsos, cortesías, anular cuentas, inventario y turnos.", "ejemplos": "Ejemplos: gerentes, jefes de turno, encargados" },
+      "completo": { "nombre": "Completo", "frase": "Todos los permisos, excepto pagar o cambiar el plan de Avoqado.", "ejemplos": "Ejemplos: dueños, socios, administradores" },
+      "personalizado": "Personalizado.",
+      "cercano": "Se parece a {{nivel}}: le sobran {{sobran}} casillas y le faltan {{faltan}}.",
+      "motivoTodos": "Apaga «Todos los permisos» para elegir un nivel.",
+      "motivoPropio": "No puedes cambiar el nivel de tu propio puesto: hay permisos que se protegen. Ajusta las casillas sueltas.",
+      "motivoSoloLectura": "Este puesto no se edita por casillas.",
+      "motivoAviso": "Resuelve primero el aviso de arriba.",
+      "motivoOcupado": "Espera a que termine de guardar.",
+      "motivoViejo": "Recarga la página para elegir un nivel.",
+      "aviso": {
+        "titulo": "Aplicar el nivel {{nivel}}",
+        "personas_one": "Esto cambia lo que puede hacer {{count}} persona con este puesto.",
+        "personas_other": "Esto cambia lo que pueden hacer {{count}} personas con este puesto.",
+        "personasCero": "Nadie tiene este puesto todavía.",
+        "cambios": "Se marcan {{suben}} casillas y se quitan {{bajan}}.",
+        "dineroSube": "Dinero que sube: {{lista}}.",
+        "dineroBaja": "Dinero que baja: {{lista}}.",
+        "omitidas": "No se incluyeron porque tu puesto no las puede conceder: {{lista}}.",
+        "sinCambios": "Este puesto ya tiene exactamente ese nivel.",
+        "aplicar": "Aplicar nivel"
+      },
+      "columna": "Nivel",
+      "categoria": {
+        "leQueda": "A la persona le queda: {{lista}}.",
+        "leQuedaMas": "A la persona le queda: {{lista}} y {{mas}} más.",
+        "leQuedaNada": "A la persona no le queda nada de esta categoría."
+      }
+    },
     "title": "Permisos de Roles",
     "description": "Personaliza los permisos para cada rol en tu establecimiento",
     "tabs": {

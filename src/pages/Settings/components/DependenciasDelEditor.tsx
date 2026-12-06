@@ -28,6 +28,8 @@ export interface EditorDeDependencias {
   pendiente: PeticionPendiente | null
   confirmar: () => void
   cancelar: () => void
+  /** El mapa del SERVIDOR (para acomodar lo avanzado debajo de lo básico). */
+  dependencias?: Readonly<Record<string, readonly string[]>>
 }
 
 export const DependenciasDelEditorContext = createContext<EditorDeDependencias | null>(null)

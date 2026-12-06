@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { formatPermissionLabel, permisosQueCoinciden } from '@/lib/permissions/permissionGroups'
+import { anidarCasillas } from '@/lib/permissions/anidarCasillas'
 import { AvisoDeDependencia, LineaNecesita, useDependenciasDelEditor } from './DependenciasDelEditor'
 
 interface PermissionDetailPanelProps {
@@ -106,6 +107,8 @@ function PermissionRow({
   onChange,
   impliedBy = null,
   indented = false,
+  estado,
+  alTocar,
   t,
 }: {
   permission: string
@@ -118,6 +121,9 @@ function PermissionRow({
   /** Ver `PermissionToggle.impliedBy`: el permiso marcado que trae éste incluido. */
   impliedBy?: string | null
   indented?: boolean
+  /** Casilla «a medias» de un permiso con otros colgando de él. */
+  estado?: boolean | 'indeterminate'
+  alTocar?: () => void
   t: (key: string) => string
 }) {
   // Editor de roles con dependencias a la vista (hz:e255fb63:D3): apagada y le falta algo → en gris con «Necesita: X».
@@ -136,16 +142,18 @@ function PermissionRow({
       )}
     >
       <Checkbox
-        checked={isEnabled}
+        checked={estado ?? isEnabled}
         onCheckedChange={(checked) => {
           if (isCritical || disabled || impliedBy) return
-          if (dep) dep.pedir(permission, [permission], !!checked)
+          if (alTocar) alTocar()
+          else if (dep) dep.pedir(permission, [permission], !!checked)
           else onChange(permission, !!checked)
         }}
         disabled={disabled || isCritical || !!impliedBy}
         className={cn(
           'h-5 w-5 rounded mt-0.5 flex-shrink-0',
-          isEnabled && 'data-[state=checked]:bg-foreground data-[state=checked]:border-foreground dark:data-[state=checked]:bg-foreground dark:data-[state=checked]:border-foreground',
+          (isEnabled || estado === 'indeterminate') &&
+            'data-[state=checked]:bg-foreground data-[state=checked]:border-foreground data-[state=indeterminate]:bg-foreground data-[state=indeterminate]:border-foreground dark:data-[state=checked]:bg-foreground dark:data-[state=checked]:border-foreground dark:data-[state=indeterminate]:bg-foreground dark:data-[state=indeterminate]:border-foreground',
         )}
       />
       <div className="flex-1 min-w-0">
@@ -368,6 +376,30 @@ export function PermissionDetailPanel({
     [filteredPermissions],
   )
 
+  // Lo avanzado debajo de lo básico: sólo con las dependencias del SERVIDOR (editor nuevo); sin ellas, todo suelto como antes.
+  const dep = useDependenciasDelEditor()
+  const nidos = useMemo(
+    () =>
+      dep?.dependencias
+        ? anidarCasillas(flatPermissions, dep.dependencias)
+        : flatPermissions.map(permiso => ({ permiso, hijos: [] as string[] })),
+    [flatPermissions, dep?.dependencias],
+  )
+  /** Casilla «a medias»: marcada si el padre y todos sus hijos, a medias si hay algunos. Tocarla marca SÓLO el padre (no concede de golpe lo avanzado) o apaga todo. */
+  const estadoDelPadre = (padre: string, hijos: string[]) => {
+    const grupo = [padre, ...hijos]
+    const marcadas = grupo.filter(p => selectedPermissions.has(p))
+    const estado: boolean | 'indeterminate' = marcadas.length === grupo.length ? true : marcadas.length > 0 ? 'indeterminate' : false
+    return {
+      estado,
+      alTocar: () => {
+        if (!dep) return
+        if (!selectedPermissions.has(padre)) dep.pedir(padre, [padre], true)
+        else dep.pedir(padre, marcadas.filter(p => !(isOwnRole && CRITICAL_PERMISSIONS.includes(p))), false)
+      },
+    }
+  }
+
   // Expand / collapse — manual overrides keyed by group id
   const [expandOverrides, setExpandOverrides] = useState<Record<string, boolean>>({})
 
@@ -393,30 +425,23 @@ export function PermissionDetailPanel({
 
   // Category-level stats
   const enabledCount = categoryPermissions.filter(p => selectedPermissions.has(p)).length
-  const totalCount = categoryPermissions.length
   // hasAnyEnabled drives the visual switch indicator (checked when ≥1 perm is on).
   // Kept as-is for visual continuity. The bug was in toggleAll, not the indicator.
   const hasAnyEnabled = enabledCount > 0
-  const isFullyEnabled = totalCount > 0 && enabledCount === totalCount
 
-  // Tri-state toggle semantics:
-  //   none enabled    → enable all
-  //   partial enabled → enable the rest (fill the category)
-  //   all enabled     → disable all (clear the category)
-  // Previously this branched on hasAnyEnabled which collapsed "partial" into
-  // "clear all" — a user with 3/5 active who clicked the toggle hoping to fill
-  // the category instead lost the 3 they already had. Now partial → fill.
-  const dep = useDependenciasDelEditor()
+  // El interruptor de la categoría: ninguna casilla → prende todas; alguna o todas → apaga las marcadas (como Square).
+  // Antes, «a medias» completaba la categoría y prendía en silencio reembolsos y demás (Codex D12 r1 #6).
   const toggleAll = useCallback(() => {
     if (disabled) return
     if (dep) {
+      // Prendida «a medias» (algunas casillas) el interruptor APAGA, como en Square: nunca completa la categoría de un golpe.
       const candidatos = categoryPermissions.filter(p =>
-        isFullyEnabled ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
+        hasAnyEnabled ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
       )
-      dep.pedir(`categoria:${categoryKey}`, candidatos, !isFullyEnabled)
+      dep.pedir(`categoria:${categoryKey}`, candidatos, !hasAnyEnabled)
       return
     }
-    if (isFullyEnabled) {
+    if (hasAnyEnabled) {
       categoryPermissions.forEach(permission => {
         if (isOwnRole && CRITICAL_PERMISSIONS.includes(permission)) return
         if (selectedPermissions.has(permission)) onChange(permission, false)
@@ -426,7 +451,7 @@ export function PermissionDetailPanel({
         if (!selectedPermissions.has(permission)) onChange(permission, true)
       })
     }
-  }, [disabled, categoryPermissions, isFullyEnabled, selectedPermissions, onChange, isOwnRole, dep, categoryKey])
+  }, [disabled, categoryPermissions, hasAnyEnabled, selectedPermissions, onChange, isOwnRole, dep, categoryKey])
 
   if (!category) return null
 
@@ -438,6 +463,15 @@ export function PermissionDetailPanel({
     )
   }
 
+  const marcadasDeLaCategoria = categoryPermissions.filter(p => selectedPermissions.has(p))
+  const nombresQueQuedan = marcadasDeLaCategoria.slice(0, 3).map(p => formatPermissionLabel(p, t))
+  const lista = new Intl.ListFormat(undefined, { type: 'conjunction' }).format(nombresQueQuedan)
+  const leQueda =
+    marcadasDeLaCategoria.length === 0
+      ? t('rolePermissions.niveles.categoria.leQuedaNada')
+      : marcadasDeLaCategoria.length > 3
+        ? t('rolePermissions.niveles.categoria.leQuedaMas', { lista: nombresQueQuedan.join(', '), mas: marcadasDeLaCategoria.length - 3 })
+        : t('rolePermissions.niveles.categoria.leQueda', { lista })
   const categoryLabel = t(`rolePermissions.categories.${categoryKey.toLowerCase()}`, category.label)
   const categoryDescription = t(`rolePermissions.categoryDescriptions.${categoryKey.toLowerCase()}`, { defaultValue: '' })
 
@@ -465,6 +499,9 @@ export function PermissionDetailPanel({
             aria-label={hasAnyEnabled ? t('rolePermissions.deselectAll') : t('rolePermissions.selectAll')}
           />
         </div>
+        <p className="text-xs text-muted-foreground mt-3" data-testid="categoria-le-queda">
+          {leQueda}
+        </p>
         <AvisoDeDependencia ancla={`categoria:${categoryKey}`} />
       </div>
 
@@ -479,24 +516,25 @@ export function PermissionDetailPanel({
             </span>
 
             <div className="mt-3 space-y-0.5">
-              {/* Flat (non-grouped) permissions */}
-              {flatPermissions.map(permission => {
-                const isEnabled = selectedPermissions.has(permission)
-                const isCritical = isOwnRole && CRITICAL_PERMISSIONS.includes(permission)
-                return (
+              {/* Casillas sueltas, con lo avanzado colgando de lo básico (como Square) */}
+              {nidos.map(({ permiso, hijos }) => {
+                const fila = (permission: string, indented: boolean) => (
                   <PermissionRow
                     key={permission}
                     permission={permission}
-                    isEnabled={isEnabled}
-                    isCritical={isCritical}
+                    isEnabled={selectedPermissions.has(permission)}
+                    isCritical={isOwnRole && CRITICAL_PERMISSIONS.includes(permission)}
                     impliedBy={impliedMap?.get(permission) ?? null}
                     disabled={disabled}
                     label={formatPermissionLabel(permission, t)}
                     description={getPermissionDescription(permission, t)}
                     onChange={onChange}
+                    indented={indented}
                     t={t}
+                    {...(permission === permiso && hijos.length > 0 && dep ? estadoDelPadre(permiso, hijos) : {})}
                   />
                 )
+                return [fila(permiso, false), ...hijos.map(h => fila(h, true))]
               })}
 
               {/* Collapsible groups (3-part permissions) */}

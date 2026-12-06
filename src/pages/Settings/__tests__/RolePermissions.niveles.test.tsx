@@ -1,0 +1,251 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18n from '@/i18n'
+import { StaffRole } from '@/types'
+import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
+import { DEPENDENCIAS_DEL_EDITOR } from '@/lib/permissions/__fixtures__/dependenciasDelEditor.fixture'
+import { casillasDelNivel } from '@/lib/permissions/nivelesDePermisos'
+
+/**
+ * Roles y permisos con niveles (D12, hz:1d10e3f9:D12) sobre el SERVIDOR de la fase 3 («Permisos como Square», hz:e255fb63:D3): el editor manda sólo
+ * las casillas que el dueño tocó (`cambios`) con la `version` que leyó, y enseña las dependencias como Square.
+ */
+const ESPERA = { timeout: 15000 }
+vi.setConfig({ testTimeout: 60000 })
+
+const V1 = '2026-12-01T10:00:00.000Z'
+const DEPS = DEPENDENCIAS_DEL_EDITOR
+const TODAS = Object.values(PERMISSION_CATEGORIES).flatMap(c => c.permissions as readonly string[])
+
+const h = vi.hoisted(() => ({
+  getAll: vi.fn(),
+  hierarchy: vi.fn(),
+  update: vi.fn(),
+  guardar: vi.fn(),
+  borrar: vi.fn(),
+  onClose: vi.fn(),
+  toast: vi.fn(),
+  roleConfig: {
+    getDisplayName: (r: string) => r,
+    configs: [] as unknown[],
+    configQuery: { data: [] as unknown[] },
+    updateConfigsAsync: async () => {},
+    isUpdating: false,
+  },
+}))
+
+const auth = { staffInfo: { role: 'OWNER' }, checkFeatureAccess: () => true, checkModuleAccess: () => true }
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
+vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
+vi.mock('@/services/rolePermission.service', () => ({
+  default: {
+    getAllRolePermissions: (...a: unknown[]) => h.getAll(...a),
+    getRoleHierarchyInfo: (...a: unknown[]) => h.hierarchy(...a),
+    updateRolePermissions: (...a: unknown[]) => h.update(...a),
+    guardarCambios: (...a: unknown[]) => h.guardar(...a),
+    deleteRolePermissions: (...a: unknown[]) => h.borrar(...a),
+  },
+}))
+
+import PermissionEditorModal from '../components/PermissionEditorModal'
+
+type Cambios = { marcar: string[]; desmarcar: string[]; accesoTotal?: boolean }
+
+function puesto(abiertos: string[], extra: Record<string, unknown> = {}) {
+  return {
+    success: true,
+    data: [
+      {
+        role: StaffRole.MANAGER,
+        permissions: abiertos,
+        deniedPermissions: [],
+        isCustom: true,
+        modifiedBy: null,
+        modifiedAt: null,
+        staffCount: 3,
+        listaExacta: true,
+        admiteCambios: true,
+        accesoTotal: false,
+        permisosAbiertos: abiertos,
+        version: V1,
+        ...extra,
+      },
+    ],
+  }
+}
+
+function renderEditor(
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }),
+  role: StaffRole = StaffRole.MANAGER,
+) {
+  render(
+    <QueryClientProvider client={qc}>
+      <PermissionEditorModal open onClose={h.onClose} role={role} venueId="v-1" />
+    </QueryClientProvider>,
+  )
+  return qc
+}
+
+const casilla = async (nombre: RegExp) => (await screen.findAllByRole('checkbox', { name: nombre }, ESPERA))[0]
+
+async function guardar() {
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+  await waitFor(() => expect(h.guardar).toHaveBeenCalled(), ESPERA)
+  return h.guardar.mock.calls[0] as [string, StaffRole, Cambios, string]
+}
+
+beforeAll(async () => {
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.releasePointerCapture = () => {}
+  await i18n.changeLanguage('es')
+})
+
+const roleConfigDeFabrica = h.roleConfig
+
+beforeEach(() => {
+  h.roleConfig = roleConfigDeFabrica
+  for (const f of [h.getAll, h.hierarchy, h.update, h.guardar, h.borrar, h.onClose, h.toast]) f.mockReset()
+  auth.staffInfo.role = 'OWNER'
+  h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: DEPS } })
+  h.update.mockResolvedValue({ success: true, data: {} })
+  h.guardar.mockResolvedValue({ success: true, data: {} })
+  h.borrar.mockResolvedValue({ success: true, data: {} })
+})
+
+const nivelesDeFabrica = (n: 'basico' | 'ampliado' | 'completo') => [...casillasDelNivel(n)]
+const radio = (n: string) => screen.getByTestId(`nivel-${n}`)
+
+describe('Roles y permisos — niveles', () => {
+  it('lo que no es ningún nivel sale «Personalizado» y dice a cuál se parece', async () => {
+    h.getAll.mockResolvedValue(puesto([...nivelesDeFabrica('basico'), 'payments:refund', 'payments:read']))
+    renderEditor()
+    expect(await screen.findByTestId('nivel-personalizado', {}, ESPERA)).toHaveTextContent(
+      /Personalizado\..*Básico: le sobran 1 casillas y le faltan 0/,
+    )
+  })
+
+  it('subir a Ampliado avisa a cuánta gente cambia y qué dinero sube, y guarda el mismo cambios de siempre', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    const aviso = await screen.findByRole('dialog')
+    expect(aviso).toHaveTextContent('Esto cambia lo que pueden hacer 3 personas con este puesto.')
+    expect(aviso).toHaveTextContent(/Dinero que sube:.*Realizar reembolsos/)
+    expect(h.guardar).not.toHaveBeenCalled()
+    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
+    await waitFor(() => expect(radio('ampliado')).toHaveAttribute('aria-checked', 'true'), ESPERA)
+
+    const [, , cambios, version] = await guardar()
+    expect(cambios.desmarcar).toEqual([])
+    expect(cambios.marcar).toEqual(expect.arrayContaining(['payments:refund', 'orders:comp', 'orders:void']))
+    expect(version).toBe(V1)
+  })
+
+  it('bajar a Básico avisa el dinero que baja y manda lo quitado', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('ampliado')))
+    renderEditor()
+    expect(await screen.findByTestId('nivel-ampliado', {}, ESPERA)).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(radio('basico'))
+    const aviso = await screen.findByRole('dialog')
+    expect(aviso).toHaveTextContent(/Dinero que baja:.*Realizar reembolsos/)
+    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
+    const [, , cambios] = await guardar()
+    expect(cambios.marcar).toEqual([])
+    expect(cambios.desmarcar).toEqual(expect.arrayContaining(['payments:refund', 'orders:comp']))
+  })
+
+  it('Cancelar el aviso no cambia nada', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
+    expect(radio('basico')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+  })
+
+  it('con «Todos los permisos» prendido el selector está apagado y lo explica', async () => {
+    h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
+    renderEditor()
+    expect(await screen.findByText('Apaga «Todos los permisos» para elegir un nivel.', {}, ESPERA)).toBeInTheDocument()
+    expect(radio('basico')).toBeDisabled()
+  })
+
+  it('en su propio puesto el selector está apagado y lo explica', async () => {
+    auth.staffInfo.role = StaffRole.MANAGER
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    expect(await screen.findByText(/No puedes cambiar el nivel de tu propio puesto/, {}, ESPERA)).toBeInTheDocument()
+    expect(radio('ampliado')).toBeDisabled()
+  })
+
+  it('tras un 409 el selector se apaga hasta recargar', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    h.guardar.mockRejectedValue({
+      response: { status: 409, data: { code: 'EDITOR_DESACTUALIZADO', message: 'Otra persona cambió este puesto.' } },
+    })
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aplicar nivel' }))
+    await guardar()
+    expect(await screen.findByText('Otra persona cambió este puesto.', {}, ESPERA)).toBeInTheDocument()
+    expect(radio('completo')).toBeDisabled()
+    expect(screen.getByText('Resuelve primero el aviso de arriba.')).toBeInTheDocument()
+  })
+
+  it('un nivel no se aplica a una casilla que quien edita no puede conceder', async () => {
+    auth.staffInfo.role = StaffRole.OWNER
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-completo', {}, ESPERA))
+    const aviso = await screen.findByRole('dialog')
+    await userEvent.click(within(aviso).getByRole('button', { name: 'Aplicar nivel' }))
+    const [, , cambios] = await guardar()
+    // Lo que el DUEÑO de fábrica no posee jamás viaja en `marcar`.
+    expect(cambios.marcar).not.toContain('billing:subscriptions:manage')
+  })
+})
+
+describe('Roles y permisos — categoría anidada y su interruptor', () => {
+  it('lo avanzado cuelga de lo básico y la casilla del padre sale «a medias»', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'orders:create']))
+    renderEditor()
+    await userEvent.click((await screen.findAllByText('Órdenes', {}, ESPERA))[0])
+    const padre = await casilla(/^Ver pedidos$/)
+    expect(padre).toHaveAttribute('data-state', 'indeterminate')
+  })
+
+  it('tocar el padre a medias apaga el padre y lo que cuelga', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'orders:create']))
+    renderEditor()
+    await userEvent.click((await screen.findAllByText('Órdenes', {}, ESPERA))[0])
+    await userEvent.click(await casilla(/^Ver pedidos$/))
+    const avisos = screen.queryAllByRole('button', { name: 'Apagar las dos' })
+    if (avisos.length) await userEvent.click(avisos[0])
+    const [, , cambios] = await guardar()
+    expect(cambios.marcar).toEqual([])
+    expect(cambios.desmarcar).toEqual(expect.arrayContaining(['orders:read', 'orders:create']))
+  })
+
+  it('el interruptor de una categoría a medias APAGA, no completa (Pagos)', async () => {
+    h.getAll.mockResolvedValue(puesto(['payments:read', 'payments:create']))
+    renderEditor()
+    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
+    await userEvent.click(await screen.findByRole('switch', { name: 'Deseleccionar Todo' }))
+    const avisos = screen.queryAllByRole('button', { name: /Apagar las dos|Aplicar/ })
+    if (avisos.length) await userEvent.click(avisos[0])
+    const [, , cambios] = await guardar()
+    expect(cambios.marcar).toEqual([])
+    expect(cambios.desmarcar).toEqual(expect.arrayContaining(['payments:read', 'payments:create']))
+    expect(cambios.desmarcar).not.toContain('payments:refund')
+  })
+
+  it('cada categoría dice qué le queda a la persona', async () => {
+    h.getAll.mockResolvedValue(puesto(['payments:read']))
+    renderEditor()
+    await userEvent.click((await screen.findAllByText('Pagos', {}, ESPERA))[0])
+    expect(await screen.findByTestId('categoria-le-queda')).toHaveTextContent('A la persona le queda: Ver pagos y transacciones.')
+  })
+})

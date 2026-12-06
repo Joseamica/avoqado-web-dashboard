@@ -26,6 +26,14 @@ import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/p
 import { expandirComodines } from '@/lib/permissions/comodines'
 import { cambiosDelRol, loQueNecesita, losQueLoNecesitan } from '@/lib/permissions/cambiosDelRol'
 import {
+  CASILLAS_DE_DINERO,
+  aplicarNivel,
+  casillasDeCategorias,
+  nivelDeLaLista,
+  type NivelDePermisos,
+  type ResultadoDeNivel,
+} from '@/lib/permissions/nivelesDePermisos'
+import {
   DASHBOARD_SUPER_CATEGORIES,
   TPV_SUPER_CATEGORIES,
   filterCategoriesByModules,
@@ -36,6 +44,7 @@ import {
 } from '@/lib/permissions/permissionGroups'
 
 import PermissionSearch from './PermissionSearch'
+import NivelDelPuesto from './NivelDelPuesto'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
 import PermissionSuperCategory from './PermissionSuperCategory'
@@ -393,6 +402,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       pendiente,
       confirmar: () => pendiente && aplicar(pendiente.permisos, pendiente.prender, pendiente.extra),
       cancelar: () => setPendiente(null),
+      dependencias,
     }
   }, [modoNuevo, dependencias, selectedPermissionsSet, pendiente, aplicar, isOwnRole, toast, t, todosPrendido])
 
@@ -685,6 +695,64 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Con «Todos los permisos» prendido las casillas quedan marcadas y en gris: para quitar una, primero se apaga.
   const casillasBloqueadas = ocupado || soloLectura || (modoNuevo && todosPrendido)
 
+  // Niveles (Básico · Ampliado · Completo), D12: un atajo que marca una lista; el guardado es el de siempre.
+  const [nivelPendiente, setNivelPendiente] = useState<{ nivel: NivelDePermisos; resultado: ResultadoDeNivel } | null>(null)
+  const visibles = useMemo(() => casillasDeCategorias(allSuperCategories.flatMap(c => c.categoryKeys)), [allSuperCategories])
+  const nivelActual = useMemo(() => nivelDeLaLista(modifiedPermissions, visibles), [modifiedPermissions, visibles])
+  const motivoNivelApagado = !modoNuevo
+    ? t('rolePermissions.niveles.motivoViejo')
+    : soloLectura
+      ? t('rolePermissions.niveles.motivoSoloLectura')
+      : todosPrendido
+        ? t('rolePermissions.niveles.motivoTodos')
+        : isOwnRole
+          ? t('rolePermissions.niveles.motivoPropio')
+          : conflicto || permisoNecesario
+            ? t('rolePermissions.niveles.motivoAviso')
+            : ocupado
+              ? t('rolePermissions.niveles.motivoOcupado')
+              : null
+  const elegirNivel = useCallback(
+    (nivel: NivelDePermisos) => {
+      if (!dependencias) return
+      const resultado = aplicarNivel(nivel, {
+        visibles,
+        dependencias,
+        puestoDeQuienEdita: staffInfo?.role ?? '',
+        actuales: modifiedPermissions,
+      })
+      setNivelPendiente({ nivel, resultado })
+    },
+    [dependencias, visibles, staffInfo?.role, modifiedPermissions],
+  )
+  const confirmarNivel = useCallback(() => {
+    if (nivelPendiente && (nivelPendiente.resultado.suben.length > 0 || nivelPendiente.resultado.bajan.length > 0)) {
+      setModifiedPermissions(nivelPendiente.resultado.marcadas)
+      setWildcard(false)
+      setPendiente(null)
+      setHasChanges(true)
+    }
+    setNivelPendiente(null)
+  }, [nivelPendiente])
+  const textoDelAviso = (() => {
+    if (!nivelPendiente) return ''
+    const { resultado } = nivelPendiente
+    if (resultado.suben.length === 0 && resultado.bajan.length === 0) return t('rolePermissions.niveles.aviso.sinCambios')
+    const nombres = (ps: string[]) => new Intl.ListFormat(undefined, { type: 'conjunction' }).format(ps.map(p => formatPermissionLabel(p, t)))
+    const dineroSube = resultado.suben.filter(p => CASILLAS_DE_DINERO.includes(p))
+    const dineroBaja = resultado.bajan.filter(p => CASILLAS_DE_DINERO.includes(p))
+    const gente = currentRolePermission?.staffCount ?? 0
+    return [
+      gente > 0 ? t('rolePermissions.niveles.aviso.personas', { count: gente }) : t('rolePermissions.niveles.aviso.personasCero'),
+      t('rolePermissions.niveles.aviso.cambios', { suben: resultado.suben.length, bajan: resultado.bajan.length }),
+      dineroSube.length > 0 ? t('rolePermissions.niveles.aviso.dineroSube', { lista: nombres(dineroSube) }) : '',
+      dineroBaja.length > 0 ? t('rolePermissions.niveles.aviso.dineroBaja', { lista: nombres(dineroBaja) }) : '',
+      resultado.omitidas.length > 0 ? t('rolePermissions.niveles.aviso.omitidas', { lista: nombres(resultado.omitidas) }) : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+  })()
+
   // Header actions
   const headerActions = (
     <div className="flex items-center gap-2">
@@ -931,6 +999,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                 />
               </div>
 
+              <NivelDelPuesto actual={nivelActual} onElegir={elegirNivel} motivoApagado={motivoNivelApagado} />
+
               {/* Search */}
               <PermissionSearch value={searchTerm} onChange={setSearchTerm} className="max-w-lg" />
 
@@ -1012,6 +1082,19 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         cancelLabel={t('rolePermissions.cancel')}
         onConfirm={confirmDiscard}
         variant="destructive"
+      />
+
+      {/* Aplicar un nivel: siempre dice a cuánta gente cambia y qué dinero sube o baja */}
+      <SimpleConfirmDialog
+        open={nivelPendiente !== null}
+        onOpenChange={abierto => !abierto && setNivelPendiente(null)}
+        title={t('rolePermissions.niveles.aviso.titulo', {
+          nivel: nivelPendiente ? t(`rolePermissions.niveles.${nivelPendiente.nivel}.nombre`) : '',
+        })}
+        message={textoDelAviso}
+        confirmLabel={t('rolePermissions.niveles.aviso.aplicar')}
+        cancelLabel={t('rolePermissions.cancel')}
+        onConfirm={confirmarNivel}
       />
 
       {/* Revert dialog */}

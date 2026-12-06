@@ -49,6 +49,39 @@
     "submit": "Update password"
   },
   "rolePermissions": {
+    "niveles": {
+      "titulo": "Permission level",
+      "ayuda": "A level ticks a list of checkboxes for you. Below you can see each one and adjust it.",
+      "basico": { "nombre": "Basic", "frase": "Basic permissions to sell and take payments, without sensitive money movements.", "ejemplos": "Examples: servers, cashiers, hosts" },
+      "ampliado": { "nombre": "Extended", "frase": "More permissions, such as refunds, comps, voids, inventory and shifts.", "ejemplos": "Examples: managers, shift leads" },
+      "completo": { "nombre": "Full", "frase": "All permissions, except paying for or changing the Avoqado plan.", "ejemplos": "Examples: owners, partners, administrators" },
+      "personalizado": "Custom.",
+      "cercano": "Close to {{nivel}}: {{sobran}} extra and {{faltan}} missing.",
+      "motivoTodos": "Turn off “All permissions” to choose a level.",
+      "motivoPropio": "You can't change the level of your own role: some permissions are protected. Adjust individual checkboxes.",
+      "motivoSoloLectura": "This role isn't edited by checkboxes.",
+      "motivoAviso": "Resolve the notice above first.",
+      "motivoOcupado": "Wait for the save to finish.",
+      "motivoViejo": "Reload the page to choose a level.",
+      "aviso": {
+        "titulo": "Apply the {{nivel}} level",
+        "personas_one": "This changes what {{count}} person with this role can do.",
+        "personas_other": "This changes what {{count}} people with this role can do.",
+        "personasCero": "Nobody has this role yet.",
+        "cambios": "{{suben}} checkboxes are ticked and {{bajan}} are cleared.",
+        "dineroSube": "Money permissions added: {{lista}}.",
+        "dineroBaja": "Money permissions removed: {{lista}}.",
+        "omitidas": "Not included because your role can't grant them: {{lista}}.",
+        "sinCambios": "This role already has exactly that level.",
+        "aplicar": "Apply level"
+      },
+      "columna": "Level",
+      "categoria": {
+        "leQueda": "The person keeps: {{lista}}.",
+        "leQuedaMas": "The person keeps: {{lista}} and {{mas}} more.",
+        "leQuedaNada": "The person keeps nothing from this category."
+      }
+    },
     "title": "Role Permissions",
     "description": "Customize permissions for each role in your venue",
     "tabs": {
