@@ -454,15 +454,15 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		expect(boton).toBeDisabled()
 	})
 
-	it('una lectura de fondo no toca el formulario; el cambio de otro administrador se ve al guardar (Codex r4 #1)', async () => {
+	it('sin nada pendiente, una lectura de fondo más nueva se ve sola; al guardar otra cosa sólo viaja lo mío (Codex D4-mac r2)', async () => {
 		ponerAncho(1440)
 		const boton = await pintar()
 		const interruptor = () => screen.getAllByRole('switch')[1]
 		expect(interruptor()).toHaveAttribute('aria-checked', 'true')
-		// Otro administrador apagó la expiración y una lectura (volver a la pestaña) lo trae.
+		// Otro administrador apagó la expiración y una lectura (volver a la pestaña) lo trae: el DUEÑO no tenía nada pendiente.
 		h.config = { ...CONFIG, pointsExpireDays: null, updatedAt: '2026-12-01T10:00:00.000Z' }
 		await llegaLaLectura('2026-12-01T10:00:00.000Z')
-		expect(interruptor()).toHaveAttribute('aria-checked', 'true')
+		await waitFor(() => expect(interruptor()).toHaveAttribute('aria-checked', 'false'))
 		expect(boton).toBeDisabled()
 		// El dueño guarda otra cosa: sólo viaja su campo, y la respuesta trae el apagado del otro administrador.
 		fireEvent.change(campo(), { target: { value: '2' } })
@@ -643,11 +643,29 @@ describe('LoyaltySettings · «Guardando…» con los campos quietos (D4)', () =
 		await pintar()
 		h.config = { ...CONFIG, pointsExpireDays: 365, updatedAt: '2026-12-01T10:00:00.000Z' }
 		await llegaLaLectura('2026-12-01T10:00:00.000Z')
-		fireEvent.change(screen.getByDisplayValue('30'), { target: { value: '60' } })
+		// Sin nada pendiente, la lectura se ve sola: el campo ya dice 365.
+		await waitFor(() => expect(screen.getByDisplayValue('365')).toBeInTheDocument())
+		fireEvent.change(screen.getByDisplayValue('365'), { target: { value: '60' } })
 		const regla = () => screen.getByTestId('loyalty-expiration-rule')
 		await waitFor(() => expect(regla()).toHaveTextContent(/pasa 60 días/))
 		expect(regla()).toHaveTextContent('Al guardar, los días sin movimientos empiezan a contar desde hoy')
 		expect(regla()).not.toHaveTextContent(/a lo más, desde el/)
+	})
+
+	it('sale a media «Guardando…» y vuelve antes de que termine: al terminar se ve lo guardado, sin pendiente (Codex D4-mac r2 #1)', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(campo(), { target: { value: '2' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		const terminar = guardadoEnEspera()
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+		desmontar()
+		const otra = await pintar(true)
+		expect((campo() as HTMLInputElement).value).toBe('1')
+		await terminar()
+		await waitFor(() => expect((campo() as HTMLInputElement).value).toBe('2'))
+		expect(otra).toBeDisabled()
 	})
 
 	it('mientras guarda, un aviso para lectores de pantalla dice «Guardando…» (Codex r5 #2)', async () => {

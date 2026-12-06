@@ -188,11 +188,10 @@ export default function LoyaltySettings() {
 	// lectura hacía `reset` de todo: lo que el DUEÑO escribía mientras guardaba desaparecía con el botón apagado. Se probó primero
 	// seguir escribiendo y mezclar (A): dos rondas de Codex encontraron casos de la misma familia (lecturas que se cruzan con lo
 	// escrito); con los campos quietos no hay nada que mezclar (docs/audit/2026-12-06-d4-puntos-guardando/ del workspace).
-	// El formulario sólo lo escriben DOS momentos: abrir la pantalla (o cambiar de negocio) y terminar de guardar. Las lecturas de
-	// fondo (volver a la pestaña, la de después de guardar) no lo tocan: aplicar una mientras el DUEÑO teclea le cortaba el decimal
-	// en cuanto el campo volvía a valer lo guardado («1.0» de «1.05», Codex r3 #1 y r4 #1). Lo que otro administrador cambie se ve
-	// al guardar (la respuesta trae todo al día y sólo viajan los campos de este dueño, así que no lo pisa) o al recargar.
-	// Al aplicar una versión sólo cambia en pantalla el campo cuyo número de verdad cambió.
+	// El formulario lo escriben: abrir la pantalla (o cambiar de negocio), terminar de guardar, y una lectura más nueva cuando el DUEÑO
+	// no tiene nada pendiente (ver el efecto junto a `camposQuietos`). Con cambios pendientes, una lectura no los toca: lo que otro
+	// administrador cambie se ve al guardar (la respuesta trae todo al día y sólo viajan los campos de este dueño) o al recargar.
+	// Al aplicar una versión sólo cambia en pantalla el campo cuyo número de verdad cambió («1.0» de «1.05», Codex r3 #1 y r4 #1).
 	const base = useRef<{ venueId: string } | null>(null)
 	const [guardando, setGuardando] = useState(false)
 	const focoAntes = useRef<HTMLElement | null>(null)
@@ -209,14 +208,6 @@ export default function LoyaltySettings() {
 		[getValues, reset, setValue],
 	)
 
-	// Al abrir, si hay una lectura en camino (copia de antes en memoria, o una lectura de fondo que sigue viajando), se espera ESA
-	// lectura y no la copia: el formulario sólo se escribe al abrir, así que lo que llegue después ya no lo cambia (Codex D4-mac r1 #1).
-	// Si la lectura falla, se usa la copia que había.
-	const esperandoLectura = configQuery.isFetching && base.current?.venueId !== venueId
-	useEffect(() => {
-		// La primera lectura, o la de otro negocio (cambio de sucursal: nada de lo escrito para el anterior se conserva).
-		if (config && !esperandoLectura && base.current?.venueId !== config.venueId) ponerDelServidor(config)
-	}, [config, esperandoLectura, ponerDelServidor])
 
 	const watchedActive = watch('active')
 	const watchedRedemptionRate = watch('redemptionRate')
@@ -279,6 +270,18 @@ export default function LoyaltySettings() {
 		})
 	// Los campos quietos desde el toque: `isPending` llega un redibujo tarde.
 	const camposQuietos = guardando || updateMutation.isPending
+	// Una lectura MÁS NUEVA se pone sola si AL LLEGAR el DUEÑO no tiene nada pendiente ni está guardando: así lo último del SERVIDOR se
+	// ve (volver a la pantalla, salir y volver a media «Guardando…», otro administrador que guardó; Codex D4-mac r1 #1 y r2 #1 y #3).
+	// Se decide al llegar, nunca después: si llegó con cambios pendientes y el DUEÑO teclea hasta que el campo vuelve a valer lo
+	// guardado («1.0» a media escritura de «1.05»), no se aplica tarde encima de lo que escribe (Codex r4 #1).
+	const sinPendientes = useRef(true)
+	sinPendientes.current = !isDirty && !camposQuietos
+	useEffect(() => {
+		if (!config) return
+		// La primera lectura, o la de otro negocio (cambio de sucursal: nada de lo escrito para el anterior se conserva).
+		if (base.current?.venueId !== config.venueId) return ponerDelServidor(config)
+		if (sinPendientes.current && vigente && esMasNueva(config, vigente)) ponerDelServidor(config)
+	}, [config, vigente, ponerDelServidor])
 	useEffect(() => {
 		if (camposQuietos || !focoAntes.current) return
 		const elemento = focoAntes.current
@@ -308,9 +311,7 @@ export default function LoyaltySettings() {
 	// D27: desde qué día cuentan sus días los puntos que los clientes ya tenían (el SERVIDOR la fija al prender, reactivar o acortar).
 	// Lo que el SERVIDOR hará al guardar (updateLoyaltyConfig): el reloj arranca HOY si el vencimiento queda prendido (programa activo y días)
 	// y antes no lo estaba, o si se acortan los días. Si no, sigue contando desde la fecha guardada. El texto dice exactamente eso (Codex r8 #2).
-	// Contra la versión más nueva que se conozca del SERVIDOR: una lectura de fondo no toca el formulario, pero si trae días que otro
-	// administrador cambió, el aviso tiene que comparar contra ésos, que son los que el SERVIDOR comparará (Codex D4-mac r1 #2).
-	const guardada = vigente && config && config.venueId === vigente.venueId && esMasNueva(config, vigente) ? config : (vigente ?? config)
+	const guardada = vigente ?? config
 	const vencimientoGuardado = !!guardada?.active && (guardada?.pointsExpireDays ?? 0) > 0
 	const vencimientoAlGuardar = !!watchedActive && enableExpiration && (watchedExpireDays ?? 0) > 0
 	const arrancaAlGuardar =
@@ -321,7 +322,7 @@ export default function LoyaltySettings() {
 			: null
 
 
-	if (isLoading || esperandoLectura) {
+	if (isLoading) {
 		return (
 			<div className="p-6 space-y-6">
 				<div className="animate-pulse space-y-2">
