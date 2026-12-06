@@ -772,7 +772,8 @@ describe('Roles y permisos — rumbo B', () => {
       response: { status: 409, data: { code: 'EDITOR_DESACTUALIZADO', message: 'Otra persona cambió este puesto.' } },
     })
     await userEvent.click(screen.getByRole('button', { name: 'Revertir a Predeterminados' }))
-    const dialogo = (await screen.findAllByRole('dialog', {}, ESPERA)).at(-1)!
+    const dialogos = await screen.findAllByRole('dialog', {}, ESPERA)
+    const dialogo = dialogos[dialogos.length - 1]
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Revertir a Predeterminados' }))
     await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
     expect(h.borrar.mock.calls[0][2]).toBe(V1)
