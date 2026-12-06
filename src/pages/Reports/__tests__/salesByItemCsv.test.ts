@@ -68,6 +68,13 @@ describe('csvDeVentas', () => {
     )
   })
 
+  it('🔴 el total que llega sumado en decimal (11.245) sale con los centavos de la pantalla, «11.25», no «11.24» de toFixed (Codex D18 r2)', () => {
+    const sinProducto: EncabezadosCsv = { ...encabezados, primera: 'Categoría', producto: undefined }
+    const tot = { itemsSold: 2, unitsSold: 2, grossSales: 11.245, discounts: 0, netSales: 11.245 }
+    const ultima = csvDeVentas(filas.slice(0, 1), tot, sinProducto, false).split('\n').pop()
+    expect(ultima).toBe('"Total","","2","2","11.25","0.00"')
+  })
+
   it('con familias, el encabezado trae «Familia» y cada renglón su productGroupName (sigue plano)', () => {
     const conFamilia: ItemSalesMetrics[] = [
       { ...filas[0], productName: 'Playera · Chica', productGroupId: 'g1', productGroupName: 'Playera' },
@@ -166,7 +173,7 @@ describe('csvDeVentas — Mostrar por: Marca (hz:5fad4f26:D18)', () => {
     )
   })
 
-  it('REGRESIÓN — sin `porMarca` (los demás «Mostrar por») el archivo sigue con toFixed y sin ajuste', () => {
+  it('sin `porMarca` (los demás «Mostrar por») el archivo va con los centavos de la pantalla y sin renglón de ajuste (Codex D18 r2)', () => {
     const filas = [marca('Bimbo', 1.005), marca('Marinela', 1.005)]
     const csv = csvDeVentas(
       filas,
@@ -174,7 +181,7 @@ describe('csvDeVentas — Mostrar por: Marca (hz:5fad4f26:D18)', () => {
       { ...porMarca, porMarca: undefined },
       false,
     )
-    expect(csv).toContain('"Bimbo","c/u","1","1","1.00","0.00"')
+    expect(csv).toContain('"Bimbo","c/u","1","1","1.01","0.00"')
     expect(csv).not.toMatch(/Ajuste/)
   })
 })

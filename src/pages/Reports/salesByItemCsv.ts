@@ -27,7 +27,7 @@ export interface EncabezadosCsv {
   /**
    * «Mostrar por: Marca» (hz:5fad4f26:D18): los importes van con los centavos que enseña la pantalla (`importeVisible`) y, si por
    * centavos los renglones no suman el total del servidor, antes del total va el renglón del ajuste, como en la tabla. Sin esta llave
-   * el archivo es el de siempre (con `toFixed`), así que los demás «Mostrar por» no cambian. Los descuentos llevan el signo que enseña
+   * el archivo no lleva renglón de ajuste (los importes van igual con `importeVisible`). Los descuentos llevan el signo que enseña
    * la tabla (−$20.00 → «-20.00», Codex D18 #10), también los del ajuste y del total: la suma de la columna da el total.
    */
   porMarca?: { ajuste: string }
@@ -56,7 +56,9 @@ export function csvDeVentas(
   conFamilia: boolean,
 ): string {
   const rows: string[][] = []
-  const importe = encabezados.porMarca ? importeVisible : (n: number) => n.toFixed(2)
+  // Los importes, con los centavos que enseña la pantalla en TODAS las vistas (Codex D18 r2): el total ya llega del servidor sumado en
+  // decimal (11.245) y `toFixed` lo redondea en binario a 11.24 donde la pantalla dice $11.25.
+  const importe = importeVisible
   // Por marca, el descuento con el signo de la tabla (que lo enseña como −$X). Nunca «-0.00».
   const descuento = encabezados.porMarca ? (n: number) => (n === 0 ? importe(0) : importe(-n).replace(/^-0\.00$/, '0.00')) : importe
   // El texto que escribió alguien (nombre, SKU, categoría, promoción, familia) no puede salir como fórmula (Codex D18 #8).

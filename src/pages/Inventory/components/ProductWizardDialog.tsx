@@ -1235,7 +1235,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         setCadenas(actuales => ({ ...actuales, [sesionDelEnvio]: productId }))
       }
       try {
-        return await api.put(`/api/v1/dashboard/venues/${venueId}/products/${productId}`, cuerpo)
+        const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}/products/${productId}`, cuerpo)
+        // La marca que acaba de guardarse es la nueva base de esta apertura (Codex D18 r2): si el paso siguiente falla y la persona
+        // regresa a la marca de antes, ese segundo guardado sí la manda.
+        if (sesionDelEnvio === sesion.current && 'brand' in cuerpo) {
+          marcaCargada.current = (cuerpo as { brand: string | null }).brand
+        }
+        return respuesta
       } finally {
         if (sesionDelEnvio === sesion.current) {
           enviando.current = false

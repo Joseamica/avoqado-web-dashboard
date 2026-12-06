@@ -256,6 +256,35 @@ describe('ProductWizardDialog: Marca', () => {
     expect(http.put.mock.calls[0][1]).not.toHaveProperty('brand')
   })
 
+  it('🔴 si el inventario falla después de guardar «Bimbo», regresar a «Sabritas» y guardar otra vez SÍ la manda (Codex D18 r2)', async () => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, brand: 'Sabritas' } } })
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue({
+      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 7, minimumStock: 3, reservedStock: 0, costPerUnit: 20 } } },
+    })
+    inventory.productWizardApi.configureSimpleStock.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Sin respuesta' } } })
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    const existencias = await screen.findByDisplayValue('7')
+    const campo = await screen.findByRole('combobox', { name: 'products.brand.label' })
+    await waitFor(() => expect(campo).toHaveTextContent('Sabritas'))
+    await userEvent.click(campo)
+    await userEvent.type(await screen.findByPlaceholderText('products.brand.searchPlaceholder'), 'Bimbo')
+    await userEvent.click(await screen.findByText('products.brand.newBrand:Bimbo'))
+    change(existencias, '9')
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Sin respuesta' })))
+    expect(http.put.mock.calls[0][1]).toMatchObject({ brand: 'Bimbo' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
+
+    // La marca SÍ quedó «Bimbo» en el servidor; la persona regresa a «Sabritas» y guarda otra vez.
+    const llamadas = http.put.mock.calls.length
+    await userEvent.click(screen.getByRole('combobox', { name: 'products.brand.label' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Sabritas/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    await waitFor(() => expect(http.put.mock.calls.length).toBeGreaterThan(llamadas))
+    expect(http.put.mock.calls[llamadas][1]).toMatchObject({ brand: 'Sabritas' })
+  })
+
   it('elegir la misma marca que se cargó al abrir no la manda', async () => {
     http.get.mockResolvedValue({ data: { data: { ...existingProduct, brand: 'Sabritas' } } })
     mount({ mode: 'edit' })
