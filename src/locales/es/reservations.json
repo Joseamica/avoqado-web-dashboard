@@ -184,7 +184,7 @@
       "pickSpots_one": "Elige {{count}} lugar",
       "pickSpots_other": "Elige {{count}} lugares",
       "spotsHint": "Los lugares en gris ya están ocupados.",
-      "noNotice": "Se cancela la reserva de ahora y se crea la nueva, sin multa: sus clases del paquete y su depósito pasan a la nueva. A la clienta le llega la confirmación con su código nuevo.",
+      "noNotice": "Se cancela la reserva de ahora y se crea la nueva, sin multa: sus clases del paquete y su depósito pasan a la nueva. Si ya está confirmada, a la clienta le llega por WhatsApp y correo el aviso del cambio, con su código y su liga nuevos.",
       "success": "Listo: la reserva quedó en la nueva clase",
       "changedBanner": "Esta reserva se cambió a otra clase.",
       "changedOpen": "Ver la reserva nueva"

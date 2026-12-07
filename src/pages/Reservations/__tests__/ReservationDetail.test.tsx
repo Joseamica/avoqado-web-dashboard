@@ -70,6 +70,7 @@ const svc = vi.hoisted(() => ({
   checkIn: vi.fn(),
   confirmReservation: vi.fn(),
   complete: vi.fn(),
+  cancelReservation: vi.fn(),
 }))
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
 const clases = vi.hoisted(() => ({ getClassSessions: vi.fn() }))
@@ -265,6 +266,58 @@ describe('ReservationDetail — Action Buttons by Status', () => {
 // showed only the modifier because the 2nd service lived in productIds[] and
 // was never rendered. See avoqado-server reservation.dashboard.service
 // `attachServices`.
+// hz:ea4f509b:D2 (dirección del founder, 7-dic): el panel actúa sobre la reserva que enseña. Si ya cambió de clase (otra pestaña, la
+// clienta desde su liga, el MCP), el SERVIDOR contesta 409 RESERVATION_CHANGED sin tocar nada: se avisa y el panel va a la vigente.
+describe('ReservationDetail — la reserva cambió mientras tanto', () => {
+  const CAMBIADA = {
+    response: {
+      status: 409,
+      data: {
+        code: 'RESERVATION_CHANGED',
+        message: 'La reserva cambió: ahora es Yoga sáb 10 de oct, 10:00 (RES-NUEVA). Revisa y vuelve a intentarlo.',
+        details: { reservationId: 'res-nueva', confirmationCode: 'RES-NUEVA', status: 'CONFIRMED' },
+      },
+    },
+  }
+
+  beforeEach(() => {
+    toast.mockClear()
+    mockNavigate.mockClear()
+    mockReservation = createTestReservation('CONFIRMED')
+  })
+
+  it('Check-in: avisa con el texto del servidor, vuelve a leer y se va a la reserva vigente', async () => {
+    svc.checkIn.mockRejectedValueOnce(CAMBIADA)
+    await renderDetail()
+    const leidas = svc.getReservation.mock.calls.length
+    fireEvent.click(screen.getByText('actions.checkIn'))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: CAMBIADA.response.data.message, variant: 'destructive' })),
+    )
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-nueva', { replace: true }))
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+  })
+
+  it('Cancelar: no cancela la vigente; cierra el diálogo y se va a la reserva vigente', async () => {
+    svc.cancelReservation.mockRejectedValueOnce(CAMBIADA)
+    await renderDetail()
+    fireEvent.click(screen.getByText('actions.cancel'))
+    const dialogo = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' }))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-nueva', { replace: true }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(svc.cancelReservation).toHaveBeenCalledTimes(1)
+  })
+
+  it('otro error (no RESERVATION_CHANGED) sigue como hoy: sólo el aviso, sin moverse', async () => {
+    svc.checkIn.mockRejectedValueOnce({ response: { status: 409, data: { code: 'OTRA_COSA', message: 'No se puede' } } })
+    await renderDetail()
+    fireEvent.click(screen.getByText('actions.checkIn'))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No se puede' })))
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+})
+
 describe('ReservationDetail — Services breakdown', () => {
   beforeEach(() => {
     vi.clearAllMocks()

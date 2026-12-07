@@ -3,7 +3,7 @@ import { CalendarDays, Check, Clock, LogIn, MapPin, Phone, Mail, User, Users, X,
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { tableName } from '@/lib/tableName'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
@@ -78,6 +78,22 @@ export default function ReservationDetail() {
     }
   }, [reservation?.confirmationCode, reservationId, setCustomSegment, clearCustomSegment])
 
+  const navigate = useNavigate()
+  // hz:ea4f509b:D2 (dirección del founder, 7-dic): el panel actúa sobre la reserva que enseña. Si ya cambió de clase mientras
+  // tanto (otra pestaña, la clienta desde su liga, el MCP), el SERVIDOR contesta 409 RESERVATION_CHANGED sin tocar nada: se avisa
+  // con su texto («La reserva cambió: ahora es …»), se vuelve a leer y el panel se va a la reserva vigente.
+  const alFallar = (error: any) => {
+    toast({ title: tCommon('error'), description: error?.response?.data?.message || t('toasts.error'), variant: 'destructive' })
+    const data = error?.response?.data
+    if (data?.code !== 'RESERVATION_CHANGED') return
+    setShowCancelDialog(false)
+    setShowNoShowDialog(false)
+    queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
+    queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
+    const vigente = data?.details?.reservationId
+    if (vigente && vigente !== reservationId) navigate(`${fullBasePath}/reservations/${vigente}`, { replace: true })
+  }
+
   // Mutations
   const confirmMutation = useMutation({
     mutationFn: () => reservationService.confirmReservation(venueId, reservationId!),
@@ -86,9 +102,7 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
   const checkInMutation = useMutation({
@@ -98,9 +112,7 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
   const completeMutation = useMutation({
@@ -110,9 +122,7 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
   const noShowMutation = useMutation({
@@ -123,9 +133,7 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
   const cancelMutation = useMutation({
@@ -137,9 +145,7 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
   // D5 (16-nov): lo mismo en Confirmar, Check-in y Completar: `isPending` llega un render tarde y un doble clic mandaba dos POST
