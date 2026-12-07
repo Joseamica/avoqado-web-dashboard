@@ -163,15 +163,11 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
       queryClient.invalidateQueries({ queryKey: ['class-session', venueId, sessionId] })
       // Cambiar coach, hora o cupo cambia el pago de la clase.
       queryClient.invalidateQueries({ queryKey: ['staff-pay', venueId] })
-      setConfirmarCancelar(false)
       onOpenChange(false)
     },
     onError: (err: any) => {
       const msg = err?.response?.data?.message ?? t('toasts.error')
       toast({ title: msg, variant: 'destructive' })
-    },
-    onSettled: () => {
-      cancelando.current = false
     },
   })
 
@@ -188,11 +184,16 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
       queryClient.invalidateQueries({ queryKey: ['staff-pay', venueId] })
+      setConfirmarCancelar(false)
       onOpenChange(false)
     },
     onError: (err: any) => {
       const msg = err?.response?.data?.message ?? t('toasts.error')
       toast({ title: msg, variant: 'destructive' })
+    },
+    // Codex r10 #2: el candado se suelta al contestar ESTA mutación (tras un fallo, el segundo toque sí manda).
+    onSettled: () => {
+      cancelando.current = false
     },
   })
 

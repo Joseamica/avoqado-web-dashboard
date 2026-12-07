@@ -188,6 +188,7 @@
       "empty": "No hay otras clases de {{product}} en los próximos 30 días. Créalas en el horario de clases.",
       "loadError": "No se pudieron cargar las clases.",
       "retry": "Reintentar",
+      "noResponse": "No supimos si el cambio quedó. Toca «Cambiar de clase» otra vez: si ya quedó, no se repite.",
       "pickSpots_one": "Elige {{count}} lugar",
       "pickSpots_other": "Elige {{count}} lugares",
       "spotsHint": "Los lugares en gris ya están ocupados.",

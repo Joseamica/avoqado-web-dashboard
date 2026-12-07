@@ -244,6 +244,31 @@ describe('ReservationDetail — devolución del depósito', () => {
     }
   })
 
+  // Codex r10 #3: la respuesta de cancelar sólo aporta cómo quedó el depósito; no pisa el «Historial» (sus nombres no vienen ahí).
+  it('🔴 la respuesta de cancelar no borra los nombres del historial aunque falle la relectura', async () => {
+    const log = [{ status: 'CONFIRMED', at: '2026-12-10T15:00:00.000Z', by: 'u1', byName: 'Ana Recepción' }]
+    mockReservation = { ...createTestReservation('CONFIRMED'), depositAmount: 300, depositStatus: 'PAID', statusLog: log } as Reservation
+    svc.cancelReservation.mockResolvedValueOnce(
+      cancelada({
+        refundStatus: 'PENDING',
+        statusLog: [
+          { ...log[0], byName: undefined },
+          { status: 'CANCELLED', at: log[0].at, by: 'u1' },
+        ],
+      } as any),
+    )
+    await renderDetail()
+    expect(screen.getByText(/Ana Recepción/)).toBeDefined()
+    svc.getReservation.mockRejectedValue({ message: 'Network Error' })
+
+    fireEvent.click(screen.getByText('actions.cancel'))
+    const dialogo = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' }))
+
+    await waitFor(() => expect(screen.getByText('detail.deposit.refundInProgress')).toBeDefined())
+    expect(screen.getByText(/Ana Recepción/)).toBeDefined()
+  })
+
   it('🔴 en proceso y la consulta contesta 403: deja de consultar y lo dice', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {

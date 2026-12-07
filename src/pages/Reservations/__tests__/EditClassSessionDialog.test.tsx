@@ -391,5 +391,27 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     expect(screen.getByRole('alertdialog')).toBeDefined()
     expect(within(confirmacion).getByRole('button', { name: 'Sí, cancelar' })).not.toBeDisabled()
     expect(cerrar).not.toHaveBeenCalled()
+
+    // Codex r10 #2: el segundo toque, tras el fallo, sí vuelve a mandar la cancelación.
+    m.cancel.mockResolvedValue({ id: 's1', status: 'CANCELLED' })
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Sí, cancelar' }))
+    await waitFor(() => expect(m.cancel).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+  })
+
+  it('🔴 tras cancelar, la confirmación se cierra: la siguiente clase que se abra no la trae abierta (Codex r10 #2)', async () => {
+    m.cancel.mockResolvedValue({ id: 's1', status: 'CANCELLED' })
+    const { qc, rerender } = pintar()
+    await abrirConfirmacion()
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+
+    m.session.mockResolvedValue(clase({ id: 's2' }))
+    rerender(
+      <QueryClientProvider client={qc}>
+        <EditClassSessionDialog open onOpenChange={cerrar} sessionId="s2" />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })

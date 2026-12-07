@@ -132,18 +132,18 @@ export function CambiarDeClase({
       })
     },
     onSuccess: nueva => irALaNueva(nueva.id),
-    onError: async (error: any) => {
+    onError: (error: any) => {
       const status = error?.response?.status
-      // Otro pudo tomar el lugar o el cupo, prender el mapa o cambiar la reserva mientras tanto: se vuelve a leer la lista Y la
-      // reserva (su mapa y su estado de ahora; Codex r2 #7) para enseñar lo de ahora, sin suponer nada.
+      // Codex r10 #1 (dirección B, como Stripe): sin respuesta (o un 5xx) el cambio pudo quedar hecho o no. El panel no lo deduce ni
+      // relee nada: lo dice, y «Cambiar» reenvía la MISMA petición con la MISMA llave (lo elegido no cambia); el SERVIDOR decide.
+      if (!error?.response || status >= 500) {
+        toast({ title: tCommon('error'), description: t('detail.changeClass.noResponse'), variant: 'destructive' })
+        return
+      }
+      // El SERVIDOR contestó: otro pudo tomar el lugar o el cupo, prender el mapa o cambiar la reserva mientras tanto. Se vuelven a leer
+      // la lista Y la reserva (Codex r2 #7) para enseñar lo de ahora, sin suponer nada.
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId, 'cambiar-de-clase'] })
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
-      // Codex r9 #4: se perdió la respuesta (sin red o el SERVIDOR falló) y el cambio pudo quedar hecho. Se pregunta: si la reserva ya
-      // apunta a la nueva, el panel se va ahí; si no, la lista releída manda (lo ocupado es de otra persona).
-      if (!error?.response || status >= 500) {
-        const hoy = await reservationService.getReservation(venueId, reservation.id).catch(() => null)
-        if (hoy?.changedToReservationId) return irALaNueva(hoy.changedToReservationId)
-      }
       toast({ title: tCommon('error'), description: error?.response?.data?.message || t('toasts.error'), variant: 'destructive' })
       const data = error?.response?.data
       const codigo = data?.code ?? data?.errorCode ?? data?.error?.code

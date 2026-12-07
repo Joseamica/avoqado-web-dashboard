@@ -9,7 +9,8 @@ import reservationService from '@/services/reservation.service'
 // hz:ea4f509b:D2 (Codex r5 #6): el panel manda la hora de la clase que enseñó al elegirla; si la movieron mientras, el SERVIDOR contesta
 // 409 CLASS_TIME_CHANGED y el panel suelta la elección para que RECEPCIÓN vea la hora nueva y vuelva a elegir.
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ fullBasePath: '/venues/estudio' }) }))
 vi.mock('@/utils/datetime', () => ({
   useVenueDateTime: () => ({ formatDate: () => 'mié 10 dic', formatTime: (d: string) => d.slice(11, 16), venueTimezone: 'UTC' }),
@@ -116,45 +117,82 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     expect(llaves[3]).not.toBe(llaves[0])
   })
 
-  // Codex r9 #5: la clase elegida se movió de hora tras perder la respuesta. Volver a elegirla es OTRO cambio (otra hora): otra llave,
-  // y el SERVIDOR contesta «La reserva cambió…» si el primero sí quedó, en vez de «Listo» con la hora vieja.
+  // Codex r9 #5 (dirección B como Stripe, tras r10): la clase se movió de hora tras perder la respuesta. Reenviar contesta 409
+  // CLASS_TIME_CHANGED (el SERVIDOR decide), la lista se relee y volver a elegirla a la hora nueva es OTRO cambio: otra llave.
   it('🔴 la misma clase a otra hora es otro cambio: otra llave', async () => {
     const movida = { ...clase10, startsAt: new Date(new Date(clase10.startsAt).getTime() + 3_600_000).toISOString() }
     sesiones.getClassSessions.mockResolvedValueOnce([clase10] as any).mockResolvedValue([movida] as any)
-    reservas.rescheduleClass.mockRejectedValue({ message: 'Network Error' })
+    reservas.rescheduleClass
+      .mockRejectedValueOnce({ message: 'Network Error' })
+      .mockRejectedValueOnce({ response: { status: 409, data: { code: 'CLASS_TIME_CHANGED', message: 'La clase cambió de hora.' } } })
     pintar()
 
     fireEvent.click(await screen.findByRole('radio'))
-    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+    const boton = () => screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
+    fireEvent.click(boton())
+    await waitFor(() => expect(boton().disabled).toBe(false))
+    fireEvent.click(boton())
     await waitFor(() => expect(sesiones.getClassSessions).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.getByRole('radio').textContent).toContain(movida.startsAt.slice(11, 16)))
+    reservas.rescheduleClass.mockResolvedValue({ id: 'res-10' } as any)
     fireEvent.click(screen.getByRole('radio'))
-    const boton = screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
-    await waitFor(() => expect(boton.disabled).toBe(false))
-    fireEvent.click(boton)
-    await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(boton().disabled).toBe(false))
+    fireEvent.click(boton())
+    await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(3))
 
-    const [primero, segundo] = reservas.rescheduleClass.mock.calls.map(c => c[2] as { expectedStartsAt?: string; changeKey?: string })
-    expect(segundo.expectedStartsAt).toBe(movida.startsAt)
-    expect(segundo.changeKey).not.toBe(primero.changeKey)
+    const [primero, segundo, tercero] = reservas.rescheduleClass.mock.calls.map(
+      c => c[2] as { expectedStartsAt?: string; changeKey?: string },
+    )
+    expect(segundo).toEqual(primero)
+    expect(tercero.expectedStartsAt).toBe(movida.startsAt)
+    expect(tercero.changeKey).not.toBe(primero.changeKey)
   })
 
-  // Codex r9 #4: tras perder la respuesta, el panel vuelve a leer la reserva. Si el cambio sí quedó, se va a la reserva nueva.
-  it('🔴 tras perder la respuesta, si la reserva ya quedó cambiada, va a la nueva', async () => {
-    reservas.rescheduleClass.mockRejectedValue({ message: 'Network Error' })
-    reservas.getReservation.mockResolvedValue({ ...reservation, status: 'CANCELLED', changedToReservationId: 'res-nueva' } as any)
+  // Codex r10 #1 (dirección B como Stripe): tras perder la respuesta el panel NO deduce nada leyendo la reserva ni la lista. Dice que
+  // no supo y «Cambiar» reenvía la MISMA petición (mismo cuerpo, misma llave); el SERVIDOR decide.
+  it('🔴 sin respuesta: no relee nada, lo dice, y «Cambiar» reenvía lo mismo; con el «listo» del SERVIDOR va a la nueva', async () => {
+    reservas.rescheduleClass.mockRejectedValueOnce({ message: 'Network Error' }).mockResolvedValueOnce({ id: 'res-nueva' } as any)
     pintar()
 
     fireEvent.click(await screen.findByRole('radio'))
-    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+    const boton = () => screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
+    fireEvent.click(boton())
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'detail.changeClass.noResponse' })))
+    expect(reservas.getReservation).not.toHaveBeenCalled()
+    expect(sesiones.getClassSessions).toHaveBeenCalledTimes(1)
 
+    await waitFor(() => expect(boton().disabled).toBe(false))
+    fireEvent.click(boton())
     await waitFor(() => expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-nueva'))
-    expect(reservas.getReservation).toHaveBeenCalledWith('v1', 'res-9')
+    const [primero, segundo] = reservas.rescheduleClass.mock.calls.map(c => c[2])
+    expect(segundo).toEqual(primero)
+    expect(toast).toHaveBeenCalledWith({ title: 'detail.changeClass.success' })
+    expect(reservas.getReservation).not.toHaveBeenCalled()
   })
 
-  // Codex r9 #4: si el cambio NO quedó, nada se supone: lo que la lista releída dice ocupado (el último lugar de otra clienta) es de
-  // otra persona y la clase sale «Sin cupo».
-  it('🔴 tras perder la respuesta sin cambio hecho, el último lugar que tomó otra clienta sale ocupado («Sin cupo»)', async () => {
+  it('🔴 sin respuesta y otra persona ya la cambió con otra llave: al reenviar, el rechazo del SERVIDOR tal cual, nunca «Listo»', async () => {
+    reservas.rescheduleClass.mockRejectedValueOnce({ message: 'Network Error' }).mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { code: 'RESERVATION_CHANGED', message: 'La reserva cambió mientras tanto.', details: { reservationId: 'res-11' } },
+      },
+    })
+    pintar()
+
+    fireEvent.click(await screen.findByRole('radio'))
+    const boton = () => screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
+    fireEvent.click(boton())
+    await waitFor(() => expect(boton().disabled).toBe(false))
+    fireEvent.click(boton())
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'La reserva cambió mientras tanto.' })))
+    expect(toast).not.toHaveBeenCalledWith({ title: 'detail.changeClass.success' })
+    expect(sesiones.getClassSessions).toHaveBeenCalledTimes(2)
+  })
+
+  // Nada se supone: lo que la lista releída tras la respuesta del SERVIDOR dice ocupado (el último lugar, de otra clienta) es de otra
+  // persona y la clase sale «Sin cupo».
+  it('🔴 el SERVIDOR dice que el lugar se ocupó: la lista se relee y la clase sale «Sin cupo»', async () => {
     const layout = {
       rows: 1,
       cols: 2,
@@ -167,7 +205,9 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     const libre = { ...clase10, available: 1, reservations: [] }
     const deOtra = { ...clase10, available: 0, reservations: [{ id: 'res-otra', spotIds: ['0-0'] }] }
     sesiones.getClassSessions.mockResolvedValueOnce([libre] as any).mockResolvedValue([deOtra] as any)
-    reservas.rescheduleClass.mockRejectedValue({ message: 'Network Error' })
+    reservas.rescheduleClass.mockRejectedValue({
+      response: { status: 409, data: { code: 'SPOT_TAKEN', message: 'Ese lugar ya está ocupado.' } },
+    })
     pintar(conMapa)
 
     fireEvent.click(await screen.findByRole('radio'))

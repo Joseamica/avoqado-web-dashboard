@@ -145,12 +145,16 @@ export default function ReservationDetail() {
     mutationFn: () => reservationService.cancelReservation(venueId, reservationId!, cancelReason || undefined),
     onSuccess: cancelada => {
       // Codex r9 #3: la respuesta de cancelar ya dice cómo quedó el depósito («en proceso»): la ficha la enseña y, con ella, arranca
-      // la consulta cada 30 s aunque la relectura de abajo falle.
-      queryClient.setQueryData<Reservation>(['reservation', venueId, reservationId], prev => (prev ? { ...prev, ...cancelada } : cancelada))
+      // la consulta cada 30 s aunque la relectura de abajo falle. Codex r10 #3: bajo el folio de ESA reserva (no el de la ruta de
+      // ahora) y sólo el estado y el depósito; el «Historial» (con nombres) lo trae la relectura.
+      const { status, depositStatus, refundStatus, refundFailedReason } = cancelada
+      queryClient.setQueryData<Reservation>(['reservation', venueId, cancelada.id], prev =>
+        prev ? { ...prev, status, depositStatus, refundStatus, refundFailedReason } : prev,
+      )
       toast({ title: t('toasts.cancelSuccess') })
       setShowCancelDialog(false)
       setCancelReason('')
-      queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
+      queryClient.invalidateQueries({ queryKey: ['reservation', venueId, cancelada.id] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
     onError: alFallar,
