@@ -65,6 +65,8 @@ export default function ReservationDetail() {
     queryKey: ['reservation', venueId, reservationId],
     queryFn: () => reservationService.getReservation(venueId, reservationId!),
     enabled: !!reservationId,
+    // hz:ea4f509b:D2 (Codex r8 A#7): «En proceso: se termina sola» la termina el SERVIDOR; mientras siga así, la ficha se relee sola.
+    refetchInterval: query => (query.state.data?.refundStatus === 'PENDING' ? 30_000 : false),
   })
   const { data: reservation, isLoading } = reservationQuery
 

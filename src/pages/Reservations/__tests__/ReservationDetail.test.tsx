@@ -196,6 +196,28 @@ describe('ReservationDetail — devolución del depósito', () => {
     expect(screen.queryByText('detail.deposit.refund')).toBeNull()
   })
 
+  // Codex r8 A#7: «En proceso: se termina sola» lo termina el SERVIDOR mientras la ficha sigue abierta; la ficha se vuelve a leer sola
+  // hasta que deja de estar en proceso (antes se quedaba en «En proceso» hasta recargar).
+  it('🔴 en proceso: la ficha se vuelve a leer sola; ya devuelta, deja de releer', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mockReservation = cancelada({ refundStatus: 'PENDING' })
+      await renderDetail()
+      const alAbrir = svc.getReservation.mock.calls.length
+
+      mockReservation = cancelada({ depositStatus: 'REFUNDED', refundStatus: 'SUCCEEDED' })
+      await act(() => vi.advanceTimersByTimeAsync(31_000))
+      await waitFor(() => expect(screen.getByText('depositStatus.REFUNDED')).toBeDefined())
+      const lecturas = svc.getReservation.mock.calls.length
+      expect(lecturas).toBeGreaterThan(alAbrir)
+
+      await act(() => vi.advanceTimersByTimeAsync(120_000))
+      expect(svc.getReservation).toHaveBeenCalledTimes(lecturas)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('los textos', () => {
     expect(reservationsEs.detail.deposit.refundInProgress).toBe('En proceso: se termina sola')
     expect(reservationsEs.depositStatus.FORFEITED).toBe('Retenido')

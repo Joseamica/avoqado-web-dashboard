@@ -63,9 +63,13 @@ export function CambiarDeClase({
   const [horaVista, setHoraVista] = useState<string>()
   const [spots, setSpots] = useState<string[]>([])
   const enviando = useRef(false)
-  // hz:ea4f509b:D2 (dirección B): la llave de ESTE cambio. Volver a tocar «Cambiar» con lo mismo elegido (la respuesta se perdió) manda la
-  // misma y el SERVIDOR contesta la nueva que ya hizo; elegir otra clase u otros lugares es otro cambio, con otra llave.
-  const llave = useRef<string | null>(null)
+  // hz:ea4f509b:D2 (dirección B; Codex r8 B#9): la llave es de la FIRMA del cambio (clase + lugares), como en la página de reservas.
+  // Volver a tocar «Cambiar» con lo mismo (la respuesta se perdió), aunque antes se vuelva a tocar la misma clase, manda la misma y el
+  // SERVIDOR contesta la nueva que ya hizo; otra clase u otros lugares es otro cambio, con otra llave.
+  const llave = useRef<{ firma: string; llave: string } | null>(null)
+  // Se perdió la respuesta (sin red o el SERVIDOR falló): el cambio pudo quedar hecho. Mientras tanto, en esa clase el lugar y el cupo
+  // que ocupa la reserva nueva de ESTE cambio no cuentan como de otra persona; si no se hizo y alguien más los tomó, el SERVIDOR lo dice.
+  const [incierto, setIncierto] = useState<{ sessionId: string; spots: string[] } | null>(null)
 
   const personas = reservation.partySize
   const productName = reservation.product?.name ?? ''
@@ -84,8 +88,22 @@ export function CambiarDeClase({
     refetchOnWindowFocus: false,
   })
   const sessions = useMemo(
-    () => (sessionsQuery.data ?? []).filter(s => s.id !== reservation.classSessionId && new Date(s.startsAt).getTime() > Date.now()),
-    [sessionsQuery.data, reservation.classSessionId],
+    () =>
+      (sessionsQuery.data ?? [])
+        .filter(s => s.id !== reservation.classSessionId && new Date(s.startsAt).getTime() > Date.now())
+        .map(s =>
+          s.id !== incierto?.sessionId
+            ? s
+            : {
+                ...s,
+                available: s.available + personas,
+                reservations: (s.reservations ?? []).map(r => ({
+                  ...r,
+                  spotIds: (r.spotIds ?? []).filter(id => !incierto.spots.includes(id)),
+                })),
+              },
+        ),
+    [sessionsQuery.data, reservation.classSessionId, incierto, personas],
   )
   const elegida = sessions.find(s => s.id === sessionId)
   const ocupados = lugaresOcupados(elegida, reservation.id)
@@ -93,13 +111,11 @@ export function CambiarDeClase({
   const marcados = spots.filter(id => !ocupados.has(id))
 
   const elegirClase = (s: ClassSession) => {
-    llave.current = null
     setSessionId(s.id)
     setHoraVista(s.startsAt)
     setSpots(conMapa ? lugaresIniciales(layout, reservation.spotIds ?? [], lugaresOcupados(s, reservation.id), personas) : [])
   }
   const tocarLugar = (id: string) => {
-    llave.current = null
     setSpots(antes => {
       const prev = antes.filter(x => !ocupados.has(x))
       return prev.includes(id) ? prev.filter(x => x !== id) : personas === 1 ? [id] : prev.length < personas ? [...prev, id] : prev
@@ -107,14 +123,20 @@ export function CambiarDeClase({
   }
 
   const mutation = useMutation({
-    mutationFn: () =>
-      reservationService.rescheduleClass(venueId, reservation.id, {
+    mutationFn: () => {
+      const lugares = conMapa ? marcados : []
+      const firma = JSON.stringify([sessionId, [...lugares].sort()])
+      if (llave.current?.firma !== firma) llave.current = { firma, llave: crypto.randomUUID() }
+      return reservationService.rescheduleClass(venueId, reservation.id, {
         classSessionId: sessionId!,
-        spotIds: conMapa ? marcados : undefined,
+        spotIds: conMapa ? lugares : undefined,
         expectedStartsAt: horaVista,
-        changeKey: (llave.current ??= crypto.randomUUID()),
-      }),
+        changeKey: llave.current.llave,
+      })
+    },
+    onMutate: () => ({ sessionId: sessionId!, spots: conMapa ? marcados : [] }),
     onSuccess: nueva => {
+      setIncierto(null)
       toast({ title: t('detail.changeClass.success') })
       onClose()
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
@@ -124,7 +146,9 @@ export function CambiarDeClase({
       // La reserva de ahora quedó cancelada: el panel se va a la nueva.
       navigate(`${fullBasePath}/reservations/${nueva.id}`, { replace: true })
     },
-    onError: (error: any) => {
+    onError: (error: any, _vars, enviado) => {
+      const status = error?.response?.status
+      setIncierto(enviado && (!error?.response || status >= 500) ? enviado : null)
       // Otro pudo tomar el lugar o el cupo, prender el mapa o cambiar la reserva mientras tanto: se vuelve a leer la lista Y la
       // reserva (su mapa y su estado de ahora; Codex r2 #7) para enseñar lo de ahora.
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId, 'cambiar-de-clase'] })
