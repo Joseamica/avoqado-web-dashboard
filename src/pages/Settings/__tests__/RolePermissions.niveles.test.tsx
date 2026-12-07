@@ -817,11 +817,13 @@ describe('Roles y permisos — Codex r8', () => {
   })
 
   it('si falla la lectura de dependencias con un SERVIDOR que edita por cambios, no abre el editor viejo: avisa y reintenta (#2)', async () => {
-    h.hierarchy.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+    // Falla en cada intento (la lectura reintenta sola un 500) hasta que la persona toca «Reintentar».
+    h.hierarchy.mockRejectedValue({ response: { status: 500, data: {} } })
     h.getAll.mockResolvedValue(puesto(TODAS as string[], { accesoTotal: true }))
     renderEditor()
-    const reintentar = await screen.findByRole('button', { name: 'Reintentar' }, ESPERA)
+    const reintentar = await screen.findByRole('button', { name: 'Reintentar' }, { timeout: 30000 })
     expect(screen.queryByRole('switch', { name: 'Todos los permisos' })).not.toBeInTheDocument()
+    h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: DEPS } })
     await userEvent.click(reintentar)
     await screen.findByTestId('nivel-todos', {}, ESPERA)
     expect(radio('basico')).toBeDisabled()
