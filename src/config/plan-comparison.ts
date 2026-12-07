@@ -48,14 +48,13 @@ export const FUNCIONES_PROXIMAMENTE: readonly string[] = ['CUSTOMER_DISPLAY_PROM
  * F3, con el carrusel y su precio. `GIFT_CARDS` (tarjetas de regalo, Pro) sale de aquí —y gana su
  * fila `{ key: 'giftCards', codes: ['GIFT_CARDS'] }` en «customers»; el texto ya está en billing.json— cuando el POS las
  * venda (fase 1b): en la 1a sólo existe el panel y anunciarla prometería algo que el POS todavía no hace.
- * `DEVICE_MENUS` (menú de cada aparato, Pro; Ruling 16) sale de aquí —y gana su fila `{ key: 'deviceMenus', codes:
- * ['DEVICE_MENUS'] }` en «sell»; el texto ya está en billing.json— cuando se publiquen las apps que aplican el filtro
- * (Parte E, paso 4): antes, ningún aparato lo aplica.
+ * `DEVICE_MENUS` (menú de cada aparato, Pro; Ruling 16) ya salió de aquí y tiene su fila en «sell» (Parte E, paso 4, 7-dic):
+ * lo aplican ANDROID y WINDOWS desde la 2.25.26 e iOS desde la 1.15.12.
  * `BANKING_HUB` (hub «Bancos»: saldo en vivo, transferencias y SPEI) va aquí al revés: ya no se anuncia porque es legacy
  * (founder, 11-nov-2026; D35, 15-nov). Sigue en `includes` para quien entre por la liga directa.
  * 🔴 Esta lista NO esconde filas: sólo exime al código de «cada función aparece en alguna fila». Lo sin lanzar va SIN fila.
  */
-export const FUNCIONES_SIN_LANZAR: readonly string[] = ['AGGREGATOR_PASSES', 'CUSTOMER_DISPLAY_PROMOS', 'GIFT_CARDS', 'DEVICE_MENUS', 'BANKING_HUB']
+export const FUNCIONES_SIN_LANZAR: readonly string[] = ['AGGREGATOR_PASSES', 'CUSTOMER_DISPLAY_PROMOS', 'GIFT_CARDS', 'BANKING_HUB']
 
 export const PLAN_COMPARISON: CategoriaDeComparacion[] = [
   {
@@ -63,6 +62,7 @@ export const PLAN_COMPARISON: CategoriaDeComparacion[] = [
     rows: [
       { key: 'pos', values: TODOS },
       { key: 'menuOrders', values: TODOS },
+      { key: 'deviceMenus', codes: ['DEVICE_MENUS'] },
       { key: 'tables', codes: ['TABLE_SERVICE'] },
       { key: 'kitchenDisplay', codes: ['KITCHEN_DISPLAY'] },
       { key: 'reservations', codes: ['RESERVATIONS'] },

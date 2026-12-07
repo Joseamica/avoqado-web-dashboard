@@ -116,7 +116,9 @@ describe('con las listas del servidor (planes editables, fase 2)', () => {
   })
 
   it('lo «sin lanzar» no gana fila generada, y sin listas no se genera nada', () => {
-    expect(filaDe('DEVICE_MENUS')).toBeUndefined()
+    expect(filaDe('GIFT_CARDS')).toBeUndefined()
+    // Menú del aparato ya tiene su fila escrita: no gana otra generada.
+    expect(categorias.flatMap(c => c.rows).filter(r => r.codes?.includes('DEVICE_MENUS')).map(r => r.key)).toEqual(['deviceMenus'])
     expect(comparacionConNombres(undefined)).toBe(PLAN_COMPARISON)
   })
 
