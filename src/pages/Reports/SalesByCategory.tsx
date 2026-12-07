@@ -25,17 +25,18 @@ import {
   fetchSalesByCategory,
   salesByCategoryKeys,
   type CategorySalesMetrics,
+  type CostoDeLoVendido,
   type ReportType,
 } from '@/services/reports/salesByCategory.service'
 import { ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Download, MoreVertical, Tags, Settings2, ArrowUpDown } from 'lucide-react'
 import { SalesByCategoryChart } from './components/SalesByCategoryChart'
-import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, hayAreas, ordenarCategorias } from './salesByCategoryAreas'
+import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, hayAreas, margen, ordenarCategorias } from './salesByCategoryAreas'
 
 // ============================================
 // Types
 // ============================================
 
-type SortField = 'categoryName' | 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts'
+type SortField = 'categoryName' | 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts' | 'cost' | 'grossProfit' | 'margin'
 type SortDirection = 'asc' | 'desc'
 type HoursFilter = 'all' | 'custom'
 type ControlPanel = 'main' | 'reportType' | 'hoursFilter'
@@ -343,6 +344,12 @@ export default function SalesByCategory() {
       sinArea: t('salesByCategory.areas.none'),
       subtotal: t('salesByCategory.areas.subtotal'),
       ajuste: t('salesByCategory.areas.rounding'),
+      costo: t('salesByCategory.cost.columns.cost'),
+      ganancia: t('salesByCategory.cost.columns.grossProfit'),
+      margen: t('salesByCategory.cost.columns.margin'),
+      costoEstimado: t('salesByCategory.cost.columns.estimatedCost'),
+      articulosSinCosto: t('salesByCategory.cost.columns.itemsWithoutCost'),
+      sinCosto: t('salesByCategory.cost.noCost'),
     })
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
@@ -353,6 +360,69 @@ export default function SalesByCategory() {
   }
 
   const totalGross = apiResponse?.totals.grossSales || 0
+  // Costo, ganancia y margen (hz:5fad4f26:D19): sólo si el SERVIDOR los mandó (la persona ve el inventario).
+  const conCosto = !!apiResponse?.costIncluded
+
+  // Las tres celdas del costo de un renglón, de un subtotal o del total. Sin costo lo dice con texto, nunca $0 con 100 % de margen;
+  // lo estimado y los artículos sin costo se avisan junto al importe.
+  const celdasDelCosto = (c: CostoDeLoVendido & { netSales: number }) => {
+    if (!conCosto) return null
+    if (c.cost === null || c.cost === undefined) {
+      return (
+        <>
+          <td className="px-4 py-3 text-right hidden md:table-cell">
+            <span className="text-xs text-muted-foreground" title={t('salesByCategory.cost.noCostHint')}>
+              {t('salesByCategory.cost.noCost')}
+            </span>
+          </td>
+          <td className="px-4 py-3 text-right">
+            <span className="text-sm font-mono text-muted-foreground">—</span>
+          </td>
+          <td className="px-4 py-3 text-right hidden sm:table-cell">
+            <span className="text-sm font-mono text-muted-foreground">—</span>
+          </td>
+        </>
+      )
+    }
+    const m = margen(c)
+    const estimado = (c.estimatedCost ?? 0) > 0
+    const faltan = c.itemsWithoutCost ?? 0
+    return (
+      <>
+        <td className="px-4 py-3 text-right hidden md:table-cell">
+          <span className="text-sm font-mono">{Currency(c.cost)}</span>
+          {(estimado || faltan > 0) && (
+            <div className="flex flex-col items-end gap-0.5 mt-0.5">
+              {estimado && (
+                <span
+                  data-costo-estimado
+                  className="text-[11px] text-muted-foreground"
+                  title={t('salesByCategory.cost.estimatedHint', { amount: Currency(c.estimatedCost ?? 0) })}
+                >
+                  {t('salesByCategory.cost.estimated', { amount: Currency(c.estimatedCost ?? 0) })}
+                </span>
+              )}
+              {faltan > 0 && (
+                <span
+                  data-sin-costo
+                  className="text-[11px] text-amber-600 dark:text-amber-400"
+                  title={t('salesByCategory.cost.missingHint')}
+                >
+                  {t('salesByCategory.cost.missing', { count: faltan })}
+                </span>
+              )}
+            </div>
+          )}
+        </td>
+        <td className="px-4 py-3 text-right">
+          <span className={cn('text-sm font-mono', (c.grossProfit ?? 0) < 0 && 'text-destructive')}>{Currency(c.grossProfit ?? 0)}</span>
+        </td>
+        <td className="px-4 py-3 text-right hidden sm:table-cell">
+          <span className="text-sm font-mono tabular-nums">{m === null ? '—' : `${m.toFixed(1)}%`}</span>
+        </td>
+      </>
+    )
+  }
 
   // Un renglón de categoría: el de siempre. `bajoArea` sólo lo recorre a la derecha cuando va debajo del renglón de su área.
   const renglonDeCategoria = (cat: CategorySalesMetrics, key: string, bajoArea: boolean) => {
@@ -382,6 +452,7 @@ export default function SalesByCategory() {
             <span className="text-xs font-mono text-muted-foreground tabular-nums w-10 text-right">{share.toFixed(1)}%</span>
           </div>
         </td>
+        {celdasDelCosto(cat)}
       </tr>
     )
   }
@@ -459,7 +530,12 @@ export default function SalesByCategory() {
                 )}
               >
                 <div className="flex items-center justify-between p-4 border-b">
-                  <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full cursor-pointer" onClick={() => setActivePanel('main')}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-10 w-10 rounded-full cursor-pointer"
+                    onClick={() => setActivePanel('main')}
+                  >
                     <ChevronLeft className="w-5 h-5" />
                   </Button>
                   <Button className="rounded-full px-6 cursor-pointer" disabled={!hasHoursFilterChange} onClick={applyHoursFilter}>
@@ -469,7 +545,9 @@ export default function SalesByCategory() {
                 <div className="flex-1 overflow-y-auto p-6 space-y-6">
                   <div className="space-y-3">
                     <h2 className="text-2xl font-bold">{t('salesByCategory.controls.hoursFilter.label')}</h2>
-                    <p className="text-sm text-muted-foreground leading-relaxed">{t('salesByCategory.controls.hoursFilter.longDescription')}</p>
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      {t('salesByCategory.controls.hoursFilter.longDescription')}
+                    </p>
                   </div>
                   <RadioGroup value={pendingHoursFilter} onValueChange={v => setPendingHoursFilter(v as HoursFilter)} className="space-y-1">
                     <ControlOption
@@ -525,7 +603,12 @@ export default function SalesByCategory() {
                 )}
               >
                 <div className="flex items-center justify-between p-4 border-b">
-                  <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full cursor-pointer" onClick={() => setActivePanel('main')}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-10 w-10 rounded-full cursor-pointer"
+                    onClick={() => setActivePanel('main')}
+                  >
                     <ChevronLeft className="w-5 h-5" />
                   </Button>
                   <Button className="rounded-full px-6 cursor-pointer" disabled={!hasReportTypeChange} onClick={applyReportType}>
@@ -644,7 +727,38 @@ export default function SalesByCategory() {
                   <p className="text-2xl font-bold tracking-tight">{apiResponse.totals.itemsSold}</p>
                   <p className="text-xs text-muted-foreground">{t('salesByCategory.columns.itemsSold')}</p>
                 </div>
+                {conCosto && (
+                  <div data-resumen-ganancia>
+                    <p className="text-2xl font-bold tracking-tight">
+                      {apiResponse.totals.grossProfit === null || apiResponse.totals.grossProfit === undefined
+                        ? '—'
+                        : Currency(apiResponse.totals.grossProfit)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t('salesByCategory.cost.columns.grossProfit')}
+                      {(() => {
+                        const m = margen(apiResponse.totals)
+                        return m === null ? '' : ` · ${t('salesByCategory.cost.columns.margin')} ${m.toFixed(1)}%`
+                      })()}
+                    </p>
+                  </div>
+                )}
               </div>
+              {/* Si parte del costo es estimado o hay artículos sin costo, la ganancia no es exacta: se dice debajo de las cifras. */}
+              {conCosto && ((apiResponse.totals.estimatedCost ?? 0) > 0 || (apiResponse.totals.itemsWithoutCost ?? 0) > 0) && (
+                <p data-aviso-costo className="mt-3 text-xs text-muted-foreground">
+                  {[
+                    (apiResponse.totals.estimatedCost ?? 0) > 0
+                      ? t('salesByCategory.cost.summaryEstimated', { estimated: Currency(apiResponse.totals.estimatedCost ?? 0) })
+                      : null,
+                    (apiResponse.totals.itemsWithoutCost ?? 0) > 0
+                      ? t('salesByCategory.cost.summaryMissing', { count: apiResponse.totals.itemsWithoutCost ?? 0 })
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                </p>
+              )}
             </div>
           </div>
         </GlassCard>
@@ -658,23 +772,83 @@ export default function SalesByCategory() {
               <thead>
                 <tr className="border-b border-border/50 bg-muted/30">
                   <th className="px-4 py-3 text-left">
-                    <SortableHeader label={t('salesByCategory.columns.category')} field="categoryName" currentSort={sort} onSort={handleSort} />
+                    <SortableHeader
+                      label={t('salesByCategory.columns.category')}
+                      field="categoryName"
+                      currentSort={sort}
+                      onSort={handleSort}
+                    />
                   </th>
                   <th className="px-4 py-3 text-right">
-                    <SortableHeader label={t('salesByCategory.columns.itemsSold')} field="itemsSold" currentSort={sort} onSort={handleSort} align="right" />
+                    <SortableHeader
+                      label={t('salesByCategory.columns.itemsSold')}
+                      field="itemsSold"
+                      currentSort={sort}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
                   <th className="px-4 py-3 text-right hidden sm:table-cell">
-                    <SortableHeader label={t('salesByCategory.columns.unitsSold')} field="unitsSold" currentSort={sort} onSort={handleSort} align="right" />
+                    <SortableHeader
+                      label={t('salesByCategory.columns.unitsSold')}
+                      field="unitsSold"
+                      currentSort={sort}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
                   <th className="px-4 py-3 text-right">
-                    <SortableHeader label={t('salesByCategory.columns.grossSales')} field="grossSales" currentSort={sort} onSort={handleSort} align="right" />
+                    <SortableHeader
+                      label={t('salesByCategory.columns.grossSales')}
+                      field="grossSales"
+                      currentSort={sort}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
                   <th className="px-4 py-3 text-right hidden md:table-cell">
-                    <SortableHeader label={t('salesByCategory.columns.discounts')} field="discounts" currentSort={sort} onSort={handleSort} align="right" />
+                    <SortableHeader
+                      label={t('salesByCategory.columns.discounts')}
+                      field="discounts"
+                      currentSort={sort}
+                      onSort={handleSort}
+                      align="right"
+                    />
                   </th>
                   <th className="px-4 py-3 text-right hidden lg:table-cell w-[160px]">
                     <span className="text-xs font-medium text-muted-foreground">{t('salesByCategory.columns.share')}</span>
                   </th>
+                  {conCosto && (
+                    <>
+                      <th className="px-4 py-3 text-right hidden md:table-cell">
+                        <SortableHeader
+                          label={t('salesByCategory.cost.columns.cost')}
+                          field="cost"
+                          currentSort={sort}
+                          onSort={handleSort}
+                          align="right"
+                        />
+                      </th>
+                      <th className="px-4 py-3 text-right">
+                        <SortableHeader
+                          label={t('salesByCategory.cost.columns.grossProfit')}
+                          field="grossProfit"
+                          currentSort={sort}
+                          onSort={handleSort}
+                          align="right"
+                        />
+                      </th>
+                      <th className="px-4 py-3 text-right hidden sm:table-cell">
+                        <SortableHeader
+                          label={t('salesByCategory.cost.columns.margin')}
+                          field="margin"
+                          currentSort={sort}
+                          onSort={handleSort}
+                          align="right"
+                        />
+                      </th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -710,6 +884,7 @@ export default function SalesByCategory() {
                                 <span className="text-xs font-mono tabular-nums w-10 text-right">{share.toFixed(1)}%</span>
                               </div>
                             </td>
+                            {celdasDelCosto(grupo.subtotal)}
                           </tr>
                           {grupo.categorias.map((cat, index) =>
                             renglonDeCategoria(cat, `${grupo.area ?? ''}-${cat.categoryName}-${index}`, true),
@@ -734,6 +909,18 @@ export default function SalesByCategory() {
                       <span className="text-sm font-mono">{ajuste.discounts === 0 ? '—' : Currency(-ajuste.discounts)}</span>
                     </td>
                     <td className="px-4 py-3 hidden lg:table-cell" />
+                    {conCosto && (
+                      <>
+                        {/* El costo y la ganancia también se ven por renglón y se redondean una vez en el total. */}
+                        <td className="px-4 py-3 text-right hidden md:table-cell">
+                          {ajuste.cost ? <span className="text-sm font-mono">{Currency(ajuste.cost)}</span> : null}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {ajuste.grossProfit ? <span className="text-sm font-mono">{Currency(ajuste.grossProfit)}</span> : null}
+                        </td>
+                        <td className="px-4 py-3 hidden sm:table-cell" />
+                      </>
+                    )}
                   </tr>
                 )}
               </tbody>
@@ -757,6 +944,7 @@ export default function SalesByCategory() {
                     </span>
                   </td>
                   <td className="px-4 py-3 hidden lg:table-cell" />
+                  {celdasDelCosto(apiResponse.totals)}
                 </tr>
               </tfoot>
             </table>

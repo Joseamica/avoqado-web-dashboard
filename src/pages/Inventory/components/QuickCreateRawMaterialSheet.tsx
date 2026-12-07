@@ -168,7 +168,7 @@ export function QuickCreateRawMaterialSheet({ open, onOpenChange, initialName, o
             <Input
               id="costPerUnit"
               type="number"
-              step="0.01"
+              step="any"
               min="0"
               {...register('costPerUnit', { required: true, valueAsNumber: true, min: 0 })}
             />

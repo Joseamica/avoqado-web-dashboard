@@ -228,7 +228,9 @@
       "unit": "Unidad",
       "applied": "Aplicado ✓",
       "manualEdit": "Editar manualmente",
-      "useCalculator": "Usar calculadora"
+      "useCalculator": "Usar calculadora",
+      "muyChico": "El costo por unidad sale menor a $0.00000001 y se guardaría en $0: usa una unidad más grande.",
+      "muyGrande": "El costo por unidad sale de $1,000,000 o más: revisa el precio y la cantidad."
     },
     "production": {
       "open": "Registrar producción",

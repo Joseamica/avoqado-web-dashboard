@@ -135,6 +135,8 @@ export interface LoyaltyConfig {
 	 * `[]` = todas al día; `null` = el SERVIDOR no lo pudo leer; ausente = un SERVIDOR anterior.
 	 */
 	stampRulesOutdatedDevices?: CajaQueNoAplica[] | null
+	/** Fase 3: el negocio tiene algún paquete de créditos activo (su llegada con paquete puede sumar sello). Ausente = un SERVIDOR anterior: se lee como false. */
+	sellsCreditPacks?: boolean
 
 	createdAt: string
 	updatedAt: string
