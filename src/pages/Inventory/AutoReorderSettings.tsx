@@ -8,7 +8,7 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { Input } from '@/components/ui/input'
+import { CampoNumero } from './PurchaseOrders/components/CampoNumero'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -47,6 +47,9 @@ export default function AutoReorderSettings() {
     }),
     [enabled, cap, minUrgency, data],
   )
+
+  // D43: un tope que no se pudo leer (NaN) o negativo no se guarda; vacío es «Sin tope».
+  const topeLegible = config.dailyCapMxn == null || (Number.isFinite(config.dailyCapMxn) && config.dailyCapMxn >= 0)
 
   // False only when the backend explicitly reports no delivery address (default true while loading).
   const hasDeliveryAddress = data?.hasDeliveryAddress !== false
@@ -106,22 +109,13 @@ export default function AutoReorderSettings() {
               <span className="block text-sm font-medium text-foreground">{t('autoReorder.enable')}</span>
               <span className="mt-1 block text-xs text-muted-foreground">{t('autoReorder.enableHelp')}</span>
             </span>
-            <Switch
-              data-tour="auto-reorder-toggle"
-              checked={config.enabled}
-              onCheckedChange={setEnabled}
-              disabled={!hasDeliveryAddress}
-            />
+            <Switch data-tour="auto-reorder-toggle" checked={config.enabled} onCheckedChange={setEnabled} disabled={!hasDeliveryAddress} />
           </label>
 
           <div>
             <label className="block text-sm font-medium text-foreground">{t('autoReorder.dailyCap')}</label>
-            <Input
-              type="number"
-              className="mt-1 h-12 text-base"
-              value={config.dailyCapMxn ?? ''}
-              onChange={e => setCap(e.target.value === '' ? null : parseFloat(e.target.value))}
-            />
+            {/* D43: «1,500» ya no se vuelve «Sin tope» ni 1.5 en silencio; lo que no se puede leer no se guarda. */}
+            <CampoNumero vacioEsNulo className="mt-1 h-12 text-base" value={config.dailyCapMxn} onChange={setCap} />
             <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.dailyCapHelp')}</p>
           </div>
 
@@ -144,10 +138,15 @@ export default function AutoReorderSettings() {
           </div>
 
           <div className="flex gap-3 pt-2">
-            <Button className="cursor-pointer" disabled={saveMut.isPending} onClick={() => saveMut.mutate()}>
+            <Button className="cursor-pointer" disabled={saveMut.isPending || !topeLegible} onClick={() => saveMut.mutate()}>
               {t('autoReorder.save')}
             </Button>
-            <Button variant="outline" className="cursor-pointer" disabled={runMut.isPending || !config.enabled} onClick={() => runMut.mutate()}>
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              disabled={runMut.isPending || !config.enabled}
+              onClick={() => runMut.mutate()}
+            >
               {t('autoReorder.runNow')}
             </Button>
           </div>

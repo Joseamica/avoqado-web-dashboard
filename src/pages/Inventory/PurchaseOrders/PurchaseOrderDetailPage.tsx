@@ -25,6 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ArrowLeft, Package, Edit, Loader2, MoreHorizontal } from 'lucide-react'
 import { POActions } from './components/POActions'
+import { CampoNumero } from './components/CampoNumero'
 import { getStatusBadgeColor } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
@@ -398,15 +399,18 @@ export default function PurchaseOrderDetailPage() {
   const openEditFees = () => {
     if (purchaseOrder) {
       setEditingFees({
-        taxRate: purchaseOrder.taxRate * 100,
-        commissionRate: purchaseOrder.commissionRate * 100,
+        // En % y sin el ruido del flotante (0.0825 × 100 daba 8.250000000000002).
+        taxRate: Math.round(purchaseOrder.taxRate * 1e6) / 1e4,
+        commissionRate: Math.round(purchaseOrder.commissionRate * 1e6) / 1e4,
       })
       setEditFeesOpen(true)
     }
   }
 
-  // Save fees
+  // Save fees. D43: lo que no se puede leer llega como NaN y no se guarda (antes «12,5» se guardaba como 12 y «1,5» como 1).
+  const tarifasValidas = [editingFees.taxRate, editingFees.commissionRate].every(n => Number.isFinite(n) && n >= 0 && n <= 100)
   const handleSaveFees = () => {
+    if (!tarifasValidas) return
     updateFeesMutation.mutate({
       taxRate: editingFees.taxRate / 100,
       commissionRate: editingFees.commissionRate / 100,
@@ -828,26 +832,18 @@ export default function PurchaseOrderDetailPage() {
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="taxRate">{t('actions.taxRate')}</Label>
-              <Input
+              <CampoNumero
                 id="taxRate"
-                type="number"
-                step="0.01"
-                min="0"
-                max="100"
                 value={editingFees.taxRate}
-                onChange={e => setEditingFees({ ...editingFees, taxRate: parseFloat(e.target.value) || 0 })}
+                onChange={n => setEditingFees(prev => ({ ...prev, taxRate: n ?? 0 }))}
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="commissionRate">{t('actions.commissionRate')}</Label>
-              <Input
+              <CampoNumero
                 id="commissionRate"
-                type="number"
-                step="0.01"
-                min="0"
-                max="100"
                 value={editingFees.commissionRate}
-                onChange={e => setEditingFees({ ...editingFees, commissionRate: parseFloat(e.target.value) || 0 })}
+                onChange={n => setEditingFees(prev => ({ ...prev, commissionRate: n ?? 0 }))}
               />
             </div>
           </div>
@@ -855,7 +851,8 @@ export default function PurchaseOrderDetailPage() {
             <Button variant="outline" onClick={() => setEditFeesOpen(false)}>
               {t('common:cancel')}
             </Button>
-            <Button onClick={handleSaveFees} disabled={updateFeesMutation.isPending}>
+            {!tarifasValidas && <p className="mr-auto self-center text-xs text-destructive">{t('validation.invalidFees')}</p>}
+            <Button onClick={handleSaveFees} disabled={updateFeesMutation.isPending || !tarifasValidas}>
               {updateFeesMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               {t('actions.save')}
             </Button>

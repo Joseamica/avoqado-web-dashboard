@@ -125,7 +125,11 @@
     "supplierNameRequired": "El nombre del proveedor es requerido",
     "noItems": "Debes agregar al menos un artículo",
     "invalidQuantity": "La cantidad debe ser mayor a 0",
-    "invalidPrice": "El precio debe ser mayor a 0"
+    "invalidPrice": "El precio debe ser mayor a 0",
+    "unreadableNumber": "Escríbelo sin comas y con punto decimal: 1500 o 1.5",
+    "checkLine": "Revisa la cantidad y el precio del renglón {{n}}",
+    "invalidTax": "Revisa el impuesto: escríbelo sin comas, con punto decimal y entre 0 y 100 %",
+    "invalidFees": "Revisa el impuesto y la comisión: entre 0 y 100 %, sin comas y con punto decimal"
   },
   "details": {
     "title": "Detalles de Orden",

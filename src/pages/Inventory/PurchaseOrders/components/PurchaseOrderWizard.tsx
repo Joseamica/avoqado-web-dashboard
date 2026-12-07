@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { CampoNumero } from './CampoNumero'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent } from '@/components/ui/card'
@@ -430,13 +431,26 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         return
       }
 
-      // Filter out empty/incomplete items before validation
       // Un renglón vale si apunta a un insumo O a un producto de reventa, con
       // cantidad y precio > 0. Antes exigía `rawMaterialId`, así que descartaba en
       // SILENCIO toda la mercancía de tienda justo antes de enviar.
-      const validItems = values.items.filter(
-        item => (item.rawMaterialId || item.productId) && Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0,
+      // D43 (hz:77bc0e80:D43): el renglón vacío (sin artículo) se quita; el que tiene artículo y una cantidad o un precio que
+      // no se pudo leer («1,500») o en 0 detiene el envío con su número de renglón, en vez de salir sin él.
+      const malo = values.items.findIndex(
+        item => (item.rawMaterialId || item.productId) && !(Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0),
       )
+      if (malo >= 0) {
+        toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
+        return
+      }
+      const validItems = values.items.filter(item => item.rawMaterialId || item.productId)
+      if (
+        values.tax?.enabled &&
+        (values.tax.type === 'percentage' ? Number.isNaN(Number(values.tax.rate)) : Number.isNaN(Number(values.tax.amount)))
+      ) {
+        toast({ description: t('validation.invalidTax'), variant: 'destructive' })
+        return
+      }
 
       if (validItems.length === 0) {
         toast({ description: t('validation.noItems'), variant: 'destructive' })
@@ -1059,22 +1073,10 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                 <FormItem>
                                   <FormControl>
                                     <div className="relative w-28">
-                                      <Input
-                                        type="text"
-                                        inputMode="decimal"
+                                      <CampoNumero
                                         placeholder="0"
-                                        value={field.value || ''}
-                                        onChange={e => {
-                                          const value = e.target.value
-                                          if (value === '') {
-                                            field.onChange(0)
-                                          } else {
-                                            const parsed = parseFloat(value)
-                                            if (!isNaN(parsed)) {
-                                              field.onChange(parsed)
-                                            }
-                                          }
-                                        }}
+                                        value={field.value}
+                                        onChange={field.onChange}
                                         onBlur={field.onBlur}
                                         name={field.name}
                                         ref={field.ref}
@@ -1103,22 +1105,10 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                               render={({ field }) => (
                                 <FormItem>
                                   <FormControl>
-                                    <Input
-                                      type="text"
-                                      inputMode="decimal"
+                                    <CampoNumero
                                       placeholder="0.00"
-                                      value={field.value || ''}
-                                      onChange={e => {
-                                        const value = e.target.value
-                                        if (value === '') {
-                                          field.onChange(0)
-                                        } else {
-                                          const parsed = parseFloat(value)
-                                          if (!isNaN(parsed)) {
-                                            field.onChange(parsed)
-                                          }
-                                        }
-                                      }}
+                                      value={field.value}
+                                      onChange={field.onChange}
                                       onBlur={field.onBlur}
                                       name={field.name}
                                       ref={field.ref}
@@ -1227,36 +1217,16 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                     <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Importe</div>
                     <div className="px-4 py-3 bg-background">
                       <div className="flex gap-2 items-center">
-                        <Input
-                          type="text"
-                          inputMode="decimal"
+                        <CampoNumero
+                          key={taxType}
                           placeholder="0.00"
-                          value={
-                            taxType === 'percentage'
-                              ? form.watch('tax.rate')
-                                ? (form.watch('tax.rate')! * 100).toString()
-                                : ''
-                              : form.watch('tax.amount')?.toString() || ''
-                          }
-                          onChange={e => {
-                            const value = e.target.value
-                            if (value === '') {
-                              if (taxType === 'percentage') {
-                                form.setValue('tax.rate', 0)
-                              } else {
-                                form.setValue('tax.amount', 0)
-                              }
+                          value={taxType === 'percentage' ? Number(((form.watch('tax.rate') ?? 0) * 100).toFixed(6)) : form.watch('tax.amount')}
+                          onChange={n => {
+                            if (taxType === 'percentage') {
+                              // Fuera de 0–100 % no se ignora en silencio (antes el campo decía «160» y la orden iba con el impuesto viejo).
+                              form.setValue('tax.rate', n >= 0 && n <= 100 ? n / 100 : NaN)
                             } else {
-                              const parsed = parseFloat(value)
-                              if (!isNaN(parsed)) {
-                                if (taxType === 'percentage') {
-                                  if (parsed >= 0 && parsed <= 100) {
-                                    form.setValue('tax.rate', parsed / 100)
-                                  }
-                                } else {
-                                  form.setValue('tax.amount', parsed)
-                                }
-                              }
+                              form.setValue('tax.amount', n)
                             }
                           }}
                           className="w-32 h-9 text-sm"

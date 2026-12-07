@@ -4,6 +4,8 @@
  * MISMO número y el SERVIDOR contesta «ya entró» sin sumar otra vez.
  */
 
+import { normalizarNumero } from '@/utils/leerNumero'
+
 export type RenglonDelEnvio = { itemId: string; receivedQuantity: number }
 export type Envio = { llave: string; items: RenglonDelEnvio[] }
 
@@ -41,10 +43,13 @@ export const soltarEnvio = (orden: string) => {
   }
 }
 
-/** Lo que el usuario escribió en «¿Cuántos llegaron ahora?»: mayor que 0 y a lo más 3 decimales exactos, o `null`. */
+/**
+ * Lo que el usuario escribió en «¿Cuántos llegaron ahora?»: mayor que 0 y a lo más 3 decimales exactos, o `null`. Se lee como
+ * el resto del panel (D43, hz:77bc0e80:D43): «1,500» ya no se toma como 1.5 sin avisar (en México es mil quinientos).
+ */
 export function cantidadQueLlego(texto: string): number | null {
-  const limpio = texto.trim().replace(',', '.')
-  if (!/^\d+(\.\d{1,3})?$/.test(limpio)) return null
+  const limpio = normalizarNumero(texto)
+  if (limpio === null || !/^\d+(\.\d{1,3})?$/.test(limpio)) return null
   const n = Number(limpio)
   return n > 0 ? n : null
 }
