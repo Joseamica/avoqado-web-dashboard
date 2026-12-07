@@ -49,7 +49,8 @@ export default function BookingManagePage() {
 
   // Cancel mutation
   const cancelMutation = useMutation({
-    mutationFn: () => publicBookingService.cancelReservation(venueSlug!, cancelSecret!, cancelReason || undefined),
+    mutationFn: () =>
+      publicBookingService.cancelReservation(venueSlug!, cancelSecret!, cancelReason || undefined, reservationQuery.data?.confirmationCode),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['public-reservation', venueSlug, cancelSecret] })
       setShowCancelDialog(false)
@@ -58,6 +59,11 @@ export default function BookingManagePage() {
     onError: (error: any) => {
       const message = error.response?.data?.message || t('publicBooking.errors.generic')
       toast({ title: message, variant: 'destructive' })
+      // La reserva cambió mientras estaba abierta: se cierra el cuadro y se relee la vigente (el aviso trae el texto del servidor).
+      if (error.response?.data?.code === 'RESERVATION_CHANGED') {
+        setShowCancelDialog(false)
+        queryClient.invalidateQueries({ queryKey: ['public-reservation', venueSlug, cancelSecret] })
+      }
     },
   })
 
@@ -199,9 +205,7 @@ export default function BookingManagePage() {
           {reservation.table && (
             <div className="flex items-center gap-3">
               <MapPin className="h-5 w-5 text-muted-foreground" />
-              <p>
-                {tableName(t, reservation.table.number)}
-              </p>
+              <p>{tableName(t, reservation.table.number)}</p>
             </div>
           )}
 

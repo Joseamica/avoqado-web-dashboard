@@ -147,8 +147,17 @@ export const publicBookingService = {
     return response.data
   },
 
-  async cancelReservation(venueSlug: string, cancelSecret: string, reason?: string): Promise<PublicCancelResult> {
-    const response = await publicApi.post(`/api/v1/public/venues/${venueSlug}/reservations/${cancelSecret}/cancel`, { reason })
+  // hz:ea4f509b:D2: `expectedConfirmationCode` es la reserva en pantalla; si ya cambió, el servidor contesta 409 RESERVATION_CHANGED.
+  async cancelReservation(
+    venueSlug: string,
+    cancelSecret: string,
+    reason?: string,
+    expectedConfirmationCode?: string,
+  ): Promise<PublicCancelResult> {
+    const response = await publicApi.post(`/api/v1/public/venues/${venueSlug}/reservations/${cancelSecret}/cancel`, {
+      reason,
+      expectedConfirmationCode,
+    })
     return response.data
   },
 }
