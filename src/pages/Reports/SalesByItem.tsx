@@ -492,10 +492,19 @@ export default function SalesByItem() {
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
   // Ordena y junta las variantes de una familia en una fila (sin familias, es la misma tabla de siempre)
-  // «Mostrar por: Marca» (Codex D18 #9): el renglón de lo que no tiene marca llega con `noBrand` y se nombra en el idioma del panel,
-  // en la tabla y en el CSV. Una marca real que se llame «Sin marca» llega sin la bandera y se enseña como se escribió.
+  // Los nombres que arma el panel, en su idioma, para la tabla, el orden por nombre y el CSV:
+  // - «Mostrar por: Marca» (Codex D18 #9): el renglón de lo que no tiene marca llega con `noBrand`. Una marca real que se llame
+  //   «Sin marca» llega sin la bandera y se enseña como se escribió.
+  // - «Mostrar por: Canal» (hz:5fad4f26:D21): el canal llega como clave y se nombra igual que en el Resumen de ventas.
   const itemsVisibles = useMemo(
-    () => apiResponse?.items.map(item => (item.noBrand ? { ...item, productName: t('salesByItem.noBrand') } : item)),
+    () =>
+      apiResponse?.items.map(item =>
+        item.noBrand
+          ? { ...item, productName: t('salesByItem.noBrand') }
+          : item.channelKey
+            ? { ...item, productName: t(`salesSummary.channels.names.${item.channelKey}`, item.productName) }
+            : item,
+      ),
     [apiResponse?.items, t],
   )
   const filas = useMemo(() => (itemsVisibles ? agruparVentasPorFamilia(itemsVisibles, sort) : []), [itemsVisibles, sort])
