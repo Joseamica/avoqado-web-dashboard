@@ -979,7 +979,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                         : undefined
                     }
                   >
-                    {roleDisplayName || DEFAULT_ROLE_DISPLAY_NAMES[role]}
+                    {/* Mientras llega la lectura nueva no se enseña un nombre que puede ser el de antes (Codex r12 #3). */}
+                    {aparienciaLista ? roleDisplayName || DEFAULT_ROLE_DISPLAY_NAMES[role] : '…'}
                   </Badge>
                   <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${appearanceOpen ? 'rotate-180' : ''}`} />
                 </div>
