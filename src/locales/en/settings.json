@@ -787,7 +787,8 @@
       "recargaLaPagina": "Reload the page: the permissions changed since you opened them.",
       "noSePuedeQuitar": "Can't remove «{{permiso}}»: «{{loNecesita}}» needs it. Remove both.",
       "puestoNoEditable": "This role can’t be edited from «Roles & Permissions».",
-      "restablecerListaExacta": "This role will be saved with Avoqado’s default permissions and, from now on, won’t automatically get Avoqado’s new permissions. This action cannot be undone."
+      "restablecerListaExacta": "This role will be saved with Avoqado’s default permissions and, from now on, won’t automatically get Avoqado’s new permissions. This action cannot be undone.",
+      "revertirDescarta": "Unsaved changes on this screen, including Appearance, will be discarded."
     },
     "impliedByInline": "included in",
     "includedInBadge": "Included",
