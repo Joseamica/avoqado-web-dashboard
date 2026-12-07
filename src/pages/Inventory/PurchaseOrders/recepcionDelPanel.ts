@@ -37,7 +37,13 @@ export const anotarEnvio = (orden: string, envio: Envio) => {
   try {
     sessionStorage.setItem(CLAVE + orden, JSON.stringify(envio))
   } catch {
-    /* ponytail: sin almacenamiento, la duda vive hasta repintar; la recepción no se frena por eso */
+    // ponytail: sin almacenamiento, la duda vive hasta repintar; la recepción no se frena por eso. Lo que había en la pestaña (un K1
+    // viejo) se borra: si no, `envioEnDuda` lo leería antes que el K2 de la memoria (hz:b269897f:D1).
+    try {
+      sessionStorage.removeItem(CLAVE + orden)
+    } catch {
+      /* tampoco deja borrar: queda la memoria */
+    }
   }
 }
 /**

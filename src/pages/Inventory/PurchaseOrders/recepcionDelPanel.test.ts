@@ -50,7 +50,7 @@ it('desenlaceDe: tras una duda, un 4xx sin el cuerpo del servidor (HTML de un in
 })
 
 it('si la pestaña no deja guardar, la duda vive en la memoria de la página (Codex r5 #2)', () => {
-  const guardar = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+  const guardar = vi.spyOn(Object.getPrototypeOf(sessionStorage), 'setItem').mockImplementation(() => {
     throw new Error('QuotaExceededError')
   })
   const envio = { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4 }] }
@@ -61,6 +61,19 @@ it('si la pestaña no deja guardar, la duda vive en la memoria de la página (Co
   soltarEnvio('v:po-lleno', 'k-1')
   expect(envioEnDuda('v:po-lleno')).toBeUndefined()
   guardar.mockRestore()
+})
+
+it('si la pestaña no deja guardar K2, no se queda leyendo el K1 viejo de la pestaña: manda K2 de la memoria (hz:b269897f:D1)', () => {
+  const k2 = { llave: 'k-2', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }
+  anotarEnvio('v:po-k1', { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] })
+  const guardar = vi.spyOn(Object.getPrototypeOf(sessionStorage), 'setItem').mockImplementation(() => {
+    throw new Error('QuotaExceededError')
+  })
+  anotarEnvio('v:po-k1', k2)
+  guardar.mockRestore()
+  expect(envioEnDuda('v:po-k1')).toEqual(k2)
+  soltarEnvio('v:po-k1', 'k-2')
+  expect(envioEnDuda('v:po-k1')).toBeUndefined()
 })
 
 it('soltarEnvio sólo suelta el envío de ESA llave: la respuesta vieja de K1 no borra el K2 guardado después (Codex r5 #2, hz:b269897f:D1)', () => {
