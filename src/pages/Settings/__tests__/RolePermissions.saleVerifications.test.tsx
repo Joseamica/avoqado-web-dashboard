@@ -27,7 +27,7 @@ const h = vi.hoisted(() => ({
     getDisplayName: (r: string) => r,
     configs: [] as unknown[],
     // El editor espera la lectura de la apariencia antes de dejar guardar (develop, «lectura caída no pisa»).
-    configQuery: { data: [] as unknown[] },
+    configQuery: { data: [] as unknown[], dataUpdatedAt: Number.MAX_SAFE_INTEGER },
     updateConfigsAsync: async () => {},
     isUpdating: false,
   },

@@ -88,7 +88,7 @@ export default function RolePermissions() {
   // Fetch all role permissions
   const { data: rolePermissionsData, isLoading } = useQuery({
     queryKey: ['rolePermissions', venueId],
-    queryFn: () => rolePermissionService.getAllRolePermissions(venueId!),
+    queryFn: () => rolePermissionService.getAllRolePermissions(venueId!, { timeout: 30_000 }),
     enabled: !!venueId,
   })
 

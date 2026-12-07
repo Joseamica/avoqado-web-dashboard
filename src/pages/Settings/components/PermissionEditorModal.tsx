@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, RotateCcw, Save, ChevronDown, Palette, X } from 'lucide-react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
@@ -112,11 +112,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [conflicto, setConflicto] = useState<string | null>(null)
   // Una escritura sin respuesta: no se sabe si quedó. El aviso y el diálogo de salir lo dicen así (Codex r11 #3).
   const [enDuda, setEnDuda] = useState(false)
-  // Lo mismo para la Apariencia, aparte: «Recargar» sólo relee permisos y no la resuelve (Codex r14 #2).
+  // Lo mismo para la Apariencia, aparte: «Recargar» sólo relee permisos y no la resuelve (Codex r14 #2). La resuelve la lectura
+  // que llega después de escribir: con ella, lo que el dueño escribió y no quedó vuelve a contar como «sin guardar».
   const [aparienciaEnDuda, setAparienciaEnDuda] = useState(false)
-  // Lo que contestó el SERVIDOR al guardar la Apariencia, mientras llega la lectura nueva: «sin guardar» y el color se comparan
-  // con esto y no con la lista vieja en memoria (Codex r14 #1).
-  const [aparienciaGuardada, setAparienciaGuardada] = useState<Partial<RoleConfig> | null>(null)
   // 400 PERMISO_NECESARIO: el texto del servidor con «Apagar las dos», que manda también el permiso que obliga.
   const [permisoNecesario, setPermisoNecesario] = useState<{
     mensaje: string
@@ -137,8 +135,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const roleLabel = getRoleDisplayName(role)
   // El SERVIDOR no deja quitar un color ya guardado (sólo acepta un color): «Color por defecto» se apaga para no prometer lo que no
   // se guarda (Codex r8 #8 y r13 #1).
-  const configActual = aparienciaGuardada ?? roleConfigs.find(c => c.role === role)
-  const colorGuardado = configActual?.color || null
+  const colorGuardado = roleConfigs.find(c => c.role === role)?.color || null
 
   // All permissions flat list
   const allPermissions = useMemo(() => Object.values(PERMISSION_CATEGORIES).flatMap(cat => cat.permissions), [])
@@ -177,14 +174,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Fetch role permissions
   const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
-    queryFn: () => rolePermissionService.getAllRolePermissions(venueId),
+    // Con límite: una lectura colgada no deja el editor esperando para siempre; falla y sale «Reintentar» (Codex r15 #5).
+    queryFn: () => rolePermissionService.getAllRolePermissions(venueId, { timeout: 30_000 }),
     enabled: !!venueId && open,
   })
 
   // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`), no del mapa viejo de este repo.
   const jerarquiaQuery = useQuery({
     queryKey: ['roleHierarchyInfo'],
-    queryFn: () => rolePermissionService.getRoleHierarchyInfo(),
+    queryFn: () => rolePermissionService.getRoleHierarchyInfo({ timeout: 30_000 }),
     enabled: open,
   })
   const dependenciasDelGet = jerarquiaQuery.data?.data?.dependenciasDelEditor
@@ -202,7 +200,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // «Todos los permisos» ni la versión de «Revertir» (Codex r8 #2).
   // Sin red la consulta queda en pausa (ni cargando ni con error): también se espera, nunca se abre el editor viejo (Codex r9 #4).
   // Sin red las lecturas se pausan: la copia en memoria puede ser vieja y nada se escribe sobre ella (Codex r14 #4).
-  const lecturaEnPausa = rolePermissionsQuery.isPaused || jerarquiaQuery.isPaused
+  // También si se cae la red con el editor ya cargado (las lecturas quedan quietas, no en pausa) (Codex r15 #4).
+  const enLinea = useSyncExternalStore(
+    useCallback(cb => onlineManager.subscribe(cb), []),
+    () => onlineManager.isOnline(),
+  )
+  const lecturaEnPausa = rolePermissionsQuery.isPaused || jerarquiaQuery.isPaused || !enLinea
   const permisosListos =
     currentRolePermission !== undefined &&
     (jerarquiaQuery.data !== undefined || (jerarquiaQuery.isError && currentRolePermission.admiteCambios !== true))
@@ -273,8 +276,20 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Qué campos de Apariencia editó el dueño (nombre, descripción, color, vendedor) desde que abrió o desde su último guardado de
   // Apariencia: ésos se mandan, y una lectura nueva no los pisa aunque vuelva a teclear el valor de antes (Codex r10 #2 y r12 #4).
   const tocado = useRef([false, false, false, false])
-  const abiertoEn = useRef(Date.now())
-  const cacheViejaAlAbrir = useRef<boolean | null>(null)
+  // 🔴 La Apariencia que se enseña y contra la que se compara es SIEMPRE una lectura que terminó después de abrir y después de la
+  // última escritura (Codex r15: comparar con copias locales, respuestas del PUT o lecturas en camino abría un caso por ronda).
+  // Al abrir y tras cada escritura se relee; mientras tanto «Apariencia» está en gris y el título lleva «…».
+  const leerDesde = useRef(Date.now())
+  const refetchApariencia = useRef(configQuery.refetch)
+  refetchApariencia.current = configQuery.refetch
+  const releerApariencia = useCallback(() => {
+    leerDesde.current = Date.now()
+    setAparienciaLista(false)
+    void refetchApariencia.current?.()
+  }, [])
+  // Hay un borrador de Apariencia (o una duda) que todavía no se puede comparar con lo del SERVIDOR: nada se escribe hasta que
+  // llegue la lectura, para no cerrar el editor dejándolo sin saber si quedó (Codex r15 #2).
+  const aparienciaPorResolver = !aparienciaLista && (aparienciaEnDuda || tocado.current.some(Boolean))
 
   // Reset state when modal opens. Sólo al abrir: la apariencia (otra consulta) puede llegar DESPUÉS de que el dueño ya
   // tocó casillas, y no debe borrar su borrador ni apagar «Guardar Cambios» (Codex f3 r2 #3).
@@ -285,30 +300,25 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setNoEditable(null)
       setEnDuda(false)
       setAparienciaEnDuda(false)
-      setAparienciaGuardada(null)
       setSearchTerm('')
       setExpandedCategories(new Set())
       setAppearanceOpen(false)
-      setAparienciaLista(false)
       tocado.current = [false, false, false, false]
-      abiertoEn.current = Date.now()
-      cacheViejaAlAbrir.current = null
+      // También con la copia en memoria fresca: un guardado sin respuesta pudo quedar después de esa lectura (Codex r15 #3).
+      releerApariencia()
     }
-  }, [open, role])
+  }, [open, role, releerApariencia])
 
-  // Llegó una lectura nueva: manda ella (ya trae lo guardado, o algo más nuevo de otra persona).
-  useEffect(() => setAparienciaGuardada(null), [roleConfigs])
-
-  // Al abrir se espera la lectura NUEVA de la Apariencia: si la que hay en memoria quedó marcada como vieja (un guardado sin
-  // respuesta la marca así), los campos no enseñan el valor de antes hasta que una lectura TERMINE BIEN después de abrir; si
-  // falla o se pausa sin red, «Apariencia» sigue en gris con su aviso y «Reintentar» (Codex r12 #3 y r13 #4). Las lecturas que
-  // lleguen después no la vuelven a apagar.
+  // La Apariencia queda lista cuando TERMINA BIEN una lectura posterior a `leerDesde`; si falla o se pausa sin red, sigue en gris
+  // con su aviso y «Reintentar» (Codex r12 #3, r13 #4). Esa lectura también resuelve una duda: lo que quedó ya no cuenta como
+  // «sin guardar», y lo que no quedó, sí.
   useEffect(() => {
-    if (!open) return
-    if (cacheViejaAlAbrir.current === null) cacheViejaAlAbrir.current = !!configQuery.isStale
-    const sirve = !cacheViejaAlAbrir.current || (configQuery.dataUpdatedAt ?? 0) >= abiertoEn.current
-    if (configQuery.data !== undefined && !configQuery.isFetching && sirve) setAparienciaLista(true)
-  }, [open, role, configQuery.data, configQuery.isFetching, configQuery.isStale, configQuery.dataUpdatedAt])
+    if (!open || aparienciaLista) return
+    if (configQuery.data !== undefined && !configQuery.isFetching && (configQuery.dataUpdatedAt ?? 0) >= leerDesde.current) {
+      setAparienciaLista(true)
+      setAparienciaEnDuda(false)
+    }
+  }, [open, role, configQuery.data, configQuery.isFetching, configQuery.dataUpdatedAt, aparienciaLista])
 
   // Los campos de apariencia toman lo que llega de la consulta, CAMPO POR CAMPO: uno que el dueño editó se queda como lo dejó
   // (Codex f3 r3, regresión 1: en bloque, editar sólo el nombre dejaba «vendedor» viejo y guardar lo volvía a prender).
@@ -568,7 +578,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Reactively detect config changes
   useEffect(() => {
     if (!open) return
-    const config = configActual
+    const config = roleConfigs.find(c => c.role === role)
     const origName = config?.displayName || DEFAULT_ROLE_DISPLAY_NAMES[role]
     const origDesc = config?.description || ''
     const origColor = config?.color || null
@@ -583,7 +593,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           (t[2] && roleColor !== origColor) ||
           (t[3] && roleShowAsSeller !== origShowAsSeller)),
     )
-  }, [open, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, configActual, role, aparienciaLista])
+  }, [open, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, roleConfigs, role, aparienciaLista])
 
   // 🔴 La ÚNICA puerta de escritura del editor (D12, rumbo del founder del 7-dic tras Codex r9): «Guardar Cambios», «Apagar
   // las dos» y «Revertir a Predeterminados» pasan por aquí, y la Apariencia sólo se escribe desde aquí. Se niega si ya hay
@@ -600,7 +610,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     async (accion: Escritura) => {
       if (escribiendo.current) return
       // También la Apariencia sola espera al editor cargado: la puerta es la misma para todo (Codex r10 #1).
-      if (!permisosListos || lecturaEnPausa || (accion.tipo === 'guardar' && hasConfigChanges && !aparienciaLista)) return
+      if (!permisosListos || lecturaEnPausa || (accion.tipo === 'guardar' && aparienciaPorResolver)) return
       if (avisoRecargar) {
         setConflicto(avisoRecargar)
         return
@@ -653,13 +663,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           if (tocados[1]) configUpdate.description = roleDescription
           if (tocados[2] && roleColor) configUpdate.color = roleColor
           if (tocados[3]) configUpdate.showAsSeller = roleShowAsSeller
-          let respuesta: { configs?: Array<{ role: string; displayName?: string; description?: string | null; color?: string | null; showAsSeller?: boolean }> } | undefined
           try {
-            respuesta = (await updateConfigsAsync([configUpdate])) as typeof respuesta
+            await updateConfigsAsync([configUpdate])
           } catch (error: any) {
-            // Sin desenlace no se sabe si quedó, y repetirla no duplica nada (no lleva versión). Un 4xx no escribió nada. Salir
-            // con la duda lo dice (Codex r13 #6).
-            if (sinDesenlace(error)) setAparienciaEnDuda(true)
+            // Sin desenlace no se sabe si quedó, y repetirla no duplica nada (no lleva versión). Un 4xx no escribió nada. Con la
+            // duda se relee: hasta que llegue, nada se escribe y salir lo dice (Codex r13 #6, r15 #2).
+            if (sinDesenlace(error)) {
+              setAparienciaEnDuda(true)
+              releerApariencia()
+            }
             toast({
               title: tCommon('error'),
               description: sinDesenlace(error)
@@ -674,17 +686,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           escribioApariencia = true
           tocado.current = [false, false, false, false]
           setHasConfigChanges(false)
-          // Una duda de Apariencia de antes ya no aplica: lo de ahora sí quedó.
           setAparienciaEnDuda(false)
-          // Lo que se ve es lo que guardó el SERVIDOR (p. ej. el nombre sin espacios al final), no lo tecleado (Codex r13 #2).
-          const guardada = respuesta?.configs?.find(c => c.role === role)
-          setAparienciaGuardada(guardada ?? { ...configActual, ...configUpdate })
-          if (guardada) {
-            if (tocados[0] && guardada.displayName) setRoleDisplayName(guardada.displayName)
-            if (tocados[1]) setRoleDescription(guardada.description || '')
-            if (tocados[2]) setRoleColor(guardada.color || null)
-            if (tocados[3]) setRoleShowAsSeller(guardada.showAsSeller ?? true)
-          }
+          // Lo que se ve después es lo que guardó el SERVIDOR (p. ej. el nombre sin espacios al final): se relee (Codex r13 #2).
+          releerApariencia()
         }
         // Los avisos de antes («Apagar las dos») se quitan hasta que la Apariencia quedó: si falla, siguen (Codex r13 #3).
         setConflicto(null)
@@ -772,9 +776,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       hasChanges,
       permisosListos,
       lecturaEnPausa,
-      configActual,
+      aparienciaPorResolver,
+      releerApariencia,
       hasConfigChanges,
-      aparienciaLista,
       avisoRecargar,
       venueId,
       role,
@@ -917,7 +921,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           // «quitado» y el puesto perdería casi todo.
           !permisosListos ||
           // Sin red, con la copia de antes, el editor espera: nada se escribe hasta que las lecturas vuelvan (Codex r14 #4).
-          lecturaEnPausa
+          lecturaEnPausa ||
+          // Un borrador de Apariencia que todavía no se puede comparar con la lectura nueva (tras una duda) (Codex r15 #2).
+          aparienciaPorResolver
         }
         size="sm"
         className="min-w-[100px]"

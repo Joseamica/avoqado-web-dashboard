@@ -36,7 +36,8 @@ const h = vi.hoisted(() => ({
   roleConfig: {
     getDisplayName: (r: string) => r,
     configs: [] as unknown[],
-    configQuery: { data: [] } as { data: unknown; isFetching?: boolean; isStale?: boolean; dataUpdatedAt?: number },
+    // dataUpdatedAt: una lectura de la Apariencia que terminó después de abrir el editor y de la última escritura.
+    configQuery: { data: [], dataUpdatedAt: Number.MAX_SAFE_INTEGER } as { data: unknown; isFetching?: boolean; isStale?: boolean; dataUpdatedAt?: number; refetch?: () => unknown },
     updateConfigsAsync: async (_c?: unknown[]): Promise<unknown> => undefined,
     isUpdating: false,
   },
@@ -558,7 +559,7 @@ describe('Roles y permisos — nada se toca mientras se guarda (r3 #1)', () => {
     let terminar: () => void = () => {}
     h.roleConfig = {
       ...roleConfigDeFabrica,
-      configQuery: { data: [{ role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }] },
+      configQuery: { data: [{ role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }], dataUpdatedAt: Number.MAX_SAFE_INTEGER },
       updateConfigsAsync: () => new Promise<void>(r => (terminar = r)),
     }
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
@@ -923,6 +924,29 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     },
   })
   const etiqueta = (p: string) => formatPermissionLabel(p, i18n.getFixedT('es', 'settings'))
+  // La Apariencia del SERVIDOR: guarda lo que llega (el nombre sin espacios al final) y la lectura de después ya lo trae.
+  type Config = { role: StaffRole; displayName?: string; [k: string]: unknown }
+  const leida = (configs: Config[], extra: Record<string, unknown> = {}) => ({
+    configs,
+    configQuery: { data: { configs }, dataUpdatedAt: Number.MAX_SAFE_INTEGER, ...extra },
+  })
+  const aparienciaEnElServidor = (inicial: Config[]) => {
+    let guardadas = inicial
+    const updateConfigsAsync = vi.fn(async (c?: unknown[]): Promise<unknown> => {
+      for (const u of c as Config[]) {
+        const antes = guardadas.find(g => g.role === u.role)
+        guardadas = [...guardadas.filter(g => g.role !== u.role), { ...antes, ...u, displayName: String(u.displayName).trim() }]
+      }
+      h.roleConfig = { ...h.roleConfig, ...leida(guardadas) }
+      return { configs: guardadas }
+    })
+    h.roleConfig = { ...roleConfigDeFabrica, ...leida(inicial), updateConfigsAsync }
+    return updateConfigsAsync
+  }
+  // La lectura de la Apariencia que se pidió después de escribir todavía no llega.
+  const lecturaEnCamino = () => {
+    h.roleConfig = { ...h.roleConfig, configQuery: { ...h.roleConfig.configQuery, isFetching: true, dataUpdatedAt: 0 } }
+  }
 
   it('#1 con sólo la apariencia sin guardar, una lectura nueva enseña «Recargar», «Revertir» no escribe y recargar conserva la apariencia', async () => {
     h.getAll.mockResolvedValue(puesto(['orders:read', 'payments:read', 'payments:refund']))
@@ -1138,7 +1162,7 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     await screen.findByTestId('nivel-basico', {}, ESPERA)
     expect(screen.getByRole('button', { name: /Apariencia/ })).toBeDisabled()
     const nuevo = { ...viejo, displayName: 'Jefa de piso' }
-    h.roleConfig = { ...roleConfigDeFabrica, configs: [nuevo], configQuery: { data: { configs: [nuevo] }, isFetching: false } }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [nuevo], configQuery: { data: { configs: [nuevo] }, isFetching: false, dataUpdatedAt: Number.MAX_SAFE_INTEGER } }
     volverAPintar()
     await waitFor(() => expect(screen.getByRole('button', { name: /Apariencia/ })).toBeEnabled(), ESPERA)
     await userEvent.click(screen.getByRole('button', { name: /Apariencia/ }))
@@ -1147,7 +1171,7 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
 
   it('r12 #4 una lectura nueva no pisa un campo que el dueño editó, aunque vuelva a teclear el valor de antes', async () => {
     const leido = { role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }
-    h.roleConfig = { ...roleConfigDeFabrica, configs: [leido], configQuery: { data: { configs: [leido] } } }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [leido], configQuery: { data: { configs: [leido] }, dataUpdatedAt: Number.MAX_SAFE_INTEGER } }
     h.getAll.mockResolvedValue(puesto(['orders:read']))
     renderEditor()
     await editarNombre('Jefa de piso')
@@ -1155,7 +1179,7 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     await userEvent.clear(nombre)
     await userEvent.type(nombre, 'Gerente')
     const otra = { ...leido, displayName: 'Encargada' }
-    h.roleConfig = { ...roleConfigDeFabrica, configs: [otra], configQuery: { data: { configs: [otra] } } }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [otra], configQuery: { data: { configs: [otra] }, dataUpdatedAt: Number.MAX_SAFE_INTEGER } }
     volverAPintar()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled(), ESPERA)
     expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Gerente')
@@ -1315,10 +1339,7 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
   })
 
   it('r13 #2 y #5 tras guardar la Apariencia el campo enseña lo que guardó el SERVIDOR y no queda «sin guardar»', async () => {
-    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => ({
-      configs: [{ role: StaffRole.MANAGER, displayName: 'Jefa de piso', isActive: true }],
-    }))
-    h.roleConfig = { ...roleConfigDeFabrica, configs: [{ role: StaffRole.MANAGER, displayName: 'Gerente' }], updateConfigsAsync }
+    const updateConfigsAsync = aparienciaEnElServidor([{ role: StaffRole.MANAGER, displayName: 'Gerente' }])
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     h.guardar.mockRejectedValueOnce(permisoNecesario('orders:read', 'orders:update'))
     renderEditor()
@@ -1365,7 +1386,10 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
   })
 
   it('r13 #6 Apariencia sin respuesta: salir dice que no se sabe si quedó', async () => {
-    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => undefined).mockRejectedValueOnce({ code: 'ERR_NETWORK', message: 'Network Error' })
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => {
+      lecturaEnCamino()
+      throw { code: 'ERR_NETWORK', message: 'Network Error' }
+    })
     h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
     h.getAll.mockResolvedValue(puesto(['orders:read']))
     renderEditor()
@@ -1391,8 +1415,7 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
   })
 
   it('r14 #1 tras guardar la Apariencia, volver a escribir el nombre de antes sí se manda', async () => {
-    const updateConfigsAsync = vi.fn(async (c?: unknown[]): Promise<unknown> => ({ configs: c }))
-    h.roleConfig = { ...roleConfigDeFabrica, configs: [{ role: StaffRole.MANAGER, displayName: 'Gerente' }], updateConfigsAsync }
+    const updateConfigsAsync = aparienciaEnElServidor([{ role: StaffRole.MANAGER, displayName: 'Gerente' }])
     h.getAll.mockResolvedValue(puesto(['payments:read', 'tables:read']))
     h.guardar.mockRejectedValueOnce(permisoNecesario('payments:read', 'payments:hidden'))
     renderEditor()
@@ -1401,6 +1424,7 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     await editarNombre('Jefa de piso')
     await guardar()
     await screen.findByRole('button', { name: 'Apagar las dos' }, ESPERA)
+    await waitFor(() => expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso'), ESPERA)
     const nombre = screen.getByLabelText('Nombre a Mostrar')
     await userEvent.clear(nombre)
     await userEvent.type(nombre, 'Gerente')
@@ -1410,10 +1434,15 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
   })
 
   it('r14 #2 Apariencia en duda: «Recargar» no borra la duda al salir, y «Revertir» lo dice', async () => {
-    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => undefined).mockRejectedValueOnce({ code: 'ERR_NETWORK', message: 'Network Error' })
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => {
+      lecturaEnCamino()
+      throw { code: 'ERR_NETWORK', message: 'Network Error' }
+    })
     h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
     h.getAll.mockResolvedValue(puesto(['orders:read', 'payments:read', 'payments:refund']))
     const qc = renderEditor()
+    // Con un cambio de permisos también: mientras la Apariencia espera su lectura, sólo ellos piden «Recargar».
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
     await editarNombre('Jefa de piso')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalled(), ESPERA)
@@ -1453,5 +1482,107 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     } finally {
       onlineManager.setOnline(true)
     }
+  })
+
+  it('r15 #1 tras guardar la Apariencia, el nombre que se ve sale de la lectura de después, no de la respuesta del guardado', async () => {
+    // Otra persona volvió a poner «Gerente» antes de la lectura: la lista en memoria no cambia (misma referencia).
+    const updateConfigsAsync = vi.fn(async (c?: unknown[]): Promise<unknown> => ({ configs: c }))
+    h.roleConfig = { ...roleConfigDeFabrica, ...leida([{ role: StaffRole.MANAGER, displayName: 'Gerente' }]), updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(['payments:read', 'tables:read']))
+    h.guardar.mockRejectedValueOnce(permisoNecesario('payments:read', 'payments:hidden'))
+    renderEditor()
+    await buscarPermiso('pagos y transacciones')
+    await userEvent.click(await casilla(/Ver pagos y transacciones/))
+    await editarNombre('Jefa de piso')
+    await guardar()
+    await screen.findByRole('button', { name: 'Apagar las dos' }, ESPERA)
+    await waitFor(() => expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Gerente'), ESPERA)
+    const nombre = screen.getByLabelText('Nombre a Mostrar')
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Jefa de piso')
+    await userEvent.click(screen.getByRole('button', { name: 'Apagar las dos' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalledTimes(2), ESPERA)
+    expect((updateConfigsAsync.mock.calls[1][0] as Array<{ displayName: string }>)[0].displayName).toBe('Jefa de piso')
+  })
+
+  it('r15 #2 Apariencia en duda: no deja guardar otra vez hasta que llega la lectura; si quedó, salir no pregunta', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => {
+      lecturaEnCamino()
+      throw { code: 'ERR_NETWORK', message: 'Network Error' }
+    })
+    h.roleConfig = { ...roleConfigDeFabrica, ...leida([{ role: StaffRole.MANAGER, displayName: 'Gerente' }]), updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await editarNombre('Jefa de piso')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalledTimes(1), ESPERA)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled(), ESPERA)
+    // Llega la lectura: el SERVIDOR sí guardó «Jefa de piso». Lo escrito ya no cuenta como «sin guardar» ni en duda.
+    h.roleConfig = { ...h.roleConfig, ...leida([{ role: StaffRole.MANAGER, displayName: 'Jefa de piso' }]) }
+    volverAPintar()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Apariencia/ })).toBeEnabled(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(h.onClose).toHaveBeenCalled()
+    expect(screen.queryByText(/No pudimos confirmar/)).not.toBeInTheDocument()
+  })
+
+  it('r15 #2 Apariencia en duda y la lectura dice que no quedó: lo escrito vuelve a ser «sin guardar» y se puede mandar', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => {
+      lecturaEnCamino()
+      throw { code: 'ERR_NETWORK', message: 'Network Error' }
+    })
+    h.roleConfig = { ...roleConfigDeFabrica, ...leida([{ role: StaffRole.MANAGER, displayName: 'Gerente' }]), updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await editarNombre('Jefa de piso')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalledTimes(1), ESPERA)
+    h.roleConfig = { ...h.roleConfig, ...leida([{ role: StaffRole.MANAGER, displayName: 'Gerente' }]) }
+    volverAPintar()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled(), ESPERA)
+    expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso')
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(await screen.findByText(i18n.t('rolePermissions.unsavedChangesMessage', { ns: 'settings' }), {}, ESPERA)).toBeInTheDocument()
+  })
+
+  it('r15 #3 al abrir con la Apariencia en memoria, aunque sea reciente, se lee otra vez antes de enseñarla', async () => {
+    const refetch = vi.fn()
+    const viejo = { role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [viejo], configQuery: { data: { configs: [viejo] }, isFetching: false, isStale: false, dataUpdatedAt: 1, refetch } }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await screen.findByTestId('nivel-basico', {}, ESPERA)
+    expect(refetch).toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Apariencia/ })).toBeDisabled()
+    h.roleConfig = { ...roleConfigDeFabrica, ...leida([{ ...viejo, displayName: 'Jefa de piso' }]) }
+    volverAPintar()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Apariencia/ })).toBeEnabled(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: /Apariencia/ }))
+    expect(await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)).toHaveValue('Jefa de piso')
+  })
+
+  it('r15 #4 si se cae la red con el editor ya cargado, no deja guardar ni revertir hasta que vuelve', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'payments:read', 'payments:refund']))
+    renderEditor()
+    await screen.findByTestId('nivel-basico', {}, ESPERA)
+    await userEvent.click(screen.getByTestId('nivel-ampliado'))
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
+    try {
+      act(() => onlineManager.setOnline(false))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled(), ESPERA)
+      expect(screen.queryByRole('button', { name: 'Revertir a Predeterminados' })).not.toBeInTheDocument()
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled(), ESPERA)
+    expect(h.guardar).not.toHaveBeenCalled()
+  })
+
+  it('r15 #5 las lecturas del editor tienen límite: una colgada termina en error con «Reintentar» en vez de esperar siempre', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await screen.findByTestId('nivel-basico', {}, ESPERA)
+    expect(h.getAll).toHaveBeenCalledWith('v-1', { timeout: 30_000 })
+    expect(h.hierarchy).toHaveBeenCalledWith({ timeout: 30_000 })
   })
 })

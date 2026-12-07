@@ -35,7 +35,7 @@ const h = vi.hoisted(() => ({
   roleConfig: {
     getDisplayName: (r: string) => r,
     configs: [] as unknown[],
-    configQuery: { data: [] as unknown[] },
+    configQuery: { data: [] as unknown[], dataUpdatedAt: Number.MAX_SAFE_INTEGER },
     updateConfigsAsync: async () => {},
     isUpdating: false,
   },
@@ -508,7 +508,7 @@ describe('Roles y permisos — la apariencia llega tarde (Codex f3 r2 #3)', () =
     const { rerender } = render(ui())
     return {
       llegaLaApariencia: (config: typeof ENCARGADO = ENCARGADO, updateConfigsAsync = roleConfigDeFabrica.updateConfigsAsync) => {
-        h.roleConfig = { ...roleConfigDeFabrica, configs: [config], configQuery: { data: [config] }, updateConfigsAsync }
+        h.roleConfig = { ...roleConfigDeFabrica, configs: [config], configQuery: { data: [config], dataUpdatedAt: Number.MAX_SAFE_INTEGER }, updateConfigsAsync }
         act(() => rerender(ui()))
       },
     }
