@@ -440,6 +440,9 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
       await screen.findByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')
       expect(m.cancel).toHaveBeenCalledTimes(1)
       expect(screen.queryByRole('button', { name: 'Cancelando…' })).toBeNull()
+      // Codex r14 #1: la relectura queda en pausa sin red (ni cargando ni con error): el editor no se queda vacío.
+      await screen.findByText('No pudimos cargar la clase.')
+      expect(screen.getByRole('button', { name: 'retry' })).toBeTruthy()
     } finally {
       onlineManager.setOnline(true)
     }

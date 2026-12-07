@@ -1313,6 +1313,50 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(screen.queryByText('RES-TEST01')).toBeNull()
   })
 
+  // Codex r14 #2: RECEPCIÓN manda el cambio, sale con Atrás, vuelve a la misma reserva y la cancela («Reservación cancelada», con la
+  // devolución en proceso). Si DESPUÉS el cambio viejo se queda sin respuesta, ya no hay duda que avisar: la ficha confirmada no se
+  // borra (el cambio ya no puede pasar sobre una reserva cancelada).
+  it('🔴 una duda vieja del cambio no pisa la cancelación que el SERVIDOR ya confirmó después', async () => {
+    mockReservation = { ...mockReservation!, depositAmount: 300, depositStatus: 'PAID' } as Reservation
+    svc.getReservation.mockImplementation(async (_v: string, id: string) =>
+      id === 'res-test-2' ? { ...mockReservation!, id, confirmationCode: 'RES-OTRA' } : mockReservation,
+    )
+    await renderDetail(
+      <>
+        <Link to="/venues/test/reservations/res-test-2">ir-a-otra</Link>
+        <Link to="/venues/test/reservations/res-test-1">volver</Link>
+      </>,
+    )
+    fireEvent.click(screen.getByText('actions.reschedule'))
+    fireEvent.click((await screen.findAllByRole('radio'))[1])
+    let fallar!: (e: unknown) => void
+    svc.rescheduleClass.mockImplementation(() => new Promise((_, rej) => (fallar = rej)))
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+    await waitFor(() => expect(svc.rescheduleClass).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByText('ir-a-otra'))
+    await screen.findAllByText('RES-OTRA')
+    fireEvent.click(screen.getByText('volver'))
+    await screen.findAllByText('RES-TEST01')
+
+    const cancelada = { ...mockReservation!, status: 'CANCELLED', refundStatus: 'PENDING' } as Reservation
+    svc.cancelReservation.mockResolvedValueOnce(cancelada)
+    fireEvent.click(screen.getByText('actions.cancel'))
+    mockReservation = cancelada
+    const dialogo = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' }))
+    await screen.findByText('detail.deposit.refundInProgress')
+
+    svc.getReservation.mockRejectedValue({ message: 'Network Error' })
+    const lecturas = svc.getReservation.mock.calls.length
+    await act(async () => fallar({ message: 'Network Error' }))
+    // Lo que haga la duda ya pasó: se volvió a pedir la reserva (y falló).
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(lecturas))
+    await act(async () => new Promise(r => setTimeout(r, 50)))
+
+    expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
+    expect(screen.getByText('detail.deposit.refundInProgress')).toBeDefined()
+  })
+
   it('una reserva que se cambió de clase dice a cuál y lleva a la nueva', async () => {
     mockReservation = { ...mockReservation!, status: 'CANCELLED', changedToReservationId: 'res-nueva' }
     await renderDetail()

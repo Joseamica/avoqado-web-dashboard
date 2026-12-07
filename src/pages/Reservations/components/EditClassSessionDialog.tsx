@@ -85,7 +85,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   })
 
   // Fetch session data
-  const { data: session, isLoading, isError, refetch } = useQuery({
+  const { data: session, isLoading, refetch } = useQuery({
     queryKey: ['class-session', venueId, sessionId],
     queryFn: () => classSessionService.getClassSession(venueId!, sessionId!),
     enabled: open && !!venueId && !!sessionId,
@@ -647,8 +647,9 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
               </div>
             </DialogFooter>
           </form>
-        ) : isError ? (
-          // Codex r13 #2: la lectura falló (también tras una duda): se dice y se puede volver a leer, nunca una ventana vacía.
+        ) : open && sessionId ? (
+          // Codex r13 #2 y r14 #1: sin clase y sin estar cargando (la lectura falló, o quedó en pausa sin red tras una duda): se dice y
+          // se puede volver a leer, nunca una ventana vacía. La pausa se reanuda sola al volver la red.
           <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
             <span>{t('classSession.loadError', { defaultValue: 'No pudimos cargar la clase.' })}</span>
             <Button type="button" variant="outline" onClick={() => refetch()}>

@@ -134,12 +134,19 @@ export function CambiarDeClase({
       toast({ title: t('detail.changeClass.success') })
       releer()
     },
-    onError: (error, { reservationId }) => {
+    onMutate: () => ({ enviadoEn: Date.now() }),
+    onError: (error, { reservationId }, contexto) => {
       // Dudosa: esto corre aunque la ventana ya no esté (Codex r13 #3). Queda el aviso de ESE folio y su ficha se lee desde cero: la que
       // esté abierta, o la que se abra después, nunca enseña la de antes con sus botones.
       if (esRespuestaDudosa(error)) {
-        queryClient.setQueryData(claveDeDuda(venueId, reservationId), true)
-        queryClient.resetQueries({ queryKey: ['reservation', venueId, reservationId] })
+        // Codex r14 #2: si después del envío la ficha ya supo por el SERVIDOR que la reserva está cancelada (la canceló RECEPCIÓN al
+        // volver, o el cambio ya se ve), no queda duda: el cambio ya no puede pasar sobre ella. No se borra lo que ya se confirmó.
+        const ficha = queryClient.getQueryState<Reservation>(['reservation', venueId, reservationId])
+        const yaSeSabe = ficha?.data?.status === 'CANCELLED' && !!contexto && ficha.dataUpdatedAt >= contexto.enviadoEn
+        if (!yaSeSabe) {
+          queryClient.setQueryData(claveDeDuda(venueId, reservationId), true)
+          queryClient.resetQueries({ queryKey: ['reservation', venueId, reservationId] })
+        }
         return releer()
       }
       // El SERVIDOR contestó: otro pudo tomar el lugar o el cupo, prender el mapa o cambiar la reserva mientras tanto. Se vuelven a leer
