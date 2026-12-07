@@ -25,13 +25,16 @@ export type ReportType = 'summary' | 'hours' | 'days' | 'weeks' | 'months' | 'ho
  * Costo de lo vendido (hz:5fad4f26:D19). El SERVIDOR sólo lo manda a quien puede ver el inventario (`costIncluded`).
  *   · `cost`: real + estimado; `null` = ningún artículo del grupo tiene costo («Sin costo», no $0 con 100 % de margen).
  *   · `estimatedCost`: la parte estimada con el costo de HOY de la receta o del producto.
- *   · `itemsWithoutCost`: artículos sin ningún costo; si hay, la ganancia del grupo sale de más.
- *   · `grossProfit`: ventas netas − costo (`null` sin costo). El margen es ganancia / ventas netas.
+ *   · `itemsWithoutCost`: artículos sin ningún costo; sus ventas no entran a la ganancia ni al margen.
+ *   · `netSalesWithCost`: ventas netas de los artículos CON costo.
+ *   · `grossProfit`: `netSalesWithCost` − costo (`null` sin costo). El margen es ganancia / `netSalesWithCost`.
  */
 export interface CostoDeLoVendido {
   cost?: number | null
   estimatedCost?: number
   itemsWithoutCost?: number
+  /** Venta neta de los artículos CON costo: la base de la ganancia y del margen (lo vendido sin costo no cuenta como ganancia). */
+  netSalesWithCost?: number
   grossProfit?: number | null
 }
 
@@ -184,6 +187,7 @@ function costoDe(item: CostoDeLoVendido): CostoDeLoVendido {
     cost: item.cost ?? null,
     estimatedCost: item.estimatedCost ?? 0,
     itemsWithoutCost: item.itemsWithoutCost ?? 0,
+    ...(item.netSalesWithCost !== undefined ? { netSalesWithCost: item.netSalesWithCost } : {}),
     grossProfit: item.grossProfit ?? null,
   }
 }

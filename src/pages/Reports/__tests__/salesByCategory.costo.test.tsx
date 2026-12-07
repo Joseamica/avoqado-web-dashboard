@@ -6,6 +6,9 @@
  *  2. Con costo: tres columnas al final, el margen es ganancia / ventas netas, lo estimado y los artículos sin costo se avisan, y un
  *     grupo sin ningún costo dice «Sin costo» con «—», nunca $0 con 100 % de margen.
  *  3. Con áreas, el subtotal del área suma el costo y la ganancia de sus categorías, y es «Sin costo» sólo si ninguna tiene.
+ *  4. Lo vendido sin costo no entra a la ganancia ni al margen, con la MISMA regla en renglón, subtotal y total (Codex D19 #9).
+ *  5. «Margen» ordena, y lo desconocido («Sin costo», «—») va al final en los dos sentidos (Codex D19 #11).
+ *  6. El CSV lleva «Costo estimado» y «Artículos sin costo» (Codex D19 #10).
  */
 import i18n from '@/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -13,7 +16,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
-import { agruparPorArea, csvDeVentasPorCategoria, margen } from '../salesByCategoryAreas'
+import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, margen, ordenarCategorias } from '../salesByCategoryAreas'
 
 const m = vi.hoisted(() => ({ respuesta: null as unknown }))
 
@@ -49,6 +52,7 @@ const conCosto = (
     cost,
     estimatedCost: 0,
     itemsWithoutCost: cost === null ? 10 : 0,
+    netSalesWithCost: cost === null ? 0 : netSales,
     grossProfit: cost === null ? null : Math.round((netSales - cost) * 100) / 100,
     ...over,
   })
@@ -71,6 +75,7 @@ function respuesta(categories: CategorySalesMetrics[], costIncluded: boolean): S
             cost: conCostoReal.reduce((s, c) => s + (c.cost ?? 0), 0),
             estimatedCost: categories.reduce((s, c) => s + (c.estimatedCost ?? 0), 0),
             itemsWithoutCost: categories.reduce((s, c) => s + (c.itemsWithoutCost ?? 0), 0),
+            netSalesWithCost: categories.reduce((s, c) => s + (c.netSalesWithCost ?? 0), 0),
             grossProfit: conCostoReal.reduce((s, c) => s + (c.grossProfit ?? 0), 0),
           }
         : {}),
@@ -115,6 +120,8 @@ const ENCABEZADOS = {
   costo: 'Costo',
   ganancia: 'Ganancia',
   margen: 'Margen',
+  costoEstimado: 'Costo estimado',
+  articulosSinCosto: 'Artículos sin costo',
   sinCosto: 'Sin costo',
 }
 const POR_VENTAS = { field: 'grossSales' as const, direction: 'desc' as const }
@@ -146,9 +153,10 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     expect(bizcochero).toHaveLength(9)
     expect(bizcochero.slice(6)).toEqual(['$210.00', '$390.00', '65.0%'])
     expect((await renglon('PASTELERÍA')).slice(6)).toEqual(['Sin costo', '—', '—'])
-    // El pie: costo de lo que tiene costo y su ganancia; el margen contra TODAS las ventas netas (la pastelería sin costo pesa).
+    // El pie: costo de lo que tiene costo y su ganancia; el margen contra las ventas de lo que TIENE costo (534 / 840), no contra
+    // todas: la pastelería sin costo no entra, igual que en su renglón.
     const pie = [...(document.querySelector('tfoot tr') as HTMLElement).querySelectorAll('td')].map(td => td.textContent?.trim())
-    expect(pie.slice(6)).toEqual(['$306.0010 artículos sin costo', '$534.00', '46.8%'])
+    expect(pie.slice(6)).toEqual(['$306.0010 artículos sin costo', '$534.00', '63.6%'])
     expect(screen.getByText(/10 artículos no tienen costo/)).toBeInTheDocument()
   })
 
@@ -165,6 +173,32 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     expect(margen({ grossProfit: null, netSales: 300 })).toBeNull()
     expect(margen({ grossProfit: 0, netSales: 0 })).toBeNull()
     expect(margen({ grossProfit: 25, netSales: 100 })).toBe(25)
+    // Con ventas sin costo, el margen es sobre las que sí tienen.
+    expect(margen({ grossProfit: 25, netSales: 200, netSalesWithCost: 100 })).toBe(25)
+  })
+
+  it('subtotal y total con la misma regla: una sola área con Pan ($100, costo $40) y Pastel ($100, sin costo)', () => {
+    const categorias = [conCosto('Pan', 100, 40, { reportArea: 'Panadería' }), conCosto('Pastel', 100, null, { reportArea: 'Panadería' })]
+    const sub = agruparPorArea(categorias, POR_VENTAS)[0].subtotal
+    const total = respuesta(categorias, true).totals
+    expect([sub.grossProfit, margen(sub)]).toEqual([60, 60])
+    expect([total.grossProfit, margen(total)]).toEqual([60, 60])
+  })
+
+  it('«Margen» ordena con la cuenta que enseña, y «Sin costo» va al final en los dos sentidos', () => {
+    const categorias = [conCosto('Alto', 100, 20), conCosto('Sin', 100, null), conCosto('Pérdida', 100, 110), conCosto('Medio', 100, 50)]
+    const nombres = (field: 'margin' | 'grossProfit', direction: 'asc' | 'desc') =>
+      ordenarCategorias(categorias, { field, direction }).map(c => c.categoryName)
+    expect(nombres('margin', 'desc')).toEqual(['Alto', 'Medio', 'Pérdida', 'Sin'])
+    expect(nombres('margin', 'asc')).toEqual(['Pérdida', 'Medio', 'Alto', 'Sin'])
+    expect(nombres('grossProfit', 'desc')).toEqual(['Alto', 'Medio', 'Pérdida', 'Sin'])
+  })
+
+  it('el ajuste por redondeo también cubre costo y ganancia', () => {
+    const categorias = [conCosto('A', 1, 0.004), conCosto('B', 1, 0.004)]
+    const totales = { ...respuesta(categorias, true).totals, cost: 0.008, grossProfit: 1.992 }
+    // Cada renglón enseña $0.00 de costo y $1.00 de ganancia; el total, $0.01 y $1.99.
+    expect(ajusteDeRedondeo(categorias, totales)).toMatchObject({ cost: 0.01, grossProfit: -0.01 })
   })
 
   it('con áreas: el subtotal suma costo y ganancia de sus categorías y es «Sin costo» sólo si ninguna tiene', () => {
@@ -180,15 +214,15 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     expect([pasteleria.cost, pasteleria.grossProfit]).toEqual([null, null])
   })
 
-  it('el CSV agrega Costo, Ganancia y Margen AL FINAL; sin costo, el de siempre', () => {
+  it('el CSV agrega Costo, Ganancia, Margen, Costo estimado y Artículos sin costo AL FINAL; sin costo, el de siempre', () => {
     const categorias = [conCosto('BIZCOCHERO', 600, 210), conCosto('PASTELERÍA', 300, null)]
     const lineas = csvDeVentasPorCategoria(categorias, respuesta(categorias, true).totals, POR_VENTAS, ENCABEZADOS).split('\n')
     expect(lineas[0]).toBe(
-      '﻿"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas","Costo","Ganancia","Margen"',
+      '﻿"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas","Costo","Ganancia","Margen","Costo estimado","Artículos sin costo"',
     )
-    expect(lineas[1]).toBe('"BIZCOCHERO","10","10","600.00","0.00","66.7%","210.00","390.00","65.0%"')
-    expect(lineas[2]).toBe('"PASTELERÍA","10","10","300.00","0.00","33.3%","Sin costo","",""')
-    expect(lineas[3]).toBe('"Total","20","20","900.00","0.00","100%","210.00","390.00","43.3%"')
+    expect(lineas[1]).toBe('"BIZCOCHERO","10","10","600.00","0.00","66.7%","210.00","390.00","65.0%","0.00","0"')
+    expect(lineas[2]).toBe('"PASTELERÍA","10","10","300.00","0.00","33.3%","Sin costo","","","","10"')
+    expect(lineas[3]).toBe('"Total","20","20","900.00","0.00","100%","210.00","390.00","65.0%","0.00","10"')
 
     const sinCosto = [cat('BIZCOCHERO', 600)]
     const deSiempre = csvDeVentasPorCategoria(sinCosto, respuesta(sinCosto, false).totals, POR_VENTAS, ENCABEZADOS).split('\n')

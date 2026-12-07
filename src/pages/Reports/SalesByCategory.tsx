@@ -36,7 +36,7 @@ import { agruparPorArea, ajusteDeRedondeo, csvDeVentasPorCategoria, hayAreas, ma
 // Types
 // ============================================
 
-type SortField = 'categoryName' | 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts' | 'cost' | 'grossProfit'
+type SortField = 'categoryName' | 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts' | 'cost' | 'grossProfit' | 'margin'
 type SortDirection = 'asc' | 'desc'
 type HoursFilter = 'all' | 'custom'
 type ControlPanel = 'main' | 'reportType' | 'hoursFilter'
@@ -347,6 +347,8 @@ export default function SalesByCategory() {
       costo: t('salesByCategory.cost.columns.cost'),
       ganancia: t('salesByCategory.cost.columns.grossProfit'),
       margen: t('salesByCategory.cost.columns.margin'),
+      costoEstimado: t('salesByCategory.cost.columns.estimatedCost'),
+      articulosSinCosto: t('salesByCategory.cost.columns.itemsWithoutCost'),
       sinCosto: t('salesByCategory.cost.noCost'),
     })
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -837,7 +839,13 @@ export default function SalesByCategory() {
                         />
                       </th>
                       <th className="px-4 py-3 text-right hidden sm:table-cell">
-                        <span className="text-xs font-medium text-muted-foreground">{t('salesByCategory.cost.columns.margin')}</span>
+                        <SortableHeader
+                          label={t('salesByCategory.cost.columns.margin')}
+                          field="margin"
+                          currentSort={sort}
+                          onSort={handleSort}
+                          align="right"
+                        />
                       </th>
                     </>
                   )}
@@ -903,8 +911,13 @@ export default function SalesByCategory() {
                     <td className="px-4 py-3 hidden lg:table-cell" />
                     {conCosto && (
                       <>
-                        <td className="px-4 py-3 hidden md:table-cell" />
-                        <td className="px-4 py-3" />
+                        {/* El costo y la ganancia también se ven por renglón y se redondean una vez en el total. */}
+                        <td className="px-4 py-3 text-right hidden md:table-cell">
+                          {ajuste.cost ? <span className="text-sm font-mono">{Currency(ajuste.cost)}</span> : null}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {ajuste.grossProfit ? <span className="text-sm font-mono">{Currency(ajuste.grossProfit)}</span> : null}
+                        </td>
                         <td className="px-4 py-3 hidden sm:table-cell" />
                       </>
                     )}

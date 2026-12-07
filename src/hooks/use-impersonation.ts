@@ -17,6 +17,7 @@ import impersonationService, {
 import type { StaffRole } from '@/types'
 import { useAuth } from '@/context/AuthContext'
 import { accessQueryKey } from '@/hooks/use-access'
+import { salesByCategoryKeys } from '@/services/reports/salesByCategory.service'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { StaffRole as StaffRoleEnum } from '@/types'
 
@@ -146,6 +147,10 @@ export function useImpersonation(): UseImpersonationReturn {
     // after start/stop so we must force a refetch or the stale SUPERADMIN
     // identity keeps showing in the sidebar and header.
     queryClient.invalidateQueries({ queryKey: ['status'] })
+    // Datos que dependen del permiso de quien mira: el costo de «Ventas por categoría» sólo lo ve quien tiene `inventory:read`
+    // (hz:5fad4f26:D19). Se BORRAN, no se invalidan: invalidar deja ver (y descargar) la respuesta anterior mientras llega la
+    // nueva, y la identidad nueva puede no tener ese permiso (Codex D19 #3).
+    queryClient.removeQueries({ queryKey: salesByCategoryKeys.all })
   }, [queryClient, venueId])
 
   const startMutation = useMutation({
