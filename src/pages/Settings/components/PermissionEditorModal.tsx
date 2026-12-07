@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, RotateCcw, Save, ChevronDown, Palette, X } from 'lucide-react'
 import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDebounce } from '@/hooks/useDebounce'
-import { useRoleConfig } from '@/hooks/use-role-config'
+import { useRoleConfig, roleConfigQueryKey } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { esSinPermiso, reintentarSalvoSinPermisoNiPlazo } from '@/lib/reintentoSinPermiso'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
@@ -177,6 +178,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     // Con límite: una lectura colgada no deja el editor esperando para siempre; falla y sale «Reintentar» (Codex r15 #5).
     queryFn: () => rolePermissionService.getAllRolePermissions(venueId, { timeout: 30_000 }),
     enabled: !!venueId && open,
+    retry: reintentarSalvoSinPermisoNiPlazo,
   })
 
   // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`), no del mapa viejo de este repo.
@@ -184,6 +186,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     queryKey: ['roleHierarchyInfo'],
     queryFn: () => rolePermissionService.getRoleHierarchyInfo({ timeout: 30_000 }),
     enabled: open,
+    retry: reintentarSalvoSinPermisoNiPlazo,
   })
   const dependenciasDelGet = jerarquiaQuery.data?.data?.dependenciasDelEditor
   // Las del borrador, como la versión: si el SERVIDOR publica otras con el editor abierto, lo que se ve y lo que se manda
@@ -212,6 +215,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Es otra lectura: guardar la apariencia sin ella pondría el nombre de fábrica encima del propio. Se pone en `true` abajo,
   // después del efecto que limpia al abrir.
   const [aparienciaLista, setAparienciaLista] = useState(false)
+  // Qué campos de Apariencia editó el dueño (nombre, descripción, color, vendedor) desde que abrió o desde su último guardado de
+  // Apariencia: ésos se mandan, y una lectura nueva no los pisa aunque vuelva a teclear el valor de antes (Codex r10 #2 y r12 #4).
+  const tocado = useRef([false, false, false, false])
+  // Sin permiso de ver la Apariencia (403) no hay lectura que esperar: los permisos se guardan solos (Codex r16 #6).
+  const aparienciaSinPermiso = esSinPermiso(configQuery.error)
+  // Hay un borrador de Apariencia (o una duda) que todavía no se puede comparar con lo del SERVIDOR: nada se escribe hasta que
+  // llegue la lectura, para no cerrar el editor dejándolo sin saber si quedó (Codex r15 #2). Cuenta como borrador: una lectura
+  // nueva de permisos no se toma sola y pide «Recargar» (Codex r16 #2).
+  const aparienciaPorResolver = !aparienciaLista && !aparienciaSinPermiso && (aparienciaEnDuda || tocado.current.some(Boolean))
   // Sin borrador manda la lectura; con borrador, el formato con que se empezó a editar (Codex f3 r1 #3).
   const modoNuevo = hasChanges ? modoAlAbrir : modoNuevoDelGet
   // Tras el corte SUPERADMIN no se edita por casillas (el SERVIDOR lo dice con `admiteCambios: false` mientras los demás
@@ -227,7 +239,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const lecturaAtrasada = versionDelGet !== undefined && versionDelGet === versionReemplazada
   const desfasado =
     modoNuevo && versionAlAbrir !== undefined && versionDelGet !== undefined && versionDelGet !== versionAlAbrir && !lecturaAtrasada
-  const sucio = hasChanges || hasConfigChanges
+  const sucio = hasChanges || hasConfigChanges || aparienciaPorResolver
+  // Para revisar, después de cada espera del guardado, si llegó otra versión de permisos mientras tanto (Codex r16 #4).
+  const desfasadoAhora = useRef(false)
+  desfasadoAhora.current = desfasado
   const avisoRecargar = conflicto ?? (desfasado && sucio ? t('rolePermissions.dependencias.recargaLaPagina') : null)
 
   // Toma una lectura como base del borrador: lo que se pinta, su versión, si está personalizado y sus dependencias.
@@ -266,16 +281,13 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // La lectura se toma al abrir y cada vez que llega una nueva SIN borrador; nunca la que sólo va atrás de lo que este editor
   // acaba de guardar.
   const tomarLectura =
-    open && permisosListos && currentRolePermission !== undefined && !hasChanges && !lecturaAtrasada && !(hasConfigChanges && desfasado)
+    open && permisosListos && currentRolePermission !== undefined && !hasChanges && !lecturaAtrasada && !((hasConfigChanges || aparienciaPorResolver) && desfasado)
   useEffect(() => {
     if (tomarLectura && currentRolePermission) adoptar(currentRolePermission, dependenciasDelGet)
   }, [tomarLectura, currentRolePermission, dependenciasDelGet, adoptar])
 
   // Con qué se llenó CADA campo de apariencia la última vez (nombre, descripción, color, vendedor); `null` = todavía no se
   // llenan desde que se abrió.
-  // Qué campos de Apariencia editó el dueño (nombre, descripción, color, vendedor) desde que abrió o desde su último guardado de
-  // Apariencia: ésos se mandan, y una lectura nueva no los pisa aunque vuelva a teclear el valor de antes (Codex r10 #2 y r12 #4).
-  const tocado = useRef([false, false, false, false])
   // 🔴 La Apariencia que se enseña y contra la que se compara es SIEMPRE una lectura que terminó después de abrir y después de la
   // última escritura (Codex r15: comparar con copias locales, respuestas del PUT o lecturas en camino abría un caso por ronda).
   // Al abrir y tras cada escritura se relee; mientras tanto «Apariencia» está en gris y el título lleva «…».
@@ -285,11 +297,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const releerApariencia = useCallback(() => {
     leerDesde.current = Date.now()
     setAparienciaLista(false)
-    void refetchApariencia.current?.()
-  }, [])
-  // Hay un borrador de Apariencia (o una duda) que todavía no se puede comparar con lo del SERVIDOR: nada se escribe hasta que
-  // llegue la lectura, para no cerrar el editor dejándolo sin saber si quedó (Codex r15 #2).
-  const aparienciaPorResolver = !aparienciaLista && (aparienciaEnDuda || tocado.current.some(Boolean))
+    // Una lectura que ya iba en camino salió ANTES: se cancela y sale otra, para que la que llegue sea posterior (Codex r16 #1).
+    void queryClient.cancelQueries({ queryKey: roleConfigQueryKey(venueId) }).then(() => refetchApariencia.current?.())
+  }, [queryClient, venueId])
 
   // Reset state when modal opens. Sólo al abrir: la apariencia (otra consulta) puede llegar DESPUÉS de que el dueño ya
   // tocó casillas, y no debe borrar su borrador ni apagar «Guardar Cambios» (Codex f3 r2 #3).
@@ -315,10 +325,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   useEffect(() => {
     if (!open || aparienciaLista) return
     if (configQuery.data !== undefined && !configQuery.isFetching && (configQuery.dataUpdatedAt ?? 0) >= leerDesde.current) {
+      // Lo que la lectura ya trae (lo que sí quedó, también con el nombre sin espacios al final) deja de ser borrador: una lectura
+      // posterior lo vuelve a llenar y «Guardar» no lo manda otra vez (Codex r16 #3). Lo que no quedó sigue como borrador.
+      const config = roleConfigs.find(c => c.role === role)
+      const leido = [config?.displayName || DEFAULT_ROLE_DISPLAY_NAMES[role], config?.description || '', config?.color || null, config?.showAsSeller ?? true]
+      const escrito = [roleDisplayName.trim(), roleDescription, roleColor, roleShowAsSeller]
+      tocado.current = tocado.current.map((t, i) => t && escrito[i] !== leido[i])
       setAparienciaLista(true)
       setAparienciaEnDuda(false)
     }
-  }, [open, role, configQuery.data, configQuery.isFetching, configQuery.dataUpdatedAt, aparienciaLista])
+  }, [open, role, configQuery.data, configQuery.isFetching, configQuery.dataUpdatedAt, aparienciaLista, roleConfigs, roleDisplayName, roleDescription, roleColor, roleShowAsSeller])
 
   // Los campos de apariencia toman lo que llega de la consulta, CAMPO POR CAMPO: uno que el dueño editó se queda como lo dejó
   // (Codex f3 r3, regresión 1: en bloque, editar sólo el nombre dejaba «vendedor» viejo y guardar lo volvía a prender).
@@ -588,7 +604,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     const t = tocado.current
     setHasConfigChanges(
       aparienciaLista &&
-        ((t[0] && roleDisplayName !== origName) ||
+        ((t[0] && roleDisplayName.trim() !== origName) ||
           (t[1] && roleDescription !== origDesc) ||
           (t[2] && roleColor !== origColor) ||
           (t[3] && roleShowAsSeller !== origShowAsSeller)),
@@ -653,6 +669,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
             toast({ title: tCommon('error'), description: t('rolePermissions.dependencias.aparienciaSinLeer'), variant: 'destructive' })
             return
           }
+          // Lo que cambió mientras se leía el nombre: otra versión de permisos con un borrador de permisos, o la red (Codex r16 #4).
+          if (hasChanges && desfasadoAhora.current) {
+            setConflicto(t('rolePermissions.dependencias.recargaLaPagina'))
+            return
+          }
+          if (!onlineManager.isOnline()) {
+            toast({ title: tCommon('error'), description: t('rolePermissions.dependencias.sinRedNadaSeMando'), variant: 'destructive' })
+            return
+          }
           const configUpdate: RoleConfigInput = {
             role,
             displayName: (tocados[0] ? roleDisplayName : leida?.displayName) || DEFAULT_ROLE_DISPLAY_NAMES[role],
@@ -696,6 +721,20 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         // Si después fallan los permisos, el dueño sabe que la Apariencia sí quedó.
         const aparienciaSiQuedo = () => {
           if (escribioApariencia) toast({ title: t('rolePermissions.dependencias.aparienciaSiQuedo', { role: roleLabel }) })
+        }
+        // Lo que cambió mientras se guardaba la Apariencia (Codex r16 #4): otra versión de permisos → «Recargar»; sin red → no se
+        // mandan y el borrador sigue.
+        if (escribioApariencia && hasChanges && !soloLectura) {
+          if (desfasadoAhora.current) {
+            setConflicto(t('rolePermissions.dependencias.recargaLaPagina'))
+            aparienciaSiQuedo()
+            return
+          }
+          if (!onlineManager.isOnline()) {
+            toast({ title: tCommon('error'), description: t('rolePermissions.dependencias.sinRedPermisosNoSeMandaron'), variant: 'destructive' })
+            aparienciaSiQuedo()
+            return
+          }
         }
         if (!soloLectura) {
           // Editor nuevo: SÓLO las casillas que el dueño tocó, más «Todos los permisos» si lo movió (nunca todas las visibles,
@@ -945,7 +984,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   return (
     <>
-      <FullScreenModal open={open} onClose={handleClose} closeDisabled={guardando} title={aparienciaLista ? roleLabel : `${roleLabel} …`} actions={headerActions}>
+      <FullScreenModal open={open} onClose={handleClose} closeDisabled={guardando} title={aparienciaLista || aparienciaSinPermiso ? roleLabel : `${roleLabel} …`} actions={headerActions}>
         {/* Mientras se guarda o se recarga, TODO lo de adentro queda inerte (casillas, interruptores, niveles, «Apagar»/«Cancelar»):
             lo que se manda es lo del toque en «Guardar» y la pantalla no puede apartarse de eso (rumbo B, Codex r6 #1). */}
         <fieldset
@@ -999,7 +1038,14 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                 )}
               </AlertDescription>
               {permisoNecesario.loNecesita && (
-                <Button size="sm" variant="outline" onClick={apagarLasDos} disabled={casillasBloqueadas} className="shrink-0">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={apagarLasDos}
+                  // Las mismas esperas que «Guardar Cambios»: si la puerta se negaría, el botón no se ve disponible (Codex r16 #5).
+                  disabled={casillasBloqueadas || avisoRecargar !== null || lecturaEnPausa || !permisosListos || aparienciaPorResolver}
+                  className="shrink-0"
+                >
                   {t('rolePermissions.dependencias.apagarLasDos')}
                 </Button>
               )}

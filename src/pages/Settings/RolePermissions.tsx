@@ -7,6 +7,8 @@ import { useAuth } from '@/context/AuthContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
 
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { reintentarSalvoSinPermisoNiPlazo } from '@/lib/reintentoSinPermiso'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -86,11 +88,13 @@ export default function RolePermissions() {
   const modifiableRoles = useMemo(() => (staffInfo?.role ? getModifiableRoles(staffInfo.role) : []), [staffInfo?.role])
 
   // Fetch all role permissions
-  const { data: rolePermissionsData, isLoading } = useQuery({
+  const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
     queryFn: () => rolePermissionService.getAllRolePermissions(venueId!, { timeout: 30_000 }),
     enabled: !!venueId,
+    retry: reintentarSalvoSinPermisoNiPlazo,
   })
+  const { data: rolePermissionsData, isLoading } = rolePermissionsQuery
 
   // Fetch permission sets
   const { data: permissionSetsData, isLoading: isLoadingPermSets } = useQuery({
@@ -227,6 +231,9 @@ export default function RolePermissions() {
             )}
           </div>
 
+          {/* Si la lectura falló (también por tiempo), su aviso con «Reintentar»: sin ella, la tabla diría «Sin acceso» y 0 empleados
+              como si fueran datos (Codex r16 #7). */}
+          <AvisoDeCarga query={rolePermissionsQuery} hayDatos={!!rolePermissionsData} />
           {/* Unified Table */}
           {tableIsLoading ? (
             <div className="space-y-3">
@@ -234,7 +241,7 @@ export default function RolePermissions() {
                 <Skeleton key={i} className="h-16 w-full" />
               ))}
             </div>
-          ) : (
+          ) : !rolePermissionsData && rolePermissionsQuery.isError ? null : (
             <div className="border border-border rounded-xl overflow-hidden">
               {/* Table header */}
               <div className="flex items-center gap-4 px-4 sm:px-6 py-3 bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">

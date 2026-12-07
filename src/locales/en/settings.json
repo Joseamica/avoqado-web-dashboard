@@ -794,6 +794,8 @@
       "aparienciaSinLeer": "Nothing was saved: we couldn’t read the role before saving. Check your connection and tap “Save Changes” again.",
       "aparienciaNoSeGuardo": "Nothing was saved: {{motivo}}",
       "aparienciaSiQuedo": "The appearance of “{{role}}” was saved; the other notice tells you what happened with the permissions.",
+      "sinRedNadaSeMando": "No connection: nothing was sent. When the connection is back, tap “Save Changes”.",
+      "sinRedPermisosNoSeMandaron": "No connection: the permissions were not sent. When the connection is back, tap “Save Changes”.",
       "colorNoSeQuita": "A color is already saved: to change it, pick another one. Going back to the default color isn’t possible yet.",
       "revertirAparienciaEnDuda": "We also couldn’t confirm whether the appearance was saved: «Revert» doesn’t change it. When it’s done, open it again to see how it ended up.",
       "salirEnDuda": "We couldn’t confirm whether your last changes were saved. If you leave, anything not saved is lost: open it again to see how it ended up."

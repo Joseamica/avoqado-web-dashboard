@@ -10,6 +10,15 @@ export function reintentarSalvoSinPermiso(failureCount: number, error: unknown):
   return failureCount < 3
 }
 
+/**
+ * Igual, y tampoco reintenta una lectura que ya agotó su límite (`timeout` de axios): ya esperó lo que la pantalla promete, y
+ * repetirla 3 veces dejaba ~2 min en gris antes del aviso con «Reintentar» (Codex r16 #7). Lo reintenta la persona.
+ */
+export function reintentarSalvoSinPermisoNiPlazo(failureCount: number, error: unknown): boolean {
+  if ((error as { code?: string } | null)?.code === 'ECONNABORTED') return false
+  return reintentarSalvoSinPermiso(failureCount, error)
+}
+
 export function esSinPermiso(error: unknown): boolean {
   const status = (error as { response?: { status?: number } } | null)?.response?.status
   return status === 401 || status === 403
