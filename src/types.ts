@@ -895,6 +895,8 @@ export interface Product {
   gtin?: string | null
   name: string
   description: string | null
+  /** Marca (hz:5fad4f26:D18), sólo para reportes. `null` o sin valor = sin marca. */
+  brand?: string | null
 
   // Category
   categoryId: string
@@ -997,6 +999,11 @@ export interface MenuCategory {
   parentId: string | null
   parent?: MenuCategory | null
   children?: MenuCategory[]
+
+  /** Área para reportes (hz:5fad4f26:D1): etiqueta opcional que junta varias categorías en un total. `null` = sin área. */
+  reportArea?: string | null
+  /** Sólo en la ficha de UNA categoría: las áreas de reportes que ya tiene el negocio (también las de categorías eliminadas). */
+  reportAreas?: string[]
 
   // Scheduling
   active: boolean

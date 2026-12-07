@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -52,6 +52,40 @@ const PURCHASE_UNIT_OPTIONS: Record<string, { label: string; toBase: number }[]>
     { label: 'pzas', toBase: 1 / 12 },
     { label: 'dz', toBase: 1 },
   ],
+}
+
+/**
+ * Costo por unidad del insumo con 8 decimales, los del SERVIDOR (hz:ca369b5a:D1), redondeando el cociente EXACTO: en punto flotante
+ * $600.40 ÷ 128,000 g da 0.0046906249… y bajaba a 0.00469062 en vez de 0.00469063 (Codex D1 código r2 #5). Cada `toBase` es un
+ * entero o 1/entero (1/12 de docena). Los números se leen con `Number`, como el campo numérico y como antes de D1 («1e2»,
+ * «1e+0002», «0e401»; Codex D1 código r11 #5, r12 #2, r13 #5); la cuenta va sobre su forma decimal más corta (`String(0.1)` es
+ * «0.1»). `null` mientras falte el precio o la cantidad, o no sean mayores a cero (la calculadora no se usa, como antes). Si no da
+ * un costo que el SERVIDOR guarde (Codex D1 código r3 #5), el motivo: menos de $0.00000001 (se guardaría en $0) o $1,000,000 o más.
+ */
+export type ResultadoCalculadora = number | 'muyChico' | 'muyGrande' | null
+
+function costoPorUnidad(precio: string, cantidad: string, toBase: number): ResultadoCalculadora {
+  const a = Number(precio)
+  const b = Number(cantidad)
+  if (!precio.trim() || !cantidad.trim() || !(a > 0) || !(b > 0) || !Number.isFinite(a) || !Number.isFinite(b)) return null
+  const fraccion = (x: number) => {
+    const [, entero, decimales = '', exp = '0'] = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(x))!
+    const exponente = Number(exp) - decimales.length
+    return {
+      n: BigInt(entero + decimales) * BigInt(10) ** BigInt(Math.max(exponente, 0)),
+      d: BigInt(10) ** BigInt(Math.max(-exponente, 0)),
+    }
+  }
+  const p = fraccion(a)
+  const q = fraccion(b)
+  const [baseN, baseD] = toBase >= 1 ? [BigInt(Math.round(toBase)), BigInt(1)] : [BigInt(1), BigInt(Math.round(1 / toBase))]
+  // precio ÷ (cantidad × base) × 10^8, redondeado a la mitad hacia arriba, como Postgres.
+  const num = p.n * q.d * baseD * BigInt(10) ** BigInt(8)
+  const den = p.d * q.n * baseN
+  const redondeado = (BigInt(2) * num + den) / (BigInt(2) * den)
+  if (redondeado === BigInt(0)) return 'muyChico'
+  if (redondeado >= BigInt(10) ** BigInt(14)) return 'muyGrande'
+  return Number(redondeado) / 1e8
 }
 
 interface RawMaterialDialogProps {
@@ -207,8 +241,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     return opciones
   }, [t, unidadGuardada])
 
+  // ¿El dueño eligió un costo (lo tecleó o lo aplicó la calculadora)? Sólo entonces viaja al guardar (Codex D1 código r3 #6), aunque
+  // sea igual al de cuando abrió: una compra recibida mientras tanto lo pudo cambiar (Codex D1 código r13 #3).
+  const costoElegido = useRef(false)
+
   // Reset form when dialog opens with edit data
   useEffect(() => {
+    costoElegido.current = false
     if (open && mode === 'edit' && rawMaterial) {
       reset({
         name: rawMaterial.name,
@@ -280,15 +319,17 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   }, [selectedUnit, open])
 
   // Auto-calculate cost per unit from purchase inputs
+  // A 2 decimales, $5.49 el kilo quedaba en $0.01 el gramo (hz:ca369b5a:D1). El indicador, el campo y «Guardar» leen ESTE resultado
+  // (Codex D1 código r3 #5: el indicador miraba `parseFloat` y decía «Aplicado» con «1e2» mientras se guardaba el costo de antes).
+  const opcionDeCompra = PURCHASE_UNIT_OPTIONS[selectedUnit]?.find(o => o.label === purchaseUnit)
+  const calculadora: ResultadoCalculadora =
+    opcionDeCompra && !manualCostMode ? costoPorUnidad(purchasePrice, purchaseQty, opcionDeCompra.toBase) : null
   useEffect(() => {
-    const price = parseFloat(purchasePrice)
-    const qty = parseFloat(purchaseQty)
-    const selectedOpt = PURCHASE_UNIT_OPTIONS[selectedUnit]?.find(o => o.label === purchaseUnit)
-    if (price > 0 && qty > 0 && selectedOpt) {
-      const result = price / (qty * selectedOpt.toBase)
-      setValue('costPerUnit', Math.round(result * 100) / 100)
-    }
-  }, [purchasePrice, purchaseQty, purchaseUnit, selectedUnit, setValue])
+    // Un costo que viene de la calculadora es un costo elegido, y viaja al guardar (r3 #6).
+    if (typeof calculadora !== 'number') return
+    setValue('costPerUnit', calculadora, { shouldDirty: true })
+    costoElegido.current = true
+  }, [calculadora, setValue])
 
   // Create mutation
   const createMutation = useMutation({
@@ -391,19 +432,27 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       return
     }
 
+    // La calculadora llena pero sin un costo que se pueda guardar: guardar mandaría el costo de antes (Codex D1 código r3 #5).
+    if (typeof calculadora === 'string') {
+      scrollToField('costPerUnit')
+      return
+    }
+
     // En edición la existencia no viaja (sólo cambia con «Ajustar Stock»): una existencia negativa, que deja una venta sin
     // existencia, tumbaba el guardado con 400 en un SERVIDOR que exige ≥ 0 (hz:fadcb147:D40).
     const comun = {
       gtin: data.gtin?.trim() || undefined, // Omit empty GTIN — backend Zod rejects null
-      avgCostPerUnit: data.costPerUnit,
       supplierIds: selectedSuppliers.map(s => s.value),
     }
 
     if (mode === 'create') {
-      createMutation.mutate({ ...data, ...comun })
+      createMutation.mutate({ ...data, ...comun, avgCostPerUnit: data.costPerUnit })
     } else {
-      const { currentStock: _existencia, ...sinExistencia } = data
-      updateMutation.mutate({ ...sinExistencia, ...comun })
+      // El costo sólo viaja si se tocó (Codex D1 código r3 #6): el formulario trae el de cuando se abrió, y una compra recibida
+      // mientras tanto sube el costo y el promedio; guardar sólo la descripción los regresaba al costo viejo.
+      const { currentStock: _existencia, costPerUnit, ...sinExistencia } = data
+      const costo = costoElegido.current ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}
+      updateMutation.mutate({ ...sinExistencia, ...comun, ...costo })
     }
   }
 
@@ -747,7 +796,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
           {/* Cost Per Unit */}
           {(() => {
-            const calculatorActive = parseFloat(purchasePrice) > 0 && parseFloat(purchaseQty) > 0 && !manualCostMode
+            const calculatorActive = calculadora !== null
+            const aplicado = typeof calculadora === 'number'
             const unitAbbr = selectedUnit ? t(`units.${selectedUnit}_abbr`, { defaultValue: selectedUnit?.toLowerCase() }) : ''
             return (
               <div className="mt-5" data-tour="ingredient-dialog-cost">
@@ -759,7 +809,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                       required
                       helpKey="rawMaterials.fieldHelp.costPerUnit"
                     />
-                    {calculatorActive && (
+                    {aplicado && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full -mt-1.5">
                         <Sparkles className="h-3 w-3" />
                         {t('rawMaterials.costCalculator.applied')}
@@ -794,8 +844,12 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                   <Input
                     id="costPerUnit"
                     type="number"
-                    step="0.01"
-                    {...register('costPerUnit', { required: true, valueAsNumber: true })}
+                    step="any"
+                    {...register('costPerUnit', {
+                      required: true,
+                      valueAsNumber: true,
+                      onChange: () => (costoElegido.current = true),
+                    })}
                     readOnly={calculatorActive}
                     className={`h-12 text-base pl-8 ${unitAbbr ? 'pr-16' : ''} ${
                       calculatorActive ? 'border-primary/50 ring-1 ring-primary/20 bg-primary/5 text-foreground font-semibold' : ''
@@ -806,10 +860,16 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                     <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">/ {unitAbbr}</span>
                   )}
                 </div>
+                {typeof calculadora === 'string' && (
+                  <p className="text-xs text-destructive mt-1" role="alert">
+                    {t(`rawMaterials.costCalculator.${calculadora}`)}
+                  </p>
+                )}
                 {errors.costPerUnit && <p className="text-xs text-destructive mt-1">{t('validation.required')}</p>}
                 {/* Sanity check for unit confusion: $X/g > $1 almost always means
                     the user meant $X/kg. Same for ml vs liter. Surfaces the bug
-                    that took us all day to track down (Dátiles $224.20/g). */}
+                    that took us all day to track down (Dátiles $224.20/g). El ejemplo va con los 8 decimales que se
+                    guardan (hz:ca369b5a:D1): con 4, $5.49/kg decía $0.0055/g y quien lo copiaba quedaba 0.2 % arriba. */}
                 {(() => {
                   const cost = Number(watch('costPerUnit') || 0)
                   if (cost <= 1) return null
@@ -823,7 +883,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                     <div className="mt-2 rounded-md border border-amber-300 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 px-3 py-2">
                       <p className="text-xs text-amber-800 dark:text-amber-300">
                         <strong>¿Estás seguro?</strong> ${cost.toFixed(2)} por {smallUnit} = ${bigUnitTotal} por {bigUnit}.
-                        Si lo compras por {bigUnit}, divide entre 1000 (ej: ${cost.toFixed(2)}/kg → ${(cost / 1000).toFixed(4)}/g).
+                        Si lo compras por {bigUnit}, divide entre 1000 (ej: ${cost.toFixed(2)}/kg → ${Number((cost / 1000).toFixed(8))}/g).
                       </p>
                     </div>
                   )

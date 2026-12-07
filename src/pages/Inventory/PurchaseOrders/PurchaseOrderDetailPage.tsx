@@ -449,12 +449,13 @@ export default function PurchaseOrderDetailPage() {
       <AvisoDeCarga query={purchaseOrderQuery} hayDatos />
       {/* Header & Actions */}
       <div className="flex flex-col gap-6">
-        <div className="flex items-start justify-between">
+        {/* En pantalla angosta los botones bajan a su propio renglón en vez de salirse por la derecha (hz:b269897f:D2). */}
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="icon" onClick={() => navigate(`${fullBasePath}/inventory/purchase-orders`)} className="mt-1">
               <ArrowLeft className="h-5 w-5" />
             </Button>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-3xl font-bold tracking-tight">{purchaseOrder.orderNumber}</h1>
               {statusBadge}
             </div>

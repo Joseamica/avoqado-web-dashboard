@@ -236,6 +236,8 @@
       "earnTitle": "What earns a stamp?",
       "earnAll": "Every purchase earns a stamp",
       "earnSome": "Only purchases that include one of these products or categories earn a stamp.",
+      "earnArrivalAll": "Package classes don't earn a stamp on arrival. To make them earn, pick the classes or their category here.",
+      "earnArrivalSome": "If one of your packages paid for a class or service on this list, the client also earns on arrival, within the same daily limit.",
       "earnProducts": "Products, services or classes",
       "earnProductsPlaceholder": "Search by name…",
       "earnCategories": "Categories",
