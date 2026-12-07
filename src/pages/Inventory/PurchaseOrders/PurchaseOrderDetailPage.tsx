@@ -31,6 +31,8 @@ import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
+import { cn } from '@/lib/utils'
+import { tasaDeCuatroDecimales } from './impuestoDeLaOrden'
 import {
   anotarEnvio,
   cantidadQueLlego,
@@ -97,6 +99,8 @@ export default function PurchaseOrderDetailPage() {
     item: any | null
     texto: string
     maximo: number
+    /** Ya salió del campo: desde ahí se marca en rojo lo que no se puede leer. */
+    salio?: boolean
   }>({ open: false, item: null, texto: '', maximo: 0 })
 
   // El envío en duda vive fuera del componente (sobrevive a salir y volver a la orden); esto sólo repinta cuando cambia.
@@ -412,8 +416,9 @@ export default function PurchaseOrderDetailPage() {
   const handleSaveFees = () => {
     if (!tarifasValidas) return
     updateFeesMutation.mutate({
-      taxRate: editingFees.taxRate / 100,
-      commissionRate: editingFees.commissionRate / 100,
+      // Con 4 decimales, como la guarda el SERVIDOR (Codex r2 #4: 16.65 / 100 = 0.16649999999999998 daba un centavo menos).
+      taxRate: tasaDeCuatroDecimales(editingFees.taxRate / 100),
+      commissionRate: tasaDeCuatroDecimales(editingFees.commissionRate / 100),
     })
   }
 
@@ -875,6 +880,8 @@ export default function PurchaseOrderDetailPage() {
               item?.presentationName || (item?.unit ? formatUnitWithQuantity(cantidad, item.unit, true) : '')
             const cuantos = cantidadQueLlego(receiveItemDialog.texto)
             const excede = cuantos !== null && cuantos > receiveItemDialog.maximo
+            // D43 (Codex r2 #7): «1,500» o un texto que no es cantidad marca el campo y apaga «Guardar», como en el asistente.
+            const ilegible = cuantos === null && receiveItemDialog.texto.trim() !== ''
             return (
               <>
                 <div className="space-y-4 py-4">
@@ -893,13 +900,19 @@ export default function PurchaseOrderDetailPage() {
                         inputMode="decimal"
                         autoComplete="off"
                         value={receiveItemDialog.texto}
+                        aria-invalid={receiveItemDialog.salio && ilegible}
+                        className={cn(receiveItemDialog.salio && ilegible && 'border-destructive')}
                         onChange={e => setReceiveItemDialog(prev => ({ ...prev, texto: e.target.value }))}
+                        onBlur={() => setReceiveItemDialog(prev => ({ ...prev, salio: true }))}
                       />
                       <span className="text-sm text-muted-foreground min-w-[80px] uppercase">{unidad(cuantos ?? 0)}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {t('actions.receiveRemainingLabel')} {receiveItemDialog.maximo} {unidad(receiveItemDialog.maximo)}
                     </p>
+                    {receiveItemDialog.salio && ilegible && (
+                      <p className="text-xs text-destructive">{t('actions.receiveInvalidQuantity')}</p>
+                    )}
                     {excede && (
                       <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
                         <p className="text-xs text-destructive">{t('actions.cannotExceedOrdered')}</p>
@@ -911,7 +924,7 @@ export default function PurchaseOrderDetailPage() {
                   <Button variant="outline" onClick={() => setReceiveItemDialog({ open: false, item: null, texto: '', maximo: 0 })}>
                     {t('common:cancel')}
                   </Button>
-                  <Button onClick={handleSaveReceiveDialog} disabled={excede}>
+                  <Button onClick={handleSaveReceiveDialog} disabled={excede || cuantos === null}>
                     {t('actions.save')}
                   </Button>
                 </DialogFooter>

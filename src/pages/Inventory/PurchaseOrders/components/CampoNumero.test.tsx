@@ -64,3 +64,26 @@ it('🔴 con más decimales de los que guarda el SERVIDOR no se guarda redondead
   fireEvent.change(input, { target: { value: '0,125' } })
   expect(onChange).toHaveBeenLastCalledWith(0.125)
 })
+
+it('🔴 si otra pestaña quita el tope, el campo se vacía en vez de seguir enseñando 1500 (Codex r2 #5)', () => {
+  const { rerender } = render(<CampoNumero aria-label="tope" vacioEsNulo value={1500} onChange={() => {}} />)
+  const input = screen.getByLabelText('tope') as HTMLInputElement
+  expect(input.value).toBe('1500')
+  rerender(<CampoNumero aria-label="tope" vacioEsNulo value={null} onChange={() => {}} />)
+  expect(input.value).toBe('')
+})
+
+it('lo ilegible que escribió la persona no se borra con un vaciado de afuera', () => {
+  const { rerender } = render(<CampoNumero aria-label="tope" vacioEsNulo value={1500} onChange={() => {}} />)
+  const input = screen.getByLabelText('tope') as HTMLInputElement
+  fireEvent.change(input, { target: { value: '1,500' } })
+  rerender(<CampoNumero aria-label="tope" vacioEsNulo value={null} onChange={() => {}} />)
+  expect(input.value).toBe('1,500')
+})
+
+it('un precio de 0.00000001 se pinta así, no como «1e-8» que el lector no lee (Codex r2)', () => {
+  const { input } = campo(0.00000001)
+  expect(input.value).toBe('0.00000001')
+  fireEvent.blur(input)
+  expect(screen.queryByText('validation.unreadableNumber')).toBeNull()
+})

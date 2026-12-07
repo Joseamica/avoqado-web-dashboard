@@ -3,8 +3,11 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// D43 (hz:77bc0e80:D43, Codex r1 #3, #4 y #7): el impuesto que se ve es el que se guarda, y una recarga no borra lo escrito.
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
+// D43 (hz:77bc0e80:D43, Codex r1 #3, #4, #7 y r2 #1-#4, #6): el impuesto que se ve es el que se guarda, con UNA escritura, y una
+// recarga no borra lo escrito.
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, o?: object) => (o ? `${k} ${JSON.stringify(o)}` : k), i18n: { language: 'es' } }),
+}))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { id: 'ven1', name: 'Tienda' } }) }))
 vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn() } }))
 vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() } }))
@@ -15,7 +18,12 @@ vi.mock('@/services/purchaseOrder.service', async importOriginal => {
   const real = await importOriginal<typeof import('@/services/purchaseOrder.service')>()
   return {
     ...real,
-    purchaseOrderService: { ...real.purchaseOrderService, updatePurchaseOrder: vi.fn(), updatePurchaseOrderFees: vi.fn() },
+    purchaseOrderService: {
+      ...real.purchaseOrderService,
+      createPurchaseOrder: vi.fn(),
+      updatePurchaseOrder: vi.fn(),
+      updatePurchaseOrderFees: vi.fn(),
+    },
   }
 })
 
@@ -31,21 +39,29 @@ const orden = (extra: object = {}) => ({
   supplierId: 'sup1',
   orderDate: '2026-12-07T12:00:00.000Z',
   taxRate: 0.16,
+  commissionRate: 0,
   notes: '',
   items: [{ rawMaterialId: 'rm1', quantityOrdered: '2', unitPrice: '100', unit: 'KILOGRAM' }],
   ...extra,
 })
 
-function abrir(po: ReturnType<typeof orden>) {
+/** `editar` abre «Editar orden»; si no, «Duplicar» (el impuesto se puede cambiar, como en una orden nueva). */
+function abrir(po: ReturnType<typeof orden>, modo: 'editar' | 'duplicar' = 'editar') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const ui = (p: ReturnType<typeof orden>) => (
     <QueryClientProvider client={client}>
-      <PurchaseOrderWizard open mode="edit" purchaseOrder={p} onClose={() => {}} />
+      {modo === 'editar' ? (
+        <PurchaseOrderWizard open mode="edit" purchaseOrder={p} onClose={() => {}} />
+      ) : (
+        <PurchaseOrderWizard open mode="create" duplicateFrom={p} onClose={() => {}} />
+      )}
     </QueryClientProvider>
   )
   const r = render(ui(po))
   return { rerender: (p: ReturnType<typeof orden>) => r.rerender(ui(p)) }
 }
+
+const campoDelDialogo = () => within(screen.getAllByRole('dialog').at(-1)!).getByPlaceholderText('0.00')
 
 describe('Orden de compra: impuesto', () => {
   beforeEach(() => {
@@ -53,60 +69,76 @@ describe('Orden de compra: impuesto', () => {
     vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [] } as never)
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
     vi.mocked(getProducts).mockResolvedValue([])
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'po2' } } as never)
     vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValue({ data: {} } as never)
     vi.mocked(purchaseOrderService.updatePurchaseOrderFees).mockResolvedValue({ data: {} } as never)
   })
 
   it('🔴 un impuesto que no se pudo leer no se guarda: «Guardar» se apaga y cerrar regresa al de antes', async () => {
     const user = userEvent.setup()
-    abrir(orden())
+    abrir(orden(), 'duplicar')
     await user.click(await screen.findByRole('button', { name: 'IVA (16%)' }))
-    const campo = within(screen.getAllByRole('dialog').at(-1)!).getByPlaceholderText('0.00')
-    await user.clear(campo)
-    await user.type(campo, '16.1234')
+    await user.clear(campoDelDialogo())
+    await user.type(campoDelDialogo(), '16.1234')
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'IVA (16%)' })).toBeInTheDocument()
   })
 
-  it('🔴 al editar, el impuesto cambiado se guarda (antes el SERVIDOR lo ignoraba) y antes que los renglones', async () => {
+  it('🔴 cerrar con Esc un impuesto que SÍ se puede leer también es cancelar: se guarda el 16 % de antes (Codex r2 #6)', async () => {
     const user = userEvent.setup()
-    abrir(orden())
+    abrir(orden(), 'duplicar')
     await user.click(await screen.findByRole('button', { name: 'IVA (16%)' }))
-    const campo = within(screen.getAllByRole('dialog').at(-1)!).getByPlaceholderText('0.00')
-    await user.clear(campo)
-    await user.type(campo, '8')
-    await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    await user.click(screen.getByRole('button', { name: 'actions.save' }))
-    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalled())
-    expect(purchaseOrderService.updatePurchaseOrderFees).toHaveBeenCalledWith('ven1', 'po1', { taxRate: 0.08 })
-    expect(vi.mocked(purchaseOrderService.updatePurchaseOrderFees).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(purchaseOrderService.updatePurchaseOrder).mock.invocationCallOrder[0],
+    await user.clear(campoDelDialogo())
+    await user.type(campoDelDialogo(), '8,5')
+    await user.keyboard('{Escape}')
+    expect(await screen.findByRole('button', { name: 'IVA (16%)' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'wizard.saveDraft' }))
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalled())
+    expect(vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1]).toMatchObject({ taxRate: 0.16 })
+  })
+
+  it('🔴 el aviso del impuesto fijo dice lo que se guarda desde antes del primer «Guardar», y no suma renglones sin artículo (Codex r2 #3)', async () => {
+    const user = userEvent.setup()
+    abrir(
+      orden({
+        taxRate: 0,
+        items: [
+          { rawMaterialId: 'rm1', quantityOrdered: '30', unitPrice: '100', unit: 'KILOGRAM' },
+          { rawMaterialId: '', quantityOrdered: '5', unitPrice: '100', unit: 'KILOGRAM' },
+        ],
+      }),
+      'duplicar',
     )
-  })
-
-  it('sin cambiar el impuesto, editar no toca la ruta del impuesto (regresión)', async () => {
-    const user = userEvent.setup()
-    abrir(orden())
-    await screen.findByRole('button', { name: 'IVA (16%)' })
-    await user.click(screen.getByRole('button', { name: 'actions.save' }))
-    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalled())
-    expect(purchaseOrderService.updatePurchaseOrderFees).not.toHaveBeenCalled()
-  })
-
-  it('con la orden ya en camino, cambiar el impuesto se detiene con aviso y no guarda a medias', async () => {
-    const user = userEvent.setup()
-    abrir(orden({ status: 'REJECTED' }))
-    await user.click(await screen.findByRole('button', { name: 'IVA (16%)' }))
-    const campo = within(screen.getAllByRole('dialog').at(-1)!).getByPlaceholderText('0.00')
-    await user.clear(campo)
-    await user.type(campo, '8')
+    await user.click(await screen.findByRole('button', { name: 'Añadir impuesto' }))
+    await user.click(within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name: '$' }))
+    await user.type(campoDelDialogo(), '12.50')
+    expect(screen.getByText('wizard.fixedTaxSavedAs {"rate":0.42,"amount":"12.60"}')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    const totales = within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!)
+    expect(totales.getByText('$3000.00')).toBeInTheDocument() // el renglón sin artículo ($500) no se manda ni se suma
+    expect(totales.getByText('$12.60')).toBeInTheDocument()
+  })
+
+  it('🔴 el resumen suma como el SERVIDOR: $10.013 al 16 % da $11.62, no $11.61 (Codex r2 #4)', async () => {
+    abrir(orden({ items: [{ rawMaterialId: 'rm1', quantityOrdered: '1', unitPrice: '10.013', unit: 'KILOGRAM' }] }), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    expect(within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!).getByText('$11.62')).toBeInTheDocument()
+  })
+
+  it('🔴 al editar, el impuesto y la comisión son los de la orden y se guarda con UNA sola escritura (Codex r2 #1 y #2)', async () => {
+    const user = userEvent.setup()
+    abrir(orden({ commissionRate: 0.05 }))
+    expect(await screen.findByText('IVA (16%)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'IVA (16%)' })).not.toBeInTheDocument()
+    expect(screen.getByText('wizard.taxEditedInOrder')).toBeInTheDocument()
+    expect(screen.getByText('wizard.commissionLine {"rate":5}')).toBeInTheDocument()
+    // 200 + 32 de IVA + 10 de comisión, lo que guarda el SERVIDOR
+    expect(within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!).getByText('$242.00')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'actions.save' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'validation.taxNotEditable' })))
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledTimes(1))
     expect(purchaseOrderService.updatePurchaseOrderFees).not.toHaveBeenCalled()
-    expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
   })
 
   it('🔴 una recarga de la MISMA orden no borra lo que se está escribiendo', async () => {

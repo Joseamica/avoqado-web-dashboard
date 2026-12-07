@@ -119,7 +119,9 @@
     "previous": "Anterior",
     "next": "Siguiente",
     "saveDraft": "Guardar como Borrador",
-    "submit": "Crear Orden"
+    "submit": "Crear Orden",
+    "taxEditedInOrder": "Para cambiar el impuesto o la comisión, usa «Editar tarifas» en la orden.",
+    "commissionLine": "Comisión ({{rate}}%)"
   },
   "validation": {
     "supplierRequired": "Debes seleccionar un proveedor",
@@ -131,7 +133,6 @@
     "tooManyDecimals": "Máximo {{n}} decimales",
     "checkLine": "Revisa la cantidad y el precio del renglón {{n}}",
     "invalidTax": "Revisa el impuesto: escríbelo sin comas, con punto decimal y entre 0 y 100 %",
-    "taxNotEditable": "El impuesto de esta orden ya no se puede cambiar: déjalo como estaba para guardar lo demás",
     "invalidFees": "Revisa el impuesto y la comisión: entre 0 y 100 %, sin comas y con punto decimal"
   },
   "details": {

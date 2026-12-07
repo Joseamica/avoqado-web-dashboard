@@ -119,7 +119,9 @@
     "previous": "Previous",
     "next": "Next",
     "saveDraft": "Save as Draft",
-    "submit": "Create Order"
+    "submit": "Create Order",
+    "taxEditedInOrder": "To change the tax or the commission, use «Edit fees» on the order.",
+    "commissionLine": "Commission ({{rate}}%)"
   },
   "validation": {
     "supplierRequired": "You must select a supplier",
@@ -131,7 +133,6 @@
     "tooManyDecimals": "At most {{n}} decimal places",
     "checkLine": "Check the quantity and price on line {{n}}",
     "invalidTax": "Check the tax: no commas, a decimal point, and between 0 and 100%",
-    "taxNotEditable": "This order's tax can no longer be changed: leave it as it was to save the rest",
     "invalidFees": "Check the tax and commission: between 0 and 100%, no commas, with a decimal point"
   },
   "details": {

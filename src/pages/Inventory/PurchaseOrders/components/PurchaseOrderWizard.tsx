@@ -15,7 +15,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CampoNumero } from './CampoNumero'
-import { aCentavos, tasaDeImporteFijo } from '../impuestoDeLaOrden'
+import { aCentavos, tasaDeImporteFijo, tasaDelImpuesto, totalesDeLaOrden } from '../impuestoDeLaOrden'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent } from '@/components/ui/card'
@@ -410,26 +410,14 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
 
   const impuestoLegible = formTax?.type === 'fixed' ? !Number.isNaN(Number(formTax?.amount)) : !Number.isNaN(Number(formTax?.rate ?? 0))
 
-  const { subtotal, taxAmount, total } = useMemo(() => {
-    const subtotal = formItems.reduce((sum, item) => {
-      const qty = Number(item.quantityOrdered) || 0
-      const price = Number(item.unitPrice) || 0
-      return sum + qty * price
-    }, 0)
-
-    let taxAmount = 0
-    if (formTax?.enabled) {
-      if (formTax.type === 'percentage' && formTax.rate) {
-        taxAmount = aCentavos(subtotal * Number(formTax.rate))
-      } else if (formTax.type === 'fixed' && formTax.amount) {
-        taxAmount = aCentavos(subtotal * tasaDeImporteFijo(Number(formTax.amount), subtotal))
-      }
-    }
-
-    const total = subtotal + taxAmount
-
-    return { subtotal, taxAmount, total }
-  }, [formItems, formTax])
+  // D43 (Codex r2 #3 y #4): el resumen suma sólo los renglones que se mandan (con artículo) y hace las cuentas del SERVIDOR. Al
+  // editar, el impuesto y la comisión son los de la orden: se cambian en «Editar impuesto y comisión», una sola escritura.
+  const subtotal = formItems
+    .filter(item => item.rawMaterialId || item.productId)
+    .reduce((sum, item) => sum + (Number(item.quantityOrdered) || 0) * (Number(item.unitPrice) || 0), 0)
+  const tasa = isEditMode ? Number(purchaseOrder.taxRate ?? 0) : tasaDelImpuesto(formTax, subtotal)
+  const comisionDeLaOrden = isEditMode ? Number(purchaseOrder.commissionRate ?? 0) : 0
+  const totales = totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
 
   // Handlers
   const handleClose = useCallback(() => {
@@ -475,17 +463,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         return
       }
 
-      // Calculate taxRate for backend (using only valid items)
-      let taxRate = 0
-      if (values.tax?.enabled) {
-        if (values.tax.type === 'percentage' && values.tax.rate) {
-          taxRate = Number(Number(values.tax.rate).toFixed(4))
-        } else if (values.tax.type === 'fixed' && values.tax.amount) {
-          // Importe fijo → la tasa de 4 decimales que guarda el SERVIDOR (la misma que muestra el resumen).
-          const subtotal = validItems.reduce((sum, item) => sum + Number(item.quantityOrdered) * Number(item.unitPrice), 0)
-          taxRate = tasaDeImporteFijo(Number(values.tax.amount), subtotal)
-        }
-      }
+      // La tasa que guarda el SERVIDOR, la misma del resumen (al editar, el SERVIDOR conserva la de la orden).
+      const taxRate = tasaDelImpuesto(
+        values.tax,
+        validItems.reduce((sum, item) => sum + Number(item.quantityOrdered) * Number(item.unitPrice), 0),
+      )
 
       const dto: CreatePurchaseOrderDto = {
         supplierId: values.supplierId,
@@ -515,20 +497,6 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
 
       try {
         if (isEditMode) {
-          // D43 (Codex r1 #4): editar la orden no guarda la tasa (el SERVIDOR la ignora ahí); si cambió, va primero por su
-          // propia ruta, y los renglones se recalculan después con la tasa nueva.
-          if (Math.abs(Number(purchaseOrder.taxRate ?? 0) - taxRate) > 1e-9) {
-            if (purchaseOrder.status !== PurchaseOrderStatus.DRAFT && purchaseOrder.status !== PurchaseOrderStatus.SENT) {
-              toast({ description: t('validation.taxNotEditable'), variant: 'destructive' })
-              return
-            }
-            try {
-              await purchaseOrderService.updatePurchaseOrderFees(venue!.id, purchaseOrder.id, { taxRate })
-            } catch {
-              toast({ description: t('messages.updateError'), variant: 'destructive' })
-              return
-            }
-          }
           await updateMutation.mutateAsync(dto as any)
         } else {
           // Create the purchase order
@@ -556,7 +524,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         }
       }
     },
-    [form, createMutation, updateMutation, isEditMode, toast, t, venue, queryClient, purchaseOrder],
+    [form, createMutation, updateMutation, isEditMode, toast, t, venue, queryClient],
   )
 
   // «Toda la familia»: el renglón toma la primera variante comprable que no esté ya en otro renglón y se agrega un renglón
@@ -1104,7 +1072,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                               render={({ field }) => (
                                 <FormItem>
                                   <FormControl>
-                                    <div className="relative w-28">
+                                    <div className="w-28">
                                       <CampoNumero
                                         maxDecimales={3}
                                         placeholder="0"
@@ -1114,14 +1082,16 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                         name={field.name}
                                         ref={field.ref}
                                         className={cn('w-full', unitLabel && 'pr-10')}
-                                      />
-                                      <PurchaseUnitSelect
-                                        venueId={venue?.id ?? ''}
-                                        rawMaterialId={item?.rawMaterialId}
-                                        baseUnitLabel={unitLabel}
-                                        value={item?.presentationName}
-                                        onChange={presentationName =>
-                                          form.setValue(`items.${index}.presentationName`, presentationName, { shouldDirty: true })
+                                        sufijo={
+                                          <PurchaseUnitSelect
+                                            venueId={venue?.id ?? ''}
+                                            rawMaterialId={item?.rawMaterialId}
+                                            baseUnitLabel={unitLabel}
+                                            value={item?.presentationName}
+                                            onChange={presentationName =>
+                                              form.setValue(`items.${index}.presentationName`, presentationName, { shouldDirty: true })
+                                            }
+                                          />
                                         }
                                       />
                                     </div>
@@ -1175,11 +1145,27 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                 <div className="w-80 space-y-3">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">{t('wizard.subtotal')}</span>
-                    <span className="font-medium">${subtotal.toFixed(2)}</span>
+                    <span className="font-medium">${totales.subtotal.toFixed(2)}</span>
                   </div>
 
                   {/* Tax Section */}
-                  {!form.watch('tax.enabled') ? (
+                  {isEditMode ? (
+                    <div className="space-y-2 border-t pt-2">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">{`IVA (${Number((tasa * 100).toFixed(2))}%)`}</span>
+                        <span className="font-medium">${totales.impuesto.toFixed(2)}</span>
+                      </div>
+                      {comisionDeLaOrden > 0 && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">
+                            {t('wizard.commissionLine', { rate: Number((comisionDeLaOrden * 100).toFixed(2)) })}
+                          </span>
+                          <span className="font-medium">${totales.comision.toFixed(2)}</span>
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground">{t('wizard.taxEditedInOrder')}</p>
+                    </div>
+                  ) : !form.watch('tax.enabled') ? (
                     <div className="border-t pt-2">
                       <button
                         type="button"
@@ -1210,9 +1196,9 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                           }}
                           className="text-muted-foreground hover:text-foreground cursor-pointer"
                         >
-                          {`${formTax?.type === 'percentage' ? 'IVA' : 'Impuesto'} (${Number(((formTax?.type === 'percentage' ? Number(formTax?.rate) || 0 : tasaDeImporteFijo(Number(formTax?.amount) || 0, subtotal)) * 100).toFixed(2))}%)`}
+                          {`${formTax?.type === 'percentage' ? 'IVA' : 'Impuesto'} (${Number((tasa * 100).toFixed(2))}%)`}
                         </button>
-                        <span className="font-medium">${taxAmount.toFixed(2)}</span>
+                        <span className="font-medium">${totales.impuesto.toFixed(2)}</span>
                       </div>
                     </div>
                   )}
@@ -1220,7 +1206,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                   <Separator />
                   <div className="flex justify-between">
                     <span className="font-semibold">{t('wizard.total')}</span>
-                    <span className="font-semibold text-lg">${total.toFixed(2)}</span>
+                    <span className="font-semibold text-lg">${totales.total.toFixed(2)}</span>
                   </div>
                 </div>
               </div>
@@ -1232,9 +1218,9 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         <Dialog
           open={taxDialogOpen}
           onOpenChange={abierto => {
-            // D43 (Codex r1 #3): cerrar con un impuesto que no se pudo leer regresa al de antes, en vez de dejar la orden trabada
-            // con un campo que al reabrir se ve vacío.
-            if (!abierto && !impuestoLegible && impuestoAlAbrir.current) {
+            // D43 (Codex r1 #3 y r2 #6): cerrar con Esc, la X o tocando afuera es «cancelar»: regresa el impuesto de antes. Sólo
+            // «Guardar» lo cambia (ese botón cierra sin pasar por aquí).
+            if (!abierto && impuestoAlAbrir.current) {
               form.setValue('tax', impuestoAlAbrir.current)
               setTaxType(impuestoAlAbrir.current.type ?? 'percentage')
             }
@@ -1317,14 +1303,19 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
               </div>
             </div>
 
-            {taxType === 'fixed' && impuestoLegible && Number(formTax?.amount) > 0 && taxAmount !== aCentavos(Number(formTax?.amount)) && (
-              <p className="pb-3 text-xs text-muted-foreground">
-                {t('wizard.fixedTaxSavedAs', {
-                  rate: Number((tasaDeImporteFijo(Number(formTax?.amount), subtotal) * 100).toFixed(2)),
-                  amount: taxAmount.toFixed(2),
-                })}
-              </p>
-            )}
+            {(() => {
+              // Lo que de verdad se guarda con un importe fijo (Codex r2 #3: antes leía el resumen, en $0 hasta el primer «Guardar»).
+              const importe = Number(formTax?.amount)
+              if (taxType !== 'fixed' || !impuestoLegible || !(importe > 0)) return null
+              const tasaFija = tasaDeImporteFijo(importe, subtotal)
+              const guardado = totalesDeLaOrden(subtotal, tasaFija).impuesto
+              if (guardado === aCentavos(importe)) return null
+              return (
+                <p className="pb-3 text-xs text-muted-foreground">
+                  {t('wizard.fixedTaxSavedAs', { rate: Number((tasaFija * 100).toFixed(2)), amount: guardado.toFixed(2) })}
+                </p>
+              )
+            })()}
             <div className="flex justify-end">
               <Button
                 type="button"

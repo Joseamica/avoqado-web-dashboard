@@ -1,17 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { aCentavos, tasaDeImporteFijo } from './impuestoDeLaOrden'
+import { aCentavos, tasaDeCuatroDecimales, tasaDeImporteFijo, tasaDelImpuesto, totalesDeLaOrden } from './impuestoDeLaOrden'
 
-// D43 (hz:77bc0e80:D43, Codex r1 #6): el SERVIDOR guarda la tasa con 4 decimales y con ella recalcula al editar y al duplicar.
+// D43 (hz:77bc0e80:D43): las mismas cuentas que `calcularTotalesDeOrden` del SERVIDOR.
 describe('tasaDeImporteFijo', () => {
   it('🔴 $12.50 sobre $3,000 se manda como 0.42 % y el resumen dice $12.60, lo mismo que dará la copia', () => {
     const tasa = tasaDeImporteFijo(12.5, 3000)
     expect(tasa).toBe(0.0042)
-    expect(aCentavos(3000 * tasa)).toBe(12.6)
+    expect(totalesDeLaOrden(3000, tasa).impuesto).toBe(12.6)
   })
   it('un importe que sí cabe en la tasa queda igual', () => {
-    expect(aCentavos(1000 * tasaDeImporteFijo(160, 1000))).toBe(160)
+    expect(totalesDeLaOrden(1000, tasaDeImporteFijo(160, 1000)).impuesto).toBe(160)
   })
   it('sin subtotal no hay tasa', () => {
     expect(tasaDeImporteFijo(50, 0)).toBe(0)
+  })
+})
+
+describe('totalesDeLaOrden (Codex r2 #4)', () => {
+  it('🔴 el total no se arma con el impuesto ya redondeado: $10.013 al 16 % guarda $11.62, no $11.61', () => {
+    expect(totalesDeLaOrden(10.013, 0.16)).toEqual({ subtotal: 10.01, impuesto: 1.6, comision: 0, total: 11.62 })
+  })
+  it('🔴 16.65 % tecleado se manda como 0.1665 y sobre $10 da $1.67, como el SERVIDOR', () => {
+    const tasa = tasaDeCuatroDecimales(16.65 / 100)
+    expect(tasa).toBe(0.1665)
+    expect(totalesDeLaOrden(10, tasa).impuesto).toBe(1.67)
+  })
+  it('la comisión entra al total', () => {
+    expect(totalesDeLaOrden(1000, 0.08, 0.05)).toEqual({ subtotal: 1000, impuesto: 80, comision: 50, total: 1130 })
+  })
+  it('a centavos sin el ruido del punto flotante', () => {
+    expect(aCentavos(1.005)).toBe(1.01)
+    expect(aCentavos(0.00499999999)).toBe(0)
+  })
+})
+
+describe('tasaDelImpuesto', () => {
+  it('apagado es 0; en % se manda con 4 decimales; fijo se convierte con el subtotal', () => {
+    expect(tasaDelImpuesto({ enabled: false, type: 'percentage', rate: 0.16 }, 100)).toBe(0)
+    expect(tasaDelImpuesto({ enabled: true, type: 'percentage', rate: 16.65 / 100 }, 100)).toBe(0.1665)
+    expect(tasaDelImpuesto({ enabled: true, type: 'fixed', amount: 12.5 }, 3000)).toBe(0.0042)
   })
 })
