@@ -795,6 +795,7 @@
       "aparienciaNoSeGuardo": "Nothing was saved: {{motivo}}",
       "aparienciaSiQuedo": "The appearance of “{{role}}” was saved; the other notice tells you what happened with the permissions.",
       "colorNoSeQuita": "A color is already saved: to change it, pick another one. Going back to the default color isn’t possible yet.",
+      "revertirAparienciaEnDuda": "We also couldn’t confirm whether the appearance was saved: «Revert» doesn’t change it. When it’s done, open it again to see how it ended up.",
       "salirEnDuda": "We couldn’t confirm whether your last changes were saved. If you leave, anything not saved is lost: open it again to see how it ended up."
     },
     "impliedByInline": "included in",

@@ -1389,4 +1389,69 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     expect(await screen.findByText(/No pudimos confirmar si tus últimos cambios se guardaron/, {}, ESPERA)).toBeInTheDocument()
     expect(h.onClose).not.toHaveBeenCalled()
   })
+
+  it('r14 #1 tras guardar la Apariencia, volver a escribir el nombre de antes sí se manda', async () => {
+    const updateConfigsAsync = vi.fn(async (c?: unknown[]): Promise<unknown> => ({ configs: c }))
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [{ role: StaffRole.MANAGER, displayName: 'Gerente' }], updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(['payments:read', 'tables:read']))
+    h.guardar.mockRejectedValueOnce(permisoNecesario('payments:read', 'payments:hidden'))
+    renderEditor()
+    await buscarPermiso('pagos y transacciones')
+    await userEvent.click(await casilla(/Ver pagos y transacciones/))
+    await editarNombre('Jefa de piso')
+    await guardar()
+    await screen.findByRole('button', { name: 'Apagar las dos' }, ESPERA)
+    const nombre = screen.getByLabelText('Nombre a Mostrar')
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Gerente')
+    await userEvent.click(screen.getByRole('button', { name: 'Apagar las dos' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalledTimes(2), ESPERA)
+    expect((updateConfigsAsync.mock.calls[1][0] as Array<{ displayName: string }>)[0].displayName).toBe('Gerente')
+  })
+
+  it('r14 #2 Apariencia en duda: «Recargar» no borra la duda al salir, y «Revertir» lo dice', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => undefined).mockRejectedValueOnce({ code: 'ERR_NETWORK', message: 'Network Error' })
+    h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'payments:read', 'payments:refund']))
+    const qc = renderEditor()
+    await editarNombre('Jefa de piso')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalled(), ESPERA)
+    await lecturaNueva(qc, puesto(['orders:read', 'payments:read'], { version: V2 }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Recargar' }, ESPERA))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Revertir a Predeterminados' }))
+    const dialogos = await screen.findAllByRole('dialog', {}, ESPERA)
+    expect(dialogos[dialogos.length - 1]).toHaveTextContent(/Tampoco sabemos si se guardó la apariencia/)
+    await userEvent.click(within(dialogos[dialogos.length - 1]).getByRole('button', { name: 'Cancelar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(await screen.findByText(/No pudimos confirmar si tus últimos cambios se guardaron/, {}, ESPERA)).toBeInTheDocument()
+  })
+
+  it('r14 #3 mientras espera la Apariencia nueva, el título no la da por buena', async () => {
+    const viejo = { role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [viejo], configQuery: { data: { configs: [viejo] }, isFetching: true } }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await screen.findByTestId('nivel-basico', {}, ESPERA)
+    expect(screen.getAllByText(/^MANAGER …$/).length).toBeGreaterThan(0)
+  })
+
+  it('r14 #4 sin red, con las dos lecturas en memoria, no deja guardar ni revertir', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    qc.setQueryData(['rolePermissions', 'v-1'], puesto(['orders:read', 'payments:read', 'payments:refund']))
+    qc.setQueryData(['roleHierarchyInfo'], { success: true, data: { dependenciasDelEditor: DEPS } })
+    onlineManager.setOnline(false)
+    try {
+      renderEditor(qc)
+      await screen.findByTestId('nivel-basico', {}, ESPERA)
+      await userEvent.click(screen.getByTestId('nivel-ampliado'))
+      expect(screen.queryByRole('button', { name: 'Revertir a Predeterminados' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+      expect(h.guardar).not.toHaveBeenCalled()
+      expect(h.borrar).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
 })

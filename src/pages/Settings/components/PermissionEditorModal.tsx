@@ -112,6 +112,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [conflicto, setConflicto] = useState<string | null>(null)
   // Una escritura sin respuesta: no se sabe si quedó. El aviso y el diálogo de salir lo dicen así (Codex r11 #3).
   const [enDuda, setEnDuda] = useState(false)
+  // Lo mismo para la Apariencia, aparte: «Recargar» sólo relee permisos y no la resuelve (Codex r14 #2).
+  const [aparienciaEnDuda, setAparienciaEnDuda] = useState(false)
+  // Lo que contestó el SERVIDOR al guardar la Apariencia, mientras llega la lectura nueva: «sin guardar» y el color se comparan
+  // con esto y no con la lista vieja en memoria (Codex r14 #1).
+  const [aparienciaGuardada, setAparienciaGuardada] = useState<Partial<RoleConfig> | null>(null)
   // 400 PERMISO_NECESARIO: el texto del servidor con «Apagar las dos», que manda también el permiso que obliga.
   const [permisoNecesario, setPermisoNecesario] = useState<{
     mensaje: string
@@ -132,7 +137,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const roleLabel = getRoleDisplayName(role)
   // El SERVIDOR no deja quitar un color ya guardado (sólo acepta un color): «Color por defecto» se apaga para no prometer lo que no
   // se guarda (Codex r8 #8 y r13 #1).
-  const colorGuardado = roleConfigs.find(c => c.role === role)?.color || null
+  const configActual = aparienciaGuardada ?? roleConfigs.find(c => c.role === role)
+  const colorGuardado = configActual?.color || null
 
   // All permissions flat list
   const allPermissions = useMemo(() => Object.values(PERMISSION_CATEGORIES).flatMap(cat => cat.permissions), [])
@@ -195,6 +201,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Si el SERVIDOR edita por cambios y la lectura de dependencias FALLÓ, se espera a «Reintentar»: el editor viejo no cumple lo de
   // «Todos los permisos» ni la versión de «Revertir» (Codex r8 #2).
   // Sin red la consulta queda en pausa (ni cargando ni con error): también se espera, nunca se abre el editor viejo (Codex r9 #4).
+  // Sin red las lecturas se pausan: la copia en memoria puede ser vieja y nada se escribe sobre ella (Codex r14 #4).
+  const lecturaEnPausa = rolePermissionsQuery.isPaused || jerarquiaQuery.isPaused
   const permisosListos =
     currentRolePermission !== undefined &&
     (jerarquiaQuery.data !== undefined || (jerarquiaQuery.isError && currentRolePermission.admiteCambios !== true))
@@ -276,6 +284,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setHasConfigChanges(false)
       setNoEditable(null)
       setEnDuda(false)
+      setAparienciaEnDuda(false)
+      setAparienciaGuardada(null)
       setSearchTerm('')
       setExpandedCategories(new Set())
       setAppearanceOpen(false)
@@ -285,6 +295,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       cacheViejaAlAbrir.current = null
     }
   }, [open, role])
+
+  // Llegó una lectura nueva: manda ella (ya trae lo guardado, o algo más nuevo de otra persona).
+  useEffect(() => setAparienciaGuardada(null), [roleConfigs])
 
   // Al abrir se espera la lectura NUEVA de la Apariencia: si la que hay en memoria quedó marcada como vieja (un guardado sin
   // respuesta la marca así), los campos no enseñan el valor de antes hasta que una lectura TERMINE BIEN después de abrir; si
@@ -555,7 +568,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Reactively detect config changes
   useEffect(() => {
     if (!open) return
-    const config = roleConfigs.find(c => c.role === role)
+    const config = configActual
     const origName = config?.displayName || DEFAULT_ROLE_DISPLAY_NAMES[role]
     const origDesc = config?.description || ''
     const origColor = config?.color || null
@@ -570,7 +583,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           (t[2] && roleColor !== origColor) ||
           (t[3] && roleShowAsSeller !== origShowAsSeller)),
     )
-  }, [open, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, roleConfigs, role, aparienciaLista])
+  }, [open, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, configActual, role, aparienciaLista])
 
   // 🔴 La ÚNICA puerta de escritura del editor (D12, rumbo del founder del 7-dic tras Codex r9): «Guardar Cambios», «Apagar
   // las dos» y «Revertir a Predeterminados» pasan por aquí, y la Apariencia sólo se escribe desde aquí. Se niega si ya hay
@@ -587,7 +600,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     async (accion: Escritura) => {
       if (escribiendo.current) return
       // También la Apariencia sola espera al editor cargado: la puerta es la misma para todo (Codex r10 #1).
-      if (!permisosListos || (accion.tipo === 'guardar' && hasConfigChanges && !aparienciaLista)) return
+      if (!permisosListos || lecturaEnPausa || (accion.tipo === 'guardar' && hasConfigChanges && !aparienciaLista)) return
       if (avisoRecargar) {
         setConflicto(avisoRecargar)
         return
@@ -646,7 +659,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           } catch (error: any) {
             // Sin desenlace no se sabe si quedó, y repetirla no duplica nada (no lleva versión). Un 4xx no escribió nada. Salir
             // con la duda lo dice (Codex r13 #6).
-            if (sinDesenlace(error)) setEnDuda(true)
+            if (sinDesenlace(error)) setAparienciaEnDuda(true)
             toast({
               title: tCommon('error'),
               description: sinDesenlace(error)
@@ -661,10 +674,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           escribioApariencia = true
           tocado.current = [false, false, false, false]
           setHasConfigChanges(false)
-          // Una duda de Apariencia de antes ya no aplica: lo de ahora sí quedó (las de permisos piden «Recargar» antes de escribir).
-          setEnDuda(false)
+          // Una duda de Apariencia de antes ya no aplica: lo de ahora sí quedó.
+          setAparienciaEnDuda(false)
           // Lo que se ve es lo que guardó el SERVIDOR (p. ej. el nombre sin espacios al final), no lo tecleado (Codex r13 #2).
           const guardada = respuesta?.configs?.find(c => c.role === role)
+          setAparienciaGuardada(guardada ?? { ...configActual, ...configUpdate })
           if (guardada) {
             if (tocados[0] && guardada.displayName) setRoleDisplayName(guardada.displayName)
             if (tocados[1]) setRoleDescription(guardada.description || '')
@@ -757,6 +771,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     [
       hasChanges,
       permisosListos,
+      lecturaEnPausa,
+      configActual,
       hasConfigChanges,
       aparienciaLista,
       avisoRecargar,
@@ -799,12 +815,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const handleClose = useCallback(() => {
     if (guardando) return
     // En duda también se pregunta, aunque no quede borrador: el diálogo dice que no se sabe si quedó (Codex r13 #6).
-    if (hasChanges || hasConfigChanges || enDuda) {
+    if (hasChanges || hasConfigChanges || enDuda || aparienciaEnDuda) {
       setShowUnsavedDialog(true)
       return
     }
     onClose()
-  }, [guardando, hasChanges, hasConfigChanges, enDuda, onClose])
+  }, [guardando, hasChanges, hasConfigChanges, enDuda, aparienciaEnDuda, onClose])
 
   const confirmDiscard = useCallback(() => {
     setShowUnsavedDialog(false)
@@ -873,7 +889,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const headerActions = (
     <div className="flex items-center gap-2">
       {/* Sale de la lectura con que se armó el borrador (Codex r9 #7) y sólo con el editor ya cargado (r9 #4). */}
-      {permisosListos && personalizadoAlAbrir && !soloLectura && (
+      {permisosListos && !lecturaEnPausa && personalizadoAlAbrir && !soloLectura && (
         <Button
           variant="ghost"
           size="sm"
@@ -899,7 +915,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           avisoRecargar !== null ||
           // Hasta que el editor cargó (también con sólo Apariencia, Codex r10 #1): sin la lectura, lo no marcado viajaría como
           // «quitado» y el puesto perdería casi todo.
-          !permisosListos
+          !permisosListos ||
+          // Sin red, con la copia de antes, el editor espera: nada se escribe hasta que las lecturas vuelvan (Codex r14 #4).
+          lecturaEnPausa
         }
         size="sm"
         className="min-w-[100px]"
@@ -921,7 +939,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   return (
     <>
-      <FullScreenModal open={open} onClose={handleClose} closeDisabled={guardando} title={roleLabel} actions={headerActions}>
+      <FullScreenModal open={open} onClose={handleClose} closeDisabled={guardando} title={aparienciaLista ? roleLabel : `${roleLabel} …`} actions={headerActions}>
         {/* Mientras se guarda o se recarga, TODO lo de adentro queda inerte (casillas, interruptores, niveles, «Apagar»/«Cancelar»):
             lo que se manda es lo del toque en «Guardar» y la pantalla no puede apartarse de eso (rumbo B, Codex r6 #1). */}
         <fieldset
@@ -1232,7 +1250,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         open={showUnsavedDialog}
         onOpenChange={setShowUnsavedDialog}
         title={t('rolePermissions.unsavedChanges')}
-        message={enDuda ? t('rolePermissions.dependencias.salirEnDuda') : t('rolePermissions.unsavedChangesMessage')}
+        message={enDuda || aparienciaEnDuda ? t('rolePermissions.dependencias.salirEnDuda') : t('rolePermissions.unsavedChangesMessage')}
         confirmLabel={t('rolePermissions.discard')}
         cancelLabel={t('rolePermissions.cancel')}
         onConfirm={confirmDiscard}
@@ -1250,6 +1268,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         message={[
           modoNuevo ? t('rolePermissions.dependencias.restablecerListaExacta') : t('rolePermissions.confirmRevertMessage'),
           sucio ? t('rolePermissions.dependencias.revertirDescarta') : '',
+          // «Revertir» no toca la Apariencia: si su guardado quedó en duda, se dice cómo comprobarlo (Codex r14 #2).
+          aparienciaEnDuda ? t('rolePermissions.dependencias.revertirAparienciaEnDuda') : '',
         ]
           .filter(Boolean)
           .join(' ')}
