@@ -153,6 +153,8 @@ export function CambiarDeClase({
           <p className="text-sm text-muted-foreground">
             {t('detail.changeClass.current', { when: `${formatDate(reservation.startsAt)} · ${formatTime(reservation.startsAt)}` })}
           </p>
+          {/* Antes de elegir: qué hace el cambio (cancela y crea la nueva, sin multa). Abajo de una lista larga nadie lo leía. */}
+          <p className="text-xs text-muted-foreground">{t('detail.changeClass.noNotice')}</p>
           {sessionsQuery.isLoading ? (
             <div className="h-24 animate-pulse rounded-lg bg-muted" />
           ) : sessionsQuery.isError ? (
@@ -235,8 +237,6 @@ export function CambiarDeClase({
             </div>
           </section>
         )}
-
-        <p className="text-xs text-muted-foreground">{t('detail.changeClass.noNotice')}</p>
       </div>
     </FullScreenModal>
   )
