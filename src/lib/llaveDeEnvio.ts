@@ -12,8 +12,15 @@ import { useCallback, useRef, useState } from 'react'
  * - No se recuerda nada entre ventanas, pestañas ni recargas (era la opción B, que Codex tumbó tres veces).
  */
 
-/** UUID v4: 36 caracteres de hex y guiones, dentro de lo que acepta el servidor (`^[A-Za-z0-9_-]{8,64}$`). */
-export const llaveNueva = (): string => crypto.randomUUID()
+/**
+ * UUID v4: 36 caracteres de hex y guiones, dentro de lo que acepta el servidor (`^[A-Za-z0-9_-]{8,64}$`). Fuera de HTTPS (el panel por
+ * HTTP desde otro aparato de la red) el navegador no da `randomUUID`: 16 bytes de `getRandomValues` en hex (32), que nunca truena
+ * (hz:ea4f509b:D2, Codex r12 #8).
+ */
+export const llaveNueva = (): string =>
+  typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
 /** La llave de la ventana: nace al abrirla y se queda mientras esté abierta; `estrenar()` la cambia tras un éxito confirmado. */
 export function useLlaveDeLaVentana(abierta: boolean) {

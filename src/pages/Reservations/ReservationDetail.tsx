@@ -9,7 +9,7 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { nombreCompleto } from '@/lib/nombreCompleto'
-import { conReenvioCorto, esRespuestaDudosa } from '@/lib/reenvioCorto'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,7 +40,16 @@ import { CambiarDeClase } from './components/CambiarDeClase'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
 
+/**
+ * hz:ea4f509b:D2 (Codex r12 #4): la ruta `:reservationId` reusa el componente al pasar de una ficha a otra. Con `key` cada reserva es
+ * su propia ficha: sus ventanas y su aviso de «No supimos…» no los hereda ni los borra otra.
+ */
 export default function ReservationDetail() {
+  const { reservationId } = useParams<{ reservationId: string }>()
+  return <FichaDeReserva key={reservationId} />
+}
+
+function FichaDeReserva() {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
   const { t: tGcal } = useTranslation('googleCalendar')
@@ -57,9 +66,9 @@ export default function ReservationDetail() {
   const [showRescheduleDialog, setShowRescheduleDialog] = useState(false)
   // hz:ea4f509b:D2 (Codex r11 #1): la ventana «Cambiar de clase» es de UNA reserva (su folio); otra ficha no la hereda.
   const [cambiarClaseDe, setCambiarClaseDe] = useState<string | null>(null)
-  // Dirección A del founder (7-dic): la reserva cuyo cambio o cancelación quedó sin respuesta tras el reenvío corto. Su ficha, ya
-  // releída, lo dice («No supimos si el cambio quedó. Así está la reserva ahora.»); la pantalla no deduce nada.
-  const [dudaEn, setDudaEn] = useState<string | null>(null)
+  // hz:ea4f509b:D2 (r13): un cambio o una cancelación de ESTA ficha quedó sin respuesta. La ficha se vuelve a leer sin lo de antes en
+  // pantalla y lo dice («No supimos si el cambio quedó. Revisa cómo quedó la reserva.»); la pantalla no deduce nada ni lo reenvía.
+  const [huboDuda, setHuboDuda] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [rescheduleStart, setRescheduleStart] = useState('')
   const [rescheduleEnd, setRescheduleEnd] = useState('')
@@ -153,17 +162,19 @@ export default function ReservationDetail() {
     queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
     queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
   }
-  // Dirección A (7-dic): sin respuesta tras el reenvío corto, la ventana se cierra, todo se relee y la ficha lo dice.
+  // Sin respuesta: la ventana se cierra y la ficha se vuelve a leer DESDE CERO (`resetQueries`): mientras llega se ve el «Cargando…» de
+  // siempre, nunca la reserva de antes con sus botones (Codex r12 #1). Si RECEPCIÓN lo repite y ya había quedado, el SERVIDOR lo frena.
   const quedoEnDuda = (id: string) => {
-    setCambiarClaseDe(abierta => (abierta === id ? null : abierta))
-    setDudaEn(id)
+    setCambiarClaseDe(null)
+    setShowCancelDialog(false)
+    setHuboDuda(true)
+    queryClient.resetQueries({ queryKey: ['reservation', venueId, id] })
     releerTodo(id)
   }
 
   const cancelMutation = useMutation({
-    // El folio y el motivo se fijan al tocar «Confirmar»; cada reenvío manda ESOS (cancelar ya cancelada contesta «ya estaba»).
-    mutationFn: ({ id, motivo }: { id: string; motivo?: string }) =>
-      conReenvioCorto(plazo => reservationService.cancelReservation(venueId, id, motivo, plazo)),
+    // El folio y el motivo se fijan al tocar «Confirmar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta «ya estaba».
+    mutationFn: ({ id, motivo }: { id: string; motivo?: string }) => reservationService.cancelReservation(venueId, id, motivo),
     networkMode: 'always',
     onSuccess: cancelada => {
       // Codex r9 #3: la respuesta de cancelar ya dice cómo quedó el depósito («en proceso»): la ficha la enseña y, con ella, arranca
@@ -182,11 +193,7 @@ export default function ReservationDetail() {
       setCancelReason('')
       releerTodo(cancelada.id)
     },
-    onError: (error: any, { id }) => {
-      if (!esRespuestaDudosa(error)) return alFallar(error)
-      setShowCancelDialog(false)
-      quedoEnDuda(id)
-    },
+    onError: (error: any, { id }) => (esRespuestaDudosa(error) ? quedoEnDuda(id) : alFallar(error)),
   })
 
   // D5 (16-nov): lo mismo en Confirmar, Check-in y Completar: `isPending` llega un render tarde y un doble clic mandaba dos POST
@@ -259,9 +266,17 @@ export default function ReservationDetail() {
     },
   })
 
+  const avisoDeDuda = huboDuda && (
+    <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-input bg-muted p-3 text-sm">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+      <span>{t('detail.unknownOutcome')}</span>
+    </div>
+  )
+
   if (isLoading) {
     return (
       <div className="p-4 bg-background text-foreground">
+        {avisoDeDuda}
         <div className="animate-pulse space-y-4">
           <div className="h-8 w-64 bg-muted rounded" />
           <div className="h-64 bg-muted rounded-xl" />
@@ -273,6 +288,7 @@ export default function ReservationDetail() {
   if (detalleNoCargo(reservationQuery)) {
     return (
       <div className="p-4 bg-background text-foreground">
+        {avisoDeDuda}
         <AvisoDeCarga query={reservationQuery} hayDatos={false} />
       </div>
     )
@@ -281,6 +297,7 @@ export default function ReservationDetail() {
   if (!reservation) {
     return (
       <div className="p-4 bg-background text-foreground">
+        {avisoDeDuda}
         <p className="text-muted-foreground">{t('emptyState.title')}</p>
       </div>
     )
@@ -307,12 +324,7 @@ export default function ReservationDetail() {
   return (
     <div className="p-4 bg-background text-foreground">
       <AvisoDeCarga query={reservationQuery} hayDatos />
-      {dudaEn === reservation.id && (
-        <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-input bg-muted p-3 text-sm">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{t('detail.unknownOutcome')}</span>
-        </div>
-      )}
+      {avisoDeDuda}
       {/* Header: stacks on mobile, side-by-side from md+ */}
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
@@ -374,7 +386,7 @@ export default function ReservationDetail() {
               onClick={() => {
                 // hz:ea4f509b:D2: una reserva de CLASE se cambia a otra clase (no a otra hora: se quedaba en la clase vieja).
                 if (reservation.classSessionId) {
-                  setDudaEn(null)
+                  setHuboDuda(false)
                   setCambiarClaseDe(reservation.id)
                   return
                 }
@@ -408,7 +420,7 @@ export default function ReservationDetail() {
               variant="destructive"
               className="shrink-0"
               onClick={() => {
-                setDudaEn(null)
+                setHuboDuda(false)
                 setShowCancelDialog(true)
               }}
             >

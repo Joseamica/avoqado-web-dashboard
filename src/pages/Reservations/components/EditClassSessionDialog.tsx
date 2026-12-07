@@ -33,6 +33,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueDateTime } from '@/utils/datetime'
 import { teamService } from '@/services/team.service'
 import classSessionService from '@/services/classSession.service'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { PagoDeClaseCard } from './PagoDeClaseCard'
 import { SessionPassCapField } from './SessionPassCapField'
 import { UndoNoShowButton } from './UndoNoShow'
@@ -175,12 +176,18 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   // síncrono evita el segundo envío de un doble clic (`isPending` llega un render tarde).
   const [confirmarCancelar, setConfirmarCancelar] = useState(false)
   const cancelando = useRef(false)
+  // hz:ea4f509b:D2 (Codex r12 #6, r13): la clase cuya cancelación quedó sin respuesta. Su editor se vuelve a leer y lo dice.
+  const [dudaEn, setDudaEn] = useState<string | null>(null)
   // Codex r11 #3: la confirmación es del editor abierto. Al cerrarlo (o pasar a otra clase) se cierra; reabrirlo no la trae.
-  useEffect(() => setConfirmarCancelar(false), [open, sessionId])
+  useEffect(() => {
+    setConfirmarCancelar(false)
+    setDudaEn(null)
+  }, [open, sessionId])
 
   // Cancel mutation
   const cancelMutation = useMutation({
-    mutationFn: () => classSessionService.cancelClassSession(venueId!, sessionId!),
+    // La clase se fija al tocar «Sí, cancelar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta la clase.
+    mutationFn: (id: string) => classSessionService.cancelClassSession(venueId!, id),
     onSuccess: () => {
       toast({ title: t('classSession.cancelSuccess', { defaultValue: 'Clase cancelada' }) })
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
@@ -189,7 +196,19 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
       setConfirmarCancelar(false)
       onOpenChange(false)
     },
-    onError: (err: any) => {
+    onError: (err: any, id) => {
+      // Sin respuesta, plazo vencido, 5xx o 429: no se sabe si se canceló. La confirmación se cierra y la clase se vuelve a leer DESDE
+      // CERO (mientras llega, el «Cargando…» de siempre, nunca la clase de antes con sus botones); el aviso no afirma nada. Si RECEPCIÓN
+      // la repite y ya estaba cancelada, el SERVIDOR contesta la clase cancelada.
+      if (esRespuestaDudosa(err)) {
+        setConfirmarCancelar(false)
+        setDudaEn(id)
+        queryClient.resetQueries({ queryKey: ['class-session', venueId, id] })
+        queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
+        queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
+        queryClient.invalidateQueries({ queryKey: ['staff-pay', venueId] })
+        return
+      }
       const msg = err?.response?.data?.message ?? t('toasts.error')
       toast({ title: msg, variant: 'destructive' })
     },
@@ -291,6 +310,14 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
           {/* Para lectores de pantalla; sin ella Radix avisa (el DialogContent del repo no reenvía aria-describedby). */}
           <DialogDescription className="sr-only">{t('classSession.editDescription')}</DialogDescription>
         </DialogHeader>
+        {dudaEn !== null && dudaEn === sessionId && (
+          <div role="status" className="flex items-start gap-2 rounded-lg border border-input bg-muted p-3 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              {t('classSession.cancelUnknownOutcome', { defaultValue: 'No supimos si la clase se canceló. Revisa cómo quedó la clase.' })}
+            </span>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
@@ -589,7 +616,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                           e.preventDefault()
                           if (cancelando.current) return
                           cancelando.current = true
-                          cancelMutation.mutate()
+                          cancelMutation.mutate(sessionId!)
                         }}
                         disabled={cancelMutation.isPending}
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"

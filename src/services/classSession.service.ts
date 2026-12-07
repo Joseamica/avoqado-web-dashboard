@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type { SessionPasses } from '@/types/passes'
 
 export type ClassSessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED'
@@ -143,8 +144,9 @@ const classSessionService = {
     return response.data
   },
 
+  // hz:ea4f509b:D2 (Codex r12 #6): con plazo y sin reenvío automático; repetirla sobre una clase ya cancelada contesta la clase.
   async cancelClassSession(venueId: string, sessionId: string): Promise<ClassSession> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/cancel`)
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/cancel`, undefined, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 

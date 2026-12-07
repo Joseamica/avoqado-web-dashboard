@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 
 import { BreadcrumbProvider } from '@/context/BreadcrumbContext'
 import { Currency } from '@/utils/currency'
@@ -123,7 +124,7 @@ function createTestReservation(status: ReservationStatus): Reservation {
   }
 }
 
-const renderDetail = async () => {
+const renderDetail = async (extra?: ReactNode) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const utils = render(
     <QueryClientProvider client={qc}>
@@ -132,6 +133,7 @@ const renderDetail = async () => {
           <Routes>
             <Route path="/venues/:slug/reservations/:reservationId" element={<ReservationDetail />} />
           </Routes>
+          {extra}
         </BreadcrumbProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -1101,17 +1103,12 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
 
     await waitFor(() => expect(svc.rescheduleClass).toHaveBeenCalledTimes(1))
-    expect(svc.rescheduleClass).toHaveBeenCalledWith(
-      'test-venue',
-      'res-test-1',
-      {
-        classSessionId: 'sess-3',
-        spotIds: ['0-0'],
-        expectedStartsAt: expect.any(String),
-        changeKey: expect.any(String),
-      },
-      expect.any(Number),
-    )
+    expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+      classSessionId: 'sess-3',
+      spotIds: ['0-0'],
+      expectedStartsAt: expect.any(String),
+      changeKey: expect.any(String),
+    })
     expect(svc.reschedule).not.toHaveBeenCalled()
     // La de ahora quedó cancelada: el panel abre la reserva nueva.
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-nueva', { replace: true }))
@@ -1128,17 +1125,12 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(confirmar.disabled).toBe(false)
     fireEvent.click(confirmar)
     await waitFor(() =>
-      expect(svc.rescheduleClass).toHaveBeenCalledWith(
-        'test-venue',
-        'res-test-1',
-        {
-          classSessionId: 'sess-2',
-          spotIds: ['0-1'],
-          expectedStartsAt: expect.any(String),
-          changeKey: expect.any(String),
-        },
-        expect.any(Number),
-      ),
+      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+        classSessionId: 'sess-2',
+        spotIds: ['0-1'],
+        expectedStartsAt: expect.any(String),
+        changeKey: expect.any(String),
+      }),
     )
   })
 
@@ -1234,22 +1226,59 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-otra', { replace: true })
   })
 
-  // Dirección A del founder (7-dic): sin respuesta tras el reenvío corto, la ventana se cierra, la ficha se relee y lo dice.
-  it('🔴 sigue sin respuesta: la ventana se cierra y la ficha, releída, dice «No supimos si el cambio quedó»', async () => {
+  // hz:ea4f509b:D2 (r13): sin respuesta (o 5xx, 429, plazo vencido) hay UN solo envío. La ventana se cierra, la ficha se vuelve a leer
+  // SIN lo de antes en pantalla (nada de «Confirmada» con sus botones mientras llega) y sale un aviso que no afirma nada.
+  it.each([
+    ['sin red', { message: 'Network Error' }],
+    ['429', { response: { status: 429, data: { message: 'Demasiadas solicitudes' } } }],
+  ])('🔴 %s: la ventana se cierra, la ficha se relee sin datos viejos y dice «No supimos si el cambio quedó»', async (_, error) => {
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
+    svc.rescheduleClass.mockRejectedValue(error)
+    let releer!: (r: Reservation) => void
+    svc.getReservation.mockImplementation(() => new Promise<Reservation>(res => (releer = res)))
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+
+    await screen.findByText('detail.unknownOutcome')
+    expect(screen.queryAllByText('detail.changeClass.title')).toHaveLength(0)
+    expect(svc.rescheduleClass).toHaveBeenCalledTimes(1)
+    // Mientras llega la lectura nueva, nada de lo de antes: ni su estado ni sus botones.
+    expect(screen.queryByText('actions.reschedule')).toBeNull()
+    expect(screen.queryByText('actions.cancel')).toBeNull()
+    expect(screen.queryByText('RES-TEST01')).toBeNull()
+
+    await act(async () => releer({ ...mockReservation!, status: 'CANCELLED', changedToReservationId: 'res-nueva' }))
+    await screen.findByText('detail.changeClass.changedBanner')
+    expect(screen.getByText('detail.unknownOutcome')).toBeTruthy()
+    expect(screen.queryByText('actions.reschedule')).toBeNull()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('🔴 si no quedó, la ficha releída deja volver a cambiarla y abrir la ventana quita el aviso', async () => {
     await abrir()
     fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
     svc.rescheduleClass.mockRejectedValue({ message: 'Network Error' })
-    const leidas = svc.getReservation.mock.calls.length
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
 
-    await screen.findByText('detail.unknownOutcome', undefined, { timeout: 4_000 })
-    expect(screen.queryAllByText('detail.changeClass.title')).toHaveLength(0)
-    expect(svc.rescheduleClass).toHaveBeenCalledTimes(3)
-    expect(mockNavigate).not.toHaveBeenCalled()
-    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+    await screen.findByText('detail.unknownOutcome')
+    fireEvent.click(await screen.findByText('actions.reschedule'))
+    expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
+  })
 
-    // Volver a abrir la ventana (o cancelar) quita el aviso: es otra operación.
+  // Codex r12 #4: el aviso es de ESA ficha. Otra reserva no lo hereda ni se lo quita una respuesta que llega tarde.
+  it('🔴 el aviso es de la ficha donde pasó: en otra reserva no sale', async () => {
+    svc.getReservation.mockImplementation(async (_v: string, id: string) =>
+      id === 'res-test-2' ? { ...mockReservation!, id, confirmationCode: 'RES-OTRA' } : mockReservation,
+    )
+    await renderDetail(<Link to="/venues/test/reservations/res-test-2">ir-a-otra</Link>)
     fireEvent.click(screen.getByText('actions.reschedule'))
+    fireEvent.click((await screen.findAllByRole('radio'))[1])
+    svc.rescheduleClass.mockRejectedValue({ message: 'Network Error' })
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+    await screen.findByText('detail.unknownOutcome')
+
+    fireEvent.click(screen.getByText('ir-a-otra'))
+    await screen.findAllByText('RES-OTRA')
     expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
   })
 
@@ -1277,17 +1306,12 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(screen.queryByText('detail.changeClass.pickSpots')).toBeNull()
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
     await waitFor(() =>
-      expect(svc.rescheduleClass).toHaveBeenCalledWith(
-        'test-venue',
-        'res-test-1',
-        {
-          classSessionId: 'sess-3',
-          spotIds: undefined,
-          expectedStartsAt: expect.any(String),
-          changeKey: expect.any(String),
-        },
-        expect.any(Number),
-      ),
+      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+        classSessionId: 'sess-3',
+        spotIds: undefined,
+        expectedStartsAt: expect.any(String),
+        changeKey: expect.any(String),
+      }),
     )
   })
 })
@@ -1398,28 +1422,27 @@ describe('ReservationDetail — Cancelar espera a la respuesta', () => {
     expect(svc.cancelReservation).toHaveBeenCalledTimes(1)
   })
 
-  // Dirección A del founder (7-dic): una respuesta dudosa se reenvía SOLA, igual; «Listo» sólo con la respuesta real del SERVIDOR.
-  it('🔴 respuesta perdida una vez: se reenvía sola igual y «Listo» con la respuesta del SERVIDOR', async () => {
-    svc.cancelReservation.mockRejectedValueOnce({ message: 'Network Error' }).mockResolvedValueOnce(createTestReservation('CANCELLED'))
+  // hz:ea4f509b:D2 (r13): una respuesta dudosa no se reenvía sola. La confirmación se cierra, la ficha se vuelve a leer sin lo de
+  // antes en pantalla y sale el aviso; nunca «Listo». Si RECEPCIÓN la repite y ya estaba cancelada, el SERVIDOR contesta «ya estaba».
+  it.each([
+    ['sin red', { message: 'Network Error' }],
+    ['5xx', { response: { status: 503, data: {} } }],
+    ['429', { response: { status: 429, data: { message: 'Demasiadas solicitudes' } } }],
+  ])('🔴 %s: un solo envío, la confirmación se cierra y la ficha releída dice que no se supo', async (_, error) => {
+    svc.cancelReservation.mockRejectedValue(error)
+    let releer!: (r: Reservation) => void
     await confirmarCancelacion()
+    svc.getReservation.mockImplementation(() => new Promise<Reservation>(res => (releer = res)))
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'toasts.cancelSuccess' }))
-    expect(svc.cancelReservation).toHaveBeenCalledTimes(2)
-    const [primero, segundo] = svc.cancelReservation.mock.calls
-    expect(segundo.slice(0, 3)).toEqual(primero.slice(0, 3))
-    expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
-  })
-
-  it('🔴 sigue sin respuesta: la confirmación se cierra, la ficha se relee y dice que no se supo; nunca «Listo»', async () => {
-    svc.cancelReservation.mockRejectedValue({ message: 'Network Error' })
-    await confirmarCancelacion()
-    const leidas = svc.getReservation.mock.calls.length
-
-    await screen.findByText('detail.unknownOutcome', undefined, { timeout: 4_000 })
+    await screen.findByText('detail.unknownOutcome')
     expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(svc.cancelReservation).toHaveBeenCalledTimes(3)
+    expect(svc.cancelReservation).toHaveBeenCalledTimes(1)
     expect(toast).not.toHaveBeenCalledWith({ title: 'toasts.cancelSuccess' })
-    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+    expect(screen.queryByText('actions.cancel')).toBeNull()
+
+    await act(async () => releer(createTestReservation('CANCELLED')))
+    await screen.findAllByText('RES-TEST01')
+    expect(screen.getByText('detail.unknownOutcome')).toBeTruthy()
     svc.cancelReservation.mockReset()
   })
 
@@ -1437,7 +1460,8 @@ describe('ReservationDetail — Cancelar espera a la respuesta', () => {
   })
 
   it('los textos', () => {
-    expect(reservationsEs.detail.unknownOutcome).toBe('No supimos si el cambio quedó. Así está la reserva ahora.')
+    expect(reservationsEs.detail.unknownOutcome).toBe('No supimos si el cambio quedó. Revisa cómo quedó la reserva.')
+    expect(reservationsEn.detail.unknownOutcome).toBe("We couldn't tell if the change went through. Check how the reservation looks now.")
     expect(reservationsEs.detail.changeClass.saving).toBe('Guardando…')
     expect(reservationsEs.detail.cancel.cancelling).toBe('Cancelando…')
     expect(reservationsEn.detail.cancel.cancelling).toBe('Cancelling…')

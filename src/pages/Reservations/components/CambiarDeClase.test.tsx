@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -79,6 +80,22 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     expect(reservas.rescheduleClass.mock.calls[0][2]).toMatchObject({ classSessionId: 'clase-10', expectedStartsAt: clase10.startsAt })
   })
 
+  // Codex r12 #8: por HTTP desde otro aparato el navegador no da `randomUUID`; el toque sí manda, con su llave.
+  it('🔴 sin `crypto.randomUUID` el botón sí manda, con llave', async () => {
+    const original = crypto.randomUUID
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
+    try {
+      reservas.rescheduleClass.mockResolvedValue({ id: 'res-10' } as any)
+      pintar()
+      fireEvent.click(await screen.findByRole('radio'))
+      fireEvent.click(boton())
+      await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(1))
+      expect((reservas.rescheduleClass.mock.calls[0][2] as { changeKey?: string }).changeKey).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', { value: original, configurable: true })
+    }
+  })
+
   it('🔴 la movieron de hora → suelta la elección (hay que volver a elegir viendo la hora nueva)', async () => {
     reservas.rescheduleClass.mockRejectedValue({
       response: {
@@ -124,44 +141,51 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     expect(llaves[3]).not.toBe(llaves[0])
   })
 
-  // Dirección A del founder (7-dic): una respuesta dudosa se reenvía SOLA, igual (mismo cuerpo, misma llave), con «Guardando…»; el
-  // SERVIDOR decide. Cada envío lleva su plazo.
-  it('🔴 respuesta perdida una vez: se reenvía sola lo mismo y con el «listo» del SERVIDOR va a la nueva', async () => {
-    reservas.rescheduleClass.mockRejectedValueOnce(sinRed).mockResolvedValueOnce({ id: 'res-nueva' } as any)
+  // hz:ea4f509b:D2 (r13): una respuesta dudosa NO se reenvía sola (como Square: el SERVIDOR frena el doble si RECEPCIÓN lo repite).
+  // UN solo envío; la ventana avisa a la ficha (que se cierra, se vuelve a leer y lo dice), sin «Listo» y sin deducir nada.
+  it.each([
+    ['sin red', sinRed],
+    ['se acabó el plazo', { code: 'ECONNABORTED', message: 'timeout of 15000ms exceeded' }],
+    ['el SERVIDOR falló', { response: { status: 502, data: {} } }],
+    ['demasiadas peticiones (429)', { response: { status: 429, data: { message: 'Demasiadas solicitudes' } } }],
+  ])('🔴 %s: un solo envío y avisa a la ficha, sin «Listo»', async (_, error) => {
+    reservas.rescheduleClass.mockRejectedValue(error)
     pintar()
 
     fireEvent.click(await screen.findByRole('radio'))
     fireEvent.click(boton())
-    expect(await screen.findByText('detail.changeClass.saving')).toBeTruthy()
-    await waitFor(() => expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-nueva'))
+    await waitFor(() => expect(onDudosa).toHaveBeenCalledTimes(1))
 
-    const [primero, segundo] = reservas.rescheduleClass.mock.calls
-    expect(segundo[1]).toBe('res-9')
-    expect(segundo[2]).toEqual(primero[2])
-    expect(primero[3]).toBeLessThanOrEqual(7_000)
-    expect(toast).toHaveBeenCalledWith({ title: 'detail.changeClass.success' })
-    expect(onDudosa).not.toHaveBeenCalled()
-    expect(reservas.getReservation).not.toHaveBeenCalled()
-  })
-
-  it('🔴 sigue sin respuesta tras los reenvíos: avisa a la ficha (onDudosa con su folio), sin «Listo» y sin deducir nada', async () => {
-    reservas.rescheduleClass.mockRejectedValue(sinRed)
-    pintar()
-
-    fireEvent.click(await screen.findByRole('radio'))
-    fireEvent.click(boton())
-    await waitFor(() => expect(onDudosa).toHaveBeenCalledWith('res-9'), { timeout: 4_000 })
-
-    expect(reservas.rescheduleClass).toHaveBeenCalledTimes(3)
-    const cuerpos = reservas.rescheduleClass.mock.calls.map(c => c[2])
-    expect(cuerpos[1]).toEqual(cuerpos[0])
-    expect(cuerpos[2]).toEqual(cuerpos[0])
+    expect(reservas.rescheduleClass).toHaveBeenCalledTimes(1)
     expect(toast).not.toHaveBeenCalled()
     expect(reservas.getReservation).not.toHaveBeenCalled()
     expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-9')
   })
 
-  // Codex r11 #1: si RECEPCIÓN se fue a otra ficha mientras se reenviaba, el resultado no la saca de donde está.
+  // Codex r12 #7: con StrictMode (el panel de desarrollo) el «listo» también cierra y abre la reserva nueva.
+  it('🔴 con StrictMode, el «listo» del SERVIDOR cierra y va a la reserva nueva', async () => {
+    reservas.rescheduleClass.mockResolvedValue({ id: 'res-nueva' } as any)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/venues/estudio/reservations/res-9']}>
+            <CambiarDeClase open onClose={onClose} onDudosa={onDudosa} venueId="v1" reservation={reservation as any} />
+            <Ubicacion />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>,
+    )
+
+    fireEvent.click(await screen.findByRole('radio'))
+    fireEvent.click(boton())
+
+    await waitFor(() => expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-nueva'))
+    expect(onClose).toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith({ title: 'detail.changeClass.success' })
+  })
+
+  // Codex r11 #1: si RECEPCIÓN se fue a otra ficha mientras se guardaba, el resultado no la saca de donde está.
   it('🔴 la ventana ya no está (se fue a otra ficha): el «listo» avisa y relee, pero no navega ni cierra otra ventana', async () => {
     let contestar: (v: any) => void = () => {}
     reservas.rescheduleClass.mockReturnValueOnce(new Promise(r => (contestar = r)) as any)
@@ -177,14 +201,14 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  // Codex r9 #5 (dirección B como Stripe): la clase se movió de hora tras perder la respuesta. El reenvío contesta 409
-  // CLASS_TIME_CHANGED (el SERVIDOR decide), la lista se relee y volver a elegirla a la hora nueva es OTRO cambio: otra llave.
+  // Codex r9 #5: la clase se movió de hora. El SERVIDOR contesta 409 CLASS_TIME_CHANGED, la lista se relee y volver a elegirla a la hora
+  // nueva es OTRO cambio: otra llave.
   it('🔴 la misma clase a otra hora es otro cambio: otra llave', async () => {
     const movida = { ...clase10, startsAt: new Date(new Date(clase10.startsAt).getTime() + 3_600_000).toISOString() }
     sesiones.getClassSessions.mockResolvedValueOnce([clase10] as any).mockResolvedValue([movida] as any)
-    reservas.rescheduleClass
-      .mockRejectedValueOnce(sinRed)
-      .mockRejectedValueOnce({ response: { status: 409, data: { code: 'CLASS_TIME_CHANGED', message: 'La clase cambió de hora.' } } })
+    reservas.rescheduleClass.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'CLASS_TIME_CHANGED', message: 'La clase cambió de hora.' } },
+    })
     pintar()
 
     fireEvent.click(await screen.findByRole('radio'))
@@ -195,18 +219,16 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     fireEvent.click(screen.getByRole('radio'))
     await waitFor(() => expect(boton().disabled).toBe(false))
     fireEvent.click(boton())
-    await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(2))
 
-    const [primero, segundo, tercero] = reservas.rescheduleClass.mock.calls.map(
-      c => c[2] as { expectedStartsAt?: string; changeKey?: string },
-    )
-    expect(segundo).toEqual(primero)
-    expect(tercero.expectedStartsAt).toBe(movida.startsAt)
-    expect(tercero.changeKey).not.toBe(primero.changeKey)
+    const [primero, segundo] = reservas.rescheduleClass.mock.calls.map(c => c[2] as { expectedStartsAt?: string; changeKey?: string })
+    expect(segundo.expectedStartsAt).toBe(movida.startsAt)
+    expect(segundo.changeKey).not.toBe(primero.changeKey)
   })
 
-  it('🔴 sin respuesta y otra persona ya la cambió con otra llave: el rechazo del SERVIDOR tal cual, nunca «Listo»', async () => {
-    reservas.rescheduleClass.mockRejectedValueOnce(sinRed).mockRejectedValueOnce({
+  // RECEPCIÓN lo repite a mano y ya había quedado (o lo cambió otra persona): el SERVIDOR lo frena con su texto, nunca «Listo».
+  it('🔴 la reserva ya no está como antes (RESERVATION_CHANGED): el rechazo del SERVIDOR tal cual y va a la vigente', async () => {
+    reservas.rescheduleClass.mockRejectedValueOnce({
       response: {
         status: 409,
         data: { code: 'RESERVATION_CHANGED', message: 'La reserva cambió mientras tanto.', details: { reservationId: 'res-11' } },
@@ -220,6 +242,7 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'La reserva cambió mientras tanto.' })))
     expect(toast).not.toHaveBeenCalledWith({ title: 'detail.changeClass.success' })
     expect(onDudosa).not.toHaveBeenCalled()
+    expect(reservas.rescheduleClass).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-11'))
   })
 

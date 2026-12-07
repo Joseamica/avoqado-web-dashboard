@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { conReenvioCorto, esRespuestaDudosa } from '@/lib/reenvioCorto'
+import { llaveNueva } from '@/lib/llaveDeEnvio'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { cn } from '@/lib/utils'
 import type { LayoutConfig } from '@/pages/Menu/Services/ClassLayoutEditor'
 import classSessionService, { type ClassSession } from '@/services/classSession.service'
@@ -41,9 +42,11 @@ export function lugaresIniciales(layout: LayoutConfig | null, previos: string[],
  * El SERVIDOR cancela la reserva de ahora y crea la nueva en un paso (sin multa; sus clases del paquete y su depósito pasan a la
  * nueva); el panel se va a la reserva nueva. Antes usaba el reagendado de citas y la reserva se quedaba en la clase vieja.
  *
- * Dirección A del founder (7-dic): si la respuesta es dudosa, se reenvía sola la MISMA petición un rato corto; si sigue dudosa, la
- * ventana se cierra y `onDudosa` enseña la ficha releída con «No supimos si el cambio quedó». La pantalla nunca deduce el resultado.
- * Quien la usa la monta con `key={reservation.id}`: otra ficha es otra ventana (Codex r11 #1).
+ * Un solo envío (r13, como Square): si la respuesta es dudosa (sin respuesta, plazo vencido, 5xx o 429), la ventana se cierra y
+ * `onDudosa` enseña la ficha releída con «No supimos si el cambio quedó». La pantalla nunca deduce el resultado ni lo reenvía sola: si
+ * RECEPCIÓN lo repite y ya había quedado, el SERVIDOR lo frena. Quien la usa la monta con `key={reservation.id}`: otra ficha es otra
+ * ventana (Codex r11 #1). Lo que toca la pantalla (cerrar, ir a otra ficha) va en los callbacks de `mutate`, que React Query no llama si
+ * la ventana ya no está: el resultado no saca a RECEPCIÓN de otra ficha, también con StrictMode (Codex r12 #7).
  */
 export function CambiarDeClase({
   open,
@@ -73,9 +76,6 @@ export function CambiarDeClase({
   // hz:ea4f509b:D2 (dirección B; Codex r8 B#9, r9 #5 y r11 #1): la llave es de la FIRMA del cambio (la reserva, la clase, la hora que se
   // vio y los lugares), como en la página de reservas. Lo mismo, la misma llave; otra reserva, clase, hora o lugares, otra llave.
   const llave = useRef<{ firma: string; llave: string } | null>(null)
-  // Si RECEPCIÓN se fue a otra ficha mientras se guardaba, el resultado no la saca de donde está (Codex r11 #1).
-  const montada = useRef(true)
-  useEffect(() => () => void (montada.current = false), [])
 
   const personas = reservation.partySize
   const productName = reservation.product?.name ?? ''
@@ -120,30 +120,35 @@ export function CambiarDeClase({
     queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
     queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
   }
-  // La reserva de ahora quedó cancelada: el panel se va a la nueva.
-  const irALaNueva = (id: string) => {
-    toast({ title: t('detail.changeClass.success') })
-    releer()
-    if (!montada.current) return
-    onClose()
-    navigate(`${fullBasePath}/reservations/${id}`, { replace: true })
-  }
 
   type Pedido = { reservationId: string; cuerpo: Parameters<typeof reservationService.rescheduleClass>[2] }
   const mutation = useMutation({
-    // El cuerpo se arma una vez al tocar «Cambiar» (`confirmar`) y cada reenvío manda ESE mismo (folio, clase, hora, lugares y llave).
-    mutationFn: ({ reservationId, cuerpo }: Pedido) =>
-      conReenvioCorto(plazo => reservationService.rescheduleClass(venueId, reservationId, cuerpo, plazo)),
-    // Sin red el cambio no espera a que vuelva: falla, se reenvía corto y, si sigue sin respuesta, se dice (no «Guardando…» eterno).
+    // El cuerpo se arma una vez al tocar «Cambiar» (`confirmar`): folio, clase, hora, lugares y llave.
+    mutationFn: ({ reservationId, cuerpo }: Pedido) => reservationService.rescheduleClass(venueId, reservationId, cuerpo),
+    // Sin red no espera a que vuelva: falla y se dice (no «Guardando…» eterno).
     networkMode: 'always',
-    onSuccess: nueva => irALaNueva(nueva.id),
-    onError: (error: any, { reservationId }) => {
-      // Dirección A (7-dic): tras los reenvíos sigue sin saberse. La ventana se cierra y la ficha, releída, lo dice; nada se deduce.
-      if (esRespuestaDudosa(error)) return onDudosa(reservationId)
+    // Aquí sólo lo que no depende de la ventana: el aviso de que quedó y la caché.
+    onSuccess: () => {
+      toast({ title: t('detail.changeClass.success') })
+      releer()
+    },
+    onError: error => {
+      // Dudosa: la ficha (si sigue abierta) se vuelve a leer sin lo de antes (`onDudosa`). Si RECEPCIÓN ya se fue, la caché se marca vieja.
+      if (esRespuestaDudosa(error)) return releer()
       // El SERVIDOR contestó: otro pudo tomar el lugar o el cupo, prender el mapa o cambiar la reserva mientras tanto. Se vuelven a leer
       // la lista Y la reserva (Codex r2 #7) para enseñar lo de ahora, sin suponer nada.
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId, 'cambiar-de-clase'] })
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
+    },
+  })
+  // Lo que toca la pantalla: sólo si la ventana sigue montada (React Query no llama estos si ya no está).
+  const alContestar = {
+    onSuccess: (nueva: Reservation) => {
+      onClose()
+      navigate(`${fullBasePath}/reservations/${nueva.id}`, { replace: true })
+    },
+    onError: (error: any, { reservationId }: Pedido) => {
+      if (esRespuestaDudosa(error)) return onDudosa(reservationId)
       toast({ title: tCommon('error'), description: error?.response?.data?.message || t('toasts.error'), variant: 'destructive' })
       const data = error?.response?.data
       const codigo = data?.code ?? data?.errorCode ?? data?.error?.code
@@ -154,28 +159,34 @@ export function CambiarDeClase({
       }
       // Esa llave ya se usó con otros datos: el siguiente toque es otro cambio, con otra llave.
       if (codigo === 'CHANGE_KEY_REUSED') llave.current = null
-      // Otro ya la cambió de clase: el diálogo de antes no sirve; el panel se va a la reserva nueva.
-      if (codigo === 'RESERVATION_CHANGED' && montada.current) {
+      // Ya no está como antes (otro la cambió, o RECEPCIÓN lo repitió y ya había quedado): el panel se va a la reserva vigente.
+      if (codigo === 'RESERVATION_CHANGED') {
         onClose()
         if (data?.details?.reservationId) navigate(`${fullBasePath}/reservations/${data.details.reservationId}`, { replace: true })
       }
     },
-  })
+    onSettled: () => {
+      enviando.current = false
+    },
+  }
   // Con «Sin cupo» en la fila, el botón no puede seguir vivo por los lugares marcados (Codex r2 #8).
   const listo = !!elegida && cupoDeLaClase(elegida, reservation.id, layout) >= personas && (!conMapa || marcados.length === personas)
   const confirmar = () => {
-    if (enviando.current || !listo) return
-    enviando.current = true
+    if (!listo) return
+    // La llave se arma ANTES del candado y nunca truena (sin `randomUUID`, `getRandomValues`): un fallo aquí no deja el botón muerto
+    // (Codex r12 #8).
     const lugares = conMapa ? marcados : []
     const firma = JSON.stringify([reservation.id, sessionId, horaVista, [...lugares].sort()])
-    if (llave.current?.firma !== firma) llave.current = { firma, llave: crypto.randomUUID() }
+    if (llave.current?.firma !== firma) llave.current = { firma, llave: llaveNueva() }
+    if (enviando.current) return
+    enviando.current = true
     const cuerpo = {
       classSessionId: sessionId!,
       spotIds: conMapa ? lugares : undefined,
       expectedStartsAt: horaVista,
       changeKey: llave.current.llave,
     }
-    mutation.mutate({ reservationId: reservation.id, cuerpo }, { onSettled: () => (enviando.current = false) })
+    mutation.mutate({ reservationId: reservation.id, cuerpo }, alContestar)
   }
 
   return (

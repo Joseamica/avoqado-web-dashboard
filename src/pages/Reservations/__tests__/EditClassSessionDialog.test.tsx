@@ -382,8 +382,8 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
   })
 
-  it('🔴 si falla: sigue abierta con el aviso y se puede volver a intentar', async () => {
-    m.cancel.mockRejectedValue({ response: { status: 500, data: { message: 'No se pudo cancelar la clase' } } })
+  it('🔴 si el SERVIDOR contesta que no: sigue abierta con el aviso y se puede volver a intentar', async () => {
+    m.cancel.mockRejectedValue({ response: { status: 422, data: { message: 'No se pudo cancelar la clase' } } })
     pintar()
     const confirmacion = await abrirConfirmacion()
 
@@ -397,6 +397,35 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     fireEvent.click(within(confirmacion).getByRole('button', { name: 'Sí, cancelar' }))
     await waitFor(() => expect(m.cancel).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+  })
+
+  // hz:ea4f509b:D2 (Codex r12 #6, r13): sin respuesta, con el plazo vencido, un 5xx o un 429, no se sabe si se canceló. Un solo envío;
+  // la confirmación se cierra, la clase se vuelve a leer sin lo de antes en pantalla y sale un aviso que no afirma nada.
+  it.each([
+    ['sin red', { message: 'Network Error' }],
+    ['se acabó el plazo', { code: 'ECONNABORTED', message: 'timeout of 15000ms exceeded' }],
+    ['5xx', { response: { status: 500, data: { message: 'Error interno' } } }],
+    ['429', { response: { status: 429, data: { message: 'Demasiadas solicitudes' } } }],
+  ])('🔴 %s: la confirmación se cierra, la clase se relee sin datos viejos y dice que no se supo', async (_, error) => {
+    m.cancel.mockRejectedValue(error)
+    pintar()
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    const lectura = diferida<unknown>()
+    m.session.mockReturnValue(lectura.promesa)
+    await abrirConfirmacion()
+
+    await screen.findByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(m.cancel).toHaveBeenCalledTimes(1)
+    expect(toast).not.toHaveBeenCalled()
+    expect(cerrar).not.toHaveBeenCalled()
+    // Mientras llega la lectura nueva, nada de lo de antes: ni sus botones ni sus asistentes.
+    expect(screen.queryByRole('button', { name: 'Cancelar clase' })).toBeNull()
+    expect(screen.queryByText('Cliente 0')).toBeNull()
+
+    lectura.soltar(clase({ status: 'CANCELLED' }))
+    await screen.findByText('Cancelada')
+    expect(screen.getByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')).toBeTruthy()
   })
 
   it('🔴 tras cancelar, la confirmación se cierra: la siguiente clase que se abra no la trae abierta (Codex r10 #2)', async () => {

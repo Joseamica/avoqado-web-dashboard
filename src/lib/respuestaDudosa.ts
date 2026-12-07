@@ -1,0 +1,12 @@
+/**
+ * hz:ea4f509b:D2 (r13): sin respuesta, con el plazo vencido, un 5xx o un 429, no se sabe si el cambio quedó. La pantalla no lo deduce
+ * ni lo reenvía sola (como Square): cierra la ventana, vuelve a leer sin lo de antes en pantalla y avisa sin afirmar nada. Si RECEPCIÓN
+ * lo repite y ya había quedado, el SERVIDOR lo frena. Un 4xx (salvo el 429) sí es la respuesta del SERVIDOR y manda.
+ */
+export function esRespuestaDudosa(error: unknown): boolean {
+  const respuesta = (error as { response?: { status?: number } } | undefined)?.response
+  return !respuesta || (respuesta.status ?? 0) >= 500 || respuesta.status === 429
+}
+
+/** Plazo de un cambio de reserva o de clase: al vencer, la respuesta es dudosa (arriba). Holgado para la red lenta del local. */
+export const PLAZO_DE_UN_CAMBIO = { timeout: 15_000, repetible: false } as const

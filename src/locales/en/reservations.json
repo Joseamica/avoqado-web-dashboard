@@ -176,7 +176,7 @@
       "refundInProgress": "In progress: it finishes on its own",
       "refundFailed": "Could not refund"
     },
-    "unknownOutcome": "We couldn't tell if the change went through. This is the reservation now.",
+    "unknownOutcome": "We couldn't tell if the change went through. Check how the reservation looks now.",
     "changeClass": {
       "title": "Move to another class",
       "confirm": "Move class",
@@ -324,6 +324,7 @@
     "cancelConfirmEmpty": "This action cannot be undone.",
     "confirmCancel": "Yes, cancel",
     "cancelling": "Cancelling…",
+    "cancelUnknownOutcome": "We couldn't tell if the class was cancelled. Check how the class looks now.",
     "statusCancelled": "Cancelled",
     "statusCompleted": "Completed",
     "attendees": "Attendees",

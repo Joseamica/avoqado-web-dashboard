@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type {
   PaginatedReservationsResponse,
   Reservation,
@@ -88,12 +89,12 @@ export const reservationService = {
     return response.data
   },
 
-  // hz:ea4f509b:D2: `plazoMs` corta un envío que no contesta; quien llama reenvía lo mismo (`conReenvioCorto`), así que el reenvío
-  // automático de `api.ts` se apaga aquí para que haya un solo dueño del reenvío.
-  async cancelReservation(venueId: string, id: string, reason?: string, plazoMs?: number): Promise<Reservation> {
+  // hz:ea4f509b:D2 (r13): con plazo y sin el reenvío automático de `api.ts`. Una respuesta dudosa la enseña la ficha
+  // (`esRespuestaDudosa`); si RECEPCIÓN la repite, el SERVIDOR contesta «ya estaba cancelada».
+  async cancelReservation(venueId: string, id: string, reason?: string): Promise<Reservation> {
     const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, {
       data: reason ? { reason } : undefined,
-      ...(plazoMs ? { timeout: plazoMs, repetible: false } : {}),
+      ...PLAZO_DE_UN_CAMBIO,
     })
     return response.data
   },
@@ -143,14 +144,10 @@ export const reservationService = {
     venueId: string,
     id: string,
     data: { classSessionId: string; spotIds?: string[]; expectedStartsAt?: string; changeKey?: string },
-    plazoMs?: number,
   ): Promise<Reservation> {
-    // hz:ea4f509b:D2: cancela la vieja y reserva la nueva en un paso; responde la reserva NUEVA. `plazoMs`: como en cancelReservation.
-    const response = await api.post(
-      `/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule-class`,
-      data,
-      plazoMs ? { timeout: plazoMs, repetible: false } : undefined,
-    )
+    // hz:ea4f509b:D2: cancela la vieja y reserva la nueva en un paso; responde la reserva NUEVA. Plazo y sin reenvío: como en
+    // cancelReservation (si RECEPCIÓN lo repite y ya había quedado, el SERVIDOR contesta RESERVATION_CHANGED).
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule-class`, data, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 

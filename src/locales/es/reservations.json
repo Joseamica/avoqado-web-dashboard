@@ -176,7 +176,7 @@
       "refundInProgress": "En proceso: se termina sola",
       "refundFailed": "No se pudo devolver"
     },
-    "unknownOutcome": "No supimos si el cambio quedó. Así está la reserva ahora.",
+    "unknownOutcome": "No supimos si el cambio quedó. Revisa cómo quedó la reserva.",
     "changeClass": {
       "title": "Cambiar a otra clase",
       "confirm": "Cambiar de clase",
@@ -324,6 +324,7 @@
     "cancelConfirmEmpty": "Esta acción no se puede deshacer.",
     "confirmCancel": "Sí, cancelar",
     "cancelling": "Cancelando…",
+    "cancelUnknownOutcome": "No supimos si la clase se canceló. Revisa cómo quedó la clase.",
     "statusCancelled": "Cancelada",
     "statusCompleted": "Completada",
     "attendees": "Asistentes",
