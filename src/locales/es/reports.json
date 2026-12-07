@@ -1185,6 +1185,23 @@
       "unavailable": "No pudimos cargar las áreas, así que el reporte sale sin agrupar. Las ventas sí están completas.",
       "categoryCount_one": "{{count}} categoría",
       "categoryCount_other": "{{count}} categorías"
+    },
+    "cost": {
+      "columns": {
+        "cost": "Costo",
+        "grossProfit": "Ganancia",
+        "margin": "Margen"
+      },
+      "noCost": "Sin costo",
+      "noCostHint": "Ningún artículo de este grupo tiene costo: ponle costo a su receta o al producto para ver su ganancia.",
+      "estimated": "{{amount}} estimado",
+      "estimatedHint": "{{amount}} del costo se calculó con el costo de hoy de la receta o del producto, porque esas ventas no descontaron inventario.",
+      "missing_one": "{{count}} artículo sin costo",
+      "missing_other": "{{count}} artículos sin costo",
+      "missingHint": "Esos artículos no tienen costo en su receta ni en el producto: la ganancia de este grupo sale de más.",
+      "summaryEstimated": "La ganancia es aproximada: {{estimated}} del costo es estimado con el costo de hoy.",
+      "summaryMissing_one": "{{count}} artículo no tiene costo, así que la ganancia sale de más.",
+      "summaryMissing_other": "{{count}} artículos no tienen costo, así que la ganancia sale de más."
     }
   },
   "paymentMethods": {

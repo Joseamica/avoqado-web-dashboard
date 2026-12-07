@@ -6,10 +6,10 @@
  * (`hayAreas` = false) el reporte y su CSV son EXACTAMENTE los de siempre. El total general nunca se recalcula aquí: sale
  * del servidor, y si por centavos no coincide con la suma de los subtotales se enseña la diferencia (`ajusteDeRedondeo`).
  */
-import type { CategorySalesMetrics, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
+import type { CategorySalesMetrics, CostoDeLoVendido, SalesByCategoryResponse } from '@/services/reports/salesByCategory.service'
 import { centavosVisibles, importeVisible } from '@/utils/importeVisible'
 
-export type CampoOrden = 'categoryName' | 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts'
+export type CampoOrden = 'categoryName' | 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts' | 'cost' | 'grossProfit'
 export interface OrdenCategorias {
   field: CampoOrden
   direction: 'asc' | 'desc'
@@ -19,7 +19,38 @@ export interface GrupoDeArea {
   /** `null` = las categorías sin área (siempre el último grupo). */
   area: string | null
   categorias: CategorySalesMetrics[]
-  subtotal: { itemsSold: number; unitsSold: number; grossSales: number; discounts: number; netSales: number }
+  subtotal: CostoDeLoVendido & { itemsSold: number; unitsSold: number; grossSales: number; discounts: number; netSales: number }
+}
+
+/** ¿La respuesta trae el costo? (hz:5fad4f26:D19; el SERVIDOR lo manda sólo a quien ve el inventario). */
+export function hayCosto(categorias: readonly CategorySalesMetrics[]): boolean {
+  return categorias.some(c => 'cost' in c)
+}
+
+/**
+ * Margen = ganancia / ventas netas, en porcentaje (hz:5fad4f26:D19). `null` si no hay costo o no hubo ventas netas: la pantalla
+ * enseña «—», nunca un 100 % inventado.
+ */
+export function margen(c: Pick<CostoDeLoVendido, 'grossProfit'> & { netSales: number }): number | null {
+  if (c.grossProfit === null || c.grossProfit === undefined || !(c.netSales > 0)) return null
+  return (c.grossProfit / c.netSales) * 100
+}
+
+/**
+ * El costo de un grupo de categorías (subtotal de un área), con la misma regla de centavos de la pantalla: la suma de lo que se
+ * ve en cada renglón. `null` sólo si NINGUNA categoría del grupo tiene costo.
+ */
+function costoDelGrupo(lista: readonly CategorySalesMetrics[]): CostoDeLoVendido {
+  if (!hayCosto(lista)) return {}
+  const conCosto = lista.filter(c => c.cost !== null && c.cost !== undefined)
+  const visible = (campo: 'cost' | 'grossProfit' | 'estimatedCost', de: readonly CategorySalesMetrics[]) =>
+    de.reduce((acc, c) => acc + centavosVisibles(c[campo] ?? 0), 0) / 100
+  return {
+    cost: conCosto.length ? visible('cost', conCosto) : null,
+    estimatedCost: visible('estimatedCost', lista),
+    itemsWithoutCost: lista.reduce((acc, c) => acc + (c.itemsWithoutCost ?? 0), 0),
+    grossProfit: conCosto.length ? visible('grossProfit', conCosto) : null,
+  }
 }
 
 /** ¿El negocio usa áreas? (alguna categoría del reporte trae una). Con `false`, el reporte se pinta como siempre. */
@@ -28,7 +59,7 @@ export function hayAreas(categorias: readonly CategorySalesMetrics[]): boolean {
 }
 
 /** El comparador de siempre de la tabla (texto con `localeCompare`; lo demás, numérico). */
-function comparar(a: string | number, b: string | number, direction: 'asc' | 'desc'): number {
+function comparar(a: string | number | null | undefined, b: string | number | null | undefined, direction: 'asc' | 'desc'): number {
   if (typeof a === 'string' && typeof b === 'string') return direction === 'asc' ? a.localeCompare(b) : b.localeCompare(a)
   const numA = Number(a) || 0
   const numB = Number(b) || 0
@@ -68,6 +99,7 @@ export function agruparPorArea(categorias: readonly CategorySalesMetrics[], orde
       grossSales: dinero(lista, 'grossSales'),
       discounts: dinero(lista, 'discounts'),
       netSales: dinero(lista, 'netSales'),
+      ...costoDelGrupo(lista),
     },
   }))
 
@@ -104,6 +136,11 @@ export interface EncabezadosCsv {
   descuentos: string
   participacion: string
   total: string
+  /** Sólo se usan cuando la respuesta trae el costo (hz:5fad4f26:D19). */
+  costo?: string
+  ganancia?: string
+  margen?: string
+  sinCosto?: string
   /** Sólo se usan cuando el negocio tiene áreas. */
   area: string
   sinArea: string
@@ -141,6 +178,15 @@ export function csvDeVentasPorCategoria(
   // y van los centavos de la pantalla: con `toFixed` 12.495 salía «12.49» junto a renglones que suman 12.50 (auditoría r5).
   const negocioConAreas = conAreas || categorias.some(c => 'reportArea' in c)
   const importe = negocioConAreas ? importeVisible : (n: number) => n.toFixed(2)
+  // Costo, ganancia y margen (hz:5fad4f26:D19): columnas AL FINAL, sólo si la respuesta las trae (las de siempre no se mueven), con
+  // los centavos de la pantalla. Sin costo el renglón lo dice con texto, no con $0.
+  const conCosto = hayCosto(categorias)
+  const columnasDelCosto = (c: CostoDeLoVendido & { netSales: number }): string[] => {
+    if (!conCosto) return []
+    if (c.cost === null || c.cost === undefined) return [encabezados.sinCosto ?? '', '', '']
+    const m = margen(c)
+    return [importeVisible(c.cost), importeVisible(c.grossProfit ?? 0), m === null ? '' : `${m.toFixed(1)}%`]
+  }
 
   const fila = (c: Pick<CategorySalesMetrics, 'itemsSold' | 'unitsSold' | 'grossSales' | 'discounts'>, nombre: string) => [
     nombre,
@@ -159,18 +205,29 @@ export function csvDeVentasPorCategoria(
     encabezados.descuentos,
     encabezados.participacion,
     ...(conAreas ? [encabezados.area] : []),
+    ...(conCosto ? [encabezados.costo ?? '', encabezados.ganancia ?? '', encabezados.margen ?? ''] : []),
   ])
 
   if (!conAreas) {
-    ordenarCategorias(categorias, orden).forEach(cat => rows.push(fila(cat, cat.categoryName)))
+    ordenarCategorias(categorias, orden).forEach(cat => rows.push([...fila(cat, cat.categoryName), ...columnasDelCosto(cat)]))
   } else {
     for (const grupo of agruparPorArea(categorias, orden)) {
       const nombreDelArea = grupo.area ?? encabezados.sinArea
-      grupo.categorias.forEach(cat => rows.push([...fila(cat, cat.categoryName), nombreDelArea]))
-      rows.push([...fila(grupo.subtotal, encabezados.subtotal), nombreDelArea])
+      grupo.categorias.forEach(cat => rows.push([...fila(cat, cat.categoryName), nombreDelArea, ...columnasDelCosto(cat)]))
+      rows.push([...fila(grupo.subtotal, encabezados.subtotal), nombreDelArea, ...columnasDelCosto(grupo.subtotal)])
     }
     const ajuste = ajusteDeRedondeo(categorias, totales)
-    if (ajuste) rows.push([encabezados.ajuste, '', '', importe(ajuste.grossSales), importe(ajuste.discounts), '', ''])
+    if (ajuste)
+      rows.push([
+        encabezados.ajuste,
+        '',
+        '',
+        importe(ajuste.grossSales),
+        importe(ajuste.discounts),
+        '',
+        '',
+        ...(conCosto ? ['', '', ''] : []),
+      ])
   }
 
   rows.push([
@@ -181,6 +238,7 @@ export function csvDeVentasPorCategoria(
     importe(totales.discounts),
     '100%',
     ...(conAreas ? [''] : []),
+    ...columnasDelCosto(totales),
   ])
 
   return '\uFEFF' + rows.map(row => row.map(cell => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\n')
