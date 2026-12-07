@@ -71,6 +71,7 @@ const svc = vi.hoisted(() => ({
   confirmReservation: vi.fn(),
   complete: vi.fn(),
   cancelReservation: vi.fn(),
+  markNoShow: vi.fn(),
 }))
 vi.mock('@/services/reservation.service', () => ({ default: svc, reservationService: svc }))
 const clases = vi.hoisted(() => ({ getClassSessions: vi.fn() }))
@@ -213,6 +214,51 @@ describe('ReservationDetail — devolución del depósito', () => {
 
       await act(() => vi.advanceTimersByTimeAsync(120_000))
       expect(svc.getReservation).toHaveBeenCalledTimes(lecturas)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Codex r9 #3 (A#7): la cancelación ya trae «en proceso». Aunque la relectura de después falle (red mala), la ficha enseña lo que
+  // contestó «Cancelar» y se sigue releyendo cada 30 s hasta que la devolución termina (antes se quedaba en «Pagado» sin consultar).
+  it('🔴 cancelar con depósito: arranca la consulta con la respuesta de cancelar, aunque falle la relectura', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mockReservation = { ...createTestReservation('CONFIRMED'), depositAmount: 300, depositStatus: 'PAID' } as Reservation
+      svc.cancelReservation.mockResolvedValueOnce(cancelada({ refundStatus: 'PENDING' }))
+      await renderDetail()
+      svc.getReservation.mockRejectedValue({ message: 'Network Error' })
+
+      fireEvent.click(screen.getByText('actions.cancel'))
+      const dialogo = await screen.findByRole('alertdialog')
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' }))
+
+      await waitFor(() => expect(screen.getByText('detail.deposit.refundInProgress')).toBeDefined())
+      svc.getReservation.mockReset()
+      mockReservation = cancelada({ depositStatus: 'REFUNDED', refundStatus: 'SUCCEEDED' })
+      svc.getReservation.mockImplementation(async () => mockReservation)
+      await act(() => vi.advanceTimersByTimeAsync(31_000))
+      await waitFor(() => expect(screen.getByText('depositStatus.REFUNDED')).toBeDefined())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('🔴 en proceso y la consulta contesta 403: deja de consultar y lo dice', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mockReservation = cancelada({ refundStatus: 'PENDING' })
+      await renderDetail()
+      svc.getReservation.mockReset()
+      svc.getReservation.mockRejectedValue({ response: { status: 403, data: { message: 'Sin permiso' } } })
+
+      await act(() => vi.advanceTimersByTimeAsync(31_000))
+      await waitFor(() => expect(screen.getByText('loadFailure.forbidden')).toBeDefined())
+      const llamadas = svc.getReservation.mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(120_000))
+      expect(svc.getReservation).toHaveBeenCalledTimes(llamadas)
+      // Lo último que se supo sigue a la vista.
+      expect(screen.getByText('detail.deposit.refundInProgress')).toBeDefined()
     } finally {
       vi.useRealTimers()
     }
@@ -1242,5 +1288,65 @@ describe('ReservationDetail — llegada con código del kiosco', () => {
     } as any
     await renderDetail()
     expect(screen.getAllByText('detail.checkInMethod.KIOSK_CODE').length).toBe(2)
+  })
+})
+
+// QA r9 (WARN, red lenta): «Confirmar Cancelación» cerraba la confirmación al tocarla y no se veía nada mientras el SERVIDOR contestaba.
+// Ahora la confirmación se queda abierta con el botón en gris y «Cancelando…» hasta la respuesta; si falla, sigue abierta con el aviso.
+describe('ReservationDetail — Cancelar espera a la respuesta', () => {
+  beforeEach(() => {
+    toast.mockClear()
+    mockNavigate.mockClear()
+    mockReservation = createTestReservation('CONFIRMED')
+  })
+
+  it('🔴 mientras el SERVIDOR contesta: la confirmación sigue abierta, el botón en gris con «Cancelando…»; al contestar se cierra', async () => {
+    let contestar!: (r: Reservation) => void
+    svc.cancelReservation.mockImplementationOnce(() => new Promise<Reservation>(res => (contestar = res)))
+    await renderDetail()
+    fireEvent.click(screen.getByText('actions.cancel'))
+    const dialogo = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' }))
+
+    const boton = await within(dialogo).findByRole('button', { name: 'detail.cancel.cancelling' })
+    expect(boton).toBeDisabled()
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    fireEvent.click(boton)
+    expect(svc.cancelReservation).toHaveBeenCalledTimes(1)
+
+    await act(async () => contestar(createTestReservation('CANCELLED')))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('🔴 si falla: la confirmación sigue abierta con el aviso y se puede volver a intentar', async () => {
+    svc.cancelReservation.mockRejectedValueOnce({ message: 'Network Error' })
+    await renderDetail()
+    fireEvent.click(screen.getByText('actions.cancel'))
+    const dialogo = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' }))
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    expect(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' })).not.toBeDisabled()
+  })
+
+  it('«No llegó» igual: sigue abierta en gris mientras contesta', async () => {
+    let contestar!: (r: Reservation) => void
+    svc.markNoShow.mockImplementationOnce(() => new Promise<Reservation>(res => (contestar = res)))
+    await renderDetail()
+    fireEvent.click(screen.getByText('actions.markNoShow'))
+    const dialogo = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'actions.markNoShow' }))
+
+    expect(await within(dialogo).findByRole('button', { name: 'detail.noShow.marking' })).toBeDisabled()
+    await act(async () => contestar(createTestReservation('NO_SHOW')))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('los textos', () => {
+    expect(reservationsEs.detail.cancel.cancelling).toBe('Cancelando…')
+    expect(reservationsEn.detail.cancel.cancelling).toBe('Cancelling…')
+    expect(reservationsEs.detail.noShow.marking).toBe('Marcando…')
+    expect(reservationsEn.detail.noShow.marking).toBe('Marking…')
   })
 })

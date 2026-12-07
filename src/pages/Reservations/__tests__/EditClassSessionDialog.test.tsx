@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditClassSessionDialog } from '../components/EditClassSessionDialog'
 
-const m = vi.hoisted(() => ({ session: vi.fn(), team: vi.fn(), update: vi.fn(), preview: vi.fn(), undo: vi.fn(), remove: vi.fn() }))
+const m = vi.hoisted(() => ({ session: vi.fn(), team: vi.fn(), update: vi.fn(), preview: vi.fn(), undo: vi.fn(), remove: vi.fn(), cancel: vi.fn() }))
+const toast = vi.hoisted(() => vi.fn())
 const access = vi.hoisted(() => ({ allowed: ['reservations:read', 'reservations:update'] as string[] }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -14,7 +15,7 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => access.allowed.includes(p) }) }))
 vi.mock('@/utils/datetime', () => ({
   useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City', formatTime: (d: string) => d.split('T')[1].substring(0, 5) }),
@@ -42,6 +43,7 @@ vi.mock('@/services/classSession.service', () => ({
     getClassSession: () => m.session(),
     updateClassSession: (...a: unknown[]) => m.update(...a),
     removeAttendee: (...a: unknown[]) => m.remove(...a),
+    cancelClassSession: (...a: unknown[]) => m.cancel(...a),
   },
 }))
 
@@ -68,13 +70,14 @@ function diferida<T>() {
   })
   return { promesa, soltar }
 }
+const cerrar = vi.fn()
 const pintar = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return {
     qc,
     ...render(
       <QueryClientProvider client={qc}>
-        <EditClassSessionDialog open onOpenChange={vi.fn()} sessionId="s1" />
+        <EditClassSessionDialog open onOpenChange={cerrar} sessionId="s1" />
       </QueryClientProvider>,
     ),
   }
@@ -350,5 +353,43 @@ describe('EditClassSessionDialog — quitar a alguien con la lista vieja', () =>
     await waitFor(() => expect(m.remove).toHaveBeenCalledWith('v1', 's1', 'r0'))
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] }))
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-sessions', 'v1'] })
+  })
+})
+
+// QA r9 (WARN, red lenta): «Sí, cancelar» cerraba la confirmación al tocarla. Ahora se queda abierta en gris con «Cancelando…» hasta
+// que el SERVIDOR contesta; si falla, sigue abierta con el aviso.
+describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', () => {
+  const abrirConfirmacion = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar clase' }))
+    const confirmacion = await screen.findByRole('alertdialog')
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Sí, cancelar' }))
+    return confirmacion
+  }
+
+  it('🔴 mientras contesta: la confirmación sigue abierta, en gris con «Cancelando…» y un solo envío; al contestar se cierra todo', async () => {
+    const respuesta = diferida<unknown>()
+    m.cancel.mockReturnValue(respuesta.promesa)
+    pintar()
+    const confirmacion = await abrirConfirmacion()
+
+    const boton = await within(confirmacion).findByRole('button', { name: 'Cancelando…' })
+    expect(boton).toBeDisabled()
+    fireEvent.click(boton)
+    expect(m.cancel).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+
+    respuesta.soltar({ id: 's1', status: 'CANCELLED' })
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+  })
+
+  it('🔴 si falla: sigue abierta con el aviso y se puede volver a intentar', async () => {
+    m.cancel.mockRejectedValue({ response: { status: 500, data: { message: 'No se pudo cancelar la clase' } } })
+    pintar()
+    const confirmacion = await abrirConfirmacion()
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo cancelar la clase' })))
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    expect(within(confirmacion).getByRole('button', { name: 'Sí, cancelar' })).not.toBeDisabled()
+    expect(cerrar).not.toHaveBeenCalled()
   })
 })

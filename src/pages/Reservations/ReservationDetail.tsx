@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, Clock, LogIn, MapPin, Phone, Mail, User, Users, X, AlertTriangle, CalendarClock } from 'lucide-react'
+import { CalendarDays, Check, Clock, LogIn, MapPin, Phone, Mail, User, Users, X, AlertTriangle, CalendarClock, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { tableName } from '@/lib/tableName'
@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { nombreCompleto } from '@/lib/nombreCompleto'
 import {
   AlertDialog,
@@ -31,7 +32,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
-import type { RescheduleNotificationChannel } from '@/types/reservation'
+import type { RescheduleNotificationChannel, Reservation } from '@/types/reservation'
 import { avisoPorOmision, CANALES_DE_AVISO, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
 import { CambiarDeClase } from './components/CambiarDeClase'
@@ -66,7 +67,9 @@ export default function ReservationDetail() {
     queryFn: () => reservationService.getReservation(venueId, reservationId!),
     enabled: !!reservationId,
     // hz:ea4f509b:D2 (Codex r8 A#7): «En proceso: se termina sola» la termina el SERVIDOR; mientras siga así, la ficha se relee sola.
-    refetchInterval: query => (query.state.data?.refundStatus === 'PENDING' ? 30_000 : false),
+    // Con un 403 (le quitaron el permiso) deja de consultar; el aviso de carga dice que no tiene permiso (Codex r9 #3).
+    refetchInterval: query =>
+      !esSinPermiso(query.state.error) && query.state.data?.refundStatus === 'PENDING' ? 30_000 : false,
   })
   const { data: reservation, isLoading } = reservationQuery
 
@@ -140,7 +143,10 @@ export default function ReservationDetail() {
 
   const cancelMutation = useMutation({
     mutationFn: () => reservationService.cancelReservation(venueId, reservationId!, cancelReason || undefined),
-    onSuccess: () => {
+    onSuccess: cancelada => {
+      // Codex r9 #3: la respuesta de cancelar ya dice cómo quedó el depósito («en proceso»): la ficha la enseña y, con ella, arranca
+      // la consulta cada 30 s aunque la relectura de abajo falle.
+      queryClient.setQueryData<Reservation>(['reservation', venueId, reservationId], prev => (prev ? { ...prev, ...cancelada } : cancelada))
       toast({ title: t('toasts.cancelSuccess') })
       setShowCancelDialog(false)
       setCancelReason('')
@@ -306,19 +312,19 @@ export default function ReservationDetail() {
         <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:justify-end md:overflow-visible md:px-0 md:pb-0">
           {canConfirm && (
             <Button className="shrink-0" onClick={() => unaVez(confirmMutation)} disabled={confirmMutation.isPending}>
-              <Check className="mr-2 h-4 w-4" />
+              {confirmMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.confirm')}
             </Button>
           )}
           {canCheckIn && (
             <Button className="shrink-0" onClick={() => unaVez(checkInMutation)} disabled={checkInMutation.isPending}>
-              <LogIn className="mr-2 h-4 w-4" />
+              {checkInMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
               {t('actions.checkIn')}
             </Button>
           )}
           {canComplete && (
             <Button className="shrink-0" onClick={() => unaVez(completeMutation)} disabled={completeMutation.isPending}>
-              <Check className="mr-2 h-4 w-4" />
+              {completeMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.complete')}
             </Button>
           )}
@@ -662,7 +668,8 @@ export default function ReservationDetail() {
       </div>
 
       {/* Cancel Dialog */}
-      <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+      {/* QA r9 (red lenta): la confirmación no se cierra al tocar; se queda en gris con «Cancelando…» hasta que el SERVIDOR contesta. */}
+      <AlertDialog open={showCancelDialog} onOpenChange={open => !cancelMutation.isPending && setShowCancelDialog(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('detail.cancel.title')}</AlertDialogTitle>
@@ -678,29 +685,40 @@ export default function ReservationDetail() {
             />
           </div>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
+            <AlertDialogCancel disabled={cancelMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => cancelMutation.mutate()}
+              onClick={e => {
+                e.preventDefault()
+                unaVez(cancelMutation)
+              }}
               disabled={cancelMutation.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {t('detail.cancel.confirm')}
+              {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {cancelMutation.isPending ? t('detail.cancel.cancelling') : t('detail.cancel.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       {/* No Show Dialog */}
-      <AlertDialog open={showNoShowDialog} onOpenChange={setShowNoShowDialog}>
+      <AlertDialog open={showNoShowDialog} onOpenChange={open => !noShowMutation.isPending && setShowNoShowDialog(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('detail.noShow.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('detail.noShow.description')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => noShowMutation.mutate()} disabled={noShowMutation.isPending}>
-              {t('actions.markNoShow')}
+            <AlertDialogCancel disabled={noShowMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault()
+                unaVez(noShowMutation)
+              }}
+              disabled={noShowMutation.isPending}
+            >
+              {noShowMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {noShowMutation.isPending ? t('detail.noShow.marking') : t('actions.markNoShow')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

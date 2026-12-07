@@ -217,11 +217,13 @@
       "description": "¿Estás seguro de que deseas cancelar esta reservación?",
       "reasonLabel": "Razón de cancelación",
       "reasonPlaceholder": "Ingresa la razón (opcional)",
-      "confirm": "Confirmar Cancelación"
+      "confirm": "Confirmar Cancelación",
+      "cancelling": "Cancelando…"
     },
     "noShow": {
       "title": "Marcar como No Show",
-      "description": "¿Confirmas que el cliente no se presentó?"
+      "description": "¿Confirmas que el cliente no se presentó?",
+      "marking": "Marcando…"
     },
     "sections": {
       "guestInfo": "Información del Cliente",
@@ -319,6 +321,7 @@
     "cancelConfirmWithAttendees": "Hay {{count}} asistente(s) registrado(s). Se les notificará de la cancelación.",
     "cancelConfirmEmpty": "Esta acción no se puede deshacer.",
     "confirmCancel": "Sí, cancelar",
+    "cancelling": "Cancelando…",
     "statusCancelled": "Cancelada",
     "statusCompleted": "Completada",
     "attendees": "Asistentes",

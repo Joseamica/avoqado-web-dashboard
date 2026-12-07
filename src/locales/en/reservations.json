@@ -217,11 +217,13 @@
       "description": "Are you sure you want to cancel this reservation?",
       "reasonLabel": "Cancellation reason",
       "reasonPlaceholder": "Enter reason (optional)",
-      "confirm": "Confirm Cancellation"
+      "confirm": "Confirm Cancellation",
+      "cancelling": "Cancelling…"
     },
     "noShow": {
       "title": "Mark as No Show",
-      "description": "Confirm that the guest did not show up?"
+      "description": "Confirm that the guest did not show up?",
+      "marking": "Marking…"
     },
     "sections": {
       "guestInfo": "Guest Information",
@@ -319,6 +321,7 @@
     "cancelConfirmWithAttendees": "There are {{count}} attendee(s) registered. They will be notified of the cancellation.",
     "cancelConfirmEmpty": "This action cannot be undone.",
     "confirmCancel": "Yes, cancel",
+    "cancelling": "Cancelling…",
     "statusCancelled": "Cancelled",
     "statusCompleted": "Completed",
     "attendees": "Attendees",

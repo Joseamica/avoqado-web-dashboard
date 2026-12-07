@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
 import { AlertTriangle, Loader2, Trash2, Users, X } from 'lucide-react'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -163,13 +163,22 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
       queryClient.invalidateQueries({ queryKey: ['class-session', venueId, sessionId] })
       // Cambiar coach, hora o cupo cambia el pago de la clase.
       queryClient.invalidateQueries({ queryKey: ['staff-pay', venueId] })
+      setConfirmarCancelar(false)
       onOpenChange(false)
     },
     onError: (err: any) => {
       const msg = err?.response?.data?.message ?? t('toasts.error')
       toast({ title: msg, variant: 'destructive' })
     },
+    onSettled: () => {
+      cancelando.current = false
+    },
   })
+
+  // QA r9 (red lenta): la confirmación de «Cancelar clase» se queda abierta en gris hasta que el SERVIDOR contesta. El candado
+  // síncrono evita el segundo envío de un doble clic (`isPending` llega un render tarde).
+  const [confirmarCancelar, setConfirmarCancelar] = useState(false)
+  const cancelando = useRef(false)
 
   // Cancel mutation
   const cancelMutation = useMutation({
@@ -545,7 +554,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
             <DialogFooter className="pt-2 flex-col sm:flex-row gap-2">
               {/* Cancel session button (destructive, with confirmation) */}
               {!isReadOnly && (
-                <AlertDialog>
+                <AlertDialog open={confirmarCancelar} onOpenChange={open => !cancelMutation.isPending && setConfirmarCancelar(open)}>
                   <AlertDialogTrigger asChild>
                     <Button type="button" variant="destructive" size="sm" className="mr-auto gap-1.5">
                       <Trash2 className="h-3.5 w-3.5" />
@@ -570,13 +579,21 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
+                      <AlertDialogCancel disabled={cancelMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
                       <AlertDialogAction
-                        onClick={() => cancelMutation.mutate()}
+                        onClick={e => {
+                          e.preventDefault()
+                          if (cancelando.current) return
+                          cancelando.current = true
+                          cancelMutation.mutate()
+                        }}
+                        disabled={cancelMutation.isPending}
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                       >
                         {cancelMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                        {t('classSession.confirmCancel', { defaultValue: 'Sí, cancelar' })}
+                        {cancelMutation.isPending
+                          ? t('classSession.cancelling', { defaultValue: 'Cancelando…' })
+                          : t('classSession.confirmCancel', { defaultValue: 'Sí, cancelar' })}
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
