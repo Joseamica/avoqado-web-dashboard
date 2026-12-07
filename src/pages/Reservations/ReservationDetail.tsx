@@ -637,6 +637,22 @@ export default function ReservationDetail() {
                     </span>
                   </div>
                 )}
+                {/* hz:ea4f509b:D2: la devolución pedida al cancelar la termina el SERVIDOR solo; si Stripe no la acepta, el dueño ve por qué. */}
+                {reservation.depositStatus === 'PAID' && reservation.refundStatus === 'PENDING' && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-muted-foreground">{t('detail.deposit.refund')}</span>
+                    <span className="font-medium text-right">{t('detail.deposit.refundInProgress')}</span>
+                  </div>
+                )}
+                {reservation.depositStatus === 'PAID' && reservation.refundStatus === 'FAILED' && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between gap-4">
+                      <span className="text-muted-foreground">{t('detail.deposit.refund')}</span>
+                      <span className="font-medium text-destructive text-right">{t('detail.deposit.refundFailed')}</span>
+                    </div>
+                    {reservation.refundFailedReason && <p className="text-xs text-muted-foreground">{reservation.refundFailedReason}</p>}
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -170,6 +170,39 @@ describe('ReservationDetail — D681: depósito sin pagar', () => {
   })
 })
 
+// hz:ea4f509b:D2 (dirección A): la devolución pedida al cancelar la termina el SERVIDOR; el panel dice que va en proceso, o por qué falló.
+describe('ReservationDetail — devolución del depósito', () => {
+  const cancelada = (extra: Partial<Reservation>) =>
+    ({ ...createTestReservation('CANCELLED'), depositAmount: 300, depositStatus: 'PAID', ...extra }) as Reservation
+
+  it('en proceso: «Pagado» y la devolución «en proceso», nunca sólo el pago', async () => {
+    mockReservation = cancelada({ refundStatus: 'PENDING' })
+    await renderDetail()
+    expect(screen.getByText('depositStatus.PAID')).toBeDefined()
+    expect(screen.getByText('detail.deposit.refundInProgress')).toBeDefined()
+  })
+
+  it('🔴 falló: lo dice con su motivo', async () => {
+    mockReservation = cancelada({ refundStatus: 'FAILED', refundFailedReason: 'El negocio no tiene una cuenta de Stripe activa' })
+    await renderDetail()
+    expect(screen.getByText('detail.deposit.refundFailed')).toBeDefined()
+    expect(screen.getByText('El negocio no tiene una cuenta de Stripe activa')).toBeDefined()
+  })
+
+  it('devuelta o sin devolución pedida: ninguna fila de devolución', async () => {
+    mockReservation = cancelada({ depositStatus: 'REFUNDED', refundStatus: 'SUCCEEDED' })
+    await renderDetail()
+    expect(screen.getByText('depositStatus.REFUNDED')).toBeDefined()
+    expect(screen.queryByText('detail.deposit.refund')).toBeNull()
+  })
+
+  it('los textos', () => {
+    expect(reservationsEs.detail.deposit.refundInProgress).toBe('En proceso: se termina sola')
+    expect(reservationsEs.depositStatus.FORFEITED).toBe('Retenido')
+    expect(reservationsEn.detail.deposit.refundFailed).toBe('Could not refund')
+  })
+})
+
 describe('ReservationDetail — Action Buttons by Status', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -972,7 +1005,12 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
 
     await waitFor(() => expect(svc.rescheduleClass).toHaveBeenCalledTimes(1))
-    expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', { classSessionId: 'sess-3', spotIds: ['0-0'] })
+    expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+      classSessionId: 'sess-3',
+      spotIds: ['0-0'],
+      expectedStartsAt: expect.any(String),
+      changeKey: expect.any(String),
+    })
     expect(svc.reschedule).not.toHaveBeenCalled()
     // La de ahora quedó cancelada: el panel abre la reserva nueva.
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-nueva', { replace: true }))
@@ -989,7 +1027,12 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(confirmar.disabled).toBe(false)
     fireEvent.click(confirmar)
     await waitFor(() =>
-      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', { classSessionId: 'sess-2', spotIds: ['0-1'] }),
+      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+        classSessionId: 'sess-2',
+        spotIds: ['0-1'],
+        expectedStartsAt: expect.any(String),
+        changeKey: expect.any(String),
+      }),
     )
   })
 
@@ -1109,7 +1152,12 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(screen.queryByText('detail.changeClass.pickSpots')).toBeNull()
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
     await waitFor(() =>
-      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', { classSessionId: 'sess-3', spotIds: undefined }),
+      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
+        classSessionId: 'sess-3',
+        spotIds: undefined,
+        expectedStartsAt: expect.any(String),
+        changeKey: expect.any(String),
+      }),
     )
   })
 })

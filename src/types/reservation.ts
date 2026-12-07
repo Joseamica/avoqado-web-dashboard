@@ -3,7 +3,7 @@ import type { LayoutConfig } from '@/pages/Menu/Services/ClassLayoutEditor'
 
 export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW'
 export type ReservationChannel = 'DASHBOARD' | 'WEB' | 'PHONE' | 'WHATSAPP' | 'APP' | 'WALK_IN' | 'THIRD_PARTY'
-export type DepositStatus = 'PENDING' | 'PAID' | 'REFUNDED'
+export type DepositStatus = 'PENDING' | 'CARD_HOLD' | 'PAID' | 'REFUNDED' | 'FORFEITED' | 'EXPIRED' | 'DISPUTED'
 export type WaitlistStatus = 'WAITING' | 'NOTIFIED' | 'PROMOTED' | 'CANCELLED' | 'EXPIRED'
 
 export interface Reservation {
@@ -85,6 +85,9 @@ export interface Reservation {
   } | null
   depositAmount: number | null
   depositStatus: DepositStatus | null
+  /** hz:ea4f509b:D2: la devolución del depósito al cancelar. Opcionales: un server previo no los manda. */
+  refundStatus?: 'PENDING' | 'SUCCEEDED' | 'FAILED' | null
+  refundFailedReason?: string | null
   confirmedAt: string | null
   checkedInAt: string | null
   completedAt: string | null

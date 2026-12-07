@@ -57,7 +57,11 @@
   "depositStatus": {
     "PENDING": "Pendiente",
     "PAID": "Pagado",
-    "REFUNDED": "Reembolsado"
+    "REFUNDED": "Reembolsado",
+    "CARD_HOLD": "Tarjeta apartada",
+    "FORFEITED": "Retenido",
+    "EXPIRED": "Vencido",
+    "DISPUTED": "En disputa"
   },
   "stats": {
     "todayCount": "Hoy",
@@ -167,7 +171,10 @@
       "title": "Depósito",
       "amount": "Monto",
       "status": "Estado",
-      "waiting": "Esperando pago"
+      "waiting": "Esperando pago",
+      "refund": "Devolución",
+      "refundInProgress": "En proceso: se termina sola",
+      "refundFailed": "No se pudo devolver"
     },
     "changeClass": {
       "title": "Cambiar a otra clase",

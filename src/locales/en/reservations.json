@@ -57,7 +57,11 @@
   "depositStatus": {
     "PENDING": "Pending",
     "PAID": "Paid",
-    "REFUNDED": "Refunded"
+    "REFUNDED": "Refunded",
+    "CARD_HOLD": "Card on hold",
+    "FORFEITED": "Kept",
+    "EXPIRED": "Expired",
+    "DISPUTED": "Disputed"
   },
   "stats": {
     "todayCount": "Today",
@@ -167,7 +171,10 @@
       "title": "Deposit",
       "amount": "Amount",
       "status": "Status",
-      "waiting": "Awaiting payment"
+      "waiting": "Awaiting payment",
+      "refund": "Refund",
+      "refundInProgress": "In progress: it finishes on its own",
+      "refundFailed": "Could not refund"
     },
     "changeClass": {
       "title": "Move to another class",

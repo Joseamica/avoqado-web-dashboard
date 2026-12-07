@@ -139,7 +139,7 @@ export const reservationService = {
   async rescheduleClass(
     venueId: string,
     id: string,
-    data: { classSessionId: string; spotIds?: string[]; expectedStartsAt?: string },
+    data: { classSessionId: string; spotIds?: string[]; expectedStartsAt?: string; changeKey?: string },
   ): Promise<Reservation> {
     // hz:ea4f509b:D2: cancela la vieja y reserva la nueva en un paso; responde la reserva NUEVA.
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule-class`, data)

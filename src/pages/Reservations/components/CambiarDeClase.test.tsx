@@ -78,4 +78,32 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     await waitFor(() => expect(screen.getByRole('radio').getAttribute('aria-checked')).toBe('false'))
     expect((screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement).disabled).toBe(true)
   })
+
+  // hz:ea4f509b:D2 (dirección B): la respuesta se perdió y RECEPCIÓN toca «Cambiar» otra vez con lo mismo: misma llave, y el SERVIDOR
+  // contesta la nueva que ya hizo. Elegir otra vez la clase es otro cambio: otra llave.
+  it('🔴 reintentar lo mismo manda la MISMA llave; volver a elegir la clase, otra', async () => {
+    reservas.rescheduleClass.mockRejectedValue({ response: { data: { message: 'Sin conexión' } } })
+    pintar()
+
+    fireEvent.click(await screen.findByRole('radio'))
+    const cambiar = () => fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+    cambiar()
+    await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect((screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement).disabled).toBe(false),
+    )
+    cambiar()
+    await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('radio'))
+    await waitFor(() =>
+      expect((screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement).disabled).toBe(false),
+    )
+    cambiar()
+    await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(3))
+
+    const llaves = reservas.rescheduleClass.mock.calls.map(c => (c[2] as { changeKey?: string }).changeKey)
+    expect(llaves[0]).toMatch(/^[A-Za-z0-9_-]{8,100}$/)
+    expect(llaves[1]).toBe(llaves[0])
+    expect(llaves[2]).not.toBe(llaves[0])
+  })
 })

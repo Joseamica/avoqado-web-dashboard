@@ -63,6 +63,9 @@ export function CambiarDeClase({
   const [horaVista, setHoraVista] = useState<string>()
   const [spots, setSpots] = useState<string[]>([])
   const enviando = useRef(false)
+  // hz:ea4f509b:D2 (dirección B): la llave de ESTE cambio. Volver a tocar «Cambiar» con lo mismo elegido (la respuesta se perdió) manda la
+  // misma y el SERVIDOR contesta la nueva que ya hizo; elegir otra clase u otros lugares es otro cambio, con otra llave.
+  const llave = useRef<string | null>(null)
 
   const personas = reservation.partySize
   const productName = reservation.product?.name ?? ''
@@ -90,15 +93,18 @@ export function CambiarDeClase({
   const marcados = spots.filter(id => !ocupados.has(id))
 
   const elegirClase = (s: ClassSession) => {
+    llave.current = null
     setSessionId(s.id)
     setHoraVista(s.startsAt)
     setSpots(conMapa ? lugaresIniciales(layout, reservation.spotIds ?? [], lugaresOcupados(s, reservation.id), personas) : [])
   }
-  const tocarLugar = (id: string) =>
+  const tocarLugar = (id: string) => {
+    llave.current = null
     setSpots(antes => {
       const prev = antes.filter(x => !ocupados.has(x))
       return prev.includes(id) ? prev.filter(x => x !== id) : personas === 1 ? [id] : prev.length < personas ? [...prev, id] : prev
     })
+  }
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -106,6 +112,7 @@ export function CambiarDeClase({
         classSessionId: sessionId!,
         spotIds: conMapa ? marcados : undefined,
         expectedStartsAt: horaVista,
+        changeKey: (llave.current ??= crypto.randomUUID()),
       }),
     onSuccess: nueva => {
       toast({ title: t('detail.changeClass.success') })
