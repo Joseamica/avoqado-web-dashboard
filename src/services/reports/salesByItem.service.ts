@@ -23,6 +23,8 @@ export type GroupByOption =
   | 'source'
   | 'serviceOption'
   | 'itemType'
+  /** Marca del producto (hz:5fad4f26:D18): un renglón por marca y uno «Sin marca». */
+  | 'brand'
 
 export interface ItemSalesMetrics {
   productId: string | null
@@ -69,6 +71,8 @@ export interface ItemSalesMetrics {
   unitsInsidePackages?: number
   /** `unitsSold + unitsInsidePackages`. Sólo con `groupBy = 'none'`. */
   totalUnits?: number
+  /** «Mostrar por: Marca» (Codex D18 #9): el renglón de lo que NO tiene marca. El panel lo nombra en su idioma («Sin marca», «No brand»). */
+  noBrand?: true
 }
 
 export interface TimePeriodItemMetrics {

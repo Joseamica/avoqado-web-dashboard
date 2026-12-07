@@ -56,6 +56,8 @@ import {
 } from '@/pages/Menu/Products/components/SelectorIva'
 import { VariantNotice } from '@/features/product-variants/components/VariantNotice'
 import { sinCamposDelPadre } from '@/features/product-variants/families'
+import { MarcaDelProductoField } from './components/MarcaDelProductoField'
+import { limpiarMarca, marcasKey } from './marcaDelProducto'
 import { codigoDelError } from '@/features/product-variants/errors'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
@@ -196,6 +198,8 @@ export default function ProductId() {
         inventoryMethod: trackInventory ? inventoryMethod : null,
         // IVA por producto (6b): sólo si el dueño lo cambió (reenviar el mismo IVA no es un cambio)
         ...(iva && iva !== data?.ivaTratamiento ? { ivaTratamiento: iva } : {}),
+        // Marca (hz:5fad4f26:D18): sólo si cambió; quien no usa marcas manda lo mismo que antes. `null` = quitarla.
+        ...(limpiarMarca(formValues.brand) !== (data?.brand ?? null) ? { brand: limpiarMarca(formValues.brand) } : {}),
       }
 
       // El costo por cantidad viaja si cambió. hz:7dc9092c:D19: al cambiar la forma de venta se pide de nuevo (pieza ↔ kilo), y
@@ -224,6 +228,7 @@ export default function ProductId() {
         description: t('products.detail.toasts.savedDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
+      queryClient.invalidateQueries({ queryKey: marcasKey(venueId) }) // una marca nueva sale en el selector de los demás productos
       setIva(undefined)
       setBloqueosIva(undefined)
       queryClient.invalidateQueries({ queryKey: IVA_QUERY_KEY(venueId!) })
@@ -289,6 +294,7 @@ export default function ProductId() {
       gtin: '',
       name: '',
       description: '',
+      brand: '',
       price: '',
       type: 'REGULAR',
       imageUrl: '',
@@ -413,6 +419,7 @@ export default function ProductId() {
       gtin: data.gtin || '',
       name: data.name || '',
       description: data.description || '',
+      brand: data.brand || '',
       price: (data.price ?? '').toString(),
       type: data.type || 'REGULAR',
       imageUrl: data.imageUrl || '',
@@ -682,6 +689,21 @@ export default function ProductId() {
                         />
                       </FormControl>
                       <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {/* Marca (hz:5fad4f26:D18): datos generales, sólo para reportes. Cada variante lleva la suya. */}
+                <FormField
+                  control={form.control}
+                  name="brand"
+                  render={({ field }) => (
+                    <FormItem>
+                      <MarcaDelProductoField
+                        venueId={venueId}
+                        value={field.value}
+                        onChange={marca => form.setValue('brand', marca ?? '', { shouldDirty: true })}
+                      />
                     </FormItem>
                   )}
                 />
