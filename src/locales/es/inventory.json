@@ -272,10 +272,11 @@
         "undo": "Deshacer",
         "undoneBy": "Deshecha por {{who}} · {{when}}",
         "confirmTitle": "¿Deshacer esta producción?",
-        "confirmDescription": "Se quitarán {{items}}. Si ya se vendieron, la existencia puede quedar en negativo. La producción se queda en el historial, marcada como deshecha.",
+        "confirmDescription": "Se quitarán {{items}}. Si ya se vendieron, la existencia puede quedar en negativo; lo que de esta tanda ya caducó no se vuelve a quitar. La producción se queda en el historial, marcada como deshecha.",
         "confirmUndo": "Sí, deshacer",
         "cancel": "Cancelar",
         "undone": "Producción deshecha",
+        "alreadyExpired": "De «{{name}}», {{quantity}} ya habían caducado y no se volvieron a quitar.",
         "alreadyUndone": "Esa producción ya estaba deshecha; no se quitó nada otra vez.",
         "undoFailed": "No sabemos si se deshizo. Intenta otra vez: no se quita dos veces.",
         "loadError": "No se pudo cargar el historial. Revisa tu conexión e intenta otra vez."

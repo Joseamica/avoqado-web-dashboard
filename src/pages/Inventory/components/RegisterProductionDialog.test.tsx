@@ -147,6 +147,97 @@ describe('RegisterProductionDialog', () => {
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: p.alreadyRegistered }))
   })
 
+  it('QA en navegador: sin respuesta, la lista vuelve a preguntar (la «Última producción» no se queda vieja)', async () => {
+    register.mockRejectedValueOnce({ message: 'Network Error' })
+    abrir()
+    fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
+    const antes = listRawMaterials.mock.calls.length
+    await userEvent.click(boton())
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: p.notConfirmed })))
+    await waitFor(() => expect(listRawMaterials.mock.calls.length).toBeGreaterThan(antes))
+  })
+
+  it('Codex código r3 #1: registrar otra cosa en medio NO borra la clave de la tanda en duda', async () => {
+    // Conchas: se pierde la respuesta (el SERVIDOR sí la registró como r1).
+    register.mockRejectedValueOnce({ message: 'Network Error' })
+    const primero = abrir()
+    fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
+    await userEvent.click(boton())
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(1))
+    const clave = register.mock.calls[0][1].idempotencyKey
+    primero.vista.unmount()
+
+    // Bolillos: salen bien.
+    register.mockResolvedValueOnce(ok({ runId: 'r2', replayed: false }))
+    const segundo = abrir()
+    fireEvent.change(await screen.findByLabelText('Cantidad de Bolillo horneado'), { target: { value: '12' } })
+    await userEvent.click(boton())
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(segundo.onOpenChange).toHaveBeenCalledWith(false))
+    segundo.vista.unmount()
+
+    // Las mismas 40 conchas, con la lista ya enseñando r1 como la última: misma clave, el SERVIDOR devuelve lo guardado.
+    listRawMaterials.mockImplementation(async () => pagina([{ ...CONCHA, currentStock: '38', lastProduction: { ...ULTIMA, runId: 'r1' } }]))
+    register.mockResolvedValueOnce(ok({ runId: 'r1', replayed: true }))
+    abrir()
+    fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
+    await userEvent.click(boton())
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(3))
+    expect(register.mock.calls[2][1]).toEqual(register.mock.calls[0][1])
+    expect(register.mock.calls[2][1].idempotencyKey).toBe(clave)
+  })
+
+  it('Codex código r3 #1: corregir la cantidad de la tanda en duda manda lo que veía ese envío (el SERVIDOR pregunta)', async () => {
+    register.mockRejectedValueOnce({ message: 'Network Error' })
+    const primero = abrir()
+    fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
+    await userEvent.click(boton())
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(1))
+    primero.vista.unmount()
+
+    listRawMaterials.mockImplementation(async () => pagina([{ ...CONCHA, currentStock: '38', lastProduction: { ...ULTIMA, runId: 'r1' } }]))
+    register.mockResolvedValueOnce(ok({ runId: 'r9', replayed: false }))
+    abrir()
+    fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '45' } })
+    await userEvent.click(boton())
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(2))
+    // Lo que veía el envío sin respuesta (r-ultima), no la r1 que trae la lista: si r1 fue ese envío, el SERVIDOR pregunta.
+    expect(register.mock.calls[1][1].items).toEqual([{ rawMaterialId: 'c-concha', quantity: 45, lastSeenProductionRunId: 'r-ultima' }])
+    expect(register.mock.calls[1][1].idempotencyKey).not.toBe(register.mock.calls[0][1].idempotencyKey)
+  })
+
+  it('Codex código r3 #2: mientras el envío no se resuelve no se edita, y «Sí» reenvía ESE envío', async () => {
+    let contestar: (e: unknown) => void = () => undefined
+    register.mockImplementationOnce(() => new Promise((_, rechazar) => (contestar = rechazar)))
+    abrir()
+    fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
+    await userEvent.click(boton())
+    await waitFor(() => expect(cantidadDe('Concha horneada')).toBeDisabled())
+    expect(cantidadDe('Bolillo horneado')).toBeDisabled()
+    contestar(
+      otraTanda([
+        {
+          rawMaterialId: 'c-concha',
+          name: 'Concha horneada',
+          unit: 'PIECE',
+          lastProductionRunId: 'r-60',
+          unseen: [{ runId: 'r-60', quantity: '60', createdAt: '2026-12-07T16:35:00.000Z', createdByName: null, undoneAt: null }],
+          moreUnseen: false,
+        },
+      ]),
+    )
+    const pregunta = await screen.findByRole('alertdialog')
+    // Con la pregunta abierta tampoco se edita.
+    expect(cantidadDe('Concha horneada')).toBeDisabled()
+    register.mockResolvedValueOnce(ok({ runId: 'r2', replayed: false }))
+    await userEvent.click(within(pregunta).getByRole('button', { name: p.anotherBatch.yes }))
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(2))
+    expect(register.mock.calls[1][1]).toEqual({
+      idempotencyKey: register.mock.calls[0][1].idempotencyKey,
+      items: [{ rawMaterialId: 'c-concha', quantity: 40, lastSeenProductionRunId: 'r-60' }],
+    })
+  })
+
   it('ya hay otra que no vio: pregunta «¿Es otra tanda?» con TODAS; «Sí» reenvía la misma clave aceptando sólo lo enseñado', async () => {
     register.mockRejectedValueOnce(
       otraTanda([
@@ -354,6 +445,75 @@ describe('Últimas producciones y «Deshacer» (founder, 7-dic)', () => {
     await userEvent.click(within(historial).getByRole('button', { name: p.runs.undo }))
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: p.runs.confirmUndo }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: p.runs.alreadyUndone })))
+  })
+
+  it('QA en navegador: doble clic en «Sí, deshacer» manda UNA petición', async () => {
+    listRuns.mockResolvedValue(pagina([corrida()]))
+    let terminar: (v: unknown) => void = () => undefined
+    undo.mockImplementation(() => new Promise(r => (terminar = r)))
+    abrir()
+    const historial = await historialCargado()
+    await userEvent.click(within(historial).getByRole('button', { name: p.runs.undo }))
+    const si = within(await screen.findByRole('alertdialog')).getByRole('button', { name: p.runs.confirmUndo })
+    fireEvent.click(si)
+    fireEvent.click(si)
+    await waitFor(() => expect(undo).toHaveBeenCalled())
+    terminar(ok({ runId: 'r1', alreadyUndone: false }))
+    await waitFor(() => expect(toast).toHaveBeenCalled())
+    expect(undo).toHaveBeenCalledTimes(1)
+  })
+
+  it('Codex código r3 #6: si parte de la tanda ya había caducado, lo dice al terminar', async () => {
+    listRuns.mockResolvedValue(pagina([corrida()]))
+    undo.mockResolvedValue(
+      ok({
+        runId: 'r1',
+        alreadyUndone: false,
+        items: [{ rawMaterialId: 'c-concha', name: 'Concha horneada', unit: 'PIECE', quantity: '40', alreadyExpired: '10' }],
+      }),
+    )
+    abrir()
+    const historial = await historialCargado()
+    await userEvent.click(within(historial).getByRole('button', { name: p.runs.undo }))
+    const confirmar = await screen.findByRole('alertdialog')
+    expect(within(confirmar).getByText(/lo que de esta tanda ya caducó no se vuelve a quitar/)).toBeInTheDocument()
+    await userEvent.click(within(confirmar).getByRole('button', { name: p.runs.confirmUndo }))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: p.runs.undone,
+          description: 'De «Concha horneada», 10 piezas ya habían caducado y no se volvieron a quitar.',
+        }),
+      ),
+    )
+  })
+
+  it('Codex código r3 #7: sin red no se queda en pausa con los botones apagados; falla y se puede cerrar', async () => {
+    listRuns.mockResolvedValue(pagina([corrida()]))
+    undo.mockRejectedValue({ message: 'Network Error' })
+    abrir()
+    const historial = await historialCargado()
+    onlineManager.setOnline(false)
+    await userEvent.click(within(historial).getByRole('button', { name: p.runs.undo }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: p.runs.confirmUndo }))
+    await waitFor(() => expect(undo).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: p.runs.undoFailed })))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  })
+
+  it('Codex código r3 #8: deshacer una tanda de muchos insumos refresca las listas una vez, no una por insumo', async () => {
+    const muchos = Array.from({ length: 30 }, (_, n) => ({ rawMaterialId: `c-${n}`, name: `Pieza ${n}`, unit: 'PIECE', quantity: '1' }))
+    listRuns.mockResolvedValue(pagina([corrida({ items: muchos })]))
+    undo.mockResolvedValue(ok({ runId: 'r1', alreadyUndone: false }))
+    const { qc } = abrir()
+    const historial = await screen.findByTestId('production-runs')
+    await within(historial).findByText(/Pieza 0: 1 piezas/)
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    await userEvent.click(within(historial).getByRole('button', { name: p.runs.undo }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: p.runs.confirmUndo }))
+    await waitFor(() => expect(toast).toHaveBeenCalled())
+    const deLista = invalidar.mock.calls.filter(([f]) => JSON.stringify(f?.queryKey) === JSON.stringify(['rawMaterials', 'v1']))
+    expect(deLista).toHaveLength(1)
   })
 
   it('un rechazo (piezas retenidas): dice el mensaje del SERVIDOR', async () => {

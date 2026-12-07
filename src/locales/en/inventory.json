@@ -272,10 +272,11 @@
         "undo": "Undo",
         "undoneBy": "Undone by {{who}} · {{when}}",
         "confirmTitle": "Undo this production?",
-        "confirmDescription": "This will take out {{items}}. If they were already sold, stock may go negative. The production stays in the history, marked as undone.",
+        "confirmDescription": "This will take out {{items}}. If they were already sold, stock may go negative; what already expired from this batch is not taken out again. The production stays in the history, marked as undone.",
         "confirmUndo": "Yes, undo",
         "cancel": "Cancel",
         "undone": "Production undone",
+        "alreadyExpired": "Of «{{name}}», {{quantity}} had already expired and were not taken out again.",
         "alreadyUndone": "That production was already undone; nothing was taken out again.",
         "undoFailed": "We don't know if it was undone. Try again: it won't be taken out twice.",
         "loadError": "Couldn't load the history. Check your connection and try again."

@@ -196,6 +196,14 @@ export interface PaginaDeCorridas {
 /** Con tope: sin respuesta en 30 s el panel dice «no sabemos si se registró» y el mismo toque reenvía la misma clave. */
 const TIEMPO_LIMITE_DE_PRODUCCION_MS = 30_000
 
+/** `alreadyExpired`: lo de esa tanda que ya había caducado; salió del inventario antes y no se vuelve a quitar. */
+export interface ResultadoDeDeshacer {
+  runId: string
+  alreadyUndone: boolean
+  undoneAt: string
+  items: Array<{ rawMaterialId: string; name: string; unit: string; quantity: string; newStock?: string; alreadyExpired?: string }>
+}
+
 export const productionApi = {
   listRawMaterials: (venueId: string, params: { search?: string; offset?: number; limit?: number }) =>
     api.get<{ success: boolean; data: PaginaDeInsumosDeProduccion }>(
@@ -212,7 +220,7 @@ export const productionApi = {
     api.get<{ success: boolean; data: PaginaDeCorridas }>(`/api/v1/dashboard/venues/${venueId}/inventory/production/runs`, { params }),
 
   undo: (venueId: string, runId: string) =>
-    api.post<{ success: boolean; data: { runId: string; alreadyUndone: boolean } }>(
+    api.post<{ success: boolean; data: ResultadoDeDeshacer }>(
       `/api/v1/dashboard/venues/${venueId}/inventory/production/${runId}/undo`,
       undefined,
       // Repetible: una producción deshecha no se deshace otra vez (el SERVIDOR contesta `alreadyUndone`).

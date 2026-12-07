@@ -3,11 +3,13 @@
  * que va dentro de la receta del producto que se vende) y entran como un lote cada una. Y «Deshacer producción» en el historial.
  *
  * Sin dobles, dirección A (founder, 7-dic): la verdad la da el SERVIDOR, no el navegador.
- * - La clave del toque vive en memoria (`intentos`), atada a lo que se capturó: el reintento del MISMO registro, aunque se cierre y
- *   se vuelva a abrir el diálogo, manda la misma clave y el SERVIDOR devuelve lo ya guardado.
- * - Cada renglón manda la última producción de ese insumo que la pantalla enseñaba cuando se empezó a teclear. Si ya hay otra, el
- *   SERVIDOR no suma y contesta cuáles; aquí se pregunta «¿Es otra tanda?».
- * - Cualquier respuesta que no es 2xx deja el formulario abierto con lo tecleado.
+ * - Cada envío sin respuesta segura se queda en memoria (`intentos`) con su clave y lo que veía, aunque después se registre otra
+ *   cosa: volver a mandar lo mismo, aunque se cierre y se vuelva a abrir el diálogo, usa esa clave y el SERVIDOR devuelve lo ya
+ *   guardado (Codex código r3 #1).
+ * - Cada renglón manda la última producción de ese insumo que la pantalla enseñaba cuando se empezó a teclear (o la que veía un
+ *   envío de ese insumo que sigue sin respuesta). Si ya hay otra, el SERVIDOR no suma y contesta cuáles; aquí se pregunta «¿Es otra
+ *   tanda?», y «Sí» reenvía exactamente ese envío (Codex código r3 #2).
+ * - Cualquier respuesta que no es 2xx deja el formulario abierto con lo tecleado; mientras un envío no se resuelve, no se edita.
  */
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -52,11 +54,15 @@ export function leerCantidad(texto: string): number | '' | null {
   return n > 0 && n <= 999_999 ? n : null
 }
 
+type Renglon = RegistroDeProduccion['items'][number]
+type Intento = { huella: string; clave: string; items: Renglon[] }
+
 /**
- * El último toque de cada sucursal, en memoria de esta pestaña (Codex r5 #1: sobrevive a cerrar y abrir el diálogo). Recargar la
- * página la pierde: ahí queda la última producción a la vista junto al campo.
+ * Los envíos de cada sucursal que siguen sin respuesta segura, en memoria de esta pestaña: sobreviven a cerrar y abrir el diálogo
+ * (Codex r5 #1) y a registrar otra cosa en medio (código r3 #1). Se van al tener respuesta (registrada, ya estaba, o rechazada).
+ * Recargar la página los pierde: ahí queda la última producción a la vista junto al campo.
  */
-const intentos = new Map<string, { huella: string; clave: string }>()
+const intentos = new Map<string, Intento[]>()
 /** Para las pruebas. */
 export const olvidarIntentos = () => intentos.clear()
 
@@ -66,13 +72,30 @@ const huellaDe = (items: { rawMaterialId: string; quantity: number }[]) =>
     .map(i => `${i.rawMaterialId}:${i.quantity.toFixed(3)}`)
     .join('|')
 
-function claveDelToque(venueId: string, items: { rawMaterialId: string; quantity: number }[]) {
+/** Lo mismo que un envío sin respuesta: ese envío, tal cual (su clave y lo que veía). Si no, uno nuevo con su propia clave. */
+function envioDe(venueId: string, items: Renglon[]): Intento {
   const huella = huellaDe(items)
-  const previo = intentos.get(venueId)
-  if (previo?.huella === huella) return previo.clave
-  const clave = `prod-${crypto.randomUUID()}`
-  intentos.set(venueId, { huella, clave })
-  return clave
+  const pendientes = intentos.get(venueId) ?? []
+  const previo = pendientes.find(p => p.huella === huella)
+  if (previo) return previo
+  const nuevo = { huella, clave: `prod-${crypto.randomUUID()}`, items }
+  intentos.set(venueId, [...pendientes, nuevo])
+  return nuevo
+}
+
+const soltarEnvio = (venueId: string, clave: string) =>
+  intentos.set(
+    venueId,
+    (intentos.get(venueId) ?? []).filter(p => p.clave !== clave),
+  )
+
+/** Lo que veía el envío más viejo sin respuesta que trae ese insumo: quizá sí se registró, y la pantalla no lo puede saber. */
+function vistaPendiente(venueId: string, insumoId: string): { vista: string | null } | undefined {
+  for (const p of intentos.get(venueId) ?? []) {
+    const r = p.items.find(i => i.rawMaterialId === insumoId)
+    if (r) return { vista: r.lastSeenProductionRunId ?? null }
+  }
+  return undefined
 }
 
 type Respuesta = { status?: number; data?: { message?: unknown; code?: unknown; details?: { found?: unknown } } }
@@ -84,6 +107,13 @@ const mensajeDe = (r: Respuesta | undefined) =>
 function useCantidad() {
   const { formatUnitWithQuantity } = useUnitTranslation()
   return (cantidad: number | string | null, unidad: string) => `${cantidad ?? '?'} ${formatUnitWithQuantity(Number(cantidad ?? 0), unidad)}`
+}
+
+/** Una vez por operación, no por renglón: una tanda de cien insumos pedía cien veces las mismas listas (Codex código r3 #8). */
+function refrescarInsumos(queryClient: ReturnType<typeof useQueryClient>, venueId: string, ids: string[]) {
+  invalidateStockOverviewQueries(queryClient, venueId, { kind: 'ingredient', id: ids[0] })
+  for (const id of ids.slice(1)) queryClient.invalidateQueries({ queryKey: inventoryKeys.rawMaterialMovements(venueId, id) })
+  queryClient.invalidateQueries({ queryKey: inventoryKeys.history(venueId) })
 }
 
 /** «Últimas producciones» con «Deshacer» (founder, 7-dic). */
@@ -108,16 +138,27 @@ function UltimasProducciones({ venueId, open }: { venueId: string; open: boolean
   const lista = (corridas.data?.pages ?? []).flatMap(p => p.items)
   const total = corridas.data?.pages[0]?.total ?? 0
 
+  // El doble clic llega antes de que se apague el botón: un candado síncrono, como en «Registrar» (QA en navegador: 2 POST).
+  const deshaciendo = useRef(false)
   const deshacer = useMutation({
+    // Sin red no se queda en pausa con los botones apagados (y sale sola al volver): falla al momento y se puede cerrar (código r3 #7).
+    networkMode: 'always',
     mutationFn: (corrida: CorridaDeProduccion) => productionApi.undo(venueId, corrida.runId),
     onSuccess: (respuesta, corrida) => {
-      for (const i of corrida.items) invalidateStockOverviewQueries(queryClient, venueId, { kind: 'ingredient', id: i.rawMaterialId })
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.rawMaterials(venueId) })
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.history(venueId) })
+      refrescarInsumos(
+        queryClient,
+        venueId,
+        corrida.items.map(i => i.rawMaterialId),
+      )
+      const r = respuesta.data.data
+      const caducadas = r.items.filter(i => Number(i.alreadyExpired ?? 0) > 0)
       toast({
-        title: respuesta.data.data.alreadyUndone
-          ? t('rawMaterials.production.runs.alreadyUndone')
-          : t('rawMaterials.production.runs.undone'),
+        title: r.alreadyUndone ? t('rawMaterials.production.runs.alreadyUndone') : t('rawMaterials.production.runs.undone'),
+        description: caducadas.length
+          ? caducadas
+              .map(i => t('rawMaterials.production.runs.alreadyExpired', { name: i.name, quantity: cantidad(i.alreadyExpired!, i.unit) }))
+              .join(' ')
+          : undefined,
       })
     },
     onError: error =>
@@ -126,7 +167,10 @@ function UltimasProducciones({ venueId, open }: { venueId: string; open: boolean
         description: mensajeDe(respuestaDe(error)) || t('rawMaterials.production.runs.undoFailed'),
         variant: 'destructive',
       }),
-    onSettled: () => setPorDeshacer(null),
+    onSettled: () => {
+      deshaciendo.current = false
+      setPorDeshacer(null)
+    },
   })
 
   const renglones = (c: CorridaDeProduccion) => c.items.map(i => `${i.name}: ${cantidad(i.quantity, i.unit)}`).join(' · ')
@@ -190,7 +234,15 @@ function UltimasProducciones({ venueId, open }: { venueId: string; open: boolean
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deshacer.isPending}>{t('rawMaterials.production.runs.cancel')}</AlertDialogCancel>
             {/* Botón propio (no AlertDialogAction): la ventana se queda abierta, con el giro, hasta que contesta el SERVIDOR. */}
-            <Button variant="destructive" disabled={deshacer.isPending} onClick={() => porDeshacer && deshacer.mutate(porDeshacer)}>
+            <Button
+              variant="destructive"
+              disabled={deshacer.isPending}
+              onClick={() => {
+                if (!porDeshacer || deshaciendo.current) return
+                deshaciendo.current = true
+                deshacer.mutate(porDeshacer)
+              }}
+            >
               {deshacer.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('rawMaterials.production.runs.confirmUndo')}
             </Button>
@@ -219,7 +271,8 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
   // Lo capturado se guarda con el insumo que se tenía en la mano (buscar otra cosa no lo saca) y con la última producción que se
   // VEÍA al empezar a teclear: un refresco a media captura no la cambia (`vista`).
   const [capturas, setCapturas] = useState<Map<string, { insumo: InsumoDeProduccion; texto: string; vista: string | null }>>(new Map())
-  const [pregunta, setPregunta] = useState<ProduccionNoVista[] | null>(null)
+  // La pregunta guarda el envío que la provocó: «Sí» reenvía ése, no lo que diga el formulario en ese momento (código r3 #2).
+  const [pregunta, setPregunta] = useState<{ found: ProduccionNoVista[]; envio: Intento } | null>(null)
   const enVuelo = useRef(false)
 
   const lista = useInfiniteQuery({
@@ -256,10 +309,11 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
 
   const mutation = useMutation({
     networkMode: 'always',
-    mutationFn: ({ venueId, body }: { venueId: string; body: RegistroDeProduccion }) => productionApi.register(venueId, body),
+    mutationFn: ({ venueId, body }: { venueId: string; body: RegistroDeProduccion; envio: Intento }) =>
+      productionApi.register(venueId, body),
     onSuccess: (respuesta, { venueId, body }) => {
       const r = respuesta.data.data
-      intentos.delete(venueId)
+      soltarEnvio(venueId, body.idempotencyKey)
       if (!r.replayed) {
         // La lista enseña ya esta producción como la última (Codex r5 #1): sin esperar su refresco, la siguiente tanda manda la
         // vista correcta y no pregunta por la que se acaba de registrar.
@@ -295,9 +349,11 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
                 },
         )
       }
-      for (const i of body.items) invalidateStockOverviewQueries(queryClient, venueId, { kind: 'ingredient', id: i.rawMaterialId })
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.productionRuns(venueId) })
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.history(venueId) })
+      refrescarInsumos(
+        queryClient,
+        venueId,
+        body.items.map(i => i.rawMaterialId),
+      )
       toast({
         title: !r.replayed
           ? t('rawMaterials.production.registered')
@@ -310,13 +366,21 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
       })
       cerrar()
     },
-    onError: (error, { venueId }) => {
+    onError: (error, { venueId, envio }) => {
       const r = respuestaDe(error)
       if (r?.status === 409 && r.data?.code === 'PRODUCTION_NEWER_EXISTS' && Array.isArray(r.data.details?.found)) {
-        setPregunta(r.data.details.found as ProduccionNoVista[])
+        setPregunta({ found: r.data.details.found as ProduccionNoVista[], envio })
         return
       }
-      if (r?.data?.code === 'PRODUCTION_KEY_REUSED') intentos.delete(venueId)
+      // Una respuesta del SERVIDOR que dice que no se aplicó: ese envío ya no está en duda. Sin respuesta (red, 5xx), se queda.
+      if (r?.status !== undefined && r.status < 500) soltarEnvio(venueId, envio.clave)
+      // Sin respuesta segura quizá sí se registró: la lista vuelve a preguntar para que «Última producción» diga la verdad (QA).
+      else
+        refrescarInsumos(
+          queryClient,
+          venueId,
+          envio.items.map(i => i.rawMaterialId),
+        )
       toast({ title: tCommon('error'), description: mensajeDe(r) || t('rawMaterials.production.notConfirmed'), variant: 'destructive' })
     },
     onSettled: () => {
@@ -324,40 +388,58 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
     },
   })
 
-  /** `aceptadas`: lo que se contestó «Sí» en «¿Es otra tanda?» (insumo → la última que se enseñó). */
-  const registrar = (aceptadas?: Map<string, string>) => {
-    if (!venueId || hayInvalidas || aMandar.length === 0 || demasiados || enVuelo.current) return
+  const mandar = (venueId: string, envio: Intento) => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       toast({ title: t('rawMaterials.production.offline'), variant: 'destructive' })
       return
     }
-    if (aceptadas) {
-      setCapturas(prev => {
-        const sig = new Map(prev)
-        for (const [id, vista] of aceptadas) {
-          const c = sig.get(id)
-          if (c) sig.set(id, { ...c, vista })
-        }
-        return sig
-      })
-    }
-    const items = aMandar.map(r => ({
-      rawMaterialId: r.insumo.id,
-      quantity: r.cantidad,
-      lastSeenProductionRunId: aceptadas?.get(r.insumo.id) ?? r.vista,
-    }))
     enVuelo.current = true
-    mutation.mutate({ venueId, body: { idempotencyKey: claveDelToque(venueId, items), items } })
+    mutation.mutate({ venueId, envio, body: { idempotencyKey: envio.clave, items: envio.items } })
+  }
+
+  const registrar = () => {
+    if (!venueId || hayInvalidas || aMandar.length === 0 || demasiados || enVuelo.current) return
+    const items = aMandar.map(r => ({ rawMaterialId: r.insumo.id, quantity: r.cantidad, lastSeenProductionRunId: r.vista }))
+    mandar(venueId, envioDe(venueId, items))
+  }
+
+  /** «Sí, registrar otra»: el MISMO envío (clave y cantidades), aceptando las producciones que se enseñaron. */
+  const registrarOtra = () => {
+    if (!venueId || !pregunta || enVuelo.current) return
+    const aceptadas = new Map(pregunta.found.map(f => [f.rawMaterialId, f.lastProductionRunId]))
+    const { envio } = pregunta
+    envio.items = envio.items.map(i => ({ ...i, lastSeenProductionRunId: aceptadas.get(i.rawMaterialId) ?? i.lastSeenProductionRunId }))
+    setCapturas(prev => {
+      const sig = new Map(prev)
+      for (const [id, vista] of aceptadas) {
+        const c = sig.get(id)
+        if (c) sig.set(id, { ...c, vista })
+      }
+      return sig
+    })
+    setPregunta(null)
+    mandar(venueId, envio)
+  }
+
+  /** «No»: no se registra; ese envío ya no está en duda (el SERVIDOR no lo aplicó). */
+  const noRegistrar = () => {
+    if (venueId && pregunta) soltarEnvio(venueId, pregunta.envio.clave)
+    toast({ title: t('rawMaterials.production.anotherBatch.nothingRegistered') })
   }
 
   const capturar = (insumo: InsumoDeProduccion, texto: string) =>
     setCapturas(prev => {
       const sig = new Map(prev)
       const antes = prev.get(insumo.id)
+      // Un envío de este insumo sigue sin respuesta: lo que él veía (quizá sí se registró, y la lista ya lo enseña como la última).
+      const vista = antes
+        ? antes.vista
+        : (vistaPendiente(venueId ?? '', insumo.id) ?? { vista: insumo.lastProduction?.runId ?? null }).vista
       if (texto === '') sig.delete(insumo.id)
-      else sig.set(insumo.id, { insumo, texto, vista: antes ? antes.vista : (insumo.lastProduction?.runId ?? null) })
+      else sig.set(insumo.id, { insumo, texto, vista })
       return sig
     })
+  const bloqueado = mutation.isPending || !!pregunta
 
   const ultimaProduccion = (insumo: InsumoDeProduccion) => {
     const u = insumo.lastProduction
@@ -436,6 +518,7 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
                         aria-label={t('rawMaterials.production.quantityFor', { name: insumo.name })}
                         inputMode="decimal"
                         value={captura?.texto ?? ''}
+                        disabled={bloqueado}
                         onChange={e => capturar(insumo, e.target.value)}
                         placeholder="0"
                         className={`h-12 text-base text-right ${invalida ? 'border-destructive' : ''}`}
@@ -492,7 +575,7 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
             <AlertDialogDescription>{t('rawMaterials.production.anotherBatch.description')}</AlertDialogDescription>
           </AlertDialogHeader>
           <ul className="space-y-1 text-sm">
-            {pregunta?.flatMap(f => [
+            {pregunta?.found.flatMap(f => [
               ...f.unseen.map(u => (
                 <li key={`${f.rawMaterialId}-${u.runId}`} className={u.undoneAt ? 'text-muted-foreground' : ''}>
                   {[
@@ -509,18 +592,8 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
             ])}
           </ul>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => toast({ title: t('rawMaterials.production.anotherBatch.nothingRegistered') })}>
-              {t('rawMaterials.production.anotherBatch.no')}
-            </AlertDialogCancel>
-            <Button
-              onClick={() => {
-                const aceptadas = new Map((pregunta ?? []).map(f => [f.rawMaterialId, f.lastProductionRunId]))
-                setPregunta(null)
-                registrar(aceptadas)
-              }}
-            >
-              {t('rawMaterials.production.anotherBatch.yes')}
-            </Button>
+            <AlertDialogCancel onClick={noRegistrar}>{t('rawMaterials.production.anotherBatch.no')}</AlertDialogCancel>
+            <Button onClick={registrarOtra}>{t('rawMaterials.production.anotherBatch.yes')}</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
