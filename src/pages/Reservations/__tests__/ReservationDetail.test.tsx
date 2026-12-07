@@ -1357,6 +1357,33 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(screen.getByText('detail.deposit.refundInProgress')).toBeDefined()
   })
 
+  // Codex r15 #2: con la ventana de «Cambiar de clase» todavía abierta, la ficha de debajo se relee (p. ej. al volver a la pestaña) y ya
+  // dice «Esta reserva se cambió a otra clase.». Si DESPUÉS el envío se queda sin respuesta, el segundo aviso de la duda tampoco la borra.
+  it('🔴 con la ventana abierta, la duda no pisa una ficha que ya leyó el cambio después del envío', async () => {
+    const { qc } = await renderDetail()
+    fireEvent.click(screen.getByText('actions.reschedule'))
+    await screen.findAllByText('detail.changeClass.title')
+    fireEvent.click((await screen.findAllByRole('radio'))[1])
+    let fallar!: (e: unknown) => void
+    svc.rescheduleClass.mockImplementation(() => new Promise((_, rej) => (fallar = rej)))
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+    await waitFor(() => expect(svc.rescheduleClass).toHaveBeenCalledTimes(1))
+
+    mockReservation = { ...mockReservation!, status: 'CANCELLED', changedToReservationId: 'res-nueva' }
+    await act(() => qc.refetchQueries({ queryKey: ['reservation'], type: 'active' }))
+    await screen.findByText('detail.changeClass.changedBanner')
+
+    svc.getReservation.mockRejectedValue({ message: 'Network Error' })
+    const lecturas = svc.getReservation.mock.calls.length
+    await act(async () => fallar({ message: 'Network Error' }))
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(lecturas))
+    await act(async () => new Promise(r => setTimeout(r, 50)))
+
+    expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
+    expect(screen.getByText('detail.changeClass.changedBanner')).toBeDefined()
+    expect(screen.queryByText('detail.changeClass.title')).toBeNull()
+  })
+
   it('una reserva que se cambió de clase dice a cuál y lleva a la nueva', async () => {
     mockReservation = { ...mockReservation!, status: 'CANCELLED', changedToReservationId: 'res-nueva' }
     await renderDetail()
@@ -1535,8 +1562,19 @@ describe('ReservationDetail — Cancelar espera a la respuesta', () => {
   })
 
   it('los textos', () => {
-    expect(reservationsEs.detail.unknownOutcome).toBe('No supimos si el cambio quedó. Revisa cómo quedó la reserva.')
-    expect(reservationsEn.detail.unknownOutcome).toBe("We couldn't tell if the change went through. Check how the reservation looks now.")
+    // Coordinadora tras r15: el aviso no afirma nada y dice que lo de la pantalla puede tardar unos segundos en ponerse al día.
+    expect(reservationsEs.detail.unknownOutcome).toBe(
+      'No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.',
+    )
+    expect(reservationsEn.detail.unknownOutcome).toBe(
+      "We couldn't tell if the change went through; it may take a few seconds to show. Check the reservation before trying again.",
+    )
+    expect(reservationsEs.classSession.cancelUnknownOutcome).toBe(
+      'No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.',
+    )
+    expect(reservationsEn.classSession.cancelUnknownOutcome).toBe(
+      "We couldn't tell if the class was cancelled; it may take a few seconds to show. Check the class before trying again.",
+    )
     expect(reservationsEs.detail.changeClass.saving).toBe('Guardando…')
     expect(reservationsEs.detail.cancel.cancelling).toBe('Cancelando…')
     expect(reservationsEn.detail.cancel.cancelling).toBe('Cancelling…')

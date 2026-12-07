@@ -414,7 +414,7 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     m.session.mockReturnValue(lectura.promesa)
     await abrirConfirmacion()
 
-    await screen.findByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')
+    await screen.findByText('No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.')
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(m.cancel).toHaveBeenCalledTimes(1)
     expect(toast).not.toHaveBeenCalled()
@@ -425,7 +425,7 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
 
     lectura.soltar(clase({ status: 'CANCELLED' }))
     await screen.findByText('Cancelada')
-    expect(screen.getByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')).toBeTruthy()
+    expect(screen.getByText('No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.')).toBeTruthy()
   })
 
   // Codex r13 #1: con el navegador ya sin red, la mutación no puede quedar en pausa antes de mandar (el plazo nunca arrancaría y
@@ -437,7 +437,7 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     onlineManager.setOnline(false)
     try {
       await abrirConfirmacion()
-      await screen.findByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')
+      await screen.findByText('No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.')
       expect(m.cancel).toHaveBeenCalledTimes(1)
       expect(screen.queryByRole('button', { name: 'Cancelando…' })).toBeNull()
       // Codex r14 #1: la relectura queda en pausa sin red (ni cargando ni con error): el editor no se queda vacío.
@@ -457,7 +457,7 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     await abrirConfirmacion()
 
     await screen.findByText('No pudimos cargar la clase.')
-    expect(screen.getByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')).toBeTruthy()
+    expect(screen.getByText('No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.')).toBeTruthy()
     m.session.mockResolvedValue(clase({ status: 'CANCELLED' }))
     fireEvent.click(screen.getByRole('button', { name: 'retry' }))
     await screen.findByText('Cancelada')

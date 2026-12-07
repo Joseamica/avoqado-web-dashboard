@@ -34,7 +34,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
 import type { RescheduleNotificationChannel, Reservation } from '@/types/reservation'
-import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
+import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
@@ -67,7 +67,7 @@ function FichaDeReserva() {
   // hz:ea4f509b:D2 (Codex r11 #1): la ventana «Cambiar de clase» es de UNA reserva (su folio); otra ficha no la hereda.
   const [cambiarClaseDe, setCambiarClaseDe] = useState<string | null>(null)
   // hz:ea4f509b:D2 (r13): un cambio o una cancelación de ESTA ficha quedó sin respuesta. La ficha se vuelve a leer sin lo de antes en
-  // pantalla y lo dice («No supimos si el cambio quedó. Revisa cómo quedó la reserva.»); la pantalla no deduce nada ni lo reenvía.
+  // pantalla y lo dice («No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.»); la pantalla no deduce nada ni lo reenvía.
   // Codex r13 #3: el aviso de duda de ESTA reserva vive en la caché por folio (lo escribe también la mutación aunque la ventana ya no
   // esté), así que la ficha que se abra después de salir y volver lo enseña igual. Nunca se pide al SERVIDOR.
   const { data: huboDuda = false } = useQuery({
@@ -172,11 +172,13 @@ function FichaDeReserva() {
   }
   // Sin respuesta: la ventana se cierra y la ficha se vuelve a leer DESDE CERO (`resetQueries`): mientras llega se ve el «Cargando…» de
   // siempre, nunca la reserva de antes con sus botones (Codex r12 #1). Si RECEPCIÓN lo repite y ya había quedado, el SERVIDOR lo frena.
-  const quedoEnDuda = (id: string) => {
+  const quedoEnDuda = (id: string, enviadoEn?: number) => {
     setCambiarClaseDe(null)
     setShowCancelDialog(false)
-    queryClient.setQueryData(claveDeDuda(venueId, id), true)
-    queryClient.resetQueries({ queryKey: ['reservation', venueId, id] })
+    if (!dudaYaResuelta(queryClient, venueId, id, enviadoEn)) {
+      queryClient.setQueryData(claveDeDuda(venueId, id), true)
+      queryClient.resetQueries({ queryKey: ['reservation', venueId, id] })
+    }
     releerTodo(id)
   }
 

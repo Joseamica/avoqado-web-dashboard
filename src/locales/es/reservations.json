@@ -176,7 +176,7 @@
       "refundInProgress": "En proceso: se termina sola",
       "refundFailed": "No se pudo devolver"
     },
-    "unknownOutcome": "No supimos si el cambio quedó. Revisa cómo quedó la reserva.",
+    "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
     "changeClass": {
       "title": "Cambiar a otra clase",
       "confirm": "Cambiar de clase",
@@ -324,7 +324,7 @@
     "cancelConfirmEmpty": "Esta acción no se puede deshacer.",
     "confirmCancel": "Sí, cancelar",
     "cancelling": "Cancelando…",
-    "cancelUnknownOutcome": "No supimos si la clase se canceló. Revisa cómo quedó la clase.",
+    "cancelUnknownOutcome": "No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.",
     "loadError": "No pudimos cargar la clase.",
     "statusCancelled": "Cancelada",
     "statusCompleted": "Completada",

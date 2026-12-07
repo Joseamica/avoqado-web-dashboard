@@ -1,6 +1,8 @@
 import { DateTime } from 'luxon'
 
-import type { RescheduleNotificationChannel } from '@/types/reservation'
+import type { QueryClient } from '@tanstack/react-query'
+
+import type { RescheduleNotificationChannel, Reservation } from '@/types/reservation'
 
 /**
  * El `<input type="datetime-local">` da la hora del reloj del NEGOCIO sin zona ("2026-11-12T15:00").
@@ -49,3 +51,13 @@ export function avisoPorOmision(r: Contacto): RescheduleNotificationChannel {
  */
 export const claveDeDuda = (venueId: string | undefined, reservationId: string | undefined) =>
   ['reservation-duda', venueId, reservationId] as const
+
+/**
+ * Codex r14 #2 y r15 #2: si después del envío la ficha de ese folio ya supo por el SERVIDOR que la reserva está cancelada (estado final:
+ * si el cambio quedó, ya se ve «Esta reserva se cambió…»; si alguien la canceló, el cambio ya no puede pasar), la duda de ese envío ya
+ * no aplica y no se borra lo que la ficha ya enseña. Una ficha que todavía dice la de antes (confirmada) sí se relee desde cero.
+ */
+export function dudaYaResuelta(queryClient: QueryClient, venueId: string | undefined, reservationId: string, enviadoEn?: number) {
+  const ficha = queryClient.getQueryState<Reservation>(['reservation', venueId, reservationId])
+  return enviadoEn !== undefined && ficha?.data?.status === 'CANCELLED' && ficha.dataUpdatedAt >= enviadoEn
+}

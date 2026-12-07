@@ -17,7 +17,7 @@ import reservationService from '@/services/reservation.service'
 import type { Reservation } from '@/types/reservation'
 import { useVenueDateTime } from '@/utils/datetime'
 
-import { claveDeDuda } from '../reagendar'
+import { claveDeDuda, dudaYaResuelta } from '../reagendar'
 
 /** Lugares ocupados por OTRAS reservas en esa clase. */
 export function lugaresOcupados(session: ClassSession | undefined, reservationId: string): Set<string> {
@@ -59,7 +59,7 @@ export function CambiarDeClase({
 }: {
   open: boolean
   onClose: () => void
-  onDudosa: (reservationId: string) => void
+  onDudosa: (reservationId: string, enviadoEn?: number) => void
   venueId: string
   reservation: Reservation
 }) {
@@ -139,11 +139,7 @@ export function CambiarDeClase({
       // Dudosa: esto corre aunque la ventana ya no esté (Codex r13 #3). Queda el aviso de ESE folio y su ficha se lee desde cero: la que
       // esté abierta, o la que se abra después, nunca enseña la de antes con sus botones.
       if (esRespuestaDudosa(error)) {
-        // Codex r14 #2: si después del envío la ficha ya supo por el SERVIDOR que la reserva está cancelada (la canceló RECEPCIÓN al
-        // volver, o el cambio ya se ve), no queda duda: el cambio ya no puede pasar sobre ella. No se borra lo que ya se confirmó.
-        const ficha = queryClient.getQueryState<Reservation>(['reservation', venueId, reservationId])
-        const yaSeSabe = ficha?.data?.status === 'CANCELLED' && !!contexto && ficha.dataUpdatedAt >= contexto.enviadoEn
-        if (!yaSeSabe) {
+        if (!dudaYaResuelta(queryClient, venueId, reservationId, contexto?.enviadoEn)) {
           queryClient.setQueryData(claveDeDuda(venueId, reservationId), true)
           queryClient.resetQueries({ queryKey: ['reservation', venueId, reservationId] })
         }
@@ -161,8 +157,8 @@ export function CambiarDeClase({
       onClose()
       navigate(`${fullBasePath}/reservations/${nueva.id}`, { replace: true })
     },
-    onError: (error: any, { reservationId }: Pedido) => {
-      if (esRespuestaDudosa(error)) return onDudosa(reservationId)
+    onError: (error: any, { reservationId }: Pedido, contexto?: { enviadoEn: number }) => {
+      if (esRespuestaDudosa(error)) return onDudosa(reservationId, contexto?.enviadoEn)
       toast({ title: tCommon('error'), description: error?.response?.data?.message || t('toasts.error'), variant: 'destructive' })
       const data = error?.response?.data
       const codigo = data?.code ?? data?.errorCode ?? data?.error?.code

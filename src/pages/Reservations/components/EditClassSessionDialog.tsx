@@ -316,7 +316,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
           <div role="status" className="flex items-start gap-2 rounded-lg border border-input bg-muted p-3 text-sm">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              {t('classSession.cancelUnknownOutcome', { defaultValue: 'No supimos si la clase se canceló. Revisa cómo quedó la clase.' })}
+              {t('classSession.cancelUnknownOutcome', { defaultValue: 'No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.' })}
             </span>
           </div>
         )}
