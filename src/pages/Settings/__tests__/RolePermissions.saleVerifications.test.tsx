@@ -40,6 +40,11 @@ const auth = {
 }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig }))
+// El nombre que el dueño no tocó se lee justo antes de escribir la Apariencia (Codex r11 #1): sale de la misma simulada.
+vi.mock('@/services/role-config.service', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  default: { getRoleConfigs: (...a: unknown[]) => (h as { leerApariencia?: (...x: unknown[]) => unknown }).leerApariencia?.(...a) ?? Promise.resolve({ configs: h.roleConfig.configs }) },
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {

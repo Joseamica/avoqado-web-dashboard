@@ -44,6 +44,11 @@ const h = vi.hoisted(() => ({
 const auth = { staffInfo: { role: 'OWNER' }, checkFeatureAccess: () => true, checkModuleAccess: () => true }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig }))
+// El nombre que el dueño no tocó se lee justo antes de escribir la Apariencia (Codex r11 #1): sale de la misma simulada.
+vi.mock('@/services/role-config.service', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  default: { getRoleConfigs: (...a: unknown[]) => (h as { leerApariencia?: (...x: unknown[]) => unknown }).leerApariencia?.(...a) ?? Promise.resolve({ configs: h.roleConfig.configs }) },
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {
@@ -560,8 +565,10 @@ describe('Roles y permisos — la apariencia llega tarde (Codex f3 r2 #3)', () =
 
     await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalled(), ESPERA)
-    expect(updateConfigsAsync).toHaveBeenCalledWith([
-      expect.objectContaining({ role: StaffRole.MANAGER, displayName: 'Jefa de piso', showAsSeller: false, color: '#22C55E' }),
-    ])
+    expect(updateConfigsAsync).toHaveBeenCalledWith([expect.objectContaining({ role: StaffRole.MANAGER, displayName: 'Jefa de piso' })])
+    // Lo que el dueño no tocó no viaja: el SERVIDOR conserva «vendedor» apagado y su color (Codex r10 #2).
+    const enviado = (updateConfigsAsync.mock.calls[0] as unknown as [Array<Record<string, unknown>>])[0][0]
+    expect(enviado).not.toHaveProperty('showAsSeller')
+    expect(enviado).not.toHaveProperty('color')
   })
 })

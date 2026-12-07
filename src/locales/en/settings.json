@@ -788,7 +788,12 @@
       "noSePuedeQuitar": "Can't remove «{{permiso}}»: «{{loNecesita}}» needs it. Remove both.",
       "puestoNoEditable": "This role can’t be edited from «Roles & Permissions».",
       "restablecerListaExacta": "This role will be saved with Avoqado’s default permissions and, from now on, won’t automatically get Avoqado’s new permissions. This action cannot be undone.",
-      "revertirDescarta": "Unsaved changes on this screen, including Appearance, will be discarded."
+      "revertirDescarta": "Unsaved changes on this screen, including Appearance, will be discarded.",
+      "sinConfirmar": "We couldn’t confirm whether it was saved: the connection dropped or the server didn’t answer. Tap “Reload” to see how it ended up; if it didn’t save, make your changes again.",
+      "aparienciaSinConfirmar": "We couldn’t confirm whether the appearance was saved: the connection dropped or the server didn’t answer. Tap “Save Changes” again; repeating it doesn’t duplicate anything.",
+      "salirEnDuda": "We couldn’t confirm whether your last changes were saved. If you leave, anything not saved is lost: open it again to see how it ended up.",
+      "sinRespuesta": "the connection dropped or the server didn’t answer",
+      "aparienciaNoQuedo": "The permissions for “{{role}}” were saved, but the appearance (name, description, color or seller) couldn’t be confirmed: {{motivo}}. Open it again to check it."
     },
     "impliedByInline": "included in",
     "includedInBadge": "Included",

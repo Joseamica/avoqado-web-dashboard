@@ -67,9 +67,12 @@ export function useRoleConfig() {
 
   // Update configs mutation
   const updateMutation = useMutation({
+    // Sin red se intenta y falla con su aviso; pausada, la pantalla esperaría «Guardando…» hasta que volviera (Codex r10 #5).
+    networkMode: 'always',
     mutationFn: (updates: RoleConfigInput[]) =>
       roleConfigService.updateRoleConfigs(effectiveVenueId!, updates),
-    onSuccess: () => {
+    // También si falla: sin respuesta pudo quedar, y lo que se ve después debe ser lo del SERVIDOR (Codex r11 #2).
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: roleConfigQueryKey(effectiveVenueId) })
     },
   })

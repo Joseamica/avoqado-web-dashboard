@@ -26,7 +26,7 @@ describe('rolePermissionService: guardar y restablecer sin reintento', () => {
     expect(mockPut).toHaveBeenCalledWith(
       '/api/v1/dashboard/venues/v1/role-permissions/MANAGER',
       { cambios: { marcar: ['a:b'], desmarcar: [] }, version: 'v-1' },
-      { repetible: false },
+      { repetible: false, timeout: 30_000 },
     )
   })
 
@@ -35,6 +35,7 @@ describe('rolePermissionService: guardar y restablecer sin reintento', () => {
     expect(mockDelete).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/role-permissions/MANAGER', {
       params: { version: 'v-1' },
       repetible: false,
+      timeout: 30_000,
     })
   })
 

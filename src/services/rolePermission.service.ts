@@ -130,7 +130,8 @@ export const rolePermissionService = {
     const response = await api.put(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
       { cambios, version },
-      { repetible: false },
+      // Con tiempo límite: un SERVIDOR que no contesta no deja el editor en «Guardando…» para siempre (Codex r10 #5).
+      { repetible: false, timeout: 30_000 },
     )
     return response.data
   },
@@ -142,7 +143,7 @@ export const rolePermissionService = {
     const response = await api.delete(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
       // Sin reintento: la repetición de una respuesta perdida llevaría la versión vieja y daría un 409 falso.
-      version ? { params: { version }, repetible: false } : undefined,
+      version ? { params: { version }, repetible: false, timeout: 30_000 } : undefined,
     )
     return response.data
   },

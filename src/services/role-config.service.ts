@@ -15,8 +15,8 @@ export const roleConfigService = {
    *
    * @permission role-config:read (MANAGER+)
    */
-  async getRoleConfigs(venueId: string): Promise<RoleConfigResponse> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/role-config`)
+  async getRoleConfigs(venueId: string, config?: { timeout: number }): Promise<RoleConfigResponse> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/role-config`, config)
     return response.data
   },
 
@@ -30,9 +30,8 @@ export const roleConfigService = {
     venueId: string,
     configs: RoleConfigInput[]
   ): Promise<RoleConfigResponse> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-config`, {
-      configs,
-    })
+    // Con tiempo límite: el editor de puestos espera esta respuesta con «Guardando…» (Codex r10 #5).
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-config`, { configs }, { timeout: 30_000 })
     return response.data
   },
 

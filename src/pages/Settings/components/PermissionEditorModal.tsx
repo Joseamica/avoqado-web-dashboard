@@ -20,6 +20,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { SimpleConfirmDialog } from '@/pages/Inventory/components/SimpleConfirmDialog'
 import { RoleConfigInput, StaffRole, DEFAULT_ROLE_DISPLAY_NAMES } from '@/types'
 import rolePermissionService, { type CambiosDelPuesto, type RolePermission } from '@/services/rolePermission.service'
+import roleConfigService from '@/services/role-config.service'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
 import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
@@ -105,6 +106,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [recargando, setRecargando] = useState(false)
   // 409 (otra persona cambió el puesto, o ya se guardó con la versión nueva): el texto del servidor con «Recargar».
   const [conflicto, setConflicto] = useState<string | null>(null)
+  // Una escritura sin respuesta: no se sabe si quedó. El aviso y el diálogo de salir lo dicen así (Codex r11 #3).
+  const [enDuda, setEnDuda] = useState(false)
   // 400 PERMISO_NECESARIO: el texto del servidor con «Apagar las dos», que manda también el permiso que obliga.
   const [permisoNecesario, setPermisoNecesario] = useState<{
     mensaje: string
@@ -260,6 +263,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setHasChanges(false)
       setHasConfigChanges(false)
       setNoEditable(null)
+      setEnDuda(false)
       setSearchTerm('')
       setExpandedCategories(new Set())
       setAppearanceOpen(false)
@@ -450,6 +454,13 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   /** 409 → aviso con «Recargar»; 400 PERMISO_NECESARIO → aviso con «Apagar las dos». Lo demás, el aviso de siempre. */
   const avisoDelServidor = useCallback((error: any, cambios?: CambiosDelPuesto) => {
     const data = error?.response?.data
+    // Sin respuesta (red caída o tiempo agotado) no se sabe si el SERVIDOR lo aplicó: se dice así y se pide «Recargar». Repetir
+    // con la misma versión daría 409 si sí quedó (Codex r10 #6).
+    if (!error?.response && typeof error?.code === 'string') {
+      setConflicto(t('rolePermissions.dependencias.sinConfirmar'))
+      setEnDuda(true)
+      return true
+    }
     if (error?.response?.status === 409) {
       setConflicto(motivoDelError(error, t('rolePermissions.dependencias.recargaLaPagina')))
       return true
@@ -496,14 +507,23 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Apariencia sin guardar, que se queda como está (sus campos se llenan uno por uno).
   const recargar = useCallback(async () => {
     setRecargando(true)
-    const [lp, lj] = await Promise.allSettled([rolePermissionsQuery.refetch(), jerarquiaQuery.refetch()])
+    // Sin red la consulta se pausa y una lectura colgada no termina nunca: a los 20 s se suelta con su aviso y «Recargar»
+    // vuelve a servir (Codex r11 #4). Si la lectura llega después, con borrador no se toma sola.
+    let limite: ReturnType<typeof setTimeout> | undefined
+    const lecturas = await Promise.race([
+      Promise.allSettled([rolePermissionsQuery.refetch(), jerarquiaQuery.refetch()]),
+      new Promise<null>(r => (limite = setTimeout(() => r(null), 20_000))),
+    ])
+    clearTimeout(limite)
     setRecargando(false)
     // Si alguna lectura falló, el editor sigue con su aviso: soltar el borrador lo reabriría con la versión vieja.
-    if (lp.status === 'rejected' || lj.status === 'rejected' || lp.value.isError || lj.value.isError) {
+    const [lp, lj] = lecturas ?? []
+    if (!lp || !lj || lp.status === 'rejected' || lj.status === 'rejected' || lp.value.isError || lj.value.isError) {
       toast({ title: tCommon('error'), description: t('rolePermissions.dependencias.recargaFallo'), variant: 'destructive' })
       return
     }
     setConflicto(null)
+    setEnDuda(false)
     setPermisoNecesario(null)
     setHasChanges(false)
     const rp = lp.value.data?.data.find(r => r.role === role)
@@ -555,8 +575,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const escribir = useCallback(
     async (accion: Escritura) => {
       if (escribiendo.current) return
-      const tocaPermisos = accion.tipo === 'revertir' || accion.apagado !== undefined || hasChanges
-      if ((tocaPermisos && !permisosListos) || (accion.tipo === 'guardar' && hasConfigChanges && !aparienciaLista)) return
+      // También la Apariencia sola espera al editor cargado: la puerta es la misma para todo (Codex r10 #1).
+      if (!permisosListos || (accion.tipo === 'guardar' && hasConfigChanges && !aparienciaLista)) return
       if (avisoRecargar) {
         setConflicto(avisoRecargar)
         return
@@ -585,6 +605,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
         setConflicto(null)
         setPermisoNecesario(null)
+        // Qué campos de Apariencia tocó el dueño (nombre, descripción, color, vendedor): sólo esos se mandan (Codex r10 #2).
+        const llenada = aparienciaLlenadaCon.current
+        const tocados = [roleDisplayName, roleDescription, roleColor, roleShowAsSeller].map((v, i) => !llenada || llenada[i] !== v)
+        let escribioPermisos = false
         if (!soloLectura) {
           // Editor nuevo: SÓLO las casillas que el dueño tocó, más «Todos los permisos» si lo movió (nunca todas las visibles,
           // r1 #9). Si todo quedó como al abrir, no se escribe nada.
@@ -604,6 +628,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           if (modoNuevo && cambios && hayCambios) {
             try {
               const r = await rolePermissionService.guardarCambios(venueId, role, cambios, versionAlAbrir ?? '')
+              escribioPermisos = true
               // Lo guardado es ahora la base del borrador: si la Apariencia falla y el editor sigue abierto, la lectura que
               // todavía no trae este guardado no se toma por la de otra persona ni pisa la pantalla.
               const nueva = r?.data?.version
@@ -636,6 +661,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
             const deniedToSave = Array.from(new Set([...defaultEfectivos.filter(p => !seleccionados.has(p)), ...negadosDesconocidos]))
             try {
               await rolePermissionService.updateRolePermissions(venueId, role, permissionsToSave, deniedToSave)
+              escribioPermisos = true
             } catch (error: any) {
               if (!avisoDelServidor(error)) {
                 toast({ title: tCommon('error'), description: motivoDelError(error, t('rolePermissions.updateError')), variant: 'destructive' })
@@ -650,23 +676,45 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           }
         }
 
-        // La Apariencia (nombre, descripción, color, vendedor) sólo después de que los permisos quedaron. Si falla, el editor
-        // sigue abierto con ella para reintentar; los permisos ya guardados no se vuelven a mandar.
+        // La Apariencia (nombre, descripción, color, vendedor) sólo después de que los permisos quedaron, y sólo lo que el dueño
+        // tocó: un campo que no tocó no pisa lo que otra persona guardó mientras tanto. El nombre va siempre (el SERVIDOR lo pide).
         if (hasConfigChanges) {
           try {
+            // El nombre que el dueño no tocó se lee justo antes de escribir: tras esperar los permisos, el de la última lectura
+            // (hasta 5 min en caché) pisaría el que otra persona guardó mientras tanto (Codex r11 #1).
+            const leida = tocados[0]
+              ? undefined
+              : (await roleConfigService.getRoleConfigs(venueId, { timeout: 30_000 })).configs.find(c => c.role === role)
             const configUpdate: RoleConfigInput = {
               role,
-              displayName: roleDisplayName || DEFAULT_ROLE_DISPLAY_NAMES[role],
+              displayName: (tocados[0] ? roleDisplayName : leida?.displayName) || DEFAULT_ROLE_DISPLAY_NAMES[role],
               isActive: true,
-              showAsSeller: roleShowAsSeller,
             }
-            if (roleDescription) configUpdate.description = roleDescription
-            if (roleColor) configUpdate.color = roleColor
+            if (tocados[1] && roleDescription) configUpdate.description = roleDescription
+            if (tocados[2] && roleColor) configUpdate.color = roleColor
+            if (tocados[3]) configUpdate.showAsSeller = roleShowAsSeller
             await updateConfigsAsync([configUpdate])
           } catch (error: any) {
+            const motivo = error?.response
+              ? error.response.data?.message || t('roleDisplayNames.saveError', 'Failed to save role config.')
+              : t('rolePermissions.dependencias.sinRespuesta')
+            if (escribioPermisos) {
+              // Los permisos ya quedaron: el editor se cierra y dice qué sí quedó. Nunca se queda abierto a medias, con una
+              // versión que ya no es la del borrador (Codex r10 #3 y #4).
+              toast({
+                title: tCommon('error'),
+                description: t('rolePermissions.dependencias.aparienciaNoQuedo', { role: roleLabel, motivo }),
+                variant: 'destructive',
+              })
+              setHasChanges(false)
+              setHasConfigChanges(false)
+              onClose()
+              return
+            }
+            // Sólo Apariencia: sin respuesta no se sabe si quedó; repetirla no duplica nada (no lleva versión) (Codex r11 #2).
             toast({
               title: tCommon('error'),
-              description: error?.response?.data?.message || t('roleDisplayNames.saveError', 'Failed to save role config.'),
+              description: error?.response ? motivo : t('rolePermissions.dependencias.aparienciaSinConfirmar'),
               variant: 'destructive',
             })
             return
@@ -720,15 +768,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   }, [apagadoDeLasDos, escribir])
 
   const ocupado = guardando || recargando || isUpdatingConfig
-  // Mientras se guarda no se cierra ni se descarta: la petición ya salió y «Descartar» mentiría (Codex r7 #1).
+  // Mientras se guarda no se cierra ni se descarta: la petición ya salió y «Descartar» mentiría (Codex r7 #1). Mientras sólo se
+  // recarga sí se sale: una lectura sin red no encierra al dueño (Codex r10 #5); el editor se desmonta y la lectura se pierde.
   const handleClose = useCallback(() => {
-    if (ocupado) return
+    if (guardando) return
     if (hasChanges || hasConfigChanges) {
       setShowUnsavedDialog(true)
       return
     }
     onClose()
-  }, [ocupado, hasChanges, hasConfigChanges, onClose])
+  }, [guardando, hasChanges, hasConfigChanges, onClose])
 
   const confirmDiscard = useCallback(() => {
     setShowUnsavedDialog(false)
@@ -821,10 +870,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           ocupado ||
           // Con el aviso de «Recargar», otro intento chocaría igual.
           avisoRecargar !== null ||
-          // Wait for rolePermissionsData to load before allowing save. Without
-          // this guard a click during the initial fetch sends modifiedPermissions=[]
-          // and wipes the role (see handleSave comment).
-          (hasChanges && !permisosListos)
+          // Hasta que el editor cargó (también con sólo Apariencia, Codex r10 #1): sin la lectura, lo no marcado viajaría como
+          // «quitado» y el puesto perdería casi todo.
+          !permisosListos
         }
         size="sm"
         className="min-w-[100px]"
@@ -846,7 +894,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
 
   return (
     <>
-      <FullScreenModal open={open} onClose={handleClose} closeDisabled={ocupado} title={roleLabel} actions={headerActions}>
+      <FullScreenModal open={open} onClose={handleClose} closeDisabled={guardando} title={roleLabel} actions={headerActions}>
         {/* Mientras se guarda o se recarga, TODO lo de adentro queda inerte (casillas, interruptores, niveles, «Apagar»/«Cancelar»):
             lo que se manda es lo del toque en «Guardar» y la pantalla no puede apartarse de eso (rumbo B, Codex r6 #1). */}
         <fieldset
@@ -1138,7 +1186,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         open={showUnsavedDialog}
         onOpenChange={setShowUnsavedDialog}
         title={t('rolePermissions.unsavedChanges')}
-        message={t('rolePermissions.unsavedChangesMessage')}
+        message={enDuda ? t('rolePermissions.dependencias.salirEnDuda') : t('rolePermissions.unsavedChangesMessage')}
         confirmLabel={t('rolePermissions.discard')}
         cancelLabel={t('rolePermissions.cancel')}
         onConfirm={confirmDiscard}
