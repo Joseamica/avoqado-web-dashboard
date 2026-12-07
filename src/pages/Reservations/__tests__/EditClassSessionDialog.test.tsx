@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditClassSessionDialog } from '../components/EditClassSessionDialog'
 
-const m = vi.hoisted(() => ({ session: vi.fn(), team: vi.fn(), update: vi.fn(), preview: vi.fn(), undo: vi.fn() }))
+const m = vi.hoisted(() => ({ session: vi.fn(), team: vi.fn(), update: vi.fn(), preview: vi.fn(), undo: vi.fn(), remove: vi.fn() }))
 const access = vi.hoisted(() => ({ allowed: ['reservations:read', 'reservations:update'] as string[] }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -41,6 +41,7 @@ vi.mock('@/services/classSession.service', () => ({
   default: {
     getClassSession: () => m.session(),
     updateClassSession: (...a: unknown[]) => m.update(...a),
+    removeAttendee: (...a: unknown[]) => m.remove(...a),
   },
 }))
 
@@ -327,4 +328,27 @@ describe('EditClassSessionDialog — lista de faltas y «Sí llegó»', () => {
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['reservation-calendar', 'v1'] })
   })
 })
+})
+
+// hz:ea4f509b:D2 (Codex r5 #2): la «×» con la lista vieja (a esa persona la cambiaron de clase) ya no deja la lista igual.
+describe('EditClassSessionDialog — quitar a alguien con la lista vieja', () => {
+  it('🔴 409 RESERVATION_CHANGED → avisa con el texto del servidor y la lista se recarga sola', async () => {
+    m.remove.mockRejectedValue({
+      response: {
+        status: 409,
+        data: {
+          code: 'RESERVATION_CHANGED',
+          message: 'La reserva cambió: ahora es Yoga jue 1 de oct, 10:00 (RES-2). Revisa y vuelve a intentarlo.',
+        },
+      },
+    })
+    const { qc } = pintar()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    const quitar = await screen.findAllByRole('button', { name: 'Quitar de la clase' })
+    fireEvent.click(quitar[0])
+
+    await waitFor(() => expect(m.remove).toHaveBeenCalledWith('v1', 's1', 'r0'))
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] }))
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-sessions', 'v1'] })
+  })
 })

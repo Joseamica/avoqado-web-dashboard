@@ -316,6 +316,7 @@
     "statusCompleted": "Completed",
     "attendees": "Attendees",
     "attendeeRemoved": "Attendee removed",
+    "removeAttendee": "Remove from class",
     "passes": "Passes: {{taken}} of {{cap}}",
     "editDescription": "Date, time, capacity, instructor, notes and attendees of this class.",
     "sessionPassCap": {

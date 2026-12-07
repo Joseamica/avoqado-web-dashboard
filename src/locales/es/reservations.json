@@ -316,6 +316,7 @@
     "statusCompleted": "Completada",
     "attendees": "Asistentes",
     "attendeeRemoved": "Asistente eliminado",
+    "removeAttendee": "Quitar de la clase",
     "passes": "Pases: {{taken}} de {{cap}}",
     "editDescription": "Fecha, horario, cupo, instructor, notas y asistentes de esta clase.",
     "sessionPassCap": {

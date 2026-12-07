@@ -200,6 +200,10 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
     onError: (err: any) => {
       const msg = err?.response?.data?.message ?? t('toasts.error')
       toast({ title: msg, variant: 'destructive' })
+      // hz:ea4f509b:D2 (Codex r5 #2): si no se pudo, la lista pudo ser vieja (p. ej. a esa persona la cambiaron de clase y el
+      // SERVIDOR contesta «La reserva cambió: ahora es…»): se recarga sola en vez de quedarse igual.
+      queryClient.invalidateQueries({ queryKey: ['class-session', venueId, sessionId] })
+      queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
     },
   })
 
@@ -475,6 +479,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                                 className="h-6 w-6"
                                 onClick={() => removeAttendeeMutation.mutate(a.id)}
                                 disabled={removeAttendeeMutation.isPending}
+                                aria-label={t('classSession.removeAttendee', { defaultValue: 'Quitar de la clase' })}
                               >
                                 <X className="h-3.5 w-3.5" />
                               </Button>
