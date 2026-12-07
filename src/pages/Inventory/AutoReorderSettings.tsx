@@ -60,7 +60,12 @@ export default function AutoReorderSettings() {
       toast({ title: t('autoReorder.saved') })
       // D43 (Codex r3 #5): lo guardado pasa a ser la lectura y se suelta lo escrito aquí. Si no, un tope que otra pestaña quitó
       // después seguía en pantalla (lo local ganaba siempre) y se volvía a mandar al tocar otro ajuste.
-      qc.setQueryData(['autoReorderSettings', venueId], (previo: typeof data) => (previo ? { ...previo, config: guardado.config } : previo))
+      // Sólo si la respuesta trae la configuración: sin ella, la relectura de abajo la trae (nunca se deja la lectura sin `config`).
+      if (guardado?.config) {
+        qc.setQueryData(['autoReorderSettings', venueId], (previo: typeof data) =>
+          previo ? { ...previo, config: guardado.config } : previo,
+        )
+      }
       setEnabled(undefined)
       setCap(undefined)
       setMinUrgency(undefined)

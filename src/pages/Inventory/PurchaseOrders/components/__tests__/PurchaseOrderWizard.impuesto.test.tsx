@@ -61,7 +61,7 @@ function abrir(po: ReturnType<typeof orden>, modo: 'editar' | 'duplicar' = 'edit
   return { rerender: (p: ReturnType<typeof orden>) => r.rerender(ui(p)) }
 }
 
-const campoDelDialogo = () => within(screen.getAllByRole('dialog').at(-1)!).getByPlaceholderText('0.00')
+const campoDelDialogo = () => within(screen.getAllByRole('dialog').slice(-1)[0]).getByPlaceholderText('0.00')
 
 describe('Orden de compra: impuesto', () => {
   beforeEach(() => {
@@ -112,7 +112,7 @@ describe('Orden de compra: impuesto', () => {
       'duplicar',
     )
     await user.click(await screen.findByRole('button', { name: 'Añadir impuesto' }))
-    await user.click(within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name: '$' }))
+    await user.click(within(screen.getAllByRole('dialog').slice(-1)[0]).getByRole('button', { name: '$' }))
     await user.type(campoDelDialogo(), '12.50')
     expect(screen.getByText('wizard.fixedTaxSavedAs {"rate":0.42,"amount":"12.60"}')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
@@ -148,7 +148,7 @@ describe('Orden de compra: impuesto', () => {
       'duplicar',
     )
     await user.click(await screen.findByRole('button', { name: 'Añadir impuesto' }))
-    await user.click(within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name: '$' }))
+    await user.click(within(screen.getAllByRole('dialog').slice(-1)[0]).getByRole('button', { name: '$' }))
     await user.type(campoDelDialogo(), '1600.01')
     expect(screen.getByText('wizard.fixedTaxSavedAs {"rate":16,"amount":"1600.00"}')).toBeInTheDocument()
   })
