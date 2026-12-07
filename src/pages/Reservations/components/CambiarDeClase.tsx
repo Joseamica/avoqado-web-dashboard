@@ -59,6 +59,8 @@ export function CambiarDeClase({
   const { fullBasePath } = useCurrentVenue()
   const { formatDate, formatTime, venueTimezone } = useVenueDateTime()
   const [sessionId, setSessionId] = useState<string | null>(null)
+  // Codex r5 #6: la hora de la clase que vio RECEPCIÓN al elegirla. Si la movieron mientras, el SERVIDOR contesta 409 CLASS_TIME_CHANGED.
+  const [horaVista, setHoraVista] = useState<string>()
   const [spots, setSpots] = useState<string[]>([])
   const enviando = useRef(false)
 
@@ -89,6 +91,7 @@ export function CambiarDeClase({
 
   const elegirClase = (s: ClassSession) => {
     setSessionId(s.id)
+    setHoraVista(s.startsAt)
     setSpots(conMapa ? lugaresIniciales(layout, reservation.spotIds ?? [], lugaresOcupados(s, reservation.id), personas) : [])
   }
   const tocarLugar = (id: string) =>
@@ -102,6 +105,7 @@ export function CambiarDeClase({
       reservationService.rescheduleClass(venueId, reservation.id, {
         classSessionId: sessionId!,
         spotIds: conMapa ? marcados : undefined,
+        expectedStartsAt: horaVista,
       }),
     onSuccess: nueva => {
       toast({ title: t('detail.changeClass.success') })
@@ -121,7 +125,13 @@ export function CambiarDeClase({
       toast({ title: tCommon('error'), description: error?.response?.data?.message || t('toasts.error'), variant: 'destructive' })
       // Otro ya la cambió de clase: el diálogo de antes no sirve; el panel se va a la reserva nueva.
       const data = error?.response?.data
-      if ((data?.code ?? data?.errorCode ?? data?.error?.code) === 'RESERVATION_CHANGED') {
+      const codigo = data?.code ?? data?.errorCode ?? data?.error?.code
+      // La clase elegida cambió de hora: se suelta la elección y la lista (ya releída) enseña la hora nueva para volver a elegir.
+      if (codigo === 'CLASS_TIME_CHANGED') {
+        setSessionId(null)
+        setSpots([])
+      }
+      if (codigo === 'RESERVATION_CHANGED') {
         onClose()
         if (data?.details?.reservationId) navigate(`${fullBasePath}/reservations/${data.details.reservationId}`, { replace: true })
       }

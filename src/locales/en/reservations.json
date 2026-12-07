@@ -945,7 +945,8 @@
       "table": "Table",
       "staff": "Assigned to",
       "specialRequests": "Special Requests",
-      "backToBooking": "Book a New Reservation"
+      "backToBooking": "Book a New Reservation",
+      "checkAgain": "Check again"
     },
     "cancellationPolicy": {
       "title": "Cancellation Policy",

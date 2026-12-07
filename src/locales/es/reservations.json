@@ -945,7 +945,8 @@
       "table": "Mesa",
       "staff": "Atendido por",
       "specialRequests": "Solicitudes Especiales",
-      "backToBooking": "Hacer Nueva Reservación"
+      "backToBooking": "Hacer Nueva Reservación",
+      "checkAgain": "Revisar otra vez"
     },
     "cancellationPolicy": {
       "title": "Política de Cancelación",
