@@ -24,7 +24,7 @@ import {
   HelpCircle,
 } from 'lucide-react'
 import { useIngredientCreationTour } from '@/hooks/useIngredientCreationTour'
-import { AvisoDeProduccionEnDuda, RegisterProductionDialog } from './components/RegisterProductionDialog'
+import { RegisterProductionDialog } from './components/RegisterProductionDialog'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
@@ -975,8 +975,6 @@ export default function RawMaterials() {
             </PermissionGate>
           </div>
         </div>
-
-        <AvisoDeProduccionEnDuda />
 
         {/* Onboarding Banner */}
         {!isLoading && !falloDeCarga(listQuery) && rawMaterials?.length === 0 && activeFiltersCount === 0 && (

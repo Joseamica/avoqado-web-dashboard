@@ -1,7 +1,9 @@
 /**
  * hz:ddfcd1d0:D4 · «Registrar producción» en Insumos (respuestas fingidas: prueba el navegador, no el SERVIDOR).
  * Las tres obligatorias de `testing-and-git.md`: registrar y VER la lista cambiar sin recargar, el buscador conserva el foco,
- * y los estados que no son el camino feliz (respuesta perdida ⇒ aviso con «Confirmar ahora», que reenvía la misma clave).
+ * y los estados que no son el camino feliz. Dirección A (founder, 7-dic): respuesta perdida ⇒ el formulario se queda y el mismo
+ * «Registrar» reenvía la misma clave; otra producción que la pantalla no vio ⇒ «¿Es otra tanda?»; y «Deshacer» en el historial.
+ * El SERVIDOR fingido imita sus reglas: repetición por clave antes que el conflicto, y conflicto por la última producción vista.
  */
 import { test, expect, type Page, type Route } from '@playwright/test'
 import { setupApiMocks } from '../../fixtures/api-mocks'
@@ -40,12 +42,32 @@ function insumo(id: string, name: string, stock: number) {
   }
 }
 
+type Corrida = { runId: string; createdAt: string; undoneAt: string | null; items: { rawMaterialId: string; quantity: number }[] }
+
 async function setup(page: Page, opts: { perderRespuestas?: number } = {}) {
   const state = {
     stock: { 'c-concha': -2, 'c-bolillo': 0 } as Record<string, number>,
+    ultima: { 'c-concha': null, 'c-bolillo': null } as Record<string, string | null>,
     claves: [] as string[],
-    aplicadas: new Set<string>(),
+    aplicadas: new Map<string, string>(),
+    corridas: [] as Corrida[],
   }
+  const nombres: Record<string, string> = { 'c-concha': 'Concha horneada', 'c-bolillo': 'Bolillo horneado' }
+  /** Otra pestaña (u otra persona) registra sin que esta pantalla lo vea. */
+  const registrar = (rawMaterialId: string, quantity: number) => {
+    const runId = `run-${state.corridas.length + 1}`
+    state.corridas.unshift({ runId, createdAt: new Date().toISOString(), undoneAt: null, items: [{ rawMaterialId, quantity }] })
+    state.stock[rawMaterialId] += quantity
+    state.ultima[rawMaterialId] = runId
+    return runId
+  }
+  const describir = (c: Corrida, rawMaterialId: string) => ({
+    runId: c.runId,
+    quantity: String(c.items.find(i => i.rawMaterialId === rawMaterialId)?.quantity ?? ''),
+    createdAt: c.createdAt,
+    createdByName: 'Ana López',
+    undoneAt: c.undoneAt,
+  })
   await page.addInitScript(() => {
     localStorage.setItem('lang', 'es')
     // El panel de TanStack del modo desarrollo tapa los botones (igual que en product-wizard-simple.spec.ts).
@@ -75,32 +97,105 @@ async function setup(page: Page, opts: { perderRespuestas?: number } = {}) {
     const search = new URL(r.request().url()).searchParams.get('search') ?? ''
     const items = lista()
       .filter(i => i.name.toLowerCase().includes(search.toLowerCase()))
-      .map(i => ({ id: i.id, name: i.name, sku: i.sku, unit: i.unit, currentStock: String(i.currentStock) }))
+      .map(i => {
+        const ultima = state.corridas.find(c => c.runId === state.ultima[i.id])
+        return {
+          id: i.id,
+          name: i.name,
+          sku: i.sku,
+          unit: i.unit,
+          currentStock: String(i.currentStock),
+          lastProduction: ultima ? describir(ultima, i.id) : null,
+        }
+      })
     return ok(r, { items, total: items.length, hasMore: false, nextOffset: null })
   })
+  await page.route(ruta(/\/inventory\/production\/runs$/), r => {
+    const items = state.corridas.map(c => ({
+      runId: c.runId,
+      createdAt: c.createdAt,
+      createdByName: 'Ana López',
+      undoneAt: c.undoneAt,
+      undoneByName: c.undoneAt ? 'Ana López' : null,
+      items: c.items.map(i => ({
+        rawMaterialId: i.rawMaterialId,
+        name: nombres[i.rawMaterialId],
+        unit: 'PIECE',
+        quantity: String(i.quantity),
+      })),
+    }))
+    return ok(r, { items, total: items.length, hasMore: false, nextOffset: null })
+  })
+  await page.route(ruta(/\/inventory\/production\/[^/]+\/undo$/), r => {
+    const runId = new URL(r.request().url()).pathname.split('/').at(-2)
+    const c = state.corridas.find(x => x.runId === runId)!
+    const ya = !!c.undoneAt
+    if (!ya) {
+      c.undoneAt = new Date().toISOString()
+      for (const i of c.items) state.stock[i.rawMaterialId] -= i.quantity
+    }
+    return ok(r, { runId, alreadyUndone: ya })
+  })
   await page.route(ruta(/\/inventory\/production$/), r => {
-    const body = r.request().postDataJSON() as { idempotencyKey: string; items: { rawMaterialId: string; quantity: number }[] }
+    const body = r.request().postDataJSON() as {
+      idempotencyKey: string
+      items: { rawMaterialId: string; quantity: number; lastSeenProductionRunId: string | null }[]
+    }
     state.claves.push(body.idempotencyKey)
-    const replay = state.aplicadas.has(body.idempotencyKey)
-    if (!replay) {
-      state.aplicadas.add(body.idempotencyKey)
-      for (const i of body.items) state.stock[i.rawMaterialId] += i.quantity
+    let runId = state.aplicadas.get(body.idempotencyKey)
+    const replay = !!runId
+    if (!runId) {
+      const found = body.items
+        .filter(i => state.ultima[i.rawMaterialId] !== i.lastSeenProductionRunId)
+        .map(i => {
+          const ultima = state.corridas.find(c => c.runId === state.ultima[i.rawMaterialId])!
+          return {
+            rawMaterialId: i.rawMaterialId,
+            name: nombres[i.rawMaterialId],
+            unit: 'PIECE',
+            lastProductionRunId: ultima.runId,
+            unseen: [describir(ultima, i.rawMaterialId)],
+            moreUnseen: false,
+          }
+        })
+      if (found.length > 0) {
+        return r.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'Ya se registró una producción…', code: 'PRODUCTION_NEWER_EXISTS', details: { found } }),
+        })
+      }
+      // Una corrida con todos los renglones.
+      runId = `run-${state.corridas.length + 1}`
+      state.corridas.unshift({ runId, createdAt: new Date().toISOString(), undoneAt: null, items: body.items })
+      for (const i of body.items) {
+        state.stock[i.rawMaterialId] += i.quantity
+        state.ultima[i.rawMaterialId] = runId
+      }
+      state.aplicadas.set(body.idempotencyKey, runId)
     }
     // Se aplica, pero la respuesta se pierde (el caso que obliga a la clave). Son dos: `src/api.ts` repite solo una vez el POST
     // que trae clave, y también esa respuesta se pierde.
     if (state.claves.length <= (opts.perderRespuestas ?? 0)) return r.abort('connectionreset')
-    return ok(r, { runId: 'run-1', replayed: replay }, replay ? 200 : 201)
+    const items = body.items.map(i => ({
+      rawMaterialId: i.rawMaterialId,
+      quantity: String(i.quantity),
+      newStock: String(state.stock[i.rawMaterialId]),
+    }))
+    return ok(r, { runId, replayed: replay, items }, replay ? 200 : 201)
   })
   await page.goto('/venues/venue-alpha/inventory/raw-materials')
   await expect(page.getByText('Concha horneada').first()).toBeVisible({ timeout: 20_000 })
-  return state
+  return { state, registrar }
 }
 
 const fila = (page: Page, nombre: string) => page.getByRole('row').filter({ hasText: nombre })
+const abrir = (page: Page) => page.locator('[data-tour="production-register-btn"]').click()
+const tocarRegistrar = (page: Page) => page.locator('[data-tour="production-dialog-submit"]').click()
 
 test('registra 40 conchas y la lista de insumos cambia sin recargar; el buscador conserva el foco', async ({ page }) => {
-  const state = await setup(page)
-  await page.locator('[data-tour="production-register-btn"]').click()
+  const { state } = await setup(page)
+  await abrir(page)
   const buscador = page.locator('[data-tour="production-dialog-search"]')
   await buscador.fill('conc')
   await expect(buscador).toBeFocused()
@@ -108,30 +203,67 @@ test('registra 40 conchas y la lista de insumos cambia sin recargar; el buscador
   await page.getByLabel('Cantidad de Concha horneada').fill('40')
   await expect(page.getByText('SKU C-CONCHA')).toBeVisible()
   // Venía en −2: el resumen dice cuánto queda (Codex código r1 #10).
-  await expect(page.locator('[data-tour="production-dialog-summary"]')).toContainText('Concha horneada: 40 pzas (quedarán cerca de 38 pzas)')
-  await page.locator('[data-tour="production-dialog-submit"]').click()
+  await expect(page.locator('[data-tour="production-dialog-summary"]')).toContainText(
+    'Concha horneada: 40 pzas (quedarán cerca de 38 pzas)',
+  )
+  await tocarRegistrar(page)
   await expect(page.getByText('Producción registrada').first()).toBeVisible()
   // 🔴 la prueba es la fila, no el aviso:
   await expect(fila(page, 'Concha horneada')).toContainText('38')
   expect(state.claves).toHaveLength(1)
+  // Y al volver a abrir, la última producción está junto al campo.
+  await abrir(page)
+  await expect(page.getByText(/Última producción: 40 pzas/)).toBeVisible()
 })
 
-test('respuesta perdida: aviso «no se confirmó» y «Confirmar ahora» reenvía la MISMA clave sin sumar dos veces', async ({ page }) => {
-  const state = await setup(page, { perderRespuestas: 2 })
-  await page.locator('[data-tour="production-register-btn"]').click()
+test('respuesta perdida: el formulario se queda y «Registrar» otra vez manda la MISMA clave sin sumar dos veces', async ({ page }) => {
+  const { state } = await setup(page, { perderRespuestas: 2 })
+  await abrir(page)
   await page.getByLabel('Cantidad de Concha horneada').fill('40')
-  await page.locator('[data-tour="production-dialog-submit"]').click()
-  // En duda, el diálogo se cierra y el aviso queda en la página (dentro del diálogo también sale, mientras está abierto).
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  const aviso = page.locator('[data-tour="production-in-doubt"]')
-  await expect(aviso).toContainText('no se confirmó')
-  // Recargar la página no lo pierde.
-  await page.reload()
-  await expect(aviso).toContainText('no se confirmó')
-  await page.getByRole('button', { name: 'Confirmar ahora' }).click()
+  await tocarRegistrar(page)
+  await expect(page.getByText('No sabemos si se registró. Toca «Registrar» otra vez: no se suma dos veces.').first()).toBeVisible()
+  await expect(page.getByLabel('Cantidad de Concha horneada')).toHaveValue('40')
+  await tocarRegistrar(page)
   await expect(page.getByText('Esta producción ya estaba registrada; no se sumó otra vez.').first()).toBeVisible()
-  await expect(aviso).toHaveCount(0)
   expect(new Set(state.claves).size).toBe(1)
   expect(state.stock['c-concha']).toBe(38)
   await expect(fila(page, 'Concha horneada')).toContainText('38')
+})
+
+test('otra pestaña ya registró: pregunta «¿Es otra tanda?»; «No» no suma y «Sí» suma una vez', async ({ page }) => {
+  const { state, registrar } = await setup(page)
+  await abrir(page)
+  await page.getByLabel('Cantidad de Concha horneada').fill('40')
+  registrar('c-concha', 40) // la otra pestaña, sin que esta pantalla lo vea
+  await tocarRegistrar(page)
+  const pregunta = page.getByRole('alertdialog')
+  await expect(pregunta).toContainText('¿Es otra tanda?')
+  await expect(pregunta).toContainText('Concha horneada: 40 pzas')
+  await pregunta.getByRole('button', { name: 'No', exact: true }).click()
+  await expect(page.getByText('No se registró nada.').first()).toBeVisible()
+  expect(state.stock['c-concha']).toBe(38)
+
+  await tocarRegistrar(page)
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Sí, registrar otra' }).click()
+  await expect(page.getByText('Producción registrada').first()).toBeVisible()
+  expect(state.stock['c-concha']).toBe(78)
+  await expect(fila(page, 'Concha horneada')).toContainText('78')
+})
+
+test('«Deshacer» en el historial: confirma, quita lo producido y la lista cambia sin recargar', async ({ page }) => {
+  const { state, registrar } = await setup(page)
+  registrar('c-concha', 40)
+  await abrir(page)
+  const historial = page.getByTestId('production-runs')
+  await expect(historial).toContainText('Concha horneada: 40 pzas')
+  await historial.getByRole('button', { name: 'Deshacer' }).click()
+  const confirmar = page.getByRole('alertdialog')
+  await expect(confirmar).toContainText('puede quedar en negativo')
+  await confirmar.getByRole('button', { name: 'Sí, deshacer' }).click()
+  await expect(page.getByText('Producción deshecha').first()).toBeVisible()
+  await expect(historial).toContainText('Deshecha por Ana López')
+  await expect(historial.getByRole('button', { name: 'Deshacer' })).toHaveCount(0)
+  expect(state.stock['c-concha']).toBe(-2)
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await expect(fila(page, 'Concha horneada')).toContainText('-2')
 })

@@ -1,7 +1,6 @@
 import api from '@/api'
 import type { AxiosRequestConfig } from 'axios'
 import type { WasteReasonCode, WasteSummary } from '@/lib/inventoryWaste'
-import { TIEMPO_LIMITE_DEL_ENVIO_MS } from '@/lib/produccionPendiente'
 
 // ===========================================
 // RAW MATERIALS API
@@ -127,6 +126,14 @@ export const rawMaterialsApi = {
 // PRODUCCIÓN (hz:ddfcd1d0:D4): entrada de los insumos «Lo hacemos aquí»
 // ===========================================
 
+export interface UltimaProduccion {
+  runId: string
+  quantity: string | null
+  createdAt: string
+  createdByName: string | null
+  undoneAt: string | null
+}
+
 export interface InsumoDeProduccion {
   id: string
   name: string
@@ -135,6 +142,8 @@ export interface InsumoDeProduccion {
   unit: string
   /** Decimal en texto; puede ser negativo (ventas por receta sin piezas registradas). */
   currentStock: string
+  /** La última producción de este insumo (dirección A, 7-dic): se enseña junto al campo y se manda al registrar. */
+  lastProduction: UltimaProduccion | null
 }
 
 export interface PaginaDeInsumosDeProduccion {
@@ -146,8 +155,46 @@ export interface PaginaDeInsumosDeProduccion {
 
 export interface RegistroDeProduccion {
   idempotencyKey: string
-  items: { rawMaterialId: string; quantity: number }[]
+  items: { rawMaterialId: string; quantity: number; lastSeenProductionRunId: string | null }[]
 }
+
+export interface ResultadoDeProduccion {
+  runId: string
+  replayed: boolean
+  items: { rawMaterialId: string; quantity: string; newStock: string }[]
+  /** Sólo en una repetición: si alguien ya la deshizo (Codex r5 #3). */
+  undoneAt?: string | null
+  undoneByName?: string | null
+}
+
+/** Lo que el 409 `PRODUCTION_NEWER_EXISTS` dice de cada insumo: las producciones que esta pantalla no había visto. */
+export interface ProduccionNoVista {
+  rawMaterialId: string
+  name: string
+  unit: string
+  lastProductionRunId: string
+  unseen: { runId: string; quantity: string | null; createdAt: string; createdByName: string | null; undoneAt: string | null }[]
+  moreUnseen: boolean
+}
+
+export interface CorridaDeProduccion {
+  runId: string
+  createdAt: string
+  createdByName: string | null
+  undoneAt: string | null
+  undoneByName: string | null
+  items: { rawMaterialId: string; name: string; unit: string; quantity: string }[]
+}
+
+export interface PaginaDeCorridas {
+  items: CorridaDeProduccion[]
+  total: number
+  hasMore: boolean
+  nextOffset: number | null
+}
+
+/** Con tope: sin respuesta en 30 s el panel dice «no sabemos si se registró» y el mismo toque reenvía la misma clave. */
+const TIEMPO_LIMITE_DE_PRODUCCION_MS = 30_000
 
 export const productionApi = {
   listRawMaterials: (venueId: string, params: { search?: string; offset?: number; limit?: number }) =>
@@ -156,12 +203,20 @@ export const productionApi = {
       { params },
     ),
 
-  // Con tiempo límite: así «en camino» dura lo que dice VENTANA_DE_ENVIO_MS y después la pantalla puede decir «no se confirmó».
   register: (venueId: string, body: RegistroDeProduccion) =>
-    api.post<{ success: boolean; data: { runId: string; replayed: boolean } }>(
-      `/api/v1/dashboard/venues/${venueId}/inventory/production`,
-      body,
-      { timeout: TIEMPO_LIMITE_DEL_ENVIO_MS },
+    api.post<{ success: boolean; data: ResultadoDeProduccion }>(`/api/v1/dashboard/venues/${venueId}/inventory/production`, body, {
+      timeout: TIEMPO_LIMITE_DE_PRODUCCION_MS,
+    }),
+
+  listRuns: (venueId: string, params: { offset?: number; limit?: number }) =>
+    api.get<{ success: boolean; data: PaginaDeCorridas }>(`/api/v1/dashboard/venues/${venueId}/inventory/production/runs`, { params }),
+
+  undo: (venueId: string, runId: string) =>
+    api.post<{ success: boolean; data: { runId: string; alreadyUndone: boolean } }>(
+      `/api/v1/dashboard/venues/${venueId}/inventory/production/${runId}/undo`,
+      undefined,
+      // Repetible: una producción deshecha no se deshace otra vez (el SERVIDOR contesta `alreadyUndone`).
+      { timeout: TIEMPO_LIMITE_DE_PRODUCCION_MS, repetible: true },
     ),
 }
 

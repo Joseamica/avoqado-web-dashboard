@@ -249,16 +249,37 @@
       "loadError": "The list could not be loaded. Check your connection and try again.",
       "registered": "Production registered",
       "alreadyRegistered": "This production was already registered; nothing was added twice.",
-      "notConfirmed": "We don’t know if it was registered. Check the notice in Ingredients and tap «Confirm now»: it is never added twice.",
+      "notConfirmed": "We don't know if it was registered. Tap «Register» again: it won't be added twice.",
       "offline": "No connection: nothing was registered. Try again when the connection is back.",
-      "inDoubt": "Your registration at {{time}} ({{items}}) was not confirmed.",
-      "inDoubtHint": "«Confirm now» finishes it without adding twice. If you discard it, first check in the list whether the pieces already went up.",
-      "confirmNow": "Confirm now",
       "summaryItem": "{{name}}: {{quantity}} (about {{after}} after)",
-      "sending": "Your registration at {{time}} ({{items}}) is on its way. Wait for its answer before registering another one.",
-      "storageFailed": "Nothing was registered: this browser could not save the registration. Try again; if it keeps happening, use another browser.",
       "listOffline": "No connection: the list cannot load. Try again when the connection is back.",
-      "discard": "Discard"
+      "alreadyRegisteredUndone": "This production was already registered and {{who}} undid it at {{time}}.",
+      "lastProduction": "Last production: {{quantity}} · {{when}}",
+      "undoneTag": "undone",
+      "tooMany": "Register at most 100 items at a time.",
+      "someone": "someone",
+      "anotherBatch": {
+        "title": "Is this another batch?",
+        "description": "A production was already registered that this screen had not shown:",
+        "more": "…and more before that.",
+        "yes": "Yes, register another",
+        "no": "No",
+        "nothingRegistered": "Nothing was registered."
+      },
+      "runs": {
+        "title": "Latest productions",
+        "empty": "No productions registered yet.",
+        "undo": "Undo",
+        "undoneBy": "Undone by {{who}} · {{when}}",
+        "confirmTitle": "Undo this production?",
+        "confirmDescription": "This will take out {{items}}. If they were already sold, stock may go negative. The production stays in the history, marked as undone.",
+        "confirmUndo": "Yes, undo",
+        "cancel": "Cancel",
+        "undone": "Production undone",
+        "alreadyUndone": "That production was already undone; nothing was taken out again.",
+        "undoFailed": "We don't know if it was undone. Try again: it won't be taken out twice.",
+        "loadError": "Couldn't load the history. Check your connection and try again."
+      }
     }
   },
   "productStock": {

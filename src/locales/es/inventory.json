@@ -249,16 +249,37 @@
       "loadError": "No se pudo cargar la lista. Revisa tu conexión e intenta otra vez.",
       "registered": "Producción registrada",
       "alreadyRegistered": "Esta producción ya estaba registrada; no se sumó otra vez.",
-      "notConfirmed": "No sabemos si se registró. Revisa el aviso en Insumos y toca «Confirmar ahora»: no se suma dos veces.",
+      "notConfirmed": "No sabemos si se registró. Toca «Registrar» otra vez: no se suma dos veces.",
       "offline": "Sin conexión: no se registró. Intenta cuando vuelva la red.",
-      "inDoubt": "Tu registro de las {{time}} ({{items}}) no se confirmó.",
-      "inDoubtHint": "«Confirmar ahora» lo termina sin sumar dos veces. Si lo descartas, antes revisa en la lista si las piezas ya subieron.",
-      "confirmNow": "Confirmar ahora",
       "summaryItem": "{{name}}: {{quantity}} (quedarán cerca de {{after}})",
-      "sending": "Tu registro de las {{time}} ({{items}}) va en camino. Espera su respuesta antes de registrar otro.",
-      "storageFailed": "No se registró: este navegador no pudo guardar el registro. Intenta otra vez; si sigue, usa otro navegador.",
       "listOffline": "Sin conexión: no se puede cargar la lista. Intenta cuando vuelva la red.",
-      "discard": "Descartar"
+      "alreadyRegisteredUndone": "Esta producción ya estaba registrada y {{who}} la deshizo a las {{time}}.",
+      "lastProduction": "Última producción: {{quantity}} · {{when}}",
+      "undoneTag": "deshecha",
+      "tooMany": "Registra a lo más 100 insumos a la vez.",
+      "someone": "alguien",
+      "anotherBatch": {
+        "title": "¿Es otra tanda?",
+        "description": "Ya se registró una producción que esta pantalla no había mostrado:",
+        "more": "…y otras más antes.",
+        "yes": "Sí, registrar otra",
+        "no": "No",
+        "nothingRegistered": "No se registró nada."
+      },
+      "runs": {
+        "title": "Últimas producciones",
+        "empty": "Todavía no hay producciones registradas.",
+        "undo": "Deshacer",
+        "undoneBy": "Deshecha por {{who}} · {{when}}",
+        "confirmTitle": "¿Deshacer esta producción?",
+        "confirmDescription": "Se quitarán {{items}}. Si ya se vendieron, la existencia puede quedar en negativo. La producción se queda en el historial, marcada como deshecha.",
+        "confirmUndo": "Sí, deshacer",
+        "cancel": "Cancelar",
+        "undone": "Producción deshecha",
+        "alreadyUndone": "Esa producción ya estaba deshecha; no se quitó nada otra vez.",
+        "undoFailed": "No sabemos si se deshizo. Intenta otra vez: no se quita dos veces.",
+        "loadError": "No se pudo cargar el historial. Revisa tu conexión e intenta otra vez."
+      }
     }
   },
   "productStock": {
