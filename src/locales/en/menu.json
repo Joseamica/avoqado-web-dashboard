@@ -692,6 +692,20 @@
       "soldByWeight": "Sold by weight",
       "soldByWeightDesc": "Price is per kilogram; the POS captures the weight from the scale at checkout.",
       "pricePerKgHint": "Price per kilogram (kg)"
+    },
+    "brand": {
+      "label": "Brand",
+      "help": "Optional. For example Sabritas or Peñafiel (not the supplier). Lets you see how much you sell of each brand in Reports → Sales by item.",
+      "none": "No brand",
+      "searchPlaceholder": "Search a brand or type a new one",
+      "existingHeading": "Brands in this business",
+      "newBrand": "+ New brand “{{name}}”",
+      "products_one": "{{count}} product",
+      "products_other": "{{count}} products",
+      "empty": "Type a name to create the first brand.",
+      "loading": "Loading brands…",
+      "loadError": "We couldn't load this business's brands. You can type one: if it already exists, the existing one is used when saving.",
+      "tooLong": "The brand can't be longer than {{max}} characters."
     }
   },
   "createMenu": {

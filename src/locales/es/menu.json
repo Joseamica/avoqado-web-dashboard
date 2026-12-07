@@ -687,6 +687,20 @@
       "soldByWeight": "Se vende por peso",
       "soldByWeightDesc": "El precio es por kilogramo; el punto de venta captura el peso con la báscula al cobrar.",
       "pricePerKgHint": "Precio por kilogramo (kg)"
+    },
+    "brand": {
+      "label": "Marca",
+      "help": "Opcional. Por ejemplo Sabritas o Peñafiel (no el proveedor). Sirve para ver cuánto vendes de cada marca en Reportes → Ventas por artículo.",
+      "none": "Sin marca",
+      "searchPlaceholder": "Busca una marca o escribe una nueva",
+      "existingHeading": "Marcas de este negocio",
+      "newBrand": "+ Nueva marca «{{name}}»",
+      "products_one": "{{count}} producto",
+      "products_other": "{{count}} productos",
+      "empty": "Escribe el nombre para crear la primera marca.",
+      "loading": "Cargando marcas…",
+      "loadError": "No pudimos cargar las marcas de este negocio. Puedes escribir una: si ya existe, al guardar se usa la que ya tienes.",
+      "tooLong": "La marca no puede tener más de {{max}} caracteres."
     }
   },
   "createMenu": {

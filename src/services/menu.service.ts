@@ -195,6 +195,15 @@ export const updateProduct = async (venueId: string, productId: string, productD
   return (response.data?.data ?? response.data) as Product
 }
 
+/** Una marca del negocio (hz:5fad4f26:D18): la forma que más productos usan y cuántos productos vivos la llevan. */
+export type MarcaDelNegocio = { name: string; products: number }
+
+/** Las marcas de los productos del negocio, para el selector «Marca» de la ficha (una por marca, en orden alfabético). */
+export const getProductBrands = async (venueId: string): Promise<MarcaDelNegocio[]> => {
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/product-brands`)
+  return response.data?.data ?? []
+}
+
 /** IVA por producto (plan 6b): estado del negocio — encendido o apagado, bloqueos y avisos. Informativo; la decisión es al guardar. */
 export type BloqueoIva = { codigo: string; mensaje: string; comoArreglar: string }
 export type AvisoIva = { codigo: 'APARATO_VIEJO' | 'POS_SIN_IDENTIDAD'; mensaje: string }

@@ -80,6 +80,8 @@ import { ProductOptionalSection } from './ProductOptionalSection'
 import { usePrintStations } from '@/hooks/use-print-stations'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog'
 import { PrintStationField } from '@/components/PrintStationField'
+import { MarcaDelProductoField } from '@/pages/Menu/Products/components/MarcaDelProductoField'
+import { limpiarMarca, marcasKey } from '@/pages/Menu/Products/marcaDelProducto'
 import api from '@/api'
 import { cn, includesNormalized } from '@/lib/utils'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
@@ -142,6 +144,8 @@ interface ProductWizardDialogProps {
 interface Step1FormData {
   name: string
   description?: string
+  /** Marca (hz:5fad4f26:D18), sólo para reportes. Vacía = sin marca. */
+  brand?: string | null
   price: number
   // Venta por peso: price pasa a ser precio/kg y el backend fuerza unit=KILOGRAM.
   soldByWeight?: boolean
@@ -282,6 +286,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // Single-step wizard - no step navigation needed
   const [createdProductId, setCreatedProductId] = useState<string | undefined>(productId)
   const sesion = useRef(0) // sube cada vez que el asistente se cierra (ver handleWizardComplete)
+  // Marca (Codex D18 #6): la que traía el producto al ABRIR el asistente y si la persona tocó el campo en esta apertura. Al editar, la
+  // marca sólo viaja si la tocó y quedó distinta de la que se cargó: si otra persona la cambió mientras tanto (la ficha se vuelve a
+  // leer, el formulario no), guardar otro campo no la regresa.
+  const marcaCargada = useRef<string | null>(null)
+  const marcaTocada = useRef(false)
   const sesionGuardando = useRef<number | null>(null) // de qué apertura es el guardado en camino (ver pedirCerrar)
   const inventarioLeido = useRef<Step3SimpleStockFormData | null>(null) // lo que el formulario enseñó al abrir: tocar = distinto de esto
   const inventarioEnDuda = useRef(false) // un envío falló a medias: el método en el SERVIDOR ya no es por fuerza el que se leyó
@@ -323,6 +332,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     defaultValues: {
       name: '',
       description: '',
+      brand: null,
       price: undefined,
       soldByWeight: false,
       categoryId: '',
@@ -830,6 +840,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     queryClient.invalidateQueries({ queryKey: ['products', venueDelEnvio] })
     queryClient.invalidateQueries({ queryKey: ['products-with-recipes', venueDelEnvio] })
     queryClient.invalidateQueries({ queryKey: IVA_QUERY_KEY(venueDelEnvio) }) // el primer encendido pudo prender el IVA por producto
+    queryClient.invalidateQueries({ queryKey: marcasKey(venueDelEnvio) }) // una marca nueva sale en el selector de los demás productos
     // Llenan el formulario una sola vez al abrir: con la copia de antes, guardar sin tocar nada devolvía todo a como estaba.
     for (const lectura of ['product', 'product-detail', 'product-wizard-progress', 'product-recipe']) {
       queryClient.invalidateQueries({ queryKey: [lectura, venueDelEnvio, productoCompletado], refetchType: 'all' })
@@ -883,6 +894,8 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     step2Form.reset()
     step3SimpleForm.reset()
     step3RecipeForm.reset()
+    marcaCargada.current = null
+    marcaTocada.current = false
   }, [productId, step1Form, step2Form, step3SimpleForm, step3RecipeForm, resetImage, reiniciarVenderEn])
 
   // Handle dialog close
@@ -900,6 +913,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       // Populate step1Form with existing product data
       step1Form.setValue('name', existingProduct.name || '')
       step1Form.setValue('description', existingProduct.description || '')
+      marcaCargada.current = limpiarMarca((existingProduct as { brand?: string | null }).brand)
+      marcaTocada.current = false
+      step1Form.setValue('brand', marcaCargada.current)
       step1Form.setValue('price', Number(existingProduct.price) || 0)
       step1Form.setValue('soldByWeight', (existingProduct as any).soldByWeight ?? false)
       step1Form.setValue('categoryId', existingProduct.categoryId || '')
@@ -1166,6 +1182,10 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
     const needsModifiers = effectiveProductType ? !NO_MODIFIER_GROUP_TYPES.includes(effectiveProductType as ProductType) : true
     const trimmedSku = data.sku?.trim()
     const trimmedGtin = data.gtin?.trim()
+    // Marca (hz:5fad4f26:D18): al crear, sólo si trae; al editar, sólo si la persona la tocó en esta apertura y quedó distinta de la que
+    // se cargó al abrir (`null` = quitarla; Codex D18 #6). Sin marcas, el envío es el de siempre.
+    const marca = limpiarMarca(data.brand)
+    const mandarMarca = mode === 'edit' ? marcaTocada.current && marca !== marcaCargada.current : marca !== null
     let productData: any = {
       name: data.name,
       description: data.description,
@@ -1181,6 +1201,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       // auto-generates SKU when omitted/empty.
       ...(trimmedSku ? { sku: trimmedSku } : {}),
       ...(trimmedGtin ? { gtin: trimmedGtin } : {}),
+      ...(mandarMarca ? { brand: marca } : {}),
       // SAT fiscal codes (CFDI). Only sent for CFDI venues; null clears so the
       // product falls back to its category's keys.
       ...(hasCfdi
@@ -1214,7 +1235,13 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         setCadenas(actuales => ({ ...actuales, [sesionDelEnvio]: productId }))
       }
       try {
-        return await api.put(`/api/v1/dashboard/venues/${venueId}/products/${productId}`, cuerpo)
+        const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}/products/${productId}`, cuerpo)
+        // La marca que acaba de guardarse es la nueva base de esta apertura (Codex D18 r2): si el paso siguiente falla y la persona
+        // regresa a la marca de antes, ese segundo guardado sí la manda.
+        if (sesionDelEnvio === sesion.current && 'brand' in cuerpo) {
+          marcaCargada.current = (cuerpo as { brand: string | null }).brand
+        }
+        return respuesta
       } finally {
         if (sesionDelEnvio === sesion.current) {
           enviando.current = false
@@ -2974,7 +3001,21 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                   <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2">
                     <div className="min-w-0">{coreName}</div>
                     <div className="min-w-0 space-y-4">{corePrice}</div>
-                    <div className="min-w-0">{coreCategory}</div>
+                    <div className="min-w-0 space-y-5">
+                      {coreCategory}
+                      {/* Marca (hz:5fad4f26:D18): datos generales, sólo para reportes. Una familia nueva no la lleva (cada variante la suya). */}
+                      {!conVariantesActiva && (
+                        <MarcaDelProductoField
+                          venueId={venueId}
+                          value={step1Form.watch('brand')}
+                          onChange={m => {
+                            marcaTocada.current = true
+                            step1Form.setValue('brand', m, { shouldDirty: true })
+                          }}
+                          triggerClassName="h-12 max-w-none text-base"
+                        />
+                      )}
+                    </div>
                     <div className="min-w-0">{corePhoto}</div>
                   </div>
                 </section>
