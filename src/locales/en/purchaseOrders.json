@@ -121,6 +121,7 @@
     "saveDraft": "Save as Draft",
     "submit": "Create Order",
     "taxEditedInOrder": "To change the tax or the commission, use «Edit fees» on the order.",
+    "taxLockedForStatus": "The tax and the commission of this order can no longer be changed.",
     "commissionLine": "Commission ({{rate}}%)"
   },
   "validation": {

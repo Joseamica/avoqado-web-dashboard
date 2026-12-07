@@ -141,6 +141,24 @@ describe('Orden de compra: impuesto', () => {
     expect(purchaseOrderService.updatePurchaseOrderFees).not.toHaveBeenCalled()
   })
 
+  it('🔴 $1,600.01 fijo sobre $10,000.03124999 avisa que se guarda $1,600.00, como el SERVIDOR (Codex r3 #2)', async () => {
+    const user = userEvent.setup()
+    abrir(
+      orden({ taxRate: 0, items: [{ rawMaterialId: 'rm1', quantityOrdered: '1', unitPrice: '10000.03124999', unit: 'KILOGRAM' }] }),
+      'duplicar',
+    )
+    await user.click(await screen.findByRole('button', { name: 'Añadir impuesto' }))
+    await user.click(within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name: '$' }))
+    await user.type(campoDelDialogo(), '1600.01')
+    expect(screen.getByText('wizard.fixedTaxSavedAs {"rate":16,"amount":"1600.00"}')).toBeInTheDocument()
+  })
+
+  it('🔴 una orden rechazada no manda a «Editar tarifas», que el SERVIDOR rechaza en ese estado (Codex r3 #4)', async () => {
+    abrir(orden({ status: 'REJECTED' }))
+    expect(await screen.findByText('wizard.taxLockedForStatus')).toBeInTheDocument()
+    expect(screen.queryByText('wizard.taxEditedInOrder')).not.toBeInTheDocument()
+  })
+
   it('🔴 una recarga de la MISMA orden no borra lo que se está escribiendo', async () => {
     const user = userEvent.setup()
     const { rerender } = abrir(orden())

@@ -121,6 +121,7 @@
     "saveDraft": "Guardar como Borrador",
     "submit": "Crear Orden",
     "taxEditedInOrder": "Para cambiar el impuesto o la comisión, usa «Editar tarifas» en la orden.",
+    "taxLockedForStatus": "El impuesto y la comisión de esta orden ya no se pueden cambiar.",
     "commissionLine": "Comisión ({{rate}}%)"
   },
   "validation": {

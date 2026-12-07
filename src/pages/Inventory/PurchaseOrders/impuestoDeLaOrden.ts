@@ -10,9 +10,16 @@ export const tasaDeCuatroDecimales = (fraccion: number) => Number(fraccion.toFix
 export const tasaDeImporteFijo = (importe: number, subtotal: number) => (subtotal > 0 ? tasaDeCuatroDecimales(importe / subtotal) : 0)
 
 /** A centavos como la base (la mitad sube), sin el ruido del punto flotante: 1.005 × 100 = 100.49999999999999 → 101. */
-// ponytail: 12 cifras significativas bastan hasta órdenes de millones; un precio de 8 decimales justo en medio centavo en una
-// orden de más de $1,000,000 podría redondear distinto que el Decimal del SERVIDOR.
-export const aCentavos = (n: number) => Math.sign(n) * (Math.round(Number((Math.abs(n) * 100).toPrecision(12))) / 100)
+// Al centavo como Postgres guarda lo que calcula el SERVIDOR: mitad hacia arriba sobre el número DECIMAL (la forma más corta que
+// lo escribe), no sobre su aproximación binaria: 1.005 → 1.01 y 1600.0049999984 → 1600.00 (Codex D43 r3 #2: `toPrecision(12)`
+// subía ése a 1600.01). La notación científica sólo sale abajo de 0.000001 (→ 0) o arriba de 1e21 (no es una compra).
+export const aCentavos = (n: number) => {
+  const texto = String(Math.abs(n))
+  if (texto.includes('e')) return Math.abs(n) < 1 ? 0 : n
+  const [entero, decimales = ''] = texto.split('.')
+  const centavos = Number(entero + (decimales + '00').slice(0, 2)) + (Number(decimales[2] ?? 0) >= 5 ? 1 : 0)
+  return (Math.sign(n) * centavos) / 100
+}
 
 type Impuesto = { enabled?: boolean; type?: 'percentage' | 'fixed'; rate?: number; amount?: number } | undefined
 
@@ -33,3 +40,6 @@ export function totalesDeLaOrden(subtotal: number, tasa: number, comision = 0) {
     total: aCentavos(subtotal + subtotal * tasa + subtotal * comision),
   }
 }
+
+/** Los estados en que el SERVIDOR acepta «Editar tarifas» (`updatePurchaseOrderFees`): borrador y enviada. */
+export const tarifasEditables = (status: string | undefined) => status === 'DRAFT' || status === 'SENT'

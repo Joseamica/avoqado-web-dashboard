@@ -805,7 +805,12 @@ export default function PurchaseOrdersPage() {
           >
             <RangeFilterContent
               title={`${t('filters.filterBy', { defaultValue: 'Filtrar por' })}: ${t('columns.items').toLowerCase()}`}
-              currentRange={itemsRange ? { min: itemsRange.min?.toString() || '', max: itemsRange.max?.toString() || '' } : null}
+              // D43 (Codex r3 #7): el máximo vacío se guarda como Infinity; al reabrir vuelve vacío, no como «Infinity» que el lector rechaza.
+              currentRange={
+                itemsRange
+                  ? { min: itemsRange.min?.toString() || '', max: Number.isFinite(itemsRange.max) ? String(itemsRange.max) : '' }
+                  : null
+              }
               onApply={range => {
                 if (!range) {
                   setItemsRange(null)

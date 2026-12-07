@@ -15,7 +15,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CampoNumero } from './CampoNumero'
-import { aCentavos, tasaDeImporteFijo, tasaDelImpuesto, totalesDeLaOrden } from '../impuestoDeLaOrden'
+import { aCentavos, tarifasEditables, tasaDeImporteFijo, tasaDelImpuesto, totalesDeLaOrden } from '../impuestoDeLaOrden'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent } from '@/components/ui/card'
@@ -1163,7 +1163,10 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                           <span className="font-medium">${totales.comision.toFixed(2)}</span>
                         </div>
                       )}
-                      <p className="text-xs text-muted-foreground">{t('wizard.taxEditedInOrder')}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {/* D43 (Codex r3 #4): sólo manda a «Editar tarifas» si el SERVIDOR la acepta en este estado. */}
+                        {t(tarifasEditables(purchaseOrder.status) ? 'wizard.taxEditedInOrder' : 'wizard.taxLockedForStatus')}
+                      </p>
                     </div>
                   ) : !form.watch('tax.enabled') ? (
                     <div className="border-t pt-2">

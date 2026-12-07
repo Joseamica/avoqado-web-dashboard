@@ -382,13 +382,17 @@ it('el PUT y el envío salen sin la repetición sola del cliente HTTP; el envío
   )
 })
 
-it.each(['0', '-5', '0.0004', 'abc', ''])('«¿Cuántos llegaron ahora?» rechaza %j', async texto => {
+// D43 (Codex r2 #7): lo que no es una cantidad apaga «Guardar» desde que se escribe y, al salir del campo, lo marca con el aviso.
+it.each(['0', '-5', '0.0004', 'abc', '', '1,500'])('«¿Cuántos llegaron ahora?» rechaza %j', async texto => {
   const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
   mount()
   await screen.findByText('Harina')
   recibirEnDialogo('Harina', texto)
-  expect(toast).toHaveBeenCalledWith({ variant: 'destructive', description: 'actions.receiveInvalidQuantity' })
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'common:cancel' }))
+  const ventana = within(screen.getByRole('dialog'))
+  expect(ventana.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+  fireEvent.blur(ventana.getByRole('textbox'))
+  if (texto) expect(ventana.getByText('actions.receiveInvalidQuantity')).toBeInTheDocument()
+  fireEvent.click(ventana.getByRole('button', { name: 'common:cancel' }))
   guardar()
   await new Promise(r => setTimeout(r, 20))
   expect(envio).not.toHaveBeenCalled()

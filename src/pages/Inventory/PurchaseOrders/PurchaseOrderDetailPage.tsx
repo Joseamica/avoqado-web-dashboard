@@ -32,7 +32,7 @@ import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
 import { cn } from '@/lib/utils'
-import { tasaDeCuatroDecimales } from './impuestoDeLaOrden'
+import { tarifasEditables, tasaDeCuatroDecimales } from './impuestoDeLaOrden'
 import {
   anotarEnvio,
   cantidadQueLlego,
@@ -809,12 +809,15 @@ export default function PurchaseOrderDetailPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end">
-                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={openEditFees}>
-                      <Edit className="w-3 h-3 mr-1" />
-                      {t('actions.editFees')}
-                    </Button>
-                  </div>
+                  {/* D43 (Codex r3 #4): sólo donde el SERVIDOR acepta el cambio (borrador y enviada); antes se ofrecía y rebotaba. */}
+                  {tarifasEditables(purchaseOrder.status) && (
+                    <div className="flex items-center justify-end">
+                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={openEditFees}>
+                        <Edit className="w-3 h-3 mr-1" />
+                        {t('actions.editFees')}
+                      </Button>
+                    </div>
+                  )}
 
                   <div className="border-t pt-4 mt-4 flex justify-between items-end">
                     <span className="font-bold text-lg">{t('details.grandTotal')}</span>

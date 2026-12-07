@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { aCentavos, tasaDeCuatroDecimales, tasaDeImporteFijo, tasaDelImpuesto, totalesDeLaOrden } from './impuestoDeLaOrden'
+import {
+  aCentavos,
+  tarifasEditables,
+  tasaDeCuatroDecimales,
+  tasaDeImporteFijo,
+  tasaDelImpuesto,
+  totalesDeLaOrden,
+} from './impuestoDeLaOrden'
 
 // D43 (hz:77bc0e80:D43): las mismas cuentas que `calcularTotalesDeOrden` del SERVIDOR.
 describe('tasaDeImporteFijo', () => {
@@ -32,6 +39,13 @@ describe('totalesDeLaOrden (Codex r2 #4)', () => {
     expect(aCentavos(1.005)).toBe(1.01)
     expect(aCentavos(0.00499999999)).toBe(0)
   })
+  it('🔴 redondea el número decimal como Postgres, no lo sube por las 12 cifras (Codex r3 #2): $1,600.0049999984 → $1,600.00', () => {
+    expect(aCentavos(10000.03124999 * 0.16)).toBe(1600)
+    expect(aCentavos(2.675)).toBe(2.68) // en binario es 2.67499…; el SERVIDOR guarda 2.68
+    expect(aCentavos(-1.005)).toBe(-1.01)
+    expect(aCentavos(1e-7)).toBe(0)
+    expect(aCentavos(1234567.895)).toBe(1234567.9)
+  })
 })
 
 describe('tasaDelImpuesto', () => {
@@ -39,5 +53,12 @@ describe('tasaDelImpuesto', () => {
     expect(tasaDelImpuesto({ enabled: false, type: 'percentage', rate: 0.16 }, 100)).toBe(0)
     expect(tasaDelImpuesto({ enabled: true, type: 'percentage', rate: 16.65 / 100 }, 100)).toBe(0.1665)
     expect(tasaDelImpuesto({ enabled: true, type: 'fixed', amount: 12.5 }, 3000)).toBe(0.0042)
+  })
+})
+
+describe('tarifasEditables (Codex r3 #4)', () => {
+  it('sólo borrador y enviada, como acepta el SERVIDOR', () => {
+    expect(['DRAFT', 'SENT'].every(tarifasEditables)).toBe(true)
+    expect(['REJECTED', 'PENDING_APPROVAL', 'APPROVED', 'CONFIRMED', 'RECEIVED', undefined].some(tarifasEditables)).toBe(false)
   })
 })

@@ -56,8 +56,14 @@ export default function AutoReorderSettings() {
 
   const saveMut = useMutation({
     mutationFn: () => updateAutoReorderSettings(venueId!, config),
-    onSuccess: () => {
+    onSuccess: guardado => {
       toast({ title: t('autoReorder.saved') })
+      // D43 (Codex r3 #5): lo guardado pasa a ser la lectura y se suelta lo escrito aquí. Si no, un tope que otra pestaña quitó
+      // después seguía en pantalla (lo local ganaba siempre) y se volvía a mandar al tocar otro ajuste.
+      qc.setQueryData(['autoReorderSettings', venueId], (previo: typeof data) => (previo ? { ...previo, config: guardado.config } : previo))
+      setEnabled(undefined)
+      setCap(undefined)
+      setMinUrgency(undefined)
       qc.invalidateQueries({ queryKey: ['autoReorderSettings', venueId] })
     },
     onError: (err: any) => {
