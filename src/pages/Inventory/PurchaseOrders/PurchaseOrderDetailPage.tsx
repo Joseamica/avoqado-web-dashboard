@@ -14,6 +14,7 @@ import {
   PurchaseOrderItemStatus,
   PurchaseOrderStatus,
   nombreDelRenglon,
+  type PurchaseOrderItem,
 } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -37,10 +38,12 @@ import {
   envioEnDuda,
   faltaPorRecibir,
   llaveDeLaOrden,
+  loQueSigueIgual,
   soltarEnvio,
   subtotalesPartidos,
   type Desenlace,
   type Envio,
+  type RenglonDelEnvio,
 } from './recepcionDelPanel'
 
 type EstadoLocal = 'damaged' | 'not_processed' | null
@@ -54,6 +57,8 @@ const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
 const sumar = (a: number, b: number) => (Math.round(a * 1000) + Math.round(b * 1000)) / 1000
 // Lo más que se espera a la orden recargada antes de avisar; si no llega, el aviso dice «recarga la página».
 const TOPE_DE_RECARGA_MS = 10_000
+// El SERVIDOR vio que otra entrega movió un renglón desde que se capturó (hz:b269897f:D1).
+const cambioLaOrden = (error: any) => error?.response?.status === 409 && error.response.data?.code === 'RECEIVE_ORDER_CHANGED'
 
 const formatDateMx = (value?: string | Date | null) => {
   if (!value) return '-'
@@ -81,8 +86,10 @@ export default function PurchaseOrderDetailPage() {
   // hz:a66e7173:D14 (founder 4-dic «A») · Lo que el usuario capturó y todavía no se guarda: CUÁNTOS LLEGARON AHORA de cada
   // renglón (nunca el total), y los cambios de estado (Dañado / No se tramitará). Sólo el usuario los borra («Deshacer», «Recibir
   // ninguno») o un guardado confirmado: una recarga de la orden no los toca (Codex r3 #5).
-  const [porGuardar, setPorGuardar] = useState<Record<string, number>>({})
-  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, EstadoLocal>>({})
+  // hz:b269897f:D1 · Cada uno guarda también el «Ya recibidos» que la pantalla enseñaba AL CAPTURARLO (`quantityReceivedBefore` /
+  // `vi`), y una recarga tampoco lo cambia: si lo cambiara, el SERVIDOR aceptaría en silencio una captura hecha sobre otro número.
+  const [porGuardar, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
+  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
   const deshacer = (itemId: string) =>
     setPorGuardar(prev => {
       const resto = { ...prev }
@@ -124,7 +131,7 @@ export default function PurchaseOrderDetailPage() {
   // Lo que se pinta: lo guardado + lo que llegó ahora y falta guardar. Con un envío en duda sólo lo guardado (Codex r4 #6): si el
   // envío sí entró, la orden recargada ya lo trae y sumarlo otra vez pintaría el doble.
   const pendientes = useMemo<Record<string, number>>(
-    () => (duda ? Object.fromEntries(duda.items.map(i => [i.itemId, i.receivedQuantity])) : porGuardar),
+    () => Object.fromEntries((duda ? duda.items : Object.values(porGuardar)).map(i => [i.itemId, i.receivedQuantity])),
     [duda, porGuardar],
   )
   const localQuantities = useMemo<Record<string, number>>(
@@ -142,7 +149,7 @@ export default function PurchaseOrderDetailPage() {
       Object.fromEntries(
         (purchaseOrder?.items ?? []).map(item => [
           item.id,
-          !duda && item.id in cambiosDeEstado ? cambiosDeEstado[item.id] : estadoGuardado(item.receiveStatus),
+          !duda && item.id in cambiosDeEstado ? cambiosDeEstado[item.id].estado : estadoGuardado(item.receiveStatus),
         ]),
       ),
     [purchaseOrder?.items, cambiosDeEstado, duda],
@@ -151,7 +158,8 @@ export default function PurchaseOrderDetailPage() {
     const nuevo = localItemStatuses[item.id]
     if (nuevo === estadoGuardado(item.receiveStatus) || nuevo === null) return []
     const receiveStatus = nuevo === 'damaged' ? PurchaseOrderItemStatus.DAMAGED : PurchaseOrderItemStatus.NOT_PROCESSED
-    return [{ itemId: item.id, nombre: nombreDelRenglon(item), cuerpo: { receiveStatus, quantityReceived: 0 } }]
+    const cuerpo = { receiveStatus, quantityReceived: 0, quantityReceivedBefore: cambiosDeEstado[item.id]?.vi }
+    return [{ itemId: item.id, nombre: nombreDelRenglon(item), cuerpo }]
   })
   const hasUnsavedChanges = !duda && (Object.keys(porGuardar).length > 0 || estadosPorGuardar.length > 0)
 
@@ -248,19 +256,28 @@ export default function PurchaseOrderDetailPage() {
       toast({ variant: 'destructive', description: t('actions.cannotExceedOrdered') })
       return
     }
-    const itemId = receiveItemDialog.item.id
-    setPorGuardar(prev => ({ ...prev, [itemId]: sumar(prev[itemId] ?? 0, cuantos) }))
+    const { id: itemId, quantityReceived } = receiveItemDialog.item
+    setPorGuardar(prev => ({
+      ...prev,
+      [itemId]: {
+        itemId,
+        receivedQuantity: sumar(prev[itemId]?.receivedQuantity ?? 0, cuantos),
+        // El «Ya recibidos» de la PRIMERA captura del renglón; las siguientes suman sobre ella (hz:b269897f:D1).
+        quantityReceivedBefore: prev[itemId]?.quantityReceivedBefore ?? Number(quantityReceived || 0),
+      },
+    }))
     setReceiveItemDialog({ open: false, item: null, texto: '', maximo: 0 })
   }
 
   // «Recibir todo»: lo que falta de cada renglón sin Dañado / No se tramitará guardado; descarta los estados sin guardar.
   const handleReceiveAll = () => {
     if (!purchaseOrder?.items) return
-    const todo: Record<string, number> = {}
+    const todo: Record<string, RenglonDelEnvio> = {}
     purchaseOrder.items.forEach(item => {
       if (estadoGuardado(item.receiveStatus)) return
-      const falta = faltaPorRecibir(Number(item.quantityOrdered), Number(item.quantityReceived || 0))
-      if (falta > 0) todo[item.id] = falta
+      const visto = Number(item.quantityReceived || 0)
+      const falta = faltaPorRecibir(Number(item.quantityOrdered), visto)
+      if (falta > 0) todo[item.id] = { itemId: item.id, receivedQuantity: falta, quantityReceivedBefore: visto }
     })
     setPorGuardar(todo)
     setCambiosDeEstado({})
@@ -280,7 +297,7 @@ export default function PurchaseOrderDetailPage() {
       const previo = envioEnDuda(orden!)
       let envio: Envio | undefined = previo
       if (!envio) {
-        const items = Object.entries(porGuardar).map(([itemId, receivedQuantity]) => ({ itemId, receivedQuantity }))
+        const items = Object.values(porGuardar)
         if (items.length) {
           envio = { llave: llaveNueva(), items }
           anotarEnvio(orden!, envio)
@@ -294,14 +311,15 @@ export default function PurchaseOrderDetailPage() {
       const [resultadoEnvio] = await Promise.allSettled([
         envio ? purchaseOrderService.recibirEnvio(venue!.id, poId!, envio.items, envio.llave) : Promise.resolve(null),
       ])
+      const errorDelEnvio = resultadoEnvio.status === 'rejected' ? resultadoEnvio.reason : null
       let desenlace: Desenlace | null = null
       if (envio) {
         desenlace = desenlaceDe(
           resultadoEnvio.status === 'fulfilled' ? { ok: true, data: resultadoEnvio.value } : { ok: false, error: resultadoEnvio.reason },
           !!previo,
         )
-        if (desenlace !== 'DUDA') soltarEnvio(orden!)
-        setEnviandoNuevo(false)
+        // Con «La orden cambió» el envío se suelta hasta tener la orden recargada: sin ella no se sabe qué renglones conservar.
+        if (desenlace === 'GUARDADO' || (desenlace === 'RECHAZADO' && !cambioLaOrden(errorDelEnvio))) soltarEnvio(orden!)
       }
       // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): con el envío en duda o rechazado se
       // quedan capturados para el siguiente «Guardar», y no reabren una orden que alguien canceló (Codex r5 #4 y #6).
@@ -311,7 +329,7 @@ export default function PurchaseOrderDetailPage() {
       )
       // En duda, la recarga no se espera (Codex r4 #5): sin red quedaría en pausa y «Repetir» seguiría apagado. Si no, se espera
       // con tope y «ya se recargó» sólo si llegó ESTA orden (un portal que contesta 200 con otra cosa no cuenta).
-      let recargo = false
+      let recargada: PurchaseOrderItem[] | undefined
       if (desenlace === 'DUDA') {
         void purchaseOrderQuery.refetch()
       } else {
@@ -319,17 +337,45 @@ export default function PurchaseOrderDetailPage() {
           purchaseOrderQuery.refetch(),
           new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS)),
         ])
-        recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
+        if (recarga?.status === 'success' && recarga.data?.data?.id === poId) recargada = recarga.data.data.items
+      }
+      setEnviandoNuevo(false)
+      const porRenglon = estados.map((c, i) => ({ ...c, resultado: resultados[i] }))
+      // hz:b269897f:D1 · Una sola regla tras «La orden cambió» (primer envío o «Repetir», también tras recargar la pestaña), con la
+      // orden ya recargada: se queda lo capturado sobre el «Ya recibidos» que todavía se ve y lo demás se vuelve a capturar. Sin la
+      // recarga no se descarta nada: el envío se queda para «Repetir» y el aviso lo dice.
+      let nuevaCaptura: RenglonDelEnvio[] | undefined
+      let enviosQueCambiaron: string[] = []
+      if (recargada && envio && desenlace === 'RECHAZADO' && cambioLaOrden(errorDelEnvio)) {
+        soltarEnvio(orden!)
+        const { quedan, cambiaron } = loQueSigueIgual(envio.items, recargada)
+        nuevaCaptura = quedan
+        enviosQueCambiaron = cambiaron.map(r => r.itemId)
+      }
+      const estadosQueCambiaron = recargada
+        ? loQueSigueIgual(
+            porRenglon
+              .filter(r => r.resultado.status === 'rejected' && cambioLaOrden(r.resultado.reason))
+              .map(r => ({ itemId: r.itemId, quantityReceivedBefore: r.cuerpo.quantityReceivedBefore })),
+            recargada,
+          ).cambiaron.map(r => r.itemId)
+        : []
+      const nombreDe = (itemId: string) => {
+        const item = recargada?.find(i => i.id === itemId) ?? purchaseOrder?.items.find(i => i.id === itemId)
+        return item ? nombreDelRenglon(item) : itemId
       }
       return {
         envio,
         desenlace,
-        errorDelEnvio: resultadoEnvio.status === 'rejected' ? resultadoEnvio.reason : null,
-        porRenglon: estados.map((c, i) => ({ ...c, resultado: resultados[i] })),
-        recargo,
+        errorDelEnvio,
+        porRenglon,
+        recargo: !!recargada,
+        nuevaCaptura,
+        estadosQueCambiaron,
+        recapturar: [...enviosQueCambiaron, ...estadosQueCambiaron].map(nombreDe),
       }
     },
-    onSuccess: ({ envio, desenlace, errorDelEnvio, porRenglon, recargo }) => {
+    onSuccess: ({ envio, desenlace, errorDelEnvio, porRenglon, recargo, nuevaCaptura, estadosQueCambiaron, recapturar }) => {
       repintar()
       if (envio && desenlace === 'GUARDADO') {
         setPorGuardar(prev => {
@@ -338,11 +384,14 @@ export default function PurchaseOrderDetailPage() {
           return resto
         })
       }
+      // Lo que se mandó ES la captura (mientras viaja o está en duda no se edita), así que la nueva la reemplaza entera.
+      if (nuevaCaptura) setPorGuardar(Object.fromEntries(nuevaCaptura.map(r => [r.itemId, r])))
       const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled')
-      if (guardados.length) {
+      const sueltos = [...guardados.map(r => r.itemId), ...estadosQueCambiaron]
+      if (sueltos.length) {
         setCambiosDeEstado(prev => {
           const resto = { ...prev }
-          guardados.forEach(r => delete resto[r.itemId])
+          sueltos.forEach(itemId => delete resto[itemId])
           return resto
         })
       }
@@ -353,6 +402,7 @@ export default function PurchaseOrderDetailPage() {
       const fallas = [
         ...(desenlace === 'RECHAZADO' ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
         ...porRenglon.flatMap(r => (r.resultado.status === 'rejected' ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [])),
+        ...(recapturar.length ? [t('actions.receiveRecapture', { items: recapturar.join(', ') })] : []),
       ]
       const recarga = t(recargo ? 'actions.receiveReloaded' : 'actions.receiveReloadFailed')
       if (fallas.length) {
@@ -696,10 +746,25 @@ export default function PurchaseOrderDetailPage() {
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => setCambiosDeEstado(prev => ({ ...prev, [item.id]: 'damaged' }))}>
+                                  {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setCambiosDeEstado(prev => ({
+                                        ...prev,
+                                        [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
+                                      }))
+                                    }
+                                  >
                                     {t('actions.markAsDamaged')}
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => setCambiosDeEstado(prev => ({ ...prev, [item.id]: 'not_processed' }))}>
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setCambiosDeEstado(prev => ({
+                                        ...prev,
+                                        [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
+                                      }))
+                                    }
+                                  >
                                     {t('actions.markAsNotProcessed')}
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>

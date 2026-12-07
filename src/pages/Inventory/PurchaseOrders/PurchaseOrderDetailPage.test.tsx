@@ -146,7 +146,12 @@ it('Guardar manda lo que llegó ahora con un número de envío; no reenvía el r
   guardar()
 
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
-  expect(envio).toHaveBeenCalledWith('venue', 'po', [{ itemId: 'b', receivedQuantity: 10 }], expect.stringMatching(/^[0-9a-f-]{36}$/))
+  expect(envio).toHaveBeenCalledWith(
+    'venue',
+    'po',
+    [{ itemId: 'b', receivedQuantity: 10, quantityReceivedBefore: 0 }],
+    expect.stringMatching(/^[0-9a-f-]{36}$/),
+  )
   expect(put).not.toHaveBeenCalled()
   await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
 })
@@ -162,7 +167,7 @@ it('con 3 de 10 ya guardados y 2 que llegan ahora, manda 2 (el delta), no 5', as
   guardar()
 
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
-  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 2 }])
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 2, quantityReceivedBefore: 3 }])
 })
 
 it('dos capturas del mismo renglón se suman sin el ruido del flotante (0.6 + 1.1 = 1.7)', async () => {
@@ -174,7 +179,7 @@ it('dos capturas del mismo renglón se suman sin el ruido del flotante (0.6 + 1.
   guardar()
 
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
-  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 1.7 }])
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 1.7, quantityReceivedBefore: 0 }])
 })
 
 it('«Deshacer» quita lo capturado y no manda nada', async () => {
@@ -224,10 +229,10 @@ it('una recarga de la orden NO borra lo capturado (Codex r3 #5)', async () => {
   guardar()
 
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
-  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'b', receivedQuantity: 5 }])
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'b', receivedQuantity: 5, quantityReceivedBefore: 0 }])
 })
 
-it('«Dañado» sigue por el PUT de hoy, sin campos de «lo visto»', async () => {
+it('«Dañado» sigue por el PUT de hoy y manda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1)', async () => {
   const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue({ success: true })
   const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
   mount()
@@ -237,7 +242,11 @@ it('«Dañado» sigue por el PUT de hoy, sin campos de «lo visto»', async () =
   guardar()
 
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
-  expect(put).toHaveBeenCalledWith('venue', 'po', 'item', { receiveStatus: PurchaseOrderItemStatus.DAMAGED, quantityReceived: 0 })
+  expect(put).toHaveBeenCalledWith('venue', 'po', 'item', {
+    receiveStatus: PurchaseOrderItemStatus.DAMAGED,
+    quantityReceived: 0,
+    quantityReceivedBefore: 0,
+  })
   expect(envio).not.toHaveBeenCalled()
 })
 
@@ -352,6 +361,12 @@ it('🔴 «ya se recargó» sólo si la recarga funcionó (Codex r3 #4)', async 
   await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
   expect(toast.mock.calls[0][0].description).toContain('actions.receiveReloadFailed')
   expect(toast.mock.calls[0][0].description).not.toContain('actions.receiveReloaded')
+  // hz:b269897f:D1 · Sin la orden al día no se sabe qué renglones cambiaron: no se descarta nada y el envío se queda para «Repetir».
+  expect(toast.mock.calls[0][0].description).not.toContain('actions.receiveRecapture')
+  expect(await screen.findByText('actions.receiveUnknownBanner')).toBeInTheDocument()
+  expect(JSON.parse(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')!).items).toEqual([
+    { itemId: 'b', receivedQuantity: 10, quantityReceivedBefore: 0 },
+  ])
 })
 
 it('mientras se guarda no se puede capturar otro renglón', async () => {
@@ -421,8 +436,8 @@ it('«Recibir todo» manda lo que FALTA de cada renglón, no el total, y se salt
 
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
   expect(envio.mock.calls[0][2]).toEqual([
-    { itemId: 'a', receivedQuantity: 6 },
-    { itemId: 'b', receivedQuantity: 10 },
+    { itemId: 'a', receivedQuantity: 6, quantityReceivedBefore: 4 },
+    { itemId: 'b', receivedQuantity: 10, quantityReceivedBefore: 0 },
   ])
 })
 
@@ -450,7 +465,7 @@ it('🔴 la duda se guarda en la pestaña, no en la memoria: sobrevive a recarga
   guardar()
   await screen.findByText('actions.receiveUnknownBanner')
   const guardado = JSON.parse(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')!)
-  expect(guardado.items).toEqual([{ itemId: 'b', receivedQuantity: 4 }])
+  expect(guardado.items).toEqual([{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }])
   expect(typeof guardado.llave).toBe('string')
 })
 
@@ -596,4 +611,139 @@ it('renglón recibido a medias con decimales: la fila de lo que falta muestra 0.
   expect(within(harinaFalta).getByText(/^0\.1\s/)).toBeInTheDocument()
   expect(within(harinaFalta).getByText('$1.00')).toBeInTheDocument()
   expect(screen.queryByText(/0\.0999/)).not.toBeInTheDocument()
+})
+
+// hz:b269897f:D1 (dirección 1, founder 7-dic) · Cada renglón lleva el «Ya recibidos» que se veía al capturarlo. Si otra entrega lo
+// movió, el SERVIDOR contesta «La orden cambió» sin escribir nada, y la pantalla conserva sólo lo capturado sobre lo que todavía se ve.
+const dosEnCero = { ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } as PurchaseOrder
+const conHarinaEn4 = {
+  ...order,
+  items: [renglon('a', 'Harina', { quantityReceived: 4, receiveStatus: PurchaseOrderItemStatus.RECEIVED }), renglon('b', 'Azucar')],
+} as PurchaseOrder
+const ordenCambio = () => rechazo(409, 'RECEIVE_ORDER_CHANGED', 'La orden cambió. Vuelve a abrirla.')
+const CLAVE_DUDA = 'avoqado:recepcion-en-duda:venue:po'
+
+it('🔴 el envío lleva el «Ya recibidos» de cuando se capturó, no el de una recarga posterior', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const get = vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockResolvedValue({ data: dosEnCero } as any)
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route path="/orders/:poId" element={<PurchaseOrderDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Harina')
+  recibirEnDialogo('Harina', '2')
+  // Otra persona recibe 4 de Harina y la orden se recarga sola: lo que se vio al capturar sigue siendo 0.
+  get.mockResolvedValue({ data: conHarinaEn4 } as any)
+  await client.refetchQueries({ queryKey: ['purchase-order', 'venue', 'po'] })
+  // 4 guardadas + 2 capturadas: faltan 4.
+  await waitFor(() => expect(screen.getByText('4 KILOGRAM')).toBeInTheDocument())
+  recibirEnDialogo('Harina', '1')
+  guardar()
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 3, quantityReceivedBefore: 0 }])
+})
+
+it('🔴 «La orden cambió» con Harina movida y Azúcar igual: queda Azúcar con su cantidad, Harina se borra y el aviso la nombra', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValueOnce(ordenCambio()).mockResolvedValue({ success: true })
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '2')
+  recibirEnDialogo('Azucar', '3')
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({ data: conHarinaEn4 } as any)
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  const aviso = toast.mock.calls[0][0].description
+  expect(aviso).toContain('La orden cambió. Vuelve a abrirla.')
+  expect(aviso).toContain('actions.receiveRecapture {"items":"Harina"}')
+  expect(aviso).toContain('actions.receiveReloaded')
+  expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
+  expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
+  // La tabla ya no suma la captura de Harina sobre las 4 recargadas: la fila de lo recibido dice 4, sin «Deshacer».
+  const harinaRecibida = screen.getAllByText('Harina')[0].closest('tr')!
+  expect(within(harinaRecibida).getByText('4 KILOGRAM')).toBeInTheDocument()
+  expect(within(harinaRecibida).queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
+  expect(within(screen.getAllByText('Azucar')[0].closest('tr')!).getByText('3 KILOGRAM')).toBeInTheDocument()
+
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 }])
+  expect(envio.mock.calls[1][3]).not.toBe(envio.mock.calls[0][3])
+})
+
+it('🔴 «Repetir» tras recargar la pestaña con «La orden cambió» parcial: queda Azúcar, se borra Harina (Codex r4 #3)', async () => {
+  sessionStorage.setItem(
+    CLAVE_DUDA,
+    JSON.stringify({
+      llave: 'k-1',
+      items: [
+        { itemId: 'a', receivedQuantity: 2, quantityReceivedBefore: 0 },
+        { itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 },
+      ],
+    }),
+  )
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValueOnce(ordenCambio()).mockResolvedValue({ success: true })
+  mount(conHarinaEn4)
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0]).toEqual([
+    'venue',
+    'po',
+    [
+      { itemId: 'a', receivedQuantity: 2, quantityReceivedBefore: 0 },
+      { itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 },
+    ],
+    'k-1',
+  ])
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveRecapture {"items":"Harina"}')
+  expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
+  expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
+
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 }])
+})
+
+it('un envío en duda de la versión anterior (sin «Ya recibidos») se repite tal cual', async () => {
+  sessionStorage.setItem(CLAVE_DUDA, JSON.stringify({ llave: 'k-viejo', items: [{ itemId: 'b', receivedQuantity: 4 }] }))
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount(conDos)
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0]).toStrictEqual(['venue', 'po', [{ itemId: 'b', receivedQuantity: 4 }], 'k-viejo'])
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
+})
+
+it('🔴 «Dañado» con «La orden cambió»: se descarta el cambio de ese renglón y el aviso lo nombra (Codex r4 #7)', async () => {
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockRejectedValue(ordenCambio())
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  // Mientras tanto otra persona recibió 2 de Azúcar.
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({
+    data: { ...dosEnCero, items: [dosEnCero.items[0], { ...dosEnCero.items[1], quantityReceived: 2 }] },
+  } as any)
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(put).toHaveBeenCalledWith('venue', 'po', 'b', {
+    receiveStatus: PurchaseOrderItemStatus.DAMAGED,
+    quantityReceived: 0,
+    quantityReceivedBefore: 0,
+  })
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveRecapture {"items":"Azucar"}')
+  await waitFor(() => expect(screen.queryByText('details.replacementHint')).not.toBeInTheDocument())
+  guardar()
+  await new Promise(r => setTimeout(r, 20))
+  expect(put).toHaveBeenCalledTimes(1)
 })

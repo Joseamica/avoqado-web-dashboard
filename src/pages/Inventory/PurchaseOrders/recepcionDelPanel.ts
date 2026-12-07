@@ -4,7 +4,15 @@
  * MISMO número y el SERVIDOR contesta «ya entró» sin sumar otra vez.
  */
 
-export type RenglonDelEnvio = { itemId: string; receivedQuantity: number }
+export type RenglonDelEnvio = {
+  itemId: string
+  receivedQuantity: number
+  /**
+   * «Ya recibidos» que la pantalla enseñaba al capturar el renglón (hz:b269897f:D1): el SERVIDOR lo compara con la orden bloqueada y,
+   * si otra entrega lo movió, contesta «La orden cambió» sin escribir. Un envío en duda de la versión anterior no lo trae.
+   */
+  quantityReceivedBefore?: number
+}
 export type Envio = { llave: string; items: RenglonDelEnvio[] }
 
 /**
@@ -88,4 +96,24 @@ export function desenlaceDe(resultado: { ok: boolean; data?: unknown; error?: an
   if (habiaDuda && !(cuerpo && typeof cuerpo === 'object' && typeof cuerpo.message === 'string')) return 'DUDA'
   if (status >= 400 && status < 500) return 'RECHAZADO'
   return 'DUDA'
+}
+
+/**
+ * Tras «La orden cambió» (409 `RECEIVE_ORDER_CHANGED`, hz:b269897f:D1), con la orden YA recargada: de lo que se mandó se quedan los
+ * renglones capturados sobre el «Ya recibidos» que la orden todavía enseña; los demás se vuelven a capturar. Un renglón sin «vi»
+ * (envío de la versión anterior) no se puede comparar y también se vuelve a capturar.
+ */
+export function loQueSigueIgual<R extends { itemId: string; quantityReceivedBefore?: number }>(
+  mandado: R[],
+  recargada: { id: string; quantityReceived: number }[],
+) {
+  const sigue = (r: R) => {
+    const actual = recargada.find(i => i.id === r.itemId)
+    return (
+      !!actual &&
+      typeof r.quantityReceivedBefore === 'number' &&
+      Math.round(Number(actual.quantityReceived) * 1000) === Math.round(r.quantityReceivedBefore * 1000)
+    )
+  }
+  return { quedan: mandado.filter(sigue), cambiaron: mandado.filter(r => !sigue(r)) }
 }

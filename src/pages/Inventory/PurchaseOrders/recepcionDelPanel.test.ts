@@ -5,6 +5,7 @@ import {
   desenlaceDe,
   envioEnDuda,
   faltaPorRecibir,
+  loQueSigueIgual,
   soltarEnvio,
   subtotalesPartidos,
 } from './recepcionDelPanel'
@@ -65,4 +66,17 @@ it('subtotalesPartidos: lo recibido = cantidad × precio y lo que falta = el res
   expect(subtotalesPartidos(100, 33.333333, 1)).toEqual({ recibido: 33.33, falta: 66.67 })
   // 1 × 1.005 da 100.49999… centavos en flotante; se redondea como el servidor (mitad hacia arriba).
   expect(subtotalesPartidos(2.01, 1.005, 1)).toEqual({ recibido: 1.01, falta: 1 })
+})
+
+it('loQueSigueIgual: tras «La orden cambió» se queda lo capturado sobre el «Ya recibidos» que todavía se ve (hz:b269897f:D1)', () => {
+  const recargada = [
+    { id: 'a', quantityReceived: 4 },
+    { id: 'b', quantityReceived: '1.700' as unknown as number },
+    { id: 'c', quantityReceived: 0 },
+  ]
+  const a = { itemId: 'a', receivedQuantity: 2, quantityReceivedBefore: 0 }
+  const b = { itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0.6 + 1.1 }
+  const sinVi = { itemId: 'c', receivedQuantity: 1 }
+  const borrado = { itemId: 'z', receivedQuantity: 1, quantityReceivedBefore: 0 }
+  expect(loQueSigueIgual([a, b, sinVi, borrado], recargada)).toEqual({ quedan: [b], cambiaron: [a, sinVi, borrado] })
 })

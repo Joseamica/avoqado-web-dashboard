@@ -376,6 +376,8 @@ export const purchaseOrderService = {
     status: {
       receiveStatus: PurchaseOrderItemStatus
       quantityReceived?: number
+      /** «Ya recibidos» que se veía al marcar el renglón (hz:b269897f:D1); si ya no coincide, 409 `RECEIVE_ORDER_CHANGED`. */
+      quantityReceivedBefore?: number
       notes?: string
     },
   ) => {
@@ -389,9 +391,15 @@ export const purchaseOrderService = {
   /**
    * «Recibir artículo» del panel (hz:a66e7173:D14): manda cuántos llegaron AHORA de cada renglón (nunca el total) con un número
    * de envío. La misma ruta de servicio que la tablet: repetir el mismo número no suma dos veces. Sin la repetición sola del
-   * cliente HTTP: si la respuesta se pierde, sólo el botón «Repetir» vuelve a mandarlo, con el mismo número.
+   * cliente HTTP: si la respuesta se pierde, sólo el botón «Repetir» vuelve a mandarlo, con el mismo número. Cada renglón lleva el
+   * «Ya recibidos» que se veía al capturarlo (hz:b269897f:D1).
    */
-  recibirEnvio: async (venueId: string, poId: string, items: { itemId: string; receivedQuantity: number }[], llave: string) => {
+  recibirEnvio: async (
+    venueId: string,
+    poId: string,
+    items: { itemId: string; receivedQuantity: number; quantityReceivedBefore?: number }[],
+    llave: string,
+  ) => {
     const { data } = await api.post(
       `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/receive-delivery`,
       { items },

@@ -229,6 +229,7 @@
     "receiveRemainingLabel": "Falta por recibir:",
     "receiveInvalidQuantity": "Escribe cuántos llegaron: un número mayor que 0, con máximo 3 decimales.",
     "receiveUnknownBanner": "No se supo si se guardó lo que llegó (el servidor no contestó). Toca «Repetir»: se manda lo mismo con el mismo número de envío y no se suma dos veces.",
+    "receiveRecapture": "Vuelve a capturar: {{items}}",
     "receiveRepeat": "Repetir",
     "receiveReloaded": "Ya se recargó la orden: revisa cómo quedó.",
     "receiveReloadFailed": "No se pudo recargar la orden: recarga la página para ver cómo quedó.",
