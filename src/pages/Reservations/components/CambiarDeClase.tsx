@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import type { LayoutConfig } from '@/pages/Menu/Services/ClassLayoutEditor'
@@ -35,7 +37,8 @@ export function lugaresIniciales(layout: LayoutConfig | null, previos: string[],
 
 /**
  * hz:ea4f509b:D2 · «Reagendar» de una reserva de CLASE: se elige otra clase del mismo servicio y, si tiene mapa, sus lugares.
- * Antes usaba el reagendado de citas: cambiaba la hora y la reserva se quedaba en la clase vieja.
+ * El SERVIDOR cancela la reserva de ahora y crea la nueva en un paso (sin multa; sus clases del paquete y su depósito pasan a la
+ * nueva); el panel se va a la reserva nueva. Antes usaba el reagendado de citas y la reserva se quedaba en la clase vieja.
  */
 export function CambiarDeClase({
   open,
@@ -52,6 +55,8 @@ export function CambiarDeClase({
   const { t: tCommon } = useTranslation()
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const { fullBasePath } = useCurrentVenue()
   const { formatDate, formatTime, venueTimezone } = useVenueDateTime()
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [spots, setSpots] = useState<string[]>([])
@@ -97,26 +102,29 @@ export function CambiarDeClase({
       reservationService.rescheduleClass(venueId, reservation.id, {
         classSessionId: sessionId!,
         spotIds: conMapa ? marcados : undefined,
-        // La clase en la que se vio: si otro la movió mientras tanto, el SERVIDOR no lo pisa (Codex r1 #1).
-        fromClassSessionId: reservation.classSessionId ?? undefined,
       }),
-    onSuccess: () => {
+    onSuccess: nueva => {
       toast({ title: t('detail.changeClass.success') })
       onClose()
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
+      // La reserva de ahora quedó cancelada: el panel se va a la nueva.
+      navigate(`${fullBasePath}/reservations/${nueva.id}`, { replace: true })
     },
     onError: (error: any) => {
-      // Otro pudo tomar el lugar o el cupo, prender el mapa o mover la reserva mientras tanto: se vuelve a leer la lista Y la
-      // reserva (su mapa y su clase de ahora; Codex r2 #7) para enseñar lo de ahora.
+      // Otro pudo tomar el lugar o el cupo, prender el mapa o cambiar la reserva mientras tanto: se vuelve a leer la lista Y la
+      // reserva (su mapa y su estado de ahora; Codex r2 #7) para enseñar lo de ahora.
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId, 'cambiar-de-clase'] })
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservation.id] })
       toast({ title: tCommon('error'), description: error?.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-      // Ya está en otra clase: el diálogo de antes no sirve; la ficha enseña dónde quedó.
+      // Otro ya la cambió de clase: el diálogo de antes no sirve; el panel se va a la reserva nueva.
       const data = error?.response?.data
-      if ((data?.code ?? data?.errorCode ?? data?.error?.code) === 'RESERVATION_CHANGED') onClose()
+      if ((data?.code ?? data?.errorCode ?? data?.error?.code) === 'RESERVATION_CHANGED') {
+        onClose()
+        if (data?.details?.reservationId) navigate(`${fullBasePath}/reservations/${data.details.reservationId}`, { replace: true })
+      }
     },
   })
   // Con «Sin cupo» en la fila, el botón no puede seguir vivo por los lugares marcados (Codex r2 #8).

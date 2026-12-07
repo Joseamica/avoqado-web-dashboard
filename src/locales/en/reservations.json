@@ -184,8 +184,10 @@
       "pickSpots_one": "Choose {{count}} spot",
       "pickSpots_other": "Choose {{count}} spots",
       "spotsHint": "Grey spots are already taken.",
-      "noNotice": "The customer is not notified automatically: let them know.",
-      "success": "Reservation moved to another class"
+      "noNotice": "The current reservation is cancelled and a new one is created, with no penalty: its pack credits and deposit move to the new one. The customer gets the confirmation with the new code.",
+      "success": "Done: the reservation is now in the new class",
+      "changedBanner": "This reservation was moved to another class.",
+      "changedOpen": "Open the new reservation"
     },
     "reschedule": {
       "title": "Reschedule Reservation",

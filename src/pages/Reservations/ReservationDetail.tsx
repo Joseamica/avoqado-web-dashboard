@@ -3,7 +3,7 @@ import { CalendarDays, Check, Clock, LogIn, MapPin, Phone, Mail, User, Users, X,
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { tableName } from '@/lib/tableName'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
@@ -42,7 +42,7 @@ export default function ReservationDetail() {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
   const { t: tGcal } = useTranslation('googleCalendar')
-  const { venueId } = useCurrentVenue()
+  const { venueId, fullBasePath } = useCurrentVenue()
   const { reservationId } = useParams<{ reservationId: string }>()
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -357,6 +357,19 @@ export default function ReservationDetail() {
           )}
         </div>
       </div>
+
+      {/* hz:ea4f509b:D2: cambiarla de clase la canceló y creó otra; desde aquí se llega a la de ahora. */}
+      {reservation.status === 'CANCELLED' && reservation.changedToReservationId && (
+        <div
+          role="status"
+          className="mb-4 flex flex-col gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-blue-800 dark:bg-blue-950/20"
+        >
+          <p className="font-medium">{t('detail.changeClass.changedBanner')}</p>
+          <Button asChild variant="outline" size="sm" className="shrink-0">
+            <Link to={`${fullBasePath}/reservations/${reservation.changedToReservationId}`}>{t('detail.changeClass.changedOpen')}</Link>
+          </Button>
+        </div>
+      )}
 
       <NoShowPendingBanner
         venueId={venueId}

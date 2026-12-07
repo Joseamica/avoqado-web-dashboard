@@ -850,7 +850,8 @@ describe('ReservationDetail — Reagendar', () => {
 })
 
 // hz:ea4f509b:D2: «Reagendar» en una reserva de CLASE usaba el reagendado de citas (cambiaba la hora y la dejaba en la clase vieja).
-// Ahora abre «Cambiar a otra clase»: otra clase del mismo servicio y, con mapa, sus lugares.
+// Ahora abre «Cambiar a otra clase»: otra clase del mismo servicio y, con mapa, sus lugares. El SERVIDOR cancela la de ahora y crea
+// la nueva en un paso; el panel se va a la nueva.
 describe('ReservationDetail — Reagendar una CLASE', () => {
   const mapa = {
     rows: 1,
@@ -878,7 +879,7 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     svc.getReservation.mockImplementation(async () => mockReservation)
-    svc.rescheduleClass.mockResolvedValue({})
+    svc.rescheduleClass.mockResolvedValue({ id: 'res-nueva' })
     clases.getClassSessions.mockResolvedValue([
       sesion('sess-1', '2099-01-01T15:00:00.000Z'),
       sesion('sess-2', '2099-01-02T15:00:00.000Z', [{ id: 'otra', partySize: 1, spotIds: ['0-0'] }]),
@@ -918,12 +919,10 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
 
     await waitFor(() => expect(svc.rescheduleClass).toHaveBeenCalledTimes(1))
-    expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
-      classSessionId: 'sess-3',
-      spotIds: ['0-0'],
-      fromClassSessionId: 'sess-1',
-    })
+    expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', { classSessionId: 'sess-3', spotIds: ['0-0'] })
     expect(svc.reschedule).not.toHaveBeenCalled()
+    // La de ahora quedó cancelada: el panel abre la reserva nueva.
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-nueva', { replace: true }))
   })
 
   it('si su lugar ya está ocupado ahí, sale apagado y hay que elegir otro antes de confirmar', async () => {
@@ -937,11 +936,7 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(confirmar.disabled).toBe(false)
     fireEvent.click(confirmar)
     await waitFor(() =>
-      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
-        classSessionId: 'sess-2',
-        spotIds: ['0-1'],
-        fromClassSessionId: 'sess-1',
-      }),
+      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', { classSessionId: 'sess-2', spotIds: ['0-1'] }),
     )
   })
 
@@ -1018,18 +1013,40 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(confirmar.disabled).toBe(false)
   })
 
-  // Codex r2 #7: otro ya la movió; el diálogo de antes no sirve y se cierra para que la ficha enseñe dónde quedó.
-  it('si otro ya la movió (RESERVATION_CHANGED), cierra el diálogo y vuelve a leer la reserva', async () => {
+  // Otro ya la cambió de clase (su reserva de ahora es otra): el diálogo de antes no sirve; el panel se va a la nueva.
+  it('si otro ya la cambió (RESERVATION_CHANGED), cierra el diálogo y abre la reserva nueva', async () => {
     await abrir()
     fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
-    const lecturas = svc.getReservation.mock.calls.length
     svc.rescheduleClass.mockRejectedValueOnce({
-      response: { data: { code: 'RESERVATION_CHANGED', message: 'Esta reserva ya cambió de clase.' } },
+      response: {
+        data: {
+          code: 'RESERVATION_CHANGED',
+          message: 'Esta reserva ya se cambió a otra clase: abre la reserva nueva.',
+          details: { reservationId: 'res-otra' },
+        },
+      },
     })
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
 
     await waitFor(() => expect(screen.queryAllByText('detail.changeClass.title')).toHaveLength(0))
-    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(lecturas))
+    expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-otra', { replace: true })
+  })
+
+  it('una reserva que se cambió de clase dice a cuál y lleva a la nueva', async () => {
+    mockReservation = { ...mockReservation!, status: 'CANCELLED', changedToReservationId: 'res-nueva' }
+    await renderDetail()
+
+    await screen.findByText('detail.changeClass.changedBanner')
+    expect(screen.getByRole('link', { name: 'detail.changeClass.changedOpen' }).getAttribute('href')).toBe(
+      '/venues/test/reservations/res-nueva',
+    )
+  })
+
+  it('una cancelada sin cambio de clase no enseña el aviso', async () => {
+    mockReservation = { ...mockReservation!, status: 'CANCELLED', changedToReservationId: null }
+    await renderDetail()
+    await screen.findAllByText('RES-TEST01')
+    expect(screen.queryByText('detail.changeClass.changedBanner')).toBeNull()
   })
 
   it('sin mapa no pide lugares y manda sólo la clase', async () => {
@@ -1039,11 +1056,7 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(screen.queryByText('detail.changeClass.pickSpots')).toBeNull()
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
     await waitFor(() =>
-      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
-        classSessionId: 'sess-3',
-        spotIds: undefined,
-        fromClassSessionId: 'sess-1',
-      }),
+      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', { classSessionId: 'sess-3', spotIds: undefined }),
     )
   })
 })

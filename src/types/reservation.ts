@@ -101,6 +101,8 @@ export interface Reservation {
   checkedInBy?: { id: string; firstName: string; lastName: string } | null
   /** D4: la corrección «Sí llegó» de esta reserva (una sola por reserva). `null`/ausente = nunca se corrigió (o server anterior). */
   noShowCorrection?: NoShowCorrectionSummary | null
+  /** hz:ea4f509b:D2: si se cambió a otra clase, esta quedó cancelada y apunta a la nueva. Ausente = server anterior. */
+  changedToReservationId?: string | null
   createdAt: string
   updatedAt: string
 }
