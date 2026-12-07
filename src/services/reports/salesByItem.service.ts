@@ -29,6 +29,11 @@ export interface ItemSalesMetrics {
   productName: string
   productSku: string | null
   categoryName: string | null
+  /**
+   * Con «Mostrar por: Canal»: la clave del canal (`COUNTER`, `TABLES`, `RAPPI`…), la misma del Resumen de ventas. El panel la traduce
+   * con `salesSummary.channels.names`; `productName` trae el nombre en español como respaldo.
+   */
+  channelKey?: string
   unit: string
   itemsSold: number
   unitsSold: number

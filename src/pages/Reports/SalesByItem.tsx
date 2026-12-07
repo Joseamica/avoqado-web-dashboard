@@ -491,10 +491,15 @@ export default function SalesByItem() {
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
   // Ordena y junta las variantes de una familia en una fila (sin familias, es la misma tabla de siempre)
-  const filas = useMemo(
-    () => (apiResponse?.items ? agruparVentasPorFamilia(apiResponse.items, sort) : []),
-    [apiResponse?.items, sort],
-  )
+  // «Mostrar por: Canal» (hz:5fad4f26:D21): el canal llega como clave y se nombra igual que en el Resumen de ventas, en el idioma del
+  // panel; la tabla, el orden por nombre y el CSV usan ese nombre.
+  const filas = useMemo(() => {
+    if (!apiResponse?.items) return []
+    const items = apiResponse.items.map(item =>
+      item.channelKey ? { ...item, productName: t(`salesSummary.channels.names.${item.channelKey}`, item.productName) } : item,
+    )
+    return agruparVentasPorFamilia(items, sort)
+  }, [apiResponse?.items, sort, t])
 
   // «Dentro de paquete» (founder «B», 20-nov): las dos columnas salen sólo por producto y cuando el periodo trae extras ligados,
   // para no llenar de ceros el reporte de quien no liga extras. No cambian ninguna columna de siempre.
