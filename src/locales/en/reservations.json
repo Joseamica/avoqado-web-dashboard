@@ -176,6 +176,7 @@
       "refundInProgress": "In progress: it finishes on its own",
       "refundFailed": "Could not refund"
     },
+    "unknownOutcome": "We couldn't tell if the change went through. This is the reservation now.",
     "changeClass": {
       "title": "Move to another class",
       "confirm": "Move class",
@@ -188,7 +189,7 @@
       "empty": "There are no other {{product}} classes in the next 30 days. Create them in the class schedule.",
       "loadError": "Classes could not be loaded.",
       "retry": "Retry",
-      "noResponse": "We couldn't tell if the change went through. Tap «Move class» again: if it already did, it won't repeat.",
+      "saving": "Saving…",
       "pickSpots_one": "Choose {{count}} spot",
       "pickSpots_other": "Choose {{count}} spots",
       "spotsHint": "Grey spots are already taken.",

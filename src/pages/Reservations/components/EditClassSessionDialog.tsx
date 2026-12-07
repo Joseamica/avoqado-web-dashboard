@@ -175,6 +175,8 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   // síncrono evita el segundo envío de un doble clic (`isPending` llega un render tarde).
   const [confirmarCancelar, setConfirmarCancelar] = useState(false)
   const cancelando = useRef(false)
+  // Codex r11 #3: la confirmación es del editor abierto. Al cerrarlo (o pasar a otra clase) se cierra; reabrirlo no la trae.
+  useEffect(() => setConfirmarCancelar(false), [open, sessionId])
 
   // Cancel mutation
   const cancelMutation = useMutation({
@@ -557,7 +559,8 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
               {!isReadOnly && (
                 <AlertDialog open={confirmarCancelar} onOpenChange={open => !cancelMutation.isPending && setConfirmarCancelar(open)}>
                   <AlertDialogTrigger asChild>
-                    <Button type="button" variant="destructive" size="sm" className="mr-auto gap-1.5">
+                    {/* Codex r11 #3: en gris mientras «Guardar» espera, para no cruzar una edición con una cancelación. */}
+                    <Button type="button" variant="destructive" size="sm" className="mr-auto gap-1.5" disabled={isPending}>
                       <Trash2 className="h-3.5 w-3.5" />
                       {t('classSession.cancelSession', { defaultValue: 'Cancelar clase' })}
                     </Button>

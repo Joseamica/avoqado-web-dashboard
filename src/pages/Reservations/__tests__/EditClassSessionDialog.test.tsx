@@ -414,4 +414,36 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     await screen.findByRole('button', { name: 'Cancelar clase' })
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
+
+  // Codex r11 #3: la confirmación es de ESTE editor abierto. Cerrarlo (Esc, la X, otra clase) la cierra; al volver a abrir no aparece.
+  it('🔴 cerrar el editor con la confirmación abierta la cierra: al volver a abrirlo no aparece', async () => {
+    const { qc, rerender } = pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar clase' }))
+    await screen.findByRole('alertdialog')
+
+    const con = (open: boolean) => (
+      <QueryClientProvider client={qc}>
+        <EditClassSessionDialog open={open} onOpenChange={cerrar} sessionId="s1" />
+      </QueryClientProvider>
+    )
+    rerender(con(false))
+    rerender(con(true))
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(m.cancel).not.toHaveBeenCalled()
+  })
+
+  // Codex r11 #3: mientras «Guardar» espera, «Cancelar clase» queda en gris (no se cruzan una edición y una cancelación).
+  it('🔴 «Cancelar clase» queda en gris mientras «Guardar» espera', async () => {
+    const respuesta = diferida<unknown>()
+    m.update.mockReturnValue(respuesta.promesa)
+    pintar()
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    escribirNota()
+    fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar clase' })).toBeDisabled())
+    respuesta.soltar(clase())
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+  })
 })

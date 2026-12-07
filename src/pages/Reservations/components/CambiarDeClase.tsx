@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { conReenvioCorto, esRespuestaDudosa } from '@/lib/reenvioCorto'
 import { cn } from '@/lib/utils'
 import type { LayoutConfig } from '@/pages/Menu/Services/ClassLayoutEditor'
 import classSessionService, { type ClassSession } from '@/services/classSession.service'
@@ -39,15 +40,21 @@ export function lugaresIniciales(layout: LayoutConfig | null, previos: string[],
  * hz:ea4f509b:D2 · «Reagendar» de una reserva de CLASE: se elige otra clase del mismo servicio y, si tiene mapa, sus lugares.
  * El SERVIDOR cancela la reserva de ahora y crea la nueva en un paso (sin multa; sus clases del paquete y su depósito pasan a la
  * nueva); el panel se va a la reserva nueva. Antes usaba el reagendado de citas y la reserva se quedaba en la clase vieja.
+ *
+ * Dirección A del founder (7-dic): si la respuesta es dudosa, se reenvía sola la MISMA petición un rato corto; si sigue dudosa, la
+ * ventana se cierra y `onDudosa` enseña la ficha releída con «No supimos si el cambio quedó». La pantalla nunca deduce el resultado.
+ * Quien la usa la monta con `key={reservation.id}`: otra ficha es otra ventana (Codex r11 #1).
  */
 export function CambiarDeClase({
   open,
   onClose,
+  onDudosa,
   venueId,
   reservation,
 }: {
   open: boolean
   onClose: () => void
+  onDudosa: (reservationId: string) => void
   venueId: string
   reservation: Reservation
 }) {
@@ -63,10 +70,12 @@ export function CambiarDeClase({
   const [horaVista, setHoraVista] = useState<string>()
   const [spots, setSpots] = useState<string[]>([])
   const enviando = useRef(false)
-  // hz:ea4f509b:D2 (dirección B; Codex r8 B#9 y r9 #5): la llave es de la FIRMA del cambio (clase, la hora que se vio y lugares), como
-  // en la página de reservas. Volver a tocar «Cambiar» con lo mismo (la respuesta se perdió), aunque antes se vuelva a tocar la misma
-  // clase, manda la misma y el SERVIDOR contesta la nueva que ya hizo; otra clase, otra hora u otros lugares es otro cambio, otra llave.
+  // hz:ea4f509b:D2 (dirección B; Codex r8 B#9, r9 #5 y r11 #1): la llave es de la FIRMA del cambio (la reserva, la clase, la hora que se
+  // vio y los lugares), como en la página de reservas. Lo mismo, la misma llave; otra reserva, clase, hora o lugares, otra llave.
   const llave = useRef<{ firma: string; llave: string } | null>(null)
+  // Si RECEPCIÓN se fue a otra ficha mientras se guardaba, el resultado no la saca de donde está (Codex r11 #1).
+  const montada = useRef(true)
+  useEffect(() => () => void (montada.current = false), [])
 
   const personas = reservation.partySize
   const productName = reservation.product?.name ?? ''
@@ -114,32 +123,23 @@ export function CambiarDeClase({
   // La reserva de ahora quedó cancelada: el panel se va a la nueva.
   const irALaNueva = (id: string) => {
     toast({ title: t('detail.changeClass.success') })
-    onClose()
     releer()
+    if (!montada.current) return
+    onClose()
     navigate(`${fullBasePath}/reservations/${id}`, { replace: true })
   }
 
+  type Pedido = { reservationId: string; cuerpo: Parameters<typeof reservationService.rescheduleClass>[2] }
   const mutation = useMutation({
-    mutationFn: () => {
-      const lugares = conMapa ? marcados : []
-      const firma = JSON.stringify([sessionId, horaVista, [...lugares].sort()])
-      if (llave.current?.firma !== firma) llave.current = { firma, llave: crypto.randomUUID() }
-      return reservationService.rescheduleClass(venueId, reservation.id, {
-        classSessionId: sessionId!,
-        spotIds: conMapa ? lugares : undefined,
-        expectedStartsAt: horaVista,
-        changeKey: llave.current.llave,
-      })
-    },
+    // El cuerpo se arma una vez al tocar «Cambiar» (`confirmar`) y cada reenvío manda ESE mismo (folio, clase, hora, lugares y llave).
+    mutationFn: ({ reservationId, cuerpo }: Pedido) =>
+      conReenvioCorto(plazo => reservationService.rescheduleClass(venueId, reservationId, cuerpo, plazo)),
+    // Sin red el cambio no espera a que vuelva: falla, se reenvía corto y, si sigue sin respuesta, se dice (no «Guardando…» eterno).
+    networkMode: 'always',
     onSuccess: nueva => irALaNueva(nueva.id),
-    onError: (error: any) => {
-      const status = error?.response?.status
-      // Codex r10 #1 (dirección B, como Stripe): sin respuesta (o un 5xx) el cambio pudo quedar hecho o no. El panel no lo deduce ni
-      // relee nada: lo dice, y «Cambiar» reenvía la MISMA petición con la MISMA llave (lo elegido no cambia); el SERVIDOR decide.
-      if (!error?.response || status >= 500) {
-        toast({ title: tCommon('error'), description: t('detail.changeClass.noResponse'), variant: 'destructive' })
-        return
-      }
+    onError: (error: any, { reservationId }) => {
+      // Dirección A (7-dic): tras los reenvíos sigue sin saberse. La ventana se cierra y la ficha, releída, lo dice; nada se deduce.
+      if (esRespuestaDudosa(error)) return onDudosa(reservationId)
       // El SERVIDOR contestó: otro pudo tomar el lugar o el cupo, prender el mapa o cambiar la reserva mientras tanto. Se vuelven a leer
       // la lista Y la reserva (Codex r2 #7) para enseñar lo de ahora, sin suponer nada.
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId, 'cambiar-de-clase'] })
@@ -155,7 +155,7 @@ export function CambiarDeClase({
       // Esa llave ya se usó con otros datos: el siguiente toque es otro cambio, con otra llave.
       if (codigo === 'CHANGE_KEY_REUSED') llave.current = null
       // Otro ya la cambió de clase: el diálogo de antes no sirve; el panel se va a la reserva nueva.
-      if (codigo === 'RESERVATION_CHANGED') {
+      if (codigo === 'RESERVATION_CHANGED' && montada.current) {
         onClose()
         if (data?.details?.reservationId) navigate(`${fullBasePath}/reservations/${data.details.reservationId}`, { replace: true })
       }
@@ -166,7 +166,16 @@ export function CambiarDeClase({
   const confirmar = () => {
     if (enviando.current || !listo) return
     enviando.current = true
-    mutation.mutate(undefined, { onSettled: () => (enviando.current = false) })
+    const lugares = conMapa ? marcados : []
+    const firma = JSON.stringify([reservation.id, sessionId, horaVista, [...lugares].sort()])
+    if (llave.current?.firma !== firma) llave.current = { firma, llave: crypto.randomUUID() }
+    const cuerpo = {
+      classSessionId: sessionId!,
+      spotIds: conMapa ? lugares : undefined,
+      expectedStartsAt: horaVista,
+      changeKey: llave.current.llave,
+    }
+    mutation.mutate({ reservationId: reservation.id, cuerpo }, { onSettled: () => (enviando.current = false) })
   }
 
   return (
@@ -177,7 +186,7 @@ export function CambiarDeClase({
       contentClassName="bg-muted/30"
       actions={
         <Button onClick={confirmar} disabled={!listo || mutation.isPending} data-tour="reservation-change-class-confirm">
-          {mutation.isPending ? tCommon('loading') : t('detail.changeClass.confirm')}
+          {mutation.isPending ? t('detail.changeClass.saving') : t('detail.changeClass.confirm')}
         </Button>
       }
     >

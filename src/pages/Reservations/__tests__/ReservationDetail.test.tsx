@@ -267,6 +267,9 @@ describe('ReservationDetail — devolución del depósito', () => {
 
     await waitFor(() => expect(screen.getByText('detail.deposit.refundInProgress')).toBeDefined())
     expect(screen.getByText(/Ana Recepción/)).toBeDefined()
+    // Codex r11 #4: el «Historial» ya dice que se canceló, aunque la relectura falle (antes seguía diciendo sólo «Confirmada»).
+    const historial = screen.getByText('detail.timeline').parentElement as HTMLElement
+    expect(within(historial).getByText('status.CANCELLED')).toBeDefined()
   })
 
   it('🔴 en proceso y la consulta contesta 403: deja de consultar y lo dice', async () => {
@@ -1098,12 +1101,17 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
 
     await waitFor(() => expect(svc.rescheduleClass).toHaveBeenCalledTimes(1))
-    expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
-      classSessionId: 'sess-3',
-      spotIds: ['0-0'],
-      expectedStartsAt: expect.any(String),
-      changeKey: expect.any(String),
-    })
+    expect(svc.rescheduleClass).toHaveBeenCalledWith(
+      'test-venue',
+      'res-test-1',
+      {
+        classSessionId: 'sess-3',
+        spotIds: ['0-0'],
+        expectedStartsAt: expect.any(String),
+        changeKey: expect.any(String),
+      },
+      expect.any(Number),
+    )
     expect(svc.reschedule).not.toHaveBeenCalled()
     // La de ahora quedó cancelada: el panel abre la reserva nueva.
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-nueva', { replace: true }))
@@ -1120,12 +1128,17 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(confirmar.disabled).toBe(false)
     fireEvent.click(confirmar)
     await waitFor(() =>
-      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
-        classSessionId: 'sess-2',
-        spotIds: ['0-1'],
-        expectedStartsAt: expect.any(String),
-        changeKey: expect.any(String),
-      }),
+      expect(svc.rescheduleClass).toHaveBeenCalledWith(
+        'test-venue',
+        'res-test-1',
+        {
+          classSessionId: 'sess-2',
+          spotIds: ['0-1'],
+          expectedStartsAt: expect.any(String),
+          changeKey: expect.any(String),
+        },
+        expect.any(Number),
+      ),
     )
   })
 
@@ -1221,6 +1234,25 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/venues/test/reservations/res-otra', { replace: true })
   })
 
+  // Dirección A del founder (7-dic): sin respuesta tras el reenvío corto, la ventana se cierra, la ficha se relee y lo dice.
+  it('🔴 sigue sin respuesta: la ventana se cierra y la ficha, releída, dice «No supimos si el cambio quedó»', async () => {
+    await abrir()
+    fireEvent.click(screen.getByRole('radio', { name: /2099-01-03/ }))
+    svc.rescheduleClass.mockRejectedValue({ message: 'Network Error' })
+    const leidas = svc.getReservation.mock.calls.length
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+
+    await screen.findByText('detail.unknownOutcome', undefined, { timeout: 4_000 })
+    expect(screen.queryAllByText('detail.changeClass.title')).toHaveLength(0)
+    expect(svc.rescheduleClass).toHaveBeenCalledTimes(3)
+    expect(mockNavigate).not.toHaveBeenCalled()
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+
+    // Volver a abrir la ventana (o cancelar) quita el aviso: es otra operación.
+    fireEvent.click(screen.getByText('actions.reschedule'))
+    expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
+  })
+
   it('una reserva que se cambió de clase dice a cuál y lleva a la nueva', async () => {
     mockReservation = { ...mockReservation!, status: 'CANCELLED', changedToReservationId: 'res-nueva' }
     await renderDetail()
@@ -1245,12 +1277,17 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(screen.queryByText('detail.changeClass.pickSpots')).toBeNull()
     fireEvent.click(screen.getByText('detail.changeClass.confirm'))
     await waitFor(() =>
-      expect(svc.rescheduleClass).toHaveBeenCalledWith('test-venue', 'res-test-1', {
-        classSessionId: 'sess-3',
-        spotIds: undefined,
-        expectedStartsAt: expect.any(String),
-        changeKey: expect.any(String),
-      }),
+      expect(svc.rescheduleClass).toHaveBeenCalledWith(
+        'test-venue',
+        'res-test-1',
+        {
+          classSessionId: 'sess-3',
+          spotIds: undefined,
+          expectedStartsAt: expect.any(String),
+          changeKey: expect.any(String),
+        },
+        expect.any(Number),
+      ),
     )
   })
 })
@@ -1343,16 +1380,47 @@ describe('ReservationDetail — Cancelar espera a la respuesta', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
-  it('🔴 si falla: la confirmación sigue abierta con el aviso y se puede volver a intentar', async () => {
-    svc.cancelReservation.mockRejectedValueOnce({ message: 'Network Error' })
+  async function confirmarCancelacion() {
     await renderDetail()
     fireEvent.click(screen.getByText('actions.cancel'))
     const dialogo = await screen.findByRole('alertdialog')
     fireEvent.click(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' }))
+    return dialogo
+  }
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+  it('🔴 si el SERVIDOR contesta que no: la confirmación sigue abierta con su mensaje y se puede volver a intentar', async () => {
+    svc.cancelReservation.mockRejectedValueOnce({ response: { status: 422, data: { message: 'No se pudo cancelar.' } } })
+    const dialogo = await confirmarCancelacion()
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No se pudo cancelar.' })))
     expect(screen.getByRole('alertdialog')).toBeDefined()
     expect(within(dialogo).getByRole('button', { name: 'detail.cancel.confirm' })).not.toBeDisabled()
+    expect(svc.cancelReservation).toHaveBeenCalledTimes(1)
+  })
+
+  // Dirección A del founder (7-dic): una respuesta dudosa se reenvía SOLA, igual; «Listo» sólo con la respuesta real del SERVIDOR.
+  it('🔴 respuesta perdida una vez: se reenvía sola igual y «Listo» con la respuesta del SERVIDOR', async () => {
+    svc.cancelReservation.mockRejectedValueOnce({ message: 'Network Error' }).mockResolvedValueOnce(createTestReservation('CANCELLED'))
+    await confirmarCancelacion()
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'toasts.cancelSuccess' }))
+    expect(svc.cancelReservation).toHaveBeenCalledTimes(2)
+    const [primero, segundo] = svc.cancelReservation.mock.calls
+    expect(segundo.slice(0, 3)).toEqual(primero.slice(0, 3))
+    expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
+  })
+
+  it('🔴 sigue sin respuesta: la confirmación se cierra, la ficha se relee y dice que no se supo; nunca «Listo»', async () => {
+    svc.cancelReservation.mockRejectedValue({ message: 'Network Error' })
+    await confirmarCancelacion()
+    const leidas = svc.getReservation.mock.calls.length
+
+    await screen.findByText('detail.unknownOutcome', undefined, { timeout: 4_000 })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(svc.cancelReservation).toHaveBeenCalledTimes(3)
+    expect(toast).not.toHaveBeenCalledWith({ title: 'toasts.cancelSuccess' })
+    await waitFor(() => expect(svc.getReservation.mock.calls.length).toBeGreaterThan(leidas))
+    svc.cancelReservation.mockReset()
   })
 
   it('«No llegó» igual: sigue abierta en gris mientras contesta', async () => {
@@ -1369,6 +1437,8 @@ describe('ReservationDetail — Cancelar espera a la respuesta', () => {
   })
 
   it('los textos', () => {
+    expect(reservationsEs.detail.unknownOutcome).toBe('No supimos si el cambio quedó. Así está la reserva ahora.')
+    expect(reservationsEs.detail.changeClass.saving).toBe('Guardando…')
     expect(reservationsEs.detail.cancel.cancelling).toBe('Cancelando…')
     expect(reservationsEn.detail.cancel.cancelling).toBe('Cancelling…')
     expect(reservationsEs.detail.noShow.marking).toBe('Marcando…')

@@ -88,9 +88,12 @@ export const reservationService = {
     return response.data
   },
 
-  async cancelReservation(venueId: string, id: string, reason?: string): Promise<Reservation> {
+  // hz:ea4f509b:D2: `plazoMs` corta un envío que no contesta; quien llama reenvía lo mismo (`conReenvioCorto`), así que el reenvío
+  // automático de `api.ts` se apaga aquí para que haya un solo dueño del reenvío.
+  async cancelReservation(venueId: string, id: string, reason?: string, plazoMs?: number): Promise<Reservation> {
     const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, {
       data: reason ? { reason } : undefined,
+      ...(plazoMs ? { timeout: plazoMs, repetible: false } : {}),
     })
     return response.data
   },
@@ -140,9 +143,14 @@ export const reservationService = {
     venueId: string,
     id: string,
     data: { classSessionId: string; spotIds?: string[]; expectedStartsAt?: string; changeKey?: string },
+    plazoMs?: number,
   ): Promise<Reservation> {
-    // hz:ea4f509b:D2: cancela la vieja y reserva la nueva en un paso; responde la reserva NUEVA.
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule-class`, data)
+    // hz:ea4f509b:D2: cancela la vieja y reserva la nueva en un paso; responde la reserva NUEVA. `plazoMs`: como en cancelReservation.
+    const response = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule-class`,
+      data,
+      plazoMs ? { timeout: plazoMs, repetible: false } : undefined,
+    )
     return response.data
   },
 

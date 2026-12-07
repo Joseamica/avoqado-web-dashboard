@@ -43,17 +43,23 @@ function Ubicacion() {
   return <span data-testid="ubicacion">{useLocation().pathname}</span>
 }
 
+const onDudosa = vi.fn()
+const onClose = vi.fn()
+
 function pintar(r: any = reservation) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  render(
+  return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/venues/estudio/reservations/res-9']}>
-        <CambiarDeClase open onClose={vi.fn()} venueId="v1" reservation={r} />
+        <CambiarDeClase open onClose={onClose} onDudosa={onDudosa} venueId="v1" reservation={r} />
         <Ubicacion />
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
+
+const boton = () => screen.getByText(/detail\.changeClass\.(confirm|saving)/).closest('button') as HTMLButtonElement
+const sinRed = { message: 'Network Error' }
 
 describe('CambiarDeClase · la hora de la clase que se vio', () => {
   beforeEach(() => {
@@ -75,7 +81,10 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
 
   it('🔴 la movieron de hora → suelta la elección (hay que volver a elegir viendo la hora nueva)', async () => {
     reservas.rescheduleClass.mockRejectedValue({
-      response: { data: { code: 'CLASS_TIME_CHANGED', message: 'La clase cambió de hora: revisa el horario y vuelve a intentarlo.' } },
+      response: {
+        status: 409,
+        data: { code: 'CLASS_TIME_CHANGED', message: 'La clase cambió de hora: revisa el horario y vuelve a intentarlo.' },
+      },
     })
     pintar()
 
@@ -86,17 +95,15 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     expect((screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  // hz:ea4f509b:D2 (dirección B; Codex r8 B#9): la llave es de la FIRMA del cambio (clase + lugares), como en la página de reservas.
-  // Perder la respuesta y tocar «Cambiar» otra vez, aunque antes se vuelva a tocar la misma clase, manda la misma llave y el SERVIDOR
-  // contesta la nueva que ya hizo. Otra clase es otro cambio: otra llave.
-  it('🔴 reintentar lo mismo (aun volviendo a tocar la misma clase) manda la MISMA llave; otra clase, otra', async () => {
+  // hz:ea4f509b:D2 (dirección B; Codex r8 B#9): la llave es de la FIRMA del cambio (folio, clase, hora y lugares). Tras una respuesta
+  // real que no cambió nada, volver a tocar lo mismo (aunque antes se toque otra vez la misma clase) manda la misma; otra clase, otra.
+  it('🔴 tocar lo mismo otra vez manda la MISMA llave; otra clase, otra', async () => {
     const clase11 = { ...clase10, id: 'clase-11', startsAt: new Date(enUnaHora.getTime() + 48 * 3_600_000).toISOString() }
     sesiones.getClassSessions.mockResolvedValue([clase10, clase11] as any)
-    reservas.rescheduleClass.mockRejectedValue({ message: 'Network Error' })
+    reservas.rescheduleClass.mockRejectedValue({ response: { status: 422, data: { message: 'Algo falló.' } } })
     pintar()
 
     const radios = await screen.findAllByRole('radio')
-    const boton = () => screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
     const cambiar = async (n: number) => {
       await waitFor(() => expect(boton().disabled).toBe(false))
       fireEvent.click(boton())
@@ -117,20 +124,70 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     expect(llaves[3]).not.toBe(llaves[0])
   })
 
-  // Codex r9 #5 (dirección B como Stripe, tras r10): la clase se movió de hora tras perder la respuesta. Reenviar contesta 409
+  // Dirección A del founder (7-dic): una respuesta dudosa se reenvía SOLA, igual (mismo cuerpo, misma llave), con «Guardando…»; el
+  // SERVIDOR decide. Cada envío lleva su plazo.
+  it('🔴 respuesta perdida una vez: se reenvía sola lo mismo y con el «listo» del SERVIDOR va a la nueva', async () => {
+    reservas.rescheduleClass.mockRejectedValueOnce(sinRed).mockResolvedValueOnce({ id: 'res-nueva' } as any)
+    pintar()
+
+    fireEvent.click(await screen.findByRole('radio'))
+    fireEvent.click(boton())
+    expect(await screen.findByText('detail.changeClass.saving')).toBeTruthy()
+    await waitFor(() => expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-nueva'))
+
+    const [primero, segundo] = reservas.rescheduleClass.mock.calls
+    expect(segundo[1]).toBe('res-9')
+    expect(segundo[2]).toEqual(primero[2])
+    expect(primero[3]).toBeLessThanOrEqual(7_000)
+    expect(toast).toHaveBeenCalledWith({ title: 'detail.changeClass.success' })
+    expect(onDudosa).not.toHaveBeenCalled()
+    expect(reservas.getReservation).not.toHaveBeenCalled()
+  })
+
+  it('🔴 sigue sin respuesta tras los reenvíos: avisa a la ficha (onDudosa con su folio), sin «Listo» y sin deducir nada', async () => {
+    reservas.rescheduleClass.mockRejectedValue(sinRed)
+    pintar()
+
+    fireEvent.click(await screen.findByRole('radio'))
+    fireEvent.click(boton())
+    await waitFor(() => expect(onDudosa).toHaveBeenCalledWith('res-9'), { timeout: 4_000 })
+
+    expect(reservas.rescheduleClass).toHaveBeenCalledTimes(3)
+    const cuerpos = reservas.rescheduleClass.mock.calls.map(c => c[2])
+    expect(cuerpos[1]).toEqual(cuerpos[0])
+    expect(cuerpos[2]).toEqual(cuerpos[0])
+    expect(toast).not.toHaveBeenCalled()
+    expect(reservas.getReservation).not.toHaveBeenCalled()
+    expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-9')
+  })
+
+  // Codex r11 #1: si RECEPCIÓN se fue a otra ficha mientras se reenviaba, el resultado no la saca de donde está.
+  it('🔴 la ventana ya no está (se fue a otra ficha): el «listo» avisa y relee, pero no navega ni cierra otra ventana', async () => {
+    let contestar: (v: any) => void = () => {}
+    reservas.rescheduleClass.mockReturnValueOnce(new Promise(r => (contestar = r)) as any)
+    const { unmount } = pintar()
+
+    fireEvent.click(await screen.findByRole('radio'))
+    fireEvent.click(boton())
+    await waitFor(() => expect(reservas.rescheduleClass).toHaveBeenCalledTimes(1))
+    unmount()
+    contestar({ id: 'res-nueva' })
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'detail.changeClass.success' }))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  // Codex r9 #5 (dirección B como Stripe): la clase se movió de hora tras perder la respuesta. El reenvío contesta 409
   // CLASS_TIME_CHANGED (el SERVIDOR decide), la lista se relee y volver a elegirla a la hora nueva es OTRO cambio: otra llave.
   it('🔴 la misma clase a otra hora es otro cambio: otra llave', async () => {
     const movida = { ...clase10, startsAt: new Date(new Date(clase10.startsAt).getTime() + 3_600_000).toISOString() }
     sesiones.getClassSessions.mockResolvedValueOnce([clase10] as any).mockResolvedValue([movida] as any)
     reservas.rescheduleClass
-      .mockRejectedValueOnce({ message: 'Network Error' })
+      .mockRejectedValueOnce(sinRed)
       .mockRejectedValueOnce({ response: { status: 409, data: { code: 'CLASS_TIME_CHANGED', message: 'La clase cambió de hora.' } } })
     pintar()
 
     fireEvent.click(await screen.findByRole('radio'))
-    const boton = () => screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
-    fireEvent.click(boton())
-    await waitFor(() => expect(boton().disabled).toBe(false))
     fireEvent.click(boton())
     await waitFor(() => expect(sesiones.getClassSessions).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.getByRole('radio').textContent).toContain(movida.startsAt.slice(11, 16)))
@@ -148,30 +205,8 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     expect(tercero.changeKey).not.toBe(primero.changeKey)
   })
 
-  // Codex r10 #1 (dirección B como Stripe): tras perder la respuesta el panel NO deduce nada leyendo la reserva ni la lista. Dice que
-  // no supo y «Cambiar» reenvía la MISMA petición (mismo cuerpo, misma llave); el SERVIDOR decide.
-  it('🔴 sin respuesta: no relee nada, lo dice, y «Cambiar» reenvía lo mismo; con el «listo» del SERVIDOR va a la nueva', async () => {
-    reservas.rescheduleClass.mockRejectedValueOnce({ message: 'Network Error' }).mockResolvedValueOnce({ id: 'res-nueva' } as any)
-    pintar()
-
-    fireEvent.click(await screen.findByRole('radio'))
-    const boton = () => screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
-    fireEvent.click(boton())
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'detail.changeClass.noResponse' })))
-    expect(reservas.getReservation).not.toHaveBeenCalled()
-    expect(sesiones.getClassSessions).toHaveBeenCalledTimes(1)
-
-    await waitFor(() => expect(boton().disabled).toBe(false))
-    fireEvent.click(boton())
-    await waitFor(() => expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-nueva'))
-    const [primero, segundo] = reservas.rescheduleClass.mock.calls.map(c => c[2])
-    expect(segundo).toEqual(primero)
-    expect(toast).toHaveBeenCalledWith({ title: 'detail.changeClass.success' })
-    expect(reservas.getReservation).not.toHaveBeenCalled()
-  })
-
-  it('🔴 sin respuesta y otra persona ya la cambió con otra llave: al reenviar, el rechazo del SERVIDOR tal cual, nunca «Listo»', async () => {
-    reservas.rescheduleClass.mockRejectedValueOnce({ message: 'Network Error' }).mockRejectedValueOnce({
+  it('🔴 sin respuesta y otra persona ya la cambió con otra llave: el rechazo del SERVIDOR tal cual, nunca «Listo»', async () => {
+    reservas.rescheduleClass.mockRejectedValueOnce(sinRed).mockRejectedValueOnce({
       response: {
         status: 409,
         data: { code: 'RESERVATION_CHANGED', message: 'La reserva cambió mientras tanto.', details: { reservationId: 'res-11' } },
@@ -180,14 +215,12 @@ describe('CambiarDeClase · la hora de la clase que se vio', () => {
     pintar()
 
     fireEvent.click(await screen.findByRole('radio'))
-    const boton = () => screen.getByText('detail.changeClass.confirm').closest('button') as HTMLButtonElement
-    fireEvent.click(boton())
-    await waitFor(() => expect(boton().disabled).toBe(false))
     fireEvent.click(boton())
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'La reserva cambió mientras tanto.' })))
     expect(toast).not.toHaveBeenCalledWith({ title: 'detail.changeClass.success' })
-    expect(sesiones.getClassSessions).toHaveBeenCalledTimes(2)
+    expect(onDudosa).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByTestId('ubicacion').textContent).toBe('/venues/estudio/reservations/res-11'))
   })
 
   // Nada se supone: lo que la lista releída tras la respuesta del SERVIDOR dice ocupado (el último lugar, de otra clienta) es de otra

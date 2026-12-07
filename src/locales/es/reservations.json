@@ -176,6 +176,7 @@
       "refundInProgress": "En proceso: se termina sola",
       "refundFailed": "No se pudo devolver"
     },
+    "unknownOutcome": "No supimos si el cambio quedó. Así está la reserva ahora.",
     "changeClass": {
       "title": "Cambiar a otra clase",
       "confirm": "Cambiar de clase",
@@ -188,7 +189,7 @@
       "empty": "No hay otras clases de {{product}} en los próximos 30 días. Créalas en el horario de clases.",
       "loadError": "No se pudieron cargar las clases.",
       "retry": "Reintentar",
-      "noResponse": "No supimos si el cambio quedó. Toca «Cambiar de clase» otra vez: si ya quedó, no se repite.",
+      "saving": "Guardando…",
       "pickSpots_one": "Elige {{count}} lugar",
       "pickSpots_other": "Elige {{count}} lugares",
       "spotsHint": "Los lugares en gris ya están ocupados.",
