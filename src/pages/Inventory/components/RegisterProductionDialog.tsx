@@ -206,6 +206,8 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
 
   const renglones = [...capturas.values()].map(c => ({ ...c, cantidad: leerCantidad(c.texto) }))
   const hayInvalidas = renglones.some(r => r.cantidad === null)
+  // Codex código r2 #4: «quedarán» usa el último saldo que trajo la lista; lo copiado al teclear sólo si el insumo ya no está a la vista.
+  const saldoVivo = useMemo(() => new Map(insumos.map(i => [i.id, i.currentStock])), [insumos])
   const aMandar = renglones.filter((r): r is typeof r & { cantidad: number } => typeof r.cantidad === 'number')
 
   const cerrar = () => {
@@ -318,7 +320,7 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
                 // «antes → después» (spec-b, Codex código r1 #10): lo que queda en existencia, aunque viniera en negativo.
                 items: aMandar
                   .map(r => {
-                    const quedan = Math.round((Number(r.insumo.currentStock) + r.cantidad) * 1000) / 1000
+                    const quedan = Math.round((Number(saldoVivo.get(r.insumo.id) ?? r.insumo.currentStock) + r.cantidad) * 1000) / 1000
                     return t('rawMaterials.production.summaryItem', {
                       name: r.insumo.name,
                       quantity: `${r.cantidad} ${formatUnitWithQuantity(r.cantidad, r.insumo.unit)}`,

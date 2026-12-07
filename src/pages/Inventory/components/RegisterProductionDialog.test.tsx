@@ -71,7 +71,7 @@ function abrir() {
       <RegisterProductionDialog open onOpenChange={onOpenChange} />
     </QueryClientProvider>,
   )
-  return { onOpenChange }
+  return { onOpenChange, qc }
 }
 const cantidadDe = (nombre: string) => screen.getByLabelText(`Cantidad de ${nombre}`)
 const boton = () => screen.getByRole('button', { name: es.rawMaterials.production.submit })
@@ -100,7 +100,7 @@ describe('RegisterProductionDialog', () => {
     const { onOpenChange } = abrir()
     fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
     // «antes → después»: venía en −2, quedan 38 (spec-b, Codex código r1 #10).
-    expect(screen.getByText(/Vas a registrar: Concha horneada: 40 piezas \(quedarán 38 piezas\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Vas a registrar: Concha horneada: 40 piezas \(quedarán cerca de 38 piezas\)/)).toBeInTheDocument()
     await userEvent.click(boton())
     await waitFor(() => expect(register).toHaveBeenCalledTimes(1))
     const [venueId, cuerpo] = register.mock.calls[0]
@@ -112,6 +112,16 @@ describe('RegisterProductionDialog', () => {
     expect(pendienteAlMandar).toHaveLength(1)
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
     expect(leerPendientes('v1')).toEqual([])
+  })
+
+  it('«quedarán» usa el saldo que la lista ya trajo, no el de cuando se tecleó (Codex código r2 #4)', async () => {
+    const { qc } = abrir()
+    fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
+    expect(screen.getByText(/quedarán cerca de 38 piezas/)).toBeInTheDocument()
+    // La CAJERA vende una concha: la lista se refresca con −3.
+    listRawMaterials.mockImplementation(async () => pagina([{ ...CONCHA, currentStock: '-3' }, BOLILLO]))
+    await qc.invalidateQueries()
+    await waitFor(() => expect(screen.getByText(/quedarán cerca de 37 piezas/)).toBeInTheDocument())
   })
 
   it('sin red al tocar: no manda, no guarda pendiente y lo dice', async () => {

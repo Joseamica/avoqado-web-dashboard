@@ -108,7 +108,7 @@ test('registra 40 conchas y la lista de insumos cambia sin recargar; el buscador
   await page.getByLabel('Cantidad de Concha horneada').fill('40')
   await expect(page.getByText('SKU C-CONCHA')).toBeVisible()
   // Venía en −2: el resumen dice cuánto queda (Codex código r1 #10).
-  await expect(page.locator('[data-tour="production-dialog-summary"]')).toContainText('Concha horneada: 40 pzas (quedarán 38 pzas)')
+  await expect(page.locator('[data-tour="production-dialog-summary"]')).toContainText('Concha horneada: 40 pzas (quedarán cerca de 38 pzas)')
   await page.locator('[data-tour="production-dialog-submit"]').click()
   await expect(page.getByText('Producción registrada').first()).toBeVisible()
   // 🔴 la prueba es la fila, no el aviso:

@@ -254,7 +254,7 @@
       "inDoubt": "Your registration at {{time}} ({{items}}) was not confirmed.",
       "inDoubtHint": "«Confirm now» finishes it without adding twice. If you discard it, first check in the list whether the pieces already went up.",
       "confirmNow": "Confirm now",
-      "summaryItem": "{{name}}: {{quantity}} ({{after}} after)",
+      "summaryItem": "{{name}}: {{quantity}} (about {{after}} after)",
       "sending": "Your registration at {{time}} ({{items}}) is on its way. Wait for its answer before registering another one.",
       "storageFailed": "Nothing was registered: this browser could not save the registration. Try again; if it keeps happening, use another browser.",
       "listOffline": "No connection: the list cannot load. Try again when the connection is back.",
