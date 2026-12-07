@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import PurchaseOrderDetailPage from './PurchaseOrderDetailPage'
 import api from '@/api'
-import { llaveDeLaOrden, soltarEnvio } from './recepcionDelPanel'
+import { envioEnDuda, llaveDeLaOrden, soltarEnvio } from './recepcionDelPanel'
 import {
   purchaseOrderService,
   PurchaseOrderStatus,
@@ -63,7 +63,8 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   toast.mockReset()
-  soltarEnvio(llaveDeLaOrden('venue', 'po'))
+  const orden = llaveDeLaOrden('venue', 'po')
+  for (let e = envioEnDuda(orden); e; e = envioEnDuda(orden)) soltarEnvio(orden, e.llave)
 })
 function mount(value = order) {
   vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
@@ -746,4 +747,40 @@ it('🔴 «Dañado» con «La orden cambió»: se descarta el cambio de ese reng
   guardar()
   await new Promise(r => setTimeout(r, 20))
   expect(put).toHaveBeenCalledTimes(1)
+})
+
+it('🔴 la respuesta vieja de K1 no borra el envío K2 guardado mientras viajaba: «Repetir» sigue con K2 (Codex r5 #2, hz:b269897f:D1)', async () => {
+  let terminaK1!: (valor: unknown) => void
+  const envio = vi
+    .spyOn(purchaseOrderService, 'recibirEnvio')
+    .mockImplementationOnce(() => new Promise(resolver => (terminaK1 = resolver)) as any) // K1, todavía viaja
+    .mockRejectedValueOnce(ordenCambio()) // «Repetir» de K1 desde la otra visita
+    .mockRejectedValueOnce(sinRespuesta()) // K2 pierde su respuesta
+    .mockResolvedValue({ success: true })
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+
+  // ALMACÉN vuelve a la lista y abre la misma orden: sale «Repetir» con K1, que contesta «La orden cambió»; Azúcar sigue igual.
+  cleanup()
+  mount(conDos)
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[1][3]).toBe(envio.mock.calls[0][3])
+  // Lo guarda como K2 y su respuesta se pierde.
+  guardar()
+  await screen.findByText('actions.receiveUnknownBanner')
+  const k2 = envio.mock.calls[2][3]
+  expect(k2).not.toBe(envio.mock.calls[0][3])
+
+  // Termina la petición original de K1: no toca el envío guardado, que ya es K2.
+  terminaK1({ success: true })
+  await new Promise(r => setTimeout(r, 20))
+  expect(JSON.parse(sessionStorage.getItem(CLAVE_DUDA)!).llave).toBe(k2)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'actions.receiveRepeat' })).not.toBeDisabled())
+  fireEvent.click(screen.getByRole('button', { name: 'actions.receiveRepeat' }))
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(4))
+  expect(envio.mock.calls[3][3]).toBe(k2)
 })

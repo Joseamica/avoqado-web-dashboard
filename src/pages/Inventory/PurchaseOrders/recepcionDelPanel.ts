@@ -40,10 +40,15 @@ export const anotarEnvio = (orden: string, envio: Envio) => {
     /* ponytail: sin almacenamiento, la duda vive hasta repintar; la recepción no se frena por eso */
   }
 }
-export const soltarEnvio = (orden: string) => {
-  enMemoria.delete(orden)
+/**
+ * Suelta el envío de la orden sólo si el guardado sigue siendo el de ESA llave (hz:b269897f:D1, Codex r5 #2): la respuesta vieja de
+ * K1 no borra el K2 que se guardó mientras K1 viajaba (otra visita a la orden), y el «Repetir» de K2 sigue. Cada lugar se mira aparte.
+ */
+export const soltarEnvio = (orden: string, llave: string) => {
+  if (enMemoria.get(orden)?.llave === llave) enMemoria.delete(orden)
   try {
-    sessionStorage.removeItem(CLAVE + orden)
+    const crudo = sessionStorage.getItem(CLAVE + orden)
+    if (crudo && (JSON.parse(crudo) as Envio).llave === llave) sessionStorage.removeItem(CLAVE + orden)
   } catch {
     /* nada que soltar */
   }

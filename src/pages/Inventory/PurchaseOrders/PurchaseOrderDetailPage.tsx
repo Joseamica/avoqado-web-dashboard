@@ -319,7 +319,7 @@ export default function PurchaseOrderDetailPage() {
           !!previo,
         )
         // Con «La orden cambió» el envío se suelta hasta tener la orden recargada: sin ella no se sabe qué renglones conservar.
-        if (desenlace === 'GUARDADO' || (desenlace === 'RECHAZADO' && !cambioLaOrden(errorDelEnvio))) soltarEnvio(orden!)
+        if (desenlace === 'GUARDADO' || (desenlace === 'RECHAZADO' && !cambioLaOrden(errorDelEnvio))) soltarEnvio(orden!, envio.llave)
       }
       // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): con el envío en duda o rechazado se
       // quedan capturados para el siguiente «Guardar», y no reabren una orden que alguien canceló (Codex r5 #4 y #6).
@@ -347,7 +347,7 @@ export default function PurchaseOrderDetailPage() {
       let nuevaCaptura: RenglonDelEnvio[] | undefined
       let enviosQueCambiaron: string[] = []
       if (recargada && envio && desenlace === 'RECHAZADO' && cambioLaOrden(errorDelEnvio)) {
-        soltarEnvio(orden!)
+        soltarEnvio(orden!, envio.llave)
         const { quedan, cambiaron } = loQueSigueIgual(envio.items, recargada)
         nuevaCaptura = quedan
         enviosQueCambiaron = cambiaron.map(r => r.itemId)

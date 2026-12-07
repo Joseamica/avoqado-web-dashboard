@@ -56,9 +56,21 @@ it('si la pestaña no deja guardar, la duda vive en la memoria de la página (Co
   const envio = { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4 }] }
   anotarEnvio('v:po-lleno', envio)
   expect(envioEnDuda('v:po-lleno')).toEqual(envio)
-  soltarEnvio('v:po-lleno')
+  soltarEnvio('v:po-lleno', 'otra')
+  expect(envioEnDuda('v:po-lleno')).toEqual(envio)
+  soltarEnvio('v:po-lleno', 'k-1')
   expect(envioEnDuda('v:po-lleno')).toBeUndefined()
   guardar.mockRestore()
+})
+
+it('soltarEnvio sólo suelta el envío de ESA llave: la respuesta vieja de K1 no borra el K2 guardado después (Codex r5 #2, hz:b269897f:D1)', () => {
+  const k2 = { llave: 'k-2', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }
+  anotarEnvio('v:po', { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] })
+  anotarEnvio('v:po', k2)
+  soltarEnvio('v:po', 'k-1')
+  expect(envioEnDuda('v:po')).toEqual(k2)
+  soltarEnvio('v:po', 'k-2')
+  expect(envioEnDuda('v:po')).toBeUndefined()
 })
 
 it('subtotalesPartidos: lo recibido = cantidad × precio y lo que falta = el resto, para que sumen el renglón (hz:ca369b5a:D2)', () => {
