@@ -148,9 +148,10 @@ export function useImpersonation(): UseImpersonationReturn {
     // identity keeps showing in the sidebar and header.
     queryClient.invalidateQueries({ queryKey: ['status'] })
     // Datos que dependen del permiso de quien mira: el costo de «Ventas por categoría» sólo lo ve quien tiene `inventory:read`
-    // (hz:5fad4f26:D19). Se BORRAN, no se invalidan: invalidar deja ver (y descargar) la respuesta anterior mientras llega la
-    // nueva, y la identidad nueva puede no tener ese permiso (Codex D19 #3).
-    queryClient.removeQueries({ queryKey: salesByCategoryKeys.all })
+    // (hz:5fad4f26:D19). Se REINICIAN, no se invalidan: invalidar deja ver (y descargar) la respuesta anterior mientras llega la
+    // nueva, y la identidad nueva puede no tener ese permiso (Codex D19 #3). `resetQueries` vacía también el reporte que está
+    // abierto (le avisa a la pantalla, que vuelve a «cargando») y lo vuelve a pedir; `removeQueries` lo dejaba en pantalla.
+    queryClient.resetQueries({ queryKey: salesByCategoryKeys.all })
   }, [queryClient, venueId])
 
   const startMutation = useMutation({
