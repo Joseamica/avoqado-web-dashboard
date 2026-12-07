@@ -54,7 +54,8 @@ export function useRoleConfig() {
   // Fetch role configs
   const configQuery = useQuery({
     queryKey: roleConfigQueryKey(effectiveVenueId),
-    queryFn: () => roleConfigService.getRoleConfigs(effectiveVenueId!),
+    // Con límite: una lectura que no contesta no deja «Apariencia» en gris para siempre; falla y sale «Reintentar» (Codex r13 #4).
+    queryFn: () => roleConfigService.getRoleConfigs(effectiveVenueId!, { timeout: 30_000 }),
     enabled: !!effectiveVenueId,
     staleTime: 5 * 60 * 1000, // 5 minutes - configs don't change often
     gcTime: 30 * 60 * 1000, // 30 minutes cache
@@ -71,11 +72,6 @@ export function useRoleConfig() {
     networkMode: 'always',
     mutationFn: (updates: RoleConfigInput[]) =>
       roleConfigService.updateRoleConfigs(effectiveVenueId!, updates),
-    // Lo que contestó el SERVIDOR es ya la lista vigente: el editor que sigue abierto (si después fallan los permisos) no ve la
-    // Apariencia recién guardada como «sin guardar» mientras llega la lectura (Codex r12).
-    onSuccess: data => {
-      if (data?.configs) queryClient.setQueryData(roleConfigQueryKey(effectiveVenueId), data)
-    },
     // También si falla: sin respuesta pudo quedar, y lo que se ve después debe ser lo del SERVIDOR (Codex r11 #2).
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: roleConfigQueryKey(effectiveVenueId) })

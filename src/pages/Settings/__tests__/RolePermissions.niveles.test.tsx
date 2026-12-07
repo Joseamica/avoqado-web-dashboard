@@ -36,8 +36,8 @@ const h = vi.hoisted(() => ({
   roleConfig: {
     getDisplayName: (r: string) => r,
     configs: [] as unknown[],
-    configQuery: { data: [] as unknown[] },
-    updateConfigsAsync: async (_c?: unknown[]) => {},
+    configQuery: { data: [] } as { data: unknown; isFetching?: boolean; isStale?: boolean; dataUpdatedAt?: number },
+    updateConfigsAsync: async (_c?: unknown[]): Promise<unknown> => undefined,
     isUpdating: false,
   },
 }))
@@ -1295,5 +1295,98 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('r13 #1 vaciar «Descripción» sí se manda vacía; «Color predeterminado» está en gris si ya hay un color guardado', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => undefined)
+    h.roleConfig = {
+      ...roleConfigDeFabrica,
+      configs: [{ role: StaffRole.MANAGER, displayName: 'Gerente', description: 'Turno', color: '#6366F1' }],
+      updateConfigsAsync,
+    }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await userEvent.click(await screen.findByRole('button', { name: /Apariencia/ }, ESPERA))
+    expect(await screen.findByRole('button', { name: /Ya tiene un color guardado/ }, ESPERA)).toBeDisabled()
+    await userEvent.clear(screen.getByLabelText(/^Descripción/))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalled(), ESPERA)
+    expect((updateConfigsAsync.mock.calls[0][0] as Array<Record<string, unknown>>)[0].description).toBe('')
+  })
+
+  it('r13 #2 y #5 tras guardar la Apariencia el campo enseña lo que guardó el SERVIDOR y no queda «sin guardar»', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => ({
+      configs: [{ role: StaffRole.MANAGER, displayName: 'Jefa de piso', isActive: true }],
+    }))
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [{ role: StaffRole.MANAGER, displayName: 'Gerente' }], updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    h.guardar.mockRejectedValueOnce(permisoNecesario('orders:read', 'orders:update'))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await editarNombre('Jefa de piso ')
+    await guardar()
+    await waitFor(() => expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso'), ESPERA)
+    await userEvent.click(await screen.findByRole('button', { name: 'Apagar las dos' }, ESPERA))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalledTimes(2), ESPERA)
+    expect(updateConfigsAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it('r13 #3 si falla la Apariencia en «Apagar las dos», el aviso y su botón siguen', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => undefined)
+    h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(['payments:read', 'tables:read']))
+    h.guardar.mockRejectedValueOnce(permisoNecesario('payments:read', 'payments:hidden'))
+    renderEditor()
+    await buscarPermiso('pagos y transacciones')
+    await userEvent.click(await casilla(/Ver pagos y transacciones/))
+    await guardar()
+    await screen.findByRole('button', { name: 'Apagar las dos' }, ESPERA)
+    await editarNombre('Jefa de piso')
+    updateConfigsAsync.mockRejectedValueOnce({ response: { status: 403, data: { message: 'No tienes permiso' } } })
+    await userEvent.click(screen.getByRole('button', { name: 'Apagar las dos' }))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringMatching(/No se guardó nada/) })), ESPERA)
+    expect(screen.getByRole('button', { name: 'Apagar las dos' })).toBeInTheDocument()
+    expect(h.guardar).toHaveBeenCalledTimes(1)
+  })
+
+  it('r13 #4 al abrir con la Apariencia vieja, si la lectura nueva falla o se pausa, los campos no enseñan la vieja', async () => {
+    const viejo = { role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [viejo], configQuery: { data: { configs: [viejo] }, isFetching: false, isStale: true, dataUpdatedAt: 1 } }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await screen.findByTestId('nivel-basico', {}, ESPERA)
+    expect(screen.getByRole('button', { name: /Apariencia/ })).toBeDisabled()
+    const nuevo = { ...viejo, displayName: 'Jefa de piso' }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [nuevo], configQuery: { data: { configs: [nuevo] }, isFetching: false, isStale: false, dataUpdatedAt: Date.now() + 1 } }
+    volverAPintar()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Apariencia/ })).toBeEnabled(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: /Apariencia/ }))
+    expect(await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)).toHaveValue('Jefa de piso')
+  })
+
+  it('r13 #6 Apariencia sin respuesta: salir dice que no se sabe si quedó', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]): Promise<unknown> => undefined).mockRejectedValueOnce({ code: 'ERR_NETWORK', message: 'Network Error' })
+    h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await editarNombre('Jefa de piso')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalled(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(await screen.findByText(/No pudimos confirmar si tus últimos cambios se guardaron/, {}, ESPERA)).toBeInTheDocument()
+  })
+
+  it('r13 #6 «Revertir» sin cambios y sin respuesta: la X no cierra directo, dice que no se sabe si quedó', async () => {
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    h.borrar.mockRejectedValueOnce({ response: { status: 504, data: {} } })
+    renderEditor()
+    await userEvent.click(await screen.findByRole('button', { name: 'Revertir a Predeterminados' }, ESPERA))
+    const dialogos = await screen.findAllByRole('dialog', {}, ESPERA)
+    await userEvent.click(within(dialogos[dialogos.length - 1]).getByRole('button', { name: 'Revertir a Predeterminados' }))
+    await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
+    await screen.findByRole('button', { name: 'Recargar' }, ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(await screen.findByText(/No pudimos confirmar si tus últimos cambios se guardaron/, {}, ESPERA)).toBeInTheDocument()
+    expect(h.onClose).not.toHaveBeenCalled()
   })
 })

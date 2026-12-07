@@ -799,6 +799,7 @@
       "aparienciaSinLeer": "No se guardó nada: no pudimos leer el puesto antes de guardar. Revisa tu conexión y vuelve a tocar «Guardar Cambios».",
       "aparienciaNoSeGuardo": "No se guardó nada: {{motivo}}",
       "aparienciaSiQuedo": "La apariencia de «{{role}}» sí se guardó; lo que pasó con los permisos te lo dice el otro aviso.",
+      "colorNoSeQuita": "Ya tiene un color guardado: para cambiarlo, elige otro. Volver al color por defecto todavía no se puede.",
       "salirEnDuda": "No pudimos confirmar si tus últimos cambios se guardaron. Si sales, lo que no se haya guardado se pierde: ábrelo otra vez para ver cómo quedó."
     },
     "impliedByInline": "incluido en",

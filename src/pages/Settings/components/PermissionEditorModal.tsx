@@ -130,6 +130,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
 
   const roleLabel = getRoleDisplayName(role)
+  // El SERVIDOR no deja quitar un color ya guardado (sólo acepta un color): «Color por defecto» se apaga para no prometer lo que no
+  // se guarda (Codex r8 #8 y r13 #1).
+  const colorGuardado = roleConfigs.find(c => c.role === role)?.color || null
 
   // All permissions flat list
   const allPermissions = useMemo(() => Object.values(PERMISSION_CATEGORIES).flatMap(cat => cat.permissions), [])
@@ -262,6 +265,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Qué campos de Apariencia editó el dueño (nombre, descripción, color, vendedor) desde que abrió o desde su último guardado de
   // Apariencia: ésos se mandan, y una lectura nueva no los pisa aunque vuelva a teclear el valor de antes (Codex r10 #2 y r12 #4).
   const tocado = useRef([false, false, false, false])
+  const abiertoEn = useRef(Date.now())
+  const cacheViejaAlAbrir = useRef<boolean | null>(null)
 
   // Reset state when modal opens. Sólo al abrir: la apariencia (otra consulta) puede llegar DESPUÉS de que el dueño ya
   // tocó casillas, y no debe borrar su borrador ni apagar «Guardar Cambios» (Codex f3 r2 #3).
@@ -276,15 +281,21 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setAppearanceOpen(false)
       setAparienciaLista(false)
       tocado.current = [false, false, false, false]
+      abiertoEn.current = Date.now()
+      cacheViejaAlAbrir.current = null
     }
   }, [open, role])
 
   // Al abrir se espera la lectura NUEVA de la Apariencia: si la que hay en memoria quedó marcada como vieja (un guardado sin
-  // respuesta la marca así), los campos no enseñan el valor de antes mientras llega la nueva (Codex r12 #3). Las lecturas que
+  // respuesta la marca así), los campos no enseñan el valor de antes hasta que una lectura TERMINE BIEN después de abrir; si
+  // falla o se pausa sin red, «Apariencia» sigue en gris con su aviso y «Reintentar» (Codex r12 #3 y r13 #4). Las lecturas que
   // lleguen después no la vuelven a apagar.
   useEffect(() => {
-    if (open && configQuery.data !== undefined && !configQuery.isFetching) setAparienciaLista(true)
-  }, [open, role, configQuery.data, configQuery.isFetching])
+    if (!open) return
+    if (cacheViejaAlAbrir.current === null) cacheViejaAlAbrir.current = !!configQuery.isStale
+    const sirve = !cacheViejaAlAbrir.current || (configQuery.dataUpdatedAt ?? 0) >= abiertoEn.current
+    if (configQuery.data !== undefined && !configQuery.isFetching && sirve) setAparienciaLista(true)
+  }, [open, role, configQuery.data, configQuery.isFetching, configQuery.isStale, configQuery.dataUpdatedAt])
 
   // Los campos de apariencia toman lo que llega de la consulta, CAMPO POR CAMPO: uno que el dueño editó se queda como lo dejó
   // (Codex f3 r3, regresión 1: en bloque, editar sólo el nombre dejaba «vendedor» viejo y guardar lo volvía a prender).
@@ -549,9 +560,15 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     const origDesc = config?.description || ''
     const origColor = config?.color || null
     const origShowAsSeller = config?.showAsSeller ?? true
+    // Sólo cuenta lo que el dueño tocó: tras guardar la Apariencia (y antes de que llegue la lectura nueva) nada queda «sin guardar»
+    // aunque la lista en memoria todavía sea la de antes (Codex r13 #2 y #5).
+    const t = tocado.current
     setHasConfigChanges(
       aparienciaLista &&
-        (roleDisplayName !== origName || roleDescription !== origDesc || roleColor !== origColor || roleShowAsSeller !== origShowAsSeller),
+        ((t[0] && roleDisplayName !== origName) ||
+          (t[1] && roleDescription !== origDesc) ||
+          (t[2] && roleColor !== origColor) ||
+          (t[3] && roleShowAsSeller !== origShowAsSeller)),
     )
   }, [open, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, roleConfigs, role, aparienciaLista])
 
@@ -597,8 +614,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           return
         }
 
-        setConflicto(null)
-        setPermisoNecesario(null)
         // Primero la Apariencia (nombre, descripción, color, vendedor), como en develop. Si falla, no se manda nada más y el editor
         // sigue con todo su borrador. Con los permisos primero, una Apariencia que fallaba después (quitarse el permiso de editar
         // nombres en el mismo guardado, una lectura caída) dejaba el guardado a medias y había que cerrar el editor (Codex r12 #1-#3).
@@ -620,13 +635,18 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
             displayName: (tocados[0] ? roleDisplayName : leida?.displayName) || DEFAULT_ROLE_DISPLAY_NAMES[role],
             isActive: true,
           }
-          if (tocados[1] && roleDescription) configUpdate.description = roleDescription
+          // Vacía también se manda: el SERVIDOR la guarda vacía (Codex r13 #1). El color no se puede quitar (el SERVIDOR sólo acepta un
+          // color): por eso «Color por defecto» está en gris si ya hay uno guardado.
+          if (tocados[1]) configUpdate.description = roleDescription
           if (tocados[2] && roleColor) configUpdate.color = roleColor
           if (tocados[3]) configUpdate.showAsSeller = roleShowAsSeller
+          let respuesta: { configs?: Array<{ role: string; displayName?: string; description?: string | null; color?: string | null; showAsSeller?: boolean }> } | undefined
           try {
-            await updateConfigsAsync([configUpdate])
+            respuesta = (await updateConfigsAsync([configUpdate])) as typeof respuesta
           } catch (error: any) {
-            // Sin desenlace no se sabe si quedó, y repetirla no duplica nada (no lleva versión). Un 4xx no escribió nada.
+            // Sin desenlace no se sabe si quedó, y repetirla no duplica nada (no lleva versión). Un 4xx no escribió nada. Salir
+            // con la duda lo dice (Codex r13 #6).
+            if (sinDesenlace(error)) setEnDuda(true)
             toast({
               title: tCommon('error'),
               description: sinDesenlace(error)
@@ -640,7 +660,21 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           }
           escribioApariencia = true
           tocado.current = [false, false, false, false]
+          setHasConfigChanges(false)
+          // Una duda de Apariencia de antes ya no aplica: lo de ahora sí quedó (las de permisos piden «Recargar» antes de escribir).
+          setEnDuda(false)
+          // Lo que se ve es lo que guardó el SERVIDOR (p. ej. el nombre sin espacios al final), no lo tecleado (Codex r13 #2).
+          const guardada = respuesta?.configs?.find(c => c.role === role)
+          if (guardada) {
+            if (tocados[0] && guardada.displayName) setRoleDisplayName(guardada.displayName)
+            if (tocados[1]) setRoleDescription(guardada.description || '')
+            if (tocados[2]) setRoleColor(guardada.color || null)
+            if (tocados[3]) setRoleShowAsSeller(guardada.showAsSeller ?? true)
+          }
         }
+        // Los avisos de antes («Apagar las dos») se quitan hasta que la Apariencia quedó: si falla, siguen (Codex r13 #3).
+        setConflicto(null)
+        setPermisoNecesario(null)
         // Si después fallan los permisos, el dueño sabe que la Apariencia sí quedó.
         const aparienciaSiQuedo = () => {
           if (escribioApariencia) toast({ title: t('rolePermissions.dependencias.aparienciaSiQuedo', { role: roleLabel }) })
@@ -764,12 +798,13 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // recarga sí se sale: una lectura sin red no encierra al dueño (Codex r10 #5); el editor se desmonta y la lectura se pierde.
   const handleClose = useCallback(() => {
     if (guardando) return
-    if (hasChanges || hasConfigChanges) {
+    // En duda también se pregunta, aunque no quede borrador: el diálogo dice que no se sabe si quedó (Codex r13 #6).
+    if (hasChanges || hasConfigChanges || enDuda) {
       setShowUnsavedDialog(true)
       return
     }
     onClose()
-  }, [guardando, hasChanges, hasConfigChanges, onClose])
+  }, [guardando, hasChanges, hasConfigChanges, enDuda, onClose])
 
   const confirmDiscard = useCallback(() => {
     setShowUnsavedDialog(false)
@@ -1032,14 +1067,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                   <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
+                      disabled={!!colorGuardado}
                       onClick={() => {
                         tocado.current[2] = true
                         setRoleColor(null)
                       }}
-                      className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-all ${
+                      className={`w-7 h-7 rounded-full border-2 flex items-center justify-center transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
                         roleColor === null ? 'border-primary ring-2 ring-primary/20' : 'border-border hover:border-muted-foreground'
                       }`}
-                      title={t('roleDisplayNames.defaultColor', 'Color por defecto')}
+                      title={colorGuardado ? t('rolePermissions.dependencias.colorNoSeQuita') : t('roleDisplayNames.defaultColor', 'Color por defecto')}
+                      aria-label={colorGuardado ? t('rolePermissions.dependencias.colorNoSeQuita') : t('roleDisplayNames.defaultColor', 'Color por defecto')}
                     >
                       <X className="h-3.5 w-3.5 text-muted-foreground" />
                     </button>
