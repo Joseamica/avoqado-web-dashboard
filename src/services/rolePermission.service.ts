@@ -114,10 +114,12 @@ export const rolePermissionService = {
      */
     deniedPermissions: string[] = [],
   ): Promise<RolePermissionResponse> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`, {
-      permissions,
-      deniedPermissions,
-    })
+    // Con límite también en el formato viejo: «Guardando…» bloquea cerrar y no puede esperar para siempre (Codex r12 #7).
+    const response = await api.put(
+      `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
+      { permissions, deniedPermissions },
+      { timeout: 30_000 },
+    )
     return response.data
   },
 
@@ -143,7 +145,7 @@ export const rolePermissionService = {
     const response = await api.delete(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
       // Sin reintento: la repetición de una respuesta perdida llevaría la versión vieja y daría un 409 falso.
-      version ? { params: { version }, repetible: false, timeout: 30_000 } : undefined,
+      version ? { params: { version }, repetible: false, timeout: 30_000 } : { timeout: 30_000 },
     )
     return response.data
   },

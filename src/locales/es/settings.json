@@ -795,10 +795,11 @@
       "restablecerListaExacta": "Este puesto se guardará con los permisos predeterminados de Avoqado y desde ahora no recibe solo los permisos nuevos de Avoqado. Esta acción no se puede deshacer.",
       "revertirDescarta": "Los cambios sin guardar de esta pantalla, también los de Apariencia, se descartan.",
       "sinConfirmar": "No pudimos confirmar si se guardó: se perdió la conexión o el servidor no contestó. Toca «Recargar» para ver cómo quedó; si no quedó, vuelve a hacer tus cambios.",
-      "aparienciaSinConfirmar": "No pudimos confirmar si se guardó la apariencia: se perdió la conexión o el servidor no contestó. Toca «Guardar Cambios» otra vez; repetirla no duplica nada.",
-      "salirEnDuda": "No pudimos confirmar si tus últimos cambios se guardaron. Si sales, lo que no se haya guardado se pierde: ábrelo otra vez para ver cómo quedó.",
-      "sinRespuesta": "se perdió la conexión o el servidor no contestó",
-      "aparienciaNoQuedo": "Los permisos de «{{role}}» se guardaron, pero la apariencia (nombre, descripción, color o vendedor) no se pudo confirmar: {{motivo}}. Ábrelo otra vez para revisarla."
+      "aparienciaSinConfirmar": "No pudimos confirmar si se guardó la apariencia: se perdió la conexión o el servidor no contestó. Nada más se mandó. Si «Guardar Cambios» sigue activo, tócalo otra vez; repetirlo no duplica nada.",
+      "aparienciaSinLeer": "No se guardó nada: no pudimos leer el puesto antes de guardar. Revisa tu conexión y vuelve a tocar «Guardar Cambios».",
+      "aparienciaNoSeGuardo": "No se guardó nada: {{motivo}}",
+      "aparienciaSiQuedo": "La apariencia de «{{role}}» sí se guardó; lo que pasó con los permisos te lo dice el otro aviso.",
+      "salirEnDuda": "No pudimos confirmar si tus últimos cambios se guardaron. Si sales, lo que no se haya guardado se pierde: ábrelo otra vez para ver cómo quedó."
     },
     "impliedByInline": "incluido en",
     "includedInBadge": "Incluido",

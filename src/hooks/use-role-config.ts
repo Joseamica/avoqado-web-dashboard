@@ -71,6 +71,11 @@ export function useRoleConfig() {
     networkMode: 'always',
     mutationFn: (updates: RoleConfigInput[]) =>
       roleConfigService.updateRoleConfigs(effectiveVenueId!, updates),
+    // Lo que contestó el SERVIDOR es ya la lista vigente: el editor que sigue abierto (si después fallan los permisos) no ve la
+    // Apariencia recién guardada como «sin guardar» mientras llega la lectura (Codex r12).
+    onSuccess: data => {
+      if (data?.configs) queryClient.setQueryData(roleConfigQueryKey(effectiveVenueId), data)
+    },
     // También si falla: sin respuesta pudo quedar, y lo que se ve después debe ser lo del SERVIDOR (Codex r11 #2).
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: roleConfigQueryKey(effectiveVenueId) })

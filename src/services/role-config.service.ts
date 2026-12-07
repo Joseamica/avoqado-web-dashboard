@@ -31,7 +31,7 @@ export const roleConfigService = {
     configs: RoleConfigInput[]
   ): Promise<RoleConfigResponse> {
     // Con tiempo límite: el editor de puestos espera esta respuesta con «Guardando…» (Codex r10 #5).
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-config`, { configs }, { timeout: 30_000 })
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-config`, { configs }, { timeout: 30_000, repetible: false })
     return response.data
   },
 

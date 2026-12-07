@@ -14,6 +14,7 @@ vi.mock('@/api', () => ({
 }))
 
 import rolePermissionService from '@/services/rolePermission.service'
+import roleConfigService from '@/services/role-config.service'
 
 describe('rolePermissionService: guardar y restablecer sin reintento', () => {
   beforeEach(() => {
@@ -39,8 +40,24 @@ describe('rolePermissionService: guardar y restablecer sin reintento', () => {
     })
   })
 
-  it('Restablecer sin versión (editor viejo) sigue como hoy', async () => {
+  it('Restablecer sin versión (editor viejo) también tiene límite de tiempo: «Guardando…» no espera para siempre (Codex r12 #7)', async () => {
     await rolePermissionService.deleteRolePermissions('v1', StaffRole.MANAGER)
-    expect(mockDelete).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/role-permissions/MANAGER', undefined)
+    expect(mockDelete).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/role-permissions/MANAGER', { timeout: 30_000 })
+  })
+
+  it('el guardado del formato viejo también tiene límite de tiempo (Codex r12 #7)', async () => {
+    await rolePermissionService.updateRolePermissions('v1', StaffRole.MANAGER, ['orders:read'], ['orders:create'])
+    expect(mockPut).toHaveBeenCalledWith(
+      '/api/v1/dashboard/venues/v1/role-permissions/MANAGER',
+      { permissions: ['orders:read'], deniedPermissions: ['orders:create'] },
+      { timeout: 30_000 },
+    )
+  })
+
+  it('la Apariencia se manda sin reintento automático: repetirla tras 1 s pisaría el nombre que otra persona guardó (Codex r12 #5)', async () => {
+    mockPut.mockResolvedValue({ data: { configs: [] } })
+    const configs = [{ role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }]
+    await roleConfigService.updateRoleConfigs('v1', configs)
+    expect(mockPut).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/role-config', { configs }, { timeout: 30_000, repetible: false })
   })
 })

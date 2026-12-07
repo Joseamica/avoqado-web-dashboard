@@ -88,15 +88,20 @@ function puesto(abiertos: string[], extra: Record<string, unknown> = {}) {
   }
 }
 
+// Vuelve a pintar el último editor (p. ej. tras cambiar lo que devuelve `useRoleConfig`).
+let volverAPintar = () => {}
+
 function renderEditor(
   qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }),
   role: StaffRole = StaffRole.MANAGER,
 ) {
-  render(
+  const editor = () => (
     <QueryClientProvider client={qc}>
       <PermissionEditorModal open onClose={h.onClose} role={role} venueId="v-1" />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const r = render(editor())
+  volverAPintar = () => r.rerender(editor())
   return qc
 }
 
@@ -954,19 +959,24 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     expect([...cambios.desmarcar].sort()).toEqual(['payments:read', 'payments:refund', 'payments:refund-to-cash'])
   })
 
-  it('#3 si el SERVIDOR contesta 409 a los permisos, la apariencia no se escribe', async () => {
-    const updateConfigsAsync = vi.fn(async () => {})
+  it('#3 (r12: la Apariencia va primero) si el SERVIDOR contesta 409 a los permisos, dice que la apariencia sí quedó y pide «Recargar»', async () => {
+    const orden: string[] = []
+    const updateConfigsAsync = vi.fn(async () => {
+      orden.push('apariencia')
+    })
     h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
-    h.guardar.mockRejectedValueOnce({
-      response: { status: 409, data: { code: 'EDITOR_DESACTUALIZADO', message: 'Recarga la página: los permisos cambiaron desde que la abriste.' } },
+    h.guardar.mockImplementationOnce(async () => {
+      orden.push('permisos')
+      throw { response: { status: 409, data: { code: 'EDITOR_DESACTUALIZADO', message: 'Recarga la página: los permisos cambiaron desde que la abriste.' } } }
     })
     renderEditor()
     await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
     await editarNombre('Jefa de piso')
     await guardar()
     expect(await screen.findByRole('button', { name: 'Recargar' }, ESPERA)).toBeInTheDocument()
-    expect(updateConfigsAsync).not.toHaveBeenCalled()
+    expect(orden).toEqual(['apariencia', 'permisos'])
+    expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringMatching(/apariencia de «.*» sí se guardó/) }))
     expect(h.onClose).not.toHaveBeenCalled()
   })
 
@@ -1069,23 +1079,114 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     expect(enviado).not.toHaveProperty('color')
   })
 
-  it('r10 #3 y #4 si los permisos se guardan y la apariencia falla, el editor se cierra y dice qué sí quedó', async () => {
+  it('r10 #3 y #4, r12 #1 si la apariencia falla, no se manda nada más y el editor sigue abierto con todo su borrador', async () => {
+    // r12 #1: el ADMINISTRADOR que se quita el permiso de editar nombres en el mismo guardado ya no se queda a medias: la
+    // Apariencia sale antes que los permisos. Aquí el SERVIDOR la rechaza: nada más se manda.
     const updateConfigsAsync = vi
       .fn(async (_c?: unknown[]) => {})
-      .mockRejectedValueOnce({ response: { status: 500, data: { message: 'Falló el servidor' } } })
+      .mockRejectedValueOnce({ response: { status: 403, data: { message: 'No tienes permiso para editar nombres de roles' } } })
     h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
-    h.guardar.mockResolvedValue({ success: true, data: { version: V2 } })
     renderEditor()
     await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
     await editarNombre('Jefa de piso')
-    await guardar()
-    await waitFor(() => expect(h.onClose).toHaveBeenCalled(), ESPERA)
-    expect(updateConfigsAsync).toHaveBeenCalledTimes(1)
-    expect(h.guardar).toHaveBeenCalledTimes(1)
-    expect(h.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ description: expect.stringMatching(/permisos.*se guardaron.*apariencia.*Falló el servidor/is) }),
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(
+      () => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'No se guardó nada: No tienes permiso para editar nombres de roles' })),
+      ESPERA,
     )
+    expect(h.guardar).not.toHaveBeenCalled()
+    expect(h.onClose).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso')
+    expect(screen.getByTestId('nivel-ampliado')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
+  })
+
+  it('r12 #2 si falla la lectura del nombre antes de guardar, no se manda nada y el borrador sigue entero', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]) => {})
+    h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
+    ;(h as { leerApariencia?: unknown }).leerApariencia = vi.fn(async () => {
+      throw { code: 'ECONNABORTED', message: 'timeout of 30000ms exceeded' }
+    })
+    try {
+      h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+      renderEditor()
+      await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+      await userEvent.click(await screen.findByRole('button', { name: /Apariencia/ }, ESPERA))
+      const desc = await screen.findByLabelText(/^Descripción/, {}, ESPERA)
+      await userEvent.type(desc, 'Abre y cierra')
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+      await waitFor(
+        () => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringMatching(/^No se guardó nada: no pudimos leer/) })),
+        ESPERA,
+      )
+      expect(updateConfigsAsync).not.toHaveBeenCalled()
+      expect(h.guardar).not.toHaveBeenCalled()
+      expect(h.onClose).not.toHaveBeenCalled()
+      expect(screen.getByLabelText(/^Descripción/)).toHaveValue('Abre y cierra')
+      expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
+    } finally {
+      delete (h as { leerApariencia?: unknown }).leerApariencia
+    }
+  })
+
+  it('r12 #3 al abrir con la lectura de la Apariencia vieja y otra en camino, los campos esperan la nueva', async () => {
+    const viejo = { role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [viejo], configQuery: { data: { configs: [viejo] }, isFetching: true } }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await screen.findByTestId('nivel-basico', {}, ESPERA)
+    expect(screen.getByRole('button', { name: /Apariencia/ })).toBeDisabled()
+    const nuevo = { ...viejo, displayName: 'Jefa de piso' }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [nuevo], configQuery: { data: { configs: [nuevo] }, isFetching: false } }
+    volverAPintar()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Apariencia/ })).toBeEnabled(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: /Apariencia/ }))
+    expect(await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)).toHaveValue('Jefa de piso')
+  })
+
+  it('r12 #4 una lectura nueva no pisa un campo que el dueño editó, aunque vuelva a teclear el valor de antes', async () => {
+    const leido = { role: StaffRole.MANAGER, displayName: 'Gerente', isActive: true }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [leido], configQuery: { data: { configs: [leido] } } }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await editarNombre('Jefa de piso')
+    const nombre = screen.getByLabelText('Nombre a Mostrar')
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Gerente')
+    const otra = { ...leido, displayName: 'Encargada' }
+    h.roleConfig = { ...roleConfigDeFabrica, configs: [otra], configQuery: { data: { configs: [otra] } } }
+    volverAPintar()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled(), ESPERA)
+    expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Gerente')
+  })
+
+  it('r12 #6 un 504 o un 500 al guardar no dice «no se guardó»: dice que no se sabe y pide «Recargar»', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
+    h.guardar.mockRejectedValueOnce({ response: { status: 504, data: '<html>Gateway Timeout</html>' } })
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await guardar()
+    expect(await screen.findByText(/No pudimos confirmar si se guardó/, {}, ESPERA)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringMatching(/Error al actualizar permisos/) }))
+  })
+
+  it('r12 #6 la apariencia con un 500 dice que no se sabe si quedó y que repetirla no duplica', async () => {
+    const updateConfigsAsync = vi.fn(async (_c?: unknown[]) => {}).mockRejectedValueOnce({ response: { status: 500, data: { message: 'Falló el servidor' } } })
+    h.roleConfig = { ...roleConfigDeFabrica, updateConfigsAsync }
+    h.getAll.mockResolvedValue(puesto(['orders:read']))
+    renderEditor()
+    await editarNombre('Jefa de piso')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(
+      () =>
+        expect(h.toast).toHaveBeenCalledWith(
+          expect.objectContaining({ description: expect.stringMatching(/No pudimos confirmar si se guardó la apariencia.*Nada más se mandó.*no duplica/s) }),
+        ),
+      ESPERA,
+    )
+    expect(h.onClose).not.toHaveBeenCalled()
   })
 
   it('r10 #5 mientras «Recargar» espera una lectura que no llega (sin red), la X sí deja salir', async () => {
@@ -1121,7 +1222,7 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     const updateConfigsAsync = vi.fn(async (_c?: unknown[]) => {})
     const leido = { role: StaffRole.MANAGER, displayName: 'Gerente', description: 'Turno', color: '#6366F1', showAsSeller: false }
     h.roleConfig = { ...roleConfigDeFabrica, configs: [leido], updateConfigsAsync }
-    // Mientras los permisos se guardaban, otra persona le puso «Jefa de piso».
+    // Desde la última lectura, otra persona le puso «Jefa de piso».
     const leer = vi.fn(async () => ({ configs: [{ ...leido, displayName: 'Jefa de piso' }] }))
     ;(h as { leerApariencia?: unknown }).leerApariencia = leer
     try {
