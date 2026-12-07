@@ -52,6 +52,7 @@ import { StandaloneInvoicesSection } from './components/StandaloneInvoicesSectio
 import { usePurchaseOrderTour } from '@/hooks/usePurchaseOrderTour'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import { includesNormalized } from '@/lib/utils'
+import { leerNumero } from '@/utils/leerNumero'
 
 export default function PurchaseOrdersPage() {
   const { t } = useTranslation(['purchaseOrders', 'common', 'inventory'])
@@ -271,8 +272,9 @@ export default function PurchaseOrdersPage() {
     if (totalRange) {
       orders = orders.filter(po => {
         const total = parseFloat(po.total)
-        const min = totalRange.min ? parseFloat(totalRange.min) : -Infinity
-        const max = totalRange.max ? parseFloat(totalRange.max) : Infinity
+        // D43 (Codex r1 #8): «1,500» ya no filtra con 1; lo que no se puede leer no filtra (nunca esconde órdenes).
+        const min = (totalRange.min ? leerNumero(totalRange.min) : null) ?? -Infinity
+        const max = (totalRange.max ? leerNumero(totalRange.max) : null) ?? Infinity
         return total >= min && total <= max
       })
     }
@@ -803,8 +805,8 @@ export default function PurchaseOrdersPage() {
                   setItemsRange(null)
                 } else {
                   setItemsRange({
-                    min: range.min ? parseInt(range.min) : 0,
-                    max: range.max ? parseInt(range.max) : Infinity,
+                    min: (range.min ? leerNumero(range.min) : null) ?? 0,
+                    max: (range.max ? leerNumero(range.max) : null) ?? Infinity,
                   })
                 }
               }}
@@ -939,7 +941,9 @@ export default function PurchaseOrdersPage() {
         </AlertDialog>
 
         {/* Fase 2 de la factura: las que llegaron SIN orden. */}
-        <FeatureGate feature="CFDI"><StandaloneInvoicesSection venueId={venue?.id ?? ''} /></FeatureGate>
+        <FeatureGate feature="CFDI">
+          <StandaloneInvoicesSection venueId={venue?.id ?? ''} />
+        </FeatureGate>
 
         {/* Purchase Order Wizard */}
         <PurchaseOrderWizard

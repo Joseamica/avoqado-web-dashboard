@@ -49,3 +49,18 @@ it('🔴 en el «Tope de gasto diario» vacío es «Sin tope» (null), no 0', ()
   fireEvent.change(input, { target: { value: '1,500.00' } })
   expect(onChange).toHaveBeenLastCalledWith(1500)
 })
+
+it('🔴 con más decimales de los que guarda el SERVIDOR no se guarda redondeado: llega NaN y el campo lo dice (Codex D43 r1 #5)', () => {
+  const onChange = vi.fn()
+  render(<CampoNumero aria-label="cantidad" maxDecimales={3} value={undefined} onChange={onChange} />)
+  const input = screen.getByLabelText('cantidad') as HTMLInputElement
+  fireEvent.change(input, { target: { value: '0.0004' } })
+  expect(Number.isNaN(onChange.mock.lastCall![0])).toBe(true)
+  fireEvent.blur(input)
+  expect(screen.getByText('validation.tooManyDecimals')).toBeInTheDocument()
+  // Los ceros del final no cuentan, y «0,125» (coma decimal) sí cabe.
+  fireEvent.change(input, { target: { value: '1.2500' } })
+  expect(onChange).toHaveBeenLastCalledWith(1.25)
+  fireEvent.change(input, { target: { value: '0,125' } })
+  expect(onChange).toHaveBeenLastCalledWith(0.125)
+})

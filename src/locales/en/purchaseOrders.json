@@ -58,6 +58,7 @@
     "CANCELLED": "Cancelled"
   },
   "wizard": {
+    "fixedTaxSavedAs": "It is saved as {{rate}}% of the subtotal: ${{amount}}",
     "title": "New Purchase Order",
     "steps": {
       "supplier": "Supplier",
@@ -127,8 +128,10 @@
     "invalidQuantity": "Quantity must be greater than 0",
     "invalidPrice": "Price must be greater than 0",
     "unreadableNumber": "Write it without commas and with a decimal point: 1500 or 1.5",
+    "tooManyDecimals": "At most {{n}} decimal places",
     "checkLine": "Check the quantity and price on line {{n}}",
     "invalidTax": "Check the tax: no commas, a decimal point, and between 0 and 100%",
+    "taxNotEditable": "This order's tax can no longer be changed: leave it as it was to save the rest",
     "invalidFees": "Check the tax and commission: between 0 and 100%, no commas, with a decimal point"
   },
   "details": {
@@ -231,7 +234,7 @@
     "receiveUnknownItem": "{{item}}: we couldn't tell if it was saved (no response). Check how it ended up.",
     "receiveHowManyNow": "How many arrived now?",
     "receiveRemainingLabel": "Still to receive:",
-    "receiveInvalidQuantity": "Enter how many arrived: a number greater than 0, with at most 3 decimals.",
+    "receiveInvalidQuantity": "Enter how many arrived: a number greater than 0, without thousands commas and with at most 3 decimals (1500 or 1.5).",
     "receiveUnknownBanner": "We couldn't tell if what arrived was saved (the server didn't answer). Tap \"Repeat\": the same delivery is sent with the same delivery number and is never added twice.",
     "receiveRepeat": "Repeat",
     "receiveReloaded": "The order was reloaded: check how it ended up.",

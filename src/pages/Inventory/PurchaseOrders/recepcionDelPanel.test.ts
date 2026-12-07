@@ -23,6 +23,10 @@ it('cantidadQueLlego: mayor que 0 y a lo más 3 decimales (Codex r3 #2)', () => 
   expect(cantidadQueLlego('1,500')).toBeNull()
   expect(cantidadQueLlego('1,500.5')).toBe(1500.5)
   expect(cantidadQueLlego('1,5')).toBe(1.5)
+  // Codex D43 r1 #2: «0,125» kg no puede ser miles y se rechazaba; los ceros del final no cuentan como decimales.
+  expect(cantidadQueLlego('0,125')).toBe(0.125)
+  expect(cantidadQueLlego('2.5000')).toBe(2.5)
+  expect(cantidadQueLlego('12.50\t2')).toBeNull()
 })
 
 it('faltaPorRecibir sin ruido del flotante', () => {

@@ -115,7 +115,7 @@ export default function AutoReorderSettings() {
           <div>
             <label className="block text-sm font-medium text-foreground">{t('autoReorder.dailyCap')}</label>
             {/* D43: «1,500» ya no se vuelve «Sin tope» ni 1.5 en silencio; lo que no se puede leer no se guarda. */}
-            <CampoNumero vacioEsNulo className="mt-1 h-12 text-base" value={config.dailyCapMxn} onChange={setCap} />
+            <CampoNumero vacioEsNulo maxDecimales={2} className="mt-1 h-12 text-base" value={config.dailyCapMxn} onChange={setCap} />
             <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.dailyCapHelp')}</p>
           </div>
 

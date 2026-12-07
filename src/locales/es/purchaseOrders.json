@@ -58,6 +58,7 @@
     "CANCELLED": "Cancelada"
   },
   "wizard": {
+    "fixedTaxSavedAs": "Se guarda como {{rate}} % del subtotal: ${{amount}}",
     "title": "Nueva Orden de Compra",
     "steps": {
       "supplier": "Proveedor",
@@ -127,8 +128,10 @@
     "invalidQuantity": "La cantidad debe ser mayor a 0",
     "invalidPrice": "El precio debe ser mayor a 0",
     "unreadableNumber": "Escríbelo sin comas y con punto decimal: 1500 o 1.5",
+    "tooManyDecimals": "Máximo {{n}} decimales",
     "checkLine": "Revisa la cantidad y el precio del renglón {{n}}",
     "invalidTax": "Revisa el impuesto: escríbelo sin comas, con punto decimal y entre 0 y 100 %",
+    "taxNotEditable": "El impuesto de esta orden ya no se puede cambiar: déjalo como estaba para guardar lo demás",
     "invalidFees": "Revisa el impuesto y la comisión: entre 0 y 100 %, sin comas y con punto decimal"
   },
   "details": {
@@ -231,7 +234,7 @@
     "receiveUnknownItem": "{{item}}: no se supo si se guardó (sin respuesta). Revisa cómo quedó.",
     "receiveHowManyNow": "¿Cuántos llegaron ahora?",
     "receiveRemainingLabel": "Falta por recibir:",
-    "receiveInvalidQuantity": "Escribe cuántos llegaron: un número mayor que 0, con máximo 3 decimales.",
+    "receiveInvalidQuantity": "Escribe cuántos llegaron: un número mayor que 0, sin comas de miles y con máximo 3 decimales (1500 o 1.5).",
     "receiveUnknownBanner": "No se supo si se guardó lo que llegó (el servidor no contestó). Toca «Repetir»: se manda lo mismo con el mismo número de envío y no se suma dos veces.",
     "receiveRepeat": "Repetir",
     "receiveReloaded": "Ya se recargó la orden: revisa cómo quedó.",

@@ -4,7 +4,7 @@
  * MISMO número y el SERVIDOR contesta «ya entró» sin sumar otra vez.
  */
 
-import { normalizarNumero } from '@/utils/leerNumero'
+import { decimalesDe, normalizarNumero } from '@/utils/leerNumero'
 
 export type RenglonDelEnvio = { itemId: string; receivedQuantity: number }
 export type Envio = { llave: string; items: RenglonDelEnvio[] }
@@ -49,7 +49,8 @@ export const soltarEnvio = (orden: string) => {
  */
 export function cantidadQueLlego(texto: string): number | null {
   const limpio = normalizarNumero(texto)
-  if (limpio === null || !/^\d+(\.\d{1,3})?$/.test(limpio)) return null
+  // Los ceros del final no cuentan («2.5000» es 2.5); más de 3 decimales la base los redondearía.
+  if (limpio === null || decimalesDe(limpio) > 3) return null
   const n = Number(limpio)
   return n > 0 ? n : null
 }

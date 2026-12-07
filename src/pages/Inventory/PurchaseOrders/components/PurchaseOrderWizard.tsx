@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, useFieldArray, useWatch } from 'react-hook-form'
@@ -15,6 +15,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CampoNumero } from './CampoNumero'
+import { aCentavos, tasaDeImporteFijo } from '../impuestoDeLaOrden'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent } from '@/components/ui/card'
@@ -223,8 +224,17 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     name: 'items',
   })
 
-  // Reset form when duplicateFrom or purchaseOrder changes (for edit/duplicate mode)
+  // Reset form when duplicateFrom or purchaseOrder changes (for edit/duplicate mode).
+  // D43 (Codex r1 #7): sólo al abrir o al cambiar de orden; una recarga de la misma orden ya no borra lo que se está editando.
+  const llenadoPara = useRef<string | null>(null)
   useEffect(() => {
+    if (!open) {
+      llenadoPara.current = null
+      return
+    }
+    const clave = sourceData ? `${isEditMode ? 'editar' : 'duplicar'}:${sourceData.id ?? ''}` : 'nueva'
+    if (llenadoPara.current === clave) return
+    llenadoPara.current = clave
     // console.log('🔄 useEffect triggered:', { open, hasSourceData: !!sourceData, isEditMode, isDuplicateMode })
 
     if (open && sourceData) {
@@ -388,9 +398,17 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     },
   })
 
+  // D43 (Codex r1 #3): el impuesto del diálogo se puede guardar sólo si se pudo leer; al abrirlo se guarda una copia para volver a ella.
+  const impuestoAlAbrir = useRef<PurchaseOrderFormValues['tax'] | null>(null)
+  useEffect(() => {
+    if (taxDialogOpen) impuestoAlAbrir.current = { ...form.getValues('tax')! }
+  }, [taxDialogOpen, form])
+
   // Calculate totals - using useWatch for better reactivity
   const formItems = useWatch({ control: form.control, name: 'items' }) || []
   const formTax = useWatch({ control: form.control, name: 'tax' })
+
+  const impuestoLegible = formTax?.type === 'fixed' ? !Number.isNaN(Number(formTax?.amount)) : !Number.isNaN(Number(formTax?.rate ?? 0))
 
   const { subtotal, taxAmount, total } = useMemo(() => {
     const subtotal = formItems.reduce((sum, item) => {
@@ -402,9 +420,9 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     let taxAmount = 0
     if (formTax?.enabled) {
       if (formTax.type === 'percentage' && formTax.rate) {
-        taxAmount = subtotal * Number(formTax.rate)
+        taxAmount = aCentavos(subtotal * Number(formTax.rate))
       } else if (formTax.type === 'fixed' && formTax.amount) {
-        taxAmount = Number(formTax.amount)
+        taxAmount = aCentavos(subtotal * tasaDeImporteFijo(Number(formTax.amount), subtotal))
       }
     }
 
@@ -461,11 +479,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       let taxRate = 0
       if (values.tax?.enabled) {
         if (values.tax.type === 'percentage' && values.tax.rate) {
-          taxRate = Number(values.tax.rate)
+          taxRate = Number(Number(values.tax.rate).toFixed(4))
         } else if (values.tax.type === 'fixed' && values.tax.amount) {
-          // For fixed amount, calculate the equivalent percentage
+          // Importe fijo → la tasa de 4 decimales que guarda el SERVIDOR (la misma que muestra el resumen).
           const subtotal = validItems.reduce((sum, item) => sum + Number(item.quantityOrdered) * Number(item.unitPrice), 0)
-          taxRate = subtotal > 0 ? Number(values.tax.amount) / subtotal : 0
+          taxRate = tasaDeImporteFijo(Number(values.tax.amount), subtotal)
         }
       }
 
@@ -497,6 +515,20 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
 
       try {
         if (isEditMode) {
+          // D43 (Codex r1 #4): editar la orden no guarda la tasa (el SERVIDOR la ignora ahí); si cambió, va primero por su
+          // propia ruta, y los renglones se recalculan después con la tasa nueva.
+          if (Math.abs(Number(purchaseOrder.taxRate ?? 0) - taxRate) > 1e-9) {
+            if (purchaseOrder.status !== PurchaseOrderStatus.DRAFT && purchaseOrder.status !== PurchaseOrderStatus.SENT) {
+              toast({ description: t('validation.taxNotEditable'), variant: 'destructive' })
+              return
+            }
+            try {
+              await purchaseOrderService.updatePurchaseOrderFees(venue!.id, purchaseOrder.id, { taxRate })
+            } catch {
+              toast({ description: t('messages.updateError'), variant: 'destructive' })
+              return
+            }
+          }
           await updateMutation.mutateAsync(dto as any)
         } else {
           // Create the purchase order
@@ -524,7 +556,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         }
       }
     },
-    [form, createMutation, updateMutation, isEditMode, toast, t, venue, queryClient],
+    [form, createMutation, updateMutation, isEditMode, toast, t, venue, queryClient, purchaseOrder],
   )
 
   // «Toda la familia»: el renglón toma la primera variante comprable que no esté ya en otro renglón y se agrega un renglón
@@ -1074,6 +1106,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                   <FormControl>
                                     <div className="relative w-28">
                                       <CampoNumero
+                                        maxDecimales={3}
                                         placeholder="0"
                                         value={field.value}
                                         onChange={field.onChange}
@@ -1106,6 +1139,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                 <FormItem>
                                   <FormControl>
                                     <CampoNumero
+                                      maxDecimales={8}
                                       placeholder="0.00"
                                       value={field.value}
                                       onChange={field.onChange}
@@ -1176,7 +1210,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                           }}
                           className="text-muted-foreground hover:text-foreground cursor-pointer"
                         >
-                          {formTax?.type === 'percentage' ? `IVA (${(formTax?.rate || 0) * 100}%)` : 'Impuesto'}
+                          {`${formTax?.type === 'percentage' ? 'IVA' : 'Impuesto'} (${Number(((formTax?.type === 'percentage' ? Number(formTax?.rate) || 0 : tasaDeImporteFijo(Number(formTax?.amount) || 0, subtotal)) * 100).toFixed(2))}%)`}
                         </button>
                         <span className="font-medium">${taxAmount.toFixed(2)}</span>
                       </div>
@@ -1195,7 +1229,18 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         </Form>
 
         {/* Tax Dialog */}
-        <Dialog open={taxDialogOpen} onOpenChange={setTaxDialogOpen}>
+        <Dialog
+          open={taxDialogOpen}
+          onOpenChange={abierto => {
+            // D43 (Codex r1 #3): cerrar con un impuesto que no se pudo leer regresa al de antes, en vez de dejar la orden trabada
+            // con un campo que al reabrir se ve vacío.
+            if (!abierto && !impuestoLegible && impuestoAlAbrir.current) {
+              form.setValue('tax', impuestoAlAbrir.current)
+              setTaxType(impuestoAlAbrir.current.type ?? 'percentage')
+            }
+            setTaxDialogOpen(abierto)
+          }}
+        >
           <DialogContent className="sm:max-w-[600px]">
             <DialogHeader>
               <DialogTitle>Añadir impuesto</DialogTitle>
@@ -1219,8 +1264,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                       <div className="flex gap-2 items-center">
                         <CampoNumero
                           key={taxType}
+                          maxDecimales={2}
                           placeholder="0.00"
-                          value={taxType === 'percentage' ? Number(((form.watch('tax.rate') ?? 0) * 100).toFixed(6)) : form.watch('tax.amount')}
+                          value={
+                            taxType === 'percentage' ? Number(((form.watch('tax.rate') ?? 0) * 100).toFixed(6)) : form.watch('tax.amount')
+                          }
                           onChange={n => {
                             if (taxType === 'percentage') {
                               // Fuera de 0–100 % no se ignora en silencio (antes el campo decía «160» y la orden iba con el impuesto viejo).
@@ -1269,9 +1317,18 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
               </div>
             </div>
 
+            {taxType === 'fixed' && impuestoLegible && Number(formTax?.amount) > 0 && taxAmount !== aCentavos(Number(formTax?.amount)) && (
+              <p className="pb-3 text-xs text-muted-foreground">
+                {t('wizard.fixedTaxSavedAs', {
+                  rate: Number((tasaDeImporteFijo(Number(formTax?.amount), subtotal) * 100).toFixed(2)),
+                  amount: taxAmount.toFixed(2),
+                })}
+              </p>
+            )}
             <div className="flex justify-end">
               <Button
                 type="button"
+                disabled={!impuestoLegible}
                 onClick={() => {
                   form.setValue('tax.enabled', true)
                   setTaxEnabled(true)

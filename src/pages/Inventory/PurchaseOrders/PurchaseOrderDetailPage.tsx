@@ -792,7 +792,7 @@ export default function PurchaseOrderDetailPage() {
                     <span className="text-muted-foreground">
                       {t('details.tax')}
                       {(Number(purchaseOrder.taxRate) !== 0 || parseFloat(purchaseOrder.taxAmount) === 0) &&
-                        ` (${(purchaseOrder.taxRate * 100).toFixed(0)}%)`}
+                        ` (${Number((purchaseOrder.taxRate * 100).toFixed(2))}%)`}
                     </span>
                     <span className="font-medium">{formatPrice(hasRemovedItems ? adjustedTaxAmount : purchaseOrder.taxAmount)}</span>
                   </div>
@@ -833,6 +833,7 @@ export default function PurchaseOrderDetailPage() {
             <div className="space-y-2">
               <Label htmlFor="taxRate">{t('actions.taxRate')}</Label>
               <CampoNumero
+                maxDecimales={2}
                 id="taxRate"
                 value={editingFees.taxRate}
                 onChange={n => setEditingFees(prev => ({ ...prev, taxRate: n ?? 0 }))}
@@ -841,6 +842,7 @@ export default function PurchaseOrderDetailPage() {
             <div className="space-y-2">
               <Label htmlFor="commissionRate">{t('actions.commissionRate')}</Label>
               <CampoNumero
+                maxDecimales={2}
                 id="commissionRate"
                 value={editingFees.commissionRate}
                 onChange={n => setEditingFees(prev => ({ ...prev, commissionRate: n ?? 0 }))}
