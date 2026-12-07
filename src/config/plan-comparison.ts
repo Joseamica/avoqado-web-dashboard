@@ -184,7 +184,17 @@ export function esComun(
   tierDe: TierDe = getTierForFeature,
 ): boolean {
   const [a, ...resto] = tiers.map(t => valorDeCelda(fila, t, tierDe))
-  return typeof a !== 'string' && resto.every(v => v === a)
+  // Todas en «no» no es «todos la incluyen»: es que ninguno la trae (`nadieLaTrae`), y no se lista.
+  return a === true && resto.every(v => v === a)
+}
+
+/** ¿Ningún plan que se enseña la trae? (una oferta la quitó de todos): no va en la línea de comunes ni en la tabla. */
+export function nadieLaTrae(
+  fila: FilaDeComparacion,
+  tiers: readonly TierComparado[] = TIERS_COMPARADOS,
+  tierDe: TierDe = getTierForFeature,
+): boolean {
+  return tiers.every(t => valorDeCelda(fila, t, tierDe) === false)
 }
 
 /** Lo que `tier` agrega sobre el plan de abajo (Pro sobre Free, Premium sobre Pro), por categoría. */

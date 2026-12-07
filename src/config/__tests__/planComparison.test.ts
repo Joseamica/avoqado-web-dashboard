@@ -65,7 +65,7 @@ describe('tabla de comparación de planes', () => {
   })
 })
 
-import { esComun } from '../plan-comparison'
+import { esComun, nadieLaTrae } from '../plan-comparison'
 
 describe('resúmenes de la tabla', () => {
   it('las filas que todos los planes tienen igual se marcan como comunes', () => {
@@ -80,6 +80,15 @@ describe('resúmenes de la tabla', () => {
     expect(esComun(fila('loyalty'), ['PRO', 'PREMIUM'])).toBe(true)
     // Lo que distingue a Pro de Premium sigue sin ser común.
     expect(esComun(fila('cfdi'), ['PRO', 'PREMIUM'])).toBe(false)
+  })
+
+  it('🔴 una fila que NINGÚN plan trae (una oferta la quitó de todos) no va en «Todos los planes incluyen» ni en la tabla', () => {
+    const nadie = () => null
+    expect(esComun(fila('deviceMenus'), TIERS_COMPARADOS, nadie)).toBe(false)
+    expect(nadieLaTrae(fila('deviceMenus'), TIERS_COMPARADOS, nadie)).toBe(true)
+    // Con el mapa de hoy la traen Pro y Premium: se enseña en la tabla.
+    expect(nadieLaTrae(fila('deviceMenus'))).toBe(false)
+    expect(nadieLaTrae(fila('pos'))).toBe(false)
   })
 
   it('🔴 una fila con TEXTO nunca es común: «Usuarios» sigue diciendo «Ilimitados» aunque Pro y Premium coincidan', () => {
