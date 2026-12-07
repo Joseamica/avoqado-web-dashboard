@@ -17,6 +17,8 @@ import reservationService from '@/services/reservation.service'
 import type { Reservation } from '@/types/reservation'
 import { useVenueDateTime } from '@/utils/datetime'
 
+import { claveDeDuda } from '../reagendar'
+
 /** Lugares ocupados por OTRAS reservas en esa clase. */
 export function lugaresOcupados(session: ClassSession | undefined, reservationId: string): Set<string> {
   return new Set((session?.reservations ?? []).filter(r => r.id !== reservationId).flatMap(r => r.spotIds ?? []))
@@ -132,9 +134,14 @@ export function CambiarDeClase({
       toast({ title: t('detail.changeClass.success') })
       releer()
     },
-    onError: error => {
-      // Dudosa: la ficha (si sigue abierta) se vuelve a leer sin lo de antes (`onDudosa`). Si RECEPCIÓN ya se fue, la caché se marca vieja.
-      if (esRespuestaDudosa(error)) return releer()
+    onError: (error, { reservationId }) => {
+      // Dudosa: esto corre aunque la ventana ya no esté (Codex r13 #3). Queda el aviso de ESE folio y su ficha se lee desde cero: la que
+      // esté abierta, o la que se abra después, nunca enseña la de antes con sus botones.
+      if (esRespuestaDudosa(error)) {
+        queryClient.setQueryData(claveDeDuda(venueId, reservationId), true)
+        queryClient.resetQueries({ queryKey: ['reservation', venueId, reservationId] })
+        return releer()
+      }
       // El SERVIDOR contestó: otro pudo tomar el lugar o el cupo, prender el mapa o cambiar la reserva mientras tanto. Se vuelven a leer
       // la lista Y la reserva (Codex r2 #7) para enseñar lo de ahora, sin suponer nada.
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId, 'cambiar-de-clase'] })

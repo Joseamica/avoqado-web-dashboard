@@ -325,6 +325,7 @@
     "confirmCancel": "Sí, cancelar",
     "cancelling": "Cancelando…",
     "cancelUnknownOutcome": "No supimos si la clase se canceló. Revisa cómo quedó la clase.",
+    "loadError": "No pudimos cargar la clase.",
     "statusCancelled": "Cancelada",
     "statusCompleted": "Completada",
     "attendees": "Asistentes",

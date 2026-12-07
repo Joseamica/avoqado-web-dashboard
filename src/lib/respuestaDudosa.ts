@@ -10,3 +10,9 @@ export function esRespuestaDudosa(error: unknown): boolean {
 
 /** Plazo de un cambio de reserva o de clase: al vencer, la respuesta es dudosa (arriba). Holgado para la red lenta del local. */
 export const PLAZO_DE_UN_CAMBIO = { timeout: 15_000, repetible: false } as const
+
+/**
+ * «Sí, cancelar» de la clase entera: su transacción en el SERVIDOR puede tardar hasta 30 s (`cancelClassSession`, `timeout: 30_000`).
+ * Con un plazo menor, la relectura tras la duda podía leer la clase antes del commit y enseñar «Cancelar clase» otra vez (Codex r13 #4).
+ */
+export const PLAZO_DE_CANCELAR_CLASE = { timeout: 35_000, repetible: false } as const

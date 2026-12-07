@@ -34,7 +34,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
 import type { RescheduleNotificationChannel, Reservation } from '@/types/reservation'
-import { avisoPorOmision, CANALES_DE_AVISO, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
+import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
 import { CambiarDeClase } from './components/CambiarDeClase'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
@@ -68,7 +68,15 @@ function FichaDeReserva() {
   const [cambiarClaseDe, setCambiarClaseDe] = useState<string | null>(null)
   // hz:ea4f509b:D2 (r13): un cambio o una cancelación de ESTA ficha quedó sin respuesta. La ficha se vuelve a leer sin lo de antes en
   // pantalla y lo dice («No supimos si el cambio quedó. Revisa cómo quedó la reserva.»); la pantalla no deduce nada ni lo reenvía.
-  const [huboDuda, setHuboDuda] = useState(false)
+  // Codex r13 #3: el aviso de duda de ESTA reserva vive en la caché por folio (lo escribe también la mutación aunque la ventana ya no
+  // esté), así que la ficha que se abra después de salir y volver lo enseña igual. Nunca se pide al SERVIDOR.
+  const { data: huboDuda = false } = useQuery({
+    queryKey: claveDeDuda(venueId, reservationId),
+    queryFn: () => false,
+    enabled: false,
+    staleTime: Infinity,
+  })
+  const setHuboDuda = (valor: boolean) => queryClient.setQueryData(claveDeDuda(venueId, reservationId), valor)
   const [cancelReason, setCancelReason] = useState('')
   const [rescheduleStart, setRescheduleStart] = useState('')
   const [rescheduleEnd, setRescheduleEnd] = useState('')
@@ -167,7 +175,7 @@ function FichaDeReserva() {
   const quedoEnDuda = (id: string) => {
     setCambiarClaseDe(null)
     setShowCancelDialog(false)
-    setHuboDuda(true)
+    queryClient.setQueryData(claveDeDuda(venueId, id), true)
     queryClient.resetQueries({ queryKey: ['reservation', venueId, id] })
     releerTodo(id)
   }

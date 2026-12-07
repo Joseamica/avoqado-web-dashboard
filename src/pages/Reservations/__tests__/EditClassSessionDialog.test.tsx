@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditClassSessionDialog } from '../components/EditClassSessionDialog'
 
@@ -426,6 +426,39 @@ describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', (
     lectura.soltar(clase({ status: 'CANCELLED' }))
     await screen.findByText('Cancelada')
     expect(screen.getByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')).toBeTruthy()
+  })
+
+  // Codex r13 #1: con el navegador ya sin red, la mutación no puede quedar en pausa antes de mandar (el plazo nunca arrancaría y
+  // «Cancelando…» se quedaría con todo en gris, para mandarse sola al volver la red). Manda, falla y se dice.
+  it('🔴 con el navegador sin red: manda al tocar, sale de «Cancelando…» y dice que no se supo', async () => {
+    m.cancel.mockRejectedValue({ message: 'Network Error' })
+    pintar()
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    onlineManager.setOnline(false)
+    try {
+      await abrirConfirmacion()
+      await screen.findByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')
+      expect(m.cancel).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('button', { name: 'Cancelando…' })).toBeNull()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  // Codex r13 #2: si tras la duda la lectura de la clase también falla, el editor no se queda vacío: lo dice y deja reintentar.
+  it('🔴 si la relectura tras la duda falla: «No pudimos cargar la clase.» con «Reintentar», que vuelve a leer', async () => {
+    m.cancel.mockRejectedValue({ message: 'Network Error' })
+    pintar()
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    m.session.mockRejectedValueOnce({ message: 'Network Error' })
+    await abrirConfirmacion()
+
+    await screen.findByText('No pudimos cargar la clase.')
+    expect(screen.getByText('No supimos si la clase se canceló. Revisa cómo quedó la clase.')).toBeTruthy()
+    m.session.mockResolvedValue(clase({ status: 'CANCELLED' }))
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    await screen.findByText('Cancelada')
+    expect(screen.queryByText('No pudimos cargar la clase.')).toBeNull()
   })
 
   it('🔴 tras cancelar, la confirmación se cierra: la siguiente clase que se abra no la trae abierta (Codex r10 #2)', async () => {

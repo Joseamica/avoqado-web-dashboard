@@ -1282,6 +1282,37 @@ describe('ReservationDetail — Reagendar una CLASE', () => {
     expect(screen.queryByText('detail.unknownOutcome')).toBeNull()
   })
 
+  // Codex r13 #3: RECEPCIÓN sale con Atrás y vuelve a la MISMA reserva antes de que venza el envío. La ventana ya no existe, pero el
+  // aviso y la lectura desde cero no dependen de ella: la ficha nueva de esa reserva avisa y no enseña la de antes.
+  it('🔴 salir y volver a la misma reserva antes de la duda: la ficha nueva avisa y no enseña la de antes', async () => {
+    svc.getReservation.mockImplementation(async (_v: string, id: string) =>
+      id === 'res-test-2' ? { ...mockReservation!, id, confirmationCode: 'RES-OTRA' } : mockReservation,
+    )
+    await renderDetail(
+      <>
+        <Link to="/venues/test/reservations/res-test-2">ir-a-otra</Link>
+        <Link to="/venues/test/reservations/res-test-1">volver</Link>
+      </>,
+    )
+    fireEvent.click(screen.getByText('actions.reschedule'))
+    fireEvent.click((await screen.findAllByRole('radio'))[1])
+    let fallar!: (e: unknown) => void
+    svc.rescheduleClass.mockImplementation(() => new Promise((_, rej) => (fallar = rej)))
+    fireEvent.click(screen.getByText('detail.changeClass.confirm'))
+    await waitFor(() => expect(svc.rescheduleClass).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByText('ir-a-otra'))
+    await screen.findAllByText('RES-OTRA')
+    fireEvent.click(screen.getByText('volver'))
+    await screen.findAllByText('RES-TEST01')
+    svc.getReservation.mockImplementation(() => new Promise<Reservation>(() => undefined))
+    await act(async () => fallar({ message: 'Network Error' }))
+
+    await screen.findByText('detail.unknownOutcome')
+    expect(screen.queryByText('actions.reschedule')).toBeNull()
+    expect(screen.queryByText('RES-TEST01')).toBeNull()
+  })
+
   it('una reserva que se cambió de clase dice a cuál y lleva a la nueva', async () => {
     mockReservation = { ...mockReservation!, status: 'CANCELLED', changedToReservationId: 'res-nueva' }
     await renderDetail()

@@ -27,8 +27,14 @@ describe('plazo de un cambio de reserva o de clase', () => {
     expect(api.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/reservations/r1/reschedule-class', expect.anything(), PLAZO)
   })
 
-  it('🔴 cancelar la clase entera', async () => {
+  // Codex r13 #4: la transacción de «Cancelar clase» en el SERVIDOR puede tardar hasta 30 s. Con 15 s, la relectura tras la duda podía
+  // leer la clase todavía viva (antes del commit) y enseñar «Cancelar clase» otra vez. Su plazo va arriba de esa transacción.
+  it('🔴 cancelar la clase entera: plazo de 35 s, arriba de los 30 s de su transacción', async () => {
     await classSessionService.cancelClassSession('v1', 's1')
-    expect(api.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/class-sessions/s1/cancel', undefined, PLAZO)
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/v1/dashboard/venues/v1/class-sessions/s1/cancel',
+      undefined,
+      expect.objectContaining({ timeout: 35_000, repetible: false }),
+    )
   })
 })

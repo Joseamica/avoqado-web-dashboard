@@ -42,3 +42,10 @@ export function avisoPorOmision(r: Contacto): RescheduleNotificationChannel {
   if (r.customer?.email || r.guestEmail) return 'email'
   return 'none'
 }
+
+/**
+ * hz:ea4f509b:D2 (Codex r13 #3): el aviso «No supimos si el cambio quedó» de UNA reserva vive en la caché por folio, no en la ventana
+ * ni en la ficha: si RECEPCIÓN sale y vuelve a esa reserva antes de que venza el envío, la ficha nueva lo lee igual. Otra reserva no.
+ */
+export const claveDeDuda = (venueId: string | undefined, reservationId: string | undefined) =>
+  ['reservation-duda', venueId, reservationId] as const

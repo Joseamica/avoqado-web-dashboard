@@ -85,7 +85,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   })
 
   // Fetch session data
-  const { data: session, isLoading } = useQuery({
+  const { data: session, isLoading, isError, refetch } = useQuery({
     queryKey: ['class-session', venueId, sessionId],
     queryFn: () => classSessionService.getClassSession(venueId!, sessionId!),
     enabled: open && !!venueId && !!sessionId,
@@ -188,6 +188,8 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   const cancelMutation = useMutation({
     // La clase se fija al tocar «Sí, cancelar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta la clase.
     mutationFn: (id: string) => classSessionService.cancelClassSession(venueId!, id),
+    // Codex r13 #1: sin red no se queda en pausa antes de mandar (el plazo nunca arrancaría): manda, falla y se dice.
+    networkMode: 'always',
     onSuccess: () => {
       toast({ title: t('classSession.cancelSuccess', { defaultValue: 'Clase cancelada' }) })
       queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
@@ -645,6 +647,14 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
               </div>
             </DialogFooter>
           </form>
+        ) : isError ? (
+          // Codex r13 #2: la lectura falló (también tras una duda): se dice y se puede volver a leer, nunca una ventana vacía.
+          <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
+            <span>{t('classSession.loadError', { defaultValue: 'No pudimos cargar la clase.' })}</span>
+            <Button type="button" variant="outline" onClick={() => refetch()}>
+              {tCommon('retry')}
+            </Button>
+          </div>
         ) : null}
       </DialogContent>
     </Dialog>
