@@ -384,7 +384,7 @@ describe('Roles y permisos — errores del SERVIDOR y compatibilidad', () => {
     await waitFor(() => expect(h.getAll).toHaveBeenCalledTimes(2), ESPERA)
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Revertir a Predeterminados' }))
     await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
-    expect(h.borrar.mock.calls[0]).toEqual(['v-1', StaffRole.MANAGER, V1])
+    expect(h.borrar.mock.calls[0]).toEqual(['v-1', StaffRole.MANAGER, V1, undefined])
   })
 })
 

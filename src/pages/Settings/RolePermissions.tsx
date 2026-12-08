@@ -98,11 +98,14 @@ export default function RolePermissions() {
   const { data: rolePermissionsData, isLoading } = rolePermissionsQuery
 
   // Fetch permission sets
-  const { data: permissionSetsData, isLoading: isLoadingPermSets } = useQuery({
+  // También 30 s en total y con su propio aviso si falla: un error no puede verse como «no hay conjuntos» (Codex r19 #3 y #4).
+  const permissionSetsQuery = useQuery({
     queryKey: ['permission-sets', venueId],
-    queryFn: () => permissionSetService.getAll(venueId!),
+    queryFn: leerConPlazoTotal(config => permissionSetService.getAll(venueId!, config)),
     enabled: !!venueId,
+    retry: false,
   })
+  const { data: permissionSetsData, isLoading: isLoadingPermSets } = permissionSetsQuery
 
   // Build role rows
   const roleRows = useMemo(() => {
@@ -112,7 +115,9 @@ export default function RolePermissions() {
     return modifiableRoles
       .filter(role => {
         if (!filterTerm) return true
-        return includesNormalized(getRoleDisplayName(role) ?? '', filterTerm)
+        // El mismo nombre que enseña la fila: el de la lectura de puestos, no la copia de «Equipo» (Codex r19 #5).
+        const apariencia = rolePermissionsData?.data.find(rp => rp.role === role)?.apariencia
+        return includesNormalized(apariencia?.displayName ?? getRoleDisplayName(role) ?? '', filterTerm)
       })
       .map(role => {
         const roleData = rolePermissionsData?.data.find(rp => rp.role === role)
@@ -240,6 +245,7 @@ export default function RolePermissions() {
           {/* Si la lectura falló (también por tiempo), su aviso con «Reintentar»: sin ella, la tabla diría «Sin acceso» y 0 empleados
               como si fueran datos (Codex r16 #7). */}
           <AvisoDeCarga query={rolePermissionsQuery} hayDatos={!!rolePermissionsData} />
+          <AvisoDeCarga query={permissionSetsQuery} hayDatos={!!permissionSetsData} />
           {/* Unified Table */}
           {tableIsLoading ? (
             <div className="space-y-3">
@@ -257,7 +263,7 @@ export default function RolePermissions() {
                 <span className="w-[80px] sm:w-[100px] text-right shrink-0">{t('rolePermissions.columnEmployees', 'Empleados')}</span>
               </div>
 
-              {allRows === 0 && !isLoading && !isLoadingPermSets ? (
+              {allRows === 0 && !isLoading && !isLoadingPermSets && !!rolePermissionsData && !!permissionSetsData ? (
                 <div className="px-6 py-12 text-center text-muted-foreground text-sm">{t('rolePermissions.noResultsFound')}</div>
               ) : (
                 <>

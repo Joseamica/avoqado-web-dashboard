@@ -1327,6 +1327,44 @@ describe('Roles y permisos — rumbo C: casillas y Apariencia en UNA petición (
     expect(h.borrar.mock.calls[0]).toEqual(['v-1', StaffRole.MANAGER, V1, A1])
   })
 
+  it('r19 #1 «Revertir» usa las dos versiones del momento en que se abrió la confirmación, aunque llegue otra lectura', async () => {
+    h.getAll.mockResolvedValue(conApariencia(['orders:read']))
+    h.borrar.mockResolvedValue({ success: true, data: {} })
+    const qc = renderEditor()
+    await userEvent.click(await screen.findByRole('button', { name: 'Revertir a Predeterminados' }, ESPERA))
+    await lecturaNueva(
+      qc,
+      conApariencia(['orders:read'], {
+        version: V2,
+        apariencia: { displayName: 'Encargada', description: 'Abre y cierra', color: '#3B82F6', showAsSeller: true },
+        versionApariencia: A2,
+      }),
+    )
+    const dialogos = await screen.findAllByRole('dialog', {}, ESPERA)
+    await userEvent.click(within(dialogos[dialogos.length - 1]).getByRole('button', { name: 'Revertir a Predeterminados' }))
+    await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
+    expect(h.borrar.mock.calls[0]).toEqual(['v-1', StaffRole.MANAGER, V1, A1])
+  })
+
+  it('r19 #4 «Recargar» sin conexión lo dice al momento (no espera el plazo)', async () => {
+    h.getAll.mockResolvedValue(conApariencia(['orders:read']))
+    h.guardar.mockRejectedValueOnce({ code: 'ECONNABORTED', message: 'timeout' })
+    renderEditor()
+    await escribirNombre('Encargada')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await screen.findByRole('button', { name: 'Recargar' }, ESPERA)
+    const lecturas = h.getAll.mock.calls.length
+    onlineManager.setOnline(false)
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
+      expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringMatching(/No se pudo recargar el puesto/) }))
+      expect(h.getAll.mock.calls.length).toBe(lecturas)
+      expect(screen.getByRole('button', { name: 'Recargar' })).toBeEnabled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('r18 #4 sin permiso de leer la Apariencia: en gris y lo dice; las casillas se guardan con su versión', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico'), { versionApariencia: A1 }))
     renderEditor()
@@ -1378,14 +1416,16 @@ describe('Roles y permisos — rumbo C: casillas y Apariencia en UNA petición (
     h.guardar.mockRejectedValueOnce({ code: 'ECONNABORTED', message: 'timeout' })
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    const cancelar = vi.spyOn(qc, 'cancelQueries')
     renderEditor(qc)
     await escribirNombre('Encargada')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await screen.findByRole('button', { name: 'Recargar' }, ESPERA)
-    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['role-config', 'v-1'], refetchType: 'all' })
+    // Primero se cancela una lectura de nombres en vuelo (si no, TanStack la reutiliza con el nombre viejo: Codex r19 #5).
+    expect(cancelar).toHaveBeenCalledWith({ queryKey: ['role-config', 'v-1'] })
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['role-config', 'v-1'], refetchType: 'all' }), ESPERA)
     invalidar.mockClear()
     await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['role-config', 'v-1'], refetchType: 'all' }), ESPERA)
   })
-
 })

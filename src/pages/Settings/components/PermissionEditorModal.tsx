@@ -121,7 +121,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Si el puesto estaba personalizado en la lectura del borrador: de ahí sale «Revertir a Predeterminados» (Codex r9 #7).
   const [personalizadoAlAbrir, setPersonalizadoAlAbrir] = useState(false)
   // «Restablecer» guarda la versión al abrir su confirmación y no la refresca aunque la lista se recargue (r1 #10).
-  const [versionDeRestablecer, setVersionDeRestablecer] = useState<string | undefined>(undefined)
+  // Las dos versiones se fijan al abrir la confirmación: una lectura que llegue mientras está abierta no las cambia (Codex r19 #1).
+  const [versionDeRestablecer, setVersionDeRestablecer] = useState<{ version?: string; versionApariencia?: string }>({})
   const [pendiente, setPendiente] = useState<PeticionPendiente | null>(null)
   // «Recargar» en curso: mientras la lectura nueva no llega, el editor no se toca (lo que se cambiara se perdería al llegar).
   const [recargando, setRecargando] = useState(false)
@@ -467,7 +468,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Refresca los nombres de los puestos (la consulta de «Equipo» y del filtro de la tabla), también si nadie la está mirando: así
   // una lectura vieja que siguiera en vuelo se cancela y no queda como fresca (Codex r18 #9).
   const refrescarNombres = useCallback(
-    () => void queryClient.invalidateQueries({ queryKey: roleConfigQueryKey(venueId), refetchType: 'all' }),
+    () =>
+      // Una primera lectura todavía sin datos no se cancela con el refresco: TanStack la reutilizaría y su nombre viejo quedaría como
+      // fresco. Se cancela antes, y la nueva sale aunque nadie la mire (Codex r19 #5).
+      void queryClient
+        .cancelQueries({ queryKey: roleConfigQueryKey(venueId) })
+        .then(() => queryClient.invalidateQueries({ queryKey: roleConfigQueryKey(venueId), refetchType: 'all' })),
     [queryClient, venueId],
   )
 
@@ -531,6 +537,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // reabriría con la lectura vieja (y su versión) y volvería a chocar con el 409 (D12). La lectura nueva se toma aunque haya
   // Apariencia sin guardar, que se queda como está (sus campos se llenan uno por uno).
   const recargar = useCallback(async () => {
+    // Sin conexión la lectura ni arranca (se pausa): se dice al momento, no tras el plazo (Codex r19 #4).
+    if (!onlineManager.isOnline()) {
+      toast({ title: tCommon('error'), description: t('rolePermissions.dependencias.recargaFallo'), variant: 'destructive' })
+      return
+    }
     setRecargando(true)
     // Sin red la consulta se pausa y una lectura colgada no termina nunca: pasado el plazo de la lectura (30 s, reintentos
     // incluidos) se suelta con su aviso y «Recargar» vuelve a servir (Codex r11 #4; antes 20 s, que cortaba una lectura que todavía
@@ -587,7 +598,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const escribiendo = useRef(false)
   const [guardando, setGuardando] = useState(false)
   type Escritura =
-    { tipo: 'guardar'; apagado?: { siguientes: string[]; cambios: CambiosDelPuesto } } | { tipo: 'revertir'; version: string | undefined }
+    | { tipo: 'guardar'; apagado?: { siguientes: string[]; cambios: CambiosDelPuesto } }
+    | { tipo: 'revertir'; version: string | undefined; versionApariencia: string | undefined }
   const escribir = useCallback(
     async (accion: Escritura) => {
       if (escribiendo.current) return
@@ -606,7 +618,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
               venueId,
               role,
               accion.version,
-              guardadoUnico ? versionAparienciaAlAbrir : undefined,
+              guardadoUnico ? accion.versionApariencia : undefined,
             )
           } catch (error: any) {
             if (!avisoDelServidor(error)) {
@@ -887,7 +899,10 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           size="sm"
           onClick={() => {
             // La versión con que se armó el borrador (como «Guardar»): si otra pestaña guardó, 409 y «Recargar» (Codex r7 #3).
-            setVersionDeRestablecer(modoNuevo ? versionAlAbrir : currentRolePermission?.version)
+            setVersionDeRestablecer({
+              version: modoNuevo ? versionAlAbrir : currentRolePermission?.version,
+              versionApariencia: versionAparienciaAlAbrir,
+            })
             setShowRevertDialog(true)
           }}
           disabled={ocupado || avisoRecargar !== null}
@@ -1287,7 +1302,11 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         cancelLabel={t('rolePermissions.cancel')}
         onConfirm={() => {
           setShowRevertDialog(false)
-          void escribir({ tipo: 'revertir', version: versionDeRestablecer })
+          void escribir({
+            tipo: 'revertir',
+            version: versionDeRestablecer.version,
+            versionApariencia: versionDeRestablecer.versionApariencia,
+          })
         }}
         isLoading={guardando}
         variant="destructive"

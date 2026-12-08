@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { onlineManager } from '@tanstack/react-query'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -113,5 +113,40 @@ describe('lista de puestos', () => {
     pintar()
     expect(await screen.findByText('WAITER', {}, { timeout: 15000 })).toBeInTheDocument()
     expect(screen.getByTestId('conjuntos-cargando')).toBeInTheDocument()
+  })
+
+  it('r19 #3 si fallan los conjuntos: su aviso con «Reintentar» y nunca «No se encontraron…» al buscar', async () => {
+    h.getAll.mockResolvedValue({
+      success: true,
+      data: [{ role: 'WAITER', permissions: ['orders:read'], deniedPermissions: [], isCustom: false, staffCount: 3 }],
+    })
+    h.sets.mockRejectedValue({ code: 'ECONNABORTED', message: 'timeout' })
+    pintar()
+    expect(await screen.findByText('WAITER', {}, { timeout: 15000 })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Reintentar' }, { timeout: 15000 })).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('Filtrar conjuntos de permisos'), { target: { value: 'Equipo nocturno' } })
+    expect(screen.queryByText('No se encontraron permisos que coincidan con tu búsqueda')).not.toBeInTheDocument()
+  })
+
+  it('r19 #5 el filtro busca por el nombre que enseña la fila (el de la lectura de puestos)', async () => {
+    h.getAll.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          role: 'WAITER',
+          permissions: ['orders:read'],
+          deniedPermissions: [],
+          isCustom: false,
+          staffCount: 3,
+          apariencia: { displayName: 'Encargada', description: null, color: null, showAsSeller: true },
+          versionApariencia: 'a1',
+        },
+      ],
+    })
+    h.sets.mockResolvedValue({ data: [] })
+    pintar()
+    expect(await screen.findByText('Encargada', {}, { timeout: 15000 })).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('Filtrar conjuntos de permisos'), { target: { value: 'Encarg' } })
+    expect(screen.getByText('Encargada')).toBeInTheDocument()
   })
 })
