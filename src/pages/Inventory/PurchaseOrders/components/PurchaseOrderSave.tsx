@@ -6,6 +6,8 @@ import { useToast } from '@/hooks/use-toast'
 import { llaveNueva } from '@/lib/llaveDeEnvio'
 import { formatPrice, getCurrentPurchaseOrder, guardadoSinConfirmar, nombreDelRenglon } from '@/services/purchaseOrder.service'
 
+type SaveErrorResponse = { status?: number; data?: { code?: string; message?: string } }
+
 type SaveResponse = { data?: { id?: string; orderNumber?: string } }
 type SaveRequest<T> = { venueId: string; orderId?: string; data: T & { operationId: string } }
 
@@ -26,6 +28,7 @@ export function usePurchaseOrderSave<T>({
   const [operationId] = useState(() => openingId ?? llaveNueva())
   const [uncertain, setUncertain] = useState<SaveRequest<T>>()
   const [conflict, setConflict] = useState<{ request: SaveRequest<T>; reusedKey: boolean }>()
+  const [orderDeleted, setOrderDeleted] = useState(false)
   const inFlight = useRef(false)
 
   const {
@@ -53,23 +56,32 @@ export function usePurchaseOrderSave<T>({
   })
 
   const submit = (request: SaveRequest<T>) => {
-    if (inFlight.current || conflict) return
+    if (inFlight.current || conflict || orderDeleted) return
     inFlight.current = true
     // Per-call callbacks are disposed with the form. Cache invalidation above uses the original request even after close.
     mutation.mutate(request, {
       onSuccess,
       onError: error => {
-        const response = (error as { response?: { status?: number; data?: { code?: string } } } | null)?.response
-        if (guardadoSinConfirmar(error) || (response?.status ?? 0) >= 500) {
+        const response = (error as { response?: SaveErrorResponse } | null)?.response
+        const code = response?.data?.code
+        if (guardadoSinConfirmar(error) || (response?.status === 500 && typeof response.data?.message !== 'string')) {
           setUncertain(request)
           return
         }
-        if (response?.status === 409) {
-          setConflict({ request, reusedKey: response.data?.code === 'PURCHASE_ORDER_OPERATION_CONFLICT' })
+        if (response?.status === 409 && code === 'PURCHASE_ORDER_OPERATION_DELETED') {
+          setOrderDeleted(true)
+          setUncertain(undefined)
+          void client.invalidateQueries({ queryKey: ['purchase-orders', request.venueId] })
+          if (request.orderId) void client.invalidateQueries({ queryKey: ['purchase-order', request.venueId, request.orderId] })
+          return
+        }
+        if (response?.status === 409 && (code === 'PURCHASE_ORDER_CHANGED' || code === 'PURCHASE_ORDER_OPERATION_CONFLICT')) {
+          setConflict({ request, reusedKey: code === 'PURCHASE_ORDER_OPERATION_CONFLICT' })
           setUncertain(undefined)
           return
         }
-        // A later rejection cannot settle an earlier attempt if access was revoked between the two.
+        // A later permission rejection cannot settle an earlier attempt.
+        if (response?.status !== 401 && response?.status !== 403) setUncertain(undefined)
         toast({ description: errorMessage, variant: 'destructive' })
       },
       onSettled: () => {
@@ -80,11 +92,13 @@ export function usePurchaseOrderSave<T>({
 
   return {
     isPending: mutation.isPending,
-    blocked: mutation.isPending || !!uncertain || !!conflict,
+    blocked: mutation.isPending || !!uncertain || !!conflict || orderDeleted,
     save: (venueId: string, orderId: string | undefined, data: T) => {
       if (!uncertain) submit({ venueId, orderId, data: { ...data, operationId } })
     },
-    feedback: conflict ? (
+    feedback: orderDeleted ? (
+      <p role="alert">{t('messages.savedOrderDeleted')}</p>
+    ) : conflict ? (
       <div role="alert" className="space-y-2">
         <p>{t(conflict.reusedKey ? 'messages.operationConflict' : 'messages.changedWhileEditing')}</p>
         {conflict.request.orderId &&

@@ -75,6 +75,7 @@
     "supplierName": "Supplier Name",
     "supplierNamePlaceholder": "Supplier name...",
     "createSupplierHint": "You can add more supplier details after creating the order",
+    "confirmPermissionRequired": "To confirm the order, you need permission to edit purchase orders. Ask your administrator.",
     "supplierCreated": "Supplier created successfully",
     "supplierCreateError": "Error creating supplier",
     "noSuppliers": "No suppliers available",
@@ -122,6 +123,7 @@
     "submit": "Create Order",
     "taxEditedInOrder": "To change the tax or the commission, use «Edit fees» on the order.",
     "taxLockedForStatus": "The tax and the commission of this order can no longer be changed.",
+    "taxRateLine": "Tax ({{rate}}%)",
     "commissionLine": "Commission ({{rate}}%)"
   },
   "validation": {
@@ -306,7 +308,9 @@
     "changedWhileEditing": "This order changed while you were editing it; open it again.",
     "unconfirmedSave": "We couldn’t confirm the save. Select Retry to confirm this same submission.",
     "retrySave": "Retry",
+    "savedOrderDeleted": "The order you saved was later deleted. Check the list.",
     "operationConflict": "This form was already saved with different data. Open it again.",
+    "detailReloadFailed": "We couldn’t refresh the order. Retry to enable Edit and Edit fees.",
     "loadingOrderForEdit": "Loading the current order…",
     "couldNotReadCurrentOrder": "We couldn’t load the current order.",
     "orderCanNoLongerBeEdited": "The current order status no longer allows this edit.",

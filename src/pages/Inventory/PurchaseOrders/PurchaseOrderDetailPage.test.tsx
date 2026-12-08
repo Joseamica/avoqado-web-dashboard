@@ -775,6 +775,33 @@ it('🔴 la respuesta del guardado de la orden A no cierra «Editar tarifas» de
   expect(toast).not.toHaveBeenCalledWith({ description: 'actions.updateFeesSuccess' })
 })
 
+it('r6-4: al vencer la lectura, dice por qué los editores están apagados y Reintentar los vuelve a habilitar', async () => {
+  const currentOrder = { ...order, status: PurchaseOrderStatus.DRAFT }
+  const getOrder = purchaseOrderService.getPurchaseOrder
+  const client = mount(currentOrder)
+  const fees = await screen.findByRole('button', { name: 'actions.editFees' })
+  const controller = new AbortController()
+  const plazo = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+  const get = vi
+    .spyOn(api, 'get')
+    .mockImplementation(
+      (_url, config) => new Promise((_resolve, reject) => config?.signal?.addEventListener?.('abort', () => reject(new Error('timeout')))),
+    )
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockImplementation(getOrder)
+  void client.invalidateQueries({ queryKey: ['purchase-order'] })
+  await waitFor(() => expect(get.mock.calls[0]?.[1]?.signal).toBe(controller.signal))
+  expect(plazo).toHaveBeenCalledWith(20_000)
+  expect(fees).toBeDisabled()
+  expect(screen.getByText('messages.loadingOrderForEdit')).toBeInTheDocument()
+  act(() => controller.abort())
+  expect(await screen.findByText('messages.detailReloadFailed')).toBeInTheDocument()
+  expect(fees).toBeDisabled()
+
+  get.mockResolvedValue({ data: { data: currentOrder } })
+  fireEvent.click(screen.getByRole('button', { name: 'messages.retrySave' }))
+  await waitFor(() => expect(fees).toBeEnabled())
+})
+
 it('🔴 si la recarga de la orden falla, «Editar tarifas» queda apagado hasta que se lea bien: con la versión vieja daría un 409 falso (D51 r4 #5)', async () => {
   const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT })
   const boton = (await screen.findByText('actions.editFees')).closest('button')!
@@ -858,14 +885,15 @@ it('🔴 el guardado tardío de A puede invalidar su caché aunque se haya cerra
   expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.updateFeesSuccess' }))
 })
 
-it('r5-6: una relectura pausada no permite abrir Editar tarifas con el caché', async () => {
+it('r5-6: sin red no se puede abrir Editar tarifas con el caché y se puede reintentar', async () => {
   const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT })
   const boton = await screen.findByRole('button', { name: 'actions.editFees' })
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValueOnce(sinRespuesta())
   act(() => onlineManager.setOnline(false))
   try {
-    void client.invalidateQueries({ queryKey: ['purchase-order', 'venue', 'po'] })
-    await waitFor(() => expect(client.getQueryState(['purchase-order', 'venue', 'po'])?.fetchStatus).toBe('paused'))
+    await client.invalidateQueries({ queryKey: ['purchase-order', 'venue', 'po'] })
     await waitFor(() => expect(boton).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'messages.retrySave' })).toBeEnabled()
   } finally {
     act(() => onlineManager.setOnline(true))
   }

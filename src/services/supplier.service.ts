@@ -94,8 +94,8 @@ export const supplierService = {
   /**
    * Create a new supplier
    */
-  createSupplier: async (venueId: string, dto: CreateSupplierDto) => {
-    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/suppliers`, dto)
+  createSupplier: async (venueId: string, dto: CreateSupplierDto, signal?: AbortSignal) => {
+    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/suppliers`, dto, signal && { signal, repetible: false })
     return data
   },
 

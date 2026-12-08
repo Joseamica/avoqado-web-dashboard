@@ -25,7 +25,7 @@ export const aCentavos = (n: number) => {
  * Un número a entero escalado por 10^d, con la mitad hacia arriba sobre su forma DECIMAL (como Postgres guarda la columna), sin el
  * ruido del punto flotante.
  */
-function aEscala(n: number, d: number): bigint {
+export function aEscala(n: number, d: number): bigint {
   if (!Number.isFinite(n) || n === 0) return BigInt(0)
   const texto = String(Math.abs(n))
   const signo = BigInt(Math.sign(n))

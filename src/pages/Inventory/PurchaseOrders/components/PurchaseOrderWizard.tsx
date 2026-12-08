@@ -4,10 +4,18 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, useFieldArray, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { supplierService, CreateSupplierDto } from '@/services/supplier.service'
-import { purchaseOrderService, Unit, CreatePurchaseOrderDto, PurchaseOrderStatus } from '@/services/purchaseOrder.service'
+import {
+  formatPrice,
+  purchaseOrderService,
+  Unit,
+  CreatePurchaseOrderDto,
+  PurchaseOrderStatus,
+  type PurchaseOrder,
+} from '@/services/purchaseOrder.service'
 import { rawMaterialsApi } from '@/services/inventory.service'
 import { getProducts } from '@/services/menu.service'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -18,6 +26,7 @@ import { CampoNumero } from './CampoNumero'
 import { usePurchaseOrderSave } from './PurchaseOrderSave'
 import {
   aCentavos,
+  aEscala,
   centavosDelRenglon,
   subtotalDeRenglones,
   tarifasEditables,
@@ -133,6 +142,10 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
   const { venue } = useCurrentVenue()
   const isEditMode = mode === 'edit' && !!purchaseOrder
   const isDuplicateMode = mode === 'create' && !!duplicateFrom
+  const { can } = useAccess()
+  const canCreate = can('inventory:create')
+  const canUpdate = can('inventory:update')
+  const canSubmit = isEditMode || (canCreate && canUpdate)
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -240,7 +253,8 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
     name: 'items',
   })
 
-  const [versionAlAbrir] = useState<string | undefined>(() => (isEditMode ? sourceData?.updatedAt : undefined))
+  const [orderAtOpen] = useState<PurchaseOrder | undefined>(() => (isEditMode ? purchaseOrder : undefined))
+  const versionAlAbrir = orderAtOpen?.updatedAt
 
   // Queries
   const { data: suppliers } = useQuery({
@@ -305,18 +319,17 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
     },
   })
 
-  const createSupplierMutation = useMutation({
-    mutationFn: (data: CreateSupplierDto) => supplierService.createSupplier(venue!.id, data),
-    onSuccess: newSupplier => {
-      queryClient.invalidateQueries({ queryKey: ['suppliers'] })
-      toast({ description: t('wizard.supplierCreated') })
-      form.setValue('supplierId', newSupplier.data.id)
-      form.clearErrors('supplierId')
-      setIsCreatingNewSupplier(false)
-      setSupplierSearchValue('')
-    },
-    onError: () => {
-      toast({ description: t('wizard.supplierCreateError'), variant: 'destructive' })
+  const {
+    mutate: createSupplier,
+    reset: resetSupplier,
+    isPending: savingSupplier,
+  } = useMutation({
+    mutationFn: ({ venueId, data }: { venueId: string; data: CreateSupplierDto }) =>
+      supplierService.createSupplier(venueId, data, AbortSignal.timeout(20_000)),
+    networkMode: 'always',
+    retry: false,
+    onSuccess: (_supplier, { venueId }) => {
+      void queryClient.invalidateQueries({ queryKey: ['suppliers', venueId] })
     },
   })
 
@@ -332,19 +345,39 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
 
   const impuestoLegible = formTax?.type === 'fixed' ? !Number.isNaN(Number(formTax?.amount)) : !Number.isNaN(Number(formTax?.rate ?? 0))
 
-  // D43 (Codex r2 #3 y #4): el resumen suma sólo los renglones que se mandan (con artículo) y hace las cuentas del SERVIDOR. Al
-  // editar, el impuesto y la comisión son los de la orden: se cambian en «Editar impuesto y comisión», una sola escritura.
-  // Cada renglón al centavo y el subtotal es su suma, como el SERVIDOR (D51 r4 #3 y #4).
-  const subtotal = subtotalDeRenglones(
-    formItems
-      .filter(item => item.rawMaterialId || item.productId)
-      .map(item => ({ cantidad: Number(item.quantityOrdered) || 0, precio: Number(item.unitPrice) || 0 })),
-  )
-  const tasa = isEditMode ? Number(purchaseOrder.taxRate ?? 0) : tasaDelImpuesto(formTax, subtotal)
-  const comisionDeLaOrden = isEditMode ? Number(purchaseOrder.commissionRate ?? 0) : 0
-  const totales = totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
+  const itemsToSave = formItems.flatMap((item, index) => (item.rawMaterialId || item.productId ? [{ item, index }] : []))
+  // Match the server's ordered comparison at the precision that each column stores.
+  const linesUnchanged =
+    orderAtOpen?.total != null &&
+    orderAtOpen.items.length === itemsToSave.length &&
+    itemsToSave.every(({ item }, index) => {
+      const saved = orderAtOpen.items[index]
+      return (
+        (item.rawMaterialId || null) === (saved.rawMaterialId ?? null) &&
+        (item.productId || null) === (saved.productId ?? null) &&
+        item.unit === saved.unit &&
+        (item.presentationName || null) === (saved.presentationName ?? null) &&
+        Number.isFinite(item.quantityOrdered) &&
+        Number.isFinite(item.unitPrice) &&
+        aEscala(item.quantityOrdered, 3) === aEscala(Number(saved.quantityOrdered), 3) &&
+        aEscala(item.unitPrice, 8) === aEscala(Number(saved.unitPrice), 8)
+      )
+    })
+  const savedOrder = linesUnchanged ? orderAtOpen : undefined
+  const lineTotals = savedOrder && new Map(itemsToSave.map(({ index }, i) => [index, savedOrder.items[i].total]))
+  const subtotal = savedOrder
+    ? Number(savedOrder.subtotal)
+    : subtotalDeRenglones(itemsToSave.map(({ item }) => ({ cantidad: item.quantityOrdered, precio: item.unitPrice })))
+  const tasa = isEditMode ? Number(orderAtOpen?.taxRate ?? 0) : tasaDelImpuesto(formTax, subtotal)
+  const comisionDeLaOrden = Number(orderAtOpen?.commissionRate ?? 0)
+  const totales = savedOrder
+    ? { subtotal, impuesto: Number(savedOrder.taxAmount), comision: Number(savedOrder.commission), total: Number(savedOrder.total) }
+    : totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
+
+  const displayAmount = (amount: number) => (isEditMode ? formatPrice(amount) : `$${amount.toFixed(2)}`)
 
   const handleSubmit = (saveAsDraft: boolean) => {
+    if (!(saveAsDraft ? canCreate : canSubmit)) return
     const values = form.getValues()
 
     // Validate before submitting
@@ -470,6 +503,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
   }, [supplierSearchValue])
 
   const handleCancelNewSupplier = useCallback(() => {
+    resetSupplier()
     setIsCreatingNewSupplier(false)
     setNewSupplierData({
       name: '',
@@ -483,9 +517,10 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
       notes: '',
     })
     form.setValue('supplierId', '')
-  }, [form])
+  }, [form, resetSupplier])
 
   const handleSaveNewSupplier = useCallback(() => {
+    if (!venue) return
     if (!newSupplierData.name?.trim()) {
       toast({
         description: t('validation.supplierNameRequired'),
@@ -507,8 +542,20 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
       active: true,
     }
 
-    createSupplierMutation.mutate(dto)
-  }, [newSupplierData, createSupplierMutation, toast, t])
+    createSupplier(
+      { venueId: venue.id, data: dto },
+      {
+        onSuccess: newSupplier => {
+          toast({ description: t('wizard.supplierCreated') })
+          form.setValue('supplierId', newSupplier.data.id)
+          form.clearErrors('supplierId')
+          setIsCreatingNewSupplier(false)
+          setSupplierSearchValue('')
+        },
+        onError: () => toast({ description: t('wizard.supplierCreateError'), variant: 'destructive' }),
+      },
+    )
+  }, [venue, newSupplierData, createSupplier, form, toast, t])
 
   return (
     <FullScreenModal
@@ -522,7 +569,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
               type="button"
               variant="outline"
               onClick={() => handleSubmit(true)}
-              disabled={guardar.blocked}
+              disabled={guardar.blocked || !canCreate}
               className="rounded-full"
               data-tour="po-wizard-save-draft"
             >
@@ -532,7 +579,8 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={guardar.blocked}
+            disabled={guardar.blocked || !canSubmit}
+            aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
             className="rounded-full"
             data-tour="po-wizard-submit"
           >
@@ -544,6 +592,11 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
     >
       <div className="max-w-4xl mx-auto px-6 py-8">
         {guardar.feedback}
+        {!isEditMode && canCreate && !canUpdate && (
+          <p id="po-confirm-permission" className="mb-4 text-sm text-muted-foreground">
+            {t('wizard.confirmPermissionRequired')}
+          </p>
+        )}
         <Form {...form}>
           <fieldset disabled={guardar.blocked} className="space-y-6">
             {/* Expanded New Supplier Form */}
@@ -671,10 +724,10 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
                   <Button
                     type="button"
                     onClick={handleSaveNewSupplier}
-                    disabled={!newSupplierData.name?.trim() || createSupplierMutation.isPending}
+                    disabled={!newSupplierData.name?.trim() || savingSupplier}
                     className="w-full"
                   >
-                    {createSupplierMutation.isPending ? t('common:saving') : t('wizard.saveSupplier')}
+                    {savingSupplier ? t('common:saving') : t('wizard.saveSupplier')}
                   </Button>
                 </CardContent>
               </Card>
@@ -916,7 +969,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
                       const item = form.watch(`items.${index}`)
                       const qty = Number(item?.quantityOrdered) || 0
                       const price = Number(item?.unitPrice) || 0
-                      const itemSubtotal = centavosDelRenglon(qty, price) / 100
+                      const itemSubtotal = Number(lineTotals?.get(index) ?? centavosDelRenglon(qty, price) / 100)
                       // El artículo puede ser insumo o mercancía de reventa: se busca
                       // por el id que traiga el renglón, sea cual sea.
                       const idSeleccionado = item?.rawMaterialId || item?.productId || ''
@@ -1016,7 +1069,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
                             />
                           </TableCell>
                           <TableCell>
-                            <span className="font-medium">${itemSubtotal.toFixed(2)}</span>
+                            <span className="font-medium">{displayAmount(itemSubtotal)}</span>
                           </TableCell>
                           <TableCell>
                             {fields.length > 1 && (
@@ -1036,22 +1089,26 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
                 <div className="w-80 space-y-3">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">{t('wizard.subtotal')}</span>
-                    <span className="font-medium">${totales.subtotal.toFixed(2)}</span>
+                    <span className="font-medium">{displayAmount(totales.subtotal)}</span>
                   </div>
 
                   {/* Tax Section */}
                   {isEditMode ? (
                     <div className="space-y-2 border-t pt-2">
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">{`IVA (${Number((tasa * 100).toFixed(2))}%)`}</span>
-                        <span className="font-medium">${totales.impuesto.toFixed(2)}</span>
+                        <span className="text-muted-foreground">
+                          {tasa || !totales.impuesto
+                            ? t('wizard.taxRateLine', { rate: Number((tasa * 100).toFixed(2)) })
+                            : t('details.tax')}
+                        </span>
+                        <span className="font-medium">{displayAmount(totales.impuesto)}</span>
                       </div>
-                      {comisionDeLaOrden > 0 && (
+                      {(comisionDeLaOrden > 0 || totales.comision > 0) && (
                         <div className="flex justify-between text-sm">
                           <span className="text-muted-foreground">
                             {t('wizard.commissionLine', { rate: Number((comisionDeLaOrden * 100).toFixed(2)) })}
                           </span>
-                          <span className="font-medium">${totales.comision.toFixed(2)}</span>
+                          <span className="font-medium">{displayAmount(totales.comision)}</span>
                         </div>
                       )}
                       <p className="text-xs text-muted-foreground">
@@ -1092,7 +1149,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
                         >
                           {`${formTax?.type === 'percentage' ? 'IVA' : 'Impuesto'} (${Number((tasa * 100).toFixed(2))}%)`}
                         </button>
-                        <span className="font-medium">${totales.impuesto.toFixed(2)}</span>
+                        <span className="font-medium">{displayAmount(totales.impuesto)}</span>
                       </div>
                     </div>
                   )}
@@ -1100,7 +1157,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
                   <Separator />
                   <div className="flex justify-between">
                     <span className="font-semibold">{t('wizard.total')}</span>
-                    <span className="font-semibold text-lg">${totales.total.toFixed(2)}</span>
+                    <span className="font-semibold text-lg">{displayAmount(totales.total)}</span>
                   </div>
                 </div>
               </div>

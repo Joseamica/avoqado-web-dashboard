@@ -118,11 +118,13 @@ export default function PurchaseOrderDetailPage() {
     queryKey: ['purchase-order', venue?.id, poId],
     // Una respuesta que no es ESTA orden (un portal con 200) cuenta como fallo y no reemplaza la orden en pantalla (Codex r5 #5).
     queryFn: async () => {
-      const respuesta = await purchaseOrderService.getPurchaseOrder(venue!.id, poId!)
+      const respuesta = await purchaseOrderService.getPurchaseOrder(venue!.id, poId!, AbortSignal.timeout(20_000))
       if (respuesta?.data?.id !== poId) throw new Error('La respuesta no es la orden')
       return respuesta
     },
     enabled: !!venue && !!poId,
+    networkMode: 'always',
+    retry: false,
   })
   const { data: response, isLoading } = purchaseOrderQuery
 
@@ -423,7 +425,19 @@ export default function PurchaseOrderDetailPage() {
 
   return (
     <div className="p-6 space-y-8">
-      <AvisoDeCarga query={purchaseOrderQuery} hayDatos />
+      {recargando &&
+        (purchaseOrderQuery.isFetching ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('messages.loadingOrderForEdit')}
+          </p>
+        ) : (
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+            <p>{t('messages.detailReloadFailed')}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void purchaseOrderQuery.refetch()} data-tour="po-detail-retry">
+              {t('messages.retrySave')}
+            </Button>
+          </div>
+        ))}
       {/* Header & Actions */}
       <div className="flex flex-col gap-6">
         {/* En pantalla angosta los botones bajan a su propio renglón en vez de salirse por la derecha (hz:b269897f:D2). */}

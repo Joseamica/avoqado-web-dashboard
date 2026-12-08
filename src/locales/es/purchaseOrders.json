@@ -75,6 +75,7 @@
     "supplierName": "Nombre del Proveedor",
     "supplierNamePlaceholder": "Nombre del proveedor...",
     "createSupplierHint": "Puedes agregar más detalles del proveedor después de crear la orden",
+    "confirmPermissionRequired": "Para confirmar la orden necesitas el permiso de editar órdenes de compra. Pídeselo a tu administrador.",
     "supplierCreated": "Proveedor creado exitosamente",
     "supplierCreateError": "Error al crear el proveedor",
     "noSuppliers": "No hay proveedores disponibles",
@@ -122,6 +123,7 @@
     "submit": "Crear Orden",
     "taxEditedInOrder": "Para cambiar el impuesto o la comisión, usa «Editar tarifas» en la orden.",
     "taxLockedForStatus": "El impuesto y la comisión de esta orden ya no se pueden cambiar.",
+    "taxRateLine": "IVA ({{rate}}%)",
     "commissionLine": "Comisión ({{rate}}%)"
   },
   "validation": {
@@ -306,7 +308,9 @@
     "changedWhileEditing": "La orden cambió mientras la editabas; ábrela de nuevo.",
     "unconfirmedSave": "No pudimos confirmar el guardado. Toca «Reintentar» para confirmar este mismo envío.",
     "retrySave": "Reintentar",
+    "savedOrderDeleted": "La orden que guardaste se eliminó después. Revisa la lista.",
     "operationConflict": "Esta captura ya se guardó con otros datos. Ábrela de nuevo.",
+    "detailReloadFailed": "No pudimos actualizar la orden. Reintenta para habilitar «Editar» y «Editar tarifas».",
     "loadingOrderForEdit": "Consultando la orden vigente…",
     "couldNotReadCurrentOrder": "No pudimos consultar la orden vigente.",
     "orderCanNoLongerBeEdited": "El estado actual de la orden ya no permite esta edición.",

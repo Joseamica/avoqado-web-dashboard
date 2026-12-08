@@ -6,10 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // D43 (hz:77bc0e80:D43, Codex r1 #3, #4, #7 y r2 #1-#4, #6): el impuesto que se ve es el que se guarda, con UNA escritura, y una
 // recarga no borra lo escrito.
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k: string, o?: object) => (o ? `${k} ${JSON.stringify(o)}` : k), i18n: { language: 'es' } }),
+  useTranslation: () => ({
+    t: (k: string, o?: { rate?: number }) => (k === 'wizard.taxRateLine' ? `IVA (${o?.rate}%)` : o ? `${k} ${JSON.stringify(o)}` : k),
+    i18n: { language: 'es' },
+  }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { id: 'ven1', name: 'Tienda' } }) }))
-vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn() } }))
+vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn(), createSupplier: vi.fn() } }))
+const can = vi.hoisted(() => vi.fn(() => true))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can }) }))
 vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() } }))
 vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
 const toast = vi.hoisted(() => vi.fn())
@@ -32,7 +37,7 @@ import { useState } from 'react'
 import api from '@/api'
 import { rawMaterialsApi } from '@/services/inventory.service'
 import { getProducts } from '@/services/menu.service'
-import { getCurrentPurchaseOrder, purchaseOrderService, type PurchaseOrder } from '@/services/purchaseOrder.service'
+import { formatPrice, getCurrentPurchaseOrder, purchaseOrderService, type PurchaseOrder } from '@/services/purchaseOrder.service'
 import { supplierService } from '@/services/supplier.service'
 import { PurchaseOrderWizard } from '../PurchaseOrderWizard'
 
@@ -75,6 +80,76 @@ describe('Orden de compra: impuesto', () => {
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'po2' } } as never)
     vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValue({ data: {} } as never)
     vi.mocked(purchaseOrderService.updatePurchaseOrderFees).mockResolvedValue({ data: {} } as never)
+  })
+
+  it.each([
+    { subtotal: '100', taxAmount: '16', total: '116', unit: 'KILOGRAM', quantity: '1', price: '100', lines: ['100'] },
+    {
+      subtotal: '20201.01',
+      taxAmount: '0',
+      total: '20201.01',
+      unit: 'GRAM',
+      quantity: '1010000',
+      price: '0.01000050',
+      lines: ['10100.50', '10100.51'],
+    },
+  ])(
+    'r6-2: Editar conserva los $total del XML al cambiar la nota',
+    async ({ subtotal, taxAmount, total, unit, quantity, price, lines }) => {
+      abrir(
+        orden({
+          status: 'REJECTED',
+          taxRate: 0,
+          subtotal,
+          taxAmount,
+          commission: '0',
+          total,
+          items: lines.map((importado, i) => ({
+            rawMaterialId: `rm${i}`,
+            quantityOrdered: quantity,
+            unitPrice: price,
+            unit,
+            total: importado,
+          })),
+        }),
+      )
+      const nota = await screen.findByPlaceholderText('Añadir nota')
+      fireEvent.change(nota, { target: { value: 'Sólo una nota' } })
+      const parts = within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!)
+      expect(within(parts.getByText('wizard.subtotal').parentElement!).getByText(formatPrice(subtotal))).toBeInTheDocument()
+      expect(within(parts.getByText('wizard.total').parentElement!).getByText(formatPrice(total))).toBeInTheDocument()
+      expect(parts.getByText(formatPrice(taxAmount))).toBeInTheDocument()
+      expect(
+        screen
+          .getAllByRole('row')
+          .slice(1)
+          .map(row => within(row).getByText(/^\$[\d,.]+$/).textContent),
+      ).toEqual(lines.map(amount => formatPrice(amount)))
+
+      // A text edit that leaves the numeric quantity equal still uses the XML amounts.
+      const cantidad = screen.getAllByPlaceholderText('0')[0]
+      fireEvent.change(cantidad, { target: { value: `${quantity}.000` } })
+      expect(within(parts.getByText('wizard.total').parentElement!).getByText(formatPrice(total))).toBeInTheDocument()
+      fireEvent.change(cantidad, { target: { value: '2' } })
+      const nuevoTotal = lines.length === 1 ? '$200.00' : '$10,100.53'
+      expect(within(parts.getByText('wizard.total').parentElement!).getByText(nuevoTotal)).toBeInTheDocument()
+    },
+  )
+
+  it('r6-6: con inventory:create y sin inventory:update se puede guardar un borrador', async () => {
+    can.mockImplementation((permission?: string) => permission === 'inventory:create')
+    try {
+      abrir(orden(), 'duplicar')
+      expect(await screen.findByRole('button', { name: 'wizard.submit' })).toBeDisabled()
+      expect(screen.getByText('wizard.confirmPermissionRequired')).toBeInTheDocument()
+      const draft = screen.getByRole('button', { name: 'wizard.saveDraft' })
+      expect(draft).toBeEnabled()
+      fireEvent.click(draft)
+      await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1].status).toBeUndefined()
+    } finally {
+      can.mockImplementation(() => true)
+    }
   })
 
   it('🔴 un impuesto que no se pudo leer no se guarda: «Guardar» se apaga y cerrar regresa al de antes', async () => {
@@ -409,6 +484,91 @@ describe('Guardado por apertura', () => {
     })
     expect(screen.getByRole('button', { name: 'wizard.saveDraft' })).toBeEnabled()
     expect(toast).not.toHaveBeenCalledWith({ description: 'messages.createSuccess' })
+  })
+
+  it('r6-3: al reintentar un borrador eliminado sale su aviso, sin celebrar un folio', async () => {
+    vi.mocked(purchaseOrderService.createPurchaseOrder)
+      .mockRejectedValueOnce(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+      .mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { code: 'PURCHASE_ORDER_OPERATION_DELETED', message: 'La orden que guardaste se eliminó después. Revisa la lista.' },
+        },
+      })
+    abrir(orden(), 'duplicar')
+    fireEvent.click(await screen.findByRole('button', { name: 'wizard.saveDraft' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
+    expect(await screen.findByText('messages.savedOrderDeleted')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'messages.retrySave' })).not.toBeInTheDocument()
+    expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'messages.createSuccess' }))
+  })
+
+  it('r6-5: el 500 de la app permite corregir la captura y enviarla', async () => {
+    const create = vi
+      .mocked(purchaseOrderService.createPurchaseOrder)
+      .mockRejectedValueOnce({ response: { status: 500, data: { success: false, message: 'Error interno del servidor' } } })
+      .mockResolvedValueOnce({ success: true, data: { id: 'po2' } })
+    abrir(orden(), 'duplicar')
+    const draft = await screen.findByRole('button', { name: 'wizard.saveDraft' })
+    fireEvent.click(draft)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    expect(screen.queryByRole('button', { name: 'messages.retrySave' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('Añadir nota'), { target: { value: 'Corrección' } })
+    expect(draft).toBeEnabled()
+    fireEvent.click(draft)
+    await waitFor(() => expect(create.mock.calls[1]?.[1]).toMatchObject({ notes: 'Corrección' }))
+  })
+
+  async function prepararProveedor() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
+    fireEvent.click(await screen.findByRole('button', { name: /wizard.createSupplier/ }))
+    fireEvent.change(await screen.findByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
+    return screen.getByRole('button', { name: 'wizard.saveSupplier' })
+  }
+
+  it('r6-7: sin red el alta de proveedor sale una vez con plazo, sin esperar la reconexión', async () => {
+    const real = await vi.importActual<typeof import('@/services/supplier.service')>('@/services/supplier.service')
+    vi.mocked(supplierService.createSupplier).mockImplementationOnce(real.supplierService.createSupplier)
+    const controller = new AbortController()
+    const plazo = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    const post = vi
+      .spyOn(api, 'post')
+      .mockImplementation(
+        (_url, _dto, config) =>
+          new Promise((_resolve, reject) => config?.signal?.addEventListener?.('abort', () => reject(new Error('timeout')))),
+      )
+    abrir(orden(), 'duplicar')
+    const save = await prepararProveedor()
+    act(() => onlineManager.setOnline(false))
+    fireEvent.click(save)
+    await waitFor(() => expect(post.mock.calls[0]?.[2]).toMatchObject({ signal: controller.signal, repetible: false }))
+    expect(plazo).toHaveBeenCalledWith(20_000)
+    act(() => controller.abort())
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'wizard.supplierCreateError', variant: 'destructive' }))
+    act(() => onlineManager.setOnline(true))
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('r6-7: el proveedor guardado después de cerrar la captura A no cambia la captura B ni le muestra un aviso', async () => {
+    let finish!: (value: unknown) => void
+    vi.mocked(supplierService.createSupplier).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve
+        }),
+    )
+    const { rerender } = abrir(orden(), 'duplicar')
+    fireEvent.click(await prepararProveedor())
+    await waitFor(() => expect(finish).toBeDefined())
+    rerender(orden({ id: 'different' }))
+    const draft = await screen.findByRole('button', { name: 'wizard.saveDraft' })
+    await act(async () => finish({ data: { id: 'sup-a' } }))
+    expect(toast).not.toHaveBeenCalledWith({ description: 'wizard.supplierCreated' })
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValueOnce({ success: true, data: { id: 'new-po' } })
+    fireEvent.click(draft)
+    await waitFor(() =>
+      expect(vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0]?.[1]).toMatchObject({ supplierId: 'sup1' }),
+    )
   })
 
   it('r5-8: el alta confirmada usa un POST con plazo incluso cuando no llega ninguna respuesta', async () => {
