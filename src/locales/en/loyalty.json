@@ -304,7 +304,8 @@
         "remove": "Remove part",
         "required": "A combo has 2 to 5 parts",
         "notAvailable": "Combos are not available yet",
-        "outdatedTitle": "Update these registers before saving a combo:"
+        "outdatedTitle": "Update these registers before saving a combo:",
+        "archivedHint": "A part of the combo no longer exists or is no longer sold: change it so the reward can be redeemed."
       }
     },
     "poster": {

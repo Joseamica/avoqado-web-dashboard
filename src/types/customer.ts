@@ -93,13 +93,14 @@ export interface CajaQueNoAplica {
 export type ParteDeConfig = { tipo: 'PRODUCTO'; productId: string } | { tipo: 'CATEGORIA'; categoryId: string }
 
 /**
- * Una parte del combo como la LEE el panel: lo que se guardó más su ficha (campos permisivos; el SERVIDOR nuevo manda los nombres).
+ * Una parte del combo como la LEE el panel: lo que se guardó más su ficha (el SERVIDOR manda `name` y `archived` en cada parte).
  */
 export interface ParteDelPremio {
 	tipo: 'PRODUCTO' | 'CATEGORIA'
 	productId?: string
 	categoryId?: string
-	nombre?: string
+	/** Nombre de la parte; un producto o categoría que ya no existe llega como `Ya no existe` con `archived: true`. */
+	name?: string
 	archived?: boolean
 }
 

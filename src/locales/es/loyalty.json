@@ -304,7 +304,8 @@
         "remove": "Quitar parte",
         "required": "Un combo lleva de 2 a 5 partes",
         "notAvailable": "Los combos todavía no están disponibles",
-        "outdatedTitle": "Actualiza estas cajas antes de guardar un combo:"
+        "outdatedTitle": "Actualiza estas cajas antes de guardar un combo:",
+        "archivedHint": "Una parte del combo ya no existe o ya no se vende: cámbiala para que el premio se pueda canjear."
       }
     },
     "poster": {

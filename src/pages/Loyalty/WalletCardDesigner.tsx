@@ -26,6 +26,7 @@ import {
   PARTES_MAXIMAS,
   PARTES_MINIMAS,
   QueDaSello,
+  nuevaParte,
   QueSeRegala,
   type DestinoDelPremio,
   type ParteEnEdicion,
@@ -73,7 +74,8 @@ const TEMAS: { id: string; colores: Partial<WalletCardDesign> }[] = [
 const FORMAS: WalletStampShape[] = ['CIRCLE', 'STAR', 'HEART', 'SQUARE', 'CUP', 'SCISSORS', 'DUMBBELL', 'FLOWER', 'BAG']
 
 /** Selector de color: la muestra abre el selector del sistema, el campo acepta el hex. */
-const PARTES_VACIAS: ParteEnEdicion[] = Array.from({ length: PARTES_MINIMAS }, () => ({ tipo: 'PRODUCTO' as const, id: null }))
+
+const partesVacias = (): ParteEnEdicion[] => Array.from({ length: PARTES_MINIMAS }, () => nuevaParte('PRODUCTO'))
 
 interface RechazoDelCombo {
   codigo: 'STAMP_COMBO_NOT_AVAILABLE' | 'STAMP_COMBO_OUTDATED_TERMINALS'
@@ -85,7 +87,7 @@ interface RechazoDelCombo {
 function fichasDelCombo(partes: ParteDelPremio[] | null | undefined, tipo: 'PRODUCTO' | 'CATEGORIA'): FichaDelPrograma[] {
   return (partes ?? []).flatMap(p => {
     const id = tipo === 'PRODUCTO' ? p.productId : p.categoryId
-    return p.tipo === tipo && id ? [{ id, name: p.nombre ?? '', archived: !!p.archived }] : []
+    return p.tipo === tipo && id ? [{ id, name: p.name ?? '', archived: !!p.archived }] : []
   })
 }
 
@@ -97,7 +99,12 @@ function rechazoDeCombo(error: unknown): RechazoDelCombo | null {
   if (data?.code !== 'STAMP_COMBO_OUTDATED_TERMINALS') return null
   // La mínima llega como texto o por plataforma (ANDROID y WINDOWS comparten número): se lee de las dos formas.
   const min = data.details?.minVersion
-  const minVersion = typeof min === 'string' ? min : ((min as Record<string, string | null> | null | undefined)?.POS_ANDROID ?? undefined)
+  const minVersion =
+    typeof min === 'string'
+      ? min
+      : ((min as Record<string, string | null> | null | undefined)?.POS_ANDROID ??
+        (min as Record<string, string | null> | null | undefined)?.POS_DESKTOP ??
+        undefined)
   return { codigo: data.code, cajas: Array.isArray(data.details?.cajas) ? data.details.cajas : [], minVersion: minVersion ?? undefined }
 }
 
@@ -234,7 +241,7 @@ export default function WalletCardDesigner() {
     premioDe: 'PRODUCT',
     stampRewardProductId: null,
     stampRewardCategoryId: null,
-    partesDelCombo: PARTES_VACIAS,
+    partesDelCombo: partesVacias(),
   })
   // El rechazo del SERVIDOR al guardar un combo (cajas viejas, o combos aún no disponibles): se enseña junto al combo.
   const [rechazoDelCombo, setRechazoDelCombo] = useState<RechazoDelCombo | null>(null)
@@ -273,8 +280,8 @@ export default function WalletCardDesigner() {
       stampRewardProductId: config.stampRewardProductId ?? null,
       stampRewardCategoryId: config.stampRewardCategoryId ?? null,
       partesDelCombo: config.stampRewardParts?.length
-        ? config.stampRewardParts.map(p => ({ tipo: p.tipo, id: (p.tipo === 'PRODUCTO' ? p.productId : p.categoryId) ?? null }))
-        : PARTES_VACIAS,
+        ? config.stampRewardParts.map(p => nuevaParte(p.tipo, (p.tipo === 'PRODUCTO' ? p.productId : p.categoryId) ?? null))
+        : partesVacias(),
     })
   }, [config])
 
@@ -298,10 +305,11 @@ export default function WalletCardDesigner() {
   // el servidor deja reenviar sin cambios lo que se archivó después y apagar nunca se bloquea.
   const premioArchivado =
     programa.stampRewardType === 'FREE_PRODUCT' &&
-    programa.premioDe !== 'COMBO' &&
-    (programa.premioDe === 'PRODUCT'
-      ? !!programa.stampRewardProductId && catalogo.productoArchivado(programa.stampRewardProductId)
-      : !!programa.stampRewardCategoryId && catalogo.categoriaArchivada(programa.stampRewardCategoryId))
+    (programa.premioDe === 'COMBO'
+      ? partesCompletas.some(p => (p.tipo === 'PRODUCTO' ? catalogo.productoArchivado(p.id!) : catalogo.categoriaArchivada(p.id!)))
+      : programa.premioDe === 'PRODUCT'
+        ? !!programa.stampRewardProductId && catalogo.productoArchivado(programa.stampRewardProductId)
+        : !!programa.stampRewardCategoryId && catalogo.categoriaArchivada(programa.stampRewardCategoryId))
 
   // `isPending` de TanStack Query llega un redibujo tarde: un doble clic mandaba dos veces el mismo guardado. Candado síncrono.
   const conCandado = useCandado()

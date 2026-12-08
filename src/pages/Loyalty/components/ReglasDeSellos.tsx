@@ -176,7 +176,15 @@ export type DestinoDelPremio = 'PRODUCT' | 'CATEGORY' | 'COMBO'
 export interface ParteEnEdicion {
   tipo: 'PRODUCTO' | 'CATEGORIA'
   id: string | null
+  /** Llave estable del renglón: quitar uno del medio no le pasa el estado del buscador al de abajo. */
+  key: string
 }
+let contadorDePartes = 0
+export const nuevaParte = (tipo: ParteEnEdicion['tipo'], id: string | null = null): ParteEnEdicion => ({
+  tipo,
+  id,
+  key: `parte-${++contadorDePartes}`,
+})
 export const PARTES_MINIMAS = 2
 export const PARTES_MAXIMAS = 5
 
@@ -261,13 +269,13 @@ export function QueSeRegala({
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">{t('card.program.combo.hint')}</p>
           {partes.map((parte, i) => (
-            <div key={i} className="space-y-1 rounded-md border border-input p-2">
+            <div key={parte.key} className="space-y-1 rounded-md border border-input p-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium">{t('card.program.combo.part', { n: i + 1 })}</span>
                 <Select
                   name={`parteTipo-${i}`}
                   value={parte.tipo}
-                  onValueChange={v => cambiarParte(i, { tipo: v as ParteEnEdicion['tipo'], id: null })}
+                  onValueChange={v => cambiarParte(i, nuevaParte(v as ParteEnEdicion['tipo']))}
                 >
                   <SelectTrigger className="h-8 w-44" aria-label={t('card.program.combo.partType', { n: i + 1 })}>
                     <SelectValue />
@@ -294,7 +302,7 @@ export function QueSeRegala({
                   venueId={venueId}
                   catalogo={catalogo}
                   ids={parte.id ? [parte.id] : []}
-                  onChange={ids => cambiarParte(i, { tipo: 'PRODUCTO', id: ids[0] ?? null })}
+                  onChange={ids => cambiarParte(i, { ...parte, id: ids[0] ?? null })}
                   comoPremio
                   label={t('card.program.combo.productLabel', { n: i + 1 })}
                   placeholder={t('card.program.rewardProductPlaceholder')}
@@ -303,7 +311,7 @@ export function QueSeRegala({
                 <Select
                   name={`parteCategoria-${i}`}
                   value={parte.id ?? ''}
-                  onValueChange={v => cambiarParte(i, { tipo: 'CATEGORIA', id: v || null })}
+                  onValueChange={v => cambiarParte(i, { ...parte, id: v || null })}
                 >
                   <SelectTrigger aria-label={t('card.program.combo.categoryLabel', { n: i + 1 })}>
                     <SelectValue placeholder={t('card.program.rewardCategoryPlaceholder')} />
@@ -327,7 +335,7 @@ export function QueSeRegala({
             variant="outline"
             size="sm"
             disabled={partes.length >= PARTES_MAXIMAS}
-            onClick={() => onPartesChange([...partes, { tipo: 'PRODUCTO', id: null }])}
+            onClick={() => onPartesChange([...partes, nuevaParte('PRODUCTO')])}
           >
             {t('card.program.combo.add')}
           </Button>
@@ -383,7 +391,13 @@ export function QueSeRegala({
       ) : archivado ? (
         // Un aviso, no un candado: explica la consecuencia y deja guardar y apagar.
         <p role="status" className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">
-          {t(destino === 'PRODUCT' ? 'card.program.productArchivedHint' : 'card.program.categoryGoneHint')}
+          {t(
+            destino === 'COMBO'
+              ? 'card.program.combo.archivedHint'
+              : destino === 'PRODUCT'
+                ? 'card.program.productArchivedHint'
+                : 'card.program.categoryGoneHint',
+          )}
         </p>
       ) : (
         sinElegir && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">{t('card.program.rewardLegacy')}</p>
