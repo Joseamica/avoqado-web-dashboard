@@ -344,6 +344,17 @@ describe('Orden de compra: impuesto', () => {
     expect(purchaseOrderService.updatePurchaseOrderFees).not.toHaveBeenCalled()
   })
 
+  it('r15-5: la captura de impuesto avisa por qué Guardar está apagado fuera de 0 a 100 %', async () => {
+    const user = userEvent.setup()
+    abrir(orden({ taxRate: 0 }), 'duplicar')
+    await user.click(await screen.findByRole('button', { name: 'Añadir impuesto' }))
+    fireEvent.change(campoDelDialogo(), { target: { value: '160' } })
+    fireEvent.blur(campoDelDialogo())
+    const dialog = within(screen.getAllByRole('dialog').slice(-1)[0])
+    expect(dialog.getByRole('button', { name: 'Guardar' })).toBeDisabled()
+    expect(dialog.getByText('validation.invalidTax')).toBeVisible()
+  })
+
   it('🔴 $1,600.01 fijo sobre $10,000.03124999 avisa que se guarda $1,600.00, como el SERVIDOR (Codex r3 #2)', async () => {
     const user = userEvent.setup()
     abrir(
@@ -928,17 +939,24 @@ describe('Guardado por apertura', () => {
     new Error('Sin acuse'),
     { response: { status: 503 } },
     { response: { status: 400, data: { message: 'Ya existe un proveedor llamado Proveedor A' } } },
-  ])('r13-5: tras fallar el alta, permite elegir en un toque el proveedor que ya se registró (%j)', async error => {
+  ])('r13-5/r15-6: recupera el proveedor aunque cambien las mayúsculas y espacios en los extremos (%j)', async error => {
     let guardado = false
     vi.mocked(supplierService.getSuppliers).mockImplementation(async () => ({
-      data: [guardado ? { id: 'sup-a', name: 'Proveedor A' } : { id: 'otro', name: 'Proveedor distinto' }],
+      data: guardado
+        ? [
+            { id: 'otro', name: ' Proveedor A ' },
+            { id: 'sup-a', name: 'Proveedor A' },
+          ]
+        : [{ id: 'otro', name: 'Proveedor distinto' }],
     }))
     vi.mocked(supplierService.createSupplier).mockImplementationOnce(async () => {
       guardado = true
       throw error
     })
     abrir(orden({ supplierId: '' }), 'duplicar')
-    fireEvent.click(await prepararProveedor())
+    const save = await prepararProveedor()
+    fireEvent.change(screen.getByLabelText('wizard.supplierName'), { target: { value: '  PROVEEDOR a  ' } })
+    fireEvent.click(save)
     const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
     const elegir = await within(dialog).findByRole('button', { name: /wizard.chooseExistingSupplier.*Proveedor A/ })
     expect(within(dialog).getByRole('alert')).toHaveTextContent('wizard.supplierAlreadyExists')

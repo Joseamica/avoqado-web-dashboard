@@ -393,7 +393,7 @@ it.each(['0', '-5', '0.0004', 'abc', '', '1,500'])('«¿Cuántos llegaron ahora?
   const ventana = within(screen.getByRole('dialog'))
   expect(ventana.getByRole('button', { name: 'actions.save' })).toBeDisabled()
   fireEvent.blur(ventana.getByRole('textbox'))
-  if (texto) expect(ventana.getByText('actions.receiveInvalidQuantity')).toBeInTheDocument()
+  expect(ventana.getByText('actions.receiveInvalidQuantity')).toBeInTheDocument()
   fireEvent.click(ventana.getByRole('button', { name: 'common:cancel' }))
   guardar()
   await new Promise(r => setTimeout(r, 20))

@@ -58,20 +58,18 @@ export default function AutoReorderSettings() {
     mutationFn: () => updateAutoReorderSettings(venueId!, config),
     networkMode: 'always',
     retry: false,
-    onSuccess: guardado => {
+    onSuccess: () => {
       toast({ title: t('autoReorder.saved') })
-      // D43 (Codex r3 #5): lo guardado pasa a ser la lectura y se suelta lo escrito aquí. Si no, un tope que otra pestaña quitó
-      // después seguía en pantalla (lo local ganaba siempre) y se volvía a mandar al tocar otro ajuste.
-      // Sólo si la respuesta trae la configuración: sin ella, la relectura de abajo la trae (nunca se deja la lectura sin `config`).
-      if (guardado?.config) {
-        qc.setQueryData(['autoReorderSettings', venueId], (previo: typeof data) =>
-          previo ? { ...previo, config: guardado.config } : previo,
-        )
-      }
-      setEnabled(undefined)
-      setCap(undefined)
-      setMinUrgency(undefined)
-      qc.invalidateQueries({ queryKey: ['autoReorderSettings', venueId] })
+      // El acuse puede pertenecer a una apertura anterior. Sólo la lectura actualiza la caché.
+      return qc.invalidateQueries({ queryKey: ['autoReorderSettings', venueId] }, { throwOnError: true }).then(
+        () => {
+          setEnabled(undefined)
+          setCap(undefined)
+          setMinUrgency(undefined)
+        },
+        // Si la lectura falla, AvisoDeCarga muestra el error y conservamos lo que se acaba de guardar.
+        () => {},
+      )
     },
     onError: (err: any) => {
       toast({ title: err?.response?.data?.message ?? t('autoReorder.saveError'), variant: 'destructive' })
@@ -80,7 +78,12 @@ export default function AutoReorderSettings() {
 
   const runMut = useMutation({
     mutationFn: () => runAutoReorderNow(venueId!),
+    networkMode: 'always',
+    retry: false,
     onSuccess: r => toast({ title: t('autoReorder.runNowDone', { orders: r.result.ordersCreated, emails: r.result.emailsSent }) }),
+    onError: (err: any) => {
+      toast({ title: err?.response?.data?.message ?? t('autoReorder.runNowError'), variant: 'destructive' })
+    },
   })
 
   // Sin la lectura, guardar apagaría el reabasto y borraría el tope diario y la urgencia: el SERVIDOR reemplaza la configuración.
@@ -128,7 +131,14 @@ export default function AutoReorderSettings() {
           <div>
             <label className="block text-sm font-medium text-foreground">{t('autoReorder.dailyCap')}</label>
             {/* D43: «1,500» ya no se vuelve «Sin tope» ni 1.5 en silencio; lo que no se puede leer no se guarda. */}
-            <CampoNumero vacioEsNulo maxDecimales={2} className="mt-1 h-12 text-base" value={config.dailyCapMxn} onChange={setCap} />
+            <CampoNumero
+              vacioEsNulo
+              error={!topeLegible ? t('purchaseOrders:validation.unreadableNumber') : undefined}
+              maxDecimales={2}
+              className="mt-1 h-12 text-base"
+              value={config.dailyCapMxn}
+              onChange={setCap}
+            />
             <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.dailyCapHelp')}</p>
           </div>
 

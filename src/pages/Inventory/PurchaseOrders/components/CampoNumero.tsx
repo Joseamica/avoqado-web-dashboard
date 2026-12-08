@@ -13,6 +13,8 @@ type Props = Omit<React.ComponentProps<'input'>, 'value' | 'onChange' | 'type'> 
   vacioEsNulo?: boolean
   /** Los decimales que guarda el SERVIDOR (cantidad 3, %, 2): con más, se avisa en vez de dejar que la base los redondee. */
   maxDecimales?: number
+  /** Si el formulario apaga Guardar por este campo, muestra el motivo desde ese momento. */
+  error?: string
   /** Lo que va pegado dentro del campo (la unidad), para que el aviso de abajo no lo mueva. */
   sufijo?: React.ReactNode
 }
@@ -36,7 +38,7 @@ const mismo = (a: number | undefined, b: number | null) => a != null && b != nul
  * número leído. Lo que no se puede leer («1,500», «1.250,50») nunca se recorta: llega como `NaN`, el campo se marca en rojo
  * al salir de él con el aviso, y el asistente no deja guardar.
  */
-export function CampoNumero({ value, onChange, onBlur, className, vacioEsNulo, maxDecimales, sufijo, ...props }: Props) {
+export function CampoNumero({ value, onChange, onBlur, className, vacioEsNulo, maxDecimales, error, sufijo, ...props }: Props) {
   const { t } = useTranslation('purchaseOrders')
   const [texto, setTexto] = useState(aTexto(value))
   const [salio, setSalio] = useState(false)
@@ -56,7 +58,7 @@ export function CampoNumero({ value, onChange, onBlur, className, vacioEsNulo, m
   }, [value])
 
   const { aviso } = texto.trim() === '' ? { aviso: null } : leer(texto, maxDecimales)
-  const ilegible = aviso !== null
+  const mensaje = (salio || error) && aviso ? t(`validation.${aviso}`, { n: maxDecimales }) : error
   return (
     <div>
       <div className="relative">
@@ -65,8 +67,8 @@ export function CampoNumero({ value, onChange, onBlur, className, vacioEsNulo, m
           type="text"
           inputMode="decimal"
           value={texto}
-          aria-invalid={salio && ilegible}
-          className={cn(className, salio && ilegible && 'border-destructive')}
+          aria-invalid={!!mensaje}
+          className={cn(className, mensaje && 'border-destructive')}
           onChange={e => {
             const t = e.target.value
             setTexto(t)
@@ -79,7 +81,7 @@ export function CampoNumero({ value, onChange, onBlur, className, vacioEsNulo, m
         />
         {sufijo}
       </div>
-      {salio && aviso && <p className="mt-1 text-xs text-destructive">{t(`validation.${aviso}`, { n: maxDecimales })}</p>}
+      {mensaje && <p className="mt-1 text-xs text-destructive">{mensaje}</p>}
     </div>
   )
 }

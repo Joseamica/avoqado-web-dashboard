@@ -5,9 +5,9 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 // D43 (hz:77bc0e80:D43, Codex r3 #5): lo que otra pestaña guardó después ya no se repisa con lo escrito aquí antes.
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
-const { toast, put } = vi.hoisted(() => ({ toast: vi.fn(), put: vi.fn() }))
+const { toast, put, post } = vi.hoisted(() => ({ toast: vi.fn(), put: vi.fn(), post: vi.fn() }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
-vi.mock('@/api', () => ({ default: { put } }))
+vi.mock('@/api', () => ({ default: { put, post } }))
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'ven1', fullBasePath: '/venues/x' }) }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
@@ -28,6 +28,7 @@ const lectura = (dailyCapMxn: number | null) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   put.mockReset()
+  post.mockReset()
 })
 
 it.each([false, true])('r14-4: un guardado sin red no se envía al reconectar (salir antes: %s)', async salir => {
@@ -124,4 +125,88 @@ it('🔴 un tope que otra pestaña quitó después de guardar aquí se ve vacío
   await user.click(screen.getByRole('button', { name: 'autoReorder.save' }))
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
   expect(put.mock.calls[1][1]).toMatchObject({ dailyCapMxn: null, minUrgency: 'HIGH' })
+})
+
+it('r15-2: el acuse viejo no cambia el tope de otra apertura ni lo reenvía', async () => {
+  const user = userEvent.setup()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  let capGuardado = 100
+  vi.mocked(getAutoReorderSettings).mockImplementation(async () => lectura(capGuardado))
+  let entregarAcuseViejo!: () => void
+  put.mockImplementationOnce((_url, config) => {
+    capGuardado = config.dailyCapMxn
+    return new Promise(resolve => {
+      entregarAcuseViejo = () => resolve({ data: lectura(1000) })
+    })
+  })
+  put.mockImplementation(async (_url, config) => {
+    capGuardado = config.dailyCapMxn
+    return { data: { config } }
+  })
+  const abrir = () =>
+    render(
+      <QueryClientProvider client={client}>
+        <AutoReorderSettings />
+      </QueryClientProvider>,
+    )
+  const guardar = () => screen.getByRole('button', { name: 'autoReorder.save' })
+  const primera = abrir()
+  await user.clear(await screen.findByRole('textbox'))
+  await user.type(screen.getByRole('textbox'), '1000')
+  await user.click(guardar())
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+  primera.unmount()
+
+  abrir()
+  const tope = await screen.findByRole('textbox')
+  await waitFor(() => expect(tope).toHaveValue('1000'))
+  await user.clear(tope)
+  await user.type(tope, '500')
+  await user.click(guardar())
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(guardar()).toBeEnabled())
+
+  let terminarLectura!: () => void
+  vi.mocked(getAutoReorderSettings).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        terminarLectura = () => resolve(lectura(500))
+      }),
+  )
+  await act(async () => entregarAcuseViejo())
+  await waitFor(() => expect(terminarLectura).toBeDefined())
+  expect(client.getQueryData(['autoReorderSettings', 'ven1'])).toMatchObject({ config: { dailyCapMxn: 500 } })
+  expect(tope).toHaveValue('500')
+  await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
+  await user.click(guardar())
+  expect(put.mock.calls[2][1]).toMatchObject({ dailyCapMxn: 500, minUrgency: 'HIGH' })
+  await act(async () => terminarLectura())
+})
+
+it('r15 ajeno: Ejecutar ahora sin red da error y jamás manda el pedido al reconectar', async () => {
+  const user = userEvent.setup()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const settings = lectura(null)
+  vi.mocked(getAutoReorderSettings).mockResolvedValue({ ...settings, config: { ...settings.config, enabled: true } })
+  post.mockResolvedValue({ data: { result: { ordersCreated: 1, emailsSent: 1 } } })
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
+      <AutoReorderSettings />
+    </QueryClientProvider>,
+  )
+  const ejecutar = await screen.findByRole('button', { name: 'autoReorder.runNow' })
+  const conexion = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    act(() => onlineManager.setOnline(false))
+    await user.click(ejecutar)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'autoReorder.runNowError', variant: 'destructive' }))
+  } finally {
+    unmount()
+    conexion.mockRestore()
+    await act(async () => {
+      onlineManager.setOnline(true)
+      await client.resumePausedMutations()
+    })
+    expect(post).not.toHaveBeenCalled()
+  }
 })

@@ -312,9 +312,10 @@ function PurchaseOrderForm({
   const formSupplierId = form.watch('supplierId')
   const selectedSupplier =
     suppliers?.data?.find(s => s.id === formSupplierId && s.name) ?? (createdSupplier?.id === formSupplierId ? createdSupplier : undefined)
+  const nombreDelAlta = newSupplierData.name?.trim().toLowerCase()
   const existingSupplier =
-    supplierError && supplierError.name === newSupplierData.name?.trim()
-      ? suppliers?.data?.find(s => s.name === supplierError.name)
+    supplierError && supplierError.name.trim().toLowerCase() === nombreDelAlta
+      ? suppliers?.data?.find(s => s.name.toLowerCase() === nombreDelAlta)
       : undefined
   const esperandoProveedor = !!formSupplierId && !selectedSupplier
   const supplierInFlight = useRef(false)
@@ -1260,6 +1261,7 @@ function PurchaseOrderForm({
                       <div className="flex gap-2 items-center">
                         <CampoNumero
                           key={taxType}
+                          error={!impuestoLegible ? t('validation.invalidTax') : undefined}
                           maxDecimales={2}
                           placeholder="0.00"
                           value={

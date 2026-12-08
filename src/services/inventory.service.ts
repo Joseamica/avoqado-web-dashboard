@@ -1123,7 +1123,12 @@ export async function updateAutoReorderSettings(venueId: string, config: AutoReo
 }
 
 export async function runAutoReorderNow(venueId: string): Promise<{ result: { ordersCreated: number; emailsSent: number } }> {
-  const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`, {})
+  if (!navigator.onLine) throw new Error('Offline')
+  const { data } = await api.post(
+    `/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`,
+    {},
+    { repetible: false, signal: AbortSignal.timeout(20_000) },
+  )
   return data
 }
 

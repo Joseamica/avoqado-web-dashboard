@@ -104,7 +104,6 @@ export default function PurchaseOrderDetailPage() {
     texto: string
     maximo: number
     /** Ya salió del campo: desde ahí se marca en rojo lo que no se puede leer. */
-    salio?: boolean
   }>({ open: false, item: null, texto: '', maximo: 0 })
 
   // El envío en duda vive fuera del componente (sobrevive a salir y volver a la orden); esto sólo repinta cuando cambia.
@@ -853,8 +852,7 @@ export default function PurchaseOrderDetailPage() {
               item?.presentationName || (item?.unit ? formatUnitWithQuantity(cantidad, item.unit, true) : '')
             const cuantos = cantidadQueLlego(receiveItemDialog.texto)
             const excede = cuantos !== null && cuantos > receiveItemDialog.maximo
-            // D43 (Codex r2 #7): «1,500» o un texto que no es cantidad marca el campo y apaga «Guardar», como en el asistente.
-            const ilegible = cuantos === null && receiveItemDialog.texto.trim() !== ''
+            const ilegible = cuantos === null
             return (
               <>
                 <div className="space-y-4 py-4">
@@ -873,19 +871,16 @@ export default function PurchaseOrderDetailPage() {
                         inputMode="decimal"
                         autoComplete="off"
                         value={receiveItemDialog.texto}
-                        aria-invalid={receiveItemDialog.salio && ilegible}
-                        className={cn(receiveItemDialog.salio && ilegible && 'border-destructive')}
+                        aria-invalid={ilegible}
+                        className={cn(ilegible && 'border-destructive')}
                         onChange={e => setReceiveItemDialog(prev => ({ ...prev, texto: e.target.value }))}
-                        onBlur={() => setReceiveItemDialog(prev => ({ ...prev, salio: true }))}
                       />
                       <span className="text-sm text-muted-foreground min-w-[80px] uppercase">{unidad(cuantos ?? 0)}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {t('actions.receiveRemainingLabel')} {receiveItemDialog.maximo} {unidad(receiveItemDialog.maximo)}
                     </p>
-                    {receiveItemDialog.salio && ilegible && (
-                      <p className="text-xs text-destructive">{t('actions.receiveInvalidQuantity')}</p>
-                    )}
+                    {ilegible && <p className="text-xs text-destructive">{t('actions.receiveInvalidQuantity')}</p>}
                     {excede && (
                       <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
                         <p className="text-xs text-destructive">{t('actions.cannotExceedOrdered')}</p>
