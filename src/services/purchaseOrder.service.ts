@@ -53,7 +53,7 @@ export enum PurchaseOrderItemStatus {
 export type AutoReorderReview =
   | { state: 'SENT'; delivered?: boolean }
   | { state: 'SENDING'; revision: number; canResend: boolean }
-  | { state: 'FAILED'; revision: number; reason: 'RECIPIENT' | 'SERVICE' }
+  | { state: 'FAILED'; revision: number; reason: 'RECIPIENT' | 'SERVICE'; uncertain?: boolean }
   | {
       state: 'PENDING'
       reviewKey: string
@@ -302,6 +302,11 @@ export const purchaseOrderService = {
     return data
   },
 
+  getPendingPurchaseOrders: async (venueId: string, params: { countOnly: true } | { page: number; search: string }) => {
+    const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/pending`, { params })
+    return data
+  },
+
   /**
    * Get a single purchase order by ID
    */
@@ -495,9 +500,6 @@ export const purchaseOrderService = {
 // ============================================================================
 
 export interface PurchaseOrderFilters {
-  pendingOnly?: boolean
-  pendingCountOnly?: boolean
-  pendingPage?: number
   status?: PurchaseOrderStatus[]
   supplierId?: string
   search?: string

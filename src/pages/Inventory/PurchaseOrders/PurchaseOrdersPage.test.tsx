@@ -1,10 +1,11 @@
 import { EventEmitter } from 'node:events'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { purchaseOrderService, PurchaseOrderStatus } from '@/services/purchaseOrder.service'
+import { PurchaseOrderStatus } from '@/services/purchaseOrder.service'
+import api from '@/api'
 import { supplierService } from '@/services/supplier.service'
 import PurchaseOrdersPage from './PurchaseOrdersPage'
 
@@ -38,14 +39,15 @@ const returned = {
   pagination: { page: 1, pageSize: 20, total: 1 },
 }
 
-function mount(search: string, loadOrders?: typeof purchaseOrderService.getPurchaseOrders) {
+const historyPath = '/api/v1/dashboard/venues/test-venue/inventory/purchase-orders'
+const pendingPath = `${historyPath}/pending`
+const empty = { data: [], pendingCount: 0, pagination: { page: 1, pageSize: 20, total: 0 } }
+
+function mount(search: string, load?: (path: string, params?: Record<string, unknown>) => unknown) {
   vi.spyOn(supplierService, 'getSuppliers').mockResolvedValue({ data: [] } as never)
-  const orders = vi.spyOn(purchaseOrderService, 'getPurchaseOrders').mockResolvedValue({
-    data: [],
-    pendingCount: 0,
-    pagination: { page: 1, pageSize: 20, total: 0 },
-  })
-  if (loadOrders) orders.mockImplementation(loadOrders)
+  const requests = vi.spyOn(api, 'get').mockImplementation(async (path, config) => ({
+    data: load ? await load(path, config?.params) : empty,
+  }))
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[`/orders${search}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -53,150 +55,117 @@ function mount(search: string, loadOrders?: typeof purchaseOrderService.getPurch
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  return orders
+  return requests
 }
 
 afterEach(() => {
   cleanup()
   focusManager.setFocused(undefined)
+  sessionStorage.clear()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
-it('r26-5: never probes for the count when the general list failed before advertising support', async () => {
-  vi.useFakeTimers()
-  const orders = mount('', async (_venueId, filters) => {
-    if (filters?.pendingCountOnly) return { pendingCount: 1 }
-    throw new Error('General list unavailable')
+it('r27-5: Por enviar comes from its own route even when history fails', async () => {
+  const requests = mount('', (path, params) => {
+    if (path === historyPath) throw new Error('General list unavailable')
+    return params?.countOnly ? { pendingCount: 1 } : returned
   })
-  await act(() => vi.advanceTimersByTimeAsync(30))
-  expect(orders).toHaveBeenCalledTimes(1)
-  expect(screen.queryByRole('button', { name: /autoReview\.(pending|filter)/ })).toBeNull()
-})
-
-it.each(['loading', 'failed'] as const)('hides Por enviar without a capability response when the first request is %s', async state => {
-  vi.useFakeTimers()
-  const orders = mount('?pendientes=1', () => (state === 'failed' ? Promise.reject(new Error('Network Error')) : new Promise(() => {})))
-  await act(() => vi.advanceTimersByTimeAsync(30))
-
-  expect(orders).toHaveBeenCalledTimes(1)
-  expect(screen.queryByRole('button', { name: /autoReview\.(pending|filter)/ })).toBeNull()
-})
-
-it('r19-3: waits for the first Por enviar page after leaving the Sent filter', async () => {
-  let finishPending!: (response: typeof returned) => void
-  const old = { ...returned, data: [{ ...returned.data[0], orderNumber: 'PO-SENT', status: PurchaseOrderStatus.SENT }] }
-  mount('', async (_venueId, filters) =>
-    filters?.pendingOnly
-      ? new Promise(resolve => {
-          finishPending = resolve
-        })
-      : old,
-  )
-  await waitFor(() => expect(screen.getByText('PO-SENT')).toBeInTheDocument())
   fireEvent.click(await screen.findByRole('button', { name: 'autoReview.filter 1' }))
+  expect(await screen.findByText('PO-TEST-1')).toBeVisible()
+  expect(requests.mock.calls.filter(([path]) => path === historyPath)).toEqual([[historyPath, { params: {} }]])
+  expect(requests).toHaveBeenCalledWith(pendingPath, { params: { page: 1, search: '' } })
+})
 
+it.each([500, undefined])('r27-5: pending error %s keeps its button and retries its own route', async code => {
+  let recovered = false
+  const requests = mount('?pendientes=1', path => {
+    if (path === historyPath) return empty
+    if (!recovered) throw { isAxiosError: true, response: code ? { status: code } : undefined }
+    return returned
+  })
+  const retry = await screen.findByRole('button', { name: /retry/i })
   expect(screen.getByRole('button', { name: 'autoReview.pending' })).toBeVisible()
-  expect(screen.queryByText('PO-SENT')).toBeNull()
-  expect(screen.queryByText('no_results')).toBeNull()
-  expect(screen.getByRole('table').closest('.animate-pulse')).not.toBeNull()
-
-  await act(() => finishPending(returned))
-  await waitFor(() => expect(screen.getByText('PO-TEST-1')).toBeInTheDocument())
-  expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
+  recovered = true
+  fireEvent.click(retry)
+  expect(await screen.findByText('PO-TEST-1')).toBeVisible()
+  expect(requests.mock.calls.every(([path]) => path === pendingPath)).toBe(true)
 })
 
-it.each(['?pendientes=1', ''])('refreshes orders and the pending count after a venue update (%s)', async search => {
-  const orders = mount(search)
-  await screen.findByRole('button', { name: 'autoReview.filter 0' })
-  orders.mockResolvedValue(returned)
-
-  act(() => {
-    socket.emit('auto_reorder_order_updated', { venueId: 'other-venue' })
+it('labels and retries the pending count independently when both it and history fail', async () => {
+  let recovered = false
+  const requests = mount('', path => {
+    if (path === historyPath) throw new Error('General list unavailable')
+    if (!recovered) throw { isAxiosError: true, response: { status: 503 } }
+    return { pendingCount: 1 }
   })
-  expect(orders.mock.calls.filter(([, filters]) => !filters?.pendingCountOnly)).toHaveLength(1)
-  act(() => {
-    socket.emit('auto_reorder_order_updated', { venueId: 'test-venue' })
-  })
-
+  const pendingError = (await screen.findByText('autoReview.pendingLoadError')).closest('[role="alert"]')
+  expect(pendingError).not.toBeNull()
+  recovered = true
+  fireEvent.click(within(pendingError as HTMLElement).getByRole('button', { name: /retry/i }))
   expect(await screen.findByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
-  expect(screen.getByText('PO-TEST-1')).toBeVisible()
+  expect(requests.mock.calls.filter(([path]) => path === historyPath)).toHaveLength(1)
 })
 
-it('updates the email by event without polling the general list or changing the order status', async () => {
+it.each(['', '?pendientes=1'])('r27-5: an old server hides Por enviar for the browser session (%s)', async search => {
   vi.useFakeTimers()
   focusManager.setFocused(true)
-  const sent = { ...returned.data[0], status: PurchaseOrderStatus.SENT }
-  const sending = { ...returned, pendingCount: 0, data: [{ ...sent, autoReorderReview: { state: 'SENDING', revision: 0 } }] }
-  const orders = mount('', async (_venue, filters) => (filters?.pendingCountOnly ? { pendingCount: 0 } : sending))
+  function oldServer(path: string) {
+    if (path === pendingPath) throw { isAxiosError: true, response: { status: 404 } }
+    return { data: returned.data }
+  }
+  const requests = mount(search, oldServer)
   await act(() => vi.advanceTimersByTimeAsync(30))
-  expect(screen.getByText('autoReview.sending')).toBeVisible()
-  orders.mockImplementation(async (_venue, filters) =>
-    filters?.pendingCountOnly ? { pendingCount: 0 } : { ...sending, data: [{ ...sent, autoReorderReview: { state: 'FAILED' } }] },
-  )
-  const generalRequests = () => orders.mock.calls.filter(([, filters]) => !filters?.pendingCountOnly)
-  await act(() => vi.advanceTimersByTimeAsync(15_000))
-  expect(generalRequests()).toHaveLength(1)
-  act(() => {
-    socket.emit('auto_reorder_order_updated', { venueId: 'test-venue', purchaseOrderId: sent.id })
-  })
   await act(() => vi.advanceTimersByTimeAsync(30))
-  expect(screen.getByText('autoReview.emailFailed')).toBeVisible()
-  expect(screen.getByText('statuses.SENT')).toBeVisible()
-  expect(generalRequests()).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: /autoReview\.(pending|filter)/ })).toBeNull()
+  expect(screen.getByText('PO-TEST-1')).toBeVisible()
+  expect(requests.mock.calls.filter(([path]) => path === pendingPath)).toHaveLength(1)
+  cleanup()
+  mount(search, oldServer)
   await act(() => vi.advanceTimersByTimeAsync(15_000))
-  expect(generalRequests()).toHaveLength(2)
+  expect(requests.mock.calls.filter(([path]) => path === pendingPath)).toHaveLength(1)
+  expect(requests.mock.calls.filter(([path]) => path === historyPath)).toEqual([
+    [historyPath, { params: {} }],
+    [historyPath, { params: {} }],
+  ])
 })
 
 it('refreshes the bounded pending page when the socket misses a draft update', async () => {
   vi.useFakeTimers()
-  const orders = mount('?pendientes=1')
+  const requests = mount('?pendientes=1')
   await act(() => vi.advanceTimersByTimeAsync(30))
   expect(screen.getByRole('button', { name: 'autoReview.filter 0' })).toBeVisible()
-  orders.mockResolvedValue(returned)
-
+  requests.mockResolvedValue({ data: returned })
   await act(() => vi.advanceTimersByTimeAsync(5_000))
-
   expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
   expect(screen.getByText('PO-TEST-1')).toBeVisible()
-  expect(orders).toHaveBeenLastCalledWith('test-venue', expect.objectContaining({ pendingOnly: true, pendingPage: 1 }))
+  expect(requests).toHaveBeenLastCalledWith(pendingPath, { params: { page: 1, search: '' } })
 })
 
-it('refreshes only the pending count in the foreground when the general list misses a draft update', async () => {
+it('updates the uncertain email by venue event without polling the history or changing the order status', async () => {
   vi.useFakeTimers()
   focusManager.setFocused(true)
-  const orders = mount('')
+  const sent = { ...returned.data[0], status: PurchaseOrderStatus.SENT }
+  const history = (autoReorderReview: object) => ({ data: [{ ...sent, autoReorderReview }] })
+  let email: object = { state: 'SENDING' }
+  const requests = mount('', path => (path === pendingPath ? { pendingCount: 0 } : history(email)))
   await act(() => vi.advanceTimersByTimeAsync(30))
-  expect(screen.getByRole('button', { name: 'autoReview.filter 0' })).toBeVisible()
-  orders.mockImplementation(async (_venueId, filters) => (filters?.pendingCountOnly ? { pendingCount: 1 } : returned))
-
-  await act(() => vi.advanceTimersByTimeAsync(5_000))
-
-  expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
-  expect(orders).toHaveBeenLastCalledWith('test-venue', { pendingCountOnly: true })
-  expect(orders.mock.calls.filter(([, filters]) => !filters?.pendingCountOnly)).toHaveLength(1)
-  expect(screen.queryByText('PO-TEST-1')).toBeNull()
-
-  const requests = orders.mock.calls.length
-  act(() => focusManager.setFocused(false))
-  await act(() => vi.advanceTimersByTimeAsync(10_000))
-  expect(orders).toHaveBeenCalledTimes(requests)
-})
-
-it.each(['', '?pendientes=1'])('r25-3: an old server never displays or polls Por enviar (%s)', async search => {
-  vi.useFakeTimers()
-  focusManager.setFocused(true)
-  const orders = mount(search, async () => ({ data: returned.data }))
-  await act(() => vi.advanceTimersByTimeAsync(30))
-  expect(screen.queryByRole('button', { name: /autoReview\.(pending|filter)/ })).toBeNull()
-  expect(screen.getByText('PO-TEST-1')).toBeVisible()
-  expect(orders).not.toHaveBeenCalledWith('test-venue', { pendingCountOnly: true })
-  const requests = orders.mock.calls.length
+  expect(screen.getByText('autoReview.sending')).toBeVisible()
+  email = { state: 'FAILED', uncertain: true }
+  const historyRequests = () => requests.mock.calls.filter(([path]) => path === historyPath)
   await act(() => vi.advanceTimersByTimeAsync(15_000))
-  expect(orders).toHaveBeenCalledTimes(requests)
+  expect(historyRequests()).toHaveLength(1)
+  act(() => {
+    socket.emit('auto_reorder_order_updated', { venueId: 'test-venue', purchaseOrderId: sent.id })
+  })
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByText('autoReview.emailUncertain')).toBeVisible()
+  expect(screen.getByText('statuses.SENT')).toBeVisible()
+  expect(historyRequests()).toHaveLength(2)
 })
 
 it('r25-4: displays the line count without loading the order items', async () => {
   const { items: _items, ...row } = returned.data[0]
-  mount('?pendientes=1', async () => ({ ...returned, data: [{ ...row, _count: { items: 12 } }] }))
+  mount('?pendientes=1', () => ({ ...returned, data: [{ ...row, _count: { items: 12 } }] }))
   expect(await screen.findByText('items.count 12')).toBeVisible()
 })

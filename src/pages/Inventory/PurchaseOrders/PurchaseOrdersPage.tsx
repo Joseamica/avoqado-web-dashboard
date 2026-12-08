@@ -1,5 +1,6 @@
 import { useMemo, useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isAxiosError } from 'axios'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -20,6 +21,8 @@ import {
 import { supplierService } from '@/services/supplier.service'
 import { StaffRole } from '@/types'
 import DataTable from '@/components/data-table'
+import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
+import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -122,43 +125,50 @@ export default function PurchaseOrdersPage() {
     }
   }, [])
 
-  // Build filters for backend
-  const filters: PurchaseOrderFilters = useMemo(() => {
-    if (pendingRequested) return { pendingOnly: true, pendingPage, search: debouncedSearchTerm }
-    const f: PurchaseOrderFilters = {}
-    if (selectedStatuses.length > 0) f.status = selectedStatuses
-    if (debouncedSearchTerm) f.search = debouncedSearchTerm
-    return f
-  }, [selectedStatuses, debouncedSearchTerm, pendingRequested, pendingPage])
+  const filters: PurchaseOrderFilters = useMemo(
+    () => ({
+      ...(selectedStatuses.length > 0 && { status: selectedStatuses }),
+      ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
+    }),
+    [selectedStatuses, debouncedSearchTerm],
+  )
 
-  // Fetch purchase orders
-  const listQuery = useQuery<OrdersResponse>({
-    queryKey: ['purchase-orders', venue?.id, filters],
-    queryFn: () => purchaseOrderService.getPurchaseOrders(venue!.id, filters),
-    enabled: !!venue,
-    placeholderData: (previous, previousQuery) => {
-      const previousFilters = previousQuery?.queryKey[2] as PurchaseOrderFilters | undefined
-      if (previousQuery?.queryKey[1] === venue?.id && !!previousFilters?.pendingOnly === pendingRequested) return previous
-    },
-    // A socket follows the signed-in venue, which can differ from the open page.
-    refetchInterval: query => (pendingRequested && typeof query.state.data?.pendingCount === 'number' ? 5_000 : false),
-  })
   const venueId = venue?.id
-  const { data: purchaseOrders, isLoading } = listQuery
-  const listSupportsPending = typeof purchaseOrders?.pendingCount === 'number'
-  const pendingOnly = pendingRequested && (!purchaseOrders || listSupportsPending)
-  const countEnabled = !!venueId && !pendingRequested && listSupportsPending
-  const pendingCountQuery = useQuery<OrdersResponse>({
-    queryKey: ['purchase-orders', venueId, 'pending-count'],
-    queryFn: () => purchaseOrderService.getPurchaseOrders(venueId!, { pendingCountOnly: true }),
-    enabled: countEnabled,
-    refetchInterval: query => (countEnabled && typeof query.state.data?.pendingCount === 'number' ? 5_000 : false),
-    refetchIntervalInBackground: false,
+  const pendingUnavailableKey = `purchase-orders-pending-unavailable:${venueId}`
+  const showPending = !!venueId && !sessionStorage.getItem(pendingUnavailableKey)
+  const pendingOnly = pendingRequested && showPending
+  const historyQuery = useQuery<OrdersResponse>({
+    queryKey: ['purchase-orders', venueId, filters],
+    queryFn: () => purchaseOrderService.getPurchaseOrders(venueId!, filters),
+    enabled: !!venueId && !pendingOnly,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId ? previous : undefined),
+  })
+  const pendingQuery = useQuery<OrdersResponse>({
+    queryKey: pendingOnly
+      ? ['purchase-orders', venueId, 'pending-page', pendingPage, debouncedSearchTerm]
+      : ['purchase-orders', venueId, 'pending-count'],
+    queryFn: async () => {
+      try {
+        return await purchaseOrderService.getPendingPurchaseOrders(
+          venueId!,
+          pendingOnly ? { page: pendingPage, search: debouncedSearchTerm } : { countOnly: true },
+        )
+      } catch (error) {
+        const status = isAxiosError(error) ? error.response?.status : undefined
+        if (status && status >= 400 && status < 500) sessionStorage.setItem(pendingUnavailableKey, '1')
+        throw error
+      }
+    },
+    enabled: showPending,
+    placeholderData: (previous, previousQuery) =>
+      pendingOnly && previousQuery?.queryKey[1] === venueId && previousQuery.queryKey[2] === 'pending-page' ? previous : undefined,
+    // A socket follows the signed-in venue, which can differ from the open page.
+    refetchInterval: query => (showPending && query.state.status === 'success' ? 5_000 : false),
     retry: false,
   })
-  const countFromProbe = pendingCountQuery.data?.pendingCount
-  const pendingCount = pendingRequested || !countEnabled ? purchaseOrders?.pendingCount : (countFromProbe ?? purchaseOrders?.pendingCount)
-  const showPending = typeof pendingCount === 'number' || (pendingOnly && !purchaseOrders && typeof countFromProbe === 'number')
+  const listQuery = pendingOnly ? pendingQuery : historyQuery
+  const { data: purchaseOrders, isLoading } = listQuery
+  const pendingCount = pendingQuery.data?.pendingCount
   useEffect(() => {
     if (!venueId || !socket) return
     const refresh = async () => {
@@ -179,9 +189,9 @@ export default function PurchaseOrdersPage() {
   const pagination = purchaseOrders?.pagination
   const pendingPages = Math.max(1, Math.ceil((pagination?.total ?? 0) / (pagination?.pageSize ?? 20)))
   useEffect(() => {
-    if (pendingOnly && !listQuery.isPlaceholderData && pendingPage > pendingPages) setPendingPage(pendingPages)
-  }, [pendingOnly, listQuery.isPlaceholderData, pendingPage, pendingPages])
-  useEffect(() => setPendingPage(1), [venue?.id, pendingOnly])
+    if (pendingOnly && pagination && !listQuery.isPlaceholderData && pendingPage > pendingPages) setPendingPage(pendingPages)
+  }, [pendingOnly, pagination, listQuery.isPlaceholderData, pendingPage, pendingPages])
+  useEffect(() => setPendingPage(1), [venueId, pendingOnly, debouncedSearchTerm])
 
   // Fetch suppliers for filter
   const suppliersQuery = useQuery({
@@ -487,7 +497,8 @@ export default function PurchaseOrdersPage() {
         header: t('columns.status'),
         cell: ({ row }) => {
           const { variant, className } = getStatusBadgeColor(row.original.status)
-          const emailState = row.original.autoReorderReview?.state
+          const email = row.original.autoReorderReview
+          const emailState = email?.state
           return (
             <div>
               <Badge variant={variant} className={className}>
@@ -495,13 +506,15 @@ export default function PurchaseOrdersPage() {
                   ? t('autoReview.pending')
                   : t(`statuses.${row.original.status}`)}
               </Badge>
-              {emailState && emailState !== 'PENDING' && (
+              {emailState && emailState !== 'PENDING' && (emailState === 'SENT' || row.original.status === PurchaseOrderStatus.SENT) && (
                 <div className="mt-1 text-sm text-muted-foreground">
                   {emailState === 'SENDING'
                     ? t('autoReview.sending')
                     : emailState === 'SENT'
                       ? t('autoReview.emailSent')
-                      : t('autoReview.emailFailed')}
+                      : email?.state === 'FAILED' && email.uncertain
+                        ? t('autoReview.emailUncertain')
+                        : t('autoReview.emailFailed')}
                 </div>
               )}
             </div>
@@ -736,17 +749,6 @@ export default function PurchaseOrdersPage() {
               {pendingCount == null ? t('autoReview.pending') : t('autoReview.filter', { count: pendingCount })}
             </Button>
           )}
-          {countEnabled && pendingCountQuery.isError && (
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={t('autoReview.retryCount')}
-              disabled={pendingCountQuery.isFetching}
-              onClick={() => void pendingCountQuery.refetch()}
-            >
-              {t('common:retry')}
-            </Button>
-          )}
           {!pendingOnly && <>
           {/* Order Number Filter */}
           <FilterPill
@@ -907,6 +909,16 @@ export default function PurchaseOrdersPage() {
           />
         </div>
 
+        {showPending && !pendingOnly && falloDeCarga(pendingQuery) && (
+          <SummaryQueryBoundary
+            isError
+            message={t('autoReview.pendingLoadError')}
+            retryLabel={t('common:retry')}
+            onRetry={() => void pendingQuery.refetch()}
+          >
+            {null}
+          </SummaryQueryBoundary>
+        )}
         {/* Table */}
         <DataTable<OrderListRow>
           query={listQuery}
@@ -921,13 +933,25 @@ export default function PurchaseOrdersPage() {
 
         {pendingOnly && pendingPages > 1 && (
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <Button variant="outline" size="sm" disabled={pendingPage <= 1 || listQuery.isFetching}
-              onClick={() => setPendingPage(pendingPage - 1)}>{t('common:previous')}</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pendingPage <= 1 || listQuery.isFetching}
+              onClick={() => setPendingPage(pendingPage - 1)}
+            >
+              {t('common:previous')}
+            </Button>
             <span className="text-sm text-muted-foreground">
               {t('autoReview.page', { page: pendingPage, pages: pendingPages, count: pagination?.total ?? 0 })}
             </span>
-            <Button variant="outline" size="sm" disabled={pendingPage >= pendingPages || listQuery.isFetching}
-              onClick={() => setPendingPage(pendingPage + 1)}>{t('common:next')}</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pendingPage >= pendingPages || listQuery.isFetching}
+              onClick={() => setPendingPage(pendingPage + 1)}
+            >
+              {t('common:next')}
+            </Button>
           </div>
         )}
 
