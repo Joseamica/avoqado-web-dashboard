@@ -120,7 +120,12 @@ export default function PurchaseOrderDetailPage() {
       return respuesta
     },
     enabled: !!venue && !!poId,
-    refetchInterval: query => (query.state.data?.data?.autoReorderReview?.state === 'SENDING' ? 3_000 : false),
+    refetchInterval: query => {
+      const state = query.state.data?.data?.autoReorderReview?.state
+      if (state === 'SENDING') return 3_000
+      // La liga puede abrir una sucursal distinta de la del socket y perder el aviso de rebote.
+      return state === 'SENT' ? 180_000 : false
+    },
   })
   const { data: response, isLoading } = purchaseOrderQuery
 
