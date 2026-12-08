@@ -12,6 +12,7 @@ import {
   Unit,
   CreatePurchaseOrderDto,
   PurchaseOrderStatus,
+  guardadoSinConfirmar,
   ordenCambioMientrasLaEditabas,
 } from '@/services/purchaseOrder.service'
 import { rawMaterialsApi } from '@/services/inventory.service'
@@ -233,6 +234,9 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   // Reset form when duplicateFrom or purchaseOrder changes (for edit/duplicate mode).
   // D43 (Codex r1 #7): sólo al abrir o al cambiar de orden; una recarga de la misma orden ya no borra lo que se está editando.
   const llenadoPara = useRef<string | null>(null)
+  // D51 (Codex r1 #2): la versión es la de los datos con que se llenó el formulario, no la de una recarga posterior. Con la de la
+  // recarga, «Guardar» mandaba lo viejo como si lo hubiera visto y pisaba el cambio de otra persona.
+  const versionAlAbrir = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!open) {
       llenadoPara.current = null
@@ -241,6 +245,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     const clave = sourceData ? `${isEditMode ? 'editar' : 'duplicar'}:${sourceData.id ?? ''}` : 'nueva'
     if (llenadoPara.current === clave) return
     llenadoPara.current = clave
+    versionAlAbrir.current = isEditMode ? sourceData?.updatedAt : undefined
     // console.log('🔄 useEffect triggered:', { open, hasSourceData: !!sourceData, isEditMode, isDuplicateMode })
 
     if (open && sourceData) {
@@ -378,7 +383,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   const updateMutation = useMutation({
     // D51: con la versión con que se abrió; si otra persona la cambió mientras tanto, el SERVIDOR no guarda encima.
     mutationFn: (data: CreatePurchaseOrderDto) =>
-      purchaseOrderService.updatePurchaseOrder(venue!.id, purchaseOrder.id, { ...data, version: purchaseOrder.updatedAt }),
+      purchaseOrderService.updatePurchaseOrder(venue!.id, purchaseOrder.id, { ...data, version: versionAlAbrir.current }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
@@ -390,6 +395,12 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       if (ordenCambioMientrasLaEditabas(error)) {
         queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
         toast({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
+        handleClose()
+        return
+      }
+      if (guardadoSinConfirmar(error)) {
+        queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
+        toast({ description: t('messages.unconfirmedSave'), variant: 'destructive' })
         handleClose()
         return
       }

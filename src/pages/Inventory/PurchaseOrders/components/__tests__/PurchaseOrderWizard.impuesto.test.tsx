@@ -183,12 +183,37 @@ describe('Orden de compra: impuesto', () => {
   it('si la orden cambió mientras se editaba (409), avisa «cambió mientras la editabas»', async () => {
     const user = userEvent.setup()
     vi.mocked(purchaseOrderService.updatePurchaseOrder).mockRejectedValue({
-      response: { status: 409, data: { code: 'PURCHASE_ORDER_CHANGED', message: 'La orden cambió mientras la editabas; ábrela de nuevo.' } },
+      response: {
+        status: 409,
+        data: { code: 'PURCHASE_ORDER_CHANGED', message: 'La orden cambió mientras la editabas; ábrela de nuevo.' },
+      },
     })
     abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
     await screen.findByText('IVA (16%)')
     await user.click(screen.getByRole('button', { name: 'actions.save' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.changedWhileEditing', variant: 'destructive' }))
+    expect(toast).not.toHaveBeenCalledWith({ description: 'messages.updateError', variant: 'destructive' })
+  })
+
+  it('si la orden se recarga mientras se edita, «Guardar» manda la versión con que se abrió (Codex r1 #2)', async () => {
+    const user = userEvent.setup()
+    const { rerender } = abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
+    await screen.findByText('IVA (16%)')
+    rerender(orden({ updatedAt: '2026-12-07T18:05:00.000Z' })) // otra persona guardó; el formulario conserva lo que se vio
+    await user.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(purchaseOrderService.updatePurchaseOrder).mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
+  })
+
+  it('si se pierde la respuesta al guardar, dice que no se pudo confirmar en vez de «error» (Codex r1 #6)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockRejectedValue(
+      Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }),
+    )
+    abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedSave', variant: 'destructive' }))
     expect(toast).not.toHaveBeenCalledWith({ description: 'messages.updateError', variant: 'destructive' })
   })
 })

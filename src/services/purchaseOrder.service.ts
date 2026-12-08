@@ -295,7 +295,13 @@ export const purchaseOrderService = {
    * Update an existing purchase order (only allowed in DRAFT status)
    */
   updatePurchaseOrder: async (venueId: string, poId: string, dto: UpdatePurchaseOrderDto) => {
-    const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}`, dto)
+    // D51: con `version`, sin el reintento automático de `api.ts`: repetir una respuesta perdida con la misma versión daría un 409
+    // aunque el primero sí se guardó.
+    const { data } = await api.put(
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}`,
+      dto,
+      dto.version ? { repetible: false } : undefined,
+    )
     return data
   },
 
@@ -364,7 +370,11 @@ export const purchaseOrderService = {
    * Update purchase order fees (tax rate and/or commission rate)
    */
   updatePurchaseOrderFees: async (venueId: string, poId: string, fees: { taxRate?: number; commissionRate?: number; version?: string }) => {
-    const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/fees`, fees)
+    const { data } = await api.put(
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/fees`,
+      fees,
+      fees.version ? { repetible: false } : undefined, // D51: igual que al editar la orden
+    )
     return data
   },
 
@@ -512,4 +522,10 @@ export function getStatusBadgeColor(status: PurchaseOrderStatus): {
 export const ordenCambioMientrasLaEditabas = (error: unknown): boolean => {
   const r = (error as { response?: { status?: number; data?: { code?: string } } })?.response
   return r?.status === 409 && r?.data?.code === 'PURCHASE_ORDER_CHANGED'
+}
+
+/** Se perdió la respuesta (D51, Codex r1 #6): no se sabe si el SERVIDOR guardó, así que la pantalla no dice «error». */
+export const guardadoSinConfirmar = (error: unknown): boolean => {
+  const e = error as { response?: unknown; code?: string; message?: string } | null
+  return !!e && !e.response && (['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(e.code ?? '') || e.message === 'Network Error')
 }

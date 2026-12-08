@@ -68,8 +68,9 @@ afterEach(() => {
 function mount(value = order) {
   vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
   vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockResolvedValue({ data: value } as any)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/orders/po']}>
         <Routes>
           <Route path="/orders/:poId" element={<PurchaseOrderDetailPage />} />
@@ -77,6 +78,7 @@ function mount(value = order) {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return client
 }
 
 it('shows purchase quantity in kg while inventory stores grams', async () => {
@@ -625,4 +627,40 @@ it('si la orden cambió mientras se editaban las tarifas (409), avisa «cambió 
   await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.changedWhileEditing', variant: 'destructive' }))
   await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(lecturas))
   expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
+})
+
+it('si la orden se recarga con el diálogo de tarifas abierto, «Guardar» manda la versión con que se abrió (Codex r1 #2)', async () => {
+  const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockResolvedValue({ success: true })
+  const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:00:00.123Z' })
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  // Otra persona guardó: la recarga trae una versión nueva, pero el formulario sigue con lo que se vio al abrir.
+  const get = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  get.mockResolvedValue({ data: { ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:05:00.000Z' } } as any)
+  const lecturas = get.mock.calls.length
+  await client.invalidateQueries()
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(lecturas))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  expect(fees.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
+})
+
+it('si se pierde la respuesta al guardar las tarifas, dice que no se pudo confirmar y vuelve a leer la orden (Codex r1 #6)', async () => {
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockRejectedValue(
+    Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }),
+  )
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  const get = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  const lecturas = get.mock.calls.length
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedSave', variant: 'destructive' }))
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(lecturas))
+})
+
+it('las tarifas con versión se guardan sin el reintento automático (Codex r1 #6)', async () => {
+  const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
+  await purchaseOrderService.updatePurchaseOrderFees('v1', 'po1', { taxRate: 0.16, version: '2026-12-07T18:00:00.123Z' })
+  await purchaseOrderService.updatePurchaseOrder('v1', 'po1', { notes: 'x', version: '2026-12-07T18:00:00.123Z' } as any)
+  expect(put.mock.calls[0][2]).toEqual({ repetible: false })
+  expect(put.mock.calls[1][2]).toEqual({ repetible: false })
 })

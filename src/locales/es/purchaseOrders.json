@@ -304,6 +304,7 @@
     "updateSuccess": "Orden de compra actualizada exitosamente",
     "updateError": "Error al actualizar la orden de compra",
     "changedWhileEditing": "La orden cambió mientras la editabas; ábrela de nuevo.",
+    "unconfirmedSave": "No se pudo confirmar si se guardó. Revisa la orden antes de volver a guardar.",
     "approveSuccess": "Orden aprobada exitosamente",
     "approveError": "Error al aprobar la orden",
     "receiveSuccess": "Orden recibida exitosamente",

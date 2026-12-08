@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useReducer } from 'react'
+import { useMemo, useState, useEffect, useReducer, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -26,7 +26,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ArrowLeft, Package, Edit, Loader2, MoreHorizontal } from 'lucide-react'
 import { POActions } from './components/POActions'
 import { CampoNumero } from './components/CampoNumero'
-import { getStatusBadgeColor, ordenCambioMientrasLaEditabas } from '@/services/purchaseOrder.service'
+import { getStatusBadgeColor, guardadoSinConfirmar, ordenCambioMientrasLaEditabas } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -79,6 +79,8 @@ export default function PurchaseOrderDetailPage() {
   const { toast } = useToast()
 
   const [editFeesOpen, setEditFeesOpen] = useState(false)
+  // D51 (Codex r1 #2): la versión con que se abrió el diálogo de tarifas, no la de una recarga mientras estaba abierto.
+  const versionDeTarifas = useRef<string | undefined>(undefined)
   const [editingFees, setEditingFees] = useState({ taxRate: 0, commissionRate: 0 })
 
   // hz:a66e7173:D14 (founder 4-dic «A») · Lo que el usuario capturó y todavía no se guarda: CUÁNTOS LLEGARON AHORA de cada
@@ -217,7 +219,7 @@ export default function PurchaseOrderDetailPage() {
   const updateFeesMutation = useMutation({
     // D51: con la versión con que se abrió la orden; si cambió mientras tanto, el SERVIDOR no guarda encima.
     mutationFn: (fees: { taxRate?: number; commissionRate?: number }) =>
-      purchaseOrderService.updatePurchaseOrderFees(venue!.id, poId!, { ...fees, version: purchaseOrder?.updatedAt }),
+      purchaseOrderService.updatePurchaseOrderFees(venue!.id, poId!, { ...fees, version: versionDeTarifas.current }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
@@ -229,6 +231,12 @@ export default function PurchaseOrderDetailPage() {
         queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
         setEditFeesOpen(false)
         toast({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
+        return
+      }
+      if (guardadoSinConfirmar(error)) {
+        queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
+        setEditFeesOpen(false)
+        toast({ description: t('messages.unconfirmedSave'), variant: 'destructive' })
         return
       }
       toast({
@@ -414,6 +422,7 @@ export default function PurchaseOrderDetailPage() {
         taxRate: Math.round(purchaseOrder.taxRate * 1e6) / 1e4,
         commissionRate: Math.round(purchaseOrder.commissionRate * 1e6) / 1e4,
       })
+      versionDeTarifas.current = purchaseOrder.updatedAt
       setEditFeesOpen(true)
     }
   }
