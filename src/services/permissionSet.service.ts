@@ -1,5 +1,5 @@
 import api from '@/api'
-import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
+import type { AxiosRequestConfig } from 'axios'
 
 export interface PermissionSet {
   id: string
@@ -40,7 +40,7 @@ export interface DuplicatePermissionSetRequest {
 }
 
 export const permissionSetService = {
-  async getAll(venueId: string, config?: ConfigDeLectura): Promise<{ success: boolean; data: PermissionSet[] }> {
+  async getAll(venueId: string, config?: AxiosRequestConfig): Promise<{ success: boolean; data: PermissionSet[] }> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/permission-sets`, config)
     return response.data
   },

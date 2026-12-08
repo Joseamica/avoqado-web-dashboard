@@ -1,4 +1,4 @@
-import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
+import type { AxiosRequestConfig } from 'axios'
 import api from '@/api'
 import { RoleConfig, RoleConfigInput, RoleConfigResponse } from '@/types'
 
@@ -16,7 +16,7 @@ export const roleConfigService = {
    *
    * @permission role-config:read (MANAGER+)
    */
-  async getRoleConfigs(venueId: string, config?: ConfigDeLectura): Promise<RoleConfigResponse> {
+  async getRoleConfigs(venueId: string, config?: AxiosRequestConfig): Promise<RoleConfigResponse> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/role-config`, config)
     return response.data
   },

@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
+import { usePermissionSets } from '@/hooks/use-permission-sets'
 
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
+import { PLAZO_DE_LECTURA } from '@/lib/reintentoSinPermiso'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,7 +19,7 @@ import { StaffRole } from '@/types'
 import { PermissionGate } from '@/components/PermissionGate'
 import { getModifiableRoles, PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import rolePermissionService from '@/services/rolePermission.service'
-import permissionSetService, { type PermissionSet } from '@/services/permissionSet.service'
+import { type PermissionSet } from '@/services/permissionSet.service'
 import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
 import { useCategoriasVisibles } from './components/useCasillasVisibles'
 import { nivelDeLaLista, type NivelDeLaLista } from '@/lib/permissions/nivelesDePermisos'
@@ -90,21 +91,16 @@ export default function RolePermissions() {
   // Fetch all role permissions
   const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
-    // 30 s en total, reintentos incluidos (Codex r17 #7); la misma lectura que la del editor.
-    queryFn: leerConPlazoTotal(config => rolePermissionService.getAllRolePermissions(venueId!, config)),
+    // La misma lectura que la del editor: 30 s de plazo de axios, sin reintentos (D25).
+    queryFn: ({ signal }) => rolePermissionService.getAllRolePermissions(venueId!, { timeout: PLAZO_DE_LECTURA, signal }),
     enabled: !!venueId,
     retry: false,
   })
   const { data: rolePermissionsData, isLoading } = rolePermissionsQuery
 
-  // Fetch permission sets
-  // También 30 s en total y con su propio aviso si falla: un error no puede verse como «no hay conjuntos» (Codex r19 #3 y #4).
-  const permissionSetsQuery = useQuery({
-    queryKey: ['permission-sets', venueId],
-    queryFn: leerConPlazoTotal(config => permissionSetService.getAll(venueId!, config)),
-    enabled: !!venueId,
-    retry: false,
-  })
+  // Conjuntos: la misma lectura que «Editar miembro» y con su propio aviso si falla: un error no puede verse como «no hay conjuntos»
+  // (Codex r19 #3, r20 #2).
+  const permissionSetsQuery = usePermissionSets(venueId)
   const { data: permissionSetsData, isLoading: isLoadingPermSets } = permissionSetsQuery
 
   // Build role rows

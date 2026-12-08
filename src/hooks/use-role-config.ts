@@ -11,7 +11,7 @@ import { RoleConfig, RoleConfigInput, StaffRole } from '@/types'
 import { useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { deriveBusinessCategory, getSectorRoleDisplayNames } from '@/config/sector-terminology'
-import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
+import { PLAZO_DE_LECTURA } from '@/lib/reintentoSinPermiso'
 
 /**
  * Query key for role configs
@@ -51,10 +51,10 @@ export function useRoleConfig() {
   const configQuery = useQuery({
     queryKey: roleConfigQueryKey(effectiveVenueId),
     // Con límite: una lectura que no contesta no deja «Apariencia» en gris para siempre; falla y sale «Reintentar» (Codex r13 #4).
-    // 30 s en total, reintentos incluidos (Codex r17 #7).
-    queryFn: leerConPlazoTotal(config => roleConfigService.getRoleConfigs(effectiveVenueId!, config)),
+    queryFn: ({ signal }) => roleConfigService.getRoleConfigs(effectiveVenueId!, { timeout: PLAZO_DE_LECTURA, signal }),
     enabled: !!effectiveVenueId,
-    staleTime: 5 * 60 * 1000, // 5 minutes - configs don't change often
+    // Sin `staleTime`: con el default de TanStack los nombres se releen al volver a la pestaña o al abrir otra pantalla. Con 5 min,
+    // «Equipo» en otra pestaña seguía diciendo el nombre anterior tras renombrar el puesto (Codex r20 #4, hz:a3cf9914:D25).
     gcTime: 30 * 60 * 1000, // 30 minutes cache
     // Roles sin `role-config:read` reciben 403 y se quedan con los nombres por defecto: reintentar no cambia eso.
     retry: false,

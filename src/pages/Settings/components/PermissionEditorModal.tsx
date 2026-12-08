@@ -8,7 +8,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
+import { PLAZO_DE_LECTURA } from '@/lib/reintentoSinPermiso'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
@@ -188,8 +188,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
     // Con límite: una lectura colgada no deja el editor esperando para siempre; falla y sale «Reintentar» (Codex r15 #5).
-    // 30 s en total, reintentos incluidos (Codex r17 #7).
-    queryFn: leerConPlazoTotal(config => rolePermissionService.getAllRolePermissions(venueId, config)),
+    // 30 s de plazo de axios, sin reintentos (D25): la misma lectura que la tabla.
+    queryFn: ({ signal }) => rolePermissionService.getAllRolePermissions(venueId, { timeout: PLAZO_DE_LECTURA, signal }),
     enabled: !!venueId && open,
     retry: false,
   })
@@ -197,7 +197,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`), no del mapa viejo de este repo.
   const jerarquiaQuery = useQuery({
     queryKey: ['roleHierarchyInfo'],
-    queryFn: leerConPlazoTotal(config => rolePermissionService.getRoleHierarchyInfo(config)),
+    queryFn: ({ signal }) => rolePermissionService.getRoleHierarchyInfo({ timeout: PLAZO_DE_LECTURA, signal }),
     enabled: open,
     retry: false,
   })

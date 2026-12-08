@@ -1,4 +1,4 @@
-import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
+import type { AxiosRequestConfig } from 'axios'
 import api from '@/api'
 import { StaffRole } from '@/types'
 
@@ -103,7 +103,7 @@ export const rolePermissionService = {
    * Get all role permissions for a venue
    * Returns both custom and default permissions for each role
    */
-  async getAllRolePermissions(venueId: string, config?: ConfigDeLectura): Promise<AllRolePermissionsResponse> {
+  async getAllRolePermissions(venueId: string, config?: AxiosRequestConfig): Promise<AllRolePermissionsResponse> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/role-permissions`, config)
     return response.data
   },
@@ -187,7 +187,7 @@ export const rolePermissionService = {
    * Get role hierarchy information
    * Returns which roles can modify which other roles, critical permissions, etc.
    */
-  async getRoleHierarchyInfo(config?: ConfigDeLectura): Promise<RoleHierarchyResponse> {
+  async getRoleHierarchyInfo(config?: AxiosRequestConfig): Promise<RoleHierarchyResponse> {
     const response = await api.get('/api/v1/dashboard/role-permissions/hierarchy', config)
     return response.data
   },
