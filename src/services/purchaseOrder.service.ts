@@ -163,6 +163,8 @@ export interface PurchaseOrderItemInput {
 
 export interface CreatePurchaseOrderDto {
   operationId?: string
+  allowDuplicate?: boolean
+  expectedStaffId?: string
   status?: PurchaseOrderStatus.CONFIRMED
   supplierId: string
   orderDate: string

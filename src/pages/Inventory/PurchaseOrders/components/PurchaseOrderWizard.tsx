@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAuth } from '@/context/AuthContext'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { supplierService, CreateSupplierDto } from '@/services/supplier.service'
 import {
@@ -130,22 +131,31 @@ interface PurchaseOrderWizardProps {
 
 export function PurchaseOrderWizard(props: PurchaseOrderWizardProps) {
   const { venue } = useCurrentVenue()
+  const { user } = useAuth()
   if (!props.open) return null
   const sourceId = props.mode === 'edit' ? props.purchaseOrder?.id : props.duplicateFrom?.id
-  return <PurchaseOrderForm key={`${venue?.id}:${props.mode}:${sourceId}`} {...props} />
+  return <PurchaseOrderForm key={`${venue?.id}:${user?.id}:${props.mode}:${sourceId}`} {...props} userId={user?.id} />
 }
 
-function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode = 'create', operationId }: PurchaseOrderWizardProps) {
+function PurchaseOrderForm({
+  open,
+  onClose,
+  purchaseOrder,
+  duplicateFrom,
+  mode = 'create',
+  operationId,
+  userId,
+}: PurchaseOrderWizardProps & { userId?: string }) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { t: tv } = useTranslation('variants')
   const { getShortLabel } = useUnitTranslation()
-  const { venue } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const isEditMode = mode === 'edit' && !!purchaseOrder
   const isDuplicateMode = mode === 'create' && !!duplicateFrom
   const { can } = useAccess()
   const canCreate = can('inventory:create')
   const canUpdate = can('inventory:update')
-  const canSubmit = isEditMode || (canCreate && canUpdate)
+  const canSubmit = isEditMode || (!!userId && canCreate && canUpdate)
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -158,6 +168,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
 
   // Expanded supplier form state
   const [isCreatingNewSupplier, setIsCreatingNewSupplier] = useState(false)
+  const createdSupplier = useRef<{ id: string; name: string } | undefined>(undefined)
   const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({
     name: '',
     email: '',
@@ -307,6 +318,15 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
   // Mutations
   const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
     operationId,
+    createRecovery:
+      !isEditMode && venue?.id && userId
+        ? {
+            userId,
+            venueId: venue.id,
+            orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
+            canConfirm: canSubmit,
+          }
+        : undefined,
     send: ({ venueId, orderId, data }) =>
       orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
     errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
@@ -445,11 +465,18 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
     }
 
     if (!venue) return
-    guardar.save(venue.id, isEditMode ? purchaseOrder.id : undefined, {
-      ...dto,
-      version: versionAlAbrir,
-      status: !isEditMode && !saveAsDraft ? PurchaseOrderStatus.CONFIRMED : undefined,
-    })
+    const status = !isEditMode && !saveAsDraft ? PurchaseOrderStatus.CONFIRMED : undefined
+    const supplierName =
+      suppliers?.data?.find(supplier => supplier.id === values.supplierId)?.name ??
+      (createdSupplier.current?.id === values.supplierId ? createdSupplier.current?.name : undefined) ??
+      (sourceData?.supplierId === values.supplierId ? sourceData?.supplier?.name : undefined)
+    const summary = status ? { supplier: supplierName, total: totales.total } : undefined
+    guardar.save(
+      venue.id,
+      isEditMode ? purchaseOrder.id : undefined,
+      { ...dto, version: versionAlAbrir, status, expectedStaffId: status ? userId : undefined },
+      summary,
+    )
   }
 
   const elegirFamilia = useCallback(
@@ -547,6 +574,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
       {
         onSuccess: newSupplier => {
           toast({ description: t('wizard.supplierCreated') })
+          createdSupplier.current = { id: newSupplier.data.id, name: newSupplier.data.name ?? dto.name }
           form.setValue('supplierId', newSupplier.data.id)
           form.clearErrors('supplierId')
           setIsCreatingNewSupplier(false)
@@ -563,31 +591,33 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
       onClose={onClose}
       title={isEditMode ? t('edit') : t('wizard.title')}
       actions={
-        <div className="flex gap-2">
-          {!isEditMode && (
+        !guardar.showCreatePrompt && (
+          <div className="flex gap-2">
+            {!isEditMode && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleSubmit(true)}
+                disabled={guardar.blocked || !canCreate}
+                className="rounded-full"
+                data-tour="po-wizard-save-draft"
+              >
+                {t('wizard.saveDraft')}
+              </Button>
+            )}
             <Button
               type="button"
-              variant="outline"
-              onClick={() => handleSubmit(true)}
-              disabled={guardar.blocked || !canCreate}
+              onClick={() => handleSubmit(false)}
+              disabled={guardar.blocked || !canSubmit}
+              aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
               className="rounded-full"
-              data-tour="po-wizard-save-draft"
+              data-tour="po-wizard-submit"
             >
-              {t('wizard.saveDraft')}
+              {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isEditMode ? t('actions.save') : t('wizard.submit')}
             </Button>
-          )}
-          <Button
-            type="button"
-            onClick={() => handleSubmit(false)}
-            disabled={guardar.blocked || !canSubmit}
-            aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
-            className="rounded-full"
-            data-tour="po-wizard-submit"
-          >
-            {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isEditMode ? t('actions.save') : t('wizard.submit')}
-          </Button>
-        </div>
+          </div>
+        )
       }
     >
       <div className="max-w-4xl mx-auto px-6 py-8">
@@ -598,7 +628,7 @@ function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode =
           </p>
         )}
         <Form {...form}>
-          <fieldset disabled={guardar.blocked} className="space-y-6">
+          <fieldset hidden={guardar.showCreatePrompt} disabled={guardar.blocked} className="space-y-6">
             {/* Expanded New Supplier Form */}
             {isCreatingNewSupplier && (
               <Card>
