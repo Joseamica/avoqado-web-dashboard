@@ -66,6 +66,7 @@ type ArticuloComprable = { id: string; name: string; unit: string; kind: 'RAW_MA
 // soportara: el formulario ni siquiera dejaba armar la orden.
 const orderItemSchema = z
   .object({
+    lineId: z.string().optional(),
     rawMaterialId: z.string().optional(),
     productId: z.string().optional(),
     quantityOrdered: z.number().positive('Cantidad debe ser mayor a 0'),
@@ -218,6 +219,7 @@ function PurchaseOrderForm({
           notes: sourceData.notes || '',
           items:
             sourceData.items?.map((item: any) => ({
+              lineId: isEditMode ? item.id : undefined,
               rawMaterialId: item.rawMaterial?.id || item.rawMaterialId || undefined,
               productId: item.product?.id || item.productId || undefined,
               quantityOrdered: Number(item.quantityOrdered),
@@ -315,13 +317,24 @@ function PurchaseOrderForm({
   )
 
   // Mutations
+  const supplierInFlight = useRef(false)
+  const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
+    mutationFn: ({ venueId, data }: { venueId: string; data: CreateSupplierDto }) =>
+      supplierService.createSupplier(venueId, data, AbortSignal.timeout(20_000)),
+    networkMode: 'always',
+    retry: false,
+    onSuccess: (_supplier, { venueId }) => {
+      void queryClient.invalidateQueries({ queryKey: ['suppliers', venueId] })
+    },
+  })
+
   const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
     operationId,
     createConfirmation: isEditMode
       ? undefined
       : {
           orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
-          canConfirm: canSubmit,
+          canConfirm: canSubmit && !savingSupplier,
           onConfirm: attempt => handleSubmit(false, attempt),
         },
     send: ({ venueId, orderId, data }) =>
@@ -336,25 +349,11 @@ function PurchaseOrderForm({
     },
   })
 
-  const { invalidateAttempt } = guardar
+  const { clearDuplicate } = guardar
   useEffect(() => {
-    const subscription = form.watch(invalidateAttempt)
+    const subscription = form.watch(clearDuplicate)
     return () => subscription.unsubscribe()
-  }, [form, invalidateAttempt])
-
-  const {
-    mutate: createSupplier,
-    reset: resetSupplier,
-    isPending: savingSupplier,
-  } = useMutation({
-    mutationFn: ({ venueId, data }: { venueId: string; data: CreateSupplierDto }) =>
-      supplierService.createSupplier(venueId, data, AbortSignal.timeout(20_000)),
-    networkMode: 'always',
-    retry: false,
-    onSuccess: (_supplier, { venueId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['suppliers', venueId] })
-    },
-  })
+  }, [form, clearDuplicate])
 
   // D43 (Codex r1 #3): el impuesto del diálogo se puede guardar sólo si se pudo leer; al abrirlo se guarda una copia para volver a ella.
   const impuestoAlAbrir = useRef<PurchaseOrderFormValues['tax'] | null>(null)
@@ -376,6 +375,7 @@ function PurchaseOrderForm({
     itemsToSave.every(({ item }, index) => {
       const saved = orderAtOpen.items[index]
       return (
+        item.lineId === saved.id &&
         (item.rawMaterialId || null) === (saved.rawMaterialId ?? null) &&
         (item.productId || null) === (saved.productId ?? null) &&
         item.unit === saved.unit &&
@@ -400,7 +400,7 @@ function PurchaseOrderForm({
   const displayAmount = (amount: number) => (isEditMode ? formatPrice(amount) : `$${amount.toFixed(2)}`)
 
   const handleSubmit = (saveAsDraft: boolean, confirmationAttempt?: number) => {
-    if (!(saveAsDraft ? canCreate : canSubmit)) return
+    if (supplierInFlight.current || !(saveAsDraft ? canCreate : canSubmit)) return
     const values = form.getValues()
 
     // Validate before submitting
@@ -455,6 +455,7 @@ function PurchaseOrderForm({
       shippingZipCode: values.shippingAddress?.type === 'custom' ? values.shippingAddress.zipCode : undefined,
       // Only send valid items (filtered above)
       items: validItems.map(item => ({
+        ...(item.lineId && { id: item.lineId }),
         // Exactamente uno de los dos, nunca ambos ni cadenas vacías: el backend
         // valida la exclusividad en Zod, en el servicio y con un CHECK en la base.
         rawMaterialId: item.rawMaterialId || undefined,
@@ -528,8 +529,8 @@ function PurchaseOrderForm({
     setSupplierComboboxOpen(false)
   }, [supplierSearchValue])
 
-  const handleCancelNewSupplier = useCallback(() => {
-    resetSupplier()
+  const handleCancelNewSupplier = () => {
+    if (supplierInFlight.current || guardar.blocked || guardar.isSaving()) return
     setIsCreatingNewSupplier(false)
     setNewSupplierData({
       name: '',
@@ -543,10 +544,10 @@ function PurchaseOrderForm({
       notes: '',
     })
     form.setValue('supplierId', '')
-  }, [form, resetSupplier])
+  }
 
-  const handleSaveNewSupplier = useCallback(() => {
-    if (!venue) return
+  const handleSaveNewSupplier = () => {
+    if (!venue || supplierInFlight.current || guardar.blocked || guardar.isSaving()) return
     if (!newSupplierData.name?.trim()) {
       toast({
         description: t('validation.supplierNameRequired'),
@@ -568,20 +569,26 @@ function PurchaseOrderForm({
       active: true,
     }
 
+    supplierInFlight.current = true
     createSupplier(
       { venueId: venue.id, data: dto },
       {
         onSuccess: newSupplier => {
           toast({ description: t('wizard.supplierCreated') })
-          form.setValue('supplierId', newSupplier.data.id)
-          form.clearErrors('supplierId')
+          if (!guardar.isSaving()) {
+            form.setValue('supplierId', newSupplier.data.id)
+            form.clearErrors('supplierId')
+          }
           setIsCreatingNewSupplier(false)
           setSupplierSearchValue('')
         },
         onError: () => toast({ description: t('wizard.supplierCreateError'), variant: 'destructive' }),
+        onSettled: () => {
+          supplierInFlight.current = false
+        },
       },
     )
-  }, [venue, newSupplierData, createSupplier, form, toast, t])
+  }
 
   return (
     <FullScreenModal
@@ -598,7 +605,7 @@ function PurchaseOrderForm({
               type="button"
               variant="outline"
               onClick={() => handleSubmit(true)}
-              disabled={guardar.blocked || !canCreate}
+              disabled={guardar.blocked || savingSupplier || !canCreate}
               className="rounded-full"
               data-tour="po-wizard-save-draft"
             >
@@ -608,7 +615,7 @@ function PurchaseOrderForm({
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={guardar.blocked || !canSubmit}
+            disabled={guardar.blocked || savingSupplier || !canSubmit}
             aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
             className="rounded-full"
             data-tour="po-wizard-submit"
@@ -621,6 +628,11 @@ function PurchaseOrderForm({
     >
       <div className="max-w-4xl mx-auto px-6 py-8">
         {guardar.feedback}
+        {guardar.isPending && (
+          <p role="status" className="mb-4 text-sm text-muted-foreground">
+            {t('wizard.savingOrder')}
+          </p>
+        )}
         {!isEditMode && canCreate && !canUpdate && (
           <p id="po-confirm-permission" className="mb-4 text-sm text-muted-foreground">
             {t('wizard.confirmPermissionRequired')}
@@ -642,6 +654,7 @@ function PurchaseOrderForm({
                       variant="ghost"
                       size="sm"
                       onClick={handleCancelNewSupplier}
+                      disabled={savingSupplier}
                       className="text-muted-foreground hover:text-foreground"
                     >
                       {t('wizard.undoChanges')}
@@ -778,7 +791,11 @@ function PurchaseOrderForm({
                       name="supplierId"
                       render={({ field }) => (
                         <FormItem>
-                          <Popover open={supplierComboboxOpen} onOpenChange={setSupplierComboboxOpen} modal={true}>
+                          <Popover
+                            open={supplierComboboxOpen && !guardar.blocked}
+                            onOpenChange={next => setSupplierComboboxOpen(next && !guardar.blocked && !guardar.isSaving())}
+                            modal={true}
+                          >
                             <PopoverTrigger asChild>
                               {!selectedSupplier ? (
                                 <button type="button" className="text-muted-foreground hover:text-foreground text-sm text-left">
@@ -793,6 +810,7 @@ function PurchaseOrderForm({
                                     size="sm"
                                     onClick={e => {
                                       e.stopPropagation()
+                                      if (guardar.isSaving()) return
                                       form.setValue('supplierId', '')
                                     }}
                                     className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
@@ -831,6 +849,7 @@ function PurchaseOrderForm({
                                         key={supplier.id}
                                         value={supplier.id}
                                         onSelect={() => {
+                                          if (guardar.isSaving()) return
                                           form.setValue('supplierId', supplier.id)
                                           form.clearErrors('supplierId')
                                           setSupplierComboboxOpen(false)

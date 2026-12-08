@@ -37,16 +37,14 @@ export function usePurchaseOrderSave<T>({
   const client = useQueryClient()
   const firstOperationId = useRef(openingId)
   const attempt = useRef(0)
+  const inFlight = useRef(false)
   const [uncertain, setUncertain] = useState<SaveRequest<T>>()
   const [duplicate, setDuplicate] = useState<{ attempt: number; reviewed: string[]; order: DuplicateOrder }>()
-  const invalidateAttempt = useCallback(() => {
-    attempt.current++
-    setDuplicate(undefined)
-    setUncertain(undefined)
+  const clearDuplicate = useCallback(() => {
+    if (!inFlight.current) setDuplicate(undefined)
   }, [])
   const [conflict, setConflict] = useState<{ request: SaveRequest<T>; reusedKey: boolean }>()
   const [orderDeleted, setOrderDeleted] = useState(false)
-  const inFlight = useRef(false)
 
   const {
     data: currentOrder,
@@ -81,11 +79,8 @@ export function usePurchaseOrderSave<T>({
     const sent = ++attempt.current
     // Per-call callbacks are disposed with the form. Cache invalidation above uses the original request even after close.
     mutation.mutate(request, {
-      onSuccess: response => {
-        if (attempt.current === sent) onSuccess(response)
-      },
+      onSuccess,
       onError: error => {
-        if (attempt.current !== sent) return
         const response = (error as { response?: SaveErrorResponse } | null)?.response
         const code = response?.data?.code
         const status = response?.status
@@ -144,7 +139,8 @@ export function usePurchaseOrderSave<T>({
   return {
     isPending: mutation.isPending,
     blocked: mutation.isPending || !!uncertain || !!conflict || orderDeleted,
-    invalidateAttempt,
+    clearDuplicate,
+    isSaving: () => inFlight.current,
     save: (venueId: string, orderId: string | undefined, data: T, confirmationAttempt?: number) => {
       if (uncertain || inFlight.current || conflict || orderDeleted) return
       const isConfirmation = confirmationAttempt !== undefined
@@ -214,7 +210,9 @@ export function usePurchaseOrderSave<T>({
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
-            <a href={`${createConfirmation.orderBasePath}/${encodeURIComponent(duplicate.order.id)}`}>{t('messages.viewDuplicateOrder')}</a>
+            <a href={`${createConfirmation.orderBasePath}/${encodeURIComponent(duplicate.order.id)}`} target="_blank" rel="noopener">
+              {t('messages.viewDuplicateOrder')}
+            </a>
           </Button>
           <Button
             type="button"
