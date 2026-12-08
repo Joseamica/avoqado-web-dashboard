@@ -457,6 +457,7 @@
     "emailFailed": "El correo no salió",
     "emailRecipientHelp": "El correo no salió: la dirección del proveedor no es válida. Corrígela en Proveedores y vuelve a enviar el correo.",
     "emailServiceHelp": "No pudimos mandar el correo. Intenta más tarde o avísale al proveedor",
+    "resendUnconfirmed": "No pudimos confirmar si el reenvío salió.",
     "resendConfirmation": "¿Reenviar el pedido a {{proveedor}}? Si ya lo recibió, le llegará otra vez.",
     "resendBlocked": {
       "ORDER_NOT_SENT": "Sólo puedes reenviar el correo mientras la orden siga Enviada y sin recepción.",

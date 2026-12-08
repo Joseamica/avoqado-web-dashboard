@@ -1,4 +1,10 @@
 import api from '@/api'
+import { AxiosError } from 'axios'
+
+function purchaseOrderWriteOptions() {
+  if (!navigator.onLine) throw new AxiosError('Offline', 'ERR_INTERNET_DISCONNECTED')
+  return { repetible: false, signal: AbortSignal.timeout(20_000) }
+}
 
 // ============================================================================
 // ENUMS - Matching Backend EXACTLY
@@ -317,13 +323,21 @@ export const purchaseOrderService = {
   },
 
   confirmAutoReorder: async (venueId: string, poId: string, reviewKey: string) => {
-    await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/confirm-auto-reorder`, { reviewKey })
+    await api.post(
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/confirm-auto-reorder`,
+      { reviewKey },
+      purchaseOrderWriteOptions(),
+    )
   },
 
-  resendAutoReorderEmail: async (venueId: string, poId: string) => {
+  resendAutoReorderEmail: async (venueId: string, poId: string, confirmationKey: string) => {
     const { data } = await api.post<{
       data: Extract<AutoReorderReview, { state: 'SENT' }> | Omit<Extract<AutoReorderReview, { state: 'FAILED' }>, 'revision'>
-    }>(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/resend-auto-reorder-email`)
+    }>(
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/resend-auto-reorder-email`,
+      { confirmationKey },
+      purchaseOrderWriteOptions(),
+    )
     return data.data
   },
 
@@ -363,10 +377,11 @@ export const purchaseOrderService = {
    * Cancel a purchase order
    */
   cancelPurchaseOrder: async (venueId: string, poId: string, reason: string, onlyPendingAutoReorder?: boolean) => {
-    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/cancel`, {
-      reason,
-      onlyPendingAutoReorder,
-    })
+    const { data } = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/cancel`,
+      { reason, onlyPendingAutoReorder },
+      purchaseOrderWriteOptions(),
+    )
     return data
   },
 
@@ -381,7 +396,11 @@ export const purchaseOrderService = {
    * vuelve a enviar con `submitForApproval`.
    */
   rejectPurchaseOrder: async (venueId: string, poId: string, reason: string) => {
-    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/reject`, { reason })
+    const { data } = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/reject`,
+      { reason },
+      purchaseOrderWriteOptions(),
+    )
     return data
   },
 

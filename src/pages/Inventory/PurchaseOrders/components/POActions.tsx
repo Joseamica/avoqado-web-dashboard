@@ -155,6 +155,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
 
   // Cancel mutation
   const cancelMutation = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (reason: string) => purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
@@ -165,7 +167,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     },
     onError: (error: any) => {
       toast({
-        description: error.response?.data?.message || t('actions.cancelError'),
+        description:
+          error.response?.data?.message || t(error.code === 'ERR_INTERNET_DISCONNECTED' ? 'common:errors.offline' : 'actions.cancelError'),
         variant: 'destructive',
       })
     },
@@ -180,6 +183,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   // La diferencia importa para quien captura: una orden cancelada está muerta y hay que
   // rehacerla desde cero; una rechazada se corrige y se reenvía.
   const rejectMutation = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (reason: string) => purchaseOrderService.rejectPurchaseOrder(venueId!, purchaseOrder.id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
@@ -190,7 +195,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     },
     onError: (error: any) => {
       toast({
-        description: error.response?.data?.message || t('actions.rejectError'),
+        description:
+          error.response?.data?.message || t(error.code === 'ERR_INTERNET_DISCONNECTED' ? 'common:errors.offline' : 'actions.rejectError'),
         variant: 'destructive',
       })
     },
@@ -463,13 +469,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
               </div>
               <AlertDialogFooter>
                 <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleRejectConfirm}
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
+                <Button variant="destructive" onClick={handleRejectConfirm} disabled={rejectMutation.isPending}>
                   {rejectMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {t('actions.reject')}
-                </AlertDialogAction>
+                </Button>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -588,10 +591,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleCancelConfirm} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <Button variant="destructive" onClick={handleCancelConfirm} disabled={cancelMutation.isPending}>
               {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.cancelOrder')}
-            </AlertDialogAction>
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

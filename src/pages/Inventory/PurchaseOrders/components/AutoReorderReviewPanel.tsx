@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { isAxiosError } from 'axios'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -9,7 +11,6 @@ import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -43,26 +44,32 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
   const { sendBlockedReason } = state
   const refreshFailed = falloDeCarga(orderQuery)
   const cannotSend = orderQuery.isError || orderQuery.isPaused || !!sendBlockedReason
+  const [cancelOpen, setCancelOpen] = useState(false)
   const mutation = useMutation({
+    networkMode: 'always',
     retry: false,
-    mutationFn: (action: 'send' | 'cancel') => {
-      return action === 'send'
+    mutationFn: (action: 'send' | 'cancel') =>
+      action === 'send'
         ? purchaseOrderService.confirmAutoReorder(venueId, orderId, state.reviewKey)
-        : purchaseOrderService.cancelPurchaseOrder(venueId, orderId, t('autoReview.cancelReason'), true)
+        : purchaseOrderService.cancelPurchaseOrder(venueId, orderId, t('autoReview.cancelReason'), true),
+    onSuccess: (_data, action) => {
+      if (action === 'cancel') setCancelOpen(false)
     },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, orderId] }),
-        queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] }),
-      ]),
+    onSettled: (_data, error) => {
+      if (isAxiosError(error) && error.code === 'ERR_INTERNET_DISCONNECTED') return
+      void queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, orderId] })
+      void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+    },
   })
   const act = (action: 'send' | 'cancel') => {
     if (action === 'send' && cannotSend) return
     void lock(() => mutation.mutateAsync(action)).catch(() => undefined)
   }
   const sendError = (mutation.error as { response?: { data?: { code?: string; message?: string } } } | null)?.response?.data
-  const errorMessage =
-    sendError?.code === 'AUTO_REORDER_MATERIAL_CHANGED'
+  const offline = isAxiosError(mutation.error) && mutation.error.code === 'ERR_INTERNET_DISCONNECTED'
+  const errorMessage = offline
+    ? t('common:errors.offline')
+    : sendError?.code === 'AUTO_REORDER_MATERIAL_CHANGED'
       ? t('autoReview.materialChanged')
       : sendError?.code === 'AUTO_REORDER_REVIEW_CHANGED'
         ? t('autoReview.reviewChanged')
@@ -88,7 +95,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
           <AvisoDeCarga query={orderQuery} hayDatos />
         </div>
       )}
-      {mutation.isError && (
+      {mutation.isError && !cancelOpen && (
         <Alert variant="destructive">
           <AlertDescription>{errorMessage || t('autoReview.reload')}</AlertDescription>
         </Alert>
@@ -144,7 +151,13 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
       </dl>
       {can('inventory:update') && (
         <div className="flex flex-wrap justify-end gap-3">
-          <AlertDialog>
+          <AlertDialog
+            open={cancelOpen}
+            onOpenChange={open => {
+              mutation.reset()
+              setCancelOpen(open)
+            }}
+          >
             <AlertDialogTrigger asChild>
               <Button variant="outline" size="lg" disabled={mutation.isPending}>
                 {t('actions.cancelOrder')}
@@ -155,9 +168,16 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
                 <AlertDialogTitle>{t('actions.cancelTitle')}</AlertDialogTitle>
                 <AlertDialogDescription>{t('autoReview.cancelHelp')}</AlertDialogDescription>
               </AlertDialogHeader>
+              {mutation.isError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{errorMessage || t('actions.cancelError')}</AlertDescription>
+                </Alert>
+              )}
               <AlertDialogFooter>
                 <AlertDialogCancel>{t('common:goBack')}</AlertDialogCancel>
-                <AlertDialogAction onClick={() => act('cancel')}>{t('actions.cancelOrder')}</AlertDialogAction>
+                <Button disabled={mutation.isPending} onClick={() => act('cancel')}>
+                  {t('actions.cancelOrder')}
+                </Button>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

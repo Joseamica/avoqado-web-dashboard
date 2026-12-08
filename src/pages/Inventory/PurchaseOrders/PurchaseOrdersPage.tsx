@@ -41,7 +41,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -277,6 +276,8 @@ export default function PurchaseOrdersPage() {
 
   // Delete mutation
   const deleteMutation = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (poId: string) => purchaseOrderService.cancelPurchaseOrder(venue!.id, poId, 'Deleted by admin'),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
@@ -284,8 +285,9 @@ export default function PurchaseOrdersPage() {
       setDeleteDialogOpen(false)
       setPoToDelete(null)
     },
-    onError: () => {
-      toast({ description: t('delete.error'), variant: 'destructive' })
+    onError: error => {
+      const offline = isAxiosError(error) && error.code === 'ERR_INTERNET_DISCONNECTED'
+      toast({ description: t(offline ? 'common:errors.offline' : 'delete.error'), variant: 'destructive' })
     },
   })
 
@@ -972,9 +974,9 @@ export default function PurchaseOrdersPage() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={handleDeleteConfirm} className="bg-destructive text-destructive-foreground">
+              <Button variant="destructive" onClick={handleDeleteConfirm} disabled={deleteMutation.isPending}>
                 {t('delete.confirm.action')}
-              </AlertDialogAction>
+              </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
