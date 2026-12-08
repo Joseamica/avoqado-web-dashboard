@@ -35,22 +35,45 @@ function mas(a: Dec, b: Dec): Dec {
   return a20({ v: a.v * 10n ** BigInt(e - a.e) + b.v * 10n ** BigInt(e - b.e), e })
 }
 
+// A centavos, mitad hacia arriba: `toDecimalPlaces(2, ROUND_HALF_UP)` de decimal.js, que es lo que hace el SERVIDOR.
+function aCentavos(x: Dec): bigint {
+  if (x.e <= 2) return x.v * 10n ** BigInt(2 - x.e)
+  const k = 10n ** BigInt(x.e - 2)
+  return x.v / k + (2n * (x.v % k) >= k ? 1n : 0n)
+}
+
 /**
- * `calcularTotalesDeOrden` del SERVIDOR (Σ precio × cantidad; total = subtotal + subtotal × IVA + subtotal × comisión) con su
- * misma aritmética (decimal.js a 20 cifras) y su mismo redondeo a centavos (columna `Decimal(…, 2)`, mitad hacia arriba).
+ * `calcularTotalesDeOrden` del SERVIDOR con su misma aritmética (decimal.js a 20 cifras): el subtotal (Σ precio × cantidad), el
+ * IVA y la comisión van cada uno a centavos (mitad hacia arriba, sobre el subtotal ya redondeado) y el total es la SUMA de los
+ * tres, como el CFDI (hz:7b93121d:D3). Antes el total era «subtotal + IVA + comisión» redondeado de una vez y le salía al
+ * proveedor un centavo distinto de la suma: $100.10 → $16.02 + $5.01 y total $121.12.
  */
+export function cuentasComoElServidor(
+  renglones: Array<{ quantityOrdered?: unknown; unitPrice?: unknown }>,
+  tasaDeImpuesto: number,
+  tasaDeComision: number,
+): { subtotal: number; taxAmount: number; commission: number; total: number } {
+  // Un número fuera de rango (pegar «1e309») no tumba el formulario: sale «Infinity», como antes (Codex r6).
+  const numeros = [...renglones.flatMap(r => [Number(r.unitPrice), Number(r.quantityOrdered)]), tasaDeImpuesto, tasaDeComision]
+  if (!numeros.every(Number.isFinite)) return { subtotal: Infinity, taxAmount: Infinity, commission: Infinity, total: Infinity }
+  let suma: Dec = { v: 0n, e: 0 }
+  for (const r of renglones) suma = mas(suma, por(aDec(Number(r.unitPrice)), aDec(Number(r.quantityOrdered))))
+  const sub: Dec = { v: aCentavos(suma), e: 2 }
+  const iva = aCentavos(por(sub, aDec(tasaDeImpuesto)))
+  const comision = aCentavos(por(sub, aDec(tasaDeComision)))
+  return {
+    subtotal: Number(sub.v) / 100,
+    taxAmount: Number(iva) / 100,
+    commission: Number(comision) / 100,
+    total: Number(sub.v + iva + comision) / 100,
+  }
+}
+
+/** El total que guarda el SERVIDOR (ver `cuentasComoElServidor`). */
 export function totalComoElServidor(
   renglones: Array<{ quantityOrdered?: unknown; unitPrice?: unknown }>,
   tasaDeImpuesto: number,
   tasaDeComision: number,
 ): number {
-  // Un número fuera de rango (pegar «1e309») no tumba el formulario: sale «Infinity», como antes (Codex r6).
-  const numeros = [...renglones.flatMap(r => [Number(r.unitPrice), Number(r.quantityOrdered)]), tasaDeImpuesto, tasaDeComision]
-  if (!numeros.every(Number.isFinite)) return Infinity
-  let sub: Dec = { v: 0n, e: 0 }
-  for (const r of renglones) sub = mas(sub, por(aDec(Number(r.unitPrice)), aDec(Number(r.quantityOrdered))))
-  const total = mas(mas(sub, por(sub, aDec(tasaDeImpuesto))), por(sub, aDec(tasaDeComision)))
-  if (total.e <= 2) return Number(total.v * 10n ** BigInt(2 - total.e)) / 100
-  const k = 10n ** BigInt(total.e - 2)
-  return Number(total.v / k + (2n * (total.v % k) >= k ? 1n : 0n)) / 100
+  return cuentasComoElServidor(renglones, tasaDeImpuesto, tasaDeComision).total
 }

@@ -186,7 +186,7 @@ describe('Orden de compra: lo que se manda al crear', () => {
     expect(screen.getByText('$121.00')).toBeInTheDocument()
   })
 
-  it('el redondeo no sube un total que en Decimal queda abajo del medio centavo (Codex r3 #3)', () => {
+  it('el total es la suma de lo que se ve, como lo guarda el SERVIDOR (Codex r3 #3; hz:7b93121d:D3)', () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <PurchaseOrderWizard
@@ -199,8 +199,10 @@ describe('Orden de compra: lo que se manda al crear', () => {
         />
       </QueryClientProvider>,
     )
-    // Exacto: 5.444999996975 → el SERVIDOR guarda 5.44.
-    expect(screen.getByText('$5.44')).toBeInTheDocument()
+    // 0.25 × 17.99999999 = 4.4999999975: el SERVIDOR guarda subtotal $4.50, IVA $0.72 y comisión $0.23, y el total es su
+    // suma, $5.45 (antes redondeaba 5.444999996975 de una vez: $5.44, un centavo menos que la suma de las filas).
+    expect(screen.getAllByText('$4.50').length).toBeGreaterThan(0) // el renglón y el subtotal
+    expect(screen.getByText('$5.45')).toBeInTheDocument()
   })
 
   it('el total grande en medio centavo sube como en el SERVIDOR: 150 × $231.41 + 16 % + 5 % = $42,000.92 (Codex r4 #2)', () => {

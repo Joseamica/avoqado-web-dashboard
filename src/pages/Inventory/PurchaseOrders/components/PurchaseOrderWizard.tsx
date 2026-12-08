@@ -30,7 +30,7 @@ import { zonaValida } from '@/utils/datetime'
 import { familiasDe, variantesParaAgregar } from '@/features/product-variants/families'
 import { PurchaseUnitSelect } from './PurchaseUnitSelect'
 import { diaDeLaOrden, hoyEn, inicioDelDiaEn } from '../fechasDeLaOrden'
-import { tasaDeImpuestoQueSeManda, totalComoElServidor } from '../cuentasDeLaOrden'
+import { cuentasComoElServidor, tasaDeImpuestoQueSeManda } from '../cuentasDeLaOrden'
 
 /**
  * Un artículo que se puede comprar: insumo de cocina o mercancía de reventa.
@@ -397,29 +397,18 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   // Al editar también se enseña: el SERVIDOR la conserva y la suma al total.
   const tasaDeComision = sourceData ? Number(sourceData.commissionRate) || 0 : 0
   const { subtotal, taxAmount, commission, total } = useMemo(() => {
-    const subtotal = formItems.reduce((sum, item) => {
+    // Con IVA de monto fijo, la tasa que se manda es la equivalente sobre este subtotal (igual que al guardar).
+    const subtotalDeLaTasa = formItems.reduce((sum, item) => {
       if (!seGuarda(item)) return sum
       const qty = Number(item.quantityOrdered) || 0
       const price = Number(item.unitPrice) || 0
       return sum + qty * price
     }, 0)
 
-    let taxAmount = 0
-    if (formTax?.enabled) {
-      if (formTax.type === 'percentage' && formTax.rate) {
-        taxAmount = subtotal * Number(formTax.rate)
-      } else if (formTax.type === 'fixed' && formTax.amount) {
-        taxAmount = Number(formTax.amount)
-      }
-    }
-
-    // D49: la copia conserva la comisión de la original y el SERVIDOR la suma al total (calcularTotalesDeOrden): el
-    // resumen la enseña para no guardar más de lo que se vio (Codex r1 #2).
-    const commission = subtotal * tasaDeComision
-    // El total, con la MISMA cuenta exacta que guarda el SERVIDOR (con flotantes el centavo salía distinto; Codex r2-r4).
-    const total = totalComoElServidor(formItems.filter(seGuarda), tasaDeImpuestoQueSeManda(formTax, subtotal), tasaDeComision)
-
-    return { subtotal, taxAmount, commission, total }
+    // Subtotal, IVA, comisión y total con la MISMA cuenta exacta que guarda el SERVIDOR: cada importe a centavos y el total
+    // es su suma, así el resumen suma lo que enseña (hz:7b93121d:D3; con flotantes el centavo salía distinto, Codex r2-r4).
+    // D49: la copia conserva la comisión de la original y el SERVIDOR la suma al total: el resumen la enseña (Codex r1 #2).
+    return cuentasComoElServidor(formItems.filter(seGuarda), tasaDeImpuestoQueSeManda(formTax, subtotalDeLaTasa), tasaDeComision)
   }, [formItems, formTax, tasaDeComision])
 
   // Handlers
