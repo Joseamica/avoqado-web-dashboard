@@ -597,6 +597,21 @@ describe('Guardado por apertura', () => {
     expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
   })
 
+  it('full-testing: una orden igual creada hace menos de un minuto dice «hace un momento», no «0 min»', async () => {
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          code: 'PURCHASE_ORDER_DUPLICATE',
+          details: { id: 'po1', orderNumber: 'OC-1', createdAt: new Date(Date.now() - 5_000).toISOString() },
+        },
+      },
+    })
+    abrir(orden(), 'duplicar')
+    fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
+    expect(await screen.findByText(/messages.duplicateCreateJustNow .*"folio":"OC-1"/)).toBeInTheDocument()
+  })
+
   it('r6-1: muestra el folio de la orden igual y sólo crea otra con una llave nueva y autorización explícita', async () => {
     const crear = vi
       .mocked(purchaseOrderService.createPurchaseOrder)

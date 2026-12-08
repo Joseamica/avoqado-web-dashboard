@@ -201,12 +201,14 @@ export function usePurchaseOrderSave<T>({
     ) : duplicate && createConfirmation ? (
       <div role="alert" className="mb-4 space-y-2">
         <p>
-          {Number.isFinite(createdAt)
-            ? t('messages.duplicateCreateRecent', {
-                folio: duplicate.order.orderNumber,
-                count: Math.max(0, Math.floor((Date.now() - createdAt) / 60_000)),
-              })
-            : t('messages.duplicateCreate', { folio: duplicate.order.orderNumber })}
+          {!Number.isFinite(createdAt)
+            ? t('messages.duplicateCreate', { folio: duplicate.order.orderNumber })
+            : Date.now() - createdAt < 60_000
+              ? t('messages.duplicateCreateJustNow', { folio: duplicate.order.orderNumber })
+              : t('messages.duplicateCreateRecent', {
+                  folio: duplicate.order.orderNumber,
+                  count: Math.floor((Date.now() - createdAt) / 60_000),
+                })}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">

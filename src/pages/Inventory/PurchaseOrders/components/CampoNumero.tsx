@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { forwardRef, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -36,9 +36,12 @@ const mismo = (a: number | undefined, b: number | null) => a != null && b != nul
 /**
  * Campo de número de Compras (D43, hz:77bc0e80:D43). Guarda lo que la persona escribió, tal cual, y al formulario le pasa el
  * número leído. Lo que no se puede leer («1,500», «1.250,50») nunca se recorta: llega como `NaN`, el campo se marca en rojo
- * al salir de él con el aviso, y el asistente no deja guardar.
+ * al salir de él con el aviso, y el asistente no deja guardar. Acepta `ref` para que el formulario pueda enfocar el campo con error.
  */
-export function CampoNumero({ value, onChange, onBlur, className, vacioEsNulo, maxDecimales, error, sufijo, ...props }: Props) {
+export const CampoNumero = forwardRef<HTMLInputElement, Props>(function CampoNumero(
+  { value, onChange, onBlur, className, vacioEsNulo, maxDecimales, error, sufijo, ...props },
+  ref,
+) {
   const { t } = useTranslation('purchaseOrders')
   const [texto, setTexto] = useState(aTexto(value))
   const [salio, setSalio] = useState(false)
@@ -64,6 +67,7 @@ export function CampoNumero({ value, onChange, onBlur, className, vacioEsNulo, m
       <div className="relative">
         <Input
           {...props}
+          ref={ref}
           type="text"
           inputMode="decimal"
           value={texto}
@@ -84,4 +88,4 @@ export function CampoNumero({ value, onChange, onBlur, className, vacioEsNulo, m
       {mensaje && <p className="mt-1 text-xs text-destructive">{mensaje}</p>}
     </div>
   )
-}
+})
