@@ -1,0 +1,110 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+// D56 (hz:77bc0e80:D56): los avisos de «Re-orden automático» dicen lo que de verdad pasó.
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, o?: { count?: number }) => (o?.count === undefined ? k : `${k}:${o.count}`) }),
+}))
+const { toast, put, post } = vi.hoisted(() => ({ toast: vi.fn(), put: vi.fn(), post: vi.fn() }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/api', () => ({ default: { put, post } }))
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'ven1', fullBasePath: '/venues/x' }) }))
+vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
+vi.mock('@/services/inventory.service', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/services/inventory.service')>()),
+  getAutoReorderSettings: vi.fn(),
+}))
+
+import { getAutoReorderSettings } from '@/services/inventory.service'
+import AutoReorderSettings from '../AutoReorderSettings'
+
+const encendido = {
+  config: { enabled: true, dailyCapMxn: null, minUrgency: 'LOW' as const },
+  hasDeliveryAddress: true,
+  preview: { totalSuggestions: 0, criticalCount: 0, items: [] },
+}
+
+async function abrir() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const invalidar = vi.spyOn(client, 'invalidateQueries')
+  render(
+    <QueryClientProvider client={client}>
+      <AutoReorderSettings />
+    </QueryClientProvider>,
+  )
+  const ejecutar = await screen.findByRole('button', { name: 'autoReorder.runNow' })
+  return { ejecutar, invalidar, user: userEvent.setup() }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  put.mockReset()
+  post.mockReset()
+  vi.mocked(getAutoReorderSettings).mockResolvedValue(encendido)
+})
+
+it.each([
+  ['sin respuesta (venció el plazo)', Object.assign(new Error('canceled'), { isAxiosError: true })],
+  ['un 500', Object.assign(new Error('500'), { isAxiosError: true, response: { status: 500, data: { message: 'Internal' } } })],
+])('#2: %s no afirma que falló y relee las órdenes', async (_caso, error) => {
+  post.mockRejectedValue(error)
+  const { ejecutar, invalidar, user } = await abrir()
+  await user.click(ejecutar)
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'autoReorder.runNowUnconfirmed', variant: 'destructive' }))
+  expect(invalidar).toHaveBeenCalledWith({ queryKey: ['purchase-orders', 'ven1'] })
+})
+
+it('#2: un «ocupado» del SERVIDOR sigue diciendo que hay una corrida en curso', async () => {
+  post.mockRejectedValue(
+    Object.assign(new Error('409'), { isAxiosError: true, response: { status: 409, data: { code: 'AUTO_REORDER_BUSY' } } }),
+  )
+  const { ejecutar, user } = await abrir()
+  await user.click(ejecutar)
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'autoReorder.runNowBusy', variant: 'destructive' }))
+})
+
+it('#4: con un tope sin guardar no se puede ejecutar y se dice por qué', async () => {
+  const { ejecutar, user } = await abrir()
+  expect(screen.queryByText('autoReorder.runNowSaveFirst')).toBeNull()
+  await user.type(screen.getByRole('textbox'), '500')
+  expect(ejecutar).toBeDisabled()
+  expect(screen.getByText('autoReorder.runNowSaveFirst')).toBeInTheDocument()
+})
+
+it.each([
+  [2, 'autoReorder.runNowOverCap:2'],
+  [0, undefined],
+  [undefined, undefined],
+])('#17: con %s artículos fuera del tope, el aviso dice %s', async (skippedCap, description) => {
+  post.mockResolvedValue({ data: { result: { ordersCreated: 1, emailsSent: 0, skippedCap } } })
+  const { ejecutar, user } = await abrir()
+  await user.click(ejecutar)
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'autoReorder.runNowDone:1', description }))
+})
+
+it('#21 y #23d: dos clics seguidos en «Guardar» mandan un solo cambio y el botón dice que está guardando', async () => {
+  put.mockImplementation(() => new Promise(() => {}))
+  const { user } = await abrir()
+  await user.type(screen.getByRole('textbox'), '500')
+  const guardar = screen.getByRole('button', { name: 'autoReorder.save' })
+  act(() => {
+    fireEvent.click(guardar)
+    fireEvent.click(guardar)
+  })
+  await waitFor(() => expect(screen.getByRole('button', { name: 'common:saving' })).toBeDisabled())
+  expect(put).toHaveBeenCalledTimes(1)
+})
+
+it('#21: dos clics seguidos en «Ejecutar ahora» mandan una sola corrida', async () => {
+  post.mockImplementation(() => new Promise(() => {}))
+  const { ejecutar } = await abrir()
+  act(() => {
+    fireEvent.click(ejecutar)
+    fireEvent.click(ejecutar)
+  })
+  await waitFor(() => expect(ejecutar).toBeDisabled())
+  expect(post).toHaveBeenCalledTimes(1)
+})

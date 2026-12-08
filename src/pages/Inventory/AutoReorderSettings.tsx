@@ -21,6 +21,8 @@ import {
   type ReorderUrgency,
 } from '@/services/inventory.service'
 import { isPendingAutoReorder, type PurchaseOrder } from '@/services/purchaseOrder.service'
+import { useCandado } from '@/lib/llaveDeEnvio'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 
 const URGENCIES: ReorderUrgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 
@@ -49,6 +51,10 @@ export default function AutoReorderSettings() {
   // False only when the backend explicitly reports no delivery address (default true while loading).
   const hasDeliveryAddress = data?.hasDeliveryAddress !== false
 
+  // D56: un doble clic llega antes de que el botón se apague.
+  const guardarUnaVez = useCandado()
+  const ejecutarUnaVez = useCandado()
+
   const saveMut = useMutation({
     mutationFn: (submitted: Partial<AutoReorderConfig>) => updateAutoReorderSettings(venueId!, submitted),
     networkMode: 'always',
@@ -71,11 +77,22 @@ export default function AutoReorderSettings() {
     retry: false,
     onSuccess: r => {
       void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
-      toast({ title: t('autoReorder.runNowDone', { count: r.result.ordersCreated }) })
+      const fuera = r.result.skippedCap
+      toast({
+        title: t('autoReorder.runNowDone', { count: r.result.ordersCreated }),
+        description: fuera ? t('autoReorder.runNowOverCap', { count: fuera }) : undefined,
+      })
     },
     onError: error => {
       const response = isAxiosError<{ code?: string; message?: string }>(error) ? error.response?.data : undefined
-      const fallback = error instanceof Error && error.message === 'Offline' ? 'autoReorder.runNowError' : 'autoReorder.runNowFailed'
+      const sinRed = error instanceof Error && error.message === 'Offline'
+      // D56: sin respuesta o con un 5xx la corrida pudo quedar. No se afirma que falló: se relee la lista.
+      if (!sinRed && esRespuestaDudosa(error)) {
+        void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+        toast({ title: t('autoReorder.runNowUnconfirmed'), variant: 'destructive' })
+        return
+      }
+      const fallback = sinRed ? 'autoReorder.runNowError' : 'autoReorder.runNowFailed'
       const title = response?.code === 'AUTO_REORDER_BUSY' ? t('autoReorder.runNowBusy') : (response?.message ?? t(fallback))
       toast({ title, variant: 'destructive' })
     },
@@ -164,26 +181,30 @@ export default function AutoReorderSettings() {
               className="cursor-pointer"
               disabled={saveMut.isPending || !hasChanges || !topeLegible}
               onClick={() =>
-                saveMut.mutate(changes, {
-                  onSuccess: saved => {
-                    qc.setQueryData<AutoReorderSettingsResponse>(settingsKey, current => current && { ...current, config: saved.config })
-                    setChanges({})
-                    toast({ title: t('autoReorder.saved') })
-                  },
-                })
+                void guardarUnaVez(() =>
+                  saveMut.mutateAsync(changes, {
+                    onSuccess: saved => {
+                      qc.setQueryData<AutoReorderSettingsResponse>(settingsKey, current => current && { ...current, config: saved.config })
+                      setChanges({})
+                      toast({ title: t('autoReorder.saved') })
+                    },
+                  }),
+                ).catch(() => undefined)
               }
             >
-              {t('autoReorder.save')}
+              {saveMut.isPending ? t('common:saving') : t('autoReorder.save')}
             </Button>
             <Button
               variant="outline"
               className="cursor-pointer"
-              disabled={runMut.isPending || !config.enabled}
-              onClick={() => runMut.mutate()}
+              disabled={runMut.isPending || !config.enabled || hasChanges}
+              onClick={() => void ejecutarUnaVez(() => runMut.mutateAsync()).catch(() => undefined)}
             >
               {t('autoReorder.runNow')}
             </Button>
           </div>
+          {/* La corrida usa lo GUARDADO: con cambios a medias se ejecutaría con el tope de antes. */}
+          {hasChanges && config.enabled && <p className="text-xs text-muted-foreground">{t('autoReorder.runNowSaveFirst')}</p>}
         </fieldset>
 
         <div className="rounded-2xl border border-input bg-card p-6">

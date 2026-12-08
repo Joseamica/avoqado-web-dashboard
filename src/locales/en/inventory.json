@@ -1459,6 +1459,10 @@
     "runNowFailed": "Automatic reordering could not run. Try again.",
     "runNowDone_one": "{{count}} order ready for review",
     "runNowDone_other": "{{count}} orders ready for review",
+    "runNowUnconfirmed": "We couldn't confirm the run. Check your purchase orders before running it again.",
+    "runNowSaveFirst": "Save your changes before running.",
+    "runNowOverCap_one": "{{count}} item was left out by the daily cap.",
+    "runNowOverCap_other": "{{count}} items were left out by the daily cap.",
     "urgency": {
       "LOW": "Low",
       "MEDIUM": "Medium",

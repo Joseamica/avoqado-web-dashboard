@@ -1125,7 +1125,9 @@ export async function updateAutoReorderSettings(
   return data
 }
 
-export async function runAutoReorderNow(venueId: string): Promise<{ result: { ordersCreated: number; emailsSent: number } }> {
+export async function runAutoReorderNow(
+  venueId: string,
+): Promise<{ result: { ordersCreated: number; emailsSent: number; skippedCap?: number } }> {
   if (!navigator.onLine) throw new Error('Offline')
   const { data } = await api.post(
     `/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`,
