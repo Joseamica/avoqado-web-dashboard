@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import PurchaseOrderDetailPage from './PurchaseOrderDetailPage'
 import api from '@/api'
-import { envioEnDuda, llaveDeLaOrden, soltarEnvio } from './recepcionDelPanel'
 import {
   purchaseOrderService,
   PurchaseOrderStatus,
@@ -63,8 +62,8 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   toast.mockReset()
-  const orden = llaveDeLaOrden('venue', 'po')
-  for (let e = envioEnDuda(orden); e; e = envioEnDuda(orden)) soltarEnvio(orden, e.llave)
+  // También el envío de una prueba que quedó viajando (su promesa nunca terminó): si no, la siguiente vería «Guardando…».
+  sessionStorage.clear()
 })
 function mount(value = order) {
   vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
@@ -814,8 +813,9 @@ it('🔴 otra visita a la orden mientras K1 viaja no ofrece «Repetir»; la resp
   expect(envio.mock.calls[2][3]).toBe(k2)
 })
 
-// Codex r8 #2: «Repetir» también viaja. Otra visita a la orden mientras la repetición viaja no ofrece otro «Repetir».
-it('🔴 otra visita a la orden mientras «Repetir» viaja no ofrece otro «Repetir» (Codex r8 #2)', async () => {
+// Codex r8 #2 y r9 #1: «Repetir» también viaja. Otra visita a la orden mientras la repetición viaja no ofrece otro «Repetir» NI deja
+// capturar: dice «Guardando…» hasta que termine, y luego se repinta sola.
+it('🔴 otra visita a la orden mientras «Repetir» viaja no repite ni captura hasta que termine (Codex r8 #2, r9 #1)', async () => {
   sessionStorage.setItem(
     CLAVE_DUDA,
     JSON.stringify({ llave: 'k-repite', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
@@ -832,8 +832,31 @@ it('🔴 otra visita a la orden mientras «Repetir» viaja no ofrece otro «Repe
   mount(conDos)
   await screen.findByText('Azucar')
   expect(screen.queryByRole('button', { name: 'actions.receiveRepeat' })).not.toBeInTheDocument()
+  expect(screen.getByText('actions.receiveStillSaving')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'actions.receiveAll' })).toBeDisabled()
   termina({ success: true })
   await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull())
+  await waitFor(() => expect(screen.queryByText('actions.receiveStillSaving')).not.toBeInTheDocument())
+  expect(screen.getByRole('button', { name: 'actions.receiveAll' })).not.toBeDisabled()
+})
+
+it('🔴 si la repetición de la otra visita vuelve a quedar en duda, esta visita enseña «Repetir» sola (Codex r9 #1)', async () => {
+  sessionStorage.setItem(
+    CLAVE_DUDA,
+    JSON.stringify({ llave: 'k-otra-vez', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
+  )
+  let falla!: (error: unknown) => void
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockImplementationOnce(() => new Promise((_, rechazar) => (falla = rechazar)) as any)
+  mount(conDos)
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
+  await waitFor(() => expect(falla).toBeDefined())
+
+  cleanup()
+  mount(conDos)
+  expect(await screen.findByText('actions.receiveStillSaving')).toBeInTheDocument()
+  falla(new Error('Network Error'))
+  expect(await screen.findByRole('button', { name: 'actions.receiveRepeat' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'actions.receiveAll' })).toBeDisabled()
 })
 
 it('🔴 «Repetir» que quedó pintado cuando otra visita ya resolvió el envío: no manda nada ni dice «recibido» (Codex r7 #2)', async () => {

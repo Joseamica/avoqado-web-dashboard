@@ -34,13 +34,30 @@ function envioGuardado(orden: string): Envio | undefined {
  * no a recargar la pestaña (hz:b269897f:D1, Codex r7 #2 y #9, r8 #1 y #2).
  */
 const viajando = new Set<string>()
+const alTerminarElViaje = new Set<() => void>()
 export async function mandando<T>(llave: string, enviar: () => Promise<T>): Promise<T> {
   viajando.add(llave)
   try {
     return await enviar()
   } finally {
     viajando.delete(llave)
+    alTerminarElViaje.forEach(avisar => avisar())
   }
+}
+/** Para repintar otra visita a la orden cuando su envío deja de viajar. Devuelve cómo dejar de escuchar. */
+export function escucharViajes(avisar: () => void) {
+  alTerminarElViaje.add(avisar)
+  return () => {
+    alTerminarElViaje.delete(avisar)
+  }
+}
+/**
+ * El envío guardado de la orden está viajando desde esta pestaña (lo mandó esta visita u otra). Mientras viaja, la orden no se
+ * captura ni se repite: «Guardando…» (hz:b269897f:D1, Codex r9 #1).
+ */
+export function envioViajando(orden: string): boolean {
+  const envio = envioGuardado(orden)
+  return !!envio && viajando.has(envio.llave)
 }
 /**
  * El envío guardado que esta pestaña NO está mandando: su respuesta se perdió, o la pestaña se recargó mientras viajaba. Ahí sólo se
@@ -72,6 +89,8 @@ export const soltarEnvio = (orden: string, llave: string) => {
   } catch {
     /* nada que soltar */
   }
+  // La otra visita que esperaba «Guardando…» se repinta ya sin el envío (no con un «Repetir» de un instante).
+  alTerminarElViaje.forEach(avisar => avisar())
 }
 
 /** Lo que el usuario escribió en «¿Cuántos llegaron ahora?»: mayor que 0 y a lo más 3 decimales exactos, o `null`. */

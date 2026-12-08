@@ -35,6 +35,8 @@ import {
   cantidadQueLlego,
   desenlaceDe,
   envioEnDuda,
+  envioViajando,
+  escucharViajes,
   mandando,
   faltaPorRecibir,
   llaveDeLaOrden,
@@ -110,6 +112,10 @@ export default function PurchaseOrderDetailPage() {
   // El envío se anota ANTES de mandarlo y cuenta como duda cuando esta pestaña ya no lo está mandando (QA con red lenta, 4-dic; Codex
   // r7 #2, r8 #1).
   const duda = orden ? envioEnDuda(orden) : undefined
+  // Otra visita a la orden (la anterior, que siguió guardando) todavía manda su envío: nada se captura ni se repite hasta que termine
+  // (hz:b269897f:D1, Codex r9 #1). Al terminar, repinta.
+  const otraVisitaGuardando = !!orden && envioViajando(orden)
+  useEffect(() => escucharViajes(repintar), [])
   const candado = useCandado()
 
   // Fetch purchase order
@@ -428,7 +434,7 @@ export default function PurchaseOrderDetailPage() {
     // El error ya lo enseña `onError`; aquí sólo se evita la promesa rechazada sin atender.
     candado(() => saveMutation.mutateAsync()).catch(() => {})
   }
-  const bloqueada = saveMutation.isPending || !!duda
+  const bloqueada = saveMutation.isPending || !!duda || otraVisitaGuardando
 
   // Status badge
   const statusBadge = useMemo(() => {
@@ -514,7 +520,7 @@ export default function PurchaseOrderDetailPage() {
               hasUnsavedChanges={hasUnsavedChanges}
               onSave={guardar}
               isSaving={saveMutation.isPending}
-              bloqueada={!!duda}
+              bloqueada={!!duda || otraVisitaGuardando}
             />
           </div>
         </div>
@@ -561,6 +567,14 @@ export default function PurchaseOrderDetailPage() {
 
       {/* Items Section */}
       <div className="space-y-6">
+        {otraVisitaGuardando && !saveMutation.isPending && (
+          <Alert>
+            <AlertDescription className="flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>{t('actions.receiveStillSaving')}</span>
+            </AlertDescription>
+          </Alert>
+        )}
         {duda && (
           <Alert variant="destructive">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">

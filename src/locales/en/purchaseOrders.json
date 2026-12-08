@@ -228,6 +228,7 @@
     "receiveHowManyNow": "How many arrived now?",
     "receiveRemainingLabel": "Still to receive:",
     "receiveInvalidQuantity": "Enter how many arrived: a number greater than 0, with at most 3 decimals.",
+    "receiveStillSaving": "What arrived on this order is still being saved. Wait for it to finish before entering more.",
     "receiveUnknownBanner": "We couldn't tell if what arrived was saved (the server didn't answer). Tap \"Repeat\": the same delivery is sent with the same delivery number and is never added twice.",
     "receiveOrderChanged": "Someone else received goods on this order while you were entering them: your entry was cleared. Check the \"Received\" column and enter what arrived again.",
     "receiveCannotStore": "This browser would not save the receipt, so it was not sent. Free up space or use another browser and tap \"Save\" again.",
