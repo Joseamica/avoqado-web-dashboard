@@ -134,7 +134,14 @@ async function setup(page: Page, opts: { perderRespuestas?: number } = {}) {
       c.undoneAt = new Date().toISOString()
       for (const i of c.items) state.stock[i.rawMaterialId] -= i.quantity
     }
-    return ok(r, { runId, alreadyUndone: ya })
+    // Como el SERVIDOR: siempre trae lo que se quitó (o, si ya estaba deshecha, el comprobante de la primera vez).
+    const items = c.items.map(i => ({
+      rawMaterialId: i.rawMaterialId,
+      name: nombres[i.rawMaterialId],
+      unit: 'PIECE',
+      quantity: i.quantity,
+    }))
+    return ok(r, { runId, alreadyUndone: ya, undoneAt: c.undoneAt, items })
   })
   await page.route(ruta(/\/inventory\/production$/), r => {
     const body = r.request().postDataJSON() as {
