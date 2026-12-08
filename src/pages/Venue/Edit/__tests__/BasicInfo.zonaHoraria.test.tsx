@@ -54,6 +54,28 @@ vi.mock('@/components/timezone-combobox', () => ({
     </button>
   ),
 }))
+// El Select de Radix no se abre en jsdom: cada opción es un botón «opcion-<valor>» que elige ese valor (para el papel de la sucursal).
+vi.mock('@/components/ui/select', async () => {
+  const React = await import('react')
+  const Elegir = React.createContext<(v: string) => void>(() => {})
+  const Pasa = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>
+  return {
+    Select: ({ onValueChange, children }: { onValueChange?: (v: string) => void; children?: React.ReactNode }) => (
+      <Elegir.Provider value={onValueChange ?? (() => {})}>{children}</Elegir.Provider>
+    ),
+    SelectTrigger: Pasa,
+    SelectContent: Pasa,
+    SelectValue: () => null,
+    SelectItem: ({ value }: { value: string }) => {
+      const elegir = React.useContext(Elegir)
+      return (
+        <button type="button" onClick={() => elegir(value)}>
+          {`opcion-${value}`}
+        </button>
+      )
+    },
+  }
+})
 vi.mock('../components/CashReconciliationSetting', () => ({ CashReconciliationSetting: () => null }))
 vi.mock('../components/ExchangesSetting', () => ({ ExchangesSetting: () => null, StoreCreditSetting: () => null }))
 vi.mock('../components/ManagerPinOverrideSetting', () => ({ ManagerPinOverrideSetting: () => null }))
@@ -120,6 +142,35 @@ describe('Guardar la información del local (D5)', () => {
     const cuerpo = h.put.mock.calls[0][1] as Record<string, unknown>
     expect(cuerpo).not.toHaveProperty('salesEnabled')
     expect(cuerpo).not.toHaveProperty('operationalRole')
+  })
+
+  // hz:ddfcd1d0:D5 (Codex r12 #2): cambiar sólo el papel no manda «Ventas habilitadas» (una pestaña vieja las prendería otra vez).
+  it('si sólo cambió el papel de la sucursal, manda el papel y no «Ventas habilitadas»', async () => {
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'opcion-HYBRID' }))
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    const cuerpo = h.put.mock.calls[0][1] as Record<string, unknown>
+    expect(cuerpo).toMatchObject({ operationalRole: 'HYBRID' })
+    expect(cuerpo).not.toHaveProperty('salesEnabled')
+  })
+
+  // hz:ddfcd1d0:D5 (rumbo tras r12): el SERVIDOR sólo apaga una sucursal quieta; si no lo está, su mensaje sale tal cual y el
+  // interruptor regresa a prendido.
+  it('si el SERVIDOR no deja apagar las ventas (sigue vendiendo), muestra su mensaje y el interruptor regresa a prendido', async () => {
+    const mensaje = 'No se pueden apagar las ventas: esta sucursal sigue vendiendo. Falta: cerrar la caja.'
+    h.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'VENUE_STILL_SELLING', message: mensaje } } })
+    await abrir()
+    const interruptor = document.querySelector('[data-tour="venue-sales-enabled"]') as HTMLElement
+    expect(interruptor).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(interruptor)
+    expect(interruptor).toHaveAttribute('aria-checked', 'false')
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: mensaje, variant: 'destructive' })))
+    expect(h.put.mock.calls[0][1]).toMatchObject({ salesEnabled: false })
+    await waitFor(() => expect(interruptor).toHaveAttribute('aria-checked', 'true'))
   })
 
   // hz:ddfcd1d0:D5 (Codex r7 #6): «Visión Global» usa la lista de sucursales de la organización (con su papel, almacén o tienda).

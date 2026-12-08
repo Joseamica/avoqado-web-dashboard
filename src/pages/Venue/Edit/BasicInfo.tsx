@@ -245,11 +245,10 @@ export default function BasicInfo() {
         country: data.country,
         zipCode: data.zipCode,
         type: data.type,
-        // hz:ddfcd1d0:D5 (Codex r11 #2): sólo si los cambió quien guarda; si no, una pestaña vieja prendería otra vez unas ventas
-        // que el dueño apagó en otra sesión.
-        ...(papelCambio || ventasCambio
-          ? { operationalRole: data.operationalRole, salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled }
-          : {}),
+        // hz:ddfcd1d0:D5 (Codex r11 #2 y r12 #2): cada uno sólo si ESE cambió; si no, una pestaña vieja prendería otra vez unas ventas
+        // que el dueño apagó en otra sesión (también al cambiar sólo el papel).
+        ...(papelCambio ? { operationalRole: data.operationalRole } : {}),
+        ...(ventasCambio ? { salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled } : {}),
         timezone: data.timezone,
         currency: data.currency,
         latitude: data.latitude,
@@ -284,6 +283,13 @@ export default function BasicInfo() {
       })
     },
     onError: (error: any) => {
+      // hz:ddfcd1d0:D5 (rumbo tras r12): el SERVIDOR no apagó las ventas porque la sucursal sigue vendiendo; su mensaje dice qué falta
+      // y el interruptor (y el papel) regresan a como están guardados.
+      if (error?.response?.data?.code === 'VENUE_STILL_SELLING') {
+        form.resetField('salesEnabled')
+        form.resetField('operationalRole')
+        form.resetField('type')
+      }
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
       toast({
         title: t('edit.toast.updateErrorTitle'),
