@@ -8,7 +8,8 @@ import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
-import { supplierService, CreateSupplierDto } from '@/services/supplier.service'
+import { supplierService, type CreateSupplierDto } from '@/services/supplier.service'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
 import {
   formatPrice,
   purchaseOrderService,
@@ -37,11 +38,10 @@ import {
 } from '../impuestoDeLaOrden'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form'
 import { Separator } from '@/components/ui/separator'
-import { Handshake, Plus, Trash2, Search, Check, Loader2 } from 'lucide-react'
+import { Plus, Trash2, Search, Check, Loader2 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -170,19 +170,10 @@ function PurchaseOrderForm({
   const [supplierComboboxOpen, setSupplierComboboxOpen] = useState(false)
   const [supplierSearchValue, setSupplierSearchValue] = useState('')
 
-  // Expanded supplier form state
   const [isCreatingNewSupplier, setIsCreatingNewSupplier] = useState(false)
-  const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({
-    name: '',
-    email: '',
-    phone: '',
-    address: '',
-    city: '',
-    state: '',
-    zipCode: '',
-    contactName: '',
-    notes: '',
-  })
+  const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({})
+  const [supplierError, setSupplierError] = useState<string>()
+  const [createdSupplier, setCreatedSupplier] = useState<{ id: string; name: string }>()
 
   // Tax state
   const [_taxEnabled, setTaxEnabled] = useState(false)
@@ -319,9 +310,9 @@ function PurchaseOrderForm({
 
   // Mutations
   const formSupplierId = form.watch('supplierId')
-  const selectedSupplier = suppliers?.data?.find(s => s.id === formSupplierId && s.name)
+  const selectedSupplier =
+    suppliers?.data?.find(s => s.id === formSupplierId && s.name) ?? (createdSupplier?.id === formSupplierId ? createdSupplier : undefined)
   const esperandoProveedor = !!formSupplierId && !selectedSupplier
-  const supplierSelection = useRef(0)
   const supplierInFlight = useRef(false)
   const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
     mutationFn: ({ venueId, data }: { venueId: string; data: CreateSupplierDto }) =>
@@ -339,7 +330,7 @@ function PurchaseOrderForm({
       ? undefined
       : {
           orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
-          canConfirm: canSubmit && !savingSupplier && !esperandoProveedor,
+          canConfirm: canSubmit && !isCreatingNewSupplier && !esperandoProveedor,
           onConfirm: attempt => handleSubmit(false, attempt),
         },
     send: ({ venueId, orderId, data }) =>
@@ -409,7 +400,7 @@ function PurchaseOrderForm({
   const displayAmount = (amount: number) => (isEditMode ? formatPrice(amount) : `$${amount.toFixed(2)}`)
 
   const handleSubmit = (saveAsDraft: boolean, confirmationAttempt?: number) => {
-    if (supplierInFlight.current || !(saveAsDraft ? canCreate : canSubmit)) return
+    if (isCreatingNewSupplier || supplierInFlight.current || !(saveAsDraft ? canCreate : canSubmit)) return
     const values = form.getValues()
 
     // Validate before submitting
@@ -417,7 +408,7 @@ function PurchaseOrderForm({
       toast({ description: t('validation.supplierRequired'), variant: 'destructive' })
       return
     }
-    if (!isEditMode && !saveAsDraft && !suppliers?.data?.some(s => s.id === values.supplierId && s.name)) return
+    if (!isEditMode && !saveAsDraft && selectedSupplier?.id !== values.supplierId) return
 
     // Un renglón vale si apunta a un insumo O a un producto de reventa, con
     // cantidad y precio > 0. Antes exigía `rawMaterialId`, así que descartaba en
@@ -500,6 +491,7 @@ function PurchaseOrderForm({
         toast({ description: tv('selector.familiaYaEnLaOrden', { name: familia.name }) })
         return
       }
+      form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
       form.setValue(`items.${index}.rawMaterialId`, '', { shouldDirty: true })
       form.setValue(`items.${index}.productId`, primera.id, { shouldDirty: true })
       form.setValue(`items.${index}.unit`, primera.unit as Unit, { shouldDirty: true })
@@ -527,42 +519,20 @@ function PurchaseOrderForm({
     return suppliers?.data?.filter(supplier => includesNormalized(supplier.name ?? '', supplierSearchValue)) || []
   }, [suppliers, supplierSearchValue])
 
-  // Handle create new supplier inline
-  const handleStartCreatingSupplier = useCallback(() => {
-    setIsCreatingNewSupplier(true)
-    setNewSupplierData(prev => ({ ...prev, name: supplierSearchValue }))
+  const handleStartCreatingSupplier = () => {
+    if (guardar.blocked || guardar.isSaving()) return
+    setNewSupplierData({ name: supplierSearchValue })
+    setSupplierError(undefined)
     setSupplierComboboxOpen(false)
-  }, [supplierSearchValue])
-
-  const handleCancelNewSupplier = () => {
-    if (supplierInFlight.current || guardar.blocked || guardar.isSaving()) return
-    setIsCreatingNewSupplier(false)
-    setNewSupplierData({
-      name: '',
-      email: '',
-      phone: '',
-      address: '',
-      city: '',
-      state: '',
-      zipCode: '',
-      contactName: '',
-      notes: '',
-    })
-    form.setValue('supplierId', '')
+    setIsCreatingNewSupplier(true)
   }
 
   const handleSaveNewSupplier = () => {
-    if (!venue || supplierInFlight.current || guardar.blocked || guardar.isSaving()) return
-    if (!newSupplierData.name?.trim()) {
-      toast({
-        description: t('validation.supplierNameRequired'),
-        variant: 'destructive',
-      })
-      return
-    }
+    const name = newSupplierData.name?.trim()
+    if (!venue || !isCreatingNewSupplier || !name || supplierInFlight.current || guardar.isSaving()) return
 
     const dto: CreateSupplierDto = {
-      name: newSupplierData.name.trim(),
+      name,
       email: newSupplierData.email || undefined,
       phone: newSupplierData.phone || undefined,
       address: newSupplierData.address || undefined,
@@ -574,21 +544,20 @@ function PurchaseOrderForm({
       active: true,
     }
 
-    const selectionAtSave = supplierSelection.current
     supplierInFlight.current = true
+    setSupplierError(undefined)
     createSupplier(
       { venueId: venue.id, data: dto },
       {
         onSuccess: newSupplier => {
-          toast({ description: t('wizard.supplierCreated') })
-          if (supplierSelection.current === selectionAtSave) {
-            form.setValue('supplierId', newSupplier.data.id)
-            form.clearErrors('supplierId')
-          }
+          setCreatedSupplier(newSupplier.data)
+          form.setValue('supplierId', newSupplier.data.id)
+          form.clearErrors('supplierId')
           setIsCreatingNewSupplier(false)
           setSupplierSearchValue('')
+          toast({ description: t('wizard.supplierCreated') })
         },
-        onError: () => toast({ description: t('wizard.supplierCreateError'), variant: 'destructive' }),
+        onError: error => setSupplierError(mensajeDelServidor4xx(error) ?? t('wizard.supplierCreateError')),
         onSettled: () => {
           supplierInFlight.current = false
         },
@@ -600,6 +569,7 @@ function PurchaseOrderForm({
     <FullScreenModal
       open={open}
       onClose={() => {
+        if (isCreatingNewSupplier || guardar.isSaving()) return
         if (venue) void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue.id] })
         onClose()
       }}
@@ -611,7 +581,7 @@ function PurchaseOrderForm({
               type="button"
               variant="outline"
               onClick={() => handleSubmit(true)}
-              disabled={guardar.blocked || savingSupplier || !canCreate}
+              disabled={guardar.blocked || isCreatingNewSupplier || !canCreate}
               className="rounded-full"
               data-tour="po-wizard-save-draft"
             >
@@ -621,7 +591,7 @@ function PurchaseOrderForm({
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={guardar.blocked || savingSupplier || (!isEditMode && esperandoProveedor) || !canSubmit}
+            disabled={guardar.blocked || isCreatingNewSupplier || (!isEditMode && esperandoProveedor) || !canSubmit}
             aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
             className="rounded-full"
             data-tour="po-wizard-submit"
@@ -645,142 +615,7 @@ function PurchaseOrderForm({
           </p>
         )}
         <Form {...form}>
-          <fieldset disabled={guardar.blocked} className="space-y-6">
-            {/* Expanded New Supplier Form */}
-            {isCreatingNewSupplier && (
-              <Card>
-                <CardContent className="p-4 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Handshake className="h-5 w-5 text-primary" />
-                      <p className="font-medium">{t('wizard.newSupplierDetails')}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleCancelNewSupplier}
-                      disabled={savingSupplier}
-                      className="text-muted-foreground hover:text-foreground"
-                    >
-                      {t('wizard.undoChanges')}
-                    </Button>
-                  </div>
-
-                  <Separator />
-
-                  {/* Supplier Name */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-name">{t('wizard.supplierName')}</Label>
-                    <Input
-                      id="supplier-name"
-                      value={newSupplierData.name}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, name: e.target.value }))}
-                      placeholder={t('wizard.supplierNamePlaceholder')}
-                    />
-                  </div>
-
-                  {/* Contact Name */}
-                  <div className="space-y-2">
-                    <Label htmlFor="contact-name">{t('wizard.contactName')}</Label>
-                    <Input
-                      id="contact-name"
-                      value={newSupplierData.contactName}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, contactName: e.target.value }))}
-                      placeholder={t('wizard.contactNamePlaceholder')}
-                    />
-                  </div>
-
-                  {/* Email */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-email">{t('common:email')}</Label>
-                    <Input
-                      id="supplier-email"
-                      type="email"
-                      value={newSupplierData.email}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, email: e.target.value }))}
-                      placeholder={t('wizard.emailPlaceholder')}
-                    />
-                  </div>
-
-                  {/* Phone */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-phone">{t('common:phone')}</Label>
-                    <Input
-                      id="supplier-phone"
-                      type="tel"
-                      value={newSupplierData.phone}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, phone: e.target.value }))}
-                      placeholder={t('wizard.phonePlaceholder')}
-                    />
-                  </div>
-
-                  {/* Address */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-address">{t('wizard.address')}</Label>
-                    <Input
-                      id="supplier-address"
-                      value={newSupplierData.address}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, address: e.target.value }))}
-                      placeholder={t('wizard.addressPlaceholder')}
-                    />
-                  </div>
-
-                  {/* City, State, Zip */}
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="supplier-city">{t('wizard.city')}</Label>
-                      <Input
-                        id="supplier-city"
-                        value={newSupplierData.city}
-                        onChange={e => setNewSupplierData(prev => ({ ...prev, city: e.target.value }))}
-                        placeholder={t('wizard.cityPlaceholder')}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="supplier-state">{t('wizard.state')}</Label>
-                      <Input
-                        id="supplier-state"
-                        value={newSupplierData.state}
-                        onChange={e => setNewSupplierData(prev => ({ ...prev, state: e.target.value }))}
-                        placeholder={t('wizard.statePlaceholder')}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="supplier-zip">{t('wizard.zipCode')}</Label>
-                      <Input
-                        id="supplier-zip"
-                        value={newSupplierData.zipCode}
-                        onChange={e => setNewSupplierData(prev => ({ ...prev, zipCode: e.target.value }))}
-                        placeholder={t('wizard.zipCodePlaceholder')}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Notes */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-notes">{t('wizard.supplierNotes')}</Label>
-                    <Textarea
-                      id="supplier-notes"
-                      value={newSupplierData.notes}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, notes: e.target.value }))}
-                      placeholder={t('wizard.supplierNotesPlaceholder')}
-                      rows={2}
-                    />
-                  </div>
-
-                  <Button
-                    type="button"
-                    onClick={handleSaveNewSupplier}
-                    disabled={!newSupplierData.name?.trim() || savingSupplier}
-                    className="w-full"
-                  >
-                    {savingSupplier ? t('common:saving') : t('wizard.saveSupplier')}
-                  </Button>
-                </CardContent>
-              </Card>
-            )}
-
+          <fieldset disabled={guardar.blocked || isCreatingNewSupplier} className="space-y-6">
             {/* Square-style Information Table */}
             <div className="overflow-hidden">
               <div className="bg-muted/50 px-4 py-3 mb-px">
@@ -798,7 +633,7 @@ function PurchaseOrderForm({
                       render={({ field }) => (
                         <FormItem>
                           <Popover
-                            open={supplierComboboxOpen && !guardar.blocked}
+                            open={supplierComboboxOpen && !guardar.blocked && !isCreatingNewSupplier}
                             onOpenChange={next => setSupplierComboboxOpen(next && !guardar.blocked && !guardar.isSaving())}
                             modal={true}
                           >
@@ -817,7 +652,6 @@ function PurchaseOrderForm({
                                     onClick={e => {
                                       e.stopPropagation()
                                       if (guardar.isSaving()) return
-                                      supplierSelection.current++
                                       form.setValue('supplierId', '')
                                     }}
                                     className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
@@ -857,7 +691,6 @@ function PurchaseOrderForm({
                                         value={supplier.id}
                                         onSelect={() => {
                                           if (guardar.isSaving()) return
-                                          supplierSelection.current++
                                           form.setValue('supplierId', supplier.id)
                                           form.clearErrors('supplierId')
                                           setSupplierComboboxOpen(false)
@@ -1044,7 +877,8 @@ function PurchaseOrderForm({
                                     value={idSeleccionado}
                                     onChange={({ id: value, kind, unit }) => {
                                       if (kind === 'FAMILY') return elegirFamilia(index, value)
-                                      // El mismo artículo otra vez: nada cambia (borrar su caja convertía «2 cajas» en 2 L; Codex r2 #1).
+                                      form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
+                                      // Volver a elegir el artículo conserva la unidad que se ve.
                                       const actual = kind === 'PRODUCT' ? form.getValues(`items.${index}.productId`) : field.value
                                       if (value === actual) return
                                       // Exclusivo: se llena uno y se LIMPIA el otro.
@@ -1090,9 +924,11 @@ function PurchaseOrderForm({
                                             rawMaterialId={item?.rawMaterialId}
                                             baseUnitLabel={unitLabel}
                                             value={item?.presentationName}
-                                            onChange={presentationName =>
+                                            disabled={guardar.blocked || isCreatingNewSupplier}
+                                            onChange={presentationName => {
+                                              form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
                                               form.setValue(`items.${index}.presentationName`, presentationName, { shouldDirty: true })
-                                            }
+                                            }}
                                           />
                                         }
                                       />
@@ -1231,6 +1067,142 @@ function PurchaseOrderForm({
             </div>
           </fieldset>
         </Form>
+
+        <Dialog
+          open={isCreatingNewSupplier}
+          onOpenChange={next => {
+            if (!next && !supplierInFlight.current) setIsCreatingNewSupplier(false)
+          }}
+        >
+          <DialogContent hasTitle className={cn('max-h-[90dvh] overflow-y-auto', savingSupplier && '[&>button]:hidden')}>
+            <DialogHeader>
+              <DialogTitle>{t('wizard.newSupplierDetails')}</DialogTitle>
+              <DialogDescription>{t('wizard.newSupplierDescription')}</DialogDescription>
+            </DialogHeader>
+            {supplierError && (
+              <p role="alert" className="text-sm text-destructive">
+                {supplierError}
+              </p>
+            )}
+            {savingSupplier && (
+              <p className="sr-only" role="status">
+                {t('wizard.savingSupplier')}
+              </p>
+            )}
+            <fieldset disabled={savingSupplier} className="space-y-4">
+              {/* Supplier Name */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-name">{t('wizard.supplierName')}</Label>
+                <Input
+                  id="supplier-name"
+                  data-autofocus
+                  data-tour="po-supplier-name"
+                  value={newSupplierData.name ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder={t('wizard.supplierNamePlaceholder')}
+                />
+              </div>
+
+              {/* Contact Name */}
+              <div className="space-y-2">
+                <Label htmlFor="contact-name">{t('wizard.contactName')}</Label>
+                <Input
+                  id="contact-name"
+                  value={newSupplierData.contactName ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, contactName: e.target.value }))}
+                  placeholder={t('wizard.contactNamePlaceholder')}
+                />
+              </div>
+
+              {/* Email */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-email">{t('common:email')}</Label>
+                <Input
+                  id="supplier-email"
+                  type="email"
+                  value={newSupplierData.email ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, email: e.target.value }))}
+                  placeholder={t('wizard.emailPlaceholder')}
+                />
+              </div>
+
+              {/* Phone */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-phone">{t('common:phone')}</Label>
+                <Input
+                  id="supplier-phone"
+                  type="tel"
+                  value={newSupplierData.phone ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, phone: e.target.value }))}
+                  placeholder={t('wizard.phonePlaceholder')}
+                />
+              </div>
+
+              {/* Address */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-address">{t('wizard.address')}</Label>
+                <Input
+                  id="supplier-address"
+                  value={newSupplierData.address ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, address: e.target.value }))}
+                  placeholder={t('wizard.addressPlaceholder')}
+                />
+              </div>
+
+              {/* City, State, Zip */}
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="supplier-city">{t('wizard.city')}</Label>
+                  <Input
+                    id="supplier-city"
+                    value={newSupplierData.city ?? ''}
+                    onChange={e => setNewSupplierData(prev => ({ ...prev, city: e.target.value }))}
+                    placeholder={t('wizard.cityPlaceholder')}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="supplier-state">{t('wizard.state')}</Label>
+                  <Input
+                    id="supplier-state"
+                    value={newSupplierData.state ?? ''}
+                    onChange={e => setNewSupplierData(prev => ({ ...prev, state: e.target.value }))}
+                    placeholder={t('wizard.statePlaceholder')}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="supplier-zip">{t('wizard.zipCode')}</Label>
+                  <Input
+                    id="supplier-zip"
+                    value={newSupplierData.zipCode ?? ''}
+                    onChange={e => setNewSupplierData(prev => ({ ...prev, zipCode: e.target.value }))}
+                    placeholder={t('wizard.zipCodePlaceholder')}
+                  />
+                </div>
+              </div>
+
+              {/* Notes */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-notes">{t('wizard.supplierNotes')}</Label>
+                <Textarea
+                  id="supplier-notes"
+                  value={newSupplierData.notes ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, notes: e.target.value }))}
+                  placeholder={t('wizard.supplierNotesPlaceholder')}
+                  rows={2}
+                />
+              </div>
+              <Button
+                type="button"
+                onClick={handleSaveNewSupplier}
+                disabled={!newSupplierData.name?.trim() || savingSupplier}
+                className="w-full"
+                data-tour="po-save-supplier"
+              >
+                {savingSupplier ? t('wizard.savingSupplier') : t('wizard.saveSupplier')}
+              </Button>
+            </fieldset>
+          </DialogContent>
+        </Dialog>
 
         {/* Tax Dialog */}
         <Dialog

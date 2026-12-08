@@ -1,4 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 import { getRawMaterialPresentations } from '@/services/inventory.service'
 import { cn } from '@/lib/utils'
@@ -23,6 +31,7 @@ interface Props {
  * exactamente igual que antes de que esto existiera.
  */
 export function PurchaseUnitSelect({ venueId, rawMaterialId, baseUnitLabel, value, onChange, disabled }: Props) {
+  const { t } = useTranslation('purchaseOrders')
   const { data: presentations } = useQuery({
     queryKey: ['raw-material-presentations', venueId, rawMaterialId],
     queryFn: () => getRawMaterialPresentations(venueId, rawMaterialId as string),
@@ -40,24 +49,32 @@ export function PurchaseUnitSelect({ venueId, rawMaterialId, baseUnitLabel, valu
   }
 
   return (
-    <select
-      value={value ?? ''}
-      onChange={e => onChange(e.target.value === '' ? undefined : e.target.value)}
-      disabled={disabled}
-      aria-label="Unidad de compra"
-      data-tour="po-item-purchase-unit"
-      className={cn(
-        'absolute inset-y-1 right-1 max-w-[6.5rem] cursor-pointer rounded-md border-0 bg-muted px-1.5 text-xs font-medium',
-        'text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-      )}
-    >
-      <option value="">{baseUnitLabel}</option>
-      {value && !presentations.some(p => p.name === value) && <option value={value}>{value}</option>}
-      {presentations.map(p => (
-        <option key={p.name} value={p.name}>
-          {p.name}
-        </option>
-      ))}
-    </select>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        type="button"
+        disabled={disabled}
+        aria-label={t('wizard.purchaseUnit')}
+        data-tour="po-item-purchase-unit"
+        className={cn(
+          'absolute inset-y-1 right-1 max-w-[6.5rem] cursor-pointer truncate rounded-md bg-muted px-1.5 text-xs font-medium',
+          'text-foreground outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+        )}
+      >
+        {selectedUnitLabel}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={value ?? ''}>
+          <DropdownMenuRadioItem value="" onSelect={() => onChange(undefined)}>
+            {baseUnitLabel}
+          </DropdownMenuRadioItem>
+          {value && !presentations.some(p => p.name === value) && <DropdownMenuRadioItem value={value}>{value}</DropdownMenuRadioItem>}
+          {presentations.map(p => (
+            <DropdownMenuRadioItem key={p.name} value={p.name} onSelect={() => onChange(p.name)}>
+              {p.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

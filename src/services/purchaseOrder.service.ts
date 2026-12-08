@@ -275,6 +275,7 @@ export const LABEL_TYPES: LabelTemplate[] = [
 // ============================================================================
 
 const purchaseOrderSaveConfig = { repetible: false }
+const purchaseOrderContractHeaders = { 'X-Purchase-Order-Contract': '2' }
 
 function boundedPurchaseOrderSave() {
   return { ...purchaseOrderSaveConfig, signal: AbortSignal.timeout(20_000) }
@@ -309,11 +310,10 @@ export const purchaseOrderService = {
    * Create a new purchase order
    */
   createPurchaseOrder: async (venueId: string, dto: CreatePurchaseOrderDto) => {
-    const { data } = await api.post(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders`,
-      dto,
-      dto.operationId ? boundedPurchaseOrderSave() : undefined,
-    )
+    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders`, dto, {
+      ...(dto.operationId && boundedPurchaseOrderSave()),
+      headers: purchaseOrderContractHeaders,
+    })
     if (dto.operationId) checkSaveResponse(data)
     return data
   },
@@ -324,11 +324,12 @@ export const purchaseOrderService = {
   updatePurchaseOrder: async (venueId: string, poId: string, dto: UpdatePurchaseOrderDto) => {
     // D51: con `version`, sin el reintento automático de `api.ts`: repetir una respuesta perdida con la misma versión daría un 409
     // aunque el primero sí se guardó.
-    const { data } = await api.put(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}`,
-      dto,
-      dto.operationId ? boundedPurchaseOrderSave() : dto.version ? purchaseOrderSaveConfig : undefined,
-    )
+    const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}`, dto, {
+      ...(dto.operationId ? boundedPurchaseOrderSave() : dto.version ? purchaseOrderSaveConfig : undefined),
+      ...((!dto.status || dto.items || dto.notes !== undefined || dto.expectedDeliveryDate !== undefined) && {
+        headers: purchaseOrderContractHeaders,
+      }),
+    })
     if (dto.operationId) checkSaveResponse(data, poId)
     return data
   },

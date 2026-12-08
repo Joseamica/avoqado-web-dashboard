@@ -668,7 +668,7 @@ describe('Guardado por apertura', () => {
       }),
       'duplicar',
     )
-    expect(await screen.findByRole('combobox', { name: 'Unidad de compra' })).toHaveDisplayValue('Caja')
+    expect(await screen.findByRole('button', { name: 'wizard.purchaseUnit' })).toHaveTextContent('Caja')
     expect(screen.getAllByPlaceholderText('0')[0]).toHaveValue('2')
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
@@ -738,27 +738,13 @@ describe('Guardado por apertura', () => {
           contestar = r
         }),
     )
-    const client = clienteDeCompras()
-    function Lista() {
-      const [abierto, abrir] = useState(false)
-      return (
-        <>
-          <button onClick={() => abrir(true)}>abrir captura</button>
-          <PurchaseOrderWizard open={abierto} duplicateFrom={orden()} onClose={() => abrir(false)} />
-        </>
-      )
-    }
-    render(
-      <QueryClientProvider client={client}>
-        <Lista />
-      </QueryClientProvider>,
-    )
-    fireEvent.click(screen.getByText('abrir captura'))
+    const { rerender } = abrir(orden(), 'duplicar')
     await screen.findByText('IVA (16%)')
     fireEvent.click(screen.getByRole('button', { name: 'wizard.saveDraft' }))
     await waitFor(() => expect(contestar).toBeDefined())
     fireEvent.click(screen.getByRole('button', { name: 'common:close' }))
-    fireEvent.click(await screen.findByText('abrir captura'))
+    expect(screen.getByRole('dialog')).toBeVisible()
+    rerender(orden({ id: 'po-b' }))
     await screen.findByText('IVA (16%)')
     await act(async () => {
       contestar({ success: true, data: { id: 'po2' } })
@@ -821,55 +807,7 @@ describe('Guardado por apertura', () => {
     return screen.getByRole('button', { name: 'wizard.saveSupplier' })
   }
 
-  it.each([true, false])('r11-3: alta de proveedor con otra selección durante la espera=%s', async eligeOtro => {
-    let finishSupplier!: (value: Awaited<ReturnType<typeof supplierService.createSupplier>>) => void
-    let refreshSuppliers!: (value: Awaited<ReturnType<typeof supplierService.getSuppliers>>) => void
-    const suppliers = [{ id: 'sup-x', name: 'Proveedor X' }]
-    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: suppliers } as never)
-    vi.mocked(supplierService.createSupplier).mockImplementationOnce(() => new Promise(resolve => (finishSupplier = resolve)))
-    const createOrder = vi.mocked(purchaseOrderService.createPurchaseOrder)
-    abrir(orden({ supplierId: '' }), 'duplicar')
-    const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
-    await user.type(await screen.findByPlaceholderText('wizard.searchSupplierPlaceholder'), 'Proveedor Y')
-    await user.click(await screen.findByRole('button', { name: /wizard.createSupplier/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'wizard.saveSupplier' }))
-    await waitFor(() => expect(finishSupplier).toBeDefined())
-
-    if (eligeOtro) {
-      await user.click(screen.getByRole('button', { name: 'Seleccionar proveedor' }))
-      await user.clear(screen.getByPlaceholderText('wizard.searchSupplierPlaceholder'))
-      await user.click(await screen.findByRole('option', { name: 'Proveedor X' }))
-    }
-    const submit = screen.getByRole('button', { name: 'wizard.submit' })
-    expect(submit).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'wizard.saveDraft' })).toBeDisabled()
-    fireEvent.click(submit)
-    expect(createOrder).not.toHaveBeenCalled()
-
-    vi.mocked(supplierService.getSuppliers).mockImplementationOnce(() => new Promise(resolve => (refreshSuppliers = resolve)))
-    await act(async () => finishSupplier({ data: { id: 'sup-y', name: 'Proveedor Y' } } as never))
-    await waitFor(() => expect(refreshSuppliers).toBeDefined())
-    const selector = within(screen.getByText('Nombre de proveedor').parentElement!)
-    if (eligeOtro) {
-      expect(selector.getByText('Proveedor X')).toBeVisible()
-      expect(submit).toBeEnabled()
-    } else {
-      expect(submit).toBeDisabled()
-      expect(selector.getByText('wizard.selectedSupplierUnavailable')).toBeVisible()
-      fireEvent.click(submit)
-      expect(createOrder).not.toHaveBeenCalled()
-    }
-
-    await act(async () => refreshSuppliers({ data: [...suppliers, { id: 'sup-y', name: 'Proveedor Y' }] } as never))
-    await selector.findByText(eligeOtro ? 'Proveedor X' : 'Proveedor Y')
-    await waitFor(() => expect(submit).toBeEnabled())
-    fireEvent.click(submit)
-    await waitFor(() => expect(createOrder.mock.calls[0]?.[1]).toMatchObject({ supplierId: eligeOtro ? 'sup-x' : 'sup-y' }))
-    expect(createOrder).toHaveBeenCalledTimes(1)
-  })
-
-  it.each(['éxito', 'sin acuse', 'aviso'])('r10-2: Guardar Proveedor espera a Crear Orden y la captura conserva el %s', async outcome => {
+  it.each(['éxito', 'sin acuse', 'aviso'])('b13: al enviar una orden se bloquean sus campos hasta recibir %s', async outcome => {
     let finishOrder!: () => void
     const createOrder = vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(
       () =>
@@ -889,17 +827,11 @@ describe('Guardado por apertura', () => {
     abrir(orden({ supplierId: '' }), 'duplicar')
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
-    await user.type(await screen.findByPlaceholderText('wizard.searchSupplierPlaceholder'), 'Proveedor Y')
-    await user.click(await screen.findByRole('button', { name: /wizard.createSupplier/ }))
-    const saveSupplier = screen.getByRole('button', { name: 'wizard.saveSupplier' })
-    await user.click(screen.getByRole('button', { name: 'Seleccionar proveedor' }))
-    await user.clear(screen.getByPlaceholderText('wizard.searchSupplierPlaceholder'))
     await user.click(await screen.findByRole('option', { name: 'Proveedor X' }))
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
     expect(await screen.findByText('wizard.savingOrder')).toBeVisible()
-    expect(saveSupplier).toBeDisabled()
+    expect(screen.getByPlaceholderText('Añadir nota')).toBeDisabled()
     expect(within(screen.getByText('Nombre de proveedor').parentElement!).getByRole('button', { name: 'Cambiar' })).toBeDisabled()
-    fireEvent.click(saveSupplier)
     expect(supplierService.createSupplier).not.toHaveBeenCalled()
     await act(async () => finishOrder())
 
@@ -931,7 +863,7 @@ describe('Guardado por apertura', () => {
     await waitFor(() => expect(post.mock.calls[0]?.[2]).toMatchObject({ signal: controller.signal, repetible: false }))
     expect(plazo).toHaveBeenCalledWith(20_000)
     act(() => controller.abort())
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'wizard.supplierCreateError', variant: 'destructive' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('wizard.supplierCreateError')
     act(() => onlineManager.setOnline(true))
     expect(post).toHaveBeenCalledTimes(1)
   })
@@ -959,6 +891,91 @@ describe('Guardado por apertura', () => {
     )
   })
 
+  it('b13: congela el alta de proveedor hasta mostrar el nombre que confirmó el servidor', async () => {
+    let resolver!: (value: Awaited<ReturnType<typeof supplierService.createSupplier>>) => void
+    vi.mocked(supplierService.createSupplier).mockImplementationOnce(() => new Promise(resolve => (resolver = resolve)))
+    abrir(orden({ supplierId: '' }), 'duplicar')
+    const submit = screen.getByRole('button', { name: 'wizard.submit' })
+    const save = await prepararProveedor()
+    fireEvent.click(save)
+    const nombre = screen.getByLabelText('wizard.supplierName')
+    await waitFor(() => expect(nombre).toBeDisabled())
+    expect(submit).toBeDisabled()
+    expect(screen.getByRole('dialog', { name: 'wizard.newSupplierDetails' })).toHaveTextContent('wizard.savingSupplier')
+    await userEvent.setup().keyboard('{Escape}')
+    expect(nombre).toBeVisible()
+    await act(async () => resolver({ data: { id: 'sup-a', name: 'Proveedor A' } } as never))
+    expect(await within(screen.getByText('Nombre de proveedor').parentElement!).findByText('Proveedor A')).toBeVisible()
+    expect(screen.queryByLabelText('wizard.supplierName')).not.toBeInTheDocument()
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    await waitFor(() =>
+      expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ supplierId: 'sup-a' })),
+    )
+  })
+
+  it('b13: un rechazo conserva los campos del proveedor y muestra el motivo dentro de la ventana', async () => {
+    vi.mocked(supplierService.createSupplier).mockRejectedValueOnce({ response: { status: 409, data: { message: 'Ese RFC ya existe.' } } })
+    abrir(orden({ supplierId: '' }), 'duplicar')
+    fireEvent.click(await prepararProveedor())
+    const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Ese RFC ya existe.')
+    expect(within(dialog).getByLabelText('wizard.supplierName')).toHaveValue('Proveedor A')
+    expect(within(dialog).getByRole('button', { name: 'wizard.saveSupplier' })).toBeEnabled()
+  })
+
+  it('b13: Reintentar conserva la misma llave y el mismo proveedor aunque desaparezca de la lista', async () => {
+    const client = clienteDeCompras()
+    const crear = vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValueOnce(new Error('Sin acuse'))
+    render(
+      <QueryClientProvider client={client}>
+        <PurchaseOrderWizard open duplicateFrom={orden()} onClose={() => {}} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
+    const retry = await screen.findByRole('button', { name: 'messages.retrySave' })
+    act(() => client.setQueryData(['suppliers', 'ven1', { active: true }], { data: [] }))
+    await screen.findByText('wizard.selectedSupplierUnavailable')
+    expect(retry).toBeEnabled()
+    fireEvent.click(retry)
+    await waitFor(() => expect(crear.mock.calls[1]).toEqual(crear.mock.calls[0]))
+  })
+
+  it.each([false, true])('b13: volver a elegir Caja envía un renglón nuevo (pasó por unidad base=%s)', async throughBase => {
+    vi.mocked(getRawMaterialPresentations).mockResolvedValue([{ name: 'Caja', factorToBase: '24' }] as never)
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValueOnce({ data: { id: 'po1' } })
+    abrir(orden({ items: [{ ...orden().items[0], id: 'saved-line', presentationName: 'Caja', presentationFactor: '12' }] }))
+    const user = userEvent.setup()
+    const elegirUnidad = async (name: string) => {
+      await user.click(await screen.findByRole('button', { name: 'wizard.purchaseUnit' }))
+      await user.click(await screen.findByRole('menuitemradio', { name }))
+    }
+    if (throughBase) await elegirUnidad('kg')
+    await elegirUnidad('Caja')
+    fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() =>
+      expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledWith(
+        'ven1',
+        'po1',
+        expect.objectContaining({ items: [expect.objectContaining({ id: null, presentationName: 'Caja' })] }),
+      ),
+    )
+  })
+
+  it('b13: Editar envía el contrato y muestra el mensaje de actualización que devuelve el servidor', async () => {
+    const real = await vi.importActual<typeof import('@/services/purchaseOrder.service')>('@/services/purchaseOrder.service')
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockImplementationOnce(real.purchaseOrderService.updatePurchaseOrder)
+    const message = 'Hay una versión nueva del panel. Recarga la página para guardar.'
+    const put = vi.spyOn(api, 'put').mockRejectedValueOnce({ response: { status: 409, data: { code: 'CLIENT_UPDATE_REQUIRED', message } } })
+    abrir(orden())
+    const note = await screen.findByPlaceholderText('Añadir nota')
+    fireEvent.change(note, { target: { value: 'Nota pendiente' } })
+    fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: message, variant: 'destructive' }))
+    expect(note).toHaveValue('Nota pendiente')
+    expect(put.mock.calls[0]?.[2]).toMatchObject({ headers: { 'X-Purchase-Order-Contract': '2' } })
+  })
+
   it('r5-8: el alta confirmada usa un POST con plazo incluso cuando no llega ninguna respuesta', async () => {
     const real = await vi.importActual<typeof import('@/services/purchaseOrder.service')>('@/services/purchaseOrder.service')
     const controller = new AbortController()
@@ -975,7 +992,13 @@ describe('Guardado por apertura', () => {
     abrir(orden(), 'duplicar')
     await screen.findByText('IVA (16%)')
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(post.mock.calls[0]?.[2]).toMatchObject({ signal: controller.signal, repetible: false }))
+    await waitFor(() =>
+      expect(post.mock.calls[0]?.[2]).toMatchObject({
+        signal: controller.signal,
+        repetible: false,
+        headers: { 'X-Purchase-Order-Contract': '2' },
+      }),
+    )
     expect(plazo).toHaveBeenCalledWith(20_000)
     act(() => controller.abort())
     expect(await screen.findByRole('button', { name: 'messages.retrySave' })).toBeEnabled()

@@ -17,7 +17,10 @@ type SaveRequest<T> = {
 }
 
 const cannotSettleEarlierAttempt = (response?: SaveErrorResponse) =>
-  response?.status === 401 || response?.status === 403 || response?.data?.code === 'PURCHASE_ORDER_ACTOR_CHANGED'
+  response?.status === 401 ||
+  response?.status === 403 ||
+  response?.data?.code === 'PURCHASE_ORDER_ACTOR_CHANGED' ||
+  response?.data?.code === 'CLIENT_UPDATE_REQUIRED'
 
 export function usePurchaseOrderSave<T>({
   send,
@@ -227,13 +230,7 @@ export function usePurchaseOrderSave<T>({
     ) : uncertain ? (
       <div role="alert" className="space-y-2">
         <p>{t('messages.unconfirmedSave')}</p>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={mutation.isPending || (uncertain.data.status === 'CONFIRMED' && !createConfirmation?.canConfirm)}
-          onClick={() => submit(uncertain)}
-          data-tour="po-retry-save"
-        >
+        <Button type="button" variant="outline" disabled={mutation.isPending} onClick={() => submit(uncertain)} data-tour="po-retry-save">
           {t('messages.retrySave')}
         </Button>
       </div>
