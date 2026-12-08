@@ -249,6 +249,29 @@ it.each([
   },
 )
 
+it('r21-3: a failed focus refresh disables sending until the order is reloaded', async () => {
+  focusManager.setFocused(true)
+  const send = vi.spyOn(purchaseOrderService, 'confirmAutoReorder')
+  mount(pendingOrder)
+  const button = await screen.findByRole('button', { name: 'autoReview.send' })
+  expect(button).toBeEnabled()
+  const getOrder = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  act(() => focusManager.setFocused(false))
+  getOrder.mockRejectedValueOnce(new Error('Network Error'))
+  act(() => focusManager.setFocused(true))
+  await waitFor(() => expect(getOrder).toHaveBeenCalledTimes(2))
+  expect(await screen.findByText('loadFailure.partial')).toBeVisible()
+  expect(button).toBeDisabled()
+  expect(button).toHaveAccessibleDescription(/loadFailure.partial/)
+  fireEvent.click(button)
+  expect(send).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+  await waitFor(() => expect(button).toBeEnabled())
+  expect(getOrder).toHaveBeenCalledTimes(3)
+  expect(screen.queryByText('loadFailure.partial')).not.toBeInTheDocument()
+})
+
 it('r20-5: saving reorder settings refreshes the open draft in the same tab', async () => {
   const config = { enabled: true, dailyCapMxn: 1000, minUrgency: 'LOW' } as const
   vi.spyOn(inventoryService, 'getAutoReorderSettings').mockResolvedValue({
@@ -279,13 +302,16 @@ it('r20-5: saving reorder settings refreshes the open draft in the same tab', as
   expect(screen.getByRole('button', { name: 'autoReview.send' })).toBeDisabled()
 })
 
-it('reports a failed manual reorder run as an error', async () => {
+it.each([
+  [new Error('Snapshot read failed'), 'autoReorder.runNowFailed'],
+  [{ isAxiosError: true, response: { data: { code: 'AUTO_REORDER_BUSY' } } }, 'autoReorder.runNowBusy'],
+])('reports a failed manual reorder run as %j', async (failure, title) => {
   vi.spyOn(inventoryService, 'getAutoReorderSettings').mockResolvedValue({
     config: { enabled: true, dailyCapMxn: null, minUrgency: 'LOW' },
     hasDeliveryAddress: true,
     preview: { totalSuggestions: 0, criticalCount: 0, items: [] },
   })
-  vi.spyOn(inventoryService, 'runAutoReorderNow').mockRejectedValue(new Error('Snapshot read failed'))
+  vi.spyOn(inventoryService, 'runAutoReorderNow').mockRejectedValue(failure)
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
@@ -294,7 +320,7 @@ it('reports a failed manual reorder run as an error', async () => {
     </QueryClientProvider>,
   )
   fireEvent.click(await screen.findByRole('button', { name: 'autoReorder.runNow' }))
-  await waitFor(() => expect(toast).toHaveBeenCalledExactlyOnceWith({ title: 'autoReorder.runNowFailed', variant: 'destructive' }))
+  await waitFor(() => expect(toast).toHaveBeenCalledExactlyOnceWith({ title, variant: 'destructive' }))
 })
 
 it.each([

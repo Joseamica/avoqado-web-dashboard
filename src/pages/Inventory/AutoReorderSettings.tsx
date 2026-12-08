@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { useToast } from '@/hooks/use-toast'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -73,7 +74,10 @@ export default function AutoReorderSettings() {
       void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       toast({ title: t('autoReorder.runNowDone', { count: r.result.ordersCreated }) })
     },
-    onError: () => toast({ title: t('autoReorder.runNowFailed'), variant: 'destructive' }),
+    onError: error => {
+      const busy = isAxiosError<{ code?: string }>(error) && error.response?.data?.code === 'AUTO_REORDER_BUSY'
+      toast({ title: t(busy ? 'autoReorder.runNowBusy' : 'autoReorder.runNowFailed'), variant: 'destructive' })
+    },
   })
 
   // Sin la lectura, guardar apagaría el reabasto y borraría el tope diario y la urgencia: el SERVIDOR reemplaza la configuración.
@@ -115,12 +119,7 @@ export default function AutoReorderSettings() {
               <span className="block text-sm font-medium text-foreground">{t('autoReorder.enable')}</span>
               <span className="mt-1 block text-xs text-muted-foreground">{t('autoReorder.enableHelp')}</span>
             </span>
-            <Switch
-              data-tour="auto-reorder-toggle"
-              checked={config.enabled}
-              onCheckedChange={setEnabled}
-              disabled={!hasDeliveryAddress}
-            />
+            <Switch data-tour="auto-reorder-toggle" checked={config.enabled} onCheckedChange={setEnabled} disabled={!hasDeliveryAddress} />
           </label>
 
           <div>
@@ -156,7 +155,12 @@ export default function AutoReorderSettings() {
             <Button className="cursor-pointer" disabled={saveMut.isPending} onClick={() => saveMut.mutate()}>
               {t('autoReorder.save')}
             </Button>
-            <Button variant="outline" className="cursor-pointer" disabled={runMut.isPending || !config.enabled} onClick={() => runMut.mutate()}>
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              disabled={runMut.isPending || !config.enabled}
+              onClick={() => runMut.mutate()}
+            >
               {t('autoReorder.runNow')}
             </Button>
           </div>

@@ -440,6 +440,7 @@
     }
   },
   "autoReview": {
+    "ordersMenu": "Pedidos",
     "rejectedHelp": "El correo anterior fue rechazado. Revisa la dirección de correo en Proveedores antes de volver a enviar.",
     "pending": "Por enviar",
     "filter_other": "Por enviar ({{count}})",
@@ -449,7 +450,7 @@
     "sendingHelp": "La confirmación quedó guardada. Esta pantalla se actualiza cuando el correo sale.",
     "needsReviewHelp": "El correo quedó sin confirmación. Pide a soporte que compruebe este folio antes de volver a pedir la mercancía.",
     "reload": "No pudimos confirmar el resultado. Vuelve a abrir la orden para ver su estado.",
-    "materialChanged": "Cambió el nombre o el punto de reorden de un insumo. Cancela esta orden y vuelve a ejecutar el reorden.",
+    "materialChanged": "Cambió el nombre o el punto de reorden de un insumo. Cancela este pedido y toca «Ejecutar ahora» en «Re-orden automático».",
     "reviewChanged": "La orden cambió. Revisa el resumen actualizado y los puntos de reorden antes de enviarla.",
     "noEmail": "El proveedor no tiene correo. Agrégalo en Proveedores para poder enviar.",
     "deliveryAddress": "Dirección de entrega",
@@ -459,7 +460,7 @@
     "tax": "IVA",
     "total": "Total con IVA",
     "send": "Enviar al proveedor",
-    "disabledHelp": "El reorden automático está apagado. Actívalo en Ajustes de inventario para enviar esta orden.",
+    "disabledHelp": "El reorden automático está apagado. Actívalo en «Re-orden automático» para enviar esta orden.",
     "planRequiredHelp": "El reorden automático no está incluido en tu plan actual. Revisa Tu plan para activarlo y enviar esta orden.",
     "cancelHelp": "La orden se quitará de los recordatorios y el proveedor no recibirá este correo.",
     "cancelReason": "Borrador automático cancelado antes de enviar",

@@ -499,6 +499,7 @@ export default function PurchaseOrderDetailPage() {
         orderId={purchaseOrder.id}
         orderNumber={purchaseOrder.orderNumber}
         state={autoReview}
+        orderQuery={purchaseOrderQuery}
       />
     )
   }
