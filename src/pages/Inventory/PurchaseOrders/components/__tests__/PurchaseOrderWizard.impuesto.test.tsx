@@ -935,56 +935,24 @@ describe('Guardado por apertura', () => {
     expect(within(dialog).getByRole('button', { name: 'wizard.saveSupplier' })).toBeEnabled()
   })
 
-  const gemelo = { id: 'otro', name: 'PROVEEDOR A', email: 'ventas@example.invalid', active: true }
-  const conflicto = (conFicha = true) => ({
-    response: {
-      status: 400,
-      data: {
-        message: 'Ya existe un proveedor llamado "Proveedor A".',
-        ...(conFicha && { code: 'SUPPLIER_NAME_ALREADY_EXISTS', details: { supplierId: 'sup-a' } }),
-      },
-    },
-  })
-
-  it.each(['compras@example.invalid', null])(
-    'r18: ofrece la ficha que dijo el SERVIDOR, con el correo que trae la lista recién leída (%s)',
-    async email => {
-      const getSuppliers = vi
-        .mocked(supplierService.getSuppliers)
-        .mockResolvedValue({ data: [gemelo, { id: 'sup-a', name: 'Proveedor A', email, active: true }] } as never)
-        .mockResolvedValueOnce({ data: [gemelo] } as never)
-      vi.mocked(supplierService.createSupplier).mockRejectedValueOnce(conflicto())
-      abrir(orden({ supplierId: '' }), 'duplicar')
-      const save = await prepararProveedor('Nombre provisional')
-      fireEvent.change(screen.getByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
-      fireEvent.click(save)
-      const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
-      const elegir = await within(dialog).findByRole('button', {
-        name: `wizard.chooseExistingSupplierWithEmail ${JSON.stringify({ name: 'Proveedor A', email: email ?? 'wizard.supplierWithoutEmail' })}`,
-      })
-      expect(getSuppliers.mock.calls.length).toBeGreaterThanOrEqual(2)
-      await userEvent.setup().click(elegir)
-      expect(within(screen.getByText('Nombre de proveedor').parentElement!).getByText('Proveedor A')).toBeVisible()
-      fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
-      await waitFor(() =>
-        expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ supplierId: 'sup-a' })),
-      )
-    },
-  )
-
   it.each([
-    [conflicto(), 'wizard.supplierInactive'],
-    [conflicto(false), 'wizard.supplierAlreadyExists'],
-  ])('r18: nunca ofrece el gemelo activo si la ficha del SERVIDOR no está en la lista de activos', async (error, mensaje) => {
-    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [gemelo] } as never)
-    vi.mocked(supplierService.createSupplier).mockRejectedValueOnce(error)
+    { message: 'Ya existe un proveedor llamado "Proveedor A".', code: 'SUPPLIER_NAME_ALREADY_EXISTS' },
+    { message: 'Ya existe un proveedor llamado "Proveedor A".' },
+  ])('r19: un proveedor repetido muestra sólo el aviso, sin botón, y refresca la lista para elegirlo ahí (%o)', async data => {
+    const getSuppliers = vi.mocked(supplierService.getSuppliers).mockResolvedValue({
+      data: [{ id: 'otro', name: 'PROVEEDOR A', email: 'ventas@example.invalid', active: true }],
+    } as never)
+    vi.mocked(supplierService.createSupplier).mockRejectedValueOnce({ response: { status: 400, data } })
     abrir(orden({ supplierId: '' }), 'duplicar')
     const save = await prepararProveedor('Nombre provisional')
     fireEvent.change(screen.getByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
+    const antes = getSuppliers.mock.calls.length
     fireEvent.click(save)
     const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(mensaje)
-    expect(within(dialog).queryByRole('button', { name: /wizard.chooseExistingSupplier/ })).not.toBeInTheDocument()
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('wizard.supplierAlreadyExists')
+    expect(within(dialog).queryByRole('button', { name: /PROVEEDOR A|Proveedor A/ })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'wizard.saveSupplier' })).toBeEnabled()
+    await waitFor(() => expect(getSuppliers.mock.calls.length).toBeGreaterThan(antes))
   })
 
   it('b13: Reintentar conserva la misma llave y el mismo proveedor aunque desaparezca de la lista', async () => {

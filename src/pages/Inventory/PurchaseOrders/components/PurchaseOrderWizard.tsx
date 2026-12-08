@@ -172,7 +172,7 @@ function PurchaseOrderForm({
 
   const [isCreatingNewSupplier, setIsCreatingNewSupplier] = useState(false)
   const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({})
-  const [supplierError, setSupplierError] = useState<{ message: string; supplierId?: string }>()
+  const [supplierError, setSupplierError] = useState<string>()
   const [createdSupplier, setCreatedSupplier] = useState<{ id: string; name: string }>()
   const supplierName = newSupplierData.name?.trim()
 
@@ -262,14 +262,11 @@ function PurchaseOrderForm({
   const versionAlAbrir = orderAtOpen?.updatedAt
 
   // Queries
-  const suppliersKey = ['suppliers', venue?.id, { active: true }]
   const { data: suppliers } = useQuery({
-    queryKey: suppliersKey,
+    queryKey: ['suppliers', venue?.id, { active: true }],
     queryFn: () => supplierService.getSuppliers(venue!.id, { active: true }),
     enabled: !!venue,
   })
-  // La ficha repetida se pinta con lo que la lista dice AHORA (su correo vigente); si sale de la lista, el botón se va.
-  const existingSupplier = suppliers?.data?.find(s => s.id === supplierError?.supplierId)
 
   const { data: rawMaterials } = useQuery({
     queryKey: ['raw-materials', venue?.id, { active: true }],
@@ -568,36 +565,15 @@ function PurchaseOrderForm({
         },
         onError: error => {
           const message = mensajeDelServidor4xx(error)
-          const body = (error as { response?: { data?: { code?: unknown; details?: { supplierId?: unknown } } } } | null)?.response?.data
-          if (body?.code === 'SUPPLIER_NAME_ALREADY_EXISTS') {
-            // El SERVIDOR dice cuál ficha es; su nombre, correo y si sigue activa salen de la lista recién leída.
-            const supplierId = body.details?.supplierId
-            if (typeof supplierId === 'string' && supplierId) {
-              void queryClient
-                .fetchQuery({
-                  queryKey: suppliersKey,
-                  queryFn: () => supplierService.getSuppliers(venue.id, { active: true }),
-                  staleTime: 0,
-                })
-                .then(
-                  fresh =>
-                    setSupplierError(
-                      fresh?.data?.some(s => s.id === supplierId)
-                        ? { message: t('wizard.supplierAlreadyExists'), supplierId }
-                        : { message: t('wizard.supplierInactive') },
-                    ),
-                  () => setSupplierError({ message: t('wizard.supplierAlreadyExists') }),
-                )
-              return
-            }
+          const code = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code
+          // Un servidor anterior sólo identifica este rechazo por su texto.
+          if (code === 'SUPPLIER_NAME_ALREADY_EXISTS' || message?.startsWith('Ya existe un proveedor ')) {
+            // Sólo el aviso: el proveedor se elige en la lista de siempre, que se vuelve a leer para traerlo al día.
+            void queryClient.invalidateQueries({ queryKey: ['suppliers', venue.id] })
+            setSupplierError(t('wizard.supplierAlreadyExists'))
+            return
           }
-          // Older servers only identify this rejection in the message.
-          setSupplierError({
-            message:
-              body?.code === 'SUPPLIER_NAME_ALREADY_EXISTS' || message?.startsWith('Ya existe un proveedor ')
-                ? t('wizard.supplierAlreadyExists')
-                : (message ?? t('wizard.supplierCreateError')),
-          })
+          setSupplierError(message ?? t('wizard.supplierCreateError'))
         },
         onSettled: () => {
           supplierInFlight.current = false
@@ -1122,21 +1098,8 @@ function PurchaseOrderForm({
             </DialogHeader>
             {supplierError && (
               <p role="alert" className="text-sm text-destructive">
-                {supplierError.message}
+                {supplierError}
               </p>
-            )}
-            {existingSupplier && (
-              <Button
-                type="button"
-                variant="outline"
-                data-tour="po-choose-existing-supplier"
-                onClick={() => selectSupplierFromDialog(existingSupplier)}
-              >
-                {t('wizard.chooseExistingSupplierWithEmail', {
-                  name: existingSupplier.name,
-                  email: existingSupplier.email?.trim() || t('wizard.supplierWithoutEmail'),
-                })}
-              </Button>
             )}
             {savingSupplier && (
               <p className="sr-only" role="status">
@@ -1251,7 +1214,7 @@ function PurchaseOrderForm({
               <Button
                 type="button"
                 onClick={handleSaveNewSupplier}
-                disabled={!supplierName || savingSupplier || !!existingSupplier}
+                disabled={!supplierName || savingSupplier}
                 className="w-full"
                 data-tour="po-save-supplier"
               >
