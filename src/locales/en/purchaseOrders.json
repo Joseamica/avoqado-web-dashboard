@@ -258,6 +258,7 @@
     "cancelReasonRequired": "Cancellation reason is required",
     "rejectReasonRequired": "Rejection reason is required",
     "resubmit": "Fix and resubmit",
+    "receiveStatusNotSent": "Not sent (still marked; tap «Save» again): {{items}}.",
     "receiveUnknownTitle": "We couldn't confirm it was saved",
     "receiveUnknown": "Here's the order as it is now: check «Received». If what you entered isn't there, enter it again; it won't be counted twice.",
     "receiveUnknownNoReload": "We also couldn't load the order. When you're back online, reload the page and check «Received»; if what you entered isn't there, enter it again. It won't be counted twice."

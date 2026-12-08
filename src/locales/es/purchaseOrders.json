@@ -258,6 +258,7 @@
     "cancelReasonRequired": "El motivo de cancelación es requerido",
     "rejectReasonRequired": "El motivo de rechazo es requerido",
     "resubmit": "Corregir y reenviar",
+    "receiveStatusNotSent": "Sin mandar (siguen marcados; toca «Guardar» otra vez): {{items}}.",
     "receiveUnknownTitle": "No supimos si se guardó",
     "receiveUnknown": "Así quedó la orden: revisa «Recibido». Si no aparece lo que capturaste, vuelve a capturarlo; no se suma dos veces.",
     "receiveUnknownNoReload": "Tampoco se pudo cargar cómo quedó la orden. Cuando vuelva la conexión, recarga la página y revisa «Recibido»; si no aparece lo que capturaste, vuelve a capturarlo. No se suma dos veces."

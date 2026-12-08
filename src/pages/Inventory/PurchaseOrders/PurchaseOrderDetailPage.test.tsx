@@ -63,10 +63,13 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   toast.mockReset()
+  sessionStorage.clear()
 })
-function mount(value = order) {
+function mount(value: PurchaseOrder | Error = order) {
   vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
-  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockResolvedValue({ data: value } as any)
+  const lectura = vi.spyOn(purchaseOrderService, 'getPurchaseOrder')
+  if (value instanceof Error) lectura.mockRejectedValue(value)
+  else lectura.mockResolvedValue({ data: value } as any)
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={['/orders/po']}>
@@ -644,4 +647,71 @@ it('🔴 el envío en duda que dejó la versión anterior del panel se suelta y 
   expect(toast.mock.calls[0][0]).toMatchObject({ title: 'actions.receiveUnknownTitle', description: 'actions.receiveUnknown' })
   expect(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
   expect(envio).not.toHaveBeenCalled()
+})
+
+// hz:b269897f:D1, Codex r15 #1, #4 y #5: el aviso de un envío sin desenlace llega aunque la página se recargue, la sesión venza o la
+// orden tarde en cargar; nada se repite.
+const MARCA = 'avoqado:recepcion-en-duda:venue:po'
+
+it('🔴 la marca de duda se pone antes del envío y se quita cuando el SERVIDOR contesta', async () => {
+  let contestar: (v: unknown) => void = () => {}
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockReturnValue(new Promise(r => (contestar = r)) as any)
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  guardar()
+
+  await waitFor(() => expect(sessionStorage.getItem(MARCA)).not.toBeNull())
+  // Mientras el envío sigue en curso, la marca es suya: no hay aviso de duda.
+  expect(toast).not.toHaveBeenCalled()
+  contestar({ success: true })
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0].description).toBe('actions.receiveSuccess')
+  expect(sessionStorage.getItem(MARCA)).toBeNull()
+})
+
+it('🔴 sin respuesta y sin poder releer, la marca se queda; al volver a abrir la orden ya cargada avisa una sola vez (recarga o 401)', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(sinRespuesta())
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValue(sinRespuesta())
+  guardar()
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0].description).toBe('actions.receiveUnknownNoReload')
+  expect(sessionStorage.getItem(MARCA)).not.toBeNull()
+  cleanup()
+  toast.mockReset()
+
+  // La página se recarga (o vuelve de «Iniciar sesión») y la orden sí carga, con las 4 que entraron.
+  mount({ ...conDos, items: [conDos.items[0], { ...conDos.items[1], quantityReceived: 4 }] })
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0]).toMatchObject({ title: 'actions.receiveUnknownTitle', description: 'actions.receiveUnknown' })
+  expect(sessionStorage.getItem(MARCA)).toBeNull()
+})
+
+it('🔴 si la orden no carga, el aviso de la marca no sale y la marca se queda para la siguiente vez (Codex r15 #4)', async () => {
+  sessionStorage.setItem(MARCA, '1')
+  mount(sinRespuesta())
+  await waitFor(() => expect(purchaseOrderService.getPurchaseOrder).toHaveBeenCalled())
+  await new Promise(r => setTimeout(r, 50))
+
+  expect(toast).not.toHaveBeenCalled()
+  expect(sessionStorage.getItem(MARCA)).toBe('1')
+})
+
+it('🔴 sin saber si entró lo que llegó, el «Dañado» no salió: sigue marcado y el aviso lo nombra (Codex r15 #5)', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(sinRespuesta())
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus')
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '2')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(put).not.toHaveBeenCalled()
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveStatusNotSent {"items":"Azucar"}')
+  expect(screen.getByText('details.damaged')).toBeInTheDocument()
 })

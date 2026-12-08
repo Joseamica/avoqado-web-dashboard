@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -276,10 +276,41 @@ export default function PurchaseOrderDetailPage() {
   // la captura y relee la orden, que enseña si entró (hz:b269897f:D1, camino D, founder 8-dic). Volver a capturar no suma dos veces: si
   // el envío perdido entró (o entra después), el SERVIDOR ve otro «Recibido» y contesta «La orden cambió» sin escribir. Dañado / No se
   // tramitará siguen por el PUT de hoy, un renglón por petición.
+  // Marca en la pestaña «mandé una recepción y no supe cómo terminó» (hz:b269897f:D1, Codex r15 #1 y #4). Se pone ANTES del envío y
+  // se quita cuando el SERVIDOR contestó (entró o lo rechazó) o cuando el aviso salió con la orden releída. Si la página se recarga, la
+  // sesión vence (401 → «Iniciar sesión») o se sale a otra pantalla antes, al volver a ESTA orden ya cargada sale «No supimos si se
+  // guardó». Sólo avisa: nada se repite. La versión anterior del panel usaba la misma llave para su envío en duda: también avisa.
+  const marcaDeDuda = venue?.id && poId ? `avoqado:recepcion-en-duda:${venue.id}:${poId}` : null
+  const marca = {
+    poner: () => {
+      try {
+        if (marcaDeDuda) sessionStorage.setItem(marcaDeDuda, String(Date.now()))
+      } catch {
+        // Sin almacenamiento de la pestaña se pierde sólo el aviso tras recargar; el aviso de esta visita sale igual.
+      }
+    },
+    leer: () => {
+      try {
+        return marcaDeDuda ? sessionStorage.getItem(marcaDeDuda) : null
+      } catch {
+        return null
+      }
+    },
+    quitar: () => {
+      try {
+        if (marcaDeDuda) sessionStorage.removeItem(marcaDeDuda)
+      } catch {
+        // nada que hacer
+      }
+    },
+  }
+  // El aviso de esta misma visita ya salió con esa marca: el efecto de abajo no lo repite.
+  const avisoDado = useRef<string | null>(null)
   const saveMutation = useMutation({
     mutationFn: async () => {
       const items = Object.values(porGuardar)
       const pedidos = estadosPorGuardar
+      if (items.length) marca.poner()
       // Primero lo que llegó y después Dañado / No se tramitará: el PUT recalcula el estado de la orden al final con todos los
       // renglones, y un «Dañado» guardado antes podía cerrar la orden y hacer rechazar el envío (Codex r4 #1 y #3).
       let desenlace: Desenlace | null = null
@@ -305,6 +336,9 @@ export default function PurchaseOrderDetailPage() {
         new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS)),
       ])
       const recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
+      // El SERVIDOR contestó (entró o lo rechazó) o el aviso sale con la orden ya releída: la marca sobra. Sin releer, se queda para avisar
+      // otra vez cuando la orden sí se vea.
+      if (items.length && (desenlace !== 'DUDA' || recargo)) marca.quitar()
       const porRenglon = estados.map((c, i) => ({ ...c, resultado: resultados[i] }))
       // hz:b269897f:D1 · «La orden cambió» en lo que llegó: otra persona movió la orden desde que se capturó y NO entró nada. Se borra
       // TODA la captura de esta recepción y ALMACÉN vuelve a teclear sobre la orden al día (como NetSuite y Business Central: rechazar
@@ -313,10 +347,13 @@ export default function PurchaseOrderDetailPage() {
       const laOrdenCambio = desenlace === 'RECHAZADO' && cambioLaOrden(errorDelEnvio)
       const nombres = new Map((purchaseOrder?.items ?? []).map(item => [item.id, nombreDelRenglon(item)]))
       const recibidos = desenlace === 'GUARDADO' ? items.map(i => nombres.get(i.itemId) ?? i.itemId) : []
-      return { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos }
+      // Sin saber, los «Dañado» / «No se tramitará» NO salieron (sólo salen si lo que llegó entró): se quedan marcados para el siguiente
+      // «Guardar» y el aviso los nombra (Codex r15 #5). Su PUT lleva lo que vio quien los marcó.
+      const sinMandar = desenlace === 'DUDA' ? pedidos.map(c => c.nombre) : []
+      return { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar }
     },
     onSuccess: resultado => {
-      const { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos } = resultado
+      const { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar } = resultado
       // Un renglón se guardó sólo con el `success: true` del SERVIDOR; sin respuesta, 5xx, 408, 429 o un 200 ajeno (un portal) no se
       // sabe: se borra su marca como lo que llegó en duda y la orden releída lo dice (hz:b269897f:D1, Codex r14 #6).
       const sinSaber = (r: (typeof porRenglon)[number]) =>
@@ -326,11 +363,13 @@ export default function PurchaseOrderDetailPage() {
       const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled' && !sinSaber(r))
       const enDuda = porRenglon.filter(sinSaber)
       const renglonCambio = porRenglon.filter(r => r.resultado.status === 'rejected' && cambioLaOrden(r.resultado.reason))
-      // Sin saber si entró, la captura se borra igual que con «La orden cambió»: ALMACÉN mira la orden releída y vuelve a capturar lo
-      // que no aparezca.
-      if (laOrdenCambio || desenlace === 'DUDA') {
+      // Sin saber si entró, lo que llegó se borra igual que con «La orden cambió»: ALMACÉN mira la orden releída y vuelve a capturar lo
+      // que no aparezca. Los «Dañado» / «No se tramitará» se quedan: no salieron (`sinMandar`).
+      if (laOrdenCambio) {
         setPorGuardar({})
         setCambiosDeEstado({})
+      } else if (desenlace === 'DUDA') {
+        setPorGuardar({})
       } else {
         if (desenlace === 'GUARDADO') {
           setPorGuardar(prev => {
@@ -363,10 +402,14 @@ export default function PurchaseOrderDetailPage() {
       const seGuardo = [...recibidos, ...guardados.map(r => r.nombre)]
       const recarga = t(recargo ? 'actions.receiveReloaded' : 'actions.receiveReloadFailed')
       if (desenlace === 'DUDA') {
+        avisoDado.current = marca.leer()
         toast({
           variant: 'destructive',
           title: t('actions.receiveUnknownTitle'),
-          description: t(recargo ? 'actions.receiveUnknown' : 'actions.receiveUnknownNoReload'),
+          description: [
+            t(recargo ? 'actions.receiveUnknown' : 'actions.receiveUnknownNoReload'),
+            ...(sinMandar.length ? [t('actions.receiveStatusNotSent', { items: sinMandar.join(', ') })] : []),
+          ].join('\n'),
         })
         return
       }
@@ -393,19 +436,19 @@ export default function PurchaseOrderDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
     },
   })
-  // La versión anterior del panel guardaba en la pestaña el envío en duda para «Repetir». Al llegar esta versión ese envío ya no se
-  // repite: se suelta y se avisa igual que una respuesta perdida, para que nadie lo dé por perdido sin mirar «Recibido» (Codex r14 #2).
+  // Al abrir la orden con la marca de un envío sin desenlace (recarga, sesión vencida, salida a otra pantalla o el envío guardado de la
+  // versión anterior): el aviso sale cuando ESTA orden ya se ve, y sólo entonces se quita la marca; si la orden no carga, la marca se
+  // queda para la siguiente vez (Codex r14 #2, r15 #1 y #4). Mientras un envío está en curso, la marca es suya y no se avisa.
+  const ordenVisible = purchaseOrderQuery.isSuccess && purchaseOrder?.id === poId
+  const enviando = saveMutation.isPending
   useEffect(() => {
-    if (!venue?.id || !poId) return
-    const vieja = `avoqado:recepcion-en-duda:${venue.id}:${poId}`
-    try {
-      if (sessionStorage.getItem(vieja) === null) return
-      sessionStorage.removeItem(vieja)
-    } catch {
-      return
-    }
+    if (!ordenVisible || enviando) return
+    const valor = marca.leer()
+    if (valor === null || valor === avisoDado.current) return
+    marca.quitar()
     toast({ variant: 'destructive', title: t('actions.receiveUnknownTitle'), description: t('actions.receiveUnknown') })
-  }, [venue?.id, poId, toast, t])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `marca` se arma en cada render con la misma llave
+  }, [ordenVisible, enviando, marcaDeDuda, toast, t])
   const guardar = () => {
     // El error ya lo enseña `onError`; aquí sólo se evita la promesa rechazada sin atender.
     candado(() => saveMutation.mutateAsync()).catch(() => {})
