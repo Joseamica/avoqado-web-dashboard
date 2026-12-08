@@ -152,8 +152,8 @@ export function esMercanciaDeReventa(item: PurchaseOrderItem): boolean {
  * de tienda se llevaba por delante sus líneas de producto.
  */
 export interface PurchaseOrderItemInput {
-  /** Id del renglón guardado, sólo al editar. */
-  id?: string
+  /** En edición: id del renglón guardado o null para uno nuevo. */
+  id?: string | null
   rawMaterialId?: string
   productId?: string
   quantityOrdered: number

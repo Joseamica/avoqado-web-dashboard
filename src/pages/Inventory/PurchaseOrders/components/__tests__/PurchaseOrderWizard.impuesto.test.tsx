@@ -60,9 +60,17 @@ const orden = (extra: object = {}) => ({
   ...extra,
 })
 
+const proveedorOriginal = { data: [{ id: 'sup1', name: 'Proveedor original' }] }
+
+function clienteDeCompras(conProveedor = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (conProveedor) client.setQueryData(['suppliers', 'ven1', { active: true }], proveedorOriginal)
+  return client
+}
+
 /** `editar` abre «Editar orden»; si no, «Duplicar» (el impuesto se puede cambiar, como en una orden nueva). */
 function abrir(po: ReturnType<typeof orden>, modo: 'editar' | 'duplicar' = 'editar') {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = clienteDeCompras(po.supplierId === 'sup1')
   const ui = (p: ReturnType<typeof orden>) => (
     <QueryClientProvider client={client}>
       {modo === 'editar' ? (
@@ -81,7 +89,7 @@ const campoDelDialogo = () => within(screen.getAllByRole('dialog').slice(-1)[0])
 describe('Orden de compra: impuesto', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [] } as never)
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue(proveedorOriginal as never)
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
     vi.mocked(getRawMaterialPresentations).mockResolvedValue([])
     vi.mocked(getProducts).mockResolvedValue([])
@@ -532,6 +540,10 @@ describe('Orden de compra: impuesto', () => {
 describe('Guardado por apertura', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue(proveedorOriginal as never)
+    vi.mocked(getRawMaterialPresentations).mockResolvedValue([])
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
+    vi.mocked(getProducts).mockResolvedValue([])
   })
   afterEach(() => {
     onlineManager.setOnline(true)
@@ -667,7 +679,7 @@ describe('Guardado por apertura', () => {
 
   it.each([undefined, 408, 502, 503, 504])('r8-7: relee Pedidos ante respuesta incierta (%s)', async status => {
     let folio = 'Sin pedidos'
-    const client = new QueryClient()
+    const client = clienteDeCompras()
     const pedido = vi.fn(async () => folio)
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(async () => {
       folio = 'OC-2'
@@ -694,7 +706,7 @@ describe('Guardado por apertura', () => {
   })
 
   it('r8-7: volver a Pedidos al cerrar la captura muestra los folios recién guardados', async () => {
-    const client = new QueryClient()
+    const client = clienteDeCompras()
     let folio = 'Sin pedidos'
     const pedido = async () => folio
     function Lista() {
@@ -726,7 +738,7 @@ describe('Guardado por apertura', () => {
           contestar = r
         }),
     )
-    const client = new QueryClient()
+    const client = clienteDeCompras()
     function Lista() {
       const [abierto, abrir] = useState(false)
       return (
@@ -803,47 +815,57 @@ describe('Guardado por apertura', () => {
 
   async function prepararProveedor() {
     fireEvent.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
+    fireEvent.change(await screen.findByPlaceholderText('wizard.searchSupplierPlaceholder'), { target: { value: 'Proveedor A' } })
     fireEvent.click(await screen.findByRole('button', { name: /wizard.createSupplier/ }))
     fireEvent.change(await screen.findByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
     return screen.getByRole('button', { name: 'wizard.saveSupplier' })
   }
 
-  it('r10-2: Crear Orden espera a Guardar Proveedor y usa el proveedor seleccionado al terminar', async () => {
+  it.each([true, false])('r11-3: alta de proveedor con otra selección durante la espera=%s', async eligeOtro => {
     let finishSupplier!: (value: Awaited<ReturnType<typeof supplierService.createSupplier>>) => void
+    let refreshSuppliers!: (value: Awaited<ReturnType<typeof supplierService.getSuppliers>>) => void
     const suppliers = [{ id: 'sup-x', name: 'Proveedor X' }]
     vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: suppliers } as never)
-    vi.mocked(supplierService.createSupplier).mockImplementationOnce(
-      () =>
-        new Promise(resolve => {
-          finishSupplier = resolve
-        }),
-    )
+    vi.mocked(supplierService.createSupplier).mockImplementationOnce(() => new Promise(resolve => (finishSupplier = resolve)))
     const createOrder = vi.mocked(purchaseOrderService.createPurchaseOrder)
-
-    abrir(orden(), 'duplicar')
+    abrir(orden({ supplierId: '' }), 'duplicar')
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
-    const buscar = await screen.findByPlaceholderText('wizard.searchSupplierPlaceholder')
-    await user.type(buscar, 'Proveedor Y')
+    await user.type(await screen.findByPlaceholderText('wizard.searchSupplierPlaceholder'), 'Proveedor Y')
     await user.click(await screen.findByRole('button', { name: /wizard.createSupplier/ }))
     fireEvent.click(screen.getByRole('button', { name: 'wizard.saveSupplier' }))
     await waitFor(() => expect(finishSupplier).toBeDefined())
 
-    await user.click(screen.getByRole('button', { name: 'Seleccionar proveedor' }))
-    await user.clear(screen.getByPlaceholderText('wizard.searchSupplierPlaceholder'))
-    await user.click(await screen.findByRole('option', { name: 'Proveedor X' }))
+    if (eligeOtro) {
+      await user.click(screen.getByRole('button', { name: 'Seleccionar proveedor' }))
+      await user.clear(screen.getByPlaceholderText('wizard.searchSupplierPlaceholder'))
+      await user.click(await screen.findByRole('option', { name: 'Proveedor X' }))
+    }
     const submit = screen.getByRole('button', { name: 'wizard.submit' })
     expect(submit).toBeDisabled()
     expect(screen.getByRole('button', { name: 'wizard.saveDraft' })).toBeDisabled()
     fireEvent.click(submit)
     expect(createOrder).not.toHaveBeenCalled()
 
-    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [...suppliers, { id: 'sup-y', name: 'Proveedor Y' }] } as never)
-    await act(async () => finishSupplier({ data: { id: 'sup-y' } } as never))
-    await within(screen.getByText('Nombre de proveedor').parentElement!).findByText('Proveedor Y')
+    vi.mocked(supplierService.getSuppliers).mockImplementationOnce(() => new Promise(resolve => (refreshSuppliers = resolve)))
+    await act(async () => finishSupplier({ data: { id: 'sup-y', name: 'Proveedor Y' } } as never))
+    await waitFor(() => expect(refreshSuppliers).toBeDefined())
+    const selector = within(screen.getByText('Nombre de proveedor').parentElement!)
+    if (eligeOtro) {
+      expect(selector.getByText('Proveedor X')).toBeVisible()
+      expect(submit).toBeEnabled()
+    } else {
+      expect(submit).toBeDisabled()
+      expect(selector.getByText('wizard.selectedSupplierUnavailable')).toBeVisible()
+      fireEvent.click(submit)
+      expect(createOrder).not.toHaveBeenCalled()
+    }
+
+    await act(async () => refreshSuppliers({ data: [...suppliers, { id: 'sup-y', name: 'Proveedor Y' }] } as never))
+    await selector.findByText(eligeOtro ? 'Proveedor X' : 'Proveedor Y')
     await waitFor(() => expect(submit).toBeEnabled())
     fireEvent.click(submit)
-    await waitFor(() => expect(createOrder.mock.calls[0]?.[1]).toMatchObject({ supplierId: 'sup-y' }))
+    await waitFor(() => expect(createOrder.mock.calls[0]?.[1]).toMatchObject({ supplierId: eligeOtro ? 'sup-x' : 'sup-y' }))
     expect(createOrder).toHaveBeenCalledTimes(1)
   })
 
@@ -902,7 +924,7 @@ describe('Guardado por apertura', () => {
         (_url, _dto, config) =>
           new Promise((_resolve, reject) => config?.signal?.addEventListener?.('abort', () => reject(new Error('timeout')))),
       )
-    abrir(orden(), 'duplicar')
+    abrir(orden({ supplierId: '' }), 'duplicar')
     const save = await prepararProveedor()
     act(() => onlineManager.setOnline(false))
     fireEvent.click(save)
@@ -922,7 +944,7 @@ describe('Guardado por apertura', () => {
           finish = resolve
         }),
     )
-    const { rerender } = abrir(orden(), 'duplicar')
+    const { rerender } = abrir(orden({ supplierId: '' }), 'duplicar')
     fireEvent.click(await prepararProveedor())
     await waitFor(() => expect(finish).toBeDefined())
     rerender(orden({ id: 'different' }))
@@ -930,6 +952,7 @@ describe('Guardado por apertura', () => {
     await act(async () => finish({ data: { id: 'sup-a' } }))
     expect(toast).not.toHaveBeenCalledWith({ description: 'wizard.supplierCreated' })
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValueOnce({ success: true, data: { id: 'new-po' } })
+    await waitFor(() => expect(draft).toBeEnabled())
     fireEvent.click(draft)
     await waitFor(() =>
       expect(vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0]?.[1]).toMatchObject({ supplierId: 'sup1' }),

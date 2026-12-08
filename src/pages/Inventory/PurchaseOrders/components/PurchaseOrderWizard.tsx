@@ -318,6 +318,10 @@ function PurchaseOrderForm({
   )
 
   // Mutations
+  const formSupplierId = form.watch('supplierId')
+  const selectedSupplier = suppliers?.data?.find(s => s.id === formSupplierId && s.name)
+  const esperandoProveedor = !!formSupplierId && !selectedSupplier
+  const supplierSelection = useRef(0)
   const supplierInFlight = useRef(false)
   const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
     mutationFn: ({ venueId, data }: { venueId: string; data: CreateSupplierDto }) =>
@@ -335,7 +339,7 @@ function PurchaseOrderForm({
       ? undefined
       : {
           orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
-          canConfirm: canSubmit && !savingSupplier,
+          canConfirm: canSubmit && !savingSupplier && !esperandoProveedor,
           onConfirm: attempt => handleSubmit(false, attempt),
         },
     send: ({ venueId, orderId, data }) =>
@@ -391,9 +395,13 @@ function PurchaseOrderForm({
   const lineTotals = savedOrder && new Map(itemsToSave.map(({ index }, i) => [index, savedOrder.items[i].total]))
   const subtotal = savedOrder
     ? Number(savedOrder.subtotal)
-    : subtotalDeRenglones(itemsToSave.map(({ item }) => ({ cantidad: item.quantityOrdered, precio: item.unitPrice })))
+    : subtotalDeRenglones(
+        itemsToSave
+          .filter(({ item }) => item.quantityOrdered > 0 && item.unitPrice > 0)
+          .map(({ item }) => ({ cantidad: item.quantityOrdered, precio: item.unitPrice })),
+      )
   const tasa = isEditMode ? Number(orderAtOpen?.taxRate ?? 0) : tasaDelImpuesto(formTax, subtotal)
-  const comisionDeLaOrden = Number(sourceData?.commissionRate ?? 0)
+  const comisionDeLaOrden = Number((isEditMode ? orderAtOpen : duplicateFrom)?.commissionRate ?? 0)
   const totales = savedOrder
     ? { subtotal, impuesto: Number(savedOrder.taxAmount), comision: Number(savedOrder.commission), total: Number(savedOrder.total) }
     : totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
@@ -409,6 +417,7 @@ function PurchaseOrderForm({
       toast({ description: t('validation.supplierRequired'), variant: 'destructive' })
       return
     }
+    if (!isEditMode && !saveAsDraft && !suppliers?.data?.some(s => s.id === values.supplierId && s.name)) return
 
     // Un renglón vale si apunta a un insumo O a un producto de reventa, con
     // cantidad y precio > 0. Antes exigía `rawMaterialId`, así que descartaba en
@@ -457,7 +466,7 @@ function PurchaseOrderForm({
       shippingZipCode: values.shippingAddress?.type === 'custom' ? values.shippingAddress.zipCode : undefined,
       // Only send valid items (filtered above)
       items: validItems.map(item => ({
-        ...(item.lineId && { id: item.lineId }),
+        ...(isEditMode && { id: item.lineId ?? null }),
         // Exactamente uno de los dos, nunca ambos ni cadenas vacías: el backend
         // valida la exclusividad en Zod, en el servicio y con un CHECK en la base.
         rawMaterialId: item.rawMaterialId || undefined,
@@ -512,12 +521,6 @@ function PurchaseOrderForm({
     })
   }, [append])
 
-  const formSupplierId = form.watch('supplierId')
-
-  const selectedSupplier = useMemo(() => {
-    return suppliers?.data?.find(s => s.id === formSupplierId)
-  }, [formSupplierId, suppliers])
-
   // Filter suppliers based on search
   const filteredSuppliers = useMemo(() => {
     if (!supplierSearchValue) return suppliers?.data || []
@@ -571,13 +574,14 @@ function PurchaseOrderForm({
       active: true,
     }
 
+    const selectionAtSave = supplierSelection.current
     supplierInFlight.current = true
     createSupplier(
       { venueId: venue.id, data: dto },
       {
         onSuccess: newSupplier => {
           toast({ description: t('wizard.supplierCreated') })
-          if (!guardar.isSaving()) {
+          if (supplierSelection.current === selectionAtSave) {
             form.setValue('supplierId', newSupplier.data.id)
             form.clearErrors('supplierId')
           }
@@ -617,7 +621,7 @@ function PurchaseOrderForm({
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={guardar.blocked || savingSupplier || !canSubmit}
+            disabled={guardar.blocked || savingSupplier || (!isEditMode && esperandoProveedor) || !canSubmit}
             aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
             className="rounded-full"
             data-tour="po-wizard-submit"
@@ -801,7 +805,7 @@ function PurchaseOrderForm({
                             <PopoverTrigger asChild>
                               {!selectedSupplier ? (
                                 <button type="button" className="text-muted-foreground hover:text-foreground text-sm text-left">
-                                  Seleccionar proveedor
+                                  {esperandoProveedor ? t('wizard.selectedSupplierUnavailable') : 'Seleccionar proveedor'}
                                 </button>
                               ) : (
                                 <div className="flex items-center justify-between w-full">
@@ -813,6 +817,7 @@ function PurchaseOrderForm({
                                     onClick={e => {
                                       e.stopPropagation()
                                       if (guardar.isSaving()) return
+                                      supplierSelection.current++
                                       form.setValue('supplierId', '')
                                     }}
                                     className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
@@ -852,6 +857,7 @@ function PurchaseOrderForm({
                                         value={supplier.id}
                                         onSelect={() => {
                                           if (guardar.isSaving()) return
+                                          supplierSelection.current++
                                           form.setValue('supplierId', supplier.id)
                                           form.clearErrors('supplierId')
                                           setSupplierComboboxOpen(false)

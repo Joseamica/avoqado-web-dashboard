@@ -67,6 +67,7 @@
       "confirm": "Confirmar"
     },
     "selectSupplier": "Seleccionar Proveedor",
+    "selectedSupplierUnavailable": "Proveedor aún no disponible",
     "selectSupplierDescription": "Elige el proveedor para esta orden de compra",
     "searchOrCreateSupplier": "Buscar o crear proveedor...",
     "searchSupplierPlaceholder": "Escribe el nombre del proveedor...",
