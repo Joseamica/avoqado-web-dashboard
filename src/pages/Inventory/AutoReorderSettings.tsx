@@ -18,6 +18,7 @@ import {
   type AutoReorderConfig,
   type ReorderUrgency,
 } from '@/services/inventory.service'
+import { isPendingAutoReorder, type PurchaseOrder } from '@/services/purchaseOrder.service'
 
 const URGENCIES: ReorderUrgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 
@@ -56,6 +57,10 @@ export default function AutoReorderSettings() {
     onSuccess: () => {
       toast({ title: t('autoReorder.saved') })
       qc.invalidateQueries({ queryKey: ['autoReorderSettings', venueId] })
+      void qc.invalidateQueries({
+        queryKey: ['purchase-order', venueId],
+        predicate: ({ queryKey }) => isPendingAutoReorder(qc.getQueryData<{ data: PurchaseOrder }>(queryKey)?.data),
+      })
     },
     onError: (err: any) => {
       toast({ title: err?.response?.data?.message ?? t('autoReorder.saveError'), variant: 'destructive' })
