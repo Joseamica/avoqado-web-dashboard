@@ -690,7 +690,6 @@
     "insufficientPermissions": "No tienes permiso para entrar a esta página. Si crees que es un error, pídeselo a tu administrador."
   },
   "numberInput": {
-    "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500).",
-    "notPasted": "No se pegó «{{text}}»: no se puede leer sin adivinar. Escríbelo sin comas y con punto decimal: 1500 o 1.5."
+    "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500)."
   }
 }

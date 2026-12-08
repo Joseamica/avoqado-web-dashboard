@@ -690,7 +690,6 @@
     "insufficientPermissions": "You do not have permission to access this page. Contact your administrator if you believe this is an error."
   },
   "numberInput": {
-    "commaNotTyped": "The comma was not typed. Use a period for decimals (1.5); write thousands without a comma (1500).",
-    "notPasted": "“{{text}}” was not pasted: it can't be read without guessing. Type it without commas and with a decimal point: 1500 or 1.5."
+    "commaNotTyped": "The comma was not typed. Use a period for decimals (1.5); write thousands without a comma (1500)."
   }
 }

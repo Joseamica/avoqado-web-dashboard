@@ -3,31 +3,40 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
-import { normalizarNumero } from '@/utils/leerNumero'
 
-type Aviso = { clave: 'commaNotTyped' } | { clave: 'notPasted'; texto: string }
+// Un decimal con coma que no admite otra lectura: «12,50», «1,5», «-2,5», «0,125». Con tres cifras tras la coma («1,500») son
+// miles en México: eso, y cualquier otro texto, se le deja al navegador.
+const DECIMAL_CON_COMA = /^-?(0,\d+|\d+,\d{1,2})$/
 
 /**
  * Coma en un campo de número (hz:77bc0e80:D47). Chrome en inglés y en español de México se come la coma en silencio: teclear o
- * pegar «1,5» deja 15 y «12,50» deja 1250 (medido el 8-dic). El campo sigue siendo el del navegador, con sus mínimos, su paso y
- * su valor de siempre; aquí sólo se mira la coma:
- *  · al teclear, si la coma no entró (hubo `beforeinput` y no hubo `input`), se avisa junto al campo. No se bloquea nada: en
- *    español de España la coma sí entra como decimal y no hay aviso;
- *  · al pegar un texto CON coma, se lee con el lector del panel y reemplaza lo que había: «12,50» queda 12.50, y lo que no se
- *    puede leer sin adivinar («1,500») no se pega y se dice. Sin coma, pega el navegador como siempre («15%» queda 15).
+ * pegar «1,5» deja 15 y «12,50» deja 1250 (medido el 8-dic). El campo sigue siendo el del navegador, con sus mínimos, su paso, su
+ * pegado y su valor de siempre; aquí sólo se mira lo que está por entrar (`beforeinput`):
+ *  · una coma tecleada que no entró (no hubo `input`) se avisa junto al campo. No se bloquea nada: en español de España la coma
+ *    sí entra como decimal y no hay aviso;
+ *  · a un decimal con coma inequívoco, pegado de una pieza, se le cambia la coma por punto y lo inserta el propio navegador donde
+ *    está el cursor, igual que si se hubiera copiado con punto. Cualquier otro texto entra como siempre.
  */
 function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo: boolean) {
-  const [aviso, setAviso] = React.useState<Aviso | null>(null)
+  const [aviso, setAviso] = React.useState(false)
 
   React.useEffect(() => {
     const el = campo.current
     if (!activo || !el) return
     let sinEntrar = false
-    const antes = (e: Event) => {
-      if (!(e as InputEvent).data?.includes(',')) return
+    const antes = (ev: Event) => {
+      const e = ev as InputEvent
+      if (!e.data?.includes(',')) return
+      const decimal = e.data.trim()
+      // Sólo donde se puede hacer bien: se puede frenar (no es el teclado componiendo), no es algo soltado con el ratón y el cursor
+      // está en este campo.
+      if (DECIMAL_CON_COMA.test(decimal) && e.cancelable && e.inputType !== 'insertFromDrop' && document.activeElement === el && document.execCommand) {
+        e.preventDefault()
+        if (document.execCommand('insertText', false, decimal.replace(',', '.'))) return
+      }
       sinEntrar = true
       setTimeout(() => {
-        if (sinEntrar) setAviso({ clave: 'commaNotTyped' })
+        if (sinEntrar) setAviso(true)
         sinEntrar = false
       })
     }
@@ -41,66 +50,53 @@ function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo
     }
   }, [campo, activo])
 
-  // Se quita solo: a los 6 s, o si la pantalla se mueve (ya no estaría junto al campo).
   React.useEffect(() => {
     if (!aviso) return
-    const quitar = () => setAviso(null)
-    const reloj = setTimeout(quitar, 6000)
-    window.addEventListener('scroll', quitar, true)
-    window.addEventListener('resize', quitar)
-    return () => {
-      clearTimeout(reloj)
-      window.removeEventListener('scroll', quitar, true)
-      window.removeEventListener('resize', quitar)
-    }
+    const reloj = setTimeout(() => setAviso(false), 6000)
+    return () => clearTimeout(reloj)
   }, [aviso])
 
-  const pegar = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    const el = e.currentTarget
-    const texto = e.clipboardData.getData('text').trim()
-    if (e.defaultPrevented || el.readOnly || !texto.includes(',')) return
-    e.preventDefault()
-    const resta = texto.startsWith('-')
-    const leido = normalizarNumero(resta ? texto.slice(1) : texto)
-    if (leido === null) return setAviso({ clave: 'notPasted', texto: texto.slice(0, 24) })
-    setAviso(null)
-    const numero = (resta ? '-' : '') + leido
-    // Reemplaza todo el campo: insertado junto a otro texto, Chrome le quita el punto («6.5» + «2.25» = 6.5225). `insertText` avisa
-    // al formulario como una tecla y se puede deshacer; donde no existe o no dejó el número, se pone el valor directo.
-    el.select()
-    if (document.execCommand?.('insertText', false, numero) && el.value === numero) return
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, numero)
-    el.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-
-  return { aviso, pegar }
+  return aviso
 }
 
 /**
  * El aviso, pegado al campo sin mover nada de la pantalla. Es sólo un letrero: no toma el foco, no atrapa Escape ni los toques, y
- * no es una capa de Radix (una capa pausaba el candado de foco de la ventana y se quedaba con el primer Escape).
+ * no es una capa de Radix (una capa pausaba el candado de foco de la ventana y se quedaba con el primer Escape). Sigue al campo en
+ * cada cuadro mientras dura (6 s): la ventana puede crecer o desplazarse con él a la vista.
  */
-function AvisoDeNumero({ aviso, campo }: { aviso: Aviso; campo: React.RefObject<HTMLInputElement | null> }) {
+function AvisoDeNumero({ campo }: { campo: React.RefObject<HTMLInputElement | null> }) {
   const { t } = useTranslation('common')
-  const caja = campo.current?.getBoundingClientRect()
-  if (!caja) return null
-  const arriba = caja.bottom + 72 > window.innerHeight
+  const letrero = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    let cuadro = 0
+    const colocar = () => {
+      const el = letrero.current
+      const caja = campo.current?.getBoundingClientRect()
+      if (el && caja) {
+        const alto = window.visualViewport?.height ?? window.innerHeight // con el teclado del teléfono abierto, lo que de verdad se ve
+        const arriba = caja.bottom + el.offsetHeight + 8 > alto
+        el.style.visibility = caja.width ? '' : 'hidden' // el campo se escondió (otra pestaña)
+        el.style.left = `${Math.max(8, Math.min(caja.left, window.innerWidth - el.offsetWidth - 8))}px`
+        el.style.top = `${arriba ? caja.top - el.offsetHeight - 4 : caja.bottom + 4}px`
+      }
+      cuadro = requestAnimationFrame(colocar)
+    }
+    colocar()
+    return () => cancelAnimationFrame(cuadro)
+  }, [campo])
   return createPortal(
     <div
+      ref={letrero}
       role="alert"
       className="pointer-events-none fixed z-50 max-w-xs rounded-md border border-border bg-popover px-3 py-2 text-xs text-destructive shadow-md"
-      style={{
-        left: Math.max(8, Math.min(caja.left, window.innerWidth - 328)),
-        ...(arriba ? { bottom: window.innerHeight - caja.top + 4 } : { top: caja.bottom + 4 }),
-      }}
     >
-      {aviso.clave === 'notPasted' ? t('numberInput.notPasted', { text: aviso.texto }) : t('numberInput.commaNotTyped')}
+      {t('numberInput.commaNotTyped')}
     </div>,
     document.body,
   )
 }
 
-const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(({ className, type, onPaste, ...props }, ref) => {
+const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(({ className, type, ...props }, ref) => {
   const campo = React.useRef<HTMLInputElement | null>(null)
   const asignar = React.useCallback(
     (el: HTMLInputElement | null) => {
@@ -110,7 +106,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
     },
     [ref],
   )
-  const { aviso, pegar } = useComaEnNumero(campo, type === 'number')
+  const aviso = useComaEnNumero(campo, type === 'number')
   return (
     <>
       <input
@@ -121,16 +117,8 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<'input'>>(
         )}
         ref={asignar}
         {...props}
-        onPaste={
-          type === 'number'
-            ? e => {
-                onPaste?.(e)
-                pegar(e)
-              }
-            : onPaste
-        }
       />
-      {aviso && <AvisoDeNumero aviso={aviso} campo={campo} />}
+      {aviso && <AvisoDeNumero campo={campo} />}
     </>
   )
 })

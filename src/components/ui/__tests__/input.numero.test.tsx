@@ -1,30 +1,40 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Input } from '../input'
 
 // hz:77bc0e80:D47. En un `<input type="number">` Chrome (en inglés y en español de México) se come la coma en silencio: teclear o
-// pegar «1,5» deja 15 y «12,50» deja 1250. El campo sigue siendo el del navegador (valida y guarda como siempre); lo único nuevo
-// es que avisa cuando la coma no entró y que lee lo pegado antes de que el navegador le quite la coma.
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: { text?: string }) => (o?.text ? `${k}:${o.text}` : k) }) }))
-beforeEach(() => vi.useFakeTimers())
+// pegar «1,5» deja 15 y «12,50» deja 1250. El campo sigue siendo el del navegador (valida, pega y guarda como siempre). Lo único
+// nuevo: avisa cuando la coma tecleada no entró, y a un decimal con coma que no admite otra lectura («12,50») le cambia la coma por
+// punto ANTES de que el navegador lo inserte. Todo lo demás que se pegue entra como hoy.
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
+const insertar = vi.fn((..._a: unknown[]) => true)
+beforeEach(() => {
+  vi.useFakeTimers()
+  insertar.mockClear().mockReturnValue(true)
+  document.execCommand = insertar as unknown as typeof document.execCommand // jsdom no lo trae; en Chrome inserta donde está el cursor
+})
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
 })
 
 const montar = (props: React.ComponentProps<'input'> = {}) => {
-  const alCambiar = vi.fn()
-  render(<Input type="number" aria-label="campo" onChange={e => alCambiar(e.target.value)} {...props} />)
+  render(<Input type="number" aria-label="campo" {...props} />)
   const campo = screen.getByLabelText('campo') as HTMLInputElement
-  const pegar = (texto: string) => fireEvent.paste(campo, { clipboardData: { getData: () => texto } })
-  // Lo que hace Chrome al teclear: `beforeinput` siempre; `input` sólo si el carácter entró.
-  const teclear = (dato: string, entro: boolean) =>
+  const lugar = { arriba: 100 } // jsdom no dibuja: sin caja, el campo cuenta como escondido y su letrero también
+  campo.getBoundingClientRect = () => ({ top: lugar.arriba, bottom: lugar.arriba + 40, left: 20, right: 220, width: 200, height: 40 }) as DOMRect
+  campo.focus()
+  // Lo que hace Chrome (medido el 8-dic): `beforeinput` con el texto; `input` sólo si algo entró. Devuelve si el navegador siguió.
+  const insertarTexto = (dato: string, entro: boolean, tipo = 'insertText', cancelable = true) => {
+    let siguio = true
     act(() => {
-      campo.dispatchEvent(new InputEvent('beforeinput', { data: dato, bubbles: true }))
-      if (entro) campo.dispatchEvent(new InputEvent('input', { data: dato, bubbles: true }))
+      siguio = campo.dispatchEvent(new InputEvent('beforeinput', { data: dato, inputType: tipo, bubbles: true, cancelable }))
+      if (siguio && entro) campo.dispatchEvent(new InputEvent('input', { data: dato, inputType: tipo, bubbles: true }))
       vi.advanceTimersByTime(1)
     })
-  return { campo, pegar, teclear, alCambiar }
+    return siguio
+  }
+  return { campo, lugar, teclear: insertarTexto, pegar: (texto: string) => insertarTexto(texto, true, 'insertFromPaste') }
 }
 
 it('🔴 la coma que Chrome no dejó entrar se avisa junto al campo, y el aviso se quita solo', () => {
@@ -48,68 +58,61 @@ it('si el navegador sí acepta la coma (Chrome en español de España), no hay a
 it.each([
   ['12,50', '12.50'],
   ['1,5', '1.5'],
-  ['$1,250.50', '1250.50'],
   ['-2,5', '-2.5'],
-])('🔴 pegar «%s» deja %s (antes Chrome le quitaba la coma)', (pegado, esperado) => {
-  const { campo, pegar, alCambiar } = montar()
-  expect(pegar(pegado)).toBe(false) // el pegado del navegador no corre
-  expect(campo.value).toBe(esperado)
-  expect(alCambiar).toHaveBeenLastCalledWith(esperado) // el formulario se entera, como si se hubiera tecleado
-  expect(screen.queryByRole('alert')).toBeNull()
-})
-
-it.each(['1,500', '1.250,50', '1,5%', '12,50 kg'])('🔴 pegar «%s» no pega nada y lo dice: no se adivina', pegado => {
-  const { campo, pegar, alCambiar } = montar({ defaultValue: '7' })
-  expect(pegar(pegado)).toBe(false)
-  expect(campo.value).toBe('7')
-  expect(alCambiar).not.toHaveBeenCalled()
-  expect(screen.getByRole('alert').textContent).toBe(`numberInput.notPasted:${pegado.trim()}`)
-})
-
-// Sin coma no se toca nada: Chrome ya pegaba bien «15%» (queda 15) y «+5» (Codex N r1 #3).
-it.each(['12.5', ' 1500\n', '-3', '1e3', '15%', '+5', 'abc', '12.50\t2'])('sin coma («%s») lo pega el navegador, como siempre', pegado => {
+  ['0,125', '0.125'],
+  [' 12,50\n', '12.50'],
+])('🔴 pegar «%s» inserta %s (antes Chrome le quitaba la coma: 1250)', (pegado, esperado) => {
   const { pegar } = montar()
-  expect(pegar(pegado)).toBe(true)
+  expect(pegar(pegado)).toBe(false) // el navegador no pega el texto con coma…
+  expect(insertar).toHaveBeenCalledWith('insertText', false, esperado) // …se inserta con punto donde está el cursor, como una tecla
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-it('🔴 lo pegado reemplaza lo que había: pegar «2,25» sobre «6.5» deja 2.25, nunca 6.5225 (Codex N r1 #4)', () => {
-  const { campo, pegar } = montar({ defaultValue: '6.5' })
-  pegar('2,25')
-  expect(campo.value).toBe('2.25')
+// Codex N r2 #1, #2 y #3 y r1 #3: fuera del decimal inequívoco no se interviene. «1,500» son miles en México (Chrome deja 1500),
+// «$ 1,000.00 MXN» ya entraba bien, y una cantidad con ceros «001,250» no se vuelve 1.25.
+it.each(['1,500', '1,250.50', '$ 1,000.00 MXN', '001,250', '1,5%', '1.250,50', '12,505', '12.5', '15%', '+5', 'abc'])(
+  'pegar «%s» lo deja al navegador, idéntico a como estaba',
+  pegado => {
+    const { pegar } = montar()
+    expect(pegar(pegado)).toBe(true)
+    expect(insertar).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
+it('no interviene donde no puede hacerlo bien: texto del teclado en composición, algo soltado con el ratón u otro campo con el foco', () => {
+  const { campo, teclear } = montar()
+  expect(teclear('12,50', true, 'insertCompositionText', false)).toBe(true)
+  expect(teclear('12,50', true, 'insertFromDrop')).toBe(true)
+  campo.blur()
+  expect(teclear('12,50', true, 'insertFromPaste')).toBe(true)
+  expect(insertar).not.toHaveBeenCalled()
 })
 
-it('el aviso no es una ventana: no roba el foco, no atrapa Escape ni los toques (Codex N r1 #2 y #6)', () => {
-  const { campo, teclear } = montar()
-  campo.focus()
+it('si el navegador no pudo insertarlo, no se queda callado: avisa', () => {
+  insertar.mockReturnValue(false)
+  const { pegar } = montar()
+  pegar('12,50')
+  expect(screen.getByRole('alert')).toHaveTextContent('numberInput.commaNotTyped')
+})
+
+it('el aviso es un letrero, no una ventana: no roba el foco ni los toques, y sigue al campo si la pantalla se mueve (Codex N r1 #2 y #6, r2 #5)', () => {
+  const { campo, lugar, teclear } = montar()
   teclear(',', false)
   const aviso = screen.getByRole('alert')
   expect(aviso.className).toContain('pointer-events-none')
   expect(document.activeElement).toBe(campo)
   expect(document.querySelector('[data-radix-popper-content-wrapper], [data-radix-focus-guard]')).toBeNull()
-  act(() => void window.dispatchEvent(new Event('scroll'))) // al moverse la pantalla se quita: ya no estaría junto al campo
-  expect(screen.queryByRole('alert')).toBeNull()
-})
-
-it('un campo de sólo lectura no recibe lo pegado, y el `onPaste` de quien usa el campo sigue mandando', () => {
-  const { campo, pegar } = montar({ readOnly: true, defaultValue: '7' })
-  pegar('12,50')
-  expect(campo.value).toBe('7')
-  cleanup()
-  const propio = vi.fn((e: React.ClipboardEvent) => e.preventDefault())
-  const otro = montar({ onPaste: propio })
-  otro.pegar('12,50')
-  expect(propio).toHaveBeenCalled()
-  expect(otro.campo.value).toBe('')
+  expect(aviso.style.top).toBe('144px')
+  lugar.arriba = 300 // la ventana creció y el campo bajó
+  act(() => void vi.advanceTimersByTime(50))
+  expect(aviso.style.top).toBe('344px')
 })
 
 it('los campos que no son de número no cambian', () => {
-  render(<Input aria-label="texto" defaultValue="" />)
+  render(<Input aria-label="texto" />)
   const campo = screen.getByLabelText('texto')
-  expect(fireEvent.paste(campo, { clipboardData: { getData: () => '1,500' } })).toBe(true)
-  act(() => {
-    campo.dispatchEvent(new InputEvent('beforeinput', { data: ',', bubbles: true }))
-    vi.advanceTimersByTime(1)
-  })
-  expect(screen.queryByRole('alert')).toBeNull()
+  campo.focus()
+  expect(campo.dispatchEvent(new InputEvent('beforeinput', { data: '12,50', inputType: 'insertFromPaste', bubbles: true, cancelable: true }))).toBe(true)
+  expect(insertar).not.toHaveBeenCalled()
 })
