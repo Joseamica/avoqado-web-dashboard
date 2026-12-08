@@ -173,6 +173,39 @@ describe('Guardar la información del local (D5)', () => {
     await waitFor(() => expect(interruptor).toHaveAttribute('aria-checked', 'true'))
   })
 
+  // hz:ddfcd1d0:D5 (Codex r13 #6): el 409 regresa sólo lo que puso el apagado; el «Tipo de local» que eligió la persona se queda.
+  it('con el 409 de «sigue vendiendo», el tipo de local elegido a mano se queda y el interruptor regresa', async () => {
+    h.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'VENUE_STILL_SELLING', message: 'Falta: cerrar la caja.' } } })
+    await abrir()
+    const interruptor = document.querySelector('[data-tour="venue-sales-enabled"]') as HTMLElement
+    await userEvent.click(screen.getByRole('button', { name: 'opcion-RESTAURANT' }))
+    await userEvent.click(interruptor)
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(interruptor).toHaveAttribute('aria-checked', 'true'))
+
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    const cuerpo = h.put.mock.calls[1][1] as Record<string, unknown>
+    expect(cuerpo).toMatchObject({ type: 'RESTAURANT' })
+    expect(cuerpo).not.toHaveProperty('salesEnabled')
+  })
+
+  it('con el 409 al volverla almacén, el papel y el tipo que puso ese paso regresan a como están guardados', async () => {
+    h.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'VENUE_STILL_SELLING', message: 'Falta: cerrar la caja.' } } })
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'opcion-CEDIS' }))
+    await act(async () => h.acciones!.onSave())
+    expect(h.put.mock.calls[0][1]).toMatchObject({ operationalRole: 'CEDIS', salesEnabled: false, type: 'OTHER' })
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    const cuerpo = h.put.mock.calls[1][1] as Record<string, unknown>
+    expect(cuerpo).toMatchObject({ type: 'RETAIL_STORE' })
+    expect(cuerpo).not.toHaveProperty('operationalRole')
+    expect(cuerpo).not.toHaveProperty('salesEnabled')
+  })
+
   // hz:ddfcd1d0:D5 (Codex r7 #6): «Visión Global» usa la lista de sucursales de la organización (con su papel, almacén o tienda).
   it('al guardar, la lista de sucursales de la organización se vuelve a pedir (Visión Global no cuenta un almacén recién marcado)', async () => {
     await abrir()

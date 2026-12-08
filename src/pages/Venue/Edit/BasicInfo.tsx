@@ -282,13 +282,16 @@ export default function BasicInfo() {
         ),
       })
     },
-    onError: (error: any) => {
-      // hz:ddfcd1d0:D5 (rumbo tras r12): el SERVIDOR no apagó las ventas porque la sucursal sigue vendiendo; su mensaje dice qué falta
-      // y el interruptor (y el papel) regresan a como están guardados.
+    onError: (error: any, data) => {
+      // hz:ddfcd1d0:D5 (rumbo tras r12 y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal sigue vendiendo; su mensaje
+      // dice qué falta. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS», el papel y el tipo que ese paso
+      // cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
       if (error?.response?.data?.code === 'VENUE_STILL_SELLING') {
         form.resetField('salesEnabled')
-        form.resetField('operationalRole')
-        form.resetField('type')
+        if (data.operationalRole === 'CEDIS' && (venue?.operationalRole || 'STORE') !== 'CEDIS') {
+          form.resetField('operationalRole')
+          form.resetField('type')
+        }
       }
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
       toast({
