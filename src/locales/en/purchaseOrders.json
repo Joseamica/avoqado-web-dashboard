@@ -58,6 +58,7 @@
     "CANCELLED": "Cancelled"
   },
   "wizard": {
+    "commission": "Commission ({{rate}}%)",
     "title": "New Purchase Order",
     "steps": {
       "supplier": "Supplier",
