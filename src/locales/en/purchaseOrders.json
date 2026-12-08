@@ -303,6 +303,7 @@
     "createError": "Error creating purchase order",
     "updateSuccess": "Purchase order updated successfully",
     "updateError": "Error updating purchase order",
+    "changedWhileEditing": "This order changed while you were editing it; open it again.",
     "approveSuccess": "Order approved successfully",
     "approveError": "Error approving order",
     "receiveSuccess": "Order received successfully",

@@ -601,3 +601,28 @@ it('renglón recibido a medias con decimales: la fila de lo que falta muestra 0.
   expect(within(harinaFalta).getByText('$1.00')).toBeInTheDocument()
   expect(screen.queryByText(/0\.0999/)).not.toBeInTheDocument()
 })
+
+// D51 (hz:77bc0e80:D51): «Editar tarifas» guarda con la versión con que se abrió la orden; si otra persona la cambió
+// mientras tanto, el SERVIDOR contesta 409 y la pantalla lo dice y vuelve a leer la orden en vez de un error genérico.
+it('«Editar tarifas» manda la versión con que se abrió la orden', async () => {
+  const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockResolvedValue({ success: true })
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:00:00.123Z' })
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  expect(fees.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
+})
+
+it('si la orden cambió mientras se editaban las tarifas (409), avisa «cambió mientras la editabas» y la vuelve a leer', async () => {
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockRejectedValue({
+    response: { status: 409, data: { code: 'PURCHASE_ORDER_CHANGED', message: 'La orden cambió mientras la editabas; ábrela de nuevo.' } },
+  })
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  const get = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  const lecturas = get.mock.calls.length
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.changedWhileEditing', variant: 'destructive' }))
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(lecturas))
+  expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
+})

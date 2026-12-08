@@ -7,7 +7,13 @@ import * as z from 'zod'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { supplierService, CreateSupplierDto } from '@/services/supplier.service'
-import { purchaseOrderService, Unit, CreatePurchaseOrderDto, PurchaseOrderStatus } from '@/services/purchaseOrder.service'
+import {
+  purchaseOrderService,
+  Unit,
+  CreatePurchaseOrderDto,
+  PurchaseOrderStatus,
+  ordenCambioMientrasLaEditabas,
+} from '@/services/purchaseOrder.service'
 import { rawMaterialsApi } from '@/services/inventory.service'
 import { getProducts } from '@/services/menu.service'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -370,7 +376,9 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   })
 
   const updateMutation = useMutation({
-    mutationFn: (data: CreatePurchaseOrderDto) => purchaseOrderService.updatePurchaseOrder(venue!.id, purchaseOrder.id, data),
+    // D51: con la versión con que se abrió; si otra persona la cambió mientras tanto, el SERVIDOR no guarda encima.
+    mutationFn: (data: CreatePurchaseOrderDto) =>
+      purchaseOrderService.updatePurchaseOrder(venue!.id, purchaseOrder.id, { ...data, version: purchaseOrder.updatedAt }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
@@ -378,7 +386,13 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       handleClose()
       onSuccess?.()
     },
-    onError: () => {
+    onError: error => {
+      if (ordenCambioMientrasLaEditabas(error)) {
+        queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
+        toast({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
+        handleClose()
+        return
+      }
       toast({ description: t('messages.updateError'), variant: 'destructive' })
     },
   })

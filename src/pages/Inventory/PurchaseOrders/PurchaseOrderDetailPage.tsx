@@ -26,7 +26,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ArrowLeft, Package, Edit, Loader2, MoreHorizontal } from 'lucide-react'
 import { POActions } from './components/POActions'
 import { CampoNumero } from './components/CampoNumero'
-import { getStatusBadgeColor } from '@/services/purchaseOrder.service'
+import { getStatusBadgeColor, ordenCambioMientrasLaEditabas } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -215,8 +215,9 @@ export default function PurchaseOrderDetailPage() {
 
   // Mutation to update fees
   const updateFeesMutation = useMutation({
+    // D51: con la versión con que se abrió la orden; si cambió mientras tanto, el SERVIDOR no guarda encima.
     mutationFn: (fees: { taxRate?: number; commissionRate?: number }) =>
-      purchaseOrderService.updatePurchaseOrderFees(venue!.id, poId!, fees),
+      purchaseOrderService.updatePurchaseOrderFees(venue!.id, poId!, { ...fees, version: purchaseOrder?.updatedAt }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
@@ -224,6 +225,12 @@ export default function PurchaseOrderDetailPage() {
       setEditFeesOpen(false)
     },
     onError: (error: any) => {
+      if (ordenCambioMientrasLaEditabas(error)) {
+        queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
+        setEditFeesOpen(false)
+        toast({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
+        return
+      }
       toast({
         description: error.response?.data?.message || t('actions.updateFeesError'),
         variant: 'destructive',

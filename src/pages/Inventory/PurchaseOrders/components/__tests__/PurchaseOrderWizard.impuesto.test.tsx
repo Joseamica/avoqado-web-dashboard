@@ -168,4 +168,27 @@ describe('Orden de compra: impuesto', () => {
     rerender(orden()) // la consulta de la orden trae un objeto nuevo con los mismos datos
     expect(((await screen.findAllByPlaceholderText('0'))[0] as HTMLInputElement).value).toBe('5')
   })
+
+  // D51 (hz:77bc0e80:D51): guardar la edición manda la versión con que se abrió; si la orden cambió mientras tanto, el SERVIDOR
+  // contesta 409 y el asistente lo dice con su texto, no con «Error al actualizar».
+  it('al editar, «Guardar» manda la versión con que se abrió la orden', async () => {
+    const user = userEvent.setup()
+    abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(purchaseOrderService.updatePurchaseOrder).mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
+  })
+
+  it('si la orden cambió mientras se editaba (409), avisa «cambió mientras la editabas»', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockRejectedValue({
+      response: { status: 409, data: { code: 'PURCHASE_ORDER_CHANGED', message: 'La orden cambió mientras la editabas; ábrela de nuevo.' } },
+    })
+    abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.changedWhileEditing', variant: 'destructive' }))
+    expect(toast).not.toHaveBeenCalledWith({ description: 'messages.updateError', variant: 'destructive' })
+  })
 })

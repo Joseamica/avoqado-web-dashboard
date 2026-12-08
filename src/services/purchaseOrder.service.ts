@@ -177,6 +177,8 @@ export interface CreatePurchaseOrderDto {
 }
 
 export interface UpdatePurchaseOrderDto {
+  /** El `updatedAt` con que se abrió la orden: si cambió desde entonces, el SERVIDOR contesta 409 (D51). */
+  version?: string
   supplierId?: string
   orderDate?: string
   status?: PurchaseOrderStatus
@@ -361,7 +363,7 @@ export const purchaseOrderService = {
   /**
    * Update purchase order fees (tax rate and/or commission rate)
    */
-  updatePurchaseOrderFees: async (venueId: string, poId: string, fees: { taxRate?: number; commissionRate?: number }) => {
+  updatePurchaseOrderFees: async (venueId: string, poId: string, fees: { taxRate?: number; commissionRate?: number; version?: string }) => {
     const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/fees`, fees)
     return data
   },
@@ -504,4 +506,10 @@ export function getStatusBadgeColor(status: PurchaseOrderStatus): {
     default:
       return { variant: 'secondary', className: 'bg-muted text-muted-foreground' }
   }
+}
+
+/** El SERVIDOR contesta 409 `PURCHASE_ORDER_CHANGED` cuando la orden cambió desde que se abrió (D51). */
+export const ordenCambioMientrasLaEditabas = (error: unknown): boolean => {
+  const r = (error as { response?: { status?: number; data?: { code?: string } } })?.response
+  return r?.status === 409 && r?.data?.code === 'PURCHASE_ORDER_CHANGED'
 }
