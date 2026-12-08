@@ -131,3 +131,18 @@ it('full-testing W2: sin permiso de cambiar el inventario, el borrador dice por 
   expect(screen.getByText('No tienes permiso para enviar ni cancelar esta orden. Pídeselo a tu administrador.')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Enviar al proveedor' })).not.toBeInTheDocument()
 })
+
+it('full-testing F-1: tras enviar, los botones siguen apagados aunque la pantalla todavía muestre «Por enviar»', async () => {
+  // La relectura termina sin traer el estado nuevo (el aviso del socket la canceló): el panel sigue montado con el estado viejo.
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {} })
+  await mountPanel()
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar al proveedor' }))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Enviar al proveedor' })).toBeDisabled())
+  // Se le da tiempo a la mutación de terminar: no vuelven a quedar activos.
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(screen.getByRole('button', { name: 'Enviar al proveedor' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Cancelar pedido' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar al proveedor' }))
+  expect(post).toHaveBeenCalledTimes(1)
+})

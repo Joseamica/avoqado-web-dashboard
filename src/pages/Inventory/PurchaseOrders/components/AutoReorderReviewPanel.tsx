@@ -48,6 +48,9 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
   const refreshFailed = falloDeCarga(orderQuery)
   const cannotSend = orderQuery.isError || orderQuery.isPaused || !!sendBlockedReason
   const [cancelOpen, setCancelOpen] = useState(false)
+  // Ya se envió o se canceló: este panel no vuelve a ofrecer sus botones aunque la pantalla tarde en traer el estado nuevo
+  // (el aviso del socket cancela la relectura que se esperaba; prueba en navegador, red lenta).
+  const [done, setDone] = useState(false)
   const mutation = useMutation({
     networkMode: 'always',
     retry: false,
@@ -55,8 +58,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
       const result = await (action === 'send'
         ? purchaseOrderService.confirmAutoReorder(venueId, orderId, state.reviewKey)
         : purchaseOrderService.cancelPurchaseOrder(venueId, orderId, t('autoReview.cancelReason'), true))
-      // Sigue «en curso» hasta que la pantalla trae el estado nuevo: con la red lenta, el botón no vuelve a quedar activo sobre
-      // una orden que ya se envió o se canceló.
+      setDone(true)
       await queryClient.invalidateQueries({ queryKey: orderKey })
       return result
     },
@@ -74,8 +76,9 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
       if (message && fresh && fresh.data?.autoReorderReview?.state !== 'PENDING') toast({ description: message, variant: 'destructive' })
     },
   })
+  const busy = mutation.isPending || done
   const act = (action: 'send' | 'cancel') => {
-    if (action === 'send' && cannotSend) return
+    if (done || (action === 'send' && cannotSend)) return
     void lock(() => mutation.mutateAsync(action)).catch(() => undefined)
   }
   const sendError = (mutation.error as { response?: { data?: { code?: string; message?: string } } } | null)?.response?.data
@@ -177,7 +180,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
             }}
           >
             <AlertDialogTrigger asChild>
-              <Button variant="outline" size="lg" disabled={mutation.isPending}>
+              <Button variant="outline" size="lg" disabled={busy}>
                 {t('actions.cancelOrder')}
               </Button>
             </AlertDialogTrigger>
@@ -193,7 +196,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
               )}
               <AlertDialogFooter>
                 <AlertDialogCancel>{t('common:goBack')}</AlertDialogCancel>
-                <Button disabled={mutation.isPending} onClick={() => act('cancel')}>
+                <Button disabled={busy} onClick={() => act('cancel')}>
                   {t('actions.cancelOrder')}
                 </Button>
               </AlertDialogFooter>
@@ -203,10 +206,10 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
             size="lg"
             data-tour="purchase-order-send-to-supplier"
             onClick={() => act('send')}
-            disabled={mutation.isPending || !state.review.to || cannotSend}
+            disabled={busy || !state.review.to || cannotSend}
             aria-describedby={refreshFailed ? 'auto-reorder-refresh-failed' : sendBlockedReason ? 'auto-reorder-send-blocked' : undefined}
           >
-            {mutation.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
             {t('autoReview.send')}
           </Button>
         </div>
