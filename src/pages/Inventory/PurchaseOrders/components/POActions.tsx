@@ -19,6 +19,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
+import { useCandado } from '@/lib/llaveDeEnvio'
 import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
@@ -46,6 +47,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   const { venueId, fullBasePath } = useCurrentVenue()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const candadoDeCancelar = useCandado()
 
   // Dialog states
   const [showCancelDialog, setShowCancelDialog] = useState(false)
@@ -157,9 +159,13 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   const cancelMutation = useMutation({
     networkMode: 'always',
     retry: false,
-    mutationFn: (reason: string) => purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason),
+    mutationFn: async (reason: string) => {
+      const result = await purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason)
+      // Sigue «en curso» hasta que la pantalla trae la orden cancelada: con la red lenta no queda «Cancelar» activo otra vez.
+      await queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
+      return result
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       toast({ description: t('actions.cancelSuccess') })
       setShowCancelDialog(false)
@@ -333,7 +339,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
       })
       return
     }
-    cancelMutation.mutate(cancelReason)
+    // `isPending` llega tarde para un doble clic del mismo instante: el candado deja salir una sola cancelación.
+    void candadoDeCancelar(() => cancelMutation.mutateAsync(cancelReason)).catch(() => undefined)
   }
 
   const handleRejectConfirm = () => {
