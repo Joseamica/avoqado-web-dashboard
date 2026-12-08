@@ -46,7 +46,9 @@ export function cambiosDelRol(inicial: readonly string[], actual: readonly strin
   for (const p of ahora) {
     if (antes.has(p) || fuera.has(p)) continue
     marcar.add(p)
-    loQueNecesita(p, dependencias).forEach(d => marcar.add(d))
+    loQueNecesita(p, dependencias).forEach(d => {
+      if (!antes.has(d) && !fuera.has(d)) marcar.add(d)
+    })
   }
   return { marcar: [...marcar], desmarcar }
 }

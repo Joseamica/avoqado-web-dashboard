@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_DE_CANCELAR_CLASE } from '@/lib/respuestaDudosa'
 import type { SessionPasses } from '@/types/passes'
 
 export type ClassSessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED'
@@ -40,6 +41,8 @@ export interface ClassSession {
   noShows?: ClassSessionNoShow[]
   /** Cuántas faltas tiene la clase en total; si es mayor que `noShows.length`, la lista viene recortada por el servidor. */
   noShowsTotal?: number
+  /** Reservas activas de la sesión; `spotIds` = lugares ocupados (hz:ea4f509b:D2). Opcional: un server viejo no lo manda. */
+  reservations?: Array<{ id: string; partySize: number; spotIds?: string[] }>
 }
 
 export interface ClassSessionNoShow {
@@ -141,8 +144,13 @@ const classSessionService = {
     return response.data
   },
 
+  // hz:ea4f509b:D2 (Codex r12 #6): con plazo y sin reenvío automático; repetirla sobre una clase ya cancelada contesta la clase.
   async cancelClassSession(venueId: string, sessionId: string): Promise<ClassSession> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/cancel`)
+    const response = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/cancel`,
+      undefined,
+      PLAZO_DE_CANCELAR_CLASE,
+    )
     return response.data
   },
 

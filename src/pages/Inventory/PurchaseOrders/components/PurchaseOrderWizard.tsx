@@ -26,8 +26,11 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn, includesNormalized } from '@/lib/utils'
+import { zonaValida } from '@/utils/datetime'
 import { familiasDe, variantesParaAgregar } from '@/features/product-variants/families'
 import { PurchaseUnitSelect } from './PurchaseUnitSelect'
+import { diaDeLaOrden, hoyEn, inicioDelDiaEn } from '../fechasDeLaOrden'
+import { tasaDeImpuestoQueSeManda, totalComoElServidor } from '../cuentasDeLaOrden'
 
 /**
  * Un artículo que se puede comprar: insumo de cocina o mercancía de reventa.
@@ -36,6 +39,10 @@ import { PurchaseUnitSelect } from './PurchaseUnitSelect'
  * renglón por variante, así que ningún renglón la guarda.
  */
 type ArticuloComprable = { id: string; name: string; unit: string; kind: 'RAW_MATERIAL' | 'PRODUCT' | 'FAMILY' }
+
+// Lo que se guarda: con artículo, cantidad y precio > 0. El resumen suma lo MISMO que se envía (Codex r2 #4, r3 #2).
+const seGuarda = (item: { rawMaterialId?: string; productId?: string; quantityOrdered?: unknown; unitPrice?: unknown }) =>
+  Boolean(item.rawMaterialId || item.productId) && Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0
 
 // Validation schema
 //
@@ -113,6 +120,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   const { t: tv } = useTranslation('variants')
   const { getShortLabel } = useUnitTranslation()
   const { venue } = useCurrentVenue()
+  const zona = zonaValida(venue?.timezone)
   const isEditMode = mode === 'edit' && !!purchaseOrder
   const isDuplicateMode = mode === 'create' && !!duplicateFrom
   const queryClient = useQueryClient()
@@ -157,10 +165,8 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     defaultValues: sourceData
       ? {
           supplierId: sourceData.supplierId || '',
-          orderDate: new Date().toISOString().split('T')[0], // Always use today's date for new/duplicate orders
-          expectedDeliveryDate: sourceData.expectedDeliveryDate
-            ? new Date(sourceData.expectedDeliveryDate).toISOString().split('T')[0]
-            : '',
+          orderDate: hoyEn(zona), // Always use today's date for new/duplicate orders
+          expectedDeliveryDate: diaDeLaOrden(sourceData.expectedDeliveryDate, zona) ?? '',
           shippingAddress: {
             type: sourceData.shippingAddressType === 'CUSTOM' ? 'custom' : 'venue',
             address: sourceData.shippingAddress || '',
@@ -189,7 +195,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         }
       : {
           supplierId: '',
-          orderDate: new Date().toISOString().split('T')[0],
+          orderDate: hoyEn(zona),
           expectedDeliveryDate: '',
           shippingAddress: {
             type: 'venue',
@@ -230,12 +236,8 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       // console.log('🔄 Resetting form with sourceData:', sourceData)
       const formValues: PurchaseOrderFormValues = {
         supplierId: sourceData.supplierId || '',
-        orderDate: isEditMode
-          ? sourceData.orderDate
-            ? new Date(sourceData.orderDate).toISOString().split('T')[0]
-            : new Date().toISOString().split('T')[0]
-          : new Date().toISOString().split('T')[0], // Always use today's date for duplicate
-        expectedDeliveryDate: sourceData.expectedDeliveryDate ? new Date(sourceData.expectedDeliveryDate).toISOString().split('T')[0] : '',
+        orderDate: (isEditMode && diaDeLaOrden(sourceData.orderDate, zona)) || hoyEn(zona), // duplicate: today
+        expectedDeliveryDate: diaDeLaOrden(sourceData.expectedDeliveryDate, zona) ?? '',
         shippingAddress: {
           type: (sourceData.shippingAddressType === 'CUSTOM' ? 'custom' : 'venue') as 'venue' | 'custom',
           address: sourceData.shippingAddress || '',
@@ -267,7 +269,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       // console.log('🆕 Resetting form to empty defaults')
       form.reset({
         supplierId: '',
-        orderDate: new Date().toISOString().split('T')[0],
+        orderDate: hoyEn(zona),
         expectedDeliveryDate: '',
         shippingAddress: {
           type: 'venue',
@@ -294,7 +296,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         ],
       })
     }
-  }, [open, sourceData, isEditMode, isDuplicateMode])
+  }, [open, sourceData, isEditMode, isDuplicateMode, zona])
 
   // Queries
   const { data: suppliers } = useQuery({
@@ -353,8 +355,9 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       handleClose()
       onSuccess?.()
     },
-    onError: () => {
-      toast({ description: t('messages.createError'), variant: 'destructive' })
+    // El SERVIDOR dice qué falló (p. ej. «La presentación "Caja de 12" no existe para este insumo»).
+    onError: (error: any) => {
+      toast({ description: error?.response?.data?.message || t('messages.createError'), variant: 'destructive' })
     },
   })
 
@@ -367,8 +370,8 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       handleClose()
       onSuccess?.()
     },
-    onError: () => {
-      toast({ description: t('messages.updateError'), variant: 'destructive' })
+    onError: (error: any) => {
+      toast({ description: error?.response?.data?.message || t('messages.updateError'), variant: 'destructive' })
     },
   })
 
@@ -391,8 +394,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   const formItems = useWatch({ control: form.control, name: 'items' }) || []
   const formTax = useWatch({ control: form.control, name: 'tax' })
 
-  const { subtotal, taxAmount, total } = useMemo(() => {
+  // Al editar también se enseña: el SERVIDOR la conserva y la suma al total.
+  const tasaDeComision = sourceData ? Number(sourceData.commissionRate) || 0 : 0
+  const { subtotal, taxAmount, commission, total } = useMemo(() => {
     const subtotal = formItems.reduce((sum, item) => {
+      if (!seGuarda(item)) return sum
       const qty = Number(item.quantityOrdered) || 0
       const price = Number(item.unitPrice) || 0
       return sum + qty * price
@@ -407,10 +413,14 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       }
     }
 
-    const total = subtotal + taxAmount
+    // D49: la copia conserva la comisión de la original y el SERVIDOR la suma al total (calcularTotalesDeOrden): el
+    // resumen la enseña para no guardar más de lo que se vio (Codex r1 #2).
+    const commission = subtotal * tasaDeComision
+    // El total, con la MISMA cuenta exacta que guarda el SERVIDOR (con flotantes el centavo salía distinto; Codex r2-r4).
+    const total = totalComoElServidor(formItems.filter(seGuarda), tasaDeImpuestoQueSeManda(formTax, subtotal), tasaDeComision)
 
-    return { subtotal, taxAmount, total }
-  }, [formItems, formTax])
+    return { subtotal, taxAmount, commission, total }
+  }, [formItems, formTax, tasaDeComision])
 
   // Handlers
   const handleClose = useCallback(() => {
@@ -434,32 +444,26 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       // Un renglón vale si apunta a un insumo O a un producto de reventa, con
       // cantidad y precio > 0. Antes exigía `rawMaterialId`, así que descartaba en
       // SILENCIO toda la mercancía de tienda justo antes de enviar.
-      const validItems = values.items.filter(
-        item => (item.rawMaterialId || item.productId) && Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0,
-      )
+      const validItems = values.items.filter(seGuarda)
 
       if (validItems.length === 0) {
         toast({ description: t('validation.noItems'), variant: 'destructive' })
         return
       }
 
-      // Calculate taxRate for backend (using only valid items)
-      let taxRate = 0
-      if (values.tax?.enabled) {
-        if (values.tax.type === 'percentage' && values.tax.rate) {
-          taxRate = Number(values.tax.rate)
-        } else if (values.tax.type === 'fixed' && values.tax.amount) {
-          // For fixed amount, calculate the equivalent percentage
-          const subtotal = validItems.reduce((sum, item) => sum + Number(item.quantityOrdered) * Number(item.unitPrice), 0)
-          taxRate = subtotal > 0 ? Number(values.tax.amount) / subtotal : 0
-        }
-      }
+      // La misma tasa con que el resumen calculó el total (con monto fijo, la equivalente sobre el subtotal).
+      const taxRate = tasaDeImpuestoQueSeManda(
+        values.tax,
+        validItems.reduce((sum, item) => sum + Number(item.quantityOrdered) * Number(item.unitPrice), 0),
+      )
 
       const dto: CreatePurchaseOrderDto = {
         supplierId: values.supplierId,
-        orderDate: new Date(values.orderDate).toISOString(),
-        expectedDeliveryDate: values.expectedDeliveryDate ? new Date(values.expectedDeliveryDate).toISOString() : undefined,
+        orderDate: inicioDelDiaEn(values.orderDate, zona),
+        expectedDeliveryDate: values.expectedDeliveryDate ? inicioDelDiaEn(values.expectedDeliveryDate, zona) : undefined,
         taxRate,
+        // D49: la copia conserva la comisión de la original (el asistente no la enseña; se edita en la orden).
+        commissionRate: isDuplicateMode ? tasaDeComision : undefined,
         notes: values.notes || undefined,
         // Shipping address
         shippingAddressType: values.shippingAddress?.type === 'custom' ? 'CUSTOM' : 'VENUE',
@@ -492,25 +496,23 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
           // If not saving as draft, move to CONFIRMED (ready to receive)
           // This skips APPROVED → SENT steps for quick workflow
           if (!saveAsDraft && createdOrder?.id) {
-            await purchaseOrderService.updatePurchaseOrder(venue!.id, createdOrder.id, {
-              status: PurchaseOrderStatus.CONFIRMED,
-            })
-            queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue!.id] })
-            queryClient.invalidateQueries({ queryKey: ['purchase-order', venue!.id, createdOrder.id] })
-            toast({ description: t('messages.createSuccess') })
+            try {
+              await purchaseOrderService.updatePurchaseOrder(venue!.id, createdOrder.id, {
+                status: PurchaseOrderStatus.CONFIRMED,
+              })
+              queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue!.id] })
+              queryClient.invalidateQueries({ queryKey: ['purchase-order', venue!.id, createdOrder.id] })
+              // D48: el «creada» ya lo dijo createMutation.onSuccess; repetirlo daba dos avisos.
+            } catch (_error) {
+              toast({ description: t('actions.submitApprovalError'), variant: 'destructive' })
+            }
           }
         }
       } catch (_error) {
-        // Error handling is already done in mutation's onError
-        if (!saveAsDraft) {
-          toast({
-            description: t('actions.submitApprovalError'),
-            variant: 'destructive',
-          })
-        }
+        // El alta o la edición fallaron: su onError ya avisó (D48: aquí salía un segundo aviso rojo).
       }
     },
-    [form, createMutation, updateMutation, isEditMode, toast, t, venue, queryClient],
+    [form, createMutation, updateMutation, isEditMode, isDuplicateMode, tasaDeComision, toast, t, venue, queryClient, zona],
   )
 
   // «Toda la familia»: el renglón toma la primera variante comprable que no esté ya en otro renglón y se agrega un renglón
@@ -528,9 +530,10 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       }
       form.setValue(`items.${index}.rawMaterialId`, '', { shouldDirty: true })
       form.setValue(`items.${index}.productId`, primera.id, { shouldDirty: true })
+      form.setValue(`items.${index}.unit`, primera.unit as Unit, { shouldDirty: true })
       form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
       if (resto.length > 0) {
-        append(resto.map(v => ({ rawMaterialId: '', productId: v.id, quantityOrdered: 0, unit: Unit.KILOGRAM, unitPrice: 0 })))
+        append(resto.map(v => ({ rawMaterialId: '', productId: v.id, quantityOrdered: 0, unit: v.unit as Unit, unitPrice: 0 })))
       }
     },
     [familiasComprables, form, append, toast, tv],
@@ -1031,6 +1034,14 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                     value={idSeleccionado}
                                     onChange={(value, kind) => {
                                       if (kind === 'FAMILY') return elegirFamilia(index, value)
+                                      // El mismo artículo otra vez: nada cambia (borrar su caja convertía «2 cajas» en 2 L; Codex r2 #1).
+                                      const actual = kind === 'PRODUCT' ? form.getValues(`items.${index}.productId`) : field.value
+                                      if (value === actual) return
+                                      // El renglón compra en la unidad del artículo elegido. Antes se quedaba en la de fábrica
+                                      // (kilos) o en la del artículo anterior, y el SERVIDOR rechazaba después la recepción
+                                      // («La unidad LITER de la orden es incompatible con la unidad KILOGRAM»).
+                                      const elegido = articulosComprables.find(a => a.id === value && a.kind === kind)
+                                      if (elegido?.unit) form.setValue(`items.${index}.unit`, elegido.unit as Unit, { shouldDirty: true })
                                       // Exclusivo: se llena uno y se LIMPIA el otro.
                                       // Sin el limpiado, cambiar de insumo a producto
                                       // dejaría los dos ids puestos y el backend
@@ -1043,6 +1054,8 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                       } else {
                                         field.onChange(value)
                                         form.setValue(`items.${index}.productId`, undefined, { shouldDirty: true })
+                                        // La presentación era del insumo anterior: el SERVIDOR rechazaba la orden (Codex D49 r1 #4).
+                                        form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
                                       }
                                     }}
                                   />
@@ -1190,6 +1203,13 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                         </button>
                         <span className="font-medium">${taxAmount.toFixed(2)}</span>
                       </div>
+                    </div>
+                  )}
+
+                  {commission > 0 && (
+                    <div className="flex justify-between text-sm border-t pt-2">
+                      <span className="text-muted-foreground">{t('wizard.commission', { rate: +(tasaDeComision * 100).toFixed(2) })}</span>
+                      <span className="font-medium">${commission.toFixed(2)}</span>
                     </div>
                   )}
 

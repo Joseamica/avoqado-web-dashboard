@@ -25,7 +25,7 @@ const h = vi.hoisted(() => ({
     getDisplayName: (r: string) => r,
     configs: [] as unknown[],
     // El editor espera la lectura de la apariencia antes de dejar guardar (develop, «lectura caída no pisa»).
-    configQuery: { data: [] as unknown[] },
+    configQuery: { data: [] as unknown[], dataUpdatedAt: Number.MAX_SAFE_INTEGER },
     updateConfigsAsync: async () => {},
     isUpdating: false,
   },
@@ -37,7 +37,12 @@ const auth = {
   checkModuleAccess: (code: string) => h.modules.has(code),
 }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
-vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig }))
+vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig, roleConfigQueryKey: (v: string | null) => ['role-config', v] }))
+// El nombre que el dueño no tocó se lee justo antes de escribir la Apariencia (Codex r11 #1): sale de la misma simulada.
+vi.mock('@/services/role-config.service', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  default: { getRoleConfigs: (...a: unknown[]) => (h as { leerApariencia?: (...x: unknown[]) => unknown }).leerApariencia?.(...a) ?? Promise.resolve({ configs: h.roleConfig.configs }) },
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {

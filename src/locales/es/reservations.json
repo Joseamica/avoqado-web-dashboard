@@ -57,7 +57,11 @@
   "depositStatus": {
     "PENDING": "Pendiente",
     "PAID": "Pagado",
-    "REFUNDED": "Reembolsado"
+    "REFUNDED": "Reembolsado",
+    "CARD_HOLD": "Tarjeta apartada",
+    "FORFEITED": "Retenido",
+    "EXPIRED": "Vencido",
+    "DISPUTED": "En disputa"
   },
   "stats": {
     "todayCount": "Hoy",
@@ -167,7 +171,32 @@
       "title": "Depósito",
       "amount": "Monto",
       "status": "Estado",
-      "waiting": "Esperando pago"
+      "waiting": "Esperando pago",
+      "refund": "Devolución",
+      "refundInProgress": "En proceso: se termina sola",
+      "refundFailed": "No se pudo devolver"
+    },
+    "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
+    "changeClass": {
+      "title": "Cambiar a otra clase",
+      "confirm": "Cambiar de clase",
+      "pickClass": "Elige la clase",
+      "current": "Ahora está en la clase del {{when}}",
+      "coach": "con {{name}}",
+      "spotsLeft_one": "{{count}} lugar libre",
+      "spotsLeft_other": "{{count}} lugares libres",
+      "full": "Sin cupo",
+      "empty": "No hay otras clases de {{product}} en los próximos 30 días. Créalas en el horario de clases.",
+      "loadError": "No se pudieron cargar las clases.",
+      "retry": "Reintentar",
+      "saving": "Guardando…",
+      "pickSpots_one": "Elige {{count}} lugar",
+      "pickSpots_other": "Elige {{count}} lugares",
+      "spotsHint": "Los lugares en gris ya están ocupados.",
+      "noNotice": "Se cancela la reserva de ahora y se crea la nueva, sin multa: sus clases del paquete y su depósito pasan a la nueva. Si ya está confirmada, a la clienta le llega por WhatsApp y correo el aviso del cambio, con su código y su liga nuevos.",
+      "success": "Listo: la reserva quedó en la nueva clase",
+      "changedBanner": "Esta reserva se cambió a otra clase.",
+      "changedOpen": "Ver la reserva nueva"
     },
     "reschedule": {
       "title": "Reagendar Reservación",
@@ -190,11 +219,13 @@
       "description": "¿Estás seguro de que deseas cancelar esta reservación?",
       "reasonLabel": "Razón de cancelación",
       "reasonPlaceholder": "Ingresa la razón (opcional)",
-      "confirm": "Confirmar Cancelación"
+      "confirm": "Confirmar Cancelación",
+      "cancelling": "Cancelando…"
     },
     "noShow": {
       "title": "Marcar como No Show",
-      "description": "¿Confirmas que el cliente no se presentó?"
+      "description": "¿Confirmas que el cliente no se presentó?",
+      "marking": "Marcando…"
     },
     "sections": {
       "guestInfo": "Información del Cliente",
@@ -292,10 +323,14 @@
     "cancelConfirmWithAttendees": "Hay {{count}} asistente(s) registrado(s). Se les notificará de la cancelación.",
     "cancelConfirmEmpty": "Esta acción no se puede deshacer.",
     "confirmCancel": "Sí, cancelar",
+    "cancelling": "Cancelando…",
+    "cancelUnknownOutcome": "No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.",
+    "loadError": "No pudimos cargar la clase.",
     "statusCancelled": "Cancelada",
     "statusCompleted": "Completada",
     "attendees": "Asistentes",
     "attendeeRemoved": "Asistente eliminado",
+    "removeAttendee": "Quitar de la clase",
     "passes": "Pases: {{taken}} de {{cap}}",
     "editDescription": "Fecha, horario, cupo, instructor, notas y asistentes de esta clase.",
     "sessionPassCap": {
@@ -820,6 +855,8 @@
     "confirm": "Sí, llegó",
     "success": "Llegada corregida",
     "alreadyUndone": "Ya estaba corregida",
+    "spotsTaken_one": "Su lugar ya lo tenía otra persona: quedó sin lugar asignado.",
+    "spotsTaken_other": "{{count}} de sus lugares ya los tenía otra persona: quedó sin esos lugares.",
     "passTitle": "Se corrige desde la app del pase",
     "passBooking": "Esta reserva vino de un pase (TotalPass/Wellhub); corrígela desde su app",
     "notApplicable": "Ya se corrigió o ya no está como “No Show”",
@@ -922,7 +959,8 @@
       "table": "Mesa",
       "staff": "Atendido por",
       "specialRequests": "Solicitudes Especiales",
-      "backToBooking": "Hacer Nueva Reservación"
+      "backToBooking": "Hacer Nueva Reservación",
+      "checkAgain": "Revisar otra vez"
     },
     "cancellationPolicy": {
       "title": "Política de Cancelación",

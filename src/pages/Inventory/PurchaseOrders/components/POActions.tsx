@@ -22,6 +22,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
+import { datosParaDuplicar } from '../duplicarOrden'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -238,29 +239,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   // Duplicate PO - navigate back to list with data in sessionStorage
   const handleDuplicate = () => {
     // console.log('🔄 Duplicating order from detail:', purchaseOrder)
-    const duplicateData = {
-      supplierId: purchaseOrder.supplierId,
-      supplier: purchaseOrder.supplier,
-      // Se propagan los DOS ids: duplicar una orden de tienda de conveniencia con
-      // sólo rawMaterialId perdía todos sus renglones de mercancía.
-      items: purchaseOrder.items.map(item => ({
-        rawMaterialId: item.rawMaterial?.id,
-        productId: item.product?.id,
-        rawMaterial: item.rawMaterial,
-        product: item.product,
-        quantityOrdered: item.quantityOrdered,
-        unit: item.unit,
-        unitPrice: item.unitPrice,
-      })),
-      taxRate: purchaseOrder.taxRate,
-      commissionRate: purchaseOrder.commissionRate,
-      notes: purchaseOrder.notes,
-      shippingAddressType: purchaseOrder.shippingAddressType,
-      shippingAddress: purchaseOrder.shippingAddress,
-      shippingCity: purchaseOrder.shippingCity,
-      shippingState: purchaseOrder.shippingState,
-      shippingZipCode: purchaseOrder.shippingZipCode,
-    }
+    const duplicateData = datosParaDuplicar(purchaseOrder)
     // console.log('💾 Saving to sessionStorage:', duplicateData)
     sessionStorage.setItem('duplicatePOData', JSON.stringify(duplicateData))
     // console.log('🔙 Navigating back to list')

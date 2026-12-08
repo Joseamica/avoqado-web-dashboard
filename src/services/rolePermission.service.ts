@@ -1,3 +1,4 @@
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import api from '@/api'
 import { StaffRole } from '@/types'
 
@@ -39,7 +40,23 @@ export interface RolePermission {
   permisosAbiertos?: string[]
   listaExacta?: boolean
   version?: string
+  /**
+   * D12, rumbo C: la Apariencia del puesto y su versión, en la MISMA lectura que las casillas. Opcionales: un SERVIDOR viejo no
+   * los manda y el editor deja la Apariencia en gris.
+   */
+  apariencia?: AparienciaDelPuesto
+  versionApariencia?: string
 }
+
+export interface AparienciaDelPuesto {
+  displayName: string
+  description: string | null
+  color: string | null
+  showAsSeller: boolean
+}
+
+/** Lo que el editor manda de la Apariencia: SÓLO lo que el dueño cambió. `color: null` lo quita; `description: ''`, también. */
+export type CambiosDeApariencia = Partial<{ displayName: string; description: string; color: string | null; showAsSeller: boolean }>
 
 export interface RoleHierarchyInfo {
   hierarchy: Record<StaffRole, number>
@@ -86,8 +103,8 @@ export const rolePermissionService = {
    * Get all role permissions for a venue
    * Returns both custom and default permissions for each role
    */
-  async getAllRolePermissions(venueId: string): Promise<AllRolePermissionsResponse> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/role-permissions`)
+  async getAllRolePermissions(venueId: string, config?: ConfigDeLectura): Promise<AllRolePermissionsResponse> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/role-permissions`, config)
     return response.data
   },
 
@@ -114,10 +131,12 @@ export const rolePermissionService = {
      */
     deniedPermissions: string[] = [],
   ): Promise<RolePermissionResponse> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`, {
-      permissions,
-      deniedPermissions,
-    })
+    // Con límite también en el formato viejo: «Guardando…» bloquea cerrar y no puede esperar para siempre (Codex r12 #7).
+    const response = await api.put(
+      `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
+      { permissions, deniedPermissions },
+      { timeout: 30_000 },
+    )
     return response.data
   },
 
@@ -126,11 +145,20 @@ export const rolePermissionService = {
    * automático de `api.ts`: repetirlo con la misma versión daría 409 aunque el primero sí se guardó, y el dueño debe ver el
    * resultado real.
    */
-  async guardarCambios(venueId: string, role: StaffRole, cambios: CambiosDelPuesto, version: string): Promise<RolePermissionResponse> {
+  async guardarCambios(
+    venueId: string,
+    role: StaffRole,
+    cambios: CambiosDelPuesto,
+    version: string,
+    // D12, rumbo C: la Apariencia viaja en la MISMA petición y el SERVIDOR la guarda en la misma transacción que las casillas.
+    // `versionApariencia` va también sin Apariencia que guardar: si otra persona renombró el puesto, 409 (Codex r18 #1).
+    apariencia?: { apariencia?: CambiosDeApariencia; versionApariencia: string },
+  ): Promise<RolePermissionResponse> {
     const response = await api.put(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
-      { cambios, version },
-      { repetible: false },
+      { cambios, version, ...(apariencia ?? {}) },
+      // Con tiempo límite: un SERVIDOR que no contesta no deja el editor en «Guardando…» para siempre (Codex r10 #5).
+      { repetible: false, timeout: 30_000 },
     )
     return response.data
   },
@@ -138,11 +166,19 @@ export const rolePermissionService = {
   /**
    * Delete custom permissions for a role (revert to defaults). `version` (la del GET) sólo la manda el editor nuevo.
    */
-  async deleteRolePermissions(venueId: string, role: StaffRole, version?: string): Promise<RolePermissionResponse> {
+  async deleteRolePermissions(
+    venueId: string,
+    role: StaffRole,
+    version?: string,
+    /** D12, rumbo C (Codex r18 #1): la versión de la Apariencia que leyó el editor; si otra persona la cambió, 409. */
+    versionApariencia?: string,
+  ): Promise<RolePermissionResponse> {
     const response = await api.delete(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
       // Sin reintento: la repetición de una respuesta perdida llevaría la versión vieja y daría un 409 falso.
-      version ? { params: { version }, repetible: false } : undefined,
+      version
+        ? { params: { version, ...(versionApariencia ? { versionApariencia } : {}) }, repetible: false, timeout: 30_000 }
+        : { timeout: 30_000 },
     )
     return response.data
   },
@@ -151,8 +187,8 @@ export const rolePermissionService = {
    * Get role hierarchy information
    * Returns which roles can modify which other roles, critical permissions, etc.
    */
-  async getRoleHierarchyInfo(): Promise<RoleHierarchyResponse> {
-    const response = await api.get('/api/v1/dashboard/role-permissions/hierarchy')
+  async getRoleHierarchyInfo(config?: ConfigDeLectura): Promise<RoleHierarchyResponse> {
+    const response = await api.get('/api/v1/dashboard/role-permissions/hierarchy', config)
     return response.data
   },
 }
