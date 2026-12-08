@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Trash2,
   ChefHat,
+  CookingPot,
   DollarSign,
   Clock,
   Info,
@@ -23,6 +24,7 @@ import {
   HelpCircle,
 } from 'lucide-react'
 import { useIngredientCreationTour } from '@/hooks/useIngredientCreationTour'
+import { RegisterProductionDialog } from './components/RegisterProductionDialog'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
@@ -82,6 +84,7 @@ export default function RawMaterials() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [adjustStockDialogOpen, setAdjustStockDialogOpen] = useState(false)
+  const [productionDialogOpen, setProductionDialogOpen] = useState(false)
   const [wasteLogDialogOpen, setWasteLogDialogOpen] = useState(false)
   const [movementsDialogOpen, setMovementsDialogOpen] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -953,6 +956,14 @@ export default function RawMaterials() {
                 {t('tour.launchButton', { defaultValue: '¿Cómo agregar un ingrediente?' })}
               </span>
             </Button>
+            {/* «Registrar producción» (hz:ddfcd1d0:D4) siempre a la vista de quien puede ajustar: si aún no hay nada «Lo hacemos
+                aquí», el diálogo explica cómo empezar (Codex código r1 #10). */}
+            <PermissionGate permission="inventory:adjust">
+              <Button variant="outline" data-tour="production-register-btn" onClick={() => setProductionDialogOpen(true)}>
+                <CookingPot className="h-4 w-4 mr-2" />
+                {t('rawMaterials.production.open')}
+              </Button>
+            </PermissionGate>
             <PermissionGate permission="inventory:create">
               <Button
                 data-tour="ingredient-add-btn"
@@ -1178,6 +1189,8 @@ export default function RawMaterials() {
       <RawMaterialDialog open={editDialogOpen} onOpenChange={setEditDialogOpen} mode="edit" rawMaterial={selectedMaterial} />
 
       <AdjustStockDialog open={adjustStockDialogOpen} onOpenChange={setAdjustStockDialogOpen} rawMaterial={selectedMaterial} />
+
+      <RegisterProductionDialog open={productionDialogOpen} onOpenChange={setProductionDialogOpen} />
 
       <WasteLogDialog open={wasteLogDialogOpen} onOpenChange={setWasteLogDialogOpen} rawMaterial={selectedMaterial} />
 
