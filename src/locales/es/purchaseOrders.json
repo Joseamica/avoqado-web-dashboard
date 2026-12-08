@@ -457,7 +457,13 @@
     "emailFailed": "El correo no salió",
     "emailRecipientHelp": "El correo no salió: la dirección del proveedor no es válida. Corrígela en Proveedores y vuelve a enviar el correo.",
     "emailServiceHelp": "No pudimos mandar el correo. Intenta más tarde o avísale al proveedor",
-    "resendSnapshot": "Se enviará el resumen con el que confirmaste el pedido.",
+    "resendConfirmation": "¿Reenviar el pedido a {{proveedor}}? Si ya lo recibió, le llegará otra vez.",
+    "resendBlocked": {
+      "ORDER_NOT_SENT": "Sólo puedes reenviar el correo mientras la orden siga Enviada y sin recepción.",
+      "DEMO": "El correo no se puede reenviar desde una sucursal demo.",
+      "NO_EMAIL": "El proveedor no tiene correo. Agrégalo en Proveedores para poder reenviar.",
+      "NO_SUMMARY": "Esta orden no tiene un resumen de compra que se pueda reenviar."
+    },
     "resendEmail": "Reenviar correo",
     "reload": "No pudimos confirmar el resultado. Vuelve a abrir la orden para ver su estado.",
     "materialChanged": "Cambió el nombre o el punto de reorden de un insumo. Cancela este pedido y toca «Ejecutar ahora» en «Re-orden automático».",

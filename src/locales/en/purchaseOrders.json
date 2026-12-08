@@ -457,7 +457,13 @@
     "emailFailed": "Email was not sent",
     "emailRecipientHelp": "The email was not sent: the supplier’s address is invalid. Correct it in Suppliers and resend the email.",
     "emailServiceHelp": "We couldn’t send the email. Try again later or contact the supplier directly",
-    "resendSnapshot": "The email will use the summary you confirmed.",
+    "resendConfirmation": "Resend the order to {{proveedor}}? If they already received it, they’ll get it again.",
+    "resendBlocked": {
+      "ORDER_NOT_SENT": "You can only resend the email while the order is Sent and no items have been received.",
+      "DEMO": "Email cannot be resent from a demo location.",
+      "NO_EMAIL": "The supplier has no email address. Add it in Suppliers to resend.",
+      "NO_SUMMARY": "This order has no purchase summary to resend."
+    },
     "resendEmail": "Resend email",
     "reload": "We could not confirm the outcome. Reopen the order to check its status.",
     "materialChanged": "An ingredient’s name or reorder point changed. Cancel this order and select “Run now” in “Automatic re-ordering”.",
