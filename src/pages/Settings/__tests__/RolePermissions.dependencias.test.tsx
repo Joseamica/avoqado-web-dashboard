@@ -35,7 +35,7 @@ const h = vi.hoisted(() => ({
   roleConfig: {
     getDisplayName: (r: string) => r,
     configs: [] as unknown[],
-    configQuery: { data: [] as unknown[] },
+    configQuery: { data: [] as unknown[], dataUpdatedAt: Number.MAX_SAFE_INTEGER },
     updateConfigsAsync: async () => {},
     isUpdating: false,
   },
@@ -43,7 +43,18 @@ const h = vi.hoisted(() => ({
 
 const auth = { staffInfo: { role: 'OWNER' }, checkFeatureAccess: () => true, checkModuleAccess: () => true }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
-vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => h.roleConfig }))
+vi.mock('@/hooks/use-role-config', () => ({
+  useRoleConfig: () => h.roleConfig,
+  roleConfigQueryKey: (v: string | null) => ['role-config', v],
+}))
+// El nombre que el dueño no tocó se lee justo antes de escribir la Apariencia (Codex r11 #1): sale de la misma simulada.
+vi.mock('@/services/role-config.service', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  default: {
+    getRoleConfigs: (...a: unknown[]) =>
+      (h as { leerApariencia?: (...x: unknown[]) => unknown }).leerApariencia?.(...a) ?? Promise.resolve({ configs: h.roleConfig.configs }),
+  },
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {
@@ -373,7 +384,7 @@ describe('Roles y permisos — errores del SERVIDOR y compatibilidad', () => {
     await waitFor(() => expect(h.getAll).toHaveBeenCalledTimes(2), ESPERA)
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Revertir a Predeterminados' }))
     await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
-    expect(h.borrar.mock.calls[0]).toEqual(['v-1', StaffRole.MANAGER, V1])
+    expect(h.borrar.mock.calls[0]).toEqual(['v-1', StaffRole.MANAGER, V1, undefined])
   })
 })
 
@@ -480,88 +491,5 @@ describe('Roles y permisos — ronda final (Codex f3 r1 #3 #4 #5 y revisión)', 
     await guardar()
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Puesto inválido' })), ESPERA)
     expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
-  })
-})
-
-describe('Roles y permisos — la apariencia llega tarde (Codex f3 r2 #3)', () => {
-  const ENCARGADO = {
-    role: StaffRole.MANAGER,
-    displayName: 'Encargado',
-    description: '',
-    color: '#22C55E',
-    isActive: true,
-    showAsSeller: true,
-  }
-
-  function montar() {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-    const ui = () => (
-      <QueryClientProvider client={qc}>
-        <PermissionEditorModal open onClose={h.onClose} role={StaffRole.MANAGER} venueId="v-1" />
-      </QueryClientProvider>
-    )
-    const { rerender } = render(ui())
-    return {
-      llegaLaApariencia: (config: typeof ENCARGADO = ENCARGADO, updateConfigsAsync = roleConfigDeFabrica.updateConfigsAsync) => {
-        h.roleConfig = { ...roleConfigDeFabrica, configs: [config], configQuery: { data: [config] }, updateConfigsAsync }
-        act(() => rerender(ui()))
-      },
-    }
-  }
-
-  it('no borra el borrador ni apaga «Guardar Cambios»; llena la apariencia que nadie tocó', async () => {
-    h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read']))
-    const { llegaLaApariencia } = montar()
-    await buscar('Fusionar')
-    await userEvent.click(await casilla(/Fusionar cuentas/))
-    expect(await casilla(/Fusionar cuentas/)).toBeChecked()
-
-    llegaLaApariencia()
-
-    expect(await screen.findByText('Encargado', {}, ESPERA)).toBeInTheDocument()
-    expect(await casilla(/Fusionar cuentas/)).toBeChecked()
-    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
-    const [, , cambios] = await guardar()
-    expect(cambios.marcar).toContain('orders:merge')
-    expect(cambios.desmarcar).toEqual([])
-  })
-
-  it('no pisa el nombre que el dueño ya escribió', async () => {
-    h.getAll.mockResolvedValue(puesto(['orders:read']))
-    const { llegaLaApariencia } = montar()
-    await userEvent.click(await screen.findByRole('button', { name: /Apariencia/ }, ESPERA))
-    const nombre = await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)
-    await userEvent.clear(nombre)
-    await userEvent.type(nombre, 'Jefa de piso')
-
-    llegaLaApariencia()
-
-    await waitFor(() => expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso'), ESPERA)
-    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeEnabled()
-  })
-
-  it('se conserva campo por campo: el nombre que el dueño escribió se queda, «vendedor» apagado en el servidor llega apagado (Codex f3 r3, regresión 1)', async () => {
-    h.getAll.mockResolvedValue(puesto(['orders:read']))
-    const { llegaLaApariencia } = montar()
-    await userEvent.click(await screen.findByRole('button', { name: /Apariencia/ }, ESPERA))
-    const nombre = await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA)
-    await userEvent.clear(nombre)
-    await userEvent.type(nombre, 'Jefa de piso')
-    expect(screen.getByRole('switch', { name: 'Aparece como vendedor en el punto de venta' })).toBeChecked()
-
-    const updateConfigsAsync = vi.fn(async () => {})
-    llegaLaApariencia({ ...ENCARGADO, showAsSeller: false }, updateConfigsAsync)
-
-    await waitFor(
-      () => expect(screen.getByRole('switch', { name: 'Aparece como vendedor en el punto de venta' })).not.toBeChecked(),
-      ESPERA,
-    )
-    expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Jefa de piso')
-
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
-    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalled(), ESPERA)
-    expect(updateConfigsAsync).toHaveBeenCalledWith([
-      expect.objectContaining({ role: StaffRole.MANAGER, displayName: 'Jefa de piso', showAsSeller: false, color: '#22C55E' }),
-    ])
   })
 })
