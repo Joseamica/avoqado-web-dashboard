@@ -1185,6 +1185,25 @@
       "unavailable": "We couldn't load the areas, so the report is shown ungrouped. The sales are complete.",
       "categoryCount_one": "{{count}} category",
       "categoryCount_other": "{{count}} categories"
+    },
+    "cost": {
+      "columns": {
+        "cost": "Cost",
+        "grossProfit": "Gross profit",
+        "margin": "Margin",
+        "estimatedCost": "Estimated cost",
+        "itemsWithoutCost": "Items without cost"
+      },
+      "noCost": "No cost",
+      "noCostHint": "No item in this group has a cost: add a cost to its recipe or product to see its profit.",
+      "estimated": "{{amount}} estimated",
+      "estimatedHint": "{{amount}} of the cost uses today's recipe or product cost: those sales have no cost recorded for what they took from inventory (they don't track inventory, the check is still open or the movement has no cost).",
+      "missing_one": "{{count}} item without cost",
+      "missing_other": "{{count}} items without cost",
+      "missingHint": "Those items have no cost on their recipe or product: their sales are left out of profit and margin.",
+      "summaryEstimated": "Profit is approximate: {{estimated}} of the cost is estimated with today's cost.",
+      "summaryMissing_one": "{{count}} item has no cost: its sales are left out of profit and margin.",
+      "summaryMissing_other": "{{count}} items have no cost: their sales are left out of profit and margin."
     }
   },
   "paymentMethods": {
