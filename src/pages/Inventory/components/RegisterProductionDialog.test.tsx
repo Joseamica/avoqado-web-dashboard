@@ -171,6 +171,25 @@ describe('RegisterProductionDialog', () => {
     },
   )
 
+  it.each([
+    [409, 'NOT_PRODUCED_IN_HOUSE', 'Marca «Lo hacemos aquí» en «Concha horneada»'],
+    [403, 'FORBIDDEN', 'No tienes permiso'],
+  ])(
+    'Codex confirmación r2: un %i (%s) no vuelve a pedir la lista: el campo sigue a la vista para vaciarlo',
+    async (status, code, message) => {
+      register.mockRejectedValueOnce({ response: { status, data: { message, code } } })
+      abrir()
+      fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
+      // Si la lista se volviera a pedir, ya no traería la concha (la desmarcaron) o contestaría el mismo 403.
+      listRawMaterials.mockImplementation(async () => pagina([BOLILLO]))
+      const antes = listRawMaterials.mock.calls.length
+      await userEvent.click(boton())
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: message })))
+      expect(listRawMaterials.mock.calls.length).toBe(antes)
+      expect(cantidadDe('Concha horneada')).toHaveValue('40')
+    },
+  )
+
   it('QA en navegador: sin respuesta, la lista vuelve a preguntar (la «Última producción» no se queda vieja)', async () => {
     register.mockRejectedValueOnce({ message: 'Network Error' })
     abrir()

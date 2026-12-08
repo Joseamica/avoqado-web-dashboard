@@ -374,13 +374,15 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
         return
       }
       // El envío se queda en duda: 401, 403, 400, 429, 5xx y la red llegan antes de que el SERVIDOR mire la clave y no dicen qué
-      // pasó con la primera vez (Codex confirmación #1). Sólo lo suelta un 2xx o el «No» de la pregunta. La lista vuelve a preguntar
-      // para que «Última producción» diga la verdad (QA).
-      refrescarInsumos(
-        queryClient,
-        venueId,
-        envio.items.map(i => i.rawMaterialId),
-      )
+      // pasó con la primera vez (Codex confirmación #1). Sólo lo suelta un 2xx o el «No» de la pregunta.
+      // Sin respuesta (red, 5xx) la lista vuelve a preguntar para que «Última producción» diga la verdad (QA). Con un 4xx no: un
+      // insumo desmarcado desaparecería con su cantidad aún en el envío, y un 403 apagaría la lista (Codex confirmación r2).
+      if (r?.status === undefined || r.status >= 500)
+        refrescarInsumos(
+          queryClient,
+          venueId,
+          envio.items.map(i => i.rawMaterialId),
+        )
       toast({ title: tCommon('error'), description: mensajeDe(r) || t('rawMaterials.production.notConfirmed'), variant: 'destructive' })
     },
     onSettled: () => {
