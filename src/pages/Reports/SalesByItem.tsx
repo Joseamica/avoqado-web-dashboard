@@ -42,7 +42,7 @@ import {
 import { SalesByItemChart } from './components/SalesByItemChart'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { agruparVentasPorFamilia } from './salesByItemFamilies'
-import { csvDeVentas } from './salesByItemCsv'
+import { ajusteDeRedondeo, csvDeVentas } from './salesByItemCsv'
 
 // ============================================
 // Types
@@ -78,6 +78,7 @@ const GROUP_BY_OPTIONS: GroupByOption[] = [
   'source',
   'serviceOption',
   'itemType',
+  'brand',
 ]
 
 // LocalStorage key for persisting user preferences
@@ -491,14 +492,33 @@ export default function SalesByItem() {
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
   // Ordena y junta las variantes de una familia en una fila (sin familias, es la misma tabla de siempre)
-  const filas = useMemo(
-    () => (apiResponse?.items ? agruparVentasPorFamilia(apiResponse.items, sort) : []),
-    [apiResponse?.items, sort],
+  // Los nombres que arma el panel, en su idioma, para la tabla, el orden por nombre y el CSV:
+  // - «Mostrar por: Marca» (Codex D18 #9): el renglón de lo que no tiene marca llega con `noBrand`. Una marca real que se llame
+  //   «Sin marca» llega sin la bandera y se enseña como se escribió.
+  // - «Mostrar por: Canal» (hz:5fad4f26:D21): el canal llega como clave y se nombra igual que en el Resumen de ventas.
+  const itemsVisibles = useMemo(
+    () =>
+      apiResponse?.items.map(item =>
+        item.noBrand
+          ? { ...item, productName: t('salesByItem.noBrand') }
+          : item.channelKey
+            ? { ...item, productName: t(`salesSummary.channels.names.${item.channelKey}`, item.productName) }
+            : item,
+      ),
+    [apiResponse?.items, t],
   )
+  const filas = useMemo(() => (itemsVisibles ? agruparVentasPorFamilia(itemsVisibles, sort) : []), [itemsVisibles, sort])
 
   // «Dentro de paquete» (founder «B», 20-nov): las dos columnas salen sólo por producto y cuando el periodo trae extras ligados,
   // para no llenar de ceros el reporte de quien no liga extras. No cambian ninguna columna de siempre.
   const showPackageColumns = groupBy === 'none' && (apiResponse?.items ?? []).some(i => (i.unitsInsidePackages ?? 0) > 0)
+
+  // «Mostrar por: Marca» (hz:5fad4f26:D18): cada renglón es el subtotal de una marca. Si por centavos los renglones (como se ven) no
+  // suman el total del servidor, la diferencia va en su propio renglón, en la tabla y en el CSV: todo lo que se ve suma el total.
+  const ajusteDeMarca = useMemo(
+    () => (groupBy === 'brand' && apiResponse ? ajusteDeRedondeo(apiResponse.items, apiResponse.totals) : null),
+    [groupBy, apiResponse],
+  )
 
   // Handle date range change
   const handleDateRangeUpdate = (values: { range: { from: Date; to: Date | undefined } }) => {
@@ -536,6 +556,7 @@ export default function SalesByItem() {
         paquete: showPackageColumns
           ? { dentro: t('salesByItem.columns.insidePackages'), total: t('salesByItem.columns.totalUnits') }
           : undefined,
+        porMarca: groupBy === 'brand' ? { ajuste: t('salesByItem.roundingAdjustment') } : undefined,
       },
       filas.some(f => f.tipo === 'familia'),
     )
@@ -1069,6 +1090,23 @@ export default function SalesByItem() {
                     </Fragment>
                   )
                 })}
+                {ajusteDeMarca && (
+                  <tr data-tour="sales-by-item-rounding" className="border-b border-border/30 text-muted-foreground">
+                    <td className="px-4 py-3">
+                      <span className="text-sm">{t('salesByItem.roundingAdjustment')}</span>
+                    </td>
+                    <td className="px-4 py-3 hidden sm:table-cell" />
+                    <td className="px-4 py-3" />
+                    <td className="px-4 py-3 hidden sm:table-cell" />
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-sm font-mono">{Currency(ajusteDeMarca.grossSales)}</span>
+                    </td>
+                    <td className="px-4 py-3 text-right hidden md:table-cell">
+                      {/* Con el signo de su columna, que enseña los descuentos como −$X (igual que el CSV: Codex D18 #10). */}
+                      <span className="text-sm font-mono">{Currency(ajusteDeMarca.discounts === 0 ? 0 : -ajusteDeMarca.discounts)}</span>
+                    </td>
+                  </tr>
+                )}
               </tbody>
               <tfoot>
                 <tr className="bg-muted/40 font-semibold">

@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, Clock, LogIn, MapPin, Phone, Mail, User, Users, X, AlertTriangle, CalendarClock } from 'lucide-react'
+import { CalendarDays, Check, Clock, LogIn, MapPin, Phone, Mail, User, Users, X, AlertTriangle, CalendarClock, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { tableName } from '@/lib/tableName'
-import { useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { nombreCompleto } from '@/lib/nombreCompleto'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,17 +33,27 @@ import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
-import type { RescheduleNotificationChannel } from '@/types/reservation'
-import { avisoPorOmision, CANALES_DE_AVISO, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
+import type { RescheduleNotificationChannel, Reservation } from '@/types/reservation'
+import { avisoPorOmision, CANALES_DE_AVISO, claveDeDuda, dudaYaResuelta, horaDelNegocioAUtc, horaQueNoExiste } from './reagendar'
 
+import { CambiarDeClase } from './components/CambiarDeClase'
 import { ReservationStatusBadge } from './components/ReservationStatusBadge'
 import { NoShowPendingBanner, UndoNoShowButton } from './components/UndoNoShow'
 
+/**
+ * hz:ea4f509b:D2 (Codex r12 #4): la ruta `:reservationId` reusa el componente al pasar de una ficha a otra. Con `key` cada reserva es
+ * su propia ficha: sus ventanas y su aviso de «No supimos…» no los hereda ni los borra otra.
+ */
 export default function ReservationDetail() {
+  const { reservationId } = useParams<{ reservationId: string }>()
+  return <FichaDeReserva key={reservationId} />
+}
+
+function FichaDeReserva() {
   const { t } = useTranslation('reservations')
   const { t: tCommon } = useTranslation()
   const { t: tGcal } = useTranslation('googleCalendar')
-  const { venueId } = useCurrentVenue()
+  const { venueId, fullBasePath } = useCurrentVenue()
   const { reservationId } = useParams<{ reservationId: string }>()
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -52,6 +64,19 @@ export default function ReservationDetail() {
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [showNoShowDialog, setShowNoShowDialog] = useState(false)
   const [showRescheduleDialog, setShowRescheduleDialog] = useState(false)
+  // hz:ea4f509b:D2 (Codex r11 #1): la ventana «Cambiar de clase» es de UNA reserva (su folio); otra ficha no la hereda.
+  const [cambiarClaseDe, setCambiarClaseDe] = useState<string | null>(null)
+  // hz:ea4f509b:D2 (r13): un cambio o una cancelación de ESTA ficha quedó sin respuesta. La ficha se vuelve a leer sin lo de antes en
+  // pantalla y lo dice («No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.»); la pantalla no deduce nada ni lo reenvía.
+  // Codex r13 #3: el aviso de duda de ESTA reserva vive en la caché por folio (lo escribe también la mutación aunque la ventana ya no
+  // esté), así que la ficha que se abra después de salir y volver lo enseña igual. Nunca se pide al SERVIDOR.
+  const { data: huboDuda = false } = useQuery({
+    queryKey: claveDeDuda(venueId, reservationId),
+    queryFn: () => false,
+    enabled: false,
+    staleTime: Infinity,
+  })
+  const setHuboDuda = (valor: boolean) => queryClient.setQueryData(claveDeDuda(venueId, reservationId), valor)
   const [cancelReason, setCancelReason] = useState('')
   const [rescheduleStart, setRescheduleStart] = useState('')
   const [rescheduleEnd, setRescheduleEnd] = useState('')
@@ -63,6 +88,10 @@ export default function ReservationDetail() {
     queryKey: ['reservation', venueId, reservationId],
     queryFn: () => reservationService.getReservation(venueId, reservationId!),
     enabled: !!reservationId,
+    // hz:ea4f509b:D2 (Codex r8 A#7): «En proceso: se termina sola» la termina el SERVIDOR; mientras siga así, la ficha se relee sola.
+    // Con un 403 (le quitaron el permiso) deja de consultar; el aviso de carga dice que no tiene permiso (Codex r9 #3).
+    refetchInterval: query =>
+      !esSinPermiso(query.state.error) && query.state.data?.refundStatus === 'PENDING' ? 30_000 : false,
   })
   const { data: reservation, isLoading } = reservationQuery
 
@@ -76,6 +105,22 @@ export default function ReservationDetail() {
     }
   }, [reservation?.confirmationCode, reservationId, setCustomSegment, clearCustomSegment])
 
+  const navigate = useNavigate()
+  // hz:ea4f509b:D2 (dirección del founder, 7-dic): el panel actúa sobre la reserva que enseña. Si ya cambió de clase mientras
+  // tanto (otra pestaña, la clienta desde su liga, el MCP), el SERVIDOR contesta 409 RESERVATION_CHANGED sin tocar nada: se avisa
+  // con su texto («La reserva cambió: ahora es …»), se vuelve a leer y el panel se va a la reserva vigente.
+  const alFallar = (error: any) => {
+    toast({ title: tCommon('error'), description: error?.response?.data?.message || t('toasts.error'), variant: 'destructive' })
+    const data = error?.response?.data
+    if (data?.code !== 'RESERVATION_CHANGED') return
+    setShowCancelDialog(false)
+    setShowNoShowDialog(false)
+    queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
+    queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
+    const vigente = data?.details?.reservationId
+    if (vigente && vigente !== reservationId) navigate(`${fullBasePath}/reservations/${vigente}`, { replace: true })
+  }
+
   // Mutations
   const confirmMutation = useMutation({
     mutationFn: () => reservationService.confirmReservation(venueId, reservationId!),
@@ -84,9 +129,7 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
   const checkInMutation = useMutation({
@@ -96,9 +139,7 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
   const completeMutation = useMutation({
@@ -108,9 +149,7 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
   const noShowMutation = useMutation({
@@ -121,32 +160,59 @@ export default function ReservationDetail() {
       queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: alFallar,
   })
 
+  // Lo que cambia al cancelar o al cambiar de clase: la ficha, la lista, el horario de clases y el calendario.
+  const releerTodo = (id: string) => {
+    queryClient.invalidateQueries({ queryKey: ['reservation', venueId, id] })
+    queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
+    queryClient.invalidateQueries({ queryKey: ['class-sessions', venueId] })
+    queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
+  }
+  // Sin respuesta: la ventana se cierra y la ficha se vuelve a leer DESDE CERO (`resetQueries`): mientras llega se ve el «Cargando…» de
+  // siempre, nunca la reserva de antes con sus botones (Codex r12 #1). Si RECEPCIÓN lo repite y ya había quedado, el SERVIDOR lo frena.
+  const quedoEnDuda = (id: string, enviadoEn?: number) => {
+    setCambiarClaseDe(null)
+    setShowCancelDialog(false)
+    if (!dudaYaResuelta(queryClient, venueId, id, enviadoEn)) {
+      queryClient.setQueryData(claveDeDuda(venueId, id), true)
+      queryClient.resetQueries({ queryKey: ['reservation', venueId, id] })
+    }
+    releerTodo(id)
+  }
+
   const cancelMutation = useMutation({
-    mutationFn: () => reservationService.cancelReservation(venueId, reservationId!, cancelReason || undefined),
-    onSuccess: () => {
+    // El folio y el motivo se fijan al tocar «Confirmar». Un solo envío, con plazo; repetirla sobre una ya cancelada contesta «ya estaba».
+    mutationFn: ({ id, motivo }: { id: string; motivo?: string }) => reservationService.cancelReservation(venueId, id, motivo),
+    networkMode: 'always',
+    onSuccess: cancelada => {
+      // Codex r9 #3: la respuesta de cancelar ya dice cómo quedó el depósito («en proceso»): la ficha la enseña y, con ella, arranca
+      // la consulta cada 30 s aunque la relectura de abajo falle. Codex r10 #3: bajo el folio de ESA reserva (no el de la ruta de
+      // ahora). Codex r11 #4: el «Historial» suma lo nuevo que ya trae la respuesta (la cancelación), así nunca dice que sigue
+      // confirmada aunque la relectura falle; los nombres los trae la relectura.
+      const { status, depositStatus, refundStatus, refundFailedReason } = cancelada
+      queryClient.setQueryData<Reservation>(['reservation', venueId, cancelada.id], prev => {
+        if (!prev) return prev
+        const antes = prev.statusLog ?? []
+        const statusLog = [...antes, ...(cancelada.statusLog ?? []).slice(antes.length)]
+        return { ...prev, status, depositStatus, refundStatus, refundFailedReason, statusLog }
+      })
       toast({ title: t('toasts.cancelSuccess') })
       setShowCancelDialog(false)
       setCancelReason('')
-      queryClient.invalidateQueries({ queryKey: ['reservation', venueId, reservationId] })
-      queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
+      releerTodo(cancelada.id)
     },
-    onError: (error: any) => {
-      toast({ title: tCommon('error'), description: error.response?.data?.message || t('toasts.error'), variant: 'destructive' })
-    },
+    onError: (error: any, { id }) => (esRespuestaDudosa(error) ? quedoEnDuda(id) : alFallar(error)),
   })
 
   // D5 (16-nov): lo mismo en Confirmar, Check-in y Completar: `isPending` llega un render tarde y un doble clic mandaba dos POST
   // (dos avisos de «Check-in realizado»). Un candado síncrono para los tres; se suelta cuando la petición termina.
   const transicionEnCurso = useRef(false)
-  const unaVez = (m: { mutate: (v: undefined, o: { onSettled: () => void }) => void }) => {
+  const unaVez = <V,>(m: { mutate: (v: V, o: { onSettled: () => void }) => void }, variables?: V) => {
     if (transicionEnCurso.current) return
     transicionEnCurso.current = true
-    m.mutate(undefined, {
+    m.mutate(variables as V, {
       onSettled: () => {
         transicionEnCurso.current = false
       },
@@ -210,9 +276,17 @@ export default function ReservationDetail() {
     },
   })
 
+  const avisoDeDuda = huboDuda && (
+    <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-input bg-muted p-3 text-sm">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+      <span>{t('detail.unknownOutcome')}</span>
+    </div>
+  )
+
   if (isLoading) {
     return (
       <div className="p-4 bg-background text-foreground">
+        {avisoDeDuda}
         <div className="animate-pulse space-y-4">
           <div className="h-8 w-64 bg-muted rounded" />
           <div className="h-64 bg-muted rounded-xl" />
@@ -224,6 +298,7 @@ export default function ReservationDetail() {
   if (detalleNoCargo(reservationQuery)) {
     return (
       <div className="p-4 bg-background text-foreground">
+        {avisoDeDuda}
         <AvisoDeCarga query={reservationQuery} hayDatos={false} />
       </div>
     )
@@ -232,6 +307,7 @@ export default function ReservationDetail() {
   if (!reservation) {
     return (
       <div className="p-4 bg-background text-foreground">
+        {avisoDeDuda}
         <p className="text-muted-foreground">{t('emptyState.title')}</p>
       </div>
     )
@@ -258,6 +334,7 @@ export default function ReservationDetail() {
   return (
     <div className="p-4 bg-background text-foreground">
       <AvisoDeCarga query={reservationQuery} hayDatos />
+      {avisoDeDuda}
       {/* Header: stacks on mobile, side-by-side from md+ */}
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
@@ -296,19 +373,19 @@ export default function ReservationDetail() {
         <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:justify-end md:overflow-visible md:px-0 md:pb-0">
           {canConfirm && (
             <Button className="shrink-0" onClick={() => unaVez(confirmMutation)} disabled={confirmMutation.isPending}>
-              <Check className="mr-2 h-4 w-4" />
+              {confirmMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.confirm')}
             </Button>
           )}
           {canCheckIn && (
             <Button className="shrink-0" onClick={() => unaVez(checkInMutation)} disabled={checkInMutation.isPending}>
-              <LogIn className="mr-2 h-4 w-4" />
+              {checkInMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
               {t('actions.checkIn')}
             </Button>
           )}
           {canComplete && (
             <Button className="shrink-0" onClick={() => unaVez(completeMutation)} disabled={completeMutation.isPending}>
-              <Check className="mr-2 h-4 w-4" />
+              {completeMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
               {t('actions.complete')}
             </Button>
           )}
@@ -317,6 +394,12 @@ export default function ReservationDetail() {
               variant="outline"
               className="shrink-0"
               onClick={() => {
+                // hz:ea4f509b:D2: una reserva de CLASE se cambia a otra clase (no a otra hora: se quedaba en la clase vieja).
+                if (reservation.classSessionId) {
+                  setHuboDuda(false)
+                  setCambiarClaseDe(reservation.id)
+                  return
+                }
                 // Viene marcado el canal por el que de verdad le llega: WhatsApp, correo o, sin datos, ninguno.
                 setRescheduleChannel(avisoPorOmision(reservation))
                 setShowRescheduleDialog(true)
@@ -343,13 +426,33 @@ export default function ReservationDetail() {
             />
           )}
           {canCancel && (
-            <Button variant="destructive" className="shrink-0" onClick={() => setShowCancelDialog(true)}>
+            <Button
+              variant="destructive"
+              className="shrink-0"
+              onClick={() => {
+                setHuboDuda(false)
+                setShowCancelDialog(true)
+              }}
+            >
               <X className="mr-2 h-4 w-4" />
               {t('actions.cancel')}
             </Button>
           )}
         </div>
       </div>
+
+      {/* hz:ea4f509b:D2: cambiarla de clase la canceló y creó otra; desde aquí se llega a la de ahora. */}
+      {reservation.status === 'CANCELLED' && reservation.changedToReservationId && (
+        <div
+          role="status"
+          className="mb-4 flex flex-col gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-blue-800 dark:bg-blue-950/20"
+        >
+          <p className="font-medium">{t('detail.changeClass.changedBanner')}</p>
+          <Button asChild variant="outline" size="sm" className="shrink-0">
+            <Link to={`${fullBasePath}/reservations/${reservation.changedToReservationId}`}>{t('detail.changeClass.changedOpen')}</Link>
+          </Button>
+        </div>
+      )}
 
       <NoShowPendingBanner
         venueId={venueId}
@@ -611,6 +714,22 @@ export default function ReservationDetail() {
                     </span>
                   </div>
                 )}
+                {/* hz:ea4f509b:D2: la devolución pedida al cancelar la termina el SERVIDOR solo; si Stripe no la acepta, el dueño ve por qué. */}
+                {reservation.depositStatus === 'PAID' && reservation.refundStatus === 'PENDING' && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-muted-foreground">{t('detail.deposit.refund')}</span>
+                    <span className="font-medium text-right">{t('detail.deposit.refundInProgress')}</span>
+                  </div>
+                )}
+                {reservation.depositStatus === 'PAID' && reservation.refundStatus === 'FAILED' && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between gap-4">
+                      <span className="text-muted-foreground">{t('detail.deposit.refund')}</span>
+                      <span className="font-medium text-destructive text-right">{t('detail.deposit.refundFailed')}</span>
+                    </div>
+                    {reservation.refundFailedReason && <p className="text-xs text-muted-foreground">{reservation.refundFailedReason}</p>}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -618,7 +737,8 @@ export default function ReservationDetail() {
       </div>
 
       {/* Cancel Dialog */}
-      <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+      {/* QA r9 (red lenta): la confirmación no se cierra al tocar; se queda en gris con «Cancelando…» hasta que el SERVIDOR contesta. */}
+      <AlertDialog open={showCancelDialog} onOpenChange={open => !cancelMutation.isPending && setShowCancelDialog(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('detail.cancel.title')}</AlertDialogTitle>
@@ -634,33 +754,55 @@ export default function ReservationDetail() {
             />
           </div>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
+            <AlertDialogCancel disabled={cancelMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => cancelMutation.mutate()}
+              onClick={e => {
+                e.preventDefault()
+                unaVez(cancelMutation, { id: reservation.id, motivo: cancelReason || undefined })
+              }}
               disabled={cancelMutation.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {t('detail.cancel.confirm')}
+              {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {cancelMutation.isPending ? t('detail.cancel.cancelling') : t('detail.cancel.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       {/* No Show Dialog */}
-      <AlertDialog open={showNoShowDialog} onOpenChange={setShowNoShowDialog}>
+      <AlertDialog open={showNoShowDialog} onOpenChange={open => !noShowMutation.isPending && setShowNoShowDialog(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('detail.noShow.title')}</AlertDialogTitle>
             <AlertDialogDescription>{t('detail.noShow.description')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => noShowMutation.mutate()} disabled={noShowMutation.isPending}>
-              {t('actions.markNoShow')}
+            <AlertDialogCancel disabled={noShowMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault()
+                unaVez(noShowMutation)
+              }}
+              disabled={noShowMutation.isPending}
+            >
+              {noShowMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {noShowMutation.isPending ? t('detail.noShow.marking') : t('actions.markNoShow')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {reservation.classSessionId && cambiarClaseDe === reservation.id && (
+        <CambiarDeClase
+          key={reservation.id}
+          open
+          onClose={() => setCambiarClaseDe(null)}
+          onDudosa={quedoEnDuda}
+          venueId={venueId}
+          reservation={reservation}
+        />
+      )}
 
       {/* Reschedule — FullScreenModal */}
       <FullScreenModal

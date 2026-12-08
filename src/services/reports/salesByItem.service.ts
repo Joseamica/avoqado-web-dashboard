@@ -23,12 +23,19 @@ export type GroupByOption =
   | 'source'
   | 'serviceOption'
   | 'itemType'
+  /** Marca del producto (hz:5fad4f26:D18): un renglón por marca y uno «Sin marca». */
+  | 'brand'
 
 export interface ItemSalesMetrics {
   productId: string | null
   productName: string
   productSku: string | null
   categoryName: string | null
+  /**
+   * Con «Mostrar por: Canal»: la clave del canal (`COUNTER`, `TABLES`, `RAPPI`…), la misma del Resumen de ventas. El panel la traduce
+   * con `salesSummary.channels.names`; `productName` trae el nombre en español como respaldo.
+   */
+  channelKey?: string
   unit: string
   itemsSold: number
   unitsSold: number
@@ -69,6 +76,8 @@ export interface ItemSalesMetrics {
   unitsInsidePackages?: number
   /** `unitsSold + unitsInsidePackages`. Sólo con `groupBy = 'none'`. */
   totalUnits?: number
+  /** «Mostrar por: Marca» (Codex D18 #9): el renglón de lo que NO tiene marca. El panel lo nombra en su idioma («Sin marca», «No brand»). */
+  noBrand?: true
 }
 
 export interface TimePeriodItemMetrics {

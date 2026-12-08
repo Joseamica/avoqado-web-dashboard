@@ -94,7 +94,8 @@
       "suppliers": "Proveedores",
       "suppliersPlaceholder": "Buscar y seleccionar proveedores...",
       "noSuppliersFound": "No se encontraron proveedores",
-      "suppliersHint": "Selecciona los proveedores que surten este ingrediente"
+      "suppliersHint": "Selecciona los proveedores que surten este ingrediente",
+      "producedInHouse": "Lo hacemos aquí"
     },
     "validation": {
       "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en este establecimiento",
@@ -207,13 +208,16 @@
       "unit": "Unidad de medida para este ingrediente. Define cómo rastrearás el stock, harás compras y calcularás costos. Elige la unidad que tenga más sentido para este ingrediente.",
       "currentStock": "La cantidad que tienes actualmente en inventario en este momento. Se medirá en la unidad que seleccionaste arriba.",
       "currentStockReadonly": "Para modificar el stock usa \"Ajustar Stock\" desde el detalle del ingrediente. Esto garantiza que el inventario FIFO se actualice correctamente.",
+      "unitLocked": "La unidad se elige al crear el ingrediente y ya no se puede cambiar. Si quedó mal, crea uno nuevo con la unidad correcta y cámbialo en sus recetas.",
+      "unitChooseCarefully": "Elige bien la unidad: después ya no se puede cambiar.",
       "minimumStock": "La cantidad mínima absoluta que quieres tener en stock. El sistema genera alertas cuando el stock cae por debajo de este nivel.",
       "reorderPoint": "El nivel de stock que activa una orden de compra. Debe ser mayor que el stock mínimo para considerar el tiempo de entrega. Ejemplo: Si el mínimo es 5kg y la entrega toma 3 días, configura el punto de reorden en 10kg.",
       "maximumStock": "Capacidad máxima de almacenamiento para este ingrediente. Ayuda a prevenir exceso de pedidos y desperdicio. Opcional pero recomendado para items perecederos.",
       "costPerUnit": "El costo por la unidad de medida que seleccionaste. Por ejemplo, si seleccionaste 'kg', ingresa el costo por kilogramo. Si 'litros', ingresa el costo por litro.",
       "notifyOnLowStock": "Envía notificación por correo y en la app cuando el stock llegue al punto de reorden. La alerta se sigue registrando en el dashboard aunque esté desactivado.",
       "perishable": "Marca esto si el ingrediente tiene fecha de vencimiento o vida útil limitada (carne, lácteos, frutas/verduras). Activa el seguimiento de vencimiento y alertas.",
-      "shelfLifeDays": "El número de días que este ingrediente se mantiene fresco después de recibirlo. Esto se usa para calcular automáticamente las fechas de vencimiento de cada lote que recibas. Por ejemplo, si la leche tiene una vida útil de 7 días, un lote recibido hoy vencerá en 7 días."
+      "shelfLifeDays": "El número de días que este ingrediente se mantiene fresco después de recibirlo. Esto se usa para calcular automáticamente las fechas de vencimiento de cada lote que recibas. Por ejemplo, si la leche tiene una vida útil de 7 días, un lote recibido hoy vencerá en 7 días.",
+      "producedInHouse": "Pan, salsas o lo que preparan ustedes y va dentro de otra receta. Aparece en «Registrar producción». Su costo ya va en la receta del producto que lo vende: puedes dejarlo en $0."
     },
     "costCalculator": {
       "sectionTitle": "Costo y Compra",
@@ -224,7 +228,59 @@
       "unit": "Unidad",
       "applied": "Aplicado ✓",
       "manualEdit": "Editar manualmente",
-      "useCalculator": "Usar calculadora"
+      "useCalculator": "Usar calculadora",
+      "muyChico": "El costo por unidad sale menor a $0.00000001 y se guardaría en $0: usa una unidad más grande.",
+      "muyGrande": "El costo por unidad sale de $1,000,000 o más: revisa el precio y la cantidad."
+    },
+    "production": {
+      "open": "Registrar producción",
+      "title": "Registrar producción",
+      "description": "Escribe cuánto prepararon de cada cosa (por ejemplo, las conchas que salieron del horno). Se suma a su existencia.",
+      "search": "Buscar por nombre",
+      "stock": "Existencia: {{stock}}",
+      "quantityFor": "Cantidad de {{name}}",
+      "invalidQuantity": "Escribe un número mayor a cero, con hasta 3 decimales.",
+      "summary": "Vas a registrar: {{items}}",
+      "submit": "Registrar",
+      "showing": "Mostrando {{shown}} de {{total}}",
+      "loadMore": "Cargar más",
+      "empty": "Aún no tienes nada marcado «Lo hacemos aquí». Abre el insumo (por ejemplo, «Concha horneada») y marca la casilla.",
+      "noMatches": "Ninguno coincide con tu búsqueda.",
+      "loadError": "No se pudo cargar la lista. Revisa tu conexión e intenta otra vez.",
+      "registered": "Producción registrada",
+      "alreadyRegistered": "Esta producción ya estaba registrada; no se sumó otra vez.",
+      "notConfirmed": "No sabemos si se registró. Toca «Registrar» otra vez: no se suma dos veces.",
+      "offline": "Sin conexión: no se registró. Intenta cuando vuelva la red.",
+      "summaryItem": "{{name}}: {{quantity}} (quedarán cerca de {{after}})",
+      "listOffline": "Sin conexión: no se puede cargar la lista. Intenta cuando vuelva la red.",
+      "alreadyRegisteredUndone": "Esta producción ya estaba registrada y {{who}} la deshizo a las {{time}}.",
+      "lastProduction": "Última producción: {{quantity}} · {{when}}",
+      "undoneTag": "deshecha",
+      "tooMany": "Registra a lo más 100 insumos a la vez.",
+      "someone": "alguien",
+      "anotherBatch": {
+        "title": "¿Es otra tanda?",
+        "description": "Ya se registró una producción que esta pantalla no había mostrado:",
+        "more": "…y otras más antes.",
+        "yes": "Sí, registrar otra",
+        "no": "No",
+        "nothingRegistered": "No se registró nada."
+      },
+      "runs": {
+        "title": "Últimas producciones",
+        "empty": "Todavía no hay producciones registradas.",
+        "undo": "Deshacer",
+        "undoneBy": "Deshecha por {{who}} · {{when}}",
+        "confirmTitle": "¿Deshacer esta producción?",
+        "confirmDescription": "Se quitarán {{items}}. Si ya se vendieron, la existencia puede quedar en negativo; lo que de esta tanda ya caducó no se vuelve a quitar. La producción se queda en el historial, marcada como deshecha.",
+        "confirmUndo": "Sí, deshacer",
+        "cancel": "Cancelar",
+        "undone": "Producción deshecha",
+        "alreadyExpired": "De «{{name}}», {{quantity}} ya habían caducado y no se volvieron a quitar.",
+        "alreadyUndone": "Esa producción ya estaba deshecha; no se quitó nada otra vez.",
+        "undoFailed": "No sabemos si se deshizo. Intenta otra vez: no se quita dos veces.",
+        "loadError": "No se pudo cargar el historial. Revisa tu conexión e intenta otra vez."
+      }
     }
   },
   "productStock": {
@@ -1119,7 +1175,8 @@
     "negativeStockWarning": "Este ajuste resultará en stock negativo. El stock no puede ser negativo.",
     "optionalPriceFloor": "Precio mínimo opcional - el precio sugerido no será menor a este valor",
     "invalidStockLevels": "Niveles de stock inválidos",
-    "minimumStockMustBeLessOrEqualToReorderPoint": "El stock mínimo debe ser menor o igual al punto de reorden. El punto de reorden es cuando se activa una orden de compra, así que debe ser mayor que el stock mínimo para considerar el tiempo de entrega."
+    "minimumStockMustBeLessOrEqualToReorderPoint": "El stock mínimo debe ser menor o igual al punto de reorden. El punto de reorden es cuando se activa una orden de compra, así que debe ser mayor que el stock mínimo para considerar el tiempo de entrega.",
+    "costRequiresInHouse": "El costo debe ser mayor a cero. Si lo hacen ustedes y su costo ya va en la receta, marca «Lo hacemos aquí»."
   },
   "pricingStrategy": {
     "manualDescription": "Establece manualmente los precios de los productos",

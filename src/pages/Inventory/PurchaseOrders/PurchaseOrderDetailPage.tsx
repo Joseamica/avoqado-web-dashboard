@@ -38,9 +38,12 @@ import {
   faltaPorRecibir,
   llaveDeLaOrden,
   soltarEnvio,
+  subtotalesPartidos,
   type Desenlace,
   type Envio,
 } from './recepcionDelPanel'
+import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
+import { zonaValida } from '@/utils/datetime'
 
 type EstadoLocal = 'damaged' | 'not_processed' | null
 const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
@@ -177,11 +180,14 @@ export default function PurchaseOrderDetailPage() {
 
       // Item is partially received (0 < received < ordered)
       if (localReceivedQty > 0 && localReceivedQty < quantityOrdered) {
+        // Cada fila lleva SU subtotal, no el del renglón entero (hz:ca369b5a:D2).
+        const subtotal = subtotalesPartidos(Number(item.total), Number(item.unitPrice), localReceivedQty)
         // First row: Received portion
         items.push({
           ...item,
           id: `${item.id}-received`,
           quantityOrdered: localReceivedQty,
+          total: subtotal.recibido,
           isSplitRemaining: false,
           originalItemId: item.id,
         })
@@ -190,7 +196,8 @@ export default function PurchaseOrderDetailPage() {
         items.push({
           ...item,
           id: `${item.id}-remaining`,
-          quantityOrdered: quantityOrdered - localReceivedQty,
+          quantityOrdered: faltaPorRecibir(quantityOrdered, localReceivedQty),
+          total: subtotal.falta,
           isSplitRemaining: true,
           originalItemId: item.id,
         })
@@ -444,12 +451,13 @@ export default function PurchaseOrderDetailPage() {
       <AvisoDeCarga query={purchaseOrderQuery} hayDatos />
       {/* Header & Actions */}
       <div className="flex flex-col gap-6">
-        <div className="flex items-start justify-between">
+        {/* En pantalla angosta los botones bajan a su propio renglón en vez de salirse por la derecha (hz:b269897f:D2). */}
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="icon" onClick={() => navigate(`${fullBasePath}/inventory/purchase-orders`)} className="mt-1">
               <ArrowLeft className="h-5 w-5" />
             </Button>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-3xl font-bold tracking-tight">{purchaseOrder.orderNumber}</h1>
               {statusBadge}
             </div>
@@ -486,12 +494,14 @@ export default function PurchaseOrderDetailPage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <span className="text-sm text-muted-foreground block mb-1">{t('details.orderDate')}</span>
-              <span className="font-medium">{formatDateMx(purchaseOrder.orderDate)}</span>
+              <span className="font-medium">{formatoDelDiaMx(diaDeLaOrden(purchaseOrder.orderDate, zonaValida(venue?.timezone)))}</span>
             </div>
             {purchaseOrder.expectedDeliveryDate && (
               <div>
                 <span className="text-sm text-muted-foreground block mb-1">{t('details.expectedDelivery')}</span>
-                <span className="font-medium">{formatDateMx(purchaseOrder.expectedDeliveryDate)}</span>
+                <span className="font-medium">
+                  {formatoDelDiaMx(diaDeLaOrden(purchaseOrder.expectedDeliveryDate, zonaValida(venue?.timezone)))}
+                </span>
               </div>
             )}
             <div>

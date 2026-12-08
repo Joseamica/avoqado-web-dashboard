@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditClassSessionDialog } from '../components/EditClassSessionDialog'
 
-const m = vi.hoisted(() => ({ session: vi.fn(), team: vi.fn(), update: vi.fn(), preview: vi.fn(), undo: vi.fn() }))
+const m = vi.hoisted(() => ({ session: vi.fn(), team: vi.fn(), update: vi.fn(), preview: vi.fn(), undo: vi.fn(), remove: vi.fn(), cancel: vi.fn() }))
+const toast = vi.hoisted(() => vi.fn())
 const access = vi.hoisted(() => ({ allowed: ['reservations:read', 'reservations:update'] as string[] }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -14,7 +15,7 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => access.allowed.includes(p) }) }))
 vi.mock('@/utils/datetime', () => ({
   useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City', formatTime: (d: string) => d.split('T')[1].substring(0, 5) }),
@@ -41,6 +42,8 @@ vi.mock('@/services/classSession.service', () => ({
   default: {
     getClassSession: () => m.session(),
     updateClassSession: (...a: unknown[]) => m.update(...a),
+    removeAttendee: (...a: unknown[]) => m.remove(...a),
+    cancelClassSession: (...a: unknown[]) => m.cancel(...a),
   },
 }))
 
@@ -67,13 +70,14 @@ function diferida<T>() {
   })
   return { promesa, soltar }
 }
+const cerrar = vi.fn()
 const pintar = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return {
     qc,
     ...render(
       <QueryClientProvider client={qc}>
-        <EditClassSessionDialog open onOpenChange={vi.fn()} sessionId="s1" />
+        <EditClassSessionDialog open onOpenChange={cerrar} sessionId="s1" />
       </QueryClientProvider>,
     ),
   }
@@ -327,4 +331,184 @@ describe('EditClassSessionDialog — lista de faltas y «Sí llegó»', () => {
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['reservation-calendar', 'v1'] })
   })
 })
+})
+
+// hz:ea4f509b:D2 (Codex r5 #2): la «×» con la lista vieja (a esa persona la cambiaron de clase) ya no deja la lista igual.
+describe('EditClassSessionDialog — quitar a alguien con la lista vieja', () => {
+  it('🔴 409 RESERVATION_CHANGED → avisa con el texto del servidor y la lista se recarga sola', async () => {
+    m.remove.mockRejectedValue({
+      response: {
+        status: 409,
+        data: {
+          code: 'RESERVATION_CHANGED',
+          message: 'La reserva cambió: ahora es Yoga jue 1 de oct, 10:00 (RES-2). Revisa y vuelve a intentarlo.',
+        },
+      },
+    })
+    const { qc } = pintar()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    const quitar = await screen.findAllByRole('button', { name: 'Quitar de la clase' })
+    fireEvent.click(quitar[0])
+
+    await waitFor(() => expect(m.remove).toHaveBeenCalledWith('v1', 's1', 'r0'))
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] }))
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-sessions', 'v1'] })
+  })
+})
+
+// QA r9 (WARN, red lenta): «Sí, cancelar» cerraba la confirmación al tocarla. Ahora se queda abierta en gris con «Cancelando…» hasta
+// que el SERVIDOR contesta; si falla, sigue abierta con el aviso.
+describe('EditClassSessionDialog — «Sí, cancelar» espera a la respuesta', () => {
+  const abrirConfirmacion = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar clase' }))
+    const confirmacion = await screen.findByRole('alertdialog')
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Sí, cancelar' }))
+    return confirmacion
+  }
+
+  it('🔴 mientras contesta: la confirmación sigue abierta, en gris con «Cancelando…» y un solo envío; al contestar se cierra todo', async () => {
+    const respuesta = diferida<unknown>()
+    m.cancel.mockReturnValue(respuesta.promesa)
+    pintar()
+    const confirmacion = await abrirConfirmacion()
+
+    const boton = await within(confirmacion).findByRole('button', { name: 'Cancelando…' })
+    expect(boton).toBeDisabled()
+    fireEvent.click(boton)
+    expect(m.cancel).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+
+    respuesta.soltar({ id: 's1', status: 'CANCELLED' })
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+  })
+
+  it('🔴 si el SERVIDOR contesta que no: sigue abierta con el aviso y se puede volver a intentar', async () => {
+    m.cancel.mockRejectedValue({ response: { status: 422, data: { message: 'No se pudo cancelar la clase' } } })
+    pintar()
+    const confirmacion = await abrirConfirmacion()
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo cancelar la clase' })))
+    expect(screen.getByRole('alertdialog')).toBeDefined()
+    expect(within(confirmacion).getByRole('button', { name: 'Sí, cancelar' })).not.toBeDisabled()
+    expect(cerrar).not.toHaveBeenCalled()
+
+    // Codex r10 #2: el segundo toque, tras el fallo, sí vuelve a mandar la cancelación.
+    m.cancel.mockResolvedValue({ id: 's1', status: 'CANCELLED' })
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Sí, cancelar' }))
+    await waitFor(() => expect(m.cancel).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+  })
+
+  // hz:ea4f509b:D2 (Codex r12 #6, r13): sin respuesta, con el plazo vencido, un 5xx o un 429, no se sabe si se canceló. Un solo envío;
+  // la confirmación se cierra, la clase se vuelve a leer sin lo de antes en pantalla y sale un aviso que no afirma nada.
+  it.each([
+    ['sin red', { message: 'Network Error' }],
+    ['se acabó el plazo', { code: 'ECONNABORTED', message: 'timeout of 15000ms exceeded' }],
+    ['5xx', { response: { status: 500, data: { message: 'Error interno' } } }],
+    ['429', { response: { status: 429, data: { message: 'Demasiadas solicitudes' } } }],
+  ])('🔴 %s: la confirmación se cierra, la clase se relee sin datos viejos y dice que no se supo', async (_, error) => {
+    m.cancel.mockRejectedValue(error)
+    pintar()
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    const lectura = diferida<unknown>()
+    m.session.mockReturnValue(lectura.promesa)
+    await abrirConfirmacion()
+
+    await screen.findByText('No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(m.cancel).toHaveBeenCalledTimes(1)
+    expect(toast).not.toHaveBeenCalled()
+    expect(cerrar).not.toHaveBeenCalled()
+    // Mientras llega la lectura nueva, nada de lo de antes: ni sus botones ni sus asistentes.
+    expect(screen.queryByRole('button', { name: 'Cancelar clase' })).toBeNull()
+    expect(screen.queryByText('Cliente 0')).toBeNull()
+
+    lectura.soltar(clase({ status: 'CANCELLED' }))
+    await screen.findByText('Cancelada')
+    expect(screen.getByText('No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.')).toBeTruthy()
+  })
+
+  // Codex r13 #1: con el navegador ya sin red, la mutación no puede quedar en pausa antes de mandar (el plazo nunca arrancaría y
+  // «Cancelando…» se quedaría con todo en gris, para mandarse sola al volver la red). Manda, falla y se dice.
+  it('🔴 con el navegador sin red: manda al tocar, sale de «Cancelando…» y dice que no se supo', async () => {
+    m.cancel.mockRejectedValue({ message: 'Network Error' })
+    pintar()
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    onlineManager.setOnline(false)
+    try {
+      await abrirConfirmacion()
+      await screen.findByText('No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.')
+      expect(m.cancel).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('button', { name: 'Cancelando…' })).toBeNull()
+      // Codex r14 #1: la relectura queda en pausa sin red (ni cargando ni con error): el editor no se queda vacío.
+      await screen.findByText('No pudimos cargar la clase.')
+      expect(screen.getByRole('button', { name: 'retry' })).toBeTruthy()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  // Codex r13 #2: si tras la duda la lectura de la clase también falla, el editor no se queda vacío: lo dice y deja reintentar.
+  it('🔴 si la relectura tras la duda falla: «No pudimos cargar la clase.» con «Reintentar», que vuelve a leer', async () => {
+    m.cancel.mockRejectedValue({ message: 'Network Error' })
+    pintar()
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    m.session.mockRejectedValueOnce({ message: 'Network Error' })
+    await abrirConfirmacion()
+
+    await screen.findByText('No pudimos cargar la clase.')
+    expect(screen.getByText('No supimos si la clase se canceló; puede tardar unos segundos en verse. Revisa la clase antes de repetirlo.')).toBeTruthy()
+    m.session.mockResolvedValue(clase({ status: 'CANCELLED' }))
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }))
+    await screen.findByText('Cancelada')
+    expect(screen.queryByText('No pudimos cargar la clase.')).toBeNull()
+  })
+
+  it('🔴 tras cancelar, la confirmación se cierra: la siguiente clase que se abra no la trae abierta (Codex r10 #2)', async () => {
+    m.cancel.mockResolvedValue({ id: 's1', status: 'CANCELLED' })
+    const { qc, rerender } = pintar()
+    await abrirConfirmacion()
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+
+    m.session.mockResolvedValue(clase({ id: 's2' }))
+    rerender(
+      <QueryClientProvider client={qc}>
+        <EditClassSessionDialog open onOpenChange={cerrar} sessionId="s2" />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  // Codex r11 #3: la confirmación es de ESTE editor abierto. Cerrarlo (Esc, la X, otra clase) la cierra; al volver a abrir no aparece.
+  it('🔴 cerrar el editor con la confirmación abierta la cierra: al volver a abrirlo no aparece', async () => {
+    const { qc, rerender } = pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar clase' }))
+    await screen.findByRole('alertdialog')
+
+    const con = (open: boolean) => (
+      <QueryClientProvider client={qc}>
+        <EditClassSessionDialog open={open} onOpenChange={cerrar} sessionId="s1" />
+      </QueryClientProvider>
+    )
+    rerender(con(false))
+    rerender(con(true))
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(m.cancel).not.toHaveBeenCalled()
+  })
+
+  // Codex r11 #3: mientras «Guardar» espera, «Cancelar clase» queda en gris (no se cruzan una edición y una cancelación).
+  it('🔴 «Cancelar clase» queda en gris mientras «Guardar» espera', async () => {
+    const respuesta = diferida<unknown>()
+    m.update.mockReturnValue(respuesta.promesa)
+    pintar()
+    await screen.findByRole('button', { name: 'Cancelar clase' })
+    escribirNota()
+    fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar clase' })).toBeDisabled())
+    respuesta.soltar(clase())
+    await waitFor(() => expect(cerrar).toHaveBeenCalledWith(false))
+  })
 })

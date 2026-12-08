@@ -22,6 +22,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
+import { datosParaDuplicar } from '../duplicarOrden'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -238,29 +239,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   // Duplicate PO - navigate back to list with data in sessionStorage
   const handleDuplicate = () => {
     // console.log('🔄 Duplicating order from detail:', purchaseOrder)
-    const duplicateData = {
-      supplierId: purchaseOrder.supplierId,
-      supplier: purchaseOrder.supplier,
-      // Se propagan los DOS ids: duplicar una orden de tienda de conveniencia con
-      // sólo rawMaterialId perdía todos sus renglones de mercancía.
-      items: purchaseOrder.items.map(item => ({
-        rawMaterialId: item.rawMaterial?.id,
-        productId: item.product?.id,
-        rawMaterial: item.rawMaterial,
-        product: item.product,
-        quantityOrdered: item.quantityOrdered,
-        unit: item.unit,
-        unitPrice: item.unitPrice,
-      })),
-      taxRate: purchaseOrder.taxRate,
-      commissionRate: purchaseOrder.commissionRate,
-      notes: purchaseOrder.notes,
-      shippingAddressType: purchaseOrder.shippingAddressType,
-      shippingAddress: purchaseOrder.shippingAddress,
-      shippingCity: purchaseOrder.shippingCity,
-      shippingState: purchaseOrder.shippingState,
-      shippingZipCode: purchaseOrder.shippingZipCode,
-    }
+    const duplicateData = datosParaDuplicar(purchaseOrder)
     // console.log('💾 Saving to sessionStorage:', duplicateData)
     sessionStorage.setItem('duplicatePOData', JSON.stringify(duplicateData))
     // console.log('🔙 Navigating back to list')
@@ -362,8 +341,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     rejectMutation.mutate(rejectReason)
   }
 
+  // Mientras se guarda lo recibido tampoco se cambia el estado de la orden (hz:b269897f:D2).
   const isLoading =
     bloqueada ||
+    isSaving ||
     approveMutation.isPending ||
     sendMutation.isPending ||
     confirmMutation.isPending ||
@@ -423,6 +404,15 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     </DropdownMenu>
   )
 
+  // «Guardar» manda lo apartado con «Recibir». Va en todo estado donde el SERVIDOR acepta recibir desde el panel (receive-delivery:
+  // borrador, aprobada, enviada, confirmada, en camino, parcial); en «Enviada» y «Aprobada» faltaba (hz:b269897f:D2).
+  const guardarButton = onSave && (
+    <Button onClick={onSave} disabled={!hasUnsavedChanges || isLoading} size="lg" variant={hasUnsavedChanges ? 'default' : 'outline'}>
+      {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+      {t('actions.save')}
+    </Button>
+  )
+
   // Render actions based on status
   let actionButtons: React.ReactNode = null
 
@@ -433,18 +423,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
           <Button variant="outline" onClick={handleEdit} disabled={isLoading}>
             {t('actions.edit')}
           </Button>
-          {/* Guardar button - Square flow (same as SHIPPED/PARTIAL) */}
-          {onSave && (
-            <Button
-              onClick={onSave}
-              disabled={!hasUnsavedChanges || isSaving || isLoading}
-              size="lg"
-              variant={hasUnsavedChanges ? 'default' : 'outline'}
-            >
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t('actions.save')}
-            </Button>
-          )}
+          {guardarButton}
           <MoreActionsDropdown />
         </div>
       )
@@ -508,6 +487,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
           <Button variant="outline" onClick={() => setShowCancelDialog(true)} disabled={isLoading}>
             {t('actions.cancel')}
           </Button>
+          {guardarButton}
           <MoreActionsDropdown />
         </div>
       )
@@ -523,6 +503,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
           <Button variant="outline" onClick={() => setShowCancelDialog(true)} disabled={isLoading}>
             {t('actions.cancel')}
           </Button>
+          {guardarButton}
           <MoreActionsDropdown />
         </div>
       )
@@ -533,18 +514,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     case PurchaseOrderStatus.PARTIAL:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          {/* Guardar button - Square flow */}
-          {onSave && (
-            <Button
-              onClick={onSave}
-              disabled={!hasUnsavedChanges || isSaving || isLoading}
-              size="lg"
-              variant={hasUnsavedChanges ? 'default' : 'outline'}
-            >
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t('actions.save')}
-            </Button>
-          )}
+          {guardarButton}
           <MoreActionsDropdown />
         </div>
       )

@@ -183,6 +183,28 @@ describe('ExchangeLinksCard', () => {
     expect(screen.getByText(/termina en 5678/)).toBeInTheDocument()
   })
 
+  // hz:7f369ac9:D4: TENDER sólo existe con COLLECT (el servidor lo rechaza con PAYOUT): es un tipo de pago del negocio, no la forma original.
+  it.each([
+    ['es', 'Transferencia', 'Transferencia'],
+    ['es', undefined, 'Tipo de pago del negocio'],
+    ['en', undefined, 'Business payment type'],
+  ])('COLLECT con un tipo de pago del negocio dice su nombre o un genérico honesto (%s, %s)', async (language, tenderLabel, shown) => {
+    m.language = language
+    m.detail.settlement = { kind: 'COLLECT', method: 'TENDER', amountCents: 5000, ...(tenderLabel ? { tenderLabel } : {}) }
+    card()
+    fireEvent.click(screen.getByRole('button', { name: /Ver detalle|View detail/ }))
+    expect(await screen.findByText(shown)).toBeInTheDocument()
+    expect(screen.queryByText(/Forma de pago original|Original payment method/)).toBeNull()
+  })
+
+  it('PAYOUT sigue diciendo su medio como hoy', async () => {
+    m.detail.settlement = { kind: 'PAYOUT', method: 'CASH', amountCents: 5000 }
+    card()
+    await expand()
+    expect(screen.getByText('Devolución de la diferencia')).toBeInTheDocument()
+    expect(screen.getByText('Efectivo')).toBeInTheDocument()
+  })
+
   it('sin storeCredit en la liquidación (server viejo o cambio normal) no aparece nada de saldo a favor', async () => {
     card()
     await expand()

@@ -182,6 +182,20 @@
       "availability": "Disponibilidad",
       "assignments": "Asignaciones"
     },
+    "reports": {
+      "title": "Reportes",
+      "areaLabel": "Área",
+      "areaHelp": "Opcional. Agrupa varias categorías en un total, por ejemplo Panadería.",
+      "noArea": "Sin área",
+      "searchPlaceholder": "Busca un área o escribe una nueva",
+      "existingHeading": "Áreas de este negocio",
+      "newArea": "+ Nueva área «{{name}}»",
+      "empty": "Escribe el nombre para crear la primera área.",
+      "loading": "Cargando áreas…",
+      "loadError": "No pudimos cargar las áreas de este negocio. Puedes escribir una: si ya existe, al guardar se usa la que ya tienes.",
+      "planHint": "Puedes dejar listas tus áreas. Los totales por área se ven en Reportes → Ventas por categoría, y ese reporte necesita este plan.",
+      "tooLong": "El área no puede tener más de {{max}} caracteres."
+    },
     "deleteBlocked": {
       "title": "No se pudo eliminar la categoría",
       "products_one": "No se puede eliminar «{{name}}»: todavía tiene {{count}} producto{{paused}}{{list}}.",
@@ -673,6 +687,20 @@
       "soldByWeight": "Se vende por peso",
       "soldByWeightDesc": "El precio es por kilogramo; el punto de venta captura el peso con la báscula al cobrar.",
       "pricePerKgHint": "Precio por kilogramo (kg)"
+    },
+    "brand": {
+      "label": "Marca",
+      "help": "Opcional. Por ejemplo Sabritas o Peñafiel (no el proveedor). Sirve para ver cuánto vendes de cada marca en Reportes → Ventas por artículo.",
+      "none": "Sin marca",
+      "searchPlaceholder": "Busca una marca o escribe una nueva",
+      "existingHeading": "Marcas de este negocio",
+      "newBrand": "+ Nueva marca «{{name}}»",
+      "products_one": "{{count}} producto",
+      "products_other": "{{count}} productos",
+      "empty": "Escribe el nombre para crear la primera marca.",
+      "loading": "Cargando marcas…",
+      "loadError": "No pudimos cargar las marcas de este negocio. Puedes escribir una: si ya existe, al guardar se usa la que ya tienes.",
+      "tooLong": "La marca no puede tener más de {{max}} caracteres."
     }
   },
   "createMenu": {

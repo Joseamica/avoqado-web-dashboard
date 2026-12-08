@@ -25,8 +25,25 @@ import { PrintStationField } from '@/components/PrintStationField'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { textoDelServidor } from '@/utils/apiError'
 import { rechazoAlBorrarCategoria } from './rechazoAlBorrar'
+import { AreaDeReportesField } from './components/AreaDeReportesField'
+import { salesByCategoryKeys } from '@/services/reports/salesByCategory.service'
 
+/** Los ids de una selección (menús o productos), en orden: con qué se decide si el dueño la cambió. */
+const idsDe = (lista: Array<{ value?: string; id?: string }> | undefined) =>
+  (lista ?? [])
+    .map(x => x.value ?? x.id)
+    .sort()
+    .join('|')
+
+// Cada categoría abre su propia ficha desde cero (`key`): al ir de una a otra sin guardar (Atrás, otra ficha) la ruta es la misma y
+// React conservaba el formulario, así que un área, unos menús o unos productos elegidos y sin guardar pasaban a la siguiente
+// categoría como cambios pendientes (auditoría r5).
 export default function CategoryId() {
+  const { categoryId } = useParams()
+  return <FichaDeCategoria key={categoryId} />
+}
+
+function FichaDeCategoria() {
   const { t } = useTranslation('menu')
   const { t: tCfdi } = useTranslation('cfdi')
   const { t: tv } = useTranslation('variants')
@@ -72,15 +89,34 @@ export default function CategoryId() {
   const idsDeVariantes = useMemo(() => new Set((products ?? []).filter(p => p.productGroupId).map(p => p.id)), [products])
   const from = (location.state as any)?.from || '/'
 
+  // Área de reportes (hz:5fad4f26:D1): lo último que dijo el SERVIDOR. La ficha sólo manda el área si el dueño la cambió respecto
+  // de esto: una ficha abierta desde antes no le borra a otro gerente el área que puso mientras tanto.
+  const areaGuardada = useRef<string | null>(null)
+  // Lo mismo con sus menús y sus productos (auditoría r2): antes la ficha los reenviaba en CADA guardado, y guardar sólo el área
+  // con una ficha abierta desde antes regresaba la categoría a un menú del que otro gerente la había quitado, o un producto que
+  // ya había movido. Se guardan los ids que tiene el servidor; viajan sólo si el dueño los cambió.
+  const menusGuardados = useRef<string | null>(null)
+  const productosGuardados = useRef<string | null>(null)
+
   const saveCategory = useMutation({
-    mutationFn: async formValues => {
+    mutationFn: async (formValues: Record<string, any>) => {
       return await updateMenuCategory(venueId!, categoryId!, formValues)
     },
-    onSuccess: () => {
+    onSuccess: (guardada, enviado) => {
+      // Lo que este guardado sí mandó ya es lo que tiene el servidor.
+      if ('avoqadoMenus' in enviado) menusGuardados.current = idsDe(enviado.avoqadoMenus)
+      if ('avoqadoProducts' in enviado) productosGuardados.current = idsDe(enviado.avoqadoProducts)
       toast({
         title: t('categoryDetail.toasts.saved'),
         description: t('categories.toasts.saved'),
       })
+      // El área como quedó guardada (pudo reusar una equivalente: «panaderia» → «Panadería») sale de la RESPUESTA del guardado.
+      if (guardada && 'reportArea' in guardada) {
+        areaGuardada.current = guardada.reportArea ?? null
+        form.setValue('reportArea', areaGuardada.current)
+      }
+      // «Ventas por categoría» agrupa por área y guarda su respuesta 5 minutos: se vuelve a pedir (también su descarga).
+      queryClient.invalidateQueries({ queryKey: salesByCategoryKeys.all })
       queryClient.invalidateQueries({ queryKey: ['category', categoryId] }) // Refetch product data
       // El nombre pudo cambiar: las listas que lo enseñan (Categorías, la ficha del menú, los selectores) se vuelven a pedir.
       for (const lista of ['categories', 'menu-categories', 'menuCategories']) {
@@ -161,6 +197,36 @@ export default function CategoryId() {
       form.setValue('defaultSatUnitKey', (data as any).defaultSatUnitKey ?? null)
       // Print-station default — prefill so the selector shows the saved station.
       form.setValue('printStationId', (data as any).printStationId ?? null)
+      // Área de reportes (hz:5fad4f26:D1): la del servidor, que es contra la que se decide si el dueño la cambió. Si el dueño ya
+      // eligió otra y aún no guarda, se conserva al volver a leer la ficha: basta que otro gerente cree un área en otra categoría
+      // para que la ficha llegue distinta (`reportAreas`), y antes eso regresaba el campo a lo guardado (auditoría r4). Como con
+      // los menús: si el servidor ya dice lo mismo que eligió, deja de ser un cambio pendiente.
+      const areaDeHoy = data.reportArea ?? null
+      const areaEnLaFicha = form.getValues('reportArea') as string | null | undefined // sin valor: la primera lectura
+      const areaPendiente = areaEnLaFicha !== undefined && areaEnLaFicha !== areaGuardada.current && areaEnLaFicha !== areaDeHoy
+      areaGuardada.current = areaDeHoy
+      if (!areaPendiente) form.setValue('reportArea', areaDeHoy)
+      // Menús y productos: mientras el dueño no los toque, la ficha sigue al servidor (si otro gerente los cambió y la ficha se
+      // vuelve a leer, enseña lo de hoy y no lo reenvía). Si ya los cambió aquí, se respeta lo que eligió… salvo que el servidor
+      // ya diga ESO MISMO (otro gerente hizo el mismo cambio): entonces dejó de ser un cambio pendiente, la referencia se pone al
+      // día y la ficha vuelve a seguir al servidor. Si no, el siguiente guardado reenviaba esa selección vieja y deshacía lo que
+      // el otro gerente hubiera cambiado después (auditoría r3).
+      const deHoy = {
+        avoqadoMenus: data.menus?.map(m => ({ label: m.menu.name, value: m.menu.id, disabled: false })) || [],
+        avoqadoProducts: data.products?.map(product => ({ label: product.name, value: product.id, disabled: false })) || [],
+      }
+      for (const [campo, guardados] of [
+        ['avoqadoMenus', menusGuardados],
+        ['avoqadoProducts', productosGuardados],
+      ] as const) {
+        const enLaFicha = form.getValues(campo) // sin valor: el campo aún no se pinta y nacerá con lo de hoy
+        const idsDeHoy = idsDe(deHoy[campo])
+        const cambioPendiente =
+          enLaFicha !== undefined && guardados.current !== null && idsDe(enLaFicha) !== guardados.current && idsDe(enLaFicha) !== idsDeHoy
+        if (cambioPendiente) continue
+        guardados.current = idsDeHoy
+        if (enLaFicha !== undefined) form.setValue(campo, deHoy[campo])
+      }
     }
   }, [data, form])
 
@@ -183,27 +249,27 @@ export default function CategoryId() {
     if (nombreGuardado) form.setValue('name', nombreGuardado)
   }, [nombreGuardado, form])
 
-  function onSubmit(formValues: any) {
+  function onSubmit({
+    reportArea: areaElegida = null,
+    avoqadoMenus: menusElegidos,
+    avoqadoProducts: productosElegidos,
+    ...formValues
+  }: any) {
+    // Del formato del selector al del servidor.
+    const elegidos = (lista: any[] | undefined) =>
+      lista?.map((x: any) => ({ value: x.value || x.id, label: x.label || x.name, disabled: x.disabled || false })) || []
+    const menus = elegidos(menusElegidos)
+    const productos = elegidos(productosElegidos)
     // Transform the data to match server expectations
     const transformedData = {
       ...formValues,
       name: nombreLimpio(formValues.name),
       // Transform availableDays from MultiSelector format to server format
       availableDays: formValues.availableDays?.map((day: any) => day.value || day) || [],
-      // Transform avoqadoMenus from MultiSelector format to server format
-      avoqadoMenus:
-        formValues.avoqadoMenus?.map((menu: any) => ({
-          value: menu.value || menu.id,
-          label: menu.label || menu.name,
-          disabled: menu.disabled || false,
-        })) || [],
-      // Transform avoqadoProducts from MultiSelector format to server format
-      avoqadoProducts:
-        formValues.avoqadoProducts?.map((product: any) => ({
-          value: product.value || product.id,
-          label: product.label || product.name,
-          disabled: product.disabled || false,
-        })) || [],
+      // Menús y productos: SÓLO si el dueño los cambió respecto de lo que tiene el servidor. Sin tocarlos no viajan, y el
+      // servidor no los toca (guardar el nombre o el área no mueve la categoría de menú ni le regresa productos).
+      ...(idsDe(menus) !== menusGuardados.current ? { avoqadoMenus: menus } : {}),
+      ...(idsDe(productos) !== productosGuardados.current ? { avoqadoProducts: productos } : {}),
       // Default SAT codes — only sent for CFDI venues.
       ...(hasCfdi
         ? {
@@ -212,6 +278,9 @@ export default function CategoryId() {
           }
         : {}),
       printStationId: formValues.printStationId ?? null,
+      // Área de reportes: SÓLO si cambió respecto de la del servidor (null = quitarla). Sin tocarla no viaja, y el servidor no
+      // la toca. Con texto, el servidor reusa la equivalente que ya exista.
+      ...(areaElegida !== areaGuardada.current ? { reportArea: areaElegida } : {}),
     }
 
     // Handle time values: send null for empty values, keep valid times
@@ -602,6 +671,14 @@ export default function CategoryId() {
                 </div>
               </ExampleCard>
             </div>
+
+            {/* Reportes — el área de la categoría (opcional, sólo para reportes). No está en el alta: sólo en la ficha. */}
+            <AreaDeReportesField
+              venueId={venueId}
+              areasDelNegocio={data?.reportAreas}
+              value={form.watch('reportArea') as string | null}
+              onChange={area => form.setValue('reportArea', area, { shouldDirty: true })}
+            />
           </form>
         </Form>
       </div>

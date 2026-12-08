@@ -1,7 +1,15 @@
+/// <reference types="vitest/jsdom" />
 import '@testing-library/jest-dom'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { setupServer } from 'msw/node'
 import { handlers } from './mocks/handlers'
+
+// Node 25+ trae su propio Web Storage y le gana al de jsdom: `sessionStorage` deja de ser un `Storage` y un
+// `vi.spyOn(Storage.prototype, …)` ya no lo alcanza, así que «el navegador no deja guardar» pasa sin simularse
+// (hz:b269897f:D7). Se usa el de jsdom, como en el navegador y en Node 24.
+if (!(sessionStorage instanceof Storage)) {
+  Object.defineProperty(globalThis, 'sessionStorage', { value: jsdom.window.sessionStorage, configurable: true })
+}
 
 // Setup MSW server for API mocking
 export const server = setupServer(...handlers)
