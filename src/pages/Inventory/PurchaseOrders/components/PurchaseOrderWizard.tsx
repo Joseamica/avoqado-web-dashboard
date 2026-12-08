@@ -312,11 +312,17 @@ function PurchaseOrderForm({
   const formSupplierId = form.watch('supplierId')
   const selectedSupplier =
     suppliers?.data?.find(s => s.id === formSupplierId && s.name) ?? (createdSupplier?.id === formSupplierId ? createdSupplier : undefined)
-  const nombreDelAlta = newSupplierData.name?.trim().toLowerCase()
-  const existingSupplier =
-    supplierError && supplierError.name.trim().toLowerCase() === nombreDelAlta
-      ? suppliers?.data?.find(s => s.name.toLowerCase() === nombreDelAlta)
-      : undefined
+  const nombreDelAlta = newSupplierData.name?.trim()
+  const normalizedName = nombreDelAlta?.toLowerCase()
+  const matchingSuppliers = useMemo(
+    () =>
+      supplierError && supplierError.name.toLowerCase() === normalizedName
+        ? (suppliers?.data?.filter(s => s.name.toLowerCase() === normalizedName) ?? [])
+        : [],
+    [supplierError, normalizedName, suppliers?.data],
+  )
+  const exactSupplier = matchingSuppliers.find(s => s.name === nombreDelAlta)
+  const supplierChoices = exactSupplier ? [exactSupplier] : matchingSuppliers
   const esperandoProveedor = !!formSupplierId && !selectedSupplier
   const supplierInFlight = useRef(false)
   const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
@@ -1092,19 +1098,25 @@ function PurchaseOrderForm({
             </DialogHeader>
             {supplierError && (
               <p role="alert" className="text-sm text-destructive">
-                {existingSupplier ? t('wizard.supplierAlreadyExists') : supplierError.message}
+                {supplierChoices.length ? t('wizard.supplierAlreadyExists') : supplierError.message}
               </p>
             )}
-            {existingSupplier && (
+            {supplierChoices.map(supplier => (
               <Button
+                key={supplier.id}
                 type="button"
                 variant="outline"
                 data-tour="po-choose-existing-supplier"
-                onClick={() => selectSupplierFromDialog(existingSupplier)}
+                onClick={() => selectSupplierFromDialog(supplier)}
               >
-                {t('wizard.chooseExistingSupplier', { name: existingSupplier.name })}
+                {supplierChoices.length > 1
+                  ? t('wizard.chooseExistingSupplierWithEmail', {
+                      name: supplier.name,
+                      email: supplier.email?.trim() || t('wizard.supplierWithoutEmail'),
+                    })
+                  : t('wizard.chooseExistingSupplier', { name: supplier.name })}
               </Button>
-            )}
+            ))}
             {savingSupplier && (
               <p className="sr-only" role="status">
                 {t('wizard.savingSupplier')}
@@ -1215,7 +1227,7 @@ function PurchaseOrderForm({
               <Button
                 type="button"
                 onClick={handleSaveNewSupplier}
-                disabled={!newSupplierData.name?.trim() || savingSupplier || !!existingSupplier}
+                disabled={!nombreDelAlta || savingSupplier || supplierChoices.length > 0}
                 className="w-full"
                 data-tour="po-save-supplier"
               >

@@ -16,6 +16,7 @@ import {
   updateAutoReorderSettings,
   runAutoReorderNow,
   type AutoReorderConfig,
+  type AutoReorderSettingsResponse,
   type ReorderUrgency,
 } from '@/services/inventory.service'
 
@@ -27,9 +28,11 @@ export default function AutoReorderSettings() {
   const navigate = useNavigate()
   const { venueId, fullBasePath } = useCurrentVenue()
   const qc = useQueryClient()
+  const settingsKey = ['autoReorderSettings', venueId]
+  const saveKey = ['saveAutoReorderSettings', venueId]
 
   const settingsQuery = useQuery({
-    queryKey: ['autoReorderSettings', venueId],
+    queryKey: settingsKey,
     queryFn: () => getAutoReorderSettings(venueId!),
     enabled: !!venueId,
   })
@@ -55,21 +58,18 @@ export default function AutoReorderSettings() {
   const hasDeliveryAddress = data?.hasDeliveryAddress !== false
 
   const saveMut = useMutation({
-    mutationFn: () => updateAutoReorderSettings(venueId!, config),
+    mutationKey: saveKey,
+    mutationFn: (submitted: AutoReorderConfig) => updateAutoReorderSettings(venueId!, submitted),
     networkMode: 'always',
     retry: false,
-    onSuccess: () => {
-      toast({ title: t('autoReorder.saved') })
-      // El acuse puede pertenecer a una apertura anterior. Sólo la lectura actualiza la caché.
-      return qc.invalidateQueries({ queryKey: ['autoReorderSettings', venueId] }, { throwOnError: true }).then(
-        () => {
-          setEnabled(undefined)
-          setCap(undefined)
-          setMinUrgency(undefined)
-        },
-        // Si la lectura falla, AvisoDeCarga muestra el error y conservamos lo que se acaba de guardar.
-        () => {},
-      )
+    onSuccess: (saved, submitted) => {
+      // El orden de los intentos en la caché sobrevive a salir y volver a esta pantalla.
+      const latest = qc.getMutationCache().findAll({ mutationKey: saveKey, exact: true }).pop()
+      if (latest?.state.variables === submitted) {
+        qc.setQueryData<AutoReorderSettingsResponse>(settingsKey, current => current && { ...current, config: saved.config })
+        toast({ title: t('autoReorder.saved') })
+      }
+      void qc.invalidateQueries({ queryKey: settingsKey })
     },
     onError: (err: any) => {
       toast({ title: err?.response?.data?.message ?? t('autoReorder.saveError'), variant: 'destructive' })
@@ -161,7 +161,22 @@ export default function AutoReorderSettings() {
           </div>
 
           <div className="flex gap-3 pt-2">
-            <Button className="cursor-pointer" disabled={saveMut.isPending || !topeLegible} onClick={() => saveMut.mutate()}>
+            <Button
+              className="cursor-pointer"
+              disabled={saveMut.isPending || !topeLegible}
+              onClick={() =>
+                saveMut.mutate(
+                  { ...config },
+                  {
+                    onSuccess: () => {
+                      setEnabled(undefined)
+                      setCap(undefined)
+                      setMinUrgency(undefined)
+                    },
+                  },
+                )
+              }
+            >
               {t('autoReorder.save')}
             </Button>
             <Button

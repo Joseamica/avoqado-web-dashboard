@@ -183,6 +183,45 @@ it('r15-2: el acuse viejo no cambia el tope de otra apertura ni lo reenvía', as
   await act(async () => terminarLectura())
 })
 
+it('r16-1: conserva el tope confirmado al perder la red antes de la lectura y guardar sólo la urgencia', async () => {
+  const user = userEvent.setup()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  let terminarLectura!: () => void
+  const lecturaPendiente = new Promise<ReturnType<typeof lectura>>(resolve => (terminarLectura = () => resolve(lectura(500))))
+  vi.mocked(getAutoReorderSettings)
+    .mockResolvedValueOnce(lectura(1000))
+    .mockImplementation(() => lecturaPendiente)
+  let responder!: () => void
+  put.mockImplementationOnce(() => new Promise(resolve => (responder = () => resolve({ data: { config: lectura(500).config } }))))
+  put.mockImplementation(async (_url, config) => ({ data: { config } }))
+  const { unmount } = render(
+    <QueryClientProvider client={client}>
+      <AutoReorderSettings />
+    </QueryClientProvider>,
+  )
+  const tope = await screen.findByRole('textbox')
+  const guardar = () => screen.getByRole('button', { name: 'autoReorder.save' })
+  await user.clear(tope)
+  await user.type(tope, '500')
+  await user.click(guardar())
+  await waitFor(() => expect(responder).toBeDefined())
+  try {
+    act(() => onlineManager.setOnline(false))
+    await act(async () => responder())
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    act(() => onlineManager.setOnline(true))
+    await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
+    await user.click(guardar())
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+    expect(put.mock.calls[1][1]).toMatchObject({ dailyCapMxn: 500, minUrgency: 'HIGH' })
+    expect(tope).toHaveValue('500')
+  } finally {
+    await act(async () => terminarLectura())
+    unmount()
+    onlineManager.setOnline(true)
+  }
+})
+
 it('r15 ajeno: Ejecutar ahora sin red da error y jamás manda el pedido al reconectar', async () => {
   const user = userEvent.setup()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

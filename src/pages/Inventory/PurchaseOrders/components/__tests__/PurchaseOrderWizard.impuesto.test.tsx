@@ -810,9 +810,9 @@ describe('Guardado por apertura', () => {
     expect(create.mock.calls[1][1].operationId).not.toBe(create.mock.calls[0][1].operationId)
   })
 
-  async function prepararProveedor() {
+  async function prepararProveedor(busqueda = 'Proveedor A') {
     fireEvent.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
-    fireEvent.change(await screen.findByPlaceholderText('wizard.searchSupplierPlaceholder'), { target: { value: 'Proveedor A' } })
+    fireEvent.change(await screen.findByPlaceholderText('wizard.searchSupplierPlaceholder'), { target: { value: busqueda } })
     fireEvent.click(await screen.findByRole('button', { name: /wizard.createSupplier/ }))
     fireEvent.change(await screen.findByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
     return screen.getByRole('button', { name: 'wizard.saveSupplier' })
@@ -966,6 +966,57 @@ describe('Guardado por apertura', () => {
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() =>
       expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ supplierId: 'sup-a' })),
+    )
+  })
+
+  it.each([
+    { nombre: 'Proveedor A', correo: 'compras@example.com', opciones: [{ name: 'Proveedor A', correo: '' }] },
+    {
+      nombre: 'proveedor a',
+      correo: 'compras@example.com',
+      opciones: [
+        { name: 'PROVEEDOR A', correo: 'ventas@example.com' },
+        { name: 'Proveedor A', correo: 'compras@example.com' },
+      ],
+    },
+    {
+      nombre: 'proveedor a',
+      correo: null,
+      opciones: [
+        { name: 'PROVEEDOR A', correo: 'ventas@example.com' },
+        { name: 'Proveedor A', correo: 'wizard.supplierWithoutEmail' },
+      ],
+    },
+  ])('r16-2: ofrece las fichas correctas al guardar $nombre (correo: $correo)', async ({ nombre, correo, opciones }) => {
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue({
+      data: [
+        { id: 'sup-otro', name: 'PROVEEDOR A', email: 'ventas@example.com' },
+        { id: 'sup-exacto', name: 'Proveedor A', email: correo },
+      ],
+    } as never)
+    vi.mocked(supplierService.createSupplier).mockRejectedValueOnce({
+      response: { status: 400, data: { message: 'Ya existe un proveedor con ese nombre.' } },
+    })
+    abrir(orden({ supplierId: '' }), 'duplicar')
+    const save = await prepararProveedor('Nombre provisional')
+    fireEvent.change(screen.getByLabelText('wizard.supplierName'), { target: { value: nombre } })
+    fireEvent.click(save)
+
+    const dialog = screen.getByRole('dialog', { name: 'wizard.newSupplierDetails' })
+    const elecciones = await within(dialog).findAllByRole('button', { name: /wizard.chooseExistingSupplier/ })
+    expect(elecciones).toHaveLength(opciones.length)
+    for (const [i, opcion] of opciones.entries()) {
+      const { name, correo: email } = opcion
+      expect(elecciones[i]).toHaveAccessibleName(
+        email
+          ? `wizard.chooseExistingSupplierWithEmail ${JSON.stringify({ name, email })}`
+          : `wizard.chooseExistingSupplier ${JSON.stringify({ name })}`,
+      )
+    }
+    await userEvent.setup().click(elecciones[elecciones.length - 1])
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() =>
+      expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ supplierId: 'sup-exacto' })),
     )
   })
 

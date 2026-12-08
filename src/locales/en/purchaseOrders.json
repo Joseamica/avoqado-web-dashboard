@@ -82,6 +82,8 @@
     "supplierCreateError": "Error creating supplier",
     "supplierAlreadyExists": "This supplier already exists. Select it from the list.",
     "chooseExistingSupplier": "Select {{name}}",
+    "chooseExistingSupplierWithEmail": "Select {{name}} · {{email}}",
+    "supplierWithoutEmail": "No email",
     "noSuppliers": "No suppliers available",
     "supplier": "Supplier",
     "changeSupplier": "Change",
