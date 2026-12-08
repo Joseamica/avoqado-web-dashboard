@@ -175,6 +175,8 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
           <AlertDialog
             open={cancelOpen}
             onOpenChange={open => {
+              // Con la cancelación en curso, la ventana no se cierra: cerrarla volvía a ofrecer los botones del panel.
+              if (mutation.isPending) return
               mutation.reset()
               setCancelOpen(open)
             }}
@@ -195,7 +197,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
                 </Alert>
               )}
               <AlertDialogFooter>
-                <AlertDialogCancel>{t('common:goBack')}</AlertDialogCancel>
+                <AlertDialogCancel disabled={busy}>{t('common:goBack')}</AlertDialogCancel>
                 <Button disabled={busy} onClick={() => act('cancel')}>
                   {t('actions.cancelOrder')}
                 </Button>
