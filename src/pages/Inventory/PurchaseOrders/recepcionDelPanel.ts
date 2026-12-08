@@ -20,38 +20,32 @@ export type Envio = { llave: string; items: RenglonDelEnvio[] }
  * orden, a recargar la página y al ir y volver de «Iniciar sesión» (un 401 recarga el documento); se pierde sólo al cerrar la pestaña.
  */
 const CLAVE = 'avoqado:recepcion-en-duda:'
-// Si la pestaña no deja guardar, la duda vive al menos en la memoria de esta página (Codex r5 #2).
-const enMemoria = new Map<string, Envio>()
 export const llaveDeLaOrden = (venueId: string, poId: string) => `${venueId}:${poId}`
 export function envioEnDuda(orden: string): Envio | undefined {
   try {
     const crudo = sessionStorage.getItem(CLAVE + orden)
-    return crudo ? (JSON.parse(crudo) as Envio) : enMemoria.get(orden)
+    return crudo ? (JSON.parse(crudo) as Envio) : undefined
   } catch {
-    return enMemoria.get(orden)
+    return undefined
   }
 }
-// Si el navegador no deja guardar (modo privado lleno), el envío sale igual: sin número guardado sólo se pierde «Repetir».
-export const anotarEnvio = (orden: string, envio: Envio) => {
-  enMemoria.set(orden, envio)
+/**
+ * Guarda el envío ANTES de mandarlo. `false` = el navegador no dejó guardarlo y NO se manda (hz:b269897f:D1, Codex r6 #2): sin el
+ * número guardado, una respuesta perdida seguida de recargar la página dejaría a ALMACÉN volver a capturar lo que ya entró.
+ */
+export function anotarEnvio(orden: string, envio: Envio): boolean {
   try {
     sessionStorage.setItem(CLAVE + orden, JSON.stringify(envio))
+    return true
   } catch {
-    // ponytail: sin almacenamiento, la duda vive hasta repintar; la recepción no se frena por eso. Lo que había en la pestaña (un K1
-    // viejo) se borra: si no, `envioEnDuda` lo leería antes que el K2 de la memoria (hz:b269897f:D1).
-    try {
-      sessionStorage.removeItem(CLAVE + orden)
-    } catch {
-      /* tampoco deja borrar: queda la memoria */
-    }
+    return false
   }
 }
 /**
  * Suelta el envío de la orden sólo si el guardado sigue siendo el de ESA llave (hz:b269897f:D1, Codex r5 #2): la respuesta vieja de
- * K1 no borra el K2 que se guardó mientras K1 viajaba (otra visita a la orden), y el «Repetir» de K2 sigue. Cada lugar se mira aparte.
+ * K1 no borra el K2 que se guardó mientras K1 viajaba (otra visita a la orden), y el «Repetir» de K2 sigue.
  */
 export const soltarEnvio = (orden: string, llave: string) => {
-  if (enMemoria.get(orden)?.llave === llave) enMemoria.delete(orden)
   try {
     const crudo = sessionStorage.getItem(CLAVE + orden)
     if (crudo && (JSON.parse(crudo) as Envio).llave === llave) sessionStorage.removeItem(CLAVE + orden)
@@ -107,24 +101,4 @@ export function desenlaceDe(resultado: { ok: boolean; data?: unknown; error?: an
   if (habiaDuda && !(cuerpo && typeof cuerpo === 'object' && typeof cuerpo.message === 'string')) return 'DUDA'
   if (status >= 400 && status < 500) return 'RECHAZADO'
   return 'DUDA'
-}
-
-/**
- * Tras «La orden cambió» (409 `RECEIVE_ORDER_CHANGED`, hz:b269897f:D1), con la orden YA recargada: de lo que se mandó se quedan los
- * renglones capturados sobre el «Ya recibidos» que la orden todavía enseña; los demás se vuelven a capturar. Un renglón sin «vi»
- * (envío de la versión anterior) no se puede comparar y también se vuelve a capturar.
- */
-export function loQueSigueIgual<R extends { itemId: string; quantityReceivedBefore?: number }>(
-  mandado: R[],
-  recargada: { id: string; quantityReceived: number }[],
-) {
-  const sigue = (r: R) => {
-    const actual = recargada.find(i => i.id === r.itemId)
-    return (
-      !!actual &&
-      typeof r.quantityReceivedBefore === 'number' &&
-      Math.round(Number(actual.quantityReceived) * 1000) === Math.round(r.quantityReceivedBefore * 1000)
-    )
-  }
-  return { quedan: mandado.filter(sigue), cambiaron: mandado.filter(r => !sigue(r)) }
 }

@@ -5,7 +5,6 @@ import {
   desenlaceDe,
   envioEnDuda,
   faltaPorRecibir,
-  loQueSigueIgual,
   soltarEnvio,
   subtotalesPartidos,
 } from './recepcionDelPanel'
@@ -49,31 +48,16 @@ it('desenlaceDe: tras una duda, un 4xx sin el cuerpo del servidor (HTML de un in
   expect(desenlaceDe({ ok: false, error: html }, false)).toBe('RECHAZADO')
 })
 
-it('si la pestaña no deja guardar, la duda vive en la memoria de la página (Codex r5 #2)', () => {
+it('🔴 si la pestaña no deja guardar, anotarEnvio contesta false y no queda nada guardado (hz:b269897f:D1, Codex r6 #2)', () => {
   const guardar = vi.spyOn(Object.getPrototypeOf(sessionStorage), 'setItem').mockImplementation(() => {
     throw new Error('QuotaExceededError')
   })
-  const envio = { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4 }] }
-  anotarEnvio('v:po-lleno', envio)
-  expect(envioEnDuda('v:po-lleno')).toEqual(envio)
-  soltarEnvio('v:po-lleno', 'otra')
-  expect(envioEnDuda('v:po-lleno')).toEqual(envio)
-  soltarEnvio('v:po-lleno', 'k-1')
+  expect(anotarEnvio('v:po-lleno', { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4 }] })).toBe(false)
+  guardar.mockRestore()
   expect(envioEnDuda('v:po-lleno')).toBeUndefined()
-  guardar.mockRestore()
-})
-
-it('si la pestaña no deja guardar K2, no se queda leyendo el K1 viejo de la pestaña: manda K2 de la memoria (hz:b269897f:D1)', () => {
-  const k2 = { llave: 'k-2', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }
-  anotarEnvio('v:po-k1', { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] })
-  const guardar = vi.spyOn(Object.getPrototypeOf(sessionStorage), 'setItem').mockImplementation(() => {
-    throw new Error('QuotaExceededError')
-  })
-  anotarEnvio('v:po-k1', k2)
-  guardar.mockRestore()
-  expect(envioEnDuda('v:po-k1')).toEqual(k2)
-  soltarEnvio('v:po-k1', 'k-2')
-  expect(envioEnDuda('v:po-k1')).toBeUndefined()
+  expect(anotarEnvio('v:po-lleno', { llave: 'k-2', items: [{ itemId: 'b', receivedQuantity: 4 }] })).toBe(true)
+  soltarEnvio('v:po-lleno', 'k-2')
+  expect(envioEnDuda('v:po-lleno')).toBeUndefined()
 })
 
 it('soltarEnvio sólo suelta el envío de ESA llave: la respuesta vieja de K1 no borra el K2 guardado después (Codex r5 #2, hz:b269897f:D1)', () => {
@@ -91,17 +75,4 @@ it('subtotalesPartidos: lo recibido = cantidad × precio y lo que falta = el res
   expect(subtotalesPartidos(100, 33.333333, 1)).toEqual({ recibido: 33.33, falta: 66.67 })
   // 1 × 1.005 da 100.49999… centavos en flotante; se redondea como el servidor (mitad hacia arriba).
   expect(subtotalesPartidos(2.01, 1.005, 1)).toEqual({ recibido: 1.01, falta: 1 })
-})
-
-it('loQueSigueIgual: tras «La orden cambió» se queda lo capturado sobre el «Ya recibidos» que todavía se ve (hz:b269897f:D1)', () => {
-  const recargada = [
-    { id: 'a', quantityReceived: 4 },
-    { id: 'b', quantityReceived: '1.700' as unknown as number },
-    { id: 'c', quantityReceived: 0 },
-  ]
-  const a = { itemId: 'a', receivedQuantity: 2, quantityReceivedBefore: 0 }
-  const b = { itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0.6 + 1.1 }
-  const sinVi = { itemId: 'c', receivedQuantity: 1 }
-  const borrado = { itemId: 'z', receivedQuantity: 1, quantityReceivedBefore: 0 }
-  expect(loQueSigueIgual([a, b, sinVi, borrado], recargada)).toEqual({ quedan: [b], cambiaron: [a, sinVi, borrado] })
 })

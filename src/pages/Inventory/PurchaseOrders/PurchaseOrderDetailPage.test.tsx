@@ -362,12 +362,11 @@ it('🔴 «ya se recargó» sólo si la recarga funcionó (Codex r3 #4)', async 
   await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
   expect(toast.mock.calls[0][0].description).toContain('actions.receiveReloadFailed')
   expect(toast.mock.calls[0][0].description).not.toContain('actions.receiveReloaded')
-  // hz:b269897f:D1 · Sin la orden al día no se sabe qué renglones cambiaron: no se descarta nada y el envío se queda para «Repetir».
-  expect(toast.mock.calls[0][0].description).not.toContain('actions.receiveRecapture')
-  expect(await screen.findByText('actions.receiveUnknownBanner')).toBeInTheDocument()
-  expect(JSON.parse(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')!).items).toEqual([
-    { itemId: 'b', receivedQuantity: 10, quantityReceivedBefore: 0 },
-  ])
+  // hz:b269897f:D1 · El 409 prueba que no entró nada: el envío se suelta y la captura se borra aunque la recarga falle.
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveOrderChanged')
+  expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
+  expect(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
 })
 
 it('mientras se guarda no se puede capturar otro renglón', async () => {
@@ -651,8 +650,9 @@ it('🔴 el envío lleva el «Ya recibidos» de cuando se capturó, no el de una
   expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'a', receivedQuantity: 3, quantityReceivedBefore: 0 }])
 })
 
-it('🔴 «La orden cambió» con Harina movida y Azúcar igual: queda Azúcar con su cantidad, Harina se borra y el aviso la nombra', async () => {
+it('🔴 «La orden cambió» con Harina movida y Azúcar igual: se borra TODA la captura, el aviso lo explica y nada se vuelve a mandar solo', async () => {
   const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValueOnce(ordenCambio()).mockResolvedValue({ success: true })
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue({ success: true })
   mount(dosEnCero)
   await screen.findByText('Azucar')
   recibirEnDialogo('Harina', '2')
@@ -663,23 +663,21 @@ it('🔴 «La orden cambió» con Harina movida y Azúcar igual: queda Azúcar c
   await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
   const aviso = toast.mock.calls[0][0].description
   expect(aviso).toContain('La orden cambió. Vuelve a abrirla.')
-  expect(aviso).toContain('actions.receiveRecapture {"items":"Harina"}')
+  expect(aviso).toContain('actions.receiveOrderChanged')
   expect(aviso).toContain('actions.receiveReloaded')
   expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
   expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
-  // La tabla ya no suma la captura de Harina sobre las 4 recargadas: la fila de lo recibido dice 4, sin «Deshacer».
-  const harinaRecibida = screen.getAllByText('Harina')[0].closest('tr')!
-  expect(within(harinaRecibida).getByText('4 KILOGRAM')).toBeInTheDocument()
-  expect(within(harinaRecibida).queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
-  expect(within(screen.getAllByText('Azucar')[0].closest('tr')!).getByText('3 KILOGRAM')).toBeInTheDocument()
+  // La tabla enseña la orden al día (Harina 4) y ninguna captura queda: ni de Harina ni de Azúcar.
+  await waitFor(() => expect(within(screen.getAllByText('Harina')[0].closest('tr')!).getByText('4 KILOGRAM')).toBeInTheDocument())
+  expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
 
   guardar()
-  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
-  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 }])
-  expect(envio.mock.calls[1][3]).not.toBe(envio.mock.calls[0][3])
+  await new Promise(r => setTimeout(r, 20))
+  expect(envio).toHaveBeenCalledTimes(1)
+  expect(put).not.toHaveBeenCalled()
 })
 
-it('🔴 «Repetir» tras recargar la pestaña con «La orden cambió» parcial: queda Azúcar, se borra Harina (Codex r4 #3)', async () => {
+it('🔴 «Repetir» tras recargar la pestaña con «La orden cambió»: se suelta el envío y no queda captura (Codex r4 #3)', async () => {
   sessionStorage.setItem(
     CLAVE_DUDA,
     JSON.stringify({
@@ -695,22 +693,52 @@ it('🔴 «Repetir» tras recargar la pestaña con «La orden cambió» parcial:
   fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
 
   await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-  expect(envio.mock.calls[0]).toEqual([
-    'venue',
-    'po',
-    [
-      { itemId: 'a', receivedQuantity: 2, quantityReceivedBefore: 0 },
-      { itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 },
-    ],
-    'k-1',
-  ])
-  expect(toast.mock.calls[0][0].description).toContain('actions.receiveRecapture {"items":"Harina"}')
+  expect(envio.mock.calls[0][3]).toBe('k-1')
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveOrderChanged')
   expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
   expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
 
   guardar()
-  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
-  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 }])
+  await new Promise(r => setTimeout(r, 20))
+  expect(envio).toHaveBeenCalledTimes(1)
+})
+
+it('🔴 salir a la lista mientras «La orden cambió» se resuelve: al volver no queda «Repetir» ni envío guardado (Codex r6 #1)', async () => {
+  let contesta!: (e: unknown) => void
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockImplementationOnce(() => new Promise((_, rechazar) => (contesta = rechazar)) as any)
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '3')
+  guardar()
+  await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).not.toBeNull())
+  cleanup()
+  contesta(ordenCambio())
+  await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull())
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'actions.receiveRepeat' })).not.toBeInTheDocument()
+})
+
+it('🔴 si el navegador no deja guardar el envío, no se manda: avisa y la captura se queda para intentarlo otra vez (Codex r6 #2)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '3')
+  const lleno = vi.spyOn(Object.getPrototypeOf(sessionStorage), 'setItem').mockImplementation(() => {
+    throw new Error('QuotaExceededError')
+  })
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0].description).toBe('actions.receiveCannotStore')
+  expect(envio).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'actions.undo' })).toBeInTheDocument()
+
+  lleno.mockRestore()
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+  expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 }])
 })
 
 it('un envío en duda de la versión anterior (sin «Ya recibidos») se repite tal cual', async () => {
@@ -742,7 +770,7 @@ it('🔴 «Dañado» con «La orden cambió»: se descarta el cambio de ese reng
     quantityReceived: 0,
     quantityReceivedBefore: 0,
   })
-  expect(toast.mock.calls[0][0].description).toContain('actions.receiveRecapture {"items":"Azucar"}')
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveOrderChanged')
   await waitFor(() => expect(screen.queryByText('details.replacementHint')).not.toBeInTheDocument())
   guardar()
   await new Promise(r => setTimeout(r, 20))
@@ -763,13 +791,14 @@ it('🔴 la respuesta vieja de K1 no borra el envío K2 guardado mientras viajab
   guardar()
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
 
-  // ALMACÉN vuelve a la lista y abre la misma orden: sale «Repetir» con K1, que contesta «La orden cambió»; Azúcar sigue igual.
+  // ALMACÉN vuelve a la lista y abre la misma orden: sale «Repetir» con K1, que contesta «La orden cambió» y borra la captura.
   cleanup()
   mount(conDos)
   fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
   await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
   expect(envio.mock.calls[1][3]).toBe(envio.mock.calls[0][3])
-  // Lo guarda como K2 y su respuesta se pierde.
+  // Vuelve a capturar, lo guarda como K2 y su respuesta se pierde.
+  recibirEnDialogo('Azucar', '4')
   guardar()
   await screen.findByText('actions.receiveUnknownBanner')
   const k2 = envio.mock.calls[2][3]
