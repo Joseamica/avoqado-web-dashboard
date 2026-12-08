@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
@@ -57,6 +57,7 @@ function mount(search: string) {
 
 afterEach(() => {
   cleanup()
+  focusManager.setFocused(undefined)
   vi.useRealTimers()
 })
 
@@ -68,7 +69,7 @@ it.each(['?pendientes=1', ''])('refreshes the returned order and pending count a
   act(() => {
     socket.emit('auto_reorder_returned_to_review', { venueId: 'other-venue' })
   })
-  expect(orders).toHaveBeenCalledTimes(1)
+  expect(orders.mock.calls.filter(([, filters]) => !filters?.pendingCountOnly)).toHaveLength(1)
   act(() => {
     socket.emit('auto_reorder_returned_to_review', { venueId: 'test-venue' })
   })
@@ -89,4 +90,25 @@ it('refreshes the bounded pending page when the socket misses the rejection', as
   expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
   expect(screen.getByText('PO-TEST-1')).toBeVisible()
   expect(orders).toHaveBeenLastCalledWith('test-venue', expect.objectContaining({ pendingOnly: true, pendingPage: 1 }))
+})
+
+it('refreshes only the pending count in the foreground when the general list misses the rejection', async () => {
+  vi.useFakeTimers()
+  focusManager.setFocused(true)
+  const orders = mount('')
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByRole('button', { name: 'autoReview.filter 0' })).toBeVisible()
+  orders.mockImplementation(async (_venueId, filters) => (filters?.pendingCountOnly ? { pendingCount: 1 } : returned))
+
+  await act(() => vi.advanceTimersByTimeAsync(5_000))
+
+  expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
+  expect(orders).toHaveBeenLastCalledWith('test-venue', { pendingCountOnly: true })
+  expect(orders.mock.calls.filter(([, filters]) => !filters?.pendingCountOnly)).toHaveLength(1)
+  expect(screen.queryByText('PO-TEST-1')).toBeNull()
+
+  const requests = orders.mock.calls.length
+  act(() => focusManager.setFocused(false))
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
+  expect(orders).toHaveBeenCalledTimes(requests)
 })

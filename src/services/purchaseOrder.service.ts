@@ -484,6 +484,7 @@ export const purchaseOrderService = {
 
 export interface PurchaseOrderFilters {
   pendingOnly?: boolean
+  pendingCountOnly?: boolean
   pendingPage?: number
   status?: PurchaseOrderStatus[]
   supplierId?: string
