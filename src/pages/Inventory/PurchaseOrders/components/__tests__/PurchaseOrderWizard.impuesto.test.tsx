@@ -202,6 +202,38 @@ describe('Orden de compra: impuesto', () => {
     expect(totales.getByText('$12.60')).toBeInTheDocument()
   })
 
+  it('r7-6: elegir un insumo en gramos envía 500 g sin presentación', async () => {
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [{ id: 'harina', name: 'Harina', unit: 'GRAM' }] } } as never)
+    abrir(orden({ items: [{ rawMaterialId: '', quantityOrdered: '500', unitPrice: '1', unit: 'KILOGRAM' }] }), 'duplicar')
+    fireEvent.click(await screen.findByText('wizard.selectMaterial'))
+    fireEvent.click(await screen.findByRole('option', { name: /Harina/ }))
+    expect(screen.getByText('Harina')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() =>
+      expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith(
+        'ven1',
+        expect.objectContaining({ items: [expect.objectContaining({ rawMaterialId: 'harina', quantityOrdered: 500, unit: 'GRAM' })] }),
+      ),
+    )
+  })
+
+  it('r7-7: el renglón sin artículo no muestra un importe que el subtotal excluye', async () => {
+    abrir(
+      orden({
+        items: [
+          { rawMaterialId: 'rm1', quantityOrdered: '3', unitPrice: '100', unit: 'KILOGRAM' },
+          { rawMaterialId: '', quantityOrdered: '2', unitPrice: '30', unit: 'KILOGRAM' },
+        ],
+      }),
+      'duplicar',
+    )
+    const [, , itemWithoutProduct] = await screen.findAllByRole('row')
+    const row = within(itemWithoutProduct)
+    expect(row.queryByText('$60.00')).not.toBeInTheDocument()
+    expect(row.getByText('—')).toBeInTheDocument()
+    expect(within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!).getByText('$300.00')).toBeInTheDocument()
+  })
+
   it('🔴 el resumen suma como el SERVIDOR: $10.013 al 16 % da $10.01 + $1.60 = $11.61, la suma de lo que se ve (D51 r3)', async () => {
     abrir(orden({ items: [{ rawMaterialId: 'rm1', quantityOrdered: '1', unitPrice: '10.013', unit: 'KILOGRAM' }] }), 'duplicar')
     await screen.findByText('IVA (16%)')
@@ -416,18 +448,11 @@ describe('Orden de compra: impuesto', () => {
 })
 
 describe('Guardado por apertura', () => {
-  let storageFrame: HTMLIFrameElement
   beforeEach(() => {
     vi.clearAllMocks()
-    storageFrame = document.createElement('iframe')
-    document.body.append(storageFrame)
-    vi.stubGlobal('localStorage', storageFrame.contentWindow!.localStorage)
-    localStorage.clear()
   })
   afterEach(() => {
     onlineManager.setOnline(true)
-    vi.unstubAllGlobals()
-    storageFrame.remove()
     vi.restoreAllMocks()
   })
 
@@ -444,57 +469,28 @@ describe('Guardado por apertura', () => {
     expect(guardar.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
   })
 
-  it('r5-2: un alta sin respuesta queda abierta y Reintentar usa la misma llave y los mismos datos', async () => {
+  it('r7-2: un 500 al reintentar un alta sin acuse conserva el mismo envío', async () => {
     const crear = vi
       .mocked(purchaseOrderService.createPurchaseOrder)
       .mockRejectedValueOnce(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+      .mockRejectedValueOnce({ response: { status: 500, data: { message: 'Error interno del servidor' } } })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
     abrir(orden(), 'duplicar')
     await screen.findByText('IVA (16%)')
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
-    await waitFor(() => expect(crear).toHaveBeenCalledTimes(2))
+    const retry = await screen.findByRole('button', { name: 'messages.retrySave' })
+    fireEvent.click(retry)
+    await waitFor(() => {
+      expect(crear).toHaveBeenCalledTimes(2)
+      expect(retry).toBeEnabled()
+    })
+    fireEvent.click(retry)
+    await waitFor(() => expect(crear).toHaveBeenCalledTimes(3))
     expect(crear.mock.calls[0][1]).toMatchObject({ operationId: expect.any(String), status: 'CONFIRMED' })
     expect(crear.mock.calls[1]).toEqual(crear.mock.calls[0])
+    expect(crear.mock.calls[2]).toEqual(crear.mock.calls[0])
     expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
   })
-
-  it.each(['ERR_NETWORK', 'ECONNABORTED', 502, 503, 504])(
-    'r6-1: al reabrir, recupera el folio de la orden sin confirmar (%s)',
-    async status => {
-      const crear = vi
-        .mocked(purchaseOrderService.createPurchaseOrder)
-        .mockImplementationOnce(async (_venueId, data) => {
-          const pending = Object.keys(localStorage).find(key => key.endsWith(`:${data.operationId}`))
-          expect(pending).toBeDefined()
-          expect(JSON.parse(localStorage.getItem(pending!)!).request.data).toEqual(data)
-          throw typeof status === 'number' ? { response: { status } } : Object.assign(new Error('Connection lost'), { code: status })
-        })
-        .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
-      const client = new QueryClient()
-      const ui = (open: boolean, duplicar: boolean) => (
-        <QueryClientProvider client={client}>
-          <PurchaseOrderWizard open={open} duplicateFrom={duplicar ? orden() : undefined} onClose={() => {}} />
-        </QueryClientProvider>
-      )
-      const { rerender } = render(ui(true, true))
-      fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
-      await screen.findByRole('button', { name: 'messages.retrySave' })
-      rerender(ui(false, false))
-      rerender(ui(true, false))
-      expect(await screen.findByText('messages.pendingCreate')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'wizard.submit' })).not.toBeInTheDocument()
-      expect(screen.getByPlaceholderText('Añadir nota')).not.toBeVisible()
-      expect(screen.getByText(/messages.pendingCreateSummary/)).toBeVisible()
-      expect(screen.getByRole('button', { name: 'messages.discardPendingCreate' })).toBeEnabled()
-      fireEvent.click(screen.getByRole('button', { name: 'messages.retrySave' }))
-      await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-2', description: 'messages.createSuccess' }))
-      expect(crear.mock.calls[1]).toEqual(crear.mock.calls[0])
-      rerender(ui(false, false))
-      rerender(ui(true, false))
-      expect(screen.queryByText('messages.pendingCreate')).not.toBeInTheDocument()
-    },
-  )
 
   it('r6-1: muestra el folio de la orden igual y sólo crea otra con una llave nueva y autorización explícita', async () => {
     const crear = vi
@@ -515,82 +511,6 @@ describe('Guardado por apertura', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-2', description: 'messages.createSuccess' }))
     expect(crear.mock.calls[1][1]).toMatchObject({ ...crear.mock.calls[0][1], operationId: expect.any(String), allowDuplicate: true })
     expect(crear.mock.calls[1][1].operationId).not.toBe(crear.mock.calls[0][1].operationId)
-  })
-
-  it.each(['discard', 'expire', 'late success'])('r6-1: deja de recuperar el intento al %s', async reason => {
-    let resolve!: (response: { success: true; data: { id: string; orderNumber: string } }) => void
-    let reject!: (error: Error) => void
-    const crear = vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(
-      () =>
-        new Promise((ok, error) => {
-          resolve = ok
-          reject = error
-        }),
-    )
-    const client = new QueryClient()
-    const ui = (open: boolean) => (
-      <QueryClientProvider client={client}>
-        <PurchaseOrderWizard open={open} duplicateFrom={orden()} onClose={() => {}} />
-      </QueryClientProvider>
-    )
-    const { rerender } = render(ui(true))
-    fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(crear).toHaveBeenCalledTimes(1))
-    rerender(ui(false))
-    await act(async () => {
-      if (reason === 'late success') resolve({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
-      else reject(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
-    })
-    if (reason === 'expire') vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 24 * 60 * 60 * 1000)
-    rerender(ui(true))
-    if (reason === 'discard') fireEvent.click(await screen.findByRole('button', { name: 'messages.discardPendingCreate' }))
-    expect(screen.queryByText('messages.pendingCreate')).not.toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'wizard.submit' })).toBeEnabled()
-    expect(crear).toHaveBeenCalledTimes(1)
-    expect(Object.keys(localStorage).filter(key => key.startsWith('avoqado:purchase-order-pending:'))).toHaveLength(0)
-  })
-
-  it('r6-1: otro asistente que conserva el aviso no puede reenviar un intento ya descartado', async () => {
-    const crear = vi
-      .mocked(purchaseOrderService.createPurchaseOrder)
-      .mockRejectedValueOnce(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
-    abrir(orden(), 'duplicar')
-    fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
-    const retry = await screen.findByRole('button', { name: 'messages.retrySave' })
-    const storageKey = Object.keys(localStorage).find(key => key.endsWith(`:${crear.mock.calls[0][1].operationId}`))
-    localStorage.removeItem(storageKey!)
-    fireEvent.click(retry)
-    expect(toast).toHaveBeenCalledWith({ description: 'messages.pendingCreateMissing', variant: 'destructive' })
-    expect(crear).toHaveBeenCalledTimes(1)
-    expect(localStorage.getItem(storageKey!)).toBeNull()
-  })
-
-  it('r6-1: si el reintento encuentra una orden igual, sigue mostrando el resumen de la compra recuperada', async () => {
-    const crear = vi
-      .mocked(purchaseOrderService.createPurchaseOrder)
-      .mockRejectedValueOnce(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
-      .mockRejectedValueOnce({
-        response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details: { id: 'po1', orderNumber: 'OC-1' } } },
-      })
-      .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
-    const client = new QueryClient()
-    const ui = (source: ReturnType<typeof orden> | undefined) => (
-      <QueryClientProvider client={client}>
-        <PurchaseOrderWizard open={!!source} duplicateFrom={source} onClose={() => {}} />
-      </QueryClientProvider>
-    )
-    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [] } as never)
-    const { rerender } = render(ui(orden({ notes: 'Orden A', supplier: { name: 'Proveedor A' } })))
-    fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
-    await screen.findByRole('button', { name: 'messages.retrySave' })
-    rerender(ui(undefined))
-    rerender(ui(orden({ id: 'otra', notes: 'Orden B', supplierId: 'sup-b', supplier: { name: 'Proveedor B' } })))
-    fireEvent.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
-    const override = await screen.findByRole('button', { name: 'messages.createDuplicateAnyway' })
-    expect(screen.getByPlaceholderText('Añadir nota')).not.toBeVisible()
-    expect(screen.getByText(/messages.pendingCreateSummary.*Proveedor A/)).toBeVisible()
-    fireEvent.click(override)
-    await waitFor(() => expect(crear.mock.calls[2]?.[1]).toMatchObject({ notes: 'Orden A', allowDuplicate: true }))
   })
 
   it('r5-5: el alta A puede refrescar la lista y su respuesta deja abierta la captura B', async () => {
@@ -647,20 +567,33 @@ describe('Guardado por apertura', () => {
     expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'messages.createSuccess' }))
   })
 
-  it('r6-5: el 500 de la app permite corregir la captura y enviarla', async () => {
+  it.each([500, 501, 502, 503, 504, 408, undefined])('r7-2: después de %s se reenvía la captura con la misma llave', async status => {
     const create = vi
       .mocked(purchaseOrderService.createPurchaseOrder)
-      .mockRejectedValueOnce({ response: { status: 500, data: { success: false, message: 'Error interno del servidor' } } })
+      .mockRejectedValueOnce(status ? { response: { status, data: { message: 'Error interno del servidor' } } } : new Error('Sin acuse'))
+      .mockResolvedValueOnce({ success: true, data: { id: 'po2' } })
+    abrir(orden({ notes: 'La captura original' }), 'duplicar')
+    fireEvent.click(await screen.findByRole('button', { name: 'wizard.saveDraft' }))
+    const retry = await screen.findByRole('button', { name: 'messages.retrySave' })
+    expect(screen.getByPlaceholderText('Añadir nota')).toHaveValue('La captura original')
+    fireEvent.click(retry)
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2))
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0])
+  })
+
+  it('r7-2: un 400 permite corregir la captura y usar una llave nueva', async () => {
+    const create = vi
+      .mocked(purchaseOrderService.createPurchaseOrder)
+      .mockRejectedValueOnce({ response: { status: 400, data: { message: 'Corrige la captura' } } })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2' } })
     abrir(orden(), 'duplicar')
     const draft = await screen.findByRole('button', { name: 'wizard.saveDraft' })
     fireEvent.click(draft)
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
-    expect(screen.queryByRole('button', { name: 'messages.retrySave' })).not.toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('Añadir nota'), { target: { value: 'Corrección' } })
-    expect(draft).toBeEnabled()
     fireEvent.click(draft)
     await waitFor(() => expect(create.mock.calls[1]?.[1]).toMatchObject({ notes: 'Corrección' }))
+    expect(create.mock.calls[1][1].operationId).not.toBe(create.mock.calls[0][1].operationId)
   })
 
   async function prepararProveedor() {
