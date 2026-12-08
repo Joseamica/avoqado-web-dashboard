@@ -77,7 +77,7 @@ it('r27-5: Por enviar comes from its own route even when history fails', async (
   expect(requests).toHaveBeenCalledWith(pendingPath, { params: { page: 1, search: '' } })
 })
 
-it.each([500, undefined])('r27-5: pending error %s keeps its button and retries its own route', async code => {
+it.each([400, 422, 500, undefined])('pending error %s keeps its button and retries its own route', async code => {
   let recovered = false
   const requests = mount('?pendientes=1', path => {
     if (path === historyPath) return empty
@@ -107,11 +107,43 @@ it('labels and retries the pending count independently when both it and history 
   expect(requests.mock.calls.filter(([path]) => path === historyPath)).toHaveLength(1)
 })
 
-it.each(['', '?pendientes=1'])('r27-5: an old server hides Por enviar for the browser session (%s)', async search => {
+it('r28-5: after a 401 and a new login, Por enviar loads again in the same tab', async () => {
+  mount('?pendientes=1', () => {
+    throw { isAxiosError: true, response: { status: 401 } }
+  })
+  expect(await screen.findByText('loadFailure.forbidden')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'autoReview.pending' })).toBeVisible()
+  cleanup()
+  mount('?pendientes=1', () => returned)
+  expect(await screen.findByText('PO-TEST-1')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
+})
+
+it.each(['', '?pendientes=1'])('r28-5: after a temporary 403 Por enviar recovers when access returns (%s)', async search => {
+  let recovered = false
+  mount(search, (path, params) => {
+    if (path === historyPath) return empty
+    if (!recovered) throw { isAxiosError: true, response: { status: 403 } }
+    return params?.countOnly ? { pendingCount: 1 } : returned
+  })
+  expect(await screen.findByText(/loadFailure\.forbidden$/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'autoReview.pending' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: /retry/i })).toBeNull()
+  recovered = true
+  await act(async () => {
+    socket.emit('connect')
+  })
+  expect(await screen.findByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
+})
+
+it.each([
+  { status: 404, data: undefined, search: '' },
+  { status: 400, data: { message: 'Error de validación: El identificador no es válido' }, search: '?pendientes=1' },
+])('r28-5: missing endpoint ($status) hides Por enviar without retrying while the page is open', async ({ search, ...response }) => {
   vi.useFakeTimers()
   focusManager.setFocused(true)
   function oldServer(path: string) {
-    if (path === pendingPath) throw { isAxiosError: true, response: { status: 404 } }
+    if (path === pendingPath) throw { isAxiosError: true, response }
     return { data: returned.data }
   }
   const requests = mount(search, oldServer)
@@ -120,14 +152,17 @@ it.each(['', '?pendientes=1'])('r27-5: an old server hides Por enviar for the br
   expect(screen.queryByRole('button', { name: /autoReview\.(pending|filter)/ })).toBeNull()
   expect(screen.getByText('PO-TEST-1')).toBeVisible()
   expect(requests.mock.calls.filter(([path]) => path === pendingPath)).toHaveLength(1)
-  cleanup()
-  mount(search, oldServer)
+  act(() => {
+    socket.emit('connect')
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+  })
   await act(() => vi.advanceTimersByTimeAsync(15_000))
   expect(requests.mock.calls.filter(([path]) => path === pendingPath)).toHaveLength(1)
-  expect(requests.mock.calls.filter(([path]) => path === historyPath)).toEqual([
-    [historyPath, { params: {} }],
-    [historyPath, { params: {} }],
-  ])
+  cleanup()
+  mount('?pendientes=1', () => returned)
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
 })
 
 it('refreshes the bounded pending page when the socket misses a draft update', async () => {

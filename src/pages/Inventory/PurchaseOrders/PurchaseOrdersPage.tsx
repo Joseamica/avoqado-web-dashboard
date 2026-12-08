@@ -23,6 +23,7 @@ import { StaffRole } from '@/types'
 import DataTable from '@/components/data-table'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { falloDeCarga } from '@/lib/falloDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -71,6 +72,7 @@ export default function PurchaseOrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const pendingRequested = searchParams.get('pendientes') === '1'
   const [pendingPage, setPendingPage] = useState(1)
+  const [pendingUnavailable, setPendingUnavailable] = useState(false)
   const queryClient = useQueryClient()
   const { venue, fullBasePath } = useCurrentVenue()
   const zona = zonaValida(venue?.timezone)
@@ -134,8 +136,7 @@ export default function PurchaseOrdersPage() {
   )
 
   const venueId = venue?.id
-  const pendingUnavailableKey = `purchase-orders-pending-unavailable:${venueId}`
-  const showPending = !!venueId && !sessionStorage.getItem(pendingUnavailableKey)
+  const showPending = !!venueId && !pendingUnavailable
   const pendingOnly = pendingRequested && showPending
   const historyQuery = useQuery<OrdersResponse>({
     queryKey: ['purchase-orders', venueId, filters],
@@ -154,8 +155,14 @@ export default function PurchaseOrdersPage() {
           pendingOnly ? { page: pendingPage, search: debouncedSearchTerm } : { countOnly: true },
         )
       } catch (error) {
-        const status = isAxiosError(error) ? error.response?.status : undefined
-        if (status && status >= 400 && status < 500) sessionStorage.setItem(pendingUnavailableKey, '1')
+        const response = isAxiosError(error) ? error.response : undefined
+        // El router anterior trata «pending» como un purchaseOrderId y lo rechaza al validar el CUID.
+        if (
+          response?.status === 404 ||
+          (response?.status === 400 && response.data?.message === 'Error de validación: El identificador no es válido')
+        ) {
+          setPendingUnavailable(true)
+        }
         throw error
       }
     },
@@ -169,6 +176,7 @@ export default function PurchaseOrdersPage() {
   const listQuery = pendingOnly ? pendingQuery : historyQuery
   const { data: purchaseOrders, isLoading } = listQuery
   const pendingCount = pendingQuery.data?.pendingCount
+  const pendingForbidden = esSinPermiso(pendingQuery.error)
   useEffect(() => {
     if (!venueId || !socket) return
     const refresh = async () => {
@@ -912,9 +920,9 @@ export default function PurchaseOrdersPage() {
         {showPending && !pendingOnly && falloDeCarga(pendingQuery) && (
           <SummaryQueryBoundary
             isError
-            message={t('autoReview.pendingLoadError')}
+            message={pendingForbidden ? t('common:loadFailure.forbidden') : t('autoReview.pendingLoadError')}
             retryLabel={t('common:retry')}
-            onRetry={() => void pendingQuery.refetch()}
+            onRetry={pendingForbidden ? undefined : () => void pendingQuery.refetch()}
           >
             {null}
           </SummaryQueryBoundary>

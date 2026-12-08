@@ -453,7 +453,7 @@
     "emailUncertain": "Email not confirmed",
     "emailUncertainHelp": "We couldn’t confirm whether the email was sent. Check with the supplier before resending.",
     "cancelKeepsCap": "Its amount still counts toward today’s spending limit.",
-    "cancelNotifySupplier": "The supplier already has this order. Let them know you cancelled it.",
+    "cancelNotifySupplier": "If the supplier already received this order, let them know you cancelled it.",
     "emailFailed": "Email was not sent",
     "emailRecipientHelp": "The email was not sent: the supplier’s address is invalid. Correct it in Suppliers and resend the email.",
     "emailServiceHelp": "We couldn’t send the email. Try again later or contact the supplier directly",
