@@ -25,7 +25,11 @@ vi.mock('@/hooks/use-unit-translation', () => ({
 }))
 vi.mock('./components/POActions', () => ({ POActions: ({ onSave }: { onSave: () => void }) => <button onClick={onSave}>guardar</button> }))
 vi.mock('./components/InvoiceSection', () => ({ InvoiceSection: () => null }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '10:32' }) }))
+// Sólo se finge la hora; lo demás del módulo queda de verdad (otros componentes de la página lo usan).
+vi.mock('@/utils/datetime', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/utils/datetime')>()),
+  useVenueDateTime: () => ({ formatTime: () => '10:32' }),
+}))
 
 const order: PurchaseOrder = {
   id: 'po',
