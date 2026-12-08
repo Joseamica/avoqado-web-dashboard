@@ -246,11 +246,16 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const sucio = hasChanges || hasConfigChanges
   // Una vez enseñado, «Recargar» se queda hasta tocarlo: deshacer el único cambio no lo quita ni toma solo la lectura de otra persona
   // (Codex r18 #5).
-  const [desfaseVisto, setDesfaseVisto] = useState(false)
+  // Se recuerda QUÉ lectura lo causó, no un sí/no: al adoptar esa lectura («Recargar») se apaga solo, sin depender del orden en que
+  // React corre este efecto y la continuación de «Recargar» (visto en el navegador: con un sí/no el aviso volvía tras recargar).
+  const [desfaseVistoDe, setDesfaseVistoDe] = useState<string | null>(null)
+  const llaveDelGet = `${modoNuevo ? versionDelGet : ''}|${versionAparienciaDelGet ?? ''}`
+  const llaveDelBorrador = `${modoNuevo ? versionAlAbrir : ''}|${versionAparienciaAlAbrir ?? ''}`
   const desfaseAhora = desfasado && sucio
   useEffect(() => {
-    if (desfaseAhora) setDesfaseVisto(true)
-  }, [desfaseAhora])
+    if (desfaseAhora) setDesfaseVistoDe(llaveDelGet)
+  }, [desfaseAhora, llaveDelGet])
+  const desfaseVisto = desfaseVistoDe !== null && desfaseVistoDe !== llaveDelBorrador
   const avisoRecargar = conflicto ?? (desfaseAhora || desfaseVisto ? t('rolePermissions.dependencias.recargaLaPagina') : null)
   // Casillas y Apariencia en UNA petición (rumbo C): con el SERVIDOR que edita por cambios y manda la versión de la Apariencia.
   // Si no (SERVIDOR viejo, antes del corte, o SUPERADMIN en sólo lectura), la Apariencia va sola por su ruta de siempre.
@@ -307,7 +312,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setVersionAparienciaAlAbrir(undefined)
       setNoEditable(null)
       setEnDuda(false)
-      setDesfaseVisto(false)
+      setDesfaseVistoDe(null)
       setSearchTerm('')
       setExpandedCategories(new Set())
       setAppearanceOpen(false)
@@ -563,7 +568,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     setEnDuda(false)
     setPermisoNecesario(null)
     setHasChanges(false)
-    setDesfaseVisto(false)
+    setDesfaseVistoDe(null)
     // Los nombres que usan «Equipo» y la tabla: también cuando se perdió la respuesta y nadie los refrescó (Codex r18 #9).
     refrescarNombres()
     const rp = lp.value.data?.data.find(r => r.role === role)
