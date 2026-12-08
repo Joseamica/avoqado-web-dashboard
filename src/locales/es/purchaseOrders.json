@@ -449,6 +449,8 @@
     "sendingHelp": "La confirmación quedó guardada. Esta pantalla se actualiza cuando el correo sale.",
     "needsReviewHelp": "El correo quedó sin confirmación. Pide a soporte que compruebe este folio antes de volver a pedir la mercancía.",
     "reload": "No pudimos confirmar el resultado. Vuelve a abrir la orden para ver su estado.",
+    "materialChanged": "Cambió el nombre o el punto de reorden de un insumo. Cancela esta orden y vuelve a ejecutar el reorden.",
+    "reviewChanged": "La orden cambió. Revisa el resumen actualizado y los puntos de reorden antes de enviarla.",
     "noEmail": "El proveedor no tiene correo. Agrégalo en Proveedores para poder enviar.",
     "deliveryAddress": "Dirección de entrega",
     "quantity": "Cantidad",

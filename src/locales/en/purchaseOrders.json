@@ -449,6 +449,8 @@
     "sendingHelp": "Your confirmation is saved. This page updates when the email is sent.",
     "needsReviewHelp": "The email could not be confirmed. Ask support to check this order before ordering the goods again.",
     "reload": "We could not confirm the outcome. Reopen the order to check its status.",
+    "materialChanged": "An ingredient’s name or reorder point changed. Cancel this order and run automatic reordering again.",
+    "reviewChanged": "The order changed. Check the updated summary and reorder points before sending it.",
     "noEmail": "The supplier has no email. Add one under Suppliers before sending.",
     "deliveryAddress": "Delivery address",
     "quantity": "Quantity",

@@ -73,6 +73,7 @@ export default function AutoReorderSettings() {
       void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       toast({ title: t('autoReorder.runNowDone', { count: r.result.ordersCreated }) })
     },
+    onError: () => toast({ title: t('autoReorder.runNowFailed'), variant: 'destructive' }),
   })
 
   // Sin la lectura, guardar apagaría el reabasto y borraría el tope diario y la urgencia: el SERVIDOR reemplaza la configuración.

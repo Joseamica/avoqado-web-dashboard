@@ -1400,6 +1400,7 @@
     "save": "Guardar",
     "saved": "Configuración guardada",
     "runNow": "Ejecutar ahora",
+    "runNowFailed": "No se pudo ejecutar el reorden. Intenta de nuevo.",
     "runNowDone_one": "{{count}} orden lista para revisar",
     "runNowDone_other": "{{count}} órdenes listas para revisar",
     "urgency": {

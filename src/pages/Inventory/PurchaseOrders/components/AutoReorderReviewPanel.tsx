@@ -45,7 +45,13 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state }:
     if (!pending || (action === 'send' && sendBlockedReason)) return
     void lock(() => mutation.mutateAsync(action)).catch(() => undefined)
   }
-  const errorMessage = (mutation.error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message
+  const sendError = (mutation.error as { response?: { data?: { code?: string; message?: string } } } | null)?.response?.data
+  const errorMessage =
+    sendError?.code === 'AUTO_REORDER_MATERIAL_CHANGED'
+      ? t('autoReview.materialChanged')
+      : sendError?.code === 'AUTO_REORDER_REVIEW_CHANGED'
+        ? t('autoReview.reviewChanged')
+        : sendError?.message
   const money = (value: string) => `$${value}`
 
   return (

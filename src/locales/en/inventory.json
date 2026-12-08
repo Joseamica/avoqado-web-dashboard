@@ -1400,6 +1400,7 @@
     "save": "Save",
     "saved": "Settings saved",
     "runNow": "Run now",
+    "runNowFailed": "Automatic reordering could not run. Try again.",
     "runNowDone_one": "{{count}} order ready for review",
     "runNowDone_other": "{{count}} orders ready for review",
     "urgency": {
