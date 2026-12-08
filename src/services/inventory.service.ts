@@ -1114,7 +1114,11 @@ export async function getAutoReorderSettings(venueId: string): Promise<AutoReord
 }
 
 export async function updateAutoReorderSettings(venueId: string, config: AutoReorderConfig): Promise<{ config: AutoReorderConfig }> {
-  const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder`, config)
+  if (!navigator.onLine) throw new Error('Offline')
+  const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder`, config, {
+    repetible: false,
+    signal: AbortSignal.timeout(20_000),
+  })
   return data
 }
 

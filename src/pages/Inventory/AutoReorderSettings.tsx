@@ -56,6 +56,8 @@ export default function AutoReorderSettings() {
 
   const saveMut = useMutation({
     mutationFn: () => updateAutoReorderSettings(venueId!, config),
+    networkMode: 'always',
+    retry: false,
     onSuccess: guardado => {
       toast({ title: t('autoReorder.saved') })
       // D43 (Codex r3 #5): lo guardado pasa a ser la lectura y se suelta lo escrito aquí. Si no, un tope que otra pestaña quitó
