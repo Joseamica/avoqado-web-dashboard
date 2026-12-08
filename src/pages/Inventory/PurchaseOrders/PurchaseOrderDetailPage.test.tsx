@@ -25,6 +25,7 @@ vi.mock('@/hooks/use-unit-translation', () => ({
 }))
 vi.mock('./components/POActions', () => ({ POActions: ({ onSave }: { onSave: () => void }) => <button onClick={onSave}>guardar</button> }))
 vi.mock('./components/InvoiceSection', () => ({ InvoiceSection: () => null }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '10:32' }) }))
 
 const order: PurchaseOrder = {
   id: 'po',
@@ -63,7 +64,6 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   toast.mockReset()
-  sessionStorage.clear()
 })
 function mount(value: PurchaseOrder | Error = order) {
   vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
@@ -634,72 +634,8 @@ it('🔴 un «Dañado» cuyo PUT contesta un 200 ajeno no se da por guardado: se
   expect(screen.queryByText('details.damaged')).not.toBeInTheDocument()
 })
 
-it('🔴 el envío en duda que dejó la versión anterior del panel se suelta y se avisa una vez (Codex r14 #2)', async () => {
-  sessionStorage.setItem(
-    'avoqado:recepcion-en-duda:venue:po',
-    JSON.stringify({ llave: 'k1', items: [{ itemId: 'b', receivedQuantity: 2 }] }),
-  )
-  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio')
-  mount(conDos)
-  await screen.findByText('Azucar')
-
-  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-  expect(toast.mock.calls[0][0]).toMatchObject({ title: 'actions.receiveUnknownTitle', description: 'actions.receiveUnknown' })
-  expect(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
-  expect(envio).not.toHaveBeenCalled()
-})
-
-// hz:b269897f:D1, Codex r15 #1, #4 y #5: el aviso de un envío sin desenlace llega aunque la página se recargue, la sesión venza o la
-// orden tarde en cargar; nada se repite.
-const MARCA = 'avoqado:recepcion-en-duda:venue:po'
-
-it('🔴 la marca de duda se pone antes del envío y se quita cuando el SERVIDOR contesta', async () => {
-  let contestar: (v: unknown) => void = () => {}
-  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockReturnValue(new Promise(r => (contestar = r)) as any)
-  mount(conDos)
-  await screen.findByText('Azucar')
-  recibirEnDialogo('Azucar', '4')
-  guardar()
-
-  await waitFor(() => expect(sessionStorage.getItem(MARCA)).not.toBeNull())
-  // Mientras el envío sigue en curso, la marca es suya: no hay aviso de duda.
-  expect(toast).not.toHaveBeenCalled()
-  contestar({ success: true })
-  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-  expect(toast.mock.calls[0][0].description).toBe('actions.receiveSuccess')
-  expect(sessionStorage.getItem(MARCA)).toBeNull()
-})
-
-it('🔴 sin respuesta y sin poder releer, la marca se queda; al volver a abrir la orden ya cargada avisa una sola vez (recarga o 401)', async () => {
-  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(sinRespuesta())
-  mount(conDos)
-  await screen.findByText('Azucar')
-  recibirEnDialogo('Azucar', '4')
-  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValue(sinRespuesta())
-  guardar()
-  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-  expect(toast.mock.calls[0][0].description).toBe('actions.receiveUnknownNoReload')
-  expect(sessionStorage.getItem(MARCA)).not.toBeNull()
-  cleanup()
-  toast.mockReset()
-
-  // La página se recarga (o vuelve de «Iniciar sesión») y la orden sí carga, con las 4 que entraron.
-  mount({ ...conDos, items: [conDos.items[0], { ...conDos.items[1], quantityReceived: 4 }] })
-  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-  expect(toast.mock.calls[0][0]).toMatchObject({ title: 'actions.receiveUnknownTitle', description: 'actions.receiveUnknown' })
-  expect(sessionStorage.getItem(MARCA)).toBeNull()
-})
-
-it('🔴 si la orden no carga, el aviso de la marca no sale y la marca se queda para la siguiente vez (Codex r15 #4)', async () => {
-  sessionStorage.setItem(MARCA, '1')
-  mount(sinRespuesta())
-  await waitFor(() => expect(purchaseOrderService.getPurchaseOrder).toHaveBeenCalled())
-  await new Promise(r => setTimeout(r, 50))
-
-  expect(toast).not.toHaveBeenCalled()
-  expect(sessionStorage.getItem(MARCA)).toBe('1')
-})
-
+// hz:b269897f:D1 · La marca en la pestaña de r15 («No supimos si se guardó» al recargar) se quitó con el «¿Son otras?» del SERVIDOR
+// (founder 8-dic «A»): si alguien vuelve a capturar lo que ya entró, el SERVIDOR pregunta.
 it('🔴 sin saber si entró lo que llegó, el «Dañado» no salió: sigue marcado y el aviso lo nombra (Codex r15 #5)', async () => {
   vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(sinRespuesta())
   const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus')
@@ -714,4 +650,139 @@ it('🔴 sin saber si entró lo que llegó, el «Dañado» no salió: sigue marc
   expect(put).not.toHaveBeenCalled()
   expect(toast.mock.calls[0][0].description).toContain('actions.receiveStatusNotSent {"items":"Azucar"}')
   expect(screen.getByText('details.damaged')).toBeInTheDocument()
+})
+
+it('🔴 el envío en duda que dejó la versión anterior del panel se suelta y se avisa una vez (Codex r14 #2, r19 #2)', async () => {
+  sessionStorage.setItem(
+    'avoqado:recepcion-en-duda:venue:po',
+    JSON.stringify({ llave: 'k1', items: [{ itemId: 'b', receivedQuantity: 2 }] }),
+  )
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio')
+  mount(conDos)
+  await screen.findByText('Azucar')
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0]).toMatchObject({ title: 'actions.receiveUnknownTitle', description: 'actions.receiveUnknown' })
+  expect(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
+  expect(envio).not.toHaveBeenCalled()
+})
+
+// hz:b269897f:D1, founder 8-dic «A»: el SERVIDOR pregunta «¿Son otras?» si la misma cantidad entró hace minutos en ese renglón.
+// Datos que el SERVIDOR sí puede dar (Codex r19 #6): de 10 pedidas ya hay 4 recibidas a la vista y se capturan otras 4.
+const conAzucarEn4 = (
+  harina: Partial<PurchaseOrder['items'][number]> = { quantityReceived: 10, receiveStatus: PurchaseOrderItemStatus.RECEIVED },
+) =>
+  ({
+    ...order,
+    items: [
+      renglon('a', 'Harina', harina),
+      renglon('b', 'Azucar', { quantityReceived: 4, receiveStatus: PurchaseOrderItemStatus.RECEIVED }),
+    ],
+  }) as PurchaseOrder
+const repetida = () =>
+  Object.assign(new Error('409'), {
+    response: {
+      status: 409,
+      data: {
+        code: 'RECEIVE_LOOKS_REPEATED',
+        message: '¿Son otras?',
+        details: {
+          repetidos: [
+            { itemId: 'b', nombre: 'Azucar', cantidad: 4, unidad: 'KILOGRAM', recibidoEn: new Date().toISOString(), por: 'Ana López' },
+          ],
+        },
+      },
+    },
+  })
+
+it('🔴 «¿Son otras?»: pregunta sin borrar la captura; «Sí, llegaron otras» la manda otra vez con la confirmación', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValueOnce(repetida()).mockResolvedValueOnce({ success: true })
+  mount(conAzucarEn4())
+  await screen.findAllByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  // La pregunta sale de inmediato: no espera a releer la orden, aunque esa lectura no conteste (Codex r20 #2).
+  const lectura = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  const lecturas = lectura.mock.calls.length
+  lectura.mockImplementation(() => new Promise(() => {}))
+  guardar()
+
+  const ventana = await screen.findByRole('alertdialog')
+  expect(lectura).toHaveBeenCalledTimes(lecturas)
+  // El foco queda en la ventana, no en un botón: un Enter sostenido no quita ni manda nada (Codex r21 #2).
+  expect(ventana).toHaveFocus()
+  expect(within(ventana).getByText(/Ana López/)).toBeInTheDocument()
+  expect(toast).not.toHaveBeenCalled()
+  lectura.mockResolvedValue({ data: conAzucarEn4() } as any)
+  fireEvent.click(within(ventana).getByRole('button', { name: 'actions.receiveRepeatedConfirm' }))
+
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 4 }])
+  expect(envio.mock.calls[1][4]).toBe(true)
+  expect(envio.mock.calls[1][3]).not.toBe(envio.mock.calls[0][3])
+  expect(envio.mock.calls[0]).toHaveLength(4)
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
+})
+
+it('«Volver» cierra la ventana sin tocar la captura ni mandar nada; el siguiente «Guardar» manda lo mismo y vuelve a preguntar', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(repetida())
+  mount(conAzucarEn4())
+  await screen.findAllByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  guardar()
+
+  const ventana = await screen.findByRole('alertdialog')
+  // Con teclado se llega a la lista antes que a los botones, para poder leerla entera (Codex r24 #2).
+  expect(ventana.querySelector('[data-tour="po-receive-repeated-list"]')).toHaveAttribute('tabindex', '0')
+  expect(within(ventana).getByText('actions.receiveRepeatedHint')).toBeInTheDocument()
+  fireEvent.click(within(ventana).getByRole('button', { name: 'actions.receiveRepeatedBack' }))
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  expect(toast).not.toHaveBeenCalled()
+  expect(envio).toHaveBeenCalledTimes(1)
+  // Con teclado, el foco regresa a la tabla de artículos (Codex r22 #4) y NUNCA a un botón: la tecla que cerró la ventana, sostenida,
+  // no activa «Deshacer» ni nada más (Codex r23 #1).
+  const tabla = document.querySelector<HTMLElement>('[data-tour="po-items-table"]')!
+  await waitFor(() => expect(tabla).toHaveFocus())
+  fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+  fireEvent.keyUp(document.activeElement!, { key: 'Enter' })
+  expect(document.activeElement).toBe(tabla)
+  expect(within(tabla).getAllByRole('button', { name: 'actions.undo' }).length).toBeGreaterThan(0)
+  // La captura sigue igual: otro «Guardar» manda lo mismo, sin confirmación, y la pregunta vuelve.
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual(envio.mock.calls[0][2])
+  expect(envio.mock.calls[1]).toHaveLength(4)
+  expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+})
+
+it('🔴 con otro renglón y un «Dañado» en la captura, «Volver» no manda ni quita nada; ENCARGADO deshace lo repetido y lo demás sale con «Guardar» (Codex r17 a r21)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValueOnce(repetida()).mockResolvedValueOnce({ success: true })
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue({ success: true })
+  mount({ ...conAzucarEn4({}), items: [...conAzucarEn4({}).items, renglon('c', 'Sal')] } as PurchaseOrder)
+  await screen.findAllByText('Azucar')
+  recibirEnDialogo('Azucar', '4')
+  recibirEnDialogo('Harina', '3')
+  fireEvent.pointerDown(screen.getByText('Sal').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  const ventana = await screen.findByRole('alertdialog')
+  fireEvent.click(within(ventana).getByRole('button', { name: 'actions.receiveRepeatedBack' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  // Nada salió solo: ni lo demás ni el «Dañado».
+  expect(envio).toHaveBeenCalledTimes(1)
+  expect(put).not.toHaveBeenCalled()
+
+  // ENCARGADO quita él mismo lo repetido (Azucar) con «Deshacer» y guarda lo demás.
+  const filaDeLoCapturado = screen
+    .getAllByText('Azucar')
+    .map(n => n.closest('tr')!)
+    .find(r => within(r).queryByRole('button', { name: 'actions.undo' }))!
+  fireEvent.click(within(filaDeLoCapturado).getByRole('button', { name: 'actions.undo' }))
+  guardar()
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][2]).toEqual([{ itemId: 'a', receivedQuantity: 3, quantityReceivedBefore: 0 }])
+  expect(envio.mock.calls[1]).toHaveLength(4)
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+  expect(put.mock.calls[0][2]).toBe('c')
 })

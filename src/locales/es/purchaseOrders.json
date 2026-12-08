@@ -259,6 +259,12 @@
     "rejectReasonRequired": "El motivo de rechazo es requerido",
     "resubmit": "Corregir y reenviar",
     "receiveStatusNotSent": "Sin mandar (siguen marcados; toca «Guardar» otra vez): {{items}}.",
+    "receiveRepeatedTitle": "¿Son otras?",
+    "receiveRepeatedLine": "Hace {{minutos}} min, a las {{hora}}, ya se registraron {{cantidad}} {{unidad}} de {{item}}.",
+    "receiveRepeatedLineBy": "Hace {{minutos}} min, a las {{hora}}, {{por}} ya registró {{cantidad}} {{unidad}} de {{item}}.",
+    "receiveRepeatedBack": "Volver",
+    "receiveRepeatedHint": "Si son las mismas, toca «Volver» y quítalas de lo que vas a guardar con «Deshacer».",
+    "receiveRepeatedConfirm": "Sí, llegaron otras",
     "receiveUnknownTitle": "No supimos si se guardó",
     "receiveUnknown": "Así quedó la orden: revisa «Recibido». Si no aparece lo que capturaste, vuelve a capturarlo; no se suma dos veces.",
     "receiveUnknownNoReload": "Tampoco se pudo cargar cómo quedó la orden. Cuando vuelva la conexión, recarga la página y revisa «Recibido»; si no aparece lo que capturaste, vuelve a capturarlo. No se suma dos veces."

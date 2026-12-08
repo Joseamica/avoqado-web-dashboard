@@ -38,6 +38,19 @@ export function subtotalesPartidos(total: number, precio: number, recibido: numb
 
 export type Desenlace = 'GUARDADO' | 'DUDA' | 'RECHAZADO'
 
+/** Un renglón que el SERVIDOR cree repetido (409 `RECEIVE_LOOKS_REPEATED`, hz:b269897f:D1, founder 8-dic «A»). */
+export type RenglonRepetido = { itemId: string; nombre: string; cantidad: number; unidad: string; recibidoEn: string; por?: string }
+
+/** Los renglones del «¿Son otras?», o `null` si el rechazo es otro. */
+export function repetidosDe(error: any): RenglonRepetido[] | null {
+  const d = error?.response?.status === 409 ? error.response.data : null
+  const lista = d?.code === 'RECEIVE_LOOKS_REPEATED' ? (d.details?.repetidos ?? d.repetidos) : null
+  return Array.isArray(lista) && lista.length ? lista : null
+}
+
+/** Minutos desde que entró la entrega igual, al menos 1. */
+export const minutosDesde = (iso: string, ahora = Date.now()) => Math.max(1, Math.round((ahora - Date.parse(iso)) / 60_000))
+
 /**
  * Qué pasó con el envío:
  * - GUARDADO: el SERVIDOR dijo que entró (un 2xx con `success: true`).

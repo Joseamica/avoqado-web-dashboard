@@ -19,6 +19,16 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -28,10 +38,14 @@ import { POActions } from './components/POActions'
 import { getStatusBadgeColor } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { useVenueDateTime } from '@/utils/datetime'
 import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
 import {
   cantidadQueLlego,
   desenlaceDe,
+  repetidosDe,
+  minutosDesde,
+  type RenglonRepetido,
   faltaPorRecibir,
   subtotalesPartidos,
   type Desenlace,
@@ -65,6 +79,7 @@ const formatDateMx = (value?: string | Date | null) => {
 export default function PurchaseOrderDetailPage() {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { formatUnitWithQuantity } = useUnitTranslation()
+  const { formatTime } = useVenueDateTime()
   const { poId } = useParams<{ poId: string }>()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
   const navigate = useNavigate()
@@ -276,48 +291,31 @@ export default function PurchaseOrderDetailPage() {
   // la captura y relee la orden, que enseña si entró (hz:b269897f:D1, camino D, founder 8-dic). Volver a capturar no suma dos veces: si
   // el envío perdido entró (o entra después), el SERVIDOR ve otro «Recibido» y contesta «La orden cambió» sin escribir. Dañado / No se
   // tramitará siguen por el PUT de hoy, un renglón por petición.
-  // Marca en la pestaña «mandé una recepción y no supe cómo terminó» (hz:b269897f:D1, Codex r15 #1 y #4). Se pone ANTES del envío y
-  // se quita cuando el SERVIDOR contestó (entró o lo rechazó) o cuando el aviso salió con la orden releída. Si la página se recarga, la
-  // sesión vence (401 → «Iniciar sesión») o se sale a otra pantalla antes, al volver a ESTA orden ya cargada sale «No supimos si se
-  // guardó». Sólo avisa: nada se repite. La versión anterior del panel usaba la misma llave para su envío en duda: también avisa.
-  const marcaDeDuda = venue?.id && poId ? `avoqado:recepcion-en-duda:${venue.id}:${poId}` : null
-  const marca = {
-    poner: () => {
-      try {
-        if (marcaDeDuda) sessionStorage.setItem(marcaDeDuda, String(Date.now()))
-      } catch {
-        // Sin almacenamiento de la pestaña se pierde sólo el aviso tras recargar; el aviso de esta visita sale igual.
-      }
-    },
-    leer: () => {
-      try {
-        return marcaDeDuda ? sessionStorage.getItem(marcaDeDuda) : null
-      } catch {
-        return null
-      }
-    },
-    quitar: () => {
-      try {
-        if (marcaDeDuda) sessionStorage.removeItem(marcaDeDuda)
-      } catch {
-        // nada que hacer
-      }
-    },
-  }
-  // El aviso de esta misma visita ya salió con esa marca: el efecto de abajo no lo repite.
-  const avisoDado = useRef<string | null>(null)
+  // «¿Son otras?» (hz:b269897f:D1, founder 8-dic «A»): el SERVIDOR vio la misma cantidad recibida hace minutos en ese renglón. La
+  // ventana es como la de Square al recibir (vista el 8-dic; founder 8-dic tras r21): «Sí, llegaron otras» manda la captura otra vez
+  // con la confirmación y «Volver» sólo cierra la ventana. La captura NUNCA la toca la ventana: si eran las mismas, ENCARGADO las quita
+  // con «Deshacer». Un botón de regresar que quitaba renglones o mandaba el resto dio esquinas cinco rondas (r17 a r21).
+  const [repetida, setRepetida] = useState<RenglonRepetido[] | null>(null)
   const saveMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (opciones: { confirmarRepetida?: boolean } = {}) => {
       const items = Object.values(porGuardar)
       const pedidos = estadosPorGuardar
-      if (items.length) marca.poner()
       // Primero lo que llegó y después Dañado / No se tramitará: el PUT recalcula el estado de la orden al final con todos los
       // renglones, y un «Dañado» guardado antes podía cerrar la orden y hacer rechazar el envío (Codex r4 #1 y #3).
       let desenlace: Desenlace | null = null
       let errorDelEnvio: any = null
       if (items.length) {
         try {
-          desenlace = desenlaceDe({ ok: true, data: await purchaseOrderService.recibirEnvio(venue!.id, poId!, items, llaveNueva()) })
+          desenlace = desenlaceDe({
+            ok: true,
+            data: await purchaseOrderService.recibirEnvio(
+              venue!.id,
+              poId!,
+              items,
+              llaveNueva(),
+              ...(opciones.confirmarRepetida ? [true] : []),
+            ),
+          })
         } catch (error) {
           errorDelEnvio = error
           desenlace = desenlaceDe({ ok: false, error })
@@ -329,16 +327,15 @@ export default function PurchaseOrderDetailPage() {
       const resultados = await Promise.allSettled(
         estados.map(c => purchaseOrderService.updatePurchaseOrderItemStatus(venue!.id, poId!, c.itemId, c.cuerpo)),
       )
+      // «¿Son otras?»: nada entró y la pregunta sale YA, sin esperar la recarga (Codex r20 #2). Sólo sale si el «Ya recibidos» de cada
+      // renglón mandado es el del SERVIDOR: la ficha ya está al día en ellos.
+      const repetidos = desenlace === 'RECHAZADO' ? repetidosDe(errorDelEnvio) : null
       // La recarga se espera con tope (sin red quedaría en pausa) y «ya se recargó» sólo si llegó ESTA orden (un portal que contesta
       // 200 con otra cosa no cuenta).
-      const recarga = await Promise.race([
-        purchaseOrderQuery.refetch(),
-        new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS)),
-      ])
+      const recarga = repetidos
+        ? null
+        : await Promise.race([purchaseOrderQuery.refetch(), new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS))])
       const recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
-      // El SERVIDOR contestó (entró o lo rechazó) o el aviso sale con la orden ya releída: la marca sobra. Sin releer, se queda para avisar
-      // otra vez cuando la orden sí se vea.
-      if (items.length && (desenlace !== 'DUDA' || recargo)) marca.quitar()
       const porRenglon = estados.map((c, i) => ({ ...c, resultado: resultados[i] }))
       // hz:b269897f:D1 · «La orden cambió» en lo que llegó: otra persona movió la orden desde que se capturó y NO entró nada. Se borra
       // TODA la captura de esta recepción y ALMACÉN vuelve a teclear sobre la orden al día (como NetSuite y Business Central: rechazar
@@ -350,10 +347,15 @@ export default function PurchaseOrderDetailPage() {
       // Sin saber, los «Dañado» / «No se tramitará» NO salieron (sólo salen si lo que llegó entró): se quedan marcados para el siguiente
       // «Guardar» y el aviso los nombra (Codex r15 #5). Su PUT lleva lo que vio quien los marcó.
       const sinMandar = desenlace === 'DUDA' ? pedidos.map(c => c.nombre) : []
-      return { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar }
+      return { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar, repetidos }
     },
     onSuccess: resultado => {
-      const { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar } = resultado
+      const { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar, repetidos } = resultado
+      // Nada entró y nada se borra: la pregunta decide (los «Dañado» tampoco salieron y se quedan marcados).
+      if (repetidos) {
+        setRepetida(repetidos)
+        return
+      }
       // Un renglón se guardó sólo con el `success: true` del SERVIDOR; sin respuesta, 5xx, 408, 429 o un 200 ajeno (un portal) no se
       // sabe: se borra su marca como lo que llegó en duda y la orden releída lo dice (hz:b269897f:D1, Codex r14 #6).
       const sinSaber = (r: (typeof porRenglon)[number]) =>
@@ -402,7 +404,6 @@ export default function PurchaseOrderDetailPage() {
       const seGuardo = [...recibidos, ...guardados.map(r => r.nombre)]
       const recarga = t(recargo ? 'actions.receiveReloaded' : 'actions.receiveReloadFailed')
       if (desenlace === 'DUDA') {
-        avisoDado.current = marca.leer()
         toast({
           variant: 'destructive',
           title: t('actions.receiveUnknownTitle'),
@@ -436,23 +437,38 @@ export default function PurchaseOrderDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
     },
   })
-  // Al abrir la orden con la marca de un envío sin desenlace (recarga, sesión vencida, salida a otra pantalla o el envío guardado de la
-  // versión anterior): el aviso sale cuando ESTA orden ya se ve, y sólo entonces se quita la marca; si la orden no carga, la marca se
-  // queda para la siguiente vez (Codex r14 #2, r15 #1 y #4). Mientras un envío está en curso, la marca es suya y no se avisa.
-  const ordenVisible = purchaseOrderQuery.isSuccess && purchaseOrder?.id === poId
-  const enviando = saveMutation.isPending
-  useEffect(() => {
-    if (!ordenVisible || enviando) return
-    const valor = marca.leer()
-    if (valor === null || valor === avisoDado.current) return
-    marca.quitar()
-    toast({ variant: 'destructive', title: t('actions.receiveUnknownTitle'), description: t('actions.receiveUnknown') })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `marca` se arma en cada render con la misma llave
-  }, [ordenVisible, enviando, marcaDeDuda, toast, t])
-  const guardar = () => {
+  const guardar = (opciones: { confirmarRepetida?: boolean } = {}) => {
     // El error ya lo enseña `onError`; aquí sólo se evita la promesa rechazada sin atender.
-    candado(() => saveMutation.mutateAsync()).catch(() => {})
+    candado(() => saveMutation.mutateAsync(opciones)).catch(() => {})
   }
+  // Al cerrar «¿Son otras?» sin confirmar («Volver», Esc), el foco regresa a la tabla de artículos, donde están los «Deshacer»: quien
+  // usa teclado sigue dentro de la captura (Codex r22 #4). Nunca a un botón: una tecla sostenida lo activaría y cambiaría la captura
+  // sin que nadie lo pidiera, y el «Deshacer» de un renglón puede ya no existir (Codex r23 #1 y #3).
+  const confirmoRepetida = useRef(false)
+  const tablaDeArticulos = useRef<HTMLTableElement>(null)
+  const sonOtras = () => {
+    confirmoRepetida.current = true
+    setRepetida(null)
+    guardar({ confirmarRepetida: true })
+  }
+  const unidadDe = (r: RenglonRepetido) => {
+    const renglon = purchaseOrder?.items.find(i => i.id === r.itemId)
+    return renglon?.presentationName || formatUnitWithQuantity(r.cantidad, renglon?.unit ?? r.unidad, true)
+  }
+  // La versión anterior del panel guardaba en la pestaña su envío en duda para «Repetir». Esta versión ya no repite: al abrir la orden
+  // con ese envío guardado avisa una vez «No supimos si se guardó» y lo suelta; la orden releída enseña si entró (Codex r14 #2, r19 #2).
+  const envioViejo = venue?.id && poId ? `avoqado:recepcion-en-duda:${venue.id}:${poId}` : null
+  const ordenVisible = purchaseOrderQuery.isSuccess && purchaseOrder?.id === poId
+  useEffect(() => {
+    if (!ordenVisible || !envioViejo) return
+    try {
+      if (sessionStorage.getItem(envioViejo) === null) return
+      sessionStorage.removeItem(envioViejo)
+    } catch {
+      return
+    }
+    toast({ variant: 'destructive', title: t('actions.receiveUnknownTitle'), description: t('actions.receiveUnknown') })
+  }, [ordenVisible, envioViejo, toast, t])
   const bloqueada = saveMutation.isPending
 
   // Status badge
@@ -537,7 +553,7 @@ export default function PurchaseOrderDetailPage() {
             <POActions
               purchaseOrder={purchaseOrder}
               hasUnsavedChanges={hasUnsavedChanges}
-              onSave={guardar}
+              onSave={() => guardar()}
               isSaving={saveMutation.isPending}
               bloqueada={bloqueada}
             />
@@ -604,7 +620,7 @@ export default function PurchaseOrderDetailPage() {
           <CardContent className="p-0">
             {/* Mientras se guarda no se edita esta orden. Un fieldset deshabilitado apaga todos sus botones. */}
             <fieldset disabled={bloqueada} className="m-0 min-w-0 border-0 p-0">
-              <Table>
+              <Table ref={tablaDeArticulos} tabIndex={-1} data-tour="po-items-table">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent border-border/50">
                     <TableHead className="pl-8 py-5">{t('details.item')}</TableHead>
@@ -996,6 +1012,52 @@ export default function PurchaseOrderDetailPage() {
           })()}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={repetida !== null} onOpenChange={abierto => !abierto && setRepetida(null)}>
+        {/* El foco entra a la ventana, no a un botón: un Enter sostenido sobre «Guardar» no activa nada aquí (Codex r21 #2). */}
+        <AlertDialogContent
+          data-tour="po-receive-repeated"
+          className="max-h-[90dvh] overflow-y-auto"
+          onOpenAutoFocus={e => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement | null)?.focus()
+          }}
+          onCloseAutoFocus={e => {
+            const confirmo = confirmoRepetida.current
+            confirmoRepetida.current = false
+            if (confirmo || !tablaDeArticulos.current) return
+            e.preventDefault()
+            tablaDeArticulos.current.focus()
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('actions.receiveRepeatedTitle')}</AlertDialogTitle>
+            {/* La lista se desplaza sola y Safari no deja llegar con Tab a algo que sólo se desplaza: con `tabIndex` las flechas la
+                recorren antes de llegar a los botones (Codex r24 #2). */}
+            <AlertDialogDescription asChild>
+              <div tabIndex={0} data-tour="po-receive-repeated-list" className="max-h-[50vh] space-y-2 overflow-y-auto">
+                {(repetida ?? []).map(r => (
+                  <p key={r.itemId}>
+                    {t(r.por ? 'actions.receiveRepeatedLineBy' : 'actions.receiveRepeatedLine', {
+                      cantidad: r.cantidad,
+                      unidad: unidadDe(r),
+                      item: r.nombre,
+                      minutos: minutosDesde(r.recibidoEn),
+                      hora: formatTime(r.recibidoEn),
+                      por: r.por,
+                    })}
+                  </p>
+                ))}
+                <p>{t('actions.receiveRepeatedHint')}</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('actions.receiveRepeatedBack')}</AlertDialogCancel>
+            <AlertDialogAction onClick={sonOtras}>{t('actions.receiveRepeatedConfirm')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Facturas del proveedor sobre esta orden. Comprueban lo cobrado contra lo pedido;
           nunca cambian el costo de la mercancía. */}

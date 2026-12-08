@@ -399,10 +399,12 @@ export const purchaseOrderService = {
     poId: string,
     items: { itemId: string; receivedQuantity: number; quantityReceivedBefore?: number }[],
     llave: string,
+    /** «Sí, llegaron otras» tras el 409 `RECEIVE_LOOKS_REPEATED` (hz:b269897f:D1): la misma cantidad otra vez, a propósito. */
+    confirmarRepetida = false,
   ) => {
     const { data } = await api.post(
       `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/receive-delivery`,
-      { items },
+      confirmarRepetida ? { items, confirmarRepetida: true } : { items },
       { headers: { 'Idempotency-Key': llave }, repetible: false },
     )
     return data

@@ -259,6 +259,12 @@
     "rejectReasonRequired": "Rejection reason is required",
     "resubmit": "Fix and resubmit",
     "receiveStatusNotSent": "Not sent (still marked; tap «Save» again): {{items}}.",
+    "receiveRepeatedTitle": "Are these new ones?",
+    "receiveRepeatedLine": "{{minutos}} min ago, at {{hora}}, {{cantidad}} {{unidad}} of {{item}} were already received.",
+    "receiveRepeatedLineBy": "{{minutos}} min ago, at {{hora}}, {{por}} already received {{cantidad}} {{unidad}} of {{item}}.",
+    "receiveRepeatedBack": "Go back",
+    "receiveRepeatedHint": "If they are the same ones, go back and remove them from what you are about to save with \"Undo\".",
+    "receiveRepeatedConfirm": "Yes, more arrived",
     "receiveUnknownTitle": "We couldn't confirm it was saved",
     "receiveUnknown": "Here's the order as it is now: check «Received». If what you entered isn't there, enter it again; it won't be counted twice.",
     "receiveUnknownNoReload": "We also couldn't load the order. When you're back online, reload the page and check «Received»; if what you entered isn't there, enter it again. It won't be counted twice."
