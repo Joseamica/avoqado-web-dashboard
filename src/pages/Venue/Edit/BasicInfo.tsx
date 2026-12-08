@@ -260,6 +260,10 @@ export default function BasicInfo() {
         description: t('edit.toast.updateSuccessDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
+      // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
+      // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min.
+      queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
+      queryClient.invalidateQueries({ queryKey: ['organization', 'stats'] })
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
       // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
       // puede caer encima de algo a medio capturar (Codex r1-r5).

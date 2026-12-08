@@ -70,8 +70,9 @@ afterEach(() => {
   Object.defineProperty(window, 'location', { configurable: true, value: ubicacionReal })
 })
 
+let qc: QueryClient
 async function abrir() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
@@ -108,5 +109,15 @@ describe('Guardar la información del local (D5)', () => {
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
     expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending' }))
     expect(recargar).not.toHaveBeenCalled()
+  })
+
+  // hz:ddfcd1d0:D5 (Codex r7 #6): «Visión Global» usa la lista de sucursales de la organización (con su papel, almacén o tienda).
+  it('al guardar, la lista de sucursales de la organización se vuelve a pedir (Visión Global no cuenta un almacén recién marcado)', async () => {
+    await abrir()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['organization', 'venues'] }))
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['organization', 'stats'] })
   })
 })
