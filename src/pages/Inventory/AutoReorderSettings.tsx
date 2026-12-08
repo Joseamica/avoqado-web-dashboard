@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { useToast } from '@/hooks/use-toast'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -19,6 +20,7 @@ import {
   type AutoReorderSettingsResponse,
   type ReorderUrgency,
 } from '@/services/inventory.service'
+import { isPendingAutoReorder, type PurchaseOrder } from '@/services/purchaseOrder.service'
 
 const URGENCIES: ReorderUrgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 
@@ -53,6 +55,10 @@ export default function AutoReorderSettings() {
     retry: false,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: settingsKey })
+      void qc.invalidateQueries({
+        queryKey: ['purchase-order', venueId],
+        predicate: ({ queryKey }) => isPendingAutoReorder(qc.getQueryData<{ data: PurchaseOrder }>(queryKey)?.data),
+      })
     },
     onError: (err: any) => {
       toast({ title: err?.response?.data?.message ?? t('autoReorder.saveError'), variant: 'destructive' })
@@ -63,9 +69,15 @@ export default function AutoReorderSettings() {
     mutationFn: () => runAutoReorderNow(venueId!),
     networkMode: 'always',
     retry: false,
-    onSuccess: r => toast({ title: t('autoReorder.runNowDone', { orders: r.result.ordersCreated, emails: r.result.emailsSent }) }),
-    onError: (err: any) => {
-      toast({ title: err?.response?.data?.message ?? t('autoReorder.runNowError'), variant: 'destructive' })
+    onSuccess: r => {
+      void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+      toast({ title: t('autoReorder.runNowDone', { count: r.result.ordersCreated }) })
+    },
+    onError: error => {
+      const response = isAxiosError<{ code?: string; message?: string }>(error) ? error.response?.data : undefined
+      const fallback = error instanceof Error && error.message === 'Offline' ? 'autoReorder.runNowError' : 'autoReorder.runNowFailed'
+      const title = response?.code === 'AUTO_REORDER_BUSY' ? t('autoReorder.runNowBusy') : (response?.message ?? t(fallback))
+      toast({ title, variant: 'destructive' })
     },
   })
 

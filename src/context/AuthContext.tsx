@@ -1,3 +1,4 @@
+import { GOOGLE_PURCHASE_RETURN_KEY, purchaseOrderReturnPath } from '@/lib/googleSignupIntent'
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -953,7 +954,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // Google OAuth login
   const loginWithGoogle = useCallback(async (): Promise<void> => {
     try {
-      if (new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp') sessionStorage.setItem('avoqado_support_google_intent', '1')
+      const returnTo = new URLSearchParams(location.search).get('returnTo')
+      const purchaseReturn = purchaseOrderReturnPath(returnTo)
+      if (purchaseReturn) sessionStorage.setItem(GOOGLE_PURCHASE_RETURN_KEY, purchaseReturn)
+      else sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
+      if (returnTo === '/support/whatsapp') sessionStorage.setItem('avoqado_support_google_intent', '1')
       else sessionStorage.removeItem('avoqado_support_google_intent')
       // Get Google auth URL
       const { authUrl } = await authService.getGoogleAuthUrl()
@@ -961,6 +966,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Redirect to Google OAuth
       window.location.href = authUrl
     } catch (error: any) {
+      sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
       sessionStorage.removeItem('avoqado_support_google_intent')
       toast({
         title: t('toast.auth_error_title'),

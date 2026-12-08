@@ -281,6 +281,8 @@
     "resubmit": "Corregir y reenviar"
   },
   "items": {
+    "count_one": "{{count}} artículo",
+    "count_other": "{{count}} artículos",
     "rawMaterial": "Material",
     "quantityOrdered": "Cantidad Ordenada",
     "quantityReceived": "Cantidad Recibida"
@@ -476,5 +478,48 @@
       "tooManyLines": "Esta factura tiene {{total}} renglones. La recepción desde XML admite hasta 200 y esta vista muestra los primeros 201. Revisa el XML completo y usa órdenes manuales para esta compra.",
       "explicitPresentation": "Esta unidad del XML necesita una presentación con equivalencia explícita. Configúrala en el insumo; para productos de reventa usa una orden manual."
     }
+  },
+  "autoReview": {
+    "ordersMenu": "Pedidos",
+    "pending": "Por enviar",
+    "filter_other": "Por enviar ({{count}})",
+    "filter_one": "Por enviar ({{count}})",
+    "sending": "Enviando correo…",
+    "emailSent": "Correo enviado",
+    "pendingLoadError": "No pudimos cargar el contador de «Por enviar».",
+    "emailUncertain": "Correo sin confirmar",
+    "emailUncertainHelp": "No pudimos confirmar si el correo salió. Pregúntale al proveedor antes de reenviar.",
+    "cancelKeepsCap": "Su importe sigue contando para el tope del día en que se confirmó.",
+    "cancelNotifySupplier": "Si el proveedor ya recibió este pedido, avísale que lo cancelaste.",
+    "emailFailed": "El correo no salió",
+    "emailRecipientHelp": "El correo no salió: la dirección del proveedor no es válida. Corrígela en Proveedores y vuelve a enviar el correo.",
+    "emailServiceHelp": "No pudimos mandar el correo. Intenta más tarde o avísale al proveedor",
+    "resendUnconfirmed": "No pudimos confirmar si el reenvío salió.",
+    "resendConfirmation": "¿Reenviar el pedido a {{proveedor}}? Si ya lo recibió, le llegará otra vez.",
+    "resendBlocked": {
+      "ORDER_NOT_SENT": "Sólo puedes reenviar el correo mientras la orden siga Enviada y sin recepción.",
+      "DEMO": "El correo no se puede reenviar desde una sucursal demo.",
+      "NO_EMAIL": "El proveedor no tiene correo. Agrégalo en Proveedores para poder reenviar.",
+      "NO_SUMMARY": "Esta orden no tiene un resumen de compra que se pueda reenviar."
+    },
+    "resendEmail": "Reenviar correo",
+    "reload": "No pudimos confirmar el resultado. Vuelve a abrir la orden para ver su estado.",
+    "materialChanged": "Cambió el nombre o el punto de reorden de un insumo. Cancela este pedido y toca «Ejecutar ahora» en «Re-orden automático».",
+    "recentRejection": "Se rechazó un pedido de uno de estos insumos en los últimos 14 días. Puedes cancelar este borrador y tocar «Ejecutar ahora» en «Re-orden automático» para preparar un pedido con los insumos que sí se pueden reordenar.",
+    "reviewChanged": "La orden cambió. Revisa el resumen actualizado y los puntos de reorden antes de enviarla.",
+    "noEmail": "El proveedor no tiene correo. Agrégalo en Proveedores para poder enviar.",
+    "deliveryAddress": "Dirección de entrega",
+    "quantity": "Cantidad",
+    "unitPrice": "Precio por unidad",
+    "subtotal": "Subtotal",
+    "tax": "IVA",
+    "total": "Total con IVA",
+    "send": "Enviar al proveedor",
+    "disabledHelp": "El reorden automático está apagado. Actívalo en «Re-orden automático» para enviar esta orden.",
+    "planRequiredHelp": "El reorden automático no está incluido en tu plan actual. Revisa Tu plan para activarlo y enviar esta orden.",
+    "cancelHelp": "La orden se quitará de los recordatorios y el proveedor no recibirá este correo.",
+    "cancelReason": "Borrador automático cancelado antes de enviar",
+    "page_one": "Página {{page}} de {{pages}} · {{count}} orden",
+    "page_other": "Página {{page}} de {{pages}} · {{count}} órdenes"
   }
 }
