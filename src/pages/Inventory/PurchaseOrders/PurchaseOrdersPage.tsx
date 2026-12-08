@@ -6,6 +6,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useAuth } from '@/context/AuthContext'
+import { useSocket } from '@/context/SocketContext'
 import {
   purchaseOrderService,
   PurchaseOrder,
@@ -62,6 +63,7 @@ export default function PurchaseOrdersPage() {
   const queryClient = useQueryClient()
   const { venue, fullBasePath } = useCurrentVenue()
   const { staffInfo } = useAuth()
+  const { socket } = useSocket()
   const { toast } = useToast()
   const isSuperAdmin = staffInfo?.role === StaffRole.SUPERADMIN
   const { start: startPurchaseOrderTour } = usePurchaseOrderTour()
@@ -126,7 +128,27 @@ export default function PurchaseOrdersPage() {
     queryFn: () => purchaseOrderService.getPurchaseOrders(venue!.id, filters),
     enabled: !!venue,
     placeholderData: keepPreviousData,
+    // A socket follows the signed-in venue, which can differ from the open page.
+    refetchInterval: pendingOnly ? 5_000 : false,
   })
+  const venueId = venue?.id
+  useEffect(() => {
+    if (!venueId || !socket) return
+    const refresh = async () => {
+      const queryKey = ['purchase-orders', venueId]
+      await queryClient.cancelQueries({ queryKey })
+      await queryClient.invalidateQueries({ queryKey })
+    }
+    const onReturned = (event?: { venueId: string }) => {
+      if (event?.venueId === venueId) void refresh()
+    }
+    socket.on('auto_reorder_returned_to_review', onReturned)
+    socket.on('connect', refresh)
+    return () => {
+      socket.off('auto_reorder_returned_to_review', onReturned)
+      socket.off('connect', refresh)
+    }
+  }, [venueId, socket, queryClient])
   const { data: purchaseOrders, isLoading } = listQuery
   const pagination = purchaseOrders?.pagination
   const pendingPages = Math.max(1, Math.ceil((pagination?.total ?? 0) / (pagination?.pageSize ?? 20)))
