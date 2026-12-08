@@ -317,7 +317,14 @@ export default function PurchaseOrderDetailPage() {
     },
     onSuccess: resultado => {
       const { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos } = resultado
-      const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled')
+      // Un renglón se guardó sólo con el `success: true` del SERVIDOR; sin respuesta, 5xx, 408, 429 o un 200 ajeno (un portal) no se
+      // sabe: se borra su marca como lo que llegó en duda y la orden releída lo dice (hz:b269897f:D1, Codex r14 #6).
+      const sinSaber = (r: (typeof porRenglon)[number]) =>
+        r.resultado.status === 'fulfilled'
+          ? desenlaceDe({ ok: true, data: r.resultado.value }) !== 'GUARDADO'
+          : desenlaceDe({ ok: false, error: r.resultado.reason }) === 'DUDA'
+      const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled' && !sinSaber(r))
+      const enDuda = porRenglon.filter(sinSaber)
       const renglonCambio = porRenglon.filter(r => r.resultado.status === 'rejected' && cambioLaOrden(r.resultado.reason))
       // Sin saber si entró, la captura se borra igual que con «La orden cambió»: ALMACÉN mira la orden releída y vuelve a capturar lo
       // que no aparezca.
@@ -332,10 +339,10 @@ export default function PurchaseOrderDetailPage() {
             return resto
           })
         }
-        if (guardados.length || renglonCambio.length) {
+        if (guardados.length || renglonCambio.length || enDuda.length) {
           setCambiosDeEstado(prev => {
             const resto = { ...prev }
-            ;[...guardados, ...renglonCambio].forEach(r => delete resto[r.itemId])
+            ;[...guardados, ...renglonCambio, ...enDuda].forEach(r => delete resto[r.itemId])
             return resto
           })
         }
@@ -346,7 +353,10 @@ export default function PurchaseOrderDetailPage() {
           : t('actions.receiveFailedItem', { item: nombre, reason: error.response.data?.message || t('actions.receiveError') })
       const fallas = [
         ...(desenlace === 'RECHAZADO' ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
-        ...porRenglon.flatMap(r => (r.resultado.status === 'rejected' ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [])),
+        ...enDuda.map(r => t('actions.receiveUnknownItem', { item: r.nombre })),
+        ...porRenglon.flatMap(r =>
+          r.resultado.status === 'rejected' && !sinSaber(r) ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [],
+        ),
         ...(laOrdenCambio ? [t('actions.receiveOrderChanged')] : []),
         ...(renglonCambio.length ? [t('actions.receiveItemsChanged')] : []),
       ]
@@ -383,6 +393,19 @@ export default function PurchaseOrderDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
     },
   })
+  // La versión anterior del panel guardaba en la pestaña el envío en duda para «Repetir». Al llegar esta versión ese envío ya no se
+  // repite: se suelta y se avisa igual que una respuesta perdida, para que nadie lo dé por perdido sin mirar «Recibido» (Codex r14 #2).
+  useEffect(() => {
+    if (!venue?.id || !poId) return
+    const vieja = `avoqado:recepcion-en-duda:${venue.id}:${poId}`
+    try {
+      if (sessionStorage.getItem(vieja) === null) return
+      sessionStorage.removeItem(vieja)
+    } catch {
+      return
+    }
+    toast({ variant: 'destructive', title: t('actions.receiveUnknownTitle'), description: t('actions.receiveUnknown') })
+  }, [venue?.id, poId, toast, t])
   const guardar = () => {
     // El error ya lo enseña `onError`; aquí sólo se evita la promesa rechazada sin atender.
     candado(() => saveMutation.mutateAsync()).catch(() => {})

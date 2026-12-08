@@ -601,7 +601,7 @@ it('un 2xx que no es el del servidor (sin success:true) tampoco da por recibido'
   expect(toast.mock.calls[0][0].title).toBe('actions.receiveUnknownTitle')
 })
 
-it('un rechazo del servidor (401, 403, 400) no entró: la captura se queda y dice el motivo', async () => {
+it('un 403 del servidor no entró: la captura se queda y dice el motivo', async () => {
   vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(rechazo(403, undefined, 'Te falta el permiso de recibir'))
   mount(conDos)
   await screen.findByText('Azucar')
@@ -611,4 +611,37 @@ it('un rechazo del servidor (401, 403, 400) no entró: la captura se queda y dic
   await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
   expect(toast.mock.calls[0][0].description).toContain('Te falta el permiso de recibir')
   expect(screen.getByRole('button', { name: 'actions.undo' })).toBeInTheDocument()
+})
+
+it('🔴 un «Dañado» cuyo PUT contesta un 200 ajeno no se da por guardado: se borra su marca y dice que no se supo (Codex r14 #6)', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockResolvedValue('<html>portal</html>' as any)
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '2')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  const aviso = toast.mock.calls[0][0].description
+  expect(aviso).toContain('actions.receiveSavedItems {"items":"Harina"}')
+  expect(aviso).toContain('actions.receiveUnknownItem {"item":"Azucar"}')
+  expect(aviso).not.toContain('actions.receiveSuccess')
+  expect(screen.queryByText('details.damaged')).not.toBeInTheDocument()
+})
+
+it('🔴 el envío en duda que dejó la versión anterior del panel se suelta y se avisa una vez (Codex r14 #2)', async () => {
+  sessionStorage.setItem(
+    'avoqado:recepcion-en-duda:venue:po',
+    JSON.stringify({ llave: 'k1', items: [{ itemId: 'b', receivedQuantity: 2 }] }),
+  )
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio')
+  mount(conDos)
+  await screen.findByText('Azucar')
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(toast.mock.calls[0][0]).toMatchObject({ title: 'actions.receiveUnknownTitle', description: 'actions.receiveUnknown' })
+  expect(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
+  expect(envio).not.toHaveBeenCalled()
 })
