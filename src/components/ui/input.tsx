@@ -77,9 +77,14 @@ function AvisoDeNumero({ campo }: { campo: React.RefObject<HTMLInputElement | nu
     let cuadro = 0
     // Si el campo deja de verse (quedó detrás de la cabecera o salió por un lado de la tabla), el letrero se esconde. Lo dice el
     // navegador, que recorta contra TODAS las zonas que lo contienen y en los dos ejes (hz:e0204fcf:D2); sin vigía, como antes.
+    // Nace visible: en el caso común el campo está a la vista y el lector de pantalla anuncia el aviso al montarse.
     let seVe = true
+    // Área > 0, no «se tocan»: al ras de la cabecera el navegador da `isIntersecting` con cero píxeles a la vista. El umbral del 1 %
+    // hace que avise también al llegar a ese ras (medido en Chrome el 8-dic).
     const vigia =
-      typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(es => void (seVe = es[es.length - 1].isIntersecting))
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(es => void (seVe = es[es.length - 1].intersectionRatio > 0), { threshold: [0, 0.01] })
     if (campo.current) vigia?.observe(campo.current)
     const colocar = () => {
       const el = letrero.current

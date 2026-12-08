@@ -149,15 +149,18 @@ it('si el campo deja de verse (detrás de la cabecera o fuera por un lado), el l
     expect(vigias).toHaveLength(1)
     expect(vigias[0].campo).toBe(campo)
     expect(aviso.style.visibility).toBe('')
-    const seVe = (si: boolean) =>
+    const seVe = (si: boolean, area = si ? 1 : 0) =>
       act(() => {
-        vigias[0].avisar([{ isIntersecting: si } as IntersectionObserverEntry], {} as IntersectionObserver)
+        vigias[0].avisar([{ isIntersecting: si, intersectionRatio: area } as IntersectionObserverEntry], {} as IntersectionObserver)
         vi.advanceTimersByTime(50)
       })
     seVe(false) // la fila quedó detrás de la cabecera, o la celda salió por un lado
     expect(aviso.style.visibility).toBe('hidden')
     seVe(true) // regresó
     expect(aviso.style.visibility).toBe('')
+    seVe(true, 0) // al ras de la cabecera: el navegador dice que se tocan, pero no se ve ni un píxel (Codex D2 r1 #1)
+    expect(aviso.style.visibility).toBe('hidden')
+    seVe(true)
     act(() => void vi.advanceTimersByTime(8000))
     expect(screen.queryByRole('alert')).toBeNull()
     expect(vigias[0].apagado).toBe(true) // se fue el letrero: el vigía también
