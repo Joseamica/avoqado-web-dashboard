@@ -22,7 +22,7 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'comprad
 vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn(), createSupplier: vi.fn() } }))
 const can = vi.hoisted(() => vi.fn(() => true))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can }) }))
-vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() } }))
+vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() }, getRawMaterialPresentations: vi.fn() }))
 vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
@@ -42,7 +42,7 @@ vi.mock('@/services/purchaseOrder.service', async importOriginal => {
 
 import { useState } from 'react'
 import api from '@/api'
-import { rawMaterialsApi } from '@/services/inventory.service'
+import { getRawMaterialPresentations, rawMaterialsApi } from '@/services/inventory.service'
 import { getProducts } from '@/services/menu.service'
 import { formatPrice, getCurrentPurchaseOrder, purchaseOrderService, type PurchaseOrder } from '@/services/purchaseOrder.service'
 import { supplierService } from '@/services/supplier.service'
@@ -83,6 +83,7 @@ describe('Orden de compra: impuesto', () => {
     vi.clearAllMocks()
     vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [] } as never)
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
+    vi.mocked(getRawMaterialPresentations).mockResolvedValue([])
     vi.mocked(getProducts).mockResolvedValue([])
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'po2' } } as never)
     vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValue({ data: {} } as never)
@@ -583,6 +584,9 @@ describe('Guardado por apertura', () => {
           },
         },
       })
+      .mockRejectedValueOnce({
+        response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details: { id: 'po3', orderNumber: 'OC-3' } } },
+      })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
     abrir(orden(), 'duplicar')
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
@@ -593,9 +597,12 @@ describe('Guardado por apertura', () => {
     )
     expect(crear).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'messages.createDuplicateAnyway' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-2', description: 'messages.createSuccess' }))
-    expect(crear.mock.calls[1][1]).toMatchObject({ ...crear.mock.calls[0][1], operationId: expect.any(String), allowDuplicate: true })
+    expect(await screen.findByText(/messages.duplicateCreate .*OC-3/)).toBeInTheDocument()
+    expect(crear.mock.calls[1][1]).toMatchObject({ ...crear.mock.calls[0][1], operationId: expect.any(String), allowDuplicateOf: ['po1'] })
     expect(crear.mock.calls[1][1].operationId).not.toBe(crear.mock.calls[0][1].operationId)
+    fireEvent.click(screen.getByRole('button', { name: 'messages.createDuplicateAnyway' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-2', description: 'messages.createSuccess' }))
+    expect(crear.mock.calls[2][1].allowDuplicateOf).toEqual(['po1', 'po3'])
   })
 
   it('r8-2: la captura queda editable y al corregirla confirma con los datos nuevos', async () => {
@@ -617,15 +624,41 @@ describe('Guardado por apertura', () => {
     fireEvent.click(submit)
     await waitFor(() => expect(crear).toHaveBeenCalledTimes(2))
     expect(crear.mock.calls[1][1].items[0].quantityOrdered).toBe(3)
-    expect(crear.mock.calls[1][1].allowDuplicate).toBeUndefined()
+    expect(crear.mock.calls[1][1]).not.toHaveProperty('allowDuplicateOf')
   })
 
-  it.each([400, 409, 422])('r8-6: muestra el mensaje del servidor para un %s de guardado', async status => {
+  it.each([400, 404, 409, 422, 429])('r9-5: muestra el mensaje del servidor para un %s de guardado', async status => {
     const message = 'La unidad de compra es incompatible con la unidad del insumo.'
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValueOnce({ response: { status, data: { message } } })
     abrir(orden(), 'duplicar')
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: message, variant: 'destructive' }))
+  })
+
+  it('r9-4: Duplicar muestra 2 Caja y envía la presentación para que el servidor tome su factor vigente', async () => {
+    vi.mocked(getRawMaterialPresentations).mockResolvedValue([{ name: 'Caja', factorToBase: '24' }] as never)
+    abrir(
+      orden({
+        items: [
+          {
+            rawMaterialId: 'rm1',
+            quantityOrdered: '2',
+            unitPrice: '100',
+            unit: 'KILOGRAM',
+            presentationName: 'Caja',
+            presentationFactor: '12',
+          },
+        ],
+      }),
+      'duplicar',
+    )
+    expect(await screen.findByRole('combobox', { name: 'Unidad de compra' })).toHaveDisplayValue('Caja')
+    expect(screen.getAllByPlaceholderText('0')[0]).toHaveValue('2')
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+    const [item] = vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1].items
+    expect(item).toMatchObject({ quantityOrdered: 2, presentationName: 'Caja' })
+    expect(item).not.toHaveProperty('presentationFactor')
   })
 
   it.each([undefined, 408, 502, 503, 504])('r8-7: relee Pedidos ante respuesta incierta (%s)', async status => {
@@ -770,6 +803,55 @@ describe('Guardado por apertura', () => {
     fireEvent.change(await screen.findByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
     return screen.getByRole('button', { name: 'wizard.saveSupplier' })
   }
+
+  it('r9-3: ignora el aviso de X cuando el alta atrasada del proveedor Y cambia la captura', async () => {
+    let finishSupplier!: (value: Awaited<ReturnType<typeof supplierService.createSupplier>>) => void
+    let rejectOrder!: (error: unknown) => void
+    const suppliers = [{ id: 'sup-x', name: 'Proveedor X' }]
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: suppliers } as never)
+    vi.mocked(supplierService.createSupplier).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishSupplier = resolve
+        }),
+    )
+    const createOrder = vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectOrder = reject
+        }),
+    )
+
+    abrir(orden(), 'duplicar')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
+    const buscar = await screen.findByPlaceholderText('wizard.searchSupplierPlaceholder')
+    await user.type(buscar, 'Proveedor Y')
+    await user.click(await screen.findByRole('button', { name: /wizard.createSupplier/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.saveSupplier' }))
+    await waitFor(() => expect(finishSupplier).toBeDefined())
+
+    await user.click(screen.getByRole('button', { name: 'Seleccionar proveedor' }))
+    await user.clear(screen.getByPlaceholderText('wizard.searchSupplierPlaceholder'))
+    await user.click(await screen.findByRole('option', { name: 'Proveedor X' }))
+    const submit = screen.getByRole('button', { name: 'wizard.submit' })
+    fireEvent.click(submit)
+    await waitFor(() => expect(createOrder.mock.calls[0]?.[1]).toMatchObject({ supplierId: 'sup-x' }))
+
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [...suppliers, { id: 'sup-y', name: 'Proveedor Y' }] } as never)
+    await act(async () => finishSupplier({ data: { id: 'sup-y' } } as never))
+    await within(screen.getByText('Nombre de proveedor').parentElement!).findByText('Proveedor Y')
+    await act(async () =>
+      rejectOrder({
+        response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details: { id: 'po-x', orderNumber: 'OC-X' } } },
+      }),
+    )
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(screen.queryByRole('button', { name: 'messages.createDuplicateAnyway' })).not.toBeInTheDocument()
+    fireEvent.click(submit)
+    await waitFor(() => expect(createOrder.mock.calls[1]?.[1]).toMatchObject({ supplierId: 'sup-y' }))
+    expect(createOrder).toHaveBeenCalledTimes(2)
+  })
 
   it('r6-7: sin red el alta de proveedor sale una vez con plazo, sin esperar la reconexión', async () => {
     const real = await vi.importActual<typeof import('@/services/supplier.service')>('@/services/supplier.service')

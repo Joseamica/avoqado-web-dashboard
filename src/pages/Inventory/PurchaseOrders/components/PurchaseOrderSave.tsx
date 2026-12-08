@@ -13,7 +13,7 @@ type SaveResponse = { data?: { id?: string; orderNumber?: string } }
 type SaveRequest<T> = {
   venueId: string
   orderId?: string
-  data: T & { operationId: string; status?: string; allowDuplicate?: boolean }
+  data: T & { operationId: string; status?: string; allowDuplicateOf?: string[] }
 }
 
 const cannotSettleEarlierAttempt = (response?: SaveErrorResponse) =>
@@ -30,15 +30,20 @@ export function usePurchaseOrderSave<T>({
   onSuccess: (response: SaveResponse) => void
   errorMessage: string
   operationId?: string
-  createConfirmation?: { orderBasePath: string; canConfirm: boolean; canCreate: boolean }
+  createConfirmation?: { orderBasePath: string; canConfirm: boolean; onConfirm: (attempt: number) => void }
 }) {
   const { t } = useTranslation('purchaseOrders')
   const { toast } = useToast()
   const client = useQueryClient()
-  const operationId = useRef(openingId ?? '')
+  const firstOperationId = useRef(openingId)
+  const attempt = useRef(0)
   const [uncertain, setUncertain] = useState<SaveRequest<T>>()
-  const [duplicate, setDuplicate] = useState<{ request: SaveRequest<T>; order: DuplicateOrder }>()
-  const clearDuplicate = useCallback(() => setDuplicate(undefined), [])
+  const [duplicate, setDuplicate] = useState<{ attempt: number; reviewed: string[]; order: DuplicateOrder }>()
+  const invalidateAttempt = useCallback(() => {
+    attempt.current++
+    setDuplicate(undefined)
+    setUncertain(undefined)
+  }, [])
   const [conflict, setConflict] = useState<{ request: SaveRequest<T>; reusedKey: boolean }>()
   const [orderDeleted, setOrderDeleted] = useState(false)
   const inFlight = useRef(false)
@@ -73,31 +78,44 @@ export function usePurchaseOrderSave<T>({
   const submit = (request: SaveRequest<T>) => {
     if (inFlight.current || conflict || orderDeleted) return
     inFlight.current = true
+    const sent = ++attempt.current
     // Per-call callbacks are disposed with the form. Cache invalidation above uses the original request even after close.
     mutation.mutate(request, {
-      onSuccess,
+      onSuccess: response => {
+        if (attempt.current === sent) onSuccess(response)
+      },
       onError: error => {
+        if (attempt.current !== sent) return
         const response = (error as { response?: SaveErrorResponse } | null)?.response
         const code = response?.data?.code
+        const status = response?.status
+        const message =
+          status != null && status >= 400 && status < 500 && typeof response?.data?.message === 'string'
+            ? response.data.message.trim()
+            : undefined
         if (guardadoSinConfirmar(error)) {
           setDuplicate(undefined)
           setUncertain(request)
+          if (message) toast({ description: message, variant: 'destructive' })
           return
         }
         if (uncertain && cannotSettleEarlierAttempt(response)) {
           toast({
-            description: code === 'PURCHASE_ORDER_ACTOR_CHANGED' ? t('messages.createAccountChanged') : errorMessage,
+            description: message || (code === 'PURCHASE_ORDER_ACTOR_CHANGED' ? t('messages.createAccountChanged') : errorMessage),
             variant: 'destructive',
           })
           return
         }
-        operationId.current = ''
         setUncertain(undefined)
         setDuplicate(undefined)
-        if (response?.status === 409 && code === 'PURCHASE_ORDER_DUPLICATE' && createConfirmation) {
+        if (response?.status === 409 && code === 'PURCHASE_ORDER_DUPLICATE' && request.data.status === 'CONFIRMED' && createConfirmation) {
           const order = response.data?.details
           if (typeof order?.id === 'string' && typeof order.orderNumber === 'string') {
-            setDuplicate({ request, order: { id: order.id, orderNumber: order.orderNumber, createdAt: order.createdAt } })
+            setDuplicate({
+              attempt: sent,
+              reviewed: [...(request.data.allowDuplicateOf ?? []), order.id],
+              order: { id: order.id, orderNumber: order.orderNumber, createdAt: order.createdAt },
+            })
             return
           }
         }
@@ -111,12 +129,8 @@ export function usePurchaseOrderSave<T>({
           setConflict({ request, reusedKey: code === 'PURCHASE_ORDER_OPERATION_CONFLICT' })
           return
         }
-        const message =
-          (response?.status === 400 || response?.status === 409 || response?.status === 422) && typeof response.data?.message === 'string'
-            ? response.data.message.trim()
-            : undefined
         toast({
-          description: code === 'PURCHASE_ORDER_ACTOR_CHANGED' ? t('messages.createAccountChanged') : message || errorMessage,
+          description: message || (code === 'PURCHASE_ORDER_ACTOR_CHANGED' ? t('messages.createAccountChanged') : errorMessage),
           variant: 'destructive',
         })
       },
@@ -130,12 +144,19 @@ export function usePurchaseOrderSave<T>({
   return {
     isPending: mutation.isPending,
     blocked: mutation.isPending || !!uncertain || !!conflict || orderDeleted,
-    clearDuplicate,
-    save: (venueId: string, orderId: string | undefined, data: T) => {
-      if (uncertain) return
-      clearDuplicate()
-      operationId.current ||= llaveNueva()
-      submit({ venueId, orderId, data: { ...data, operationId: operationId.current } })
+    invalidateAttempt,
+    save: (venueId: string, orderId: string | undefined, data: T, confirmationAttempt?: number) => {
+      if (uncertain || inFlight.current || conflict || orderDeleted) return
+      const isConfirmation = confirmationAttempt !== undefined
+      if (isConfirmation && (duplicate?.attempt !== confirmationAttempt || attempt.current !== confirmationAttempt)) return
+      const operationId = firstOperationId.current ?? llaveNueva()
+      firstOperationId.current = undefined
+      setDuplicate(undefined)
+      submit({
+        venueId,
+        orderId,
+        data: { ...data, operationId, ...(isConfirmation && { allowDuplicateOf: duplicate?.reviewed }) },
+      })
     },
     feedback: orderDeleted ? (
       <p role="alert">{t('messages.savedOrderDeleted')}</p>
@@ -197,14 +218,8 @@ export function usePurchaseOrderSave<T>({
           </Button>
           <Button
             type="button"
-            disabled={
-              mutation.isPending ||
-              !(duplicate.request.data.status === 'CONFIRMED' ? createConfirmation.canConfirm : createConfirmation.canCreate)
-            }
-            onClick={() => {
-              operationId.current = llaveNueva()
-              submit({ ...duplicate.request, data: { ...duplicate.request.data, operationId: operationId.current, allowDuplicate: true } })
-            }}
+            disabled={mutation.isPending || !createConfirmation.canConfirm}
+            onClick={() => createConfirmation.onConfirm(duplicate.attempt)}
             data-tour="po-create-duplicate"
           >
             {t('messages.createDuplicateAnyway')}

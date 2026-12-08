@@ -319,7 +319,11 @@ function PurchaseOrderForm({
     operationId,
     createConfirmation: isEditMode
       ? undefined
-      : { orderBasePath: `${fullBasePath}/inventory/purchase-orders`, canConfirm: canSubmit, canCreate },
+      : {
+          orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
+          canConfirm: canSubmit,
+          onConfirm: attempt => handleSubmit(false, attempt),
+        },
     send: ({ venueId, orderId, data }) =>
       orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
     errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
@@ -332,11 +336,11 @@ function PurchaseOrderForm({
     },
   })
 
-  const { clearDuplicate } = guardar
+  const { invalidateAttempt } = guardar
   useEffect(() => {
-    const subscription = form.watch(clearDuplicate)
+    const subscription = form.watch(invalidateAttempt)
     return () => subscription.unsubscribe()
-  }, [form, clearDuplicate])
+  }, [form, invalidateAttempt])
 
   const {
     mutate: createSupplier,
@@ -395,7 +399,7 @@ function PurchaseOrderForm({
 
   const displayAmount = (amount: number) => (isEditMode ? formatPrice(amount) : `$${amount.toFixed(2)}`)
 
-  const handleSubmit = (saveAsDraft: boolean) => {
+  const handleSubmit = (saveAsDraft: boolean, confirmationAttempt?: number) => {
     if (!(saveAsDraft ? canCreate : canSubmit)) return
     const values = form.getValues()
 
@@ -465,12 +469,12 @@ function PurchaseOrderForm({
 
     if (!venue) return
     const status = !isEditMode && !saveAsDraft ? PurchaseOrderStatus.CONFIRMED : undefined
-    guardar.save(venue.id, isEditMode ? purchaseOrder.id : undefined, {
-      ...dto,
-      version: versionAlAbrir,
-      status,
-      expectedStaffId: status ? userId : undefined,
-    })
+    guardar.save(
+      venue.id,
+      isEditMode ? purchaseOrder.id : undefined,
+      { ...dto, version: versionAlAbrir, status, expectedStaffId: status ? userId : undefined },
+      confirmationAttempt,
+    )
   }
 
   const elegirFamilia = useCallback(
