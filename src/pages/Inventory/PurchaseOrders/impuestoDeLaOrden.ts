@@ -2,8 +2,8 @@
  * D43 (hz:77bc0e80:D43): las cuentas de una orden de compra tal como las hace el SERVIDOR (`calcularTotalesDeOrden`), para que el
  * resumen, el aviso del impuesto y lo que se manda digan lo mismo que lo que se guarda:
  * - la tasa vive con 4 decimales (16.5 % = 0.165); un importe fijo se manda ya convertido a esa tasa (Codex r1 #6);
- * - el impuesto es subtotal × tasa y el total es subtotal + impuesto + comisión, SIN redondear antes de sumar; cada columna se
- *   guarda redondeada a centavos por separado (Codex r2 #4: redondear el impuesto antes de sumar daba un centavo menos).
+ * - cada parte va al centavo y el total es su SUMA, como el CFDI (D51, Codex r3): subtotal al centavo, impuesto y comisión al
+ *   centavo sobre ese subtotal, total = subtotal + impuesto + comisión. Lo que se ve en el resumen suma lo que se guarda.
  */
 export const tasaDeCuatroDecimales = (fraccion: number) => Number(fraccion.toFixed(4))
 
@@ -31,14 +31,22 @@ export function tasaDelImpuesto(impuesto: Impuesto, subtotal: number): number {
     : tasaDeCuatroDecimales(Number(impuesto.rate) || 0)
 }
 
-/** Lo que guardará el SERVIDOR en subtotal, impuesto, comisión y total. */
-export function totalesDeLaOrden(subtotal: number, tasa: number, comision = 0) {
-  return {
-    subtotal: aCentavos(subtotal),
-    impuesto: aCentavos(subtotal * tasa),
-    comision: aCentavos(subtotal * comision),
-    total: aCentavos(subtotal + subtotal * tasa + subtotal * comision),
-  }
+/** Lo que guardará el SERVIDOR en subtotal, impuesto, comisión y total. En centavos enteros: sin el ruido del punto flotante. */
+export function totalesDeLaOrden(subtotal: number, tasa: number | string, comision: number | string = 0) {
+  const base = Math.round(aCentavos(subtotal) * 100)
+  const impuesto = deLaTasa(base, tasa)
+  const deComision = deLaTasa(base, comision)
+  return { subtotal: base / 100, impuesto: impuesto / 100, comision: deComision / 100, total: (base + impuesto + deComision) / 100 }
+}
+
+/**
+ * Centavos × tasa de 4 decimales, al centavo con la mitad hacia arriba, como el SERVIDOR (enteros exactos). La tasa de una orden
+ * guardada llega como texto («0.1600»): se lee como número; lo que no se puede leer cuenta como 0.
+ */
+function deLaTasa(centavos: number, tasa: number | string) {
+  const leida = Number(tasa)
+  const producto = centavos * Math.round(tasaDeCuatroDecimales(Number.isFinite(leida) ? leida : 0) * 10000)
+  return Math.sign(producto) * Math.floor((Math.abs(producto) + 5000) / 10000)
 }
 
 /** Los estados en que el SERVIDOR acepta «Editar tarifas» (`updatePurchaseOrderFees`): borrador y enviada. */

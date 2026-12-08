@@ -301,6 +301,8 @@
   "messages": {
     "createSuccess": "Purchase order created successfully",
     "createError": "Error creating purchase order",
+    "unconfirmedCreate": "We couldn't confirm whether the order was created. Check the order list before creating it again.",
+    "createdNotConfirmed": "The order was created, but it couldn't be moved to Confirmed. Check it in the list before creating it again.",
     "updateSuccess": "Purchase order updated successfully",
     "updateError": "Error updating purchase order",
     "changedWhileEditing": "This order changed while you were editing it; open it again.",

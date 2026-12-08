@@ -32,7 +32,7 @@ import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
 import { cn } from '@/lib/utils'
-import { tarifasEditables, tasaDeCuatroDecimales } from './impuestoDeLaOrden'
+import { tarifasEditables, tasaDeCuatroDecimales, totalesDeLaOrden } from './impuestoDeLaOrden'
 import {
   anotarEnvio,
   cantidadQueLlego,
@@ -84,6 +84,9 @@ export default function PurchaseOrderDetailPage() {
   const [editingFees, setEditingFees] = useState({ taxRate: 0, commissionRate: 0 })
   // Al pasar a otra orden sin salir de la pantalla, el diálogo se cierra: sus tasas y su versión eran de la anterior (D51, Codex r2 #5).
   useEffect(() => setEditFeesOpen(false), [poId])
+  // La orden que está en pantalla AHORA: la respuesta de un guardado de otra orden no cierra este diálogo (D51, Codex r3 #4).
+  const ordenEnPantalla = useRef(poId)
+  ordenEnPantalla.current = poId
 
   // hz:a66e7173:D14 (founder 4-dic «A») · Lo que el usuario capturó y todavía no se guarda: CUÁNTOS LLEGARON AHORA de cada
   // renglón (nunca el total), y los cambios de estado (Dañado / No se tramitará). Sólo el usuario los borra («Deshacer», «Recibir
@@ -220,23 +223,25 @@ export default function PurchaseOrderDetailPage() {
   // Mutation to update fees
   const updateFeesMutation = useMutation({
     // D51: con la versión con que se abrió la orden; si cambió mientras tanto, el SERVIDOR no guarda encima.
-    mutationFn: (fees: { taxRate?: number; commissionRate?: number }) =>
-      purchaseOrderService.updatePurchaseOrderFees(venue!.id, poId!, { ...fees, version: versionDeTarifas.current }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
+    mutationFn: ({ orden, ...fees }: { orden: string; taxRate?: number; commissionRate?: number }) =>
+      purchaseOrderService.updatePurchaseOrderFees(venue!.id, orden, { ...fees, version: versionDeTarifas.current }),
+    onSuccess: (_respuesta, { orden }) => {
+      queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, orden] })
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
+      if (orden !== ordenEnPantalla.current) return
       toast({ description: t('actions.updateFeesSuccess') })
       setEditFeesOpen(false)
     },
-    onError: (error: any) => {
+    onError: (error: any, { orden }) => {
+      const conRespuestaIncierta = ordenCambioMientrasLaEditabas(error) || guardadoSinConfirmar(error)
+      if (conRespuestaIncierta) queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, orden] })
+      if (orden !== ordenEnPantalla.current) return
       if (ordenCambioMientrasLaEditabas(error)) {
-        queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
         setEditFeesOpen(false)
         toast({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
         return
       }
       if (guardadoSinConfirmar(error)) {
-        queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
         setEditFeesOpen(false)
         toast({ description: t('messages.unconfirmedSave'), variant: 'destructive' })
         return
@@ -417,8 +422,11 @@ export default function PurchaseOrderDetailPage() {
   }, [purchaseOrder, t])
 
   // Open edit fees dialog
+  // D51 (Codex r3 #3): mientras la orden se vuelve a pedir (tras conciliar una factura, por ejemplo) no se abre: con la versión de
+  // antes, «Guardar» daba un «La orden cambió mientras la editabas» falso.
+  const recargando = purchaseOrderQuery.isFetching
   const openEditFees = () => {
-    if (purchaseOrder) {
+    if (purchaseOrder && !recargando) {
       setEditingFees({
         // En % y sin el ruido del flotante (0.0825 × 100 daba 8.250000000000002).
         taxRate: Math.round(purchaseOrder.taxRate * 1e6) / 1e4,
@@ -432,8 +440,9 @@ export default function PurchaseOrderDetailPage() {
   // Save fees. D43: lo que no se puede leer llega como NaN y no se guarda (antes «12,5» se guardaba como 12 y «1,5» como 1).
   const tarifasValidas = [editingFees.taxRate, editingFees.commissionRate].every(n => Number.isFinite(n) && n >= 0 && n <= 100)
   const handleSaveFees = () => {
-    if (!tarifasValidas) return
+    if (!tarifasValidas || !poId) return
     updateFeesMutation.mutate({
+      orden: poId,
       // Con 4 decimales, como la guarda el SERVIDOR (Codex r2 #4: 16.65 / 100 = 0.16649999999999998 daba un centavo menos).
       taxRate: tasaDeCuatroDecimales(editingFees.taxRate / 100),
       commissionRate: tasaDeCuatroDecimales(editingFees.commissionRate / 100),
@@ -495,6 +504,7 @@ export default function PurchaseOrderDetailPage() {
               onSave={guardar}
               isSaving={saveMutation.isPending}
               bloqueada={!!duda}
+              recargando={recargando}
             />
           </div>
         </div>
@@ -771,9 +781,11 @@ export default function PurchaseOrderDetailPage() {
 
               const removedTotal = damagedTotal + notProcessedTotal
               const adjustedSubtotal = parseFloat(purchaseOrder.subtotal) - removedTotal
-              const adjustedTaxAmount = adjustedSubtotal * purchaseOrder.taxRate
-              const adjustedCommission = adjustedSubtotal * purchaseOrder.commissionRate
-              const adjustedTotal = adjustedSubtotal + adjustedTaxAmount + adjustedCommission
+              // Con la misma cuenta que el SERVIDOR: cada parte al centavo y el total es su suma (D51 r3).
+              const ajustados = totalesDeLaOrden(adjustedSubtotal, purchaseOrder.taxRate, purchaseOrder.commissionRate)
+              const adjustedTaxAmount = ajustados.impuesto
+              const adjustedCommission = ajustados.comision
+              const adjustedTotal = ajustados.total
 
               const hasRemovedItems = removedTotal > 0
 
@@ -830,7 +842,7 @@ export default function PurchaseOrderDetailPage() {
                   {/* D43 (Codex r3 #4): sólo donde el SERVIDOR acepta el cambio (borrador y enviada); antes se ofrecía y rebotaba. */}
                   {tarifasEditables(purchaseOrder.status) && (
                     <div className="flex items-center justify-end">
-                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={openEditFees}>
+                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={openEditFees} disabled={recargando}>
                         <Edit className="w-3 h-3 mr-1" />
                         {t('actions.editFees')}
                       </Button>

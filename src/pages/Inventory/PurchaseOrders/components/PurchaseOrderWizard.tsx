@@ -367,17 +367,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   )
 
   // Mutations
+  // D51 (Codex r3 #5): los avisos del alta los da `handleSubmit`, uno por desenlace: crear y pasarla a «Confirmada» es UNA acción
+  // para quien toca «Crear Orden» (antes salía «creada» dos veces, o «creada» y luego un error de «aprobación»).
   const createMutation = useMutation({
     mutationFn: (data: CreatePurchaseOrderDto) => purchaseOrderService.createPurchaseOrder(venue!.id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
-      toast({ description: t('messages.createSuccess') })
-      handleClose()
-      onSuccess?.()
-    },
-    onError: () => {
-      toast({ description: t('messages.createError'), variant: 'destructive' })
-    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['purchase-orders'] }),
   })
 
   const updateMutation = useMutation({
@@ -520,39 +514,47 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         })),
       }
 
-      try {
-        if (isEditMode) {
-          // Su onError ya dijo el desenlace (guardada, cambió mientras tanto, sin confirmar o error): no se agrega otro aviso
-          // (D51, Codex r2 #6).
-          await updateMutation.mutateAsync(dto as any).catch(() => undefined)
-        } else {
-          // Create the purchase order. Si falla, su onError ya avisó; el aviso de abajo es sólo para el paso a «Confirmada».
-          const response = await createMutation.mutateAsync(dto).catch(() => null)
-          if (!response) return
-          const createdOrder = response?.data
+      if (isEditMode) {
+        // Su onError ya dijo el desenlace (guardada, cambió mientras tanto, sin confirmar o error): no se agrega otro aviso
+        // (D51, Codex r2 #6).
+        await updateMutation.mutateAsync(dto as any).catch(() => undefined)
+        return
+      }
 
-          // If not saving as draft, move to CONFIRMED (ready to receive)
-          // This skips APPROVED → SENT steps for quick workflow
-          if (!saveAsDraft && createdOrder?.id) {
-            await purchaseOrderService.updatePurchaseOrder(venue!.id, createdOrder.id, {
-              status: PurchaseOrderStatus.CONFIRMED,
-            })
-            queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue!.id] })
-            queryClient.invalidateQueries({ queryKey: ['purchase-order', venue!.id, createdOrder.id] })
-            toast({ description: t('messages.createSuccess') })
-          }
+      let creada: { id?: string } | undefined
+      try {
+        creada = (await createMutation.mutateAsync(dto))?.data
+      } catch (error) {
+        if (guardadoSinConfirmar(error)) {
+          // Pudo quedar creada: se cierra y la lista se relee, para que la revise antes de volver a crearla (D51, Codex r3 #5).
+          toast({ description: t('messages.unconfirmedCreate'), variant: 'destructive' })
+          handleClose()
+          return
         }
-      } catch (_error) {
-        // Error handling is already done in mutation's onError
-        if (!saveAsDraft) {
-          toast({
-            description: t('actions.submitApprovalError'),
-            variant: 'destructive',
-          })
+        toast({ description: t('messages.createError'), variant: 'destructive' })
+        return
+      }
+
+      // «Crear Orden» la deja lista para recibir (CONFIRMED), saltando APPROVED → SENT; «Guardar borrador» no.
+      if (!saveAsDraft && creada?.id) {
+        try {
+          await purchaseOrderService.updatePurchaseOrder(venue!.id, creada.id, { status: PurchaseOrderStatus.CONFIRMED })
+        } catch {
+          // La orden YA existe (como borrador, o confirmada si se perdió la respuesta): se cierra y se dice que se revise.
+          toast({ description: t('messages.createdNotConfirmed'), variant: 'destructive' })
+          handleClose()
+          onSuccess?.()
+          return
+        } finally {
+          queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue!.id] })
+          queryClient.invalidateQueries({ queryKey: ['purchase-order', venue!.id, creada.id] })
         }
       }
+      toast({ description: t('messages.createSuccess') })
+      handleClose()
+      onSuccess?.()
     },
-    [form, createMutation, updateMutation, isEditMode, toast, t, venue, queryClient],
+    [form, createMutation, updateMutation, isEditMode, toast, t, venue, queryClient, handleClose, onSuccess],
   )
 
   // «Toda la familia»: el renglón toma la primera variante comprable que no esté ya en otro renglón y se agrega un renglón

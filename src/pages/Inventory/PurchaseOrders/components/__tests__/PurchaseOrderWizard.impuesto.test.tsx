@@ -121,10 +121,10 @@ describe('Orden de compra: impuesto', () => {
     expect(totales.getByText('$12.60')).toBeInTheDocument()
   })
 
-  it('🔴 el resumen suma como el SERVIDOR: $10.013 al 16 % da $11.62, no $11.61 (Codex r2 #4)', async () => {
+  it('🔴 el resumen suma como el SERVIDOR: $10.013 al 16 % da $10.01 + $1.60 = $11.61, la suma de lo que se ve (D51 r3)', async () => {
     abrir(orden({ items: [{ rawMaterialId: 'rm1', quantityOrdered: '1', unitPrice: '10.013', unit: 'KILOGRAM' }] }), 'duplicar')
     await screen.findByText('IVA (16%)')
-    expect(within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!).getByText('$11.62')).toBeInTheDocument()
+    expect(within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!).getByText('$11.61')).toBeInTheDocument()
   })
 
   it('🔴 al editar, el impuesto y la comisión son los de la orden y se guarda con UNA sola escritura (Codex r2 #1 y #2)', async () => {
@@ -227,6 +227,49 @@ describe('Orden de compra: impuesto', () => {
     await screen.findByText('IVA (16%)')
     await user.click(screen.getByRole('button', { name: 'actions.save' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedSave', variant: 'destructive' }))
+    expect(toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 «Crear Orden» crea y la confirma con UN solo aviso de «creada» (Codex r3 #5)', async () => {
+    const user = userEvent.setup()
+    abrir(orden(), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledWith('ven1', 'po2', { status: 'CONFIRMED' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createSuccess' }))
+    expect(toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 si se pierde la respuesta del alta, dice que no se pudo confirmar si se creó (no «Error al crear») y no la confirma a ciegas (Codex r3 #5)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue(
+      Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }),
+    )
+    abrir(orden(), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedCreate', variant: 'destructive' }))
+    expect(toast).toHaveBeenCalledTimes(1)
+    expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
+  })
+
+  it('🔴 si se creó pero no se pudo pasar a «Confirmada», lo dice así y no como un error de aprobación (Codex r3 #5)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockRejectedValue({ response: { status: 500, data: { message: 'x' } } })
+    abrir(orden(), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createdNotConfirmed', variant: 'destructive' }))
+    expect(toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('un error del alta con respuesta (400) sigue diciendo «Error al crear la orden», una vez', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue({ response: { status: 400, data: { message: 'x' } } })
+    abrir(orden(), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createError', variant: 'destructive' }))
     expect(toast).toHaveBeenCalledTimes(1)
   })
 })

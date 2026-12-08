@@ -699,3 +699,69 @@ it('🔴 «Editar tarifas» abierto en una orden no viaja a otra: al pasar a otr
   await screen.findByText('actions.editFees')
   expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
 })
+
+it('🔴 mientras la orden se vuelve a pedir (tras conciliar la factura), «Editar tarifas» espera y abre con la versión nueva (Codex r3 #3)', async () => {
+  const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockResolvedValue({ success: true })
+  const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:00:00.123Z' })
+  const boton = (await screen.findByText('actions.editFees')).closest('button')!
+  let contestar!: (v: unknown) => void
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockImplementation(() => new Promise(r => (contestar = r)) as never)
+  void client.invalidateQueries({ queryKey: ['purchase-order'] })
+  await waitFor(() => expect(boton).toBeDisabled())
+  fireEvent.click(boton)
+  expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
+  contestar({ data: { ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:05:00.000Z' } })
+  await waitFor(() => expect(boton).toBeEnabled())
+  fireEvent.click(boton)
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  expect(fees.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:05:00.000Z' })
+})
+
+it('🔴 la respuesta del guardado de la orden A no cierra «Editar tarifas» de la orden B ni avisa ahí (Codex r3 #4)', async () => {
+  let contestarA!: (v: unknown) => void
+  const fees = vi
+    .spyOn(purchaseOrderService, 'updatePurchaseOrderFees')
+    .mockImplementationOnce(() => new Promise(r => (contestarA = r)) as never)
+  vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async (_venueId: string, id: string) => ({ data: { ...order, id, status: PurchaseOrderStatus.DRAFT } }) as any,
+  )
+  const IrAOtra = () => {
+    const navigate = useNavigate()
+    return <button onClick={() => navigate('/orders/po-b')}>ir a otra</button>
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route
+            path="/orders/:poId"
+            element={
+              <>
+                <PurchaseOrderDetailPage />
+                <IrAOtra />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  expect(fees.mock.calls[0][1]).toBe('po')
+  fireEvent.click(screen.getByText('ir a otra', { selector: 'button' }))
+  await waitFor(() => expect(vi.mocked(purchaseOrderService.getPurchaseOrder).mock.calls.some(c => c[1] === 'po-b')).toBe(true))
+  const botonB = (await screen.findByText('actions.editFees')).closest('button')!
+  await waitFor(() => expect(botonB).toBeEnabled())
+  fireEvent.click(botonB)
+  expect(await screen.findByText('actions.editFeesTitle')).toBeInTheDocument()
+
+  contestarA({ success: true })
+  await waitFor(() => expect(vi.mocked(purchaseOrderService.getPurchaseOrder).mock.calls.length).toBeGreaterThan(0))
+  await new Promise(r => setTimeout(r, 50))
+  expect(screen.getByText('actions.editFeesTitle')).toBeInTheDocument()
+  expect(toast).not.toHaveBeenCalledWith({ description: 'actions.updateFeesSuccess' })
+})

@@ -24,8 +24,9 @@ describe('tasaDeImporteFijo', () => {
 })
 
 describe('totalesDeLaOrden (Codex r2 #4)', () => {
-  it('🔴 el total no se arma con el impuesto ya redondeado: $10.013 al 16 % guarda $11.62, no $11.61', () => {
-    expect(totalesDeLaOrden(10.013, 0.16)).toEqual({ subtotal: 10.01, impuesto: 1.6, comision: 0, total: 11.62 })
+  it('🔴 el total es la suma de lo que se ve, como el SERVIDOR y el CFDI: $10.013 al 16 % = $10.01 + $1.60 = $11.61 (D51 r3)', () => {
+    expect(totalesDeLaOrden(10.013, 0.16)).toEqual({ subtotal: 10.01, impuesto: 1.6, comision: 0, total: 11.61 })
+    expect(totalesDeLaOrden(10.013, 0.16, 0.03)).toEqual({ subtotal: 10.01, impuesto: 1.6, comision: 0.3, total: 11.91 })
   })
   it('🔴 16.65 % tecleado se manda como 0.1665 y sobre $10 da $1.67, como el SERVIDOR', () => {
     const tasa = tasaDeCuatroDecimales(16.65 / 100)
@@ -60,5 +61,11 @@ describe('tarifasEditables (Codex r3 #4)', () => {
   it('sólo borrador y enviada, como acepta el SERVIDOR', () => {
     expect(['DRAFT', 'SENT'].every(tarifasEditables)).toBe(true)
     expect(['REJECTED', 'PENDING_APPROVAL', 'APPROVED', 'CONFIRMED', 'RECEIVED', undefined].some(tarifasEditables)).toBe(false)
+  })
+})
+
+describe('totalesDeLaOrden con lo que manda el SERVIDOR', () => {
+  it('la tasa de una orden guardada llega como texto y se lee igual', () => {
+    expect(totalesDeLaOrden(100, '0.1600' as never, '0.0500' as never)).toEqual({ subtotal: 100, impuesto: 16, comision: 5, total: 121 })
   })
 })
