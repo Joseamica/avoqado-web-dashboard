@@ -813,7 +813,7 @@ export default function PurchaseOrdersPage() {
                 setSearchParams(params)
               }}
             >
-              {t('autoReview.filter', { count: pendingCount ?? 0 })}
+              {pendingCount == null ? t('autoReview.pending') : t('autoReview.filter', { count: pendingCount })}
             </Button>
           )}
           {!pendingOnly && <>

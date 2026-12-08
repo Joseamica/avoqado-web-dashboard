@@ -38,13 +38,14 @@ const returned = {
   pagination: { page: 1, pageSize: 20, total: 1 },
 }
 
-function mount(search: string) {
+function mount(search: string, loadOrders?: typeof purchaseOrderService.getPurchaseOrders) {
   vi.spyOn(supplierService, 'getSuppliers').mockResolvedValue({ data: [] } as never)
   const orders = vi.spyOn(purchaseOrderService, 'getPurchaseOrders').mockResolvedValue({
     data: [],
     pendingCount: 0,
     pagination: { page: 1, pageSize: 20, total: 0 },
   })
+  if (loadOrders) orders.mockImplementation(loadOrders)
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[`/orders${search}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -59,6 +60,16 @@ afterEach(() => {
   cleanup()
   focusManager.setFocused(undefined)
   vi.useRealTimers()
+})
+
+it.each(['loading', 'failed'] as const)('leaves the count off Por enviar when the first request is %s', async state => {
+  vi.useFakeTimers()
+  const orders = mount('?pendientes=1', () => (state === 'failed' ? Promise.reject(new Error('Network Error')) : new Promise(() => {})))
+  await act(() => vi.advanceTimersByTimeAsync(30))
+
+  expect(orders).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'autoReview.pending' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'autoReview.filter 0' })).toBeNull()
 })
 
 it.each(['?pendientes=1', ''])('refreshes the returned order and pending count after a rejection (%s)', async search => {
