@@ -7,14 +7,7 @@ import * as z from 'zod'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { supplierService, CreateSupplierDto } from '@/services/supplier.service'
-import {
-  purchaseOrderService,
-  Unit,
-  CreatePurchaseOrderDto,
-  PurchaseOrderStatus,
-  guardadoSinConfirmar,
-  ordenCambioMientrasLaEditabas,
-} from '@/services/purchaseOrder.service'
+import { purchaseOrderService, Unit, CreatePurchaseOrderDto, PurchaseOrderStatus } from '@/services/purchaseOrder.service'
 import { rawMaterialsApi } from '@/services/inventory.service'
 import { getProducts } from '@/services/menu.service'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -22,6 +15,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CampoNumero } from './CampoNumero'
+import { usePurchaseOrderSave } from './PurchaseOrderSave'
 import {
   aCentavos,
   centavosDelRenglon,
@@ -117,15 +111,22 @@ const purchaseOrderSchema = z.object({
 type PurchaseOrderFormValues = z.infer<typeof purchaseOrderSchema>
 
 interface PurchaseOrderWizardProps {
+  operationId?: string
   open: boolean
   onClose: () => void
-  onSuccess?: () => void
   purchaseOrder?: any // For edit mode - will be populated with existing PO data
   duplicateFrom?: any // For duplicate mode - will be populated with PO data to duplicate
   mode?: 'create' | 'edit'
 }
 
-export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, duplicateFrom, mode = 'create' }: PurchaseOrderWizardProps) {
+export function PurchaseOrderWizard(props: PurchaseOrderWizardProps) {
+  const { venue } = useCurrentVenue()
+  if (!props.open) return null
+  const sourceId = props.mode === 'edit' ? props.purchaseOrder?.id : props.duplicateFrom?.id
+  return <PurchaseOrderForm key={`${venue?.id}:${props.mode}:${sourceId}`} {...props} />
+}
+
+function PurchaseOrderForm({ open, onClose, purchaseOrder, duplicateFrom, mode = 'create', operationId }: PurchaseOrderWizardProps) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { t: tv } = useTranslation('variants')
   const { getShortLabel } = useUnitTranslation()
@@ -174,7 +175,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     defaultValues: sourceData
       ? {
           supplierId: sourceData.supplierId || '',
-          orderDate: new Date().toISOString().split('T')[0], // Always use today's date for new/duplicate orders
+          orderDate: new Date(isEditMode && sourceData.orderDate ? sourceData.orderDate : Date.now()).toISOString().split('T')[0],
           expectedDeliveryDate: sourceData.expectedDeliveryDate
             ? new Date(sourceData.expectedDeliveryDate).toISOString().split('T')[0]
             : '',
@@ -197,7 +198,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
               rawMaterialId: item.rawMaterial?.id || item.rawMaterialId || undefined,
               productId: item.product?.id || item.productId || undefined,
               quantityOrdered: Number(item.quantityOrdered),
-              unit: item.rawMaterial?.unit || item.unit,
+              unit: isEditMode ? item.unit : item.rawMaterial?.unit || item.unit,
               unitPrice: Number(item.unitPrice),
               // sin esto, editar o duplicar una orden comprada en cajas la devolvería
               // a unidad base y el costo del lote saldría inflado por el factor
@@ -239,92 +240,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     name: 'items',
   })
 
-  // Reset form when duplicateFrom or purchaseOrder changes (for edit/duplicate mode).
-  // D43 (Codex r1 #7): sólo al abrir o al cambiar de orden; una recarga de la misma orden ya no borra lo que se está editando.
-  const llenadoPara = useRef<string | null>(null)
-  // D51 (Codex r1 #2): la versión es la de los datos con que se llenó el formulario, no la de una recarga posterior. Con la de la
-  // recarga, «Guardar» mandaba lo viejo como si lo hubiera visto y pisaba el cambio de otra persona.
-  const versionAlAbrir = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    if (!open) {
-      llenadoPara.current = null
-      return
-    }
-    const clave = sourceData ? `${isEditMode ? 'editar' : 'duplicar'}:${sourceData.id ?? ''}` : 'nueva'
-    if (llenadoPara.current === clave) return
-    llenadoPara.current = clave
-    versionAlAbrir.current = isEditMode ? sourceData?.updatedAt : undefined
-    // console.log('🔄 useEffect triggered:', { open, hasSourceData: !!sourceData, isEditMode, isDuplicateMode })
-
-    if (open && sourceData) {
-      // console.log('🔄 Resetting form with sourceData:', sourceData)
-      const formValues: PurchaseOrderFormValues = {
-        supplierId: sourceData.supplierId || '',
-        orderDate: isEditMode
-          ? sourceData.orderDate
-            ? new Date(sourceData.orderDate).toISOString().split('T')[0]
-            : new Date().toISOString().split('T')[0]
-          : new Date().toISOString().split('T')[0], // Always use today's date for duplicate
-        expectedDeliveryDate: sourceData.expectedDeliveryDate ? new Date(sourceData.expectedDeliveryDate).toISOString().split('T')[0] : '',
-        shippingAddress: {
-          type: (sourceData.shippingAddressType === 'CUSTOM' ? 'custom' : 'venue') as 'venue' | 'custom',
-          address: sourceData.shippingAddress || '',
-          city: sourceData.shippingCity || '',
-          state: sourceData.shippingState || '',
-          zipCode: sourceData.shippingZipCode || '',
-        },
-        tax: {
-          enabled: (Number(sourceData.taxRate) || 0) > 0,
-          type: 'percentage',
-          rate: Number(sourceData.taxRate) || 0,
-          amount: 0,
-        },
-        notes: sourceData.notes || '',
-        items:
-          sourceData.items?.map((item: any) => ({
-            rawMaterialId: item.rawMaterial?.id || item.rawMaterialId || undefined,
-            productId: item.product?.id || item.productId || undefined,
-            quantityOrdered: Number(item.quantityOrdered),
-            unit: item.rawMaterial?.unit || item.unit,
-            unitPrice: Number(item.unitPrice),
-            presentationName: item.presentationName ?? undefined,
-          })) || [],
-      }
-      // console.log('📋 Form values to reset:', formValues)
-      form.reset(formValues)
-      // console.log('✅ Form reset complete')
-    } else if (open && !sourceData) {
-      // console.log('🆕 Resetting form to empty defaults')
-      form.reset({
-        supplierId: '',
-        orderDate: new Date().toISOString().split('T')[0],
-        expectedDeliveryDate: '',
-        shippingAddress: {
-          type: 'venue',
-          address: '',
-          city: '',
-          state: '',
-          zipCode: '',
-        },
-        tax: {
-          enabled: false,
-          type: 'percentage',
-          rate: 0,
-          amount: 0,
-        },
-        notes: '',
-        items: [
-          {
-            rawMaterialId: '',
-            productId: undefined,
-            quantityOrdered: 0,
-            unit: Unit.KILOGRAM,
-            unitPrice: 0,
-          },
-        ],
-      })
-    }
-  }, [open, sourceData, isEditMode, isDuplicateMode])
+  const [versionAlAbrir] = useState<string | undefined>(() => (isEditMode ? sourceData?.updatedAt : undefined))
 
   // Queries
   const { data: suppliers } = useQuery({
@@ -375,41 +291,17 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   )
 
   // Mutations
-  // D51 (Codex r3 #5): los avisos del alta los da `handleSubmit`, uno por desenlace: crear y pasarla a «Confirmada» es UNA acción
-  // para quien toca «Crear Orden» (antes salía «creada» dos veces, o «creada» y luego un error de «aprobación»).
-  const createMutation = useMutation({
-    mutationFn: (data: CreatePurchaseOrderDto) => purchaseOrderService.createPurchaseOrder(venue!.id, data),
-    // Sin esperar la recarga de la lista: el aviso del alta no puede quedarse esperando a una lista lenta (D51 r4 #7).
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
-    },
-  })
-
-  const updateMutation = useMutation({
-    // D51: con la versión con que se abrió; si otra persona la cambió mientras tanto, el SERVIDOR no guarda encima.
-    mutationFn: (data: CreatePurchaseOrderDto) =>
-      purchaseOrderService.updatePurchaseOrder(venue!.id, purchaseOrder.id, { ...data, version: versionAlAbrir.current }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
-      toast({ description: t('messages.updateSuccess') })
-      handleClose()
-      onSuccess?.()
-    },
-    onError: error => {
-      if (ordenCambioMientrasLaEditabas(error)) {
-        queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
-        toast({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
-        handleClose()
-        return
-      }
-      if (guardadoSinConfirmar(error)) {
-        queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
-        toast({ description: t('messages.unconfirmedSave'), variant: 'destructive' })
-        handleClose()
-        return
-      }
-      toast({ description: t('messages.updateError'), variant: 'destructive' })
+  const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
+    operationId,
+    send: ({ venueId, orderId, data }) =>
+      orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
+    errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
+    onSuccess: ({ data }) => {
+      toast({
+        ...(data?.orderNumber && !isEditMode ? { title: data.orderNumber } : {}),
+        description: t(isEditMode ? 'messages.updateSuccess' : 'messages.createSuccess'),
+      })
+      onClose()
     },
   })
 
@@ -452,147 +344,81 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   const comisionDeLaOrden = isEditMode ? Number(purchaseOrder.commissionRate ?? 0) : 0
   const totales = totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
 
-  // D51 r4 #1: «Crear Orden» crea y después la pasa a «Confirmada» con otra llamada. Los botones se quedan apagados hasta que termina
-  // TODO (con sólo `isPending` del alta se volvían a prender mientras se confirmaba, y un segundo toque creaba otra orden).
-  const [creando, setCreando] = useState(false)
-  const creandoAhora = useRef(false)
+  const handleSubmit = (saveAsDraft: boolean) => {
+    const values = form.getValues()
 
-  // Handlers
-  const handleClose = useCallback(() => {
-    form.reset()
-    setIsCreatingNewSupplier(false)
-    setSupplierSearchValue('')
-    onClose()
-  }, [form, onClose])
+    // Validate before submitting
+    if (!values.supplierId) {
+      toast({ description: t('validation.supplierRequired'), variant: 'destructive' })
+      return
+    }
 
-  const crearYConfirmar = useCallback(
-    async (dto: CreatePurchaseOrderDto, saveAsDraft: boolean) => {
-      let creada: { id?: string } | undefined
-      try {
-        creada = (await createMutation.mutateAsync(dto))?.data
-      } catch (error) {
-        if (guardadoSinConfirmar(error)) {
-          // Pudo quedar creada: se cierra y la lista se relee, para que la revise antes de volver a crearla (D51, Codex r3 #5).
-          toast({ description: t('messages.unconfirmedCreate'), variant: 'destructive' })
-          handleClose()
-          return
-        }
-        toast({ description: t('messages.createError'), variant: 'destructive' })
-        return
-      }
+    // Un renglón vale si apunta a un insumo O a un producto de reventa, con
+    // cantidad y precio > 0. Antes exigía `rawMaterialId`, así que descartaba en
+    // SILENCIO toda la mercancía de tienda justo antes de enviar.
+    // D43 (hz:77bc0e80:D43): el renglón vacío (sin artículo) se quita; el que tiene artículo y una cantidad o un precio que
+    // no se pudo leer («1,500») o en 0 detiene el envío con su número de renglón, en vez de salir sin él.
+    const malo = values.items.findIndex(
+      item => (item.rawMaterialId || item.productId) && !(Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0),
+    )
+    if (malo >= 0) {
+      toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
+      return
+    }
+    const validItems = values.items.filter(item => item.rawMaterialId || item.productId)
+    if (
+      values.tax?.enabled &&
+      (values.tax.type === 'percentage' ? Number.isNaN(Number(values.tax.rate)) : Number.isNaN(Number(values.tax.amount)))
+    ) {
+      toast({ description: t('validation.invalidTax'), variant: 'destructive' })
+      return
+    }
 
-      // «Crear Orden» la deja lista para recibir (CONFIRMED), saltando APPROVED → SENT; «Guardar borrador» no.
-      if (!saveAsDraft && creada?.id) {
-        try {
-          await purchaseOrderService.updatePurchaseOrder(venue!.id, creada.id, { status: PurchaseOrderStatus.CONFIRMED })
-        } catch {
-          // La orden YA existe (como borrador, o confirmada si se perdió la respuesta): se cierra y se dice que se revise.
-          toast({ description: t('messages.createdNotConfirmed'), variant: 'destructive' })
-          handleClose()
-          onSuccess?.()
-          return
-        } finally {
-          queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue!.id] })
-          queryClient.invalidateQueries({ queryKey: ['purchase-order', venue!.id, creada.id] })
-        }
-      }
-      toast({ description: t('messages.createSuccess') })
-      handleClose()
-      onSuccess?.()
-    },
-    [createMutation, toast, t, venue, queryClient, handleClose, onSuccess],
-  )
+    if (validItems.length === 0) {
+      toast({ description: t('validation.noItems'), variant: 'destructive' })
+      return
+    }
 
-  const handleSubmit = useCallback(
-    async (saveAsDraft: boolean) => {
-      const values = form.getValues()
+    // La tasa que guarda el SERVIDOR, la misma del resumen (al editar, el SERVIDOR conserva la de la orden).
+    const taxRate = tasaDelImpuesto(
+      values.tax,
+      subtotalDeRenglones(validItems.map(item => ({ cantidad: Number(item.quantityOrdered), precio: Number(item.unitPrice) }))),
+    )
 
-      // Validate before submitting
-      if (!values.supplierId) {
-        toast({ description: t('validation.supplierRequired'), variant: 'destructive' })
-        return
-      }
+    const dto: CreatePurchaseOrderDto = {
+      supplierId: values.supplierId,
+      orderDate: new Date(values.orderDate).toISOString(),
+      expectedDeliveryDate: values.expectedDeliveryDate ? new Date(values.expectedDeliveryDate).toISOString() : undefined,
+      taxRate,
+      notes: values.notes || undefined,
+      // Shipping address
+      shippingAddressType: values.shippingAddress?.type === 'custom' ? 'CUSTOM' : 'VENUE',
+      shippingAddress: values.shippingAddress?.type === 'custom' ? values.shippingAddress.address : undefined,
+      shippingCity: values.shippingAddress?.type === 'custom' ? values.shippingAddress.city : undefined,
+      shippingState: values.shippingAddress?.type === 'custom' ? values.shippingAddress.state : undefined,
+      shippingZipCode: values.shippingAddress?.type === 'custom' ? values.shippingAddress.zipCode : undefined,
+      // Only send valid items (filtered above)
+      items: validItems.map(item => ({
+        // Exactamente uno de los dos, nunca ambos ni cadenas vacías: el backend
+        // valida la exclusividad en Zod, en el servicio y con un CHECK en la base.
+        rawMaterialId: item.rawMaterialId || undefined,
+        productId: item.productId || undefined,
+        quantityOrdered: Number(item.quantityOrdered),
+        unit: item.unit,
+        unitPrice: Number(item.unitPrice),
+        // Las presentaciones de compra sólo aplican a insumos.
+        presentationName: item.productId ? undefined : item.presentationName || undefined,
+      })),
+    }
 
-      // Un renglón vale si apunta a un insumo O a un producto de reventa, con
-      // cantidad y precio > 0. Antes exigía `rawMaterialId`, así que descartaba en
-      // SILENCIO toda la mercancía de tienda justo antes de enviar.
-      // D43 (hz:77bc0e80:D43): el renglón vacío (sin artículo) se quita; el que tiene artículo y una cantidad o un precio que
-      // no se pudo leer («1,500») o en 0 detiene el envío con su número de renglón, en vez de salir sin él.
-      const malo = values.items.findIndex(
-        item => (item.rawMaterialId || item.productId) && !(Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0),
-      )
-      if (malo >= 0) {
-        toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
-        return
-      }
-      const validItems = values.items.filter(item => item.rawMaterialId || item.productId)
-      if (
-        values.tax?.enabled &&
-        (values.tax.type === 'percentage' ? Number.isNaN(Number(values.tax.rate)) : Number.isNaN(Number(values.tax.amount)))
-      ) {
-        toast({ description: t('validation.invalidTax'), variant: 'destructive' })
-        return
-      }
+    if (!venue) return
+    guardar.save(venue.id, isEditMode ? purchaseOrder.id : undefined, {
+      ...dto,
+      version: versionAlAbrir,
+      status: !isEditMode && !saveAsDraft ? PurchaseOrderStatus.CONFIRMED : undefined,
+    })
+  }
 
-      if (validItems.length === 0) {
-        toast({ description: t('validation.noItems'), variant: 'destructive' })
-        return
-      }
-
-      // La tasa que guarda el SERVIDOR, la misma del resumen (al editar, el SERVIDOR conserva la de la orden).
-      const taxRate = tasaDelImpuesto(
-        values.tax,
-        subtotalDeRenglones(validItems.map(item => ({ cantidad: Number(item.quantityOrdered), precio: Number(item.unitPrice) }))),
-      )
-
-      const dto: CreatePurchaseOrderDto = {
-        supplierId: values.supplierId,
-        orderDate: new Date(values.orderDate).toISOString(),
-        expectedDeliveryDate: values.expectedDeliveryDate ? new Date(values.expectedDeliveryDate).toISOString() : undefined,
-        taxRate,
-        notes: values.notes || undefined,
-        // Shipping address
-        shippingAddressType: values.shippingAddress?.type === 'custom' ? 'CUSTOM' : 'VENUE',
-        shippingAddress: values.shippingAddress?.type === 'custom' ? values.shippingAddress.address : undefined,
-        shippingCity: values.shippingAddress?.type === 'custom' ? values.shippingAddress.city : undefined,
-        shippingState: values.shippingAddress?.type === 'custom' ? values.shippingAddress.state : undefined,
-        shippingZipCode: values.shippingAddress?.type === 'custom' ? values.shippingAddress.zipCode : undefined,
-        // Only send valid items (filtered above)
-        items: validItems.map(item => ({
-          // Exactamente uno de los dos, nunca ambos ni cadenas vacías: el backend
-          // valida la exclusividad en Zod, en el servicio y con un CHECK en la base.
-          rawMaterialId: item.rawMaterialId || undefined,
-          productId: item.productId || undefined,
-          quantityOrdered: Number(item.quantityOrdered),
-          unit: item.unit,
-          unitPrice: Number(item.unitPrice),
-          // Las presentaciones de compra sólo aplican a insumos.
-          presentationName: item.productId ? undefined : item.presentationName || undefined,
-        })),
-      }
-
-      if (isEditMode) {
-        // Su onError ya dijo el desenlace (guardada, cambió mientras tanto, sin confirmar o error): no se agrega otro aviso
-        // (D51, Codex r2 #6).
-        await updateMutation.mutateAsync(dto as any).catch(() => undefined)
-        return
-      }
-
-      if (creandoAhora.current) return
-      creandoAhora.current = true
-      setCreando(true)
-      try {
-        await crearYConfirmar(dto, saveAsDraft)
-      } finally {
-        creandoAhora.current = false
-        setCreando(false)
-      }
-    },
-    [form, updateMutation, isEditMode, toast, t, crearYConfirmar],
-  )
-
-  // «Toda la familia»: el renglón toma la primera variante comprable que no esté ya en otro renglón y se agrega un renglón
-  // (mismos valores que «Agregar renglón») por cada otra, con la cantidad vacía para que el dueño la escriba.
   const elegirFamilia = useCallback(
     (index: number, groupId: string) => {
       const familia = familiasComprables.find(f => f.groupId === groupId)
@@ -687,7 +513,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   return (
     <FullScreenModal
       open={open}
-      onClose={handleClose}
+      onClose={onClose}
       title={isEditMode ? t('edit') : t('wizard.title')}
       actions={
         <div className="flex gap-2">
@@ -696,7 +522,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
               type="button"
               variant="outline"
               onClick={() => handleSubmit(true)}
-              disabled={creando || createMutation.isPending}
+              disabled={guardar.blocked}
               className="rounded-full"
               data-tour="po-wizard-save-draft"
             >
@@ -706,19 +532,20 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={creando || createMutation.isPending || updateMutation.isPending}
+            disabled={guardar.blocked}
             className="rounded-full"
             data-tour="po-wizard-submit"
           >
-            {(creando || createMutation.isPending || updateMutation.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {isEditMode ? t('actions.save') : t('wizard.submit')}
           </Button>
         </div>
       }
     >
       <div className="max-w-4xl mx-auto px-6 py-8">
+        {guardar.feedback}
         <Form {...form}>
-          <form className="space-y-6">
+          <fieldset disabled={guardar.blocked} className="space-y-6">
             {/* Expanded New Supplier Form */}
             {isCreatingNewSupplier && (
               <Card>
@@ -1278,7 +1105,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                 </div>
               </div>
             </div>
-          </form>
+          </fieldset>
         </Form>
 
         {/* Tax Dialog */}

@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useReducer, useRef } from 'react'
+import { useMemo, useState, useEffect, useReducer } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -25,14 +25,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ArrowLeft, Package, Edit, Loader2, MoreHorizontal } from 'lucide-react'
 import { POActions } from './components/POActions'
-import { CampoNumero } from './components/CampoNumero'
-import { getStatusBadgeColor, guardadoSinConfirmar, ordenCambioMientrasLaEditabas } from '@/services/purchaseOrder.service'
+import { PurchaseOrderOpening } from './components/PurchaseOrderOpening'
+import { EditPurchaseOrderFees } from './components/EditPurchaseOrderFees'
+import { getStatusBadgeColor } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
 import { cn } from '@/lib/utils'
-import { tarifasEditables, tasaDeCuatroDecimales, totalesDeLaOrden } from './impuestoDeLaOrden'
+import { tarifasEditables, totalesDeLaOrden } from './impuestoDeLaOrden'
 import {
   anotarEnvio,
   cantidadQueLlego,
@@ -78,22 +79,9 @@ export default function PurchaseOrderDetailPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
-  const [editFeesOpen, setEditFeesOpen] = useState(false)
-  // D51 (Codex r1 #2): la versión con que se abrió el diálogo de tarifas, no la de una recarga mientras estaba abierto.
-  const versionDeTarifas = useRef<string | undefined>(undefined)
-  const [editingFees, setEditingFees] = useState({ taxRate: 0, commissionRate: 0 })
-  // Al pasar a otra orden sin salir de la pantalla, el diálogo se cierra: sus tasas y su versión eran de la anterior (D51, Codex r2 #5).
-  useEffect(() => setEditFeesOpen(false), [poId])
-  // La orden que está en pantalla AHORA: la respuesta de un guardado de otra orden no cierra este diálogo (D51, Codex r3 #4). Al salir
-  // del detalle queda vacía: la respuesta que llega después avisa con su folio (D51 r4 #6).
-  const ordenEnPantalla = useRef<string | undefined>(poId)
-  ordenEnPantalla.current = poId
-  useEffect(() => {
-    ordenEnPantalla.current = poId
-    return () => {
-      ordenEnPantalla.current = undefined
-    }
-  }, [poId])
+  const orderScope = `${venue?.id}:${poId}`
+  const [feesScope, setFeesScope] = useState<string>()
+  useEffect(() => setFeesScope(undefined), [orderScope])
 
   // hz:a66e7173:D14 (founder 4-dic «A») · Lo que el usuario capturó y todavía no se guarda: CUÁNTOS LLEGARON AHORA de cada
   // renglón (nunca el total), y los cambios de estado (Dañado / No se tramitará). Sólo el usuario los borra («Deshacer», «Recibir
@@ -228,43 +216,7 @@ export default function PurchaseOrderDetailPage() {
   }, [purchaseOrder?.items, localQuantities])
 
   // Mutation to update fees
-  const updateFeesMutation = useMutation({
-    // D51: con la versión con que se abrió la orden; si cambió mientras tanto, el SERVIDOR no guarda encima.
-    mutationFn: ({ orden, folio: _folio, ...fees }: { orden: string; folio?: string; taxRate?: number; commissionRate?: number }) =>
-      purchaseOrderService.updatePurchaseOrderFees(venue!.id, orden, { ...fees, version: versionDeTarifas.current }),
-    // Si ya no estás en esa orden (pasaste a otra o saliste del detalle), el aviso sale igual con el folio de la orden y no toca lo
-    // que está en pantalla: antes se perdía, o salía en otra orden sin decir de cuál era (D51 r4 #6).
-    onSuccess: (_respuesta, { orden, folio }) => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, orden] })
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
-      if (orden !== ordenEnPantalla.current) {
-        toast({ title: folio, description: t('actions.updateFeesSuccess') })
-        return
-      }
-      toast({ description: t('actions.updateFeesSuccess') })
-      setEditFeesOpen(false)
-    },
-    onError: (error: any, { orden, folio }) => {
-      const conRespuestaIncierta = ordenCambioMientrasLaEditabas(error) || guardadoSinConfirmar(error)
-      if (conRespuestaIncierta) queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, orden] })
-      const enPantalla = orden === ordenEnPantalla.current
-      const avisar = (aviso: { description: string; variant: 'destructive' }) => toast(enPantalla ? aviso : { title: folio, ...aviso })
-      if (ordenCambioMientrasLaEditabas(error)) {
-        if (enPantalla) setEditFeesOpen(false)
-        avisar({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
-        return
-      }
-      if (guardadoSinConfirmar(error)) {
-        if (enPantalla) setEditFeesOpen(false)
-        avisar({ description: t('messages.unconfirmedSave'), variant: 'destructive' })
-        return
-      }
-      avisar({ description: error.response?.data?.message || t('actions.updateFeesError'), variant: 'destructive' })
-    },
-  })
 
-  // «Recibir»: pregunta cuántos llegaron AHORA; a lo más lo que falta (lo guardado + lo ya capturado). El tope lo vuelve a
-  // imponer el SERVIDOR con lo que hay en ese momento.
   const openReceiveDialog = (item: any) => {
     const itemId = item.originalItemId || item.id
     const guardado = purchaseOrder?.items.find(i => i.id === itemId)
@@ -436,31 +388,7 @@ export default function PurchaseOrderDetailPage() {
   // antes, «Guardar» daba un «La orden cambió mientras la editabas» falso.
   // Y si la recarga FALLÓ, la orden en pantalla puede estar vieja: «Editar» y «Editar tarifas» siguen apagados hasta que «Reintentar»
   // la lea bien (D51 r4 #5: con la versión de antes, «Guardar» daba «La orden cambió mientras la editabas»).
-  const recargando = purchaseOrderQuery.isFetching || purchaseOrderQuery.isRefetchError
-  const openEditFees = () => {
-    if (purchaseOrder && !recargando) {
-      setEditingFees({
-        // En % y sin el ruido del flotante (0.0825 × 100 daba 8.250000000000002).
-        taxRate: Math.round(purchaseOrder.taxRate * 1e6) / 1e4,
-        commissionRate: Math.round(purchaseOrder.commissionRate * 1e6) / 1e4,
-      })
-      versionDeTarifas.current = purchaseOrder.updatedAt
-      setEditFeesOpen(true)
-    }
-  }
-
-  // Save fees. D43: lo que no se puede leer llega como NaN y no se guarda (antes «12,5» se guardaba como 12 y «1,5» como 1).
-  const tarifasValidas = [editingFees.taxRate, editingFees.commissionRate].every(n => Number.isFinite(n) && n >= 0 && n <= 100)
-  const handleSaveFees = () => {
-    if (!tarifasValidas || !poId) return
-    updateFeesMutation.mutate({
-      orden: poId,
-      folio: purchaseOrder?.orderNumber,
-      // Con 4 decimales, como la guarda el SERVIDOR (Codex r2 #4: 16.65 / 100 = 0.16649999999999998 daba un centavo menos).
-      taxRate: tasaDeCuatroDecimales(editingFees.taxRate / 100),
-      commissionRate: tasaDeCuatroDecimales(editingFees.commissionRate / 100),
-    })
-  }
+  const recargando = purchaseOrderQuery.fetchStatus !== 'idle' || purchaseOrderQuery.isRefetchError
 
   if (isLoading) {
     return (
@@ -512,6 +440,7 @@ export default function PurchaseOrderDetailPage() {
 
           <div className="flex items-center gap-2">
             <POActions
+              key={`${venue?.id}:${purchaseOrder.id}`}
               purchaseOrder={purchaseOrder}
               hasUnsavedChanges={hasUnsavedChanges}
               onSave={guardar}
@@ -855,7 +784,13 @@ export default function PurchaseOrderDetailPage() {
                   {/* D43 (Codex r3 #4): sólo donde el SERVIDOR acepta el cambio (borrador y enviada); antes se ofrecía y rebotaba. */}
                   {tarifasEditables(purchaseOrder.status) && (
                     <div className="flex items-center justify-end">
-                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={openEditFees} disabled={recargando}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => setFeesScope(orderScope)}
+                        disabled={recargando}
+                      >
                         <Edit className="w-3 h-3 mr-1" />
                         {t('actions.editFees')}
                       </Button>
@@ -873,45 +808,19 @@ export default function PurchaseOrderDetailPage() {
         </div>
       </div>
 
-      {/* Edit Fees Dialog */}
-      <Dialog open={editFeesOpen} onOpenChange={setEditFeesOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('actions.editFeesTitle')}</DialogTitle>
-            <DialogDescription>{t('actions.editFeesDescription')}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="taxRate">{t('actions.taxRate')}</Label>
-              <CampoNumero
-                maxDecimales={2}
-                id="taxRate"
-                value={editingFees.taxRate}
-                onChange={n => setEditingFees(prev => ({ ...prev, taxRate: n ?? 0 }))}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="commissionRate">{t('actions.commissionRate')}</Label>
-              <CampoNumero
-                maxDecimales={2}
-                id="commissionRate"
-                value={editingFees.commissionRate}
-                onChange={n => setEditingFees(prev => ({ ...prev, commissionRate: n ?? 0 }))}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditFeesOpen(false)}>
-              {t('common:cancel')}
-            </Button>
-            {!tarifasValidas && <p className="mr-auto self-center text-xs text-destructive">{t('validation.invalidFees')}</p>}
-            <Button onClick={handleSaveFees} disabled={updateFeesMutation.isPending || !tarifasValidas}>
-              {updateFeesMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {t('actions.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {feesScope === orderScope && venue && poId && (
+        <PurchaseOrderOpening
+          key={`${venue.id}:${poId}`}
+          target={{ venueId: venue.id, orderId: poId }}
+          title={t('actions.editFeesTitle')}
+          onClose={() => setFeesScope(undefined)}
+          canEdit={order => order.status === PurchaseOrderStatus.DRAFT || order.status === PurchaseOrderStatus.SENT}
+        >
+          {(order, operationId) => (
+            <EditPurchaseOrderFees venueId={venue.id} order={order} operationId={operationId} onClose={() => setFeesScope(undefined)} />
+          )}
+        </PurchaseOrderOpening>
+      )}
 
       {/* «Recibir artículo»: cuántos llegaron AHORA (se guarda con «Guardar», arriba). */}
       <Dialog open={receiveItemDialog.open} onOpenChange={open => setReceiveItemDialog(prev => ({ ...prev, open }))}>

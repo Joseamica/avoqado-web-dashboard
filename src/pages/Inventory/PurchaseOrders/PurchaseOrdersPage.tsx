@@ -965,11 +965,6 @@ export default function PurchaseOrdersPage() {
             setWizardOpen(false)
             setDuplicateFromOrder(null)
           }}
-          onSuccess={() => {
-            setWizardOpen(false)
-            setDuplicateFromOrder(null)
-            queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
-          }}
           duplicateFrom={duplicateFromOrder}
           mode="create"
         />

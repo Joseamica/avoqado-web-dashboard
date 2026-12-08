@@ -1,7 +1,7 @@
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // D43 (hz:77bc0e80:D43, Codex r1 #3, #4, #7 y r2 #1-#4, #6): el impuesto que se ve es el que se guarda, con UNA escritura, y una
 // recarga no borra lo escrito.
@@ -18,6 +18,7 @@ vi.mock('@/services/purchaseOrder.service', async importOriginal => {
   const real = await importOriginal<typeof import('@/services/purchaseOrder.service')>()
   return {
     ...real,
+    getCurrentPurchaseOrder: vi.fn(),
     purchaseOrderService: {
       ...real.purchaseOrderService,
       createPurchaseOrder: vi.fn(),
@@ -27,9 +28,11 @@ vi.mock('@/services/purchaseOrder.service', async importOriginal => {
   }
 })
 
+import { useState } from 'react'
+import api from '@/api'
 import { rawMaterialsApi } from '@/services/inventory.service'
 import { getProducts } from '@/services/menu.service'
-import { purchaseOrderService } from '@/services/purchaseOrder.service'
+import { getCurrentPurchaseOrder, purchaseOrderService, type PurchaseOrder } from '@/services/purchaseOrder.service'
 import { supplierService } from '@/services/supplier.service'
 import { PurchaseOrderWizard } from '../PurchaseOrderWizard'
 
@@ -188,10 +191,17 @@ describe('Orden de compra: impuesto', () => {
         data: { code: 'PURCHASE_ORDER_CHANGED', message: 'La orden cambió mientras la editabas; ábrela de nuevo.' },
       },
     })
+    vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(
+      orden({ orderNumber: 'OC-1', notes: 'Nota vigente', total: 232, items: [] }) as unknown as PurchaseOrder,
+    )
     abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
     await screen.findByText('IVA (16%)')
+    const nota = screen.getByPlaceholderText('Añadir nota')
+    await user.type(nota, 'Lo que escribí')
     await user.click(screen.getByRole('button', { name: 'actions.save' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.changedWhileEditing', variant: 'destructive' }))
+    expect(await screen.findByText('messages.changedWhileEditing')).toBeInTheDocument()
+    expect(await screen.findByText(/messages.currentOrder.*Nota vigente/)).toBeInTheDocument()
+    expect(nota).toHaveValue('Lo que escribí')
     expect(toast).not.toHaveBeenCalledWith({ description: 'messages.updateError', variant: 'destructive' })
   })
 
@@ -213,11 +223,11 @@ describe('Orden de compra: impuesto', () => {
     abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
     await screen.findByText('IVA (16%)')
     await user.click(screen.getByRole('button', { name: 'actions.save' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedSave', variant: 'destructive' }))
+    expect(await screen.findByText('messages.unconfirmedSave')).toBeInTheDocument()
     expect(toast).not.toHaveBeenCalledWith({ description: 'messages.updateError', variant: 'destructive' })
     // Un solo desenlace: al editar no sale también «Error al enviar la orden para aprobación» (Codex r2 #6).
     expect(toast).not.toHaveBeenCalledWith({ description: 'actions.submitApprovalError', variant: 'destructive' })
-    expect(toast).toHaveBeenCalledTimes(1)
+    expect(toast).not.toHaveBeenCalled()
   })
 
   it('🔴 un 504 del intermediario al guardar también dice que no se pudo confirmar, con un solo aviso (Codex r2 #6)', async () => {
@@ -226,41 +236,31 @@ describe('Orden de compra: impuesto', () => {
     abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
     await screen.findByText('IVA (16%)')
     await user.click(screen.getByRole('button', { name: 'actions.save' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedSave', variant: 'destructive' }))
-    expect(toast).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('messages.unconfirmedSave')).toBeInTheDocument()
+    expect(toast).not.toHaveBeenCalled()
   })
 
-  it('🔴 «Crear Orden» crea y la confirma con UN solo aviso de «creada» (Codex r3 #5)', async () => {
+  it('🔴 «Crear Orden» confirma en el mismo POST con UN solo aviso de «creada» (Codex r3 #5)', async () => {
     const user = userEvent.setup()
     abrir(orden(), 'duplicar')
     await screen.findByText('IVA (16%)')
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledWith('ven1', 'po2', { status: 'CONFIRMED' }))
+    await waitFor(() =>
+      expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ status: 'CONFIRMED' })),
+    )
+    expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createSuccess' }))
     expect(toast).toHaveBeenCalledTimes(1)
   })
 
-  it('🔴 si se pierde la respuesta del alta, dice que no se pudo confirmar si se creó (no «Error al crear») y no la confirma a ciegas (Codex r3 #5)', async () => {
+  it('Guardar como Borrador deja el estado sin confirmar', async () => {
     const user = userEvent.setup()
-    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue(
-      Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }),
-    )
     abrir(orden(), 'duplicar')
     await screen.findByText('IVA (16%)')
-    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedCreate', variant: 'destructive' }))
-    expect(toast).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'wizard.saveDraft' }))
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1].status).toBeUndefined()
     expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
-  })
-
-  it('🔴 si se creó pero no se pudo pasar a «Confirmada», lo dice así y no como un error de aprobación (Codex r3 #5)', async () => {
-    const user = userEvent.setup()
-    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockRejectedValue({ response: { status: 500, data: { message: 'x' } } })
-    abrir(orden(), 'duplicar')
-    await screen.findByText('IVA (16%)')
-    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createdNotConfirmed', variant: 'destructive' }))
-    expect(toast).toHaveBeenCalledTimes(1)
   })
 
   it('un error del alta con respuesta (400) sigue diciendo «Error al crear la orden», una vez', async () => {
@@ -298,20 +298,20 @@ describe('Orden de compra: impuesto', () => {
     expect(totales.getByText('$2.02')).toBeInTheDocument()
   })
 
-  it('🔴 «Crear Orden» sigue apagado mientras la pasa a «Confirmada»: un segundo toque no crea otra orden (D51 r4 #1)', async () => {
+  it('🔴 «Crear Orden» sigue apagado mientras espera: un segundo toque no crea otra orden (D51 r4 #1)', async () => {
     const user = userEvent.setup()
     let confirmar!: (v: unknown) => void
-    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockImplementation(() => new Promise(r => (confirmar = r)) as never)
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(() => new Promise(r => (confirmar = r)))
     abrir(orden(), 'duplicar')
     await screen.findByText('IVA (16%)')
     const crear = screen.getByRole('button', { name: 'wizard.submit' })
     await user.click(crear)
-    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledWith('ven1', 'po2', { status: 'CONFIRMED' }))
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
     expect(crear).toBeDisabled()
     expect(screen.getByRole('button', { name: 'wizard.saveDraft' })).toBeDisabled()
     await user.click(crear)
     expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1)
-    confirmar({ data: {} })
+    confirmar({ data: { id: 'po2' } })
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createSuccess' }))
     expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1)
   })
@@ -334,5 +334,103 @@ describe('Orden de compra: impuesto', () => {
     await screen.findByText('IVA (16%)')
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createError', variant: 'destructive' }))
+  })
+})
+
+describe('Guardado por apertura', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+  afterEach(() => {
+    onlineManager.setOnline(true)
+    vi.restoreAllMocks()
+  })
+
+  it('r5-1: un guardado sin red sale en el momento hacia A, aunque después se abra B', async () => {
+    const guardar = vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValue({ success: true, data: { id: 'po1' } })
+    const { rerender } = abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
+    await screen.findByText('IVA (16%)')
+    act(() => onlineManager.setOnline(false))
+    fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() => expect(guardar.mock.calls[0]?.slice(0, 2)).toEqual(['ven1', 'po1']))
+    rerender(orden({ id: 'po2', updatedAt: '2026-12-07T18:05:00.000Z' }))
+    act(() => onlineManager.setOnline(true))
+    expect(guardar).toHaveBeenCalledTimes(1)
+    expect(guardar.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
+  })
+
+  it('r5-2: un alta sin respuesta queda abierta y Reintentar usa la misma llave y los mismos datos', async () => {
+    const crear = vi
+      .mocked(purchaseOrderService.createPurchaseOrder)
+      .mockRejectedValueOnce(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+      .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
+    abrir(orden(), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
+    await waitFor(() => expect(crear).toHaveBeenCalledTimes(2))
+    expect(crear.mock.calls[0][1]).toMatchObject({ operationId: expect.any(String), status: 'CONFIRMED' })
+    expect(crear.mock.calls[1]).toEqual(crear.mock.calls[0])
+    expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
+  })
+
+  it('r5-5: el alta A puede refrescar la lista y su respuesta deja abierta la captura B', async () => {
+    let contestar!: (v: unknown) => void
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(
+      () =>
+        new Promise(r => {
+          contestar = r
+        }),
+    )
+    const client = new QueryClient()
+    function Lista() {
+      const [abierto, abrir] = useState(false)
+      return (
+        <>
+          <button onClick={() => abrir(true)}>abrir captura</button>
+          <PurchaseOrderWizard open={abierto} duplicateFrom={orden()} onClose={() => abrir(false)} />
+        </>
+      )
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <Lista />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByText('abrir captura'))
+    await screen.findByText('IVA (16%)')
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.saveDraft' }))
+    await waitFor(() => expect(contestar).toBeDefined())
+    fireEvent.click(screen.getByRole('button', { name: 'common:close' }))
+    fireEvent.click(await screen.findByText('abrir captura'))
+    await screen.findByText('IVA (16%)')
+    await act(async () => {
+      contestar({ success: true, data: { id: 'po2' } })
+    })
+    expect(screen.getByRole('button', { name: 'wizard.saveDraft' })).toBeEnabled()
+    expect(toast).not.toHaveBeenCalledWith({ description: 'messages.createSuccess' })
+  })
+
+  it('r5-8: el alta confirmada usa un POST con plazo incluso cuando no llega ninguna respuesta', async () => {
+    const real = await vi.importActual<typeof import('@/services/purchaseOrder.service')>('@/services/purchaseOrder.service')
+    const controller = new AbortController()
+    const plazo = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    const post = vi
+      .spyOn(api, 'post')
+      .mockImplementation(
+        (_path, _dto, config) =>
+          new Promise((_resolve, reject) =>
+            config?.signal?.addEventListener?.('abort', () => reject(Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' }))),
+          ),
+      )
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(real.purchaseOrderService.createPurchaseOrder)
+    abrir(orden(), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(post.mock.calls[0]?.[2]).toMatchObject({ signal: controller.signal, repetible: false }))
+    expect(plazo).toHaveBeenCalledWith(20_000)
+    act(() => controller.abort())
+    expect(await screen.findByRole('button', { name: 'messages.retrySave' })).toBeEnabled()
+    expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
   })
 })

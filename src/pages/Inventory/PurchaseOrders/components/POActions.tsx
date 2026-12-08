@@ -22,6 +22,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
+import { PurchaseOrderOpening } from './PurchaseOrderOpening'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,7 +62,7 @@ export function POActions({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showUndoReceiveDialog, setShowUndoReceiveDialog] = useState(false)
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
-  const [editWizardOpen, setEditWizardOpen] = useState(false)
+  const [editOrderId, setEditOrderId] = useState<string>()
   const [cancelReason, setCancelReason] = useState('')
   const [rejectReason, setRejectReason] = useState('')
 
@@ -241,7 +242,7 @@ export function POActions({
   })
 
   const handleEdit = () => {
-    if (!recargando) setEditWizardOpen(true)
+    if (!recargando && venueId) setEditOrderId(purchaseOrder.id)
   }
 
   // Duplicate PO - navigate back to list with data in sessionStorage
@@ -658,16 +659,24 @@ export function POActions({
       <LabelPrintDialog purchaseOrder={purchaseOrder} venueId={venueId!} open={labelDialogOpen} onOpenChange={setLabelDialogOpen} />
 
       {/* Edit Purchase Order Wizard */}
-      <PurchaseOrderWizard
-        open={editWizardOpen}
-        onClose={() => setEditWizardOpen(false)}
-        onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
-          queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
-        }}
-        purchaseOrder={purchaseOrder}
-        mode="edit"
-      />
+      {venueId && editOrderId === purchaseOrder.id && (
+        <PurchaseOrderOpening
+          target={{ venueId, orderId: editOrderId }}
+          title={t('edit')}
+          onClose={() => setEditOrderId(undefined)}
+          canEdit={order => order.status === PurchaseOrderStatus.DRAFT || order.status === PurchaseOrderStatus.REJECTED}
+        >
+          {(order, operationId) => (
+            <PurchaseOrderWizard
+              open
+              operationId={operationId}
+              onClose={() => setEditOrderId(undefined)}
+              purchaseOrder={order}
+              mode="edit"
+            />
+          )}
+        </PurchaseOrderOpening>
+      )}
     </>
   )
 }

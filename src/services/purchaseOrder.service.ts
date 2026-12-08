@@ -162,6 +162,8 @@ export interface PurchaseOrderItemInput {
 }
 
 export interface CreatePurchaseOrderDto {
+  operationId?: string
+  status?: PurchaseOrderStatus.CONFIRMED
   supplierId: string
   orderDate: string
   expectedDeliveryDate?: string
@@ -177,6 +179,7 @@ export interface CreatePurchaseOrderDto {
 }
 
 export interface UpdatePurchaseOrderDto {
+  operationId?: string
   /** El `updatedAt` con que se abrió la orden: si cambió desde entonces, el SERVIDOR contesta 409 (D51). */
   version?: string
   supplierId?: string
@@ -266,6 +269,20 @@ export const LABEL_TYPES: LabelTemplate[] = [
 // API CLIENT
 // ============================================================================
 
+const purchaseOrderSaveConfig = { repetible: false }
+
+function boundedPurchaseOrderSave() {
+  return { ...purchaseOrderSaveConfig, signal: AbortSignal.timeout(20_000) }
+}
+
+function checkSaveResponse(response: { success?: boolean; data?: { id?: string } } | undefined, orderId?: string) {
+  if (response?.success !== true || !response.data?.id || (orderId && response.data.id !== orderId)) {
+    throw Object.assign(new Error('No se recibió el acuse de la orden'), { code: 'PURCHASE_ORDER_MISSING_ACK' })
+  }
+}
+
+export type PurchaseOrderFeesInput = { taxRate?: number; commissionRate?: number; version?: string; operationId?: string }
+
 export const purchaseOrderService = {
   /**
    * Get all purchase orders for a venue
@@ -278,8 +295,8 @@ export const purchaseOrderService = {
   /**
    * Get a single purchase order by ID
    */
-  getPurchaseOrder: async (venueId: string, poId: string) => {
-    const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}`)
+  getPurchaseOrder: async (venueId: string, poId: string, signal?: AbortSignal) => {
+    const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}`, { signal })
     return data
   },
 
@@ -287,7 +304,12 @@ export const purchaseOrderService = {
    * Create a new purchase order
    */
   createPurchaseOrder: async (venueId: string, dto: CreatePurchaseOrderDto) => {
-    const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders`, dto)
+    const { data } = await api.post(
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders`,
+      dto,
+      dto.operationId ? boundedPurchaseOrderSave() : undefined,
+    )
+    if (dto.operationId) checkSaveResponse(data)
     return data
   },
 
@@ -300,8 +322,9 @@ export const purchaseOrderService = {
     const { data } = await api.put(
       `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}`,
       dto,
-      dto.version ? { repetible: false } : undefined,
+      dto.operationId ? boundedPurchaseOrderSave() : dto.version ? purchaseOrderSaveConfig : undefined,
     )
+    if (dto.operationId) checkSaveResponse(data, poId)
     return data
   },
 
@@ -369,12 +392,14 @@ export const purchaseOrderService = {
   /**
    * Update purchase order fees (tax rate and/or commission rate)
    */
-  updatePurchaseOrderFees: async (venueId: string, poId: string, fees: { taxRate?: number; commissionRate?: number; version?: string }) => {
-    const { data } = await api.put(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/fees`,
-      fees,
-      fees.version ? { repetible: false } : undefined, // D51: igual que al editar la orden
-    )
+  updatePurchaseOrderFees: async (venueId: string, poId: string, fees: PurchaseOrderFeesInput) => {
+    const path = `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/fees`
+    if (fees.operationId) {
+      const { data } = await api.patch(path, fees, boundedPurchaseOrderSave())
+      checkSaveResponse(data, poId)
+      return data
+    }
+    const { data } = await api.put(path, fees, fees.version ? purchaseOrderSaveConfig : undefined)
     return data
   },
 
@@ -518,10 +543,10 @@ export function getStatusBadgeColor(status: PurchaseOrderStatus): {
   }
 }
 
-/** El SERVIDOR contesta 409 `PURCHASE_ORDER_CHANGED` cuando la orden cambió desde que se abrió (D51). */
-export const ordenCambioMientrasLaEditabas = (error: unknown): boolean => {
-  const r = (error as { response?: { status?: number; data?: { code?: string } } })?.response
-  return r?.status === 409 && r?.data?.code === 'PURCHASE_ORDER_CHANGED'
+export async function getCurrentPurchaseOrder(venueId: string, orderId: string): Promise<PurchaseOrder> {
+  const response = await purchaseOrderService.getPurchaseOrder(venueId, orderId, AbortSignal.timeout(20_000))
+  if (response?.data?.id !== orderId) throw new Error('La respuesta no es la orden')
+  return response.data
 }
 
 /**
@@ -532,5 +557,8 @@ export const guardadoSinConfirmar = (error: unknown): boolean => {
   const e = error as { response?: { status?: number }; code?: string; message?: string } | null
   if (!e) return false
   if (e.response) return [502, 503, 504].includes(e.response.status ?? 0)
-  return ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(e.code ?? '') || e.message === 'Network Error'
+  return (
+    ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED', 'PURCHASE_ORDER_MISSING_ACK'].includes(e.code ?? '') ||
+    e.message === 'Network Error'
+  )
 }

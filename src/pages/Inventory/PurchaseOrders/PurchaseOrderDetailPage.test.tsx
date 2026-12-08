@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import PurchaseOrderDetailPage from './PurchaseOrderDetailPage'
@@ -606,6 +606,11 @@ it('renglón recibido a medias con decimales: la fila de lo que falta muestra 0.
 
 // D51 (hz:77bc0e80:D51): «Editar tarifas» guarda con la versión con que se abrió la orden; si otra persona la cambió
 // mientras tanto, el SERVIDOR contesta 409 y la pantalla lo dice y vuelve a leer la orden en vez de un error genérico.
+async function abrirTarifas() {
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.editFees' }))
+  await screen.findByRole('button', { name: 'actions.save' })
+}
+
 it('«Editar tarifas» manda la versión con que se abrió la orden', async () => {
   const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockResolvedValue({ success: true })
   mount({ ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:00:00.123Z' })
@@ -615,18 +620,20 @@ it('«Editar tarifas» manda la versión con que se abrió la orden', async () =
   expect(fees.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
 })
 
-it('si la orden cambió mientras se editaban las tarifas (409), avisa «cambió mientras la editabas» y la vuelve a leer', async () => {
+it('si las tarifas devuelven 409 conserva lo escrito y muestra la orden vigente', async () => {
   vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockRejectedValue({
-    response: { status: 409, data: { code: 'PURCHASE_ORDER_CHANGED', message: 'La orden cambió mientras la editabas; ábrela de nuevo.' } },
+    response: { status: 409, data: { code: 'PURCHASE_ORDER_CHANGED' } },
   })
-  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
-  const get = vi.mocked(purchaseOrderService.getPurchaseOrder)
-  fireEvent.click(await screen.findByText('actions.editFees'))
-  const lecturas = get.mock.calls.length
-  fireEvent.click(await screen.findByText('actions.save'))
-  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.changedWhileEditing', variant: 'destructive' }))
-  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(lecturas))
-  expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT, taxRate: 0.16 })
+  await abrirTarifas()
+  const input = screen.getByLabelText('actions.taxRate')
+  fireEvent.change(input, { target: { value: '8' } })
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({ data: { ...order, notes: 'Nota vigente' } })
+  fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+  expect(await screen.findByText('messages.changedWhileEditing')).toBeInTheDocument()
+  expect(await screen.findByText(/messages.currentOrder.*Nota vigente/)).toBeInTheDocument()
+  expect(input).toHaveValue('8')
+  expect(screen.getByRole('button', { name: 'actions.save' })).toBeDisabled()
 })
 
 it('si la orden se recarga con el diálogo de tarifas abierto, «Guardar» manda la versión con que se abrió (Codex r1 #2)', async () => {
@@ -644,17 +651,17 @@ it('si la orden se recarga con el diálogo de tarifas abierto, «Guardar» manda
   expect(fees.mock.calls[0][2]).toMatchObject({ version: '2026-12-07T18:00:00.123Z' })
 })
 
-it('si se pierde la respuesta al guardar las tarifas, dice que no se pudo confirmar y vuelve a leer la orden (Codex r1 #6)', async () => {
-  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockRejectedValue(
-    Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }),
-  )
+it('si se pierde la respuesta a Editar tarifas, repite la misma petición', async () => {
+  const fees = vi
+    .spyOn(purchaseOrderService, 'updatePurchaseOrderFees')
+    .mockRejectedValueOnce(rechazo(504))
+    .mockResolvedValueOnce({ success: true })
   mount({ ...order, status: PurchaseOrderStatus.DRAFT })
-  const get = vi.mocked(purchaseOrderService.getPurchaseOrder)
-  fireEvent.click(await screen.findByText('actions.editFees'))
-  const lecturas = get.mock.calls.length
-  fireEvent.click(await screen.findByText('actions.save'))
-  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedSave', variant: 'destructive' }))
-  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(lecturas))
+  await abrirTarifas()
+  fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(2))
+  expect(fees.mock.calls[1]).toEqual(fees.mock.calls[0])
 })
 
 it('las tarifas con versión se guardan sin el reintento automático (Codex r1 #6)', async () => {
@@ -710,7 +717,9 @@ it('🔴 mientras la orden se vuelve a pedir (tras conciliar la factura), «Edit
   await waitFor(() => expect(boton).toBeDisabled())
   fireEvent.click(boton)
   expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
-  contestar({ data: { ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:05:00.000Z' } })
+  const actualizada = { ...order, status: PurchaseOrderStatus.DRAFT, updatedAt: '2026-12-07T18:05:00.000Z' }
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({ data: actualizada })
+  contestar({ data: actualizada })
   await waitFor(() => expect(boton).toBeEnabled())
   fireEvent.click(boton)
   fireEvent.click(await screen.findByText('actions.save'))
@@ -815,7 +824,7 @@ function montarConDosOrdenes() {
   )
 }
 
-it('🔴 el aviso del guardado de la orden A sale aunque ya estés en la orden B, con el folio de A y sin cerrar el diálogo de B (D51 r4 #6)', async () => {
+it('🔴 el guardado tardío de A no avisa ni cierra el diálogo de B', async () => {
   let contestarA!: (v: unknown) => void
   vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockImplementationOnce(() => new Promise(r => (contestarA = r)) as never)
   montarConDosOrdenes()
@@ -827,12 +836,14 @@ it('🔴 el aviso del guardado de la orden A sale aunque ya estés en la orden B
   await waitFor(() => expect(botonB).toBeEnabled())
   fireEvent.click(botonB)
   expect(await screen.findByText('actions.editFeesTitle')).toBeInTheDocument()
-  contestarA({ success: true })
-  await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-A', description: 'actions.updateFeesSuccess' }))
+  await act(async () => {
+    contestarA({ success: true })
+  })
+  expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.updateFeesSuccess' }))
   expect(screen.getByText('actions.editFeesTitle')).toBeInTheDocument()
 })
 
-it('🔴 si saliste del detalle antes de que contestara, el aviso sale con el folio de la orden (D51 r4 #6)', async () => {
+it('🔴 el guardado tardío de A puede invalidar su caché aunque se haya cerrado el detalle', async () => {
   let contestarA!: (v: unknown) => void
   vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockImplementationOnce(() => new Promise(r => (contestarA = r)) as never)
   montarConDosOrdenes()
@@ -841,6 +852,44 @@ it('🔴 si saliste del detalle antes de que contestara, el aviso sale con el fo
   await waitFor(() => expect(purchaseOrderService.updatePurchaseOrderFees).toHaveBeenCalledTimes(1))
   fireEvent.click(screen.getByText('ir a la lista', { selector: 'button' }))
   await screen.findByText('lista de órdenes')
-  contestarA({ success: true })
-  await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-A', description: 'actions.updateFeesSuccess' }))
+  await act(async () => {
+    contestarA({ success: true })
+  })
+  expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.updateFeesSuccess' }))
+})
+
+it('r5-6: una relectura pausada no permite abrir Editar tarifas con el caché', async () => {
+  const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  const boton = await screen.findByRole('button', { name: 'actions.editFees' })
+  act(() => onlineManager.setOnline(false))
+  try {
+    void client.invalidateQueries({ queryKey: ['purchase-order', 'venue', 'po'] })
+    await waitFor(() => expect(client.getQueryState(['purchase-order', 'venue', 'po'])?.fetchStatus).toBe('paused'))
+    await waitFor(() => expect(boton).toBeDisabled())
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+})
+
+it('r5-7: reabrir Editar tarifas del mismo folio no entrega a la captura nueva la respuesta de la anterior', async () => {
+  let contestar!: (v: unknown) => void
+  const fees = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockImplementationOnce(
+    () =>
+      new Promise(r => {
+        contestar = r
+      }),
+  )
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.editFees' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.save' }))
+  await waitFor(() => expect(fees).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByRole('button', { name: /cancel/ }))
+  await waitFor(() => expect(screen.queryByText('actions.editFeesTitle')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'actions.editFees' }))
+  await screen.findByText('actions.editFeesTitle')
+  await act(async () => {
+    contestar({ success: true, data: { id: 'po' } })
+  })
+  expect(screen.getByText('actions.editFeesTitle')).toBeInTheDocument()
+  expect(toast).not.toHaveBeenCalledWith({ description: 'actions.updateFeesSuccess' })
 })
