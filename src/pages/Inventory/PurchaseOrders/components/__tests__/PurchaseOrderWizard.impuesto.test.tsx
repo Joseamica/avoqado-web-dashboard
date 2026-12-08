@@ -935,47 +935,48 @@ describe('Guardado por apertura', () => {
     expect(within(dialog).getByRole('button', { name: 'wizard.saveSupplier' })).toBeEnabled()
   })
 
-  const proveedorEnConflicto = { id: 'sup-a', name: 'Proveedor A', email: 'compras@example.invalid', active: true, archived: false }
-  const conflicto = (supplier?: { active: boolean; archived: boolean; email: string | null }) => ({
+  const gemelo = { id: 'otro', name: 'PROVEEDOR A', email: 'ventas@example.invalid', active: true }
+  const conflicto = (conFicha = true) => ({
     response: {
       status: 400,
       data: {
         message: 'Ya existe un proveedor llamado "Proveedor A".',
-        ...(supplier && { code: 'SUPPLIER_NAME_ALREADY_EXISTS', details: { supplier: { ...proveedorEnConflicto, ...supplier } } }),
+        ...(conFicha && { code: 'SUPPLIER_NAME_ALREADY_EXISTS', details: { supplierId: 'sup-a' } }),
       },
     },
   })
 
-  it.each(['compras@example.invalid', null])('r17-2: ofrece únicamente la ficha del 400 aunque la lista no la traiga (%s)', async email => {
-    const getSuppliers = vi.mocked(supplierService.getSuppliers).mockResolvedValue({
-      data: [{ id: 'otro', name: 'PROVEEDOR A', email: 'ventas@example.invalid', active: true }],
-    } as never)
-    vi.mocked(supplierService.createSupplier).mockRejectedValueOnce(conflicto({ active: true, archived: false, email }))
-    abrir(orden({ supplierId: '' }), 'duplicar')
-    const save = await prepararProveedor('Nombre provisional')
-    fireEvent.change(screen.getByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
-    fireEvent.click(save)
-    const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
-    const elegir = await within(dialog).findByRole('button', {
-      name: `wizard.chooseExistingSupplierWithEmail ${JSON.stringify({ name: 'Proveedor A', email: email ?? 'wizard.supplierWithoutEmail' })}`,
-    })
-    await waitFor(() => expect(getSuppliers).toHaveBeenCalledTimes(2))
-    await userEvent.setup().click(elegir)
-    expect(within(screen.getByText('Nombre de proveedor').parentElement!).getByText('Proveedor A')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() =>
-      expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ supplierId: 'sup-a' })),
-    )
-  })
+  it.each(['compras@example.invalid', null])(
+    'r18: ofrece la ficha que dijo el SERVIDOR, con el correo que trae la lista recién leída (%s)',
+    async email => {
+      const getSuppliers = vi
+        .mocked(supplierService.getSuppliers)
+        .mockResolvedValue({ data: [gemelo, { id: 'sup-a', name: 'Proveedor A', email, active: true }] } as never)
+        .mockResolvedValueOnce({ data: [gemelo] } as never)
+      vi.mocked(supplierService.createSupplier).mockRejectedValueOnce(conflicto())
+      abrir(orden({ supplierId: '' }), 'duplicar')
+      const save = await prepararProveedor('Nombre provisional')
+      fireEvent.change(screen.getByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
+      fireEvent.click(save)
+      const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
+      const elegir = await within(dialog).findByRole('button', {
+        name: `wizard.chooseExistingSupplierWithEmail ${JSON.stringify({ name: 'Proveedor A', email: email ?? 'wizard.supplierWithoutEmail' })}`,
+      })
+      expect(getSuppliers.mock.calls.length).toBeGreaterThanOrEqual(2)
+      await userEvent.setup().click(elegir)
+      expect(within(screen.getByText('Nombre de proveedor').parentElement!).getByText('Proveedor A')).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+      await waitFor(() =>
+        expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ supplierId: 'sup-a' })),
+      )
+    },
+  )
 
   it.each([
-    [conflicto({ active: false, archived: false, email: null }), 'wizard.supplierInactive'],
-    [conflicto({ active: true, archived: true, email: null }), 'wizard.supplierInactive'],
-    [conflicto(), 'wizard.supplierAlreadyExists'],
-  ])('r17-2: nunca ofrece el gemelo activo si la ficha exacta no se puede elegir', async (error, mensaje) => {
-    vi.mocked(supplierService.getSuppliers).mockResolvedValue({
-      data: [{ id: 'otro', name: 'PROVEEDOR A', email: 'ventas@example.invalid', active: true }],
-    } as never)
+    [conflicto(), 'wizard.supplierInactive'],
+    [conflicto(false), 'wizard.supplierAlreadyExists'],
+  ])('r18: nunca ofrece el gemelo activo si la ficha del SERVIDOR no está en la lista de activos', async (error, mensaje) => {
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [gemelo] } as never)
     vi.mocked(supplierService.createSupplier).mockRejectedValueOnce(error)
     abrir(orden({ supplierId: '' }), 'duplicar')
     const save = await prepararProveedor('Nombre provisional')

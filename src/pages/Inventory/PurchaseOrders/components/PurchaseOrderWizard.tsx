@@ -60,15 +60,6 @@ import { diaDeLaOrden, hoyEn, inicioDelDiaEn } from '../fechasDeLaOrden'
  */
 type ArticuloComprable = { id: string; name: string; unit: string; kind: 'RAW_MATERIAL' | 'PRODUCT' | 'FAMILY' }
 
-const conflictingSupplierSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  email: z.string().nullable(),
-  active: z.boolean(),
-  archived: z.boolean(),
-})
-type ConflictingSupplier = Required<z.infer<typeof conflictingSupplierSchema>>
-
 // Validation schema
 //
 // Un renglón apunta a UN insumo de cocina O a UN producto de reventa (mercancía de
@@ -181,10 +172,9 @@ function PurchaseOrderForm({
 
   const [isCreatingNewSupplier, setIsCreatingNewSupplier] = useState(false)
   const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({})
-  const [supplierError, setSupplierError] = useState<{ message: string; supplier?: ConflictingSupplier }>()
+  const [supplierError, setSupplierError] = useState<{ message: string; supplierId?: string }>()
   const [createdSupplier, setCreatedSupplier] = useState<{ id: string; name: string }>()
   const supplierName = newSupplierData.name?.trim()
-  const existingSupplier = supplierError?.supplier
 
   // Tax state
   const [_taxEnabled, setTaxEnabled] = useState(false)
@@ -272,11 +262,14 @@ function PurchaseOrderForm({
   const versionAlAbrir = orderAtOpen?.updatedAt
 
   // Queries
+  const suppliersKey = ['suppliers', venue?.id, { active: true }]
   const { data: suppliers } = useQuery({
-    queryKey: ['suppliers', venue?.id, { active: true }],
+    queryKey: suppliersKey,
     queryFn: () => supplierService.getSuppliers(venue!.id, { active: true }),
     enabled: !!venue,
   })
+  // La ficha repetida se pinta con lo que la lista dice AHORA (su correo vigente); si sale de la lista, el botón se va.
+  const existingSupplier = suppliers?.data?.find(s => s.id === supplierError?.supplierId)
 
   const { data: rawMaterials } = useQuery({
     queryKey: ['raw-materials', venue?.id, { active: true }],
@@ -575,16 +568,26 @@ function PurchaseOrderForm({
         },
         onError: error => {
           const message = mensajeDelServidor4xx(error)
-          const body = (error as { response?: { data?: { code?: unknown; details?: { supplier?: unknown } } } } | null)?.response?.data
+          const body = (error as { response?: { data?: { code?: unknown; details?: { supplierId?: unknown } } } } | null)?.response?.data
           if (body?.code === 'SUPPLIER_NAME_ALREADY_EXISTS') {
-            const match = conflictingSupplierSchema.safeParse(body.details?.supplier)
-            if (match.success) {
-              const supplier = match.data as ConflictingSupplier
-              setSupplierError(
-                supplier.active && !supplier.archived
-                  ? { message: t('wizard.supplierAlreadyExists'), supplier }
-                  : { message: t('wizard.supplierInactive') },
-              )
+            // El SERVIDOR dice cuál ficha es; su nombre, correo y si sigue activa salen de la lista recién leída.
+            const supplierId = body.details?.supplierId
+            if (typeof supplierId === 'string' && supplierId) {
+              void queryClient
+                .fetchQuery({
+                  queryKey: suppliersKey,
+                  queryFn: () => supplierService.getSuppliers(venue.id, { active: true }),
+                  staleTime: 0,
+                })
+                .then(
+                  fresh =>
+                    setSupplierError(
+                      fresh?.data?.some(s => s.id === supplierId)
+                        ? { message: t('wizard.supplierAlreadyExists'), supplierId }
+                        : { message: t('wizard.supplierInactive') },
+                    ),
+                  () => setSupplierError({ message: t('wizard.supplierAlreadyExists') }),
+                )
               return
             }
           }
