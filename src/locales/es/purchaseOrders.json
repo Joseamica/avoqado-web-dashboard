@@ -457,6 +457,8 @@
     "tax": "IVA",
     "total": "Total con IVA",
     "send": "Enviar al proveedor",
+    "disabledHelp": "El reorden automático está apagado. Actívalo en Ajustes de inventario para enviar esta orden.",
+    "planRequiredHelp": "El reorden automático no está incluido en tu plan actual. Revisa Tu plan para activarlo y enviar esta orden.",
     "cancelHelp": "La orden se quitará de los recordatorios y el proveedor no recibirá este correo.",
     "cancelReason": "Borrador automático cancelado antes de enviar",
     "page_one": "Página {{page}} de {{pages}} · {{count}} orden",

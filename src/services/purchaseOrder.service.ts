@@ -51,11 +51,12 @@ export enum PurchaseOrderItemStatus {
 // ============================================================================
 
 export type AutoReorderReview =
-  | { state: 'SENDING' | 'NEEDS_REVIEW' | 'SENT' }
+  | { state: 'SENDING' | 'NEEDS_REVIEW' | 'SENT'; delivered?: boolean }
   | {
       state: 'PENDING'
       reviewKey: string
       previouslyRejected?: boolean
+      sendBlockedReason?: 'DISABLED' | 'PLAN_REQUIRED'
       review: {
         orderNumber: string
         venueName: string

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -70,6 +70,29 @@ it.each(['loading', 'failed'] as const)('leaves the count off Por enviar when th
   expect(orders).toHaveBeenCalledTimes(1)
   expect(screen.getByRole('button', { name: 'autoReview.pending' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'autoReview.filter 0' })).toBeNull()
+})
+
+it('r19-3: waits for the first Por enviar page after leaving the Sent filter', async () => {
+  let finishPending!: (response: typeof returned) => void
+  const old = { ...returned, data: [{ ...returned.data[0], orderNumber: 'PO-SENT', status: PurchaseOrderStatus.SENT }] }
+  mount('', async (_venueId, filters) =>
+    filters?.pendingOnly
+      ? new Promise(resolve => {
+          finishPending = resolve
+        })
+      : old,
+  )
+  await waitFor(() => expect(screen.getByText('PO-SENT')).toBeInTheDocument())
+  fireEvent.click(await screen.findByRole('button', { name: 'autoReview.filter 1' }))
+
+  expect(screen.getByRole('button', { name: 'autoReview.pending' })).toBeVisible()
+  expect(screen.queryByText('PO-SENT')).toBeNull()
+  expect(screen.queryByText('no_results')).toBeNull()
+  expect(screen.getByRole('table').closest('.animate-pulse')).not.toBeNull()
+
+  await act(() => finishPending(returned))
+  await waitFor(() => expect(screen.getByText('PO-TEST-1')).toBeInTheDocument())
+  expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
 })
 
 it.each(['?pendientes=1', ''])('refreshes the returned order and pending count after a rejection (%s)', async search => {

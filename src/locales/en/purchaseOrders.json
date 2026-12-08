@@ -457,6 +457,8 @@
     "tax": "VAT",
     "total": "Total with VAT",
     "send": "Send to supplier",
+    "disabledHelp": "Automatic reordering is off. Turn it on in Inventory settings to send this order.",
+    "planRequiredHelp": "Automatic reordering is unavailable on your current plan. Go to Your plan to enable it and send this order.",
     "cancelHelp": "This order will be removed from reminders and the supplier will not receive this email.",
     "cancelReason": "Automatic draft cancelled before sending",
     "page_one": "Page {{page}} of {{pages}} · {{count}} order",

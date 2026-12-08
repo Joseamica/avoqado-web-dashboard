@@ -26,6 +26,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state }:
   const queryClient = useQueryClient()
   const lock = useCandado()
   const pending = state.state === 'PENDING'
+  const sendBlockedReason = pending ? state.sendBlockedReason : undefined
   const mutation = useMutation({
     retry: false,
     mutationFn: (action: 'send' | 'cancel') => {
@@ -41,7 +42,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state }:
     ]),
   })
   const act = (action: 'send' | 'cancel') => {
-    if (!pending) return
+    if (!pending || (action === 'send' && sendBlockedReason)) return
     void lock(() => mutation.mutateAsync(action)).catch(() => undefined)
   }
   const errorMessage = (mutation.error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message
@@ -61,6 +62,13 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state }:
       {mutation.isError && <Alert variant="destructive"><AlertDescription>{errorMessage || t('autoReview.reload')}</AlertDescription></Alert>}
       {state.state === 'PENDING' && state.previouslyRejected && !mutation.isError && (
         <Alert><AlertDescription>{t('autoReview.rejectedHelp')}</AlertDescription></Alert>
+      )}
+      {sendBlockedReason && (
+        <Alert id="auto-reorder-send-blocked">
+          <AlertDescription>
+            {sendBlockedReason === 'DISABLED' ? t('autoReview.disabledHelp') : t('autoReview.planRequiredHelp')}
+          </AlertDescription>
+        </Alert>
       )}
       {!pending && (
         <Alert><AlertDescription>{state.state === 'SENDING' ? t('autoReview.sendingHelp') : t('autoReview.needsReviewHelp')}</AlertDescription></Alert>
@@ -119,8 +127,13 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state }:
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
-              <Button size="lg" data-tour="purchase-order-send-to-supplier" onClick={() => act('send')}
-                disabled={mutation.isPending || !state.review.to}>
+              <Button
+                size="lg"
+                data-tour="purchase-order-send-to-supplier"
+                onClick={() => act('send')}
+                disabled={mutation.isPending || !state.review.to || !!sendBlockedReason}
+                aria-describedby={sendBlockedReason ? 'auto-reorder-send-blocked' : undefined}
+              >
                 {mutation.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
                 {t('autoReview.send')}
               </Button>

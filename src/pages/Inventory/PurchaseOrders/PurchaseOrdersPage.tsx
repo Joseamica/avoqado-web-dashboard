@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -127,7 +127,10 @@ export default function PurchaseOrdersPage() {
     queryKey: ['purchase-orders', venue?.id, filters],
     queryFn: () => purchaseOrderService.getPurchaseOrders(venue!.id, filters),
     enabled: !!venue,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => {
+      const previousFilters = previousQuery?.queryKey[2] as PurchaseOrderFilters | undefined
+      if (previousQuery?.queryKey[1] === venue?.id && !!previousFilters?.pendingOnly === pendingOnly) return previous
+    },
     // A socket follows the signed-in venue, which can differ from the open page.
     refetchInterval: pendingOnly ? 5_000 : false,
   })
