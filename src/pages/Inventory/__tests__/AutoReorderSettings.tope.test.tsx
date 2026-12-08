@@ -26,6 +26,31 @@ const lectura = (dailyCapMxn: number | null) => ({
 
 beforeEach(() => vi.clearAllMocks())
 
+it('r13-3: durante Guardar no se puede cambiar el tope de 1000, la urgencia ni el interruptor', async () => {
+  const user = userEvent.setup()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.mocked(getAutoReorderSettings).mockResolvedValueOnce(lectura(null)).mockResolvedValue(lectura(1000))
+  let responder!: (value: { config: ReturnType<typeof lectura>['config'] }) => void
+  vi.mocked(updateAutoReorderSettings).mockImplementationOnce(() => new Promise(resolve => (responder = resolve)))
+  render(
+    <QueryClientProvider client={client}>
+      <AutoReorderSettings />
+    </QueryClientProvider>,
+  )
+  const tope = await screen.findByRole('textbox')
+  await user.type(tope, '1000')
+  await user.click(screen.getByRole('button', { name: 'autoReorder.save' }))
+  await waitFor(() => expect(responder).toBeDefined())
+  await user.type(tope, '500', { initialSelectionStart: 0, initialSelectionEnd: 4 })
+  expect(tope).toHaveValue('1000')
+  expect(tope).toBeDisabled()
+  expect(screen.getByRole('switch')).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' })).toBeDisabled()
+  await act(async () => responder({ config: lectura(1000).config }))
+  await waitFor(() => expect(tope).toBeEnabled())
+  expect(tope).toHaveValue('1000')
+})
+
 it('🔴 un tope que otra pestaña quitó después de guardar aquí se ve vacío y no se vuelve a mandar al tocar otro ajuste', async () => {
   const user = userEvent.setup()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

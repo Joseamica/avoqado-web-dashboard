@@ -172,7 +172,7 @@ function PurchaseOrderForm({
 
   const [isCreatingNewSupplier, setIsCreatingNewSupplier] = useState(false)
   const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({})
-  const [supplierError, setSupplierError] = useState<string>()
+  const [supplierError, setSupplierError] = useState<{ name: string; message: string }>()
   const [createdSupplier, setCreatedSupplier] = useState<{ id: string; name: string }>()
 
   // Tax state
@@ -312,6 +312,10 @@ function PurchaseOrderForm({
   const formSupplierId = form.watch('supplierId')
   const selectedSupplier =
     suppliers?.data?.find(s => s.id === formSupplierId && s.name) ?? (createdSupplier?.id === formSupplierId ? createdSupplier : undefined)
+  const existingSupplier =
+    supplierError && supplierError.name === newSupplierData.name?.trim()
+      ? suppliers?.data?.find(s => s.name === supplierError.name)
+      : undefined
   const esperandoProveedor = !!formSupplierId && !selectedSupplier
   const supplierInFlight = useRef(false)
   const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
@@ -319,7 +323,7 @@ function PurchaseOrderForm({
       supplierService.createSupplier(venueId, data, AbortSignal.timeout(20_000)),
     networkMode: 'always',
     retry: false,
-    onSuccess: (_supplier, { venueId }) => {
+    onSettled: (_supplier, _error, { venueId }) => {
       void queryClient.invalidateQueries({ queryKey: ['suppliers', venueId] })
     },
   })
@@ -491,11 +495,13 @@ function PurchaseOrderForm({
         toast({ description: tv('selector.familiaYaEnLaOrden', { name: familia.name }) })
         return
       }
-      form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
-      form.setValue(`items.${index}.rawMaterialId`, '', { shouldDirty: true })
-      form.setValue(`items.${index}.productId`, primera.id, { shouldDirty: true })
-      form.setValue(`items.${index}.unit`, primera.unit as Unit, { shouldDirty: true })
-      form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
+      if (form.getValues(`items.${index}.productId`) !== primera.id) {
+        form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
+        form.setValue(`items.${index}.rawMaterialId`, '', { shouldDirty: true })
+        form.setValue(`items.${index}.productId`, primera.id, { shouldDirty: true })
+        form.setValue(`items.${index}.unit`, primera.unit as Unit, { shouldDirty: true })
+        form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
+      }
       if (resto.length > 0) {
         append(resto.map(v => ({ rawMaterialId: '', productId: v.id, quantityOrdered: 0, unit: v.unit as Unit, unitPrice: 0 })))
       }
@@ -527,6 +533,14 @@ function PurchaseOrderForm({
     setIsCreatingNewSupplier(true)
   }
 
+  const selectSupplierFromDialog = (supplier: { id: string; name: string }) => {
+    setCreatedSupplier(supplier)
+    form.setValue('supplierId', supplier.id)
+    form.clearErrors('supplierId')
+    setIsCreatingNewSupplier(false)
+    setSupplierSearchValue('')
+  }
+
   const handleSaveNewSupplier = () => {
     const name = newSupplierData.name?.trim()
     if (!venue || !isCreatingNewSupplier || !name || supplierInFlight.current || guardar.isSaving()) return
@@ -550,14 +564,10 @@ function PurchaseOrderForm({
       { venueId: venue.id, data: dto },
       {
         onSuccess: newSupplier => {
-          setCreatedSupplier(newSupplier.data)
-          form.setValue('supplierId', newSupplier.data.id)
-          form.clearErrors('supplierId')
-          setIsCreatingNewSupplier(false)
-          setSupplierSearchValue('')
+          selectSupplierFromDialog(newSupplier.data)
           toast({ description: t('wizard.supplierCreated') })
         },
-        onError: error => setSupplierError(mensajeDelServidor4xx(error) ?? t('wizard.supplierCreateError')),
+        onError: error => setSupplierError({ name, message: mensajeDelServidor4xx(error) ?? t('wizard.supplierCreateError') }),
         onSettled: () => {
           supplierInFlight.current = false
         },
@@ -877,10 +887,9 @@ function PurchaseOrderForm({
                                     value={idSeleccionado}
                                     onChange={({ id: value, kind, unit }) => {
                                       if (kind === 'FAMILY') return elegirFamilia(index, value)
-                                      form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
-                                      // Volver a elegir el artículo conserva la unidad que se ve.
                                       const actual = kind === 'PRODUCT' ? form.getValues(`items.${index}.productId`) : field.value
                                       if (value === actual) return
+                                      form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
                                       // Exclusivo: se llena uno y se LIMPIA el otro.
                                       // Sin el limpiado, cambiar de insumo a producto
                                       // dejaría los dos ids puestos y el backend
@@ -926,6 +935,7 @@ function PurchaseOrderForm({
                                             value={item?.presentationName}
                                             disabled={guardar.blocked || isCreatingNewSupplier}
                                             onChange={presentationName => {
+                                              if (presentationName === form.getValues(`items.${index}.presentationName`)) return
                                               form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
                                               form.setValue(`items.${index}.presentationName`, presentationName, { shouldDirty: true })
                                             }}
@@ -1081,8 +1091,18 @@ function PurchaseOrderForm({
             </DialogHeader>
             {supplierError && (
               <p role="alert" className="text-sm text-destructive">
-                {supplierError}
+                {existingSupplier ? t('wizard.supplierAlreadyExists') : supplierError.message}
               </p>
+            )}
+            {existingSupplier && (
+              <Button
+                type="button"
+                variant="outline"
+                data-tour="po-choose-existing-supplier"
+                onClick={() => selectSupplierFromDialog(existingSupplier)}
+              >
+                {t('wizard.chooseExistingSupplier', { name: existingSupplier.name })}
+              </Button>
             )}
             {savingSupplier && (
               <p className="sr-only" role="status">
@@ -1194,7 +1214,7 @@ function PurchaseOrderForm({
               <Button
                 type="button"
                 onClick={handleSaveNewSupplier}
-                disabled={!newSupplierData.name?.trim() || savingSupplier}
+                disabled={!newSupplierData.name?.trim() || savingSupplier || !!existingSupplier}
                 className="w-full"
                 data-tour="po-save-supplier"
               >

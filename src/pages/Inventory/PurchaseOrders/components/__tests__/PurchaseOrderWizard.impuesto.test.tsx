@@ -924,6 +924,33 @@ describe('Guardado por apertura', () => {
     expect(within(dialog).getByRole('button', { name: 'wizard.saveSupplier' })).toBeEnabled()
   })
 
+  it.each([
+    new Error('Sin acuse'),
+    { response: { status: 503 } },
+    { response: { status: 400, data: { message: 'Ya existe un proveedor llamado Proveedor A' } } },
+  ])('r13-5: tras fallar el alta, permite elegir en un toque el proveedor que ya se registró (%j)', async error => {
+    let guardado = false
+    vi.mocked(supplierService.getSuppliers).mockImplementation(async () => ({
+      data: [guardado ? { id: 'sup-a', name: 'Proveedor A' } : { id: 'otro', name: 'Proveedor distinto' }],
+    }))
+    vi.mocked(supplierService.createSupplier).mockImplementationOnce(async () => {
+      guardado = true
+      throw error
+    })
+    abrir(orden({ supplierId: '' }), 'duplicar')
+    fireEvent.click(await prepararProveedor())
+    const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
+    const elegir = await within(dialog).findByRole('button', { name: /wizard.chooseExistingSupplier.*Proveedor A/ })
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('wizard.supplierAlreadyExists')
+    await userEvent.setup().click(elegir)
+    expect(screen.queryByRole('dialog', { name: 'wizard.newSupplierDetails' })).not.toBeInTheDocument()
+    expect(within(screen.getByText('Nombre de proveedor').parentElement!).getByText('Proveedor A')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() =>
+      expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ supplierId: 'sup-a' })),
+    )
+  })
+
   it('b13: Reintentar conserva la misma llave y el mismo proveedor aunque desaparezca de la lista', async () => {
     const client = clienteDeCompras()
     const crear = vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValueOnce(new Error('Sin acuse'))
@@ -941,8 +968,12 @@ describe('Guardado por apertura', () => {
     await waitFor(() => expect(crear.mock.calls[1]).toEqual(crear.mock.calls[0]))
   })
 
-  it.each([false, true])('b13: volver a elegir Caja envía un renglón nuevo (pasó por unidad base=%s)', async throughBase => {
-    vi.mocked(getRawMaterialPresentations).mockResolvedValue([{ name: 'Caja', factorToBase: '24' }] as never)
+  it.each(['artículo', 'misma Caja', 'Paquete y Caja'])('r13-2: al elegir %s sólo se reemplaza un renglón si cambió', async selection => {
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [{ id: 'rm1', name: 'Harina', unit: 'KILOGRAM' }] } } as never)
+    vi.mocked(getRawMaterialPresentations).mockResolvedValue([
+      { name: 'Caja', factorToBase: '24' },
+      { name: 'Paquete', factorToBase: '6' },
+    ] as never)
     vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValueOnce({ data: { id: 'po1' } })
     abrir(orden({ items: [{ ...orden().items[0], id: 'saved-line', presentationName: 'Caja', presentationFactor: '12' }] }))
     const user = userEvent.setup()
@@ -950,14 +981,21 @@ describe('Guardado por apertura', () => {
       await user.click(await screen.findByRole('button', { name: 'wizard.purchaseUnit' }))
       await user.click(await screen.findByRole('menuitemradio', { name }))
     }
-    if (throughBase) await elegirUnidad('kg')
-    await elegirUnidad('Caja')
+    if (selection === 'artículo') {
+      await user.click(await screen.findByText('Harina', { selector: 'span.truncate' }))
+      await user.click(await screen.findByRole('option', { name: /Harina/ }))
+    } else {
+      if (selection === 'Paquete y Caja') await elegirUnidad('Paquete')
+      await elegirUnidad('Caja')
+    }
     fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
     await waitFor(() =>
       expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledWith(
         'ven1',
         'po1',
-        expect.objectContaining({ items: [expect.objectContaining({ id: null, presentationName: 'Caja' })] }),
+        expect.objectContaining({
+          items: [expect.objectContaining({ id: selection === 'Paquete y Caja' ? null : 'saved-line', presentationName: 'Caja' })],
+        }),
       ),
     )
   })

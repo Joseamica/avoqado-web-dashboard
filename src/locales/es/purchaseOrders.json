@@ -80,6 +80,8 @@
     "confirmPermissionRequired": "Para confirmar la orden necesitas el permiso de editar órdenes de compra. Pídeselo a tu administrador.",
     "supplierCreated": "Proveedor creado exitosamente",
     "supplierCreateError": "Error al crear el proveedor",
+    "supplierAlreadyExists": "Ese proveedor ya existe. Elígelo de la lista.",
+    "chooseExistingSupplier": "Elegir {{name}}",
     "noSuppliers": "No hay proveedores disponibles",
     "supplier": "Proveedor",
     "changeSupplier": "Cambiar",

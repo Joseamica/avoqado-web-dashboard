@@ -114,7 +114,7 @@ export default function AutoReorderSettings() {
           </div>
         )}
 
-        <div className="space-y-4 rounded-2xl border border-input bg-card p-6">
+        <fieldset disabled={saveMut.isPending} className="min-w-0 space-y-4 rounded-2xl border border-input bg-card p-6">
           <label className="flex items-start justify-between gap-4">
             <span>
               <span className="block text-sm font-medium text-foreground">{t('autoReorder.enable')}</span>
@@ -161,7 +161,7 @@ export default function AutoReorderSettings() {
               {t('autoReorder.runNow')}
             </Button>
           </div>
-        </div>
+        </fieldset>
 
         <div className="rounded-2xl border border-input bg-card p-6">
           <h3 className="text-sm font-semibold text-foreground">{t('autoReorder.previewTitle')}</h3>
