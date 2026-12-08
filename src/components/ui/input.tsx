@@ -30,7 +30,13 @@ function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo
       const decimal = e.data.trim()
       // Sólo donde se puede hacer bien: se puede frenar (no es el teclado componiendo), no es algo soltado con el ratón y el cursor
       // está en este campo.
-      if (DECIMAL_CON_COMA.test(decimal) && e.cancelable && e.inputType !== 'insertFromDrop' && document.activeElement === el && document.execCommand) {
+      if (
+        DECIMAL_CON_COMA.test(decimal) &&
+        e.cancelable &&
+        e.inputType !== 'insertFromDrop' &&
+        document.activeElement === el &&
+        document.execCommand
+      ) {
         e.preventDefault()
         if (document.execCommand('insertText', false, decimal.replace(',', '.'))) return
       }
@@ -69,25 +75,35 @@ function AvisoDeNumero({ campo }: { campo: React.RefObject<HTMLInputElement | nu
   const letrero = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     let cuadro = 0
-    // La zona desplazable que recorta al campo: si el campo sale de ella (quedó detrás de la cabecera), el letrero se esconde.
-    let zona = campo.current?.parentElement
-    while (zona && !/auto|scroll|hidden/.test(getComputedStyle(zona).overflowY)) zona = zona.parentElement
+    // Si el campo deja de verse (quedó detrás de la cabecera o salió por un lado de la tabla), el letrero se esconde. Lo dice el
+    // navegador, que recorta contra TODAS las zonas que lo contienen y en los dos ejes (hz:e0204fcf:D2); sin vigía, como antes.
+    // Nace visible: en el caso común el campo está a la vista y el lector de pantalla anuncia el aviso al montarse.
+    let seVe = true
+    // Área > 0, no «se tocan»: al ras de la cabecera el navegador da `isIntersecting` con cero píxeles a la vista. El umbral del 1 %
+    // hace que avise también al llegar a ese ras (medido en Chrome el 8-dic).
+    const vigia =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(es => void (seVe = es[es.length - 1].intersectionRatio > 0), { threshold: [0, 0.01] })
+    if (campo.current) vigia?.observe(campo.current)
     const colocar = () => {
       const el = letrero.current
       const caja = campo.current?.getBoundingClientRect()
       if (el && caja) {
-        const marco = zona?.getBoundingClientRect()
         const alto = window.visualViewport?.height ?? window.innerHeight // con el teclado del teléfono abierto, lo que de verdad se ve
         const arriba = caja.bottom + el.offsetHeight + 8 > alto
         // sin ancho: el campo se escondió (otra pestaña)
-        el.style.visibility = caja.width && (!marco || (caja.bottom > marco.top && caja.top < marco.bottom)) ? '' : 'hidden'
+        el.style.visibility = caja.width && seVe ? '' : 'hidden'
         el.style.left = `${Math.max(8, Math.min(caja.left, window.innerWidth - el.offsetWidth - 8))}px`
         el.style.top = `${arriba ? caja.top - el.offsetHeight - 4 : caja.bottom + 4}px`
       }
       cuadro = requestAnimationFrame(colocar)
     }
     colocar()
-    return () => cancelAnimationFrame(cuadro)
+    return () => {
+      cancelAnimationFrame(cuadro)
+      vigia?.disconnect()
+    }
   }, [campo])
   return createPortal(
     <div

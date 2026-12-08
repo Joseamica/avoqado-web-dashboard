@@ -320,7 +320,7 @@
     "cancelSuccess": "Clase cancelada",
     "cancelSession": "Cancelar clase",
     "cancelConfirmTitle": "¿Cancelar esta clase?",
-    "cancelConfirmWithAttendees": "Hay {{count}} asistente(s) registrado(s). Se les notificará de la cancelación.",
+    "cancelConfirmRule": "Se cancelan las reservas «Confirmada» y «Pendiente». Las de «Check-in» y «No Show» se quedan como están: esta cancelación no les devuelve su clase.",
     "cancelConfirmEmpty": "Esta acción no se puede deshacer.",
     "confirmCancel": "Sí, cancelar",
     "cancelling": "Cancelando…",
