@@ -337,11 +337,12 @@ it('tras la duda, un 401/403 sigue en duda y dice qué contestó el servidor (Co
   fireEvent.click(screen.getByRole('button', { name: 'actions.receiveRepeat' }))
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
   await waitFor(() => expect(screen.getByRole('button', { name: 'actions.receiveRepeat' })).not.toBeDisabled())
-  expect(screen.getByText('actions.receiveUnknownBanner')).toBeInTheDocument()
+  // El recuadro se queda y ahora dice qué contestó (Codex r12 #6: el motivo se guarda con el envío).
+  expect(screen.getByText('actions.receiveKeptWithReason {"reason":"Te falta el permiso de recibir"}')).toBeInTheDocument()
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('Te falta el permiso de recibir') }))
   fireEvent.click(screen.getByRole('button', { name: 'actions.receiveRepeat' }))
 
-  await waitFor(() => expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'actions.receiveRepeat' })).not.toBeInTheDocument())
   await waitFor(() => expect(toast).toHaveBeenCalledTimes(2))
   expect(toast.mock.calls[1][0].description).toContain('Excede lo pedido')
 })
@@ -802,7 +803,6 @@ it('🔴 otra visita a la orden mientras K1 viaja no ofrece «Repetir»; la resp
   const envio = vi
     .spyOn(purchaseOrderService, 'recibirEnvio')
     .mockImplementationOnce(() => new Promise(resolver => (terminaK1 = resolver)) as any) // K1, todavía viaja
-    .mockRejectedValueOnce(sinRespuesta()) // K2 pierde su respuesta
     .mockResolvedValue({ success: true })
   mount(conDos)
   await screen.findByText('Azucar')
@@ -815,12 +815,13 @@ it('🔴 otra visita a la orden mientras K1 viaja no ofrece «Repetir»; la resp
   mount(conDos)
   await screen.findByText('Azucar')
   expect(screen.queryByRole('button', { name: 'actions.receiveRepeat' })).not.toBeInTheDocument()
-  // Vuelve a capturar, lo guarda como K2 y su respuesta se pierde.
-  recibirEnDialogo('Azucar', '4')
-  guardar()
-  await screen.findByText('actions.receiveUnknownBanner')
-  const k2 = envio.mock.calls[1][3]
-  expect(k2).not.toBe(envio.mock.calls[0][3])
+  // Esta visita no deja capturar mientras K1 viaja (regla 3); el K2 lo guarda otra pestaña del navegador y pierde su respuesta.
+  expect(screen.getByRole('button', { name: 'actions.receiveAll' })).toBeDisabled()
+  const k2 = 'k-2-otra-pestana'
+  const guardadoK2 = JSON.stringify({ llave: k2, items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] })
+  localStorage.setItem(CLAVE_DUDA, guardadoK2)
+  window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_DUDA, newValue: guardadoK2 }))
+  expect(await screen.findByText('actions.receiveUnknownBanner')).toBeInTheDocument()
 
   // Termina la petición original de K1: no toca el envío guardado, que ya es K2.
   terminaK1({ success: true })
@@ -828,8 +829,8 @@ it('🔴 otra visita a la orden mientras K1 viaja no ofrece «Repetir»; la resp
   expect(JSON.parse(localStorage.getItem(CLAVE_DUDA)!).llave).toBe(k2)
   await waitFor(() => expect(screen.getByRole('button', { name: 'actions.receiveRepeat' })).not.toBeDisabled())
   fireEvent.click(screen.getByRole('button', { name: 'actions.receiveRepeat' }))
-  await waitFor(() => expect(envio).toHaveBeenCalledTimes(3))
-  expect(envio.mock.calls[2][3]).toBe(k2)
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
+  expect(envio.mock.calls[1][3]).toBe(k2)
 })
 
 // Codex r8 #2 y r9 #1: «Repetir» también viaja. Otra visita a la orden mientras la repetición viaja no ofrece otro «Repetir» NI deja
@@ -977,4 +978,67 @@ it('🔴 lo que llegó entra y el «Dañado» de otro renglón da «La orden cam
   expect(aviso).toContain('actions.receiveItemsChanged')
   expect(aviso).not.toContain('actions.receiveOrderChanged')
   expect(localStorage.getItem(CLAVE_DUDA)).toBeNull()
+})
+
+it('🔴 un envío en duda que la versión anterior guardó en la pestaña no se pierde al recargar: se muda al navegador (Codex r12 #1)', async () => {
+  sessionStorage.setItem(
+    CLAVE_DUDA,
+    JSON.stringify({ llave: 'k-pestana', items: [{ itemId: 'b', receivedQuantity: 2, quantityReceivedBefore: 0 }] }),
+  )
+  mount(conDos)
+  expect(await screen.findByRole('button', { name: 'actions.receiveRepeat' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'actions.receiveAll' })).toBeDisabled()
+  expect(JSON.parse(localStorage.getItem(CLAVE_DUDA)!).llave).toBe('k-pestana')
+  expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
+})
+
+it('🔴 «Repetir» el envío de otra pestaña no borra lo que esta pestaña capturó y no ha guardado (Codex r12 #2)', async () => {
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount(conDos)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Azucar', '3')
+  expect(screen.getByRole('button', { name: 'actions.undo' })).toBeInTheDocument()
+
+  const envio = JSON.stringify({
+    llave: 'k-de-a',
+    pestana: 'otra-pestana',
+    quien: 'Ana',
+    items: [{ itemId: 'b', receivedQuantity: 2, quantityReceivedBefore: 0 }],
+  })
+  localStorage.setItem(CLAVE_DUDA, envio)
+  window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_DUDA, newValue: envio }))
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
+
+  await waitFor(() => expect(localStorage.getItem(CLAVE_DUDA)).toBeNull())
+  await waitFor(() => expect(screen.queryByText('actions.receiveReloading')).not.toBeInTheDocument())
+  // Las 3 de esta pestaña son otra entrega: siguen capturadas.
+  expect(screen.getByRole('button', { name: 'actions.undo' })).toBeInTheDocument()
+})
+
+it('🔴 con «¿Cuántos llegaron ahora?» abierto, si otra pestaña resuelve un envío el diálogo se cierra (Codex r12 #3)', async () => {
+  mount(conDos)
+  await screen.findByText('Azucar')
+  const fila = screen.getByText('Azucar').closest('tr')!
+  fireEvent.click(within(fila).getByRole('button', { name: 'actions.receive' }))
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockImplementation(() => new Promise(() => {}) as any)
+  window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_DUDA, newValue: null }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByText('actions.receiveReloading')).toBeInTheDocument()
+})
+
+it('🔴 un 401 en «Repetir» deja el motivo guardado con el envío: al volver de «Iniciar sesión» el recuadro lo dice (Codex r12 #6)', async () => {
+  localStorage.setItem(
+    CLAVE_DUDA,
+    JSON.stringify({ llave: 'k-401', items: [{ itemId: 'b', receivedQuantity: 2, quantityReceivedBefore: 0 }] }),
+  )
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(rechazo(401, undefined, 'Tu sesión venció'))
+  mount(conDos)
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
+  await waitFor(() => expect(JSON.parse(localStorage.getItem(CLAVE_DUDA)!).motivo).toBe('Tu sesión venció'))
+
+  cleanup()
+  mount(conDos)
+  expect(await screen.findByText('actions.receiveKeptWithReason {"reason":"Tu sesión venció"}')).toBeInTheDocument()
+  expect(JSON.parse(localStorage.getItem(CLAVE_DUDA)!).llave).toBe('k-401')
 })

@@ -13,8 +13,14 @@ export type RenglonDelEnvio = {
    */
   quantityReceivedBefore?: number
 }
-/** `quien`: el nombre de quien lo capturó, para que otra persona del mismo navegador sepa de quién es (Codex r11 #2). */
-export type Envio = { llave: string; items: RenglonDelEnvio[]; quien?: string }
+/**
+ * `quien`: el nombre de quien lo capturó, para que otra persona del mismo navegador sepa de quién es (Codex r11 #2). `pestana`: la
+ * pestaña que lo armó; sólo ésa borra su captura al entrar el envío (Codex r12 #2). `motivo`: lo que contestó el SERVIDOR tras la
+ * duda (un 401 o 403), que sobrevive a ir a «Iniciar sesión» (Codex r12 #6).
+ */
+export type Envio = { llave: string; items: RenglonDelEnvio[]; quien?: string; pestana?: string; motivo?: string }
+/** Esta pestaña (este documento): su captura sin guardar vive en memoria y muere con él. */
+export const ESTA_PESTANA = Math.random().toString(36).slice(2)
 
 /**
  * El envío que quedó en duda, por orden. Vive en el `localStorage` del navegador (Codex r11 #2): lo ven todas sus pestañas y sobrevive a
@@ -26,7 +32,19 @@ const CLAVE = 'avoqado:recepcion-en-duda:'
 export const llaveDeLaOrden = (venueId: string, poId: string) => `${venueId}:${poId}`
 function envioGuardado(orden: string): Envio | undefined {
   try {
-    const crudo = localStorage.getItem(CLAVE + orden)
+    let crudo = localStorage.getItem(CLAVE + orden)
+    // La versión anterior lo guardaba en la pestaña: una pestaña con un envío en duda que recibe esta versión al recargarse no lo
+    // pierde; se muda al navegador (Codex r12 #1). Si no se puede mudar, se sigue leyendo de la pestaña.
+    const deLaPestana = crudo ? null : sessionStorage.getItem(CLAVE + orden)
+    if (deLaPestana) {
+      crudo = deLaPestana
+      try {
+        localStorage.setItem(CLAVE + orden, deLaPestana)
+        sessionStorage.removeItem(CLAVE + orden)
+      } catch {
+        /* se queda en la pestaña */
+      }
+    }
     return crudo ? (JSON.parse(crudo) as Envio) : undefined
   } catch {
     return undefined
@@ -104,7 +122,10 @@ export function anotarEnvio(orden: string, envio: Envio): boolean {
  */
 export const soltarEnvio = (orden: string, llave: string) => {
   try {
-    if (envioGuardado(orden)?.llave === llave) localStorage.removeItem(CLAVE + orden)
+    if (envioGuardado(orden)?.llave === llave) {
+      localStorage.removeItem(CLAVE + orden)
+      sessionStorage.removeItem(CLAVE + orden)
+    }
   } catch {
     /* nada que soltar */
   }

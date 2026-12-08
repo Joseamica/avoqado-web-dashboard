@@ -43,6 +43,7 @@ import {
   llaveDeLaOrden,
   soltarEnvio,
   vueltaDe,
+  ESTA_PESTANA,
   subtotalesPartidos,
   type Desenlace,
   type Envio,
@@ -62,6 +63,11 @@ const sumar = (a: number, b: number) => (Math.round(a * 1000) + Math.round(b * 1
 const TOPE_DE_RECARGA_MS = 10_000
 // El SERVIDOR vio que otra entrega movió un renglón desde que se capturó (hz:b269897f:D1).
 const cambioLaOrden = (error: any) => error?.response?.status === 409 && error.response.data?.code === 'RECEIVE_ORDER_CHANGED'
+/** Lo que contestó el SERVIDOR con un 4xx (no un intermediario sin su cuerpo): se enseña tal cual. */
+const motivoDe = (error: any): string | undefined => {
+  const motivo = error?.response?.status < 500 ? error?.response?.data?.message : undefined
+  return typeof motivo === 'string' && motivo ? motivo : undefined
+}
 
 const formatDateMx = (value?: string | Date | null) => {
   if (!value) return '-'
@@ -312,7 +318,7 @@ export default function PurchaseOrderDetailPage() {
       if (!envio) {
         const items = Object.values(porGuardar)
         if (items.length) {
-          envio = { llave: llaveNueva(), items, ...(user?.firstName ? { quien: user.firstName } : {}) }
+          envio = { llave: llaveNueva(), items, pestana: ESTA_PESTANA, ...(user?.firstName ? { quien: user.firstName } : {}) }
           // Sin el número guardado no se manda (hz:b269897f:D1, Codex r6 #2): la captura se queda para intentarlo otra vez.
           if (!anotarEnvio(orden!, envio)) throw new Error(t('actions.receiveCannotStore'))
         }
@@ -343,6 +349,12 @@ export default function PurchaseOrderDetailPage() {
         // la orden antes de que termine la recarga (hz:b269897f:D1, Codex r6 #1).
         // En duda el envío se queda guardado: al dejar de viajar, es lo único que se puede «Repetir».
         if (desenlace !== 'DUDA') soltarEnvio(orden!, envio.llave)
+        // Si el SERVIDOR sí contestó (un 401 o 403 tras la duda), el motivo se guarda con el envío: el 401 lleva a «Iniciar sesión» y un
+        // aviso que se va solo se perdería (Codex r12 #6).
+        else {
+          const motivo = motivoDe(errorDelEnvio)
+          if (motivo && envioEnDuda(orden!)?.llave === envio.llave) anotarEnvio(orden!, { ...envio, motivo })
+        }
       }
       // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): con el envío en duda o rechazado se
       // quedan capturados para el siguiente «Guardar», y no reabren una orden que alguien canceló (Codex r5 #4 y #6).
@@ -385,7 +397,9 @@ export default function PurchaseOrderDetailPage() {
         setPorGuardar({})
         setCambiosDeEstado({})
       } else {
-        if (envio && desenlace === 'GUARDADO') {
+        // Sólo la pestaña que armó el envío borra su captura: otra pestaña que repitió el envío de otra persona conserva lo suyo, que
+        // es otra entrega (Codex r12 #2).
+        if (envio && desenlace === 'GUARDADO' && envio.pestana === ESTA_PESTANA) {
           setPorGuardar(prev => {
             const resto = { ...prev }
             envio.items.forEach(i => delete resto[i.itemId])
@@ -427,8 +441,8 @@ export default function PurchaseOrderDetailPage() {
       // En duda no hay aviso que se vaya solo: lo dice el recuadro con «Repetir», que se queda. Si el SERVIDOR sí contestó (un 401 o 403
       // tras la duda, que no prueba nada del primer envío), se dice qué contestó (Codex r10 #6).
       if (desenlace === 'DUDA') {
-        const motivo = errorDelEnvio?.response?.status < 500 ? errorDelEnvio?.response?.data?.message : undefined
-        if (typeof motivo === 'string' && motivo)
+        const motivo = motivoDe(errorDelEnvio)
+        if (motivo)
           toast({
             variant: 'destructive',
             title: t('actions.receiveError'),
@@ -459,6 +473,11 @@ export default function PurchaseOrderDetailPage() {
   }, [ordenVieja, leyendo, noSeLeyo, saveMutation.isPending, leerOrden])
   const otraVisitaOcupada = otraVisitaGuardando || ordenVieja
   const bloqueada = saveMutation.isPending || !!duda || otraVisitaOcupada
+  // Si la orden se bloquea con «¿Cuántos llegaron ahora?» abierto, el diálogo se cierra: lo tecleado partía del «Recibido» de antes y
+  // saldría «La orden cambió» (Codex r12 #3). Al leer la orden otra vez, se vuelve a abrir sobre lo nuevo.
+  useEffect(() => {
+    if (bloqueada) setReceiveItemDialog(prev => (prev.open ? { open: false, item: null, texto: '', maximo: 0 } : prev))
+  }, [bloqueada])
 
   // Status badge
   const statusBadge = useMemo(() => {
@@ -614,7 +633,7 @@ export default function PurchaseOrderDetailPage() {
           <Alert variant="destructive">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p>{t('actions.receiveUnknownBanner')}</p>
+                <p>{duda.motivo ? t('actions.receiveKeptWithReason', { reason: duda.motivo }) : t('actions.receiveUnknownBanner')}</p>
                 {duda.quien && <p className="text-xs">{t('actions.receiveCapturedBy', { name: duda.quien })}</p>}
               </div>
               <Button size="sm" onClick={guardar} disabled={saveMutation.isPending}>
@@ -1026,7 +1045,7 @@ export default function PurchaseOrderDetailPage() {
                   <Button variant="outline" onClick={() => setReceiveItemDialog({ open: false, item: null, texto: '', maximo: 0 })}>
                     {t('common:cancel')}
                   </Button>
-                  <Button onClick={handleSaveReceiveDialog} disabled={excede}>
+                  <Button onClick={handleSaveReceiveDialog} disabled={excede || bloqueada}>
                     {t('actions.save')}
                   </Button>
                 </DialogFooter>
