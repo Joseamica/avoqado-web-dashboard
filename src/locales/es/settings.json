@@ -49,6 +49,51 @@
     "submit": "Actualizar contraseña"
   },
   "rolePermissions": {
+    "niveles": {
+      "titulo": "Nivel de permisos",
+      "ayuda": "Un nivel marca una lista de casillas por ti. Debajo ves cada casilla y puedes ajustarla.",
+      "basico": {
+        "nombre": "Básico",
+        "frase": "Permisos básicos para vender y cobrar, sin movimientos de dinero delicados.",
+        "ejemplos": "Ejemplos: meseros, cajeros, anfitriones"
+      },
+      "ampliado": {
+        "nombre": "Ampliado",
+        "frase": "Más permisos, como reembolsos, cortesías, anular cuentas, inventario y turnos.",
+        "ejemplos": "Ejemplos: gerentes, jefes de turno, encargados"
+      },
+      "completo": {
+        "nombre": "Completo",
+        "frase": "Todos los permisos, excepto pagar o cambiar el plan de Avoqado.",
+        "ejemplos": "Ejemplos: dueños, socios, administradores"
+      },
+      "personalizado": "Personalizado.",
+      "cercano": "Se parece a {{nivel}}: le sobran {{sobran}} casillas y le faltan {{faltan}}.",
+      "motivoPropio": "No puedes cambiar el nivel de tu propio puesto: hay permisos que se protegen. Ajusta las casillas sueltas.",
+      "motivoSoloLectura": "Este puesto no se edita por casillas.",
+      "motivoAviso": "Resuelve primero el aviso de arriba.",
+      "motivoOcupado": "Guardando… Espera a que termine.",
+      "motivoTodos": "Apaga «Todos los permisos» para elegir un nivel.",
+      "personalizar": {
+        "nombre": "Personalizar",
+        "frase": "Tú eliges cada casilla, abajo.",
+        "ejemplos": "Para un puesto que no encaja en un nivel"
+      },
+      "motivoViejo": "Recarga la página para elegir un nivel.",
+      "nota": {
+        "aplicado": "Nivel {{nivel}} aplicado.",
+        "yaTiene": "Ya tiene ese nivel.",
+        "dinero": "Dinero que se prendió: {{lista}}.",
+        "omitidas": "No se marcaron (tu puesto no puede darlas o dependen de algo que no ves): {{lista}}.",
+        "noQuitadas": "Se quedaron prendidas porque otros permisos dependen de ellas: {{lista}}."
+      },
+      "columna": "Nivel",
+      "categoria": {
+        "leQueda": "A la persona le queda: {{lista}}.",
+        "leQuedaMas": "A la persona le queda: {{lista}} y {{mas}} más.",
+        "leQuedaNada": "A la persona no le queda nada de esta categoría."
+      }
+    },
     "title": "Permisos de Roles",
     "description": "Personaliza los permisos para cada rol en tu establecimiento",
     "tabs": {
@@ -758,11 +803,19 @@
       "apagar": "Apagar",
       "cancelar": "Cancelar",
       "sinPermisosNuevos": "Desde ahora este puesto no recibe solo los permisos nuevos de Avoqado",
+      "recargaFallo": "No se pudo recargar el puesto. Revisa tu conexión y vuelve a tocar «Recargar».",
       "recargar": "Recargar",
       "recargaLaPagina": "Recarga la página: los permisos cambiaron desde que la abriste.",
       "noSePuedeQuitar": "No se puede quitar «{{permiso}}»: lo necesita «{{loNecesita}}». Quita las dos.",
       "puestoNoEditable": "Este puesto no se edita desde «Roles y permisos».",
-      "restablecerListaExacta": "Este puesto se guardará con los permisos predeterminados de Avoqado y desde ahora no recibe solo los permisos nuevos de Avoqado. Esta acción no se puede deshacer."
+      "restablecerListaExacta": "Este puesto se guardará con los permisos predeterminados de Avoqado y desde ahora no recibe solo los permisos nuevos de Avoqado. Esta acción no se puede deshacer.",
+      "revertirDescarta": "Los cambios sin guardar de esta pantalla, también los de Apariencia, se descartan.",
+      "sinConfirmar": "No pudimos confirmar si se guardó: se perdió la conexión o el servidor no contestó. Toca «Recargar» para ver cómo quedó; si no quedó, vuelve a hacer tus cambios.",
+      "aparienciaNoSeGuardo": "No se guardó nada: {{motivo}}",
+      "aparienciaSiQuedo": "La apariencia de «{{role}}» sí se guardó; lo que pasó con los permisos te lo dice el otro aviso.",
+      "colorNoSeQuita": "Ya tiene un color guardado: para cambiarlo, elige otro. Volver al color por defecto todavía no se puede.",
+      "salirEnDuda": "No pudimos confirmar si tus últimos cambios se guardaron. Si sales, lo que no se haya guardado se pierde: ábrelo otra vez para ver cómo quedó.",
+      "aparienciaSinPermiso": "No tienes permiso para ver el nombre ni la apariencia de los puestos. Pídeselo a quien administra tu negocio."
     },
     "impliedByInline": "incluido en",
     "includedInBadge": "Incluido",
