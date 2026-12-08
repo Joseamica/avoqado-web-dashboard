@@ -9,7 +9,7 @@ import { Check, ChevronDown, Minus } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import type { TierId } from '@/config/plan-catalog'
-import { TIERS_COMPARADOS, comparacionConNombres, esComun, nombreDeFila, valorDeCelda, type ValorDeCelda } from '@/config/plan-comparison'
+import { TIERS_COMPARADOS, comparacionConNombres, esComun, nadieLaTrae, nombreDeFila, valorDeCelda, type ValorDeCelda } from '@/config/plan-comparison'
 import { listasDelEditor, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 
 interface PlanComparisonProps {
@@ -41,7 +41,9 @@ export function PlanComparison({ selectedTier, defaultOpen = false, ocultarGrati
   // Lo que todos los planes tienen igual no ayuda a elegir: va en una sola línea arriba y la tabla
   // sólo enseña lo que CAMBIA de un plan a otro (la lista completa era demasiado larga).
   const comunes = tabla.flatMap(c => c.rows.filter(f => esComun(f, tiers, tierDe)))
-  const categorias = tabla.map(c => ({ ...c, rows: c.rows.filter(f => !esComun(f, tiers, tierDe)) })).filter(c => c.rows.length > 0)
+  const categorias = tabla
+    .map(c => ({ ...c, rows: c.rows.filter(f => !esComun(f, tiers, tierDe) && !nadieLaTrae(f, tiers, tierDe)) }))
+    .filter(c => c.rows.length > 0)
 
   const celda = (valor: ValorDeCelda) =>
     valor === true ? (
