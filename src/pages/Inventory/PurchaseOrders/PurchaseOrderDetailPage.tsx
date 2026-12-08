@@ -42,6 +42,8 @@ import {
   type Desenlace,
   type Envio,
 } from './recepcionDelPanel'
+import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
+import { zonaValida } from '@/utils/datetime'
 
 type EstadoLocal = 'damaged' | 'not_processed' | null
 const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
@@ -492,12 +494,14 @@ export default function PurchaseOrderDetailPage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <span className="text-sm text-muted-foreground block mb-1">{t('details.orderDate')}</span>
-              <span className="font-medium">{formatDateMx(purchaseOrder.orderDate)}</span>
+              <span className="font-medium">{formatoDelDiaMx(diaDeLaOrden(purchaseOrder.orderDate, zonaValida(venue?.timezone)))}</span>
             </div>
             {purchaseOrder.expectedDeliveryDate && (
               <div>
                 <span className="text-sm text-muted-foreground block mb-1">{t('details.expectedDelivery')}</span>
-                <span className="font-medium">{formatDateMx(purchaseOrder.expectedDeliveryDate)}</span>
+                <span className="font-medium">
+                  {formatoDelDiaMx(diaDeLaOrden(purchaseOrder.expectedDeliveryDate, zonaValida(venue?.timezone)))}
+                </span>
               </div>
             )}
             <div>
