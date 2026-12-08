@@ -66,6 +66,9 @@ const sumar = (a: number, b: number) => (Math.round(a * 1000) + Math.round(b * 1
 // Lo más que se espera a la orden recargada antes de avisar; si no llega, el aviso dice «recarga la página».
 const TOPE_DE_RECARGA_MS = 10_000
 // El SERVIDOR vio que otra entrega movió un renglón desde que se capturó (hz:b269897f:D1).
+// Los avisos de una recepción que no quedó como se esperaba traen instrucciones: duran 20 s, no los 5 s de un aviso normal.
+const AVISO_LARGO_MS = 20_000
+
 const cambioLaOrden = (error: any) => error?.response?.status === 409 && error.response.data?.code === 'RECEIVE_ORDER_CHANGED'
 
 const formatDateMx = (value?: string | Date | null) => {
@@ -395,7 +398,8 @@ export default function PurchaseOrderDetailPage() {
           ? t('actions.receiveUnknownItem', { item: nombre })
           : t('actions.receiveFailedItem', { item: nombre, reason: error.response.data?.message || t('actions.receiveError') })
       const fallas = [
-        ...(desenlace === 'RECHAZADO' ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
+        // «La orden cambió» lo dice el panel con sus palabras (abajo): el texto del SERVIDOR pide «vuelve a abrirla» y aquí ya se recargó.
+        ...(desenlace === 'RECHAZADO' && !laOrdenCambio ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
         ...enDuda.map(r => t('actions.receiveUnknownItem', { item: r.nombre })),
         ...porRenglon.flatMap(r =>
           r.resultado.status === 'rejected' && !sinSaber(r) ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [],
@@ -408,6 +412,7 @@ export default function PurchaseOrderDetailPage() {
       if (desenlace === 'DUDA') {
         toast({
           variant: 'destructive',
+          duration: AVISO_LARGO_MS,
           title: t('actions.receiveUnknownTitle'),
           description: [
             t(recargo ? 'actions.receiveUnknown' : 'actions.receiveUnknownNoReload'),
@@ -419,6 +424,7 @@ export default function PurchaseOrderDetailPage() {
       if (fallas.length) {
         toast({
           variant: 'destructive',
+          duration: AVISO_LARGO_MS,
           title: t('actions.receiveError'),
           description: [
             ...(seGuardo.length ? [t('actions.receiveSavedItems', { items: seGuardo.join(', ') })] : []),
@@ -469,7 +475,12 @@ export default function PurchaseOrderDetailPage() {
     } catch {
       return
     }
-    toast({ variant: 'destructive', title: t('actions.receiveUnknownTitle'), description: t('actions.receiveUnknown') })
+    toast({
+      variant: 'destructive',
+      duration: AVISO_LARGO_MS,
+      title: t('actions.receiveUnknownTitle'),
+      description: t('actions.receiveUnknown'),
+    })
   }, [ordenVisible, envioViejo, toast, t])
   const bloqueada = saveMutation.isPending
 

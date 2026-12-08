@@ -229,7 +229,7 @@
     "receiveHowManyNow": "How many arrived now?",
     "receiveRemainingLabel": "Still to receive:",
     "receiveInvalidQuantity": "Enter how many arrived: a number greater than 0, with at most 3 decimals.",
-    "receiveOrderChanged": "Someone else received goods on this order while you were entering them: your entry was cleared. Check the \"Received\" column and enter what arrived again.",
+    "receiveOrderChanged": "The order changed: someone else received goods while you were entering them, and your entry was cleared. Check what already says «Received» and enter only what is not there yet.",
     "receiveItemsChanged": "Someone else changed those lines while you were entering them: what you marked on them was cleared. Check how they ended up and mark them again.",
     "receiveReloaded": "The order was reloaded: check how it ended up.",
     "receiveReloadFailed": "The order couldn't be reloaded: refresh the page to see how it ended up.",

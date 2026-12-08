@@ -491,9 +491,11 @@ it('🔴 «La orden cambió» con Harina movida y Azúcar igual: se borra TODA l
 
   await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
   const aviso = toast.mock.calls[0][0].description
-  expect(aviso).toContain('La orden cambió. Vuelve a abrirla.')
+  // El aviso lo dice el panel; el «Vuelve a abrirla» del SERVIDOR no sale, porque la orden ya se recargó (full-testing, 8-dic).
+  expect(aviso).not.toContain('Vuelve a abrirla')
   expect(aviso).toContain('actions.receiveOrderChanged')
   expect(aviso).toContain('actions.receiveReloaded')
+  expect(toast.mock.calls[0][0].duration).toBe(20_000)
   // La tabla enseña la orden al día (Harina 4) y ninguna captura queda: ni de Harina ni de Azúcar.
   await waitFor(() => expect(within(screen.getAllByText('Harina')[0].closest('tr')!).getByText('4 KILOGRAM')).toBeInTheDocument())
   expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()

@@ -229,7 +229,7 @@
     "receiveHowManyNow": "¿Cuántos llegaron ahora?",
     "receiveRemainingLabel": "Falta por recibir:",
     "receiveInvalidQuantity": "Escribe cuántos llegaron: un número mayor que 0, con máximo 3 decimales.",
-    "receiveOrderChanged": "Alguien más recibió mercancía de esta orden mientras capturabas: se borró tu captura. Revisa la columna «Recibido» y vuelve a capturar lo que llegó.",
+    "receiveOrderChanged": "La orden cambió: alguien más recibió mercancía mientras capturabas y se borró tu captura. Revisa lo que ya dice «Recibido» y vuelve a capturar sólo lo que todavía no aparece.",
     "receiveItemsChanged": "Alguien más cambió esos renglones mientras capturabas: se borró lo que marcaste en ellos. Revisa cómo quedaron y vuelve a marcarlos.",
     "receiveReloaded": "Ya se recargó la orden: revisa cómo quedó.",
     "receiveReloadFailed": "No se pudo recargar la orden: recarga la página para ver cómo quedó.",
