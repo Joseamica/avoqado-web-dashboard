@@ -451,6 +451,8 @@
     "needsReviewHelp": "El correo quedó sin confirmación. Pide a soporte que compruebe este folio antes de volver a pedir la mercancía.",
     "reload": "No pudimos confirmar el resultado. Vuelve a abrir la orden para ver su estado.",
     "materialChanged": "Cambió el nombre o el punto de reorden de un insumo. Cancela este pedido y toca «Ejecutar ahora» en «Re-orden automático».",
+    "recentRejection": "Se rechazó un pedido de uno de estos insumos en los últimos 14 días. Puedes cancelar este borrador y tocar «Ejecutar ahora» en «Re-orden automático» para preparar un pedido con los insumos que sí se pueden reordenar.",
+    "retryCount": "Reintentar el contador de Por enviar",
     "reviewChanged": "La orden cambió. Revisa el resumen actualizado y los puntos de reorden antes de enviarla.",
     "noEmail": "El proveedor no tiene correo. Agrégalo en Proveedores para poder enviar.",
     "deliveryAddress": "Dirección de entrega",

@@ -63,7 +63,9 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
       ? t('autoReview.materialChanged')
       : sendError?.code === 'AUTO_REORDER_REVIEW_CHANGED'
         ? t('autoReview.reviewChanged')
-        : sendError?.message
+        : sendError?.code === 'AUTO_REORDER_RECENT_REJECTION'
+          ? t('autoReview.recentRejection')
+          : sendError?.message
   const money = (value: string) => `$${value}`
 
   return (

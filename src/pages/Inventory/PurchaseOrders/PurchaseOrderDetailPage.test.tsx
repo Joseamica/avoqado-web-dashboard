@@ -88,6 +88,7 @@ const pendingOrder = { ...order, status: PurchaseOrderStatus.DRAFT, autoGenerate
 
 it.each([
   ['AUTO_REORDER_MATERIAL_CHANGED', 'autoReview.materialChanged'],
+  ['AUTO_REORDER_RECENT_REJECTION', 'autoReview.recentRejection'],
   ['AUTO_REORDER_REVIEW_CHANGED', 'autoReview.reviewChanged'],
 ])('shows the localized reason for a blocked send (%s)', async (code, translation) => {
   const send = vi.spyOn(purchaseOrderService, 'confirmAutoReorder').mockRejectedValue({

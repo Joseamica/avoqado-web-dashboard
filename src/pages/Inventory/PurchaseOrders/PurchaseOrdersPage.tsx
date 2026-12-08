@@ -139,12 +139,12 @@ export default function PurchaseOrdersPage() {
   const pendingCountQuery = useQuery({
     queryKey: ['purchase-orders', venueId, 'pending-count'],
     queryFn: () => purchaseOrderService.getPurchaseOrders(venueId!, { pendingCountOnly: true }),
-    // Older servers do not provide pendingCount and could return the full list.
-    enabled: !!venueId && !pendingOnly && !listQuery.isPlaceholderData && purchaseOrders?.pendingCount != null,
-    refetchInterval: 5_000,
+    enabled: !!venueId && !pendingOnly,
+    refetchInterval: query => (query.state.data?.pendingCount != null ? 5_000 : false),
     refetchIntervalInBackground: false,
+    retry: false,
   })
-  const pendingCount = (pendingOnly ? undefined : pendingCountQuery.data?.pendingCount) ?? purchaseOrders?.pendingCount
+  const pendingCount = pendingOnly ? purchaseOrders?.pendingCount : pendingCountQuery.data?.pendingCount
   useEffect(() => {
     if (!venueId || !socket) return
     const refresh = async () => {
@@ -803,7 +803,7 @@ export default function PurchaseOrdersPage() {
             {searchTerm && !isSearchOpen && <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary" />}
           </div>
 
-          {(pendingCount != null || pendingOnly) && (
+          {!!venueId && (
             <Button
               variant={pendingOnly ? 'secondary' : 'outline'}
               className="rounded-full"
@@ -817,6 +817,17 @@ export default function PurchaseOrdersPage() {
               }}
             >
               {pendingCount == null ? t('autoReview.pending') : t('autoReview.filter', { count: pendingCount })}
+            </Button>
+          )}
+          {!pendingOnly && pendingCountQuery.isError && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t('autoReview.retryCount')}
+              disabled={pendingCountQuery.isFetching}
+              onClick={() => void pendingCountQuery.refetch()}
+            >
+              {t('common:retry')}
             </Button>
           )}
           {!pendingOnly && <>

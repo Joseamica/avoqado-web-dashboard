@@ -62,6 +62,31 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('r24-4: opens Por enviar with its own count when the general list fails', async () => {
+  const orders = mount('', async (_venueId, filters) => {
+    if (filters?.pendingCountOnly) return { pendingCount: 1 }
+    if (filters?.pendingOnly) return returned
+    throw new Error('General list unavailable')
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: 'autoReview.filter 1' }))
+  expect(await screen.findByText('PO-TEST-1')).toBeVisible()
+  expect(orders).toHaveBeenCalledWith('test-venue', { pendingCountOnly: true })
+})
+
+it('r24-4: retries the count independently when both requests fail', async () => {
+  let countAvailable = false
+  mount('', async (_venueId, filters) => {
+    if (filters?.pendingCountOnly && countAvailable) return { pendingCount: 1 }
+    throw new Error('Unavailable')
+  })
+
+  expect(await screen.findByRole('button', { name: 'autoReview.pending' })).toBeEnabled()
+  countAvailable = true
+  fireEvent.click(await screen.findByRole('button', { name: 'autoReview.retryCount' }))
+  expect(await screen.findByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
+})
+
 it.each(['loading', 'failed'] as const)('leaves the count off Por enviar when the first request is %s', async state => {
   vi.useFakeTimers()
   const orders = mount('?pendientes=1', () => (state === 'failed' ? Promise.reject(new Error('Network Error')) : new Promise(() => {})))
