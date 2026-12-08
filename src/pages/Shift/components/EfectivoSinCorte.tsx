@@ -1,5 +1,6 @@
 import api from '@/api'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 
@@ -23,6 +24,8 @@ interface RenglonSinCorte {
   hora: string
   horaDeRegistro: string
   orderId: string | null
+  /** Opcional: el folio de la venta, si el servidor lo manda. */
+  folio?: string | number | null
   aparato: string | null
   cobradoPor: string | null
 }
@@ -68,6 +71,17 @@ export function EfectivoSinCorte() {
     enabled: !!venueId && puede,
   })
 
+  // Al entrar desde el aviso (`?fecha=` en la URL al abrir), la pantalla baja hasta esta lista en cuanto carga. Sólo esa vez:
+  // cambiar el día aquí mismo no mueve la pantalla.
+  const tarjetaRef = useRef<HTMLDivElement>(null)
+  const bajarAlCargar = useRef(!!fecha)
+  const cargo = lista.data !== undefined
+  useEffect(() => {
+    if (!cargo || !bajarAlCargar.current) return
+    bajarAlCargar.current = false
+    tarjetaRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }, [cargo])
+
   if (!puede) return null
 
   const primera = lista.data?.pages[0]
@@ -80,7 +94,7 @@ export function EfectivoSinCorte() {
   }
 
   return (
-    <Card className="mt-6 border-input" data-tour="cash-without-drawer">
+    <Card ref={tarjetaRef} className="mt-6 scroll-mt-4 border-input" data-tour="cash-without-drawer">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -132,13 +146,16 @@ export function EfectivoSinCorte() {
                       <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(r.hora)}</td>
                       <td className="px-4 py-2">{t(r.tipo === 'DEVOLUCION' ? 'drawer.after.type.refund' : 'drawer.after.type.sale')}</td>
                       <td className="px-4 py-2">
+                        {r.folio != null && r.folio !== '' && (
+                          <span className="mr-2 tabular-nums">{t('drawer.withoutDrawer.folio', { folio: r.folio })}</span>
+                        )}
                         {r.orderId ? (
                           <Link className="underline underline-offset-2" to={`${fullBasePath}/orders/${r.orderId}`}>
                             {t('drawer.withoutDrawer.viewSale')}
                           </Link>
-                        ) : (
+                        ) : r.folio == null || r.folio === '' ? (
                           '—'
-                        )}
+                        ) : null}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{conSigno(r.montoCents / 100)}</td>
                       <td className="px-4 py-2">{r.aparato ?? t('drawer.after.noDevice')}</td>

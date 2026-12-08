@@ -54,3 +54,11 @@ export function juntarPaginas<T>(paginas: ReadonlyArray<ReadonlyArray<T>>, llave
 export function fechaDeLaUrl(valor: string | null | undefined): string | undefined {
   return valor && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : undefined
 }
+
+/**
+ * `?sesion=<id>` de la URL (el aviso «llegó después» abre ese corte), o `undefined`. Sólo se acepta algo con forma de id; lo demás se
+ * ignora y la pantalla carga normal. Si el id no existe o es de otra sucursal, el servidor contesta la lista vacía (filtra por venue).
+ */
+export function sesionDeLaUrl(valor: string | null | undefined): string | undefined {
+  return valor && /^[A-Za-z0-9_-]{1,64}$/.test(valor) ? valor : undefined
+}

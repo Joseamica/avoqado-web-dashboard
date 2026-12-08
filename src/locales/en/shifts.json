@@ -262,8 +262,10 @@
         "sale": "Sale",
         "amount": "Amount",
         "by": "Charged by"
-      }
-    }
+      },
+      "folio": "Receipt {{folio}}"
+    },
+    "fromNotice": "Drawer count from the notification"
   },
   "cashMachineDoubts": {
     "title": "Cash machine payments in doubt",

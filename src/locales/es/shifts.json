@@ -262,8 +262,10 @@
         "sale": "Venta",
         "amount": "Importe",
         "by": "Cobró"
-      }
-    }
+      },
+      "folio": "Folio {{folio}}"
+    },
+    "fromNotice": "Corte del aviso"
   },
   "cashMachineDoubts": {
     "title": "Cobros de la máquina en duda",

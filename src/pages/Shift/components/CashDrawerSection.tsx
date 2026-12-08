@@ -1,6 +1,7 @@
 import api from '@/api'
 import { useQuery } from '@tanstack/react-query'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle } from 'lucide-react'
 
@@ -15,6 +16,7 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { EfectivoSinCorte } from './EfectivoSinCorte'
 import { LlegoDespues, type LoQueLlegoDespues } from './LlegoDespues'
+import { sesionDeLaUrl } from './cajaDespuesDelCorte'
 
 /**
  * LA CAJA FÍSICA — fase 1 de la unificación de caja (auditoría 27-ago).
@@ -70,6 +72,10 @@ export function CashDrawerSection() {
   const { venueId } = useCurrentVenue()
   const { formatDateTime } = useVenueDateTime()
   const [page, setPage] = useState(1)
+  // hz:de3ca3e4:D1: el aviso «llegó después» abre `?sesion=<id>`: ese corte, aunque no esté en la primera página del historial.
+  const [params] = useSearchParams()
+  const sesionPedida = sesionDeLaUrl(params.get('sesion'))
+  const delAvisoRef = useRef<HTMLDivElement>(null)
 
   const status = useQuery({
     queryKey: ['cash-drawer', 'status', venueId],
@@ -84,6 +90,29 @@ export function CashDrawerSection() {
       (await api.get<DrawerSessions>(`/api/v1/dashboard/venues/${venueId}/cash-drawer/sessions`, { params: { page, pageSize: PAGE_SIZE } })).data,
     enabled: !!venueId,
   })
+
+  // Si el id no existe o es de otra sucursal, el servidor contesta vacío y no se pinta nada (la pantalla carga normal).
+  const delAviso = useQuery({
+    queryKey: ['cash-drawer', 'sesion-del-aviso', venueId, sesionPedida],
+    queryFn: async () =>
+      (
+        await api.get<DrawerSessions>(`/api/v1/dashboard/venues/${venueId}/cash-drawer/sessions`, {
+          params: { page: 1, pageSize: 1, sesionId: sesionPedida },
+        })
+      ).data.sessions[0] ?? null,
+    enabled: !!venueId && !!sesionPedida,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
+  const corteDelAviso = sesionPedida ? (delAviso.data ?? null) : null
+
+  // Una vez, cuando ya se ve: lleva la pantalla hasta ese corte.
+  const yaSeMostro = useRef<string | null>(null)
+  useEffect(() => {
+    if (!corteDelAviso || yaSeMostro.current === corteDelAviso.id) return
+    yaSeMostro.current = corteDelAviso.id
+    delAvisoRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }, [corteDelAviso])
 
   const open = status.data?.open ?? null
   const anomalies = status.data?.anomalies ?? []
@@ -122,6 +151,34 @@ export function CashDrawerSection() {
               <p key={a.code}>{a.message}</p>
             ))}
           </div>
+        </div>
+      )}
+
+      {corteDelAviso && (
+        <div
+          ref={delAvisoRef}
+          className="mb-6 scroll-mt-4 rounded-lg border border-primary p-4 ring-1 ring-primary"
+          data-tour="cash-drawer-sesion-del-aviso"
+          data-testid="corte-del-aviso"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-base font-semibold">{t('drawer.fromNotice')}</p>
+            {corteDelAviso.status === 'OPEN' ? <Badge variant="secondary">{t('drawer.stillOpen')}</Badge> : diffBadge(corteDelAviso)}
+          </div>
+          <dl className="mb-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+            <Item label={t('drawer.col.opened')} value={formatDateTime(corteDelAviso.openedAt)} />
+            <Item label={t('drawer.col.closed')} value={corteDelAviso.closedAt ? formatDateTime(corteDelAviso.closedAt) : '—'} />
+            <Item label={t('drawer.col.by')} value={corteDelAviso.closedByName ?? corteDelAviso.openedByName} />
+            <Item label={t('drawer.starting')} value={Currency(corteDelAviso.startingAmount)} />
+            <Item label={t('drawer.expected')} value={Currency(corteDelAviso.expectedAmount)} strong />
+            <Item
+              label={t('drawer.col.counted')}
+              value={corteDelAviso.counted && corteDelAviso.actualAmount !== null ? Currency(corteDelAviso.actualAmount) : '—'}
+            />
+          </dl>
+          {corteDelAviso.status === 'CLOSED' && (corteDelAviso.llegoDespues?.length ?? 0) > 0 && (
+            <LlegoDespues sessionId={corteDelAviso.id} datos={corteDelAviso} />
+          )}
         </div>
       )}
 

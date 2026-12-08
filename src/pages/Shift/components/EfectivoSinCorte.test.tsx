@@ -137,3 +137,38 @@ describe('EfectivoSinCorte', () => {
     expect(h.pedidos).toEqual([])
   })
 })
+
+describe('EfectivoSinCorte · al entrar desde el aviso', () => {
+  it('🔴 con ?fecha= al abrir, la pantalla baja hasta la lista en cuanto carga (una vez)', async () => {
+    const bajar = vi.fn()
+    Element.prototype.scrollIntoView = bajar
+    pintar('/venues/demo/shifts?fecha=2026-12-01')
+    await screen.findByTestId('sin-corte-total')
+    await vi.waitFor(() => expect(bajar).toHaveBeenCalledTimes(1))
+    // Cambiar el día aquí mismo no vuelve a mover la pantalla.
+    fireEvent.change(screen.getByDisplayValue('2026-12-01'), { target: { value: '2026-12-02' } })
+    await screen.findByDisplayValue('2026-12-02')
+    expect(bajar).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin ?fecha= (entrar a Turnos normal) no mueve la pantalla', async () => {
+    const bajar = vi.fn()
+    Element.prototype.scrollIntoView = bajar
+    pintar()
+    await screen.findByTestId('sin-corte-total')
+    expect(bajar).not.toHaveBeenCalled()
+  })
+
+  it('si el servidor manda el folio, se pinta junto a «Ver venta»; sin orden, sólo el folio', async () => {
+    h.paginas.primera = {
+      fecha: '2026-12-07',
+      totalCents: 9000,
+      cuenta: 2,
+      renglones: [renglon({ folio: 'A-128' }), renglon({ paymentId: 'p9', llave: 'srv-cash-sale:p9', orderId: null, folio: 77, montoCents: 1000 })],
+      siguiente: null,
+    }
+    pintar()
+    expect(await screen.findAllByText('drawer.withoutDrawer.folio')).toHaveLength(2)
+    expect(screen.getAllByText('drawer.withoutDrawer.viewSale')).toHaveLength(1)
+  })
+})

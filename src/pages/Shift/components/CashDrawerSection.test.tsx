@@ -5,6 +5,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[] }))
@@ -20,7 +21,10 @@ vi.mock('@/api', () => ({
     get: (url: string, config?: { params?: Record<string, unknown> }) => {
       h.pedidos.push({ url, params: config?.params })
       // La página siguiente de «Llegó después» de UNA sesión (`?sesionId=&llegoDespuesCursor=`).
-      if (config?.params?.sesionId) return Promise.resolve({ data: { sessions: [h.siguiente], pagination: { page: 1, pageSize: 1, total: 1, totalPages: 1 } } })
+      if (config?.params?.sesionId) {
+        const sessions = h.siguiente ? [h.siguiente] : []
+        return Promise.resolve({ data: { sessions, pagination: { page: 1, pageSize: 1, total: sessions.length, totalPages: 1 } } })
+      }
       return Promise.resolve({
         data: url.endsWith('/cash-drawer/status')
           ? { open: h.open, anomalies: [] }
@@ -52,11 +56,13 @@ const caja = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function pintar() {
+function pintar(ruta = '/venues/demo/shifts') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <CashDrawerSection />
+      <MemoryRouter initialEntries={[ruta]}>
+        <CashDrawerSection />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -207,5 +213,61 @@ describe('CashDrawerSection · llegó después de cerrar', () => {
     pintar()
     await screen.findByRole('table')
     expect(screen.queryByText('drawer.after.title')).not.toBeInTheDocument()
+  })
+})
+
+/** hz:de3ca3e4:D1: el aviso «llegó después» abre `?sesion=<id>`; ese corte se pide aparte, aunque no esté en la primera página. */
+describe('CashDrawerSection · ?sesion= del aviso', () => {
+  const tardio = {
+    tipo: 'CASH_SALE',
+    monto: 80,
+    hora: '2026-12-07T23:40:00.000Z',
+    horaDeRegistro: '2026-12-08T01:10:00.000Z',
+    llave: 'srv-cash-sale:p1',
+    aparato: 'Barra',
+  }
+
+  it('🔴 pide ESA sesión con sesionId, la muestra resaltada con su «Llegó después» y baja la pantalla hasta ella', async () => {
+    const bajar = vi.fn()
+    Element.prototype.scrollIntoView = bajar
+    h.sessions = [caja({ id: 'otra', status: 'CLOSED' })] // la primera página del historial NO la trae
+    h.siguiente = caja({
+      id: 'cvieja001',
+      status: 'CLOSED',
+      counted: true,
+      actualAmount: 620,
+      overShort: 80,
+      llegoDespues: [tardio],
+      llegoDespuesSiguiente: null,
+      totalLlegoDespues: 80,
+      diferenciaConLoQueLlego: 0,
+    })
+    pintar('/venues/demo/shifts?sesion=cvieja001')
+    const corte = await screen.findByTestId('corte-del-aviso')
+    expect(h.pedidos).toContainEqual({
+      url: '/api/v1/dashboard/venues/v1/cash-drawer/sessions',
+      params: { page: 1, pageSize: 1, sesionId: 'cvieja001' },
+    })
+    expect(within(corte).getByText('drawer.fromNotice')).toBeInTheDocument()
+    expect(within(corte).getByText('drawer.after.title')).toBeInTheDocument()
+    expect(within(corte).getByText(/Barra/)).toBeInTheDocument() // el aparato tal cual llega, sin formatearlo
+    expect(within(corte).getByTestId('con-lo-que-llego').textContent).toBe('drawer.after.withBalanced|$0.00')
+    await vi.waitFor(() => expect(bajar).toHaveBeenCalledTimes(1))
+  })
+
+  it('si el id no existe o es de otra sucursal (el servidor contesta vacío), la pantalla carga normal y sin error', async () => {
+    h.sessions = [caja({ id: 'a', status: 'CLOSED' })]
+    h.siguiente = null
+    pintar('/venues/demo/shifts?sesion=cnoexiste')
+    await screen.findByRole('table')
+    await vi.waitFor(() => expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'cnoexiste')).toBe(true))
+    expect(screen.queryByTestId('corte-del-aviso')).not.toBeInTheDocument()
+    expect(screen.queryByText('drawer.error')).not.toBeInTheDocument()
+  })
+
+  it('un ?sesion= que no tiene forma de id ni se pide', async () => {
+    pintar('/venues/demo/shifts?sesion=..%2Fotra')
+    await screen.findByText('drawer.empty')
+    expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId)).toBe(false)
   })
 })

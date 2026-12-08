@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { conSigno } from '@/lib/redondeoDeEfectivo'
-import { conLoQueLlego, fechaDeLaUrl, juntarPaginas, tipoDelMovimiento } from './cajaDespuesDelCorte'
+import { conLoQueLlego, fechaDeLaUrl, juntarPaginas, sesionDeLaUrl, tipoDelMovimiento } from './cajaDespuesDelCorte'
 
 describe('hz:de3ca3e4:D1 · lo que llegó después de firmar el corte', () => {
   it('🔴 firmó con sobrante de $80 y llegó una venta de +$80: «Con lo que llegó después» cuadra en $0.00', () => {
@@ -45,5 +45,19 @@ describe('hz:de3ca3e4:D1 · listas con cursor', () => {
     expect(fechaDeLaUrl('7/12/2026')).toBeUndefined()
     expect(fechaDeLaUrl('')).toBeUndefined()
     expect(fechaDeLaUrl(null)).toBeUndefined()
+  })
+})
+
+describe('hz:de3ca3e4:D1 · ?sesion= del aviso «llegó después»', () => {
+  it('acepta un id del servidor (cuid) tal cual', () => {
+    expect(sesionDeLaUrl('cm4x9k2a10001abcdeff12345')).toBe('cm4x9k2a10001abcdeff12345')
+  })
+
+  it('lo vacío, lo que no tiene forma de id o lo demasiado largo se ignora: la pantalla carga normal', () => {
+    expect(sesionDeLaUrl(null)).toBeUndefined()
+    expect(sesionDeLaUrl('')).toBeUndefined()
+    expect(sesionDeLaUrl('../otra')).toBeUndefined()
+    expect(sesionDeLaUrl('a b')).toBeUndefined()
+    expect(sesionDeLaUrl('x'.repeat(65))).toBeUndefined()
   })
 })
