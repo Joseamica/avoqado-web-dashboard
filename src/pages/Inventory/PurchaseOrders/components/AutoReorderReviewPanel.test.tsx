@@ -1,15 +1,26 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import i18next from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import { MemoryRouter } from 'react-router-dom'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import api from '@/api'
 import inventory from '@/locales/es/inventory.json'
 import purchaseOrders from '@/locales/es/purchaseOrders.json'
 import { Unit } from '@/services/purchaseOrder.service'
 import { AutoReorderReviewPanel } from './AutoReorderReviewPanel'
 
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+const access = vi.hoisted(() => ({ can: true }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => access.can }) }))
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  toast.mockClear()
+  access.can = true
+})
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ fullBasePath: '/venues/test' }) }))
 
 it('distingue lata, litro y kilogramo en la revisión de una orden Por enviar', async () => {
@@ -52,4 +63,71 @@ it('distingue lata, litro y kilogramo en la revisión de una orden Por enviar', 
   expect(within(screen.getByRole('row', { name: /Tomate/ })).getByText('1 Lata')).toBeVisible()
   expect(within(screen.getByRole('row', { name: /Aceite/ })).getByText('1 Litro')).toBeVisible()
   expect(within(screen.getByRole('row', { name: /Harina/ })).getByText('1 Kilogramo')).toBeVisible()
+})
+
+const review = {
+  state: 'PENDING' as const,
+  reviewKey: 'seen',
+  review: {
+    orderNumber: 'PO-1',
+    venueName: 'Sucursal',
+    supplierName: 'Proveedor',
+    to: 'qa@example.invalid',
+    shippingAddress: 'Domicilio',
+    items: [{ name: 'Tomate', unit: Unit.CAN, quantity: '1', unitPrice: '10.00', total: '10.00' }],
+    subtotal: '10.00',
+    tax: '1.60',
+    total: '11.60',
+  },
+}
+
+async function mountPanel(client = new QueryClient()) {
+  const i18n = i18next.createInstance()
+  await i18n.init({ lng: 'es', resources: { es: { inventory, purchaseOrders } } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AutoReorderReviewPanel
+            venueId="venue"
+            orderId="po"
+            orderNumber="PO-1"
+            orderQuery={{ isError: false, isFetching: false, isPaused: false, error: null, refetch: vi.fn() }}
+            state={review}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+  return client
+}
+
+const rechazo = { isAxiosError: true, response: { status: 409, data: { message: 'Esta orden ya no está «Por enviar».' } } }
+
+it('full-testing F1: si otra pestaña ya la envió, el motivo del rechazo sale en un aviso que no se va con el panel', async () => {
+  const client = new QueryClient()
+  // Lo que la relectura trae: la orden ya no está «Por enviar».
+  client.setQueryData(['purchase-order', 'venue', 'po'], { data: { autoReorderReview: { state: 'SENT' } } })
+  vi.spyOn(api, 'post').mockRejectedValue(rechazo)
+  await mountPanel(client)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar pedido' }))
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'Esta orden ya no está «Por enviar».', variant: 'destructive' }))
+})
+
+it('full-testing F1: si la orden sigue «Por enviar», el rechazo se queda en el aviso del panel, sin repetirlo', async () => {
+  const client = new QueryClient()
+  client.setQueryData(['purchase-order', 'venue', 'po'], { data: { autoReorderReview: { state: 'PENDING' } } })
+  vi.spyOn(api, 'post').mockRejectedValue(rechazo)
+  await mountPanel(client)
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar al proveedor' }))
+  expect(await screen.findByText('Esta orden ya no está «Por enviar».')).toBeVisible()
+  expect(toast).not.toHaveBeenCalled()
+})
+
+it('full-testing W2: sin permiso de cambiar el inventario, el borrador dice por qué no hay botones', async () => {
+  access.can = false
+  await mountPanel()
+  expect(screen.getByText('No tienes permiso para enviar ni cancelar esta orden. Pídeselo a tu administrador.')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Enviar al proveedor' })).not.toBeInTheDocument()
 })

@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { falloDeCarga, type EstadoDeCarga } from '@/lib/falloDeCarga'
 import { useCandado } from '@/lib/llaveDeEnvio'
@@ -41,6 +42,8 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
   const { formatUnitWithQuantity } = useUnitTranslation()
   const queryClient = useQueryClient()
   const lock = useCandado()
+  const { toast } = useToast()
+  const orderKey = ['purchase-order', venueId, orderId]
   const { sendBlockedReason } = state
   const refreshFailed = falloDeCarga(orderQuery)
   const cannotSend = orderQuery.isError || orderQuery.isPaused || !!sendBlockedReason
@@ -48,17 +51,27 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
   const mutation = useMutation({
     networkMode: 'always',
     retry: false,
-    mutationFn: (action: 'send' | 'cancel') =>
-      action === 'send'
+    mutationFn: async (action: 'send' | 'cancel') => {
+      const result = await (action === 'send'
         ? purchaseOrderService.confirmAutoReorder(venueId, orderId, state.reviewKey)
-        : purchaseOrderService.cancelPurchaseOrder(venueId, orderId, t('autoReview.cancelReason'), true),
+        : purchaseOrderService.cancelPurchaseOrder(venueId, orderId, t('autoReview.cancelReason'), true))
+      // Sigue «en curso» hasta que la pantalla trae el estado nuevo: con la red lenta, el botón no vuelve a quedar activo sobre
+      // una orden que ya se envió o se canceló.
+      await queryClient.invalidateQueries({ queryKey: orderKey })
+      return result
+    },
     onSuccess: (_data, action) => {
       if (action === 'cancel') setCancelOpen(false)
     },
-    onSettled: (_data, error) => {
+    onSettled: async (_data, error) => {
       if (isAxiosError(error) && error.code === 'ERR_INTERNET_DISCONNECTED') return
-      void queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, orderId] })
       void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+      if (!error) return
+      await queryClient.invalidateQueries({ queryKey: orderKey })
+      // Otra pestaña ya la envió o la canceló: este panel se va con todo y su aviso, así que el motivo del rechazo sale aparte.
+      const fresh = queryClient.getQueryData<{ data?: { autoReorderReview?: { state?: string } | null } }>(orderKey)
+      const message = isAxiosError(error) ? (error.response?.data as { message?: string } | undefined)?.message : undefined
+      if (message && fresh && fresh.data?.autoReorderReview?.state !== 'PENDING') toast({ description: message, variant: 'destructive' })
     },
   })
   const act = (action: 'send' | 'cancel') => {
@@ -149,6 +162,11 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
         <dt className="font-semibold">{t('autoReview.total')}</dt>
         <dd className="text-right font-semibold">{formatPrice(state.review.total)}</dd>
       </dl>
+      {!can('inventory:update') && (
+        <Alert>
+          <AlertDescription>{t('autoReview.noPermission')}</AlertDescription>
+        </Alert>
+      )}
       {can('inventory:update') && (
         <div className="flex flex-wrap justify-end gap-3">
           <AlertDialog

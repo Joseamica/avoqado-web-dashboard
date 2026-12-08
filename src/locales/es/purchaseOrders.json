@@ -505,6 +505,7 @@
     "recentRejection": "Se rechazó un pedido de uno de estos insumos en los últimos 14 días. Puedes cancelar este borrador y tocar «Ejecutar ahora» en «Re-orden automático» para preparar un pedido con los insumos que sí se pueden reordenar.",
     "reviewChanged": "La orden cambió. Revisa el resumen actualizado y los puntos de reorden antes de enviarla.",
     "noEmail": "El proveedor no tiene correo. Agrégalo en Proveedores para poder enviar.",
+    "noPermission": "No tienes permiso para enviar ni cancelar esta orden. Pídeselo a tu administrador.",
     "deliveryAddress": "Dirección de entrega",
     "quantity": "Cantidad",
     "unitPrice": "Precio por unidad",

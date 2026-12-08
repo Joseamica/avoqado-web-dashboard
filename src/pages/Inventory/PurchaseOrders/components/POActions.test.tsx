@@ -167,3 +167,20 @@ it.each([
   await act(async () => onlineManager.setOnline(true))
   expect(post).not.toHaveBeenCalled()
 })
+
+it('full-testing F2: un doble clic en «Cancelar pedido» de una Enviada manda una sola cancelación', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {} })
+  mount(PurchaseOrderStatus.SENT)
+  fireEvent.keyDown(screen.getByRole('button', { expanded: false }), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'actions.cancelOrder' }))
+  const dialog = within(screen.getByRole('alertdialog'))
+  fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Motivo' } })
+  const confirm = dialog.getByRole('button', { name: 'actions.cancelOrder' })
+  // Los dos clics en el mismo instante, antes de que React apague el botón.
+  act(() => {
+    confirm.click()
+    confirm.click()
+  })
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.cancelSuccess' }))
+  expect(post).toHaveBeenCalledTimes(1)
+})
