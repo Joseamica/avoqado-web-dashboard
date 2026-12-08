@@ -111,6 +111,17 @@ describe('Guardar la información del local (D5)', () => {
     expect(recargar).not.toHaveBeenCalled()
   })
 
+  // hz:ddfcd1d0:D5 (Codex r11 #2): una pestaña abierta antes de que el DUEÑO apagara las ventas no las vuelve a prender al guardar otra cosa.
+  it('si no tocó «Ventas habilitadas» ni el papel de la sucursal, el guardado no los manda', async () => {
+    await abrir()
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    const cuerpo = h.put.mock.calls[0][1] as Record<string, unknown>
+    expect(cuerpo).not.toHaveProperty('salesEnabled')
+    expect(cuerpo).not.toHaveProperty('operationalRole')
+  })
+
   // hz:ddfcd1d0:D5 (Codex r7 #6): «Visión Global» usa la lista de sucursales de la organización (con su papel, almacén o tienda).
   it('al guardar, la lista de sucursales de la organización se vuelve a pedir (Visión Global no cuenta un almacén recién marcado)', async () => {
     await abrir()

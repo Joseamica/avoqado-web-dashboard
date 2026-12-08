@@ -235,6 +235,8 @@ export default function BasicInfo() {
 
   const saveVenue = useMutation({
     mutationFn: async (data: BasicInfoFormValues) => {
+      const papelCambio = data.operationalRole !== (venue?.operationalRole || 'STORE')
+      const ventasCambio = data.salesEnabled !== (venue?.salesEnabled ?? true)
       const venueData = {
         name: data.name,
         address: data.address,
@@ -243,8 +245,11 @@ export default function BasicInfo() {
         country: data.country,
         zipCode: data.zipCode,
         type: data.type,
-        operationalRole: data.operationalRole,
-        salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled,
+        // hz:ddfcd1d0:D5 (Codex r11 #2): sólo si los cambió quien guarda; si no, una pestaña vieja prendería otra vez unas ventas
+        // que el dueño apagó en otra sesión.
+        ...(papelCambio || ventasCambio
+          ? { operationalRole: data.operationalRole, salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled }
+          : {}),
         timezone: data.timezone,
         currency: data.currency,
         latitude: data.latitude,
