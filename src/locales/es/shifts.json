@@ -230,7 +230,40 @@
       "result": "Resultado"
     },
     "cashRounding": "Redondeo de efectivo",
-    "closingNote": "Nota del cierre"
+    "closingNote": "Nota del cierre",
+    "after": {
+      "title": "Llegó después de cerrar",
+      "hint": "Movimientos que entraron a esta caja después de firmar el corte. El corte de arriba no cambia: esto es sólo para que lo veas.",
+      "type": {
+        "sale": "Venta en efectivo",
+        "refund": "Devolución en efectivo",
+        "payIn": "Entrada",
+        "payOut": "Retiro",
+        "other": "Movimiento"
+      },
+      "noDevice": "Aparato no disponible",
+      "more": "Ver más",
+      "total": "Total que llegó después",
+      "withBalanced": "Con lo que llegó después: {{amount}}",
+      "withOver": "Con lo que llegó después: sobrante {{amount}}",
+      "withShort": "Con lo que llegó después: faltante {{amount}}"
+    },
+    "withoutDrawer": {
+      "title": "Efectivo sin corte",
+      "subtitle": "Cobros y devoluciones en efectivo de este día que no entraron a ninguna caja.",
+      "day": "Día",
+      "empty": "No hay efectivo sin corte en este día.",
+      "total_one": "{{count}} movimiento · {{amount}}",
+      "total_other": "{{count}} movimientos · {{amount}}",
+      "viewSale": "Ver venta",
+      "col": {
+        "time": "Hora del cobro",
+        "type": "Tipo",
+        "sale": "Venta",
+        "amount": "Importe",
+        "by": "Cobró"
+      }
+    }
   },
   "cashMachineDoubts": {
     "title": "Cobros de la máquina en duda",

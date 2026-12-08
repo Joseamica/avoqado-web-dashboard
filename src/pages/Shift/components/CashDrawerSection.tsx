@@ -13,6 +13,8 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
+import { EfectivoSinCorte } from './EfectivoSinCorte'
+import { LlegoDespues, type LoQueLlegoDespues } from './LlegoDespues'
 
 /**
  * LA CAJA FÍSICA — fase 1 de la unificación de caja (auditoría 27-ago).
@@ -27,7 +29,7 @@ import { useVenueDateTime } from '@/utils/datetime'
  *   · si hay más de una caja abierta a la vez, se avisa en vez de esconderlo.
  */
 
-interface DrawerSession {
+interface DrawerSession extends LoQueLlegoDespues {
   id: string
   status: string
   deviceName: string | null
@@ -222,6 +224,14 @@ export function CashDrawerSection() {
                           </td>
                         </tr>
                       )}
+                      {/* hz:de3ca3e4:D1: el corte de arriba es el firmado; lo que entró después va aparte, debajo. */}
+                      {s.status === 'CLOSED' && (s.llegoDespues?.length ?? 0) > 0 && (
+                        <tr>
+                          <td colSpan={hayRedondeo ? 9 : 8} className="px-4 pb-3">
+                            <LlegoDespues sessionId={s.id} datos={s} />
+                          </td>
+                        </tr>
+                      )}
                     </Fragment>
                   ))}
                 </tbody>
@@ -243,6 +253,8 @@ export function CashDrawerSection() {
           )}
         </CardContent>
       </Card>
+
+      <EfectivoSinCorte />
     </section>
   )
 }

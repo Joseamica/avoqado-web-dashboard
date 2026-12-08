@@ -4,22 +4,29 @@
  * efectivo» en su renglón; así fondo + ventas + redondeo ± movimientos = esperado. Sin el campo, como siempre.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[] }))
+const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[] }))
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o && 'amount' in o ? `${k}|${o.amount}` : k) }),
+}))
+vi.mock('./EfectivoSinCorte', () => ({ EfectivoSinCorte: () => null }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDateTime: (s: string) => s }) }))
 vi.mock('@/api', () => ({
   default: {
-    get: (url: string) =>
-      Promise.resolve({
+    get: (url: string, config?: { params?: Record<string, unknown> }) => {
+      h.pedidos.push({ url, params: config?.params })
+      // La página siguiente de «Llegó después» de UNA sesión (`?sesionId=&llegoDespuesCursor=`).
+      if (config?.params?.sesionId) return Promise.resolve({ data: { sessions: [h.siguiente], pagination: { page: 1, pageSize: 1, total: 1, totalPages: 1 } } })
+      return Promise.resolve({
         data: url.endsWith('/cash-drawer/status')
           ? { open: h.open, anomalies: [] }
           : { sessions: h.sessions, pagination: { page: 1, pageSize: 10, total: h.sessions.length, totalPages: 1 } },
-      }),
+      })
+    },
   },
 }))
 
@@ -60,6 +67,8 @@ const valorDe = (etiqueta: string) => screen.getByText(etiqueta).nextElementSibl
 beforeEach(() => {
   h.open = null
   h.sessions = []
+  h.siguiente = null
+  h.pedidos = []
 })
 
 describe('CashDrawerSection · redondeo de efectivo', () => {
@@ -121,5 +130,82 @@ describe('CashDrawerSection · nota del cierre', () => {
     pintar()
     const tabla = await screen.findByRole('table')
     expect(within(tabla).queryByText('drawer.closingNote')).not.toBeInTheDocument()
+  })
+})
+
+/** hz:de3ca3e4:D1 (plan v12 §5 + B9): el corte firmado no se mueve; lo que entró después se enseña debajo, aparte. */
+describe('CashDrawerSection · llegó después de cerrar', () => {
+  const venta = (over: Record<string, unknown> = {}) => ({
+    tipo: 'CASH_SALE',
+    monto: 80,
+    hora: '2026-12-07T23:40:00.000Z',
+    horaDeRegistro: '2026-12-08T01:10:00.000Z',
+    llave: 'srv-cash-sale:p1',
+    aparato: null,
+    ...over,
+  })
+  const firmada = (over: Record<string, unknown> = {}) =>
+    caja({ id: 'A', status: 'CLOSED', closedAt: '2026-12-08T00:00:00.000Z', counted: true, actualAmount: 620, overShort: 80, ...over })
+
+  it('🔴 firmó con sobrante de $80 y llegó una venta de +$80: el corte sigue en «Sobrante $80.00» y debajo «Con lo que llegó después: $0.00»', async () => {
+    h.sessions = [firmada({ llegoDespues: [venta()], llegoDespuesSiguiente: null, totalLlegoDespues: 80, diferenciaConLoQueLlego: 0 })]
+    pintar()
+    const tabla = await screen.findByRole('table')
+    expect(within(tabla).getByText('drawer.after.title')).toBeInTheDocument()
+    // Las cifras firmadas, tal cual del servidor.
+    expect(within(tabla).getByText(/drawer\.over/).textContent).toContain('$80.00')
+    expect(within(tabla).getByText('drawer.after.type.sale')).toBeInTheDocument()
+    expect(within(tabla).getAllByText('+$80.00')).toHaveLength(2) // el renglón y el total
+    expect(within(tabla).getByText(/drawer\.after\.noDevice/)).toBeInTheDocument()
+    expect(screen.getByTestId('con-lo-que-llego').textContent).toBe('drawer.after.withBalanced|$0.00')
+  })
+
+  it('el retiro resta con su signo, y un faltante con lo que llegó se dice como faltante', async () => {
+    h.sessions = [
+      firmada({
+        llegoDespues: [venta({ tipo: 'PAY_OUT', monto: -50, llave: 'local-9', aparato: 'Barra' })],
+        totalLlegoDespues: -50,
+        diferenciaConLoQueLlego: -20,
+      }),
+    ]
+    pintar()
+    await screen.findByText('drawer.after.title')
+    expect(screen.getByText('drawer.after.type.payOut')).toBeInTheDocument()
+    expect(screen.getAllByText('−$50.00')).toHaveLength(2)
+    expect(screen.getByText(/Barra/)).toBeInTheDocument()
+    expect(screen.getByTestId('con-lo-que-llego').textContent).toBe('drawer.after.withShort|$20.00')
+  })
+
+  it('sin conteo (diferenciaConLoQueLlego null) no hay línea «Con lo que llegó después»; sin movimientos no hay sección', async () => {
+    h.sessions = [
+      firmada({ id: 'A', counted: false, actualAmount: null, overShort: null, llegoDespues: [venta()], totalLlegoDespues: 80, diferenciaConLoQueLlego: null }),
+      firmada({ id: 'B', llegoDespues: [], totalLlegoDespues: 0, diferenciaConLoQueLlego: 80 }),
+    ]
+    pintar()
+    await screen.findByText('drawer.after.title')
+    expect(screen.getAllByText('drawer.after.title')).toHaveLength(1)
+    expect(screen.queryByTestId('con-lo-que-llego')).not.toBeInTheDocument()
+  })
+
+  it('«Ver más» pide la página siguiente de ESA sesión con el cursor del servidor y la agrega abajo', async () => {
+    h.sessions = [firmada({ llegoDespues: [venta()], llegoDespuesSiguiente: 'CUR1', totalLlegoDespues: 110, diferenciaConLoQueLlego: -30 })]
+    h.siguiente = { llegoDespues: [venta({ monto: 30, llave: 'srv-cash-sale:p2' })], llegoDespuesSiguiente: null }
+    pintar()
+    fireEvent.click(await screen.findByText('drawer.after.more'))
+    expect(await screen.findByText('+$30.00')).toBeInTheDocument()
+    expect(h.pedidos).toContainEqual({
+      url: '/api/v1/dashboard/venues/v1/cash-drawer/sessions',
+      params: { page: 1, pageSize: 1, sesionId: 'A', llegoDespuesCursor: 'CUR1' },
+    })
+    // Ya no hay más: el botón se va. El total sigue siendo el del servidor (exacto), no la suma de lo que se ve.
+    expect(screen.queryByText('drawer.after.more')).not.toBeInTheDocument()
+    expect(screen.getByText('+$110.00')).toBeInTheDocument()
+  })
+
+  it('una caja ABIERTA nunca pinta «Llegó después»', async () => {
+    h.sessions = [caja({ id: 'C', status: 'OPEN', llegoDespues: [venta()], totalLlegoDespues: 80 })]
+    pintar()
+    await screen.findByRole('table')
+    expect(screen.queryByText('drawer.after.title')).not.toBeInTheDocument()
   })
 })
