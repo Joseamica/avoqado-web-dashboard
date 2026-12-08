@@ -47,8 +47,10 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn, includesNormalized } from '@/lib/utils'
+import { zonaValida } from '@/utils/datetime'
 import { familiasDe, variantesParaAgregar } from '@/features/product-variants/families'
 import { PurchaseUnitSelect } from './PurchaseUnitSelect'
+import { diaDeLaOrden, hoyEn, inicioDelDiaEn } from '../fechasDeLaOrden'
 
 /**
  * Un artículo que se puede comprar: insumo de cocina o mercancía de reventa.
@@ -151,6 +153,7 @@ function PurchaseOrderForm({
   const { t: tv } = useTranslation('variants')
   const { getShortLabel } = useUnitTranslation()
   const { venue, fullBasePath } = useCurrentVenue()
+  const zona = zonaValida(venue?.timezone)
   const isEditMode = mode === 'edit' && !!purchaseOrder
   const isDuplicateMode = mode === 'create' && !!duplicateFrom
   const { can } = useAccess()
@@ -199,10 +202,8 @@ function PurchaseOrderForm({
     defaultValues: sourceData
       ? {
           supplierId: sourceData.supplierId || '',
-          orderDate: new Date(isEditMode && sourceData.orderDate ? sourceData.orderDate : Date.now()).toISOString().split('T')[0],
-          expectedDeliveryDate: sourceData.expectedDeliveryDate
-            ? new Date(sourceData.expectedDeliveryDate).toISOString().split('T')[0]
-            : '',
+          orderDate: (isEditMode && diaDeLaOrden(sourceData.orderDate, zona)) || hoyEn(zona),
+          expectedDeliveryDate: diaDeLaOrden(sourceData.expectedDeliveryDate, zona) ?? '',
           shippingAddress: {
             type: sourceData.shippingAddressType === 'CUSTOM' ? 'custom' : 'venue',
             address: sourceData.shippingAddress || '',
@@ -232,7 +233,7 @@ function PurchaseOrderForm({
         }
       : {
           supplierId: '',
-          orderDate: new Date().toISOString().split('T')[0],
+          orderDate: hoyEn(zona),
           expectedDeliveryDate: '',
           shippingAddress: {
             type: 'venue',
@@ -392,7 +393,7 @@ function PurchaseOrderForm({
     ? Number(savedOrder.subtotal)
     : subtotalDeRenglones(itemsToSave.map(({ item }) => ({ cantidad: item.quantityOrdered, precio: item.unitPrice })))
   const tasa = isEditMode ? Number(orderAtOpen?.taxRate ?? 0) : tasaDelImpuesto(formTax, subtotal)
-  const comisionDeLaOrden = Number(orderAtOpen?.commissionRate ?? 0)
+  const comisionDeLaOrden = Number(sourceData?.commissionRate ?? 0)
   const totales = savedOrder
     ? { subtotal, impuesto: Number(savedOrder.taxAmount), comision: Number(savedOrder.commission), total: Number(savedOrder.total) }
     : totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
@@ -443,9 +444,10 @@ function PurchaseOrderForm({
 
     const dto: CreatePurchaseOrderDto = {
       supplierId: values.supplierId,
-      orderDate: new Date(values.orderDate).toISOString(),
-      expectedDeliveryDate: values.expectedDeliveryDate ? new Date(values.expectedDeliveryDate).toISOString() : undefined,
+      orderDate: inicioDelDiaEn(values.orderDate, zona),
+      expectedDeliveryDate: values.expectedDeliveryDate ? inicioDelDiaEn(values.expectedDeliveryDate, zona) : undefined,
       taxRate,
+      commissionRate: isDuplicateMode ? comisionDeLaOrden : undefined,
       notes: values.notes || undefined,
       // Shipping address
       shippingAddressType: values.shippingAddress?.type === 'custom' ? 'CUSTOM' : 'VENUE',
@@ -1036,6 +1038,9 @@ function PurchaseOrderForm({
                                     value={idSeleccionado}
                                     onChange={({ id: value, kind, unit }) => {
                                       if (kind === 'FAMILY') return elegirFamilia(index, value)
+                                      // El mismo artículo otra vez: nada cambia (borrar su caja convertía «2 cajas» en 2 L; Codex r2 #1).
+                                      const actual = kind === 'PRODUCT' ? form.getValues(`items.${index}.productId`) : field.value
+                                      if (value === actual) return
                                       // Exclusivo: se llena uno y se LIMPIA el otro.
                                       // Sin el limpiado, cambiar de insumo a producto
                                       // dejaría los dos ids puestos y el backend
@@ -1047,10 +1052,8 @@ function PurchaseOrderForm({
                                         field.onChange(value)
                                         form.setValue(`items.${index}.productId`, undefined, { shouldDirty: true })
                                       }
-                                      if (value !== idSeleccionado) {
-                                        form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
-                                        form.setValue(`items.${index}.unit`, unit as Unit, { shouldDirty: true })
-                                      }
+                                      form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
+                                      form.setValue(`items.${index}.unit`, unit as Unit, { shouldDirty: true })
                                     }}
                                   />
                                   <FormMessage />
@@ -1200,6 +1203,15 @@ function PurchaseOrderForm({
                         </button>
                         <span className="font-medium">{displayAmount(totales.impuesto)}</span>
                       </div>
+                    </div>
+                  )}
+
+                  {!isEditMode && totales.comision > 0 && (
+                    <div className="flex justify-between text-sm border-t pt-2">
+                      <span className="text-muted-foreground">
+                        {t('wizard.commission', { rate: Number((comisionDeLaOrden * 100).toFixed(2)) })}
+                      </span>
+                      <span className="font-medium">{displayAmount(totales.comision)}</span>
                     </div>
                   )}
 

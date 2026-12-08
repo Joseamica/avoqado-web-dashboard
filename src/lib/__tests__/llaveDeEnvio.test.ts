@@ -30,6 +30,20 @@ describe('la llave de una ventana (D1, opción A)', () => {
   it('la llave cabe en lo que acepta el servidor', () => {
     expect(llaveNueva()).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
   })
+
+  // hz:ea4f509b:D2 (Codex r12 #8): por HTTP desde otro aparato (Vite en la red local) el navegador no da `randomUUID`; la llave sale
+  // igual de `getRandomValues`, que sí está, y nunca truena (antes el botón se quedaba sin responder).
+  it('🔴 sin `crypto.randomUUID` la llave sale igual, distinta cada vez', () => {
+    const original = crypto.randomUUID
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
+    try {
+      const [a, b] = [llaveNueva(), llaveNueva()]
+      expect(a).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+      expect(b).not.toBe(a)
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', { value: original, configurable: true })
+    }
+  })
 })
 
 describe('el candado del doble clic', () => {

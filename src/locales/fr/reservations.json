@@ -162,7 +162,8 @@
       "table": "Table",
       "staff": "Attribué à",
       "specialRequests": "Demandes Spéciales",
-      "backToBooking": "Nouvelle Réservation"
+      "backToBooking": "Nouvelle Réservation",
+      "checkAgain": "Vérifier à nouveau"
     },
     "cancellationPolicy": {
       "title": "Politique d'Annulation",

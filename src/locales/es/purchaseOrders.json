@@ -59,6 +59,7 @@
   },
   "wizard": {
     "fixedTaxSavedAs": "Se guarda como {{rate}} % del subtotal: ${{amount}}",
+    "commission": "Comisión ({{rate}} %)",
     "title": "Nueva Orden de Compra",
     "steps": {
       "supplier": "Proveedor",
