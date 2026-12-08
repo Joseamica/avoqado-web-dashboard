@@ -82,6 +82,8 @@ export default function PurchaseOrderDetailPage() {
   // D51 (Codex r1 #2): la versión con que se abrió el diálogo de tarifas, no la de una recarga mientras estaba abierto.
   const versionDeTarifas = useRef<string | undefined>(undefined)
   const [editingFees, setEditingFees] = useState({ taxRate: 0, commissionRate: 0 })
+  // Al pasar a otra orden sin salir de la pantalla, el diálogo se cierra: sus tasas y su versión eran de la anterior (D51, Codex r2 #5).
+  useEffect(() => setEditFeesOpen(false), [poId])
 
   // hz:a66e7173:D14 (founder 4-dic «A») · Lo que el usuario capturó y todavía no se guarda: CUÁNTOS LLEGARON AHORA de cada
   // renglón (nunca el total), y los cambios de estado (Dañado / No se tramitará). Sólo el usuario los borra («Deshacer», «Recibir

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import PurchaseOrderDetailPage from './PurchaseOrderDetailPage'
 import api from '@/api'
@@ -663,4 +663,39 @@ it('las tarifas con versión se guardan sin el reintento automático (Codex r1 #
   await purchaseOrderService.updatePurchaseOrder('v1', 'po1', { notes: 'x', version: '2026-12-07T18:00:00.123Z' } as any)
   expect(put.mock.calls[0][2]).toEqual({ repetible: false })
   expect(put.mock.calls[1][2]).toEqual({ repetible: false })
+})
+
+it('🔴 «Editar tarifas» abierto en una orden no viaja a otra: al pasar a otra orden el diálogo se cierra (Codex r2 #5)', async () => {
+  vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async (_venueId: string, id: string) => ({ data: { ...order, id, status: PurchaseOrderStatus.DRAFT } }) as any,
+  )
+  const IrAOtra = () => {
+    const navigate = useNavigate()
+    return <button onClick={() => navigate('/orders/po-b')}>ir a otra</button>
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route
+            path="/orders/:poId"
+            element={
+              <>
+                <PurchaseOrderDetailPage />
+                <IrAOtra />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  expect(await screen.findByText('actions.editFeesTitle')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('ir a otra', { selector: 'button' }))
+  // Ya cargó la otra orden (su botón vuelve a verse) y el diálogo con los datos de la primera no reaparece.
+  await waitFor(() => expect(vi.mocked(purchaseOrderService.getPurchaseOrder).mock.calls.some(c => c[1] === 'po-b')).toBe(true))
+  await screen.findByText('actions.editFees')
+  expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
 })

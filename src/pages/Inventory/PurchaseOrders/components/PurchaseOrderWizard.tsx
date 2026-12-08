@@ -522,10 +522,13 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
 
       try {
         if (isEditMode) {
-          await updateMutation.mutateAsync(dto as any)
+          // Su onError ya dijo el desenlace (guardada, cambió mientras tanto, sin confirmar o error): no se agrega otro aviso
+          // (D51, Codex r2 #6).
+          await updateMutation.mutateAsync(dto as any).catch(() => undefined)
         } else {
-          // Create the purchase order
-          const response = await createMutation.mutateAsync(dto)
+          // Create the purchase order. Si falla, su onError ya avisó; el aviso de abajo es sólo para el paso a «Confirmada».
+          const response = await createMutation.mutateAsync(dto).catch(() => null)
+          if (!response) return
           const createdOrder = response?.data
 
           // If not saving as draft, move to CONFIRMED (ready to receive)

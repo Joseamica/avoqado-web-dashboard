@@ -215,5 +215,18 @@ describe('Orden de compra: impuesto', () => {
     await user.click(screen.getByRole('button', { name: 'actions.save' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedSave', variant: 'destructive' }))
     expect(toast).not.toHaveBeenCalledWith({ description: 'messages.updateError', variant: 'destructive' })
+    // Un solo desenlace: al editar no sale también «Error al enviar la orden para aprobación» (Codex r2 #6).
+    expect(toast).not.toHaveBeenCalledWith({ description: 'actions.submitApprovalError', variant: 'destructive' })
+    expect(toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 un 504 del intermediario al guardar también dice que no se pudo confirmar, con un solo aviso (Codex r2 #6)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockRejectedValue({ response: { status: 504, data: '<html>Gateway</html>' } })
+    abrir(orden({ updatedAt: '2026-12-07T18:00:00.123Z' }))
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'actions.save' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.unconfirmedSave', variant: 'destructive' }))
+    expect(toast).toHaveBeenCalledTimes(1)
   })
 })

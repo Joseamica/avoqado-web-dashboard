@@ -524,8 +524,13 @@ export const ordenCambioMientrasLaEditabas = (error: unknown): boolean => {
   return r?.status === 409 && r?.data?.code === 'PURCHASE_ORDER_CHANGED'
 }
 
-/** Se perdió la respuesta (D51, Codex r1 #6): no se sabe si el SERVIDOR guardó, así que la pantalla no dice «error». */
+/**
+ * Se perdió la respuesta (D51, Codex r1 #6): no se sabe si el SERVIDOR guardó, así que la pantalla no dice «error». Un 502, 503 o 504
+ * lo pone el intermediario y puede llegar después de que el SERVIDOR ya guardó: tampoco se sabe (Codex r2 #6).
+ */
 export const guardadoSinConfirmar = (error: unknown): boolean => {
-  const e = error as { response?: unknown; code?: string; message?: string } | null
-  return !!e && !e.response && (['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(e.code ?? '') || e.message === 'Network Error')
+  const e = error as { response?: { status?: number }; code?: string; message?: string } | null
+  if (!e) return false
+  if (e.response) return [502, 503, 504].includes(e.response.status ?? 0)
+  return ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(e.code ?? '') || e.message === 'Network Error'
 }

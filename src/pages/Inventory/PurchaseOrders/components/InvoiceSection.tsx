@@ -61,6 +61,10 @@ export function InvoiceSection({ venueId, purchaseOrderId }: Props) {
     mutationFn: (xml: string) => purchaseOrderInvoiceService.attach(venueId, purchaseOrderId, xml),
     onSuccess: invoice => {
       queryClient.invalidateQueries({ queryKey: ['purchase-order-invoices', venueId, purchaseOrderId] })
+      // Conciliar cambia la versión de la orden en el SERVIDOR: sin releerla, «Editar tarifas» o «Editar» abiertos después en esta
+      // misma pantalla mandarían una versión vencida y dirían «La orden cambió mientras la editabas» (D51, Codex r2 #1).
+      queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrderId] })
+      queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       const cuadra = invoice.matchStatus === 'MATCHED' || invoice.matchStatus === 'PARTIAL'
       toast({
         title: cuadra ? t('invoices.toasts.matchedTitle') : t('invoices.toasts.mismatchTitle'),
