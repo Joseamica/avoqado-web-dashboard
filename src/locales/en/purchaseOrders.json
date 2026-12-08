@@ -438,5 +438,28 @@
       "tooManyLines": "This invoice has {{total}} lines. XML receipts support up to 200 and this view shows the first 201. Review the full XML and use manual purchase orders for this purchase.",
       "explicitPresentation": "This XML unit requires a presentation with an explicit conversion. Configure it on the raw material; for resale products use a manual purchase order."
     }
+  },
+  "autoReview": {
+    "rejectedHelp": "The previous email was rejected. Check the address under Suppliers before sending again.",
+    "pending": "To send",
+    "filter_one": "To send ({{count}})",
+    "filter_other": "To send ({{count}})",
+    "sending": "Sending to supplier…",
+    "needsReview": "Delivery needs review",
+    "sendingHelp": "Your confirmation is saved. This page updates when the email is sent.",
+    "needsReviewHelp": "The email could not be confirmed. Ask support to check this order before ordering the goods again.",
+    "reload": "We could not confirm the outcome. Reopen the order to check its status.",
+    "noEmail": "The supplier has no email. Add one under Suppliers before sending.",
+    "deliveryAddress": "Delivery address",
+    "quantity": "Quantity",
+    "unitPrice": "Unit price",
+    "subtotal": "Subtotal",
+    "tax": "VAT",
+    "total": "Total with VAT",
+    "send": "Send to supplier",
+    "cancelHelp": "This order will be removed from reminders and the supplier will not receive this email.",
+    "cancelReason": "Automatic draft cancelled before sending",
+    "page_one": "Page {{page}} of {{pages}} · {{count}} order",
+    "page_other": "Page {{page}} of {{pages}} · {{count}} orders"
   }
 }

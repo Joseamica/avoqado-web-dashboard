@@ -64,7 +64,10 @@ export default function AutoReorderSettings() {
 
   const runMut = useMutation({
     mutationFn: () => runAutoReorderNow(venueId!),
-    onSuccess: r => toast({ title: t('autoReorder.runNowDone', { orders: r.result.ordersCreated, emails: r.result.emailsSent }) }),
+    onSuccess: r => {
+      void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+      toast({ title: t('autoReorder.runNowDone', { count: r.result.ordersCreated }) })
+    },
   })
 
   // Sin la lectura, guardar apagaría el reabasto y borraría el tope diario y la urgencia: el SERVIDOR reemplaza la configuración.

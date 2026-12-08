@@ -1388,11 +1388,11 @@
   },
   "autoReorder": {
     "title": "Re-orden automático",
-    "subtitle": "Cuando un ingrediente baja a su punto de reorden, el sistema crea la orden de compra y le manda el correo al proveedor automáticamente, cada noche.",
+    "subtitle": "Cuando un insumo baja a su punto de reorden, Avoqado prepara la orden de compra para que el gerente la revise y la envíe.",
     "enable": "Activar re-orden automático",
-    "enableHelp": "Manda correos REALES a tus proveedores sin que nadie los revise. Actívalo solo si confías en tus precios y proveedores cargados.",
+    "enableHelp": "Las órdenes nuevas aparecen en «Por enviar». El gerente recibe un correo y un aviso para revisarlas.",
     "dailyCap": "Tope de gasto diario (MXN)",
-    "dailyCapHelp": "Máximo que se puede ordenar automáticamente por día. Vacío = sin tope.",
+    "dailyCapHelp": "Máximo diario de compras del reorden, con IVA. Vacío = sin tope.",
     "minUrgency": "Urgencia mínima",
     "minUrgencyHelp": "Solo se re-ordenan ítems con esta urgencia o mayor.",
     "previewTitle": "Esto se re-ordenaría hoy",
@@ -1400,7 +1400,8 @@
     "save": "Guardar",
     "saved": "Configuración guardada",
     "runNow": "Ejecutar ahora",
-    "runNowDone": "{{orders}} orden(es) creada(s), {{emails}} correo(s) enviado(s)",
+    "runNowDone_one": "{{count}} orden lista para revisar",
+    "runNowDone_other": "{{count}} órdenes listas para revisar",
     "urgency": {
       "LOW": "Baja",
       "MEDIUM": "Media",
@@ -1409,7 +1410,7 @@
     },
     "autoBadge": "Automático",
     "noAddressTitle": "Falta la dirección de tu sucursal",
-    "noAddressHelp": "El re-orden automático le manda la orden de compra a tu proveedor con tu dirección de entrega. Agrégala para poder activarlo.",
+    "noAddressHelp": "Agrega la dirección de entrega que aparecerá en las órdenes del reorden.",
     "addAddress": "Agregar dirección",
     "saveError": "No se pudo guardar la configuración"
   },

@@ -438,5 +438,28 @@
       "tooManyLines": "Esta factura tiene {{total}} renglones. La recepción desde XML admite hasta 200 y esta vista muestra los primeros 201. Revisa el XML completo y usa órdenes manuales para esta compra.",
       "explicitPresentation": "Esta unidad del XML necesita una presentación con equivalencia explícita. Configúrala en el insumo; para productos de reventa usa una orden manual."
     }
+  },
+  "autoReview": {
+    "rejectedHelp": "El correo anterior fue rechazado. Revisa la dirección de correo en Proveedores antes de volver a enviar.",
+    "pending": "Por enviar",
+    "filter_other": "Por enviar ({{count}})",
+    "filter_one": "Por enviar ({{count}})",
+    "sending": "Enviando al proveedor…",
+    "needsReview": "Envío por comprobar",
+    "sendingHelp": "La confirmación quedó guardada. Esta pantalla se actualiza cuando el correo sale.",
+    "needsReviewHelp": "El correo quedó sin confirmación. Pide a soporte que compruebe este folio antes de volver a pedir la mercancía.",
+    "reload": "No pudimos confirmar el resultado. Vuelve a abrir la orden para ver su estado.",
+    "noEmail": "El proveedor no tiene correo. Agrégalo en Proveedores para poder enviar.",
+    "deliveryAddress": "Dirección de entrega",
+    "quantity": "Cantidad",
+    "unitPrice": "Precio por unidad",
+    "subtotal": "Subtotal",
+    "tax": "IVA",
+    "total": "Total con IVA",
+    "send": "Enviar al proveedor",
+    "cancelHelp": "La orden se quitará de los recordatorios y el proveedor no recibirá este correo.",
+    "cancelReason": "Borrador automático cancelado antes de enviar",
+    "page_one": "Página {{page}} de {{pages}} · {{count}} orden",
+    "page_other": "Página {{page}} de {{pages}} · {{count}} órdenes"
   }
 }
