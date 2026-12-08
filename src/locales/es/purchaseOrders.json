@@ -229,6 +229,7 @@
     "receiveRemainingLabel": "Falta por recibir:",
     "receiveInvalidQuantity": "Escribe cuántos llegaron: un número mayor que 0, con máximo 3 decimales.",
     "receiveStillSaving": "Se está guardando lo que llegó en esta orden. Espera a que termine para capturar otra vez.",
+    "receiveKeptWithReason": "El servidor contestó: {{reason}}. Lo que llegó sigue guardado: toca «Repetir» cuando se resuelva; no se suma dos veces.",
     "receiveUnknownBanner": "No se supo si se guardó lo que llegó (el servidor no contestó). Toca «Repetir»: se manda lo mismo con el mismo número de envío y no se suma dos veces.",
     "receiveOrderChanged": "Alguien más recibió mercancía de esta orden mientras capturabas: se borró tu captura. Revisa la columna «Recibido» y vuelve a capturar lo que llegó.",
     "receiveCannotStore": "Este navegador no dejó guardar la recepción, así que no se mandó. Libera espacio o usa otro navegador y vuelve a tocar «Guardar».",

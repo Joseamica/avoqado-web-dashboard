@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useReducer } from 'react'
+import { useMemo, useState, useEffect, useReducer, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -115,7 +115,6 @@ export default function PurchaseOrderDetailPage() {
   // Otra visita a la orden (la anterior, que siguió guardando) todavía manda su envío: nada se captura ni se repite hasta que termine
   // (hz:b269897f:D1, Codex r9 #1). Al terminar, repinta.
   const otraVisitaGuardando = !!orden && envioViajando(orden)
-  useEffect(() => escucharViajes(repintar), [])
   const candado = useCandado()
 
   // Fetch purchase order
@@ -129,6 +128,24 @@ export default function PurchaseOrderDetailPage() {
     },
     enabled: !!venue && !!poId,
   })
+  // Al terminar el envío de la otra visita, ésta recarga la orden y sigue sin capturar hasta tenerla (Codex r10 #4): si no, tras un
+  // «La orden cambió» se capturaba sobre «Recibido» viejo y salía otro rechazo.
+  const [recargandoTrasOtraVisita, setRecargandoTrasOtraVisita] = useState(false)
+  const esperabaOtraVisita = useRef(false)
+  const recargarOrden = useRef(purchaseOrderQuery.refetch)
+  recargarOrden.current = purchaseOrderQuery.refetch
+  useEffect(
+    () =>
+      escucharViajes(() => {
+        if (esperabaOtraVisita.current) {
+          esperabaOtraVisita.current = false
+          setRecargandoTrasOtraVisita(true)
+          void recargarOrden.current().finally(() => setRecargandoTrasOtraVisita(false))
+        }
+        repintar()
+      }),
+    [],
+  )
   const { data: response, isLoading } = purchaseOrderQuery
 
   const purchaseOrder = response?.data
@@ -416,8 +433,18 @@ export default function PurchaseOrderDetailPage() {
         })
         return
       }
-      // En duda no hay aviso que se vaya solo: lo dice el recuadro con «Repetir», que se queda.
-      if (desenlace === 'DUDA') return
+      // En duda no hay aviso que se vaya solo: lo dice el recuadro con «Repetir», que se queda. Si el SERVIDOR sí contestó (un 401 o 403
+      // tras la duda, que no prueba nada del primer envío), se dice qué contestó (Codex r10 #6).
+      if (desenlace === 'DUDA') {
+        const motivo = errorDelEnvio?.response?.status < 500 ? errorDelEnvio?.response?.data?.message : undefined
+        if (typeof motivo === 'string' && motivo)
+          toast({
+            variant: 'destructive',
+            title: t('actions.receiveError'),
+            description: t('actions.receiveKeptWithReason', { reason: motivo }),
+          })
+        return
+      }
       toast(recargo ? { description: t('actions.receiveSuccess') } : { description: [t('actions.receiveSuccess'), recarga].join('\n') })
     },
     // Sólo llega aquí lo que truena antes de mandar (el navegador no dejó guardar el envío): nada salió y la captura se queda.
@@ -434,7 +461,10 @@ export default function PurchaseOrderDetailPage() {
     // El error ya lo enseña `onError`; aquí sólo se evita la promesa rechazada sin atender.
     candado(() => saveMutation.mutateAsync()).catch(() => {})
   }
-  const bloqueada = saveMutation.isPending || !!duda || otraVisitaGuardando
+  // Sólo cuenta el envío de OTRA visita: el de ésta ya recarga en su propio guardado.
+  esperabaOtraVisita.current = otraVisitaGuardando && !saveMutation.isPending
+  const otraVisitaOcupada = otraVisitaGuardando || recargandoTrasOtraVisita
+  const bloqueada = saveMutation.isPending || !!duda || otraVisitaOcupada
 
   // Status badge
   const statusBadge = useMemo(() => {
@@ -520,7 +550,7 @@ export default function PurchaseOrderDetailPage() {
               hasUnsavedChanges={hasUnsavedChanges}
               onSave={guardar}
               isSaving={saveMutation.isPending}
-              bloqueada={!!duda || otraVisitaGuardando}
+              bloqueada={!!duda || otraVisitaOcupada}
             />
           </div>
         </div>
@@ -567,7 +597,7 @@ export default function PurchaseOrderDetailPage() {
 
       {/* Items Section */}
       <div className="space-y-6">
-        {otraVisitaGuardando && !saveMutation.isPending && (
+        {otraVisitaOcupada && !saveMutation.isPending && !duda && (
           <Alert>
             <AlertDescription className="flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" />

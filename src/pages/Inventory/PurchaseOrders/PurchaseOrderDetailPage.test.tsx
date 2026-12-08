@@ -311,11 +311,11 @@ it('la duda sobrevive a salir de la orden y volver', async () => {
   expect(await screen.findByText('actions.receiveUnknownBanner')).toBeInTheDocument()
 })
 
-it('tras la duda, un 401/403 sigue en duda; un 400 dice el texto del servidor y suelta el número', async () => {
+it('tras la duda, un 401/403 sigue en duda y dice qué contestó el servidor (Codex r10 #6); un 400 dice el texto del servidor y suelta el número', async () => {
   const envio = vi
     .spyOn(purchaseOrderService, 'recibirEnvio')
     .mockRejectedValueOnce(sinRespuesta())
-    .mockRejectedValueOnce(rechazo(403))
+    .mockRejectedValueOnce(rechazo(403, undefined, 'Te falta el permiso de recibir'))
     .mockRejectedValueOnce(rechazo(400, undefined, 'Excede lo pedido'))
   mount(conDos)
   await screen.findByText('Azucar')
@@ -326,11 +326,14 @@ it('tras la duda, un 401/403 sigue en duda; un 400 dice el texto del servidor y 
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
   await waitFor(() => expect(screen.getByRole('button', { name: 'actions.receiveRepeat' })).not.toBeDisabled())
   expect(screen.getByText('actions.receiveUnknownBanner')).toBeInTheDocument()
+  expect(toast).toHaveBeenCalledWith(
+    expect.objectContaining({ description: expect.stringContaining('Te falta el permiso de recibir') }),
+  )
   fireEvent.click(screen.getByRole('button', { name: 'actions.receiveRepeat' }))
 
   await waitFor(() => expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument())
-  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-  expect(toast.mock.calls[0][0].description).toContain('Excede lo pedido')
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(2))
+  expect(toast.mock.calls[1][0].description).toContain('Excede lo pedido')
 })
 
 it('409 del número ya usado: suelta, recarga y muestra el texto del servidor', async () => {
@@ -836,6 +839,34 @@ it('🔴 otra visita a la orden mientras «Repetir» viaja no repite ni captura 
   expect(screen.getByRole('button', { name: 'actions.receiveAll' })).toBeDisabled()
   termina({ success: true })
   await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull())
+  await waitFor(() => expect(screen.queryByText('actions.receiveStillSaving')).not.toBeInTheDocument())
+  expect(screen.getByRole('button', { name: 'actions.receiveAll' })).not.toBeDisabled()
+})
+
+it('🔴 tras «La orden cambió» en la otra visita, ésta sigue sin capturar hasta tener la orden recargada (Codex r10 #4)', async () => {
+  sessionStorage.setItem(
+    CLAVE_DUDA,
+    JSON.stringify({ llave: 'k-cambio', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
+  )
+  let falla!: (error: unknown) => void
+  vi.spyOn(purchaseOrderService, 'recibirEnvio').mockImplementationOnce(() => new Promise((_, rechazar) => (falla = rechazar)) as any)
+  mount(conDos)
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
+  await waitFor(() => expect(falla).toBeDefined())
+
+  cleanup()
+  mount(conDos)
+  expect(await screen.findByText('actions.receiveStillSaving')).toBeInTheDocument()
+  // Toda recarga (la de esta visita y la de la que se desmontó) espera hasta que la prueba la suelte.
+  const recargas: ((valor: unknown) => void)[] = []
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockImplementation(() => new Promise(resolver => recargas.push(resolver)) as any)
+  falla(ordenCambio())
+  await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull())
+  await waitFor(() => expect(recargas.length).toBeGreaterThan(0))
+  expect(screen.getByText('actions.receiveStillSaving')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'actions.receiveAll' })).toBeDisabled()
+
+  recargas.forEach(soltar => soltar({ data: conDos }))
   await waitFor(() => expect(screen.queryByText('actions.receiveStillSaving')).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'actions.receiveAll' })).not.toBeDisabled()
 })
