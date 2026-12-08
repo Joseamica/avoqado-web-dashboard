@@ -138,7 +138,9 @@ export default function RolePermissions() {
     return sets.filter(s => includesNormalized(s.name ?? '', filterTerm))
   }, [permissionSetsData, filterTerm])
 
-  const tableIsLoading = isLoading || isLoadingPermSets
+  // Cada lista se enseña en cuanto llega: una lectura colgada no deja en gris la otra (Codex r18 #7). El esqueleto completo, sólo
+  // mientras no llegó ninguna; la que falta se ve con su renglón en gris dentro de la tabla.
+  const tableIsLoading = !rolePermissionsData && !permissionSetsData && (isLoading || isLoadingPermSets)
   const allRows = roleRows.length + permissionSetRows.length
 
   // Loading
@@ -245,7 +247,7 @@ export default function RolePermissions() {
                 <Skeleton key={i} className="h-16 w-full" />
               ))}
             </div>
-          ) : !rolePermissionsData && permissionSetRows.length === 0 ? null : (
+          ) : !rolePermissionsData && !isLoading && permissionSetRows.length === 0 && !isLoadingPermSets ? null : (
             <div className="border border-border rounded-xl overflow-hidden">
               {/* Table header */}
               <div className="flex items-center gap-4 px-4 sm:px-6 py-3 bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -255,10 +257,15 @@ export default function RolePermissions() {
                 <span className="w-[80px] sm:w-[100px] text-right shrink-0">{t('rolePermissions.columnEmployees', 'Empleados')}</span>
               </div>
 
-              {allRows === 0 ? (
+              {allRows === 0 && !isLoading && !isLoadingPermSets ? (
                 <div className="px-6 py-12 text-center text-muted-foreground text-sm">{t('rolePermissions.noResultsFound')}</div>
               ) : (
                 <>
+                  {isLoading && !rolePermissionsData && (
+                    <div className="px-4 sm:px-6 py-3.5 border-b border-border/50" data-testid="puestos-cargando">
+                      <Skeleton className="h-8 w-full" />
+                    </div>
+                  )}
                   {/* Role rows */}
                   {roleRows.map((row, idx) => (
                     <button
@@ -314,6 +321,11 @@ export default function RolePermissions() {
                       </span>
                     </button>
                   ))}
+                  {isLoadingPermSets && !permissionSetsData && (
+                    <div className="px-4 sm:px-6 py-3.5" data-testid="conjuntos-cargando">
+                      <Skeleton className="h-8 w-full" />
+                    </div>
+                  )}
                 </>
               )}
             </div>

@@ -82,6 +82,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [aparienciaAlAbrir, setAparienciaAlAbrir] = useState<AparienciaDelPuesto | undefined>(undefined)
   const [versionAparienciaAlAbrir, setVersionAparienciaAlAbrir] = useState<string | undefined>(undefined)
   const aparienciaLista = aparienciaAlAbrir !== undefined
+  // El SERVIDOR manda la versión pero no la Apariencia: quien edita no tiene «role-config:read» (Codex r18 #4). Queda en gris y se dice.
+  const aparienciaSinPermiso = !aparienciaLista && versionAparienciaAlAbrir !== undefined
   // SÓLO lo que el dueño cambió contra la lectura con que abrió: eso se manda, y si no hay nada no hay borrador de Apariencia.
   // Un nombre vacío no cambia el nombre (el SERVIDOR no lo acepta vacío).
   const aparienciaPedida = useMemo<CambiosDeApariencia>(() => {
@@ -241,7 +243,14 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       versionAparienciaDelGet !== undefined &&
       versionAparienciaDelGet !== versionAparienciaAlAbrir)
   const sucio = hasChanges || hasConfigChanges
-  const avisoRecargar = conflicto ?? (desfasado && sucio ? t('rolePermissions.dependencias.recargaLaPagina') : null)
+  // Una vez enseñado, «Recargar» se queda hasta tocarlo: deshacer el único cambio no lo quita ni toma solo la lectura de otra persona
+  // (Codex r18 #5).
+  const [desfaseVisto, setDesfaseVisto] = useState(false)
+  const desfaseAhora = desfasado && sucio
+  useEffect(() => {
+    if (desfaseAhora) setDesfaseVisto(true)
+  }, [desfaseAhora])
+  const avisoRecargar = conflicto ?? (desfaseAhora || desfaseVisto ? t('rolePermissions.dependencias.recargaLaPagina') : null)
   // Casillas y Apariencia en UNA petición (rumbo C): con el SERVIDOR que edita por cambios y manda la versión de la Apariencia.
   // Si no (SERVIDOR viejo, antes del corte, o SUPERADMIN en sólo lectura), la Apariencia va sola por su ruta de siempre.
   const guardadoUnico = modoNuevo && !soloLectura && versionAparienciaAlAbrir !== undefined
@@ -297,6 +306,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setVersionAparienciaAlAbrir(undefined)
       setNoEditable(null)
       setEnDuda(false)
+      setDesfaseVisto(false)
       setSearchTerm('')
       setExpandedCategories(new Set())
       setAppearanceOpen(false)
@@ -304,7 +314,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   }, [open, role])
 
   // La lectura se toma al abrir y cada vez que llega una nueva SIN borrador (ni de casillas ni de Apariencia).
-  const tomarLectura = open && permisosListos && currentRolePermission !== undefined && !sucio
+  const tomarLectura = open && permisosListos && currentRolePermission !== undefined && !sucio && !desfaseVisto
   useEffect(() => {
     if (tomarLectura && currentRolePermission) adoptar(currentRolePermission, dependenciasDelGet)
   }, [tomarLectura, currentRolePermission, dependenciasDelGet, adoptar])
@@ -454,6 +464,13 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     })
   }, [])
 
+  // Refresca los nombres de los puestos (la consulta de «Equipo» y del filtro de la tabla), también si nadie la está mirando: así
+  // una lectura vieja que siguiera en vuelo se cancela y no queda como fresca (Codex r18 #9).
+  const refrescarNombres = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: roleConfigQueryKey(venueId), refetchType: 'all' }),
+    [queryClient, venueId],
+  )
+
   /** 409 → aviso con «Recargar»; 400 PERMISO_NECESARIO → aviso con «Apagar las dos». Lo demás, el aviso de siempre. */
   const avisoDelServidor = useCallback(
     (error: any, cambios?: CambiosDelPuesto) => {
@@ -463,6 +480,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       if (sinDesenlace(error)) {
         setConflicto(t('rolePermissions.dependencias.sinConfirmar'))
         setEnDuda(true)
+        // Pudo quedar el nombre nuevo: «Equipo» y la tabla vuelven a preguntar aunque el dueño salga sin «Recargar» (Codex r18 #9).
+        refrescarNombres()
         return true
       }
       if (error?.response?.status === 409) {
@@ -505,7 +524,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       }
       return false
     },
-    [t],
+    [t, refrescarNombres],
   )
 
   // «Recargar»: el aviso y el borrador se sueltan hasta que las DOS lecturas nuevas llegaron; si no, el editor se
@@ -513,12 +532,13 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // Apariencia sin guardar, que se queda como está (sus campos se llenan uno por uno).
   const recargar = useCallback(async () => {
     setRecargando(true)
-    // Sin red la consulta se pausa y una lectura colgada no termina nunca: a los 20 s se suelta con su aviso y «Recargar»
-    // vuelve a servir (Codex r11 #4). Si la lectura llega después, con borrador no se toma sola.
+    // Sin red la consulta se pausa y una lectura colgada no termina nunca: pasado el plazo de la lectura (30 s, reintentos
+    // incluidos) se suelta con su aviso y «Recargar» vuelve a servir (Codex r11 #4; antes 20 s, que cortaba una lectura que todavía
+    // podía llegar, r18 #8). Si la lectura llega después, con borrador no se toma sola.
     let limite: ReturnType<typeof setTimeout> | undefined
     const lecturas = await Promise.race([
       Promise.allSettled([rolePermissionsQuery.refetch(), jerarquiaQuery.refetch()]),
-      new Promise<null>(r => (limite = setTimeout(() => r(null), 20_000))),
+      new Promise<null>(r => (limite = setTimeout(() => r(null), 31_000))),
     ])
     clearTimeout(limite)
     setRecargando(false)
@@ -532,9 +552,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     setEnDuda(false)
     setPermisoNecesario(null)
     setHasChanges(false)
+    setDesfaseVisto(false)
+    // Los nombres que usan «Equipo» y la tabla: también cuando se perdió la respuesta y nadie los refrescó (Codex r18 #9).
+    refrescarNombres()
     const rp = lp.value.data?.data.find(r => r.role === role)
     if (rp) adoptar(rp, lj.value.data?.data?.dependenciasDelEditor)
-  }, [rolePermissionsQuery, jerarquiaQuery, toast, tCommon, t, role, adoptar])
+  }, [rolePermissionsQuery, jerarquiaQuery, toast, tCommon, t, role, adoptar, refrescarNombres])
 
   // «Apagar las dos»: «las dos» son EXACTAMENTE la que el servidor dijo que no se podía quitar y la que la necesita; lo demás
   // sale de lo marcado AHORA (no se pierde lo tocado después del aviso ni se apaga una tercera que se volvió a marcar). Sin
@@ -579,7 +602,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       try {
         if (accion.tipo === 'revertir') {
           try {
-            await rolePermissionService.deleteRolePermissions(venueId, role, accion.version)
+            await rolePermissionService.deleteRolePermissions(
+              venueId,
+              role,
+              accion.version,
+              guardadoUnico ? versionAparienciaAlAbrir : undefined,
+            )
           } catch (error: any) {
             if (!avisoDelServidor(error)) {
               toast({
@@ -619,7 +647,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         const listo = () => {
           setHasChanges(false)
           queryClient.invalidateQueries({ queryKey: ['rolePermissions', venueId] })
-          queryClient.invalidateQueries({ queryKey: roleConfigQueryKey(venueId) })
+          refrescarNombres()
           toast({ title: t('rolePermissions.updateSuccess'), description: t('rolePermissions.updateSuccessDesc', { role: roleLabel }) })
           onClose()
         }
@@ -636,7 +664,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
               role,
               cambios ?? { marcar: [], desmarcar: [] },
               versionAlAbrir ?? '',
-              hasConfigChanges ? { apariencia: aparienciaPedida, versionApariencia: versionAparienciaAlAbrir ?? '' } : undefined,
+              // La versión de la Apariencia viaja SIEMPRE: también sin Apariencia que guardar, un cambio ajeno del nombre da 409
+              // y «Recargar» (Codex r18 #1).
+              { ...(hasConfigChanges ? { apariencia: aparienciaPedida } : {}), versionApariencia: versionAparienciaAlAbrir ?? '' },
             )
           } catch (error: any) {
             if (!avisoDelServidor(error, cambios ?? undefined)) {
@@ -666,7 +696,12 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           try {
             await updateConfigsAsync([configUpdate])
           } catch (error: any) {
-            if (sinDesenlace(error)) setEnDuda(true)
+            // Sin respuesta: el mismo aviso fijo con «Recargar» que el guardado único, y la puerta cerrada hasta recargar; otro
+            // «Guardar» escribiría encima con el nombre de antes (Codex r18 #6).
+            if (sinDesenlace(error)) {
+              avisoDelServidor(error)
+              return
+            }
             toast({
               title: tCommon('error'),
               description: sinDesenlace(error)
@@ -758,6 +793,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       aparienciaAlAbrir,
       versionAparienciaAlAbrir,
       updateConfigsAsync,
+      refrescarNombres,
     ],
   )
   const handleSave = useCallback(() => void escribir({ tipo: 'guardar' }), [escribir])
@@ -899,7 +935,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
         open={open}
         onClose={handleClose}
         closeDisabled={guardando}
-        title={aparienciaLista ? roleLabel : `${roleLabel} …`}
+        title={aparienciaLista || aparienciaSinPermiso ? roleLabel : `${roleLabel} …`}
         actions={headerActions}
       >
         {/* Mientras se guarda o se recarga, TODO lo de adentro queda inerte (casillas, interruptores, niveles, «Apagar»/«Cancelar»):
@@ -982,7 +1018,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-left">{t('roleDisplayNames.appearance', 'Apariencia')}</h3>
                     <p className="text-xs text-muted-foreground mt-0.5 text-left">
-                      {t('roleDisplayNames.appearanceDesc', 'Nombre, descripción y color del badge')}
+                      {aparienciaSinPermiso
+                        ? t('rolePermissions.dependencias.aparienciaSinPermiso')
+                        : t('roleDisplayNames.appearanceDesc', 'Nombre, descripción y color del badge')}
                     </p>
                   </div>
                 </div>
@@ -1001,7 +1039,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                     }
                   >
                     {/* Mientras llega la lectura nueva no se enseña un nombre que puede ser el de antes (Codex r12 #3). */}
-                    {aparienciaLista ? roleDisplayName || DEFAULT_ROLE_DISPLAY_NAMES[role] : '…'}
+                    {aparienciaLista ? roleDisplayName || DEFAULT_ROLE_DISPLAY_NAMES[role] : aparienciaSinPermiso ? roleLabel : '…'}
                   </Badge>
                   <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${appearanceOpen ? 'rotate-180' : ''}`} />
                 </div>

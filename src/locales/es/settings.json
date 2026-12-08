@@ -52,9 +52,21 @@
     "niveles": {
       "titulo": "Nivel de permisos",
       "ayuda": "Un nivel marca una lista de casillas por ti. Debajo ves cada casilla y puedes ajustarla.",
-      "basico": { "nombre": "Básico", "frase": "Permisos básicos para vender y cobrar, sin movimientos de dinero delicados.", "ejemplos": "Ejemplos: meseros, cajeros, anfitriones" },
-      "ampliado": { "nombre": "Ampliado", "frase": "Más permisos, como reembolsos, cortesías, anular cuentas, inventario y turnos.", "ejemplos": "Ejemplos: gerentes, jefes de turno, encargados" },
-      "completo": { "nombre": "Completo", "frase": "Todos los permisos, excepto pagar o cambiar el plan de Avoqado.", "ejemplos": "Ejemplos: dueños, socios, administradores" },
+      "basico": {
+        "nombre": "Básico",
+        "frase": "Permisos básicos para vender y cobrar, sin movimientos de dinero delicados.",
+        "ejemplos": "Ejemplos: meseros, cajeros, anfitriones"
+      },
+      "ampliado": {
+        "nombre": "Ampliado",
+        "frase": "Más permisos, como reembolsos, cortesías, anular cuentas, inventario y turnos.",
+        "ejemplos": "Ejemplos: gerentes, jefes de turno, encargados"
+      },
+      "completo": {
+        "nombre": "Completo",
+        "frase": "Todos los permisos, excepto pagar o cambiar el plan de Avoqado.",
+        "ejemplos": "Ejemplos: dueños, socios, administradores"
+      },
       "personalizado": "Personalizado.",
       "cercano": "Se parece a {{nivel}}: le sobran {{sobran}} casillas y le faltan {{faltan}}.",
       "motivoPropio": "No puedes cambiar el nivel de tu propio puesto: hay permisos que se protegen. Ajusta las casillas sueltas.",
@@ -62,7 +74,11 @@
       "motivoAviso": "Resuelve primero el aviso de arriba.",
       "motivoOcupado": "Guardando… Espera a que termine.",
       "motivoTodos": "Apaga «Todos los permisos» para elegir un nivel.",
-      "personalizar": { "nombre": "Personalizar", "frase": "Tú eliges cada casilla, abajo.", "ejemplos": "Para un puesto que no encaja en un nivel" },
+      "personalizar": {
+        "nombre": "Personalizar",
+        "frase": "Tú eliges cada casilla, abajo.",
+        "ejemplos": "Para un puesto que no encaja en un nivel"
+      },
       "motivoViejo": "Recarga la página para elegir un nivel.",
       "nota": {
         "aplicado": "Nivel {{nivel}} aplicado.",
@@ -795,15 +811,11 @@
       "restablecerListaExacta": "Este puesto se guardará con los permisos predeterminados de Avoqado y desde ahora no recibe solo los permisos nuevos de Avoqado. Esta acción no se puede deshacer.",
       "revertirDescarta": "Los cambios sin guardar de esta pantalla, también los de Apariencia, se descartan.",
       "sinConfirmar": "No pudimos confirmar si se guardó: se perdió la conexión o el servidor no contestó. Toca «Recargar» para ver cómo quedó; si no quedó, vuelve a hacer tus cambios.",
-      "aparienciaSinConfirmar": "No pudimos confirmar si se guardó la apariencia: se perdió la conexión o el servidor no contestó. Nada más se mandó. Si «Guardar Cambios» sigue activo, tócalo otra vez; repetirlo no duplica nada.",
-      "aparienciaSinLeer": "No se guardó nada: no pudimos leer el puesto antes de guardar. Revisa tu conexión y vuelve a tocar «Guardar Cambios».",
       "aparienciaNoSeGuardo": "No se guardó nada: {{motivo}}",
       "aparienciaSiQuedo": "La apariencia de «{{role}}» sí se guardó; lo que pasó con los permisos te lo dice el otro aviso.",
-      "sinRedNadaSeMando": "Sin conexión: no se mandó nada. Cuando vuelva la conexión, toca «Guardar Cambios».",
-      "sinRedPermisosNoSeMandaron": "Sin conexión: los permisos no se mandaron. Cuando vuelva la conexión, toca «Guardar Cambios».",
       "colorNoSeQuita": "Ya tiene un color guardado: para cambiarlo, elige otro. Volver al color por defecto todavía no se puede.",
-      "revertirAparienciaEnDuda": "Tampoco sabemos si se guardó la apariencia: «Revertir» no la cambia. Al terminar, ábrelo otra vez para ver cómo quedó.",
-      "salirEnDuda": "No pudimos confirmar si tus últimos cambios se guardaron. Si sales, lo que no se haya guardado se pierde: ábrelo otra vez para ver cómo quedó."
+      "salirEnDuda": "No pudimos confirmar si tus últimos cambios se guardaron. Si sales, lo que no se haya guardado se pierde: ábrelo otra vez para ver cómo quedó.",
+      "aparienciaSinPermiso": "No tienes permiso para ver el nombre ni la apariencia de los puestos. Pídeselo a quien administra tu negocio."
     },
     "impliedByInline": "incluido en",
     "includedInBadge": "Incluido",

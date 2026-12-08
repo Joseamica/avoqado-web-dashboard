@@ -1000,7 +1000,7 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     expect(await screen.findByText(/No pudimos confirmar si tus últimos cambios se guardaron/, {}, ESPERA)).toBeInTheDocument()
   })
 
-  it('r11 #4 «Recargar» con una lectura que no contesta se suelta a los 20 s con su aviso y vuelve a servir', async () => {
+  it('r11 #4 «Recargar» con una lectura que no contesta se suelta pasado el plazo de la lectura (r18 #8: 31 s) con su aviso y vuelve a servir', async () => {
     h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico')))
     h.guardar.mockRejectedValueOnce({
       response: {
@@ -1017,8 +1017,13 @@ describe('Roles y permisos — una sola puerta de escritura (Codex r9)', () => {
     try {
       await userEvent.click(recargar)
       await waitFor(() => expect(screen.getByRole('button', { name: 'Recargar' })).toBeDisabled())
+      // A los 20 s todavía espera: la lectura tiene 30 s en total y podría llegar (Codex r18 #8).
       await act(async () => {
         vi.advanceTimersByTime(20_000)
+      })
+      expect(screen.getByRole('button', { name: 'Recargar' })).toBeDisabled()
+      await act(async () => {
+        vi.advanceTimersByTime(11_000)
       })
       await waitFor(() => expect(screen.getByRole('button', { name: 'Recargar' })).toBeEnabled(), ESPERA)
       expect(h.toast).toHaveBeenCalledWith(
@@ -1301,4 +1306,86 @@ describe('Roles y permisos — rumbo C: casillas y Apariencia en UNA petición (
     await screen.findByTestId('nivel-basico', {}, ESPERA)
     expect(screen.getByRole('button', { name: /Apariencia/ })).toBeDisabled()
   })
+
+  it('r18 #1 guardar SÓLO casillas también manda la versión de la Apariencia (un cambio ajeno del nombre da 409)', async () => {
+    h.getAll.mockResolvedValue(conApariencia(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalled(), ESPERA)
+    expect(h.guardar.mock.calls[0][4]).toEqual({ versionApariencia: A1 })
+  })
+
+  it('r18 #1 «Revertir a Predeterminados» manda la versión de la Apariencia que leyó', async () => {
+    h.getAll.mockResolvedValue(conApariencia(['orders:read']))
+    h.borrar.mockResolvedValue({ success: true, data: {} })
+    renderEditor()
+    await userEvent.click(await screen.findByRole('button', { name: 'Revertir a Predeterminados' }, ESPERA))
+    const dialogos = await screen.findAllByRole('dialog', {}, ESPERA)
+    await userEvent.click(within(dialogos[dialogos.length - 1]).getByRole('button', { name: 'Revertir a Predeterminados' }))
+    await waitFor(() => expect(h.borrar).toHaveBeenCalled(), ESPERA)
+    expect(h.borrar.mock.calls[0]).toEqual(['v-1', StaffRole.MANAGER, V1, A1])
+  })
+
+  it('r18 #4 sin permiso de leer la Apariencia: en gris y lo dice; las casillas se guardan con su versión', async () => {
+    h.getAll.mockResolvedValue(puesto(nivelesDeFabrica('basico'), { versionApariencia: A1 }))
+    renderEditor()
+    expect(await screen.findByText(/No tienes permiso para ver el nombre ni la apariencia/, {}, ESPERA)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Apariencia/ })).toBeDisabled()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalled(), ESPERA)
+    expect(h.guardar.mock.calls[0][4]).toEqual({ versionApariencia: A1 })
+  })
+
+  it('r18 #5 «Recargar» por una lectura nueva se queda aunque el dueño deshaga su único cambio, y no toma sola la de otra persona', async () => {
+    h.getAll.mockResolvedValue(conApariencia(['orders:read']))
+    const qc = renderEditor()
+    await abrirApariencia()
+    const descripcion = document.getElementById('role-description') as HTMLElement
+    await userEvent.type(descripcion, ' tarde')
+    await lecturaNueva(
+      qc,
+      conApariencia(['orders:read'], {
+        apariencia: { displayName: 'Encargada', description: 'Abre y cierra', color: '#3B82F6', showAsSeller: true },
+        versionApariencia: A2,
+      }),
+    )
+    expect(await screen.findByRole('button', { name: 'Recargar' }, ESPERA)).toBeInTheDocument()
+    await userEvent.clear(descripcion)
+    await userEvent.type(descripcion, 'Abre y cierra')
+    await new Promise(r => setTimeout(r, 200))
+    expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Nombre a Mostrar')).toHaveValue('Gerente de piso')
+  })
+
+  it('r18 #6 SUPERADMIN (ruta vieja de Apariencia) sin respuesta: el aviso fijo con «Recargar» y «Guardar» cerrado', async () => {
+    const lectura = conApariencia(['orders:read'])
+    const superadmin = { ...lectura.data[0], role: StaffRole.SUPERADMIN, admiteCambios: false }
+    h.getAll.mockResolvedValue({ ...lectura, data: [lectura.data[0], superadmin] })
+    updateConfigsAsync.mockRejectedValueOnce({ code: 'ECONNABORTED', message: 'timeout' })
+    renderEditor(undefined, StaffRole.SUPERADMIN)
+    await escribirNombre('Dirección')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(updateConfigsAsync).toHaveBeenCalled(), ESPERA)
+    expect(await screen.findByText(/No pudimos confirmar si se guardó/, {}, ESPERA)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+  })
+
+  it('r18 #9 respuesta perdida y «Recargar» vuelven a pedir los nombres de «Equipo» (también si nadie los mira)', async () => {
+    h.getAll.mockResolvedValue(conApariencia(['orders:read']))
+    h.guardar.mockRejectedValueOnce({ code: 'ECONNABORTED', message: 'timeout' })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    renderEditor(qc)
+    await escribirNombre('Encargada')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await screen.findByRole('button', { name: 'Recargar' }, ESPERA)
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['role-config', 'v-1'], refetchType: 'all' })
+    invalidar.mockClear()
+    await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['role-config', 'v-1'], refetchType: 'all' }), ESPERA)
+  })
+
 })

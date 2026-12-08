@@ -94,4 +94,24 @@ describe('lista de puestos', () => {
       onlineManager.setOnline(true)
     }
   })
+
+  it('r18 #7 la lectura de puestos colgada no deja en gris los conjuntos que ya llegaron', async () => {
+    h.getAll.mockImplementation(() => new Promise(() => {}))
+    h.sets.mockResolvedValue({ data: [conjunto] })
+    pintar()
+    expect(await screen.findByText('Equipo nocturno', {}, { timeout: 15000 })).toBeInTheDocument()
+    expect(screen.getByTestId('puestos-cargando')).toBeInTheDocument()
+    expect(screen.queryByText(/Sin Acceso|Sin acceso/)).not.toBeInTheDocument()
+  })
+
+  it('r18 #7 y al revés: los conjuntos colgados no esconden los puestos que ya llegaron', async () => {
+    h.getAll.mockResolvedValue({
+      success: true,
+      data: [{ role: 'WAITER', permissions: ['orders:read'], deniedPermissions: [], isCustom: false, staffCount: 3 }],
+    })
+    h.sets.mockImplementation(() => new Promise(() => {}))
+    pintar()
+    expect(await screen.findByText('WAITER', {}, { timeout: 15000 })).toBeInTheDocument()
+    expect(screen.getByTestId('conjuntos-cargando')).toBeInTheDocument()
+  })
 })

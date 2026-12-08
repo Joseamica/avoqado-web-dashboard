@@ -51,4 +51,18 @@ describe('leerConPlazoTotal (Codex r17 #7: 30 s en total, no por intento)', () =
     expect(agotado).toHaveBeenCalledTimes(1)
     await expect(leerConPlazoTotal(async () => 'ok')()).resolves.toBe('ok')
   })
+
+  it('🔴 cada intento apaga el reintento de red de api.ts (`_retry`): un corte a los 29 s no se repite con otros 30 s (Codex r18 #8)', async () => {
+    let reloj = 0
+    const configs: { timeout: number; _retry?: boolean }[] = []
+    const leer = vi.fn(async (config: { timeout: number; _retry?: boolean }) => {
+      configs.push(config)
+      reloj += 29_000
+      throw { code: 'ERR_NETWORK', message: 'Network Error' }
+    })
+    await expect(leerConPlazoTotal(leer, 30_000, () => reloj)()).rejects.toMatchObject({ code: 'ERR_NETWORK' })
+    expect(configs.every(c => c._retry === true)).toBe(true)
+    expect(leer).toHaveBeenCalledTimes(1)
+    expect(reloj).toBeLessThanOrEqual(30_000)
+  })
 })
