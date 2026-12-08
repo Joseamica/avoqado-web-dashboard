@@ -5,6 +5,7 @@ import {
   desenlaceDe,
   envioEnDuda,
   faltaPorRecibir,
+  marcarEnDuda,
   soltarEnvio,
   subtotalesPartidos,
 } from './recepcionDelPanel'
@@ -64,8 +65,9 @@ it('soltarEnvio sólo suelta el envío de ESA llave: la respuesta vieja de K1 no
   const k2 = { llave: 'k-2', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }
   anotarEnvio('v:po', { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] })
   anotarEnvio('v:po', k2)
+  marcarEnDuda('v:po', 'k-2')
   soltarEnvio('v:po', 'k-1')
-  expect(envioEnDuda('v:po')).toEqual(k2)
+  expect(envioEnDuda('v:po')).toEqual({ ...k2, enDuda: true })
   soltarEnvio('v:po', 'k-2')
   expect(envioEnDuda('v:po')).toBeUndefined()
 })
@@ -75,4 +77,22 @@ it('subtotalesPartidos: lo recibido = cantidad × precio y lo que falta = el res
   expect(subtotalesPartidos(100, 33.333333, 1)).toEqual({ recibido: 33.33, falta: 66.67 })
   // 1 × 1.005 da 100.49999… centavos en flotante; se redondea como el servidor (mitad hacia arriba).
   expect(subtotalesPartidos(2.01, 1.005, 1)).toEqual({ recibido: 1.01, falta: 1 })
+})
+
+it('🔴 el envío que todavía viaja no cuenta como duda; sólo al marcarlo (Codex r7 #2 y #9)', () => {
+  const orden = 'v:po-viaja'
+  expect(anotarEnvio(orden, { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4 }] })).toBe(true)
+  expect(envioEnDuda(orden)).toBeUndefined()
+  marcarEnDuda(orden, 'k-otra')
+  expect(envioEnDuda(orden)).toBeUndefined()
+  marcarEnDuda(orden, 'k-1')
+  expect(envioEnDuda(orden)).toMatchObject({ llave: 'k-1', enDuda: true })
+  soltarEnvio(orden, 'k-1')
+  expect(envioEnDuda(orden)).toBeUndefined()
+})
+
+it('un envío guardado por la versión anterior (sin la marca) cuenta como duda', () => {
+  sessionStorage.setItem('avoqado:recepcion-en-duda:v:po-viejo', JSON.stringify({ llave: 'k-viejo', items: [] }))
+  expect(envioEnDuda('v:po-viejo')).toMatchObject({ llave: 'k-viejo' })
+  soltarEnvio('v:po-viejo', 'k-viejo')
 })

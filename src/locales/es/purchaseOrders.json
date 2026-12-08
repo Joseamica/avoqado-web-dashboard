@@ -231,6 +231,8 @@
     "receiveUnknownBanner": "No se supo si se guardó lo que llegó (el servidor no contestó). Toca «Repetir»: se manda lo mismo con el mismo número de envío y no se suma dos veces.",
     "receiveOrderChanged": "Alguien más recibió mercancía de esta orden mientras capturabas: se borró tu captura. Revisa la columna «Recibido» y vuelve a capturar lo que llegó.",
     "receiveCannotStore": "Este navegador no dejó guardar la recepción, así que no se mandó. Libera espacio o usa otro navegador y vuelve a tocar «Guardar».",
+    "receiveItemsChanged": "Alguien más cambió esos renglones mientras capturabas: se borró lo que marcaste en ellos. Revisa cómo quedaron y vuelve a marcarlos.",
+    "receiveNothingPending": "Ya no queda nada por guardar en esta orden: revisa la columna «Recibido».",
     "receiveRepeat": "Repetir",
     "receiveReloaded": "Ya se recargó la orden: revisa cómo quedó.",
     "receiveReloadFailed": "No se pudo recargar la orden: recarga la página para ver cómo quedó.",

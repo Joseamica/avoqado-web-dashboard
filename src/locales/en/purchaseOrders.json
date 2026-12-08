@@ -231,6 +231,8 @@
     "receiveUnknownBanner": "We couldn't tell if what arrived was saved (the server didn't answer). Tap \"Repeat\": the same delivery is sent with the same delivery number and is never added twice.",
     "receiveOrderChanged": "Someone else received goods on this order while you were entering them: your entry was cleared. Check the \"Received\" column and enter what arrived again.",
     "receiveCannotStore": "This browser would not save the receipt, so it was not sent. Free up space or use another browser and tap \"Save\" again.",
+    "receiveItemsChanged": "Someone else changed those lines while you were entering them: what you marked on them was cleared. Check how they ended up and mark them again.",
+    "receiveNothingPending": "There is nothing left to save on this order: check the \"Received\" column.",
     "receiveRepeat": "Repeat",
     "receiveReloaded": "The order was reloaded: check how it ended up.",
     "receiveReloadFailed": "The order couldn't be reloaded: refresh the page to see how it ended up.",

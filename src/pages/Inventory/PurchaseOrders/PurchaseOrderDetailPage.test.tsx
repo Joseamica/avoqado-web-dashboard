@@ -770,19 +770,20 @@ it('🔴 «Dañado» con «La orden cambió»: se descarta el cambio de ese reng
     quantityReceived: 0,
     quantityReceivedBefore: 0,
   })
-  expect(toast.mock.calls[0][0].description).toContain('actions.receiveOrderChanged')
+  // Lo rechazado fue sólo el «Dañado»: no se pide «vuelve a capturar lo que llegó» (Codex r7 #1).
+  expect(toast.mock.calls[0][0].description).toContain('actions.receiveItemsChanged')
+  expect(toast.mock.calls[0][0].description).not.toContain('actions.receiveOrderChanged')
   await waitFor(() => expect(screen.queryByText('details.replacementHint')).not.toBeInTheDocument())
   guardar()
   await new Promise(r => setTimeout(r, 20))
   expect(put).toHaveBeenCalledTimes(1)
 })
 
-it('🔴 la respuesta vieja de K1 no borra el envío K2 guardado mientras viajaba: «Repetir» sigue con K2 (Codex r5 #2, hz:b269897f:D1)', async () => {
+it('🔴 otra visita a la orden mientras K1 viaja no ofrece «Repetir»; la respuesta vieja de K1 no borra el K2 que se guardó después (Codex r5 #2, r7 #2 y #9)', async () => {
   let terminaK1!: (valor: unknown) => void
   const envio = vi
     .spyOn(purchaseOrderService, 'recibirEnvio')
     .mockImplementationOnce(() => new Promise(resolver => (terminaK1 = resolver)) as any) // K1, todavía viaja
-    .mockRejectedValueOnce(ordenCambio()) // «Repetir» de K1 desde la otra visita
     .mockRejectedValueOnce(sinRespuesta()) // K2 pierde su respuesta
     .mockResolvedValue({ success: true })
   mount(conDos)
@@ -791,17 +792,16 @@ it('🔴 la respuesta vieja de K1 no borra el envío K2 guardado mientras viajab
   guardar()
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
 
-  // ALMACÉN vuelve a la lista y abre la misma orden: sale «Repetir» con K1, que contesta «La orden cambió» y borra la captura.
+  // ALMACÉN vuelve a la lista y abre la misma orden: K1 sigue viajando, así que NO hay «Repetir» (sería una segunda copia de K1).
   cleanup()
   mount(conDos)
-  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
-  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
-  expect(envio.mock.calls[1][3]).toBe(envio.mock.calls[0][3])
+  await screen.findByText('Azucar')
+  expect(screen.queryByRole('button', { name: 'actions.receiveRepeat' })).not.toBeInTheDocument()
   // Vuelve a capturar, lo guarda como K2 y su respuesta se pierde.
   recibirEnDialogo('Azucar', '4')
   guardar()
   await screen.findByText('actions.receiveUnknownBanner')
-  const k2 = envio.mock.calls[2][3]
+  const k2 = envio.mock.calls[1][3]
   expect(k2).not.toBe(envio.mock.calls[0][3])
 
   // Termina la petición original de K1: no toca el envío guardado, que ya es K2.
@@ -810,6 +810,44 @@ it('🔴 la respuesta vieja de K1 no borra el envío K2 guardado mientras viajab
   expect(JSON.parse(sessionStorage.getItem(CLAVE_DUDA)!).llave).toBe(k2)
   await waitFor(() => expect(screen.getByRole('button', { name: 'actions.receiveRepeat' })).not.toBeDisabled())
   fireEvent.click(screen.getByRole('button', { name: 'actions.receiveRepeat' }))
-  await waitFor(() => expect(envio).toHaveBeenCalledTimes(4))
-  expect(envio.mock.calls[3][3]).toBe(k2)
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(3))
+  expect(envio.mock.calls[2][3]).toBe(k2)
+})
+
+it('🔴 «Repetir» que quedó pintado cuando otra visita ya resolvió el envío: no manda nada ni dice «recibido» (Codex r7 #2)', async () => {
+  sessionStorage.setItem(
+    CLAVE_DUDA,
+    JSON.stringify({ llave: 'k-1', enDuda: true, items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
+  )
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount(conDos)
+  const repetir = await screen.findByRole('button', { name: 'actions.receiveRepeat' })
+  // La otra visita a la orden recibió «La orden cambió» y soltó el envío; esta pantalla no se volvió a pintar.
+  sessionStorage.removeItem(CLAVE_DUDA)
+  fireEvent.click(repetir)
+
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveNothingPending' }))
+  expect(envio).not.toHaveBeenCalled()
+  expect(toast).not.toHaveBeenCalledWith({ description: 'actions.receiveSuccess' })
+  await waitFor(() => expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument())
+})
+
+it('🔴 lo que llegó entra y el «Dañado» de otro renglón da «La orden cambió»: dice que la Harina se guardó y no pide recapturarla (Codex r7 #1)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  const put = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderItemStatus').mockRejectedValue(ordenCambio())
+  mount(dosEnCero)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '2')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  guardar()
+
+  await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+  expect(envio).toHaveBeenCalledTimes(1)
+  expect(put).toHaveBeenCalledTimes(1)
+  const aviso = toast.mock.calls[0][0].description
+  expect(aviso).toContain('actions.receiveSavedItems {"items":"Harina"}')
+  expect(aviso).toContain('actions.receiveItemsChanged')
+  expect(aviso).not.toContain('actions.receiveOrderChanged')
+  expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
 })

@@ -35,6 +35,7 @@ import {
   cantidadQueLlego,
   desenlaceDe,
   envioEnDuda,
+  marcarEnDuda,
   faltaPorRecibir,
   llaveDeLaOrden,
   soltarEnvio,
@@ -106,9 +107,8 @@ export default function PurchaseOrderDetailPage() {
   // El envío en duda vive fuera del componente (sobrevive a salir y volver a la orden); esto sólo repinta cuando cambia.
   const [, repintar] = useReducer((n: number) => n + 1, 0)
   const orden = venue?.id && poId ? llaveDeLaOrden(venue.id, poId) : null
-  // El envío se anota ANTES de mandarlo; mientras viaja por primera vez todavía no hay duda (QA con red lenta, 4-dic).
-  const [enviandoNuevo, setEnviandoNuevo] = useState(false)
-  const duda = orden && !enviandoNuevo ? envioEnDuda(orden) : undefined
+  // El envío se anota ANTES de mandarlo y sólo cuenta como duda cuando su respuesta se perdió (QA con red lenta, 4-dic; Codex r7 #2).
+  const duda = orden ? envioEnDuda(orden) : undefined
   const candado = useCandado()
 
   // Fetch purchase order
@@ -300,10 +300,15 @@ export default function PurchaseOrderDetailPage() {
           envio = { llave: llaveNueva(), items }
           // Sin el número guardado no se manda (hz:b269897f:D1, Codex r6 #2): la captura se queda para intentarlo otra vez.
           if (!anotarEnvio(orden!, envio)) throw new Error(t('actions.receiveCannotStore'))
-          setEnviandoNuevo(true)
         }
       }
       const pedidos = previo ? [] : estadosPorGuardar
+      // Nada que mandar (un «Repetir» que quedó pintado cuando otra visita a la orden ya resolvió el envío): no se dice «recibido»
+      // (hz:b269897f:D1, Codex r7 #2).
+      if (!envio && !pedidos.length) {
+        void purchaseOrderQuery.refetch()
+        return { nada: true as const }
+      }
       // Primero lo que llegó y después Dañado / No se tramitará: el PUT recalcula el estado de la orden al final con todos los
       // renglones, y un «Dañado» guardado antes podía cerrar la orden y hacer rechazar el envío (Codex r4 #1 y #3: ya no hay un
       // recálculo aparte desde el panel; cada petición deja la orden calculada dentro de su transacción).
@@ -320,6 +325,7 @@ export default function PurchaseOrderDetailPage() {
         // Un rechazo del SERVIDOR prueba que no entró nada, también «La orden cambió»: el número se suelta ya, aunque ALMACÉN salga de
         // la orden antes de que termine la recarga (hz:b269897f:D1, Codex r6 #1).
         if (desenlace !== 'DUDA') soltarEnvio(orden!, envio.llave)
+        else marcarEnDuda(orden!, envio.llave)
       }
       // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): con el envío en duda o rechazado se
       // quedan capturados para el siguiente «Guardar», y no reabren una orden que alguien canceló (Codex r5 #4 y #6).
@@ -339,19 +345,25 @@ export default function PurchaseOrderDetailPage() {
         ])
         recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
       }
-      setEnviandoNuevo(false)
       const porRenglon = estados.map((c, i) => ({ ...c, resultado: resultados[i] }))
-      // hz:b269897f:D1 · «La orden cambió» (en el envío o en un «Dañado»): otra persona movió la orden desde que se capturó. Se borra
+      // hz:b269897f:D1 · «La orden cambió» en lo que llegó: otra persona movió la orden desde que se capturó y NO entró nada. Se borra
       // TODA la captura de esta recepción y ALMACÉN vuelve a teclear sobre la orden al día (como NetSuite y Business Central: rechazar
-      // y volver a capturar). Conservar una parte dejaba esquinas en cada ronda (Codex r4-r6).
-      const laOrdenCambio =
-        (desenlace === 'RECHAZADO' && cambioLaOrden(errorDelEnvio)) ||
-        porRenglon.some(r => r.resultado.status === 'rejected' && cambioLaOrden(r.resultado.reason))
-      return { envio, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio }
+      // y volver a capturar). Conservar una parte dejaba esquinas en cada ronda (Codex r4-r6). Si lo rechazado fue sólo un «Dañado»
+      // / «No se tramitará», lo que llegó sí entró: se borra lo marcado en ESE renglón y se dice por renglón (Codex r7 #1).
+      const laOrdenCambio = desenlace === 'RECHAZADO' && cambioLaOrden(errorDelEnvio)
+      const nombres = new Map((purchaseOrder?.items ?? []).map(item => [item.id, nombreDelRenglon(item)]))
+      const recibidos = envio && desenlace === 'GUARDADO' ? envio.items.map(i => nombres.get(i.itemId) ?? i.itemId) : []
+      return { envio, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos }
     },
-    onSuccess: ({ envio, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio }) => {
+    onSuccess: resultado => {
       repintar()
+      if ('nada' in resultado) {
+        toast({ description: t('actions.receiveNothingPending') })
+        return
+      }
+      const { envio, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos } = resultado
       const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled')
+      const renglonCambio = porRenglon.filter(r => r.resultado.status === 'rejected' && cambioLaOrden(r.resultado.reason))
       if (laOrdenCambio) {
         setPorGuardar({})
         setCambiosDeEstado({})
@@ -363,10 +375,10 @@ export default function PurchaseOrderDetailPage() {
             return resto
           })
         }
-        if (guardados.length) {
+        if (guardados.length || renglonCambio.length) {
           setCambiosDeEstado(prev => {
             const resto = { ...prev }
-            guardados.forEach(r => delete resto[r.itemId])
+            ;[...guardados, ...renglonCambio].forEach(r => delete resto[r.itemId])
             return resto
           })
         }
@@ -379,14 +391,16 @@ export default function PurchaseOrderDetailPage() {
         ...(desenlace === 'RECHAZADO' ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
         ...porRenglon.flatMap(r => (r.resultado.status === 'rejected' ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [])),
         ...(laOrdenCambio ? [t('actions.receiveOrderChanged')] : []),
+        ...(renglonCambio.length ? [t('actions.receiveItemsChanged')] : []),
       ]
+      const seGuardo = [...recibidos, ...guardados.map(r => r.nombre)]
       const recarga = t(recargo ? 'actions.receiveReloaded' : 'actions.receiveReloadFailed')
       if (fallas.length) {
         toast({
           variant: 'destructive',
           title: t('actions.receiveError'),
           description: [
-            ...(guardados.length ? [t('actions.receiveSavedItems', { items: guardados.map(r => r.nombre).join(', ') })] : []),
+            ...(seGuardo.length ? [t('actions.receiveSavedItems', { items: seGuardo.join(', ') })] : []),
             ...fallas,
             recarga,
           ].join('\n'),
@@ -402,7 +416,6 @@ export default function PurchaseOrderDetailPage() {
       toast({ variant: 'destructive', title: t('actions.receiveError'), description: error.message })
     },
     onSettled: () => {
-      setEnviandoNuevo(false)
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
       queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
     },

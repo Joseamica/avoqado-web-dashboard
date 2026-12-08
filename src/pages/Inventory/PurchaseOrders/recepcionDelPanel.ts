@@ -13,7 +13,12 @@ export type RenglonDelEnvio = {
    */
   quantityReceivedBefore?: number
 }
-export type Envio = { llave: string; items: RenglonDelEnvio[] }
+/**
+ * `enDuda: false` = se guardó ANTES de mandarlo y todavía viaja; `true` (o sin el campo, como lo guardaba la versión anterior) = la
+ * respuesta se perdió. Sólo con la duda marcada se ofrece «Repetir» (hz:b269897f:D1, Codex r7 #2 y #9): otra visita a la orden
+ * mientras viaja no puede mandar una segunda copia del mismo envío.
+ */
+export type Envio = { llave: string; items: RenglonDelEnvio[]; enDuda?: boolean }
 
 /**
  * El envío que quedó en duda, por orden. Vive en el `sessionStorage` de la pestaña (Codex r4 #2): sobrevive a salir y volver a la
@@ -21,7 +26,7 @@ export type Envio = { llave: string; items: RenglonDelEnvio[] }
  */
 const CLAVE = 'avoqado:recepcion-en-duda:'
 export const llaveDeLaOrden = (venueId: string, poId: string) => `${venueId}:${poId}`
-export function envioEnDuda(orden: string): Envio | undefined {
+function envioGuardado(orden: string): Envio | undefined {
   try {
     const crudo = sessionStorage.getItem(CLAVE + orden)
     return crudo ? (JSON.parse(crudo) as Envio) : undefined
@@ -29,13 +34,23 @@ export function envioEnDuda(orden: string): Envio | undefined {
     return undefined
   }
 }
+/** El envío de la orden cuya respuesta se perdió; el que todavía viaja no cuenta. */
+export function envioEnDuda(orden: string): Envio | undefined {
+  const envio = envioGuardado(orden)
+  return envio && envio.enDuda !== false ? envio : undefined
+}
+/** Marca en duda el envío de ESA llave (si mientras viajaba se guardó otro, no lo toca). */
+export function marcarEnDuda(orden: string, llave: string) {
+  const envio = envioGuardado(orden)
+  if (envio?.llave === llave) anotarEnvio(orden, { ...envio, enDuda: true })
+}
 /**
  * Guarda el envío ANTES de mandarlo. `false` = el navegador no dejó guardarlo y NO se manda (hz:b269897f:D1, Codex r6 #2): sin el
  * número guardado, una respuesta perdida seguida de recargar la página dejaría a ALMACÉN volver a capturar lo que ya entró.
  */
 export function anotarEnvio(orden: string, envio: Envio): boolean {
   try {
-    sessionStorage.setItem(CLAVE + orden, JSON.stringify(envio))
+    sessionStorage.setItem(CLAVE + orden, JSON.stringify({ enDuda: false, ...envio }))
     return true
   } catch {
     return false
@@ -47,8 +62,7 @@ export function anotarEnvio(orden: string, envio: Envio): boolean {
  */
 export const soltarEnvio = (orden: string, llave: string) => {
   try {
-    const crudo = sessionStorage.getItem(CLAVE + orden)
-    if (crudo && (JSON.parse(crudo) as Envio).llave === llave) sessionStorage.removeItem(CLAVE + orden)
+    if (envioGuardado(orden)?.llave === llave) sessionStorage.removeItem(CLAVE + orden)
   } catch {
     /* nada que soltar */
   }
