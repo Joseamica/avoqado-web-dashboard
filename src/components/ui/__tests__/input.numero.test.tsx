@@ -22,7 +22,8 @@ const montar = (props: React.ComponentProps<'input'> = {}) => {
   render(<Input type="number" aria-label="campo" {...props} />)
   const campo = screen.getByLabelText('campo') as HTMLInputElement
   const lugar = { arriba: 100 } // jsdom no dibuja: sin caja, el campo cuenta como escondido y su letrero también
-  campo.getBoundingClientRect = () => ({ top: lugar.arriba, bottom: lugar.arriba + 40, left: 20, right: 220, width: 200, height: 40 }) as DOMRect
+  campo.getBoundingClientRect = () =>
+    ({ top: lugar.arriba, bottom: lugar.arriba + 40, left: 20, right: 220, width: 200, height: 40 }) as DOMRect
   campo.focus()
   // Lo que hace Chrome (medido el 8-dic): `beforeinput` con el texto; `input` sólo si algo entró. Devuelve si el navegador siguió.
   const insertarTexto = (dato: string, entro: boolean, tipo = 'insertText', cancelable = true) => {
@@ -121,31 +122,56 @@ it('el aviso es un letrero, no una ventana: no roba el foco ni los toques, y sig
   expect(aviso.style.top).toBe('344px')
 })
 
-it('si el campo sale de su zona desplazable (queda detrás de la cabecera), el letrero no se queda flotando encima (Codex N r3 #4)', () => {
-  render(
-    <div data-testid="zona" style={{ overflowY: 'auto' }}>
-      <Input type="number" aria-label="dentro" />
-    </div>,
-  )
-  const campo = screen.getByLabelText('dentro')
-  let arriba = 100
-  screen.getByTestId('zona').getBoundingClientRect = () => ({ top: 64, bottom: 800, left: 0, right: 400, width: 400, height: 736 }) as DOMRect
-  campo.getBoundingClientRect = () => ({ top: arriba, bottom: arriba + 40, left: 20, right: 220, width: 200, height: 40 }) as DOMRect
-  act(() => {
-    campo.dispatchEvent(new InputEvent('beforeinput', { data: ',', bubbles: true, cancelable: true }))
-    vi.advanceTimersByTime(1)
-  })
-  const aviso = document.querySelector('[role=alert]') as HTMLElement
-  expect(aviso.style.visibility).toBe('')
-  arriba = 10 // desplazado: el campo quedó entero por encima de su zona (64)
-  act(() => void vi.advanceTimersByTime(50))
-  expect(aviso.style.visibility).toBe('hidden')
+// Codex N r3 #4 y n4 #1 y #2 (hz:e0204fcf:D2): quien dice si el campo se ve es el navegador, que lo recorta contra TODAS las zonas
+// que lo contienen (el borde de la tabla Y el cuerpo desplazable de la ventana) y también de lado. Antes se miraba sólo la primera
+// zona y sólo arriba y abajo: en «Imprimir etiquetas» el letrero se quedaba sobre la cabecera, y en «Tabla de pagos» fuera de la
+// celda que ya había salido por un lado. jsdom no dibuja: el vigía del navegador se simula.
+it('si el campo deja de verse (detrás de la cabecera o fuera por un lado), el letrero se esconde y vuelve con él', () => {
+  const vigias: { avisar: IntersectionObserverCallback; campo?: Element; apagado: boolean }[] = []
+  const original = globalThis.IntersectionObserver
+  globalThis.IntersectionObserver = class {
+    v: (typeof vigias)[number]
+    constructor(avisar: IntersectionObserverCallback) {
+      this.v = { avisar, apagado: false }
+      vigias.push(this.v)
+    }
+    observe(el: Element) {
+      this.v.campo = el
+    }
+    disconnect() {
+      this.v.apagado = true
+    }
+  } as unknown as typeof IntersectionObserver
+  try {
+    const { campo, teclear } = montar()
+    teclear(',', false)
+    const aviso = screen.getByRole('alert')
+    expect(vigias).toHaveLength(1)
+    expect(vigias[0].campo).toBe(campo)
+    expect(aviso.style.visibility).toBe('')
+    const seVe = (si: boolean) =>
+      act(() => {
+        vigias[0].avisar([{ isIntersecting: si } as IntersectionObserverEntry], {} as IntersectionObserver)
+        vi.advanceTimersByTime(50)
+      })
+    seVe(false) // la fila quedó detrás de la cabecera, o la celda salió por un lado
+    expect(aviso.style.visibility).toBe('hidden')
+    seVe(true) // regresó
+    expect(aviso.style.visibility).toBe('')
+    act(() => void vi.advanceTimersByTime(8000))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(vigias[0].apagado).toBe(true) // se fue el letrero: el vigía también
+  } finally {
+    globalThis.IntersectionObserver = original
+  }
 })
 
 it('los campos que no son de número no cambian', () => {
   render(<Input aria-label="texto" />)
   const campo = screen.getByLabelText('texto')
   campo.focus()
-  expect(campo.dispatchEvent(new InputEvent('beforeinput', { data: '12,50', inputType: 'insertFromPaste', bubbles: true, cancelable: true }))).toBe(true)
+  expect(
+    campo.dispatchEvent(new InputEvent('beforeinput', { data: '12,50', inputType: 'insertFromPaste', bubbles: true, cancelable: true })),
+  ).toBe(true)
   expect(insertar).not.toHaveBeenCalled()
 })
