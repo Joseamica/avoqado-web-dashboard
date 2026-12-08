@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Smartphone } from 'lucide-react'
+import { Smartphone, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -170,7 +170,15 @@ export function QueDaSello({
   )
 }
 
-export type DestinoDelPremio = 'PRODUCT' | 'CATEGORY'
+export type DestinoDelPremio = 'PRODUCT' | 'CATEGORY' | 'COMBO'
+
+/** Una parte del combo mientras se arma: producto o «1 de una categoría», con su id (null = todavía sin elegir). */
+export interface ParteEnEdicion {
+  tipo: 'PRODUCTO' | 'CATEGORIA'
+  id: string | null
+}
+export const PARTES_MINIMAS = 2
+export const PARTES_MAXIMAS = 5
 
 export function QueSeRegala({
   venueId,
@@ -186,6 +194,8 @@ export function QueSeRegala({
   sinElegir,
   falta,
   archivado,
+  partes,
+  onPartesChange,
 }: {
   venueId: string
   catalogo: CatalogoDeSellos
@@ -203,9 +213,13 @@ export function QueSeRegala({
   falta: boolean
   /** Lo elegido ya no existe o ya no se vende: se avisa que hay que cambiarlo para que el premio se pueda canjear (no bloquea guardar). */
   archivado: boolean
+  /** Las partes del combo (sólo se ven con `destino === 'COMBO'`). */
+  partes: ParteEnEdicion[]
+  onPartesChange: (partes: ParteEnEdicion[]) => void
 }) {
   const { t } = useTranslation('loyalty')
   const { categorias, categoriasQuery, etiquetaDeCategoria, nombreDeProducto } = catalogo
+  const cambiarParte = (i: number, parte: ParteEnEdicion) => onPartesChange(partes.map((p, j) => (j === i ? parte : p)))
   // Las categorías no cargaron (no es lo mismo que «no hay»): se dice y se deja reintentar. Mientras llegan, tampoco hay desplegable vacío.
   const fallaronLasCategorias = categoriasQuery.data === undefined && falloDeCarga(categoriasQuery)
   const cargandoLasCategorias = categoriasQuery.data === undefined && !fallaronLasCategorias
@@ -227,7 +241,7 @@ export function QueSeRegala({
     <div className="mt-3 space-y-3 rounded-lg border border-input p-3" data-tour="stamp-reward-target">
       <Label className="text-sm">{t('card.program.rewardWhat')}</Label>
       <div className="flex flex-wrap gap-2">
-        {(['PRODUCT', 'CATEGORY'] as const).map(d => (
+        {(['PRODUCT', 'CATEGORY', 'COMBO'] as const).map(d => (
           <button
             key={d}
             type="button"
@@ -243,7 +257,82 @@ export function QueSeRegala({
         ))}
       </div>
 
-      {destino === 'PRODUCT' ? (
+      {destino === 'COMBO' ? (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">{t('card.program.combo.hint')}</p>
+          {partes.map((parte, i) => (
+            <div key={i} className="space-y-1 rounded-md border border-input p-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium">{t('card.program.combo.part', { n: i + 1 })}</span>
+                <Select
+                  name={`parteTipo-${i}`}
+                  value={parte.tipo}
+                  onValueChange={v => cambiarParte(i, { tipo: v as ParteEnEdicion['tipo'], id: null })}
+                >
+                  <SelectTrigger className="h-8 w-44" aria-label={t('card.program.combo.partType', { n: i + 1 })}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="PRODUCTO">{t('card.program.rewardTargets.PRODUCT')}</SelectItem>
+                    <SelectItem value="CATEGORIA">{t('card.program.rewardTargets.CATEGORY')}</SelectItem>
+                  </SelectContent>
+                </Select>
+                {partes.length > PARTES_MINIMAS && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t('card.program.combo.remove')}
+                    onClick={() => onPartesChange(partes.filter((_, j) => j !== i))}
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </Button>
+                )}
+              </div>
+              {parte.tipo === 'PRODUCTO' ? (
+                <BuscadorDeProductos
+                  venueId={venueId}
+                  catalogo={catalogo}
+                  ids={parte.id ? [parte.id] : []}
+                  onChange={ids => cambiarParte(i, { tipo: 'PRODUCTO', id: ids[0] ?? null })}
+                  comoPremio
+                  label={t('card.program.combo.productLabel', { n: i + 1 })}
+                  placeholder={t('card.program.rewardProductPlaceholder')}
+                />
+              ) : (
+                <Select
+                  name={`parteCategoria-${i}`}
+                  value={parte.id ?? ''}
+                  onValueChange={v => cambiarParte(i, { tipo: 'CATEGORIA', id: v || null })}
+                >
+                  <SelectTrigger aria-label={t('card.program.combo.categoryLabel', { n: i + 1 })}>
+                    <SelectValue placeholder={t('card.program.rewardCategoryPlaceholder')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categorias.map(c => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {etiquetaDeCategoria(c.id)}
+                      </SelectItem>
+                    ))}
+                    {parte.id && !categorias.some(c => c.id === parte.id) && (
+                      <SelectItem value={parte.id}>{etiquetaDeCategoria(parte.id)}</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={partes.length >= PARTES_MAXIMAS}
+            onClick={() => onPartesChange([...partes, { tipo: 'PRODUCTO', id: null }])}
+          >
+            {t('card.program.combo.add')}
+          </Button>
+        </div>
+      ) : destino === 'PRODUCT' ? (
         <BuscadorDeProductos
           venueId={venueId}
           catalogo={catalogo}
@@ -289,7 +378,7 @@ export function QueSeRegala({
 
       {falta ? (
         <p role="alert" className="text-xs text-destructive">
-          {t('card.program.rewardRequired')}
+          {t(destino === 'COMBO' ? 'card.program.combo.required' : 'card.program.rewardRequired')}
         </p>
       ) : archivado ? (
         // Un aviso, no un candado: explica la consecuencia y deja guardar y apagar.
@@ -321,12 +410,19 @@ const CAJAS_A_LA_VISTA = 5
  * junto al selector con la lista que manda el SERVIDOR; sin lista (`null`: no la pudo leer; ausente: un SERVIDOR anterior), el aviso
  * general. Con la lista vacía, nada: todas sus cajas ya lo aplican.
  */
-export function CajasQueNoAplican({ cajas }: { cajas: CajaQueNoAplica[] | null | undefined }) {
+export function CajasQueNoAplican({
+  cajas,
+  version = VERSION_DE_LA_CAJA_NUEVA,
+}: {
+  cajas: CajaQueNoAplica[] | null | undefined
+  /** La mínima que manda el SERVIDOR con la lista (el combo la trae); sin ella, la de la caja nueva de la fase 1. */
+  version?: string
+}) {
   const { t } = useTranslation('loyalty')
   if (cajas == null) {
     return (
       <p role="status" className="rounded-md bg-muted/50 px-3 py-2 text-xs text-foreground">
-        {t('card.program.outdated.general', { version: VERSION_DE_LA_CAJA_NUEVA })}
+        {t('card.program.outdated.general', { version })}
       </p>
     )
   }
@@ -357,9 +453,7 @@ export function CajasQueNoAplican({ cajas }: { cajas: CajaQueNoAplica[] | null |
       {cajas.length > CAJAS_A_LA_VISTA && (
         <p className="mt-1 text-muted-foreground">{t('card.program.outdated.more', { count: cajas.length - CAJAS_A_LA_VISTA })}</p>
       )}
-      {hayAndroidOWindows && (
-        <p className="mt-2 text-foreground">{t('card.program.outdated.updateAndroid', { version: VERSION_DE_LA_CAJA_NUEVA })}</p>
-      )}
+      {hayAndroidOWindows && <p className="mt-2 text-foreground">{t('card.program.outdated.updateAndroid', { version })}</p>}
       {hayIos && <p className="mt-1 text-foreground">{t('card.program.outdated.iosPending')}</p>}
     </div>
   )

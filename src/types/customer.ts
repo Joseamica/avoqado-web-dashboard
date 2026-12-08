@@ -89,6 +89,20 @@ export interface CajaQueNoAplica {
 	appVersion: string | null
 }
 
+/** Una parte del premio combo, como se GUARDA: un producto o «1 de una categoría». */
+export type ParteDeConfig = { tipo: 'PRODUCTO'; productId: string } | { tipo: 'CATEGORIA'; categoryId: string }
+
+/**
+ * Una parte del combo como la LEE el panel: lo que se guardó más su ficha (campos permisivos; el SERVIDOR nuevo manda los nombres).
+ */
+export interface ParteDelPremio {
+	tipo: 'PRODUCTO' | 'CATEGORIA'
+	productId?: string
+	categoryId?: string
+	nombre?: string
+	archived?: boolean
+}
+
 export interface LoyaltyConfig {
 	id: string
 	venueId: string
@@ -130,6 +144,8 @@ export interface LoyaltyConfig {
 	stampEarnCategories?: FichaDelPrograma[]
 	stampRewardProduct?: FichaDelPrograma | null
 	stampRewardCategory?: FichaDelPrograma | null
+	/** Premio combo (2 a 5 partes). `null`/ausente = el premio de una parte de siempre (o un SERVIDOR anterior). */
+	stampRewardParts?: ParteDelPremio[] | null
 	/**
 	 * D1b: las cajas del negocio que todavía NO aplican «qué da sello» ni el premio de un producto o una categoría (regalan lo más caro).
 	 * `[]` = todas al día; `null` = el SERVIDOR no lo pudo leer; ausente = un SERVIDOR anterior.
@@ -337,6 +353,8 @@ export interface UpdateLoyaltyConfigRequest {
 	stampRewardValue?: number | null
 	stampRewardProductId?: string | null
 	stampRewardCategoryId?: string | null
+	/** Premio combo: con él, producto y categoría van en null. `null` = sin combo. */
+	stampRewardParts?: ParteDeConfig[] | null
 	stampRewardLabel?: string
 	// Qué da sello (máximo 200 de cada una). Vacío = todas las compras con cliente.
 	stampEarnProductIds?: string[]
