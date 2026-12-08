@@ -133,7 +133,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
             <TableRow key={index}>
               <TableCell>{item.name}</TableCell>
               <TableCell>
-                {item.quantity} {formatUnitWithQuantity(Number(item.quantity), item.unit)}
+                {item.quantity} {formatUnitWithQuantity(Number(item.quantity), item.unit, false)}
               </TableCell>
               <TableCell className="text-right tabular-nums">{money(item.unitPrice)}</TableCell>
               <TableCell className="text-right tabular-nums">{money(item.total)}</TableCell>
