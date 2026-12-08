@@ -13,17 +13,20 @@ export type RenglonDelEnvio = {
    */
   quantityReceivedBefore?: number
 }
-export type Envio = { llave: string; items: RenglonDelEnvio[] }
+/** `quien`: el nombre de quien lo capturó, para que otra persona del mismo navegador sepa de quién es (Codex r11 #2). */
+export type Envio = { llave: string; items: RenglonDelEnvio[]; quien?: string }
 
 /**
- * El envío que quedó en duda, por orden. Vive en el `sessionStorage` de la pestaña (Codex r4 #2): sobrevive a salir y volver a la
- * orden, a recargar la página y al ir y volver de «Iniciar sesión» (un 401 recarga el documento); se pierde sólo al cerrar la pestaña.
+ * El envío que quedó en duda, por orden. Vive en el `localStorage` del navegador (Codex r11 #2): lo ven todas sus pestañas y sobrevive a
+ * cerrarlas, a recargar y al ir y volver de «Iniciar sesión». En una pestaña aparte (o tras cerrar la del envío) ALMACÉN veía «Recibido:
+ * 2» con «Recibir» encendido y volvía a capturar las mismas cajas con otro número: sumaban otra vez. Es el mismo «uno por aparato» de la
+ * tablet (r10 #1). Antes vivía en la pestaña (r4 #2).
  */
 const CLAVE = 'avoqado:recepcion-en-duda:'
 export const llaveDeLaOrden = (venueId: string, poId: string) => `${venueId}:${poId}`
 function envioGuardado(orden: string): Envio | undefined {
   try {
-    const crudo = sessionStorage.getItem(CLAVE + orden)
+    const crudo = localStorage.getItem(CLAVE + orden)
     return crudo ? (JSON.parse(crudo) as Envio) : undefined
   } catch {
     return undefined
@@ -43,6 +46,22 @@ export async function mandando<T>(llave: string, enviar: () => Promise<T>): Prom
     viajando.delete(llave)
     alTerminarElViaje.forEach(avisar => avisar())
   }
+}
+/**
+ * Cuántas veces se resolvió un envío de la orden (entró o el SERVIDOR lo rechazó) en este navegador: cada vez, lo que enseña una visita
+ * cargado antes ya puede estar viejo. La orden se lee con el número de entonces y no se captura sobre ella hasta tener una lectura
+ * hecha después (Codex r10 #4 y r11 #3: también si la recarga falla, se pausa sin red o se vuelve a la orden con la copia del caché).
+ */
+const vueltas = new Map<string, number>()
+export const vueltaDe = (orden: string) => vueltas.get(orden) ?? 0
+const otraVuelta = (orden: string) => vueltas.set(orden, vueltaDe(orden) + 1)
+// Lo que hace otra pestaña con el envío guardado: al soltarlo, esta pestaña también lo cuenta como resuelto; al guardarlo, repinta.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', evento => {
+    if (!evento.key?.startsWith(CLAVE)) return
+    if (evento.newValue === null) otraVuelta(evento.key.slice(CLAVE.length))
+    alTerminarElViaje.forEach(avisar => avisar())
+  })
 }
 /** Para repintar otra visita a la orden cuando su envío deja de viajar. Devuelve cómo dejar de escuchar. */
 export function escucharViajes(avisar: () => void) {
@@ -73,7 +92,7 @@ export function envioEnDuda(orden: string): Envio | undefined {
  */
 export function anotarEnvio(orden: string, envio: Envio): boolean {
   try {
-    sessionStorage.setItem(CLAVE + orden, JSON.stringify(envio))
+    localStorage.setItem(CLAVE + orden, JSON.stringify(envio))
     return true
   } catch {
     return false
@@ -85,10 +104,11 @@ export function anotarEnvio(orden: string, envio: Envio): boolean {
  */
 export const soltarEnvio = (orden: string, llave: string) => {
   try {
-    if (envioGuardado(orden)?.llave === llave) sessionStorage.removeItem(CLAVE + orden)
+    if (envioGuardado(orden)?.llave === llave) localStorage.removeItem(CLAVE + orden)
   } catch {
     /* nada que soltar */
   }
+  otraVuelta(orden)
   // La otra visita que esperaba «Guardando…» se repinta ya sin el envío (no con un «Repetir» de un instante).
   alTerminarElViaje.forEach(avisar => avisar())
 }

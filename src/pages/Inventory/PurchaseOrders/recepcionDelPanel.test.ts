@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import {
   anotarEnvio,
   cantidadQueLlego,
@@ -9,6 +9,17 @@ import {
   soltarEnvio,
   subtotalesPartidos,
 } from './recepcionDelPanel'
+
+// `src/test/setup.ts` deja `localStorage` como vi.fn() vacíos (y `mockReset` los limpia): aquí se les da un almacén real, porque
+// la recepción en duda vive ahí (hz:b269897f:D1, Codex r11 #2).
+const almacen = new Map<string, string>()
+beforeEach(() => {
+  almacen.clear()
+  vi.mocked(localStorage.getItem).mockImplementation((k: string) => almacen.get(k) ?? null)
+  vi.mocked(localStorage.setItem).mockImplementation((k: string, v: string) => void almacen.set(k, String(v)))
+  vi.mocked(localStorage.removeItem).mockImplementation((k: string) => void almacen.delete(k))
+  vi.mocked(localStorage.clear).mockImplementation(() => almacen.clear())
+})
 
 const error = (status?: number, code?: string) => ({
   ok: false as const,
@@ -50,11 +61,10 @@ it('desenlaceDe: tras una duda, un 4xx sin el cuerpo del servidor (HTML de un in
 })
 
 it('🔴 si la pestaña no deja guardar, anotarEnvio contesta false y no queda nada guardado (hz:b269897f:D1, Codex r6 #2)', () => {
-  const guardar = vi.spyOn(Object.getPrototypeOf(sessionStorage), 'setItem').mockImplementation(() => {
+  vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
     throw new Error('QuotaExceededError')
   })
   expect(anotarEnvio('v:po-lleno', { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4 }] })).toBe(false)
-  guardar.mockRestore()
   expect(envioEnDuda('v:po-lleno')).toBeUndefined()
   expect(anotarEnvio('v:po-lleno', { llave: 'k-2', items: [{ itemId: 'b', receivedQuantity: 4 }] })).toBe(true)
   soltarEnvio('v:po-lleno', 'k-2')
@@ -94,7 +104,7 @@ it('🔴 el envío que esta pestaña está mandando no cuenta como duda; al term
 // Codex r8 #1: la pestaña se recarga mientras «Guardar» viaja. La página nueva no lo está mandando, así que es duda y sólo ofrece
 // «Repetir» (como `develop`); antes quedaba guardado como «todavía viaja» y dejaba capturar otra vez las mismas cajas.
 it('🔴 tras recargar la pestaña, el envío que viajaba es duda (Codex r8 #1)', () => {
-  sessionStorage.setItem(
+  localStorage.setItem(
     'avoqado:recepcion-en-duda:v:po-recarga',
     JSON.stringify({ llave: 'k-recarga', enDuda: false, items: [{ itemId: 'b', receivedQuantity: 2, quantityReceivedBefore: 0 }] }),
   )
@@ -103,7 +113,7 @@ it('🔴 tras recargar la pestaña, el envío que viajaba es duda (Codex r8 #1)'
 })
 
 it('un envío guardado por la versión anterior (sin la marca) cuenta como duda', () => {
-  sessionStorage.setItem('avoqado:recepcion-en-duda:v:po-viejo', JSON.stringify({ llave: 'k-viejo', items: [] }))
+  localStorage.setItem('avoqado:recepcion-en-duda:v:po-viejo', JSON.stringify({ llave: 'k-viejo', items: [] }))
   expect(envioEnDuda('v:po-viejo')).toMatchObject({ llave: 'k-viejo' })
   soltarEnvio('v:po-viejo', 'k-viejo')
 })

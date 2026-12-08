@@ -1,10 +1,11 @@
-import { useMemo, useState, useEffect, useReducer, useRef } from 'react'
+import { useMemo, useState, useEffect, useReducer } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { InvoiceSection } from './components/InvoiceSection'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAuth } from '@/context/AuthContext'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
@@ -41,6 +42,7 @@ import {
   faltaPorRecibir,
   llaveDeLaOrden,
   soltarEnvio,
+  vueltaDe,
   subtotalesPartidos,
   type Desenlace,
   type Envio,
@@ -116,36 +118,25 @@ export default function PurchaseOrderDetailPage() {
   // (hz:b269897f:D1, Codex r9 #1). Al terminar, repinta.
   const otraVisitaGuardando = !!orden && envioViajando(orden)
   const candado = useCandado()
+  const { user } = useAuth()
 
   // Fetch purchase order
   const purchaseOrderQuery = useQuery({
     queryKey: ['purchase-order', venue?.id, poId],
     // Una respuesta que no es ESTA orden (un portal con 200) cuenta como fallo y no reemplaza la orden en pantalla (Codex r5 #5).
+    // La lectura lleva la vuelta de la orden de cuando SALIÓ: si mientras viajaba se resolvió un envío, ya nació vieja (Codex r11 #3).
     queryFn: async () => {
+      const vuelta = orden ? vueltaDe(orden) : 0
       const respuesta = await purchaseOrderService.getPurchaseOrder(venue!.id, poId!)
       if (respuesta?.data?.id !== poId) throw new Error('La respuesta no es la orden')
-      return respuesta
+      return { ...respuesta, vuelta }
     },
     enabled: !!venue && !!poId,
   })
-  // Al terminar el envío de la otra visita, ésta recarga la orden y sigue sin capturar hasta tenerla (Codex r10 #4): si no, tras un
-  // «La orden cambió» se capturaba sobre «Recibido» viejo y salía otro rechazo.
-  const [recargandoTrasOtraVisita, setRecargandoTrasOtraVisita] = useState(false)
-  const esperabaOtraVisita = useRef(false)
-  const recargarOrden = useRef(purchaseOrderQuery.refetch)
-  recargarOrden.current = purchaseOrderQuery.refetch
-  useEffect(
-    () =>
-      escucharViajes(() => {
-        if (esperabaOtraVisita.current) {
-          esperabaOtraVisita.current = false
-          setRecargandoTrasOtraVisita(true)
-          void recargarOrden.current().finally(() => setRecargandoTrasOtraVisita(false))
-        }
-        repintar()
-      }),
-    [],
-  )
+  useEffect(() => escucharViajes(repintar), [])
+  // Lo que se enseña es de antes de que se resolviera el último envío de la orden (en esta visita, en otra o en otra pestaña): no se
+  // captura sobre ello hasta tener la orden leída después (Codex r10 #4 y r11 #3). Si la lectura falla, se dice y se ofrece reintentar.
+  const ordenVieja = !!orden && !!purchaseOrderQuery.data && (purchaseOrderQuery.data.vuelta ?? 0) < vueltaDe(orden)
   const { data: response, isLoading } = purchaseOrderQuery
 
   const purchaseOrder = response?.data
@@ -321,7 +312,7 @@ export default function PurchaseOrderDetailPage() {
       if (!envio) {
         const items = Object.values(porGuardar)
         if (items.length) {
-          envio = { llave: llaveNueva(), items }
+          envio = { llave: llaveNueva(), items, ...(user?.firstName ? { quien: user.firstName } : {}) }
           // Sin el número guardado no se manda (hz:b269897f:D1, Codex r6 #2): la captura se queda para intentarlo otra vez.
           if (!anotarEnvio(orden!, envio)) throw new Error(t('actions.receiveCannotStore'))
         }
@@ -461,9 +452,12 @@ export default function PurchaseOrderDetailPage() {
     // El error ya lo enseña `onError`; aquí sólo se evita la promesa rechazada sin atender.
     candado(() => saveMutation.mutateAsync()).catch(() => {})
   }
-  // Sólo cuenta el envío de OTRA visita: el de ésta ya recarga en su propio guardado.
-  esperabaOtraVisita.current = otraVisitaGuardando && !saveMutation.isPending
-  const otraVisitaOcupada = otraVisitaGuardando || recargandoTrasOtraVisita
+  // El guardado de esta visita espera su propia recarga; lo demás (otra visita, otra pestaña, volver a la orden) recarga aquí.
+  const { isFetching: leyendo, isError: noSeLeyo, refetch: leerOrden } = purchaseOrderQuery
+  useEffect(() => {
+    if (ordenVieja && !leyendo && !noSeLeyo && !saveMutation.isPending) void leerOrden()
+  }, [ordenVieja, leyendo, noSeLeyo, saveMutation.isPending, leerOrden])
+  const otraVisitaOcupada = otraVisitaGuardando || ordenVieja
   const bloqueada = saveMutation.isPending || !!duda || otraVisitaOcupada
 
   // Status badge
@@ -599,16 +593,30 @@ export default function PurchaseOrderDetailPage() {
       <div className="space-y-6">
         {otraVisitaOcupada && !saveMutation.isPending && !duda && (
           <Alert>
-            <AlertDescription className="flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>{t('actions.receiveStillSaving')}</span>
+            <AlertDescription className="flex flex-wrap items-center gap-2">
+              {otraVisitaGuardando || leyendo || !noSeLeyo ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{t(otraVisitaGuardando ? 'actions.receiveStillSaving' : 'actions.receiveReloading')}</span>
+                </>
+              ) : (
+                <>
+                  <span>{t('actions.receiveReloadFailedBanner')}</span>
+                  <Button size="sm" variant="outline" onClick={() => void leerOrden()}>
+                    {t('actions.receiveReloadRetry')}
+                  </Button>
+                </>
+              )}
             </AlertDescription>
           </Alert>
         )}
         {duda && (
           <Alert variant="destructive">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-              <span>{t('actions.receiveUnknownBanner')}</span>
+              <div>
+                <p>{t('actions.receiveUnknownBanner')}</p>
+                {duda.quien && <p className="text-xs">{t('actions.receiveCapturedBy', { name: duda.quien })}</p>}
+              </div>
               <Button size="sm" onClick={guardar} disabled={saveMutation.isPending}>
                 {saveMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                 {t('actions.receiveRepeat')}

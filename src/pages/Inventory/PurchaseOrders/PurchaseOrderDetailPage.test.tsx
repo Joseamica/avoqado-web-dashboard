@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import PurchaseOrderDetailPage from './PurchaseOrderDetailPage'
 import api from '@/api'
 import {
@@ -13,8 +13,20 @@ import {
 } from '@/services/purchaseOrder.service'
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { id: 'venue' }, fullBasePath: '/venues/test' }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { firstName: 'Ana' } }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: vi.fn(), clearCustomSegment: vi.fn() }) }))
 const toast = vi.hoisted(() => vi.fn())
+
+// `src/test/setup.ts` deja `localStorage` como vi.fn() vacíos (y `mockReset` los limpia): aquí se les da un almacén real, porque
+// la recepción en duda vive ahí (hz:b269897f:D1, Codex r11 #2).
+const almacen = new Map<string, string>()
+beforeEach(() => {
+  almacen.clear()
+  vi.mocked(localStorage.getItem).mockImplementation((k: string) => almacen.get(k) ?? null)
+  vi.mocked(localStorage.setItem).mockImplementation((k: string, v: string) => void almacen.set(k, String(v)))
+  vi.mocked(localStorage.removeItem).mockImplementation((k: string) => void almacen.delete(k))
+  vi.mocked(localStorage.clear).mockImplementation(() => almacen.clear())
+})
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => (values ? `${key} ${JSON.stringify(values)}` : key) }),
@@ -63,7 +75,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   toast.mockReset()
   // También el envío de una prueba que quedó viajando (su promesa nunca terminó): si no, la siguiente vería «Guardando…».
-  sessionStorage.clear()
+  localStorage.clear()
 })
 function mount(value = order) {
   vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
@@ -326,9 +338,7 @@ it('tras la duda, un 401/403 sigue en duda y dice qué contestó el servidor (Co
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(2))
   await waitFor(() => expect(screen.getByRole('button', { name: 'actions.receiveRepeat' })).not.toBeDisabled())
   expect(screen.getByText('actions.receiveUnknownBanner')).toBeInTheDocument()
-  expect(toast).toHaveBeenCalledWith(
-    expect.objectContaining({ description: expect.stringContaining('Te falta el permiso de recibir') }),
-  )
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('Te falta el permiso de recibir') }))
   fireEvent.click(screen.getByRole('button', { name: 'actions.receiveRepeat' }))
 
   await waitFor(() => expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument())
@@ -367,7 +377,7 @@ it('🔴 «ya se recargó» sólo si la recarga funcionó (Codex r3 #4)', async 
   // hz:b269897f:D1 · El 409 prueba que no entró nada: el envío se suelta y la captura se borra aunque la recarga falle.
   expect(toast.mock.calls[0][0].description).toContain('actions.receiveOrderChanged')
   expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
-  expect(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
+  expect(localStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
   expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
 })
 
@@ -459,16 +469,20 @@ it('con lo que llegó y un «Dañado» juntos, manda primero el envío y despué
   expect(purchaseOrderService.recalculateStatus).not.toHaveBeenCalled()
 })
 
-it('🔴 la duda se guarda en la pestaña, no en la memoria: sobrevive a recargar o a ir a «Iniciar sesión» (Codex r4 #2)', async () => {
+it('🔴 la duda se guarda en el navegador, no en la memoria ni en la pestaña: sobrevive a recargar, a «Iniciar sesión» y a cerrar la pestaña (Codex r4 #2, r11 #2)', async () => {
   vi.spyOn(purchaseOrderService, 'recibirEnvio').mockRejectedValue(sinRespuesta())
   mount(conDos)
   await screen.findByText('Azucar')
   recibirEnDialogo('Azucar', '4')
   guardar()
   await screen.findByText('actions.receiveUnknownBanner')
-  const guardado = JSON.parse(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')!)
+  const guardado = JSON.parse(localStorage.getItem('avoqado:recepcion-en-duda:venue:po')!)
   expect(guardado.items).toEqual([{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }])
   expect(typeof guardado.llave).toBe('string')
+  // Con quién lo capturó, para otra persona del mismo navegador; y no en la pestaña (se perdía al cerrarla).
+  expect(guardado.quien).toBe('Ana')
+  expect(screen.getByText('actions.receiveCapturedBy {"name":"Ana"}')).toBeInTheDocument()
+  expect(sessionStorage.getItem('avoqado:recepcion-en-duda:venue:po')).toBeNull()
 })
 
 it('🔴 en duda, la tabla pinta sólo lo guardado: si el envío sí entró no se cuenta dos veces (Codex r4 #6)', async () => {
@@ -668,7 +682,7 @@ it('🔴 «La orden cambió» con Harina movida y Azúcar igual: se borra TODA l
   expect(aviso).toContain('actions.receiveOrderChanged')
   expect(aviso).toContain('actions.receiveReloaded')
   expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
-  expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
+  expect(localStorage.getItem(CLAVE_DUDA)).toBeNull()
   // La tabla enseña la orden al día (Harina 4) y ninguna captura queda: ni de Harina ni de Azúcar.
   await waitFor(() => expect(within(screen.getAllByText('Harina')[0].closest('tr')!).getByText('4 KILOGRAM')).toBeInTheDocument())
   expect(screen.queryByRole('button', { name: 'actions.undo' })).not.toBeInTheDocument()
@@ -680,7 +694,7 @@ it('🔴 «La orden cambió» con Harina movida y Azúcar igual: se borra TODA l
 })
 
 it('🔴 «Repetir» tras recargar la pestaña con «La orden cambió»: se suelta el envío y no queda captura (Codex r4 #3)', async () => {
-  sessionStorage.setItem(
+  localStorage.setItem(
     CLAVE_DUDA,
     JSON.stringify({
       llave: 'k-1',
@@ -698,7 +712,7 @@ it('🔴 «Repetir» tras recargar la pestaña con «La orden cambió»: se suel
   expect(envio.mock.calls[0][3]).toBe('k-1')
   expect(toast.mock.calls[0][0].description).toContain('actions.receiveOrderChanged')
   expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
-  expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
+  expect(localStorage.getItem(CLAVE_DUDA)).toBeNull()
 
   guardar()
   await new Promise(r => setTimeout(r, 20))
@@ -712,10 +726,10 @@ it('🔴 salir a la lista mientras «La orden cambió» se resuelve: al volver n
   await screen.findByText('Azucar')
   recibirEnDialogo('Azucar', '3')
   guardar()
-  await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).not.toBeNull())
+  await waitFor(() => expect(localStorage.getItem(CLAVE_DUDA)).not.toBeNull())
   cleanup()
   contesta(ordenCambio())
-  await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull())
+  await waitFor(() => expect(localStorage.getItem(CLAVE_DUDA)).toBeNull())
   mount(dosEnCero)
   await screen.findByText('Azucar')
   expect(screen.queryByText('actions.receiveUnknownBanner')).not.toBeInTheDocument()
@@ -727,8 +741,10 @@ it('🔴 si el navegador no deja guardar el envío, no se manda: avisa y la capt
   mount(dosEnCero)
   await screen.findByText('Azucar')
   recibirEnDialogo('Azucar', '3')
-  const lleno = vi.spyOn(Object.getPrototypeOf(sessionStorage), 'setItem').mockImplementation(() => {
-    throw new Error('QuotaExceededError')
+  let lleno = true
+  vi.mocked(localStorage.setItem).mockImplementation((k: string, v: string) => {
+    if (lleno) throw new Error('QuotaExceededError')
+    almacen.set(k, String(v))
   })
   guardar()
 
@@ -737,14 +753,14 @@ it('🔴 si el navegador no deja guardar el envío, no se manda: avisa y la capt
   expect(envio).not.toHaveBeenCalled()
   expect(screen.getByRole('button', { name: 'actions.undo' })).toBeInTheDocument()
 
-  lleno.mockRestore()
+  lleno = false
   guardar()
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
   expect(envio.mock.calls[0][2]).toEqual([{ itemId: 'b', receivedQuantity: 3, quantityReceivedBefore: 0 }])
 })
 
 it('un envío en duda de la versión anterior (sin «Ya recibidos») se repite tal cual', async () => {
-  sessionStorage.setItem(CLAVE_DUDA, JSON.stringify({ llave: 'k-viejo', items: [{ itemId: 'b', receivedQuantity: 4 }] }))
+  localStorage.setItem(CLAVE_DUDA, JSON.stringify({ llave: 'k-viejo', items: [{ itemId: 'b', receivedQuantity: 4 }] }))
   const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
   mount(conDos)
   fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
@@ -809,7 +825,7 @@ it('🔴 otra visita a la orden mientras K1 viaja no ofrece «Repetir»; la resp
   // Termina la petición original de K1: no toca el envío guardado, que ya es K2.
   terminaK1({ success: true })
   await new Promise(r => setTimeout(r, 20))
-  expect(JSON.parse(sessionStorage.getItem(CLAVE_DUDA)!).llave).toBe(k2)
+  expect(JSON.parse(localStorage.getItem(CLAVE_DUDA)!).llave).toBe(k2)
   await waitFor(() => expect(screen.getByRole('button', { name: 'actions.receiveRepeat' })).not.toBeDisabled())
   fireEvent.click(screen.getByRole('button', { name: 'actions.receiveRepeat' }))
   await waitFor(() => expect(envio).toHaveBeenCalledTimes(3))
@@ -819,7 +835,7 @@ it('🔴 otra visita a la orden mientras K1 viaja no ofrece «Repetir»; la resp
 // Codex r8 #2 y r9 #1: «Repetir» también viaja. Otra visita a la orden mientras la repetición viaja no ofrece otro «Repetir» NI deja
 // capturar: dice «Guardando…» hasta que termine, y luego se repinta sola.
 it('🔴 otra visita a la orden mientras «Repetir» viaja no repite ni captura hasta que termine (Codex r8 #2, r9 #1)', async () => {
-  sessionStorage.setItem(
+  localStorage.setItem(
     CLAVE_DUDA,
     JSON.stringify({ llave: 'k-repite', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
   )
@@ -838,13 +854,13 @@ it('🔴 otra visita a la orden mientras «Repetir» viaja no repite ni captura 
   expect(screen.getByText('actions.receiveStillSaving')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'actions.receiveAll' })).toBeDisabled()
   termina({ success: true })
-  await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull())
+  await waitFor(() => expect(localStorage.getItem(CLAVE_DUDA)).toBeNull())
   await waitFor(() => expect(screen.queryByText('actions.receiveStillSaving')).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'actions.receiveAll' })).not.toBeDisabled()
 })
 
 it('🔴 tras «La orden cambió» en la otra visita, ésta sigue sin capturar hasta tener la orden recargada (Codex r10 #4)', async () => {
-  sessionStorage.setItem(
+  localStorage.setItem(
     CLAVE_DUDA,
     JSON.stringify({ llave: 'k-cambio', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
   )
@@ -861,18 +877,53 @@ it('🔴 tras «La orden cambió» en la otra visita, ésta sigue sin capturar h
   const recargas: ((valor: unknown) => void)[] = []
   vi.mocked(purchaseOrderService.getPurchaseOrder).mockImplementation(() => new Promise(resolver => recargas.push(resolver)) as any)
   falla(ordenCambio())
-  await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull())
+  await waitFor(() => expect(localStorage.getItem(CLAVE_DUDA)).toBeNull())
   await waitFor(() => expect(recargas.length).toBeGreaterThan(0))
-  expect(screen.getByText('actions.receiveStillSaving')).toBeInTheDocument()
+  // Ya no se está guardando: se está leyendo cómo quedó (Codex r11 #3).
+  expect(await screen.findByText('actions.receiveReloading')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'actions.receiveAll' })).toBeDisabled()
 
   recargas.forEach(soltar => soltar({ data: conDos }))
-  await waitFor(() => expect(screen.queryByText('actions.receiveStillSaving')).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByText('actions.receiveReloading')).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'actions.receiveAll' })).not.toBeDisabled()
 })
 
+it('🔴 otra pestaña deja un envío en duda: ésta enseña «Repetir» con quién lo capturó y ya no deja capturar las mismas cajas (Codex r11 #2)', async () => {
+  mount(conDos)
+  const todo = await screen.findByRole('button', { name: 'actions.receiveAll' })
+  expect(todo).not.toBeDisabled()
+
+  const envio = JSON.stringify({
+    llave: 'k-otra-pestana',
+    quien: 'Beto',
+    items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }],
+  })
+  localStorage.setItem(CLAVE_DUDA, envio)
+  window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_DUDA, newValue: envio }))
+
+  expect(await screen.findByRole('button', { name: 'actions.receiveRepeat' })).toBeInTheDocument()
+  expect(screen.getByText('actions.receiveCapturedBy {"name":"Beto"}')).toBeInTheDocument()
+  expect(todo).toBeDisabled()
+})
+
+it('🔴 otra pestaña resolvió el envío: no se captura hasta leer la orden; si la lectura falla lo dice y deja reintentar (Codex r11 #3)', async () => {
+  mount(conDos)
+  const todo = await screen.findByRole('button', { name: 'actions.receiveAll' })
+  expect(todo).not.toBeDisabled()
+
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValueOnce(sinRespuesta())
+  window.dispatchEvent(new StorageEvent('storage', { key: CLAVE_DUDA, newValue: null }))
+
+  expect(await screen.findByText('actions.receiveReloadFailedBanner')).toBeInTheDocument()
+  expect(todo).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'actions.receiveReloadRetry' }))
+  await waitFor(() => expect(screen.queryByText('actions.receiveReloadFailedBanner')).not.toBeInTheDocument())
+  expect(screen.queryByText('actions.receiveReloading')).not.toBeInTheDocument()
+  expect(todo).not.toBeDisabled()
+})
+
 it('🔴 si la repetición de la otra visita vuelve a quedar en duda, esta visita enseña «Repetir» sola (Codex r9 #1)', async () => {
-  sessionStorage.setItem(
+  localStorage.setItem(
     CLAVE_DUDA,
     JSON.stringify({ llave: 'k-otra-vez', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
   )
@@ -891,7 +942,7 @@ it('🔴 si la repetición de la otra visita vuelve a quedar en duda, esta visit
 })
 
 it('🔴 «Repetir» que quedó pintado cuando otra visita ya resolvió el envío: no manda nada ni dice «recibido» (Codex r7 #2)', async () => {
-  sessionStorage.setItem(
+  localStorage.setItem(
     CLAVE_DUDA,
     JSON.stringify({ llave: 'k-pintado', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
   )
@@ -899,7 +950,7 @@ it('🔴 «Repetir» que quedó pintado cuando otra visita ya resolvió el enví
   mount(conDos)
   const repetir = await screen.findByRole('button', { name: 'actions.receiveRepeat' })
   // La otra visita a la orden recibió «La orden cambió» y soltó el envío; esta pantalla no se volvió a pintar.
-  sessionStorage.removeItem(CLAVE_DUDA)
+  localStorage.removeItem(CLAVE_DUDA)
   fireEvent.click(repetir)
 
   await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveNothingPending' }))
@@ -925,5 +976,5 @@ it('🔴 lo que llegó entra y el «Dañado» de otro renglón da «La orden cam
   expect(aviso).toContain('actions.receiveSavedItems {"items":"Harina"}')
   expect(aviso).toContain('actions.receiveItemsChanged')
   expect(aviso).not.toContain('actions.receiveOrderChanged')
-  expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull()
+  expect(localStorage.getItem(CLAVE_DUDA)).toBeNull()
 })
