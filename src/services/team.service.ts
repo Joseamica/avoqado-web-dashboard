@@ -24,7 +24,17 @@ export interface TeamMember {
   currentAssignments?: Asignacion[]
 }
 
+/** Huella registrada de la persona en esta sucursal (hz:45c542ef:D1). `revision` es la que se manda al quitarla. */
+export interface HuellaDactilar {
+  revision: string
+  registradaAt: string
+  /** null si el SERVIDOR no encontró a quien autorizó el registro. */
+  registradaPorNombre: string | null
+}
+
 export interface TeamMemberDetails extends TeamMember {
+  /** Servidores anteriores a la huella no lo mandan; `null` = sin huella. */
+  huellaDactilar?: HuellaDactilar | null
   venue: {
     id: string
     name: string
@@ -177,6 +187,19 @@ export const teamService = {
   // Remove team member (soft delete - deactivate)
   async removeTeamMember(venueId: string, teamMemberId: string): Promise<{ message: string }> {
     const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/team/${teamMemberId}`)
+    return response.data
+  },
+
+  // Quita la huella de la persona. Sólo si la `revision` sigue siendo la que se vio: si cambió o ya no estaba,
+  // el SERVIDOR contesta quitada: false y no borra nada. Un 503 `HUELLA_REINTENTA` es que no se escribió nada.
+  async quitarHuella(
+    venueId: string,
+    teamMemberId: string,
+    revision: string,
+  ): Promise<{ quitada: true } | { quitada: false; motivo: 'ya-no-estaba' | 'cambio' }> {
+    const response = await api.delete(
+      `/api/v1/dashboard/venues/${venueId}/team/${teamMemberId}/dactilar?revision=${encodeURIComponent(revision)}`,
+    )
     return response.data
   },
 

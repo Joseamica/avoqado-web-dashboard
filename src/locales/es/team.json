@@ -238,7 +238,17 @@
     },
     "labels": {
       "pin": "PIN de Acceso",
-      "pinNotAssigned": "Sin PIN asignado en este venue"
+      "pinNotAssigned": "Sin PIN asignado en este venue",
+      "huella": "Huella",
+      "huellaRegistrada": "Registrada el {{fecha}} por {{quien}}. Sirve en todas las cajas activadas de la sucursal.",
+      "huellaRegistradaSinNombre": "Registrada el {{fecha}}. Sirve en todas las cajas activadas de la sucursal.",
+      "huellaQuitar": "Quitar",
+      "huellaQuitarConfirmar": "¿Quitar la huella de {{nombre}}? En todas las cajas tendrá que entrar con su PIN hasta que se la vuelvan a registrar.",
+      "huellaQuitando": "Quitando…",
+      "huellaQuitada": "Huella quitada",
+      "huellaCambio": "La huella ya había cambiado. Revisa la ficha.",
+      "huellaErrorTitle": "No se pudo quitar la huella",
+      "huellaErrorDesc": "Vuelve a intentarlo en un momento."
     },
     "errors": {
       "memberNotFoundTitle": "Miembro no encontrado",

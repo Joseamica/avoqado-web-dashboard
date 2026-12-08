@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, Mail, Calendar, DollarSign, ShoppingCart, Star, Edit3,
-  UserMinus, Trash2, Eye, EyeOff, Download, KeyRound, Building2, TrendingUp, AlertTriangle,
+  UserMinus, Trash2, Eye, EyeOff, Download, KeyRound, Fingerprint, Building2, TrendingUp, AlertTriangle,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -24,7 +24,7 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { StaffRole } from '@/types'
 import { useInvalidarConteosDePuesto } from '@/hooks/useRh'
-import teamService from '@/services/team.service'
+import teamService, { type TeamMemberDetails } from '@/services/team.service'
 import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissions'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -78,6 +78,9 @@ export default function TeamId() {
   const [showEditDialog, setShowEditDialog] = useState(false)
   const [showRemoveDialog, setShowRemoveDialog] = useState(false)
   const [showHardDeleteDialog, setShowHardDeleteDialog] = useState(false)
+  const [showQuitarHuella, setShowQuitarHuella] = useState(false)
+  // isPending de la mutación se actualiza tarde (TanStack agrupa los avisos): un doble clic rápido mandaría dos peticiones.
+  const quitandoHuella = useRef(false)
   const [showPin, setShowPin] = useState(false)
 
   const isSuperadmin = staffInfo?.role === StaffRole.SUPERADMIN
@@ -121,6 +124,32 @@ export default function TeamId() {
     },
     onError: (error: any) => {
       toast({ title: t('toasts.memberRemoveErrorTitle'), description: error.response?.data?.message || t('toasts.memberRemoveErrorDesc'), variant: 'destructive' })
+    },
+  })
+
+  // Huella (hz:45c542ef:D1): se manda la revisión que se ve. El diálogo se queda abierto hasta la respuesta;
+  // con un 503 o un error de red no se escribió nada: sigue abierto, con el error de siempre y el botón activo.
+  const quitarHuellaMutation = useMutation({
+    mutationFn: (revision: string) => teamService.quitarHuella(venueId, memberId!, revision),
+    onSuccess: resultado => {
+      setShowQuitarHuella(false)
+      if (resultado.quitada) {
+        queryClient.setQueryData<TeamMemberDetails>(['team-member', venueId, memberId], antes => antes && { ...antes, huellaDactilar: null })
+        toast({ title: t('detail.labels.huellaQuitada') })
+      } else {
+        toast({ title: t('detail.labels.huellaCambio') })
+      }
+      queryClient.invalidateQueries({ queryKey: ['team-member', venueId, memberId] })
+    },
+    onSettled: () => {
+      quitandoHuella.current = false
+    },
+    onError: (error: any) => {
+      toast({
+        title: t('detail.labels.huellaErrorTitle'),
+        description: error.response?.data?.message || t('detail.labels.huellaErrorDesc'),
+        variant: 'destructive',
+      })
     },
   })
 
@@ -335,6 +364,25 @@ export default function TeamId() {
                 {memberDetails.venue.organization.name} &middot; {memberDetails.venue.name}
               </span>
             </div>
+            {memberDetails.huellaDactilar && (
+              <div className="flex items-center gap-2 mt-1.5 text-sm text-muted-foreground flex-wrap">
+                <Fingerprint className="h-3.5 w-3.5" />
+                <span className="font-medium text-foreground">{t('detail.labels.huella')}</span>
+                <span>
+                  {memberDetails.huellaDactilar.registradaPorNombre
+                    ? t('detail.labels.huellaRegistrada', {
+                        fecha: formatDate(memberDetails.huellaDactilar.registradaAt),
+                        quien: memberDetails.huellaDactilar.registradaPorNombre,
+                      })
+                    : t('detail.labels.huellaRegistradaSinNombre', { fecha: formatDate(memberDetails.huellaDactilar.registradaAt) })}
+                </span>
+                <PermissionGate permission="teams:update">
+                  <Button variant="outline" size="sm" onClick={() => setShowQuitarHuella(true)} className="h-6 px-2 text-xs cursor-pointer">
+                    {t('detail.labels.huellaQuitar')}
+                  </Button>
+                </PermissionGate>
+              </div>
+            )}
           </div>
         </div>
 
@@ -675,6 +723,35 @@ export default function TeamId() {
               <AlertDialogCancel>{t('dialogs.removeCancel')}</AlertDialogCancel>
               <AlertDialogAction onClick={() => { removeTeamMemberMutation.mutate(); setShowRemoveDialog(false) }} disabled={removeTeamMemberMutation.isPending} className="bg-amber-600 hover:bg-amber-700">
                 {removeTeamMemberMutation.isPending ? t('dialogs.deactivating') : t('dialogs.deactivateConfirm')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+
+      {/* ─── Quitar huella ─────────────────────────────── */}
+      {showQuitarHuella && memberDetails.huellaDactilar && (
+        <AlertDialog open onOpenChange={abierto => !abierto && !quitarHuellaMutation.isPending && setShowQuitarHuella(false)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('detail.labels.huella')}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t('detail.labels.huellaQuitarConfirmar', { nombre: `${memberDetails.firstName} ${memberDetails.lastName}` })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={quitarHuellaMutation.isPending}>{t('dialogs.removeCancel')}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={e => {
+                  e.preventDefault() // el diálogo se cierra con la respuesta, no al tocar
+                  if (quitandoHuella.current) return
+                  quitandoHuella.current = true
+                  quitarHuellaMutation.mutate(memberDetails.huellaDactilar!.revision)
+                }}
+                disabled={quitarHuellaMutation.isPending}
+                className="bg-amber-600 hover:bg-amber-700"
+              >
+                {quitarHuellaMutation.isPending ? t('detail.labels.huellaQuitando') : t('detail.labels.huellaQuitar')}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
