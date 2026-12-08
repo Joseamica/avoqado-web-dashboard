@@ -260,6 +260,8 @@
     "resubmit": "Fix and resubmit"
   },
   "items": {
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} items",
     "rawMaterial": "Material",
     "quantityOrdered": "Quantity Ordered",
     "quantityReceived": "Quantity Received"
@@ -442,6 +444,9 @@
   "autoReview": {
     "ordersMenu": "Pedidos",
     "rejectedHelp": "The previous email was rejected. Check the address under Suppliers before sending again.",
+    "providerAccessHelp": "The email service denied access. The order is still pending. Contact support before sending it again.",
+    "providerRateHelp": "The email service reached its sending limit. The order is still pending. Try again later.",
+    "providerUnavailableHelp": "The email service returned an error. The order is still pending. Try again later.",
     "pending": "To send",
     "filter_one": "To send ({{count}})",
     "filter_other": "To send ({{count}})",
@@ -449,6 +454,7 @@
     "needsReview": "Delivery needs review",
     "sendingHelp": "Your confirmation is saved. This page updates when the email is sent.",
     "needsReviewHelp": "The email could not be confirmed. Ask support to check this order before ordering the goods again.",
+    "unconfirmedHelp": "The email service did not confirm whether the order was sent. Check the order number with the supplier before ordering again.",
     "reload": "We could not confirm the outcome. Reopen the order to check its status.",
     "materialChanged": "An ingredient’s name or reorder point changed. Cancel this order and select “Run now” in “Automatic re-ordering”.",
     "recentRejection": "An order for one of these ingredients was rejected in the last 14 days. You can cancel this draft and select “Run now” in “Automatic re-ordering” to prepare an order for ingredients that are eligible.",
@@ -465,6 +471,7 @@
     "disabledHelp": "Automatic reordering is off. Turn it on in “Automatic re-ordering” to send this order.",
     "planRequiredHelp": "Automatic reordering is unavailable on your current plan. Go to Your plan to enable it and send this order.",
     "cancelHelp": "This order will be removed from reminders and the supplier will not receive this email.",
+    "cancelUnconfirmedHelp": "This releases the amount reserved against the daily limit. If the supplier received the email, contact them directly to cancel the purchase.",
     "cancelReason": "Automatic draft cancelled before sending",
     "page_one": "Page {{page}} of {{pages}} · {{count}} order",
     "page_other": "Page {{page}} of {{pages}} · {{count}} orders"

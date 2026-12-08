@@ -56,6 +56,7 @@ export type AutoReorderReview =
       state: 'PENDING'
       reviewKey: string
       previouslyRejected?: boolean
+      rejectionReason?: 'PROVIDER_ACCESS' | 'PROVIDER_RATE_LIMIT' | 'PROVIDER_UNAVAILABLE'
       sendBlockedReason?: 'DISABLED' | 'PLAN_REQUIRED'
       review: {
         orderNumber: string
@@ -345,10 +346,11 @@ export const purchaseOrderService = {
   /**
    * Cancel a purchase order
    */
-  cancelPurchaseOrder: async (venueId: string, poId: string, reason: string, onlyPendingAutoReorder?: boolean) => {
+  cancelPurchaseOrder: async (venueId: string, poId: string, reason: string, expectedAutoReorderState?: boolean | 'NEEDS_REVIEW') => {
     const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/cancel`, {
       reason,
-      onlyPendingAutoReorder,
+      onlyPendingAutoReorder: expectedAutoReorderState === 'NEEDS_REVIEW' ? true : expectedAutoReorderState,
+      ...(expectedAutoReorderState === 'NEEDS_REVIEW' && { onlyUnconfirmedAutoReorder: true }),
     })
     return data
   },

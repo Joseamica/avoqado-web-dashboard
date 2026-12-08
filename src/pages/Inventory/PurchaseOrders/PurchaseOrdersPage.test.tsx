@@ -81,20 +81,20 @@ it('r24-4: retries the count independently when both requests fail', async () =>
     throw new Error('Unavailable')
   })
 
-  expect(await screen.findByRole('button', { name: 'autoReview.pending' })).toBeEnabled()
+  const retry = await screen.findByRole('button', { name: 'autoReview.retryCount' })
+  expect(screen.queryByRole('button', { name: 'autoReview.pending' })).toBeNull()
   countAvailable = true
-  fireEvent.click(await screen.findByRole('button', { name: 'autoReview.retryCount' }))
+  fireEvent.click(retry)
   expect(await screen.findByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
 })
 
-it.each(['loading', 'failed'] as const)('leaves the count off Por enviar when the first request is %s', async state => {
+it.each(['loading', 'failed'] as const)('hides Por enviar without a capability response when the first request is %s', async state => {
   vi.useFakeTimers()
   const orders = mount('?pendientes=1', () => (state === 'failed' ? Promise.reject(new Error('Network Error')) : new Promise(() => {})))
   await act(() => vi.advanceTimersByTimeAsync(30))
 
   expect(orders).toHaveBeenCalledTimes(1)
-  expect(screen.getByRole('button', { name: 'autoReview.pending' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'autoReview.filter 0' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /autoReview\.(pending|filter)/ })).toBeNull()
 })
 
 it('r19-3: waits for the first Por enviar page after leaving the Sent filter', async () => {
@@ -170,4 +170,23 @@ it('refreshes only the pending count in the foreground when the general list mis
   act(() => focusManager.setFocused(false))
   await act(() => vi.advanceTimersByTimeAsync(10_000))
   expect(orders).toHaveBeenCalledTimes(requests)
+})
+
+it.each(['', '?pendientes=1'])('r25-3: an old server never displays or polls Por enviar (%s)', async search => {
+  vi.useFakeTimers()
+  focusManager.setFocused(true)
+  const orders = mount(search, async () => ({ data: returned.data }))
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.queryByRole('button', { name: /autoReview\.(pending|filter)/ })).toBeNull()
+  expect(screen.getByText('PO-TEST-1')).toBeVisible()
+  expect(orders).not.toHaveBeenCalledWith('test-venue', { pendingCountOnly: true })
+  const requests = orders.mock.calls.length
+  await act(() => vi.advanceTimersByTimeAsync(15_000))
+  expect(orders).toHaveBeenCalledTimes(requests)
+})
+
+it('r25-4: displays the line count without loading the order items', async () => {
+  const { items: _items, ...row } = returned.data[0]
+  mount('?pendientes=1', async () => ({ ...returned, data: [{ ...row, _count: { items: 12 } }] }))
+  expect(await screen.findByText('items.count 12')).toBeVisible()
 })

@@ -35,17 +35,30 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
   const queryClient = useQueryClient()
   const lock = useCandado()
   const pending = state.state === 'PENDING'
+  const rejectionReason = pending ? state.rejectionReason : undefined
+  const rejectionText =
+    rejectionReason === 'PROVIDER_ACCESS'
+      ? t('autoReview.providerAccessHelp')
+      : rejectionReason === 'PROVIDER_RATE_LIMIT'
+        ? t('autoReview.providerRateHelp')
+        : rejectionReason === 'PROVIDER_UNAVAILABLE'
+          ? t('autoReview.providerUnavailableHelp')
+          : t('autoReview.rejectedHelp')
+  const needsReview = state.state === 'NEEDS_REVIEW'
+  const canCancel = pending || needsReview
   const sendBlockedReason = pending ? state.sendBlockedReason : undefined
   const refreshFailed = falloDeCarga(orderQuery)
   const cannotSend = orderQuery.isError || orderQuery.isPaused || !!sendBlockedReason
   const mutation = useMutation({
     retry: false,
     mutationFn: (action: 'send' | 'cancel') => {
-      if (state.state !== 'PENDING') throw new Error('Order is no longer pending')
-      if (action === 'send') {
+      if (action === 'send' && pending) {
         return purchaseOrderService.confirmAutoReorder(venueId, orderId, state.reviewKey)
       }
-      return purchaseOrderService.cancelPurchaseOrder(venueId, orderId, t('autoReview.cancelReason'), true)
+      if (action === 'cancel' && canCancel) {
+        return purchaseOrderService.cancelPurchaseOrder(venueId, orderId, t('autoReview.cancelReason'), needsReview ? 'NEEDS_REVIEW' : true)
+      }
+      throw new Error('Order status changed')
     },
     onSettled: () =>
       Promise.all([
@@ -54,7 +67,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
       ]),
   })
   const act = (action: 'send' | 'cancel') => {
-    if (!pending || (action === 'send' && cannotSend)) return
+    if (action === 'send' ? !pending || cannotSend : !canCancel) return
     void lock(() => mutation.mutateAsync(action)).catch(() => undefined)
   }
   const sendError = (mutation.error as { response?: { data?: { code?: string; message?: string } } } | null)?.response?.data
@@ -94,7 +107,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
       )}
       {state.state === 'PENDING' && state.previouslyRejected && !mutation.isError && (
         <Alert>
-          <AlertDescription>{t('autoReview.rejectedHelp')}</AlertDescription>
+          <AlertDescription>{rejectionText}</AlertDescription>
         </Alert>
       )}
       {sendBlockedReason && (
@@ -106,7 +119,7 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
       )}
       {!pending && (
         <Alert>
-          <AlertDescription>{state.state === 'SENDING' ? t('autoReview.sendingHelp') : t('autoReview.needsReviewHelp')}</AlertDescription>
+          <AlertDescription>{state.state === 'SENDING' ? t('autoReview.sendingHelp') : t('autoReview.unconfirmedHelp')}</AlertDescription>
         </Alert>
       )}
       {state.state === 'PENDING' && (
@@ -153,40 +166,42 @@ export function AutoReorderReviewPanel({ venueId, orderId, orderNumber, state, o
             <dt className="font-semibold">{t('autoReview.total')}</dt>
             <dd className="text-right font-semibold">{formatPrice(state.review.total)}</dd>
           </dl>
-          {can('inventory:update') && (
-            <div className="flex flex-wrap justify-end gap-3">
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="outline" size="lg" disabled={mutation.isPending}>
-                    {t('actions.cancelOrder')}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>{t('actions.cancelTitle')}</AlertDialogTitle>
-                    <AlertDialogDescription>{t('autoReview.cancelHelp')}</AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>{t('common:goBack')}</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => act('cancel')}>{t('actions.cancelOrder')}</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-              <Button
-                size="lg"
-                data-tour="purchase-order-send-to-supplier"
-                onClick={() => act('send')}
-                disabled={mutation.isPending || !state.review.to || cannotSend}
-                aria-describedby={
-                  refreshFailed ? 'auto-reorder-refresh-failed' : sendBlockedReason ? 'auto-reorder-send-blocked' : undefined
-                }
-              >
-                {mutation.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
-                {t('autoReview.send')}
-              </Button>
-            </div>
-          )}
         </>
+      )}
+      {canCancel && can('inventory:update') && (
+        <div className="flex flex-wrap justify-end gap-3">
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" size="lg" disabled={mutation.isPending}>
+                {t('actions.cancelOrder')}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('actions.cancelTitle')}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {needsReview ? t('autoReview.cancelUnconfirmedHelp') : t('autoReview.cancelHelp')}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t('common:goBack')}</AlertDialogCancel>
+                <AlertDialogAction onClick={() => act('cancel')}>{t('actions.cancelOrder')}</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          {state.state === 'PENDING' && (
+            <Button
+              size="lg"
+              data-tour="purchase-order-send-to-supplier"
+              onClick={() => act('send')}
+              disabled={mutation.isPending || !state.review.to || cannotSend}
+              aria-describedby={refreshFailed ? 'auto-reorder-refresh-failed' : sendBlockedReason ? 'auto-reorder-send-blocked' : undefined}
+            >
+              {mutation.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+              {t('autoReview.send')}
+            </Button>
+          )}
+        </div>
       )}
     </main>
   )

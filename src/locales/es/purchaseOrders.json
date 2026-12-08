@@ -260,6 +260,8 @@
     "resubmit": "Corregir y reenviar"
   },
   "items": {
+    "count_one": "{{count}} artículo",
+    "count_other": "{{count}} artículos",
     "rawMaterial": "Material",
     "quantityOrdered": "Cantidad Ordenada",
     "quantityReceived": "Cantidad Recibida"
@@ -442,6 +444,9 @@
   "autoReview": {
     "ordersMenu": "Pedidos",
     "rejectedHelp": "El correo anterior fue rechazado. Revisa la dirección de correo en Proveedores antes de volver a enviar.",
+    "providerAccessHelp": "El servicio de correo rechazó el acceso. El pedido sigue por enviar. Contacta a soporte antes de volver a enviarlo.",
+    "providerRateHelp": "El servicio de correo alcanzó su límite de envíos. El pedido sigue por enviar. Inténtalo más tarde.",
+    "providerUnavailableHelp": "El servicio de correo devolvió un error. El pedido sigue por enviar. Inténtalo más tarde.",
     "pending": "Por enviar",
     "filter_other": "Por enviar ({{count}})",
     "filter_one": "Por enviar ({{count}})",
@@ -449,6 +454,7 @@
     "needsReview": "Envío por comprobar",
     "sendingHelp": "La confirmación quedó guardada. Esta pantalla se actualiza cuando el correo sale.",
     "needsReviewHelp": "El correo quedó sin confirmación. Pide a soporte que compruebe este folio antes de volver a pedir la mercancía.",
+    "unconfirmedHelp": "El servicio de correo no confirmó si el pedido salió. Comprueba el folio con el proveedor antes de pedir la mercancía otra vez.",
     "reload": "No pudimos confirmar el resultado. Vuelve a abrir la orden para ver su estado.",
     "materialChanged": "Cambió el nombre o el punto de reorden de un insumo. Cancela este pedido y toca «Ejecutar ahora» en «Re-orden automático».",
     "recentRejection": "Se rechazó un pedido de uno de estos insumos en los últimos 14 días. Puedes cancelar este borrador y tocar «Ejecutar ahora» en «Re-orden automático» para preparar un pedido con los insumos que sí se pueden reordenar.",
@@ -465,6 +471,7 @@
     "disabledHelp": "El reorden automático está apagado. Actívalo en «Re-orden automático» para enviar esta orden.",
     "planRequiredHelp": "El reorden automático no está incluido en tu plan actual. Revisa Tu plan para activarlo y enviar esta orden.",
     "cancelHelp": "La orden se quitará de los recordatorios y el proveedor no recibirá este correo.",
+    "cancelUnconfirmedHelp": "Se liberará el importe reservado del tope diario. Si el proveedor recibió el correo, avísale directamente para cancelar la compra.",
     "cancelReason": "Borrador automático cancelado antes de enviar",
     "page_one": "Página {{page}} de {{pages}} · {{count}} orden",
     "page_other": "Página {{page}} de {{pages}} · {{count}} órdenes"
