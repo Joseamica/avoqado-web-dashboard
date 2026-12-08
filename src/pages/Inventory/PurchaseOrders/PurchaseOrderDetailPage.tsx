@@ -149,6 +149,8 @@ export default function PurchaseOrderDetailPage() {
     }
     socket.on('auto_reorder_order_updated', onOrderUpdated)
     socket.on('connect', refresh)
+    // Catch changes that happened before the first response let us subscribe.
+    void refresh()
     return () => {
       socket.off('auto_reorder_order_updated', onOrderUpdated)
       socket.off('connect', refresh)

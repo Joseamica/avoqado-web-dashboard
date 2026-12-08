@@ -452,7 +452,7 @@
     "pendingLoadError": "No pudimos cargar el contador de «Por enviar».",
     "emailUncertain": "Correo sin confirmar",
     "emailUncertainHelp": "No pudimos confirmar si el correo salió. Pregúntale al proveedor antes de reenviar.",
-    "cancelKeepsCap": "Su importe sigue contando para el tope de hoy.",
+    "cancelKeepsCap": "Su importe sigue contando para el tope del día en que se confirmó.",
     "cancelNotifySupplier": "Si el proveedor ya recibió este pedido, avísale que lo cancelaste.",
     "emailFailed": "El correo no salió",
     "emailRecipientHelp": "El correo no salió: la dirección del proveedor no es válida. Corrígela en Proveedores y vuelve a enviar el correo.",

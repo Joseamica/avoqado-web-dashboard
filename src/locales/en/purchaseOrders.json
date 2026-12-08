@@ -452,7 +452,7 @@
     "pendingLoadError": "We couldn’t load the pending order count.",
     "emailUncertain": "Email not confirmed",
     "emailUncertainHelp": "We couldn’t confirm whether the email was sent. Check with the supplier before resending.",
-    "cancelKeepsCap": "Its amount still counts toward today’s spending limit.",
+    "cancelKeepsCap": "Its amount still counts toward the spending limit for the day it was confirmed.",
     "cancelNotifySupplier": "If the supplier already received this order, let them know you cancelled it.",
     "emailFailed": "Email was not sent",
     "emailRecipientHelp": "The email was not sent: the supplier’s address is invalid. Correct it in Suppliers and resend the email.",

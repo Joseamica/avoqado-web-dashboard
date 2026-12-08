@@ -145,16 +145,17 @@ it.each(['FAILED', 'SENT'] as const)('b17: refreshes an open order when the emai
     socket.emit('auto_reorder_order_updated', { venueId: 'venue', purchaseOrderId: 'other-order' })
   })
   await act(() => vi.advanceTimersByTimeAsync(30))
-  expect(getOrder).toHaveBeenCalledTimes(1)
+  expect(getOrder).toHaveBeenCalledTimes(2)
   act(() => {
     socket.emit('auto_reorder_order_updated', { venueId: 'venue', purchaseOrderId: 'po' })
   })
   await act(() => vi.advanceTimersByTimeAsync(30))
   expect(screen.getByText(state === 'FAILED' ? 'autoReview.emailServiceHelp' : 'autoReview.emailSent')).toBeVisible()
+  if (state === 'FAILED') expect(screen.getByRole('button', { name: 'autoReview.resendEmail' })).toBeEnabled()
   expect(screen.getByText('statuses.SENT')).toBeVisible()
-  expect(getOrder).toHaveBeenCalledTimes(2)
+  expect(getOrder).toHaveBeenCalledTimes(3)
   await act(() => vi.advanceTimersByTimeAsync(180_000))
-  expect(getOrder).toHaveBeenCalledTimes(2)
+  expect(getOrder).toHaveBeenCalledTimes(3)
 })
 
 it.each([false, true])('r27-4: finds a late acceptance on focus without polling a failed email (uncertain: %s)', async uncertain => {
@@ -169,7 +170,7 @@ it.each([false, true])('r27-4: finds a late acceptance on focus without polling 
   const getOrder = vi.mocked(purchaseOrderService.getPurchaseOrder)
   getOrder.mockResolvedValue({ success: true, data: { ...sent, autoReorderReview: { state: 'SENT', delivered: true } } })
   await act(() => vi.advanceTimersByTimeAsync(180_000))
-  expect(getOrder).toHaveBeenCalledTimes(1)
+  expect(getOrder).toHaveBeenCalledTimes(2)
   act(() => focusManager.setFocused(false))
   act(() => focusManager.setFocused(true))
   await act(() => vi.advanceTimersByTimeAsync(30))
@@ -201,11 +202,11 @@ it('picks up a permanent bounce after acceptance even when the venue socket miss
     success: true,
     data: { ...sent, autoReorderReview: { state: 'FAILED', reason: 'RECIPIENT', revision: 0 } },
   })
-  await act(() => vi.advanceTimersByTimeAsync(180_000))
+  await act(() => vi.advanceTimersByTimeAsync(181_000))
   expect(screen.getByText('autoReview.emailRecipientHelp')).toBeVisible()
   expect(screen.getByText('statuses.SENT')).toBeVisible()
   await act(() => vi.advanceTimersByTimeAsync(180_000))
-  expect(getOrder).toHaveBeenCalledTimes(2)
+  expect(getOrder).toHaveBeenCalledTimes(3)
 })
 
 it.each([true, false])('shows Reenviar correo for an editable failed email (%s)', async can => {
@@ -258,7 +259,7 @@ it.each([
     act(() => focusManager.setFocused(false))
     getOrder.mockResolvedValue({ success: true, data: updated })
     await act(() => vi.advanceTimersByTimeAsync(180_000))
-    expect(getOrder).toHaveBeenCalledTimes(1)
+    expect(getOrder).toHaveBeenCalledTimes(2)
 
     act(() => focusManager.setFocused(true))
     await act(() => vi.advanceTimersByTimeAsync(30))
@@ -266,10 +267,10 @@ it.each([
     const send = screen.queryByRole('button', { name: 'autoReview.send' })
     if (change === 'disabled') expect(send).toBeDisabled()
     else expect(send).not.toBeInTheDocument()
-    expect(getOrder).toHaveBeenCalledTimes(2)
+    expect(getOrder).toHaveBeenCalledTimes(3)
 
     await act(() => vi.advanceTimersByTimeAsync(180_000))
-    expect(getOrder).toHaveBeenCalledTimes(2)
+    expect(getOrder).toHaveBeenCalledTimes(3)
   },
 )
 
@@ -283,7 +284,7 @@ it('r21-3: a failed focus refresh disables sending until the order is reloaded',
   act(() => focusManager.setFocused(false))
   getOrder.mockRejectedValueOnce(new Error('Network Error'))
   act(() => focusManager.setFocused(true))
-  await waitFor(() => expect(getOrder).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(getOrder).toHaveBeenCalledTimes(3))
   expect(await screen.findByText('loadFailure.partial')).toBeVisible()
   expect(button).toBeDisabled()
   expect(button).toHaveAccessibleDescription(/loadFailure.partial/)
@@ -292,7 +293,7 @@ it('r21-3: a failed focus refresh disables sending until the order is reloaded',
 
   fireEvent.click(screen.getByRole('button', { name: 'retry' }))
   await waitFor(() => expect(button).toBeEnabled())
-  expect(getOrder).toHaveBeenCalledTimes(3)
+  expect(getOrder).toHaveBeenCalledTimes(4)
   expect(screen.queryByText('loadFailure.partial')).not.toBeInTheDocument()
 })
 
@@ -361,6 +362,28 @@ it('r29-1: a branch event removes the send action when another manager cancels t
   expect(screen.queryByRole('button', { name: 'autoReview.send' })).not.toBeInTheDocument()
 })
 
+it('r30-3: shows the cancellation issued before the first read returns', async () => {
+  type OrderResponse = Awaited<ReturnType<typeof purchaseOrderService.getPurchaseOrder>>
+  let returnFirstRead!: (response: OrderResponse) => void
+  const initial = new Promise<OrderResponse>(resolve => {
+    returnFirstRead = resolve
+  })
+  const getOrder = vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockReturnValueOnce(initial)
+  mount(pendingOrder)
+  await waitFor(() => expect(getOrder).toHaveBeenCalledTimes(1))
+  getOrder.mockResolvedValue({
+    success: true,
+    data: { ...pendingOrder, status: PurchaseOrderStatus.CANCELLED, autoReorderReview: undefined },
+  })
+  await act(async () => {
+    socket.emit('auto_reorder_order_updated', { venueId: 'venue', purchaseOrderId: 'po' })
+    returnFirstRead({ success: true, data: pendingOrder })
+  })
+  expect(await screen.findByText('statuses.CANCELLED')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'autoReview.send' })).not.toBeInTheDocument()
+  expect(getOrder).toHaveBeenCalledTimes(2)
+})
+
 it.each([PurchaseOrderStatus.SENT, PurchaseOrderStatus.CONFIRMED, PurchaseOrderStatus.RECEIVED, PurchaseOrderStatus.CANCELLED])(
   'r29-1: rereads a %s automatic order on focus without polling after delivery',
   async status => {
@@ -376,13 +399,13 @@ it.each([PurchaseOrderStatus.SENT, PurchaseOrderStatus.CONFIRMED, PurchaseOrderS
     const nextStatus = status === PurchaseOrderStatus.CANCELLED ? PurchaseOrderStatus.RECEIVED : PurchaseOrderStatus.CANCELLED
     getOrder.mockResolvedValue({ success: true, data: { ...before, status: nextStatus } })
     await act(() => vi.advanceTimersByTimeAsync(180_000))
-    expect(getOrder).toHaveBeenCalledTimes(1)
+    expect(getOrder).toHaveBeenCalledTimes(2)
 
     act(() => focusManager.setFocused(false))
     act(() => focusManager.setFocused(true))
     await act(() => vi.advanceTimersByTimeAsync(30))
     expect(screen.getByText(`statuses.${nextStatus}`)).toBeVisible()
-    expect(getOrder).toHaveBeenCalledTimes(2)
+    expect(getOrder).toHaveBeenCalledTimes(3)
   },
 )
 
