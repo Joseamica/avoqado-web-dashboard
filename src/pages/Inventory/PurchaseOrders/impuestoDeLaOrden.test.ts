@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   aCentavos,
+  centavosDelRenglon,
+  subtotalDeRenglones,
   tarifasEditables,
   tasaDeCuatroDecimales,
   tasaDeImporteFijo,
@@ -67,5 +69,27 @@ describe('tarifasEditables (Codex r3 #4)', () => {
 describe('totalesDeLaOrden con lo que manda el SERVIDOR', () => {
   it('la tasa de una orden guardada llega como texto y se lee igual', () => {
     expect(totalesDeLaOrden(100, '0.1600' as never, '0.0500' as never)).toEqual({ subtotal: 100, impuesto: 16, comision: 5, total: 121 })
+  })
+})
+
+describe('centavosDelRenglon (D51 r4 #3 y #4)', () => {
+  it('🔴 1.001 kg × $5 = $5.01, sin el ruido del flotante (5.005 → 5.00 con flotantes)', () => {
+    expect(centavosDelRenglon(1.001, 5)).toBe(501)
+  })
+  it('🔴 cada renglón al centavo y el subtotal es su suma: dos de 0.5 × $2.01 = $1.01 + $1.01 = $2.02', () => {
+    expect(centavosDelRenglon(0.5, 2.01)).toBe(101)
+    expect(
+      subtotalDeRenglones([
+        { cantidad: 0.5, precio: 2.01 },
+        { cantidad: 0.5, precio: 2.01 },
+      ]),
+    ).toBe(2.02)
+  })
+  it('la cantidad va a 3 decimales y el precio a 8, como sus columnas: 1.00049 kg × $500 = $500.00; 0.9996 kg × $10.014 = $10.01', () => {
+    expect(centavosDelRenglon(1.00049, 500)).toBe(50000)
+    expect(centavosDelRenglon(0.9996, 10.014)).toBe(1001)
+  })
+  it('lo que no se pudo leer cuenta como 0', () => {
+    expect(centavosDelRenglon(Number.NaN, 5)).toBe(0)
   })
 })

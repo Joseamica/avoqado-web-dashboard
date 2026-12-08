@@ -21,6 +21,38 @@ export const aCentavos = (n: number) => {
   return (Math.sign(n) * centavos) / 100
 }
 
+/**
+ * Un número a entero escalado por 10^d, con la mitad hacia arriba sobre su forma DECIMAL (como Postgres guarda la columna), sin el
+ * ruido del punto flotante.
+ */
+function aEscala(n: number, d: number): bigint {
+  if (!Number.isFinite(n) || n === 0) return BigInt(0)
+  const texto = String(Math.abs(n))
+  const signo = BigInt(Math.sign(n))
+  if (texto.includes('e')) return signo * BigInt(Math.round(Math.abs(n) * 10 ** d))
+  const [entero, decimales = ''] = texto.split('.')
+  const truncado = BigInt(entero + (decimales + '0'.repeat(d)).slice(0, d))
+  return signo * (truncado + BigInt(Number(decimales[d] ?? 0) >= 5 ? 1 : 0))
+}
+
+/**
+ * El importe de UN renglón en centavos, como lo guarda el SERVIDOR (`importeDelRenglon`): cantidad a 3 decimales × precio a 8, al
+ * centavo con la mitad hacia arriba, en enteros exactos. El subtotal es la SUMA de estos importes, como el CFDI (D51 r4 #3 y #4:
+ * con flotantes 1.001 × $5 decía $5.80 contra $5.81 guardados, y dos renglones de $1.01 sumaban $2.01).
+ */
+export function centavosDelRenglon(cantidad: number, precio: number): number {
+  const producto = aEscala(cantidad, 3) * aEscala(precio, 8) // escala 10^11
+  const unCentavo = BigInt(1_000_000_000)
+  const mitad = BigInt(500_000_000)
+  const absoluto = producto < BigInt(0) ? -producto : producto
+  const centavos = Number((absoluto + mitad) / unCentavo)
+  return producto < BigInt(0) ? -centavos : centavos
+}
+
+/** El subtotal que guardará el SERVIDOR: la suma de los importes de los renglones (cada uno al centavo). */
+export const subtotalDeRenglones = (renglones: Array<{ cantidad: number; precio: number }>) =>
+  renglones.reduce((suma, r) => suma + centavosDelRenglon(r.cantidad, r.precio), 0) / 100
+
 type Impuesto = { enabled?: boolean; type?: 'percentage' | 'fixed'; rate?: number; amount?: number } | undefined
 
 /** La tasa que se manda al SERVIDOR (0 si el impuesto está apagado). */

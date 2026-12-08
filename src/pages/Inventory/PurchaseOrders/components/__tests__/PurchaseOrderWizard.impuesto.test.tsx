@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -271,5 +271,68 @@ describe('Orden de compra: impuesto', () => {
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createError', variant: 'destructive' }))
     expect(toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 el resumen suma renglón por renglón como el SERVIDOR: 1.001 kg × $5 al 16 % = $5.01 + $0.80 = $5.81 (D51 r4 #3)', async () => {
+    abrir(orden({ items: [{ rawMaterialId: 'rm1', quantityOrdered: '1.001', unitPrice: '5', unit: 'KILOGRAM' }] }), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    const totales = within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!)
+    expect(totales.getByText('$5.01')).toBeInTheDocument()
+    expect(totales.getByText('$0.80')).toBeInTheDocument()
+    expect(totales.getByText('$5.81')).toBeInTheDocument()
+  })
+
+  it('🔴 dos renglones de 0.5 kg × $2.01 dicen $1.01 cada uno y el subtotal es su suma, $2.02 (D51 r4 #4)', async () => {
+    abrir(
+      orden({
+        items: [
+          { rawMaterialId: 'rm1', quantityOrdered: '0.5', unitPrice: '2.01', unit: 'KILOGRAM' },
+          { rawMaterialId: 'rm2', quantityOrdered: '0.5', unitPrice: '2.01', unit: 'KILOGRAM' },
+        ],
+      }),
+      'duplicar',
+    )
+    await screen.findByText('IVA (16%)')
+    expect(screen.getAllByText('$1.01')).toHaveLength(2)
+    const totales = within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!)
+    expect(totales.getByText('$2.02')).toBeInTheDocument()
+  })
+
+  it('🔴 «Crear Orden» sigue apagado mientras la pasa a «Confirmada»: un segundo toque no crea otra orden (D51 r4 #1)', async () => {
+    const user = userEvent.setup()
+    let confirmar!: (v: unknown) => void
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockImplementation(() => new Promise(r => (confirmar = r)) as never)
+    abrir(orden(), 'duplicar')
+    await screen.findByText('IVA (16%)')
+    const crear = screen.getByRole('button', { name: 'wizard.submit' })
+    await user.click(crear)
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledWith('ven1', 'po2', { status: 'CONFIRMED' }))
+    expect(crear).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'wizard.saveDraft' })).toBeDisabled()
+    await user.click(crear)
+    expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1)
+    confirmar({ data: {} })
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createSuccess' }))
+    expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 el aviso de un alta fallida no espera a que se recargue la lista de órdenes (D51 r4 #7)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue({ response: { status: 400, data: { message: 'x' } } })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // Una lista de órdenes que tarda en contestar (red lenta): su recarga no termina durante la prueba.
+    const ListaLenta = () => {
+      useQuery({ queryKey: ['purchase-orders', 'ven1'], queryFn: () => new Promise(() => {}) })
+      return null
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <ListaLenta />
+        <PurchaseOrderWizard open mode="create" duplicateFrom={orden()} onClose={() => {}} />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createError', variant: 'destructive' }))
   })
 })

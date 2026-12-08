@@ -22,7 +22,15 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CampoNumero } from './CampoNumero'
-import { aCentavos, tarifasEditables, tasaDeImporteFijo, tasaDelImpuesto, totalesDeLaOrden } from '../impuestoDeLaOrden'
+import {
+  aCentavos,
+  centavosDelRenglon,
+  subtotalDeRenglones,
+  tarifasEditables,
+  tasaDeImporteFijo,
+  tasaDelImpuesto,
+  totalesDeLaOrden,
+} from '../impuestoDeLaOrden'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent } from '@/components/ui/card'
@@ -371,7 +379,10 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   // para quien toca «Crear Orden» (antes salía «creada» dos veces, o «creada» y luego un error de «aprobación»).
   const createMutation = useMutation({
     mutationFn: (data: CreatePurchaseOrderDto) => purchaseOrderService.createPurchaseOrder(venue!.id, data),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['purchase-orders'] }),
+    // Sin esperar la recarga de la lista: el aviso del alta no puede quedarse esperando a una lista lenta (D51 r4 #7).
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
+    },
   })
 
   const updateMutation = useMutation({
@@ -431,12 +442,20 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
 
   // D43 (Codex r2 #3 y #4): el resumen suma sólo los renglones que se mandan (con artículo) y hace las cuentas del SERVIDOR. Al
   // editar, el impuesto y la comisión son los de la orden: se cambian en «Editar impuesto y comisión», una sola escritura.
-  const subtotal = formItems
-    .filter(item => item.rawMaterialId || item.productId)
-    .reduce((sum, item) => sum + (Number(item.quantityOrdered) || 0) * (Number(item.unitPrice) || 0), 0)
+  // Cada renglón al centavo y el subtotal es su suma, como el SERVIDOR (D51 r4 #3 y #4).
+  const subtotal = subtotalDeRenglones(
+    formItems
+      .filter(item => item.rawMaterialId || item.productId)
+      .map(item => ({ cantidad: Number(item.quantityOrdered) || 0, precio: Number(item.unitPrice) || 0 })),
+  )
   const tasa = isEditMode ? Number(purchaseOrder.taxRate ?? 0) : tasaDelImpuesto(formTax, subtotal)
   const comisionDeLaOrden = isEditMode ? Number(purchaseOrder.commissionRate ?? 0) : 0
   const totales = totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
+
+  // D51 r4 #1: «Crear Orden» crea y después la pasa a «Confirmada» con otra llamada. Los botones se quedan apagados hasta que termina
+  // TODO (con sólo `isPending` del alta se volvían a prender mientras se confirmaba, y un segundo toque creaba otra orden).
+  const [creando, setCreando] = useState(false)
+  const creandoAhora = useRef(false)
 
   // Handlers
   const handleClose = useCallback(() => {
@@ -445,6 +464,44 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     setSupplierSearchValue('')
     onClose()
   }, [form, onClose])
+
+  const crearYConfirmar = useCallback(
+    async (dto: CreatePurchaseOrderDto, saveAsDraft: boolean) => {
+      let creada: { id?: string } | undefined
+      try {
+        creada = (await createMutation.mutateAsync(dto))?.data
+      } catch (error) {
+        if (guardadoSinConfirmar(error)) {
+          // Pudo quedar creada: se cierra y la lista se relee, para que la revise antes de volver a crearla (D51, Codex r3 #5).
+          toast({ description: t('messages.unconfirmedCreate'), variant: 'destructive' })
+          handleClose()
+          return
+        }
+        toast({ description: t('messages.createError'), variant: 'destructive' })
+        return
+      }
+
+      // «Crear Orden» la deja lista para recibir (CONFIRMED), saltando APPROVED → SENT; «Guardar borrador» no.
+      if (!saveAsDraft && creada?.id) {
+        try {
+          await purchaseOrderService.updatePurchaseOrder(venue!.id, creada.id, { status: PurchaseOrderStatus.CONFIRMED })
+        } catch {
+          // La orden YA existe (como borrador, o confirmada si se perdió la respuesta): se cierra y se dice que se revise.
+          toast({ description: t('messages.createdNotConfirmed'), variant: 'destructive' })
+          handleClose()
+          onSuccess?.()
+          return
+        } finally {
+          queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue!.id] })
+          queryClient.invalidateQueries({ queryKey: ['purchase-order', venue!.id, creada.id] })
+        }
+      }
+      toast({ description: t('messages.createSuccess') })
+      handleClose()
+      onSuccess?.()
+    },
+    [createMutation, toast, t, venue, queryClient, handleClose, onSuccess],
+  )
 
   const handleSubmit = useCallback(
     async (saveAsDraft: boolean) => {
@@ -485,7 +542,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       // La tasa que guarda el SERVIDOR, la misma del resumen (al editar, el SERVIDOR conserva la de la orden).
       const taxRate = tasaDelImpuesto(
         values.tax,
-        validItems.reduce((sum, item) => sum + Number(item.quantityOrdered) * Number(item.unitPrice), 0),
+        subtotalDeRenglones(validItems.map(item => ({ cantidad: Number(item.quantityOrdered), precio: Number(item.unitPrice) }))),
       )
 
       const dto: CreatePurchaseOrderDto = {
@@ -521,40 +578,17 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         return
       }
 
-      let creada: { id?: string } | undefined
+      if (creandoAhora.current) return
+      creandoAhora.current = true
+      setCreando(true)
       try {
-        creada = (await createMutation.mutateAsync(dto))?.data
-      } catch (error) {
-        if (guardadoSinConfirmar(error)) {
-          // Pudo quedar creada: se cierra y la lista se relee, para que la revise antes de volver a crearla (D51, Codex r3 #5).
-          toast({ description: t('messages.unconfirmedCreate'), variant: 'destructive' })
-          handleClose()
-          return
-        }
-        toast({ description: t('messages.createError'), variant: 'destructive' })
-        return
+        await crearYConfirmar(dto, saveAsDraft)
+      } finally {
+        creandoAhora.current = false
+        setCreando(false)
       }
-
-      // «Crear Orden» la deja lista para recibir (CONFIRMED), saltando APPROVED → SENT; «Guardar borrador» no.
-      if (!saveAsDraft && creada?.id) {
-        try {
-          await purchaseOrderService.updatePurchaseOrder(venue!.id, creada.id, { status: PurchaseOrderStatus.CONFIRMED })
-        } catch {
-          // La orden YA existe (como borrador, o confirmada si se perdió la respuesta): se cierra y se dice que se revise.
-          toast({ description: t('messages.createdNotConfirmed'), variant: 'destructive' })
-          handleClose()
-          onSuccess?.()
-          return
-        } finally {
-          queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue!.id] })
-          queryClient.invalidateQueries({ queryKey: ['purchase-order', venue!.id, creada.id] })
-        }
-      }
-      toast({ description: t('messages.createSuccess') })
-      handleClose()
-      onSuccess?.()
     },
-    [form, createMutation, updateMutation, isEditMode, toast, t, venue, queryClient, handleClose, onSuccess],
+    [form, updateMutation, isEditMode, toast, t, crearYConfirmar],
   )
 
   // «Toda la familia»: el renglón toma la primera variante comprable que no esté ya en otro renglón y se agrega un renglón
@@ -662,7 +696,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
               type="button"
               variant="outline"
               onClick={() => handleSubmit(true)}
-              disabled={createMutation.isPending}
+              disabled={creando || createMutation.isPending}
               className="rounded-full"
               data-tour="po-wizard-save-draft"
             >
@@ -672,11 +706,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={createMutation.isPending || updateMutation.isPending}
+            disabled={creando || createMutation.isPending || updateMutation.isPending}
             className="rounded-full"
             data-tour="po-wizard-submit"
           >
-            {(createMutation.isPending || updateMutation.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {(creando || createMutation.isPending || updateMutation.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {isEditMode ? t('actions.save') : t('wizard.submit')}
           </Button>
         </div>
@@ -1055,7 +1089,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                       const item = form.watch(`items.${index}`)
                       const qty = Number(item?.quantityOrdered) || 0
                       const price = Number(item?.unitPrice) || 0
-                      const itemSubtotal = qty * price
+                      const itemSubtotal = centavosDelRenglon(qty, price) / 100
                       // El artículo puede ser insumo o mercancía de reventa: se busca
                       // por el id que traiga el renglón, sea cual sea.
                       const idSeleccionado = item?.rawMaterialId || item?.productId || ''

@@ -84,9 +84,16 @@ export default function PurchaseOrderDetailPage() {
   const [editingFees, setEditingFees] = useState({ taxRate: 0, commissionRate: 0 })
   // Al pasar a otra orden sin salir de la pantalla, el diálogo se cierra: sus tasas y su versión eran de la anterior (D51, Codex r2 #5).
   useEffect(() => setEditFeesOpen(false), [poId])
-  // La orden que está en pantalla AHORA: la respuesta de un guardado de otra orden no cierra este diálogo (D51, Codex r3 #4).
-  const ordenEnPantalla = useRef(poId)
+  // La orden que está en pantalla AHORA: la respuesta de un guardado de otra orden no cierra este diálogo (D51, Codex r3 #4). Al salir
+  // del detalle queda vacía: la respuesta que llega después avisa con su folio (D51 r4 #6).
+  const ordenEnPantalla = useRef<string | undefined>(poId)
   ordenEnPantalla.current = poId
+  useEffect(() => {
+    ordenEnPantalla.current = poId
+    return () => {
+      ordenEnPantalla.current = undefined
+    }
+  }, [poId])
 
   // hz:a66e7173:D14 (founder 4-dic «A») · Lo que el usuario capturó y todavía no se guarda: CUÁNTOS LLEGARON AHORA de cada
   // renglón (nunca el total), y los cambios de estado (Dañado / No se tramitará). Sólo el usuario los borra («Deshacer», «Recibir
@@ -223,33 +230,36 @@ export default function PurchaseOrderDetailPage() {
   // Mutation to update fees
   const updateFeesMutation = useMutation({
     // D51: con la versión con que se abrió la orden; si cambió mientras tanto, el SERVIDOR no guarda encima.
-    mutationFn: ({ orden, ...fees }: { orden: string; taxRate?: number; commissionRate?: number }) =>
+    mutationFn: ({ orden, folio: _folio, ...fees }: { orden: string; folio?: string; taxRate?: number; commissionRate?: number }) =>
       purchaseOrderService.updatePurchaseOrderFees(venue!.id, orden, { ...fees, version: versionDeTarifas.current }),
-    onSuccess: (_respuesta, { orden }) => {
+    // Si ya no estás en esa orden (pasaste a otra o saliste del detalle), el aviso sale igual con el folio de la orden y no toca lo
+    // que está en pantalla: antes se perdía, o salía en otra orden sin decir de cuál era (D51 r4 #6).
+    onSuccess: (_respuesta, { orden, folio }) => {
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, orden] })
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
-      if (orden !== ordenEnPantalla.current) return
+      if (orden !== ordenEnPantalla.current) {
+        toast({ title: folio, description: t('actions.updateFeesSuccess') })
+        return
+      }
       toast({ description: t('actions.updateFeesSuccess') })
       setEditFeesOpen(false)
     },
-    onError: (error: any, { orden }) => {
+    onError: (error: any, { orden, folio }) => {
       const conRespuestaIncierta = ordenCambioMientrasLaEditabas(error) || guardadoSinConfirmar(error)
       if (conRespuestaIncierta) queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, orden] })
-      if (orden !== ordenEnPantalla.current) return
+      const enPantalla = orden === ordenEnPantalla.current
+      const avisar = (aviso: { description: string; variant: 'destructive' }) => toast(enPantalla ? aviso : { title: folio, ...aviso })
       if (ordenCambioMientrasLaEditabas(error)) {
-        setEditFeesOpen(false)
-        toast({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
+        if (enPantalla) setEditFeesOpen(false)
+        avisar({ description: t('messages.changedWhileEditing'), variant: 'destructive' })
         return
       }
       if (guardadoSinConfirmar(error)) {
-        setEditFeesOpen(false)
-        toast({ description: t('messages.unconfirmedSave'), variant: 'destructive' })
+        if (enPantalla) setEditFeesOpen(false)
+        avisar({ description: t('messages.unconfirmedSave'), variant: 'destructive' })
         return
       }
-      toast({
-        description: error.response?.data?.message || t('actions.updateFeesError'),
-        variant: 'destructive',
-      })
+      avisar({ description: error.response?.data?.message || t('actions.updateFeesError'), variant: 'destructive' })
     },
   })
 
@@ -424,7 +434,9 @@ export default function PurchaseOrderDetailPage() {
   // Open edit fees dialog
   // D51 (Codex r3 #3): mientras la orden se vuelve a pedir (tras conciliar una factura, por ejemplo) no se abre: con la versión de
   // antes, «Guardar» daba un «La orden cambió mientras la editabas» falso.
-  const recargando = purchaseOrderQuery.isFetching
+  // Y si la recarga FALLÓ, la orden en pantalla puede estar vieja: «Editar» y «Editar tarifas» siguen apagados hasta que «Reintentar»
+  // la lea bien (D51 r4 #5: con la versión de antes, «Guardar» daba «La orden cambió mientras la editabas»).
+  const recargando = purchaseOrderQuery.isFetching || purchaseOrderQuery.isRefetchError
   const openEditFees = () => {
     if (purchaseOrder && !recargando) {
       setEditingFees({
@@ -443,6 +455,7 @@ export default function PurchaseOrderDetailPage() {
     if (!tarifasValidas || !poId) return
     updateFeesMutation.mutate({
       orden: poId,
+      folio: purchaseOrder?.orderNumber,
       // Con 4 decimales, como la guarda el SERVIDOR (Codex r2 #4: 16.65 / 100 = 0.16649999999999998 daba un centavo menos).
       taxRate: tasaDeCuatroDecimales(editingFees.taxRate / 100),
       commissionRate: tasaDeCuatroDecimales(editingFees.commissionRate / 100),

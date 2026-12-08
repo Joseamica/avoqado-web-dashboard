@@ -765,3 +765,82 @@ it('🔴 la respuesta del guardado de la orden A no cierra «Editar tarifas» de
   expect(screen.getByText('actions.editFeesTitle')).toBeInTheDocument()
   expect(toast).not.toHaveBeenCalledWith({ description: 'actions.updateFeesSuccess' })
 })
+
+it('🔴 si la recarga de la orden falla, «Editar tarifas» queda apagado hasta que se lea bien: con la versión vieja daría un 409 falso (D51 r4 #5)', async () => {
+  const client = mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  const boton = (await screen.findByText('actions.editFees')).closest('button')!
+  await waitFor(() => expect(boton).toBeEnabled())
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+  await client.invalidateQueries({ queryKey: ['purchase-order'] }).catch(() => undefined)
+  await waitFor(() => expect(boton).toBeDisabled())
+  fireEvent.click(boton)
+  expect(screen.queryByText('actions.editFeesTitle')).toBeNull()
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({ data: { ...order, status: PurchaseOrderStatus.DRAFT } } as any)
+  await client.invalidateQueries({ queryKey: ['purchase-order'] })
+  await waitFor(() => expect(boton).toBeEnabled())
+})
+
+function montarConDosOrdenes() {
+  vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async (_venueId: string, id: string) =>
+      ({ data: { ...order, id, orderNumber: id === 'po' ? 'OC-A' : 'OC-B', status: PurchaseOrderStatus.DRAFT } }) as any,
+  )
+  const Ir = () => {
+    const navigate = useNavigate()
+    return (
+      <>
+        <button onClick={() => navigate('/orders/po-b')}>ir a otra</button>
+        <button onClick={() => navigate('/lista')}>ir a la lista</button>
+      </>
+    )
+  }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/orders/po']}>
+        <Routes>
+          <Route
+            path="/orders/:poId"
+            element={
+              <>
+                <PurchaseOrderDetailPage />
+                <Ir />
+              </>
+            }
+          />
+          <Route path="/lista" element={<p>lista de órdenes</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+it('🔴 el aviso del guardado de la orden A sale aunque ya estés en la orden B, con el folio de A y sin cerrar el diálogo de B (D51 r4 #6)', async () => {
+  let contestarA!: (v: unknown) => void
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockImplementationOnce(() => new Promise(r => (contestarA = r)) as never)
+  montarConDosOrdenes()
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(purchaseOrderService.updatePurchaseOrderFees).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByText('ir a otra', { selector: 'button' }))
+  const botonB = (await screen.findByText('actions.editFees')).closest('button')!
+  await waitFor(() => expect(botonB).toBeEnabled())
+  fireEvent.click(botonB)
+  expect(await screen.findByText('actions.editFeesTitle')).toBeInTheDocument()
+  contestarA({ success: true })
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-A', description: 'actions.updateFeesSuccess' }))
+  expect(screen.getByText('actions.editFeesTitle')).toBeInTheDocument()
+})
+
+it('🔴 si saliste del detalle antes de que contestara, el aviso sale con el folio de la orden (D51 r4 #6)', async () => {
+  let contestarA!: (v: unknown) => void
+  vi.spyOn(purchaseOrderService, 'updatePurchaseOrderFees').mockImplementationOnce(() => new Promise(r => (contestarA = r)) as never)
+  montarConDosOrdenes()
+  fireEvent.click(await screen.findByText('actions.editFees'))
+  fireEvent.click(await screen.findByText('actions.save'))
+  await waitFor(() => expect(purchaseOrderService.updatePurchaseOrderFees).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByText('ir a la lista', { selector: 'button' }))
+  await screen.findByText('lista de órdenes')
+  contestarA({ success: true })
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-A', description: 'actions.updateFeesSuccess' }))
+})
