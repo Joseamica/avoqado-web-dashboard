@@ -58,7 +58,7 @@ it.each([
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-it.each(['1,500', '12.50\t2', '1.250,50', 'abc'])('🔴 pegar «%s» no pega nada y lo dice: no se adivina', pegado => {
+it.each(['1,500', '1.250,50', '1,5%', '12,50 kg'])('🔴 pegar «%s» no pega nada y lo dice: no se adivina', pegado => {
   const { campo, pegar, alCambiar } = montar({ defaultValue: '7' })
   expect(pegar(pegado)).toBe(false)
   expect(campo.value).toBe('7')
@@ -66,9 +66,28 @@ it.each(['1,500', '12.50\t2', '1.250,50', 'abc'])('🔴 pegar «%s» no pega nad
   expect(screen.getByRole('alert').textContent).toBe(`numberInput.notPasted:${pegado.trim()}`)
 })
 
-it.each(['12.5', ' 1500\n', '-3', '1e3'])('un número llano («%s») lo pega el navegador, como siempre', pegado => {
+// Sin coma no se toca nada: Chrome ya pegaba bien «15%» (queda 15) y «+5» (Codex N r1 #3).
+it.each(['12.5', ' 1500\n', '-3', '1e3', '15%', '+5', 'abc', '12.50\t2'])('sin coma («%s») lo pega el navegador, como siempre', pegado => {
   const { pegar } = montar()
   expect(pegar(pegado)).toBe(true)
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('🔴 lo pegado reemplaza lo que había: pegar «2,25» sobre «6.5» deja 2.25, nunca 6.5225 (Codex N r1 #4)', () => {
+  const { campo, pegar } = montar({ defaultValue: '6.5' })
+  pegar('2,25')
+  expect(campo.value).toBe('2.25')
+})
+
+it('el aviso no es una ventana: no roba el foco, no atrapa Escape ni los toques (Codex N r1 #2 y #6)', () => {
+  const { campo, teclear } = montar()
+  campo.focus()
+  teclear(',', false)
+  const aviso = screen.getByRole('alert')
+  expect(aviso.className).toContain('pointer-events-none')
+  expect(document.activeElement).toBe(campo)
+  expect(document.querySelector('[data-radix-popper-content-wrapper], [data-radix-focus-guard]')).toBeNull()
+  act(() => void window.dispatchEvent(new Event('scroll'))) // al moverse la pantalla se quita: ya no estaría junto al campo
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
