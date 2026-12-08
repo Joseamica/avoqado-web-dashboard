@@ -30,11 +30,11 @@ export function PurchaseUnitSelect({ venueId, rawMaterialId, baseUnitLabel, valu
     staleTime: 5 * 60 * 1000,
   })
 
-  // Sin presentaciones → el sufijo de unidad de toda la vida.
+  const selectedUnitLabel = value || baseUnitLabel
   if (!presentations || presentations.length === 0) {
-    return baseUnitLabel ? (
+    return selectedUnitLabel ? (
       <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-xs font-medium text-muted-foreground">
-        {baseUnitLabel}
+        {selectedUnitLabel}
       </span>
     ) : null
   }
@@ -52,6 +52,7 @@ export function PurchaseUnitSelect({ venueId, rawMaterialId, baseUnitLabel, valu
       )}
     >
       <option value="">{baseUnitLabel}</option>
+      {value && !presentations.some(p => p.name === value) && <option value={value}>{value}</option>}
       {presentations.map(p => (
         <option key={p.name} value={p.name}>
           {p.name}

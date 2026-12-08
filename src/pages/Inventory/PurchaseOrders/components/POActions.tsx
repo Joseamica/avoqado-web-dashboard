@@ -261,6 +261,7 @@ export function POActions({
         quantityOrdered: item.quantityOrdered,
         unit: item.unit,
         unitPrice: item.unitPrice,
+        presentationName: item.presentationName,
       })),
       taxRate: purchaseOrder.taxRate,
       commissionRate: purchaseOrder.commissionRate,

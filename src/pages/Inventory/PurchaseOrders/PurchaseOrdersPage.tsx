@@ -420,6 +420,7 @@ export default function PurchaseOrdersPage() {
         quantityOrdered: item.quantityOrdered,
         unit: item.unit,
         unitPrice: item.unitPrice,
+        presentationName: item.presentationName,
       })),
       taxRate: po.taxRate,
       commissionRate: po.commissionRate,

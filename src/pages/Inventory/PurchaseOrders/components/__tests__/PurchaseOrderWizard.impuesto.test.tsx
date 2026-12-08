@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // recarga no borra lo escrito.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (k: string, o?: { rate?: number }) => (k === 'wizard.taxRateLine' ? `IVA (${o?.rate}%)` : o ? `${k} ${JSON.stringify(o)}` : k),
+    t: (k: string, o?: { rate?: number }) => {
+      if (k === 'units.KILOGRAM_abbr') return 'kg'
+      if (k === 'units.GRAM_abbr') return 'g'
+      return k === 'wizard.taxRateLine' ? `IVA (${o?.rate}%)` : o ? `${k} ${JSON.stringify(o)}` : k
+    },
     i18n: { language: 'es' },
   }),
 }))
@@ -217,6 +221,81 @@ describe('Orden de compra: impuesto', () => {
     )
   })
 
+  it.each([
+    ['producto en kilos', 'Harina a granel', ['KILOGRAM']],
+    ['variante individual', 'Playera chica', ['UNIT']],
+    ['toda la familia', 'selector.todaLaFamilia', ['UNIT', 'UNIT']],
+  ])('r8-3: cambiar de insumo en gramos a %s guarda la unidad nueva', async (_caso, opcion, unidades) => {
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [{ id: 'rm1', name: 'Harina', unit: 'GRAM' }] } } as never)
+    vi.mocked(getProducts).mockResolvedValue([
+      { id: 'kg', name: 'Harina a granel', trackInventory: true, unit: 'KILOGRAM' },
+      ...['chica', 'grande'].map((talla, index) => ({
+        id: talla,
+        name: `Playera ${talla}`,
+        trackInventory: true,
+        unit: 'UNIT',
+        productGroupId: 'g1',
+        productGroupName: 'Playera',
+        variantOptions: [{ name: 'Talla', value: talla, namePosition: 0, valuePosition: index }],
+      })),
+    ] as never)
+    abrir(orden({ items: [{ rawMaterialId: 'rm1', quantityOrdered: '2', unitPrice: '100', unit: 'GRAM' }] }), 'duplicar')
+    fireEvent.click(within(screen.getAllByRole('row')[1]).getByRole('combobox'))
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(opcion) }))
+    if (unidades.length > 1) {
+      fireEvent.change(screen.getAllByPlaceholderText('0')[1], { target: { value: '1' } })
+      fireEvent.change(screen.getAllByPlaceholderText('0.00')[1], { target: { value: '100' } })
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    const crear = vi.mocked(purchaseOrderService.createPurchaseOrder)
+    await waitFor(() => expect(crear).toHaveBeenCalledTimes(1))
+    expect(crear.mock.calls[0][1].items.map(item => item.unit)).toEqual(unidades)
+    expect(crear.mock.calls[0][1].items.every(item => item.productId && !item.rawMaterialId)).toBe(true)
+  })
+
+  it.each(['editar', 'duplicar'] as const)('r8-4: %s muestra y envía kilos aunque el catálogo esté en gramos', async modo => {
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [{ id: 'rm1', name: 'Harina', unit: 'GRAM' }] } } as never)
+    abrir(
+      orden({
+        items: [
+          {
+            rawMaterialId: 'rm1',
+            rawMaterial: { id: 'rm1', name: 'Harina', unit: 'GRAM' },
+            quantityOrdered: '2',
+            unitPrice: '100',
+            unit: 'KILOGRAM',
+          },
+        ],
+      }),
+      modo,
+    )
+    await screen.findByText('Harina')
+    const cantidad = screen.getAllByPlaceholderText('0')[0]
+    const unidad = within(cantidad.parentElement!).getByText('kg')
+    expect(unidad).toBeVisible()
+    if (modo === 'editar') fireEvent.change(cantidad, { target: { value: '500' } })
+    fireEvent.click(screen.getByRole('button', { name: modo === 'editar' ? 'actions.save' : 'wizard.submit' }))
+    const items = [{ rawMaterialId: 'rm1', unit: 'KILOGRAM', quantityOrdered: modo === 'editar' ? 500 : 2 }]
+    await waitFor(() => {
+      if (modo === 'editar') {
+        expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledWith(
+          'ven1',
+          'po1',
+          expect.objectContaining({
+            items: items.map(item => expect.objectContaining(item)),
+          }),
+        )
+      } else {
+        expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith(
+          'ven1',
+          expect.objectContaining({
+            items: items.map(item => expect.objectContaining(item)),
+          }),
+        )
+      }
+    })
+  })
+
   it('r7-7: el renglón sin artículo no muestra un importe que el subtotal excluye', async () => {
     abrir(
       orden({
@@ -379,7 +458,7 @@ describe('Orden de compra: impuesto', () => {
     abrir(orden(), 'duplicar')
     await screen.findByText('IVA (16%)')
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createError', variant: 'destructive' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'x', variant: 'destructive' }))
     expect(toast).toHaveBeenCalledTimes(1)
   })
 
@@ -443,7 +522,7 @@ describe('Orden de compra: impuesto', () => {
     )
     await screen.findByText('IVA (16%)')
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createError', variant: 'destructive' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'x', variant: 'destructive' }))
   })
 })
 
@@ -496,12 +575,18 @@ describe('Guardado por apertura', () => {
     const crear = vi
       .mocked(purchaseOrderService.createPurchaseOrder)
       .mockRejectedValueOnce({
-        response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details: { id: 'po1', orderNumber: 'OC-1' } } },
+        response: {
+          status: 409,
+          data: {
+            code: 'PURCHASE_ORDER_DUPLICATE',
+            details: { id: 'po1', orderNumber: 'OC-1', createdAt: new Date(Date.now() - 2 * 60_000).toISOString() },
+          },
+        },
       })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
     abrir(orden(), 'duplicar')
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
-    expect(await screen.findByText('messages.duplicateCreate {"folio":"OC-1"}')).toBeInTheDocument()
+    expect(await screen.findByText(/messages.duplicateCreateRecent .*"folio":"OC-1".*"count":2/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'messages.viewDuplicateOrder' })).toHaveAttribute(
       'href',
       '/wl/venues/tienda/inventory/purchase-orders/po1',
@@ -511,6 +596,89 @@ describe('Guardado por apertura', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'OC-2', description: 'messages.createSuccess' }))
     expect(crear.mock.calls[1][1]).toMatchObject({ ...crear.mock.calls[0][1], operationId: expect.any(String), allowDuplicate: true })
     expect(crear.mock.calls[1][1].operationId).not.toBe(crear.mock.calls[0][1].operationId)
+  })
+
+  it('r8-2: la captura queda editable y al corregirla confirma con los datos nuevos', async () => {
+    const crear = vi
+      .mocked(purchaseOrderService.createPurchaseOrder)
+      .mockRejectedValueOnce({
+        response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details: { id: 'po1', orderNumber: 'OC-1' } } },
+      })
+      .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
+    abrir(orden(), 'duplicar')
+    const submit = await screen.findByRole('button', { name: 'wizard.submit' })
+    fireEvent.click(submit)
+    await screen.findByRole('link', { name: 'messages.viewDuplicateOrder' })
+    const cantidad = screen.getAllByPlaceholderText('0')[0]
+    expect(cantidad).toBeEnabled()
+    expect(submit).toBeEnabled()
+    fireEvent.change(cantidad, { target: { value: '3' } })
+    expect(screen.queryByRole('button', { name: 'messages.createDuplicateAnyway' })).not.toBeInTheDocument()
+    fireEvent.click(submit)
+    await waitFor(() => expect(crear).toHaveBeenCalledTimes(2))
+    expect(crear.mock.calls[1][1].items[0].quantityOrdered).toBe(3)
+    expect(crear.mock.calls[1][1].allowDuplicate).toBeUndefined()
+  })
+
+  it.each([400, 409, 422])('r8-6: muestra el mensaje del servidor para un %s de guardado', async status => {
+    const message = 'La unidad de compra es incompatible con la unidad del insumo.'
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValueOnce({ response: { status, data: { message } } })
+    abrir(orden(), 'duplicar')
+    fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: message, variant: 'destructive' }))
+  })
+
+  it.each([undefined, 408, 502, 503, 504])('r8-7: relee Pedidos ante respuesta incierta (%s)', async status => {
+    let folio = 'Sin pedidos'
+    const client = new QueryClient()
+    const pedido = vi.fn(async () => folio)
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(async () => {
+      folio = 'OC-2'
+      throw status ? { response: { status } } : new Error('Network Error')
+    })
+    function Lista() {
+      const { data } = useQuery({ queryKey: ['purchase-orders', 'ven1', {}], queryFn: pedido })
+      return (
+        <>
+          <p>{data}</p>
+          <PurchaseOrderWizard open duplicateFrom={orden()} onClose={() => {}} />
+        </>
+      )
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <Lista />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('Sin pedidos')
+    fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await screen.findByText('messages.unconfirmedSave')
+    await screen.findByText('OC-2')
+  })
+
+  it('r8-7: volver a Pedidos al cerrar la captura muestra los folios recién guardados', async () => {
+    const client = new QueryClient()
+    let folio = 'Sin pedidos'
+    const pedido = async () => folio
+    function Lista() {
+      const [abierto, setAbierto] = useState(true)
+      const { data } = useQuery({ queryKey: ['purchase-orders', 'ven1', {}], queryFn: pedido })
+      return (
+        <>
+          <p>{data}</p>
+          <PurchaseOrderWizard open={abierto} duplicateFrom={orden()} onClose={() => setAbierto(false)} />
+        </>
+      )
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <Lista />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('Sin pedidos')
+    folio = 'OC-2'
+    fireEvent.click(screen.getByRole('button', { name: 'common:close' }))
+    await screen.findByText('OC-2')
   })
 
   it('r5-5: el alta A puede refrescar la lista y su respuesta deja abierta la captura B', async () => {

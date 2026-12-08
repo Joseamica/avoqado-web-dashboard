@@ -221,7 +221,7 @@ function PurchaseOrderForm({
               rawMaterialId: item.rawMaterial?.id || item.rawMaterialId || undefined,
               productId: item.product?.id || item.productId || undefined,
               quantityOrdered: Number(item.quantityOrdered),
-              unit: isEditMode ? item.unit : item.rawMaterial?.unit || item.unit,
+              unit: item.unit || item.rawMaterial?.unit || item.product?.unit,
               unitPrice: Number(item.unitPrice),
               // sin esto, editar o duplicar una orden comprada en cajas la devolvería
               // a unidad base y el costo del lote saldría inflado por el factor
@@ -317,7 +317,9 @@ function PurchaseOrderForm({
   // Mutations
   const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
     operationId,
-    createConfirmation: isEditMode ? undefined : { orderBasePath: `${fullBasePath}/inventory/purchase-orders`, canConfirm: canSubmit },
+    createConfirmation: isEditMode
+      ? undefined
+      : { orderBasePath: `${fullBasePath}/inventory/purchase-orders`, canConfirm: canSubmit, canCreate },
     send: ({ venueId, orderId, data }) =>
       orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
     errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
@@ -329,6 +331,12 @@ function PurchaseOrderForm({
       onClose()
     },
   })
+
+  const { clearDuplicate } = guardar
+  useEffect(() => {
+    const subscription = form.watch(clearDuplicate)
+    return () => subscription.unsubscribe()
+  }, [form, clearDuplicate])
 
   const {
     mutate: createSupplier,
@@ -478,9 +486,10 @@ function PurchaseOrderForm({
       }
       form.setValue(`items.${index}.rawMaterialId`, '', { shouldDirty: true })
       form.setValue(`items.${index}.productId`, primera.id, { shouldDirty: true })
+      form.setValue(`items.${index}.unit`, primera.unit as Unit, { shouldDirty: true })
       form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
       if (resto.length > 0) {
-        append(resto.map(v => ({ rawMaterialId: '', productId: v.id, quantityOrdered: 0, unit: Unit.KILOGRAM, unitPrice: 0 })))
+        append(resto.map(v => ({ rawMaterialId: '', productId: v.id, quantityOrdered: 0, unit: v.unit as Unit, unitPrice: 0 })))
       }
     },
     [familiasComprables, form, append, toast, tv],
@@ -573,7 +582,10 @@ function PurchaseOrderForm({
   return (
     <FullScreenModal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (venue) void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue.id] })
+        onClose()
+      }}
       title={isEditMode ? t('edit') : t('wizard.title')}
       actions={
         <div className="flex gap-2">
@@ -986,8 +998,7 @@ function PurchaseOrderForm({
                       // El artículo puede ser insumo o mercancía de reventa: se busca
                       // por el id que traiga el renglón, sea cual sea.
                       const idSeleccionado = item?.rawMaterialId || item?.productId || ''
-                      const selectedMaterial = articulosComprables.find(a => a.id === idSeleccionado)
-                      const unitLabel = selectedMaterial ? getShortLabel(selectedMaterial.unit) : ''
+                      const unitLabel = idSeleccionado && item?.unit ? getShortLabel(item.unit) : ''
 
                       return (
                         <TableRow key={field.id}>
@@ -1009,17 +1020,13 @@ function PurchaseOrderForm({
                                       if (kind === 'PRODUCT') {
                                         field.onChange('')
                                         form.setValue(`items.${index}.productId`, value, { shouldDirty: true })
-                                        // Las presentaciones sólo aplican a insumos.
-                                        form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
                                       } else {
                                         field.onChange(value)
                                         form.setValue(`items.${index}.productId`, undefined, { shouldDirty: true })
-                                        if (value !== idSeleccionado) {
-                                          form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
-                                        }
-                                        if (value !== idSeleccionado || (!isEditMode && !item?.presentationName)) {
-                                          form.setValue(`items.${index}.unit`, unit as Unit, { shouldDirty: true })
-                                        }
+                                      }
+                                      if (value !== idSeleccionado) {
+                                        form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
+                                        form.setValue(`items.${index}.unit`, unit as Unit, { shouldDirty: true })
                                       }
                                     }}
                                   />
@@ -1482,16 +1489,7 @@ function MaterialCombobox({ materials, value, onChange }: MaterialComboboxProps)
           aria-expanded={open}
           className={cn('w-full justify-between', !value && 'text-muted-foreground')}
         >
-          {selectedMaterial ? (
-            <span className="flex items-center gap-2 truncate">
-              <span className="truncate">{selectedMaterial.name}</span>
-              <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-                {getShortLabel(selectedMaterial.unit)}
-              </span>
-            </span>
-          ) : (
-            t('wizard.selectMaterial')
-          )}
+          {selectedMaterial ? <span className="truncate">{selectedMaterial.name}</span> : t('wizard.selectMaterial')}
           <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
