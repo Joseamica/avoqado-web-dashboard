@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/lib/utils'
 
-// Un decimal con coma que no admite otra lectura: «12,50», «1,5», «-2,5», «0,125». Con tres cifras tras la coma («1,500») son
-// miles en México: eso, y cualquier otro texto, se le deja al navegador.
-const DECIMAL_CON_COMA = /^-?(0,\d+|\d+,\d{1,2})$/
+// Un decimal con coma que no admite otra lectura: una o dos cifras tras la coma («12,50», «1,5», «-2,5») nunca son miles. Con
+// tres («1,500», «0,125») pueden serlo en México: eso, y cualquier otro texto, se le deja al navegador.
+const DECIMAL_CON_COMA = /^-?\d+,\d{1,2}$/
 
 /**
  * Coma en un campo de número (hz:77bc0e80:D47). Chrome en inglés y en español de México se come la coma en silencio: teclear o
@@ -18,7 +18,7 @@ const DECIMAL_CON_COMA = /^-?(0,\d+|\d+,\d{1,2})$/
  *    está el cursor, igual que si se hubiera copiado con punto. Cualquier otro texto entra como siempre.
  */
 function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo: boolean) {
-  const [aviso, setAviso] = React.useState(false)
+  const [aviso, setAviso] = React.useState(0) // cuántas comas se han perdido: cada una reinicia los 6 s
 
   React.useEffect(() => {
     const el = campo.current
@@ -36,7 +36,7 @@ function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo
       }
       sinEntrar = true
       setTimeout(() => {
-        if (sinEntrar) setAviso(true)
+        if (sinEntrar) setAviso(n => n + 1)
         sinEntrar = false
       })
     }
@@ -52,11 +52,11 @@ function useComaEnNumero(campo: React.RefObject<HTMLInputElement | null>, activo
 
   React.useEffect(() => {
     if (!aviso) return
-    const reloj = setTimeout(() => setAviso(false), 6000)
+    const reloj = setTimeout(() => setAviso(0), 6000)
     return () => clearTimeout(reloj)
   }, [aviso])
 
-  return aviso
+  return aviso > 0
 }
 
 /**
@@ -69,13 +69,18 @@ function AvisoDeNumero({ campo }: { campo: React.RefObject<HTMLInputElement | nu
   const letrero = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     let cuadro = 0
+    // La zona desplazable que recorta al campo: si el campo sale de ella (quedó detrás de la cabecera), el letrero se esconde.
+    let zona = campo.current?.parentElement
+    while (zona && !/auto|scroll|hidden/.test(getComputedStyle(zona).overflowY)) zona = zona.parentElement
     const colocar = () => {
       const el = letrero.current
       const caja = campo.current?.getBoundingClientRect()
       if (el && caja) {
+        const marco = zona?.getBoundingClientRect()
         const alto = window.visualViewport?.height ?? window.innerHeight // con el teclado del teléfono abierto, lo que de verdad se ve
         const arriba = caja.bottom + el.offsetHeight + 8 > alto
-        el.style.visibility = caja.width ? '' : 'hidden' // el campo se escondió (otra pestaña)
+        // sin ancho: el campo se escondió (otra pestaña)
+        el.style.visibility = caja.width && (!marco || (caja.bottom > marco.top && caja.top < marco.bottom)) ? '' : 'hidden'
         el.style.left = `${Math.max(8, Math.min(caja.left, window.innerWidth - el.offsetWidth - 8))}px`
         el.style.top = `${arriba ? caja.top - el.offsetHeight - 4 : caja.bottom + 4}px`
       }

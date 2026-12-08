@@ -49,6 +49,17 @@ it('🔴 la coma que Chrome no dejó entrar se avisa junto al campo, y el aviso 
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+it('otra coma perdida mientras el aviso sigue a la vista le da sus 6 segundos completos (Codex N r3 #3)', () => {
+  const { teclear } = montar()
+  teclear(',', false)
+  act(() => void vi.advanceTimersByTime(5500))
+  teclear(',', false)
+  act(() => void vi.advanceTimersByTime(3000))
+  expect(screen.getByRole('alert')).toBeInTheDocument()
+  act(() => void vi.advanceTimersByTime(4000))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('si el navegador sí acepta la coma (Chrome en español de España), no hay aviso', () => {
   const { teclear } = montar()
   teclear(',', true)
@@ -59,7 +70,7 @@ it.each([
   ['12,50', '12.50'],
   ['1,5', '1.5'],
   ['-2,5', '-2.5'],
-  ['0,125', '0.125'],
+  ['0,5', '0.5'],
   [' 12,50\n', '12.50'],
 ])('🔴 pegar «%s» inserta %s (antes Chrome le quitaba la coma: 1250)', (pegado, esperado) => {
   const { pegar } = montar()
@@ -69,8 +80,9 @@ it.each([
 })
 
 // Codex N r2 #1, #2 y #3 y r1 #3: fuera del decimal inequívoco no se interviene. «1,500» son miles en México (Chrome deja 1500),
-// «$ 1,000.00 MXN» ya entraba bien, y una cantidad con ceros «001,250» no se vuelve 1.25.
-it.each(['1,500', '1,250.50', '$ 1,000.00 MXN', '001,250', '1,5%', '1.250,50', '12,505', '12.5', '15%', '+5', 'abc'])(
+// «$ 1,000.00 MXN» ya entraba bien, y una cantidad con ceros («001,250», o «0,125» de un reporte que rellena a cuatro cifras:
+// Codex N r3 #1) no cambia de valor. Con una o dos cifras tras la coma no pueden ser miles: sólo eso se convierte.
+it.each(['0,125', '1,500', '1,250.50', '$ 1,000.00 MXN', '001,250', '1,5%', '1.250,50', '12,505', '12.5', '15%', '+5', 'abc'])(
   'pegar «%s» lo deja al navegador, idéntico a como estaba',
   pegado => {
     const { pegar } = montar()
@@ -107,6 +119,27 @@ it('el aviso es un letrero, no una ventana: no roba el foco ni los toques, y sig
   lugar.arriba = 300 // la ventana creció y el campo bajó
   act(() => void vi.advanceTimersByTime(50))
   expect(aviso.style.top).toBe('344px')
+})
+
+it('si el campo sale de su zona desplazable (queda detrás de la cabecera), el letrero no se queda flotando encima (Codex N r3 #4)', () => {
+  render(
+    <div data-testid="zona" style={{ overflowY: 'auto' }}>
+      <Input type="number" aria-label="dentro" />
+    </div>,
+  )
+  const campo = screen.getByLabelText('dentro')
+  let arriba = 100
+  screen.getByTestId('zona').getBoundingClientRect = () => ({ top: 64, bottom: 800, left: 0, right: 400, width: 400, height: 736 }) as DOMRect
+  campo.getBoundingClientRect = () => ({ top: arriba, bottom: arriba + 40, left: 20, right: 220, width: 200, height: 40 }) as DOMRect
+  act(() => {
+    campo.dispatchEvent(new InputEvent('beforeinput', { data: ',', bubbles: true, cancelable: true }))
+    vi.advanceTimersByTime(1)
+  })
+  const aviso = document.querySelector('[role=alert]') as HTMLElement
+  expect(aviso.style.visibility).toBe('')
+  arriba = 10 // desplazado: el campo quedó entero por encima de su zona (64)
+  act(() => void vi.advanceTimersByTime(50))
+  expect(aviso.style.visibility).toBe('hidden')
 })
 
 it('los campos que no son de número no cambian', () => {
