@@ -5,7 +5,7 @@ import {
   desenlaceDe,
   envioEnDuda,
   faltaPorRecibir,
-  marcarEnDuda,
+  mandando,
   soltarEnvio,
   subtotalesPartidos,
 } from './recepcionDelPanel'
@@ -65,9 +65,8 @@ it('soltarEnvio sólo suelta el envío de ESA llave: la respuesta vieja de K1 no
   const k2 = { llave: 'k-2', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }
   anotarEnvio('v:po', { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] })
   anotarEnvio('v:po', k2)
-  marcarEnDuda('v:po', 'k-2')
   soltarEnvio('v:po', 'k-1')
-  expect(envioEnDuda('v:po')).toEqual({ ...k2, enDuda: true })
+  expect(envioEnDuda('v:po')).toEqual(k2)
   soltarEnvio('v:po', 'k-2')
   expect(envioEnDuda('v:po')).toBeUndefined()
 })
@@ -79,16 +78,28 @@ it('subtotalesPartidos: lo recibido = cantidad × precio y lo que falta = el res
   expect(subtotalesPartidos(2.01, 1.005, 1)).toEqual({ recibido: 1.01, falta: 1 })
 })
 
-it('🔴 el envío que todavía viaja no cuenta como duda; sólo al marcarlo (Codex r7 #2 y #9)', () => {
+it('🔴 el envío que esta pestaña está mandando no cuenta como duda; al terminar sin respuesta, sí (Codex r7 #2 y #9, r8 #2)', async () => {
   const orden = 'v:po-viaja'
-  expect(anotarEnvio(orden, { llave: 'k-1', items: [{ itemId: 'b', receivedQuantity: 4 }] })).toBe(true)
+  expect(anotarEnvio(orden, { llave: 'k-viaja', items: [{ itemId: 'b', receivedQuantity: 4 }] })).toBe(true)
+  let pierde!: () => void
+  const viaje = mandando('k-viaja', () => new Promise<void>((_, rechazar) => (pierde = () => rechazar(new Error('sin respuesta')))))
   expect(envioEnDuda(orden)).toBeUndefined()
-  marcarEnDuda(orden, 'k-otra')
+  pierde()
+  await viaje.catch(() => undefined)
+  expect(envioEnDuda(orden)).toMatchObject({ llave: 'k-viaja' })
+  soltarEnvio(orden, 'k-viaja')
   expect(envioEnDuda(orden)).toBeUndefined()
-  marcarEnDuda(orden, 'k-1')
-  expect(envioEnDuda(orden)).toMatchObject({ llave: 'k-1', enDuda: true })
-  soltarEnvio(orden, 'k-1')
-  expect(envioEnDuda(orden)).toBeUndefined()
+})
+
+// Codex r8 #1: la pestaña se recarga mientras «Guardar» viaja. La página nueva no lo está mandando, así que es duda y sólo ofrece
+// «Repetir» (como `develop`); antes quedaba guardado como «todavía viaja» y dejaba capturar otra vez las mismas cajas.
+it('🔴 tras recargar la pestaña, el envío que viajaba es duda (Codex r8 #1)', () => {
+  sessionStorage.setItem(
+    'avoqado:recepcion-en-duda:v:po-recarga',
+    JSON.stringify({ llave: 'k-recarga', enDuda: false, items: [{ itemId: 'b', receivedQuantity: 2, quantityReceivedBefore: 0 }] }),
+  )
+  expect(envioEnDuda('v:po-recarga')).toMatchObject({ llave: 'k-recarga' })
+  soltarEnvio('v:po-recarga', 'k-recarga')
 })
 
 it('un envío guardado por la versión anterior (sin la marca) cuenta como duda', () => {

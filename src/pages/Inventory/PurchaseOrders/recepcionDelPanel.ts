@@ -13,12 +13,7 @@ export type RenglonDelEnvio = {
    */
   quantityReceivedBefore?: number
 }
-/**
- * `enDuda: false` = se guardó ANTES de mandarlo y todavía viaja; `true` (o sin el campo, como lo guardaba la versión anterior) = la
- * respuesta se perdió. Sólo con la duda marcada se ofrece «Repetir» (hz:b269897f:D1, Codex r7 #2 y #9): otra visita a la orden
- * mientras viaja no puede mandar una segunda copia del mismo envío.
- */
-export type Envio = { llave: string; items: RenglonDelEnvio[]; enDuda?: boolean }
+export type Envio = { llave: string; items: RenglonDelEnvio[] }
 
 /**
  * El envío que quedó en duda, por orden. Vive en el `sessionStorage` de la pestaña (Codex r4 #2): sobrevive a salir y volver a la
@@ -34,15 +29,26 @@ function envioGuardado(orden: string): Envio | undefined {
     return undefined
   }
 }
-/** El envío de la orden cuya respuesta se perdió; el que todavía viaja no cuenta. */
+/**
+ * Las llaves que ESTA pestaña está mandando ahora (envío nuevo o «Repetir»). Vive en el módulo: sobrevive a salir y volver a la orden,
+ * no a recargar la pestaña (hz:b269897f:D1, Codex r7 #2 y #9, r8 #1 y #2).
+ */
+const viajando = new Set<string>()
+export async function mandando<T>(llave: string, enviar: () => Promise<T>): Promise<T> {
+  viajando.add(llave)
+  try {
+    return await enviar()
+  } finally {
+    viajando.delete(llave)
+  }
+}
+/**
+ * El envío guardado que esta pestaña NO está mandando: su respuesta se perdió, o la pestaña se recargó mientras viajaba. Ahí sólo se
+ * ofrece «Repetir». Mientras viaja, otra visita a la orden no ofrece «Repetir» (sería una segunda copia del mismo envío).
+ */
 export function envioEnDuda(orden: string): Envio | undefined {
   const envio = envioGuardado(orden)
-  return envio && envio.enDuda !== false ? envio : undefined
-}
-/** Marca en duda el envío de ESA llave (si mientras viajaba se guardó otro, no lo toca). */
-export function marcarEnDuda(orden: string, llave: string) {
-  const envio = envioGuardado(orden)
-  if (envio?.llave === llave) anotarEnvio(orden, { ...envio, enDuda: true })
+  return envio && !viajando.has(envio.llave) ? envio : undefined
 }
 /**
  * Guarda el envío ANTES de mandarlo. `false` = el navegador no dejó guardarlo y NO se manda (hz:b269897f:D1, Codex r6 #2): sin el
@@ -50,7 +56,7 @@ export function marcarEnDuda(orden: string, llave: string) {
  */
 export function anotarEnvio(orden: string, envio: Envio): boolean {
   try {
-    sessionStorage.setItem(CLAVE + orden, JSON.stringify({ enDuda: false, ...envio }))
+    sessionStorage.setItem(CLAVE + orden, JSON.stringify(envio))
     return true
   } catch {
     return false

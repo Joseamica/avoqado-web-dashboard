@@ -814,10 +814,32 @@ it('🔴 otra visita a la orden mientras K1 viaja no ofrece «Repetir»; la resp
   expect(envio.mock.calls[2][3]).toBe(k2)
 })
 
+// Codex r8 #2: «Repetir» también viaja. Otra visita a la orden mientras la repetición viaja no ofrece otro «Repetir».
+it('🔴 otra visita a la orden mientras «Repetir» viaja no ofrece otro «Repetir» (Codex r8 #2)', async () => {
+  sessionStorage.setItem(
+    CLAVE_DUDA,
+    JSON.stringify({ llave: 'k-repite', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
+  )
+  let termina!: (valor: unknown) => void
+  const envio = vi
+    .spyOn(purchaseOrderService, 'recibirEnvio')
+    .mockImplementationOnce(() => new Promise(resolver => (termina = resolver)) as any)
+  mount(conDos)
+  fireEvent.click(await screen.findByRole('button', { name: 'actions.receiveRepeat' }))
+  await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+
+  cleanup()
+  mount(conDos)
+  await screen.findByText('Azucar')
+  expect(screen.queryByRole('button', { name: 'actions.receiveRepeat' })).not.toBeInTheDocument()
+  termina({ success: true })
+  await waitFor(() => expect(sessionStorage.getItem(CLAVE_DUDA)).toBeNull())
+})
+
 it('🔴 «Repetir» que quedó pintado cuando otra visita ya resolvió el envío: no manda nada ni dice «recibido» (Codex r7 #2)', async () => {
   sessionStorage.setItem(
     CLAVE_DUDA,
-    JSON.stringify({ llave: 'k-1', enDuda: true, items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
+    JSON.stringify({ llave: 'k-pintado', items: [{ itemId: 'b', receivedQuantity: 4, quantityReceivedBefore: 0 }] }),
   )
   const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
   mount(conDos)

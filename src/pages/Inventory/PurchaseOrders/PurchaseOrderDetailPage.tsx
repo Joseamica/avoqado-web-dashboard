@@ -35,7 +35,7 @@ import {
   cantidadQueLlego,
   desenlaceDe,
   envioEnDuda,
-  marcarEnDuda,
+  mandando,
   faltaPorRecibir,
   llaveDeLaOrden,
   soltarEnvio,
@@ -107,7 +107,8 @@ export default function PurchaseOrderDetailPage() {
   // El envío en duda vive fuera del componente (sobrevive a salir y volver a la orden); esto sólo repinta cuando cambia.
   const [, repintar] = useReducer((n: number) => n + 1, 0)
   const orden = venue?.id && poId ? llaveDeLaOrden(venue.id, poId) : null
-  // El envío se anota ANTES de mandarlo y sólo cuenta como duda cuando su respuesta se perdió (QA con red lenta, 4-dic; Codex r7 #2).
+  // El envío se anota ANTES de mandarlo y cuenta como duda cuando esta pestaña ya no lo está mandando (QA con red lenta, 4-dic; Codex
+  // r7 #2, r8 #1).
   const duda = orden ? envioEnDuda(orden) : undefined
   const candado = useCandado()
 
@@ -313,7 +314,9 @@ export default function PurchaseOrderDetailPage() {
       // renglones, y un «Dañado» guardado antes podía cerrar la orden y hacer rechazar el envío (Codex r4 #1 y #3: ya no hay un
       // recálculo aparte desde el panel; cada petición deja la orden calculada dentro de su transacción).
       const [resultadoEnvio] = await Promise.allSettled([
-        envio ? purchaseOrderService.recibirEnvio(venue!.id, poId!, envio.items, envio.llave) : Promise.resolve(null),
+        envio
+          ? mandando(envio.llave, () => purchaseOrderService.recibirEnvio(venue!.id, poId!, envio!.items, envio!.llave))
+          : Promise.resolve(null),
       ])
       const errorDelEnvio = resultadoEnvio.status === 'rejected' ? resultadoEnvio.reason : null
       let desenlace: Desenlace | null = null
@@ -324,8 +327,8 @@ export default function PurchaseOrderDetailPage() {
         )
         // Un rechazo del SERVIDOR prueba que no entró nada, también «La orden cambió»: el número se suelta ya, aunque ALMACÉN salga de
         // la orden antes de que termine la recarga (hz:b269897f:D1, Codex r6 #1).
+        // En duda el envío se queda guardado: al dejar de viajar, es lo único que se puede «Repetir».
         if (desenlace !== 'DUDA') soltarEnvio(orden!, envio.llave)
-        else marcarEnDuda(orden!, envio.llave)
       }
       // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): con el envío en duda o rechazado se
       // quedan capturados para el siguiente «Guardar», y no reabren una orden que alguien canceló (Codex r5 #4 y #6).
