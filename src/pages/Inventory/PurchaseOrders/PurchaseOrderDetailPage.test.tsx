@@ -664,14 +664,14 @@ it('si se pierde la respuesta a Editar tarifas, repite la misma petición', asyn
   expect(fees.mock.calls[1]).toEqual(fees.mock.calls[0])
 })
 
-it('tarifas y edición con versión conservan su política de reintento y sólo editar exige el contrato', async () => {
+it('tarifas y edición con versión conservan su política de reintento sin cabeceras propias', async () => {
   const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
   await purchaseOrderService.updatePurchaseOrderFees('v1', 'po1', { taxRate: 0.16, version: '2026-12-07T18:00:00.123Z' })
   await purchaseOrderService.updatePurchaseOrder('v1', 'po1', { notes: 'x', version: '2026-12-07T18:00:00.123Z' } as any)
   await purchaseOrderService.updatePurchaseOrder('v1', 'po1', { status: PurchaseOrderStatus.CONFIRMED })
   expect(put.mock.calls[0][2]).toEqual({ repetible: false })
-  expect(put.mock.calls[1][2]).toEqual({ repetible: false, headers: { 'X-Purchase-Order-Contract': '2' } })
-  expect(put.mock.calls[2][2]).toEqual({})
+  expect(put.mock.calls[1][2]).toEqual({ repetible: false })
+  expect(put.mock.calls[2][2]).toBeUndefined()
 })
 
 it('🔴 «Editar tarifas» abierto en una orden no viaja a otra: al pasar a otra orden el diálogo se cierra (Codex r2 #5)', async () => {

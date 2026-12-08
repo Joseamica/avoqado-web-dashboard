@@ -17,10 +17,7 @@ type SaveRequest<T> = {
 }
 
 const cannotSettleEarlierAttempt = (response?: SaveErrorResponse) =>
-  response?.status === 401 ||
-  response?.status === 403 ||
-  response?.data?.code === 'PURCHASE_ORDER_ACTOR_CHANGED' ||
-  response?.data?.code === 'CLIENT_UPDATE_REQUIRED'
+  response?.status === 401 || response?.status === 403 || response?.data?.code === 'PURCHASE_ORDER_ACTOR_CHANGED'
 
 export function usePurchaseOrderSave<T>({
   send,

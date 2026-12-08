@@ -1000,20 +1000,6 @@ describe('Guardado por apertura', () => {
     )
   })
 
-  it('b13: Editar envía el contrato y muestra el mensaje de actualización que devuelve el servidor', async () => {
-    const real = await vi.importActual<typeof import('@/services/purchaseOrder.service')>('@/services/purchaseOrder.service')
-    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockImplementationOnce(real.purchaseOrderService.updatePurchaseOrder)
-    const message = 'Hay una versión nueva del panel. Recarga la página para guardar.'
-    const put = vi.spyOn(api, 'put').mockRejectedValueOnce({ response: { status: 409, data: { code: 'CLIENT_UPDATE_REQUIRED', message } } })
-    abrir(orden())
-    const note = await screen.findByPlaceholderText('Añadir nota')
-    fireEvent.change(note, { target: { value: 'Nota pendiente' } })
-    fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: message, variant: 'destructive' }))
-    expect(note).toHaveValue('Nota pendiente')
-    expect(put.mock.calls[0]?.[2]).toMatchObject({ headers: { 'X-Purchase-Order-Contract': '2' } })
-  })
-
   it('r5-8: el alta confirmada usa un POST con plazo incluso cuando no llega ninguna respuesta', async () => {
     const real = await vi.importActual<typeof import('@/services/purchaseOrder.service')>('@/services/purchaseOrder.service')
     const controller = new AbortController()
@@ -1031,10 +1017,9 @@ describe('Guardado por apertura', () => {
     await screen.findByText('IVA (16%)')
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() =>
-      expect(post.mock.calls[0]?.[2]).toMatchObject({
+      expect(post.mock.calls[0]?.[2]).toEqual({
         signal: controller.signal,
         repetible: false,
-        headers: { 'X-Purchase-Order-Contract': '2' },
       }),
     )
     expect(plazo).toHaveBeenCalledWith(20_000)
