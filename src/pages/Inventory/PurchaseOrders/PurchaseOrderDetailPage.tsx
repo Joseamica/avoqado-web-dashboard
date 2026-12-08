@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useReducer } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { isAxiosError } from 'axios'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   AlertDialog,
+  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -35,6 +36,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -46,21 +48,20 @@ import { EditPurchaseOrderFees } from './components/EditPurchaseOrderFees'
 import { getStatusBadgeColor } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useVenueDateTime } from '@/utils/datetime'
 import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
 import { cn } from '@/lib/utils'
 import { tarifasEditables, totalesDeLaOrden } from './impuestoDeLaOrden'
 import {
-  anotarEnvio,
   cantidadQueLlego,
   desenlaceDe,
-  envioEnDuda,
+  repetidosDe,
+  minutosDesde,
+  type RenglonRepetido,
   faltaPorRecibir,
-  llaveDeLaOrden,
-  soltarEnvio,
   subtotalesPartidos,
   type Desenlace,
-  type Envio,
+  type RenglonDelEnvio,
 } from './recepcionDelPanel'
 import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
 import { zonaValida } from '@/utils/datetime'
@@ -76,6 +77,11 @@ const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
 const sumar = (a: number, b: number) => (Math.round(a * 1000) + Math.round(b * 1000)) / 1000
 // Lo más que se espera a la orden recargada antes de avisar; si no llega, el aviso dice «recarga la página».
 const TOPE_DE_RECARGA_MS = 10_000
+// El SERVIDOR vio que otra entrega movió un renglón desde que se capturó (hz:b269897f:D1).
+// Los avisos de una recepción que no quedó como se esperaba traen instrucciones: duran 20 s, no los 5 s de un aviso normal.
+const AVISO_LARGO_MS = 20_000
+
+const cambioLaOrden = (error: any) => error?.response?.status === 409 && error.response.data?.code === 'RECEIVE_ORDER_CHANGED'
 
 const formatDateMx = (value?: string | Date | null) => {
   if (!value) return '-'
@@ -90,6 +96,7 @@ const formatDateMx = (value?: string | Date | null) => {
 export default function PurchaseOrderDetailPage() {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { formatUnitWithQuantity } = useUnitTranslation()
+  const { formatTime } = useVenueDateTime()
   const { poId } = useParams<{ poId: string }>()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
   const navigate = useNavigate()
@@ -107,8 +114,10 @@ export default function PurchaseOrderDetailPage() {
   // hz:a66e7173:D14 (founder 4-dic «A») · Lo que el usuario capturó y todavía no se guarda: CUÁNTOS LLEGARON AHORA de cada
   // renglón (nunca el total), y los cambios de estado (Dañado / No se tramitará). Sólo el usuario los borra («Deshacer», «Recibir
   // ninguno») o un guardado confirmado: una recarga de la orden no los toca (Codex r3 #5).
-  const [porGuardar, setPorGuardar] = useState<Record<string, number>>({})
-  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, EstadoLocal>>({})
+  // hz:b269897f:D1 · Cada uno guarda también el «Ya recibidos» que la pantalla enseñaba AL CAPTURARLO (`quantityReceivedBefore` /
+  // `vi`), y una recarga tampoco lo cambia: si lo cambiara, el SERVIDOR aceptaría en silencio una captura hecha sobre otro número.
+  const [porGuardar, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
+  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
   const deshacer = (itemId: string) =>
     setPorGuardar(prev => {
       const resto = { ...prev }
@@ -125,12 +134,6 @@ export default function PurchaseOrderDetailPage() {
     /** Ya salió del campo: desde ahí se marca en rojo lo que no se puede leer. */
   }>({ open: false, item: null, texto: '', maximo: 0 })
 
-  // El envío en duda vive fuera del componente (sobrevive a salir y volver a la orden); esto sólo repinta cuando cambia.
-  const [, repintar] = useReducer((n: number) => n + 1, 0)
-  const orden = venue?.id && poId ? llaveDeLaOrden(venue.id, poId) : null
-  // El envío se anota ANTES de mandarlo; mientras viaja por primera vez todavía no hay duda (QA con red lenta, 4-dic).
-  const [enviandoNuevo, setEnviandoNuevo] = useState(false)
-  const duda = orden && !enviandoNuevo ? envioEnDuda(orden) : undefined
   const candado = useCandado()
 
   // Fetch purchase order
@@ -204,39 +207,36 @@ export default function PurchaseOrderDetailPage() {
     (resendEmail.isError && !resendOffline && esRespuestaDudosa(resendEmail.error)) ||
     (resendEmail.data?.state === 'FAILED' && resendEmail.data.uncertain)
 
-  // Lo que se pinta: lo guardado + lo que llegó ahora y falta guardar. Con un envío en duda sólo lo guardado (Codex r4 #6): si el
-  // envío sí entró, la orden recargada ya lo trae y sumarlo otra vez pintaría el doble.
+  // Lo que se pinta: lo guardado + lo que llegó ahora y falta guardar.
   const pendientes = useMemo<Record<string, number>>(
-    () => (duda ? Object.fromEntries(duda.items.map(i => [i.itemId, i.receivedQuantity])) : porGuardar),
-    [duda, porGuardar],
+    () => Object.fromEntries(Object.values(porGuardar).map(i => [i.itemId, i.receivedQuantity])),
+    [porGuardar],
   )
   const localQuantities = useMemo<Record<string, number>>(
     () =>
       Object.fromEntries(
-        (purchaseOrder?.items ?? []).map(item => [
-          item.id,
-          sumar(Number(item.quantityReceived || 0), duda ? 0 : (pendientes[item.id] ?? 0)),
-        ]),
+        (purchaseOrder?.items ?? []).map(item => [item.id, sumar(Number(item.quantityReceived || 0), pendientes[item.id] ?? 0)]),
       ),
-    [purchaseOrder?.items, pendientes, duda],
+    [purchaseOrder?.items, pendientes],
   )
   const localItemStatuses = useMemo<Record<string, EstadoLocal>>(
     () =>
       Object.fromEntries(
         (purchaseOrder?.items ?? []).map(item => [
           item.id,
-          !duda && item.id in cambiosDeEstado ? cambiosDeEstado[item.id] : estadoGuardado(item.receiveStatus),
+          item.id in cambiosDeEstado ? cambiosDeEstado[item.id].estado : estadoGuardado(item.receiveStatus),
         ]),
       ),
-    [purchaseOrder?.items, cambiosDeEstado, duda],
+    [purchaseOrder?.items, cambiosDeEstado],
   )
   const estadosPorGuardar = (purchaseOrder?.items ?? []).flatMap(item => {
     const nuevo = localItemStatuses[item.id]
     if (nuevo === estadoGuardado(item.receiveStatus) || nuevo === null) return []
     const receiveStatus = nuevo === 'damaged' ? PurchaseOrderItemStatus.DAMAGED : PurchaseOrderItemStatus.NOT_PROCESSED
-    return [{ itemId: item.id, nombre: nombreDelRenglon(item), cuerpo: { receiveStatus, quantityReceived: 0 } }]
+    const cuerpo = { receiveStatus, quantityReceived: 0, quantityReceivedBefore: cambiosDeEstado[item.id]?.vi }
+    return [{ itemId: item.id, nombre: nombreDelRenglon(item), cuerpo }]
   })
-  const hasUnsavedChanges = !duda && (Object.keys(porGuardar).length > 0 || estadosPorGuardar.length > 0)
+  const hasUnsavedChanges = Object.keys(porGuardar).length > 0 || estadosPorGuardar.length > 0
 
   // Sin esto la miga de pan pinta el cuid crudo del pedido
   // ("Ordenes de compra > Cmtbubvds0001q00rjczxm7wv"), porque el segmento es un id y
@@ -313,19 +313,28 @@ export default function PurchaseOrderDetailPage() {
       toast({ variant: 'destructive', description: t('actions.cannotExceedOrdered') })
       return
     }
-    const itemId = receiveItemDialog.item.id
-    setPorGuardar(prev => ({ ...prev, [itemId]: sumar(prev[itemId] ?? 0, cuantos) }))
+    const { id: itemId, quantityReceived } = receiveItemDialog.item
+    setPorGuardar(prev => ({
+      ...prev,
+      [itemId]: {
+        itemId,
+        receivedQuantity: sumar(prev[itemId]?.receivedQuantity ?? 0, cuantos),
+        // El «Ya recibidos» de la PRIMERA captura del renglón; las siguientes suman sobre ella (hz:b269897f:D1).
+        quantityReceivedBefore: prev[itemId]?.quantityReceivedBefore ?? Number(quantityReceived || 0),
+      },
+    }))
     setReceiveItemDialog({ open: false, item: null, texto: '', maximo: 0 })
   }
 
   // «Recibir todo»: lo que falta de cada renglón sin Dañado / No se tramitará guardado; descarta los estados sin guardar.
   const handleReceiveAll = () => {
     if (!purchaseOrder?.items) return
-    const todo: Record<string, number> = {}
+    const todo: Record<string, RenglonDelEnvio> = {}
     purchaseOrder.items.forEach(item => {
       if (estadoGuardado(item.receiveStatus)) return
-      const falta = faltaPorRecibir(Number(item.quantityOrdered), Number(item.quantityReceived || 0))
-      if (falta > 0) todo[item.id] = falta
+      const visto = Number(item.quantityReceived || 0)
+      const falta = faltaPorRecibir(Number(item.quantityOrdered), visto)
+      if (falta > 0) todo[item.id] = { itemId: item.id, receivedQuantity: falta, quantityReceivedBefore: visto }
     })
     setPorGuardar(todo)
     setCambiosDeEstado({})
@@ -337,116 +346,198 @@ export default function PurchaseOrderDetailPage() {
     setCambiosDeEstado({})
   }
 
-  // «Guardar» (y «Repetir» tras una duda). hz:a66e7173:D14 · Lo que llegó viaja en UN envío con su número, que se anota ANTES de
-  // mandarlo: si la respuesta se pierde, el mismo envío con el mismo número es lo único que se puede volver a mandar, y el SERVIDOR
-  // contesta «ya entró» sin sumar otra vez. Dañado / No se tramitará siguen por el PUT de hoy, un renglón por petición.
+  // «Guardar». Lo que llegó viaja en UN envío con un número nuevo (`Idempotency-Key`, sólo para el reintento dentro de la misma
+  // petición) y con lo que vio quien capturó en cada renglón. Si la respuesta se pierde, el panel no guarda el envío ni lo repite: borra
+  // la captura y relee la orden, que enseña si entró (hz:b269897f:D1, camino D, founder 8-dic). Volver a capturar no suma dos veces: si
+  // el envío perdido entró (o entra después), el SERVIDOR ve otro «Recibido» y contesta «La orden cambió» sin escribir. Dañado / No se
+  // tramitará siguen por el PUT de hoy, un renglón por petición.
+  // «¿Son otras?» (hz:b269897f:D1, founder 8-dic «A»): el SERVIDOR vio la misma cantidad recibida hace minutos en ese renglón. La
+  // ventana es como la de Square al recibir (vista el 8-dic; founder 8-dic tras r21): «Sí, llegaron otras» manda la captura otra vez
+  // con la confirmación y «Volver» sólo cierra la ventana. La captura NUNCA la toca la ventana: si eran las mismas, ENCARGADO las quita
+  // con «Deshacer». Un botón de regresar que quitaba renglones o mandaba el resto dio esquinas cinco rondas (r17 a r21).
+  const [repetida, setRepetida] = useState<RenglonRepetido[] | null>(null)
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      const previo = envioEnDuda(orden!)
-      let envio: Envio | undefined = previo
-      if (!envio) {
-        const items = Object.entries(porGuardar).map(([itemId, receivedQuantity]) => ({ itemId, receivedQuantity }))
-        if (items.length) {
-          envio = { llave: llaveNueva(), items }
-          anotarEnvio(orden!, envio)
-          setEnviandoNuevo(true)
+    mutationFn: async (opciones: { confirmarRepetida?: boolean } = {}) => {
+      const items = Object.values(porGuardar)
+      const pedidos = estadosPorGuardar
+      // Primero lo que llegó y después Dañado / No se tramitará: el PUT recalcula el estado de la orden al final con todos los
+      // renglones, y un «Dañado» guardado antes podía cerrar la orden y hacer rechazar el envío (Codex r4 #1 y #3).
+      let desenlace: Desenlace | null = null
+      let errorDelEnvio: any = null
+      if (items.length) {
+        try {
+          desenlace = desenlaceDe({
+            ok: true,
+            data: await purchaseOrderService.recibirEnvio(
+              venue!.id,
+              poId!,
+              items,
+              llaveNueva(),
+              ...(opciones.confirmarRepetida ? [true] : []),
+            ),
+          })
+        } catch (error) {
+          errorDelEnvio = error
+          desenlace = desenlaceDe({ ok: false, error })
         }
       }
-      const pedidos = previo ? [] : estadosPorGuardar
-      // Primero lo que llegó y después Dañado / No se tramitará: el PUT recalcula el estado de la orden al final con todos los
-      // renglones, y un «Dañado» guardado antes podía cerrar la orden y hacer rechazar el envío (Codex r4 #1 y #3: ya no hay un
-      // recálculo aparte desde el panel; cada petición deja la orden calculada dentro de su transacción).
-      const [resultadoEnvio] = await Promise.allSettled([
-        envio ? purchaseOrderService.recibirEnvio(venue!.id, poId!, envio.items, envio.llave) : Promise.resolve(null),
-      ])
-      let desenlace: Desenlace | null = null
-      if (envio) {
-        desenlace = desenlaceDe(
-          resultadoEnvio.status === 'fulfilled' ? { ok: true, data: resultadoEnvio.value } : { ok: false, error: resultadoEnvio.reason },
-          !!previo,
-        )
-        if (desenlace !== 'DUDA') soltarEnvio(orden!)
-        setEnviandoNuevo(false)
-      }
-      // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): con el envío en duda o rechazado se
+      // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): sin saber o rechazado se
       // quedan capturados para el siguiente «Guardar», y no reabren una orden que alguien canceló (Codex r5 #4 y #6).
-      const estados = !envio || desenlace === 'GUARDADO' ? pedidos : []
+      const estados = !items.length || desenlace === 'GUARDADO' ? pedidos : []
       const resultados = await Promise.allSettled(
         estados.map(c => purchaseOrderService.updatePurchaseOrderItemStatus(venue!.id, poId!, c.itemId, c.cuerpo)),
       )
-      // En duda, la recarga no se espera (Codex r4 #5): sin red quedaría en pausa y «Repetir» seguiría apagado. Si no, se espera
-      // con tope y «ya se recargó» sólo si llegó ESTA orden (un portal que contesta 200 con otra cosa no cuenta).
-      let recargo = false
-      if (desenlace === 'DUDA') {
-        void purchaseOrderQuery.refetch()
-      } else {
-        const recarga = await Promise.race([
-          purchaseOrderQuery.refetch(),
-          new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS)),
-        ])
-        recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
-      }
-      return {
-        envio,
-        desenlace,
-        errorDelEnvio: resultadoEnvio.status === 'rejected' ? resultadoEnvio.reason : null,
-        porRenglon: estados.map((c, i) => ({ ...c, resultado: resultados[i] })),
-        recargo,
-      }
+      // «¿Son otras?»: nada entró y la pregunta sale YA, sin esperar la recarga (Codex r20 #2). Sólo sale si el «Ya recibidos» de cada
+      // renglón mandado es el del SERVIDOR: la ficha ya está al día en ellos.
+      const repetidos = desenlace === 'RECHAZADO' ? repetidosDe(errorDelEnvio) : null
+      // La recarga se espera con tope (sin red quedaría en pausa) y «ya se recargó» sólo si llegó ESTA orden (un portal que contesta
+      // 200 con otra cosa no cuenta).
+      const recarga = repetidos
+        ? null
+        : await Promise.race([purchaseOrderQuery.refetch(), new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS))])
+      const recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
+      const porRenglon = estados.map((c, i) => ({ ...c, resultado: resultados[i] }))
+      // hz:b269897f:D1 · «La orden cambió» en lo que llegó: otra persona movió la orden desde que se capturó y NO entró nada. Se borra
+      // TODA la captura de esta recepción y ALMACÉN vuelve a teclear sobre la orden al día (como NetSuite y Business Central: rechazar
+      // y volver a capturar). Conservar una parte dejaba esquinas en cada ronda (Codex r4-r6). Si lo rechazado fue sólo un «Dañado»
+      // / «No se tramitará», lo que llegó sí entró: se borra lo marcado en ESE renglón y se dice por renglón (Codex r7 #1).
+      const laOrdenCambio = desenlace === 'RECHAZADO' && cambioLaOrden(errorDelEnvio)
+      const nombres = new Map((purchaseOrder?.items ?? []).map(item => [item.id, nombreDelRenglon(item)]))
+      const recibidos = desenlace === 'GUARDADO' ? items.map(i => nombres.get(i.itemId) ?? i.itemId) : []
+      // Sin saber, los «Dañado» / «No se tramitará» NO salieron (sólo salen si lo que llegó entró): se quedan marcados para el siguiente
+      // «Guardar» y el aviso los nombra (Codex r15 #5). Su PUT lleva lo que vio quien los marcó.
+      const sinMandar = desenlace === 'DUDA' ? pedidos.map(c => c.nombre) : []
+      return { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar, repetidos }
     },
-    onSuccess: ({ envio, desenlace, errorDelEnvio, porRenglon, recargo }) => {
-      repintar()
-      if (envio && desenlace === 'GUARDADO') {
-        setPorGuardar(prev => {
-          const resto = { ...prev }
-          envio.items.forEach(i => delete resto[i.itemId])
-          return resto
-        })
+    onSuccess: resultado => {
+      const { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar, repetidos } = resultado
+      // Nada entró y nada se borra: la pregunta decide (los «Dañado» tampoco salieron y se quedan marcados).
+      if (repetidos) {
+        setRepetida(repetidos)
+        return
       }
-      const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled')
-      if (guardados.length) {
-        setCambiosDeEstado(prev => {
-          const resto = { ...prev }
-          guardados.forEach(r => delete resto[r.itemId])
-          return resto
-        })
+      // Un renglón se guardó sólo con el `success: true` del SERVIDOR; sin respuesta, 5xx, 408, 429 o un 200 ajeno (un portal) no se
+      // sabe: se borra su marca como lo que llegó en duda y la orden releída lo dice (hz:b269897f:D1, Codex r14 #6).
+      const sinSaber = (r: (typeof porRenglon)[number]) =>
+        r.resultado.status === 'fulfilled'
+          ? desenlaceDe({ ok: true, data: r.resultado.value }) !== 'GUARDADO'
+          : desenlaceDe({ ok: false, error: r.resultado.reason }) === 'DUDA'
+      const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled' && !sinSaber(r))
+      const enDuda = porRenglon.filter(sinSaber)
+      const renglonCambio = porRenglon.filter(r => r.resultado.status === 'rejected' && cambioLaOrden(r.resultado.reason))
+      // Sin saber si entró, lo que llegó se borra igual que con «La orden cambió»: ALMACÉN mira la orden releída y vuelve a capturar lo
+      // que no aparezca. Los «Dañado» / «No se tramitará» se quedan: no salieron (`sinMandar`).
+      if (laOrdenCambio) {
+        setPorGuardar({})
+        setCambiosDeEstado({})
+      } else if (desenlace === 'DUDA') {
+        setPorGuardar({})
+      } else {
+        if (desenlace === 'GUARDADO') {
+          setPorGuardar(prev => {
+            const resto = { ...prev }
+            items.forEach(i => delete resto[i.itemId])
+            return resto
+          })
+        }
+        if (guardados.length || renglonCambio.length || enDuda.length) {
+          setCambiosDeEstado(prev => {
+            const resto = { ...prev }
+            ;[...guardados, ...renglonCambio, ...enDuda].forEach(r => delete resto[r.itemId])
+            return resto
+          })
+        }
       }
       const lineaDeRenglon = (nombre: string, error: any) =>
         !error?.response
           ? t('actions.receiveUnknownItem', { item: nombre })
           : t('actions.receiveFailedItem', { item: nombre, reason: error.response.data?.message || t('actions.receiveError') })
       const fallas = [
-        ...(desenlace === 'RECHAZADO' ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
-        ...porRenglon.flatMap(r => (r.resultado.status === 'rejected' ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [])),
+        // «La orden cambió» lo dice el panel con sus palabras (abajo): el texto del SERVIDOR pide «vuelve a abrirla» y aquí ya se recargó.
+        ...(desenlace === 'RECHAZADO' && !laOrdenCambio ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
+        ...enDuda.map(r => t('actions.receiveUnknownItem', { item: r.nombre })),
+        ...porRenglon.flatMap(r =>
+          r.resultado.status === 'rejected' && !sinSaber(r) ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [],
+        ),
+        ...(laOrdenCambio ? [t('actions.receiveOrderChanged')] : []),
+        ...(renglonCambio.length ? [t('actions.receiveItemsChanged')] : []),
       ]
+      const seGuardo = [...recibidos, ...guardados.map(r => r.nombre)]
       const recarga = t(recargo ? 'actions.receiveReloaded' : 'actions.receiveReloadFailed')
+      if (desenlace === 'DUDA') {
+        toast({
+          variant: 'destructive',
+          duration: AVISO_LARGO_MS,
+          title: t('actions.receiveUnknownTitle'),
+          description: [
+            t(recargo ? 'actions.receiveUnknown' : 'actions.receiveUnknownNoReload'),
+            ...(sinMandar.length ? [t('actions.receiveStatusNotSent', { items: sinMandar.join(', ') })] : []),
+          ].join('\n'),
+        })
+        return
+      }
       if (fallas.length) {
         toast({
           variant: 'destructive',
+          duration: AVISO_LARGO_MS,
           title: t('actions.receiveError'),
           description: [
-            ...(guardados.length ? [t('actions.receiveSavedItems', { items: guardados.map(r => r.nombre).join(', ') })] : []),
+            ...(seGuardo.length ? [t('actions.receiveSavedItems', { items: seGuardo.join(', ') })] : []),
             ...fallas,
             recarga,
           ].join('\n'),
         })
         return
       }
-      // En duda no hay aviso que se vaya solo: lo dice el recuadro con «Repetir», que se queda.
-      if (desenlace === 'DUDA') return
       toast(recargo ? { description: t('actions.receiveSuccess') } : { description: [t('actions.receiveSuccess'), recarga].join('\n') })
     },
+    // Sólo llega aquí lo que truena fuera del envío: la captura se queda.
+    onError: (error: Error) => {
+      toast({ variant: 'destructive', title: t('actions.receiveError'), description: error.message })
+    },
     onSettled: () => {
-      setEnviandoNuevo(false)
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
       queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
     },
   })
-  const guardar = () => {
-    if (!orden) return
-    void candado(() => saveMutation.mutateAsync())
+  const guardar = (opciones: { confirmarRepetida?: boolean } = {}) => {
+    // El error ya lo enseña `onError`; aquí sólo se evita la promesa rechazada sin atender.
+    candado(() => saveMutation.mutateAsync(opciones)).catch(() => {})
   }
-  const bloqueada = saveMutation.isPending || !!duda
+  // Al cerrar «¿Son otras?» sin confirmar («Volver», Esc), el foco regresa a la tabla de artículos, donde están los «Deshacer»: quien
+  // usa teclado sigue dentro de la captura (Codex r22 #4). Nunca a un botón: una tecla sostenida lo activaría y cambiaría la captura
+  // sin que nadie lo pidiera, y el «Deshacer» de un renglón puede ya no existir (Codex r23 #1 y #3).
+  const confirmoRepetida = useRef(false)
+  const tablaDeArticulos = useRef<HTMLTableElement>(null)
+  const sonOtras = () => {
+    confirmoRepetida.current = true
+    setRepetida(null)
+    guardar({ confirmarRepetida: true })
+  }
+  const unidadDe = (r: RenglonRepetido) => {
+    const renglon = purchaseOrder?.items.find(i => i.id === r.itemId)
+    return renglon?.presentationName || formatUnitWithQuantity(r.cantidad, renglon?.unit ?? r.unidad, true)
+  }
+  // La versión anterior del panel guardaba en la pestaña su envío en duda para «Repetir». Esta versión ya no repite: al abrir la orden
+  // con ese envío guardado avisa una vez «No supimos si se guardó» y lo suelta; la orden releída enseña si entró (Codex r14 #2, r19 #2).
+  const envioViejo = venue?.id && poId ? `avoqado:recepcion-en-duda:${venue.id}:${poId}` : null
+  const ordenVisible = purchaseOrderQuery.isSuccess && purchaseOrder?.id === poId
+  useEffect(() => {
+    if (!ordenVisible || !envioViejo) return
+    try {
+      if (sessionStorage.getItem(envioViejo) === null) return
+      sessionStorage.removeItem(envioViejo)
+    } catch {
+      return
+    }
+    toast({
+      variant: 'destructive',
+      duration: AVISO_LARGO_MS,
+      title: t('actions.receiveUnknownTitle'),
+      description: t('actions.receiveUnknown'),
+    })
+  }, [ordenVisible, envioViejo, toast, t])
+  const bloqueada = saveMutation.isPending
 
   // Status badge
   const statusBadge = useMemo(() => {
@@ -620,9 +711,9 @@ export default function PurchaseOrderDetailPage() {
               key={`${venue?.id}:${purchaseOrder.id}`}
               purchaseOrder={purchaseOrder}
               hasUnsavedChanges={hasUnsavedChanges}
-              onSave={guardar}
+              onSave={() => guardar()}
               isSaving={saveMutation.isPending}
-              bloqueada={!!duda}
+              bloqueada={bloqueada}
               recargando={recargando}
             />
           </div>
@@ -672,17 +763,6 @@ export default function PurchaseOrderDetailPage() {
 
       {/* Items Section */}
       <div className="space-y-6">
-        {duda && (
-          <Alert variant="destructive">
-            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-              <span>{t('actions.receiveUnknownBanner')}</span>
-              <Button size="sm" onClick={guardar} disabled={saveMutation.isPending}>
-                {saveMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                {t('actions.receiveRepeat')}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold">{t('details.items')}</h3>
           {purchaseOrder.status !== 'RECEIVED' && !cancelledBeforeSending && (
@@ -699,10 +779,9 @@ export default function PurchaseOrderDetailPage() {
 
         <Card className="overflow-hidden border-none shadow-sm bg-muted/30">
           <CardContent className="p-0">
-            {/* Mientras se guarda, o con un envío en duda, no se edita esta orden: lo único que se puede hacer es «Repetir» el
-                mismo envío. Un fieldset deshabilitado apaga todos sus botones. */}
+            {/* Mientras se guarda no se edita esta orden. Un fieldset deshabilitado apaga todos sus botones. */}
             <fieldset disabled={bloqueada} className="m-0 min-w-0 border-0 p-0">
-              <Table>
+              <Table ref={tablaDeArticulos} tabIndex={-1} data-tour="po-items-table">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent border-border/50">
                     <TableHead className="pl-8 py-5">{t('details.item')}</TableHead>
@@ -856,10 +935,25 @@ export default function PurchaseOrderDetailPage() {
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => setCambiosDeEstado(prev => ({ ...prev, [item.id]: 'damaged' }))}>
+                                  {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setCambiosDeEstado(prev => ({
+                                        ...prev,
+                                        [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
+                                      }))
+                                    }
+                                  >
                                     {t('actions.markAsDamaged')}
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => setCambiosDeEstado(prev => ({ ...prev, [item.id]: 'not_processed' }))}>
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setCambiosDeEstado(prev => ({
+                                        ...prev,
+                                        [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
+                                      }))
+                                    }
+                                  >
                                     {t('actions.markAsNotProcessed')}
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
@@ -1065,6 +1159,52 @@ export default function PurchaseOrderDetailPage() {
           })()}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={repetida !== null} onOpenChange={abierto => !abierto && setRepetida(null)}>
+        {/* El foco entra a la ventana, no a un botón: un Enter sostenido sobre «Guardar» no activa nada aquí (Codex r21 #2). */}
+        <AlertDialogContent
+          data-tour="po-receive-repeated"
+          className="max-h-[90dvh] overflow-y-auto"
+          onOpenAutoFocus={e => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement | null)?.focus()
+          }}
+          onCloseAutoFocus={e => {
+            const confirmo = confirmoRepetida.current
+            confirmoRepetida.current = false
+            if (confirmo || !tablaDeArticulos.current) return
+            e.preventDefault()
+            tablaDeArticulos.current.focus()
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('actions.receiveRepeatedTitle')}</AlertDialogTitle>
+            {/* La lista se desplaza sola y Safari no deja llegar con Tab a algo que sólo se desplaza: con `tabIndex` las flechas la
+                recorren antes de llegar a los botones (Codex r24 #2). */}
+            <AlertDialogDescription asChild>
+              <div tabIndex={0} data-tour="po-receive-repeated-list" className="max-h-[50vh] space-y-2 overflow-y-auto">
+                {(repetida ?? []).map(r => (
+                  <p key={r.itemId}>
+                    {t(r.por ? 'actions.receiveRepeatedLineBy' : 'actions.receiveRepeatedLine', {
+                      cantidad: r.cantidad,
+                      unidad: unidadDe(r),
+                      item: r.nombre,
+                      minutos: minutosDesde(r.recibidoEn),
+                      hora: formatTime(r.recibidoEn),
+                      por: r.por,
+                    })}
+                  </p>
+                ))}
+                <p>{t('actions.receiveRepeatedHint')}</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('actions.receiveRepeatedBack')}</AlertDialogCancel>
+            <AlertDialogAction onClick={sonOtras}>{t('actions.receiveRepeatedConfirm')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Facturas del proveedor sobre esta orden. Comprueban lo cobrado contra lo pedido;
           nunca cambian el costo de la mercancía. */}

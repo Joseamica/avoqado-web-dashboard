@@ -146,3 +146,18 @@ it('full-testing F-1: tras enviar, los botones siguen apagados aunque la pantall
   fireEvent.click(screen.getByRole('button', { name: 'Enviar al proveedor' }))
   expect(post).toHaveBeenCalledTimes(1)
 })
+
+it('re-prueba W-n1: con la cancelación en curso, Escape no cierra la ventana ni vuelve a ofrecer los botones', async () => {
+  let responder: (value: unknown) => void = () => undefined
+  const post = vi.spyOn(api, 'post').mockReturnValue(new Promise(resolve => (responder = resolve)) as any)
+  await mountPanel()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
+  const ventana = await screen.findByRole('alertdialog')
+  fireEvent.click(within(ventana).getByRole('button', { name: 'Cancelar pedido' }))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  fireEvent.keyDown(ventana, { key: 'Escape' })
+  expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  expect(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar pedido' })).toBeDisabled()
+  responder({ data: {} })
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+})
