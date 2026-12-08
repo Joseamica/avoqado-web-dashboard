@@ -263,7 +263,13 @@ export default function RolePermissions() {
                 <span className="w-[80px] sm:w-[100px] text-right shrink-0">{t('rolePermissions.columnEmployees', 'Empleados')}</span>
               </div>
 
-              {allRows === 0 && !isLoading && !isLoadingPermSets && !!rolePermissionsData && !!permissionSetsData ? (
+              {allRows === 0 &&
+              !isLoading &&
+              !isLoadingPermSets &&
+              !!rolePermissionsData &&
+              !!permissionSetsData &&
+              !rolePermissionsQuery.isError &&
+              !permissionSetsQuery.isError ? (
                 <div className="px-6 py-12 text-center text-muted-foreground text-sm">{t('rolePermissions.noResultsFound')}</div>
               ) : (
                 <>

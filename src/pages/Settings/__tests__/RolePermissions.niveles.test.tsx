@@ -1158,6 +1158,17 @@ describe('Roles y permisos — rumbo C: casillas y Apariencia en UNA petición (
     expect(updateConfigsAsync).not.toHaveBeenCalled()
   })
 
+  it('r20 #5 borrar el nombre y guardar pone el nombre de fábrica (no se descarta en silencio)', async () => {
+    h.getAll.mockResolvedValue(conApariencia(nivelesDeFabrica('basico')))
+    renderEditor()
+    await userEvent.click(await screen.findByTestId('nivel-ampliado', {}, ESPERA))
+    await abrirApariencia()
+    await userEvent.clear(await screen.findByLabelText('Nombre a Mostrar', {}, ESPERA))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalledTimes(1), ESPERA)
+    expect(h.guardar.mock.calls[0][4]).toEqual({ apariencia: { displayName: 'Gerente' }, versionApariencia: A1 })
+  })
+
   it('sólo la Apariencia: una petición con las casillas vacías y sólo lo que cambió', async () => {
     h.getAll.mockResolvedValue(conApariencia(['orders:read']))
     renderEditor()

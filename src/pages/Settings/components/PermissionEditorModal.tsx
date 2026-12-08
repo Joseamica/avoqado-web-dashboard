@@ -85,18 +85,19 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // El SERVIDOR manda la versión pero no la Apariencia: quien edita no tiene «role-config:read» (Codex r18 #4). Queda en gris y se dice.
   const aparienciaSinPermiso = !aparienciaLista && versionAparienciaAlAbrir !== undefined
   // SÓLO lo que el dueño cambió contra la lectura con que abrió: eso se manda, y si no hay nada no hay borrador de Apariencia.
-  // Un nombre vacío no cambia el nombre (el SERVIDOR no lo acepta vacío).
+  // Un nombre vacío guarda el de fábrica (el que se ve de ejemplo en el campo), como el panel publicado; nunca se descarta en silencio
+  // (Codex r20 #5).
   const aparienciaPedida = useMemo<CambiosDeApariencia>(() => {
     const a = aparienciaAlAbrir
     if (!a) return {}
     const r: CambiosDeApariencia = {}
-    const nombre = roleDisplayName.trim()
-    if (nombre && nombre !== a.displayName) r.displayName = nombre
+    const nombre = roleDisplayName.trim() || DEFAULT_ROLE_DISPLAY_NAMES[role]
+    if (nombre !== a.displayName) r.displayName = nombre
     if (roleDescription.trim() !== (a.description ?? '')) r.description = roleDescription.trim()
     if (roleColor !== a.color) r.color = roleColor
     if (roleShowAsSeller !== a.showAsSeller) r.showAsSeller = roleShowAsSeller
     return r
-  }, [aparienciaAlAbrir, roleDisplayName, roleDescription, roleColor, roleShowAsSeller])
+  }, [aparienciaAlAbrir, roleDisplayName, roleDescription, roleColor, roleShowAsSeller, role])
   const hasConfigChanges = Object.keys(aparienciaPedida).length > 0
   const [appearanceOpen, setAppearanceOpen] = useState(false)
 

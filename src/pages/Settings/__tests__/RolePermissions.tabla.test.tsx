@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { onlineManager } from '@tanstack/react-query'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -58,6 +58,7 @@ describe('lista de puestos', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     )
+    return qc
   }
   const conjunto = {
     id: 'ps-1',
@@ -148,5 +149,20 @@ describe('lista de puestos', () => {
     expect(await screen.findByText('Encargada', {}, { timeout: 15000 })).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('Filtrar conjuntos de permisos'), { target: { value: 'Encarg' } })
     expect(screen.getByText('Encargada')).toBeInTheDocument()
+  })
+
+  it('r20 #3 si falla el refresco de conjuntos con una lista ya cargada, no dice «No se encontraron…»', async () => {
+    h.getAll.mockResolvedValue({
+      success: true,
+      data: [{ role: 'WAITER', permissions: ['orders:read'], deniedPermissions: [], isCustom: false, staffCount: 3 }],
+    })
+    h.sets.mockResolvedValueOnce({ data: [] }).mockRejectedValue({ code: 'ECONNABORTED', message: 'timeout' })
+    const qc = pintar()
+    expect(await screen.findByText('WAITER', {}, { timeout: 15000 })).toBeInTheDocument()
+    await act(async () => {
+      await qc.refetchQueries({ type: 'all' })
+    })
+    fireEvent.change(screen.getByPlaceholderText('Filtrar conjuntos de permisos'), { target: { value: 'Equipo nocturno' } })
+    expect(screen.queryByText('No se encontraron permisos que coincidan con tu búsqueda')).not.toBeInTheDocument()
   })
 })
