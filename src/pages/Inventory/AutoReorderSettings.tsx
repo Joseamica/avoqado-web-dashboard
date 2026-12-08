@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/hooks/use-toast'
@@ -29,7 +29,6 @@ export default function AutoReorderSettings() {
   const { venueId, fullBasePath } = useCurrentVenue()
   const qc = useQueryClient()
   const settingsKey = ['autoReorderSettings', venueId]
-  const saveKey = ['saveAutoReorderSettings', venueId]
 
   const settingsQuery = useQuery({
     queryKey: settingsKey,
@@ -38,18 +37,9 @@ export default function AutoReorderSettings() {
   })
   const { data, isLoading } = settingsQuery
 
-  const [enabled, setEnabled] = useState<boolean | undefined>(undefined)
-  const [cap, setCap] = useState<number | null | undefined>(undefined)
-  const [minUrgency, setMinUrgency] = useState<ReorderUrgency | undefined>(undefined)
-
-  const config: AutoReorderConfig = useMemo(
-    () => ({
-      enabled: enabled ?? data?.config.enabled ?? false,
-      dailyCapMxn: cap !== undefined ? cap : (data?.config.dailyCapMxn ?? null),
-      minUrgency: minUrgency ?? data?.config.minUrgency ?? 'LOW',
-    }),
-    [enabled, cap, minUrgency, data],
-  )
+  const [changes, setChanges] = useState<Partial<AutoReorderConfig>>({})
+  const hasChanges = Object.keys(changes).length > 0
+  const config = { ...data?.config, ...changes }
 
   // D43: un tope que no se pudo leer (NaN) o negativo no se guarda; vacío es «Sin tope».
   const topeLegible = config.dailyCapMxn == null || (Number.isFinite(config.dailyCapMxn) && config.dailyCapMxn >= 0)
@@ -58,17 +48,10 @@ export default function AutoReorderSettings() {
   const hasDeliveryAddress = data?.hasDeliveryAddress !== false
 
   const saveMut = useMutation({
-    mutationKey: saveKey,
-    mutationFn: (submitted: AutoReorderConfig) => updateAutoReorderSettings(venueId!, submitted),
+    mutationFn: (submitted: Partial<AutoReorderConfig>) => updateAutoReorderSettings(venueId!, submitted),
     networkMode: 'always',
     retry: false,
-    onSuccess: (saved, submitted) => {
-      // El orden de los intentos en la caché sobrevive a salir y volver a esta pantalla.
-      const latest = qc.getMutationCache().findAll({ mutationKey: saveKey, exact: true }).pop()
-      if (latest?.state.variables === submitted) {
-        qc.setQueryData<AutoReorderSettingsResponse>(settingsKey, current => current && { ...current, config: saved.config })
-        toast({ title: t('autoReorder.saved') })
-      }
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: settingsKey })
     },
     onError: (err: any) => {
@@ -86,7 +69,6 @@ export default function AutoReorderSettings() {
     },
   })
 
-  // Sin la lectura, guardar apagaría el reabasto y borraría el tope diario y la urgencia: el SERVIDOR reemplaza la configuración.
   if (data === undefined) {
     return (
       <FeatureGate feature="AUTO_REORDER">
@@ -125,7 +107,12 @@ export default function AutoReorderSettings() {
               <span className="block text-sm font-medium text-foreground">{t('autoReorder.enable')}</span>
               <span className="mt-1 block text-xs text-muted-foreground">{t('autoReorder.enableHelp')}</span>
             </span>
-            <Switch data-tour="auto-reorder-toggle" checked={config.enabled} onCheckedChange={setEnabled} disabled={!hasDeliveryAddress} />
+            <Switch
+              data-tour="auto-reorder-toggle"
+              checked={config.enabled}
+              onCheckedChange={enabled => setChanges(prev => ({ ...prev, enabled }))}
+              disabled={!hasDeliveryAddress}
+            />
           </label>
 
           <div>
@@ -137,7 +124,7 @@ export default function AutoReorderSettings() {
               maxDecimales={2}
               className="mt-1 h-12 text-base"
               value={config.dailyCapMxn}
-              onChange={setCap}
+              onChange={dailyCapMxn => setChanges(prev => ({ ...prev, dailyCapMxn }))}
             />
             <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.dailyCapHelp')}</p>
           </div>
@@ -151,7 +138,7 @@ export default function AutoReorderSettings() {
                   type="button"
                   variant={config.minUrgency === u ? 'default' : 'outline'}
                   className="cursor-pointer rounded-full"
-                  onClick={() => setMinUrgency(u)}
+                  onClick={() => setChanges(prev => ({ ...prev, minUrgency: u }))}
                 >
                   {t(`autoReorder.urgency.${u}`)}
                 </Button>
@@ -163,18 +150,15 @@ export default function AutoReorderSettings() {
           <div className="flex gap-3 pt-2">
             <Button
               className="cursor-pointer"
-              disabled={saveMut.isPending || !topeLegible}
+              disabled={saveMut.isPending || !hasChanges || !topeLegible}
               onClick={() =>
-                saveMut.mutate(
-                  { ...config },
-                  {
-                    onSuccess: () => {
-                      setEnabled(undefined)
-                      setCap(undefined)
-                      setMinUrgency(undefined)
-                    },
+                saveMut.mutate(changes, {
+                  onSuccess: saved => {
+                    qc.setQueryData<AutoReorderSettingsResponse>(settingsKey, current => current && { ...current, config: saved.config })
+                    setChanges({})
+                    toast({ title: t('autoReorder.saved') })
                   },
-                )
+                })
               }
             >
               {t('autoReorder.save')}

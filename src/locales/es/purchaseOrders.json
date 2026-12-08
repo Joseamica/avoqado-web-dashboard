@@ -81,7 +81,7 @@
     "supplierCreated": "Proveedor creado exitosamente",
     "supplierCreateError": "Error al crear el proveedor",
     "supplierAlreadyExists": "Ese proveedor ya existe. Elígelo de la lista.",
-    "chooseExistingSupplier": "Elegir {{name}}",
+    "supplierInactive": "Ese proveedor ya existe pero está desactivado. Actívalo en Proveedores.",
     "chooseExistingSupplierWithEmail": "Elegir {{name}} · {{email}}",
     "supplierWithoutEmail": "Sin correo",
     "noSuppliers": "No hay proveedores disponibles",

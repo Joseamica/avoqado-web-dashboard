@@ -86,10 +86,14 @@ it('r13-3: durante Guardar no se puede cambiar el tope de 1000, la urgencia ni e
   await user.type(tope, '1000')
   await user.click(screen.getByRole('button', { name: 'autoReorder.save' }))
   await waitFor(() => expect(responder).toBeDefined())
-  expect(put).toHaveBeenCalledWith('/api/v1/dashboard/venues/ven1/inventory/auto-reorder', lectura(1000).config, {
-    repetible: false,
-    signal: expect.any(AbortSignal),
-  })
+  expect(put).toHaveBeenCalledWith(
+    '/api/v1/dashboard/venues/ven1/inventory/auto-reorder',
+    { dailyCapMxn: 1000 },
+    {
+      repetible: false,
+      signal: expect.any(AbortSignal),
+    },
+  )
   await user.type(tope, '500', { initialSelectionStart: 0, initialSelectionEnd: 4 })
   expect(tope).toHaveValue('1000')
   expect(tope).toBeDisabled()
@@ -107,7 +111,7 @@ it('🔴 un tope que otra pestaña quitó después de guardar aquí se ve vacío
     .mockResolvedValueOnce(lectura(null) as never) // al abrir
     .mockResolvedValueOnce(lectura(1500) as never) // la recarga tras guardar aquí
     .mockResolvedValue(lectura(null) as never) // después, otra pestaña lo quitó
-  put.mockImplementation(async (_url, config) => ({ data: { config } }))
+  put.mockImplementation(async (_url, config) => ({ data: { config: { ...lectura(1500).config, ...config } } }))
   render(
     <QueryClientProvider client={client}>
       <AutoReorderSettings />
@@ -124,7 +128,7 @@ it('🔴 un tope que otra pestaña quitó después de guardar aquí se ve vacío
   await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
   await user.click(screen.getByRole('button', { name: 'autoReorder.save' }))
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
-  expect(put.mock.calls[1][1]).toMatchObject({ dailyCapMxn: null, minUrgency: 'HIGH' })
+  expect(put.mock.calls[1][1]).toEqual({ minUrgency: 'HIGH' })
 })
 
 it('r15-2: el acuse viejo no cambia el tope de otra apertura ni lo reenvía', async () => {
@@ -140,8 +144,8 @@ it('r15-2: el acuse viejo no cambia el tope de otra apertura ni lo reenvía', as
     })
   })
   put.mockImplementation(async (_url, config) => {
-    capGuardado = config.dailyCapMxn
-    return { data: { config } }
+    if (config.dailyCapMxn !== undefined) capGuardado = config.dailyCapMxn
+    return { data: { config: { ...lectura(capGuardado).config, ...config } } }
   })
   const abrir = () =>
     render(
@@ -164,7 +168,7 @@ it('r15-2: el acuse viejo no cambia el tope de otra apertura ni lo reenvía', as
   await user.type(tope, '500')
   await user.click(guardar())
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
-  await waitFor(() => expect(guardar()).toBeEnabled())
+  await waitFor(() => expect(tope).toBeEnabled())
 
   let terminarLectura!: () => void
   vi.mocked(getAutoReorderSettings).mockImplementationOnce(
@@ -179,7 +183,7 @@ it('r15-2: el acuse viejo no cambia el tope de otra apertura ni lo reenvía', as
   expect(tope).toHaveValue('500')
   await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
   await user.click(guardar())
-  expect(put.mock.calls[2][1]).toMatchObject({ dailyCapMxn: 500, minUrgency: 'HIGH' })
+  expect(put.mock.calls[2][1]).toEqual({ minUrgency: 'HIGH' })
   await act(async () => terminarLectura())
 })
 
@@ -193,7 +197,7 @@ it('r16-1: conserva el tope confirmado al perder la red antes de la lectura y gu
     .mockImplementation(() => lecturaPendiente)
   let responder!: () => void
   put.mockImplementationOnce(() => new Promise(resolve => (responder = () => resolve({ data: { config: lectura(500).config } }))))
-  put.mockImplementation(async (_url, config) => ({ data: { config } }))
+  put.mockImplementation(async (_url, config) => ({ data: { config: { ...lectura(500).config, ...config } } }))
   const { unmount } = render(
     <QueryClientProvider client={client}>
       <AutoReorderSettings />
@@ -208,18 +212,72 @@ it('r16-1: conserva el tope confirmado al perder la red antes de la lectura y gu
   try {
     act(() => onlineManager.setOnline(false))
     await act(async () => responder())
-    await waitFor(() => expect(guardar()).toBeEnabled())
+    await waitFor(() => expect(tope).toBeEnabled())
     act(() => onlineManager.setOnline(true))
     await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
     await user.click(guardar())
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
-    expect(put.mock.calls[1][1]).toMatchObject({ dailyCapMxn: 500, minUrgency: 'HIGH' })
+    expect(put.mock.calls[1][1]).toEqual({ minUrgency: 'HIGH' })
     expect(tope).toHaveValue('500')
   } finally {
     await act(async () => terminarLectura())
     unmount()
     onlineManager.setOnline(true)
   }
+})
+
+it.each(['lectura vieja', 'antes del acuse', 'acuse perdido'])(
+  'r17-1: guardar sólo la urgencia con %s nunca reenvía el tope visible',
+  async caso => {
+    const user = userEvent.setup()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const abrir = () =>
+      render(
+        <QueryClientProvider client={client}>
+          <AutoReorderSettings />
+        </QueryClientProvider>,
+      )
+    const guardar = () => screen.getByRole('button', { name: 'autoReorder.save' })
+    const key = ['autoReorderSettings', 'ven1']
+    let terminar!: () => void
+    vi.mocked(getAutoReorderSettings).mockResolvedValue(lectura(1000))
+    put.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          terminar = () => (caso === 'acuse perdido' ? reject(new Error('Sin acuse')) : resolve({ data: lectura(500) }))
+        }),
+    )
+    put.mockResolvedValue({ data: { ...lectura(500), config: { ...lectura(500).config, minUrgency: 'HIGH' } } })
+    const primera = abrir()
+    const tope = await screen.findByRole('textbox')
+    await user.clear(tope)
+    await user.type(tope, '500')
+    await user.click(guardar())
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    primera.unmount()
+    if (caso !== 'antes del acuse') await act(async () => terminar())
+
+    abrir()
+    if (caso === 'lectura vieja') act(() => client.setQueryData(key, lectura(1000)))
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('1000'))
+    await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
+    await user.click(guardar())
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+    if (caso === 'antes del acuse') await act(async () => terminar())
+    expect(put.mock.calls[1][1]).toEqual({ minUrgency: 'HIGH' })
+  },
+)
+
+it('Guardar sin tocar un ajuste no envía un PUT', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.mocked(getAutoReorderSettings).mockResolvedValue(lectura(1000))
+  render(
+    <QueryClientProvider client={client}>
+      <AutoReorderSettings />
+    </QueryClientProvider>,
+  )
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'autoReorder.save' }))
+  expect(put).not.toHaveBeenCalled()
 })
 
 it('r15 ajeno: Ejecutar ahora sin red da error y jamás manda el pedido al reconectar', async () => {

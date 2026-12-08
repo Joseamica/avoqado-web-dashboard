@@ -60,6 +60,15 @@ import { diaDeLaOrden, hoyEn, inicioDelDiaEn } from '../fechasDeLaOrden'
  */
 type ArticuloComprable = { id: string; name: string; unit: string; kind: 'RAW_MATERIAL' | 'PRODUCT' | 'FAMILY' }
 
+const conflictingSupplierSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  email: z.string().nullable(),
+  active: z.boolean(),
+  archived: z.boolean(),
+})
+type ConflictingSupplier = Required<z.infer<typeof conflictingSupplierSchema>>
+
 // Validation schema
 //
 // Un renglón apunta a UN insumo de cocina O a UN producto de reventa (mercancía de
@@ -172,8 +181,10 @@ function PurchaseOrderForm({
 
   const [isCreatingNewSupplier, setIsCreatingNewSupplier] = useState(false)
   const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({})
-  const [supplierError, setSupplierError] = useState<{ name: string; message: string }>()
+  const [supplierError, setSupplierError] = useState<{ message: string; supplier?: ConflictingSupplier }>()
   const [createdSupplier, setCreatedSupplier] = useState<{ id: string; name: string }>()
+  const supplierName = newSupplierData.name?.trim()
+  const existingSupplier = supplierError?.supplier
 
   // Tax state
   const [_taxEnabled, setTaxEnabled] = useState(false)
@@ -312,17 +323,6 @@ function PurchaseOrderForm({
   const formSupplierId = form.watch('supplierId')
   const selectedSupplier =
     suppliers?.data?.find(s => s.id === formSupplierId && s.name) ?? (createdSupplier?.id === formSupplierId ? createdSupplier : undefined)
-  const nombreDelAlta = newSupplierData.name?.trim()
-  const normalizedName = nombreDelAlta?.toLowerCase()
-  const matchingSuppliers = useMemo(
-    () =>
-      supplierError && supplierError.name.toLowerCase() === normalizedName
-        ? (suppliers?.data?.filter(s => s.name.toLowerCase() === normalizedName) ?? [])
-        : [],
-    [supplierError, normalizedName, suppliers?.data],
-  )
-  const exactSupplier = matchingSuppliers.find(s => s.name === nombreDelAlta)
-  const supplierChoices = exactSupplier ? [exactSupplier] : matchingSuppliers
   const esperandoProveedor = !!formSupplierId && !selectedSupplier
   const supplierInFlight = useRef(false)
   const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
@@ -549,11 +549,10 @@ function PurchaseOrderForm({
   }
 
   const handleSaveNewSupplier = () => {
-    const name = newSupplierData.name?.trim()
-    if (!venue || !isCreatingNewSupplier || !name || supplierInFlight.current || guardar.isSaving()) return
+    if (!venue || !isCreatingNewSupplier || !supplierName || supplierInFlight.current || guardar.isSaving()) return
 
     const dto: CreateSupplierDto = {
-      name,
+      name: supplierName,
       email: newSupplierData.email || undefined,
       phone: newSupplierData.phone || undefined,
       address: newSupplierData.address || undefined,
@@ -574,7 +573,29 @@ function PurchaseOrderForm({
           selectSupplierFromDialog(newSupplier.data)
           toast({ description: t('wizard.supplierCreated') })
         },
-        onError: error => setSupplierError({ name, message: mensajeDelServidor4xx(error) ?? t('wizard.supplierCreateError') }),
+        onError: error => {
+          const message = mensajeDelServidor4xx(error)
+          const body = (error as { response?: { data?: { code?: unknown; details?: { supplier?: unknown } } } } | null)?.response?.data
+          if (body?.code === 'SUPPLIER_NAME_ALREADY_EXISTS') {
+            const match = conflictingSupplierSchema.safeParse(body.details?.supplier)
+            if (match.success) {
+              const supplier = match.data as ConflictingSupplier
+              setSupplierError(
+                supplier.active && !supplier.archived
+                  ? { message: t('wizard.supplierAlreadyExists'), supplier }
+                  : { message: t('wizard.supplierInactive') },
+              )
+              return
+            }
+          }
+          // Older servers only identify this rejection in the message.
+          setSupplierError({
+            message:
+              body?.code === 'SUPPLIER_NAME_ALREADY_EXISTS' || message?.startsWith('Ya existe un proveedor ')
+                ? t('wizard.supplierAlreadyExists')
+                : (message ?? t('wizard.supplierCreateError')),
+          })
+        },
         onSettled: () => {
           supplierInFlight.current = false
         },
@@ -1098,25 +1119,22 @@ function PurchaseOrderForm({
             </DialogHeader>
             {supplierError && (
               <p role="alert" className="text-sm text-destructive">
-                {supplierChoices.length ? t('wizard.supplierAlreadyExists') : supplierError.message}
+                {supplierError.message}
               </p>
             )}
-            {supplierChoices.map(supplier => (
+            {existingSupplier && (
               <Button
-                key={supplier.id}
                 type="button"
                 variant="outline"
                 data-tour="po-choose-existing-supplier"
-                onClick={() => selectSupplierFromDialog(supplier)}
+                onClick={() => selectSupplierFromDialog(existingSupplier)}
               >
-                {supplierChoices.length > 1
-                  ? t('wizard.chooseExistingSupplierWithEmail', {
-                      name: supplier.name,
-                      email: supplier.email?.trim() || t('wizard.supplierWithoutEmail'),
-                    })
-                  : t('wizard.chooseExistingSupplier', { name: supplier.name })}
+                {t('wizard.chooseExistingSupplierWithEmail', {
+                  name: existingSupplier.name,
+                  email: existingSupplier.email?.trim() || t('wizard.supplierWithoutEmail'),
+                })}
               </Button>
-            ))}
+            )}
             {savingSupplier && (
               <p className="sr-only" role="status">
                 {t('wizard.savingSupplier')}
@@ -1131,7 +1149,10 @@ function PurchaseOrderForm({
                   data-autofocus
                   data-tour="po-supplier-name"
                   value={newSupplierData.name ?? ''}
-                  onChange={e => setNewSupplierData(prev => ({ ...prev, name: e.target.value }))}
+                  onChange={e => {
+                    setSupplierError(undefined)
+                    setNewSupplierData(prev => ({ ...prev, name: e.target.value }))
+                  }}
                   placeholder={t('wizard.supplierNamePlaceholder')}
                 />
               </div>
@@ -1227,7 +1248,7 @@ function PurchaseOrderForm({
               <Button
                 type="button"
                 onClick={handleSaveNewSupplier}
-                disabled={!nombreDelAlta || savingSupplier || supplierChoices.length > 0}
+                disabled={!supplierName || savingSupplier || !!existingSupplier}
                 className="w-full"
                 data-tour="po-save-supplier"
               >
