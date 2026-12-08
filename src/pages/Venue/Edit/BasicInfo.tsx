@@ -283,10 +283,10 @@ export default function BasicInfo() {
       })
     },
     onError: (error: any, data) => {
-      // hz:ddfcd1d0:D5 (rumbo tras r12 y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal sigue vendiendo; su mensaje
-      // dice qué falta. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS», el papel y el tipo que ese paso
-      // cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
-      if (error?.response?.data?.code === 'VENUE_STILL_SELLING') {
+      // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
+      // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
+      // el papel y el tipo que ese paso cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
+      if (error?.response?.data?.code === 'VENUE_ALREADY_SOLD') {
         form.resetField('salesEnabled')
         if (data.operationalRole === 'CEDIS' && (venue?.operationalRole || 'STORE') !== 'CEDIS') {
           form.resetField('operationalRole')

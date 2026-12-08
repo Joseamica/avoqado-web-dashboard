@@ -156,11 +156,11 @@ describe('Guardar la información del local (D5)', () => {
     expect(cuerpo).not.toHaveProperty('salesEnabled')
   })
 
-  // hz:ddfcd1d0:D5 (rumbo tras r12): el SERVIDOR sólo apaga una sucursal quieta; si no lo está, su mensaje sale tal cual y el
+  // hz:ddfcd1d0:D5 (rumbo A): el SERVIDOR sólo apaga una sucursal sin estrenar; si ya vendió, su mensaje sale tal cual y el
   // interruptor regresa a prendido.
-  it('si el SERVIDOR no deja apagar las ventas (sigue vendiendo), muestra su mensaje y el interruptor regresa a prendido', async () => {
-    const mensaje = 'No se pueden apagar las ventas: esta sucursal sigue vendiendo. Falta: cerrar la caja.'
-    h.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'VENUE_STILL_SELLING', message: mensaje } } })
+  it('si el SERVIDOR no deja apagar las ventas (ya ha vendido), muestra su mensaje y el interruptor regresa a prendido', async () => {
+    const mensaje = 'Esta sucursal ya ha vendido. Para convertirla en almacén, escribe a soporte de Avoqado.'
+    h.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'VENUE_ALREADY_SOLD', message: mensaje } } })
     await abrir()
     const interruptor = document.querySelector('[data-tour="venue-sales-enabled"]') as HTMLElement
     expect(interruptor).toHaveAttribute('aria-checked', 'true')
@@ -174,8 +174,10 @@ describe('Guardar la información del local (D5)', () => {
   })
 
   // hz:ddfcd1d0:D5 (Codex r13 #6): el 409 regresa sólo lo que puso el apagado; el «Tipo de local» que eligió la persona se queda.
-  it('con el 409 de «sigue vendiendo», el tipo de local elegido a mano se queda y el interruptor regresa', async () => {
-    h.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'VENUE_STILL_SELLING', message: 'Falta: cerrar la caja.' } } })
+  it('con el 409 de «ya ha vendido», el tipo de local elegido a mano se queda y el interruptor regresa', async () => {
+    h.put.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'VENUE_ALREADY_SOLD', message: 'Esta sucursal ya ha vendido.' } },
+    })
     await abrir()
     const interruptor = document.querySelector('[data-tour="venue-sales-enabled"]') as HTMLElement
     await userEvent.click(screen.getByRole('button', { name: 'opcion-RESTAURANT' }))
@@ -191,7 +193,9 @@ describe('Guardar la información del local (D5)', () => {
   })
 
   it('con el 409 al volverla almacén, el papel y el tipo que puso ese paso regresan a como están guardados', async () => {
-    h.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'VENUE_STILL_SELLING', message: 'Falta: cerrar la caja.' } } })
+    h.put.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'VENUE_ALREADY_SOLD', message: 'Esta sucursal ya ha vendido.' } },
+    })
     await abrir()
     await userEvent.click(screen.getByRole('button', { name: 'opcion-CEDIS' }))
     await act(async () => h.acciones!.onSave())
