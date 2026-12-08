@@ -39,7 +39,23 @@ export interface RolePermission {
   permisosAbiertos?: string[]
   listaExacta?: boolean
   version?: string
+  /**
+   * D12, rumbo C: la Apariencia del puesto y su versión, en la MISMA lectura que las casillas. Opcionales: un SERVIDOR viejo no
+   * los manda y el editor deja la Apariencia en gris.
+   */
+  apariencia?: AparienciaDelPuesto
+  versionApariencia?: string
 }
+
+export interface AparienciaDelPuesto {
+  displayName: string
+  description: string | null
+  color: string | null
+  showAsSeller: boolean
+}
+
+/** Lo que el editor manda de la Apariencia: SÓLO lo que el dueño cambió. `color: null` lo quita; `description: ''`, también. */
+export type CambiosDeApariencia = Partial<{ displayName: string; description: string; color: string | null; showAsSeller: boolean }>
 
 export interface RoleHierarchyInfo {
   hierarchy: Record<StaffRole, number>
@@ -128,10 +144,17 @@ export const rolePermissionService = {
    * automático de `api.ts`: repetirlo con la misma versión daría 409 aunque el primero sí se guardó, y el dueño debe ver el
    * resultado real.
    */
-  async guardarCambios(venueId: string, role: StaffRole, cambios: CambiosDelPuesto, version: string): Promise<RolePermissionResponse> {
+  async guardarCambios(
+    venueId: string,
+    role: StaffRole,
+    cambios: CambiosDelPuesto,
+    version: string,
+    // D12, rumbo C: la Apariencia viaja en la MISMA petición y el SERVIDOR la guarda en la misma transacción que las casillas.
+    apariencia?: { apariencia: CambiosDeApariencia; versionApariencia: string },
+  ): Promise<RolePermissionResponse> {
     const response = await api.put(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
-      { cambios, version },
+      { cambios, version, ...(apariencia ?? {}) },
       // Con tiempo límite: un SERVIDOR que no contesta no deja el editor en «Guardando…» para siempre (Codex r10 #5).
       { repetible: false, timeout: 30_000 },
     )

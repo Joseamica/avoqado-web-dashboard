@@ -8,7 +8,7 @@ import { useRoleConfig } from '@/hooks/use-role-config'
 
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { reintentarSalvoSinPermisoNiPlazo } from '@/lib/reintentoSinPermiso'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -90,9 +90,10 @@ export default function RolePermissions() {
   // Fetch all role permissions
   const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
-    queryFn: () => rolePermissionService.getAllRolePermissions(venueId!, { timeout: 30_000 }),
+    // 30 s en total, reintentos incluidos (Codex r17 #7); la misma lectura que la del editor.
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getAllRolePermissions(venueId!, config)),
     enabled: !!venueId,
-    retry: reintentarSalvoSinPermisoNiPlazo,
+    retry: false,
   })
   const { data: rolePermissionsData, isLoading } = rolePermissionsQuery
 
@@ -105,6 +106,9 @@ export default function RolePermissions() {
 
   // Build role rows
   const roleRows = useMemo(() => {
+    // Sin la lectura de puestos (falló o no hay red) no hay filas de puestos: «Sin acceso» y 0 empleados serían datos inventados.
+    // Los conjuntos que sí cargaron se siguen viendo, con el aviso y «Reintentar» arriba (Codex r17 #6).
+    if (!rolePermissionsData) return []
     return modifiableRoles
       .filter(role => {
         if (!filterTerm) return true
@@ -117,7 +121,7 @@ export default function RolePermissions() {
 
         return {
           role,
-          label: getRoleDisplayName(role),
+          label: roleData?.apariencia?.displayName ?? getRoleDisplayName(role),
           permissions,
           accessSummary,
           nivel: etiquetaDelNivel(roleData, casillasVisibles, t),
@@ -241,7 +245,7 @@ export default function RolePermissions() {
                 <Skeleton key={i} className="h-16 w-full" />
               ))}
             </div>
-          ) : !rolePermissionsData && rolePermissionsQuery.isError ? null : (
+          ) : !rolePermissionsData && permissionSetRows.length === 0 ? null : (
             <div className="border border-border rounded-xl overflow-hidden">
               {/* Table header */}
               <div className="flex items-center gap-4 px-4 sm:px-6 py-3 bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">

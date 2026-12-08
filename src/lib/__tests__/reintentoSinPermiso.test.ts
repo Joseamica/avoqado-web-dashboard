@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { reintentarSalvoSinPermiso, reintentarSalvoSinPermisoNiPlazo } from '../reintentoSinPermiso'
+import { describe, expect, it, vi } from 'vitest'
+import { reintentarSalvoSinPermiso, leerConPlazoTotal } from '../reintentoSinPermiso'
 
 describe('reintentarSalvoSinPermiso', () => {
   it('🔴 un 403 o un 401 no se reintenta nunca', () => {
@@ -13,10 +13,42 @@ describe('reintentarSalvoSinPermiso', () => {
   })
 })
 
-describe('reintentarSalvoSinPermisoNiPlazo', () => {
-  it('una lectura que agotó su límite no se repite sola (Codex r16 #7)', () => {
-    expect(reintentarSalvoSinPermisoNiPlazo(0, { code: 'ECONNABORTED', message: 'timeout of 30000ms exceeded' })).toBe(false)
-    expect(reintentarSalvoSinPermisoNiPlazo(0, { response: { status: 403 } })).toBe(false)
-    expect(reintentarSalvoSinPermisoNiPlazo(0, { code: 'ERR_NETWORK' })).toBe(true)
+describe('leerConPlazoTotal (Codex r17 #7: 30 s en total, no por intento)', () => {
+  it('un 503 lento repetido termina dentro del plazo total, y cada intento sólo espera lo que queda', async () => {
+    let reloj = 0
+    const plazos: number[] = []
+    const leer = vi.fn(async ({ timeout }: { timeout: number }) => {
+      plazos.push(timeout)
+      // El SERVIDOR tarda 12 s y contesta 503; si al intento le queda menos, axios lo corta al agotar su plazo.
+      reloj += Math.min(12_000, timeout)
+      throw timeout < 12_000 ? { code: 'ECONNABORTED' } : { response: { status: 503 } }
+    })
+    vi.useFakeTimers()
+    try {
+      const p = leerConPlazoTotal(leer, 30_000, () => reloj)().catch(e => e)
+      await vi.runAllTimersAsync()
+      expect(await p).toEqual({ code: 'ECONNABORTED' })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(plazos[0]).toBe(30_000)
+    expect(plazos.every(t => t <= 30_000)).toBe(true)
+    // Dos intentos de 12 s y un tercero con sólo lo que quedaba: nunca pasa de 30 s en total (antes: ~124 s).
+    expect(reloj).toBeLessThanOrEqual(30_000)
+    expect(plazos).toEqual([30_000, 18_000, 6_000])
+  })
+
+  it('no reintenta un «sin permiso» ni un plazo agotado; una lectura buena pasa a la primera', async () => {
+    const sinPermiso = vi.fn(async () => {
+      throw { response: { status: 403 } }
+    })
+    await expect(leerConPlazoTotal(sinPermiso)()).rejects.toEqual({ response: { status: 403 } })
+    expect(sinPermiso).toHaveBeenCalledTimes(1)
+    const agotado = vi.fn(async () => {
+      throw { code: 'ECONNABORTED' }
+    })
+    await expect(leerConPlazoTotal(agotado)()).rejects.toEqual({ code: 'ECONNABORTED' })
+    expect(agotado).toHaveBeenCalledTimes(1)
+    await expect(leerConPlazoTotal(async () => 'ok')()).resolves.toBe('ok')
   })
 })

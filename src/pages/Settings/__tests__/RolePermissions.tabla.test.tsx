@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import i18n from '@/i18n'
 
 /** La lista de «Roles y permisos» (D12): si su lectura falla, lo dice en vez de enseñar «Sin acceso» y 0 empleados (Codex r16 #7). */
-const h = vi.hoisted(() => ({ getAll: vi.fn() }))
+const h = vi.hoisted(() => ({ getAll: vi.fn(), sets: vi.fn(async () => ({ data: [] as unknown[] })) }))
 const auth = {
   user: { venues: [{ id: 'v-1', slug: 'negocio' }] },
   activeVenue: { id: 'v-1' },
@@ -20,7 +21,7 @@ const auth = {
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => r }) }))
 vi.mock('@/services/rolePermission.service', () => ({ default: { getAllRolePermissions: (...a: unknown[]) => h.getAll(...a) } }))
-vi.mock('@/services/permissionSet.service', () => ({ default: { getAll: async () => ({ data: [] }) } }))
+vi.mock('@/services/permissionSet.service', () => ({ default: { getAll: () => h.sets() } }))
 
 import RolePermissions from '../RolePermissions'
 
@@ -44,5 +45,53 @@ describe('lista de puestos', () => {
     expect(await screen.findByText('No pudimos cargar esta información. Inténtalo de nuevo.', {}, { timeout: 15000 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
     expect(screen.queryByText(/Sin Acceso|Sin acceso/)).not.toBeInTheDocument()
+  })
+
+  const pintar = () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/venues/negocio/settings/roles']}>
+          <Routes>
+            <Route path="/venues/:slug/settings/roles" element={<RolePermissions />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+  const conjunto = {
+    id: 'ps-1',
+    venueId: 'v-1',
+    name: 'Equipo nocturno',
+    description: null,
+    permissions: ['orders:read'],
+    color: null,
+    createdBy: null,
+    createdAt: '',
+    updatedAt: '',
+    _count: { staffVenues: 2 },
+  }
+
+  it('r17 #6 si falla la lectura de puestos, los conjuntos que sí cargaron se siguen viendo (sin filas inventadas de puestos)', async () => {
+    h.getAll.mockRejectedValue({ code: 'ECONNABORTED', message: 'timeout of 30000ms exceeded' })
+    h.sets.mockResolvedValue({ data: [conjunto] })
+    pintar()
+    expect(await screen.findByText('Equipo nocturno', {}, { timeout: 15000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    expect(screen.queryByText(/Sin Acceso|Sin acceso/)).not.toBeInTheDocument()
+  })
+
+  it('r17 #6 sin red y sin copia: el aviso, y ni «Sin acceso» ni 0 empleados de puestos', async () => {
+    h.getAll.mockResolvedValue({ success: true, data: [] })
+    h.sets.mockResolvedValue({ data: [] })
+    onlineManager.setOnline(false)
+    try {
+      pintar()
+      await new Promise(r => setTimeout(r, 300))
+      expect(screen.queryByText(/Sin Acceso|Sin acceso/)).not.toBeInTheDocument()
+      expect(h.getAll).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 })
