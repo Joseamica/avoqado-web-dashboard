@@ -59,7 +59,8 @@ type Intento = { huella: string; clave: string; items: Renglon[] }
 
 /**
  * Los envíos de cada sucursal que siguen sin respuesta segura, en memoria de esta pestaña: sobreviven a cerrar y abrir el diálogo
- * (Codex r5 #1) y a registrar otra cosa en medio (código r3 #1). Se van al tener respuesta (registrada, ya estaba, o rechazada).
+ * (Codex r5 #1) y a registrar otra cosa en medio (código r3 #1). Se van sólo con un 2xx (registrada o ya estaba) o con el «No» de
+ * «¿Es otra tanda?»: cualquier otro rechazo no prueba qué pasó con esa clave (Codex confirmación #1).
  * Recargar la página los pierde: ahí queda la última producción a la vista junto al campo.
  */
 const intentos = new Map<string, Intento[]>()
@@ -372,15 +373,14 @@ export function RegisterProductionDialog({ open, onOpenChange }: RegisterProduct
         setPregunta({ found: r.data.details.found as ProduccionNoVista[], envio })
         return
       }
-      // Una respuesta del SERVIDOR que dice que no se aplicó: ese envío ya no está en duda. Sin respuesta (red, 5xx), se queda.
-      if (r?.status !== undefined && r.status < 500) soltarEnvio(venueId, envio.clave)
-      // Sin respuesta segura quizá sí se registró: la lista vuelve a preguntar para que «Última producción» diga la verdad (QA).
-      else
-        refrescarInsumos(
-          queryClient,
-          venueId,
-          envio.items.map(i => i.rawMaterialId),
-        )
+      // El envío se queda en duda: 401, 403, 400, 429, 5xx y la red llegan antes de que el SERVIDOR mire la clave y no dicen qué
+      // pasó con la primera vez (Codex confirmación #1). Sólo lo suelta un 2xx o el «No» de la pregunta. La lista vuelve a preguntar
+      // para que «Última producción» diga la verdad (QA).
+      refrescarInsumos(
+        queryClient,
+        venueId,
+        envio.items.map(i => i.rawMaterialId),
+      )
       toast({ title: tCommon('error'), description: mensajeDe(r) || t('rawMaterials.production.notConfirmed'), variant: 'destructive' })
     },
     onSettled: () => {

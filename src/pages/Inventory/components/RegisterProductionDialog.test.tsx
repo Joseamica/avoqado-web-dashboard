@@ -147,6 +147,30 @@ describe('RegisterProductionDialog', () => {
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: p.alreadyRegistered }))
   })
 
+  it.each([401, 403, 400, 429])(
+    'Codex confirmación #1: un %i (llega antes de que el SERVIDOR mire la clave) NO suelta la tanda en duda',
+    async status => {
+      register.mockRejectedValueOnce({ message: 'Network Error' })
+      register.mockRejectedValueOnce({ response: { status, data: { message: 'No se pudo' } } })
+      abrir()
+      fireEvent.change(await screen.findByLabelText('Cantidad de Concha horneada'), { target: { value: '40' } })
+      await userEvent.click(boton())
+      await waitFor(() => expect(register).toHaveBeenCalledTimes(1))
+      const clave = register.mock.calls[0][1].idempotencyKey
+      await waitFor(() => expect(boton()).not.toBeDisabled())
+      await userEvent.click(boton())
+      await waitFor(() => expect(register).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(boton()).not.toBeDisabled())
+
+      // Ya con permiso, la misma captura sale con la MISMA clave: si la primera sí se guardó, el SERVIDOR dice «ya estaba».
+      register.mockResolvedValueOnce(ok({ runId: 'r1', replayed: true }))
+      await userEvent.click(boton())
+      await waitFor(() => expect(register).toHaveBeenCalledTimes(3))
+      expect(register.mock.calls[2][1].idempotencyKey).toBe(clave)
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: p.alreadyRegistered }))
+    },
+  )
+
   it('QA en navegador: sin respuesta, la lista vuelve a preguntar (la «Última producción» no se queda vieja)', async () => {
     register.mockRejectedValueOnce({ message: 'Network Error' })
     abrir()

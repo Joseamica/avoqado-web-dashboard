@@ -44,11 +44,13 @@ function insumo(id: string, name: string, stock: number) {
 
 type Corrida = { runId: string; createdAt: string; undoneAt: string | null; items: { rawMaterialId: string; quantity: number }[] }
 
-async function setup(page: Page, opts: { perderRespuestas?: number } = {}) {
+/** `sinPermiso`: los POST (1, 2, 3…) que el SERVIDOR rechaza con 403 en `checkPermission`, antes de mirar la clave. */
+async function setup(page: Page, opts: { perderRespuestas?: number; sinPermiso?: number[] } = {}) {
   const state = {
     stock: { 'c-concha': -2, 'c-bolillo': 0 } as Record<string, number>,
     ultima: { 'c-concha': null, 'c-bolillo': null } as Record<string, string | null>,
     claves: [] as string[],
+    posts: 0,
     aplicadas: new Map<string, string>(),
     corridas: [] as Corrida[],
   }
@@ -148,6 +150,13 @@ async function setup(page: Page, opts: { perderRespuestas?: number } = {}) {
       idempotencyKey: string
       items: { rawMaterialId: string; quantity: number; lastSeenProductionRunId: string | null }[]
     }
+    state.posts++
+    if (opts.sinPermiso?.includes(state.posts))
+      return r.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'No tienes permiso para ajustar el inventario.', code: 'FORBIDDEN' }),
+      })
     state.claves.push(body.idempotencyKey)
     let runId = state.aplicadas.get(body.idempotencyKey)
     const replay = !!runId
@@ -235,6 +244,24 @@ test('respuesta perdida: el formulario se queda y «Registrar» otra vez manda l
   expect(new Set(state.claves).size).toBe(1)
   expect(state.stock['c-concha']).toBe(38)
   await expect(fila(page, 'Concha horneada')).toContainText('38')
+})
+
+test('Codex confirmación #1: respuesta perdida y luego un 403 (antes de mirar la clave): con permiso, la MISMA clave dice «ya estaba»', async ({
+  page,
+}) => {
+  const { state } = await setup(page, { perderRespuestas: 2, sinPermiso: [3] })
+  await abrir(page)
+  await page.getByLabel('Cantidad de Concha horneada').fill('40')
+  await tocarRegistrar(page)
+  await expect(page.getByText('No sabemos si se registró. Toca «Registrar» otra vez: no se suma dos veces.').first()).toBeVisible()
+  await tocarRegistrar(page)
+  await expect(page.getByText('No tienes permiso para ajustar el inventario.').first()).toBeVisible()
+  await expect(page.getByLabel('Cantidad de Concha horneada')).toHaveValue('40')
+  // El DUEÑO le regresa el permiso y el PANADERO vuelve a tocar «Registrar».
+  await tocarRegistrar(page)
+  await expect(page.getByText('Esta producción ya estaba registrada; no se sumó otra vez.').first()).toBeVisible()
+  expect(new Set(state.claves).size).toBe(1)
+  expect(state.stock['c-concha']).toBe(38)
 })
 
 test('otra pestaña ya registró: pregunta «¿Es otra tanda?»; «No» no suma y «Sí» suma una vez', async ({ page }) => {
