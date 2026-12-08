@@ -51,12 +51,12 @@ export enum PurchaseOrderItemStatus {
 // ============================================================================
 
 export type AutoReorderReview =
-  | { state: 'SENDING' | 'NEEDS_REVIEW' | 'SENT'; delivered?: boolean }
+  | { state: 'SENT'; delivered?: boolean }
+  | { state: 'SENDING'; revision: number; canResend: boolean }
+  | { state: 'FAILED'; revision: number; reason: 'RECIPIENT' | 'SERVICE' }
   | {
       state: 'PENDING'
       reviewKey: string
-      previouslyRejected?: boolean
-      rejectionReason?: 'PROVIDER_ACCESS' | 'PROVIDER_RATE_LIMIT' | 'PROVIDER_UNAVAILABLE'
       sendBlockedReason?: 'DISABLED' | 'PLAN_REQUIRED'
       review: {
         orderNumber: string
@@ -70,6 +70,8 @@ export type AutoReorderReview =
         total: string
       }
     }
+
+export const waitingForPurchaseOrderDelivery = (email?: AutoReorderReview) => email?.state === 'SENT' && !email.delivered
 
 export interface PurchaseOrder {
   id: string
@@ -312,6 +314,10 @@ export const purchaseOrderService = {
     await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/confirm-auto-reorder`, { reviewKey })
   },
 
+  resendAutoReorderEmail: async (venueId: string, poId: string, revision: number) => {
+    await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/resend-auto-reorder-email`, { revision })
+  },
+
   /**
    * Create a new purchase order
    */
@@ -347,11 +353,10 @@ export const purchaseOrderService = {
   /**
    * Cancel a purchase order
    */
-  cancelPurchaseOrder: async (venueId: string, poId: string, reason: string, expectedAutoReorderState?: boolean | 'NEEDS_REVIEW') => {
+  cancelPurchaseOrder: async (venueId: string, poId: string, reason: string, onlyPendingAutoReorder?: boolean) => {
     const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/cancel`, {
       reason,
-      onlyPendingAutoReorder: expectedAutoReorderState === 'NEEDS_REVIEW' ? true : expectedAutoReorderState,
-      ...(expectedAutoReorderState === 'NEEDS_REVIEW' && { onlyUnconfirmedAutoReorder: true }),
+      onlyPendingAutoReorder,
     })
     return data
   },

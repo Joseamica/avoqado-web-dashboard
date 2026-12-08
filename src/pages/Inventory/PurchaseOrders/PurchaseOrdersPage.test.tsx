@@ -62,30 +62,15 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('r24-4: opens Por enviar with its own count when the general list fails', async () => {
+it('r26-5: never probes for the count when the general list failed before advertising support', async () => {
+  vi.useFakeTimers()
   const orders = mount('', async (_venueId, filters) => {
     if (filters?.pendingCountOnly) return { pendingCount: 1 }
-    if (filters?.pendingOnly) return returned
     throw new Error('General list unavailable')
   })
-
-  fireEvent.click(await screen.findByRole('button', { name: 'autoReview.filter 1' }))
-  expect(await screen.findByText('PO-TEST-1')).toBeVisible()
-  expect(orders).toHaveBeenCalledWith('test-venue', { pendingCountOnly: true })
-})
-
-it('r24-4: retries the count independently when both requests fail', async () => {
-  let countAvailable = false
-  mount('', async (_venueId, filters) => {
-    if (filters?.pendingCountOnly && countAvailable) return { pendingCount: 1 }
-    throw new Error('Unavailable')
-  })
-
-  const retry = await screen.findByRole('button', { name: 'autoReview.retryCount' })
-  expect(screen.queryByRole('button', { name: 'autoReview.pending' })).toBeNull()
-  countAvailable = true
-  fireEvent.click(retry)
-  expect(await screen.findByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(orders).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('button', { name: /autoReview\.(pending|filter)/ })).toBeNull()
 })
 
 it.each(['loading', 'failed'] as const)('hides Por enviar without a capability response when the first request is %s', async state => {
@@ -120,24 +105,49 @@ it('r19-3: waits for the first Por enviar page after leaving the Sent filter', a
   expect(screen.getByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
 })
 
-it.each(['?pendientes=1', ''])('refreshes the returned order and pending count after a rejection (%s)', async search => {
+it.each(['?pendientes=1', ''])('refreshes orders and the pending count after a venue update (%s)', async search => {
   const orders = mount(search)
   await screen.findByRole('button', { name: 'autoReview.filter 0' })
   orders.mockResolvedValue(returned)
 
   act(() => {
-    socket.emit('auto_reorder_returned_to_review', { venueId: 'other-venue' })
+    socket.emit('auto_reorder_order_updated', { venueId: 'other-venue' })
   })
   expect(orders.mock.calls.filter(([, filters]) => !filters?.pendingCountOnly)).toHaveLength(1)
   act(() => {
-    socket.emit('auto_reorder_returned_to_review', { venueId: 'test-venue' })
+    socket.emit('auto_reorder_order_updated', { venueId: 'test-venue' })
   })
 
   expect(await screen.findByRole('button', { name: 'autoReview.filter 1' })).toBeVisible()
   expect(screen.getByText('PO-TEST-1')).toBeVisible()
 })
 
-it('refreshes the bounded pending page when the socket misses the rejection', async () => {
+it('updates the email by event without polling the general list or changing the order status', async () => {
+  vi.useFakeTimers()
+  focusManager.setFocused(true)
+  const sent = { ...returned.data[0], status: PurchaseOrderStatus.SENT }
+  const sending = { ...returned, pendingCount: 0, data: [{ ...sent, autoReorderReview: { state: 'SENDING', revision: 0 } }] }
+  const orders = mount('', async (_venue, filters) => (filters?.pendingCountOnly ? { pendingCount: 0 } : sending))
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByText('autoReview.sending')).toBeVisible()
+  orders.mockImplementation(async (_venue, filters) =>
+    filters?.pendingCountOnly ? { pendingCount: 0 } : { ...sending, data: [{ ...sent, autoReorderReview: { state: 'FAILED' } }] },
+  )
+  const generalRequests = () => orders.mock.calls.filter(([, filters]) => !filters?.pendingCountOnly)
+  await act(() => vi.advanceTimersByTimeAsync(15_000))
+  expect(generalRequests()).toHaveLength(1)
+  act(() => {
+    socket.emit('auto_reorder_order_updated', { venueId: 'test-venue', purchaseOrderId: sent.id })
+  })
+  await act(() => vi.advanceTimersByTimeAsync(30))
+  expect(screen.getByText('autoReview.emailFailed')).toBeVisible()
+  expect(screen.getByText('statuses.SENT')).toBeVisible()
+  expect(generalRequests()).toHaveLength(2)
+  await act(() => vi.advanceTimersByTimeAsync(15_000))
+  expect(generalRequests()).toHaveLength(2)
+})
+
+it('refreshes the bounded pending page when the socket misses a draft update', async () => {
   vi.useFakeTimers()
   const orders = mount('?pendientes=1')
   await act(() => vi.advanceTimersByTimeAsync(30))
@@ -151,7 +161,7 @@ it('refreshes the bounded pending page when the socket misses the rejection', as
   expect(orders).toHaveBeenLastCalledWith('test-venue', expect.objectContaining({ pendingOnly: true, pendingPage: 1 }))
 })
 
-it('refreshes only the pending count in the foreground when the general list misses the rejection', async () => {
+it('refreshes only the pending count in the foreground when the general list misses a draft update', async () => {
   vi.useFakeTimers()
   focusManager.setFocused(true)
   const orders = mount('')
