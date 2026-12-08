@@ -53,6 +53,9 @@ import { StandaloneInvoicesSection } from './components/StandaloneInvoicesSectio
 import { usePurchaseOrderTour } from '@/hooks/usePurchaseOrderTour'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import { includesNormalized } from '@/lib/utils'
+import { datosParaDuplicar } from './duplicarOrden'
+import { cumpleFiltroDeFecha, diaDeLaOrden, formatoDelDia } from './fechasDeLaOrden'
+import { zonaValida } from '@/utils/datetime'
 
 type OrderListRow = Omit<PurchaseOrder, 'items'> & { items?: PurchaseOrder['items']; _count?: { items: number } }
 type OrdersResponse = { data?: OrderListRow[]; pendingCount?: number; pagination?: { page: number; pageSize: number; total: number } }
@@ -67,6 +70,7 @@ export default function PurchaseOrdersPage() {
   const [pendingPage, setPendingPage] = useState(1)
   const queryClient = useQueryClient()
   const { venue, fullBasePath } = useCurrentVenue()
+  const zona = zonaValida(venue?.timezone)
   const { staffInfo } = useAuth()
   const { socket } = useSocket()
   const { toast } = useToast()
@@ -215,113 +219,9 @@ export default function PurchaseOrdersPage() {
       orders = orders.filter(po => selectedSuppliers.includes(po.supplier.id))
     }
 
-    // Date filter
-    if (dateFilter) {
-      const now = new Date()
-      orders = orders.filter(po => {
-        const orderDate = new Date(po.orderDate)
-        switch (dateFilter.operator) {
-          case 'last': {
-            const value = typeof dateFilter.value === 'number' ? dateFilter.value : parseInt(dateFilter.value as string) || 0
-            const cutoffDate = new Date()
-            switch (dateFilter.unit) {
-              case 'hours':
-                cutoffDate.setHours(now.getHours() - value)
-                break
-              case 'days':
-                cutoffDate.setDate(now.getDate() - value)
-                break
-              case 'weeks':
-                cutoffDate.setDate(now.getDate() - value * 7)
-                break
-              case 'months':
-                cutoffDate.setMonth(now.getMonth() - value)
-                break
-            }
-            return orderDate >= cutoffDate
-          }
-          case 'before': {
-            const targetDate = new Date(dateFilter.value as string)
-            return orderDate < targetDate
-          }
-          case 'after': {
-            const targetDate = new Date(dateFilter.value as string)
-            return orderDate > targetDate
-          }
-          case 'between': {
-            const startDate = new Date(dateFilter.value as string)
-            const endDate = new Date(dateFilter.value2 as string)
-            endDate.setHours(23, 59, 59, 999)
-            return orderDate >= startDate && orderDate <= endDate
-          }
-          case 'on': {
-            const targetDate = new Date(dateFilter.value as string)
-            return (
-              orderDate.getFullYear() === targetDate.getFullYear() &&
-              orderDate.getMonth() === targetDate.getMonth() &&
-              orderDate.getDate() === targetDate.getDate()
-            )
-          }
-          default:
-            return true
-        }
-      })
-    }
-
-    // Delivery date filter
-    if (deliveryDateFilter) {
-      const now = new Date()
-      orders = orders.filter(po => {
-        if (!po.expectedDeliveryDate) return false
-        const deliveryDate = new Date(po.expectedDeliveryDate)
-        switch (deliveryDateFilter.operator) {
-          case 'last': {
-            const value =
-              typeof deliveryDateFilter.value === 'number' ? deliveryDateFilter.value : parseInt(deliveryDateFilter.value as string) || 0
-            const cutoffDate = new Date()
-            switch (deliveryDateFilter.unit) {
-              case 'hours':
-                cutoffDate.setHours(now.getHours() - value)
-                break
-              case 'days':
-                cutoffDate.setDate(now.getDate() - value)
-                break
-              case 'weeks':
-                cutoffDate.setDate(now.getDate() - value * 7)
-                break
-              case 'months':
-                cutoffDate.setMonth(now.getMonth() - value)
-                break
-            }
-            return deliveryDate >= cutoffDate
-          }
-          case 'before': {
-            const targetDate = new Date(deliveryDateFilter.value as string)
-            return deliveryDate < targetDate
-          }
-          case 'after': {
-            const targetDate = new Date(deliveryDateFilter.value as string)
-            return deliveryDate > targetDate
-          }
-          case 'between': {
-            const startDate = new Date(deliveryDateFilter.value as string)
-            const endDate = new Date(deliveryDateFilter.value2 as string)
-            endDate.setHours(23, 59, 59, 999)
-            return deliveryDate >= startDate && deliveryDate <= endDate
-          }
-          case 'on': {
-            const targetDate = new Date(deliveryDateFilter.value as string)
-            return (
-              deliveryDate.getFullYear() === targetDate.getFullYear() &&
-              deliveryDate.getMonth() === targetDate.getMonth() &&
-              deliveryDate.getDate() === targetDate.getDate()
-            )
-          }
-          default:
-            return true
-        }
-      })
-    }
+    // Fecha de orden y de entrega: el día que enseña la lista, en la zona del negocio (D48, Codex r1 #5).
+    if (dateFilter) orders = orders.filter(po => cumpleFiltroDeFecha(po.orderDate, dateFilter, zona))
+    if (deliveryDateFilter) orders = orders.filter(po => cumpleFiltroDeFecha(po.expectedDeliveryDate, deliveryDateFilter, zona))
 
     // Total range filter
     if (totalRange) {
@@ -354,6 +254,7 @@ export default function PurchaseOrdersPage() {
     deliveryDateFilter,
     totalRange,
     itemsRange,
+    zona,
   ])
 
   // Delete mutation
@@ -471,26 +372,7 @@ export default function PurchaseOrdersPage() {
     async (po: OrderListRow) => {
       const items = await loadItems(po)
       if (!items) return
-      // console.log('🔄 Duplicating order from list:', po)
-      const duplicateData = {
-        supplierId: po.supplierId,
-        supplier: po.supplier,
-        // Se propagan los DOS ids: duplicar una orden de tienda de conveniencia con
-        // sólo rawMaterialId perdía todos sus renglones de mercancía.
-        items: items.map(item => ({
-          rawMaterialId: item.rawMaterial?.id,
-          productId: item.product?.id,
-          rawMaterial: item.rawMaterial,
-          product: item.product,
-          quantityOrdered: item.quantityOrdered,
-          unit: item.unit,
-          unitPrice: item.unitPrice,
-        })),
-        taxRate: po.taxRate,
-        commissionRate: po.commissionRate,
-        notes: po.notes,
-      }
-      // console.log('📦 Duplicate data prepared:', duplicateData)
+      const duplicateData = datosParaDuplicar({ ...po, items })
 
       setDuplicateFromOrder(duplicateData)
       // Use setTimeout to ensure state updates before opening wizard
@@ -617,17 +499,13 @@ export default function PurchaseOrdersPage() {
         id: 'orderDate',
         accessorKey: 'orderDate',
         header: t('columns.orderDate'),
-        cell: ({ row }) => <div className="text-sm">{new Date(row.original.orderDate).toLocaleDateString()}</div>,
+        cell: ({ row }) => <div className="text-sm">{formatoDelDia(diaDeLaOrden(row.original.orderDate, zona))}</div>,
       },
       {
         id: 'expectedDeliveryDate',
         accessorKey: 'expectedDeliveryDate',
         header: t('columns.expectedDeliveryDate'),
-        cell: ({ row }) => (
-          <div className="text-sm">
-            {row.original.expectedDeliveryDate ? new Date(row.original.expectedDeliveryDate).toLocaleDateString() : '—'}
-          </div>
-        ),
+        cell: ({ row }) => <div className="text-sm">{formatoDelDia(diaDeLaOrden(row.original.expectedDeliveryDate, zona))}</div>,
       },
       {
         id: 'actions',
@@ -721,7 +599,7 @@ export default function PurchaseOrdersPage() {
         },
       },
     ],
-    [t, isSuperAdmin, navigate, handleDeleteClick, handleRowClick, handleDuplicate, handleSaveAsPDF, handleSaveAsCSV, fullBasePath],
+    [t, isSuperAdmin, navigate, handleDeleteClick, handleRowClick, handleDuplicate, handleSaveAsPDF, handleSaveAsCSV, fullBasePath, zona],
   )
 
   // Filter visible columns

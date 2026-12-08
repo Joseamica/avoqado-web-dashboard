@@ -1,0 +1,234 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }),
+}))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venue: { id: 'ven1', name: 'Tienda', timezone: 'America/Mexico_City' } }),
+}))
+vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn() } }))
+vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() } }))
+vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
+vi.mock('@/services/purchaseOrder.service', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/services/purchaseOrder.service')>()),
+  purchaseOrderService: { createPurchaseOrder: vi.fn(), updatePurchaseOrder: vi.fn() },
+}))
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+
+import { rawMaterialsApi } from '@/services/inventory.service'
+import { getProducts } from '@/services/menu.service'
+import { purchaseOrderService } from '@/services/purchaseOrder.service'
+import { supplierService } from '@/services/supplier.service'
+import { PurchaseOrderWizard } from '../PurchaseOrderWizard'
+
+// Una orden con comisión de 5 % y un renglón en «Caja de 12» (D49).
+const original = {
+  supplierId: 'cprov00000000000000000001',
+  supplier: { id: 'cprov00000000000000000001', name: 'Proveedor' },
+  items: [
+    {
+      rawMaterialId: 'cinsumo000000000000000001',
+      rawMaterial: { id: 'cinsumo000000000000000001', name: 'Leche', unit: 'LITER' },
+      quantityOrdered: 2,
+      unit: 'LITER',
+      unitPrice: 180,
+      presentationName: 'Caja de 12',
+    },
+  ],
+  taxRate: 0.16,
+  commissionRate: 0.05,
+  notes: null,
+}
+
+describe('Orden de compra: lo que se manda al crear', () => {
+  beforeEach(() => {
+    // 7-dic, 7:30 p. m. en México = ya 8-dic en UTC (D48: el «hoy» del asistente salía 8-dic).
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-08T01:30:00.000Z'))
+    toast.mockReset()
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [] } as never)
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
+    vi.mocked(getProducts).mockResolvedValue([] as never)
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'cpo0000000000000000000001' } } as never)
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValue({ data: {} } as never)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('🔴 duplicar conserva comisión y presentación, la fecha es el día del negocio y sale UN aviso (D48, D49)', async () => {
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={original} />
+      </QueryClientProvider>,
+    )
+    // Codex r1 #2: lo que se ve es lo que guarda el SERVIDOR (subtotal + IVA + comisión = 360 + 57.60 + 18).
+    expect(screen.getByText('wizard.commission')).toBeInTheDocument()
+    expect(screen.getByText('$435.60')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalled())
+
+    const dto = vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1] as any
+    // Medianoche del 7-dic en México (UTC-6), no la del 8-dic en Londres.
+    expect(dto.orderDate).toBe('2026-12-07T06:00:00.000Z')
+    expect(dto.commissionRate).toBe(0.05)
+    expect(dto.items[0]).toMatchObject({ quantityOrdered: 2, presentationName: 'Caja de 12' })
+    expect(toast.mock.calls.filter(([a]) => a.description === 'messages.createSuccess')).toHaveLength(1)
+    expect(toast.mock.calls.filter(([a]) => a.variant === 'destructive')).toHaveLength(0)
+  })
+
+  it('la fecha de entrega que elige el dueño se guarda como ese día del negocio, no el anterior (D48)', async () => {
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={{ ...original, expectedDeliveryDate: '2026-12-10T00:00:00.000Z' }} />
+      </QueryClientProvider>,
+    )
+    expect((document.getElementById('expected-delivery-date') as HTMLInputElement).value).toBe('2026-12-10')
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalled())
+    const dto = vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1] as any
+    expect(dto.expectedDeliveryDate).toBe('2026-12-10T06:00:00.000Z')
+  })
+
+  it('🔴 elegir otro insumo en el renglón le pone SU unidad y quita la caja del anterior (Codex r1 #4)', async () => {
+    // Sin esto el renglón se quedaba en la unidad del insumo anterior (o en kilos, el valor de fábrica) y el SERVIDOR
+    // rechazaba después la recepción: «La unidad LITER de la orden es incompatible con la unidad KILOGRAM».
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({
+      data: { data: [{ id: 'cinsumo000000000000000002', name: 'Tomate', unit: 'KILOGRAM' }] },
+    } as never)
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={original} />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalled())
+    await user.click(within(screen.getByRole('table')).getAllByRole('row')[1].querySelector('[role=combobox]') as HTMLElement)
+    await user.click(await screen.findByText('Tomate'))
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalled())
+    const renglon = (vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1] as any).items[0]
+    expect(renglon).toMatchObject({ rawMaterialId: 'cinsumo000000000000000002', unit: 'KILOGRAM' })
+    expect(renglon.presentationName).toBeUndefined()
+  })
+
+  it('volver a elegir el MISMO insumo no le borra la caja (Codex r2 #1)', async () => {
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({
+      data: { data: [{ id: 'cinsumo000000000000000001', name: 'Leche', unit: 'LITER' }] },
+    } as never)
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={original} />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalled())
+    await user.click(within(screen.getByRole('table')).getAllByRole('row')[1].querySelector('[role=combobox]') as HTMLElement)
+    await user.click(await screen.findByRole('option', { name: /Leche/ }))
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalled())
+    expect((vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1] as any).items[0]).toMatchObject({
+      quantityOrdered: 2,
+      presentationName: 'Caja de 12',
+    })
+  })
+
+  it('el total del resumen redondea como el SERVIDOR: $4.50 + IVA 16 % + comisión 5 % = $5.45 (Codex r2 #3)', () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard
+          open
+          onClose={() => {}}
+          duplicateFrom={{
+            ...original,
+            items: [{ ...original.items[0], quantityOrdered: 1, unitPrice: 4.5, presentationName: undefined }],
+          }}
+        />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('$5.45')).toBeInTheDocument()
+  })
+
+  it('un renglón sin artículo no suma al total, porque no se guarda (Codex r2 #4)', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={original} />
+      </QueryClientProvider>,
+    )
+    await user.click(screen.getByRole('button', { name: 'wizard.addItem' }))
+    await user.type(document.querySelector<HTMLInputElement>("input[name='items.1.quantityOrdered']")!, '1')
+    await user.type(document.querySelector<HTMLInputElement>("input[name='items.1.unitPrice']")!, '100')
+    expect(container.ownerDocument.body.textContent).toContain('$435.60')
+  })
+
+  it('una cantidad negativa no baja el total: ese renglón no se guarda (Codex r3 #2)', () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard
+          open
+          onClose={() => {}}
+          duplicateFrom={{
+            ...original,
+            items: [
+              { ...original.items[0], quantityOrdered: 1, unitPrice: 100, presentationName: undefined },
+              { rawMaterialId: 'cinsumo000000000000000003', quantityOrdered: -1, unit: 'LITER', unitPrice: 40 },
+            ],
+          }}
+        />
+      </QueryClientProvider>,
+    )
+    // 100 + 16 % + 5 %: el renglón de −1 no cuenta.
+    expect(screen.getByText('$121.00')).toBeInTheDocument()
+  })
+
+  it('el redondeo no sube un total que en Decimal queda abajo del medio centavo (Codex r3 #3)', () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard
+          open
+          onClose={() => {}}
+          duplicateFrom={{
+            ...original,
+            items: [{ ...original.items[0], quantityOrdered: 0.25, unitPrice: 17.99999999, presentationName: undefined }],
+          }}
+        />
+      </QueryClientProvider>,
+    )
+    // Exacto: 5.444999996975 → el SERVIDOR guarda 5.44.
+    expect(screen.getByText('$5.44')).toBeInTheDocument()
+  })
+
+  it('el total grande en medio centavo sube como en el SERVIDOR: 150 × $231.41 + 16 % + 5 % = $42,000.92 (Codex r4 #2)', () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard
+          open
+          onClose={() => {}}
+          duplicateFrom={{
+            ...original,
+            items: [{ ...original.items[0], quantityOrdered: 150, unitPrice: 231.41, presentationName: undefined }],
+          }}
+        />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('$42000.92')).toBeInTheDocument()
+  })
+
+  it('si falla el alta sale sólo el aviso del error, no dos', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue(new Error('500'))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={original} />
+      </QueryClientProvider>,
+    )
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createError', variant: 'destructive' }))
+    expect(toast.mock.calls.filter(([a]) => a.variant === 'destructive')).toHaveLength(1)
+  })
+})

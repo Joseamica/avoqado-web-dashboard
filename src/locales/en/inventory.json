@@ -94,7 +94,8 @@
       "suppliers": "Suppliers",
       "suppliersPlaceholder": "Search and select suppliers...",
       "noSuppliersFound": "No suppliers found",
-      "suppliersHint": "Select the suppliers that provide this ingredient"
+      "suppliersHint": "Select the suppliers that provide this ingredient",
+      "producedInHouse": "We make it here"
     },
     "validation": {
       "gtinDuplicate": "An ingredient with this GTIN code already exists in this venue",
@@ -215,7 +216,8 @@
       "costPerUnit": "The cost per unit of measurement you selected. For example, if you selected 'kg', enter the cost per kilogram. If 'liters', enter cost per liter.",
       "notifyOnLowStock": "Sends email and in-app notifications when stock reaches the reorder point. The alert is still recorded on the dashboard even if disabled.",
       "perishable": "Check this if the ingredient has an expiration date or limited shelf life (meat, dairy, produce). Enables expiration tracking and alerts.",
-      "shelfLifeDays": "The number of days this ingredient stays fresh after receiving it. This is used to automatically calculate expiration dates for each batch you receive. For example, if milk has a 7-day shelf life, a batch received today will expire in 7 days."
+      "shelfLifeDays": "The number of days this ingredient stays fresh after receiving it. This is used to automatically calculate expiration dates for each batch you receive. For example, if milk has a 7-day shelf life, a batch received today will expire in 7 days.",
+      "producedInHouse": "Bread, sauces or anything you prepare that goes inside another recipe. It shows up in «Register production». Its cost is already in the recipe of the product that sells it: you can leave it at $0."
     },
     "costCalculator": {
       "sectionTitle": "Cost & Purchase",
@@ -229,6 +231,56 @@
       "useCalculator": "Use calculator",
       "muyChico": "The cost per unit is below $0.00000001 and would be saved as $0: use a larger unit.",
       "muyGrande": "The cost per unit is $1,000,000 or more: check the price and quantity."
+    },
+    "production": {
+      "open": "Register production",
+      "title": "Register production",
+      "description": "Enter how much you prepared of each item (for example, the conchas that came out of the oven). It is added to its stock.",
+      "search": "Search by name",
+      "stock": "Stock: {{stock}}",
+      "quantityFor": "Quantity of {{name}}",
+      "invalidQuantity": "Enter a number greater than zero, with up to 3 decimals.",
+      "summary": "You will register: {{items}}",
+      "submit": "Register",
+      "showing": "Showing {{shown}} of {{total}}",
+      "loadMore": "Load more",
+      "empty": "Nothing is marked «We make it here» yet. Open the ingredient (for example, «Baked concha») and check the box.",
+      "noMatches": "Nothing matches your search.",
+      "loadError": "The list could not be loaded. Check your connection and try again.",
+      "registered": "Production registered",
+      "alreadyRegistered": "This production was already registered; nothing was added twice.",
+      "notConfirmed": "We don't know if it was registered. Tap «Register» again: it won't be added twice.",
+      "offline": "No connection: nothing was registered. Try again when the connection is back.",
+      "summaryItem": "{{name}}: {{quantity}} (about {{after}} after)",
+      "listOffline": "No connection: the list cannot load. Try again when the connection is back.",
+      "alreadyRegisteredUndone": "This production was already registered and {{who}} undid it at {{time}}.",
+      "lastProduction": "Last production: {{quantity}} · {{when}}",
+      "undoneTag": "undone",
+      "tooMany": "Register at most 100 items at a time.",
+      "someone": "someone",
+      "anotherBatch": {
+        "title": "Is this another batch?",
+        "description": "A production was already registered that this screen had not shown:",
+        "more": "…and more before that.",
+        "yes": "Yes, register another",
+        "no": "No",
+        "nothingRegistered": "Nothing was registered."
+      },
+      "runs": {
+        "title": "Latest productions",
+        "empty": "No productions registered yet.",
+        "undo": "Undo",
+        "undoneBy": "Undone by {{who}} · {{when}}",
+        "confirmTitle": "Undo this production?",
+        "confirmDescription": "This will take out {{items}}. If they were already sold, stock may go negative; what already expired from this batch is not taken out again. The production stays in the history, marked as undone.",
+        "confirmUndo": "Yes, undo",
+        "cancel": "Cancel",
+        "undone": "Production undone",
+        "alreadyExpired": "Of «{{name}}», {{quantity}} had already expired and were not taken out again.",
+        "alreadyUndone": "That production was already undone; nothing was taken out again.",
+        "undoFailed": "We don't know if it was undone. Try again: it won't be taken out twice.",
+        "loadError": "Couldn't load the history. Check your connection and try again."
+      }
     }
   },
   "productStock": {
@@ -1123,7 +1175,8 @@
     "negativeStockWarning": "This adjustment will result in negative stock. Stock cannot be negative.",
     "optionalPriceFloor": "Optional price floor - suggested price will not go below this value",
     "invalidStockLevels": "Invalid stock levels",
-    "minimumStockMustBeLessOrEqualToReorderPoint": "Minimum stock must be less than or equal to reorder point. The reorder point is when a purchase order is triggered, so it should be higher than minimum stock to account for delivery time."
+    "minimumStockMustBeLessOrEqualToReorderPoint": "Minimum stock must be less than or equal to reorder point. The reorder point is when a purchase order is triggered, so it should be higher than minimum stock to account for delivery time.",
+    "costRequiresInHouse": "The cost must be greater than zero. If you make it yourselves and its cost is already in the recipe, check «We make it here»."
   },
   "pricingStrategy": {
     "manualDescription": "Manually set product prices",

@@ -192,6 +192,7 @@ export interface CreatePurchaseOrderDto {
   orderDate: string
   expectedDeliveryDate?: string
   taxRate: number
+  commissionRate?: number
   notes?: string
   // Shipping address (optional custom delivery location)
   shippingAddressType?: 'VENUE' | 'CUSTOM'
