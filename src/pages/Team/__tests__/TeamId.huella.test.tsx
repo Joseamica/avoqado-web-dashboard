@@ -1,6 +1,6 @@
 // Huella en lugar del PIN (hz:45c542ef:D1): la ficha enseña la huella registrada y, con teams:update, la quita.
 // Sin huella (SERVIDOR viejo, o `null`) la ficha se ve igual que hoy.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { ReactNode } from 'react'
@@ -17,6 +17,7 @@ type Mutacion = {
 const m = vi.hoisted(() => ({
   // No son vi.fn: `mockReset: true` (vitest.config) los borraría antes de cada prueba.
   sinPermiso: [] as string[],
+  rolDeQuienMira: 'OWNER',
   marcaBlanca: false,
   modoMarcaBlanca: false,
   getTeamMember: vi.fn(),
@@ -49,7 +50,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 vi.mock('@/hooks/useWhiteLabelConfig', () => ({ useWhiteLabelConfig: () => ({ isWhiteLabelEnabled: m.marcaBlanca }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ staffInfo: { role: 'OWNER' } }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ staffInfo: { role: m.rolDeQuienMira } }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: () => {}, clearCustomSegment: () => {} }) }))
 vi.mock('@/hooks/use-role-config', () => ({
   useRoleConfig: () => ({ getDisplayName: (r: string) => `rol:${r}`, isRoleActive: () => true }),
@@ -153,6 +154,7 @@ function respuestaRetenida<T>() {
 
 beforeEach(() => {
   m.sinPermiso = []
+  m.rolDeQuienMira = 'OWNER'
   m.marcaBlanca = false
   m.modoMarcaBlanca = false
   m.getTeamMember.mockResolvedValue(miembro({ huellaDactilar: huella() }))
@@ -178,6 +180,8 @@ async function montar() {
   await screen.findByRole('heading', { name: 'Ana Ruiz' })
   return cliente
 }
+// TanStack avisa del dato nuevo un instante después de que termina el refetch: se espera a que la pantalla lo pinte.
+const recargada = () => act(async () => { await new Promise(r => setTimeout(r, 20)) })
 const abrirDialogo = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'detail.labels.huellaQuitar' }))
   return within(await screen.findByRole('alertdialog'))
@@ -220,7 +224,9 @@ describe('Huella en la ficha de la persona (hz:45c542ef:D1)', () => {
   it('Quitar confirma, llama una sola vez con la revisión que se ve y refresca la ficha (doble clic incluido)', async () => {
     const r = respuestaRetenida<{ quitada: true }>()
     m.quitarHuella.mockReturnValue(r.promesa)
-    m.getTeamMember.mockResolvedValueOnce(miembro({ huellaDactilar: huella() })).mockResolvedValue(miembro({ huellaDactilar: null }))
+    // El refetch queda retenido: la fila tiene que desaparecer ANTES de que llegue (sin el setQueryData no desaparece).
+    const refetch = respuestaRetenida<ReturnType<typeof miembro>>()
+    m.getTeamMember.mockResolvedValueOnce(miembro({ huellaDactilar: huella() })).mockReturnValueOnce(refetch.promesa)
     await montar()
     const dialogo = await abrirDialogo()
     expect(dialogo.getByText('detail.labels.huellaQuitarConfirmar:{"nombre":"Ana Ruiz"}')).toBeInTheDocument()
@@ -234,8 +240,9 @@ describe('Huella en la ficha de la persona (hz:45c542ef:D1)', () => {
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'detail.labels.huellaQuitada' })))
     await waitFor(() => expect(m.getTeamMember).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    // La fila desaparece sin recargar la página.
+    // La fila desaparece sin esperar a la recarga.
     expect(screen.queryByText('detail.labels.huella')).toBeNull()
+    refetch.resolver(miembro({ huellaDactilar: null }))
   })
 
   it('mientras quita, el diálogo sigue abierto y el botón dice «Quitando…» y está apagado', async () => {
@@ -291,5 +298,41 @@ describe('Huella en la ficha de la persona (hz:45c542ef:D1)', () => {
       ),
     )
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('🔴 manda la revisión que se veía al abrir el diálogo, aunque la ficha se recargue con otra mientras tanto', async () => {
+    m.quitarHuella.mockResolvedValue({ quitada: false, motivo: 'cambio' })
+    const cliente = await montar()
+    const dialogo = await abrirDialogo()
+    m.getTeamMember.mockResolvedValue(miembro({ huellaDactilar: huella({ revision: 'rev-2' }) }))
+    await cliente.refetchQueries({ queryKey: ['team-member', 'v1', 'sv1'] })
+    await recargada()
+    fireEvent.click(dialogo.getByRole('button', { name: 'detail.labels.huellaQuitar' }))
+    await waitFor(() => expect(m.quitarHuella).toHaveBeenCalledTimes(1))
+    expect(m.quitarHuella).toHaveBeenCalledWith('v1', 'sv1', 'rev-1')
+  })
+
+  it('si la ficha se recarga sin huella con el diálogo abierto, el diálogo sigue hasta confirmar y entonces dice que cambió', async () => {
+    m.quitarHuella.mockResolvedValue({ quitada: false, motivo: 'ya-no-estaba' })
+    const cliente = await montar()
+    const dialogo = await abrirDialogo()
+    m.getTeamMember.mockResolvedValue(miembro({ huellaDactilar: null }))
+    await cliente.refetchQueries({ queryKey: ['team-member', 'v1', 'sv1'] })
+    await recargada()
+    // La fila ya no está (queda sólo el título del diálogo), pero el diálogo sigue.
+    expect(screen.getAllByText('detail.labels.huella')).toHaveLength(1)
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    fireEvent.click(dialogo.getByRole('button', { name: 'detail.labels.huellaQuitar' }))
+    await waitFor(() => expect(m.quitarHuella).toHaveBeenCalledWith('v1', 'sv1', 'rev-1'))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'detail.labels.huellaCambio' })))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('en una persona que quien mira no puede editar (un SUPERADMIN, visto por otro) se ve la huella pero no «Quitar»', async () => {
+    m.rolDeQuienMira = 'SUPERADMIN'
+    m.getTeamMember.mockResolvedValue(miembro({ role: 'SUPERADMIN', huellaDactilar: huella() }))
+    await montar()
+    expect(screen.getByText('detail.labels.huella')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'detail.labels.huellaQuitar' })).toBeNull()
   })
 })
