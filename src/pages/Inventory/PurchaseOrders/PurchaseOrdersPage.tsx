@@ -1,11 +1,13 @@
 import { useMemo, useState, useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isAxiosError } from 'axios'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useAuth } from '@/context/AuthContext'
+import { useSocket } from '@/context/SocketContext'
 import {
   purchaseOrderService,
   PurchaseOrder,
@@ -19,6 +21,9 @@ import {
 import { supplierService } from '@/services/supplier.service'
 import { StaffRole } from '@/types'
 import DataTable from '@/components/data-table'
+import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
+import { falloDeCarga } from '@/lib/falloDeCarga'
+import { esSinPermiso } from '@/lib/reintentoSinPermiso'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -36,7 +41,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -56,13 +60,23 @@ import { datosParaDuplicar } from './duplicarOrden'
 import { cumpleFiltroDeFecha, diaDeLaOrden, formatoDelDia } from './fechasDeLaOrden'
 import { zonaValida } from '@/utils/datetime'
 
+type OrderListRow = Omit<PurchaseOrder, 'items'> & { items?: PurchaseOrder['items']; _count?: { items: number } }
+type OrdersResponse = { data?: OrderListRow[]; pendingCount?: number; pagination?: { page: number; pageSize: number; total: number } }
+
+const lineCount = (order: OrderListRow) => order._count?.items ?? order.items?.length ?? 0
+
 export default function PurchaseOrdersPage() {
   const { t } = useTranslation(['purchaseOrders', 'common', 'inventory'])
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const pendingRequested = searchParams.get('pendientes') === '1'
+  const [pendingPage, setPendingPage] = useState(1)
+  const [pendingUnavailable, setPendingUnavailable] = useState(false)
   const queryClient = useQueryClient()
   const { venue, fullBasePath } = useCurrentVenue()
   const zona = zonaValida(venue?.timezone)
   const { staffInfo } = useAuth()
+  const { socket } = useSocket()
   const { toast } = useToast()
   const isSuperAdmin = staffInfo?.role === StaffRole.SUPERADMIN
   const { start: startPurchaseOrderTour } = usePurchaseOrderTour()
@@ -85,7 +99,7 @@ export default function PurchaseOrdersPage() {
 
   // Delete confirmation state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [poToDelete, setPoToDelete] = useState<PurchaseOrder | null>(null)
+  const [poToDelete, setPoToDelete] = useState<OrderListRow | null>(null)
 
   // Wizard state
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -112,21 +126,79 @@ export default function PurchaseOrdersPage() {
     }
   }, [])
 
-  // Build filters for backend
-  const filters: PurchaseOrderFilters = useMemo(() => {
-    const f: PurchaseOrderFilters = {}
-    if (selectedStatuses.length > 0) f.status = selectedStatuses
-    if (debouncedSearchTerm) f.search = debouncedSearchTerm
-    return f
-  }, [selectedStatuses, debouncedSearchTerm])
+  const filters: PurchaseOrderFilters = useMemo(
+    () => ({
+      ...(selectedStatuses.length > 0 && { status: selectedStatuses }),
+      ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
+    }),
+    [selectedStatuses, debouncedSearchTerm],
+  )
 
-  // Fetch purchase orders
-  const listQuery = useQuery({
-    queryKey: ['purchase-orders', venue?.id, filters],
-    queryFn: () => purchaseOrderService.getPurchaseOrders(venue!.id, filters),
-    enabled: !!venue,
+  const venueId = venue?.id
+  const showPending = !!venueId && !pendingUnavailable
+  const pendingOnly = pendingRequested && showPending
+  const historyQuery = useQuery<OrdersResponse>({
+    queryKey: ['purchase-orders', venueId, filters],
+    queryFn: () => purchaseOrderService.getPurchaseOrders(venueId!, filters),
+    enabled: !!venueId && !pendingOnly,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === venueId ? previous : undefined),
   })
+  const pendingQuery = useQuery<OrdersResponse>({
+    queryKey: pendingOnly
+      ? ['purchase-orders', venueId, 'pending-page', pendingPage, debouncedSearchTerm]
+      : ['purchase-orders', venueId, 'pending-count'],
+    queryFn: async () => {
+      try {
+        return await purchaseOrderService.getPendingPurchaseOrders(
+          venueId!,
+          pendingOnly ? { page: pendingPage, search: debouncedSearchTerm } : { countOnly: true },
+        )
+      } catch (error) {
+        const response = isAxiosError(error) ? error.response : undefined
+        // El router anterior trata «pending» como un purchaseOrderId y lo rechaza al validar el CUID.
+        if (
+          response?.status === 404 ||
+          (response?.status === 400 && response.data?.message === 'Error de validación: El identificador no es válido')
+        ) {
+          setPendingUnavailable(true)
+        }
+        throw error
+      }
+    },
+    enabled: showPending,
+    placeholderData: (previous, previousQuery) =>
+      pendingOnly && previousQuery?.queryKey[1] === venueId && previousQuery.queryKey[2] === 'pending-page' ? previous : undefined,
+    // A socket follows the signed-in venue, which can differ from the open page.
+    refetchInterval: query => (showPending && query.state.status === 'success' ? 5_000 : false),
+    retry: false,
+  })
+  const listQuery = pendingOnly ? pendingQuery : historyQuery
   const { data: purchaseOrders, isLoading } = listQuery
+  const pendingCount = pendingQuery.data?.pendingCount
+  const pendingForbidden = esSinPermiso(pendingQuery.error)
+  useEffect(() => {
+    if (!venueId || !socket) return
+    const refresh = async () => {
+      const queryKey = ['purchase-orders', venueId]
+      await queryClient.cancelQueries({ queryKey })
+      await queryClient.invalidateQueries({ queryKey })
+    }
+    const onOrderUpdated = (event?: { venueId: string }) => {
+      if (event?.venueId === venueId) void refresh()
+    }
+    socket.on('auto_reorder_order_updated', onOrderUpdated)
+    socket.on('connect', refresh)
+    return () => {
+      socket.off('auto_reorder_order_updated', onOrderUpdated)
+      socket.off('connect', refresh)
+    }
+  }, [venueId, socket, queryClient])
+  const pagination = purchaseOrders?.pagination
+  const pendingPages = Math.max(1, Math.ceil((pagination?.total ?? 0) / (pagination?.pageSize ?? 20)))
+  useEffect(() => {
+    if (pendingOnly && pagination && !listQuery.isPlaceholderData && pendingPage > pendingPages) setPendingPage(pendingPages)
+  }, [pendingOnly, pagination, listQuery.isPlaceholderData, pendingPage, pendingPages])
+  useEffect(() => setPendingPage(1), [venueId, pendingOnly, debouncedSearchTerm])
 
   // Fetch suppliers for filter
   const suppliersQuery = useQuery({
@@ -139,6 +211,7 @@ export default function PurchaseOrdersPage() {
   // Apply filters in frontend
   const filteredPurchaseOrders = useMemo(() => {
     let orders = purchaseOrders?.data || []
+    if (pendingOnly) return orders.filter((po: OrderListRow) => po.autoGenerated && po.status === PurchaseOrderStatus.DRAFT)
 
     // General search filter (searches across multiple fields)
     if (debouncedSearchTerm) {
@@ -180,7 +253,7 @@ export default function PurchaseOrdersPage() {
     // Items count range filter
     if (itemsRange) {
       orders = orders.filter(po => {
-        const itemCount = po.items.length
+        const itemCount = lineCount(po)
         const min = itemsRange.min ?? -Infinity
         const max = itemsRange.max ?? Infinity
         return itemCount >= min && itemCount <= max
@@ -190,6 +263,7 @@ export default function PurchaseOrdersPage() {
     return orders
   }, [
     purchaseOrders?.data,
+    pendingOnly,
     debouncedSearchTerm,
     debouncedOrderNumber,
     selectedSuppliers,
@@ -202,6 +276,8 @@ export default function PurchaseOrdersPage() {
 
   // Delete mutation
   const deleteMutation = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (poId: string) => purchaseOrderService.cancelPurchaseOrder(venue!.id, poId, 'Deleted by admin'),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
@@ -209,8 +285,9 @@ export default function PurchaseOrdersPage() {
       setDeleteDialogOpen(false)
       setPoToDelete(null)
     },
-    onError: () => {
-      toast({ description: t('delete.error'), variant: 'destructive' })
+    onError: error => {
+      const offline = isAxiosError(error) && error.code === 'ERR_INTERNET_DISCONNECTED'
+      toast({ description: t(offline ? 'common:errors.offline' : 'delete.error'), variant: 'destructive' })
     },
   })
 
@@ -276,7 +353,7 @@ export default function PurchaseOrdersPage() {
   )
 
   // Handlers
-  const handleDeleteClick = useCallback((po: PurchaseOrder) => {
+  const handleDeleteClick = useCallback((po: OrderListRow) => {
     setPoToDelete(po)
     setDeleteDialogOpen(true)
   }, [])
@@ -288,7 +365,7 @@ export default function PurchaseOrdersPage() {
   }, [poToDelete, deleteMutation])
 
   const handleRowClick = useCallback(
-    (po: PurchaseOrder) => {
+    (po: OrderListRow) => {
       navigate(`${fullBasePath}/inventory/purchase-orders/${po.id}`)
     },
     [navigate, fullBasePath],
@@ -298,20 +375,36 @@ export default function PurchaseOrdersPage() {
     setWizardOpen(true)
   }, [])
 
-  const handleDuplicate = useCallback((po: PurchaseOrder) => {
-    // console.log('🔄 Duplicating order from list:', po)
-    const duplicateData = datosParaDuplicar(po)
-    // console.log('📦 Duplicate data prepared:', duplicateData)
+  const loadItems = useCallback(
+    async (po: OrderListRow): Promise<PurchaseOrder['items'] | undefined> => {
+      if (po.items) return po.items
+      try {
+        const response = await purchaseOrderService.getPurchaseOrder(venue!.id, po.id)
+        return response.data.items
+      } catch {
+        toast({ description: t('autoReview.reload'), variant: 'destructive' })
+      }
+    },
+    [venue, toast, t],
+  )
 
-    setDuplicateFromOrder(duplicateData)
-    // Use setTimeout to ensure state updates before opening wizard
-    setTimeout(() => {
-      setWizardOpen(true)
-    }, 0)
-  }, [])
+  const handleDuplicate = useCallback(
+    async (po: OrderListRow) => {
+      const items = await loadItems(po)
+      if (!items) return
+      const duplicateData = datosParaDuplicar({ ...po, items })
+
+      setDuplicateFromOrder(duplicateData)
+      // Use setTimeout to ensure state updates before opening wizard
+      setTimeout(() => {
+        setWizardOpen(true)
+      }, 0)
+    },
+    [loadItems],
+  )
 
   const handleSaveAsPDF = useCallback(
-    async (po: PurchaseOrder) => {
+    async (po: OrderListRow) => {
       try {
         const blob = await purchaseOrderService.generatePDF(venue!.id, po.id)
         const url = URL.createObjectURL(blob)
@@ -332,9 +425,11 @@ export default function PurchaseOrdersPage() {
   )
 
   const handleSaveAsCSV = useCallback(
-    (po: PurchaseOrder) => {
+    async (po: OrderListRow) => {
+      const items = await loadItems(po)
+      if (!items) return
       const headers = ['Item', 'SKU', 'Quantity', 'Unit Price', 'Total']
-      const rows = po.items.map(item => [
+      const rows = items.map(item => [
         // Sin protección, exportar una orden con mercancía de reventa tiraba
         // TypeError y no se generaba ningún archivo.
         nombreDelRenglon(item, 'N/A'),
@@ -362,11 +457,11 @@ export default function PurchaseOrdersPage() {
       URL.revokeObjectURL(url)
       toast({ description: t('actions.csvDownloaded', { defaultValue: 'CSV descargado' }) })
     },
-    [t, toast],
+    [t, toast, loadItems],
   )
 
   // Columns definition
-  const columns = useMemo<ColumnDef<PurchaseOrder>[]>(
+  const columns = useMemo<ColumnDef<OrderListRow>[]>(
     () => [
       {
         id: 'orderNumber',
@@ -396,13 +491,9 @@ export default function PurchaseOrdersPage() {
       },
       {
         id: 'items',
-        accessorKey: 'items',
+        accessorFn: lineCount,
         header: t('columns.items'),
-        cell: ({ row }) => (
-          <div className="text-sm">
-            {row.original.items.length} {row.original.items.length === 1 ? t('common:item') : t('common:items')}
-          </div>
-        ),
+        cell: ({ row }) => <div className="text-sm">{t('items.count', { count: lineCount(row.original) })}</div>,
       },
       {
         id: 'total',
@@ -416,10 +507,27 @@ export default function PurchaseOrdersPage() {
         header: t('columns.status'),
         cell: ({ row }) => {
           const { variant, className } = getStatusBadgeColor(row.original.status)
+          const email = row.original.autoReorderReview
+          const emailState = email?.state
           return (
-            <Badge variant={variant} className={className}>
-              {t(`statuses.${row.original.status}`)}
-            </Badge>
+            <div>
+              <Badge variant={variant} className={className}>
+                {row.original.autoGenerated && row.original.status === PurchaseOrderStatus.DRAFT
+                  ? t('autoReview.pending')
+                  : t(`statuses.${row.original.status}`)}
+              </Badge>
+              {emailState && emailState !== 'PENDING' && (emailState === 'SENT' || row.original.status === PurchaseOrderStatus.SENT) && (
+                <div className="mt-1 text-sm text-muted-foreground">
+                  {emailState === 'SENDING'
+                    ? t('autoReview.sending')
+                    : emailState === 'SENT'
+                      ? t('autoReview.emailSent')
+                      : email?.state === 'FAILED' && email.uncertain
+                        ? t('autoReview.emailUncertain')
+                        : t('autoReview.emailFailed')}
+                </div>
+              )}
+            </div>
           )
         },
       },
@@ -441,10 +549,10 @@ export default function PurchaseOrdersPage() {
         cell: ({ row }) => {
           const po = row.original
           const canEdit =
-            po.status === PurchaseOrderStatus.DRAFT ||
+            (!po.autoGenerated && po.status === PurchaseOrderStatus.DRAFT) ||
             po.status === PurchaseOrderStatus.CONFIRMED ||
             po.status === PurchaseOrderStatus.RECEIVED
-          const canDelete = canEdit // Same conditions for delete
+          const canDelete = !po.autoGenerated && canEdit // Same conditions for delete
 
           return (
             <div className="flex items-center gap-2">
@@ -467,7 +575,7 @@ export default function PurchaseOrdersPage() {
                   <DropdownMenuItem
                     onClick={e => {
                       e.stopPropagation()
-                      handleDuplicate(po)
+                      void handleDuplicate(po)
                     }}
                   >
                     <Copy className="mr-2 h-4 w-4" />
@@ -485,7 +593,7 @@ export default function PurchaseOrdersPage() {
                   <DropdownMenuItem
                     onClick={e => {
                       e.stopPropagation()
-                      handleSaveAsCSV(po)
+                      void handleSaveAsCSV(po)
                     }}
                   >
                     <FileSpreadsheet className="mr-2 h-4 w-4" />
@@ -589,7 +697,7 @@ export default function PurchaseOrdersPage() {
                   <Input
                     placeholder={t('search.placeholder')}
                     value={searchTerm}
-                    onChange={e => setSearchTerm(e.target.value)}
+                    onChange={e => { setSearchTerm(e.target.value); setPendingPage(1) }}
                     onKeyDown={e => {
                       if (e.key === 'Escape') {
                         if (!searchTerm) setIsSearchOpen(false)
@@ -600,7 +708,7 @@ export default function PurchaseOrdersPage() {
                   />
                   {searchTerm && (
                     <button
-                      onClick={() => setSearchTerm('')}
+                      onClick={() => { setSearchTerm(''); setPendingPage(1) }}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -613,6 +721,7 @@ export default function PurchaseOrdersPage() {
                   className="h-8 w-8 rounded-full"
                   onClick={() => {
                     setSearchTerm('')
+                    setPendingPage(1)
                     setIsSearchOpen(false)
                   }}
                 >
@@ -634,6 +743,23 @@ export default function PurchaseOrdersPage() {
             {searchTerm && !isSearchOpen && <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary" />}
           </div>
 
+          {showPending && (
+            <Button
+              variant={pendingOnly ? 'secondary' : 'outline'}
+              className="rounded-full"
+              size="sm"
+              aria-pressed={pendingOnly}
+              onClick={() => {
+                const params = new URLSearchParams(searchParams)
+                if (pendingOnly) params.delete('pendientes')
+                else params.set('pendientes', '1')
+                setSearchParams(params)
+              }}
+            >
+              {pendingCount == null ? t('autoReview.pending') : t('autoReview.filter', { count: pendingCount })}
+            </Button>
+          )}
+          {!pendingOnly && <>
           {/* Order Number Filter */}
           <FilterPill
             label={t('columns.orderNumber')}
@@ -779,6 +905,7 @@ export default function PurchaseOrdersPage() {
             </Button>
           )}
 
+          </>}
           <div className="flex-1" />
 
           {/* Column customizer */}
@@ -792,15 +919,51 @@ export default function PurchaseOrdersPage() {
           />
         </div>
 
+        {showPending && !pendingOnly && falloDeCarga(pendingQuery) && (
+          <SummaryQueryBoundary
+            isError
+            message={pendingForbidden ? t('common:loadFailure.forbidden') : t('autoReview.pendingLoadError')}
+            retryLabel={t('common:retry')}
+            onRetry={pendingForbidden ? undefined : () => void pendingQuery.refetch()}
+          >
+            {null}
+          </SummaryQueryBoundary>
+        )}
         {/* Table */}
-        <DataTable<PurchaseOrder>
+        <DataTable<OrderListRow>
           query={listQuery}
           columns={visibleColumns}
           data={filteredPurchaseOrders}
           rowCount={filteredPurchaseOrders.length}
+          pagination={pendingOnly ? { pageIndex: 0, pageSize: pagination?.pageSize ?? 20 } : undefined}
           isLoading={isLoading}
+          hidePagination={pendingOnly}
           onRowClick={handleRowClick}
         />
+
+        {pendingOnly && pendingPages > 1 && (
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pendingPage <= 1 || listQuery.isFetching}
+              onClick={() => setPendingPage(pendingPage - 1)}
+            >
+              {t('common:previous')}
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              {t('autoReview.page', { page: pendingPage, pages: pendingPages, count: pagination?.total ?? 0 })}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pendingPage >= pendingPages || listQuery.isFetching}
+              onClick={() => setPendingPage(pendingPage + 1)}
+            >
+              {t('common:next')}
+            </Button>
+          </div>
+        )}
 
         {/* Delete confirmation dialog */}
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -811,9 +974,9 @@ export default function PurchaseOrdersPage() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={handleDeleteConfirm} className="bg-destructive text-destructive-foreground">
+              <Button variant="destructive" onClick={handleDeleteConfirm} disabled={deleteMutation.isPending}>
                 {t('delete.confirm.action')}
-              </AlertDialogAction>
+              </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

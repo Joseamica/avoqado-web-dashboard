@@ -19,6 +19,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
+import { useCandado } from '@/lib/llaveDeEnvio'
 import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
@@ -46,6 +47,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   const { venueId, fullBasePath } = useCurrentVenue()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const candadoDeCancelar = useCandado()
 
   // Dialog states
   const [generandoPdf, setGenerandoPdf] = useState(false)
@@ -156,9 +158,15 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
 
   // Cancel mutation
   const cancelMutation = useMutation({
-    mutationFn: (reason: string) => purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason),
+    networkMode: 'always',
+    retry: false,
+    mutationFn: async (reason: string) => {
+      const result = await purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason)
+      // Sigue «en curso» hasta que la pantalla trae la orden cancelada: con la red lenta no queda «Cancelar» activo otra vez.
+      await queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
+      return result
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       toast({ description: t('actions.cancelSuccess') })
       setShowCancelDialog(false)
@@ -166,7 +174,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     },
     onError: (error: any) => {
       toast({
-        description: error.response?.data?.message || t('actions.cancelError'),
+        description:
+          error.response?.data?.message || t(error.code === 'ERR_INTERNET_DISCONNECTED' ? 'common:errors.offline' : 'actions.cancelError'),
         variant: 'destructive',
       })
     },
@@ -181,6 +190,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   // La diferencia importa para quien captura: una orden cancelada está muerta y hay que
   // rehacerla desde cero; una rechazada se corrige y se reenvía.
   const rejectMutation = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (reason: string) => purchaseOrderService.rejectPurchaseOrder(venueId!, purchaseOrder.id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
@@ -191,7 +202,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     },
     onError: (error: any) => {
       toast({
-        description: error.response?.data?.message || t('actions.rejectError'),
+        description:
+          error.response?.data?.message || t(error.code === 'ERR_INTERNET_DISCONNECTED' ? 'common:errors.offline' : 'actions.rejectError'),
         variant: 'destructive',
       })
     },
@@ -336,7 +348,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
       })
       return
     }
-    cancelMutation.mutate(cancelReason)
+    // `isPending` llega tarde para un doble clic del mismo instante: el candado deja salir una sola cancelación.
+    void candadoDeCancelar(() => cancelMutation.mutateAsync(cancelReason)).catch(() => undefined)
   }
 
   const handleRejectConfirm = () => {
@@ -477,13 +490,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
               </div>
               <AlertDialogFooter>
                 <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleRejectConfirm}
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
+                <Button variant="destructive" onClick={handleRejectConfirm} disabled={rejectMutation.isPending}>
                   {rejectMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {t('actions.reject')}
-                </AlertDialogAction>
+                </Button>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -579,7 +589,15 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('actions.cancelTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('actions.cancelDescription')}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t('actions.cancelDescription')}
+              {purchaseOrder.autoGenerated && purchaseOrder.approvedAt && (
+                <>
+                  <span className="mt-2 block">{t('autoReview.cancelNotifySupplier')}</span>
+                  <span className="mt-2 block">{t('autoReview.cancelKeepsCap')}</span>
+                </>
+              )}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="py-4">
             <Label htmlFor="cancel-reason">{t('actions.cancelReason')}</Label>
@@ -594,10 +612,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleCancelConfirm} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <Button variant="destructive" onClick={handleCancelConfirm} disabled={cancelMutation.isPending}>
               {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.cancelOrder')}
-            </AlertDialogAction>
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

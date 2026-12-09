@@ -47,6 +47,15 @@ beforeEach(() => {
 })
 
 describe('GoogleOAuthCallback — alta', () => {
+  it('returns a manager to the purchase order opened from the email', async () => {
+    const path = '/venues/tienda-qa/inventory/purchase-orders/c123456789012345678901234'
+    datos.set('avoqado_google_purchase_return', path)
+    googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(path, { replace: true }))
+    expect(datos.has('avoqado_google_purchase_return')).toBe(false)
+  })
+
   it('returns a personal support login to its fixed page without recording a signup', async () => {
     datos.set('avoqado_support_google_intent', '1')
     googleOAuthCallback.mockResolvedValue({ isNewUser: false })
