@@ -315,6 +315,7 @@ function PurchaseOrderForm({
     suppliers?.data?.find(s => s.id === formSupplierId && s.name) ?? (createdSupplier?.id === formSupplierId ? createdSupplier : undefined)
   const esperandoProveedor = !!formSupplierId && !selectedSupplier
   const supplierInFlight = useRef(false)
+  const lineWarning = useRef<{ dismiss: () => void }>()
   const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
     mutationFn: ({ venueId, data }: { venueId: string; data: CreateSupplierDto }) =>
       supplierService.createSupplier(venueId, data, AbortSignal.timeout(20_000)),
@@ -425,7 +426,8 @@ function PurchaseOrderForm({
       const campo = `items.${malo}.${cantidadBien ? 'unitPrice' : 'quantityOrdered'}` as const
       form.setError(campo, { message: t(cantidadBien ? 'validation.invalidPrice' : 'validation.invalidQuantity') })
       form.setFocus(campo)
-      toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
+      lineWarning.current?.dismiss() // tocar otra vez reemplaza el aviso, no lo apila
+      lineWarning.current = toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
       return
     }
     const validItems = values.items.filter(item => item.rawMaterialId || item.productId)

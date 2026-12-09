@@ -144,6 +144,21 @@ describe('Orden de compra: pulido', () => {
     expect(purchaseOrderService.createPurchaseOrder).not.toHaveBeenCalled()
   })
 
+  it('#20: con cantidad 0 se marca el campo, y tocar dos veces no apila el mismo aviso', async () => {
+    const dismiss = vi.fn()
+    toast.mockReturnValue({ dismiss })
+    const user = abrir()
+    await user.clear(campo('items.0.quantityOrdered'))
+    await user.type(campo('items.0.quantityOrdered'), '0')
+    await user.click(guardar())
+    expect(campo('items.0.quantityOrdered')).toHaveFocus()
+    expect(campo('items.0.quantityOrdered')).toHaveAttribute('aria-invalid', 'true')
+    expect(dismiss).not.toHaveBeenCalled()
+    await user.click(guardar())
+    expect(dismiss).toHaveBeenCalledTimes(1)
+    expect(purchaseOrderService.createPurchaseOrder).not.toHaveBeenCalled()
+  })
+
   it('#26: «Cambiar» abre la lista sin quitar el proveedor elegido', async () => {
     const user = abrir()
     // Hay otro «Cambiar» (la dirección): el del proveedor está en su renglón.
