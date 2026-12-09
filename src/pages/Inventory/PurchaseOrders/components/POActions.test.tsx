@@ -1,12 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { POActions } from './POActions'
 import { PurchaseOrderStatus, type PurchaseOrder } from '@/services/purchaseOrder.service'
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue', fullBasePath: '/venue' }) }))
-const { toastMock, generatePDFMock } = vi.hoisted(() => ({ toastMock: vi.fn(), generatePDFMock: vi.fn() }))
+const { toastMock, dismissMock, generatePDFMock } = vi.hoisted(() => ({
+  toastMock: vi.fn(),
+  dismissMock: vi.fn(),
+  generatePDFMock: vi.fn(),
+}))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 vi.mock('@/services/purchaseOrder.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/purchaseOrder.service')>()),
@@ -16,9 +20,14 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('./PurchaseOrderWizard', () => ({ PurchaseOrderWizard: () => null }))
 vi.mock('./LabelPrintDialog', () => ({ LabelPrintDialog: () => null }))
 
+beforeEach(() => {
+  toastMock.mockImplementation(() => ({ dismiss: dismissMock }))
+})
+
 afterEach(() => {
   cleanup()
   toastMock.mockReset()
+  dismissMock.mockReset()
   generatePDFMock.mockReset()
 })
 
@@ -91,7 +100,8 @@ it('«Guardar como PDF»: avisa «Generando PDF», apaga el botón de los tres p
 
   await act(async () => terminar(new Blob(['%PDF'])))
   await waitFor(() => expect(tresPuntos()).toBeEnabled())
-  expect(toastMock).toHaveBeenCalledWith({ description: 'PDF descargado exitosamente' })
+  expect(dismissMock).toHaveBeenCalledTimes(1) // el «Generando PDF…» se quita al terminar
+  expect(toastMock).toHaveBeenCalledWith({ description: 'actions.pdfDownloaded' })
 })
 
 it('«Guardar como PDF» que falla: avisa el error y el botón vuelve a quedar libre', async () => {
@@ -102,6 +112,6 @@ it('«Guardar como PDF» que falla: avisa el error y el botón vuelve a quedar l
   fireEvent.pointerDown(tresPuntos(), { button: 0, ctrlKey: false })
   fireEvent.click(await screen.findByRole('menuitem', { name: 'actions.saveAsPDF' }))
 
-  await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'Error al generar PDF', variant: 'destructive' }))
+  await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'actions.pdfError', variant: 'destructive' }))
   await waitFor(() => expect(tresPuntos()).toBeEnabled())
 })

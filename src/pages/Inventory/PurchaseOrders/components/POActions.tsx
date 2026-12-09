@@ -252,7 +252,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     // hz:7b93121d:D8: el menú se cierra al tocar y el PDF tarda; sin aviso, con red lenta parecía que no pasó nada (y se tocaba otra vez).
     if (generandoPdf) return
     setGenerandoPdf(true)
-    toast({ description: t('actions.generatingPDF') })
+    const aviso = toast({ description: t('actions.generatingPDF') })
     try {
       const blob = await purchaseOrderService.generatePDF(venueId!, purchaseOrder.id)
 
@@ -264,10 +264,12 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
       link.click()
       URL.revokeObjectURL(url)
 
-      toast({ description: 'PDF descargado exitosamente' })
+      aviso.dismiss()
+      toast({ description: t('actions.pdfDownloaded') })
     } catch (_error) {
+      aviso.dismiss()
       toast({
-        description: 'Error al generar PDF',
+        description: t('actions.pdfError'),
         variant: 'destructive',
       })
     } finally {
