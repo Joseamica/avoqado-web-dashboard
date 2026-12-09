@@ -34,7 +34,8 @@ vi.mock('react-hook-form', async importOriginal => {
       const original = form.setValue as typeof form.setValue & { retenido?: boolean }
       if (!original.retenido) {
         const envuelto = ((name: string, ...resto: unknown[]) => {
-          if (retener.activo && /\.ivaCompra$/.test(name)) retener.pendientes.push(() => (original as never as (...a: unknown[]) => void)(name, ...resto))
+          if (retener.activo && /\.ivaCompra$/.test(name))
+            retener.pendientes.push(() => (original as never as (...a: unknown[]) => void)(name, ...resto))
           else (original as never as (...a: unknown[]) => void)(name, ...resto)
         }) as typeof form.setValue & { retenido?: boolean }
         envuelto.retenido = true
@@ -512,5 +513,52 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(await within(filas()[0]).findByText('Exento')).toBeInTheDocument()
     expect(screen.queryByText('IVA…')).not.toBeInTheDocument()
     await waitFor(() => expect(crear()).toBeEnabled())
+  })
+
+  // --- Task 16: los dos textos de «Editar tarifas» y del conflicto en una orden por renglón ---
+  it('editar una orden por renglón: la ayuda dice que el IVA sale de cada renglón y que «Editar tarifas» cambia la comisión', async () => {
+    abrir(cliente(), { mode: 'edit', purchaseOrder: ordenPorRenglon() })
+    expect(await screen.findByText('IVA estimado')).toBeInTheDocument()
+    expect(screen.getByText('El IVA sale de cada renglón. Para cambiar la comisión, usa «Editar tarifas» en la orden.')).toBeInTheDocument()
+    expect(screen.queryByText(/cambiar el impuesto o la comisión/)).not.toBeInTheDocument()
+  })
+
+  it('editar una orden por renglón ya no editable: sigue el aviso de que impuesto y comisión no se pueden cambiar', async () => {
+    abrir(cliente(), { mode: 'edit', purchaseOrder: ordenPorRenglon({ status: 'REJECTED' }) })
+    expect(await screen.findByText('El impuesto y la comisión de esta orden ya no se pueden cambiar.')).toBeInTheDocument()
+    expect(screen.queryByText(/usa «Editar tarifas»/)).not.toBeInTheDocument()
+  })
+
+  it('el aviso de «cambió mientras la editabas» no presenta la tasa mezclada de una orden por renglón como un IVA real', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockRejectedValue({
+      response: {
+        status: 409,
+        data: { code: 'PURCHASE_ORDER_CHANGED', message: 'La orden cambió mientras la editabas; ábrela de nuevo.' },
+      },
+    })
+    vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(ordenPorRenglon({ orderNumber: 'OC-1', taxRate: 0.128, commissionRate: 0.05 }))
+    abrir(cliente(), { mode: 'edit', purchaseOrder: ordenPorRenglon() })
+    await screen.findByText('IVA estimado')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    const aviso = await screen.findByText(/Versión vigente de OC-1/)
+    expect(aviso).toHaveTextContent('IVA por renglón · Comisión 5 %')
+    expect(aviso).not.toHaveTextContent('12.8')
+  })
+
+  it('el aviso de «cambió mientras la editabas» de una orden en cabecera sigue diciendo su IVA', async () => {
+    const user = userEvent.setup()
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockRejectedValue({
+      response: {
+        status: 409,
+        data: { code: 'PURCHASE_ORDER_CHANGED', message: 'La orden cambió mientras la editabas; ábrela de nuevo.' },
+      },
+    })
+    const cabecera = ordenPorRenglon({ ivaPorRenglon: false, taxRate: 0.16, items: [{ ...ordenPorRenglon().items[0], ivaCompra: null }] })
+    vi.mocked(getCurrentPurchaseOrder).mockResolvedValue({ ...cabecera, orderNumber: 'OC-1' } as PurchaseOrder)
+    abrir(cliente(), { mode: 'edit', purchaseOrder: cabecera })
+    await screen.findByText('IVA (16%)')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText(/Versión vigente de OC-1/)).toHaveTextContent('IVA 16 % · Comisión 0 %')
   })
 })

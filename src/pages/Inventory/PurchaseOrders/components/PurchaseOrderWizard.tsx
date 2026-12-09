@@ -1130,6 +1130,12 @@ function PurchaseOrderForm({
                           <span className="font-medium">{displayAmount(totales.comision)}</span>
                         </div>
                       )}
+                      {isEditMode && (
+                        <p className="text-xs text-muted-foreground">
+                          {/* Aquí «Editar tarifas» sólo cambia la comisión: el IVA sale de cada renglón. */}
+                          {t(tarifasEditables(purchaseOrder?.status) ? 'wizard.ivaDeCadaRenglon' : 'wizard.taxLockedForStatus')}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2 border-t pt-2">

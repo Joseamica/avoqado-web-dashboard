@@ -113,6 +113,8 @@ export interface PurchaseOrder {
   createdBy?: any // Nested staff object
   /** D8: la orden lleva el IVA en cada renglón (`item.ivaCompra`); false o ausente = IVA de cabecera, como siempre. */
   ivaPorRenglon?: boolean
+  /** D8: el IVA de la orden por tasa, como lo guardó el SERVIDOR (tasa a 4 decimales). Sólo en el detalle de una orden por renglón. */
+  ivaPorTasa?: Array<{ tasa: string; base: string; importe: string }>
 }
 
 export const isPendingAutoReorder = (order?: PurchaseOrder) =>
