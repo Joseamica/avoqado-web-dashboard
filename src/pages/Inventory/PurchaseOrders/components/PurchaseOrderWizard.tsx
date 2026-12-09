@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { supplierService, type CreateSupplierDto } from '@/services/supplier.service'
 import { mensajeDelServidor4xx } from '@/utils/apiError'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import {
   formatPrice,
   purchaseOrderService,
@@ -159,7 +160,7 @@ function PurchaseOrderForm({
   const { can } = useAccess()
   const canCreate = can('inventory:create')
   const canUpdate = can('inventory:update')
-  const canSubmit = isEditMode || (!!userId && canCreate && canUpdate)
+  const canSubmit = canUpdate && (isEditMode || (!!userId && canCreate))
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -584,7 +585,8 @@ function PurchaseOrderForm({
             setSupplierError(t('wizard.supplierAlreadyExists'))
             return
           }
-          setSupplierError(message ?? t('wizard.supplierCreateError'))
+          // D56: sin respuesta o con un 5xx el alta pudo quedar; `onSettled` ya vuelve a leer la lista.
+          setSupplierError(esRespuestaDudosa(error) ? t('wizard.supplierUnconfirmed') : (message ?? t('wizard.supplierCreateError')))
         },
         onSettled: () => {
           supplierInFlight.current = false
@@ -621,7 +623,7 @@ function PurchaseOrderForm({
             type="button"
             onClick={() => handleSubmit(false)}
             disabled={guardar.blocked || isCreatingNewSupplier || (!isEditMode && esperandoProveedor) || !canSubmit}
-            aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
+            aria-describedby={(isEditMode || canCreate) && !canUpdate ? 'po-confirm-permission' : undefined}
             className="rounded-full max-sm:px-3 max-sm:text-xs"
             data-tour="po-wizard-submit"
           >
@@ -638,9 +640,9 @@ function PurchaseOrderForm({
             {t('wizard.savingOrder')}
           </p>
         )}
-        {!isEditMode && canCreate && !canUpdate && (
+        {(isEditMode || canCreate) && !canUpdate && (
           <p id="po-confirm-permission" className="mb-4 text-sm text-muted-foreground">
-            {t('wizard.confirmPermissionRequired')}
+            {t(isEditMode ? 'wizard.editPermissionRequired' : 'wizard.confirmPermissionRequired')}
           </p>
         )}
         <Form {...form}>
@@ -656,94 +658,104 @@ function PurchaseOrderForm({
                 <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]" data-tour="po-wizard-supplier">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Nombre de proveedor</div>
                   <div className="px-4 py-3 bg-background">
-                    <FormField
-                      control={form.control}
-                      name="supplierId"
-                      render={({ field }) => (
-                        <FormItem>
-                          <Popover
-                            open={supplierComboboxOpen && !guardar.blocked && !isCreatingNewSupplier}
-                            onOpenChange={next => setSupplierComboboxOpen(next && !guardar.blocked && !guardar.isSaving())}
-                            modal={true}
-                          >
-                            <PopoverTrigger asChild>
-                              {!selectedSupplier ? (
-                                <button type="button" className="text-muted-foreground hover:text-foreground text-sm text-left">
-                                  {esperandoProveedor ? t('wizard.selectedSupplierUnavailable') : 'Seleccionar proveedor'}
-                                </button>
-                              ) : (
-                                <div className="flex items-center justify-between w-full">
-                                  <span className="text-sm">{selectedSupplier.name}</span>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
-                                  >
-                                    Cambiar
-                                  </Button>
-                                </div>
-                              )}
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[400px] p-0" align="start">
-                              <Command shouldFilter={false}>
-                                <CommandInput
-                                  placeholder={t('wizard.searchSupplierPlaceholder')}
-                                  value={supplierSearchValue}
-                                  onValueChange={setSupplierSearchValue}
-                                />
-                                <CommandList>
-                                  <CommandEmpty>
-                                    <div className="py-6 text-center text-sm">
-                                      <p className="text-muted-foreground mb-3">{t('wizard.noSuppliersFound')}</p>
-                                      {canCreate && (
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          size="sm"
-                                          onClick={handleStartCreatingSupplier}
-                                          className="gap-2"
+                    {isEditMode ? (
+                      // D56: el SERVIDOR no cambia el proveedor de una orden ya creada; no se ofrece.
+                      <>
+                        <span className="text-sm">{selectedSupplier?.name ?? orderAtOpen?.supplier?.name}</span>
+                        <p className="mt-1 text-xs text-muted-foreground">{t('wizard.supplierLocked')}</p>
+                      </>
+                    ) : (
+                      <FormField
+                        control={form.control}
+                        name="supplierId"
+                        render={({ field }) => (
+                          <FormItem>
+                            <Popover
+                              open={supplierComboboxOpen && !guardar.blocked && !isCreatingNewSupplier}
+                              onOpenChange={next => setSupplierComboboxOpen(next && !guardar.blocked && !guardar.isSaving())}
+                              modal={true}
+                            >
+                              <PopoverTrigger asChild>
+                                {!selectedSupplier ? (
+                                  <button type="button" className="text-muted-foreground hover:text-foreground text-sm text-left">
+                                    {esperandoProveedor ? t('wizard.selectedSupplierUnavailable') : 'Seleccionar proveedor'}
+                                  </button>
+                                ) : (
+                                  <div className="flex items-center justify-between w-full">
+                                    <span className="text-sm">{selectedSupplier.name}</span>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
+                                    >
+                                      Cambiar
+                                    </Button>
+                                  </div>
+                                )}
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[400px] p-0" align="start">
+                                <Command shouldFilter={false}>
+                                  <CommandInput
+                                    placeholder={t('wizard.searchSupplierPlaceholder')}
+                                    value={supplierSearchValue}
+                                    onValueChange={setSupplierSearchValue}
+                                  />
+                                  <CommandList>
+                                    <CommandEmpty>
+                                      <div className="py-6 text-center text-sm">
+                                        <p className="text-muted-foreground mb-3">{t('wizard.noSuppliersFound')}</p>
+                                        {canCreate && (
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={handleStartCreatingSupplier}
+                                            className="gap-2"
+                                          >
+                                            <Plus className="h-4 w-4" />
+                                            {t('wizard.createSupplier', { name: supplierSearchValue || '...' })}
+                                          </Button>
+                                        )}
+                                      </div>
+                                    </CommandEmpty>
+                                    <CommandGroup>
+                                      {filteredSuppliers.map(supplier => (
+                                        <CommandItem
+                                          key={supplier.id}
+                                          value={supplier.id}
+                                          onSelect={() => {
+                                            if (guardar.isSaving()) return
+                                            form.setValue('supplierId', supplier.id)
+                                            form.clearErrors('supplierId')
+                                            setSupplierComboboxOpen(false)
+                                            setSupplierSearchValue('')
+                                          }}
                                         >
-                                          <Plus className="h-4 w-4" />
-                                          {t('wizard.createSupplier', { name: supplierSearchValue || '...' })}
-                                        </Button>
-                                      )}
-                                    </div>
-                                  </CommandEmpty>
-                                  <CommandGroup>
-                                    {filteredSuppliers.map(supplier => (
-                                      <CommandItem
-                                        key={supplier.id}
-                                        value={supplier.id}
-                                        onSelect={() => {
-                                          if (guardar.isSaving()) return
-                                          form.setValue('supplierId', supplier.id)
-                                          form.clearErrors('supplierId')
-                                          setSupplierComboboxOpen(false)
-                                          setSupplierSearchValue('')
-                                        }}
-                                      >
-                                        <Check className={cn('mr-2 h-4 w-4', supplier.id === field.value ? 'opacity-100' : 'opacity-0')} />
-                                        <div className="flex-1">
-                                          <p className="font-medium">{supplier.name}</p>
-                                          {(supplier.email || supplier.phone) && (
-                                            <div className="flex gap-3 text-xs text-muted-foreground">
-                                              {supplier.email && <span>{supplier.email}</span>}
-                                              {supplier.phone && <span>{supplier.phone}</span>}
-                                            </div>
-                                          )}
-                                        </div>
-                                      </CommandItem>
-                                    ))}
-                                  </CommandGroup>
-                                </CommandList>
-                              </Command>
-                            </PopoverContent>
-                          </Popover>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                                          <Check
+                                            className={cn('mr-2 h-4 w-4', supplier.id === field.value ? 'opacity-100' : 'opacity-0')}
+                                          />
+                                          <div className="flex-1">
+                                            <p className="font-medium">{supplier.name}</p>
+                                            {(supplier.email || supplier.phone) && (
+                                              <div className="flex gap-3 text-xs text-muted-foreground">
+                                                {supplier.email && <span>{supplier.email}</span>}
+                                                {supplier.phone && <span>{supplier.phone}</span>}
+                                              </div>
+                                            )}
+                                          </div>
+                                        </CommandItem>
+                                      ))}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
                   </div>
                 </div>
 

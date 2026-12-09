@@ -903,7 +903,7 @@ describe('Guardado por apertura', () => {
     await waitFor(() => expect(post.mock.calls[0]?.[2]).toMatchObject({ signal: controller.signal, repetible: false }))
     expect(plazo).toHaveBeenCalledWith(20_000)
     act(() => controller.abort())
-    expect(await screen.findByRole('alert')).toHaveTextContent('wizard.supplierCreateError')
+    expect(await screen.findByRole('alert')).toHaveTextContent('wizard.supplierUnconfirmed')
     act(() => onlineManager.setOnline(true))
     expect(post).toHaveBeenCalledTimes(1)
   })
@@ -952,6 +952,14 @@ describe('Guardado por apertura', () => {
     await waitFor(() =>
       expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ supplierId: 'sup-a' })),
     )
+  })
+
+  it('d56: si se pierde la respuesta del alta del proveedor, no dice que falló: pide revisarlo en la lista', async () => {
+    vi.mocked(supplierService.createSupplier).mockRejectedValueOnce(Object.assign(new Error('timeout'), { isAxiosError: true }))
+    abrir(orden({ supplierId: '' }), 'duplicar')
+    fireEvent.click(await prepararProveedor())
+    const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('wizard.supplierUnconfirmed')
   })
 
   it('b13: un rechazo conserva los campos del proveedor y muestra el motivo dentro de la ventana', async () => {

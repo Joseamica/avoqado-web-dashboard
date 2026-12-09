@@ -32,7 +32,9 @@ function leer(
     return { n: null, aviso: negativo ? 'negativeNumber' : 'unreadableNumber' }
   }
   if (maxDecimales != null && decimalesDe(limpio) > maxDecimales) return { n: null, aviso: 'tooManyDecimals' }
-  return { n: Number(limpio), aviso: null }
+  const n = Number(limpio)
+  // D56: tantas cifras dan `Infinity`, que viaja como `null` (en el reorden, «Sin tope»).
+  return Number.isFinite(n) ? { n, aviso: null } : { n: null, aviso: 'unreadableNumber' }
 }
 
 /** El número como texto que el lector vuelve a leer: nunca «1e-8» (Codex r2: un precio de 0.00000001 se marcaba ilegible). */

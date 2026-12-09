@@ -47,6 +47,31 @@ function abrir(items: unknown[] = [renglon]) {
   )
   return userEvent.setup()
 }
+function editar(extra: Record<string, unknown> = {}) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PurchaseOrderWizard
+        open
+        onClose={() => {}}
+        mode="edit"
+        purchaseOrder={
+          {
+            id: 'cpo0000000000000000000001',
+            supplierId: proveedor.id,
+            supplier: proveedor,
+            status: 'DRAFT',
+            updatedAt: '2026-12-08T00:00:00.000Z',
+            orderDate: '2026-12-08T06:00:00.000Z',
+            taxRate: 0,
+            commissionRate: 0,
+            items: [{ id: 'crenglon00000000000000001', ...renglon }],
+            ...extra,
+          } as never
+        }
+      />
+    </QueryClientProvider>,
+  )
+}
 const campo = (nombre: string) => document.querySelector<HTMLInputElement>(`input[name='${nombre}']`)!
 const guardar = () => screen.getByRole('button', { name: 'wizard.submit' })
 
@@ -65,30 +90,7 @@ describe('Orden de compra: pulido', () => {
     ['una orden que no las tenía no manda null', false, { notes: undefined, expectedDeliveryDate: undefined }],
   ])('#6: al editar, %s', async (_caso, tenia, esperado) => {
     vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValue({ data: { id: 'cpo0000000000000000000001' } } as never)
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <PurchaseOrderWizard
-          open
-          onClose={() => {}}
-          mode="edit"
-          purchaseOrder={
-            {
-              id: 'cpo0000000000000000000001',
-              supplierId: proveedor.id,
-              supplier: proveedor,
-              status: 'DRAFT',
-              updatedAt: '2026-12-08T00:00:00.000Z',
-              orderDate: '2026-12-08T06:00:00.000Z',
-              expectedDeliveryDate: tenia ? '2026-12-20T06:00:00.000Z' : null,
-              notes: tenia ? 'Tocar por atrás' : null,
-              taxRate: 0,
-              commissionRate: 0,
-              items: [{ id: 'crenglon00000000000000001', ...renglon }],
-            } as never
-          }
-        />
-      </QueryClientProvider>,
-    )
+    editar({ expectedDeliveryDate: tenia ? '2026-12-20T06:00:00.000Z' : null, notes: tenia ? 'Tocar por atrás' : null })
     const user = userEvent.setup()
     if (tenia) {
       await user.clear(screen.getByPlaceholderText('Añadir nota'))
@@ -159,6 +161,21 @@ describe('Orden de compra: pulido', () => {
     await user.click(guardar())
     expect(dismiss).toHaveBeenCalledTimes(1)
     expect(purchaseOrderService.createPurchaseOrder).not.toHaveBeenCalled()
+  })
+
+  it('#15: sin permiso de editar, «Guardar» de un borrador ya abierto se apaga y dice por qué', async () => {
+    can.mockImplementation(permiso => permiso !== 'inventory:update')
+    editar()
+    expect(document.querySelector('[data-tour=po-wizard-submit]')).toBeDisabled()
+    expect(screen.getByText('wizard.editPermissionRequired')).toBeInTheDocument()
+  })
+
+  it('#26: al editar no se ofrece cambiar de proveedor: el SERVIDOR no lo cambia', async () => {
+    editar()
+    const fila = document.querySelector<HTMLElement>('[data-tour=po-wizard-supplier]')!
+    expect(await within(fila).findByText('Proveedor Uno')).toBeInTheDocument()
+    expect(within(fila).queryByRole('button')).toBeNull()
+    expect(within(fila).getByText('wizard.supplierLocked')).toBeInTheDocument()
   })
 
   it('#26: «Cambiar» abre la lista sin quitar el proveedor elegido', async () => {

@@ -37,7 +37,7 @@ async function abrir() {
     </QueryClientProvider>,
   )
   const ejecutar = await screen.findByRole('button', { name: 'autoReorder.runNow' })
-  return { ejecutar, invalidar, user: userEvent.setup() }
+  return { ejecutar, invalidar, client, user: userEvent.setup() }
 }
 
 beforeEach(() => {
@@ -140,6 +140,34 @@ it.each([
   if (quedo) await waitFor(() => expect(ejecutar).toBeEnabled())
   else expect(ejecutar).toBeDisabled()
   expect(screen.getByRole('button', { name: 'autoReorder.save' })).toHaveProperty('disabled', quedo)
+})
+
+it('#2: el cambio que sí quedó se olvida: no pisa después el de otra persona', async () => {
+  put.mockRejectedValueOnce(Object.assign(new Error('canceled'), { isAxiosError: true }))
+  const { user, client } = await abrir()
+  const guardadoEs = (dailyCapMxn: number) =>
+    vi.mocked(getAutoReorderSettings).mockResolvedValue({ ...encendido, config: { ...encendido.config, dailyCapMxn } })
+  const guardar = screen.getByRole('button', { name: 'autoReorder.save' })
+  guardadoEs(500)
+  await user.type(screen.getByRole('textbox'), '500')
+  await user.click(guardar)
+  await waitFor(() => expect(guardar).toBeDisabled())
+  // Otra persona lo baja y la pantalla vuelve a leer.
+  guardadoEs(250)
+  await act(() => client.invalidateQueries({ queryKey: ['autoReorderSettings', 'ven1'] }))
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('250'))
+  expect(guardar).toBeDisabled()
+  put.mockResolvedValue({ data: { config: { enabled: true, dailyCapMxn: 250, minUrgency: 'HIGH' } } })
+  await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
+  await user.click(guardar)
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+  expect(put.mock.calls[1][1]).toEqual({ minUrgency: 'HIGH' })
+})
+
+it('#4: un tope descomunal no se guarda como «Sin tope»', async () => {
+  await abrir()
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '9'.repeat(400) } })
+  expect(screen.getByRole('button', { name: 'autoReorder.save' })).toBeDisabled()
 })
 
 it('#4: un tope de $0 no se puede guardar y se dice por qué', async () => {

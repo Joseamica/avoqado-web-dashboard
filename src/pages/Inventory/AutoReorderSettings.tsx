@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
@@ -27,6 +27,10 @@ import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 
 const URGENCIES: ReorderUrgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 
+/** Lo capturado que todavía no es lo guardado. */
+const sinGuardar = (cambios: Partial<AutoReorderConfig>, guardado?: AutoReorderConfig): Partial<AutoReorderConfig> =>
+  Object.fromEntries(Object.entries(cambios).filter(([k, v]) => (guardado?.[k as keyof AutoReorderConfig] ?? null) !== (v ?? null)))
+
 export default function AutoReorderSettings() {
   const { t } = useTranslation('inventory')
   const { toast } = useToast()
@@ -47,8 +51,10 @@ export default function AutoReorderSettings() {
 
   const [changes, setChanges] = useState<Partial<AutoReorderConfig>>({})
   const config = { ...data?.config, ...changes }
-  // D56: pendiente es lo que difiere de lo guardado; si un «Guardar» sin respuesta sí quedó, la relectura lo limpia sola.
-  const hasChanges = Object.entries(changes).some(([k, v]) => (data?.config[k as keyof AutoReorderConfig] ?? null) !== (v ?? null))
+  // D56: pendiente es lo que difiere de lo guardado.
+  const hasChanges = Object.keys(sinGuardar(changes, data?.config)).length > 0
+  // D56: lo que una relectura ya trae guardado se olvida: si no, pisaría después lo que guarde otra persona.
+  useEffect(() => setChanges(prev => sinGuardar(prev, data?.config)), [data?.config])
 
   // D43: un tope que no se pudo leer (NaN) no se guarda; vacío es «Sin tope». Cero o negativo los rechaza el SERVIDOR.
   const topeLegible = config.dailyCapMxn == null || config.dailyCapMxn > 0
