@@ -1,26 +1,47 @@
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, useFieldArray, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAuth } from '@/context/AuthContext'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
-import { supplierService, CreateSupplierDto } from '@/services/supplier.service'
-import { purchaseOrderService, Unit, CreatePurchaseOrderDto, PurchaseOrderStatus } from '@/services/purchaseOrder.service'
+import { supplierService, type CreateSupplierDto } from '@/services/supplier.service'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
+import {
+  formatPrice,
+  purchaseOrderService,
+  Unit,
+  CreatePurchaseOrderDto,
+  PurchaseOrderStatus,
+  type PurchaseOrder,
+} from '@/services/purchaseOrder.service'
 import { rawMaterialsApi } from '@/services/inventory.service'
 import { getProducts } from '@/services/menu.service'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { CampoNumero } from './CampoNumero'
+import { usePurchaseOrderSave } from './PurchaseOrderSave'
+import {
+  aCentavos,
+  aEscala,
+  centavosDelRenglon,
+  subtotalDeRenglones,
+  tarifasEditables,
+  tasaDeImporteFijo,
+  tasaDelImpuesto,
+  totalesDeLaOrden,
+} from '../impuestoDeLaOrden'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form'
 import { Separator } from '@/components/ui/separator'
-import { Handshake, Plus, Trash2, Search, Check, Loader2 } from 'lucide-react'
+import { Plus, Trash2, Search, Check, Loader2 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -30,7 +51,6 @@ import { zonaValida } from '@/utils/datetime'
 import { familiasDe, variantesParaAgregar } from '@/features/product-variants/families'
 import { PurchaseUnitSelect } from './PurchaseUnitSelect'
 import { diaDeLaOrden, hoyEn, inicioDelDiaEn } from '../fechasDeLaOrden'
-import { tasaDeImpuestoQueSeManda, totalComoElServidor } from '../cuentasDeLaOrden'
 
 /**
  * Un artículo que se puede comprar: insumo de cocina o mercancía de reventa.
@@ -40,10 +60,6 @@ import { tasaDeImpuestoQueSeManda, totalComoElServidor } from '../cuentasDeLaOrd
  */
 type ArticuloComprable = { id: string; name: string; unit: string; kind: 'RAW_MATERIAL' | 'PRODUCT' | 'FAMILY' }
 
-// Lo que se guarda: con artículo, cantidad y precio > 0. El resumen suma lo MISMO que se envía (Codex r2 #4, r3 #2).
-const seGuarda = (item: { rawMaterialId?: string; productId?: string; quantityOrdered?: unknown; unitPrice?: unknown }) =>
-  Boolean(item.rawMaterialId || item.productId) && Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0
-
 // Validation schema
 //
 // Un renglón apunta a UN insumo de cocina O a UN producto de reventa (mercancía de
@@ -52,6 +68,7 @@ const seGuarda = (item: { rawMaterialId?: string; productId?: string; quantityOr
 // soportara: el formulario ni siquiera dejaba armar la orden.
 const orderItemSchema = z
   .object({
+    lineId: z.string().optional(),
     rawMaterialId: z.string().optional(),
     productId: z.string().optional(),
     quantityOrdered: z.number().positive('Cantidad debe ser mayor a 0'),
@@ -107,22 +124,42 @@ const purchaseOrderSchema = z.object({
 type PurchaseOrderFormValues = z.infer<typeof purchaseOrderSchema>
 
 interface PurchaseOrderWizardProps {
+  operationId?: string
   open: boolean
   onClose: () => void
-  onSuccess?: () => void
   purchaseOrder?: any // For edit mode - will be populated with existing PO data
   duplicateFrom?: any // For duplicate mode - will be populated with PO data to duplicate
   mode?: 'create' | 'edit'
 }
 
-export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, duplicateFrom, mode = 'create' }: PurchaseOrderWizardProps) {
+export function PurchaseOrderWizard(props: PurchaseOrderWizardProps) {
+  const { venue } = useCurrentVenue()
+  const { user } = useAuth()
+  if (!props.open) return null
+  const sourceId = props.mode === 'edit' ? props.purchaseOrder?.id : props.duplicateFrom?.id
+  return <PurchaseOrderForm key={`${venue?.id}:${user?.id}:${props.mode}:${sourceId}`} {...props} userId={user?.id} />
+}
+
+function PurchaseOrderForm({
+  open,
+  onClose,
+  purchaseOrder,
+  duplicateFrom,
+  mode = 'create',
+  operationId,
+  userId,
+}: PurchaseOrderWizardProps & { userId?: string }) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { t: tv } = useTranslation('variants')
   const { getShortLabel } = useUnitTranslation()
-  const { venue } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const zona = zonaValida(venue?.timezone)
   const isEditMode = mode === 'edit' && !!purchaseOrder
   const isDuplicateMode = mode === 'create' && !!duplicateFrom
+  const { can } = useAccess()
+  const canCreate = can('inventory:create')
+  const canUpdate = can('inventory:update')
+  const canSubmit = isEditMode || (!!userId && canCreate && canUpdate)
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -133,19 +170,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   const [supplierComboboxOpen, setSupplierComboboxOpen] = useState(false)
   const [supplierSearchValue, setSupplierSearchValue] = useState('')
 
-  // Expanded supplier form state
   const [isCreatingNewSupplier, setIsCreatingNewSupplier] = useState(false)
-  const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({
-    name: '',
-    email: '',
-    phone: '',
-    address: '',
-    city: '',
-    state: '',
-    zipCode: '',
-    contactName: '',
-    notes: '',
-  })
+  const [newSupplierData, setNewSupplierData] = useState<Partial<CreateSupplierDto>>({})
+  const [supplierError, setSupplierError] = useState<string>()
+  const [createdSupplier, setCreatedSupplier] = useState<{ id: string; name: string }>()
+  const supplierName = newSupplierData.name?.trim()
 
   // Tax state
   const [_taxEnabled, setTaxEnabled] = useState(false)
@@ -165,7 +194,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     defaultValues: sourceData
       ? {
           supplierId: sourceData.supplierId || '',
-          orderDate: hoyEn(zona), // Always use today's date for new/duplicate orders
+          orderDate: (isEditMode && diaDeLaOrden(sourceData.orderDate, zona)) || hoyEn(zona),
           expectedDeliveryDate: diaDeLaOrden(sourceData.expectedDeliveryDate, zona) ?? '',
           shippingAddress: {
             type: sourceData.shippingAddressType === 'CUSTOM' ? 'custom' : 'venue',
@@ -183,10 +212,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
           notes: sourceData.notes || '',
           items:
             sourceData.items?.map((item: any) => ({
+              lineId: isEditMode ? item.id : undefined,
               rawMaterialId: item.rawMaterial?.id || item.rawMaterialId || undefined,
               productId: item.product?.id || item.productId || undefined,
               quantityOrdered: Number(item.quantityOrdered),
-              unit: item.rawMaterial?.unit || item.unit,
+              unit: item.unit || item.rawMaterial?.unit || item.product?.unit,
               unitPrice: Number(item.unitPrice),
               // sin esto, editar o duplicar una orden comprada en cajas la devolvería
               // a unidad base y el costo del lote saldría inflado por el factor
@@ -228,75 +258,8 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     name: 'items',
   })
 
-  // Reset form when duplicateFrom or purchaseOrder changes (for edit/duplicate mode)
-  useEffect(() => {
-    // console.log('🔄 useEffect triggered:', { open, hasSourceData: !!sourceData, isEditMode, isDuplicateMode })
-
-    if (open && sourceData) {
-      // console.log('🔄 Resetting form with sourceData:', sourceData)
-      const formValues: PurchaseOrderFormValues = {
-        supplierId: sourceData.supplierId || '',
-        orderDate: (isEditMode && diaDeLaOrden(sourceData.orderDate, zona)) || hoyEn(zona), // duplicate: today
-        expectedDeliveryDate: diaDeLaOrden(sourceData.expectedDeliveryDate, zona) ?? '',
-        shippingAddress: {
-          type: (sourceData.shippingAddressType === 'CUSTOM' ? 'custom' : 'venue') as 'venue' | 'custom',
-          address: sourceData.shippingAddress || '',
-          city: sourceData.shippingCity || '',
-          state: sourceData.shippingState || '',
-          zipCode: sourceData.shippingZipCode || '',
-        },
-        tax: {
-          enabled: (Number(sourceData.taxRate) || 0) > 0,
-          type: 'percentage',
-          rate: Number(sourceData.taxRate) || 0,
-          amount: 0,
-        },
-        notes: sourceData.notes || '',
-        items:
-          sourceData.items?.map((item: any) => ({
-            rawMaterialId: item.rawMaterial?.id || item.rawMaterialId || undefined,
-            productId: item.product?.id || item.productId || undefined,
-            quantityOrdered: Number(item.quantityOrdered),
-            unit: item.rawMaterial?.unit || item.unit,
-            unitPrice: Number(item.unitPrice),
-            presentationName: item.presentationName ?? undefined,
-          })) || [],
-      }
-      // console.log('📋 Form values to reset:', formValues)
-      form.reset(formValues)
-      // console.log('✅ Form reset complete')
-    } else if (open && !sourceData) {
-      // console.log('🆕 Resetting form to empty defaults')
-      form.reset({
-        supplierId: '',
-        orderDate: hoyEn(zona),
-        expectedDeliveryDate: '',
-        shippingAddress: {
-          type: 'venue',
-          address: '',
-          city: '',
-          state: '',
-          zipCode: '',
-        },
-        tax: {
-          enabled: false,
-          type: 'percentage',
-          rate: 0,
-          amount: 0,
-        },
-        notes: '',
-        items: [
-          {
-            rawMaterialId: '',
-            productId: undefined,
-            quantityOrdered: 0,
-            unit: Unit.KILOGRAM,
-            unitPrice: 0,
-          },
-        ],
-      })
-    }
-  }, [open, sourceData, isEditMode, isDuplicateMode, zona])
+  const [orderAtOpen] = useState<PurchaseOrder | undefined>(() => (isEditMode ? purchaseOrder : undefined))
+  const versionAlAbrir = orderAtOpen?.updatedAt
 
   // Queries
   const { data: suppliers } = useQuery({
@@ -347,176 +310,177 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
   )
 
   // Mutations
-  const createMutation = useMutation({
-    mutationFn: (data: CreatePurchaseOrderDto) => purchaseOrderService.createPurchaseOrder(venue!.id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
-      toast({ description: t('messages.createSuccess') })
-      handleClose()
-      onSuccess?.()
-    },
-    // El SERVIDOR dice qué falló (p. ej. «La presentación "Caja de 12" no existe para este insumo»).
-    onError: (error: any) => {
-      toast({ description: error?.response?.data?.message || t('messages.createError'), variant: 'destructive' })
-    },
-  })
-
-  const updateMutation = useMutation({
-    mutationFn: (data: CreatePurchaseOrderDto) => purchaseOrderService.updatePurchaseOrder(venue!.id, purchaseOrder.id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, purchaseOrder.id] })
-      toast({ description: t('messages.updateSuccess') })
-      handleClose()
-      onSuccess?.()
-    },
-    onError: (error: any) => {
-      toast({ description: error?.response?.data?.message || t('messages.updateError'), variant: 'destructive' })
+  const formSupplierId = form.watch('supplierId')
+  const selectedSupplier =
+    suppliers?.data?.find(s => s.id === formSupplierId && s.name) ?? (createdSupplier?.id === formSupplierId ? createdSupplier : undefined)
+  const esperandoProveedor = !!formSupplierId && !selectedSupplier
+  const supplierInFlight = useRef(false)
+  const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
+    mutationFn: ({ venueId, data }: { venueId: string; data: CreateSupplierDto }) =>
+      supplierService.createSupplier(venueId, data, AbortSignal.timeout(20_000)),
+    networkMode: 'always',
+    retry: false,
+    onSettled: (_supplier, _error, { venueId }) => {
+      void queryClient.invalidateQueries({ queryKey: ['suppliers', venueId] })
     },
   })
 
-  const createSupplierMutation = useMutation({
-    mutationFn: (data: CreateSupplierDto) => supplierService.createSupplier(venue!.id, data),
-    onSuccess: newSupplier => {
-      queryClient.invalidateQueries({ queryKey: ['suppliers'] })
-      toast({ description: t('wizard.supplierCreated') })
-      form.setValue('supplierId', newSupplier.data.id)
-      form.clearErrors('supplierId')
-      setIsCreatingNewSupplier(false)
-      setSupplierSearchValue('')
-    },
-    onError: () => {
-      toast({ description: t('wizard.supplierCreateError'), variant: 'destructive' })
+  const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
+    operationId,
+    createConfirmation: isEditMode
+      ? undefined
+      : {
+          orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
+          canConfirm: canSubmit && !isCreatingNewSupplier && !esperandoProveedor,
+          onConfirm: attempt => handleSubmit(false, attempt),
+        },
+    send: ({ venueId, orderId, data }) =>
+      orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
+    errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
+    onSuccess: ({ data }) => {
+      toast({
+        ...(data?.orderNumber && !isEditMode ? { title: data.orderNumber } : {}),
+        description: t(isEditMode ? 'messages.updateSuccess' : 'messages.createSuccess'),
+      })
+      onClose()
     },
   })
+
+  const { clearDuplicate } = guardar
+  useEffect(() => {
+    const subscription = form.watch(clearDuplicate)
+    return () => subscription.unsubscribe()
+  }, [form, clearDuplicate])
+
+  // D43 (Codex r1 #3): el impuesto del diálogo se puede guardar sólo si se pudo leer; al abrirlo se guarda una copia para volver a ella.
+  const impuestoAlAbrir = useRef<PurchaseOrderFormValues['tax'] | null>(null)
+  useEffect(() => {
+    if (taxDialogOpen) impuestoAlAbrir.current = { ...form.getValues('tax')! }
+  }, [taxDialogOpen, form])
 
   // Calculate totals - using useWatch for better reactivity
   const formItems = useWatch({ control: form.control, name: 'items' }) || []
   const formTax = useWatch({ control: form.control, name: 'tax' })
 
-  // Al editar también se enseña: el SERVIDOR la conserva y la suma al total.
-  const tasaDeComision = sourceData ? Number(sourceData.commissionRate) || 0 : 0
-  const { subtotal, taxAmount, commission, total } = useMemo(() => {
-    const subtotal = formItems.reduce((sum, item) => {
-      if (!seGuarda(item)) return sum
-      const qty = Number(item.quantityOrdered) || 0
-      const price = Number(item.unitPrice) || 0
-      return sum + qty * price
-    }, 0)
+  const impuestoLegible = formTax?.type === 'fixed' ? !Number.isNaN(Number(formTax?.amount)) : !Number.isNaN(Number(formTax?.rate ?? 0))
 
-    let taxAmount = 0
-    if (formTax?.enabled) {
-      if (formTax.type === 'percentage' && formTax.rate) {
-        taxAmount = subtotal * Number(formTax.rate)
-      } else if (formTax.type === 'fixed' && formTax.amount) {
-        taxAmount = Number(formTax.amount)
-      }
+  const itemsToSave = formItems.flatMap((item, index) => (item.rawMaterialId || item.productId ? [{ item, index }] : []))
+  // Match the server's ordered comparison at the precision that each column stores.
+  const linesUnchanged =
+    orderAtOpen?.total != null &&
+    orderAtOpen.items.length === itemsToSave.length &&
+    itemsToSave.every(({ item }, index) => {
+      const saved = orderAtOpen.items[index]
+      return (
+        item.lineId === saved.id &&
+        (item.rawMaterialId || null) === (saved.rawMaterialId ?? null) &&
+        (item.productId || null) === (saved.productId ?? null) &&
+        item.unit === saved.unit &&
+        (item.presentationName || null) === (saved.presentationName ?? null) &&
+        Number.isFinite(item.quantityOrdered) &&
+        Number.isFinite(item.unitPrice) &&
+        aEscala(item.quantityOrdered, 3) === aEscala(Number(saved.quantityOrdered), 3) &&
+        aEscala(item.unitPrice, 8) === aEscala(Number(saved.unitPrice), 8)
+      )
+    })
+  const savedOrder = linesUnchanged ? orderAtOpen : undefined
+  const lineTotals = savedOrder && new Map(itemsToSave.map(({ index }, i) => [index, savedOrder.items[i].total]))
+  const subtotal = savedOrder
+    ? Number(savedOrder.subtotal)
+    : subtotalDeRenglones(
+        itemsToSave
+          .filter(({ item }) => item.quantityOrdered > 0 && item.unitPrice > 0)
+          .map(({ item }) => ({ cantidad: item.quantityOrdered, precio: item.unitPrice })),
+      )
+  const tasa = isEditMode ? Number(orderAtOpen?.taxRate ?? 0) : tasaDelImpuesto(formTax, subtotal)
+  const comisionDeLaOrden = Number((isEditMode ? orderAtOpen : duplicateFrom)?.commissionRate ?? 0)
+  const totales = savedOrder
+    ? { subtotal, impuesto: Number(savedOrder.taxAmount), comision: Number(savedOrder.commission), total: Number(savedOrder.total) }
+    : totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
+
+  const displayAmount = (amount: number) => (isEditMode ? formatPrice(amount) : `$${amount.toFixed(2)}`)
+
+  const handleSubmit = (saveAsDraft: boolean, confirmationAttempt?: number) => {
+    if (isCreatingNewSupplier || supplierInFlight.current || !(saveAsDraft ? canCreate : canSubmit)) return
+    const values = form.getValues()
+
+    // Validate before submitting
+    if (!values.supplierId) {
+      toast({ description: t('validation.supplierRequired'), variant: 'destructive' })
+      return
+    }
+    if (!isEditMode && !saveAsDraft && selectedSupplier?.id !== values.supplierId) return
+
+    // Un renglón vale si apunta a un insumo O a un producto de reventa, con
+    // cantidad y precio > 0. Antes exigía `rawMaterialId`, así que descartaba en
+    // SILENCIO toda la mercancía de tienda justo antes de enviar.
+    // D43 (hz:77bc0e80:D43): el renglón vacío (sin artículo) se quita; el que tiene artículo y una cantidad o un precio que
+    // no se pudo leer («1,500») o en 0 detiene el envío con su número de renglón, en vez de salir sin él.
+    const malo = values.items.findIndex(
+      item => (item.rawMaterialId || item.productId) && !(Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0),
+    )
+    if (malo >= 0) {
+      toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
+      return
+    }
+    const validItems = values.items.filter(item => item.rawMaterialId || item.productId)
+    if (
+      values.tax?.enabled &&
+      (values.tax.type === 'percentage' ? Number.isNaN(Number(values.tax.rate)) : Number.isNaN(Number(values.tax.amount)))
+    ) {
+      toast({ description: t('validation.invalidTax'), variant: 'destructive' })
+      return
     }
 
-    // D49: la copia conserva la comisión de la original y el SERVIDOR la suma al total (calcularTotalesDeOrden): el
-    // resumen la enseña para no guardar más de lo que se vio (Codex r1 #2).
-    const commission = subtotal * tasaDeComision
-    // El total, con la MISMA cuenta exacta que guarda el SERVIDOR (con flotantes el centavo salía distinto; Codex r2-r4).
-    const total = totalComoElServidor(formItems.filter(seGuarda), tasaDeImpuestoQueSeManda(formTax, subtotal), tasaDeComision)
+    if (validItems.length === 0) {
+      toast({ description: t('validation.noItems'), variant: 'destructive' })
+      return
+    }
 
-    return { subtotal, taxAmount, commission, total }
-  }, [formItems, formTax, tasaDeComision])
+    // La tasa que guarda el SERVIDOR, la misma del resumen (al editar, el SERVIDOR conserva la de la orden).
+    const taxRate = tasaDelImpuesto(
+      values.tax,
+      subtotalDeRenglones(validItems.map(item => ({ cantidad: Number(item.quantityOrdered), precio: Number(item.unitPrice) }))),
+    )
 
-  // Handlers
-  const handleClose = useCallback(() => {
-    form.reset()
-    setIsCreatingNewSupplier(false)
-    setSupplierSearchValue('')
-    onClose()
-  }, [form, onClose])
+    const dto: CreatePurchaseOrderDto = {
+      supplierId: values.supplierId,
+      orderDate: inicioDelDiaEn(values.orderDate, zona),
+      expectedDeliveryDate: values.expectedDeliveryDate ? inicioDelDiaEn(values.expectedDeliveryDate, zona) : undefined,
+      taxRate,
+      commissionRate: isDuplicateMode ? comisionDeLaOrden : undefined,
+      notes: values.notes || undefined,
+      // Shipping address
+      shippingAddressType: values.shippingAddress?.type === 'custom' ? 'CUSTOM' : 'VENUE',
+      shippingAddress: values.shippingAddress?.type === 'custom' ? values.shippingAddress.address : undefined,
+      shippingCity: values.shippingAddress?.type === 'custom' ? values.shippingAddress.city : undefined,
+      shippingState: values.shippingAddress?.type === 'custom' ? values.shippingAddress.state : undefined,
+      shippingZipCode: values.shippingAddress?.type === 'custom' ? values.shippingAddress.zipCode : undefined,
+      // Only send valid items (filtered above)
+      items: validItems.map(item => ({
+        ...(isEditMode && { id: item.lineId ?? null }),
+        // Exactamente uno de los dos, nunca ambos ni cadenas vacías: el backend
+        // valida la exclusividad en Zod, en el servicio y con un CHECK en la base.
+        rawMaterialId: item.rawMaterialId || undefined,
+        productId: item.productId || undefined,
+        quantityOrdered: Number(item.quantityOrdered),
+        unit: item.unit,
+        unitPrice: Number(item.unitPrice),
+        // Las presentaciones de compra sólo aplican a insumos.
+        presentationName: item.productId ? undefined : item.presentationName || undefined,
+      })),
+    }
 
-  const handleSubmit = useCallback(
-    async (saveAsDraft: boolean) => {
-      const values = form.getValues()
+    if (!venue) return
+    const status = !isEditMode && !saveAsDraft ? PurchaseOrderStatus.CONFIRMED : undefined
+    guardar.save(
+      venue.id,
+      isEditMode ? purchaseOrder.id : undefined,
+      { ...dto, version: versionAlAbrir, status, expectedStaffId: status ? userId : undefined },
+      confirmationAttempt,
+    )
+  }
 
-      // Validate before submitting
-      if (!values.supplierId) {
-        toast({ description: t('validation.supplierRequired'), variant: 'destructive' })
-        return
-      }
-
-      // Filter out empty/incomplete items before validation
-      // Un renglón vale si apunta a un insumo O a un producto de reventa, con
-      // cantidad y precio > 0. Antes exigía `rawMaterialId`, así que descartaba en
-      // SILENCIO toda la mercancía de tienda justo antes de enviar.
-      const validItems = values.items.filter(seGuarda)
-
-      if (validItems.length === 0) {
-        toast({ description: t('validation.noItems'), variant: 'destructive' })
-        return
-      }
-
-      // La misma tasa con que el resumen calculó el total (con monto fijo, la equivalente sobre el subtotal).
-      const taxRate = tasaDeImpuestoQueSeManda(
-        values.tax,
-        validItems.reduce((sum, item) => sum + Number(item.quantityOrdered) * Number(item.unitPrice), 0),
-      )
-
-      const dto: CreatePurchaseOrderDto = {
-        supplierId: values.supplierId,
-        orderDate: inicioDelDiaEn(values.orderDate, zona),
-        expectedDeliveryDate: values.expectedDeliveryDate ? inicioDelDiaEn(values.expectedDeliveryDate, zona) : undefined,
-        taxRate,
-        // D49: la copia conserva la comisión de la original (el asistente no la enseña; se edita en la orden).
-        commissionRate: isDuplicateMode ? tasaDeComision : undefined,
-        notes: values.notes || undefined,
-        // Shipping address
-        shippingAddressType: values.shippingAddress?.type === 'custom' ? 'CUSTOM' : 'VENUE',
-        shippingAddress: values.shippingAddress?.type === 'custom' ? values.shippingAddress.address : undefined,
-        shippingCity: values.shippingAddress?.type === 'custom' ? values.shippingAddress.city : undefined,
-        shippingState: values.shippingAddress?.type === 'custom' ? values.shippingAddress.state : undefined,
-        shippingZipCode: values.shippingAddress?.type === 'custom' ? values.shippingAddress.zipCode : undefined,
-        // Only send valid items (filtered above)
-        items: validItems.map(item => ({
-          // Exactamente uno de los dos, nunca ambos ni cadenas vacías: el backend
-          // valida la exclusividad en Zod, en el servicio y con un CHECK en la base.
-          rawMaterialId: item.rawMaterialId || undefined,
-          productId: item.productId || undefined,
-          quantityOrdered: Number(item.quantityOrdered),
-          unit: item.unit,
-          unitPrice: Number(item.unitPrice),
-          // Las presentaciones de compra sólo aplican a insumos.
-          presentationName: item.productId ? undefined : item.presentationName || undefined,
-        })),
-      }
-
-      try {
-        if (isEditMode) {
-          await updateMutation.mutateAsync(dto as any)
-        } else {
-          // Create the purchase order
-          const response = await createMutation.mutateAsync(dto)
-          const createdOrder = response?.data
-
-          // If not saving as draft, move to CONFIRMED (ready to receive)
-          // This skips APPROVED → SENT steps for quick workflow
-          if (!saveAsDraft && createdOrder?.id) {
-            try {
-              await purchaseOrderService.updatePurchaseOrder(venue!.id, createdOrder.id, {
-                status: PurchaseOrderStatus.CONFIRMED,
-              })
-              queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue!.id] })
-              queryClient.invalidateQueries({ queryKey: ['purchase-order', venue!.id, createdOrder.id] })
-              // D48: el «creada» ya lo dijo createMutation.onSuccess; repetirlo daba dos avisos.
-            } catch (_error) {
-              toast({ description: t('actions.submitApprovalError'), variant: 'destructive' })
-            }
-          }
-        }
-      } catch (_error) {
-        // El alta o la edición fallaron: su onError ya avisó (D48: aquí salía un segundo aviso rojo).
-      }
-    },
-    [form, createMutation, updateMutation, isEditMode, isDuplicateMode, tasaDeComision, toast, t, venue, queryClient, zona],
-  )
-
-  // «Toda la familia»: el renglón toma la primera variante comprable que no esté ya en otro renglón y se agrega un renglón
-  // (mismos valores que «Agregar renglón») por cada otra, con la cantidad vacía para que el dueño la escriba.
   const elegirFamilia = useCallback(
     (index: number, groupId: string) => {
       const familia = familiasComprables.find(f => f.groupId === groupId)
@@ -528,10 +492,13 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
         toast({ description: tv('selector.familiaYaEnLaOrden', { name: familia.name }) })
         return
       }
-      form.setValue(`items.${index}.rawMaterialId`, '', { shouldDirty: true })
-      form.setValue(`items.${index}.productId`, primera.id, { shouldDirty: true })
-      form.setValue(`items.${index}.unit`, primera.unit as Unit, { shouldDirty: true })
-      form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
+      if (form.getValues(`items.${index}.productId`) !== primera.id) {
+        form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
+        form.setValue(`items.${index}.rawMaterialId`, '', { shouldDirty: true })
+        form.setValue(`items.${index}.productId`, primera.id, { shouldDirty: true })
+        form.setValue(`items.${index}.unit`, primera.unit as Unit, { shouldDirty: true })
+        form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
+      }
       if (resto.length > 0) {
         append(resto.map(v => ({ rawMaterialId: '', productId: v.id, quantityOrdered: 0, unit: v.unit as Unit, unitPrice: 0 })))
       }
@@ -549,52 +516,33 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
     })
   }, [append])
 
-  const formSupplierId = form.watch('supplierId')
-
-  const selectedSupplier = useMemo(() => {
-    return suppliers?.data?.find(s => s.id === formSupplierId)
-  }, [formSupplierId, suppliers])
-
   // Filter suppliers based on search
   const filteredSuppliers = useMemo(() => {
     if (!supplierSearchValue) return suppliers?.data || []
     return suppliers?.data?.filter(supplier => includesNormalized(supplier.name ?? '', supplierSearchValue)) || []
   }, [suppliers, supplierSearchValue])
 
-  // Handle create new supplier inline
-  const handleStartCreatingSupplier = useCallback(() => {
-    setIsCreatingNewSupplier(true)
-    setNewSupplierData(prev => ({ ...prev, name: supplierSearchValue }))
+  const handleStartCreatingSupplier = () => {
+    if (guardar.blocked || guardar.isSaving()) return
+    setNewSupplierData({ name: supplierSearchValue })
+    setSupplierError(undefined)
     setSupplierComboboxOpen(false)
-  }, [supplierSearchValue])
+    setIsCreatingNewSupplier(true)
+  }
 
-  const handleCancelNewSupplier = useCallback(() => {
+  const selectSupplierFromDialog = (supplier: { id: string; name: string }) => {
+    setCreatedSupplier(supplier)
+    form.setValue('supplierId', supplier.id)
+    form.clearErrors('supplierId')
     setIsCreatingNewSupplier(false)
-    setNewSupplierData({
-      name: '',
-      email: '',
-      phone: '',
-      address: '',
-      city: '',
-      state: '',
-      zipCode: '',
-      contactName: '',
-      notes: '',
-    })
-    form.setValue('supplierId', '')
-  }, [form])
+    setSupplierSearchValue('')
+  }
 
-  const handleSaveNewSupplier = useCallback(() => {
-    if (!newSupplierData.name?.trim()) {
-      toast({
-        description: t('validation.supplierNameRequired'),
-        variant: 'destructive',
-      })
-      return
-    }
+  const handleSaveNewSupplier = () => {
+    if (!venue || !isCreatingNewSupplier || !supplierName || supplierInFlight.current || guardar.isSaving()) return
 
     const dto: CreateSupplierDto = {
-      name: newSupplierData.name.trim(),
+      name: supplierName,
       email: newSupplierData.email || undefined,
       phone: newSupplierData.phone || undefined,
       address: newSupplierData.address || undefined,
@@ -606,13 +554,42 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
       active: true,
     }
 
-    createSupplierMutation.mutate(dto)
-  }, [newSupplierData, createSupplierMutation, toast, t])
+    supplierInFlight.current = true
+    setSupplierError(undefined)
+    createSupplier(
+      { venueId: venue.id, data: dto },
+      {
+        onSuccess: newSupplier => {
+          selectSupplierFromDialog(newSupplier.data)
+          toast({ description: t('wizard.supplierCreated') })
+        },
+        onError: error => {
+          const message = mensajeDelServidor4xx(error)
+          const code = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code
+          // Un servidor anterior sólo identifica este rechazo por su texto.
+          if (code === 'SUPPLIER_NAME_ALREADY_EXISTS' || message?.startsWith('Ya existe un proveedor ')) {
+            // Sólo el aviso: el proveedor se elige en la lista de siempre, que se vuelve a leer para traerlo al día.
+            void queryClient.invalidateQueries({ queryKey: ['suppliers', venue.id] })
+            setSupplierError(t('wizard.supplierAlreadyExists'))
+            return
+          }
+          setSupplierError(message ?? t('wizard.supplierCreateError'))
+        },
+        onSettled: () => {
+          supplierInFlight.current = false
+        },
+      },
+    )
+  }
 
   return (
     <FullScreenModal
       open={open}
-      onClose={handleClose}
+      onClose={() => {
+        if (isCreatingNewSupplier || guardar.isSaving()) return
+        if (venue) void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue.id] })
+        onClose()
+      }}
       title={isEditMode ? t('edit') : t('wizard.title')}
       actions={
         <div className="flex gap-2">
@@ -621,7 +598,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
               type="button"
               variant="outline"
               onClick={() => handleSubmit(true)}
-              disabled={createMutation.isPending}
+              disabled={guardar.blocked || isCreatingNewSupplier || !canCreate}
               className="rounded-full"
               data-tour="po-wizard-save-draft"
             >
@@ -631,153 +608,31 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={createMutation.isPending || updateMutation.isPending}
+            disabled={guardar.blocked || isCreatingNewSupplier || (!isEditMode && esperandoProveedor) || !canSubmit}
+            aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
             className="rounded-full"
             data-tour="po-wizard-submit"
           >
-            {(createMutation.isPending || updateMutation.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {isEditMode ? t('actions.save') : t('wizard.submit')}
           </Button>
         </div>
       }
     >
       <div className="max-w-4xl mx-auto px-6 py-8">
+        {guardar.feedback}
+        {guardar.isPending && (
+          <p role="status" className="mb-4 text-sm text-muted-foreground">
+            {t('wizard.savingOrder')}
+          </p>
+        )}
+        {!isEditMode && canCreate && !canUpdate && (
+          <p id="po-confirm-permission" className="mb-4 text-sm text-muted-foreground">
+            {t('wizard.confirmPermissionRequired')}
+          </p>
+        )}
         <Form {...form}>
-          <form className="space-y-6">
-            {/* Expanded New Supplier Form */}
-            {isCreatingNewSupplier && (
-              <Card>
-                <CardContent className="p-4 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Handshake className="h-5 w-5 text-primary" />
-                      <p className="font-medium">{t('wizard.newSupplierDetails')}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleCancelNewSupplier}
-                      className="text-muted-foreground hover:text-foreground"
-                    >
-                      {t('wizard.undoChanges')}
-                    </Button>
-                  </div>
-
-                  <Separator />
-
-                  {/* Supplier Name */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-name">{t('wizard.supplierName')}</Label>
-                    <Input
-                      id="supplier-name"
-                      value={newSupplierData.name}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, name: e.target.value }))}
-                      placeholder={t('wizard.supplierNamePlaceholder')}
-                    />
-                  </div>
-
-                  {/* Contact Name */}
-                  <div className="space-y-2">
-                    <Label htmlFor="contact-name">{t('wizard.contactName')}</Label>
-                    <Input
-                      id="contact-name"
-                      value={newSupplierData.contactName}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, contactName: e.target.value }))}
-                      placeholder={t('wizard.contactNamePlaceholder')}
-                    />
-                  </div>
-
-                  {/* Email */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-email">{t('common:email')}</Label>
-                    <Input
-                      id="supplier-email"
-                      type="email"
-                      value={newSupplierData.email}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, email: e.target.value }))}
-                      placeholder={t('wizard.emailPlaceholder')}
-                    />
-                  </div>
-
-                  {/* Phone */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-phone">{t('common:phone')}</Label>
-                    <Input
-                      id="supplier-phone"
-                      type="tel"
-                      value={newSupplierData.phone}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, phone: e.target.value }))}
-                      placeholder={t('wizard.phonePlaceholder')}
-                    />
-                  </div>
-
-                  {/* Address */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-address">{t('wizard.address')}</Label>
-                    <Input
-                      id="supplier-address"
-                      value={newSupplierData.address}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, address: e.target.value }))}
-                      placeholder={t('wizard.addressPlaceholder')}
-                    />
-                  </div>
-
-                  {/* City, State, Zip */}
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="supplier-city">{t('wizard.city')}</Label>
-                      <Input
-                        id="supplier-city"
-                        value={newSupplierData.city}
-                        onChange={e => setNewSupplierData(prev => ({ ...prev, city: e.target.value }))}
-                        placeholder={t('wizard.cityPlaceholder')}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="supplier-state">{t('wizard.state')}</Label>
-                      <Input
-                        id="supplier-state"
-                        value={newSupplierData.state}
-                        onChange={e => setNewSupplierData(prev => ({ ...prev, state: e.target.value }))}
-                        placeholder={t('wizard.statePlaceholder')}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="supplier-zip">{t('wizard.zipCode')}</Label>
-                      <Input
-                        id="supplier-zip"
-                        value={newSupplierData.zipCode}
-                        onChange={e => setNewSupplierData(prev => ({ ...prev, zipCode: e.target.value }))}
-                        placeholder={t('wizard.zipCodePlaceholder')}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Notes */}
-                  <div className="space-y-2">
-                    <Label htmlFor="supplier-notes">{t('wizard.supplierNotes')}</Label>
-                    <Textarea
-                      id="supplier-notes"
-                      value={newSupplierData.notes}
-                      onChange={e => setNewSupplierData(prev => ({ ...prev, notes: e.target.value }))}
-                      placeholder={t('wizard.supplierNotesPlaceholder')}
-                      rows={2}
-                    />
-                  </div>
-
-                  <Button
-                    type="button"
-                    onClick={handleSaveNewSupplier}
-                    disabled={!newSupplierData.name?.trim() || createSupplierMutation.isPending}
-                    className="w-full"
-                  >
-                    {createSupplierMutation.isPending ? t('common:saving') : t('wizard.saveSupplier')}
-                  </Button>
-                </CardContent>
-              </Card>
-            )}
-
+          <fieldset disabled={guardar.blocked || isCreatingNewSupplier} className="space-y-6">
             {/* Square-style Information Table */}
             <div className="overflow-hidden">
               <div className="bg-muted/50 px-4 py-3 mb-px">
@@ -794,11 +649,15 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                       name="supplierId"
                       render={({ field }) => (
                         <FormItem>
-                          <Popover open={supplierComboboxOpen} onOpenChange={setSupplierComboboxOpen} modal={true}>
+                          <Popover
+                            open={supplierComboboxOpen && !guardar.blocked && !isCreatingNewSupplier}
+                            onOpenChange={next => setSupplierComboboxOpen(next && !guardar.blocked && !guardar.isSaving())}
+                            modal={true}
+                          >
                             <PopoverTrigger asChild>
                               {!selectedSupplier ? (
                                 <button type="button" className="text-muted-foreground hover:text-foreground text-sm text-left">
-                                  Seleccionar proveedor
+                                  {esperandoProveedor ? t('wizard.selectedSupplierUnavailable') : 'Seleccionar proveedor'}
                                 </button>
                               ) : (
                                 <div className="flex items-center justify-between w-full">
@@ -809,6 +668,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                     size="sm"
                                     onClick={e => {
                                       e.stopPropagation()
+                                      if (guardar.isSaving()) return
                                       form.setValue('supplierId', '')
                                     }}
                                     className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
@@ -847,6 +707,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                         key={supplier.id}
                                         value={supplier.id}
                                         onSelect={() => {
+                                          if (guardar.isSaving()) return
                                           form.setValue('supplierId', supplier.id)
                                           form.clearErrors('supplierId')
                                           setSupplierComboboxOpen(false)
@@ -1014,12 +875,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                       const item = form.watch(`items.${index}`)
                       const qty = Number(item?.quantityOrdered) || 0
                       const price = Number(item?.unitPrice) || 0
-                      const itemSubtotal = qty * price
+                      const itemSubtotal = Number(lineTotals?.get(index) ?? centavosDelRenglon(qty, price) / 100)
                       // El artículo puede ser insumo o mercancía de reventa: se busca
                       // por el id que traiga el renglón, sea cual sea.
                       const idSeleccionado = item?.rawMaterialId || item?.productId || ''
-                      const selectedMaterial = articulosComprables.find(a => a.id === idSeleccionado)
-                      const unitLabel = selectedMaterial ? getShortLabel(selectedMaterial.unit) : ''
+                      const unitLabel = idSeleccionado && item?.unit ? getShortLabel(item.unit) : ''
 
                       return (
                         <TableRow key={field.id}>
@@ -1032,16 +892,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                   <MaterialCombobox
                                     materials={articulosComprables}
                                     value={idSeleccionado}
-                                    onChange={(value, kind) => {
+                                    onChange={({ id: value, kind, unit }) => {
                                       if (kind === 'FAMILY') return elegirFamilia(index, value)
-                                      // El mismo artículo otra vez: nada cambia (borrar su caja convertía «2 cajas» en 2 L; Codex r2 #1).
                                       const actual = kind === 'PRODUCT' ? form.getValues(`items.${index}.productId`) : field.value
                                       if (value === actual) return
-                                      // El renglón compra en la unidad del artículo elegido. Antes se quedaba en la de fábrica
-                                      // (kilos) o en la del artículo anterior, y el SERVIDOR rechazaba después la recepción
-                                      // («La unidad LITER de la orden es incompatible con la unidad KILOGRAM»).
-                                      const elegido = articulosComprables.find(a => a.id === value && a.kind === kind)
-                                      if (elegido?.unit) form.setValue(`items.${index}.unit`, elegido.unit as Unit, { shouldDirty: true })
+                                      form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
                                       // Exclusivo: se llena uno y se LIMPIA el otro.
                                       // Sin el limpiado, cambiar de insumo a producto
                                       // dejaría los dos ids puestos y el backend
@@ -1049,14 +904,12 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                                       if (kind === 'PRODUCT') {
                                         field.onChange('')
                                         form.setValue(`items.${index}.productId`, value, { shouldDirty: true })
-                                        // Las presentaciones sólo aplican a insumos.
-                                        form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
                                       } else {
                                         field.onChange(value)
                                         form.setValue(`items.${index}.productId`, undefined, { shouldDirty: true })
-                                        // La presentación era del insumo anterior: el SERVIDOR rechazaba la orden (Codex D49 r1 #4).
-                                        form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
                                       }
+                                      form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
+                                      form.setValue(`items.${index}.unit`, unit as Unit, { shouldDirty: true })
                                     }}
                                   />
                                   <FormMessage />
@@ -1071,35 +924,29 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                               render={({ field }) => (
                                 <FormItem>
                                   <FormControl>
-                                    <div className="relative w-28">
-                                      <Input
-                                        type="text"
-                                        inputMode="decimal"
+                                    <div className="w-28">
+                                      <CampoNumero
+                                        maxDecimales={3}
                                         placeholder="0"
-                                        value={field.value || ''}
-                                        onChange={e => {
-                                          const value = e.target.value
-                                          if (value === '') {
-                                            field.onChange(0)
-                                          } else {
-                                            const parsed = parseFloat(value)
-                                            if (!isNaN(parsed)) {
-                                              field.onChange(parsed)
-                                            }
-                                          }
-                                        }}
+                                        value={field.value}
+                                        onChange={field.onChange}
                                         onBlur={field.onBlur}
                                         name={field.name}
                                         ref={field.ref}
                                         className={cn('w-full', unitLabel && 'pr-10')}
-                                      />
-                                      <PurchaseUnitSelect
-                                        venueId={venue?.id ?? ''}
-                                        rawMaterialId={item?.rawMaterialId}
-                                        baseUnitLabel={unitLabel}
-                                        value={item?.presentationName}
-                                        onChange={presentationName =>
-                                          form.setValue(`items.${index}.presentationName`, presentationName, { shouldDirty: true })
+                                        sufijo={
+                                          <PurchaseUnitSelect
+                                            venueId={venue?.id ?? ''}
+                                            rawMaterialId={item?.rawMaterialId}
+                                            baseUnitLabel={unitLabel}
+                                            value={item?.presentationName}
+                                            disabled={guardar.blocked || isCreatingNewSupplier}
+                                            onChange={presentationName => {
+                                              if (presentationName === form.getValues(`items.${index}.presentationName`)) return
+                                              form.setValue(`items.${index}.lineId`, undefined, { shouldDirty: true })
+                                              form.setValue(`items.${index}.presentationName`, presentationName, { shouldDirty: true })
+                                            }}
+                                          />
                                         }
                                       />
                                     </div>
@@ -1116,22 +963,11 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                               render={({ field }) => (
                                 <FormItem>
                                   <FormControl>
-                                    <Input
-                                      type="text"
-                                      inputMode="decimal"
+                                    <CampoNumero
+                                      maxDecimales={8}
                                       placeholder="0.00"
-                                      value={field.value || ''}
-                                      onChange={e => {
-                                        const value = e.target.value
-                                        if (value === '') {
-                                          field.onChange(0)
-                                        } else {
-                                          const parsed = parseFloat(value)
-                                          if (!isNaN(parsed)) {
-                                            field.onChange(parsed)
-                                          }
-                                        }
-                                      }}
+                                      value={field.value}
+                                      onChange={field.onChange}
                                       onBlur={field.onBlur}
                                       name={field.name}
                                       ref={field.ref}
@@ -1144,7 +980,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                             />
                           </TableCell>
                           <TableCell>
-                            <span className="font-medium">${itemSubtotal.toFixed(2)}</span>
+                            <span className="font-medium">{idSeleccionado ? displayAmount(itemSubtotal) : '—'}</span>
                           </TableCell>
                           <TableCell>
                             {fields.length > 1 && (
@@ -1164,11 +1000,34 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                 <div className="w-80 space-y-3">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">{t('wizard.subtotal')}</span>
-                    <span className="font-medium">${subtotal.toFixed(2)}</span>
+                    <span className="font-medium">{displayAmount(totales.subtotal)}</span>
                   </div>
 
                   {/* Tax Section */}
-                  {!form.watch('tax.enabled') ? (
+                  {isEditMode ? (
+                    <div className="space-y-2 border-t pt-2">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">
+                          {tasa || !totales.impuesto
+                            ? t('wizard.taxRateLine', { rate: Number((tasa * 100).toFixed(2)) })
+                            : t('details.tax')}
+                        </span>
+                        <span className="font-medium">{displayAmount(totales.impuesto)}</span>
+                      </div>
+                      {(comisionDeLaOrden > 0 || totales.comision > 0) && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">
+                            {t('wizard.commissionLine', { rate: Number((comisionDeLaOrden * 100).toFixed(2)) })}
+                          </span>
+                          <span className="font-medium">{displayAmount(totales.comision)}</span>
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        {/* D43 (Codex r3 #4): sólo manda a «Editar tarifas» si el SERVIDOR la acepta en este estado. */}
+                        {t(tarifasEditables(purchaseOrder.status) ? 'wizard.taxEditedInOrder' : 'wizard.taxLockedForStatus')}
+                      </p>
+                    </div>
+                  ) : !form.watch('tax.enabled') ? (
                     <div className="border-t pt-2">
                       <button
                         type="button"
@@ -1199,33 +1058,185 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                           }}
                           className="text-muted-foreground hover:text-foreground cursor-pointer"
                         >
-                          {formTax?.type === 'percentage' ? `IVA (${(formTax?.rate || 0) * 100}%)` : 'Impuesto'}
+                          {`${formTax?.type === 'percentage' ? 'IVA' : 'Impuesto'} (${Number((tasa * 100).toFixed(2))}%)`}
                         </button>
-                        <span className="font-medium">${taxAmount.toFixed(2)}</span>
+                        <span className="font-medium">{displayAmount(totales.impuesto)}</span>
                       </div>
                     </div>
                   )}
 
-                  {commission > 0 && (
+                  {!isEditMode && totales.comision > 0 && (
                     <div className="flex justify-between text-sm border-t pt-2">
-                      <span className="text-muted-foreground">{t('wizard.commission', { rate: +(tasaDeComision * 100).toFixed(2) })}</span>
-                      <span className="font-medium">${commission.toFixed(2)}</span>
+                      <span className="text-muted-foreground">
+                        {t('wizard.commission', { rate: Number((comisionDeLaOrden * 100).toFixed(2)) })}
+                      </span>
+                      <span className="font-medium">{displayAmount(totales.comision)}</span>
                     </div>
                   )}
 
                   <Separator />
                   <div className="flex justify-between">
                     <span className="font-semibold">{t('wizard.total')}</span>
-                    <span className="font-semibold text-lg">${total.toFixed(2)}</span>
+                    <span className="font-semibold text-lg">{displayAmount(totales.total)}</span>
                   </div>
                 </div>
               </div>
             </div>
-          </form>
+          </fieldset>
         </Form>
 
+        <Dialog
+          open={isCreatingNewSupplier}
+          onOpenChange={next => {
+            if (!next && !supplierInFlight.current) setIsCreatingNewSupplier(false)
+          }}
+        >
+          <DialogContent hasTitle className={cn('max-h-[90dvh] overflow-y-auto', savingSupplier && '[&>button]:hidden')}>
+            <DialogHeader>
+              <DialogTitle>{t('wizard.newSupplierDetails')}</DialogTitle>
+              <DialogDescription>{t('wizard.newSupplierDescription')}</DialogDescription>
+            </DialogHeader>
+            {supplierError && (
+              <p role="alert" className="text-sm text-destructive">
+                {supplierError}
+              </p>
+            )}
+            {savingSupplier && (
+              <p className="sr-only" role="status">
+                {t('wizard.savingSupplier')}
+              </p>
+            )}
+            <fieldset disabled={savingSupplier} className="space-y-4">
+              {/* Supplier Name */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-name">{t('wizard.supplierName')}</Label>
+                <Input
+                  id="supplier-name"
+                  data-autofocus
+                  data-tour="po-supplier-name"
+                  value={newSupplierData.name ?? ''}
+                  onChange={e => {
+                    setSupplierError(undefined)
+                    setNewSupplierData(prev => ({ ...prev, name: e.target.value }))
+                  }}
+                  placeholder={t('wizard.supplierNamePlaceholder')}
+                />
+              </div>
+
+              {/* Contact Name */}
+              <div className="space-y-2">
+                <Label htmlFor="contact-name">{t('wizard.contactName')}</Label>
+                <Input
+                  id="contact-name"
+                  value={newSupplierData.contactName ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, contactName: e.target.value }))}
+                  placeholder={t('wizard.contactNamePlaceholder')}
+                />
+              </div>
+
+              {/* Email */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-email">{t('common:email')}</Label>
+                <Input
+                  id="supplier-email"
+                  type="email"
+                  value={newSupplierData.email ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, email: e.target.value }))}
+                  placeholder={t('wizard.emailPlaceholder')}
+                />
+              </div>
+
+              {/* Phone */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-phone">{t('common:phone')}</Label>
+                <Input
+                  id="supplier-phone"
+                  type="tel"
+                  value={newSupplierData.phone ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, phone: e.target.value }))}
+                  placeholder={t('wizard.phonePlaceholder')}
+                />
+              </div>
+
+              {/* Address */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-address">{t('wizard.address')}</Label>
+                <Input
+                  id="supplier-address"
+                  value={newSupplierData.address ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, address: e.target.value }))}
+                  placeholder={t('wizard.addressPlaceholder')}
+                />
+              </div>
+
+              {/* City, State, Zip */}
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="supplier-city">{t('wizard.city')}</Label>
+                  <Input
+                    id="supplier-city"
+                    value={newSupplierData.city ?? ''}
+                    onChange={e => setNewSupplierData(prev => ({ ...prev, city: e.target.value }))}
+                    placeholder={t('wizard.cityPlaceholder')}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="supplier-state">{t('wizard.state')}</Label>
+                  <Input
+                    id="supplier-state"
+                    value={newSupplierData.state ?? ''}
+                    onChange={e => setNewSupplierData(prev => ({ ...prev, state: e.target.value }))}
+                    placeholder={t('wizard.statePlaceholder')}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="supplier-zip">{t('wizard.zipCode')}</Label>
+                  <Input
+                    id="supplier-zip"
+                    value={newSupplierData.zipCode ?? ''}
+                    onChange={e => setNewSupplierData(prev => ({ ...prev, zipCode: e.target.value }))}
+                    placeholder={t('wizard.zipCodePlaceholder')}
+                  />
+                </div>
+              </div>
+
+              {/* Notes */}
+              <div className="space-y-2">
+                <Label htmlFor="supplier-notes">{t('wizard.supplierNotes')}</Label>
+                <Textarea
+                  id="supplier-notes"
+                  value={newSupplierData.notes ?? ''}
+                  onChange={e => setNewSupplierData(prev => ({ ...prev, notes: e.target.value }))}
+                  placeholder={t('wizard.supplierNotesPlaceholder')}
+                  rows={2}
+                />
+              </div>
+              <Button
+                type="button"
+                onClick={handleSaveNewSupplier}
+                disabled={!supplierName || savingSupplier}
+                className="w-full"
+                data-tour="po-save-supplier"
+              >
+                {savingSupplier ? t('wizard.savingSupplier') : t('wizard.saveSupplier')}
+              </Button>
+            </fieldset>
+          </DialogContent>
+        </Dialog>
+
         {/* Tax Dialog */}
-        <Dialog open={taxDialogOpen} onOpenChange={setTaxDialogOpen}>
+        <Dialog
+          open={taxDialogOpen}
+          onOpenChange={abierto => {
+            // D43 (Codex r1 #3 y r2 #6): cerrar con Esc, la X o tocando afuera es «cancelar»: regresa el impuesto de antes. Sólo
+            // «Guardar» lo cambia (ese botón cierra sin pasar por aquí).
+            if (!abierto && impuestoAlAbrir.current) {
+              form.setValue('tax', impuestoAlAbrir.current)
+              setTaxType(impuestoAlAbrir.current.type ?? 'percentage')
+            }
+            setTaxDialogOpen(abierto)
+          }}
+        >
           <DialogContent className="sm:max-w-[600px]">
             <DialogHeader>
               <DialogTitle>Añadir impuesto</DialogTitle>
@@ -1247,36 +1258,20 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
                     <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Importe</div>
                     <div className="px-4 py-3 bg-background">
                       <div className="flex gap-2 items-center">
-                        <Input
-                          type="text"
-                          inputMode="decimal"
+                        <CampoNumero
+                          key={taxType}
+                          error={!impuestoLegible ? t('validation.invalidTax') : undefined}
+                          maxDecimales={2}
                           placeholder="0.00"
                           value={
-                            taxType === 'percentage'
-                              ? form.watch('tax.rate')
-                                ? (form.watch('tax.rate')! * 100).toString()
-                                : ''
-                              : form.watch('tax.amount')?.toString() || ''
+                            taxType === 'percentage' ? Number(((form.watch('tax.rate') ?? 0) * 100).toFixed(6)) : form.watch('tax.amount')
                           }
-                          onChange={e => {
-                            const value = e.target.value
-                            if (value === '') {
-                              if (taxType === 'percentage') {
-                                form.setValue('tax.rate', 0)
-                              } else {
-                                form.setValue('tax.amount', 0)
-                              }
+                          onChange={n => {
+                            if (taxType === 'percentage') {
+                              // Fuera de 0–100 % no se ignora en silencio (antes el campo decía «160» y la orden iba con el impuesto viejo).
+                              form.setValue('tax.rate', n >= 0 && n <= 100 ? n / 100 : NaN)
                             } else {
-                              const parsed = parseFloat(value)
-                              if (!isNaN(parsed)) {
-                                if (taxType === 'percentage') {
-                                  if (parsed >= 0 && parsed <= 100) {
-                                    form.setValue('tax.rate', parsed / 100)
-                                  }
-                                } else {
-                                  form.setValue('tax.amount', parsed)
-                                }
-                              }
+                              form.setValue('tax.amount', n)
                             }
                           }}
                           className="w-32 h-9 text-sm"
@@ -1319,9 +1314,23 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
               </div>
             </div>
 
+            {(() => {
+              // Lo que de verdad se guarda con un importe fijo (Codex r2 #3: antes leía el resumen, en $0 hasta el primer «Guardar»).
+              const importe = Number(formTax?.amount)
+              if (taxType !== 'fixed' || !impuestoLegible || !(importe > 0)) return null
+              const tasaFija = tasaDeImporteFijo(importe, subtotal)
+              const guardado = totalesDeLaOrden(subtotal, tasaFija).impuesto
+              if (guardado === aCentavos(importe)) return null
+              return (
+                <p className="pb-3 text-xs text-muted-foreground">
+                  {t('wizard.fixedTaxSavedAs', { rate: Number((tasaFija * 100).toFixed(2)), amount: guardado.toFixed(2) })}
+                </p>
+              )
+            })()}
             <div className="flex justify-end">
               <Button
                 type="button"
+                disabled={!impuestoLegible}
                 onClick={() => {
                   form.setValue('tax.enabled', true)
                   setTaxEnabled(true)
@@ -1488,9 +1497,7 @@ export function PurchaseOrderWizard({ open, onClose, onSuccess, purchaseOrder, d
 interface MaterialComboboxProps {
   materials: ArticuloComprable[]
   value: string
-  // `kind` viaja con el id porque el llamador tiene que saber a cuál de los dos
-  // campos del renglón mandarlo (insumo de cocina vs mercancía de reventa).
-  onChange: (value: string, kind: ArticuloComprable['kind']) => void
+  onChange: (material: ArticuloComprable) => void
 }
 
 function MaterialCombobox({ materials, value, onChange }: MaterialComboboxProps) {
@@ -1516,16 +1523,7 @@ function MaterialCombobox({ materials, value, onChange }: MaterialComboboxProps)
           aria-expanded={open}
           className={cn('w-full justify-between', !value && 'text-muted-foreground')}
         >
-          {selectedMaterial ? (
-            <span className="flex items-center gap-2 truncate">
-              <span className="truncate">{selectedMaterial.name}</span>
-              <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-                {getShortLabel(selectedMaterial.unit)}
-              </span>
-            </span>
-          ) : (
-            t('wizard.selectMaterial')
-          )}
+          {selectedMaterial ? <span className="truncate">{selectedMaterial.name}</span> : t('wizard.selectMaterial')}
           <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -1541,7 +1539,7 @@ function MaterialCombobox({ materials, value, onChange }: MaterialComboboxProps)
                     key={`${material.kind}:${material.id}`}
                     value={`${material.kind}:${material.id}`}
                     onSelect={() => {
-                      onChange(material.id, material.kind)
+                      onChange(material)
                       setOpen(false)
                       setSearchValue('')
                     }}

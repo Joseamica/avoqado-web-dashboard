@@ -19,9 +19,11 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
+import { useCandado } from '@/lib/llaveDeEnvio'
 import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
+import { PurchaseOrderOpening } from './PurchaseOrderOpening'
 import { datosParaDuplicar } from '../duplicarOrden'
 import {
   DropdownMenu,
@@ -38,22 +40,33 @@ interface POActionsProps {
   isSaving?: boolean
   /** Con un envío en duda la orden no se edita ni se cancela hasta repetirlo (hz:a66e7173:D14, Codex r5 #4). */
   bloqueada?: boolean
+  /** La orden se está volviendo a pedir: «Editar» espera a tenerla al día (D51, Codex r3 #3). */
+  recargando?: boolean
 }
 
-export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, isSaving = false, bloqueada = false }: POActionsProps) {
+export function POActions({
+  purchaseOrder,
+  hasUnsavedChanges = false,
+  onSave,
+  isSaving = false,
+  bloqueada = false,
+  recargando = false,
+}: POActionsProps) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const navigate = useNavigate()
   const { venueId, fullBasePath } = useCurrentVenue()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const candadoDeCancelar = useCandado()
 
   // Dialog states
+  const [generandoPdf, setGenerandoPdf] = useState(false)
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [showRejectDialog, setShowRejectDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showUndoReceiveDialog, setShowUndoReceiveDialog] = useState(false)
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
-  const [editWizardOpen, setEditWizardOpen] = useState(false)
+  const [editOrderId, setEditOrderId] = useState<string>()
   const [cancelReason, setCancelReason] = useState('')
   const [rejectReason, setRejectReason] = useState('')
 
@@ -155,9 +168,15 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
 
   // Cancel mutation
   const cancelMutation = useMutation({
-    mutationFn: (reason: string) => purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason),
+    networkMode: 'always',
+    retry: false,
+    mutationFn: async (reason: string) => {
+      const result = await purchaseOrderService.cancelPurchaseOrder(venueId!, purchaseOrder.id, reason)
+      // Sigue «en curso» hasta que la pantalla trae la orden cancelada: con la red lenta no queda «Cancelar» activo otra vez.
+      await queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
+      return result
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       toast({ description: t('actions.cancelSuccess') })
       setShowCancelDialog(false)
@@ -165,7 +184,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     },
     onError: (error: any) => {
       toast({
-        description: error.response?.data?.message || t('actions.cancelError'),
+        description:
+          error.response?.data?.message || t(error.code === 'ERR_INTERNET_DISCONNECTED' ? 'common:errors.offline' : 'actions.cancelError'),
         variant: 'destructive',
       })
     },
@@ -180,6 +200,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   // La diferencia importa para quien captura: una orden cancelada está muerta y hay que
   // rehacerla desde cero; una rechazada se corrige y se reenvía.
   const rejectMutation = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (reason: string) => purchaseOrderService.rejectPurchaseOrder(venueId!, purchaseOrder.id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
@@ -190,7 +212,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     },
     onError: (error: any) => {
       toast({
-        description: error.response?.data?.message || t('actions.rejectError'),
+        description:
+          error.response?.data?.message || t(error.code === 'ERR_INTERNET_DISCONNECTED' ? 'common:errors.offline' : 'actions.rejectError'),
         variant: 'destructive',
       })
     },
@@ -233,7 +256,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   })
 
   const handleEdit = () => {
-    setEditWizardOpen(true)
+    if (!recargando && venueId) setEditOrderId(purchaseOrder.id)
   }
 
   // Duplicate PO - navigate back to list with data in sessionStorage
@@ -248,6 +271,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
 
   // Save as PDF - generate PDF from backend
   const handleSaveAsPDF = async () => {
+    // hz:7b93121d:D8: el menú se cierra al tocar y el PDF tarda; sin aviso, con red lenta parecía que no pasó nada (y se tocaba otra vez).
+    if (generandoPdf) return
+    setGenerandoPdf(true)
+    const aviso = toast({ description: t('actions.generatingPDF') })
     try {
       const blob = await purchaseOrderService.generatePDF(venueId!, purchaseOrder.id)
 
@@ -259,12 +286,16 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
       link.click()
       URL.revokeObjectURL(url)
 
-      toast({ description: 'PDF descargado exitosamente' })
+      aviso.dismiss()
+      toast({ description: t('actions.pdfDownloaded') })
     } catch (_error) {
+      aviso.dismiss()
       toast({
-        description: 'Error al generar PDF',
+        description: t('actions.pdfError'),
         variant: 'destructive',
       })
+    } finally {
+      setGenerandoPdf(false)
     }
   }
 
@@ -327,7 +358,8 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
       })
       return
     }
-    cancelMutation.mutate(cancelReason)
+    // `isPending` llega tarde para un doble clic del mismo instante: el candado deja salir una sola cancelación.
+    void candadoDeCancelar(() => cancelMutation.mutateAsync(cancelReason)).catch(() => undefined)
   }
 
   const handleRejectConfirm = () => {
@@ -353,14 +385,19 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     cancelMutation.isPending ||
     rejectMutation.isPending ||
     deleteMutation.isPending ||
-    submitApprovalMutation.isPending
+    submitApprovalMutation.isPending ||
+    generandoPdf
 
   // More Actions Dropdown (shared across all status except RECEIVED/CANCELLED)
   const MoreActionsDropdown = () => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" disabled={isLoading}>
-          <MoreHorizontal className="h-4 w-4" />
+          {generandoPdf ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-label={t('actions.generatingPDF')} />
+          ) : (
+            <MoreHorizontal className="h-4 w-4" />
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -420,7 +457,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     case PurchaseOrderStatus.DRAFT:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={handleEdit} disabled={isLoading}>
+          <Button variant="outline" onClick={handleEdit} disabled={isLoading || recargando}>
             {t('actions.edit')}
           </Button>
           {guardarButton}
@@ -463,13 +500,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
               </div>
               <AlertDialogFooter>
                 <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleRejectConfirm}
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
+                <Button variant="destructive" onClick={handleRejectConfirm} disabled={rejectMutation.isPending}>
                   {rejectMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {t('actions.reject')}
-                </AlertDialogAction>
+                </Button>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -538,7 +572,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     case PurchaseOrderStatus.REJECTED:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={handleEdit} disabled={isLoading}>
+          <Button variant="outline" onClick={handleEdit} disabled={isLoading || recargando}>
             {t('actions.edit')}
           </Button>
           <Button onClick={() => submitApprovalMutation.mutate()} disabled={isLoading}>
@@ -565,7 +599,15 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('actions.cancelTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('actions.cancelDescription')}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t('actions.cancelDescription')}
+              {purchaseOrder.autoGenerated && purchaseOrder.approvedAt && (
+                <>
+                  <span className="mt-2 block">{t('autoReview.cancelNotifySupplier')}</span>
+                  <span className="mt-2 block">{t('autoReview.cancelKeepsCap')}</span>
+                </>
+              )}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="py-4">
             <Label htmlFor="cancel-reason">{t('actions.cancelReason')}</Label>
@@ -580,10 +622,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleCancelConfirm} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <Button variant="destructive" onClick={handleCancelConfirm} disabled={cancelMutation.isPending}>
               {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('actions.cancelOrder')}
-            </AlertDialogAction>
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -628,16 +670,24 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
       <LabelPrintDialog purchaseOrder={purchaseOrder} venueId={venueId!} open={labelDialogOpen} onOpenChange={setLabelDialogOpen} />
 
       {/* Edit Purchase Order Wizard */}
-      <PurchaseOrderWizard
-        open={editWizardOpen}
-        onClose={() => setEditWizardOpen(false)}
-        onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, purchaseOrder.id] })
-          queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
-        }}
-        purchaseOrder={purchaseOrder}
-        mode="edit"
-      />
+      {venueId && editOrderId === purchaseOrder.id && (
+        <PurchaseOrderOpening
+          target={{ venueId, orderId: editOrderId }}
+          title={t('edit')}
+          onClose={() => setEditOrderId(undefined)}
+          canEdit={order => order.status === PurchaseOrderStatus.DRAFT || order.status === PurchaseOrderStatus.REJECTED}
+        >
+          {(order, operationId) => (
+            <PurchaseOrderWizard
+              open
+              operationId={operationId}
+              onClose={() => setEditOrderId(undefined)}
+              purchaseOrder={order}
+              mode="edit"
+            />
+          )}
+        </PurchaseOrderOpening>
+      )}
     </>
   )
 }

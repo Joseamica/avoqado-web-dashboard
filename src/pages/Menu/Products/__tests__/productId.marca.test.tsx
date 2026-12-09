@@ -126,7 +126,9 @@ describe('ficha de producto: Marca', () => {
   it('enseña la marca guardada, y «Sin marca» si no tiene', async () => {
     svc.getProduct.mockResolvedValue(producto({ brand: 'Sabritas' }))
     renderFicha()
-    expect(await campoMarca()).toHaveTextContent('Sabritas')
+    // El campo se pinta antes de que el efecto llene el formulario con el producto: se espera el texto, no el campo.
+    const campo = await campoMarca()
+    await waitFor(() => expect(campo).toHaveTextContent('Sabritas'))
   })
 
   it('elegir una marca del negocio la manda al guardar', async () => {
@@ -164,7 +166,9 @@ describe('ficha de producto: Marca', () => {
   it('quitarla («Sin marca») manda null', async () => {
     svc.getProduct.mockResolvedValue(producto({ brand: 'Sabritas' }))
     renderFicha()
-    await userEvent.click(await campoMarca())
+    const campo = await campoMarca()
+    await waitFor(() => expect(campo).toHaveTextContent('Sabritas')) // ya se llenó el formulario: «quitarla» sí es un cambio
+    await userEvent.click(campo)
     await userEvent.click(await screen.findByRole('option', { name: 'products.brand.none' }))
     await userEvent.click(guardarBtn())
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalled())

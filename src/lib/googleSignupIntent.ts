@@ -114,3 +114,10 @@ export function tomarTurnoParaCanjear(llave: string): boolean {
 export function reiniciarCanjesParaPruebas(): void {
   canjesDeEstaPestana.clear()
 }
+
+
+export const GOOGLE_PURCHASE_RETURN_KEY = 'avoqado_google_purchase_return'
+export function purchaseOrderReturnPath(value: string | null): string | null {
+  return value && /^\/(?:wl\/)?venues\/[a-z0-9-]+\/inventory\/purchase-orders(?:\/c[a-z0-9]{24}|\?pendientes=1)$/i.test(value)
+    ? value : null
+}
