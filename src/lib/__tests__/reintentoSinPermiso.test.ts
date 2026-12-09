@@ -66,3 +66,42 @@ describe('leerConPlazoTotal (Codex r17 #7: 30 s en total, no por intento)', () =
     expect(reloj).toBeLessThanOrEqual(30_000)
   })
 })
+
+describe('leerConPlazoTotal en D25 (hz:a3cf9914:D25, dirección A)', () => {
+  it('un 503 pasajero se reintenta DENTRO del plazo total y la lectura buena llega; el peor caso no pasa de 30 s', async () => {
+    let reloj = 0
+    const plazos: number[] = []
+    const leer = vi.fn(async ({ timeout }: { timeout: number }) => {
+      plazos.push(timeout)
+      reloj += 200
+      if (leer.mock.calls.length === 1) throw { response: { status: 503 } }
+      return 'conjuntos'
+    })
+    vi.useFakeTimers()
+    try {
+      const p = leerConPlazoTotal(leer, 30_000, () => reloj)()
+      await vi.runAllTimersAsync()
+      expect(await p).toBe('conjuntos')
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(leer).toHaveBeenCalledTimes(2)
+    expect(plazos.every(t => t <= 30_000)).toBe(true)
+    expect(reloj).toBeLessThanOrEqual(30_000)
+  })
+
+  it('pasa el `signal` de TanStack a cada intento', async () => {
+    const controlador = new AbortController()
+    const leer = vi.fn(async (config: { signal?: AbortSignal }) => config.signal)
+    expect(await leerConPlazoTotal(leer)({ signal: controlador.signal })).toBe(controlador.signal)
+  })
+  it('una lectura cancelada por TanStack no se reintenta', async () => {
+    const controlador = new AbortController()
+    const leer = vi.fn(async () => {
+      controlador.abort()
+      throw { code: 'ERR_CANCELED', message: 'canceled' }
+    })
+    await expect(leerConPlazoTotal(leer)({ signal: controlador.signal })).rejects.toMatchObject({ code: 'ERR_CANCELED' })
+    expect(leer).toHaveBeenCalledTimes(1)
+  })
+})

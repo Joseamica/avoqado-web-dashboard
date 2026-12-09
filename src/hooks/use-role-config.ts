@@ -54,7 +54,8 @@ export function useRoleConfig() {
     // 30 s en total, reintentos incluidos (Codex r17 #7).
     queryFn: leerConPlazoTotal(config => roleConfigService.getRoleConfigs(effectiveVenueId!, config)),
     enabled: !!effectiveVenueId,
-    staleTime: 5 * 60 * 1000, // 5 minutes - configs don't change often
+    // Sin `staleTime`: con el default de TanStack los nombres se releen al volver a la pestaña o al abrir otra pantalla. Con 5 min,
+    // «Equipo» en otra pestaña seguía diciendo el nombre anterior tras renombrar el puesto (Codex r20 #4, hz:a3cf9914:D25).
     gcTime: 30 * 60 * 1000, // 30 minutes cache
     // Roles sin `role-config:read` reciben 403 y se quedan con los nombres por defecto: reintentar no cambia eso.
     retry: false,
