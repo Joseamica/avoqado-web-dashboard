@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -16,6 +16,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
+import { usePermissionSets } from '@/hooks/use-permission-sets'
 import { StaffRole } from '@/types'
 import teamService, { TeamMember, UpdateTeamMemberRequest } from '@/services/team.service'
 import permissionSetService from '@/services/permissionSet.service'
@@ -77,10 +78,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const [selectedPermissionSetId, setSelectedPermissionSetId] = useState<string | null>(teamMember.permissionSetId)
 
   // Fetch permission sets for the venue
-  const { data: permissionSetsData } = useQuery({
-    queryKey: ['permission-sets', venueId],
-    queryFn: () => permissionSetService.getAll(venueId),
-  })
+  const { data: permissionSetsData } = usePermissionSets(venueId)
   const permissionSets = permissionSetsData?.data ?? []
 
   // Filter role options to hide SUPERADMIN from non-superadmin users

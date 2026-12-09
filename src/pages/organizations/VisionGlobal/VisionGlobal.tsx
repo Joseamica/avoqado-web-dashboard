@@ -117,6 +117,9 @@ const VisionGlobal: React.FC = () => {
   // Por las tiendas, no por las estadísticas de la organización: esas colgadas no esconden lo que sí llegó.
   const cargando = !leido && !sinLeer && isLoading
 
+  // CEDIS (Codex r3 #5, hz:ddfcd1d0:D5): el almacén no vende; no cuenta en «Tiendas Activas» ni en el Top 5.
+  const tiendas = useMemo(() => (venues ?? []).filter(v => v.operationalRole !== 'CEDIS'), [venues])
+
   // Calculate aggregate metrics from venues
   const metrics = useMemo(() => {
     if (!venues || venues.length === 0) {
@@ -131,10 +134,10 @@ const VisionGlobal: React.FC = () => {
     return {
       totalSales: venues.reduce((sum, v) => sum + (v.metrics?.revenue || 0), 0),
       totalTransactions: venues.reduce((sum, v) => sum + (v.metrics?.orderCount || 0), 0),
-      activeStores: venues.filter(v => v.status === 'ACTIVE').length,
+      activeStores: tiendas.filter(v => v.status === 'ACTIVE').length,
       totalStaff: venues.reduce((sum, v) => sum + (v.metrics?.staffCount || 0), 0),
     }
-  }, [venues])
+  }, [venues, tiendas])
 
   // Format currency
   const formatCurrency = (amount: number) => {
@@ -182,7 +185,7 @@ const VisionGlobal: React.FC = () => {
         />
         <MetricCard
           title={t('organization:metrics.activeStores', { defaultValue: 'Tiendas Activas' })}
-          value={`${metrics.activeStores}/${venues.length}`}
+          value={`${metrics.activeStores}/${tiendas.length}`}
           icon={Store}
           iconColor="from-purple-500/80 to-purple-600/80"
           loading={cargando}
@@ -267,7 +270,7 @@ const VisionGlobal: React.FC = () => {
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
             </div>
-          ) : !leido ? null : venues.length === 0 ? (
+          ) : !leido ? null : tiendas.length === 0 ? (
             <div className="h-[200px] flex items-center justify-center">
               <p className="text-muted-foreground">
                 {t('organization:storePerformance.noStores', { defaultValue: 'No hay tiendas registradas' })}
@@ -275,7 +278,7 @@ const VisionGlobal: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-2">
-              {venues.slice(0, 5).map((venue, index) => (
+              {tiendas.slice(0, 5).map((venue, index) => (
                 <div
                   key={venue.id}
                   className="flex items-center justify-between p-3 rounded-xl hover:bg-muted/50 transition-colors cursor-pointer"

@@ -54,6 +54,28 @@ vi.mock('@/components/timezone-combobox', () => ({
     </button>
   ),
 }))
+// El Select de Radix no se abre en jsdom: cada opción es un botón «opcion-<valor>» que elige ese valor (para el papel de la sucursal).
+vi.mock('@/components/ui/select', async () => {
+  const React = await import('react')
+  const Elegir = React.createContext<(v: string) => void>(() => {})
+  const Pasa = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>
+  return {
+    Select: ({ onValueChange, children }: { onValueChange?: (v: string) => void; children?: React.ReactNode }) => (
+      <Elegir.Provider value={onValueChange ?? (() => {})}>{children}</Elegir.Provider>
+    ),
+    SelectTrigger: Pasa,
+    SelectContent: Pasa,
+    SelectValue: () => null,
+    SelectItem: ({ value }: { value: string }) => {
+      const elegir = React.useContext(Elegir)
+      return (
+        <button type="button" onClick={() => elegir(value)}>
+          {`opcion-${value}`}
+        </button>
+      )
+    },
+  }
+})
 vi.mock('../components/CashReconciliationSetting', () => ({ CashReconciliationSetting: () => null }))
 vi.mock('../components/ExchangesSetting', () => ({ ExchangesSetting: () => null, StoreCreditSetting: () => null }))
 vi.mock('../components/ManagerPinOverrideSetting', () => ({ ManagerPinOverrideSetting: () => null }))
@@ -70,8 +92,9 @@ afterEach(() => {
   Object.defineProperty(window, 'location', { configurable: true, value: ubicacionReal })
 })
 
+let qc: QueryClient
 async function abrir() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
@@ -108,5 +131,92 @@ describe('Guardar la información del local (D5)', () => {
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
     expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending' }))
     expect(recargar).not.toHaveBeenCalled()
+  })
+
+  // hz:ddfcd1d0:D5 (Codex r11 #2): una pestaña abierta antes de que el DUEÑO apagara las ventas no las vuelve a prender al guardar otra cosa.
+  it('si no tocó «Ventas habilitadas» ni el papel de la sucursal, el guardado no los manda', async () => {
+    await abrir()
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    const cuerpo = h.put.mock.calls[0][1] as Record<string, unknown>
+    expect(cuerpo).not.toHaveProperty('salesEnabled')
+    expect(cuerpo).not.toHaveProperty('operationalRole')
+  })
+
+  // hz:ddfcd1d0:D5 (Codex r12 #2): cambiar sólo el papel no manda «Ventas habilitadas» (una pestaña vieja las prendería otra vez).
+  it('si sólo cambió el papel de la sucursal, manda el papel y no «Ventas habilitadas»', async () => {
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'opcion-HYBRID' }))
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    const cuerpo = h.put.mock.calls[0][1] as Record<string, unknown>
+    expect(cuerpo).toMatchObject({ operationalRole: 'HYBRID' })
+    expect(cuerpo).not.toHaveProperty('salesEnabled')
+  })
+
+  // hz:ddfcd1d0:D5 (rumbo A): el SERVIDOR sólo apaga una sucursal sin estrenar; si ya vendió, su mensaje sale tal cual y el
+  // interruptor regresa a prendido.
+  it('si el SERVIDOR no deja apagar las ventas (ya ha vendido), muestra su mensaje y el interruptor regresa a prendido', async () => {
+    const mensaje = 'Esta sucursal ya ha vendido. Para convertirla en almacén, escribe a soporte de Avoqado.'
+    h.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'VENUE_ALREADY_SOLD', message: mensaje } } })
+    await abrir()
+    const interruptor = document.querySelector('[data-tour="venue-sales-enabled"]') as HTMLElement
+    expect(interruptor).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(interruptor)
+    expect(interruptor).toHaveAttribute('aria-checked', 'false')
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: mensaje, variant: 'destructive' })))
+    expect(h.put.mock.calls[0][1]).toMatchObject({ salesEnabled: false })
+    await waitFor(() => expect(interruptor).toHaveAttribute('aria-checked', 'true'))
+  })
+
+  // hz:ddfcd1d0:D5 (Codex r13 #6): el 409 regresa sólo lo que puso el apagado; el «Tipo de local» que eligió la persona se queda.
+  it('con el 409 de «ya ha vendido», el tipo de local elegido a mano se queda y el interruptor regresa', async () => {
+    h.put.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'VENUE_ALREADY_SOLD', message: 'Esta sucursal ya ha vendido.' } },
+    })
+    await abrir()
+    const interruptor = document.querySelector('[data-tour="venue-sales-enabled"]') as HTMLElement
+    await userEvent.click(screen.getByRole('button', { name: 'opcion-RESTAURANT' }))
+    await userEvent.click(interruptor)
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(interruptor).toHaveAttribute('aria-checked', 'true'))
+
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    const cuerpo = h.put.mock.calls[1][1] as Record<string, unknown>
+    expect(cuerpo).toMatchObject({ type: 'RESTAURANT' })
+    expect(cuerpo).not.toHaveProperty('salesEnabled')
+  })
+
+  it('con el 409 al volverla almacén, el papel y el tipo que puso ese paso regresan a como están guardados', async () => {
+    h.put.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'VENUE_ALREADY_SOLD', message: 'Esta sucursal ya ha vendido.' } },
+    })
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'opcion-CEDIS' }))
+    await act(async () => h.acciones!.onSave())
+    expect(h.put.mock.calls[0][1]).toMatchObject({ operationalRole: 'CEDIS', salesEnabled: false, type: 'OTHER' })
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    const cuerpo = h.put.mock.calls[1][1] as Record<string, unknown>
+    expect(cuerpo).toMatchObject({ type: 'RETAIL_STORE' })
+    expect(cuerpo).not.toHaveProperty('operationalRole')
+    expect(cuerpo).not.toHaveProperty('salesEnabled')
+  })
+
+  // hz:ddfcd1d0:D5 (Codex r7 #6): «Visión Global» usa la lista de sucursales de la organización (con su papel, almacén o tienda).
+  it('al guardar, la lista de sucursales de la organización se vuelve a pedir (Visión Global no cuenta un almacén recién marcado)', async () => {
+    await abrir()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['organization', 'venues'] }))
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['organization', 'stats'] })
   })
 })
