@@ -24,16 +24,10 @@ const pintar = (ui: ReactNode) =>
 
 const elAviso = expect.objectContaining({ title: 'onboardingSaveFailed.title', variant: 'destructive' })
 
-let servidor: Record<string, unknown> = {}
-const aceptar = async (_venue: string, key: string, value: unknown) => {
-  servidor = { ...servidor, [key]: value }
-}
-
 describe('aviso cuando no se guarda lo que la persona tocó', () => {
   beforeEach(() => {
     m.toast.mockReset()
-    servidor = {}
-    m.getAll.mockReset().mockImplementation(async () => servidor)
+    m.getAll.mockReset().mockResolvedValue({})
     m.set.mockReset().mockRejectedValue(new Error('500'))
   })
 
@@ -46,9 +40,10 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
     expect(m.toast).toHaveBeenCalledTimes(1)
   })
 
-  it('dos «Omitir» seguidos que fallan: los dos pasos regresan, con un aviso por cada uno', async () => {
-    const fallar: Array<(error: Error) => void> = []
-    m.set.mockImplementation(() => new Promise((_, reject) => fallar.push(reject)))
+  // Cada guardado manda la lista entera: dos encimados dejan en pantalla (o en el servidor) lo que no es.
+  it('mientras se guarda, los demás botones esperan: no se enciman dos guardados', async () => {
+    let fallar: (error: Error) => void = () => {}
+    m.set.mockImplementation(() => new Promise((_, reject) => (fallar = reject)))
     pintar(<HomeSetupChecklist />)
     const omitir = () => screen.queryAllByText('newHome.setup.skip')
     await screen.findAllByText('newHome.setup.skip')
@@ -56,42 +51,18 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
 
     fireEvent.click(omitir()[0])
     await waitFor(() => expect(omitir()).toHaveLength(todos - 1))
+    expect(omitir()[0]).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('newHome.setup.dismiss')).toBeDisabled()
     fireEvent.click(omitir()[0])
-    await waitFor(() => expect(omitir()).toHaveLength(todos - 2))
-    await waitFor(() => expect(fallar).toHaveLength(2))
-    fallar[0](new Error('500'))
-    await waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
-    fallar[1](new Error('500'))
-
-    // Primero el segundo aviso: antes de él la pantalla todavía enseña lo que dejó el primer fallo.
-    await waitFor(() => expect(m.toast).toHaveBeenCalledTimes(2))
     await act(() => new Promise(resolve => setTimeout(resolve, 50)))
-    expect(omitir()).toHaveLength(todos)
-  })
+    expect(m.set).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('newHome.setup.inProgress')).not.toBeInTheDocument() // el toque no cae en «Empezar» del renglón
 
-  it('falla el primer «Omitir» y el segundo sí se guarda: la pantalla termina igual que el servidor', async () => {
-    const escrituras: Array<{ fallar: () => void; guardar: () => void }> = []
-    m.set.mockImplementation(
-      (venue: string, key: string, value: unknown) =>
-        new Promise<void>((resolve, reject) =>
-          escrituras.push({ fallar: () => reject(new Error('500')), guardar: () => void aceptar(venue, key, value).then(resolve) }),
-        ),
-    )
-    pintar(<HomeSetupChecklist />)
-    const omitir = () => screen.queryAllByText('newHome.setup.skip')
-    await screen.findAllByText('newHome.setup.skip')
-    const todos = omitir().length
-
-    fireEvent.click(omitir()[0])
-    await waitFor(() => expect(omitir()).toHaveLength(todos - 1))
-    fireEvent.click(omitir()[0])
-    await waitFor(() => expect(omitir()).toHaveLength(todos - 2))
-    await waitFor(() => expect(escrituras).toHaveLength(2))
-    escrituras[0].fallar()
+    fallar(new Error('500'))
     await waitFor(() => expect(omitir()).toHaveLength(todos))
-    escrituras[1].guardar() // manda el objeto entero: el servidor queda con los dos pasos omitidos
-
-    await waitFor(() => expect(omitir()).toHaveLength(todos - 2))
+    await waitFor(() => expect(omitir()[0]).toHaveAttribute('aria-disabled', 'false'))
+    expect(screen.getByText('newHome.setup.dismiss')).toBeEnabled()
+    expect(m.toast).toHaveBeenCalledTimes(1)
   })
 
   it('si ni siquiera se pudo leer lo guardado, lo rechazado tampoco se queda en pantalla', async () => {
@@ -125,7 +96,7 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
   })
 
   it('si sí se guarda, no hay aviso y la tarjeta no vuelve', async () => {
-    m.set.mockImplementation(aceptar)
+    m.set.mockResolvedValue(undefined)
     pintar(<HomeSetupChecklist />)
     fireEvent.click(await screen.findByText('newHome.setup.dismiss'))
 

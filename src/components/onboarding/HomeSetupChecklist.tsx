@@ -115,7 +115,7 @@ export function HomeSetupChecklist() {
   const navigate = useNavigate()
   const { start: startPlatformTour } = usePlatformWelcomeTour()
 
-  const { value: rawState, isLoaded, setValue } = useOnboardingKey<ChecklistState>(STORAGE_KEY, DEFAULT_STATE)
+  const { value: rawState, isLoaded, setValue, isSaving } = useOnboardingKey<ChecklistState>(STORAGE_KEY, DEFAULT_STATE)
   const state = useMemo(() => normalize(rawState), [rawState])
 
   // Tour de plataforma — su completion vive en backend bajo otra key, así
@@ -198,8 +198,9 @@ export function HomeSetupChecklist() {
         <button
           type="button"
           onClick={() => patch({ dismissed: true }, { warnOnError: true })}
+          disabled={isSaving}
           className={cn(
-            'cursor-pointer text-sm underline-offset-4 hover:underline',
+            'cursor-pointer text-sm underline-offset-4 hover:underline disabled:cursor-default disabled:opacity-50',
             'text-background/60 hover:text-background',
             'dark:text-muted-foreground dark:hover:text-foreground',
           )}
@@ -317,10 +318,13 @@ export function HomeSetupChecklist() {
                       // Detén la propagación: el click en "Omitir" no
                       // debe disparar el tour del row que lo contiene.
                       event.stopPropagation()
-                      markDone(step.id)
+                      if (!isSaving) markDone(step.id)
                     }}
+                    // `aria-disabled` y no `disabled`: un botón apagado de verdad puede dejar pasar el toque
+                    // al renglón, que es «Empezar».
+                    aria-disabled={isSaving}
                     className={cn(
-                      'cursor-pointer text-sm underline underline-offset-4',
+                      'cursor-pointer text-sm underline underline-offset-4 aria-disabled:cursor-default aria-disabled:opacity-50',
                       'text-background/70 hover:text-background',
                       'dark:text-muted-foreground dark:hover:text-foreground',
                     )}

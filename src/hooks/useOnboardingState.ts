@@ -46,6 +46,8 @@ export function useOnboardingStateMap() {
  *    Rolls back on failure so the UI stays consistent. Pass `{ warnOnError: true }`
  *    when the person tapped something: otherwise it just comes back with no explanation.
  *    Automatic writes (tour progress, auto-marks) stay silent.
+ *  - `isSaving`: a write is in flight. Disable the other buttons: every write sends the whole value of
+ *    the key, so two overlapping ones can leave the screen (or the server) with the wrong one.
  *  - `clear()`: deletes the key (back to default).
  */
 export function useOnboardingKey<T = unknown>(
@@ -55,6 +57,7 @@ export function useOnboardingKey<T = unknown>(
   value: T
   isLoaded: boolean
   setValue: (next: T, options?: { warnOnError?: boolean }) => void
+  isSaving: boolean
   clear: () => void
 } {
   const { venueId } = useCurrentVenue()
@@ -70,7 +73,6 @@ export function useOnboardingKey<T = unknown>(
   const queryKey = useMemo(() => ['onboarding-state', venueId], [venueId])
 
   const setMutation = useMutation({
-    mutationKey: queryKey,
     mutationFn: async ({ next }: { next: T; warnOnError?: boolean }) => {
       if (!venueId) throw new Error('No active venue')
       await onboardingStateService.set(venueId, key, next)
@@ -92,10 +94,7 @@ export function useOnboardingKey<T = unknown>(
         toast({ title: t('onboardingSaveFailed.title'), description: t('onboardingSaveFailed.description'), variant: 'destructive' })
       }
     },
-    // Con varios guardados seguidos las copias se pisan (uno falla y otro no): cuando termina el último, manda el servidor.
-    onSettled: () => {
-      if (queryClient.isMutating({ mutationKey: queryKey }) === 1) void queryClient.invalidateQueries({ queryKey })
-    },
+    // Trust the optimistic update; don't re-fetch after every write.
   })
 
   const clearMutation = useMutation({
@@ -128,6 +127,7 @@ export function useOnboardingKey<T = unknown>(
     value,
     isLoaded: isFetched,
     setValue,
+    isSaving: setMutation.isPending,
     clear,
   }
 }
