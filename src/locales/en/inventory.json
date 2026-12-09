@@ -1459,6 +1459,8 @@
     "runNowDone_other": "{{count}} orders ready for review",
     "runNowBelowMinimum_one": "{{count}} item was not ordered: the order to its supplier is below the supplier minimum.",
     "runNowBelowMinimum_other": "{{count}} items were not ordered: the order to their supplier is below the supplier minimum.",
+    "runNowOverCap_one": "{{count}} item was not ordered: it does not fit in the daily spending cap.",
+    "runNowOverCap_other": "{{count}} items were not ordered: they do not fit in the daily spending cap.",
     "belowSupplierMinimum": "Below the minimum order of {{supplier}}: {{missing}} short. Not ordered until it is reached.",
     "urgency": {
       "LOW": "Low",

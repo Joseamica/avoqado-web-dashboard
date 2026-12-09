@@ -89,6 +89,19 @@ describe('Re-orden automático · pedido mínimo del proveedor', () => {
     })
   })
 
+  it('🔴 «Ejecutar ahora» avisa también lo que dejó fuera el tope del día (Codex r3 #2)', async () => {
+    m.post.mockResolvedValue({ data: { result: { ordersCreated: 0, emailsSent: 0, skippedBajoElMinimo: 1, skippedCap: 2 } } })
+    pinta([])
+
+    fireEvent.click(await screen.findByText('autoReorder.runNow'))
+
+    await waitFor(() => expect(m.toast).toHaveBeenCalled())
+    expect(m.toast.mock.calls[0][0]).toEqual({
+      title: 'autoReorder.runNowDone {"count":0}',
+      description: 'autoReorder.runNowBelowMinimum {"count":1} autoReorder.runNowOverCap {"count":2}',
+    })
+  })
+
   it('si nada quedó fuera por el mínimo (o el servidor no lo dice), el aviso es el de siempre', async () => {
     m.post.mockResolvedValue({ data: { result: { ordersCreated: 2, emailsSent: 0 } } })
     pinta([])

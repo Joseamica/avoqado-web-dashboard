@@ -74,10 +74,16 @@ export default function AutoReorderSettings() {
     onSuccess: r => {
       void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       // D46: lo que no se pidió porque el pedido a su proveedor queda bajo su mínimo se dice, para que no se dé por pedido.
+      // Y lo que dejó fuera el tope del día (Codex r3 #2: con orden mínima el pedido entra completo o no entra, y antes no se decía).
       const bajoElMinimo = r.result.skippedBajoElMinimo ?? 0
+      const fueraDelTope = r.result.skippedCap ?? 0
+      const avisos = [
+        bajoElMinimo > 0 && t('autoReorder.runNowBelowMinimum', { count: bajoElMinimo }),
+        fueraDelTope > 0 && t('autoReorder.runNowOverCap', { count: fueraDelTope }),
+      ].filter(Boolean)
       toast({
         title: t('autoReorder.runNowDone', { count: r.result.ordersCreated }),
-        description: bajoElMinimo > 0 ? t('autoReorder.runNowBelowMinimum', { count: bajoElMinimo }) : undefined,
+        description: avisos.length ? avisos.join(' ') : undefined,
       })
     },
     onError: error => {

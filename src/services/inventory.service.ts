@@ -1122,7 +1122,7 @@ export async function updateAutoReorderSettings(venueId: string, config: AutoReo
 
 export async function runAutoReorderNow(
   venueId: string,
-): Promise<{ result: { ordersCreated: number; emailsSent: number; skippedBajoElMinimo?: number } }> {
+): Promise<{ result: { ordersCreated: number; emailsSent: number; skippedBajoElMinimo?: number; skippedCap?: number } }> {
   const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`, {})
   return data
 }
