@@ -29,7 +29,7 @@ vi.mock('react-i18next', () => ({
 import { CajaDeEsteAparato, type FichaDeLaCaja } from '../components/CajaDeEsteAparato'
 
 const PRINCIPAL = 'Caja principal'
-const NINGUNA = 'Ninguna — no pide caja; su efectivo sólo sale en «Cierre del día»'
+const NINGUNA = 'Ninguna — no pide caja; su efectivo sale aparte, en «Efectivo sin corte»'
 const APLICA = 'Cambia desde el siguiente cobro (si el aparato está sin internet, al conectarse). Lo que ya cobró se queda en su caja.'
 
 const pos = (extra: Partial<FichaDeLaCaja> = {}): FichaDeLaCaja => ({
