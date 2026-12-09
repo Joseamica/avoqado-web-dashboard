@@ -230,7 +230,43 @@
       "result": "Result"
     },
     "cashRounding": "Cash rounding",
-    "closingNote": "Closing note"
+    "closingNote": "Closing note",
+    "after": {
+      "title": "Arrived after closing",
+      "hint": "Movements that reached this drawer after the count was signed. The count above does not change: this is shown for your information.",
+      "type": {
+        "sale": "Cash sale",
+        "refund": "Cash refund",
+        "payIn": "Pay in",
+        "payOut": "Pay out",
+        "other": "Movement"
+      },
+      "noDevice": "Device not available",
+      "more": "Show more",
+      "total": "Total that arrived after",
+      "withBalanced": "Including what arrived after: {{amount}}",
+      "withOver": "Including what arrived after: over {{amount}}",
+      "withShort": "Including what arrived after: short {{amount}}"
+    },
+    "withoutDrawer": {
+      "title": "Cash without a drawer count",
+      "subtitle": "Cash sales and refunds from this day that did not go into any drawer.",
+      "day": "Day",
+      "empty": "No cash without a drawer count on this day.",
+      "total_one": "{{count}} movement · {{amount}}",
+      "total_other": "{{count}} movements · {{amount}}",
+      "viewSale": "View sale",
+      "col": {
+        "time": "Payment time",
+        "type": "Type",
+        "sale": "Sale",
+        "amount": "Amount",
+        "by": "Charged by"
+      },
+      "folio": "Receipt {{folio}}"
+    },
+    "fromNotice": "Drawer count from the notification",
+    "fromNoticeError": "Couldn't load the drawer count from the notification."
   },
   "cashMachineDoubts": {
     "title": "Cash machine payments in doubt",

@@ -114,6 +114,8 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   // Cajón de efectivo
   'cash-drawer:view-expected': 'ampliado',
   'cash-drawer:pay-out': 'ampliado',
+  // Varias cajas (hz:de3ca3e4:D1): el gerente la trae de fábrica, como las dos de arriba.
+  'cash-registers:manage': 'ampliado',
   // Máquina de efectivo
   'cash-machine:configure': 'ampliado',
   'cash-machine:resolve': 'ampliado',
