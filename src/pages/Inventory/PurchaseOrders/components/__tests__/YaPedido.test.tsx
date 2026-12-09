@@ -144,7 +144,7 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
     const { client } = pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
     await screen.findByRole('status')
 
-    // Pasan 5 minutos con la pestaña atrás (ahí no se refresca) y, mientras, el almacén recibe la orden.
+    // Pasan 5 minutos con la pestaña atrás y, mientras, el almacén recibe la orden.
     const ahora = Date.now()
     const reloj = vi.spyOn(Date, 'now').mockReturnValue(ahora + 5 * 60_000)
     let llegar: (v: ArticuloYaPedido[]) => void = () => {}
@@ -158,19 +158,20 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
     reloj.mockRestore()
   })
 
-  it('el refresco de cada minuto no hace parpadear el aviso (la lectura anterior sigue a la vista mientras llega la nueva)', async () => {
-    getOnOrder.mockResolvedValueOnce([{ rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12')] }] as never)
-    const { client } = pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
-    await screen.findByRole('status')
+  it('🔴 con el formulario abierto no se relee solo: se lee al cambiar los artículos y al volver a la pestaña (dirección B)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      getOnOrder.mockResolvedValue([{ rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12')] }] as never)
+      pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
+      await screen.findByRole('status')
 
-    const ahora = Date.now()
-    const reloj = vi.spyOn(Date, 'now').mockReturnValue(ahora + 60_000)
-    getOnOrder.mockReturnValue(new Promise(() => {}) as never)
-    void client.refetchQueries({ queryKey: ['purchase-orders-on-order'] })
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
 
-    await waitFor(() => expect(getOnOrder).toHaveBeenCalledTimes(2))
-    expect(screen.getByRole('status')).toBeInTheDocument()
-    reloj.mockRestore()
+      expect(getOnOrder).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('status')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('al cambiar de artículo no arrastra el aviso del anterior', async () => {

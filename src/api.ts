@@ -77,7 +77,7 @@ declare module 'axios' {
      */
     repetible?: boolean
     /**
-     * D54: `true` = lectura OPCIONAL en segundo plano (un aviso que se refresca solo). Si falla, la pantalla sigue como si no
+     * D54: `true` = lectura OPCIONAL (un aviso que acompaña a un formulario). Si falla, la pantalla sigue como si no
      * existiera: un 401 no manda a iniciar sesión (se perdería lo que la persona tiene capturado; su siguiente clic sí la
      * manda), un corte de red no prende «Servidor no disponible» y la petición no se repite sola. Quien la llama trata el
      * error como «sin dato».

@@ -1,5 +1,5 @@
 /**
- * D54 (hz:77bc0e80:D54, Codex r2 #3): una lectura OPCIONAL en segundo plano (el aviso «Ya pedido» se refresca solo cada minuto)
+ * D54 (hz:77bc0e80:D54, Codex r2 #3): una lectura OPCIONAL (el aviso «Ya pedido», que acompaña al asistente de compras)
  * no puede cambiarle nada a la pantalla cuando falla. Antes, si la sesión vencía con el asistente de compras abierto, el 401 de
  * esa lectura mandaba a iniciar sesión y se perdía lo capturado; y un corte de red prendía «Servidor no disponible».
  * Usa la instancia de axios de verdad con un adaptador falso.

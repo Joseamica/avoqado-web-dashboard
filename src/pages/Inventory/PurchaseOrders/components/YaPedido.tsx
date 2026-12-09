@@ -16,16 +16,16 @@ type Renglon = { rawMaterialId?: string | null; productId?: string | null }
 /** El servidor acepta hasta 100 artículos por consulta: una orden más larga se pregunta por lotes. */
 const LOTE = 100
 /**
- * Con la pestaña a la vista se relee cada minuto; atrás, no. Al volver, lo leído hace más de esto ya pudo recibirse o
- * cancelarse: no se enseña mientras llega la lectura nueva (Codex r2 #2). Mayor que el minuto del refresco, para que el
- * refresco normal no haga parpadear el aviso.
+ * El aviso no se relee solo con el formulario abierto (dirección B, founder 9-dic: como Toast y Odoo, y sin consultas de
+ * fondo). Al volver a la pestaña sí se relee, y lo leído hace más de esto ya pudo recibirse o cancelarse: no se enseña
+ * mientras llega la lectura nueva (Codex r2 #2).
  */
 const VIGENCIA_MS = 90_000
 const llaveDe = (r: Renglon) => (r.rawMaterialId ? `rm:${r.rawMaterialId}` : r.productId ? `p:${r.productId}` : '')
 
 /**
  * Lee lo ya pedido de los artículos que están HOY en el formulario (también los que llegaron sin elegirse uno por uno:
- * duplicar una orden, agregar una familia). Se vuelve a leer al cambiar los artículos, al regresar a la pestaña y cada minuto.
+ * duplicar una orden, agregar una familia). Se vuelve a leer al cambiar los artículos y al regresar a la pestaña.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su aviso viajan juntos
 export function useYaPedido(venueId: string | undefined, items: Renglon[], excludeOrderId?: string) {
@@ -53,7 +53,6 @@ export function useYaPedido(venueId: string | undefined, items: Renglon[], exclu
     enabled: !!venueId && llaves !== '',
     staleTime: 0,
     gcTime: 0,
-    refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     retry: false,
     // Sin internet la lectura se INTENTA (y falla): en pausa dejaría a la vista la cantidad de antes (Codex r3 #7).
