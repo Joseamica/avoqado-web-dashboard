@@ -16,15 +16,40 @@ it('🔴 sale a la ruta del aviso (un solo /api/v1), de fondo, con plazo y los i
   let vista: InternalAxiosRequestConfig | undefined
   api.defaults.adapter = async config => {
     vista = config
-    return { status: 200, statusText: 'OK', headers: {}, config, data: { success: true, data: [{ rawMaterialId: 'a' }] } }
+    return { status: 200, statusText: 'OK', headers: {}, config, data: { success: true, data: [{ rawMaterialId: 'a', ordenes: [] }] } }
   }
 
   const datos = await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a', 'b'], productIds: [], excludeOrderId: 'po1' })
 
-  expect(datos).toEqual([{ rawMaterialId: 'a' }])
+  expect(datos).toEqual([{ rawMaterialId: 'a', ordenes: [] }])
   expect(vista?.url).toBe('/api/v1/dashboard/venues/v1/inventory/purchase-orders/on-order')
   expect(vista?.params).toEqual({ rawMaterialIds: 'a,b', productIds: undefined, excludeOrderId: 'po1' })
   expect(vista?.deFondo).toBe(true)
   expect(vista?.timeout).toBeGreaterThan(0)
   expect(vista?.timeout).toBeLessThanOrEqual(10_000)
+})
+
+it('🔴 un 200 con otro cuerpo (la página de un portal, un proxy) es una lectura fallida, no un aviso roto (Codex r3 #8)', async () => {
+  api.defaults.adapter = async config => ({
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+    data: '<html>Inicia sesión en el WiFi</html>',
+  })
+
+  await expect(purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a'] })).rejects.toThrow()
+})
+
+it('un artículo sin su lista de órdenes no llega a la pantalla', async () => {
+  const bueno = { rawMaterialId: 'a', productId: null, totalDeOrdenes: 1, ordenes: [] }
+  api.defaults.adapter = async config => ({
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+    data: { success: true, data: [null, { rawMaterialId: 'b' }, bueno] },
+  })
+
+  expect(await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a', 'b'] })).toEqual([bueno])
 })

@@ -157,8 +157,9 @@ api.interceptors.response.use(
   async error => {
     const config = error.config
 
-    // D54: una lectura de fondo que falla no le cambia nada a la pantalla (ver `deFondo`).
-    if (config?.deFondo) return Promise.reject(error)
+    // D54: una lectura de fondo que falla no prende «Servidor no disponible», no se repite ni manda a iniciar sesión (ver
+    // `deFondo`). Un rechazo de suplantación sí se avisa: lo dice el servidor y la pantalla tiene que limpiarse (Codex r3 #9).
+    const deFondo = config?.deFondo === true
 
     // Network error = server unreachable (not 4xx/5xx which means server IS reachable)
     const isNetworkError = !error.response && (
@@ -167,7 +168,7 @@ api.interceptors.response.use(
       error.code === 'ECONNREFUSED'
     )
 
-    if (isNetworkError) {
+    if (isNetworkError && !deFondo) {
       // Mark server as unreachable
       if (isServerReachable) {
         isServerReachable = false
@@ -202,7 +203,7 @@ api.interceptors.response.use(
     }
 
     // Handle 401 - redirect to login preserving deep-link context
-    if (status === 401) {
+    if (status === 401 && !deFondo) {
       const loginRedirectUrl = getUnauthorizedLoginRedirectUrl(window.location)
       if (loginRedirectUrl) {
         window.location.href = loginRedirectUrl

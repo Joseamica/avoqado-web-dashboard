@@ -48,6 +48,7 @@
   "onOrder": {
     "line": "Already ordered: {{quantity}} {{unit}} on order {{folio}} · {{status}}",
     "viewOrder": "View order",
+    "pendingReceipt": "Awaiting receipt",
     "more_one": "and {{count}} more open order",
     "more_other": "and {{count}} more open orders"
   },

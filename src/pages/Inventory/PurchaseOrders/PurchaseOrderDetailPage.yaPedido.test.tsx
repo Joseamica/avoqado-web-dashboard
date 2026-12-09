@@ -97,20 +97,24 @@ function montar(status: PurchaseOrderStatus) {
   return yaPedido
 }
 
-it.each([PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.PENDING_APPROVAL, PurchaseOrderStatus.APPROVED, PurchaseOrderStatus.SENT])(
-  '🔴 una orden %s avisa de lo que ya viene en OTRA orden, con su liga, y no se cuenta a sí misma',
-  async status => {
-    const yaPedido = montar(status)
+// REJECTED: «Corregir y reenviar» la manda otra vez a aprobación desde esta misma pantalla (Codex r3 #10).
+it.each([
+  PurchaseOrderStatus.DRAFT,
+  PurchaseOrderStatus.PENDING_APPROVAL,
+  PurchaseOrderStatus.REJECTED,
+  PurchaseOrderStatus.APPROVED,
+  PurchaseOrderStatus.SENT,
+])('🔴 una orden %s avisa de lo que ya viene en OTRA orden, con su liga, y no se cuenta a sí misma', async status => {
+  const yaPedido = montar(status)
 
-    const aviso = await screen.findByRole('status')
-    expect(aviso).toHaveTextContent('"quantity":"30","unit":"KILOGRAM","folio":"OC-12","status":"statuses.SENT"')
-    expect(within(aviso).getByRole('link', { name: 'onOrder.viewOrder' })).toHaveAttribute(
-      'href',
-      '/venues/test/inventory/purchase-orders/otra',
-    )
-    expect(yaPedido.mock.calls[0].slice(0, 2)).toEqual(['venue', { rawMaterialIds: ['raw'], productIds: [], excludeOrderId: 'po' }])
-  },
-)
+  const aviso = await screen.findByRole('status')
+  expect(aviso).toHaveTextContent('"quantity":"30","unit":"KILOGRAM","folio":"OC-12","status":"statuses.SENT"')
+  expect(within(aviso).getByRole('link', { name: 'onOrder.viewOrder' })).toHaveAttribute(
+    'href',
+    '/venues/test/inventory/purchase-orders/otra',
+  )
+  expect(yaPedido.mock.calls[0].slice(0, 2)).toEqual(['venue', { rawMaterialIds: ['raw'], productIds: [], excludeOrderId: 'po' }])
+})
 
 it.each([PurchaseOrderStatus.CONFIRMED, PurchaseOrderStatus.PARTIAL, PurchaseOrderStatus.RECEIVED, PurchaseOrderStatus.CANCELLED])(
   'una orden %s ya no pregunta ni avisa (ya no se decide nada sobre ella)',

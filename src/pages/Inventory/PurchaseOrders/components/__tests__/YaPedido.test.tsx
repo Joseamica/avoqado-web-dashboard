@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -186,5 +186,31 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
 
     await waitFor(() => expect(getOnOrder).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('🔴 una orden «En camino» sale como «Por recibir»: el aviso no afirma que la mercancía ya salió (Codex r3 #11)', async () => {
+    getOnOrder.mockResolvedValue([
+      { rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12', { status: 'SHIPPED' })] },
+    ] as never)
+
+    pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
+
+    expect(await screen.findByRole('status')).toHaveTextContent('"status":"onOrder.pendingReceipt"')
+  })
+
+  it('🔴 sin internet la lectura no se queda «en pausa» con la cantidad vieja a la vista: se intenta, falla y el aviso se quita (Codex r3 #7)', async () => {
+    getOnOrder.mockResolvedValue([{ rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12')] }] as never)
+    const { client } = pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
+    await screen.findByRole('status')
+
+    onlineManager.setOnline(false)
+    try {
+      getOnOrder.mockRejectedValue(new Error('Network Error'))
+      void client.refetchQueries({ queryKey: ['purchase-orders-on-order'] })
+
+      await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 })

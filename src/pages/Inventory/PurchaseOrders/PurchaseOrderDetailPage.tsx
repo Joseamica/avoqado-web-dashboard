@@ -94,10 +94,14 @@ const formatDateMx = (value?: string | Date | null) => {
   return `${day}/${month}/${year}`
 }
 
-/** D54: mientras la orden no se confirma, el comprador todavía puede decidir no pedir lo que ya viene en otra. */
+/**
+ * D54: mientras la orden no se confirma, el comprador todavía puede decidir no pedir lo que ya viene en otra. Una rechazada
+ * cuenta: «Corregir y reenviar» la manda otra vez a aprobación desde esta misma pantalla (Codex r3 #10).
+ */
 const ORDEN_SIN_CONFIRMAR: PurchaseOrderStatus[] = [
   PurchaseOrderStatus.DRAFT,
   PurchaseOrderStatus.PENDING_APPROVAL,
+  PurchaseOrderStatus.REJECTED,
   PurchaseOrderStatus.APPROVED,
   PurchaseOrderStatus.SENT,
 ]

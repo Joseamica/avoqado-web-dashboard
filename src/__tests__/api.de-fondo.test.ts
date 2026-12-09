@@ -7,6 +7,7 @@
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import api, { getConnectionStatus } from '@/api'
+import { IMPERSONATION_ERROR_CODES, subscribeToImpersonationErrors } from '@/lib/impersonation-errors'
 
 const adaptadorOriginal = api.defaults.adapter
 afterEach(() => {
@@ -79,5 +80,27 @@ describe('D54 · una lectura de fondo que falla no le cambia nada a la pantalla'
     api.defaults.adapter = async config => ok(config)
     await api.get(RUTA)
     expect(getConnectionStatus().isServerReachable).toBe(true)
+  })
+
+  it('🔴 un rechazo de suplantación SÍ se avisa aunque venga de una lectura de fondo (Codex r3 #9)', async () => {
+    enUnaCaptura()
+    const code = Object.values(IMPERSONATION_ERROR_CODES)[0]
+    const vistos: string[] = []
+    const dejarDeOir = subscribeToImpersonationErrors(e => vistos.push(e.code))
+    api.defaults.adapter = async config => {
+      throw new AxiosError('403', AxiosError.ERR_BAD_REQUEST, config, null, {
+        status: 403,
+        statusText: 'Forbidden',
+        headers: {},
+        config,
+        data: { code, message: 'La persona ya no está activa' },
+      })
+    }
+
+    await expect(api.get(RUTA, { deFondo: true })).rejects.toMatchObject({ response: { status: 403 } })
+    dejarDeOir()
+
+    expect(vistos).toEqual([code])
+    expect(window.location.href).toBe(PAGINA)
   })
 })

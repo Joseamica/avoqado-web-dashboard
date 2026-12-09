@@ -56,6 +56,8 @@ export function useYaPedido(venueId: string | undefined, items: Renglon[], exclu
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     retry: false,
+    // Sin internet la lectura se INTENTA (y falla): en pausa dejaría a la vista la cantidad de antes (Codex r3 #7).
+    networkMode: 'always',
   })
 
   // Una lectura que falló, o una vieja con la nueva todavía en camino, no deja a la vista el aviso anterior: pudo recibirse
@@ -81,7 +83,8 @@ export function AvisoYaPedido({ pedido, orderBasePath }: { pedido?: ArticuloYaPe
               quantity: String(Number(Number(o.pendiente).toFixed(3))),
               unit: o.presentationName || getShortLabel(o.unit),
               folio: o.orderNumber,
-              status: t(`statuses.${o.status}`),
+              // «En camino» afirmaría que la mercancía ya salió; el aviso sólo dice que falta por recibir (Codex r3 #11).
+              status: o.status === 'SHIPPED' ? t('onOrder.pendingReceipt') : t(`statuses.${o.status}`),
             })}{' '}
             <a
               href={`${orderBasePath}/${encodeURIComponent(o.id)}`}

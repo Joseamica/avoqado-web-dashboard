@@ -48,6 +48,7 @@
   "onOrder": {
     "line": "Ya pedido: {{quantity}} {{unit}} en la orden {{folio}} · {{status}}",
     "viewOrder": "Ver orden",
+    "pendingReceipt": "Por recibir",
     "more_one": "y {{count}} orden abierta más",
     "more_other": "y {{count}} órdenes abiertas más"
   },
