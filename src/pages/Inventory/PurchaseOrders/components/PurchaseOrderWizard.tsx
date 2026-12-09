@@ -600,6 +600,7 @@ function PurchaseOrderForm({
         onClose()
       }}
       title={isEditMode ? t('edit') : t('wizard.title')}
+      titleClassName="max-sm:invisible"
       actions={
         <div className="flex gap-2">
           {!isEditMode && (
@@ -608,7 +609,7 @@ function PurchaseOrderForm({
               variant="outline"
               onClick={() => handleSubmit(true)}
               disabled={guardar.blocked || isCreatingNewSupplier || !canCreate}
-              className="rounded-full"
+              className="rounded-full max-sm:px-3 max-sm:text-xs"
               data-tour="po-wizard-save-draft"
             >
               {t('wizard.saveDraft')}
@@ -619,7 +620,7 @@ function PurchaseOrderForm({
             onClick={() => handleSubmit(false)}
             disabled={guardar.blocked || isCreatingNewSupplier || (!isEditMode && esperandoProveedor) || !canSubmit}
             aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
-            className="rounded-full"
+            className="rounded-full max-sm:px-3 max-sm:text-xs"
             data-tour="po-wizard-submit"
           >
             {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -641,7 +642,7 @@ function PurchaseOrderForm({
           </p>
         )}
         <Form {...form}>
-          <fieldset disabled={guardar.blocked || isCreatingNewSupplier} className="space-y-6">
+          <fieldset disabled={guardar.blocked || isCreatingNewSupplier} className="min-w-0 space-y-6">
             {/* Square-style Information Table */}
             <div className="overflow-hidden">
               <div className="bg-muted/50 px-4 py-3 mb-px">
@@ -650,7 +651,7 @@ function PurchaseOrderForm({
 
               <div className="divide-y divide-border/50">
                 {/* Nombre de proveedor */}
-                <div className="grid grid-cols-[200px_1fr]" data-tour="po-wizard-supplier">
+                <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]" data-tour="po-wizard-supplier">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Nombre de proveedor</div>
                   <div className="px-4 py-3 bg-background">
                     <FormField
@@ -743,7 +744,7 @@ function PurchaseOrderForm({
                 </div>
 
                 {/* Enviar a */}
-                <div className="grid grid-cols-[200px_1fr]">
+                <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Enviar a</div>
                   <div className="px-4 py-3 bg-background">
                     <div className="flex items-center justify-between">
@@ -784,7 +785,7 @@ function PurchaseOrderForm({
                 </div>
 
                 {/* Fecha prevista */}
-                <div className="grid grid-cols-[200px_1fr]">
+                <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Fecha prevista</div>
                   <div className="px-4 py-3 bg-background">
                     <FormField
@@ -823,7 +824,7 @@ function PurchaseOrderForm({
                 </div>
 
                 {/* Notas */}
-                <div className="grid grid-cols-[200px_1fr]">
+                <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Notas</div>
                   <div className="px-4 py-3 bg-background">
                     <FormField
