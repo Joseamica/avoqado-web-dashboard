@@ -1,6 +1,8 @@
 import { useCallback, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { toast } from '@/hooks/use-toast'
 import { onboardingStateService, type OnboardingStateMap } from '@/services/onboardingState.service'
 
 /**
@@ -41,7 +43,9 @@ export function useOnboardingStateMap() {
  *  - `isLoaded`: `true` after the initial fetch completes — use this to avoid
  *    flashing dismissable UI before hydration.
  *  - `setValue(next)`: optimistically updates the cache and PUTs to the API.
- *    Rolls back on failure so the UI stays consistent.
+ *    Rolls back on failure so the UI stays consistent. Pass `{ warnOnError: true }`
+ *    when the person tapped something: otherwise it just comes back with no explanation.
+ *    Automatic writes (tour progress, auto-marks) stay silent.
  *  - `clear()`: deletes the key (back to default).
  */
 export function useOnboardingKey<T = unknown>(
@@ -50,11 +54,12 @@ export function useOnboardingKey<T = unknown>(
 ): {
   value: T
   isLoaded: boolean
-  setValue: (next: T) => void
+  setValue: (next: T, options?: { warnOnError?: boolean }) => void
   clear: () => void
 } {
   const { venueId } = useCurrentVenue()
   const queryClient = useQueryClient()
+  const { t } = useTranslation('common')
   const { data, isFetched } = useOnboardingStateMap()
 
   const value = useMemo<T>(() => {
@@ -65,11 +70,11 @@ export function useOnboardingKey<T = unknown>(
   const queryKey = useMemo(() => ['onboarding-state', venueId], [venueId])
 
   const setMutation = useMutation({
-    mutationFn: async (next: T) => {
+    mutationFn: async ({ next }: { next: T; warnOnError?: boolean }) => {
       if (!venueId) throw new Error('No active venue')
       await onboardingStateService.set(venueId, key, next)
     },
-    onMutate: async (next: T) => {
+    onMutate: async ({ next }) => {
       await queryClient.cancelQueries({ queryKey })
       const previous = queryClient.getQueryData<OnboardingStateMap>(queryKey)
       queryClient.setQueryData<OnboardingStateMap>(queryKey, {
@@ -78,9 +83,13 @@ export function useOnboardingKey<T = unknown>(
       })
       return { previous }
     },
-    onError: (_err, _next, ctx) => {
+    // Aquí y no en `mutate(..., { onError })`: ése se pierde si otra escritura sale antes de que ésta conteste.
+    onError: (_err, { warnOnError }, ctx) => {
       if (ctx?.previous) {
         queryClient.setQueryData(queryKey, ctx.previous)
+      }
+      if (warnOnError) {
+        toast({ title: t('onboardingSaveFailed.title'), description: t('onboardingSaveFailed.description'), variant: 'destructive' })
       }
     },
     // Trust the optimistic update; don't re-fetch after every write.
@@ -106,7 +115,10 @@ export function useOnboardingKey<T = unknown>(
     },
   })
 
-  const setValue = useCallback((next: T) => setMutation.mutate(next), [setMutation])
+  const setValue = useCallback(
+    (next: T, options?: { warnOnError?: boolean }) => setMutation.mutate({ next, ...options }),
+    [setMutation],
+  )
   const clear = useCallback(() => clearMutation.mutate(), [clearMutation])
 
   return {

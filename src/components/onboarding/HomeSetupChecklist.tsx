@@ -133,17 +133,20 @@ export function HomeSetupChecklist() {
   )
   const allDone = doneCount === visibleSteps.length
 
-  const patch = (next: Partial<ChecklistState>) => {
-    setValue({ ...state, ...next })
+  const patch = (next: Partial<ChecklistState>, options?: { warnOnError?: boolean }) => {
+    setValue({ ...state, ...next }, options)
   }
 
   const markDone = (id: StepId) => {
-    patch({
-      steps: {
-        ...state.steps,
-        [id]: { done: true, doneAt: new Date().toISOString() },
+    patch(
+      {
+        steps: {
+          ...state.steps,
+          [id]: { done: true, doneAt: new Date().toISOString() },
+        },
       },
-    })
+      { warnOnError: true },
+    )
   }
 
   const handleStart = (step: StepConfig) => {
@@ -194,7 +197,7 @@ export function HomeSetupChecklist() {
         <h2 className="text-2xl font-semibold tracking-tight">{t('newHome.setup.title')}</h2>
         <button
           type="button"
-          onClick={() => patch({ dismissed: true })}
+          onClick={() => patch({ dismissed: true }, { warnOnError: true })}
           className={cn(
             'cursor-pointer text-sm underline-offset-4 hover:underline',
             'text-background/60 hover:text-background',

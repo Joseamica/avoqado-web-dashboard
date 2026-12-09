@@ -691,5 +691,9 @@
   },
   "numberInput": {
     "commaNotTyped": "The comma was not typed. Use a period for decimals (1.5); write thousands without a comma (1500)."
+  },
+  "onboardingSaveFailed": {
+    "title": "Couldn't save",
+    "description": "Please try again in a moment."
   }
 }
