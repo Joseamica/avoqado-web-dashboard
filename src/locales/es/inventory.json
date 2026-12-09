@@ -219,6 +219,15 @@
       "shelfLifeDays": "El número de días que este ingrediente se mantiene fresco después de recibirlo. Esto se usa para calcular automáticamente las fechas de vencimiento de cada lote que recibas. Por ejemplo, si la leche tiene una vida útil de 7 días, un lote recibido hoy vencerá en 7 días.",
       "producedInHouse": "Pan, salsas o lo que preparan ustedes y va dentro de otra receta. Aparece en «Registrar producción». Su costo ya va en la receta del producto que lo vende: puedes dejarlo en $0."
     },
+    "ivaCompra": {
+      "label": "IVA de compra",
+      "help": "Lo usa la orden de compra para estimar el IVA. El real es el de la factura.",
+      "options": {
+        "IVA_16": "16 %",
+        "IVA_0": "Tasa 0 %",
+        "EXENTO": "Exento"
+      }
+    },
     "costCalculator": {
       "sectionTitle": "Costo y Compra",
       "toggle": "Calculadora de costo",
