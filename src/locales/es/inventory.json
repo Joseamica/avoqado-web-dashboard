@@ -1457,6 +1457,9 @@
     "runNowFailed": "No se pudo ejecutar el reorden. Intenta de nuevo.",
     "runNowDone_one": "{{count}} orden lista para revisar",
     "runNowDone_other": "{{count}} órdenes listas para revisar",
+    "runNowBelowMinimum_one": "{{count}} insumo no se pidió: el pedido a su proveedor queda bajo su pedido mínimo.",
+    "runNowBelowMinimum_other": "{{count}} insumos no se pidieron: el pedido a su proveedor queda bajo su pedido mínimo.",
+    "belowSupplierMinimum": "Bajo el pedido mínimo de {{supplier}}: faltan {{missing}}. No se pide hasta juntarlo.",
     "urgency": {
       "LOW": "Baja",
       "MEDIUM": "Media",
