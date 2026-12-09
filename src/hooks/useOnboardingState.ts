@@ -130,10 +130,7 @@ export function useOnboardingKey<T = unknown>(
     },
   })
 
-  const setValue = useCallback(
-    (next: T, options?: { warnOnError?: boolean }) => setMutation.mutate({ next, ...options }),
-    [setMutation],
-  )
+  const setValue = useCallback((next: T, options?: { warnOnError?: boolean }) => setMutation.mutate({ next, ...options }), [setMutation])
   const clear = useCallback(() => clearMutation.mutate(), [clearMutation])
 
   return {
