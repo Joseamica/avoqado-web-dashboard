@@ -1197,6 +1197,8 @@
       "AUTO_RECHARGE_SETTINGS_UPDATED": "Recarga automática actualizada",
       "AUTO_REORDER_CONFIG_UPDATED": "Config. de reorden automático actualizada",
       "AUTO_REORDER_PO_CREATED": "Reorden automático creado",
+      "AUTO_REORDER_EMAIL_RESEND_REQUESTED": "Reenvío del correo al proveedor",
+      "AUTO_REORDER_EMAIL_RESEND_RESULT": "Resultado del reenvío al proveedor",
       "AUTO_REORDER_RUN": "Reorden automático ejecutado",
       "BIRTHDAY_AUTOMATION_DISABLED": "Felicitación de cumpleaños apagada",
       "BIRTHDAY_AUTOMATION_ENABLED": "Felicitación de cumpleaños prendida",
