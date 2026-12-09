@@ -369,11 +369,19 @@ export const purchaseOrderService = {
       timeout: 8_000,
     })
     // Un 200 con otro cuerpo (la página de un portal de WiFi, un proxy) es una lectura fallida: el aviso no se enseña, y lo
-    // que no trae su lista de órdenes, cada una con su id y su folio, no llega a pintarse (Codex r3 #8 y r4 #4).
+    // que no trae su lista de órdenes, cada una con los tipos que el aviso pinta, no llega a pintarse (Codex r3 #8, r4 #4 y r5 #4).
     const lista: unknown = data?.data
     if (!Array.isArray(lista)) throw new Error('Respuesta inesperada de lo ya pedido')
-    const esOrden = (o: unknown) =>
-      !!o && typeof (o as { id?: unknown }).id === 'string' && typeof (o as { orderNumber?: unknown }).orderNumber === 'string'
+    const esOrden = (o: unknown) => {
+      const x = o as Partial<Record<keyof OrdenQueYaLoTrae, unknown>> | null
+      return (
+        !!x &&
+        [x.id, x.orderNumber, x.status, x.unit].every(v => typeof v === 'string') &&
+        typeof x.pendiente === 'number' &&
+        Number.isFinite(x.pendiente) &&
+        (x.presentationName == null || typeof x.presentationName === 'string')
+      )
+    }
     return lista.filter((a): a is ArticuloYaPedido => {
       const ordenes: unknown = (a as ArticuloYaPedido | null)?.ordenes
       return Array.isArray(ordenes) && ordenes.every(esOrden)

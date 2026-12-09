@@ -191,6 +191,21 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
     expect(getOnOrder.mock.calls[1][1]).toEqual({ rawMaterialIds: ['cafe'], productIds: [] })
   })
 
+  it('🔴 cambiar un renglón repetido por otro artículo que ya está en la orden también vuelve a leer (Codex r5 #5)', async () => {
+    const sal = (pendiente: number) => ({ rawMaterialId: 'sal', productId: null, totalDeOrdenes: 1, ordenes: [orden('12', { pendiente })] })
+    getOnOrder.mockResolvedValueOnce([sal(30)] as never)
+    getOnOrder.mockResolvedValueOnce([sal(4)] as never)
+    const { repintar } = pintar(<Renglones items={[{ rawMaterialId: 'harina' }, { rawMaterialId: 'sal' }, { rawMaterialId: 'harina' }]} />)
+    expect(await screen.findByRole('status')).toHaveTextContent('30')
+
+    // Mismos dos artículos distintos y mismos tres renglones: sólo cambió cuál va en el tercero.
+    repintar(<Renglones items={[{ rawMaterialId: 'harina' }, { rawMaterialId: 'sal' }, { rawMaterialId: 'sal' }]} />)
+
+    await waitFor(() => expect(getOnOrder).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getAllByRole('status')).toHaveLength(2))
+    for (const aviso of screen.getAllByRole('status')) expect(aviso).toHaveTextContent('4')
+  })
+
   it('al cambiar de artículo no arrastra el aviso del anterior', async () => {
     getOnOrder.mockImplementation(async (_venue, filtro) =>
       filtro.rawMaterialIds?.includes('cafe')

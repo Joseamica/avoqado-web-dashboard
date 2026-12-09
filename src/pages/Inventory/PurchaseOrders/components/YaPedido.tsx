@@ -32,8 +32,9 @@ export function useYaPedido(venueId: string | undefined, items: Renglon[], exclu
   const conArticulo = items.map(llaveDe).filter(Boolean)
   const llaves = [...new Set(conArticulo)].sort().join(',')
   const { data, isError, isFetching, dataUpdatedAt } = useQuery({
-    // Con cuántos renglones: agregar el MISMO artículo en otro renglón también es «cambiar los artículos» (Codex r4 #5).
-    queryKey: ['purchase-orders-on-order', venueId, excludeOrderId ?? null, llaves, conArticulo.length],
+    // Renglón por renglón, en su orden: repetir un artículo o cambiar un renglón por otro que ya está en la orden también es
+    // «cambiar los artículos» (Codex r4 #5 y r5 #5). La pregunta sigue siendo una por artículo (`llaves`).
+    queryKey: ['purchase-orders-on-order', venueId, excludeOrderId ?? null, conArticulo.join(',')],
     queryFn: async ({ signal }) => {
       const todas = llaves.split(',')
       const lotes = Array.from({ length: Math.ceil(todas.length / LOTE) }, (_, k) => todas.slice(k * LOTE, (k + 1) * LOTE))

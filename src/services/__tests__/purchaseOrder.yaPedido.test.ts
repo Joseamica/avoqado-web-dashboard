@@ -70,3 +70,28 @@ it('un artículo con una orden mal formada (nula o sin folio) tampoco llega a la
 
   expect(await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a', 'b', 'c'] })).toEqual([bueno])
 })
+
+it('🔴 una orden con la cantidad, la unidad o el estado de otro tipo tampoco llega a pintarse (Codex r5 #4)', async () => {
+  const orden = { id: 'o1', orderNumber: 'OC-1', status: 'SENT', pendiente: 2, unit: 'KILOGRAM', presentationName: null }
+  const bueno = { rawMaterialId: 'a', productId: null, totalDeOrdenes: 1, ordenes: [orden] }
+  const malas = [
+    { ...orden, pendiente: { valor: 2 } },
+    { ...orden, pendiente: '2' },
+    { ...orden, pendiente: null },
+    { ...orden, unit: 7 },
+    { ...orden, status: null },
+    { ...orden, presentationName: { nombre: 'Caja' } },
+  ]
+  api.defaults.adapter = async config => ({
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+    data: {
+      success: true,
+      data: [...malas.map((o, k) => ({ rawMaterialId: `m${k}`, productId: null, totalDeOrdenes: 1, ordenes: [o] })), bueno],
+    },
+  })
+
+  expect(await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a'] })).toEqual([bueno])
+})
