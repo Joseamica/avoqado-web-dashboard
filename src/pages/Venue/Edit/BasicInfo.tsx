@@ -890,6 +890,7 @@ export default function BasicInfo() {
                               checked={form.watch('operationalRole') === 'CEDIS' ? false : field.value}
                               onCheckedChange={field.onChange}
                               disabled={!canEdit || form.watch('operationalRole') === 'CEDIS'}
+                              className="data-[state=unchecked]:border-border data-[state=unchecked]:bg-muted-foreground/30"
                               data-tour="venue-sales-enabled"
                             />
                           </FormControl>
