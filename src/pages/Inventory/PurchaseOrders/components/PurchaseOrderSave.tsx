@@ -63,8 +63,11 @@ export function usePurchaseOrderSave<T>({
     mutationFn: send,
     networkMode: 'always',
     retry: false,
-    onError: (error, { venueId }) => {
-      if (guardadoSinConfirmar(error)) void client.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+    // Sin acuse, o con un 409 (la orden ya no es la que se abrió), lo que está en pantalla puede ser viejo: se vuelve a leer.
+    onError: (error, { venueId, orderId }) => {
+      if (!guardadoSinConfirmar(error) && (error as { response?: SaveErrorResponse }).response?.status !== 409) return
+      void client.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+      if (orderId) void client.invalidateQueries({ queryKey: ['purchase-order', venueId, orderId] })
     },
     onSuccess: (response, { venueId, orderId }) => {
       void client.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
