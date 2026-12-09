@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
@@ -53,8 +53,19 @@ export default function AutoReorderSettings() {
   const config = { ...data?.config, ...changes }
   // D56: pendiente es lo que difiere de lo guardado.
   const hasChanges = Object.keys(sinGuardar(changes, data?.config)).length > 0
-  // D56: lo que una relectura ya trae guardado se olvida: si no, pisaría después lo que guarde otra persona.
-  useEffect(() => setChanges(prev => sinGuardar(prev, data?.config)), [data?.config])
+  // D56: lo que se mandó sin respuesta y una relectura ya trae guardado se olvida: si no, pisaría después lo que guarde otra
+  // persona. Lo tecleado y nunca mandado no se toca: «Guardar» manda lo que se ve.
+  const sinConfirmar = useRef<Partial<AutoReorderConfig>>({})
+  useEffect(() => {
+    const mandado = sinConfirmar.current
+    if (!Object.keys(mandado).length) return
+    const sigue = sinGuardar(mandado, data?.config)
+    sinConfirmar.current = sigue
+    setChanges(prev =>
+      Object.fromEntries(Object.entries(prev).filter(([k, v]) => k in sigue || mandado[k as keyof AutoReorderConfig] !== v)),
+    )
+    // Con la hora de la lectura y no con sus datos: una relectura que trae lo mismo también cuenta.
+  }, [settingsQuery.dataUpdatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // D43: un tope que no se pudo leer (NaN) no se guarda; vacío es «Sin tope». Cero o negativo los rechaza el SERVIDOR.
   const topeLegible = config.dailyCapMxn == null || config.dailyCapMxn > 0
@@ -78,10 +89,14 @@ export default function AutoReorderSettings() {
     mutationFn: (submitted: Partial<AutoReorderConfig>) => updateAutoReorderSettings(venueId!, submitted),
     networkMode: 'always',
     retry: false,
-    onSuccess: () => releer(),
-    onError: (err: any) => {
+    onSuccess: () => {
+      sinConfirmar.current = {}
+      releer()
+    },
+    onError: (err: any, submitted) => {
       // D56: sin respuesta o con un 5xx el cambio pudo quedar. No se afirma que falló: se relee.
       if (isAxiosError(err) && esRespuestaDudosa(err)) {
+        sinConfirmar.current = { ...sinConfirmar.current, ...submitted }
         releer()
         toast({ title: t('autoReorder.saveUnconfirmed'), variant: 'destructive' })
         return

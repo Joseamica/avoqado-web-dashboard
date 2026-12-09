@@ -164,6 +164,19 @@ it('#2: el cambio que sí quedó se olvida: no pisa después el de otra persona'
   expect(put.mock.calls[1][1]).toEqual({ minUrgency: 'HIGH' })
 })
 
+it('#2: lo tecleado y nunca mandado se queda aunque otra persona guarde lo mismo: «Guardar» manda lo que se ve', async () => {
+  put.mockResolvedValue({ data: { config: { enabled: true, dailyCapMxn: 500, minUrgency: 'HIGH' } } })
+  const { user, client } = await abrir()
+  await user.type(screen.getByRole('textbox'), '500')
+  await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
+  // Otra persona guarda ese mismo tope y la pantalla vuelve a leer. Si después lo sube, esta pestaña sigue enseñando $500.
+  vi.mocked(getAutoReorderSettings).mockResolvedValue({ ...encendido, config: { ...encendido.config, dailyCapMxn: 500 } })
+  await act(() => client.invalidateQueries({ queryKey: ['autoReorderSettings', 'ven1'] }))
+  await user.click(screen.getByRole('button', { name: 'autoReorder.save' }))
+  await waitFor(() => expect(put).toHaveBeenCalled())
+  expect(put.mock.calls[0][1]).toEqual({ dailyCapMxn: 500, minUrgency: 'HIGH' })
+})
+
 it('#4: un tope descomunal no se guarda como «Sin tope»', async () => {
   await abrir()
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '9'.repeat(400) } })
