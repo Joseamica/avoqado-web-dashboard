@@ -34,7 +34,9 @@ export function EditPurchaseOrderFees({
       onClose()
     },
   })
-  const valid = [taxRate, commissionRate].every(n => Number.isFinite(n) && n >= 0 && n <= 100)
+  // D8: en una orden por renglón el IVA sale de cada renglón; aquí sólo se cambia la comisión y no se manda `taxRate`.
+  const porRenglon = order.ivaPorRenglon === true
+  const valid = (porRenglon ? [commissionRate] : [taxRate, commissionRate]).every(n => Number.isFinite(n) && n >= 0 && n <= 100)
 
   return (
     <Dialog
@@ -45,15 +47,17 @@ export function EditPurchaseOrderFees({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t('actions.editFeesTitle')}</DialogTitle>
-          <DialogDescription>{t('actions.editFeesDescription')}</DialogDescription>
+          <DialogTitle>{t(porRenglon ? 'actions.editCommissionTitle' : 'actions.editFeesTitle')}</DialogTitle>
+          <DialogDescription>{t(porRenglon ? 'actions.editCommissionDescription' : 'actions.editFeesDescription')}</DialogDescription>
         </DialogHeader>
         {guardar.feedback}
         <fieldset className="space-y-4 py-4" disabled={guardar.blocked}>
-          <div className="space-y-2">
-            <Label htmlFor="taxRate">{t('actions.taxRate')}</Label>
-            <CampoNumero id="taxRate" value={taxRate} onChange={value => setTaxRate(value ?? 0)} maxDecimales={2} />
-          </div>
+          {!porRenglon && (
+            <div className="space-y-2">
+              <Label htmlFor="taxRate">{t('actions.taxRate')}</Label>
+              <CampoNumero id="taxRate" value={taxRate} onChange={value => setTaxRate(value ?? 0)} maxDecimales={2} />
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="commissionRate">{t('actions.commissionRate')}</Label>
             <CampoNumero id="commissionRate" value={commissionRate} onChange={value => setCommissionRate(value ?? 0)} maxDecimales={2} />
@@ -70,7 +74,7 @@ export function EditPurchaseOrderFees({
             onClick={() =>
               guardar.save(venueId, order.id, {
                 version: order.updatedAt,
-                taxRate: tasaDeCuatroDecimales(taxRate / 100),
+                ...(!porRenglon && { taxRate: tasaDeCuatroDecimales(taxRate / 100) }),
                 commissionRate: tasaDeCuatroDecimales(commissionRate / 100),
               })
             }

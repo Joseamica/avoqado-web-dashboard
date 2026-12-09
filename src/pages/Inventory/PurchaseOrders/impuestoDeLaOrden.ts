@@ -81,5 +81,70 @@ function deLaTasa(centavos: number, tasa: number | string) {
   return Math.sign(producto) * Math.floor((Math.abs(producto) + 5000) / 10000)
 }
 
+// D8 (hz:b269897f:D8): IVA de compra por renglón. Los tres tratamientos que ofrece compras (el CHECK de la base).
+export type IvaCompra = 'IVA_16' | 'IVA_0' | 'EXENTO'
+
+/** Lo que dice el documento de cada tratamiento (spec). El texto en pantalla pasa por `t()` donde se muestre. */
+export const ETIQUETA_IVA_COMPRA: Record<IvaCompra, string> = { IVA_16: '16 %', IVA_0: 'Tasa 0 %', EXENTO: 'Exento' }
+
+/**
+ * El IVA de compra de un PRODUCTO de reventa sale de su IVA de venta, con la MISMA tabla que el SERVIDOR (`COMPRA_DEL_PRODUCTO`):
+ * 8 % de frontera y los bloqueados se compran al 16 %; «no objeto» se compra exento. Sin dato o desconocido NO supone 16 %: el
+ * renglón se queda sin IVA hasta tener uno.
+ */
+const COMPRA_DEL_PRODUCTO = new Map<string, IvaCompra>([
+  ['IVA_16', 'IVA_16'],
+  ['IVA_0', 'IVA_0'],
+  ['EXENTO', 'EXENTO'],
+  ['NO_OBJETO', 'EXENTO'],
+  ['IVA_8', 'IVA_16'],
+  ['BLOQUEADO_03', 'IVA_16'],
+  ['BLOQUEADO_04', 'IVA_16'],
+])
+export const ivaDeCompraDelProducto = (ivaTratamiento?: string | null): IvaCompra | undefined =>
+  ivaTratamiento ? COMPRA_DEL_PRODUCTO.get(ivaTratamiento) : undefined
+
+// IVA_0 y EXENTO valen lo mismo: sólo cambia lo que dice el documento. Tasa en diezmilésimos (16 % = 1600).
+const DIEZMILESIMAS_DE_IVA: Record<IvaCompra, number> = { IVA_16: 1600, IVA_0: 0, EXENTO: 0 }
+
+/**
+ * La cuenta de una orden por renglón, gemela de `calcularTotalesPorRenglon` del SERVIDOR (a ese centavo). IVA = Σ por tasa DISTINTA
+ * de (Σ importes de esa tasa × tasa, al centavo): se agrupa por el VALOR de la tasa, no por el tratamiento (0 % y exento comparten
+ * fila) y se redondea una vez por tasa, nunca renglón por renglón. Con una sola tasa da lo mismo que `totalesDeLaOrden`.
+ * `tasa` es la que se guarda en la cabecera para los lectores viejos: la común; si hay varias, la efectiva a 4 decimales; con
+ * subtotal 0, la mayor presente. Todo en centavos enteros; sale en pesos.
+ */
+export function totalesPorRenglon(renglones: Array<{ cantidad: number; precio: number; iva: IvaCompra }>, comision: number | string = 0) {
+  const bases = new Map<number, number>() // diezmilésimas de la tasa → centavos de base
+  for (const r of renglones) {
+    const tasa = DIEZMILESIMAS_DE_IVA[r.iva]
+    bases.set(tasa, (bases.get(tasa) ?? 0) + centavosDelRenglon(r.cantidad, r.precio))
+  }
+  const porTasa = [...bases]
+    .sort(([a], [b]) => b - a) // la de 16 % primero: orden estable para el detalle
+    .map(([tasa, base]) => ({ tasa, base, impuesto: deLaTasa(base, tasa / 10000) }))
+
+  const subtotal = porTasa.reduce((suma, f) => suma + f.base, 0)
+  const impuesto = porTasa.reduce((suma, f) => suma + f.impuesto, 0)
+  const deComision = deLaTasa(subtotal, comision)
+
+  let tasa = 0
+  if (porTasa.length === 1 || (porTasa.length > 1 && subtotal === 0)) tasa = porTasa[0].tasa / 10000
+  else if (porTasa.length > 1) {
+    // impuesto / subtotal a 4 decimales, la mitad hacia arriba; en BigInt porque centavos × 10,000 pasa de 2^53 en órdenes enormes
+    const diezmilesimas = (BigInt(impuesto) * BigInt(20000) + BigInt(subtotal)) / (BigInt(2) * BigInt(subtotal))
+    tasa = Number(diezmilesimas) / 10000
+  }
+
+  return {
+    subtotal: subtotal / 100,
+    impuesto: impuesto / 100,
+    comision: deComision / 100,
+    total: (subtotal + impuesto + deComision) / 100,
+    tasa,
+    porTasa: porTasa.map(f => ({ tasa: f.tasa / 10000, base: f.base / 100, impuesto: f.impuesto / 100 })),
+  }
+}
+
 /** Los estados en que el SERVIDOR acepta «Editar tarifas» (`updatePurchaseOrderFees`): borrador y enviada. */
 export const tarifasEditables = (status: string | undefined) => status === 'DRAFT' || status === 'SENT'
