@@ -186,6 +186,7 @@
     "pdfDownloaded": "PDF downloaded",
     "pdfError": "Error generating PDF",
     "saveAsPDF": "Save as PDF",
+    "generatingPDF": "Generating PDF…",
     "saveAsCSV": "Save as CSV file",
     "csvDownloaded": "CSV downloaded",
     "sendEmail": "Send as email",
