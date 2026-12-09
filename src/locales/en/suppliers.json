@@ -27,6 +27,9 @@
     "emailPlaceholder": "contact@supplier.com",
     "zipCode": "ZIP Code",
     "zipCodePlaceholder": "12345",
+    "minimumOrder": "Minimum Order (MXN, tax included)",
+    "minimumOrderPlaceholder": "No minimum",
+    "minimumOrderHelp": "Optional. A purchase from this supplier below this amount can't be created, and auto-reorder won't prepare it until it is reached. Empty = no minimum.",
     "notes": "Notes",
     "notesPlaceholder": "Additional notes about this supplier"
   },

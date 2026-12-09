@@ -119,6 +119,8 @@ const VisionGlobal: React.FC = () => {
 
   // CEDIS (Codex r3 #5, hz:ddfcd1d0:D5): el almacén no vende; no cuenta en «Tiendas Activas» ni en el Top 5.
   const tiendas = useMemo(() => (venues ?? []).filter(v => v.operationalRole !== 'CEDIS'), [venues])
+  // Top 5 por ventas del periodo (el servidor las manda por sucursal); sin esto salía por orden alfabético (hz:f32fb920:D8).
+  const top5 = useMemo(() => [...tiendas].sort((a, b) => (b.metrics?.revenue || 0) - (a.metrics?.revenue || 0)).slice(0, 5), [tiendas])
 
   // Calculate aggregate metrics from venues
   const metrics = useMemo(() => {
@@ -134,7 +136,8 @@ const VisionGlobal: React.FC = () => {
     return {
       totalSales: venues.reduce((sum, v) => sum + (v.metrics?.revenue || 0), 0),
       totalTransactions: venues.reduce((sum, v) => sum + (v.metrics?.orderCount || 0), 0),
-      activeStores: tiendas.filter(v => v.status === 'ACTIVE').length,
+      // salesEnabled sólo falta en un SERVIDOR viejo: ahí cuenta como activa, igual que hoy.
+      activeStores: tiendas.filter(v => v.status === 'ACTIVE' && v.salesEnabled !== false).length,
       totalStaff: venues.reduce((sum, v) => sum + (v.metrics?.staffCount || 0), 0),
     }
   }, [venues, tiendas])
@@ -278,7 +281,7 @@ const VisionGlobal: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-2">
-              {tiendas.slice(0, 5).map((venue, index) => (
+              {top5.map((venue, index) => (
                 <div
                   key={venue.id}
                   className="flex items-center justify-between p-3 rounded-xl hover:bg-muted/50 transition-colors cursor-pointer"

@@ -233,26 +233,37 @@ export default function BasicInfo() {
     }
   }, [venue, form])
 
+  // hz:f32fb920:D5: el botón «Guardar» se apaga con el estado de la mutación, que llega un render después del toque; dos clics en
+  // el mismo instante mandaban dos PUT iguales. Este candado se cierra en el mismo toque (la validación del formulario es asíncrona).
+  const guardando = useRef(false)
   const saveVenue = useMutation({
     mutationFn: async (data: BasicInfoFormValues) => {
       const papelCambio = data.operationalRole !== (venue?.operationalRole || 'STORE')
       const ventasCambio = data.salesEnabled !== (venue?.salesEnabled ?? true)
+      // hz:f32fb920:D5: cada dato sólo si ESE cambió respecto de lo que esta pantalla leyó. Una pestaña abierta antes de que otra
+      // guardara no pisa nombre, dirección ni tipo con lo viejo al guardar otra cosa (igual que las ventas y el papel).
+      const guardado = {
+        name: venue?.name || '',
+        address: venue?.address || '',
+        city: venue?.city || '',
+        state: venue?.state || '',
+        country: venue?.country || 'MX',
+        zipCode: venue?.zipCode || '',
+        type: coerceBusinessType(venue?.type),
+        timezone: venue?.timezone || 'America/Mexico_City',
+        currency: venue?.currency || 'MXN',
+        latitude: venue?.latitude ?? null,
+        longitude: venue?.longitude ?? null,
+      }
+      const cambiados = Object.fromEntries(
+        (Object.keys(guardado) as (keyof typeof guardado)[]).filter(k => data[k] !== guardado[k]).map(k => [k, data[k]]),
+      )
       const venueData = {
-        name: data.name,
-        address: data.address,
-        city: data.city,
-        state: data.state,
-        country: data.country,
-        zipCode: data.zipCode,
-        type: data.type,
+        ...cambiados,
         // hz:ddfcd1d0:D5 (Codex r11 #2 y r12 #2): cada uno sólo si ESE cambió; si no, una pestaña vieja prendería otra vez unas ventas
         // que el dueño apagó en otra sesión (también al cambiar sólo el papel).
         ...(papelCambio ? { operationalRole: data.operationalRole } : {}),
         ...(ventasCambio ? { salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled } : {}),
-        timezone: data.timezone,
-        currency: data.currency,
-        latitude: data.latitude,
-        longitude: data.longitude,
       }
 
       // Save venue basic info only - enableShifts is handled by separate mutation
@@ -281,6 +292,10 @@ export default function BasicInfo() {
           </ToastAction>
         ),
       })
+    },
+    // hz:f32fb920:D5: el candado del doble clic se abre cuando el guardado termina, bien o mal.
+    onSettled: () => {
+      guardando.current = false
     },
     onError: (error: any, data) => {
       // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
@@ -590,6 +605,12 @@ export default function BasicInfo() {
   const saveVenueRef = useRef(saveVenue)
   formRef.current = form
   saveVenueRef.current = saveVenue
+  // Un solo camino de envío para el botón «Guardar» y para Enter dentro del formulario.
+  const enviar = useRef((formValues: BasicInfoFormValues) => {
+    if (guardando.current) return
+    guardando.current = true
+    saveVenueRef.current.mutate(formValues)
+  })
 
   const handleSave = useCallback(() => {
     const onInvalid = (errors: FieldErrors<BasicInfoFormValues>) => {
@@ -602,10 +623,7 @@ export default function BasicInfo() {
         variant: 'destructive',
       })
     }
-    const onSubmit = (formValues: BasicInfoFormValues) => {
-      saveVenueRef.current.mutate(formValues)
-    }
-    formRef.current.handleSubmit(onSubmit, onInvalid)()
+    formRef.current.handleSubmit(enviar.current, onInvalid)()
   }, [toast])
 
   const handleCancel = useCallback(() => {
@@ -774,9 +792,7 @@ export default function BasicInfo() {
               </div>
             )}
             <form
-              onSubmit={form.handleSubmit(formValues => {
-                saveVenueRef.current.mutate(formValues)
-              })}
+              onSubmit={form.handleSubmit(formValues => enviar.current(formValues))}
               className="space-y-8"
             >
               <fieldset disabled={!canEdit} className={!canEdit ? 'opacity-80' : undefined}>
@@ -890,6 +906,7 @@ export default function BasicInfo() {
                               checked={form.watch('operationalRole') === 'CEDIS' ? false : field.value}
                               onCheckedChange={field.onChange}
                               disabled={!canEdit || form.watch('operationalRole') === 'CEDIS'}
+                              className="data-[state=unchecked]:border-border data-[state=unchecked]:bg-muted-foreground/30"
                               data-tour="venue-sales-enabled"
                             />
                           </FormControl>
