@@ -1,8 +1,17 @@
-import type { PurchaseOrder } from '@/services/purchaseOrder.service'
+import { PurchaseOrderStatus, type PurchaseOrder } from '@/services/purchaseOrder.service'
+
+/**
+ * La única regla de «¿se pueden editar sus renglones?»: borrador o rechazada. La usan «Editar» del detalle y el del menú de la
+ * lista (D8, hz:b269897f:D8). «Editar tarifas» tiene otra (admite también enviada) y no pasa por aquí.
+ */
+export const puedeEditarRenglones = (order: Pick<PurchaseOrder, 'status'>) =>
+  order.status === PurchaseOrderStatus.DRAFT || order.status === PurchaseOrderStatus.REJECTED
 
 /**
  * Lo que «Duplicar» le pasa al asistente, igual desde la lista que desde la orden. Antes cada pantalla armaba su
  * copia y se les iban campos distintos (D49: la presentación del renglón; la lista, además, la dirección de envío).
+ * Siempre se arma con la orden recién leída por su id: `rawMaterial` y `product` llevan su IVA de compra vigente
+ * (`ivaCompra`, `ivaCompraTraducido`), también si el artículo ya está inactivo.
  */
 export const datosParaDuplicar = (po: PurchaseOrder) => ({
   supplierId: po.supplierId,

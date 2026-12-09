@@ -134,7 +134,8 @@
     "ivaEstimado": "Estimated VAT",
     "totalEstimado": "Estimated total",
     "ivaPendiente": "VAT…",
-    "articuloInactivo": "This item is no longer active: change it or remove it",
+    "articuloInactivo": "This ingredient is no longer active: change it or remove it",
+    "productoInactivo": "This item is no longer active: change it or remove it",
     "catalogoNoLeido": "Could not read the catalog",
     "reintentarCatalogo": "Retry",
     "ivaCompra": {
@@ -348,7 +349,7 @@
     "detailReloadFailed": "We couldn’t refresh the order. Retry to enable Edit and Edit fees.",
     "loadingOrderForEdit": "Loading the current order…",
     "couldNotReadCurrentOrder": "We couldn’t load the current order.",
-    "orderCanNoLongerBeEdited": "The current order status no longer allows this edit.",
+    "orderCanNoLongerBeEdited": "This order can no longer be edited",
     "currentOrder": "Current version of {{folio}} · {{estado}} · Total {{total}} · Note {{nota}} · VAT {{iva}}% · Commission {{comision}}%",
     "currentOrderItems": "Current line items",
     "currentOrderItem": "{{nombre}} · {{cantidad}} × ${{precio}}",

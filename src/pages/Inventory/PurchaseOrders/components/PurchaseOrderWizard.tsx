@@ -228,10 +228,12 @@ function PurchaseOrderForm({
               // sin esto, editar o duplicar una orden comprada en cajas la devolvería
               // a unidad base y el costo del lote saldría inflado por el factor
               presentationName: item.presentationName ?? undefined,
-              // D8: al editar una orden por renglón, el IVA VIGENTE del artículo, del detalle que se acaba de releer. Al duplicar
-              // no: se toma del catálogo que se lea al abrir.
+              // D8: al editar una orden por renglón o al duplicar cualquiera, el IVA VIGENTE del artículo, del detalle que se acaba de
+              // releer (también si el artículo ya está inactivo). Sin él (servidor viejo), el renglón lo toma del catálogo al abrir.
               ivaCompra:
-                isEditMode && porRenglon ? (item.rawMaterial?.ivaCompra ?? item.product?.ivaCompraTraducido ?? undefined) : undefined,
+                (isEditMode && porRenglon) || isDuplicateMode
+                  ? (item.rawMaterial?.ivaCompra ?? item.product?.ivaCompraTraducido ?? undefined)
+                  : undefined,
             })) || [],
         }
       : {
@@ -282,6 +284,7 @@ function PurchaseOrderForm({
   const {
     data: rawMaterials,
     isError: insumosConError,
+    isFetching: insumosLeyendo,
     isFetchedAfterMount: insumosLeidosAlAbrir,
     refetch: releerInsumos,
   } = useQuery({
@@ -302,6 +305,7 @@ function PurchaseOrderForm({
   const {
     data: productosComprables,
     isError: productosConError,
+    isFetching: productosLeyendo,
     isFetchedAfterMount: productosLeidosAlAbrir,
     refetch: releerProductos,
   } = useQuery({
@@ -437,9 +441,12 @@ function PurchaseOrderForm({
 
   // D8: el IVA de cada renglón con artículo. Mientras uno no lo tenga, no se guarda y el resumen no inventa un IVA.
   const estadoDelIva = (item: { rawMaterialId?: string; productId?: string; ivaCompra?: IvaCompra }): EstadoDelIva => {
+    // La celda y el formulario nunca discrepan: sólo se enseña el IVA que el renglón ya trae escrito.
     if (item.ivaCompra) return item.ivaCompra
-    if (item.productId ? productosFrescos : insumosFrescos) return ivaFresco(item) ?? 'inactivo'
-    return (item.productId ? productosConError : insumosConError) ? 'error' : 'pendiente'
+    if (item.productId ? productosFrescos : insumosFrescos) return ivaFresco(item) ? 'pendiente' : 'inactivo' // lo escribe el efecto de arriba
+    // Con «Reintentar» leyendo otra vez, el error viejo ya no aplica.
+    const falla = item.productId ? productosConError && !productosLeyendo : insumosConError && !insumosLeyendo
+    return falla ? 'error' : 'pendiente'
   }
   const estados = porRenglon ? new Map(itemsToSave.map(({ item, index }) => [index, estadoDelIva(item)])) : undefined
   const ivaPendiente = !!estados && [...estados.values()].some(estado => !ivaConocido(estado))
@@ -1064,7 +1071,9 @@ function PurchaseOrderForm({
                               ) : estado === 'pendiente' ? (
                                 <span className="text-muted-foreground">{t('wizard.ivaPendiente')}</span>
                               ) : estado === 'inactivo' ? (
-                                <span className="text-destructive">{t('wizard.articuloInactivo')}</span>
+                                <span className="text-destructive">
+                                  {t(item?.productId ? 'wizard.productoInactivo' : 'wizard.articuloInactivo')}
+                                </span>
                               ) : (
                                 <span className="text-destructive">
                                   {t('wizard.catalogoNoLeido')}{' '}

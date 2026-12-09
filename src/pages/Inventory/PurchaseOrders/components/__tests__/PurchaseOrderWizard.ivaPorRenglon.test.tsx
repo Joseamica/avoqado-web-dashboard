@@ -23,6 +23,27 @@ vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers:
 vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() }, getRawMaterialPresentations: vi.fn() }))
 vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
 const toast = vi.hoisted(() => vi.fn())
+// Prueba 3a: mientras `retener.activo`, la escritura del IVA en el formulario espera; así se ve qué enseña la celda en ese hueco.
+const retener = vi.hoisted(() => ({ activo: false, pendientes: [] as Array<() => void> }))
+vi.mock('react-hook-form', async importOriginal => {
+  const real = await importOriginal<typeof import('react-hook-form')>()
+  return {
+    ...real,
+    useForm: ((...args: Parameters<typeof real.useForm>) => {
+      const form = real.useForm(...args)
+      const original = form.setValue as typeof form.setValue & { retenido?: boolean }
+      if (!original.retenido) {
+        const envuelto = ((name: string, ...resto: unknown[]) => {
+          if (retener.activo && /\.ivaCompra$/.test(name)) retener.pendientes.push(() => (original as never as (...a: unknown[]) => void)(name, ...resto))
+          else (original as never as (...a: unknown[]) => void)(name, ...resto)
+        }) as typeof form.setValue & { retenido?: boolean }
+        envuelto.retenido = true
+        form.setValue = envuelto
+      }
+      return form
+    }) as typeof real.useForm,
+  }
+})
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/services/purchaseOrder.service', async importOriginal => {
   const real = await importOriginal<typeof import('@/services/purchaseOrder.service')>()
@@ -418,5 +439,78 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     const dto = vi.mocked(purchaseOrderService.updatePurchaseOrder).mock.calls[0][2]
     expect(dto.items![0]).not.toHaveProperty('ivaCompra')
     expect(dto.taxRate).toBe(0)
+  })
+
+  // --- Task 15b: arreglos de la revisión de 15a ---
+  const duplicado = (renglon: object) => ({
+    id: 'po1',
+    supplierId: 'sup1',
+    taxRate: 0,
+    commissionRate: 0,
+    items: [{ quantityOrdered: '1', unitPrice: '100', unit: 'KILOGRAM', ...renglon }],
+  })
+
+  it('(a) el artículo ya está en el catálogo fresco pero su IVA aún no se escribe en el renglón: la celda dice «IVA…» y no el valor', async () => {
+    const lento = diferida<unknown>()
+    vi.mocked(rawMaterialsApi.getAll).mockReturnValue(lento.promesa as never)
+    abrir(cliente(), {
+      mode: 'create',
+      duplicateFrom: duplicado({ rawMaterialId: 'tortilla', rawMaterial: insumo('tortilla', 'Tortilla') }),
+    })
+    expect(await within(filas()[0]).findByText('IVA…')).toBeInTheDocument()
+
+    retener.activo = true
+    try {
+      await act(async () => lento.resolver(catalogo(tortilla())))
+      await waitFor(() => expect(retener.pendientes.length).toBeGreaterThan(0))
+      expect(within(filas()[0]).getByText('IVA…')).toBeInTheDocument()
+      expect(within(filas()[0]).queryByText('Tasa 0 %')).not.toBeInTheDocument()
+      expect(crear()).toBeDisabled()
+    } finally {
+      retener.activo = false
+    }
+    await act(async () => retener.pendientes.splice(0).forEach(escribir => escribir()))
+    expect(await within(filas()[0]).findByText('Tasa 0 %')).toBeInTheDocument()
+    expect(crear()).toBeEnabled()
+  })
+
+  it('(b) mientras «Reintentar» vuelve a leer el catálogo, la celda dice «IVA…» y no el texto del error viejo', async () => {
+    const user = userEvent.setup()
+    const client = cliente()
+    client.setQueryData(CLAVE_INSUMOS, catalogo(tortilla('IVA_16')).data)
+    vi.mocked(rawMaterialsApi.getAll).mockRejectedValueOnce(new Error('Network Error'))
+    abrir(client)
+    await elegirArticulo(user, 0, /Tortilla/)
+    capturar(0, '1', '100')
+    expect(await within(filas()[0]).findByText('No se pudo leer el catálogo')).toBeInTheDocument()
+
+    const lectura = diferida<unknown>()
+    vi.mocked(rawMaterialsApi.getAll).mockReturnValue(lectura.promesa as never)
+    await user.click(within(filas()[0]).getByRole('button', { name: 'Reintentar' }))
+    expect(await within(filas()[0]).findByText('IVA…')).toBeInTheDocument()
+    expect(screen.queryByText('No se pudo leer el catálogo')).not.toBeInTheDocument()
+
+    await act(async () => lectura.resolver(catalogo(tortilla('IVA_0'))))
+    expect(await within(filas()[0]).findByText('Tasa 0 %')).toBeInTheDocument()
+  })
+
+  it('(c) un renglón de MERCANCÍA cuyo IVA no se puede saber dice «Este artículo ya no está activo…»; el de insumo conserva «Este insumo…»', async () => {
+    abrir(cliente(), {
+      mode: 'create',
+      duplicateFrom: duplicado({ productId: 'playera', product: { id: 'playera', name: 'Playera', unit: 'UNIT' }, unit: 'UNIT' }),
+    })
+    expect(await within(filas()[0]).findByText('Este artículo ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
+    expect(screen.queryByText('Este insumo ya no está activo: cámbialo o quítalo')).not.toBeInTheDocument()
+    expect(crear()).toBeDisabled()
+  })
+
+  it('duplicar toma el IVA del renglón de la orden de origen, aunque el insumo ya no esté en el catálogo de activos', async () => {
+    abrir(cliente(), {
+      mode: 'create',
+      duplicateFrom: duplicado({ rawMaterialId: 'sal', rawMaterial: insumo('sal', 'Sal', 'EXENTO') }),
+    })
+    expect(await within(filas()[0]).findByText('Exento')).toBeInTheDocument()
+    expect(screen.queryByText('IVA…')).not.toBeInTheDocument()
+    await waitFor(() => expect(crear()).toBeEnabled())
   })
 })

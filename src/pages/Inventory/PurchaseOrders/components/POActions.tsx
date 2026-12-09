@@ -24,7 +24,7 @@ import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } f
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
 import { PurchaseOrderOpening } from './PurchaseOrderOpening'
-import { datosParaDuplicar } from '../duplicarOrden'
+import { datosParaDuplicar, puedeEditarRenglones } from '../duplicarOrden'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,6 +67,7 @@ export function POActions({
   const [showUndoReceiveDialog, setShowUndoReceiveDialog] = useState(false)
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
   const [editOrderId, setEditOrderId] = useState<string>()
+  const [duplicateOrderId, setDuplicateOrderId] = useState<string>()
   const [cancelReason, setCancelReason] = useState('')
   const [rejectReason, setRejectReason] = useState('')
 
@@ -259,14 +260,9 @@ export function POActions({
     if (!recargando && venueId) setEditOrderId(purchaseOrder.id)
   }
 
-  // Duplicate PO - navigate back to list with data in sessionStorage
+  // «Duplicar» lee la orden otra vez (no usa la que ya está en pantalla, que puede ir vieja) y abre el asistente aquí mismo.
   const handleDuplicate = () => {
-    // console.log('🔄 Duplicating order from detail:', purchaseOrder)
-    const duplicateData = datosParaDuplicar(purchaseOrder)
-    // console.log('💾 Saving to sessionStorage:', duplicateData)
-    sessionStorage.setItem('duplicatePOData', JSON.stringify(duplicateData))
-    // console.log('🔙 Navigating back to list')
-    navigate(`${fullBasePath}/inventory/purchase-orders`)
+    if (venueId) setDuplicateOrderId(purchaseOrder.id)
   }
 
   // Save as PDF - generate PDF from backend
@@ -675,7 +671,7 @@ export function POActions({
           target={{ venueId, orderId: editOrderId }}
           title={t('edit')}
           onClose={() => setEditOrderId(undefined)}
-          canEdit={order => order.status === PurchaseOrderStatus.DRAFT || order.status === PurchaseOrderStatus.REJECTED}
+          canEdit={puedeEditarRenglones}
         >
           {(order, operationId) => (
             <PurchaseOrderWizard
@@ -684,6 +680,26 @@ export function POActions({
               onClose={() => setEditOrderId(undefined)}
               purchaseOrder={order}
               mode="edit"
+            />
+          )}
+        </PurchaseOrderOpening>
+      )}
+
+      {/* Duplicar: abre para cualquier estado, con la orden recién leída */}
+      {venueId && duplicateOrderId === purchaseOrder.id && (
+        <PurchaseOrderOpening
+          target={{ venueId, orderId: duplicateOrderId }}
+          title={t('actions.duplicate')}
+          onClose={() => setDuplicateOrderId(undefined)}
+          canEdit={() => true}
+        >
+          {(order, operationId) => (
+            <PurchaseOrderWizard
+              open
+              operationId={operationId}
+              onClose={() => setDuplicateOrderId(undefined)}
+              duplicateFrom={datosParaDuplicar(order)}
+              mode="create"
             />
           )}
         </PurchaseOrderOpening>
