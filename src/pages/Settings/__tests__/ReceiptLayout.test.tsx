@@ -236,7 +236,7 @@ describe('ReceiptLayout (sección de Ajustes)', () => {
 
     const terminales = screen.getByTestId('receipt-layout-terminals')
     expect(terminales).toHaveTextContent('devices.terminalsTitle:1')
-    expect(terminales).toHaveTextContent('devices.comingSoon')
+    expect(terminales).toHaveTextContent('devices.onlyTexts')
     expect(terminales).toHaveTextContent('Terminal 2')
     // Sin versión a propósito: ponerla invitaría a actualizar, que aquí no cambia nada.
     expect(terminales).not.toHaveTextContent('2.9.2')
@@ -263,7 +263,7 @@ describe('ReceiptLayout (sección de Ajustes)', () => {
     expect(donde).toHaveTextContent('where.pos')
     expect(donde).toHaveTextContent('where.available')
     expect(donde).toHaveTextContent('where.terminals')
-    expect(donde).toHaveTextContent('where.comingSoon')
+    expect(donde).toHaveTextContent('where.onlyTexts')
     expect(screen.queryByTestId('receipt-layout-banners')).toBeNull()
   })
 
