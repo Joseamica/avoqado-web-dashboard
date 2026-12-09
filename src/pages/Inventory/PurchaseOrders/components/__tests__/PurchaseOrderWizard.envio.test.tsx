@@ -110,6 +110,38 @@ describe('Orden de compra: lo que se manda al crear', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
+  it('🔴 D54: con la consulta del aviso caída se crea la orden igual, sin aviso y sin mensaje de error (Codex r2 #7)', async () => {
+    vi.mocked(purchaseOrderService.getOnOrder).mockRejectedValue(new Error('sin red'))
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={original} />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(purchaseOrderService.getOnOrder).toHaveBeenCalled())
+
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(toast.mock.calls.filter(([t]) => t?.variant === 'destructive')).toEqual([])
+  })
+
+  it('🔴 D54: con la consulta del aviso sin contestar (red lenta) también se crea la orden', async () => {
+    vi.mocked(purchaseOrderService.getOnOrder).mockReturnValue(new Promise(() => {}) as never)
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={original} />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(purchaseOrderService.getOnOrder).toHaveBeenCalled())
+
+    await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
+
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+  })
+
   it('🔴 duplicar conserva comisión y presentación, la fecha es el día del negocio y sale UN aviso (D48, D49)', async () => {
     const user = userEvent.setup()
     render(

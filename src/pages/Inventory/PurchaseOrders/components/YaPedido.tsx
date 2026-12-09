@@ -15,6 +15,12 @@ type Renglon = { rawMaterialId?: string | null; productId?: string | null }
 
 /** El servidor acepta hasta 100 artículos por consulta: una orden más larga se pregunta por lotes. */
 const LOTE = 100
+/**
+ * Con la pestaña a la vista se relee cada minuto; atrás, no. Al volver, lo leído hace más de esto ya pudo recibirse o
+ * cancelarse: no se enseña mientras llega la lectura nueva (Codex r2 #2). Mayor que el minuto del refresco, para que el
+ * refresco normal no haga parpadear el aviso.
+ */
+const VIGENCIA_MS = 90_000
 const llaveDe = (r: Renglon) => (r.rawMaterialId ? `rm:${r.rawMaterialId}` : r.productId ? `p:${r.productId}` : '')
 
 /**
@@ -24,7 +30,7 @@ const llaveDe = (r: Renglon) => (r.rawMaterialId ? `rm:${r.rawMaterialId}` : r.p
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su aviso viajan juntos
 export function useYaPedido(venueId: string | undefined, items: Renglon[], excludeOrderId?: string) {
   const llaves = [...new Set(items.map(llaveDe).filter(Boolean))].sort().join(',')
-  const { data, isError } = useQuery({
+  const { data, isError, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ['purchase-orders-on-order', venueId, excludeOrderId ?? null, llaves],
     queryFn: async ({ signal }) => {
       const todas = llaves.split(',')
@@ -52,8 +58,10 @@ export function useYaPedido(venueId: string | undefined, items: Renglon[], exclu
     retry: false,
   })
 
-  // Una lectura que falló no deja a la vista el aviso anterior: pudo recibirse o cancelarse mientras tanto.
-  const porLlave = useMemo(() => new Map((isError ? [] : (data ?? [])).map(a => [llaveDe(a), a] as const)), [data, isError])
+  // Una lectura que falló, o una vieja con la nueva todavía en camino, no deja a la vista el aviso anterior: pudo recibirse
+  // o cancelarse mientras tanto.
+  const sinDato = isError || (isFetching && Date.now() - dataUpdatedAt > VIGENCIA_MS)
+  const porLlave = useMemo(() => new Map((sinDato ? [] : (data ?? [])).map(a => [llaveDe(a), a] as const)), [data, sinDato])
   return useCallback((item: Renglon | undefined) => (item ? porLlave.get(llaveDe(item)) : undefined), [porLlave])
 }
 

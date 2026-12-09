@@ -139,6 +139,40 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
   })
 
+  it('🔴 al volver a la pestaña tras un rato, no deja a la vista la cantidad vieja mientras llega la lectura nueva (Codex r2 #2)', async () => {
+    getOnOrder.mockResolvedValueOnce([{ rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12')] }] as never)
+    const { client } = pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
+    await screen.findByRole('status')
+
+    // Pasan 5 minutos con la pestaña atrás (ahí no se refresca) y, mientras, el almacén recibe la orden.
+    const ahora = Date.now()
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(ahora + 5 * 60_000)
+    let llegar: (v: ArticuloYaPedido[]) => void = () => {}
+    getOnOrder.mockReturnValue(new Promise<ArticuloYaPedido[]>(r => (llegar = r)) as never)
+    void client.refetchQueries({ queryKey: ['purchase-orders-on-order'] })
+
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+
+    llegar([{ rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12', { pendiente: 10 })] }] as never)
+    expect(await screen.findByRole('status')).toHaveTextContent('"quantity":"10"')
+    reloj.mockRestore()
+  })
+
+  it('el refresco de cada minuto no hace parpadear el aviso (la lectura anterior sigue a la vista mientras llega la nueva)', async () => {
+    getOnOrder.mockResolvedValueOnce([{ rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12')] }] as never)
+    const { client } = pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
+    await screen.findByRole('status')
+
+    const ahora = Date.now()
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(ahora + 60_000)
+    getOnOrder.mockReturnValue(new Promise(() => {}) as never)
+    void client.refetchQueries({ queryKey: ['purchase-orders-on-order'] })
+
+    await waitFor(() => expect(getOnOrder).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    reloj.mockRestore()
+  })
+
   it('al cambiar de artículo no arrastra el aviso del anterior', async () => {
     getOnOrder.mockImplementation(async (_venue, filtro) =>
       filtro.rawMaterialIds?.includes('cafe')

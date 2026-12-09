@@ -363,6 +363,10 @@ export const purchaseOrderService = {
         excludeOrderId: filtro.excludeOrderId,
       },
       signal,
+      // Es un aviso opcional: si la sesión venció o no hay red, la compra sigue igual (no saca de la captura), y con plazo
+      // propio para que una lectura colgada no deje a la vista un dato viejo (Codex r2 #2 y #3).
+      deFondo: true,
+      timeout: 8_000,
     })
     return data.data
   },

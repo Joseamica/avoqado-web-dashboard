@@ -76,6 +76,13 @@ declare module 'axios' {
      * `false` = NO se repite aunque sea PUT/PATCH/DELETE (una escritura que no aguanta repetirse, p. ej. un «alternar»).
      */
     repetible?: boolean
+    /**
+     * D54: `true` = lectura OPCIONAL en segundo plano (un aviso que se refresca solo). Si falla, la pantalla sigue como si no
+     * existiera: un 401 no manda a iniciar sesión (se perdería lo que la persona tiene capturado; su siguiente clic sí la
+     * manda), un corte de red no prende «Servidor no disponible» y la petición no se repite sola. Quien la llama trata el
+     * error como «sin dato».
+     */
+    deFondo?: boolean
   }
 }
 
@@ -149,6 +156,9 @@ api.interceptors.response.use(
   },
   async error => {
     const config = error.config
+
+    // D54: una lectura de fondo que falla no le cambia nada a la pantalla (ver `deFondo`).
+    if (config?.deFondo) return Promise.reject(error)
 
     // Network error = server unreachable (not 4xx/5xx which means server IS reachable)
     const isNetworkError = !error.response && (
