@@ -206,6 +206,20 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
     for (const aviso of screen.getAllByRole('status')) expect(aviso).toHaveTextContent('4')
   })
 
+  it('🔴 si pintar el aviso truena (un total que no es número), el renglón sigue en pie y sólo no hay aviso (Codex r6 #4)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const raro = { rawMaterialId: 'cafe', productId: null, totalDeOrdenes: { toString: null }, ordenes: [orden('12')] }
+    render(
+      <div data-testid="renglon">
+        <span>Cantidad</span>
+        <AvisoYaPedido pedido={raro as never} orderBasePath="/venues/tienda/inventory/purchase-orders" />
+      </div>,
+    )
+    expect(screen.getByTestId('renglon')).toHaveTextContent('Cantidad')
+    expect(screen.queryByRole('status')).toBeNull()
+    error.mockRestore()
+  })
+
   it('al cambiar de artículo no arrastra el aviso del anterior', async () => {
     getOnOrder.mockImplementation(async (_venue, filtro) =>
       filtro.rawMaterialIds?.includes('cafe')

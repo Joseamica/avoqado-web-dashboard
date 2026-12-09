@@ -16,12 +16,18 @@ it('🔴 sale a la ruta del aviso (un solo /api/v1), de fondo, con plazo y los i
   let vista: InternalAxiosRequestConfig | undefined
   api.defaults.adapter = async config => {
     vista = config
-    return { status: 200, statusText: 'OK', headers: {}, config, data: { success: true, data: [{ rawMaterialId: 'a', ordenes: [] }] } }
+    return {
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+      data: { success: true, data: [{ rawMaterialId: 'a', totalDeOrdenes: 0, ordenes: [] }] },
+    }
   }
 
   const datos = await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a', 'b'], productIds: [], excludeOrderId: 'po1' })
 
-  expect(datos).toEqual([{ rawMaterialId: 'a', ordenes: [] }])
+  expect(datos).toEqual([{ rawMaterialId: 'a', totalDeOrdenes: 0, ordenes: [] }])
   expect(vista?.url).toBe('/api/v1/dashboard/venues/v1/inventory/purchase-orders/on-order')
   expect(vista?.params).toEqual({ rawMaterialIds: 'a,b', productIds: undefined, excludeOrderId: 'po1' })
   expect(vista?.deFondo).toBe(true)
@@ -91,6 +97,25 @@ it('🔴 una orden con la cantidad, la unidad o el estado de otro tipo tampoco l
       success: true,
       data: [...malas.map((o, k) => ({ rawMaterialId: `m${k}`, productId: null, totalDeOrdenes: 1, ordenes: [o] })), bueno],
     },
+  })
+
+  expect(await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a'] })).toEqual([bueno])
+})
+
+it('🔴 un artículo cuyo total de órdenes no es un número tampoco llega a pintarse (Codex r6 #4)', async () => {
+  const orden = { id: 'o1', orderNumber: 'OC-1', status: 'SENT', pendiente: 2, unit: 'KILOGRAM', presentationName: null }
+  const bueno = { rawMaterialId: 'a', productId: null, totalDeOrdenes: 1, ordenes: [orden] }
+  const malos = [{ toString: null }, '1', null, undefined].map((totalDeOrdenes, k) => ({
+    ...bueno,
+    rawMaterialId: `m${k}`,
+    totalDeOrdenes,
+  }))
+  api.defaults.adapter = async config => ({
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+    data: { success: true, data: [...malos, bueno] },
   })
 
   expect(await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a'] })).toEqual([bueno])

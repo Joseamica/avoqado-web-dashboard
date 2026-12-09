@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { PackageSearch } from 'lucide-react'
-import { useCallback, useMemo } from 'react'
+import { Component, type ReactNode, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
@@ -69,7 +69,30 @@ export function useYaPedido(venueId: string | undefined, items: Renglon[], exclu
   return useCallback((item: Renglon | undefined) => (item ? porLlave.get(llaveDe(item)) : undefined), [porLlave])
 }
 
-export function AvisoYaPedido({ pedido, orderBasePath }: { pedido?: ArticuloYaPedido; orderBasePath: string }) {
+type PropsDelAviso = { pedido?: ArticuloYaPedido; orderBasePath: string }
+
+/**
+ * El aviso es opcional y nunca tumba la captura: si pintarlo truena (una respuesta rara que pasó el filtro del servicio),
+ * ese renglón sólo se queda sin aviso (Codex r6 #4). Barrera propia y mínima: la general de la app pinta una pantalla
+ * completa de error y arranca i18n al importarse.
+ */
+class SinAvisoSiTruena extends Component<{ children: ReactNode }, { fallo: boolean }> {
+  state = { fallo: false }
+  static getDerivedStateFromError = () => ({ fallo: true })
+  render() {
+    return this.state.fallo ? null : this.props.children
+  }
+}
+
+export function AvisoYaPedido(props: PropsDelAviso) {
+  return (
+    <SinAvisoSiTruena>
+      <Aviso {...props} />
+    </SinAvisoSiTruena>
+  )
+}
+
+function Aviso({ pedido, orderBasePath }: PropsDelAviso) {
   const { t } = useTranslation('purchaseOrders')
   const { getShortLabel } = useUnitTranslation()
   if (!pedido?.ordenes.length) return null
