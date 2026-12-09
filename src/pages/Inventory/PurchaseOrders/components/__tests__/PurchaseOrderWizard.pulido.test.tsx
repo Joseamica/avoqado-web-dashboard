@@ -67,6 +67,18 @@ describe('Orden de compra: pulido', () => {
     expect(guardar()).toBeEnabled()
   })
 
+  it('#18: reintentar sin red un guardado en duda no afirma que no se guardó', async () => {
+    vi.mocked(purchaseOrderService.createPurchaseOrder)
+      .mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'))
+      .mockRejectedValue(new AxiosError('Offline', 'ERR_INTERNET_DISCONNECTED'))
+    const user = abrir()
+    await user.click(guardar())
+    await user.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'common:errors.offline', variant: 'destructive' }))
+    expect(toast).not.toHaveBeenCalledWith({ description: 'messages.saveOffline', variant: 'destructive' })
+    expect(screen.getByText('messages.unconfirmedSave')).toBeInTheDocument()
+  })
+
   it.each([
     ['cantidad', { quantityOrdered: 0 }, 'items.0.quantityOrdered', 'validation.invalidQuantity'],
     ['precio', { unitPrice: 0 }, 'items.0.unitPrice', 'validation.invalidPrice'],

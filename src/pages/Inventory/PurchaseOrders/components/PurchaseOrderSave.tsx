@@ -84,9 +84,10 @@ export function usePurchaseOrderSave<T>({
         const response = (error as { response?: SaveErrorResponse } | null)?.response
         const code = response?.data?.code
         const status = response?.status
-        // No salió del navegador: no hay nada que confirmar, y una duda o un aviso anterior sigue como estaba.
+        // No salió del navegador: una duda o un aviso anterior sigue como estaba. Y con una duda abierta no se afirma que la
+        // orden no se guardó: el primer intento pudo llegar.
         if ((error as { code?: string }).code === 'ERR_INTERNET_DISCONNECTED') {
-          toast({ description: t('messages.saveOffline'), variant: 'destructive' })
+          toast({ description: t(uncertain ? 'common:errors.offline' : 'messages.saveOffline'), variant: 'destructive' })
           return
         }
         const message =
