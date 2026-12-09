@@ -691,5 +691,9 @@
   },
   "numberInput": {
     "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500)."
+  },
+  "onboardingSaveFailed": {
+    "title": "No se pudo guardar",
+    "description": "Inténtalo otra vez en un momento."
   }
 }
