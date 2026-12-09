@@ -6,7 +6,7 @@ import { useToast } from '@/hooks/use-toast'
 import { llaveNueva } from '@/lib/llaveDeEnvio'
 import { formatPrice, getCurrentPurchaseOrder, guardadoSinConfirmar, nombreDelRenglon } from '@/services/purchaseOrder.service'
 
-type DuplicateOrder = { id: string; orderNumber: string; createdAt?: string }
+type DuplicateOrder = { id: string; orderNumber: string; createdAt?: string; matchingIds?: string[] }
 type SaveErrorResponse = { status?: number; data?: { code?: string; message?: string; details?: Partial<DuplicateOrder> } }
 
 type SaveResponse = { data?: { id?: string; orderNumber?: string } }
@@ -117,7 +117,7 @@ export function usePurchaseOrderSave<T>({
           if (typeof order?.id === 'string' && typeof order.orderNumber === 'string') {
             setDuplicate({
               attempt: sent,
-              reviewed: [...(request.data.allowDuplicateOf ?? []), order.id],
+              reviewed: [...(request.data.allowDuplicateOf ?? []), ...(order.matchingIds ?? [order.id])],
               order: { id: order.id, orderNumber: order.orderNumber, createdAt: order.createdAt },
             })
             return
