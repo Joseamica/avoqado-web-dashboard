@@ -53,3 +53,20 @@ it('un artículo sin su lista de órdenes no llega a la pantalla', async () => {
 
   expect(await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a', 'b'] })).toEqual([bueno])
 })
+
+it('un artículo con una orden mal formada (nula o sin folio) tampoco llega a la pantalla (Codex r4 #4)', async () => {
+  const orden = { id: 'o1', orderNumber: 'OC-1', status: 'SENT', pendiente: 2, unit: 'KILOGRAM', presentationName: null }
+  const bueno = { rawMaterialId: 'a', productId: null, totalDeOrdenes: 1, ordenes: [orden] }
+  api.defaults.adapter = async config => ({
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    config,
+    data: {
+      success: true,
+      data: [{ rawMaterialId: 'b', ordenes: [null] }, { rawMaterialId: 'c', ordenes: [{ id: 'o2' }] }, bueno],
+    },
+  })
+
+  expect(await purchaseOrderService.getOnOrder('v1', { rawMaterialIds: ['a', 'b', 'c'] })).toEqual([bueno])
+})

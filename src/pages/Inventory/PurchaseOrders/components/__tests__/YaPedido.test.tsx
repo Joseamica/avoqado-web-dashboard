@@ -158,7 +158,7 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
     reloj.mockRestore()
   })
 
-  it('🔴 con el formulario abierto no se relee solo: se lee al cambiar los artículos y al volver a la pestaña (dirección B)', async () => {
+  it('🔴 con el formulario abierto no se relee solo aunque pasen 5 minutos (dirección B)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       getOnOrder.mockResolvedValue([{ rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12')] }] as never)
@@ -172,6 +172,23 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('🔴 agregar el MISMO artículo en otro renglón también vuelve a leer: no deja la cantidad de antes (Codex r4 #5)', async () => {
+    getOnOrder.mockResolvedValueOnce([{ rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12')] }] as never)
+    getOnOrder.mockResolvedValueOnce([
+      { rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12', { pendiente: 5 })] },
+    ] as never)
+    const { repintar } = pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
+    expect(await screen.findByRole('status')).toHaveTextContent('30')
+
+    repintar(<Renglones items={[{ rawMaterialId: 'cafe' }, { rawMaterialId: 'cafe' }]} />)
+
+    await waitFor(() => expect(getOnOrder).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getAllByRole('status')).toHaveLength(2))
+    for (const aviso of screen.getAllByRole('status')) expect(aviso).toHaveTextContent('5')
+    // Sigue siendo UNA pregunta por artículo, no una por renglón.
+    expect(getOnOrder.mock.calls[1][1]).toEqual({ rawMaterialIds: ['cafe'], productIds: [] })
   })
 
   it('al cambiar de artículo no arrastra el aviso del anterior', async () => {

@@ -29,9 +29,11 @@ const llaveDe = (r: Renglon) => (r.rawMaterialId ? `rm:${r.rawMaterialId}` : r.p
  */
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su aviso viajan juntos
 export function useYaPedido(venueId: string | undefined, items: Renglon[], excludeOrderId?: string) {
-  const llaves = [...new Set(items.map(llaveDe).filter(Boolean))].sort().join(',')
+  const conArticulo = items.map(llaveDe).filter(Boolean)
+  const llaves = [...new Set(conArticulo)].sort().join(',')
   const { data, isError, isFetching, dataUpdatedAt } = useQuery({
-    queryKey: ['purchase-orders-on-order', venueId, excludeOrderId ?? null, llaves],
+    // Con cuántos renglones: agregar el MISMO artículo en otro renglón también es «cambiar los artículos» (Codex r4 #5).
+    queryKey: ['purchase-orders-on-order', venueId, excludeOrderId ?? null, llaves, conArticulo.length],
     queryFn: async ({ signal }) => {
       const todas = llaves.split(',')
       const lotes = Array.from({ length: Math.ceil(todas.length / LOTE) }, (_, k) => todas.slice(k * LOTE, (k + 1) * LOTE))

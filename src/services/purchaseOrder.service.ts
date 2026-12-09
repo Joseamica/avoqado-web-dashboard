@@ -369,10 +369,15 @@ export const purchaseOrderService = {
       timeout: 8_000,
     })
     // Un 200 con otro cuerpo (la página de un portal de WiFi, un proxy) es una lectura fallida: el aviso no se enseña, y lo
-    // que no trae su lista de órdenes no llega a pintarse (Codex r3 #8).
+    // que no trae su lista de órdenes, cada una con su id y su folio, no llega a pintarse (Codex r3 #8 y r4 #4).
     const lista: unknown = data?.data
     if (!Array.isArray(lista)) throw new Error('Respuesta inesperada de lo ya pedido')
-    return lista.filter((a): a is ArticuloYaPedido => !!a && Array.isArray((a as ArticuloYaPedido).ordenes))
+    const esOrden = (o: unknown) =>
+      !!o && typeof (o as { id?: unknown }).id === 'string' && typeof (o as { orderNumber?: unknown }).orderNumber === 'string'
+    return lista.filter((a): a is ArticuloYaPedido => {
+      const ordenes: unknown = (a as ArticuloYaPedido | null)?.ordenes
+      return Array.isArray(ordenes) && ordenes.every(esOrden)
+    })
   },
 
   getPendingPurchaseOrders: async (venueId: string, params: { countOnly: true } | { page: number; search: string }) => {
