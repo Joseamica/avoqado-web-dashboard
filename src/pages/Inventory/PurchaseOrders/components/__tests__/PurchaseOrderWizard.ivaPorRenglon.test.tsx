@@ -554,6 +554,58 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     },
   )
 
+  // R2-2 (Codex código r2): «Sí, crear otra» se apaga con el mismo estado que los botones de guardar.
+  it('R2-2: tras «ya existe una orden igual», si el catálogo se relee sin el insumo, «Sí, crear otra» se apaga y no se manda nada', async () => {
+    const user = userEvent.setup()
+    const client = cliente()
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(tortilla(), insumo('sal', 'Sal', 'IVA_16')) as never)
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details: { id: 'po1', orderNumber: 'OC-1' } } },
+    })
+    abrir(client, { mode: 'create', duplicateFrom: duplicado({ rawMaterialId: 'sal', rawMaterial: insumo('sal', 'Sal', 'EXENTO') }) })
+    await waitFor(() => expect(crear()).toBeEnabled())
+    await user.click(crear())
+    const otraVez = await screen.findByRole('button', { name: 'Sí, crear otra' })
+    expect(otraVez).toBeEnabled()
+
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(tortilla()) as never) // el DUEÑO desactivó la sal
+    await act(async () => client.invalidateQueries({ queryKey: ['raw-materials'] }))
+    expect(await within(filas()[0]).findByText('Este insumo ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
+    expect(otraVez).toBeDisabled()
+    await user.click(otraVez)
+    expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1)
+  })
+
+  // R2-3 (Codex código r2): sin permiso de leer el menú (403), «Duplicar» toma el IVA de la mercancía del detalle, como al editar.
+  const playera = {
+    productId: 'playera',
+    product: { id: 'playera', name: 'Playera', unit: 'UNIT', ivaCompraTraducido: 'IVA_16' },
+    unit: 'UNIT',
+  }
+  it('R2-3: duplicar mercancía con el menú en 403 enseña el IVA del detalle y deja crear la orden', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getProducts).mockRejectedValue({ response: { status: 403, data: {} } })
+    abrir(cliente(), { mode: 'create', duplicateFrom: duplicado(playera) })
+    expect(await within(filas()[0]).findByText('16 %')).toBeInTheDocument()
+    expect(screen.queryByText('No se pudo leer el catálogo')).not.toBeInTheDocument()
+    expect(getProducts).toHaveBeenCalledTimes(1) // un 403 no se reintenta
+    await waitFor(() => expect(crear()).toBeEnabled())
+    await user.click(crear())
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+    expect(enviado().items[0]).toMatchObject({ productId: 'playera', ivaCompra: 'IVA_16' })
+  })
+
+  it('R2-3: con cualquier otro error del menú (500), la mercancía duplicada sigue en «No se pudo leer el catálogo» y no se crea', async () => {
+    vi.mocked(getProducts).mockRejectedValue({ response: { status: 500, data: {} } })
+    const client = cliente()
+    client.setQueryDefaults(['productos-comprables'], { retryDelay: 1 }) // un 500 sí se reintenta (3 veces): sin esperar segundos
+    abrir(client, { mode: 'create', duplicateFrom: duplicado(playera) })
+    expect(await within(filas()[0]).findByText('No se pudo leer el catálogo')).toBeInTheDocument()
+    expect(getProducts).toHaveBeenCalledTimes(4)
+    expect(within(filas()[0]).queryByText('16 %')).not.toBeInTheDocument()
+    expect(crear()).toBeDisabled()
+  })
+
   it('D2: al EDITAR, un insumo que ya no viene en el catálogo conserva el IVA del detalle (no se marca inactivo)', async () => {
     vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(ordenPorRenglon())
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(detergente) as never) // la tortilla ya no está activa

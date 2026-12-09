@@ -5,6 +5,7 @@ import { useForm, useFieldArray, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useAccess } from '@/hooks/use-access'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
@@ -308,6 +309,7 @@ function PurchaseOrderForm({
   const {
     data: productosComprables,
     isError: productosConError,
+    error: errorDeProductos,
     isFetching: productosLeyendo,
     isFetchedAfterMount: productosLeidosAlAbrir,
     refetch: releerProductos,
@@ -319,11 +321,15 @@ function PurchaseOrderForm({
     },
     enabled: !!venue,
     refetchOnMount: 'always',
+    // Sin permiso de leer el menú, reintentar no lo arregla: el renglón de mercancía duplicado sale ya con el IVA del detalle.
+    retry: reintentarSalvoSinPermiso,
   })
 
   // Sólo una lectura que llegó DESPUÉS de abrir (y no falló) da el IVA de un renglón.
   const insumosFrescos = insumosLeidosAlAbrir && !insumosConError ? rawMaterials : undefined
   const productosFrescos = productosLeidosAlAbrir && !productosConError ? productosComprables : undefined
+  // R2-3: quien compra sin permiso de leer el menú recibe 403 en la mercancía; sólo ese error (no un 500 ni la red) cuenta aquí.
+  const menuSinPermiso = (errorDeProductos as { response?: { status?: number } } | null)?.response?.status === 403
   /** El IVA de compra de un artículo según la lectura fresca del catálogo; undefined si no hay lectura fresca o no viene. */
   const ivaFresco = useCallback(
     (articulo: { rawMaterialId?: string; productId?: string }): IvaCompra | undefined => {
@@ -369,34 +375,6 @@ function PurchaseOrderForm({
       void queryClient.invalidateQueries({ queryKey: ['suppliers', venueId] })
     },
   })
-
-  const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
-    operationId,
-    createConfirmation: isEditMode
-      ? undefined
-      : {
-          orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
-          canConfirm: canSubmit && !isCreatingNewSupplier && !esperandoProveedor,
-          onConfirm: attempt => handleSubmit(false, attempt),
-        },
-    send: ({ venueId, orderId, data }) =>
-      orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
-    errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
-    onSuccess: ({ data }) => {
-      toast({
-        ...(data?.orderNumber && !isEditMode ? { title: data.orderNumber } : {}),
-        description: t(isEditMode ? 'messages.updateSuccess' : 'messages.createSuccess'),
-      })
-      onClose()
-      if (!isEditMode && data?.id) onCreated?.(data.id)
-    },
-  })
-
-  const { clearDuplicate } = guardar
-  useEffect(() => {
-    const subscription = form.watch(clearDuplicate)
-    return () => subscription.unsubscribe()
-  }, [form, clearDuplicate])
 
   // D8: un renglón que entró sin IVA (catálogo viejo o en camino) lo toma de la primera lectura fresca; el que ya lo tiene no cambia.
   useEffect(() => {
@@ -450,8 +428,9 @@ function PurchaseOrderForm({
     const falla = item.productId ? productosConError && !productosLeyendo : insumosConError && !insumosLeyendo
     // «Duplicar» crea una orden NUEVA: el IVA que trae el detalle no vale hasta que el catálogo fresco diga que el artículo sigue
     // activo (mientras llega, «IVA…» y no se guarda); si ya no viene, no se puede comprar. Al editar no aplica: ahí el IVA sale
-    // del detalle aunque el artículo esté inactivo (diseño D8).
-    if (isDuplicateMode) {
+    // del detalle aunque el artículo esté inactivo (diseño D8). Tampoco a la mercancía sin permiso de leer el menú (403): ahí el
+    // catálogo nunca va a llegar y, como al editar, vale el IVA del detalle (R2-3).
+    if (isDuplicateMode && !(item.productId && menuSinPermiso)) {
       if (!frescos) return falla ? 'error' : 'pendiente'
       if (!ivaFresco(item)) return 'inactivo'
     }
@@ -476,6 +455,36 @@ function PurchaseOrderForm({
     (savedOrder
       ? { subtotal, impuesto: Number(savedOrder.taxAmount), comision: Number(savedOrder.commission), total: Number(savedOrder.total) }
       : totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden))
+
+  // Va después de `ivaPendiente`: su confirmación del duplicado se apaga con el mismo estado que los botones de guardar.
+  const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
+    operationId,
+    createConfirmation: isEditMode
+      ? undefined
+      : {
+          orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
+          // R2-2: con un IVA por saber (el catálogo se releyó y el artículo ya no está), «Sí, crear otra» también se apaga.
+          canConfirm: canSubmit && !isCreatingNewSupplier && !esperandoProveedor && !ivaPendiente,
+          onConfirm: attempt => handleSubmit(false, attempt),
+        },
+    send: ({ venueId, orderId, data }) =>
+      orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
+    errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
+    onSuccess: ({ data }) => {
+      toast({
+        ...(data?.orderNumber && !isEditMode ? { title: data.orderNumber } : {}),
+        description: t(isEditMode ? 'messages.updateSuccess' : 'messages.createSuccess'),
+      })
+      onClose()
+      if (!isEditMode && data?.id) onCreated?.(data.id)
+    },
+  })
+
+  const { clearDuplicate } = guardar
+  useEffect(() => {
+    const subscription = form.watch(clearDuplicate)
+    return () => subscription.unsubscribe()
+  }, [form, clearDuplicate])
 
   const displayAmount = (amount: number) => (isEditMode ? formatPrice(amount) : `$${amount.toFixed(2)}`)
 
@@ -508,8 +517,9 @@ function PurchaseOrderForm({
       toast({ description: t('validation.noItems'), variant: 'destructive' })
       return
     }
-    // D8: todos los renglones van con su IVA o no sale nada (el botón ya está apagado; esto cubre la confirmación del duplicado).
-    if (porRenglon && validItems.some(item => !item.ivaCompra)) return
+    // D8: todos los renglones van con un IVA conocido, el mismo estado que apaga los botones (R2-2: no basta con que el renglón
+    // traiga uno escrito; al duplicar, el catálogo releído puede decir que el artículo ya no está activo).
+    if (ivaPendiente || (porRenglon && validItems.some(item => !item.ivaCompra))) return
 
     // La tasa que guarda el SERVIDOR, la misma del resumen. Por renglón, la común o la efectiva (la leen los lectores viejos); en
     // cabecera, la de la orden (al editar, el SERVIDOR conserva la suya).
