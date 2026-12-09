@@ -95,4 +95,13 @@ describe('leerConPlazoTotal en D25 (hz:a3cf9914:D25, dirección A)', () => {
     const leer = vi.fn(async (config: { signal?: AbortSignal }) => config.signal)
     expect(await leerConPlazoTotal(leer)({ signal: controlador.signal })).toBe(controlador.signal)
   })
+  it('una lectura cancelada por TanStack no se reintenta', async () => {
+    const controlador = new AbortController()
+    const leer = vi.fn(async () => {
+      controlador.abort()
+      throw { code: 'ERR_CANCELED', message: 'canceled' }
+    })
+    await expect(leerConPlazoTotal(leer)({ signal: controlador.signal })).rejects.toMatchObject({ code: 'ERR_CANCELED' })
+    expect(leer).toHaveBeenCalledTimes(1)
+  })
 })

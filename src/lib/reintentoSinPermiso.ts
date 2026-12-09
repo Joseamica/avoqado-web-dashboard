@@ -38,7 +38,8 @@ export function leerConPlazoTotal<T>(leer: (config: ConfigDeLectura) => Promise<
       } catch (error) {
         const espera = 500 * 2 ** intento
         const plazo = (error as { code?: string } | null)?.code === 'ECONNABORTED'
-        if (plazo || esSinPermiso(error) || intento >= 2 || fin - ahora() <= espera + 1_000) throw error
+        // Cancelada por TanStack (nadie la mira o `cancelQueries`): no se reintenta.
+        if (signal?.aborted || plazo || esSinPermiso(error) || intento >= 2 || fin - ahora() <= espera + 1_000) throw error
         await new Promise(r => setTimeout(r, espera))
       }
     }
