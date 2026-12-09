@@ -414,6 +414,14 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
     await screen.findByText('Tienda Norte')
   })
 
+  it('Visión Global: el almacén (CEDIS) no cuenta en «Tiendas Activas» ni sale en el Top 5 (hz:ddfcd1d0:D5)', async () => {
+    const almacen = { ...TIENDA, id: 's2', name: 'Almacén Central', slug: 'almacen', operationalRole: 'CEDIS' }
+    pintar(<VisionGlobal />, { params: { orgId: 'o1' }, rutas: [[/organizations\/o1\/venues/, [TIENDA, almacen]]] })
+    await screen.findByText('Tienda Norte')
+    expect(seVe('1/1')).toBe(true)
+    expect(screen.queryByText('Almacén Central')).toBeNull()
+  })
+
   it('Recetas de un insumo: no dice «no se usa»', async () => {
     red.colgada = /raw-materials\/m1\/recipes/
     pintar(<RecipeUsageDialog open onOpenChange={() => {}} rawMaterial={{ id: 'm1', name: 'Leche' } as never} onRecipeClick={() => {}} />)
