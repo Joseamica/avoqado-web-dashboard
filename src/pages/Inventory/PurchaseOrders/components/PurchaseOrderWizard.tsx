@@ -420,6 +420,11 @@ function PurchaseOrderForm({
       item => (item.rawMaterialId || item.productId) && !(Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0),
     )
     if (malo >= 0) {
+      // D56: además del número de renglón, se marca y se enfoca el campo que hay que corregir.
+      const cantidadBien = Number(values.items[malo].quantityOrdered) > 0
+      const campo = `items.${malo}.${cantidadBien ? 'unitPrice' : 'quantityOrdered'}` as const
+      form.setError(campo, { message: t(cantidadBien ? 'validation.invalidPrice' : 'validation.invalidQuantity') })
+      form.setFocus(campo)
       toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
       return
     }
@@ -568,8 +573,7 @@ function PurchaseOrderForm({
           const code = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code
           // Un servidor anterior sólo identifica este rechazo por su texto.
           if (code === 'SUPPLIER_NAME_ALREADY_EXISTS' || message?.startsWith('Ya existe un proveedor ')) {
-            // Sólo el aviso: el proveedor se elige en la lista de siempre, que se vuelve a leer para traerlo al día.
-            void queryClient.invalidateQueries({ queryKey: ['suppliers', venue.id] })
+            // Sólo el aviso: el proveedor se elige en la lista de siempre (`onSettled` ya la vuelve a leer).
             setSupplierError(t('wizard.supplierAlreadyExists'))
             return
           }
@@ -666,11 +670,6 @@ function PurchaseOrderForm({
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    onClick={e => {
-                                      e.stopPropagation()
-                                      if (guardar.isSaving()) return
-                                      form.setValue('supplierId', '')
-                                    }}
                                     className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
                                   >
                                     Cambiar
@@ -921,7 +920,7 @@ function PurchaseOrderForm({
                             <FormField
                               control={form.control}
                               name={`items.${index}.quantityOrdered`}
-                              render={({ field }) => (
+                              render={({ field, fieldState }) => (
                                 <FormItem>
                                   <FormControl>
                                     <div className="w-28">
@@ -929,7 +928,11 @@ function PurchaseOrderForm({
                                         maxDecimales={3}
                                         placeholder="0"
                                         value={field.value}
-                                        onChange={field.onChange}
+                                        error={fieldState.error?.message}
+                                        onChange={n => {
+                                          if (fieldState.error) form.clearErrors(field.name)
+                                          field.onChange(n)
+                                        }}
                                         onBlur={field.onBlur}
                                         name={field.name}
                                         ref={field.ref}
@@ -951,7 +954,6 @@ function PurchaseOrderForm({
                                       />
                                     </div>
                                   </FormControl>
-                                  <FormMessage />
                                 </FormItem>
                               )}
                             />
@@ -960,21 +962,24 @@ function PurchaseOrderForm({
                             <FormField
                               control={form.control}
                               name={`items.${index}.unitPrice`}
-                              render={({ field }) => (
+                              render={({ field, fieldState }) => (
                                 <FormItem>
                                   <FormControl>
                                     <CampoNumero
                                       maxDecimales={8}
                                       placeholder="0.00"
                                       value={field.value}
-                                      onChange={field.onChange}
+                                      error={fieldState.error?.message}
+                                      onChange={n => {
+                                        if (fieldState.error) form.clearErrors(field.name)
+                                        field.onChange(n)
+                                      }}
                                       onBlur={field.onBlur}
                                       name={field.name}
                                       ref={field.ref}
                                       className="w-24"
                                     />
                                   </FormControl>
-                                  <FormMessage />
                                 </FormItem>
                               )}
                             />

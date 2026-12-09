@@ -312,6 +312,8 @@ export const LABEL_TYPES: LabelTemplate[] = [
 const purchaseOrderSaveConfig = { repetible: false }
 
 function boundedPurchaseOrderSave() {
+  // D56: sin red la orden no sale del navegador, y así la pantalla puede decir «no se guardó».
+  if (!navigator.onLine) throw new AxiosError('Offline', 'ERR_INTERNET_DISCONNECTED')
   return { ...purchaseOrderSaveConfig, signal: AbortSignal.timeout(20_000) }
 }
 

@@ -84,6 +84,11 @@ export function usePurchaseOrderSave<T>({
         const response = (error as { response?: SaveErrorResponse } | null)?.response
         const code = response?.data?.code
         const status = response?.status
+        // No salió del navegador: no hay nada que confirmar, y una duda o un aviso anterior sigue como estaba.
+        if ((error as { code?: string }).code === 'ERR_INTERNET_DISCONNECTED') {
+          toast({ description: t('messages.saveOffline'), variant: 'destructive' })
+          return
+        }
         const message =
           status != null && status >= 400 && status < 500 && typeof response?.data?.message === 'string'
             ? response.data.message.trim()

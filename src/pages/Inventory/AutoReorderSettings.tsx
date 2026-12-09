@@ -85,14 +85,13 @@ export default function AutoReorderSettings() {
     },
     onError: error => {
       const response = isAxiosError<{ code?: string; message?: string }>(error) ? error.response?.data : undefined
-      const sinRed = error instanceof Error && error.message === 'Offline'
       // D56: sin respuesta o con un 5xx la corrida pudo quedar. No se afirma que falló: se relee la lista.
-      if (!sinRed && esRespuestaDudosa(error)) {
+      if (isAxiosError(error) && esRespuestaDudosa(error)) {
         void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
         toast({ title: t('autoReorder.runNowUnconfirmed'), variant: 'destructive' })
         return
       }
-      const fallback = sinRed ? 'autoReorder.runNowError' : 'autoReorder.runNowFailed'
+      const fallback = error instanceof Error && error.message === 'Offline' ? 'autoReorder.runNowError' : 'autoReorder.runNowFailed'
       const title = response?.code === 'AUTO_REORDER_BUSY' ? t('autoReorder.runNowBusy') : (response?.message ?? t(fallback))
       toast({ title, variant: 'destructive' })
     },

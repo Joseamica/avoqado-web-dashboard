@@ -80,7 +80,7 @@
     "confirmPermissionRequired": "Para confirmar la orden necesitas el permiso de editar órdenes de compra. Pídeselo a tu administrador.",
     "supplierCreated": "Proveedor creado exitosamente",
     "supplierCreateError": "Error al crear el proveedor",
-    "supplierAlreadyExists": "Ese proveedor ya existe. Elígelo de la lista; si no aparece, está desactivado: actívalo en Proveedores.",
+    "supplierAlreadyExists": "Ese proveedor ya existe. Búscalo en la lista (puede tardar unos segundos en aparecer). Si no está, está desactivado: actívalo en Proveedores.",
     "noSuppliers": "No hay proveedores disponibles",
     "supplier": "Proveedor",
     "changeSupplier": "Cambiar",
@@ -134,6 +134,7 @@
     "commissionLine": "Comisión ({{rate}}%)"
   },
   "validation": {
+    "negativeNumber": "No puede ser negativo",
     "supplierRequired": "Debes seleccionar un proveedor",
     "supplierNameRequired": "El nombre del proveedor es requerido",
     "noItems": "Debes agregar al menos un artículo",
@@ -320,6 +321,7 @@
     "categorySelectionNotImplemented": "La selección por categoría estará disponible próximamente"
   },
   "messages": {
+    "saveOffline": "Sin conexión: la orden no se guardó. Vuelve a guardar cuando regrese el internet.",
     "createSuccess": "Orden de compra creada exitosamente",
     "createError": "Error al crear la orden de compra",
     "updateSuccess": "Orden de compra actualizada exitosamente",

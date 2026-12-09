@@ -80,7 +80,7 @@
     "confirmPermissionRequired": "To confirm the order, you need permission to edit purchase orders. Ask your administrator.",
     "supplierCreated": "Supplier created successfully",
     "supplierCreateError": "Error creating supplier",
-    "supplierAlreadyExists": "This supplier already exists. Select it from the list; if it isn't there, it is inactive: activate it in Suppliers.",
+    "supplierAlreadyExists": "That supplier already exists. Look for it in the list (it can take a few seconds to show up). If it isn't there, it's deactivated: turn it on under Suppliers.",
     "noSuppliers": "No suppliers available",
     "supplier": "Supplier",
     "changeSupplier": "Change",
@@ -134,6 +134,7 @@
     "commissionLine": "Commission ({{rate}}%)"
   },
   "validation": {
+    "negativeNumber": "It can't be negative",
     "supplierRequired": "You must select a supplier",
     "supplierNameRequired": "Supplier name is required",
     "noItems": "You must add at least one item",
@@ -320,6 +321,7 @@
     "categorySelectionNotImplemented": "Category selection coming soon"
   },
   "messages": {
+    "saveOffline": "You're offline: the order wasn't saved. Save again when your connection is back.",
     "createSuccess": "Purchase order created successfully",
     "createError": "Error creating purchase order",
     "updateSuccess": "Purchase order updated successfully",
