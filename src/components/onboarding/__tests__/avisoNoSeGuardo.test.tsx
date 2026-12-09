@@ -24,10 +24,16 @@ const pintar = (ui: ReactNode) =>
 
 const elAviso = expect.objectContaining({ title: 'onboardingSaveFailed.title', variant: 'destructive' })
 
+let servidor: Record<string, unknown> = {}
+const aceptar = async (_venue: string, key: string, value: unknown) => {
+  servidor = { ...servidor, [key]: value }
+}
+
 describe('aviso cuando no se guarda lo que la persona tocó', () => {
   beforeEach(() => {
     m.toast.mockReset()
-    m.getAll.mockReset().mockResolvedValue({})
+    servidor = {}
+    m.getAll.mockReset().mockImplementation(async () => servidor)
     m.set.mockReset().mockRejectedValue(new Error('500'))
   })
 
@@ -63,6 +69,31 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
     expect(omitir()).toHaveLength(todos)
   })
 
+  it('falla el primer «Omitir» y el segundo sí se guarda: la pantalla termina igual que el servidor', async () => {
+    const escrituras: Array<{ fallar: () => void; guardar: () => void }> = []
+    m.set.mockImplementation(
+      (venue: string, key: string, value: unknown) =>
+        new Promise<void>((resolve, reject) =>
+          escrituras.push({ fallar: () => reject(new Error('500')), guardar: () => void aceptar(venue, key, value).then(resolve) }),
+        ),
+    )
+    pintar(<HomeSetupChecklist />)
+    const omitir = () => screen.queryAllByText('newHome.setup.skip')
+    await screen.findAllByText('newHome.setup.skip')
+    const todos = omitir().length
+
+    fireEvent.click(omitir()[0])
+    await waitFor(() => expect(omitir()).toHaveLength(todos - 1))
+    fireEvent.click(omitir()[0])
+    await waitFor(() => expect(omitir()).toHaveLength(todos - 2))
+    await waitFor(() => expect(escrituras).toHaveLength(2))
+    escrituras[0].fallar()
+    await waitFor(() => expect(omitir()).toHaveLength(todos))
+    escrituras[1].guardar() // manda el objeto entero: el servidor queda con los dos pasos omitidos
+
+    await waitFor(() => expect(omitir()).toHaveLength(todos - 2))
+  })
+
   it('si ni siquiera se pudo leer lo guardado, lo rechazado tampoco se queda en pantalla', async () => {
     m.getAll.mockRejectedValue(new Error('403'))
     pintar(<HomeSetupChecklist />)
@@ -94,7 +125,7 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
   })
 
   it('si sí se guarda, no hay aviso y la tarjeta no vuelve', async () => {
-    m.set.mockResolvedValue(undefined)
+    m.set.mockImplementation(aceptar)
     pintar(<HomeSetupChecklist />)
     fireEvent.click(await screen.findByText('newHome.setup.dismiss'))
 

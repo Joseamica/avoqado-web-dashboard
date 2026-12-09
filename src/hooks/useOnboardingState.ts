@@ -88,13 +88,14 @@ export function useOnboardingKey<T = unknown>(
     onError: (_err, { warnOnError }, ctx) => {
       // `?? {}`: si la primera lectura había fallado no hay copia, y sin esto lo rechazado se queda en pantalla.
       if (ctx) queryClient.setQueryData(queryKey, ctx.previous ?? {})
-      // Con dos guardados seguidos que fallan, la copia del segundo ya traía el primero: al fallar el último, manda el servidor.
-      if (queryClient.isMutating({ mutationKey: queryKey }) === 1) void queryClient.invalidateQueries({ queryKey })
       if (warnOnError) {
         toast({ title: t('onboardingSaveFailed.title'), description: t('onboardingSaveFailed.description'), variant: 'destructive' })
       }
     },
-    // Trust the optimistic update; don't re-fetch after every write.
+    // Con varios guardados seguidos las copias se pisan (uno falla y otro no): cuando termina el último, manda el servidor.
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: queryKey }) === 1) void queryClient.invalidateQueries({ queryKey })
+    },
   })
 
   const clearMutation = useMutation({
