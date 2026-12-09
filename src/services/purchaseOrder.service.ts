@@ -586,11 +586,12 @@ export interface PurchaseOrderFilters {
 /**
  * Format decimal price string for display
  */
-export function formatPrice(price: string | number): string {
+export function formatPrice(price: string | number, maximumFractionDigits = 2): string {
   const numPrice = typeof price === 'string' ? parseFloat(price) : price
   return new Intl.NumberFormat('es-MX', {
     style: 'currency',
     currency: 'MXN',
+    maximumFractionDigits,
   }).format(numPrice)
 }
 

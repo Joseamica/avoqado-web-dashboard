@@ -1592,3 +1592,10 @@ it('D56: sin permiso, lo que FALTA de un renglón parcial no dice «Recibido»',
   expect(await screen.findAllByText('Harina')).toHaveLength(2)
   expect(screen.getAllByText('details.received')).toHaveLength(1)
 })
+
+// D56 (#23a): «$1.0049999» junto a un importe de $2.01 no se redondea a «$1.00».
+it('D56: el precio unitario se muestra con los decimales que tiene', async () => {
+  mount({ ...order, items: [{ ...order.items[0], quantityOrdered: 2, unitPrice: '1.0049999', total: '2.01' }] })
+  expect(await screen.findByText('Harina')).toBeInTheDocument()
+  expect(screen.getByRole('cell', { name: '$1.0049999' })).toBeInTheDocument()
+})

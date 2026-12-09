@@ -834,7 +834,7 @@ export default function PurchaseOrderDetailPage() {
                             capturar 50 huevos en vez de 50 cajas. */}
                           {item.quantityOrdered} {item.presentationName || formatUnitWithQuantity(item.quantityOrdered, item.unit, true)}
                         </TableCell>
-                        <TableCell className="text-right py-6">{formatPrice(item.unitPrice)}</TableCell>
+                        <TableCell className="text-right py-6">{formatPrice(item.unitPrice, 8)}</TableCell>
                         <TableCell className="text-right py-6 font-medium">{formatPrice(item.total)}</TableCell>
                         <TableCell className="text-right py-6 pr-8">
                           {/* Split item: received portion - show received with undo option */}
