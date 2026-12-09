@@ -11,7 +11,7 @@ import { RoleConfig, RoleConfigInput, StaffRole } from '@/types'
 import { useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { deriveBusinessCategory, getSectorRoleDisplayNames } from '@/config/sector-terminology'
-import { PLAZO_DE_LECTURA } from '@/lib/reintentoSinPermiso'
+import { PLAZO_DE_LECTURA, reintentarSalvoPlazo } from '@/lib/reintentoSinPermiso'
 
 /**
  * Query key for role configs
@@ -56,8 +56,9 @@ export function useRoleConfig() {
     // Sin `staleTime`: con el default de TanStack los nombres se releen al volver a la pestaña o al abrir otra pantalla. Con 5 min,
     // «Equipo» en otra pestaña seguía diciendo el nombre anterior tras renombrar el puesto (Codex r20 #4, hz:a3cf9914:D25).
     gcTime: 30 * 60 * 1000, // 30 minutes cache
-    // Roles sin `role-config:read` reciben 403 y se quedan con los nombres por defecto: reintentar no cambia eso.
-    retry: false,
+    // Roles sin `role-config:read` reciben 403 y se quedan con los nombres por defecto: un 403 no se reintenta; un 5xx pasajero sí,
+    // para que el refresco al volver a la pestaña no se quede con el nombre anterior (Codex D25 r1 #3).
+    retry: reintentarSalvoPlazo,
   })
   const { data: configData, isLoading, error } = configQuery
 

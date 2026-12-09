@@ -95,6 +95,30 @@ describe('D25 · r20 #2 conjuntos con el mismo plazo en la tabla y en «Editar m
   })
 })
 
+describe('D25 · Codex r1 #3 y #4: un fallo rápido se reintenta con el retry de TanStack; un plazo agotado no', () => {
+  it('«Editar miembro»: un 503 pasajero no esconde «Conjunto de permisos»', async () => {
+    h.sets
+      .mockRejectedValueOnce({ response: { status: 503 } })
+      .mockResolvedValue({
+        data: [{ id: 'ps-1', venueId: 'v-1', name: 'Equipo nocturno', description: null, permissions: [], color: null, createdBy: null, createdAt: '', updatedAt: '', _count: { staffVenues: 0 } }],
+      })
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EditTeamMemberForm venueId="v-1" teamMember={miembro} onSuccess={() => undefined} />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText(i18n.t('team:edit.permissionSet'), {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(h.sets).toHaveBeenCalledTimes(2)
+  })
+
+  it('la tabla: una lectura de conjuntos que se agota no se repite (sigue el tope de 30 s) y sale «Reintentar»', async () => {
+    h.sets.mockRejectedValue({ code: 'ECONNABORTED', message: 'timeout of 30000ms exceeded' })
+    render(<QueryClientProvider client={new QueryClient()}>{tabla}</QueryClientProvider>)
+    expect(await screen.findAllByRole('button', { name: 'Reintentar' }, { timeout: 5000 })).not.toHaveLength(0)
+    expect(h.sets).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('D25 · r20 #4 el nombre nuevo en otra pestaña', () => {
   it('la pestaña B ve «Encargada» al volver a ella, sin esperar 5 min', async () => {
     h.nombres.mockResolvedValue({ configs: [{ role: 'CASHIER', displayName: 'Cajero', isActive: true, sortOrder: 0 }] })

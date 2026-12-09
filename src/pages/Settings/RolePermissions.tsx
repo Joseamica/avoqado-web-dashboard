@@ -9,7 +9,7 @@ import { usePermissionSets } from '@/hooks/use-permission-sets'
 
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { PLAZO_DE_LECTURA } from '@/lib/reintentoSinPermiso'
+import { PLAZO_DE_LECTURA, reintentarSalvoPlazo } from '@/lib/reintentoSinPermiso'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -91,10 +91,10 @@ export default function RolePermissions() {
   // Fetch all role permissions
   const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
-    // La misma lectura que la del editor: 30 s de plazo de axios, sin reintentos (D25).
+    // La misma lectura que la del editor: 30 s de plazo de axios y los reintentos de TanStack (D25).
     queryFn: ({ signal }) => rolePermissionService.getAllRolePermissions(venueId!, { timeout: PLAZO_DE_LECTURA, signal }),
     enabled: !!venueId,
-    retry: false,
+    retry: reintentarSalvoPlazo,
   })
   const { data: rolePermissionsData, isLoading } = rolePermissionsQuery
 
