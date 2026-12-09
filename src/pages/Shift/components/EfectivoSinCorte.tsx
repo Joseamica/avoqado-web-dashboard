@@ -1,5 +1,5 @@
 import api from '@/api'
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -31,7 +31,8 @@ interface RenglonSinCorte {
 }
 
 interface PaginaSinCorte {
-  fecha: string
+  /** El día de negocio que aplicó el servidor (AAAA-MM-DD). Un servidor anterior puede no mandarlo. */
+  fecha?: string
   totalCents: number
   cuenta: number
   renglones: RenglonSinCorte[]
@@ -54,17 +55,22 @@ export function EfectivoSinCorte() {
   const fecha = fechaDeLaUrl(params.get('fecha'))
   const puede = can('payments:read')
 
+  // Sin `placeholderData`: al cambiar de día se ve «Cargando…», nunca los renglones ni el total del día anterior bajo el día nuevo.
   const lista = useInfiniteQuery({
     queryKey: ['cash-drawer', 'sin-corte', venueId, fecha ?? 'hoy'],
-    queryFn: async ({ pageParam }) =>
-      (
+    queryFn: async ({ pageParam }) => {
+      // «Ver más» sigue el día de la lista en pantalla: el que contestó el servidor en la primera página, aunque el usuario no
+      // haya elegido día (si pasan las 4:00 entre una página y otra, el cursor no cae en el día nuevo).
+      const dia = pageParam?.fecha ?? fecha
+      return (
         await api.get<PaginaSinCorte>(`/api/v1/dashboard/venues/${venueId}/cash-without-drawer`, {
-          params: { ...(fecha ? { fecha } : {}), ...(pageParam ? { cursor: pageParam } : {}), limite: POR_PAGINA },
+          params: { ...(dia ? { fecha: dia } : {}), ...(pageParam ? { cursor: pageParam.cursor } : {}), limite: POR_PAGINA },
         })
-      ).data,
-    initialPageParam: null as string | null,
-    getNextPageParam: last => last.siguiente ?? undefined,
-    placeholderData: keepPreviousData,
+      ).data
+    },
+    initialPageParam: null as { cursor: string; fecha: string | null } | null,
+    getNextPageParam: (last, paginas) =>
+      last.siguiente ? { cursor: last.siguiente, fecha: fechaDeLaUrl(paginas[0]?.fecha) ?? null } : undefined,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
     retry: 1,

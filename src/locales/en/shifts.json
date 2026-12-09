@@ -265,7 +265,8 @@
       },
       "folio": "Receipt {{folio}}"
     },
-    "fromNotice": "Drawer count from the notification"
+    "fromNotice": "Drawer count from the notification",
+    "fromNoticeError": "Couldn't load the drawer count from the notification."
   },
   "cashMachineDoubts": {
     "title": "Cash machine payments in doubt",

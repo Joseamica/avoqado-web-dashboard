@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   pedidos: [] as Array<{ url: string; params: Record<string, unknown> }>,
   paginas: {} as Record<string, unknown>,
   falla: false,
+  /** Días cuya respuesta no llega (para ver qué se pinta mientras tanto). */
+  colgados: [] as string[],
 }))
 
 vi.mock('react-i18next', () => ({
@@ -27,6 +29,7 @@ vi.mock('@/api', () => ({
     get: (url: string, config: { params: Record<string, unknown> }) => {
       h.pedidos.push({ url, params: config.params })
       if (h.falla) return Promise.reject(Object.assign(new Error('Network Error'), { response: { status: 500 } }))
+      if (h.colgados.includes(String(config.params.fecha))) return new Promise(() => {})
       return Promise.resolve({ data: h.paginas[String(config.params.cursor ?? 'primera')] })
     },
   },
@@ -62,6 +65,7 @@ beforeEach(() => {
   h.permisos = ['payments:read']
   h.pedidos = []
   h.falla = false
+  h.colgados = []
   h.paginas = {
     primera: {
       fecha: '2026-12-07',
@@ -99,13 +103,35 @@ describe('EfectivoSinCorte', () => {
     expect(screen.getByText('Barra')).toBeInTheDocument()
   })
 
-  it('«Ver más» pide la página siguiente con el cursor del servidor; el total sigue siendo el del servidor', async () => {
+  it('🔴 «Ver más» pide la página siguiente con el cursor y el día que contestó el servidor, aunque no se eligió día', async () => {
+    pintar()
+    fireEvent.click(await screen.findByText('drawer.after.more'))
+    expect(await screen.findByText('$0.00')).toBeInTheDocument()
+    // Si pasan las 4:00 entre una página y otra, el cursor de ayer no cae en el día nuevo: va con su `fecha`.
+    expect(h.pedidos[1].params).toEqual({ fecha: '2026-12-07', cursor: 'CUR1', limite: 50 })
+    expect(screen.queryByText('drawer.after.more')).not.toBeInTheDocument()
+    expect(screen.getByTestId('sin-corte-total')).toHaveTextContent('drawer.withoutDrawer.total|3|+$50.00')
+  })
+
+  it('servidor anterior sin `fecha` en la respuesta: «Ver más» va sólo con el cursor, como antes', async () => {
+    const { fecha: _f, ...sinFecha } = h.paginas.primera as Record<string, unknown>
+    h.paginas.primera = sinFecha
     pintar()
     fireEvent.click(await screen.findByText('drawer.after.more'))
     expect(await screen.findByText('$0.00')).toBeInTheDocument()
     expect(h.pedidos[1].params).toEqual({ cursor: 'CUR1', limite: 50 })
-    expect(screen.queryByText('drawer.after.more')).not.toBeInTheDocument()
-    expect(screen.getByTestId('sin-corte-total')).toHaveTextContent('drawer.withoutDrawer.total|3|+$50.00')
+  })
+
+  it('🔴 al cambiar de día, mientras llega la respuesta no se ven los renglones ni el total del día anterior', async () => {
+    h.colgados = ['2026-12-05']
+    pintar()
+    const dia = await screen.findByDisplayValue('2026-12-07')
+    expect(screen.getByText('+$80.00')).toBeInTheDocument()
+    fireEvent.change(dia, { target: { value: '2026-12-05' } })
+    await screen.findByDisplayValue('2026-12-05')
+    expect(await screen.findByText('drawer.loading')).toBeInTheDocument()
+    expect(screen.queryByText('+$80.00')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('sin-corte-total')).not.toBeInTheDocument()
   })
 
   it('cambiar el día pide ese día desde la primera página', async () => {

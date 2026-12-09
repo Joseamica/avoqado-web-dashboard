@@ -8,7 +8,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { conSigno } from '@/lib/redondeoDeEfectivo'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
-import { conLoQueLlego, juntarPaginas, tipoDelMovimiento, type MovimientoQueLlegoDespues } from './cajaDespuesDelCorte'
+import { conLoQueLlego, identidadDelMovimiento, juntarPaginas, tipoDelMovimiento, type MovimientoQueLlegoDespues } from './cajaDespuesDelCorte'
 
 /** Lo que el servidor agrega a una sesión CERRADA (hz:de3ca3e4:D1, plan v12 §5 + B9). Todo opcional: un servidor viejo no lo manda. */
 export interface LoQueLlegoDespues {
@@ -19,8 +19,6 @@ export interface LoQueLlegoDespues {
 }
 
 type Pagina = { llegoDespues: MovimientoQueLlegoDespues[]; llegoDespuesSiguiente: string | null }
-
-const llaveDe = (m: MovimientoQueLlegoDespues) => `${m.llave ?? ''}|${m.horaDeRegistro}|${m.monto}`
 
 /**
  * «Llegó después de cerrar»: debajo de un corte firmado, lo que entró a esa caja después de firmarla. El corte de arriba NO cambia;
@@ -54,7 +52,7 @@ export function LlegoDespues({ sessionId, datos }: { sessionId: string; datos: L
 
   const filas = juntarPaginas(
     (paginas.data?.pages ?? [primera]).map(p => p.llegoDespues),
-    llaveDe,
+    identidadDelMovimiento,
   )
   if (filas.length === 0) return null
   const linea = conLoQueLlego(datos.diferenciaConLoQueLlego)
@@ -65,7 +63,7 @@ export function LlegoDespues({ sessionId, datos }: { sessionId: string; datos: L
       <p className="mb-2 text-xs text-muted-foreground">{t('drawer.after.hint')}</p>
       <ul className="divide-y divide-border text-sm">
         {filas.map(m => (
-          <li key={llaveDe(m)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5">
+          <li key={identidadDelMovimiento(m)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5">
             <span className="min-w-0">
               <span className="font-medium">{t(`drawer.after.type.${tipoDelMovimiento(m)}`)}</span>
               <span className="text-muted-foreground"> · {formatDateTime(m.hora)} · {m.aparato ?? t('drawer.after.noDevice')}</span>

@@ -75,7 +75,7 @@ export function CashDrawerSection() {
   // hz:de3ca3e4:D1: el aviso «llegó después» abre `?sesion=<id>`: ese corte, aunque no esté en la primera página del historial.
   const [params] = useSearchParams()
   const sesionPedida = sesionDeLaUrl(params.get('sesion'))
-  const delAvisoRef = useRef<HTMLDivElement>(null)
+  const delAvisoRef = useRef<HTMLElement | null>(null)
 
   const status = useQuery({
     queryKey: ['cash-drawer', 'status', venueId],
@@ -91,32 +91,39 @@ export function CashDrawerSection() {
     enabled: !!venueId,
   })
 
-  // Si el id no existe o es de otra sucursal, el servidor contesta vacío y no se pinta nada (la pantalla carga normal).
+  // Si el id no existe o es de otra sucursal, el servidor contesta vacío y no se pinta nada (la pantalla carga normal). Un servidor
+  // anterior ignora `sesionId` y devuelve la más reciente: sólo vale si el id coincide, para no rotular otro corte.
   const delAviso = useQuery({
     queryKey: ['cash-drawer', 'sesion-del-aviso', venueId, sesionPedida],
-    queryFn: async () =>
-      (
-        await api.get<DrawerSessions>(`/api/v1/dashboard/venues/${venueId}/cash-drawer/sessions`, {
-          params: { page: 1, pageSize: 1, sesionId: sesionPedida },
-        })
-      ).data.sessions[0] ?? null,
+    queryFn: async () => {
+      const r = await api.get<DrawerSessions>(`/api/v1/dashboard/venues/${venueId}/cash-drawer/sessions`, {
+        params: { page: 1, pageSize: 1, sesionId: sesionPedida },
+      })
+      const s = r.data.sessions[0]
+      return s?.id === sesionPedida ? s : null
+    },
     enabled: !!venueId && !!sesionPedida,
     retry: 1,
     refetchOnWindowFocus: false,
   })
-  const corteDelAviso = sesionPedida ? (delAviso.data ?? null) : null
-
-  // Una vez, cuando ya se ve: lleva la pantalla hasta ese corte.
-  const yaSeMostro = useRef<string | null>(null)
-  useEffect(() => {
-    if (!corteDelAviso || yaSeMostro.current === corteDelAviso.id) return
-    yaSeMostro.current = corteDelAviso.id
-    delAvisoRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-  }, [corteDelAviso])
-
   const open = status.data?.open ?? null
   const anomalies = status.data?.anomalies ?? []
   const sessions = history.data?.sessions ?? []
+
+  // Si ese corte ya está en la página visible del historial, se resalta ahí mismo (sin repetirlo); el recuadro aparte sólo sale
+  // cuando no está en esa página, y ya que el historial respondió (así no aparece y desaparece).
+  const enHistorial = !!sesionPedida && sessions.some(s => s.id === sesionPedida)
+  const corteDelAviso = sesionPedida && !enHistorial && history.status !== 'pending' ? (delAviso.data ?? null) : null
+  const fallaDelAviso = !!sesionPedida && !enHistorial && delAviso.isError
+
+  // Una vez, cuando ya se ve: lleva la pantalla hasta ese corte (en el historial o en el recuadro).
+  const visible = enHistorial ? sesionPedida : (corteDelAviso?.id ?? null)
+  const yaSeMostro = useRef<string | null>(null)
+  useEffect(() => {
+    if (!visible || yaSeMostro.current === visible) return
+    yaSeMostro.current = visible
+    delAvisoRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }, [visible])
   const totalPages = history.data?.pagination.totalPages ?? 1
   const hayRedondeo = sessions.some(s => redondeoDe(s.cashRounding) !== 0)
 
@@ -154,9 +161,20 @@ export function CashDrawerSection() {
         </div>
       )}
 
+      {fallaDelAviso && (
+        <p className="mb-4 flex items-center gap-1 text-sm text-muted-foreground" data-testid="corte-del-aviso-error">
+          {t('drawer.fromNoticeError')}
+          <Button size="sm" variant="link" className="h-auto p-0" onClick={() => delAviso.refetch()}>
+            {t('drawer.retry')}
+          </Button>
+        </p>
+      )}
+
       {corteDelAviso && (
         <div
-          ref={delAvisoRef}
+          ref={el => {
+            delAvisoRef.current = el
+          }}
           className="mb-6 scroll-mt-4 rounded-lg border border-primary p-4 ring-1 ring-primary"
           data-tour="cash-drawer-sesion-del-aviso"
           data-testid="corte-del-aviso"
@@ -254,7 +272,19 @@ export function CashDrawerSection() {
                 <tbody>
                   {sessions.map(s => (
                     <Fragment key={s.id}>
-                      <tr className="border-t border-border">
+                      <tr
+                        className={
+                          s.id === sesionPedida ? 'scroll-mt-4 border-t border-border bg-primary/5 ring-1 ring-inset ring-primary' : 'border-t border-border'
+                        }
+                        ref={
+                          s.id === sesionPedida
+                            ? el => {
+                                delAvisoRef.current = el
+                              }
+                            : undefined
+                        }
+                        data-testid={s.id === sesionPedida ? 'corte-del-aviso-en-historial' : undefined}
+                      >
                         <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(s.openedAt)}</td>
                         <td className="px-4 py-2 whitespace-nowrap">
                           {s.closedAt ? formatDateTime(s.closedAt) : <Badge variant="secondary">{t('drawer.stillOpen')}</Badge>}

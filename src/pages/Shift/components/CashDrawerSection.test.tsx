@@ -8,7 +8,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[] }))
+const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[], fallaSesion: false }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o && 'amount' in o ? `${k}|${o.amount}` : k) }),
@@ -22,6 +22,7 @@ vi.mock('@/api', () => ({
       h.pedidos.push({ url, params: config?.params })
       // La página siguiente de «Llegó después» de UNA sesión (`?sesionId=&llegoDespuesCursor=`).
       if (config?.params?.sesionId) {
+        if (h.fallaSesion) return Promise.reject(Object.assign(new Error('Network Error'), { response: { status: 500 } }))
         const sessions = h.siguiente ? [h.siguiente] : []
         return Promise.resolve({ data: { sessions, pagination: { page: 1, pageSize: 1, total: sessions.length, totalPages: 1 } } })
       }
@@ -75,6 +76,7 @@ beforeEach(() => {
   h.sessions = []
   h.siguiente = null
   h.pedidos = []
+  h.fallaSesion = false
 })
 
 describe('CashDrawerSection · redondeo de efectivo', () => {
@@ -208,6 +210,23 @@ describe('CashDrawerSection · llegó después de cerrar', () => {
     expect(screen.getByText('+$110.00')).toBeInTheDocument()
   })
 
+  it('🔴 dos retiros iguales (misma llave vacía, hora e importe) con eventoId distinto se ven los dos', async () => {
+    const retiro = venta({ tipo: 'PAY_OUT', monto: -50, llave: null })
+    h.sessions = [
+      firmada({
+        llegoDespues: [
+          { ...retiro, eventoId: 'ev1' },
+          { ...retiro, eventoId: 'ev2' },
+        ],
+        totalLlegoDespues: -100,
+        diferenciaConLoQueLlego: -20,
+      }),
+    ]
+    pintar()
+    await screen.findByText('drawer.after.title')
+    expect(screen.getAllByText('drawer.after.type.payOut')).toHaveLength(2)
+  })
+
   it('una caja ABIERTA nunca pinta «Llegó después»', async () => {
     h.sessions = [caja({ id: 'C', status: 'OPEN', llegoDespues: [venta()], totalLlegoDespues: 80 })]
     pintar()
@@ -263,6 +282,62 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     await vi.waitFor(() => expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'cnoexiste')).toBe(true))
     expect(screen.queryByTestId('corte-del-aviso')).not.toBeInTheDocument()
     expect(screen.queryByText('drawer.error')).not.toBeInTheDocument()
+  })
+
+  it('🔴 si ese corte ya está en la página visible del historial, no se repite en un recuadro: se resalta ahí y baja hasta él', async () => {
+    const bajar = vi.fn()
+    Element.prototype.scrollIntoView = bajar
+    const corte = caja({
+      id: 'creciente1',
+      status: 'CLOSED',
+      counted: true,
+      actualAmount: 620,
+      overShort: 80,
+      llegoDespues: [tardio],
+      llegoDespuesSiguiente: null,
+      totalLlegoDespues: 80,
+      diferenciaConLoQueLlego: 0,
+    })
+    h.sessions = [caja({ id: 'otra', status: 'CLOSED' }), corte]
+    h.siguiente = corte
+    pintar('/venues/demo/shifts?sesion=creciente1')
+    const renglon = await screen.findByTestId('corte-del-aviso-en-historial')
+    expect(renglon.className).toContain('ring-primary')
+    await vi.waitFor(() => expect(bajar).toHaveBeenCalledTimes(1))
+    expect(bajar.mock.contexts[0]).toBe(renglon)
+    // Ya respondió también la consulta aparte: aun así no hay recuadro, y el movimiento se ve una sola vez.
+    await vi.waitFor(() => expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'creciente1')).toBe(true))
+    await new Promise(r => setTimeout(r, 0))
+    expect(screen.queryByTestId('corte-del-aviso')).not.toBeInTheDocument()
+    expect(screen.getAllByText('drawer.after.title')).toHaveLength(1)
+    expect(screen.getAllByText(/Barra/)).toHaveLength(1)
+  })
+
+  it('🔴 servidor anterior que ignora sesionId y devuelve otro corte: no se rotula como «Corte del aviso»', async () => {
+    h.sessions = [caja({ id: 'a', status: 'CLOSED' })]
+    h.siguiente = caja({ id: 'lamasreciente', status: 'CLOSED', llegoDespues: [tardio], totalLlegoDespues: 80 })
+    pintar('/venues/demo/shifts?sesion=cvieja001')
+    await screen.findByRole('table')
+    await vi.waitFor(() => expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'cvieja001')).toBe(true))
+    await new Promise(r => setTimeout(r, 0))
+    expect(screen.queryByTestId('corte-del-aviso')).not.toBeInTheDocument()
+    expect(screen.queryByText('drawer.fromNotice')).not.toBeInTheDocument()
+  })
+
+  it('🔴 si la consulta de ese corte FALLA, lo dice en una línea con «Reintentar» (no queda igual que «no existe»)', async () => {
+    h.sessions = [caja({ id: 'a', status: 'CLOSED' })]
+    h.fallaSesion = true
+    pintar('/venues/demo/shifts?sesion=cvieja001')
+    // La consulta reintenta una vez (retry: 1, ~1 s) antes de rendirse.
+    const linea = await screen.findByTestId('corte-del-aviso-error', {}, { timeout: 4000 })
+    expect(within(linea).getByText('drawer.fromNoticeError')).toBeInTheDocument()
+    const antes = h.pedidos.length
+    h.fallaSesion = false
+    h.siguiente = caja({ id: 'cvieja001', status: 'CLOSED' })
+    fireEvent.click(within(linea).getByText('drawer.retry'))
+    expect(await screen.findByTestId('corte-del-aviso')).toBeInTheDocument()
+    expect(h.pedidos.length).toBeGreaterThan(antes)
+    expect(screen.queryByTestId('corte-del-aviso-error')).not.toBeInTheDocument()
   })
 
   it('un ?sesion= que no tiene forma de id ni se pide', async () => {

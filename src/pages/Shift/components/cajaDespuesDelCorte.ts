@@ -12,7 +12,12 @@ export interface MovimientoQueLlegoDespues {
   horaDeRegistro: string
   llave: string | null
   aparato: string | null
+  /** Id del evento en el servidor; cuando viene, es la identidad del renglón. */
+  eventoId?: string | null
 }
+
+/** Identidad de un renglón de «Llegó después»: `eventoId` si viene; sin él (servidor anterior), llave + hora de registro + importe. */
+export const identidadDelMovimiento = (m: MovimientoQueLlegoDespues) => m.eventoId || `${m.llave ?? ''}|${m.horaDeRegistro}|${m.monto}`
 
 export type TipoDeMovimiento = 'sale' | 'refund' | 'payIn' | 'payOut' | 'other'
 

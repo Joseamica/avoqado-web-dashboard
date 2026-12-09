@@ -265,7 +265,8 @@
       },
       "folio": "Folio {{folio}}"
     },
-    "fromNotice": "Corte del aviso"
+    "fromNotice": "Corte del aviso",
+    "fromNoticeError": "No se pudo cargar el corte del aviso."
   },
   "cashMachineDoubts": {
     "title": "Cobros de la máquina en duda",
