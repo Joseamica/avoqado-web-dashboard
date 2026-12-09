@@ -624,8 +624,9 @@ export default function PurchaseOrderDetailPage() {
   // Un borrador cancelado antes de enviarse nunca tuvo correo: ahí «sólo puedes reenviar mientras siga Enviada» confunde.
   const resend = can('inventory:update') && !cancelledBeforeSending ? purchaseOrder.autoReorderResend : undefined
   const canResend = resend?.blockedReason === null && purchaseOrder.status === PurchaseOrderStatus.SENT
-  // Esta confirmación ya no sirve (venció, cambió el correo o la orden ya no admite reenvío): sólo queda cerrarla.
-  const resendSoloCerrar = !canResend || CONFIRMACION_QUE_YA_NO_SIRVE.includes(resendError?.response?.data?.code ?? '')
+  // Esta confirmación ya no sirve (venció, cambió el correo, la orden ya no admite reenvío o ya no hay permiso): sólo queda cerrarla.
+  const resendSoloCerrar =
+    !canResend || resendError?.response?.status === 403 || CONFIRMACION_QUE_YA_NO_SIRVE.includes(resendError?.response?.data?.code ?? '')
 
   return (
     <div className="p-6 space-y-8">
@@ -1080,7 +1081,7 @@ export default function PurchaseOrderDetailPage() {
                   )}
 
                   {/* D43 (Codex r3 #4): sólo donde el SERVIDOR acepta el cambio (borrador y enviada); antes se ofrecía y rebotaba. */}
-                  {tarifasEditables(purchaseOrder.status) && (
+                  {can('inventory:update') && tarifasEditables(purchaseOrder.status) && (
                     <div className="flex items-center justify-end">
                       <Button
                         variant="ghost"

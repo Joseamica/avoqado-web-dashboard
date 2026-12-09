@@ -696,16 +696,18 @@ function PurchaseOrderForm({
                                   <CommandEmpty>
                                     <div className="py-6 text-center text-sm">
                                       <p className="text-muted-foreground mb-3">{t('wizard.noSuppliersFound')}</p>
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={handleStartCreatingSupplier}
-                                        className="gap-2"
-                                      >
-                                        <Plus className="h-4 w-4" />
-                                        {t('wizard.createSupplier', { name: supplierSearchValue || '...' })}
-                                      </Button>
+                                      {canCreate && (
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={handleStartCreatingSupplier}
+                                          className="gap-2"
+                                        >
+                                          <Plus className="h-4 w-4" />
+                                          {t('wizard.createSupplier', { name: supplierSearchValue || '...' })}
+                                        </Button>
+                                      )}
                                     </div>
                                   </CommandEmpty>
                                   <CommandGroup>

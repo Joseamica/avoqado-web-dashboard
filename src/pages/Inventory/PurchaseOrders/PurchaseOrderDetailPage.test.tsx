@@ -1593,6 +1593,16 @@ it('D56: sin permiso, lo que FALTA de un renglón parcial no dice «Recibido»',
   expect(screen.getAllByText('details.received')).toHaveLength(1)
 })
 
+it.each([
+  [true, 1],
+  [false, 0],
+])('D56: con permiso de editar: %s, «Editar tarifas» aparece %s veces', async (permiso, veces) => {
+  canEdit.mockReturnValue(permiso)
+  mount({ ...order, status: PurchaseOrderStatus.DRAFT })
+  expect(await screen.findByText('Harina')).toBeInTheDocument()
+  expect(screen.queryAllByRole('button', { name: 'actions.editFees' })).toHaveLength(veces)
+})
+
 // D56 (#23a): «$1.0049999» junto a un importe de $2.01 no se redondea a «$1.00».
 it('D56: el precio unitario se muestra con los decimales que tiene', async () => {
   mount({ ...order, items: [{ ...order.items[0], quantityOrdered: 2, unitPrice: '1.0049999', total: '2.01' }] })
@@ -1622,13 +1632,18 @@ describe('D56: la duda de un reenvío no se descarta', () => {
     return { client, resend, dialog }
   }
 
-  it.each([
-    ['un 403', () => Promise.reject(rechazo(403, undefined, 'Necesitas permiso'))],
-    ['un «no salió» del proveedor', () => Promise.resolve({ state: 'FAILED', reason: 'SERVICE' })],
-  ])('%s en el reintento deja la duda y se puede volver a intentar', async (_caso, segundo) => {
-    const { dialog } = await reintentar(segundo)
+  it('un «no salió» del proveedor en el reintento deja la duda y se puede volver a intentar', async () => {
+    const { dialog } = await reintentar(() => Promise.resolve({ state: 'FAILED', reason: 'SERVICE' }))
     await waitFor(() => expect(dialog.getByRole('button', { name: 'common:retry' })).toBeEnabled())
     expect(dialog.getByText('autoReview.resendUnconfirmed')).toBeVisible()
+  })
+
+  it('sin permiso (403) en el reintento ya no se ofrece reintentar, y la duda se queda', async () => {
+    const { dialog } = await reintentar(() => Promise.reject(rechazo(403, undefined, 'Necesitas permiso')))
+    expect(await dialog.findByText('Necesitas permiso')).toBeVisible()
+    expect(dialog.getByText('autoReview.resendUnconfirmed')).toBeVisible()
+    expect(dialog.queryByRole('button', { name: 'common:retry' })).toBeNull()
+    expect(dialog.getByRole('button', { name: 'common:close' })).toBeEnabled()
   })
 
   it.each(['RESEND_KEY_EXPIRED', 'RESEND_REQUEST_CHANGED'])('con %s sólo se puede cerrar, sin perder la duda', async code => {

@@ -12,7 +12,8 @@ vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venue: { id: 'ven1', name: 'Tienda', timezone: 'America/Mexico_City' } }),
 }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'comprador1' } }) }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+const can = vi.hoisted(() => vi.fn((_permiso: string) => true))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can }) }))
 vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn() } }))
 vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() }, getRawMaterialPresentations: async () => [] }))
 vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
@@ -52,6 +53,7 @@ const guardar = () => screen.getByRole('button', { name: 'wizard.submit' })
 describe('Orden de compra: pulido', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    can.mockImplementation(() => true)
     vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [proveedor] } as never)
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
     vi.mocked(getProducts).mockResolvedValue([] as never)
@@ -170,5 +172,18 @@ describe('Orden de compra: pulido', () => {
     await user.click(guardar())
     await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalled())
     expect((vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1] as { supplierId: string }).supplierId).toBe(proveedor.id)
+  })
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('#15: con permiso de crear: %s, se ofrece dar de alta un proveedor %s veces', async (puede, veces) => {
+    can.mockImplementation(permiso => permiso !== 'inventory:create' || puede)
+    const user = abrir()
+    const fila = document.querySelector<HTMLElement>('[data-tour=po-wizard-supplier]')!
+    await user.click(await within(fila).findByRole('button', { name: 'Cambiar' }))
+    await user.type(screen.getByPlaceholderText('wizard.searchSupplierPlaceholder'), 'No existe')
+    expect(await screen.findByText('wizard.noSuppliersFound')).toBeInTheDocument()
+    expect(screen.queryAllByRole('button', { name: 'wizard.createSupplier' })).toHaveLength(veces)
   })
 })
