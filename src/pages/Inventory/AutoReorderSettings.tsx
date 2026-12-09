@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
@@ -9,7 +9,7 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { Input } from '@/components/ui/input'
+import { CampoNumero } from './PurchaseOrders/components/CampoNumero'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -17,6 +17,7 @@ import {
   updateAutoReorderSettings,
   runAutoReorderNow,
   type AutoReorderConfig,
+  type AutoReorderSettingsResponse,
   type ReorderUrgency,
 } from '@/services/inventory.service'
 import { isPendingAutoReorder, type PurchaseOrder } from '@/services/purchaseOrder.service'
@@ -30,35 +31,31 @@ export default function AutoReorderSettings() {
   const navigate = useNavigate()
   const { venueId, fullBasePath } = useCurrentVenue()
   const qc = useQueryClient()
+  const settingsKey = ['autoReorderSettings', venueId]
 
   const settingsQuery = useQuery({
-    queryKey: ['autoReorderSettings', venueId],
+    queryKey: settingsKey,
     queryFn: () => getAutoReorderSettings(venueId!),
     enabled: !!venueId,
   })
   const { data, isLoading } = settingsQuery
 
-  const [enabled, setEnabled] = useState<boolean | undefined>(undefined)
-  const [cap, setCap] = useState<number | null | undefined>(undefined)
-  const [minUrgency, setMinUrgency] = useState<ReorderUrgency | undefined>(undefined)
+  const [changes, setChanges] = useState<Partial<AutoReorderConfig>>({})
+  const hasChanges = Object.keys(changes).length > 0
+  const config = { ...data?.config, ...changes }
 
-  const config: AutoReorderConfig = useMemo(
-    () => ({
-      enabled: enabled ?? data?.config.enabled ?? false,
-      dailyCapMxn: cap !== undefined ? cap : (data?.config.dailyCapMxn ?? null),
-      minUrgency: minUrgency ?? data?.config.minUrgency ?? 'LOW',
-    }),
-    [enabled, cap, minUrgency, data],
-  )
+  // D43: un tope que no se pudo leer (NaN) o negativo no se guarda; vacío es «Sin tope».
+  const topeLegible = config.dailyCapMxn == null || (Number.isFinite(config.dailyCapMxn) && config.dailyCapMxn >= 0)
 
   // False only when the backend explicitly reports no delivery address (default true while loading).
   const hasDeliveryAddress = data?.hasDeliveryAddress !== false
 
   const saveMut = useMutation({
-    mutationFn: () => updateAutoReorderSettings(venueId!, config),
+    mutationFn: (submitted: Partial<AutoReorderConfig>) => updateAutoReorderSettings(venueId!, submitted),
+    networkMode: 'always',
+    retry: false,
     onSuccess: () => {
-      toast({ title: t('autoReorder.saved') })
-      qc.invalidateQueries({ queryKey: ['autoReorderSettings', venueId] })
+      void qc.invalidateQueries({ queryKey: settingsKey })
       void qc.invalidateQueries({
         queryKey: ['purchase-order', venueId],
         predicate: ({ queryKey }) => isPendingAutoReorder(qc.getQueryData<{ data: PurchaseOrder }>(queryKey)?.data),
@@ -71,6 +68,8 @@ export default function AutoReorderSettings() {
 
   const runMut = useMutation({
     mutationFn: () => runAutoReorderNow(venueId!),
+    networkMode: 'always',
+    retry: false,
     onSuccess: r => {
       void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       // D46: lo que no se pidió porque el pedido a su proveedor queda bajo su mínimo se dice, para que no se dé por pedido.
@@ -87,12 +86,13 @@ export default function AutoReorderSettings() {
       })
     },
     onError: error => {
-      const busy = isAxiosError<{ code?: string }>(error) && error.response?.data?.code === 'AUTO_REORDER_BUSY'
-      toast({ title: t(busy ? 'autoReorder.runNowBusy' : 'autoReorder.runNowFailed'), variant: 'destructive' })
+      const response = isAxiosError<{ code?: string; message?: string }>(error) ? error.response?.data : undefined
+      const fallback = error instanceof Error && error.message === 'Offline' ? 'autoReorder.runNowError' : 'autoReorder.runNowFailed'
+      const title = response?.code === 'AUTO_REORDER_BUSY' ? t('autoReorder.runNowBusy') : (response?.message ?? t(fallback))
+      toast({ title, variant: 'destructive' })
     },
   })
 
-  // Sin la lectura, guardar apagaría el reabasto y borraría el tope diario y la urgencia: el SERVIDOR reemplaza la configuración.
   if (data === undefined) {
     return (
       <FeatureGate feature="AUTO_REORDER">
@@ -125,22 +125,30 @@ export default function AutoReorderSettings() {
           </div>
         )}
 
-        <div className="space-y-4 rounded-2xl border border-input bg-card p-6">
+        <fieldset disabled={saveMut.isPending} className="min-w-0 space-y-4 rounded-2xl border border-input bg-card p-6">
           <label className="flex items-start justify-between gap-4">
             <span>
               <span className="block text-sm font-medium text-foreground">{t('autoReorder.enable')}</span>
               <span className="mt-1 block text-xs text-muted-foreground">{t('autoReorder.enableHelp')}</span>
             </span>
-            <Switch data-tour="auto-reorder-toggle" checked={config.enabled} onCheckedChange={setEnabled} disabled={!hasDeliveryAddress} />
+            <Switch
+              data-tour="auto-reorder-toggle"
+              checked={config.enabled}
+              onCheckedChange={enabled => setChanges(prev => ({ ...prev, enabled }))}
+              disabled={!hasDeliveryAddress}
+            />
           </label>
 
           <div>
             <label className="block text-sm font-medium text-foreground">{t('autoReorder.dailyCap')}</label>
-            <Input
-              type="number"
+            {/* D43: «1,500» ya no se vuelve «Sin tope» ni 1.5 en silencio; lo que no se puede leer no se guarda. */}
+            <CampoNumero
+              vacioEsNulo
+              error={!topeLegible ? t('purchaseOrders:validation.unreadableNumber') : undefined}
+              maxDecimales={2}
               className="mt-1 h-12 text-base"
-              value={config.dailyCapMxn ?? ''}
-              onChange={e => setCap(e.target.value === '' ? null : parseFloat(e.target.value))}
+              value={config.dailyCapMxn}
+              onChange={dailyCapMxn => setChanges(prev => ({ ...prev, dailyCapMxn }))}
             />
             <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.dailyCapHelp')}</p>
           </div>
@@ -154,7 +162,7 @@ export default function AutoReorderSettings() {
                   type="button"
                   variant={config.minUrgency === u ? 'default' : 'outline'}
                   className="cursor-pointer rounded-full"
-                  onClick={() => setMinUrgency(u)}
+                  onClick={() => setChanges(prev => ({ ...prev, minUrgency: u }))}
                 >
                   {t(`autoReorder.urgency.${u}`)}
                 </Button>
@@ -164,7 +172,19 @@ export default function AutoReorderSettings() {
           </div>
 
           <div className="flex gap-3 pt-2">
-            <Button className="cursor-pointer" disabled={saveMut.isPending} onClick={() => saveMut.mutate()}>
+            <Button
+              className="cursor-pointer"
+              disabled={saveMut.isPending || !hasChanges || !topeLegible}
+              onClick={() =>
+                saveMut.mutate(changes, {
+                  onSuccess: saved => {
+                    qc.setQueryData<AutoReorderSettingsResponse>(settingsKey, current => current && { ...current, config: saved.config })
+                    setChanges({})
+                    toast({ title: t('autoReorder.saved') })
+                  },
+                })
+              }
+            >
               {t('autoReorder.save')}
             </Button>
             <Button
@@ -176,7 +196,7 @@ export default function AutoReorderSettings() {
               {t('autoReorder.runNow')}
             </Button>
           </div>
-        </div>
+        </fieldset>
 
         <div className="rounded-2xl border border-input bg-card p-6">
           <h3 className="text-sm font-semibold text-foreground">{t('autoReorder.previewTitle')}</h3>

@@ -9,7 +9,9 @@ vi.mock('react-i18next', () => ({
     i18n: { language: 'es' },
   }),
 }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { id: 'ven1', name: 'Tienda' } }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'buyer' } }) }))
 vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn() } }))
 vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() } }))
 vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
