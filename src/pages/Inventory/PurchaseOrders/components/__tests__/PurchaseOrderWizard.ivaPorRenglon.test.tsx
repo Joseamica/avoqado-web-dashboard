@@ -530,6 +530,30 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(crear()).toBeDisabled()
   })
 
+  // D2: con el IVA ya escrito desde el detalle, «Duplicar» no deja crear hasta que el catálogo fresco diga si el insumo sigue activo.
+  it.each([
+    ['sigue en el catálogo', () => catalogo(tortilla(), insumo('sal', 'Sal', 'IVA_16')), 'Exento', true],
+    ['ya no viene', () => catalogo(tortilla()), 'Este insumo ya no está activo: cámbialo o quítalo', false],
+  ] as const)(
+    'D2: duplicar con el catálogo en camino dice «IVA…» y apaga «Crear Orden»; al llegar, el insumo %s',
+    async (_caso, llega, texto, prende) => {
+      const lento = diferida<unknown>()
+      vi.mocked(rawMaterialsApi.getAll).mockReturnValue(lento.promesa as never)
+      abrir(cliente(), {
+        mode: 'create',
+        duplicateFrom: duplicado({ rawMaterialId: 'sal', rawMaterial: insumo('sal', 'Sal', 'EXENTO') }),
+      })
+      expect(await within(filas()[0]).findByText('IVA…')).toBeInTheDocument()
+      expect(within(filas()[0]).queryByText('Exento')).not.toBeInTheDocument()
+      expect(crear()).toBeDisabled()
+
+      await act(async () => lento.resolver(llega()))
+      expect(await within(filas()[0]).findByText(texto)).toBeInTheDocument()
+      if (prende) await waitFor(() => expect(crear()).toBeEnabled())
+      else expect(crear()).toBeDisabled()
+    },
+  )
+
   it('D2: al EDITAR, un insumo que ya no viene en el catálogo conserva el IVA del detalle (no se marca inactivo)', async () => {
     vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(ordenPorRenglon())
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(detergente) as never) // la tortilla ya no está activa
