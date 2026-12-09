@@ -76,7 +76,13 @@ describe('D25 · r20 #2 conjuntos con el mismo plazo en la tabla y en «Editar m
     render(<QueryClientProvider client={qc}>{tabla}</QueryClientProvider>)
     // La tabla no se queda colgada de la lectura sin plazo de «Equipo»: pide la suya.
     await waitFor(() => expect(h.sets).toHaveBeenCalledTimes(2), { timeout: 5000 })
-    for (const [, config] of h.sets.mock.calls) expect(config).toMatchObject({ timeout: 30_000 })
+    // Las dos con el plazo TOTAL de 30 s (`leerConPlazoTotal`), sin el reintento de red de api.ts, y con el `signal` de TanStack.
+    for (const [, config] of h.sets.mock.calls) {
+      expect(config._retry).toBe(true)
+      expect(config.timeout).toBeGreaterThan(29_000)
+      expect(config.timeout).toBeLessThanOrEqual(30_000)
+      expect(config.signal).toBeInstanceOf(AbortSignal)
+    }
   })
 
   it('sin red: aviso al momento y, al volver la red, los conjuntos llegan solos', async () => {
@@ -95,7 +101,7 @@ describe('D25 · r20 #2 conjuntos con el mismo plazo en la tabla y en «Editar m
   })
 })
 
-describe('D25 · Codex r1 #3 y #4: un fallo rápido se reintenta con el retry de TanStack; un plazo agotado no', () => {
+describe('D25 · un fallo rápido se reintenta dentro del plazo total de 30 s; un plazo agotado no', () => {
   it('«Editar miembro»: un 503 pasajero no esconde «Conjunto de permisos»', async () => {
     h.sets
       .mockRejectedValueOnce({ response: { status: 503 } })

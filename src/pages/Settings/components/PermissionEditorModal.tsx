@@ -8,7 +8,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { PLAZO_DE_LECTURA, reintentarSalvoPlazo } from '@/lib/reintentoSinPermiso'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
@@ -188,18 +188,18 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
     // Con límite: una lectura colgada no deja el editor esperando para siempre; falla y sale «Reintentar» (Codex r15 #5).
-    // 30 s de plazo de axios y los reintentos de TanStack (D25): la misma lectura que la tabla.
-    queryFn: ({ signal }) => rolePermissionService.getAllRolePermissions(venueId, { timeout: PLAZO_DE_LECTURA, signal }),
+    // 30 s en total, reintentos incluidos (Codex r17 #7).
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getAllRolePermissions(venueId, config)),
     enabled: !!venueId && open,
-    retry: reintentarSalvoPlazo,
+    retry: false,
   })
 
   // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`), no del mapa viejo de este repo.
   const jerarquiaQuery = useQuery({
     queryKey: ['roleHierarchyInfo'],
-    queryFn: ({ signal }) => rolePermissionService.getRoleHierarchyInfo({ timeout: PLAZO_DE_LECTURA, signal }),
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getRoleHierarchyInfo(config)),
     enabled: open,
-    retry: reintentarSalvoPlazo,
+    retry: false,
   })
   const dependenciasDelGet = jerarquiaQuery.data?.data?.dependenciasDelEditor
   // Las del borrador, como la versión: si el SERVIDOR publica otras con el editor abierto, lo que se ve y lo que se manda

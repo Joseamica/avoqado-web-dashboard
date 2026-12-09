@@ -9,7 +9,7 @@ import { usePermissionSets } from '@/hooks/use-permission-sets'
 
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { PLAZO_DE_LECTURA, reintentarSalvoPlazo } from '@/lib/reintentoSinPermiso'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -91,15 +91,15 @@ export default function RolePermissions() {
   // Fetch all role permissions
   const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
-    // La misma lectura que la del editor: 30 s de plazo de axios y los reintentos de TanStack (D25).
-    queryFn: ({ signal }) => rolePermissionService.getAllRolePermissions(venueId!, { timeout: PLAZO_DE_LECTURA, signal }),
+    // 30 s en total, reintentos incluidos (Codex r17 #7); la misma lectura que la del editor.
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getAllRolePermissions(venueId!, config)),
     enabled: !!venueId,
-    retry: reintentarSalvoPlazo,
+    retry: false,
   })
   const { data: rolePermissionsData, isLoading } = rolePermissionsQuery
 
-  // Conjuntos: la misma lectura que «Editar miembro» y con su propio aviso si falla: un error no puede verse como «no hay conjuntos»
-  // (Codex r19 #3, r20 #2).
+  // Conjuntos: 30 s en total, la MISMA lectura que «Editar miembro», y con su propio aviso si falla: un error no puede verse como
+  // «no hay conjuntos» (Codex r19 #3 y #4, r20 #2).
   const permissionSetsQuery = usePermissionSets(venueId)
   const { data: permissionSetsData, isLoading: isLoadingPermSets } = permissionSetsQuery
 
