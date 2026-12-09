@@ -688,5 +688,12 @@
     "logout": "Cerrar sesión",
     "noPermissionSection": "No tienes permiso para acceder a esta sección.",
     "insufficientPermissions": "No tienes permiso para entrar a esta página. Si crees que es un error, pídeselo a tu administrador."
+  },
+  "numberInput": {
+    "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500)."
+  },
+  "onboardingSaveFailed": {
+    "title": "No se pudo guardar",
+    "description": "Inténtalo otra vez en un momento."
   }
 }

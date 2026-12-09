@@ -70,7 +70,7 @@ export function TourDiscoveryBanner({
           variant="ghost"
           size="icon"
           aria-label="Cerrar"
-          onClick={() => setDismissed(true)}
+          onClick={() => setDismissed(true, { warnOnError: true })}
           className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
         >
           <X className="h-4 w-4" />
