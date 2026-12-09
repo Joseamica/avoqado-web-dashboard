@@ -128,7 +128,7 @@ export function CajaDeEsteAparato({ venueId, tpv }: { venueId: string; tpv: Fich
             {!TPV.has(tpv.type ?? '') && <SelectItem value="NINGUNA">{t('device.caja.ninguna')}</SelectItem>}
           </SelectContent>
         </Select>
-        {respuesta?.r.cambio && <p className="text-xs text-muted-foreground">{t('device.caja.applies')}</p>}
+        {respuesta?.r.cambio && !pendienteDeLaApp && <p className="text-xs text-muted-foreground">{t('device.caja.applies')}</p>}
         {pendienteDeLaApp && (
           <p role="status" className="flex items-start gap-1.5 text-xs text-warning-foreground dark:text-warning">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

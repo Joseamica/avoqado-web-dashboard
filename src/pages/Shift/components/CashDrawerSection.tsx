@@ -261,7 +261,7 @@ function TablaDeCortes({ sessions }: { sessions: DrawerSession[] }) {
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div className="@container overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="bg-muted/50 text-left text-muted-foreground">
           <tr>

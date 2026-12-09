@@ -99,6 +99,8 @@ describe('CajaDeEsteAparato', () => {
     await user.click(selector())
     await user.click(await screen.findByRole('option', { name: NINGUNA }))
     expect(await screen.findByText('Actualiza la app de Caja 1 para pasarla a Ninguna')).toBeInTheDocument()
+    // full-testing v12 D-1: los dos textos juntos se contradicen (todavía no cambia: falta actualizar la app).
+    expect(screen.queryByText(APLICA)).not.toBeInTheDocument()
   })
 
   it('si el SERVIDOR lo rechaza, sale su texto y el selector regresa a lo de antes', async () => {

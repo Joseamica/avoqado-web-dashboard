@@ -57,8 +57,9 @@ export function LlegoDespues({ sessionId, datos }: { sessionId: string; datos: L
   if (filas.length === 0) return null
   const linea = conLoQueLlego(datos.diferenciaConLoQueLlego)
 
+  // En el celular la tabla se desliza de lado: el bloque se queda a la vista, con el ancho de lo que se ve (100cqw).
   return (
-    <div className="rounded-md border border-input bg-muted/30 p-3" data-tour="cash-drawer-llego-despues">
+    <div className="sticky left-4 max-w-[calc(100cqw-2rem)] rounded-md border border-input bg-muted/30 p-3" data-tour="cash-drawer-llego-despues">
       <p className="text-sm font-medium">{t('drawer.after.title')}</p>
       <p className="mb-2 text-xs text-muted-foreground">{t('drawer.after.hint')}</p>
       <ul className="divide-y divide-border text-sm">
