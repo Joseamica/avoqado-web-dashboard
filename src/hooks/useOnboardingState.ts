@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { toast } from '@/hooks/use-toast'
 import { onboardingStateService, type OnboardingStateMap } from '@/services/onboardingState.service'
@@ -72,7 +72,12 @@ export function useOnboardingKey<T = unknown>(
 
   const queryKey = useMemo(() => ['onboarding-state', venueId], [venueId])
 
+  // El «guardando» es del dato, no del componente: si la tarjeta se vuelve a montar (pestañas del Inicio) sigue ahí.
+  const mutationKey = useMemo(() => [...queryKey, key], [queryKey, key])
+  const isSaving = useIsMutating({ mutationKey }) > 0
+
   const setMutation = useMutation({
+    mutationKey,
     mutationFn: async ({ next }: { next: T; warnOnError?: boolean }) => {
       if (!venueId) throw new Error('No active venue')
       await onboardingStateService.set(venueId, key, next)
@@ -88,8 +93,16 @@ export function useOnboardingKey<T = unknown>(
     },
     // Aquí y no en `mutate(..., { onError })`: ése se pierde si otra escritura sale antes de que ésta conteste.
     onError: (_err, { warnOnError }, ctx) => {
-      // `?? {}`: si la primera lectura había fallado no hay copia, y sin esto lo rechazado se queda en pantalla.
-      if (ctx) queryClient.setQueryData(queryKey, ctx.previous ?? {})
+      // Sólo se deshace lo de ESTE guardado: devolver el mapa entero borraba lo que otro ya había guardado.
+      // Sin lectura previa no hay copia: se quita, para que lo rechazado no se quede en pantalla.
+      if (ctx) {
+        queryClient.setQueryData<OnboardingStateMap>(queryKey, current => {
+          const map = { ...(current ?? {}) }
+          if (ctx.previous && key in ctx.previous) map[key] = ctx.previous[key]
+          else delete map[key]
+          return map
+        })
+      }
       if (warnOnError) {
         toast({ title: t('onboardingSaveFailed.title'), description: t('onboardingSaveFailed.description'), variant: 'destructive' })
       }
@@ -127,7 +140,7 @@ export function useOnboardingKey<T = unknown>(
     value,
     isLoaded: isFetched,
     setValue,
-    isSaving: setMutation.isPending,
+    isSaving,
     clear,
   }
 }

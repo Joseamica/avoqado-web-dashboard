@@ -15,12 +15,16 @@ vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId:
 vi.mock('@/hooks/usePlatformWelcomeTour', () => ({ usePlatformWelcomeTour: () => ({ start: vi.fn() }) }))
 vi.mock('@/services/onboardingState.service', () => ({ onboardingStateService: { getAll: m.getAll, set: m.set, clear: vi.fn() } }))
 
-const pintar = (ui: ReactNode) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>{ui}</MemoryRouter>
-    </QueryClientProvider>,
-  )
+const pintar = (ui: ReactNode) => {
+  const client = new QueryClient()
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>{children}</MemoryRouter>
+      </QueryClientProvider>
+    ),
+  })
+}
 
 const elAviso = expect.objectContaining({ title: 'onboardingSaveFailed.title', variant: 'destructive' })
 
@@ -63,6 +67,53 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
     await waitFor(() => expect(omitir()[0]).toHaveAttribute('aria-disabled', 'false'))
     expect(screen.getByText('newHome.setup.dismiss')).toBeEnabled()
     expect(m.toast).toHaveBeenCalledTimes(1)
+  })
+
+  // «Inicio» tiene pestañas: al volver, la tarjeta se monta de nuevo y el guardado sigue en el aire.
+  it('si la tarjeta se vuelve a montar mientras se guarda, sigue esperando', async () => {
+    m.set.mockImplementation(() => new Promise(() => {}))
+    const { rerender } = pintar(<HomeSetupChecklist key="antes" />)
+    fireEvent.click((await screen.findAllByText('newHome.setup.skip'))[0])
+    await waitFor(() => expect(screen.getByText('newHome.setup.dismiss')).toBeDisabled())
+
+    rerender(<HomeSetupChecklist key="despues" />)
+
+    expect(screen.getByText('newHome.setup.dismiss')).toBeDisabled()
+    expect(screen.getAllByText('newHome.setup.skip')[0]).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('un guardado rechazado no deshace otro que sí quedó', async () => {
+    m.getAll.mockRejectedValue(new Error('403'))
+    let fallar: (error: Error) => void = () => {}
+    m.set.mockImplementation((_venue: string, key: string) =>
+      key.endsWith('menu-products') ? new Promise((_, reject) => (fallar = reject)) : Promise.resolve(),
+    )
+    const aviso = (key: string) => <TourDiscoveryBanner storageKey={key} title={key} description="Corto" onStart={() => {}} />
+    pintar(
+      <>
+        {aviso('menu-products')}
+        {aviso('menu-categories')}
+      </>,
+    )
+    const [productos, categorias] = await screen.findAllByRole('button', { name: 'Cerrar' })
+    fireEvent.click(productos)
+    fireEvent.click(categorias)
+    await waitFor(() => expect(m.set).toHaveBeenCalledTimes(2))
+
+    fallar(new Error('500'))
+
+    expect(await screen.findByText('menu-products')).toBeInTheDocument()
+    expect(screen.queryByText('menu-categories')).not.toBeInTheDocument()
+  })
+
+  // El renglón entero es «Empezar»: una tecla en uno de sus botones no debe caer ahí.
+  it('Enter sobre «Omitir» es de «Omitir», no del renglón', async () => {
+    pintar(<HomeSetupChecklist />)
+    const omitir = (await screen.findAllByText('newHome.setup.skip'))[0]
+
+    expect(fireEvent.keyDown(omitir, { key: 'Enter' })).toBe(true) // sin frenar: el navegador le da clic al botón
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)))
+    expect(m.set).not.toHaveBeenCalled()
   })
 
   it('si ni siquiera se pudo leer lo guardado, lo rechazado tampoco se queda en pantalla', async () => {

@@ -272,6 +272,8 @@ export function HomeSetupChecklist() {
               tabIndex={0}
               onClick={() => handleStart(step)}
               onKeyDown={event => {
+                // La tecla de un botón de adentro es de ese botón: si no, Enter sobre «Omitir» abría el recorrido.
+                if (event.target !== event.currentTarget) return
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault()
                   handleStart(step)
