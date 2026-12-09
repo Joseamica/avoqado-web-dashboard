@@ -323,6 +323,24 @@ function checkSaveResponse(response: { success?: boolean; data?: { id?: string }
 
 export type PurchaseOrderFeesInput = { taxRate?: number; commissionRate?: number; version?: string; operationId?: string }
 
+/** D54: una orden abierta que ya trae el artículo, con lo que le falta por llegar en la unidad en que se pidió. */
+export interface OrdenQueYaLoTrae {
+  id: string
+  orderNumber: string
+  status: PurchaseOrderStatus
+  pendiente: number
+  unit: Unit
+  presentationName: string | null
+}
+
+export interface ArticuloYaPedido {
+  rawMaterialId: string | null
+  productId: string | null
+  /** Hasta 3 órdenes (primero las ya enviadas); `totalDeOrdenes` dice cuántas son. */
+  ordenes: OrdenQueYaLoTrae[]
+  totalDeOrdenes: number
+}
+
 export const purchaseOrderService = {
   /**
    * Get all purchase orders for a venue
@@ -330,6 +348,23 @@ export const purchaseOrderService = {
   getPurchaseOrders: async (venueId: string, filters?: PurchaseOrderFilters) => {
     const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders`, { params: filters })
     return data
+  },
+
+  /** D54: lo que ya viene de estos artículos en OTRAS órdenes abiertas (hasta 100 artículos por llamada). */
+  getOnOrder: async (
+    venueId: string,
+    filtro: { rawMaterialIds?: string[]; productIds?: string[]; excludeOrderId?: string },
+    signal?: AbortSignal,
+  ): Promise<ArticuloYaPedido[]> => {
+    const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/on-order`, {
+      params: {
+        rawMaterialIds: filtro.rawMaterialIds?.join(',') || undefined,
+        productIds: filtro.productIds?.join(',') || undefined,
+        excludeOrderId: filtro.excludeOrderId,
+      },
+      signal,
+    })
+    return data.data
   },
 
   getPendingPurchaseOrders: async (venueId: string, params: { countOnly: true } | { page: number; search: string }) => {

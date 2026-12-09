@@ -1,0 +1,92 @@
+import { useQuery } from '@tanstack/react-query'
+import { PackageSearch } from 'lucide-react'
+import { useCallback, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { purchaseOrderService, type ArticuloYaPedido } from '@/services/purchaseOrder.service'
+
+/**
+ * D54 (hz:77bc0e80:D54): «Ya pedido: 30 kg en la orden OC-12 · Enviada», bajo cada artículo que ya viene en OTRA orden
+ * abierta de la sucursal. Sólo avisa; nunca frena el guardado, y si la consulta falla no se enseña nada.
+ */
+
+type Renglon = { rawMaterialId?: string | null; productId?: string | null }
+
+/** El servidor acepta hasta 100 artículos por consulta: una orden más larga se pregunta por lotes. */
+const LOTE = 100
+const llaveDe = (r: Renglon) => (r.rawMaterialId ? `rm:${r.rawMaterialId}` : r.productId ? `p:${r.productId}` : '')
+
+/**
+ * Lee lo ya pedido de los artículos que están HOY en el formulario (también los que llegaron sin elegirse uno por uno:
+ * duplicar una orden, agregar una familia). Se vuelve a leer al cambiar los artículos, al regresar a la pestaña y cada minuto.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- el hook y su aviso viajan juntos
+export function useYaPedido(venueId: string | undefined, items: Renglon[], excludeOrderId?: string) {
+  const llaves = [...new Set(items.map(llaveDe).filter(Boolean))].sort().join(',')
+  const { data, isError } = useQuery({
+    queryKey: ['purchase-orders-on-order', venueId, excludeOrderId ?? null, llaves],
+    queryFn: async ({ signal }) => {
+      const todas = llaves.split(',')
+      const lotes = Array.from({ length: Math.ceil(todas.length / LOTE) }, (_, k) => todas.slice(k * LOTE, (k + 1) * LOTE))
+      const respuestas = await Promise.all(
+        lotes.map(lote =>
+          purchaseOrderService.getOnOrder(
+            venueId!,
+            {
+              rawMaterialIds: lote.filter(l => l.startsWith('rm:')).map(l => l.slice(3)),
+              productIds: lote.filter(l => l.startsWith('p:')).map(l => l.slice(2)),
+              ...(excludeOrderId ? { excludeOrderId } : {}),
+            },
+            signal,
+          ),
+        ),
+      )
+      return respuestas.flat()
+    },
+    enabled: !!venueId && llaves !== '',
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  })
+
+  // Una lectura que falló no deja a la vista el aviso anterior: pudo recibirse o cancelarse mientras tanto.
+  const porLlave = useMemo(() => new Map((isError ? [] : (data ?? [])).map(a => [llaveDe(a), a] as const)), [data, isError])
+  return useCallback((item: Renglon | undefined) => (item ? porLlave.get(llaveDe(item)) : undefined), [porLlave])
+}
+
+export function AvisoYaPedido({ pedido, orderBasePath }: { pedido?: ArticuloYaPedido; orderBasePath: string }) {
+  const { t } = useTranslation('purchaseOrders')
+  const { getShortLabel } = useUnitTranslation()
+  if (!pedido?.ordenes.length) return null
+  const mas = pedido.totalDeOrdenes - new Set(pedido.ordenes.map(o => o.id)).size
+
+  return (
+    <div role="status" data-tour="po-on-order" className="mt-1.5 flex gap-1.5 text-xs text-muted-foreground">
+      <PackageSearch className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+      <div className="space-y-0.5">
+        {pedido.ordenes.map(o => (
+          <p key={`${o.id}|${o.unit}|${o.presentationName ?? ''}`}>
+            {t('onOrder.line', {
+              quantity: String(Number(Number(o.pendiente).toFixed(3))),
+              unit: o.presentationName || getShortLabel(o.unit),
+              folio: o.orderNumber,
+              status: t(`statuses.${o.status}`),
+            })}{' '}
+            <a
+              href={`${orderBasePath}/${encodeURIComponent(o.id)}`}
+              target="_blank"
+              rel="noopener"
+              className="font-medium text-foreground underline underline-offset-2"
+            >
+              {t('onOrder.viewOrder')}
+            </a>
+          </p>
+        ))}
+        {mas > 0 && <p>{t('onOrder.more', { count: mas })}</p>}
+      </div>
+    </div>
+  )
+}

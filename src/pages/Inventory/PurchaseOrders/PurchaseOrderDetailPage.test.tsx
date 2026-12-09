@@ -26,6 +26,8 @@ const canEdit = vi.hoisted(() => vi.fn(() => true))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: canEdit }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: vi.fn(), clearCustomSegment: vi.fn() }) }))
 const toast = vi.hoisted(() => vi.fn())
+// D54: el aviso «Ya pedido» hace su propia lectura y tiene su prueba (components/__tests__/YaPedido.test.tsx).
+vi.mock('./components/YaPedido', () => ({ useYaPedido: () => () => undefined, AvisoYaPedido: () => null }))
 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('react-i18next', () => ({

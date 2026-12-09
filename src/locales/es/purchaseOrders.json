@@ -45,6 +45,12 @@
     "orderDate": "Fecha de Orden",
     "expectedDeliveryDate": "Entrega Esperada"
   },
+  "onOrder": {
+    "line": "Ya pedido: {{quantity}} {{unit}} en la orden {{folio}} · {{status}}",
+    "viewOrder": "Ver orden",
+    "more_one": "y {{count}} orden abierta más",
+    "more_other": "y {{count}} órdenes abiertas más"
+  },
   "statuses": {
     "DRAFT": "Borrador",
     "PENDING_APPROVAL": "Pendiente Aprobación",
