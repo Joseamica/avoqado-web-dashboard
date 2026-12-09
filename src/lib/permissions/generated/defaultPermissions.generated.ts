@@ -20,13 +20,14 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella de4435a139be0aa3.
- * ADMIN 121 · CASHIER 45 · HOST 19 · KITCHEN 10 · MANAGER 145 · OWNER 125 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
+ * 9 roles · huella d618867ed345f733.
+ * ADMIN 122 · CASHIER 45 · HOST 19 · KITCHEN 10 · MANAGER 146 · OWNER 126 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
+    'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
     'class-sessions:read-assigned',
@@ -231,6 +232,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'inventory:log-waste',
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
+    'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
     'class-sessions:read-assigned',
@@ -377,6 +379,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   OWNER: [
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
+    'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
     'class-sessions:read-assigned',
@@ -576,4 +579,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = 'de4435a139be0aa3'
+export const DEFAULT_PERMISSIONS_DIGEST = 'd618867ed345f733'

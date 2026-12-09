@@ -40,7 +40,13 @@ import { cn } from '@/lib/utils'
 import { TpvSettingsForm } from '@/pages/Settings/components/TpvSettingsForm'
 import { paymentProviderAPI, type MerchantAccount } from '@/services/paymentProvider.service'
 import { terminalAPI, TerminalStatus, type BlockingTerminalPaymentRequest } from '@/services/superadmin-terminals.service'
-import { generateActivationCode, getTpvById, type DisplayModeRequest, type EffectiveDeviceCapabilities } from '@/services/tpv.service'
+import {
+  generateActivationCode,
+  getTpvById,
+  type CajaDeLaFicha,
+  type DisplayModeRequest,
+  type EffectiveDeviceCapabilities,
+} from '@/services/tpv.service'
 import { StaffRole } from '@/types'
 import { type TpvCommandPayload, TpvCommandType } from '@/types/tpv-commands'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -174,6 +180,10 @@ interface TpvData {
   fulfillmentArea?: AreaDeLaFicha | null
   areaTicketsEnabled?: boolean
   deviceMenus?: DeviceMenusDeLaFicha
+  // Varias cajas (hz:de3ca3e4:D1): columnas del aparato tal cual. Un SERVIDOR sin varias cajas no las manda.
+  cashRegisterId?: string | null
+  sinCaja?: boolean
+  caja?: CajaDeLaFicha
   // Bloqueo de pantalla: el último cambio de la bitácora (hz:5e806e4b). Un SERVIDOR viejo no lo manda.
   screenLock?: { lastChange: ScreenLockLastChange | null }
   // Sólo el POS de Windows lo manda (hz:a5fa2439:D2); se valida campo por campo en `getDevicePerformance`.

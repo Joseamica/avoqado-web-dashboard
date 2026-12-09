@@ -1136,6 +1136,18 @@
       "sinElegir": "Not chosen",
       "noAplica": "Not applicable to this type of device"
     },
+    "caja": {
+      "label": "This device's cash register",
+      "principal": "Main cash register",
+      "ninguna": "None — doesn't ask for a register; its cash shows separately, under «Cash without a drawer count»",
+      "ningunaCorto": "None",
+      "saving": "Saving…",
+      "applies": "Changes from the next payment (if the device is offline, once it reconnects). What it already charged stays in its register.",
+      "needsUpdate": "Update the app on {{aparato}} to move it to {{caja}}",
+      "noPermission": "You need the «Manage cash registers» permission to change it.",
+      "saveError": "Couldn't change the cash register.",
+      "uncertain": "We couldn't tell whether it saved: check this device's cash register."
+    },
     "setup": {
       "title": "What this device does",
       "what": "What does it do?",
