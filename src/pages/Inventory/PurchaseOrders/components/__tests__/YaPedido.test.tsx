@@ -15,18 +15,18 @@ vi.mock('@/services/purchaseOrder.service', async importOriginal => ({
   purchaseOrderService: { getOnOrder: vi.fn() },
 }))
 
-import { purchaseOrderService, type ArticuloYaPedido } from '@/services/purchaseOrder.service'
+import { purchaseOrderService, PurchaseOrderStatus, Unit, type ArticuloYaPedido } from '@/services/purchaseOrder.service'
 import { AvisoYaPedido, useYaPedido } from '../YaPedido'
 
 const getOnOrder = vi.mocked(purchaseOrderService.getOnOrder)
 type Renglon = { rawMaterialId?: string; productId?: string }
 
-const orden = (id: string, extra: Partial<ArticuloYaPedido['ordenes'][number]> = {}) => ({
+const orden = (id: string, extra: Partial<ArticuloYaPedido['ordenes'][number]> = {}): ArticuloYaPedido['ordenes'][number] => ({
   id,
   orderNumber: `OC-${id}`,
-  status: 'SENT',
+  status: PurchaseOrderStatus.SENT,
   pendiente: 30,
-  unit: 'KILOGRAM',
+  unit: Unit.KILOGRAM,
   presentationName: null,
   ...extra,
 })
@@ -115,7 +115,11 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
         rawMaterialId: 'cafe',
         productId: null,
         totalDeOrdenes: 4,
-        ordenes: [orden('12'), orden('12', { pendiente: 2.5, unit: 'PIECE', presentationName: 'Caja' }), orden('13', { status: 'DRAFT' })],
+        ordenes: [
+          orden('12'),
+          orden('12', { pendiente: 2.5, unit: Unit.PIECE, presentationName: 'Caja' }),
+          orden('13', { status: PurchaseOrderStatus.DRAFT }),
+        ],
       },
     ] as never)
 
@@ -237,7 +241,7 @@ describe('D54 · aviso de lo ya pedido en otras órdenes abiertas', () => {
 
   it('🔴 una orden «En camino» sale como «Por recibir»: el aviso no afirma que la mercancía ya salió (Codex r3 #11)', async () => {
     getOnOrder.mockResolvedValue([
-      { rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12', { status: 'SHIPPED' })] },
+      { rawMaterialId: 'cafe', productId: null, totalDeOrdenes: 1, ordenes: [orden('12', { status: PurchaseOrderStatus.SHIPPED })] },
     ] as never)
 
     pintar(<Renglones items={[{ rawMaterialId: 'cafe' }]} />)
