@@ -1460,6 +1460,8 @@
     "runNowDone_one": "{{count}} orden lista para revisar",
     "runNowDone_other": "{{count}} órdenes listas para revisar",
     "runNowUnconfirmed": "No pudimos confirmar la corrida. Revisa las órdenes de compra antes de volver a ejecutar.",
+    "saveUnconfirmed": "No pudimos confirmar el guardado. Si «Guardar» sigue activo, vuelve a tocarlo.",
+    "dailyCapPositive": "El tope debe ser mayor a 0. Déjalo vacío si no quieres tope.",
     "runNowSaveFirst": "Guarda los cambios para poder ejecutar.",
     "runNowOverCap_one": "{{count}} artículo quedó fuera por el tope diario.",
     "runNowOverCap_other": "{{count}} artículos quedaron fuera por el tope diario.",

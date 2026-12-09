@@ -46,11 +46,12 @@ export default function AutoReorderSettings() {
   const { data, isLoading } = settingsQuery
 
   const [changes, setChanges] = useState<Partial<AutoReorderConfig>>({})
-  const hasChanges = Object.keys(changes).length > 0
   const config = { ...data?.config, ...changes }
+  // D56: pendiente es lo que difiere de lo guardado; si un «Guardar» sin respuesta sí quedó, la relectura lo limpia sola.
+  const hasChanges = Object.entries(changes).some(([k, v]) => (data?.config[k as keyof AutoReorderConfig] ?? null) !== (v ?? null))
 
-  // D43: un tope que no se pudo leer (NaN) o negativo no se guarda; vacío es «Sin tope».
-  const topeLegible = config.dailyCapMxn == null || (Number.isFinite(config.dailyCapMxn) && config.dailyCapMxn >= 0)
+  // D43: un tope que no se pudo leer (NaN) no se guarda; vacío es «Sin tope». Cero o negativo los rechaza el SERVIDOR.
+  const topeLegible = config.dailyCapMxn == null || config.dailyCapMxn > 0
 
   // False only when the backend explicitly reports no delivery address (default true while loading).
   const hasDeliveryAddress = data?.hasDeliveryAddress !== false
@@ -59,18 +60,26 @@ export default function AutoReorderSettings() {
   const guardarUnaVez = useCandado()
   const ejecutarUnaVez = useCandado()
 
+  const releer = () => {
+    void qc.invalidateQueries({ queryKey: settingsKey })
+    void qc.invalidateQueries({
+      queryKey: ['purchase-order', venueId],
+      predicate: ({ queryKey }) => isPendingAutoReorder(qc.getQueryData<{ data: PurchaseOrder }>(queryKey)?.data),
+    })
+  }
+
   const saveMut = useMutation({
     mutationFn: (submitted: Partial<AutoReorderConfig>) => updateAutoReorderSettings(venueId!, submitted),
     networkMode: 'always',
     retry: false,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: settingsKey })
-      void qc.invalidateQueries({
-        queryKey: ['purchase-order', venueId],
-        predicate: ({ queryKey }) => isPendingAutoReorder(qc.getQueryData<{ data: PurchaseOrder }>(queryKey)?.data),
-      })
-    },
+    onSuccess: () => releer(),
     onError: (err: any) => {
+      // D56: sin respuesta o con un 5xx el cambio pudo quedar. No se afirma que falló: se relee.
+      if (isAxiosError(err) && esRespuestaDudosa(err)) {
+        releer()
+        toast({ title: t('autoReorder.saveUnconfirmed'), variant: 'destructive' })
+        return
+      }
       toast({ title: err?.response?.data?.message ?? t('autoReorder.saveError'), variant: 'destructive' })
     },
   })
@@ -152,7 +161,11 @@ export default function AutoReorderSettings() {
             {/* D43: «1,500» ya no se vuelve «Sin tope» ni 1.5 en silencio; lo que no se puede leer no se guarda. */}
             <CampoNumero
               vacioEsNulo
-              error={!topeLegible ? t('purchaseOrders:validation.unreadableNumber') : undefined}
+              error={
+                topeLegible
+                  ? undefined
+                  : t(Number.isFinite(config.dailyCapMxn) ? 'autoReorder.dailyCapPositive' : 'purchaseOrders:validation.unreadableNumber')
+              }
               maxDecimales={2}
               className="mt-1 h-12 text-base"
               value={config.dailyCapMxn}

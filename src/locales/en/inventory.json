@@ -1460,6 +1460,8 @@
     "runNowDone_one": "{{count}} order ready for review",
     "runNowDone_other": "{{count}} orders ready for review",
     "runNowUnconfirmed": "We couldn't confirm the run. Check your purchase orders before running it again.",
+    "saveUnconfirmed": "We couldn't confirm the save. If “Save” is still active, press it again.",
+    "dailyCapPositive": "The limit must be greater than 0. Leave it blank for no limit.",
     "runNowSaveFirst": "Save your changes before running.",
     "runNowOverCap_one": "{{count}} item was left out by the daily cap.",
     "runNowOverCap_other": "{{count}} items were left out by the daily cap.",

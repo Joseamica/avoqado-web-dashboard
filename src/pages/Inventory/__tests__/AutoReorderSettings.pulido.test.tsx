@@ -125,3 +125,26 @@ it('#15: sin permiso de editar el inventario se ve la configuración, sin botone
   expect(screen.queryByRole('button', { name: 'autoReorder.runNow' })).toBeNull()
   expect(can).toHaveBeenCalledWith('inventory:update')
 })
+
+it.each([
+  ['sí quedó', 500, true],
+  ['no quedó', null, false],
+])('#2: si se pierde la respuesta de «Guardar» y %s, no afirma que falló y relee', async (_caso, guardado, quedo) => {
+  put.mockRejectedValue(Object.assign(new Error('canceled'), { isAxiosError: true }))
+  const { ejecutar, user } = await abrir()
+  vi.mocked(getAutoReorderSettings).mockResolvedValue({ ...encendido, config: { ...encendido.config, dailyCapMxn: guardado } })
+  await user.type(screen.getByRole('textbox'), '500')
+  await user.click(screen.getByRole('button', { name: 'autoReorder.save' }))
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'autoReorder.saveUnconfirmed', variant: 'destructive' }))
+  await waitFor(() => expect(getAutoReorderSettings).toHaveBeenCalledTimes(2))
+  if (quedo) await waitFor(() => expect(ejecutar).toBeEnabled())
+  else expect(ejecutar).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'autoReorder.save' })).toHaveProperty('disabled', quedo)
+})
+
+it('#4: un tope de $0 no se puede guardar y se dice por qué', async () => {
+  const { user } = await abrir()
+  await user.type(screen.getByRole('textbox'), '0')
+  expect(screen.getByText('autoReorder.dailyCapPositive')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'autoReorder.save' })).toBeDisabled()
+})
