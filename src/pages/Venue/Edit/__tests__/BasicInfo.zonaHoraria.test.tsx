@@ -205,9 +205,49 @@ describe('Guardar la información del local (D5)', () => {
     await act(async () => h.acciones!.onSave())
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
     const cuerpo = h.put.mock.calls[1][1] as Record<string, unknown>
-    expect(cuerpo).toMatchObject({ type: 'RETAIL_STORE' })
+    // El tipo regresó a lo guardado: ya no es un cambio de la persona, así que tampoco se manda (hz:f32fb920:D5).
+    expect(cuerpo).not.toHaveProperty('type')
     expect(cuerpo).not.toHaveProperty('operationalRole')
     expect(cuerpo).not.toHaveProperty('salesEnabled')
+  })
+
+  // hz:f32fb920:D5: dos clics en «Guardar» en el mismo instante mandaban dos PUT iguales (dos avisos y dos registros).
+  it('dos clics en «Guardar» en el mismo instante mandan un solo guardado', async () => {
+    let terminar!: () => void
+    h.put.mockImplementationOnce(() => new Promise(r => (terminar = () => r({ data: {} }))))
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
+    await act(async () => {
+      h.acciones!.onSave()
+      h.acciones!.onSave()
+    })
+    await act(async () => h.acciones!.onSave())
+    expect(h.put).toHaveBeenCalledTimes(1)
+
+    await act(async () => terminar())
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
+    // Ya terminó: guardar otra vez sí manda.
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+  })
+
+  it('si el guardado falla, el candado se abre y se puede volver a guardar', async () => {
+    h.put.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+    await abrir()
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    await act(async () => h.acciones!.onSave())
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+  })
+
+  // hz:f32fb920:D5: una pestaña vieja no pisa nombre, dirección ni tipo con lo que leyó al abrir: sólo manda lo que la persona cambió.
+  it('al cambiar sólo la zona horaria, el guardado no manda nombre, dirección, tipo ni lo demás', async () => {
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'zona-tijuana' }))
+    await act(async () => h.acciones!.onSave())
+
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    expect(h.put.mock.calls[0][1]).toEqual({ timezone: 'America/Tijuana' })
   })
 
   // hz:ddfcd1d0:D5 (Codex r7 #6): «Visión Global» usa la lista de sucursales de la organización (con su papel, almacén o tienda).

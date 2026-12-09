@@ -1099,6 +1099,8 @@ export interface AutoReorderPreviewItem {
   suggestedQuantity: number
   estimatedCost: number | null
   supplier: string | null
+  /** D46: el pedido a su proveedor queda bajo el «pedido mínimo» de ese proveedor (pesos, con IVA): el reorden no lo prepara. */
+  belowSupplierMinimum?: { supplier: string; minimumOrder: number; orderTotal: number; missing: number } | null
 }
 
 export interface AutoReorderSettingsResponse {
@@ -1125,7 +1127,9 @@ export async function updateAutoReorderSettings(
   return data
 }
 
-export async function runAutoReorderNow(venueId: string): Promise<{ result: { ordersCreated: number; emailsSent: number } }> {
+export async function runAutoReorderNow(
+  venueId: string,
+): Promise<{ result: { ordersCreated: number; emailsSent: number; skippedBajoElMinimo?: number; skippedCap?: number } }> {
   if (!navigator.onLine) throw new Error('Offline')
   const { data } = await api.post(
     `/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`,

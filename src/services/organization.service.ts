@@ -44,6 +44,8 @@ export interface OrganizationVenue {
   status: VenueStatus
   /** CEDIS = almacén: sigue en la lista para navegar a él, pero no cuenta como tienda (hz:ddfcd1d0:D5). Opcional: un SERVIDOR viejo no lo manda. */
   operationalRole?: 'STORE' | 'CEDIS' | string
+  /** Ventas apagadas: no cuenta como «tienda activa». Opcional: un SERVIDOR viejo no lo manda. */
+  salesEnabled?: boolean
   createdAt: string
   metrics: {
     revenue: number

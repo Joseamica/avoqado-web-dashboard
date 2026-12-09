@@ -1459,6 +1459,11 @@
     "runNowFailed": "Automatic reordering could not run. Try again.",
     "runNowDone_one": "{{count}} order ready for review",
     "runNowDone_other": "{{count}} orders ready for review",
+    "runNowBelowMinimum_one": "{{count}} item was not ordered: the order to its supplier is below the supplier minimum.",
+    "runNowBelowMinimum_other": "{{count}} items were not ordered: the order to their supplier is below the supplier minimum.",
+    "runNowOverCap_one": "{{count}} item was left out by the daily cap.",
+    "runNowOverCap_other": "{{count}} items were left out by the daily cap.",
+    "belowSupplierMinimum": "Below the minimum order of {{supplier}}: {{missing}} short. Not ordered until it is reached.",
     "urgency": {
       "LOW": "Low",
       "MEDIUM": "Medium",
