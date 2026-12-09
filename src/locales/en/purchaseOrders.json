@@ -333,6 +333,7 @@
     "duplicateCreate": "Purchase order {{folio}} has the same items from this supplier. Is this the same purchase?",
     "duplicateCreateRecent": "Purchase order {{folio}} was created {{count}} min ago with the same items from this supplier. Is this the same purchase?",
     "duplicateCreateJustNow": "Purchase order {{folio}} was created a moment ago with the same items from this supplier. Is this the same purchase?",
+    "duplicateAlso": "These have the same items too:",
     "viewDuplicateOrder": "View order",
     "createDuplicateAnyway": "Yes, create another",
     "savedOrderDeleted": "The order you saved was later deleted. Check the list.",

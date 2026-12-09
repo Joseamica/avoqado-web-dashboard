@@ -647,15 +647,16 @@ describe('Guardado por apertura', () => {
     expect(crear.mock.calls[2][1].allowDuplicateOf).toEqual(['po1', 'po3'])
   })
 
-  it('d56: «Sí, crear otra» confirma todas las iguales que traía el aviso', async () => {
-    const details = { id: 'po1', orderNumber: 'OC-1', matchingIds: ['po1', 'po3'] }
+  it('d56: el aviso enseña todas las iguales y «Sí, crear otra» las confirma de una vez', async () => {
+    const details = { id: 'po1', orderNumber: 'OC-1', alsoMatching: [{ id: 'po3', orderNumber: 'OC-3' }] }
     const crear = vi
       .mocked(purchaseOrderService.createPurchaseOrder)
       .mockRejectedValueOnce({ response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details } } })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
     abrir(orden(), 'duplicar')
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'messages.createDuplicateAnyway' }))
+    expect(await screen.findByRole('link', { name: 'OC-3' })).toHaveAttribute('href', expect.stringContaining('po3'))
+    fireEvent.click(screen.getByRole('button', { name: 'messages.createDuplicateAnyway' }))
     await waitFor(() => expect(crear).toHaveBeenCalledTimes(2))
     expect(crear.mock.calls[1][1].allowDuplicateOf).toEqual(['po1', 'po3'])
   })
