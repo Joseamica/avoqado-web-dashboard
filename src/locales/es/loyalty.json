@@ -206,7 +206,8 @@
       "done": "Premio aplicado",
       "applied": "{{reward}} — la cuenta bajó {{amount}}",
       "failed": "No se pudo aplicar el premio",
-      "earnedOn": "Ganado el {{date}}"
+      "earnedOn": "Ganado el {{date}}",
+      "onlyAtCheckout": "Se canjea en la caja al cobrar"
     },
     "program": {
       "title": "Tu programa de sellos",
@@ -305,6 +306,9 @@
         "required": "Un combo lleva de 2 a 5 partes",
         "notAvailable": "Los combos todavía no están disponibles",
         "outdatedTitle": "Actualiza estas cajas antes de guardar un combo:",
+        "outdatedCount_one": "{{count}} caja todavía no puede canjear un combo",
+        "outdatedCount_other": "{{count}} cajas todavía no pueden canjear un combo",
+        "outdatedConsequence": "No enseñan el premio combo al cliente. Actualízalas para poder guardarlo.",
         "archivedHint": "Una parte del combo ya no existe o ya no se vende: cámbiala para que el premio se pueda canjear."
       }
     },

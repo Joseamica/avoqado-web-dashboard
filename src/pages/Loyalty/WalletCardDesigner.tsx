@@ -297,6 +297,7 @@ export default function WalletCardDesigner() {
   const sinPremio = programa.stampRewardType === 'FREE_PRODUCT' && !premioElegido
   const falta = intentoSinPremio && sinPremio && programa.stampsEnabled
   // D1b: «qué da sello» y el premio de un producto o una categoría son reglas que una caja anterior no aplica.
+  const cajasDelRechazoALaVista = programa.premioDe === 'COMBO' && rechazoDelCombo?.codigo === 'STAMP_COMBO_OUTDATED_TERMINALS'
   const usaReglasNuevas =
     programa.stampEarnProductIds.length > 0 ||
     programa.stampEarnCategoryIds.length > 0 ||
@@ -600,7 +601,7 @@ export default function WalletCardDesigner() {
                                 <p role="alert" className="mb-2 text-xs text-destructive">
                                   {t('card.program.combo.outdatedTitle')}
                                 </p>
-                                <CajasQueNoAplican cajas={rechazoDelCombo.cajas} version={rechazoDelCombo.minVersion} />
+                                <CajasQueNoAplican combo cajas={rechazoDelCombo.cajas} version={rechazoDelCombo.minVersion} />
                               </>
                             )}
                           </div>
@@ -626,7 +627,8 @@ export default function WalletCardDesigner() {
                     )}
                   </div>
 
-                  {programa.stampsEnabled && usaReglasNuevas && (
+                  {/* Con el rechazo del combo a la vista sobra: su lista ya trae estas cajas (pide una versión más nueva). */}
+                  {programa.stampsEnabled && usaReglasNuevas && !cajasDelRechazoALaVista && (
                     <div className="mt-4">
                       <CajasQueNoAplican cajas={config?.stampRulesOutdatedDevices} />
                     </div>

@@ -211,7 +211,13 @@ describe('Programa de sellos · premio combo', () => {
   })
 
   it('el rechazo por cajas viejas enseña cuáles actualizar y con qué versión; el texto «Actualizar» usa la mínima del SERVIDOR', async () => {
-    const { user } = await pintar({ ...configBase, stampRewardParts: COMBO_GUARDADO })
+    // El aviso general de la fase 1 trae la misma caja: con el rechazo del combo a la vista no se repite.
+    const { user } = await pintar({
+      ...configBase,
+      stampRewardParts: COMBO_GUARDADO,
+      stampRulesOutdatedDevices: [{ name: 'Caja uno', platform: 'POS_ANDROID', appVersion: '2.25.60' }],
+    })
+    expect(screen.getByText('1 caja todavía no aplica esta regla')).toBeInTheDocument()
     m.put.mockImplementation(() =>
       rechazo('STAMP_COMBO_OUTDATED_TERMINALS', 'Actualiza estas cajas antes de guardar un combo: Caja uno', {
         cajas: [{ name: 'Caja uno', platform: 'POS_ANDROID', appVersion: '2.25.60' }],
@@ -220,9 +226,13 @@ describe('Programa de sellos · premio combo', () => {
       }),
     )
     await guardar(user)
-    expect(await screen.findByText('Caja uno')).toBeInTheDocument()
+    expect(await screen.findByText('1 caja todavía no puede canjear un combo')).toBeInTheDocument()
+    expect(screen.getAllByText('Caja uno')).toHaveLength(1)
     expect(screen.getByText('Actualiza las de Android y Windows a la 2.26.9 o más nueva.')).toBeInTheDocument()
     expect(screen.queryByText(/2\.25\.70/)).not.toBeInTheDocument()
+    // El recuadro habla del combo, no de la regla de la fase 1 (una caja vieja no enseña el combo; no «regala lo más caro»).
+    expect(screen.getByText('1 caja todavía no puede canjear un combo')).toBeInTheDocument()
+    expect(screen.queryByText(/artículo más caro/)).not.toBeInTheDocument()
   })
 
   it('el rechazo «los combos todavía no están disponibles» se ve en la pantalla', async () => {

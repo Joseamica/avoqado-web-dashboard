@@ -427,7 +427,10 @@ const CAJAS_A_LA_VISTA = 5
 export function CajasQueNoAplican({
   cajas,
   version = VERSION_DE_LA_CAJA_NUEVA,
+  combo = false,
 }: {
+  /** El rechazo al guardar un combo: el recuadro habla del combo y no de la regla de la fase 1. */
+  combo?: boolean
   cajas: CajaQueNoAplica[] | null | undefined
   /** La mínima que manda el SERVIDOR con la lista (el combo la trae); sin ella, la de la caja nueva de la fase 1. */
   version?: string
@@ -441,7 +444,7 @@ export function CajasQueNoAplican({
     )
   }
   if (cajas.length === 0) return null
-  const titulo = t('card.program.outdated.title', { count: cajas.length })
+  const titulo = t(combo ? 'card.program.combo.outdatedCount' : 'card.program.outdated.title', { count: cajas.length })
   const hayIos = cajas.some(c => c.platform === 'POS_IOS')
   const hayAndroidOWindows = cajas.some(c => c.platform !== 'POS_IOS')
   return (
@@ -450,7 +453,9 @@ export function CajasQueNoAplican({
         <Smartphone className="h-4 w-4 text-muted-foreground" aria-hidden />
         {titulo}
       </div>
-      <p className="mt-1 text-muted-foreground">{t('card.program.outdated.consequence')}</p>
+      <p className="mt-1 text-muted-foreground">
+        {t(combo ? 'card.program.combo.outdatedConsequence' : 'card.program.outdated.consequence')}
+      </p>
       <ul className="mt-2 space-y-1">
         {cajas.slice(0, CAJAS_A_LA_VISTA).map((caja, i) => (
           <li key={`${caja.name}-${i}`} className="flex flex-wrap justify-between gap-x-3">
