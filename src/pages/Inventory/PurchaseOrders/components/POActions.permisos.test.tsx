@@ -63,7 +63,7 @@ it.each([
   permisos.add('inventory:update')
   extra.forEach(p => permisos.add(p))
   montar(PurchaseOrderStatus.DRAFT)
-  const mas = screen.getAllByRole('button').at(-1)!
+  const mas = screen.getAllByRole('button').slice(-1)[0]
   await userEvent.setup().click(mas)
   expect(!!screen.queryByRole('menuitem', { name: 'actions.delete' })).toBe(puede)
 })
