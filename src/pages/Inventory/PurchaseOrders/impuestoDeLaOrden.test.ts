@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ETIQUETA_IVA_COMPRA,
   aCentavos,
   centavosDelRenglon,
   subtotalDeRenglones,
@@ -8,6 +9,8 @@ import {
   tasaDeImporteFijo,
   tasaDelImpuesto,
   totalesDeLaOrden,
+  totalesPorRenglon,
+  type IvaCompra,
 } from './impuestoDeLaOrden'
 
 // D43 (hz:77bc0e80:D43): las mismas cuentas que `calcularTotalesDeOrden` del SERVIDOR.
@@ -91,5 +94,97 @@ describe('centavosDelRenglon (D51 r4 #3 y #4)', () => {
   })
   it('lo que no se pudo leer cuenta como 0', () => {
     expect(centavosDelRenglon(Number.NaN, 5)).toBe(0)
+  })
+})
+
+// D8 (hz:b269897f:D8): la cuenta por renglón, gemela de `calcularTotalesPorRenglon` del SERVIDOR. Mismos casos que sus pruebas.
+describe('totalesPorRenglon (D8)', () => {
+  const renglon = (precio: number, iva: IvaCompra, cantidad = 1) => ({ cantidad, precio, iva })
+
+  it('las etiquetas de pantalla son las del spec', () => {
+    expect(ETIQUETA_IVA_COMPRA).toEqual({ IVA_16: '16 %', IVA_0: 'Tasa 0 %', EXENTO: 'Exento' })
+  })
+
+  it('🔴 mixta: $100 al 0 % + $100 al 16 % = $200 + $16 = $216, tasa efectiva 0.08 y la de 16 % primero', () => {
+    const r = totalesPorRenglon([renglon(100, 'IVA_0'), renglon(100, 'IVA_16')])
+    expect(r).toEqual({
+      subtotal: 200,
+      impuesto: 16,
+      comision: 0,
+      total: 216,
+      tasa: 0.08,
+      porTasa: [
+        { tasa: 0.16, base: 100, impuesto: 16 },
+        { tasa: 0, base: 100, impuesto: 0 },
+      ],
+    })
+  })
+
+  it('mixta no exacta: $100 al 16 % + $200 exento dan $16 de IVA y tasa 0.0533 (16/300 a 4 decimales)', () => {
+    const r = totalesPorRenglon([renglon(100, 'IVA_16'), renglon(200, 'IVA_0')])
+    expect([r.subtotal, r.impuesto, r.total, r.tasa]).toEqual([300, 16, 316, 0.0533])
+  })
+
+  it('IVA_0 y EXENTO valen lo mismo: comparten fila', () => {
+    const r = totalesPorRenglon([renglon(10, 'IVA_0'), renglon(5, 'EXENTO', 2)])
+    expect(r.porTasa).toEqual([{ tasa: 0, base: 20, impuesto: 0 }])
+    expect(r.tasa).toBe(0)
+  })
+
+  it('🔴 agrupa ANTES de redondear: 3 renglones de $0.05 al 16 % dan $0.02 (renglón por renglón serían $0.03)', () => {
+    const r = totalesPorRenglon([renglon(0.05, 'IVA_16'), renglon(0.05, 'IVA_16'), renglon(0.05, 'IVA_16')])
+    expect([r.subtotal, r.impuesto]).toEqual([0.15, 0.02])
+  })
+
+  it('🔴 dos renglones de $1.005 al 16 %: subtotal $2.02 y total $2.34', () => {
+    const r = totalesPorRenglon([renglon(1.005, 'IVA_16'), renglon(1.005, 'IVA_16')])
+    expect([r.subtotal, r.total]).toEqual([2.02, 2.34])
+  })
+
+  it('subtotal cero con 0 % y 16 %: sin impuesto ni comisión y la tasa es la mayor presente (0.16)', () => {
+    const r = totalesPorRenglon([renglon(0, 'IVA_0'), renglon(0, 'IVA_16')], 0.05)
+    expect([r.impuesto, r.comision, r.tasa]).toEqual([0, 0, 0.16])
+  })
+
+  it('la comisión va sobre el subtotal, como D51', () => {
+    const r = totalesPorRenglon([renglon(100, 'IVA_0'), renglon(100, 'IVA_16')], 0.05)
+    expect([r.comision, r.total]).toEqual([10, 226])
+  })
+
+  it('la comisión llega también como texto («0.0500») y sin renglones todo es 0', () => {
+    expect(totalesPorRenglon([renglon(100, 'IVA_16')], '0.0500').comision).toBe(5)
+    expect(totalesPorRenglon([])).toEqual({ subtotal: 0, impuesto: 0, comision: 0, total: 0, tasa: 0, porTasa: [] })
+  })
+
+  it('🔴 paridad con totalesDeLaOrden en una sola tasa, en toda una rejilla (cantidades, precios con medio centavo, 3 IVAs, comisión 0 y no 0)', () => {
+    const tasas: Record<IvaCompra, number> = { IVA_16: 0.16, IVA_0: 0, EXENTO: 0 }
+    const juegos = [
+      [renglon(1.005, 'IVA_16', 1)],
+      [renglon(0.05, 'IVA_16', 1), renglon(0.05, 'IVA_16', 2), renglon(0.05, 'IVA_16', 3)],
+      [renglon(2.675, 'IVA_16', 3), renglon(10.014, 'IVA_16', 0.9996)],
+      [renglon(5, 'IVA_16', 1.001), renglon(2.01, 'IVA_16', 0.5), renglon(2.01, 'IVA_16', 0.5)],
+      [renglon(19.995, 'IVA_16', 7), renglon(0.015, 'IVA_16', 33)],
+      [renglon(1234.5678, 'IVA_16', 12.345)],
+      [renglon(0, 'IVA_16', 4)],
+    ]
+    let casos = 0
+    for (const iva of Object.keys(tasas) as IvaCompra[]) {
+      for (const comision of [0, 0.03, 0.0125, '0.0500']) {
+        for (const juego of juegos) {
+          const renglones = juego.map(r => ({ ...r, iva }))
+          const viejo = totalesDeLaOrden(subtotalDeRenglones(renglones), tasas[iva], comision)
+          const nuevo = totalesPorRenglon(renglones, comision)
+          expect([nuevo.subtotal, nuevo.impuesto, nuevo.comision, nuevo.total]).toEqual([
+            viejo.subtotal,
+            viejo.impuesto,
+            viejo.comision,
+            viejo.total,
+          ])
+          expect(nuevo.tasa).toBe(tasas[iva])
+          casos++
+        }
+      }
+    }
+    expect(casos).toBe(84)
   })
 })
