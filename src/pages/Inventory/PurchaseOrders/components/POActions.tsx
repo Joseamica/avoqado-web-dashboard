@@ -700,6 +700,8 @@ export function POActions({
               onClose={() => setDuplicateOrderId(undefined)}
               duplicateFrom={datosParaDuplicar(order)}
               mode="create"
+              // Si no, el usuario se queda viendo la orden original y sus siguientes toques («Enviar», «Recibir»…) caen en ella, no en la copia.
+              onCreated={id => navigate(`${fullBasePath}/inventory/purchase-orders/${id}`)}
             />
           )}
         </PurchaseOrderOpening>

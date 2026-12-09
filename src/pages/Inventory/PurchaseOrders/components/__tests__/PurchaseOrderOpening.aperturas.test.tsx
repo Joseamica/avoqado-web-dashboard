@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // D8 (hz:b269897f:D8, Task 15b): «Editar» del menú de la lista y los dos «Duplicar» (lista y detalle) abren el asistente dentro de
@@ -134,10 +134,13 @@ function montarLista(status: string, items: object[] = []) {
   )
 }
 
+const Ubicacion = () => <output data-testid="ubicacion">{useLocation().pathname}</output>
+
 function montarDetalle(ordenEnPantalla: PurchaseOrder) {
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/wl/venues/tienda/inventory/purchase-orders/po1']}>
+        <Ubicacion />
         <POActions purchaseOrder={ordenEnPantalla} />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -341,4 +344,16 @@ it('un duplicado de una orden en cabecera también sale por renglón: cada rengl
   await userEvent.setup().click(crear())
   await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
   expect(enviado().items.map(i => i.ivaCompra)).toEqual(['IVA_16'])
+})
+
+it('«Duplicar» del detalle: al crear la copia lleva a la orden NUEVA, no se queda en la original', async () => {
+  vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(detalle('SENT'))
+  montarDetalle(detalle('SENT'))
+  expect(screen.getByTestId('ubicacion')).toHaveTextContent('/inventory/purchase-orders/po1')
+  await tocarEnElDetalle('Duplicar')
+  await waitFor(() => expect(crear()).toBeEnabled())
+
+  await userEvent.setup().click(crear())
+  await waitFor(() => expect(screen.getByTestId('ubicacion')).toHaveTextContent('/wl/venues/tienda/inventory/purchase-orders/po2'))
+  expect(screen.queryByRole('button', { name: 'Crear Orden' })).not.toBeInTheDocument()
 })

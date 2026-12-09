@@ -140,6 +140,8 @@ interface PurchaseOrderWizardProps {
   purchaseOrder?: any // For edit mode - will be populated with existing PO data
   duplicateFrom?: any // For duplicate mode - will be populated with PO data to duplicate
   mode?: 'create' | 'edit'
+  /** Al crear una orden nueva (no al editar): quien abrió el asistente decide a dónde llevar al usuario (p. ej. a la orden nueva). */
+  onCreated?: (id: string) => void
 }
 
 export function PurchaseOrderWizard(props: PurchaseOrderWizardProps) {
@@ -157,6 +159,7 @@ function PurchaseOrderForm({
   duplicateFrom,
   mode = 'create',
   operationId,
+  onCreated,
   userId,
 }: PurchaseOrderWizardProps & { userId?: string }) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
@@ -385,6 +388,7 @@ function PurchaseOrderForm({
         description: t(isEditMode ? 'messages.updateSuccess' : 'messages.createSuccess'),
       })
       onClose()
+      if (!isEditMode && data?.id) onCreated?.(data.id)
     },
   })
 
