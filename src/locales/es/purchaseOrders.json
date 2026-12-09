@@ -193,6 +193,7 @@
     "pdfDownloaded": "PDF descargado",
     "pdfError": "Error al generar PDF",
     "saveAsPDF": "Guardar como PDF",
+    "generatingPDF": "Generando PDF…",
     "saveAsCSV": "Guardar como archivo CSV",
     "csvDownloaded": "CSV descargado",
     "sendEmail": "Enviar como correo electrónico",

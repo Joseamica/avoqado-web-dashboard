@@ -235,6 +235,8 @@ export default function BasicInfo() {
 
   const saveVenue = useMutation({
     mutationFn: async (data: BasicInfoFormValues) => {
+      const papelCambio = data.operationalRole !== (venue?.operationalRole || 'STORE')
+      const ventasCambio = data.salesEnabled !== (venue?.salesEnabled ?? true)
       const venueData = {
         name: data.name,
         address: data.address,
@@ -243,8 +245,10 @@ export default function BasicInfo() {
         country: data.country,
         zipCode: data.zipCode,
         type: data.type,
-        operationalRole: data.operationalRole,
-        salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled,
+        // hz:ddfcd1d0:D5 (Codex r11 #2 y r12 #2): cada uno sólo si ESE cambió; si no, una pestaña vieja prendería otra vez unas ventas
+        // que el dueño apagó en otra sesión (también al cambiar sólo el papel).
+        ...(papelCambio ? { operationalRole: data.operationalRole } : {}),
+        ...(ventasCambio ? { salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled } : {}),
         timezone: data.timezone,
         currency: data.currency,
         latitude: data.latitude,
@@ -260,6 +264,10 @@ export default function BasicInfo() {
         description: t('edit.toast.updateSuccessDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
+      // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
+      // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min.
+      queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
+      queryClient.invalidateQueries({ queryKey: ['organization', 'stats'] })
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
       // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
       // puede caer encima de algo a medio capturar (Codex r1-r5).
@@ -274,7 +282,17 @@ export default function BasicInfo() {
         ),
       })
     },
-    onError: (error: any) => {
+    onError: (error: any, data) => {
+      // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
+      // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
+      // el papel y el tipo que ese paso cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
+      if (error?.response?.data?.code === 'VENUE_ALREADY_SOLD') {
+        form.resetField('salesEnabled')
+        if (data.operationalRole === 'CEDIS' && (venue?.operationalRole || 'STORE') !== 'CEDIS') {
+          form.resetField('operationalRole')
+          form.resetField('type')
+        }
+      }
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
       toast({
         title: t('edit.toast.updateErrorTitle'),
