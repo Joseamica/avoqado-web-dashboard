@@ -8,7 +8,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[], fallaSesion: false, avisoTarda: false, historialColgado: false }))
+const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[], fallaSesion: false, avisoTarda: false, historialColgado: false, paginacion: null as unknown }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o && 'amount' in o ? `${k}|${o.amount}` : k) }),
@@ -31,7 +31,7 @@ vi.mock('@/api', () => ({
       return Promise.resolve({
         data: url.endsWith('/cash-drawer/status')
           ? { open: h.open, anomalies: [] }
-          : { sessions: h.sessions, pagination: { page: 1, pageSize: 10, total: h.sessions.length, totalPages: 1 } },
+          : { sessions: h.sessions, pagination: h.paginacion ?? { page: 1, pageSize: 10, total: h.sessions.length, totalPages: 1 } },
       })
     },
   },
@@ -81,6 +81,7 @@ beforeEach(() => {
   h.fallaSesion = false
   h.avisoTarda = false
   h.historialColgado = false
+  h.paginacion = null
 })
 
 describe('CashDrawerSection · redondeo de efectivo', () => {
@@ -311,7 +312,7 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
       diferenciaConLoQueLlego: 30,
     })
     pintar('/venues/demo/shifts?sesion=creciente1')
-    await screen.findByRole('table')
+    await screen.findAllByRole('table')
     const corte = await screen.findByTestId('corte-del-aviso')
     expect(within(corte).getByText('+$30.00')).toBeInTheDocument()
     expect(screen.getAllByText('+$30.00')).toHaveLength(1)
@@ -324,7 +325,9 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     pintar('/venues/demo/shifts?sesion=creciente1')
     const corte = await screen.findByTestId('corte-del-aviso')
     expect(within(corte).getByText('drawer.after.title')).toBeInTheDocument()
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    // La única tabla es la del recuadro: el historial sigue «Cargando…».
+    expect(screen.getAllByRole('table')).toHaveLength(1)
+    expect(corte).toContainElement(screen.getByRole('table'))
   })
 
   it('🔴 la sesión está en la página del historial: aparece una sola vez, en el recuadro, y la pantalla baja a él', async () => {
@@ -334,12 +337,13 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     h.siguiente = firmadoConTardio()
     pintar('/venues/demo/shifts?sesion=creciente1')
     const corte = await screen.findByTestId('corte-del-aviso')
-    await screen.findByRole('table')
+    await vi.waitFor(() => expect(screen.getAllByRole('table')).toHaveLength(2))
     expect(screen.getAllByText('drawer.after.title')).toHaveLength(1)
     expect(within(corte).getByText(/Barra/)).toBeInTheDocument()
     expect(screen.getAllByText(/Barra/)).toHaveLength(1)
     // El historial conserva las demás sesiones.
-    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2) // encabezado + «otra»
+    const historial = screen.getAllByRole('table').find(t => !corte.contains(t)) as HTMLElement
+    expect(within(historial).getAllByRole('row')).toHaveLength(2) // encabezado + «otra»
     await vi.waitFor(() => expect(bajar).toHaveBeenCalledTimes(1))
     expect(bajar.mock.contexts[0]).toBe(corte)
   })
@@ -377,6 +381,30 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     expect(await screen.findByTestId('corte-del-aviso')).toBeInTheDocument()
     expect(h.pedidos.length).toBeGreaterThan(antes)
     expect(screen.queryByTestId('corte-del-aviso-error')).not.toBeInTheDocument()
+  })
+
+  it('🔴 el recuadro enseña lo mismo que una fila del historial: nota del cierre, ventas en efectivo y redondeo', async () => {
+    h.sessions = [caja({ id: 'otra', status: 'CLOSED' })]
+    h.siguiente = caja({ id: 'cvieja001', status: 'CLOSED', cashSales: 40, cashRounding: 0.08, closingNote: 'Faltó cambio' })
+    pintar('/venues/demo/shifts?sesion=cvieja001')
+    const corte = await screen.findByTestId('corte-del-aviso')
+    expect(within(corte).getByText('drawer.closingNote')).toBeInTheDocument()
+    expect(within(corte).getByText('Faltó cambio')).toBeInTheDocument()
+    expect(within(corte).getByText('drawer.cashSales')).toBeInTheDocument()
+    expect(within(corte).getByText('$39.92')).toBeInTheDocument()
+    expect(within(corte).getByText('drawer.cashRounding')).toBeInTheDocument()
+    expect(within(corte).getByText('+$0.08')).toBeInTheDocument()
+  })
+
+  it('🔴 11 sesiones, aviso de la más antigua, página 2 de 2: la página queda sin filas pero no dice «no hay cajas»', async () => {
+    const vieja = caja({ id: 'cvieja001', status: 'CLOSED' })
+    h.sessions = [vieja] // la página 2 sólo trae la más antigua
+    h.paginacion = { page: 2, pageSize: 10, total: 11, totalPages: 2 }
+    h.siguiente = vieja
+    pintar('/venues/demo/shifts?sesion=cvieja001')
+    await screen.findByTestId('corte-del-aviso')
+    await vi.waitFor(() => expect(screen.getByText('drawer.page')).toBeInTheDocument())
+    expect(screen.queryByText('drawer.empty')).not.toBeInTheDocument()
   })
 
   it('un ?sesion= que no tiene forma de id ni se pide', async () => {
