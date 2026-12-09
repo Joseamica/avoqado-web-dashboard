@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,11 +40,36 @@ describe('aviso cuando no se guarda lo que la persona tocó', () => {
     expect(m.toast).toHaveBeenCalledTimes(1)
   })
 
-  it('«Omitir» un paso: avisa', async () => {
+  it('dos «Omitir» seguidos que fallan: los dos pasos regresan, con un aviso por cada uno', async () => {
+    const fallar: Array<(error: Error) => void> = []
+    m.set.mockImplementation(() => new Promise((_, reject) => fallar.push(reject)))
     pintar(<HomeSetupChecklist />)
-    fireEvent.click((await screen.findAllByText('newHome.setup.skip'))[0])
+    const omitir = () => screen.queryAllByText('newHome.setup.skip')
+    await screen.findAllByText('newHome.setup.skip')
+    const todos = omitir().length
+
+    fireEvent.click(omitir()[0])
+    await waitFor(() => expect(omitir()).toHaveLength(todos - 1))
+    fireEvent.click(omitir()[0])
+    await waitFor(() => expect(omitir()).toHaveLength(todos - 2))
+    await waitFor(() => expect(fallar).toHaveLength(2))
+    fallar[0](new Error('500'))
+    await waitFor(() => expect(m.toast).toHaveBeenCalledTimes(1))
+    fallar[1](new Error('500'))
+
+    // Primero el segundo aviso: antes de él la pantalla todavía enseña lo que dejó el primer fallo.
+    await waitFor(() => expect(m.toast).toHaveBeenCalledTimes(2))
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)))
+    expect(omitir()).toHaveLength(todos)
+  })
+
+  it('si ni siquiera se pudo leer lo guardado, lo rechazado tampoco se queda en pantalla', async () => {
+    m.getAll.mockRejectedValue(new Error('403'))
+    pintar(<HomeSetupChecklist />)
+    fireEvent.click(await screen.findByText('newHome.setup.dismiss'))
 
     await waitFor(() => expect(m.toast).toHaveBeenCalledWith(elAviso))
+    expect(await screen.findByText('newHome.setup.dismiss')).toBeInTheDocument()
   })
 
   it('la X de un aviso de recorrido: regresa y avisa', async () => {

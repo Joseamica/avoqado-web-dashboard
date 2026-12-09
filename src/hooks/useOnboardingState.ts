@@ -70,6 +70,7 @@ export function useOnboardingKey<T = unknown>(
   const queryKey = useMemo(() => ['onboarding-state', venueId], [venueId])
 
   const setMutation = useMutation({
+    mutationKey: queryKey,
     mutationFn: async ({ next }: { next: T; warnOnError?: boolean }) => {
       if (!venueId) throw new Error('No active venue')
       await onboardingStateService.set(venueId, key, next)
@@ -85,9 +86,10 @@ export function useOnboardingKey<T = unknown>(
     },
     // Aquí y no en `mutate(..., { onError })`: ése se pierde si otra escritura sale antes de que ésta conteste.
     onError: (_err, { warnOnError }, ctx) => {
-      if (ctx?.previous) {
-        queryClient.setQueryData(queryKey, ctx.previous)
-      }
+      // `?? {}`: si la primera lectura había fallado no hay copia, y sin esto lo rechazado se queda en pantalla.
+      if (ctx) queryClient.setQueryData(queryKey, ctx.previous ?? {})
+      // Con dos guardados seguidos que fallan, la copia del segundo ya traía el primero: al fallar el último, manda el servidor.
+      if (queryClient.isMutating({ mutationKey: queryKey }) === 1) void queryClient.invalidateQueries({ queryKey })
       if (warnOnError) {
         toast({ title: t('onboardingSaveFailed.title'), description: t('onboardingSaveFailed.description'), variant: 'destructive' })
       }
