@@ -174,7 +174,7 @@
     "descriptions": {
       "operationalRole": "Identifies a store, distribution center, or hybrid operation without changing its fiscal business type.",
       "salesEnabled": "Allows orders and charges to be created at this venue. It can only be turned off at a venue that has never sold.",
-      "cedisSalesDisabled": "A distribution-only venue cannot record sales; the backend also blocks older clients."
+      "cedisSalesDisabled": "A warehouse does not sell: you count inventory, record waste and receive goods. Registers and terminals cannot take payments here either."
     },
     "cashReconciliation": {
       "title": "Cash reconciliation at shift close",
