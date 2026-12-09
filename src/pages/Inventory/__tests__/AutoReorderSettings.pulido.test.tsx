@@ -7,7 +7,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: { count?: number }) => (o?.count === undefined ? k : `${k}:${o.count}`) }),
 }))
-const { toast, put, post } = vi.hoisted(() => ({ toast: vi.fn(), put: vi.fn(), post: vi.fn() }))
+const { toast, put, post, can } = vi.hoisted(() => ({ toast: vi.fn(), put: vi.fn(), post: vi.fn(), can: vi.fn() }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/api', () => ({ default: { put, post } }))
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
@@ -43,6 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   put.mockReset()
   post.mockReset()
+  can.mockReturnValue(true)
   vi.mocked(getAutoReorderSettings).mockResolvedValue(encendido)
 })
 
@@ -107,4 +109,19 @@ it('#21: dos clics seguidos en «Ejecutar ahora» mandan una sola corrida', asyn
   })
   await waitFor(() => expect(ejecutar).toBeDisabled())
   expect(post).toHaveBeenCalledTimes(1)
+})
+
+it('#15: sin permiso de editar el inventario se ve la configuración, sin botones que el SERVIDOR rechaza', async () => {
+  can.mockReturnValue(false)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <AutoReorderSettings />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByRole('textbox')).toBeDisabled()
+  expect(screen.getByRole('switch')).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'autoReorder.save' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'autoReorder.runNow' })).toBeNull()
+  expect(can).toHaveBeenCalledWith('inventory:update')
 })

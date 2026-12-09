@@ -5,6 +5,7 @@ import { isAxiosError } from 'axios'
 import { useToast } from '@/hooks/use-toast'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAccess } from '@/hooks/use-access'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -32,6 +33,9 @@ export default function AutoReorderSettings() {
   const navigate = useNavigate()
   const { venueId, fullBasePath } = useCurrentVenue()
   const qc = useQueryClient()
+  // D56: guardar y ejecutar piden `inventory:update` en el SERVIDOR; sin él la configuración sólo se ve.
+  const { can } = useAccess()
+  const puedeEditar = can('inventory:update')
   const settingsKey = ['autoReorderSettings', venueId]
 
   const settingsQuery = useQuery({
@@ -129,7 +133,7 @@ export default function AutoReorderSettings() {
           </div>
         )}
 
-        <fieldset disabled={saveMut.isPending} className="min-w-0 space-y-4 rounded-2xl border border-input bg-card p-6">
+        <fieldset disabled={saveMut.isPending || !puedeEditar} className="min-w-0 space-y-4 rounded-2xl border border-input bg-card p-6">
           <label className="flex items-start justify-between gap-4">
             <span>
               <span className="block text-sm font-medium text-foreground">{t('autoReorder.enable')}</span>
@@ -139,7 +143,7 @@ export default function AutoReorderSettings() {
               data-tour="auto-reorder-toggle"
               checked={config.enabled}
               onCheckedChange={enabled => setChanges(prev => ({ ...prev, enabled }))}
-              disabled={!hasDeliveryAddress}
+              disabled={!puedeEditar || !hasDeliveryAddress}
             />
           </label>
 
@@ -175,33 +179,38 @@ export default function AutoReorderSettings() {
             <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.minUrgencyHelp')}</p>
           </div>
 
-          <div className="flex gap-3 pt-2">
-            <Button
-              className="cursor-pointer"
-              disabled={saveMut.isPending || !hasChanges || !topeLegible}
-              onClick={() =>
-                void guardarUnaVez(() =>
-                  saveMut.mutateAsync(changes, {
-                    onSuccess: saved => {
-                      qc.setQueryData<AutoReorderSettingsResponse>(settingsKey, current => current && { ...current, config: saved.config })
-                      setChanges({})
-                      toast({ title: t('autoReorder.saved') })
-                    },
-                  }),
-                ).catch(() => undefined)
-              }
-            >
-              {saveMut.isPending ? t('common:saving') : t('autoReorder.save')}
-            </Button>
-            <Button
-              variant="outline"
-              className="cursor-pointer"
-              disabled={runMut.isPending || !config.enabled || hasChanges}
-              onClick={() => void ejecutarUnaVez(() => runMut.mutateAsync()).catch(() => undefined)}
-            >
-              {t('autoReorder.runNow')}
-            </Button>
-          </div>
+          {puedeEditar && (
+            <div className="flex gap-3 pt-2">
+              <Button
+                className="cursor-pointer"
+                disabled={saveMut.isPending || !hasChanges || !topeLegible}
+                onClick={() =>
+                  void guardarUnaVez(() =>
+                    saveMut.mutateAsync(changes, {
+                      onSuccess: saved => {
+                        qc.setQueryData<AutoReorderSettingsResponse>(
+                          settingsKey,
+                          current => current && { ...current, config: saved.config },
+                        )
+                        setChanges({})
+                        toast({ title: t('autoReorder.saved') })
+                      },
+                    }),
+                  ).catch(() => undefined)
+                }
+              >
+                {saveMut.isPending ? t('common:saving') : t('autoReorder.save')}
+              </Button>
+              <Button
+                variant="outline"
+                className="cursor-pointer"
+                disabled={runMut.isPending || !config.enabled || hasChanges}
+                onClick={() => void ejecutarUnaVez(() => runMut.mutateAsync()).catch(() => undefined)}
+              >
+                {t('autoReorder.runNow')}
+              </Button>
+            </div>
+          )}
           {/* La corrida usa lo GUARDADO: con cambios a medias se ejecutaría con el tope de antes. */}
           {hasChanges && config.enabled && <p className="text-xs text-muted-foreground">{t('autoReorder.runNowSaveFirst')}</p>}
         </fieldset>
