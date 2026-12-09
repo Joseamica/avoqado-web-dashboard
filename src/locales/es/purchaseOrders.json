@@ -58,7 +58,6 @@
     "CANCELLED": "Cancelada"
   },
   "wizard": {
-    "fixedTaxSavedAs": "Se guarda como {{rate}} % del subtotal: ${{amount}}",
     "commission": "Comisión ({{rate}} %)",
     "title": "Nueva Orden de Compra",
     "steps": {
@@ -131,7 +130,18 @@
     "taxEditedInOrder": "Para cambiar el impuesto o la comisión, usa «Editar tarifas» en la orden.",
     "taxLockedForStatus": "El impuesto y la comisión de esta orden ya no se pueden cambiar.",
     "taxRateLine": "IVA ({{rate}}%)",
-    "commissionLine": "Comisión ({{rate}}%)"
+    "commissionLine": "Comisión ({{rate}}%)",
+    "ivaEstimado": "IVA estimado",
+    "totalEstimado": "Total estimado",
+    "ivaPendiente": "IVA…",
+    "articuloInactivo": "Este insumo ya no está activo: cámbialo o quítalo",
+    "catalogoNoLeido": "No se pudo leer el catálogo",
+    "reintentarCatalogo": "Reintentar",
+    "ivaCompra": {
+      "IVA_16": "16 %",
+      "IVA_0": "Tasa 0 %",
+      "EXENTO": "Exento"
+    }
   },
   "validation": {
     "supplierRequired": "Debes seleccionar un proveedor",
@@ -142,7 +152,6 @@
     "unreadableNumber": "Escríbelo sin comas y con punto decimal: 1500 o 1.5",
     "tooManyDecimals": "Máximo {{n}} decimales",
     "checkLine": "Revisa la cantidad y el precio del renglón {{n}}",
-    "invalidTax": "Revisa el impuesto: escríbelo sin comas, con punto decimal y entre 0 y 100 %",
     "invalidFees": "Revisa el impuesto y la comisión: entre 0 y 100 %, sin comas y con punto decimal"
   },
   "details": {

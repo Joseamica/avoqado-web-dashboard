@@ -3,6 +3,7 @@ import {
   ETIQUETA_IVA_COMPRA,
   aCentavos,
   centavosDelRenglon,
+  ivaDeCompraDelProducto,
   subtotalDeRenglones,
   tarifasEditables,
   tasaDeCuatroDecimales,
@@ -186,5 +187,23 @@ describe('totalesPorRenglon (D8)', () => {
       }
     }
     expect(casos).toBe(84)
+  })
+})
+
+describe('ivaDeCompraDelProducto (D8): la misma tabla que el SERVIDOR', () => {
+  it.each([
+    ['IVA_16', 'IVA_16'],
+    ['IVA_0', 'IVA_0'],
+    ['EXENTO', 'EXENTO'],
+    ['NO_OBJETO', 'EXENTO'],
+    ['IVA_8', 'IVA_16'],
+    ['BLOQUEADO_03', 'IVA_16'],
+    ['BLOQUEADO_04', 'IVA_16'],
+  ])('%s → %s', (venta, compra) => {
+    expect(ivaDeCompraDelProducto(venta)).toBe(compra)
+  })
+
+  it.each([undefined, null, '', 'OTRO'])('sin dato o desconocido (%s) no supone el 16: queda sin IVA', venta => {
+    expect(ivaDeCompraDelProducto(venta)).toBeUndefined()
   })
 })

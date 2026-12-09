@@ -87,6 +87,23 @@ export type IvaCompra = 'IVA_16' | 'IVA_0' | 'EXENTO'
 /** Lo que dice el documento de cada tratamiento (spec). El texto en pantalla pasa por `t()` donde se muestre. */
 export const ETIQUETA_IVA_COMPRA: Record<IvaCompra, string> = { IVA_16: '16 %', IVA_0: 'Tasa 0 %', EXENTO: 'Exento' }
 
+/**
+ * El IVA de compra de un PRODUCTO de reventa sale de su IVA de venta, con la MISMA tabla que el SERVIDOR (`COMPRA_DEL_PRODUCTO`):
+ * 8 % de frontera y los bloqueados se compran al 16 %; «no objeto» se compra exento. Sin dato o desconocido NO supone 16 %: el
+ * renglón se queda sin IVA hasta tener uno.
+ */
+const COMPRA_DEL_PRODUCTO = new Map<string, IvaCompra>([
+  ['IVA_16', 'IVA_16'],
+  ['IVA_0', 'IVA_0'],
+  ['EXENTO', 'EXENTO'],
+  ['NO_OBJETO', 'EXENTO'],
+  ['IVA_8', 'IVA_16'],
+  ['BLOQUEADO_03', 'IVA_16'],
+  ['BLOQUEADO_04', 'IVA_16'],
+])
+export const ivaDeCompraDelProducto = (ivaTratamiento?: string | null): IvaCompra | undefined =>
+  ivaTratamiento ? COMPRA_DEL_PRODUCTO.get(ivaTratamiento) : undefined
+
 // IVA_0 y EXENTO valen lo mismo: sólo cambia lo que dice el documento. Tasa en diezmilésimos (16 % = 1600).
 const DIEZMILESIMAS_DE_IVA: Record<IvaCompra, number> = { IVA_16: 1600, IVA_0: 0, EXENTO: 0 }
 

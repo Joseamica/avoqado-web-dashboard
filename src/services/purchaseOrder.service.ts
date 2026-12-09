@@ -1,5 +1,6 @@
 import api from '@/api'
 import { AxiosError } from 'axios'
+import type { IvaCompra } from '@/pages/Inventory/PurchaseOrders/impuestoDeLaOrden'
 
 function purchaseOrderWriteOptions() {
   if (!navigator.onLine) throw new AxiosError('Offline', 'ERR_INTERNET_DISCONNECTED')
@@ -110,6 +111,8 @@ export interface PurchaseOrder {
   supplier?: any // Nested supplier object
   items: PurchaseOrderItem[]
   createdBy?: any // Nested staff object
+  /** D8: la orden lleva el IVA en cada renglón (`item.ivaCompra`); false o ausente = IVA de cabecera, como siempre. */
+  ivaPorRenglon?: boolean
 }
 
 export const isPendingAutoReorder = (order?: PurchaseOrder) =>
@@ -124,6 +127,10 @@ export interface PurchaseOrderLineTarget {
   name: string
   sku?: string | null
   unit?: Unit | null
+  /** D8, en el detalle: el IVA de compra VIGENTE del insumo. */
+  ivaCompra?: IvaCompra | null
+  /** D8, en el detalle: el IVA de compra VIGENTE del producto, traducido de su IVA de venta. */
+  ivaCompraTraducido?: IvaCompra | null
 }
 
 /**
@@ -155,6 +162,8 @@ export interface PurchaseOrderItem {
   receivedNotes?: string | null
   rawMaterial?: PurchaseOrderLineTarget | null
   product?: PurchaseOrderLineTarget | null
+  /** D8: el IVA con que se guardó el renglón; null en una orden de IVA de cabecera. */
+  ivaCompra?: IvaCompra | null
 }
 
 /** El artículo del renglón, venga por donde venga. */
@@ -196,6 +205,8 @@ export interface PurchaseOrderItemInput {
   unitPrice: number
   /** Unidad de compra ("caja"): cantidad y precio van EN ESA unidad. Sólo insumos. */
   presentationName?: string
+  /** D8: el IVA de compra del renglón. Todos los renglones lo traen (IVA por renglón) o ninguno (cabecera). */
+  ivaCompra?: IvaCompra
 }
 
 export interface CreatePurchaseOrderDto {

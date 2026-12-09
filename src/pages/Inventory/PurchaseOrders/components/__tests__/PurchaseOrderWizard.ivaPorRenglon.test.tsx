@@ -1,0 +1,422 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// D8 (hz:b269897f:D8, Task 15a): el asistente de la orden calcula el IVA por renglón con el IVA de compra de cada artículo.
+// Los textos se leen del español real, así la prueba fija también las llaves de i18n.
+vi.mock('react-i18next', async () => {
+  const es = (await import('@/locales/es/purchaseOrders.json')).default as Record<string, unknown>
+  const buscar = (k: string) => k.split('.').reduce<unknown>((x, p) => (x as Record<string, unknown> | undefined)?.[p], es)
+  const t = (k: string, o?: Record<string, unknown>) => {
+    const v = k.includes(':') ? undefined : buscar(k)
+    return typeof v === 'string' ? v.replace(/{{(\w+)}}/g, (_, n: string) => String(o?.[n] ?? '')) : k
+  }
+  return { useTranslation: () => ({ t, i18n: { language: 'es' } }) }
+})
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venue: { id: 'ven1', name: 'Tienda', timezone: 'America/Mexico_City' }, fullBasePath: '/wl/venues/tienda' }),
+}))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'comprador1' } }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn(), createSupplier: vi.fn() } }))
+vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() }, getRawMaterialPresentations: vi.fn() }))
+vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/services/purchaseOrder.service', async importOriginal => {
+  const real = await importOriginal<typeof import('@/services/purchaseOrder.service')>()
+  return {
+    ...real,
+    getCurrentPurchaseOrder: vi.fn(),
+    purchaseOrderService: { ...real.purchaseOrderService, createPurchaseOrder: vi.fn(), updatePurchaseOrder: vi.fn() },
+  }
+})
+
+import { getRawMaterialPresentations, rawMaterialsApi } from '@/services/inventory.service'
+import { getProducts } from '@/services/menu.service'
+import { getCurrentPurchaseOrder, purchaseOrderService, type PurchaseOrder } from '@/services/purchaseOrder.service'
+import { supplierService } from '@/services/supplier.service'
+import type { Product } from '@/types'
+import { PurchaseOrderOpening } from '../PurchaseOrderOpening'
+import { PurchaseOrderWizard } from '../PurchaseOrderWizard'
+
+const insumo = (id: string, name: string, ivaCompra?: string) => ({ id, name, unit: 'KILOGRAM', ...(ivaCompra && { ivaCompra }) })
+const tortilla = (iva = 'IVA_0') => insumo('tortilla', 'Tortilla', iva)
+const detergente = insumo('detergente', 'Detergente', 'IVA_16')
+const catalogo = (...insumos: object[]) => ({ data: { data: insumos } })
+const CLAVE_INSUMOS = ['raw-materials', 'ven1', { active: true }]
+
+function diferida<T>() {
+  let resolver!: (v: T) => void
+  let rechazar!: (e: unknown) => void
+  const promesa = new Promise<T>((res, rej) => {
+    resolver = res
+    rechazar = rej
+  })
+  return { promesa, resolver, rechazar }
+}
+
+function cliente() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['suppliers', 'ven1', { active: true }], { data: [{ id: 'sup1', name: 'Proveedor uno' }] })
+  return client
+}
+
+function abrir(client: QueryClient, props: Partial<Parameters<typeof PurchaseOrderWizard>[0]> = {}) {
+  render(
+    <QueryClientProvider client={client}>
+      <PurchaseOrderWizard open onClose={() => {}} {...props} />
+    </QueryClientProvider>,
+  )
+}
+
+const filas = () => within(screen.getByRole('table')).getAllByRole('row').slice(1)
+const resumen = () => within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!)
+const importeDe = (etiqueta: string) => within(resumen().getByText(etiqueta).parentElement!)
+const crear = () => screen.getByRole('button', { name: 'Crear Orden' })
+const borrador = () => screen.getByRole('button', { name: 'Guardar como Borrador' })
+
+async function elegirProveedor(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
+  await user.click(await screen.findByRole('option', { name: 'Proveedor uno' }))
+}
+async function elegirArticulo(user: ReturnType<typeof userEvent.setup>, fila: number, nombre: RegExp) {
+  await user.click(within(filas()[fila]).getByRole('combobox'))
+  await user.click(await screen.findByRole('option', { name: nombre }))
+}
+function capturar(fila: number, cantidad: string, precio: string) {
+  fireEvent.change(within(filas()[fila]).getByPlaceholderText('0'), { target: { value: cantidad } })
+  fireEvent.change(within(filas()[fila]).getByPlaceholderText('0.00'), { target: { value: precio } })
+}
+const enviado = () => vi.mocked(purchaseOrderService.createPurchaseOrder).mock.lastCall![1]
+
+/** Una orden guardada por renglón: la tortilla se compró al 0 % y el DUEÑO la cambió después a 16 %. */
+const ordenPorRenglon = (extra: object = {}) =>
+  ({
+    id: 'po1',
+    status: 'DRAFT',
+    supplierId: 'sup1',
+    orderDate: '2026-12-08T12:00:00.000Z',
+    updatedAt: '2026-12-08T18:00:00.000Z',
+    taxRate: 0.08,
+    commissionRate: 0,
+    subtotal: '200',
+    taxAmount: '16',
+    commission: '0',
+    total: '216',
+    notes: '',
+    ivaPorRenglon: true,
+    items: [
+      {
+        id: 'linea-tortilla',
+        rawMaterialId: 'tortilla',
+        rawMaterial: tortilla('IVA_16'),
+        ivaCompra: 'IVA_0',
+        quantityOrdered: '1',
+        unitPrice: '100',
+        unit: 'KILOGRAM',
+        total: '100',
+      },
+      {
+        id: 'linea-detergente',
+        rawMaterialId: 'detergente',
+        rawMaterial: detergente,
+        ivaCompra: 'IVA_16',
+        quantityOrdered: '1',
+        unitPrice: '100',
+        unit: 'KILOGRAM',
+        total: '100',
+      },
+    ],
+    ...extra,
+  }) as unknown as PurchaseOrder
+
+describe('Orden de compra: IVA por renglón (D8)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [{ id: 'sup1', name: 'Proveedor uno' }] } as never)
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(tortilla(), detergente) as never)
+    vi.mocked(getRawMaterialPresentations).mockResolvedValue([])
+    vi.mocked(getProducts).mockResolvedValue([])
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'po2', orderNumber: 'OC-2' } } as never)
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValue({ data: { id: 'po1' } } as never)
+  })
+
+  it('orden nueva: cada renglón enseña su IVA, el resumen dice «IVA estimado» y «Total estimado», y se manda ivaCompra en todos', async () => {
+    const user = userEvent.setup()
+    abrir(cliente())
+    await elegirProveedor(user)
+    await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalled())
+    await elegirArticulo(user, 0, /Tortilla/)
+    capturar(0, '1', '100')
+    await user.click(screen.getByRole('button', { name: 'Agregar Artículo' }))
+    await elegirArticulo(user, 1, /Detergente/)
+    capturar(1, '1', '100')
+
+    expect(within(filas()[0]).getByText('Tasa 0 %')).toBeInTheDocument()
+    expect(within(filas()[1]).getByText('16 %')).toBeInTheDocument()
+    expect(importeDe('IVA estimado').getByText('$16.00')).toBeInTheDocument()
+    expect(importeDe('Total estimado').getByText('$216.00')).toBeInTheDocument()
+    expect(screen.queryByText('Añadir impuesto')).not.toBeInTheDocument()
+
+    await user.click(crear())
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+    expect(enviado().items.map(i => [i.rawMaterialId, i.ivaCompra])).toEqual([
+      ['tortilla', 'IVA_0'],
+      ['detergente', 'IVA_16'],
+    ])
+    expect(enviado().taxRate).toBe(0.08)
+  })
+
+  it('un renglón cuyo IVA todavía no llega dice «IVA…» y apaga los dos botones de guardar (catálogo lento)', async () => {
+    const lento = diferida<unknown>()
+    vi.mocked(rawMaterialsApi.getAll).mockReturnValue(lento.promesa as never)
+    abrir(cliente(), {
+      mode: 'create',
+      duplicateFrom: {
+        id: 'po1',
+        supplierId: 'sup1',
+        taxRate: 0,
+        commissionRate: 0,
+        items: [
+          {
+            rawMaterialId: 'tortilla',
+            rawMaterial: insumo('tortilla', 'Tortilla'),
+            quantityOrdered: '1',
+            unitPrice: '100',
+            unit: 'KILOGRAM',
+          },
+        ],
+      },
+    })
+    expect(await within(filas()[0]).findByText('IVA…')).toBeInTheDocument()
+    expect(crear()).toBeDisabled()
+    expect(borrador()).toBeDisabled()
+
+    await act(async () => lento.resolver(catalogo(tortilla())))
+    expect(await within(filas()[0]).findByText('Tasa 0 %')).toBeInTheDocument()
+    expect(crear()).toBeEnabled()
+    expect(borrador()).toBeEnabled()
+  })
+
+  it('editar una orden por renglón relee la orden y usa el IVA VIGENTE de cada artículo; un renglón agregado toma el del catálogo', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(ordenPorRenglon())
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(
+      catalogo(tortilla('IVA_16'), detergente, insumo('jabon', 'Jabón', 'IVA_0')) as never,
+    )
+    render(
+      <QueryClientProvider client={cliente()}>
+        <PurchaseOrderOpening target={{ venueId: 'ven1', orderId: 'po1' }} title="Abriendo" onClose={() => {}} canEdit={() => true}>
+          {(order, operationId) => (
+            <PurchaseOrderWizard open mode="edit" purchaseOrder={order} operationId={operationId} onClose={() => {}} />
+          )}
+        </PurchaseOrderOpening>
+      </QueryClientProvider>,
+    )
+    expect(await within((await screen.findAllByRole('row'))[1]).findByText('16 %')).toBeInTheDocument()
+    expect(getCurrentPurchaseOrder).toHaveBeenCalledWith('ven1', 'po1')
+    expect(within(filas()[1]).getByText('16 %')).toBeInTheDocument()
+    expect(importeDe('IVA estimado').getByText('$32.00')).toBeInTheDocument()
+    expect(importeDe('Total estimado').getByText('$232.00')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Agregar Artículo' }))
+    await elegirArticulo(user, 2, /Jabón/)
+    capturar(2, '1', '50')
+    expect(within(filas()[2]).getByText('Tasa 0 %')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledTimes(1))
+    const dto = vi.mocked(purchaseOrderService.updatePurchaseOrder).mock.calls[0][2]
+    expect(dto.items!.map(i => i.ivaCompra)).toEqual(['IVA_16', 'IVA_16', 'IVA_0'])
+    expect(dto.taxRate).toBe(0.128) // 32 de IVA sobre 250
+  })
+
+  it('con el catálogo viejo en caché, el renglón espera la respuesta fresca: «IVA…» y «Crear Orden» apagado; al llegar, «Tasa 0 %» y $100', async () => {
+    const user = userEvent.setup()
+    const client = cliente()
+    client.setQueryData(CLAVE_INSUMOS, catalogo(tortilla('IVA_16')).data)
+    const lento = diferida<unknown>()
+    vi.mocked(rawMaterialsApi.getAll).mockReturnValue(lento.promesa as never)
+    abrir(client)
+    await elegirArticulo(user, 0, /Tortilla/)
+    capturar(0, '1', '100')
+    expect(within(filas()[0]).getByText('IVA…')).toBeInTheDocument()
+    expect(crear()).toBeDisabled()
+
+    await act(async () => lento.resolver(catalogo(tortilla('IVA_0'))))
+    expect(await within(filas()[0]).findByText('Tasa 0 %')).toBeInTheDocument()
+    expect(importeDe('IVA estimado').getByText('$0.00')).toBeInTheDocument()
+    expect(importeDe('Total estimado').getByText('$100.00')).toBeInTheDocument()
+    expect(crear()).toBeEnabled()
+  })
+
+  it('un artículo que ya no viene en el catálogo fresco lo dice con la captura intacta, y el guardado sigue apagado', async () => {
+    const user = userEvent.setup()
+    const client = cliente()
+    client.setQueryData(CLAVE_INSUMOS, catalogo(tortilla(), insumo('salsa', 'Salsa', 'IVA_16')).data)
+    const lento = diferida<unknown>()
+    vi.mocked(rawMaterialsApi.getAll).mockReturnValue(lento.promesa as never)
+    abrir(client)
+    await elegirArticulo(user, 0, /Salsa/)
+    capturar(0, '3', '40')
+
+    await act(async () => lento.resolver(catalogo(tortilla()))) // el DUEÑO la desactivó
+    expect(await within(filas()[0]).findByText('Este insumo ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
+    expect(screen.queryByText('IVA…')).not.toBeInTheDocument()
+    expect(within(filas()[0]).getByPlaceholderText('0')).toHaveValue('3')
+    expect(within(filas()[0]).getByPlaceholderText('0.00')).toHaveValue('40')
+    expect(crear()).toBeDisabled()
+    expect(borrador()).toBeDisabled()
+  })
+
+  it('si el catálogo no se pudo leer, dice «No se pudo leer el catálogo» con «Reintentar», y el guardado sigue apagado', async () => {
+    const user = userEvent.setup()
+    const client = cliente()
+    client.setQueryData(CLAVE_INSUMOS, catalogo(tortilla('IVA_16')).data)
+    const falla = diferida<unknown>()
+    vi.mocked(rawMaterialsApi.getAll).mockReturnValueOnce(falla.promesa as never)
+    abrir(client)
+    await elegirArticulo(user, 0, /Tortilla/)
+    capturar(0, '1', '100')
+
+    await act(async () => falla.rechazar(new Error('Network Error')))
+    expect(await within(filas()[0]).findByText('No se pudo leer el catálogo')).toBeInTheDocument()
+    expect(screen.queryByText('IVA…')).not.toBeInTheDocument()
+    expect(crear()).toBeDisabled()
+    expect(borrador()).toBeDisabled()
+
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(tortilla('IVA_0')) as never)
+    await user.click(within(filas()[0]).getByRole('button', { name: 'Reintentar' }))
+    expect(await within(filas()[0]).findByText('Tasa 0 %')).toBeInTheDocument()
+    expect(crear()).toBeEnabled()
+  })
+
+  it('editar un borrador por renglón y cambiar su único artículo mientras el catálogo tarda: «Guardar» apagado y no sale ningún PUT', async () => {
+    const user = userEvent.setup()
+    const client = cliente()
+    client.setQueryData(CLAVE_INSUMOS, catalogo(tortilla(), detergente).data)
+    vi.mocked(rawMaterialsApi.getAll).mockReturnValue(new Promise(() => {}) as never)
+    abrir(client, { mode: 'edit', purchaseOrder: ordenPorRenglon({ items: [ordenPorRenglon().items[0]] }) })
+    expect(await within(filas()[0]).findByText('16 %')).toBeInTheDocument()
+
+    await elegirArticulo(user, 0, /Detergente/)
+    expect(within(filas()[0]).getByText('IVA…')).toBeInTheDocument()
+    const guardar = screen.getByRole('button', { name: 'Guardar' })
+    expect(guardar).toBeDisabled()
+    fireEvent.click(guardar)
+    expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
+  })
+
+  it.each(['individual', 'familia'] as const)(
+    'cambiar el artículo de una fila (%s) de la tortilla (tasa 0) a uno de 16 por ciento cambia su IVA y lo manda',
+    async caso => {
+      const user = userEvent.setup()
+      vi.mocked(getProducts).mockResolvedValue(
+        ['chica', 'grande'].map((talla, index) => ({
+          id: `playera-${talla}`,
+          name: `Playera ${talla}`,
+          trackInventory: true,
+          unit: 'UNIT',
+          ivaTratamiento: 'IVA_16',
+          productGroupId: 'g1',
+          productGroupName: 'Playera',
+          variantOptions: [{ name: 'Talla', value: talla, namePosition: 0, valuePosition: index }],
+        })) as unknown as Product[],
+      )
+      abrir(cliente())
+      await elegirProveedor(user)
+      await waitFor(() => expect(getProducts).toHaveBeenCalled())
+      await elegirArticulo(user, 0, /Tortilla/)
+      capturar(0, '1', '100')
+      expect(within(filas()[0]).getByText('Tasa 0 %')).toBeInTheDocument()
+
+      await elegirArticulo(user, 0, caso === 'individual' ? /Detergente/ : /selector.todaLaFamilia/)
+      expect(within(filas()[0]).getByText('16 %')).toBeInTheDocument()
+      if (caso === 'familia') {
+        expect(within(filas()[1]).getByText('16 %')).toBeInTheDocument()
+        capturar(1, '1', '100')
+      }
+      await user.click(crear())
+      await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+      expect(enviado().items.map(i => i.ivaCompra)).toEqual(caso === 'individual' ? ['IVA_16'] : ['IVA_16', 'IVA_16'])
+    },
+  )
+
+  it('cambiar sólo la presentación conserva el IVA con que entró el renglón, aunque el catálogo ya diga otro', async () => {
+    const user = userEvent.setup()
+    const client = cliente()
+    vi.mocked(getRawMaterialPresentations).mockResolvedValue([{ name: 'Paquete', factorToBase: '10' }] as never)
+    abrir(client)
+    await elegirProveedor(user)
+    await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalled())
+    await elegirArticulo(user, 0, /Tortilla/)
+    capturar(0, '1', '100')
+    expect(within(filas()[0]).getByText('Tasa 0 %')).toBeInTheDocument()
+
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(tortilla('IVA_16'), detergente) as never)
+    await act(async () => client.invalidateQueries({ queryKey: ['raw-materials'] }))
+    await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalledTimes(2))
+    await user.click(await screen.findByRole('button', { name: 'Unidad de compra' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Paquete' }))
+    expect(within(filas()[0]).getByText('Tasa 0 %')).toBeInTheDocument()
+
+    await user.click(crear())
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+    expect(enviado().items[0]).toMatchObject({ presentationName: 'Paquete', ivaCompra: 'IVA_0' })
+  })
+
+  it('el IVA se fija al entrar: tras «ya existe una orden igual» y un catálogo con la tortilla en 16 %, el segundo POST manda IVA_0', async () => {
+    const user = userEvent.setup()
+    const client = cliente()
+    vi.mocked(purchaseOrderService.createPurchaseOrder)
+      .mockRejectedValueOnce({
+        response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details: { id: 'po1', orderNumber: 'OC-1' } } },
+      })
+      .mockResolvedValueOnce({ data: { id: 'po2', orderNumber: 'OC-2' } } as never)
+    abrir(client)
+    await elegirProveedor(user)
+    await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalled())
+    await elegirArticulo(user, 0, /Tortilla/)
+    capturar(0, '1', '100')
+    await user.click(crear())
+    const otraVez = await screen.findByRole('button', { name: 'Sí, crear otra' })
+
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(tortilla('IVA_16'), detergente) as never)
+    await act(async () => client.invalidateQueries({ queryKey: ['raw-materials'] }))
+    await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalledTimes(2))
+    await user.click(otraVez)
+
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(2))
+    const [primero, segundo] = vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls.map(c => c[1])
+    expect(primero.items[0].ivaCompra).toBe('IVA_0')
+    expect(segundo.items[0].ivaCompra).toBe('IVA_0')
+    expect(segundo.taxRate).toBe(0)
+  })
+
+  it('«Editar» de una orden en cabecera ($100 al 0 %, el insumo hoy en 16 %) enseña $100 y no manda ivaCompra', async () => {
+    const user = userEvent.setup()
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(tortilla('IVA_16')) as never)
+    abrir(cliente(), {
+      mode: 'edit',
+      purchaseOrder: ordenPorRenglon({
+        ivaPorRenglon: false,
+        taxRate: 0,
+        subtotal: '100',
+        taxAmount: '0',
+        total: '100',
+        items: [{ ...ordenPorRenglon().items[0], ivaCompra: null }],
+      }),
+    })
+    await waitFor(() => expect(importeDe('Total').getByText('$100.00')).toBeInTheDocument())
+    expect(screen.queryByText('IVA estimado')).not.toBeInTheDocument()
+    expect(screen.queryByText('16 %')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledTimes(1))
+    const dto = vi.mocked(purchaseOrderService.updatePurchaseOrder).mock.calls[0][2]
+    expect(dto.items![0]).not.toHaveProperty('ivaCompra')
+    expect(dto.taxRate).toBe(0)
+  })
+})
