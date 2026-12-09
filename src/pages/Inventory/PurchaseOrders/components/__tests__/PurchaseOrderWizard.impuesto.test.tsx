@@ -981,7 +981,10 @@ describe('Guardado por apertura', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('wizard.supplierAlreadyExists')
     expect(within(dialog).queryByRole('button', { name: /PROVEEDOR A|Proveedor A/ })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'wizard.saveSupplier' })).toBeEnabled()
-    await waitFor(() => expect(getSuppliers.mock.calls.length).toBeGreaterThan(antes))
+    // D56: se relee UNA vez (una invalidación repetida cancelaba la lectura en curso).
+    await waitFor(() => expect(getSuppliers).toHaveBeenCalledTimes(antes + 1))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(getSuppliers).toHaveBeenCalledTimes(antes + 1)
   })
 
   it('b13: Reintentar conserva la misma llave y el mismo proveedor aunque desaparezca de la lista', async () => {
