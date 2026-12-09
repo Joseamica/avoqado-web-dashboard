@@ -48,6 +48,7 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
   const { toast } = useToast()
 
   // Dialog states
+  const [generandoPdf, setGenerandoPdf] = useState(false)
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [showRejectDialog, setShowRejectDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -248,6 +249,10 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
 
   // Save as PDF - generate PDF from backend
   const handleSaveAsPDF = async () => {
+    // hz:7b93121d:D8: el menú se cierra al tocar y el PDF tarda; sin aviso, con red lenta parecía que no pasó nada (y se tocaba otra vez).
+    if (generandoPdf) return
+    setGenerandoPdf(true)
+    const aviso = toast({ description: t('actions.generatingPDF') })
     try {
       const blob = await purchaseOrderService.generatePDF(venueId!, purchaseOrder.id)
 
@@ -259,12 +264,16 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
       link.click()
       URL.revokeObjectURL(url)
 
-      toast({ description: 'PDF descargado exitosamente' })
+      aviso.dismiss()
+      toast({ description: t('actions.pdfDownloaded') })
     } catch (_error) {
+      aviso.dismiss()
       toast({
-        description: 'Error al generar PDF',
+        description: t('actions.pdfError'),
         variant: 'destructive',
       })
+    } finally {
+      setGenerandoPdf(false)
     }
   }
 
@@ -353,14 +362,19 @@ export function POActions({ purchaseOrder, hasUnsavedChanges = false, onSave, is
     cancelMutation.isPending ||
     rejectMutation.isPending ||
     deleteMutation.isPending ||
-    submitApprovalMutation.isPending
+    submitApprovalMutation.isPending ||
+    generandoPdf
 
   // More Actions Dropdown (shared across all status except RECEIVED/CANCELLED)
   const MoreActionsDropdown = () => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" disabled={isLoading}>
-          <MoreHorizontal className="h-4 w-4" />
+          {generandoPdf ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-label={t('actions.generatingPDF')} />
+          ) : (
+            <MoreHorizontal className="h-4 w-4" />
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
