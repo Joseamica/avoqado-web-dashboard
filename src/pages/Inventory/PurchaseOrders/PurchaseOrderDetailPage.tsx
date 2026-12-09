@@ -609,7 +609,8 @@ export default function PurchaseOrderDetailPage() {
     (purchaseOrder.status === PurchaseOrderStatus.SENT ||
       (autoReview.state === 'SENT' && purchaseOrder.status !== PurchaseOrderStatus.CANCELLED))
 
-  const resend = can('inventory:update') ? purchaseOrder.autoReorderResend : undefined
+  // Un borrador cancelado antes de enviarse nunca tuvo correo: ahí «sólo puedes reenviar mientras siga Enviada» confunde.
+  const resend = can('inventory:update') && !cancelledBeforeSending ? purchaseOrder.autoReorderResend : undefined
   const canResend = resend?.blockedReason === null && purchaseOrder.status === PurchaseOrderStatus.SENT
 
   return (
