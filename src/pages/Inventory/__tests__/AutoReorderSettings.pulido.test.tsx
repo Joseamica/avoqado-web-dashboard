@@ -127,9 +127,9 @@ it('#15: sin permiso de editar el inventario se ve la configuración, sin botone
 })
 
 it.each([
-  ['sí quedó', 500, true],
-  ['no quedó', null, false],
-])('#2: si se pierde la respuesta de «Guardar» y %s, no afirma que falló y relee', async (_caso, guardado, quedo) => {
+  ['sí quedó', 500, '500'],
+  ['no quedó', null, ''],
+])('#2: si se pierde la respuesta de «Guardar» y %s, no afirma que falló: relee y se ve lo guardado', async (_caso, guardado, visto) => {
   put.mockRejectedValue(Object.assign(new Error('canceled'), { isAxiosError: true }))
   const { ejecutar, user } = await abrir()
   vi.mocked(getAutoReorderSettings).mockResolvedValue({ ...encendido, config: { ...encendido.config, dailyCapMxn: guardado } })
@@ -137,9 +137,28 @@ it.each([
   await user.click(screen.getByRole('button', { name: 'autoReorder.save' }))
   await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'autoReorder.saveUnconfirmed', variant: 'destructive' }))
   await waitFor(() => expect(getAutoReorderSettings).toHaveBeenCalledTimes(2))
-  if (quedo) await waitFor(() => expect(ejecutar).toBeEnabled())
-  else expect(ejecutar).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'autoReorder.save' })).toHaveProperty('disabled', quedo)
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(visto))
+  expect(ejecutar).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'autoReorder.save' })).toBeDisabled()
+})
+
+it('#2: una relectura mientras «Guardar» esperaba no deja el cambio mandado listo para pisar el de otra persona', async () => {
+  let vencer!: () => void
+  put.mockImplementation(
+    () => new Promise((_ok, reject) => (vencer = () => reject(Object.assign(new Error('canceled'), { isAxiosError: true })))),
+  )
+  const { user, client } = await abrir()
+  const urgenciaEs = (minUrgency: 'HIGH' | 'CRITICAL') =>
+    vi.mocked(getAutoReorderSettings).mockResolvedValue({ ...encendido, config: { ...encendido.config, minUrgency } as never })
+  await user.click(screen.getByRole('button', { name: 'autoReorder.urgency.HIGH' }))
+  await user.click(screen.getByRole('button', { name: 'autoReorder.save' }))
+  urgenciaEs('HIGH')
+  await act(() => client.invalidateQueries({ queryKey: ['autoReorderSettings', 'ven1'] }))
+  // Otra persona guarda «Crítica» y sólo entonces vence la espera.
+  urgenciaEs('CRITICAL')
+  await act(async () => vencer())
+  await waitFor(() => expect(getAutoReorderSettings).toHaveBeenCalledTimes(3))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'autoReorder.save' })).toBeDisabled())
 })
 
 it('#2: el cambio que sí quedó se olvida: no pisa después el de otra persona', async () => {
