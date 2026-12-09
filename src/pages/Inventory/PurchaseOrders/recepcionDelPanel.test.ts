@@ -31,6 +31,8 @@ it('subtotalesPartidos: lo recibido = cantidad × precio y lo que falta = el res
   expect(subtotalesPartidos(100, 33.333333, 1)).toEqual({ recibido: 33.33, falta: 66.67 })
   // 1 × 1.005 da 100.49999… centavos en flotante; se redondea como el servidor (mitad hacia arriba).
   expect(subtotalesPartidos(2.01, 1.005, 1)).toEqual({ recibido: 1.01, falta: 1 })
+  // D56: y se redondea UNA vez. $1.0049999 queda abajo del medio centavo.
+  expect(subtotalesPartidos(2.01, 1.0049999, 1)).toEqual({ recibido: 1, falta: 1.01 })
 })
 
 it('desenlaceDe: sólo un success:true es GUARDADO; sin respuesta, 5xx, 408 y 429 son DUDA', () => {
