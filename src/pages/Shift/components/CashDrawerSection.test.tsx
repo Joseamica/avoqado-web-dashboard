@@ -8,7 +8,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[], fallaSesion: false }))
+const h = vi.hoisted(() => ({ open: null as unknown, sessions: [] as unknown[], siguiente: null as unknown, pedidos: [] as unknown[], fallaSesion: false, avisoTarda: false, historialColgado: false }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o && 'amount' in o ? `${k}|${o.amount}` : k) }),
@@ -24,8 +24,10 @@ vi.mock('@/api', () => ({
       if (config?.params?.sesionId) {
         if (h.fallaSesion) return Promise.reject(Object.assign(new Error('Network Error'), { response: { status: 500 } }))
         const sessions = h.siguiente ? [h.siguiente] : []
-        return Promise.resolve({ data: { sessions, pagination: { page: 1, pageSize: 1, total: sessions.length, totalPages: 1 } } })
+        const data = { data: { sessions, pagination: { page: 1, pageSize: 1, total: sessions.length, totalPages: 1 } } }
+        return h.avisoTarda ? new Promise(r => setTimeout(() => r(data), 50)) : Promise.resolve(data)
       }
+      if (h.historialColgado && !url.endsWith('/cash-drawer/status')) return new Promise(() => {})
       return Promise.resolve({
         data: url.endsWith('/cash-drawer/status')
           ? { open: h.open, anomalies: [] }
@@ -77,6 +79,8 @@ beforeEach(() => {
   h.siguiente = null
   h.pedidos = []
   h.fallaSesion = false
+  h.avisoTarda = false
+  h.historialColgado = false
 })
 
 describe('CashDrawerSection · redondeo de efectivo', () => {
@@ -284,10 +288,8 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
     expect(screen.queryByText('drawer.error')).not.toBeInTheDocument()
   })
 
-  it('🔴 si ese corte ya está en la página visible del historial, no se repite en un recuadro: se resalta ahí y baja hasta él', async () => {
-    const bajar = vi.fn()
-    Element.prototype.scrollIntoView = bajar
-    const corte = caja({
+  const firmadoConTardio = (over: Record<string, unknown> = {}) =>
+    caja({
       id: 'creciente1',
       status: 'CLOSED',
       counted: true,
@@ -297,20 +299,57 @@ describe('CashDrawerSection · ?sesion= del aviso', () => {
       llegoDespuesSiguiente: null,
       totalLlegoDespues: 80,
       diferenciaConLoQueLlego: 0,
+      ...over,
     })
-    h.sessions = [caja({ id: 'otra', status: 'CLOSED' }), corte]
-    h.siguiente = corte
+
+  it('🔴 el historial contesta primero y la consulta del aviso trae un movimiento más: se ve ese movimiento, una sola vez', async () => {
+    h.avisoTarda = true
+    h.sessions = [caja({ id: 'otra', status: 'CLOSED' }), firmadoConTardio()]
+    h.siguiente = firmadoConTardio({
+      llegoDespues: [tardio, { ...tardio, monto: 30, llave: 'srv-cash-sale:p2', aparato: 'Caja 2' }],
+      totalLlegoDespues: 110,
+      diferenciaConLoQueLlego: 30,
+    })
     pintar('/venues/demo/shifts?sesion=creciente1')
-    const renglon = await screen.findByTestId('corte-del-aviso-en-historial')
-    expect(renglon.className).toContain('ring-primary')
-    await vi.waitFor(() => expect(bajar).toHaveBeenCalledTimes(1))
-    expect(bajar.mock.contexts[0]).toBe(renglon)
-    // Ya respondió también la consulta aparte: aun así no hay recuadro, y el movimiento se ve una sola vez.
-    await vi.waitFor(() => expect(h.pedidos.some(p => (p as { params?: { sesionId?: string } }).params?.sesionId === 'creciente1')).toBe(true))
-    await new Promise(r => setTimeout(r, 0))
-    expect(screen.queryByTestId('corte-del-aviso')).not.toBeInTheDocument()
+    await screen.findByRole('table')
+    const corte = await screen.findByTestId('corte-del-aviso')
+    expect(within(corte).getByText('+$30.00')).toBeInTheDocument()
+    expect(screen.getAllByText('+$30.00')).toHaveLength(1)
     expect(screen.getAllByText('drawer.after.title')).toHaveLength(1)
+  })
+
+  it('🔴 el historial sigue cargando y el aviso ya contestó: el recuadro ya se ve', async () => {
+    h.historialColgado = true
+    h.siguiente = firmadoConTardio()
+    pintar('/venues/demo/shifts?sesion=creciente1')
+    const corte = await screen.findByTestId('corte-del-aviso')
+    expect(within(corte).getByText('drawer.after.title')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('🔴 la sesión está en la página del historial: aparece una sola vez, en el recuadro, y la pantalla baja a él', async () => {
+    const bajar = vi.fn()
+    Element.prototype.scrollIntoView = bajar
+    h.sessions = [caja({ id: 'otra', status: 'CLOSED' }), firmadoConTardio()]
+    h.siguiente = firmadoConTardio()
+    pintar('/venues/demo/shifts?sesion=creciente1')
+    const corte = await screen.findByTestId('corte-del-aviso')
+    await screen.findByRole('table')
+    expect(screen.getAllByText('drawer.after.title')).toHaveLength(1)
+    expect(within(corte).getByText(/Barra/)).toBeInTheDocument()
     expect(screen.getAllByText(/Barra/)).toHaveLength(1)
+    // El historial conserva las demás sesiones.
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2) // encabezado + «otra»
+    await vi.waitFor(() => expect(bajar).toHaveBeenCalledTimes(1))
+    expect(bajar.mock.contexts[0]).toBe(corte)
+  })
+
+  it('si la consulta del aviso falla, el historial no omite nada', async () => {
+    h.sessions = [firmadoConTardio()]
+    h.fallaSesion = true
+    pintar('/venues/demo/shifts?sesion=creciente1')
+    await screen.findByTestId('corte-del-aviso-error', {}, { timeout: 4000 })
+    expect(within(screen.getByRole('table')).getByText('drawer.after.title')).toBeInTheDocument()
   })
 
   it('🔴 servidor anterior que ignora sesionId y devuelve otro corte: no se rotula como «Corte del aviso»', async () => {

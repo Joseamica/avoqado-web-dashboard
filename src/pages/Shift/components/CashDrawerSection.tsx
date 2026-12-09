@@ -75,7 +75,7 @@ export function CashDrawerSection() {
   // hz:de3ca3e4:D1: el aviso «llegó después» abre `?sesion=<id>`: ese corte, aunque no esté en la primera página del historial.
   const [params] = useSearchParams()
   const sesionPedida = sesionDeLaUrl(params.get('sesion'))
-  const delAvisoRef = useRef<HTMLElement | null>(null)
+  const delAvisoRef = useRef<HTMLDivElement>(null)
 
   const status = useQuery({
     queryKey: ['cash-drawer', 'status', venueId],
@@ -108,22 +108,20 @@ export function CashDrawerSection() {
   })
   const open = status.data?.open ?? null
   const anomalies = status.data?.anomalies ?? []
-  const sessions = history.data?.sessions ?? []
+  // El recuadro sale arriba con los datos de SU consulta en cuanto contesta (sin esperar al historial), y mientras se ve, el
+  // historial omite esa sesión: nunca se elige entre dos respuestas ni se repite. Sin recuadro (id inexistente o consulta
+  // fallida), el historial queda completo.
+  const corteDelAviso = sesionPedida ? (delAviso.data ?? null) : null
+  const fallaDelAviso = !!sesionPedida && delAviso.isError
+  const sessions = (history.data?.sessions ?? []).filter(s => s.id !== corteDelAviso?.id)
 
-  // Si ese corte ya está en la página visible del historial, se resalta ahí mismo (sin repetirlo); el recuadro aparte sólo sale
-  // cuando no está en esa página, y ya que el historial respondió (así no aparece y desaparece).
-  const enHistorial = !!sesionPedida && sessions.some(s => s.id === sesionPedida)
-  const corteDelAviso = sesionPedida && !enHistorial && history.status !== 'pending' ? (delAviso.data ?? null) : null
-  const fallaDelAviso = !!sesionPedida && !enHistorial && delAviso.isError
-
-  // Una vez, cuando ya se ve: lleva la pantalla hasta ese corte (en el historial o en el recuadro).
-  const visible = enHistorial ? sesionPedida : (corteDelAviso?.id ?? null)
+  // Una vez, cuando ya se ve: lleva la pantalla hasta el recuadro.
   const yaSeMostro = useRef<string | null>(null)
   useEffect(() => {
-    if (!visible || yaSeMostro.current === visible) return
-    yaSeMostro.current = visible
+    if (!corteDelAviso || yaSeMostro.current === corteDelAviso.id) return
+    yaSeMostro.current = corteDelAviso.id
     delAvisoRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-  }, [visible])
+  }, [corteDelAviso])
   const totalPages = history.data?.pagination.totalPages ?? 1
   const hayRedondeo = sessions.some(s => redondeoDe(s.cashRounding) !== 0)
 
@@ -172,9 +170,7 @@ export function CashDrawerSection() {
 
       {corteDelAviso && (
         <div
-          ref={el => {
-            delAvisoRef.current = el
-          }}
+          ref={delAvisoRef}
           className="mb-6 scroll-mt-4 rounded-lg border border-primary p-4 ring-1 ring-primary"
           data-tour="cash-drawer-sesion-del-aviso"
           data-testid="corte-del-aviso"
@@ -272,19 +268,7 @@ export function CashDrawerSection() {
                 <tbody>
                   {sessions.map(s => (
                     <Fragment key={s.id}>
-                      <tr
-                        className={
-                          s.id === sesionPedida ? 'scroll-mt-4 border-t border-border bg-primary/5 ring-1 ring-inset ring-primary' : 'border-t border-border'
-                        }
-                        ref={
-                          s.id === sesionPedida
-                            ? el => {
-                                delAvisoRef.current = el
-                              }
-                            : undefined
-                        }
-                        data-testid={s.id === sesionPedida ? 'corte-del-aviso-en-historial' : undefined}
-                      >
+                      <tr className="border-t border-border">
                         <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(s.openedAt)}</td>
                         <td className="px-4 py-2 whitespace-nowrap">
                           {s.closedAt ? formatDateTime(s.closedAt) : <Badge variant="secondary">{t('drawer.stillOpen')}</Badge>}
