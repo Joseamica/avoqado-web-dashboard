@@ -1113,13 +1113,25 @@ export async function getAutoReorderSettings(venueId: string): Promise<AutoReord
   return data
 }
 
-export async function updateAutoReorderSettings(venueId: string, config: AutoReorderConfig): Promise<{ config: AutoReorderConfig }> {
-  const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder`, config)
+export async function updateAutoReorderSettings(
+  venueId: string,
+  config: Partial<AutoReorderConfig>,
+): Promise<{ config: AutoReorderConfig }> {
+  if (!navigator.onLine) throw new Error('Offline')
+  const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder`, config, {
+    repetible: false,
+    signal: AbortSignal.timeout(20_000),
+  })
   return data
 }
 
 export async function runAutoReorderNow(venueId: string): Promise<{ result: { ordersCreated: number; emailsSent: number } }> {
-  const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`, {})
+  if (!navigator.onLine) throw new Error('Offline')
+  const { data } = await api.post(
+    `/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`,
+    {},
+    { repetible: false, signal: AbortSignal.timeout(20_000) },
+  )
   return data
 }
 

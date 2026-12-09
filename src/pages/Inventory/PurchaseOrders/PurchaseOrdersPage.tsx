@@ -56,6 +56,7 @@ import { StandaloneInvoicesSection } from './components/StandaloneInvoicesSectio
 import { usePurchaseOrderTour } from '@/hooks/usePurchaseOrderTour'
 import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner'
 import { includesNormalized } from '@/lib/utils'
+import { leerNumero } from '@/utils/leerNumero'
 import { datosParaDuplicar } from './duplicarOrden'
 import { cumpleFiltroDeFecha, diaDeLaOrden, formatoDelDia } from './fechasDeLaOrden'
 import { zonaValida } from '@/utils/datetime'
@@ -78,6 +79,12 @@ export default function PurchaseOrdersPage() {
   const { staffInfo } = useAuth()
   const { socket } = useSocket()
   const { toast } = useToast()
+  // D43 (Codex r2, filtros): un límite que no se puede leer («1,500») no se aplica a medias: avisa y deja el filtro como estaba.
+  const rangoLegible = (range: { min: string; max: string }) => {
+    const legible = [range.min, range.max].every(v => !v?.trim() || leerNumero(v) !== null)
+    if (!legible) toast({ description: t('validation.unreadableNumber'), variant: 'destructive' })
+    return legible
+  }
   const isSuperAdmin = staffInfo?.role === StaffRole.SUPERADMIN
   const { start: startPurchaseOrderTour } = usePurchaseOrderTour()
 
@@ -244,8 +251,9 @@ export default function PurchaseOrdersPage() {
     if (totalRange) {
       orders = orders.filter(po => {
         const total = parseFloat(po.total)
-        const min = totalRange.min ? parseFloat(totalRange.min) : -Infinity
-        const max = totalRange.max ? parseFloat(totalRange.max) : Infinity
+        // D43 (Codex r1 #8): «1,500» ya no filtra con 1; un límite que no se puede leer ni siquiera se aplica (`aplicarRango`).
+        const min = (totalRange.min ? leerNumero(totalRange.min) : null) ?? -Infinity
+        const max = (totalRange.max ? leerNumero(totalRange.max) : null) ?? Infinity
         return total >= min && total <= max
       })
     }
@@ -803,14 +811,19 @@ export default function PurchaseOrdersPage() {
           >
             <RangeFilterContent
               title={`${t('filters.filterBy', { defaultValue: 'Filtrar por' })}: ${t('columns.items').toLowerCase()}`}
-              currentRange={itemsRange ? { min: itemsRange.min?.toString() || '', max: itemsRange.max?.toString() || '' } : null}
+              // D43 (Codex r3 #7): el máximo vacío se guarda como Infinity; al reabrir vuelve vacío, no como «Infinity» que el lector rechaza.
+              currentRange={
+                itemsRange
+                  ? { min: itemsRange.min?.toString() || '', max: Number.isFinite(itemsRange.max) ? String(itemsRange.max) : '' }
+                  : null
+              }
               onApply={range => {
                 if (!range) {
                   setItemsRange(null)
-                } else {
+                } else if (rangoLegible(range)) {
                   setItemsRange({
-                    min: range.min ? parseInt(range.min) : 0,
-                    max: range.max ? parseInt(range.max) : Infinity,
+                    min: (range.min ? leerNumero(range.min) : null) ?? 0,
+                    max: (range.max ? leerNumero(range.max) : null) ?? Infinity,
                   })
                 }
               }}
@@ -828,7 +841,9 @@ export default function PurchaseOrdersPage() {
             <RangeFilterContent
               title={`${t('filters.filterBy', { defaultValue: 'Filtrar por' })}: ${t('columns.total').toLowerCase()}`}
               currentRange={totalRange}
-              onApply={setTotalRange}
+              onApply={range => {
+                if (!range || rangoLegible(range)) setTotalRange(range)
+              }}
               prefix="$"
               placeholder="0.00"
             />
@@ -982,7 +997,9 @@ export default function PurchaseOrdersPage() {
         </AlertDialog>
 
         {/* Fase 2 de la factura: las que llegaron SIN orden. */}
-        <FeatureGate feature="CFDI"><StandaloneInvoicesSection venueId={venue?.id ?? ''} /></FeatureGate>
+        <FeatureGate feature="CFDI">
+          <StandaloneInvoicesSection venueId={venue?.id ?? ''} />
+        </FeatureGate>
 
         {/* Purchase Order Wizard */}
         <PurchaseOrderWizard
@@ -990,11 +1007,6 @@ export default function PurchaseOrdersPage() {
           onClose={() => {
             setWizardOpen(false)
             setDuplicateFromOrder(null)
-          }}
-          onSuccess={() => {
-            setWizardOpen(false)
-            setDuplicateFromOrder(null)
-            queryClient.invalidateQueries({ queryKey: ['purchase-orders'] })
           }}
           duplicateFrom={duplicateFromOrder}
           mode="create"

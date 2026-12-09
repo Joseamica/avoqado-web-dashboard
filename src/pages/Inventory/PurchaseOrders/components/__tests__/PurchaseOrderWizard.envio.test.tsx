@@ -9,8 +9,10 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venue: { id: 'ven1', name: 'Tienda', timezone: 'America/Mexico_City' } }),
 }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'comprador1' } }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/services/supplier.service', () => ({ supplierService: { getSuppliers: vi.fn() } }))
-vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() } }))
+vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.fn() }, getRawMaterialPresentations: async () => [] }))
 vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
 vi.mock('@/services/purchaseOrder.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/purchaseOrder.service')>()),
@@ -50,7 +52,7 @@ describe('Orden de compra: lo que se manda al crear', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-08T01:30:00.000Z'))
     toast.mockReset()
-    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [] } as never)
+    vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [original.supplier] } as never)
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
     vi.mocked(getProducts).mockResolvedValue([] as never)
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'cpo0000000000000000000001' } } as never)
@@ -69,12 +71,15 @@ describe('Orden de compra: lo que se manda al crear', () => {
     expect(screen.getByText('wizard.commission')).toBeInTheDocument()
     expect(screen.getByText('$435.60')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalled())
+    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
+    expect(purchaseOrderService.updatePurchaseOrder).not.toHaveBeenCalled()
+    await waitFor(() => expect(toast).toHaveBeenCalled())
 
     const dto = vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1] as any
     // Medianoche del 7-dic en México (UTC-6), no la del 8-dic en Londres.
     expect(dto.orderDate).toBe('2026-12-07T06:00:00.000Z')
     expect(dto.commissionRate).toBe(0.05)
+    expect(dto.status).toBe('CONFIRMED')
     expect(dto.items[0]).toMatchObject({ quantityOrdered: 2, presentationName: 'Caja de 12' })
     expect(toast.mock.calls.filter(([a]) => a.description === 'messages.createSuccess')).toHaveLength(1)
     expect(toast.mock.calls.filter(([a]) => a.variant === 'destructive')).toHaveLength(0)
@@ -186,7 +191,7 @@ describe('Orden de compra: lo que se manda al crear', () => {
     expect(screen.getByText('$121.00')).toBeInTheDocument()
   })
 
-  it('el redondeo no sube un total que en Decimal queda abajo del medio centavo (Codex r3 #3)', () => {
+  it('aplica las tasas al importe del renglón ya redondeado, como el servidor', () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <PurchaseOrderWizard
@@ -199,8 +204,8 @@ describe('Orden de compra: lo que se manda al crear', () => {
         />
       </QueryClientProvider>,
     )
-    // Exacto: 5.444999996975 → el SERVIDOR guarda 5.44.
-    expect(screen.getByText('$5.44')).toBeInTheDocument()
+    // El SERVIDOR guarda $4.50 por el renglón y suma $0.72 de IVA y $0.23 de comisión.
+    expect(screen.getByText('$5.45')).toBeInTheDocument()
   })
 
   it('el total grande en medio centavo sube como en el SERVIDOR: 150 × $231.41 + 16 % + 5 % = $42,000.92 (Codex r4 #2)', () => {
@@ -221,14 +226,18 @@ describe('Orden de compra: lo que se manda al crear', () => {
 
   it('si falla el alta sale sólo el aviso del error, no dos', async () => {
     const user = userEvent.setup()
-    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue(new Error('500'))
+    vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue({
+      response: { status: 400, data: { message: 'La presentación ya no existe para este insumo' } },
+    })
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
         <PurchaseOrderWizard open onClose={() => {}} duplicateFrom={original} />
       </QueryClientProvider>,
     )
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
-    await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.createError', variant: 'destructive' }))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({ description: 'La presentación ya no existe para este insumo', variant: 'destructive' }),
+    )
     expect(toast.mock.calls.filter(([a]) => a.variant === 'destructive')).toHaveLength(1)
   })
 })

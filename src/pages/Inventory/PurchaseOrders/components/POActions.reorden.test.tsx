@@ -4,10 +4,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import api from '@/api'
 import { POActions } from './POActions'
-import { PurchaseOrderStatus, type PurchaseOrder } from '@/services/purchaseOrder.service'
+import { purchaseOrderService, PurchaseOrderStatus, type PurchaseOrder } from '@/services/purchaseOrder.service'
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue', fullBasePath: '/venue' }) }))
-// Las pruebas del reorden automático y de cancelar o rechazar (hz:77bc0e80:D42). Las de recibir y «Guardar como PDF» viven en POActions.test.tsx.
+// Las pruebas del reorden automático, de cancelar o rechazar (hz:77bc0e80:D42) y de «Editar» con la orden vigente (hz:77bc0e80:D51).
+// Las de recibir y «Guardar como PDF» viven en POActions.test.tsx.
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 const language = vi.hoisted(() => ({ current: 'es' }))
@@ -28,7 +29,13 @@ vi.mock('react-i18next', async () => {
     },
   }
 })
-vi.mock('./PurchaseOrderWizard', () => ({ PurchaseOrderWizard: () => null }))
+vi.mock('./PurchaseOrderWizard', () => ({
+  PurchaseOrderWizard: ({ purchaseOrder, operationId }: { purchaseOrder: PurchaseOrder; operationId: string }) => (
+    <p>
+      {purchaseOrder.updatedAt} / {operationId}
+    </p>
+  ),
+}))
 vi.mock('./LabelPrintDialog', () => ({ LabelPrintDialog: () => null }))
 
 afterEach(() => {
@@ -78,6 +85,25 @@ it('r30-2: the English cancellation dialog names the confirmation day', async ()
 })
 
 // El SERVIDOR rechaza recibir en estos estados: aquí no hay «Guardar».
+
+it('Editar abre con la orden vigente después de leerla, aunque el detalle ya tenga una copia', async () => {
+  let contestar!: (data: unknown) => void
+  const get = vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        contestar = resolve
+      }),
+  )
+  mount(PurchaseOrderStatus.DRAFT)
+  fireEvent.click(screen.getByRole('button', { name: 'actions.edit' }))
+  await screen.findByRole('heading', { name: 'messages.loadingOrderForEdit' })
+  expect(get).toHaveBeenCalledWith('venue', 'po', expect.any(AbortSignal))
+  const updatedAt = '2026-12-07T18:05:00.000Z'
+  await act(async () => {
+    contestar({ data: { id: 'po', status: 'DRAFT', updatedAt } })
+  })
+  expect(await screen.findByText(new RegExp(updatedAt + ' / [0-9a-f-]{36}'))).toBeInTheDocument()
+})
 
 it.each([
   [PurchaseOrderStatus.SENT, 'actions.cancelOrder'],

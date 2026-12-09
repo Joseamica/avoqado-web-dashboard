@@ -1453,6 +1453,8 @@
     "save": "Guardar",
     "saved": "Configuración guardada",
     "runNow": "Ejecutar ahora",
+    "runNowError": "No se pudo ejecutar el reorden automático",
+    "runNowDone": "{{orders}} orden(es) creada(s), {{emails}} correo(s) enviado(s)",
     "runNowBusy": "Hay una corrida o un guardado en curso. Intenta de nuevo.",
     "runNowFailed": "No se pudo ejecutar el reorden. Intenta de nuevo.",
     "runNowDone_one": "{{count}} orden lista para revisar",

@@ -4,6 +4,8 @@
  * panel relee la orden y no repite nada (camino D, founder 8-dic): el SERVIDOR compara lo que vio y una copia tardía choca sola.
  */
 
+import { decimalesDe, normalizarNumero } from '@/utils/leerNumero'
+
 export type RenglonDelEnvio = {
   itemId: string
   receivedQuantity: number
@@ -14,10 +16,14 @@ export type RenglonDelEnvio = {
   quantityReceivedBefore: number
 }
 
-/** Lo que el usuario escribió en «¿Cuántos llegaron ahora?»: mayor que 0 y a lo más 3 decimales exactos, o `null`. */
+/**
+ * Lo que el usuario escribió en «¿Cuántos llegaron ahora?»: mayor que 0 y a lo más 3 decimales exactos, o `null`. Se lee como
+ * el resto del panel (D43, hz:77bc0e80:D43): «1,500» ya no se toma como 1.5 sin avisar (en México es mil quinientos).
+ */
 export function cantidadQueLlego(texto: string): number | null {
-  const limpio = texto.trim().replace(',', '.')
-  if (!/^\d+(\.\d{1,3})?$/.test(limpio)) return null
+  const limpio = normalizarNumero(texto)
+  // Los ceros del final no cuentan («2.5000» es 2.5); más de 3 decimales la base los redondearía.
+  if (limpio === null || decimalesDe(limpio) > 3) return null
   const n = Number(limpio)
   return n > 0 ? n : null
 }
