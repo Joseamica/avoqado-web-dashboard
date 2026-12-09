@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -56,6 +56,46 @@ describe('Orden de compra: pulido', () => {
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
     vi.mocked(getProducts).mockResolvedValue([] as never)
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'cpo0000000000000000000001' } } as never)
+  })
+
+  it.each([
+    ['borrar la nota y la fecha las manda como null', true, { notes: null, expectedDeliveryDate: null }],
+    ['una orden que no las tenía no manda null', false, { notes: undefined, expectedDeliveryDate: undefined }],
+  ])('#6: al editar, %s', async (_caso, tenia, esperado) => {
+    vi.mocked(purchaseOrderService.updatePurchaseOrder).mockResolvedValue({ data: { id: 'cpo0000000000000000000001' } } as never)
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PurchaseOrderWizard
+          open
+          onClose={() => {}}
+          mode="edit"
+          purchaseOrder={
+            {
+              id: 'cpo0000000000000000000001',
+              supplierId: proveedor.id,
+              supplier: proveedor,
+              status: 'DRAFT',
+              updatedAt: '2026-12-08T00:00:00.000Z',
+              orderDate: '2026-12-08T06:00:00.000Z',
+              expectedDeliveryDate: tenia ? '2026-12-20T06:00:00.000Z' : null,
+              notes: tenia ? 'Tocar por atrás' : null,
+              taxRate: 0,
+              commissionRate: 0,
+              items: [{ id: 'crenglon00000000000000001', ...renglon }],
+            } as never
+          }
+        />
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+    if (tenia) {
+      await user.clear(screen.getByPlaceholderText('Añadir nota'))
+      fireEvent.change(document.getElementById('expected-delivery-date')!, { target: { value: '' } })
+    }
+    await user.click(document.querySelector<HTMLButtonElement>('[data-tour=po-wizard-submit]')!)
+    await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalled())
+    const enviado = vi.mocked(purchaseOrderService.updatePurchaseOrder).mock.calls[0][2]
+    expect({ notes: enviado.notes, expectedDeliveryDate: enviado.expectedDeliveryDate }).toEqual(esperado)
   })
 
   it('#18: sin red dice que NO se guardó, sin «no pudimos confirmar»', async () => {

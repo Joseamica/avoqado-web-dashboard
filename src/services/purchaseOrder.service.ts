@@ -205,10 +205,10 @@ export interface CreatePurchaseOrderDto {
   status?: PurchaseOrderStatus.CONFIRMED
   supplierId: string
   orderDate: string
-  expectedDeliveryDate?: string
+  expectedDeliveryDate?: string | null
   taxRate: number
   commissionRate?: number
-  notes?: string
+  notes?: string | null // `null` sólo al editar: borra el dato (D56)
   // Shipping address (optional custom delivery location)
   shippingAddressType?: 'VENUE' | 'CUSTOM'
   shippingAddress?: string
@@ -225,9 +225,9 @@ export interface UpdatePurchaseOrderDto {
   supplierId?: string
   orderDate?: string
   status?: PurchaseOrderStatus
-  expectedDeliveryDate?: string
+  expectedDeliveryDate?: string | null
   taxRate?: number
-  notes?: string
+  notes?: string | null // `null` sólo al editar: borra el dato (D56)
   // Shipping address (optional custom delivery location)
   shippingAddressType?: 'VENUE' | 'CUSTOM'
   shippingAddress?: string

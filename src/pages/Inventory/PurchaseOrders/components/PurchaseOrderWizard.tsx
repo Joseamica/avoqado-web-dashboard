@@ -478,10 +478,15 @@ function PurchaseOrderForm({
 
     if (!venue) return
     const status = !isEditMode && !saveAsDraft ? PurchaseOrderStatus.CONFIRMED : undefined
+    // D56: al editar, lo que se borró se manda como `null`; si no se manda, el SERVIDOR conserva lo de antes.
+    const borrados = {
+      ...(orderAtOpen?.expectedDeliveryDate && !values.expectedDeliveryDate && { expectedDeliveryDate: null }),
+      ...(orderAtOpen?.notes && !values.notes && { notes: null }),
+    }
     guardar.save(
       venue.id,
       isEditMode ? purchaseOrder.id : undefined,
-      { ...dto, version: versionAlAbrir, status, expectedStaffId: status ? userId : undefined },
+      { ...dto, ...borrados, version: versionAlAbrir, status, expectedStaffId: status ? userId : undefined },
       confirmationAttempt,
     )
   }
