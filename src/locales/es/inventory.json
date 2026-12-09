@@ -1459,8 +1459,8 @@
     "runNowDone_other": "{{count}} órdenes listas para revisar",
     "runNowBelowMinimum_one": "{{count}} insumo no se pidió: el pedido a su proveedor queda bajo su orden mínima.",
     "runNowBelowMinimum_other": "{{count}} insumos no se pidieron: el pedido a su proveedor queda bajo su orden mínima.",
-    "runNowOverCap_one": "{{count}} insumo no se pidió: no cabe en el tope de gasto diario.",
-    "runNowOverCap_other": "{{count}} insumos no se pidieron: no caben en el tope de gasto diario.",
+    "runNowOverCap_one": "{{count}} artículo quedó fuera por el tope diario.",
+    "runNowOverCap_other": "{{count}} artículos quedaron fuera por el tope diario.",
     "belowSupplierMinimum": "Bajo la orden mínima de {{supplier}}: faltan {{missing}}. No se pide hasta juntarla.",
     "urgency": {
       "LOW": "Baja",
