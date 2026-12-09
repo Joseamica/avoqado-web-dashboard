@@ -35,6 +35,7 @@ vi.mock('./PurchaseOrderWizard', () => ({
   ),
 }))
 vi.mock('./LabelPrintDialog', () => ({ LabelPrintDialog: () => null }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 
 afterEach(() => {
   cleanup()

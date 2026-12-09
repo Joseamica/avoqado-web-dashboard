@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAccess } from '@/hooks/use-access'
 import { purchaseOrderService, PurchaseOrderStatus, nombreDelRenglon, objetivoDelRenglon } from '@/services/purchaseOrder.service'
 import type { PurchaseOrder } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
@@ -58,6 +59,9 @@ export function POActions({
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const candadoDeCancelar = useCandado()
+  // D56: no se ofrece lo que el SERVIDOR va a rechazar por permiso.
+  const { can } = useAccess()
+  const puedeEditar = can('inventory:update')
 
   // Dialog states
   const [showCancelDialog, setShowCancelDialog] = useState(false)
@@ -409,27 +413,29 @@ export function POActions({
           {t('actions.printLabels')}
         </DropdownMenuItem>
         {/* Only show delete/cancel for non-final statuses */}
-        {purchaseOrder.status !== PurchaseOrderStatus.RECEIVED && purchaseOrder.status !== PurchaseOrderStatus.CANCELLED && (
-          <>
-            <DropdownMenuSeparator />
-            {purchaseOrder.status === PurchaseOrderStatus.DRAFT ? (
-              <DropdownMenuItem onClick={() => setShowDeleteDialog(true)} disabled={isLoading} className="text-destructive">
-                {t('actions.delete')}
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onClick={() => setShowCancelDialog(true)} disabled={isLoading} className="text-destructive">
-                {t('actions.cancelOrder')}
-              </DropdownMenuItem>
-            )}
-          </>
-        )}
+        {purchaseOrder.status !== PurchaseOrderStatus.RECEIVED &&
+          purchaseOrder.status !== PurchaseOrderStatus.CANCELLED &&
+          can(purchaseOrder.status === PurchaseOrderStatus.DRAFT ? 'inventory:delete' : 'inventory:update') && (
+            <>
+              <DropdownMenuSeparator />
+              {purchaseOrder.status === PurchaseOrderStatus.DRAFT ? (
+                <DropdownMenuItem onClick={() => setShowDeleteDialog(true)} disabled={isLoading} className="text-destructive">
+                  {t('actions.delete')}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={() => setShowCancelDialog(true)} disabled={isLoading} className="text-destructive">
+                  {t('actions.cancelOrder')}
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
 
   // «Guardar» manda lo apartado con «Recibir». Va en todo estado donde el SERVIDOR acepta recibir desde el panel (receive-delivery:
   // borrador, aprobada, enviada, confirmada, en camino, parcial); en «Enviada» y «Aprobada» faltaba (hz:b269897f:D2).
-  const guardarButton = onSave && (
+  const guardarButton = puedeEditar && onSave && (
     <Button onClick={onSave} disabled={!hasUnsavedChanges || isLoading} size="lg" variant={hasUnsavedChanges ? 'default' : 'outline'}>
       {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
       {t('actions.save')}
@@ -443,9 +449,11 @@ export function POActions({
     case PurchaseOrderStatus.DRAFT:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={handleEdit} disabled={isLoading || recargando}>
-            {t('actions.edit')}
-          </Button>
+          {puedeEditar && (
+            <Button variant="outline" onClick={handleEdit} disabled={isLoading || recargando}>
+              {t('actions.edit')}
+            </Button>
+          )}
           {guardarButton}
           <MoreActionsDropdown />
         </div>
@@ -456,13 +464,17 @@ export function POActions({
       actionButtons = (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => approveMutation.mutate()} disabled={isLoading}>
-              {approveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t('actions.approve')}
-            </Button>
-            <Button variant="destructive" onClick={() => setShowRejectDialog(true)} disabled={isLoading}>
-              {t('actions.reject')}
-            </Button>
+            {puedeEditar && (
+              <Button onClick={() => approveMutation.mutate()} disabled={isLoading}>
+                {approveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {t('actions.approve')}
+              </Button>
+            )}
+            {puedeEditar && (
+              <Button variant="destructive" onClick={() => setShowRejectDialog(true)} disabled={isLoading}>
+                {t('actions.reject')}
+              </Button>
+            )}
             <MoreActionsDropdown />
           </div>
 
@@ -500,13 +512,17 @@ export function POActions({
     case PurchaseOrderStatus.APPROVED:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => sendMutation.mutate()} disabled={isLoading}>
-            {sendMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {t('actions.sendToSupplier')}
-          </Button>
-          <Button variant="outline" onClick={() => setShowCancelDialog(true)} disabled={isLoading}>
-            {t('actions.cancel')}
-          </Button>
+          {puedeEditar && (
+            <Button onClick={() => sendMutation.mutate()} disabled={isLoading}>
+              {sendMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {t('actions.sendToSupplier')}
+            </Button>
+          )}
+          {puedeEditar && (
+            <Button variant="outline" onClick={() => setShowCancelDialog(true)} disabled={isLoading}>
+              {t('actions.cancel')}
+            </Button>
+          )}
           {guardarButton}
           <MoreActionsDropdown />
         </div>
@@ -516,13 +532,17 @@ export function POActions({
     case PurchaseOrderStatus.SENT:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => confirmMutation.mutate()} disabled={isLoading}>
-            {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {t('actions.markConfirmed')}
-          </Button>
-          <Button variant="outline" onClick={() => setShowCancelDialog(true)} disabled={isLoading}>
-            {t('actions.cancel')}
-          </Button>
+          {puedeEditar && (
+            <Button onClick={() => confirmMutation.mutate()} disabled={isLoading}>
+              {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {t('actions.markConfirmed')}
+            </Button>
+          )}
+          {puedeEditar && (
+            <Button variant="outline" onClick={() => setShowCancelDialog(true)} disabled={isLoading}>
+              {t('actions.cancel')}
+            </Button>
+          )}
           {guardarButton}
           <MoreActionsDropdown />
         </div>
@@ -558,13 +578,17 @@ export function POActions({
     case PurchaseOrderStatus.REJECTED:
       actionButtons = (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={handleEdit} disabled={isLoading || recargando}>
-            {t('actions.edit')}
-          </Button>
-          <Button onClick={() => submitApprovalMutation.mutate()} disabled={isLoading}>
-            {submitApprovalMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {t('actions.resubmit')}
-          </Button>
+          {puedeEditar && (
+            <Button variant="outline" onClick={handleEdit} disabled={isLoading || recargando}>
+              {t('actions.edit')}
+            </Button>
+          )}
+          {puedeEditar && (
+            <Button onClick={() => submitApprovalMutation.mutate()} disabled={isLoading}>
+              {submitApprovalMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {t('actions.resubmit')}
+            </Button>
+          )}
           <MoreActionsDropdown />
         </div>
       )

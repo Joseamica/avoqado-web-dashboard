@@ -1557,3 +1557,26 @@ it('🔴 con otro renglón y un «Dañado» en la captura, «Volver» no manda n
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
   expect(put.mock.calls[0][2]).toBe('c')
 })
+
+// D56 (#15 y #23b): «Recibir» sólo donde hay «Guardar» (los estados que acepta receive-delivery) y con permiso.
+it.each([
+  [PurchaseOrderStatus.CANCELLED, true, false],
+  [PurchaseOrderStatus.PENDING_APPROVAL, true, false],
+  [PurchaseOrderStatus.REJECTED, true, false],
+  [PurchaseOrderStatus.SENT, false, false],
+  [PurchaseOrderStatus.SENT, true, true],
+  [PurchaseOrderStatus.DRAFT, true, true],
+])('D56: una orden %s (con permiso: %s) ofrece recibir: %s', async (status, permiso, recibe) => {
+  canEdit.mockReturnValue(permiso)
+  mount({ ...order, status })
+  expect(await screen.findByText('Harina')).toBeInTheDocument()
+  expect(screen.queryAllByRole('button', { name: 'actions.receive' })).toHaveLength(recibe ? 1 : 0)
+  expect(screen.queryAllByRole('button', { name: 'actions.receiveAll' })).toHaveLength(recibe ? 1 : 0)
+})
+
+it('D56: sin permiso, lo que FALTA de un renglón parcial no dice «Recibido»', async () => {
+  canEdit.mockReturnValue(false)
+  mount({ ...order, status: PurchaseOrderStatus.PARTIAL, items: [{ ...order.items[0], quantityReceived: 1 }] })
+  expect(await screen.findAllByText('Harina')).toHaveLength(2)
+  expect(screen.getAllByText('details.received')).toHaveLength(1)
+})
