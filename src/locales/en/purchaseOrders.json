@@ -409,7 +409,7 @@
     },
     "step5": {
       "title": "Subtotal, tax, and total",
-      "description": "<b>Tax</b> is optional — turn on <i>\"Add tax\"</i> if your supplier invoices it to you. Can be percentage (16%) or flat. The <b>total</b> is what you'll actually pay."
+      "description": "The VAT comes from each item (16 %, 0 % rate or Exempt) and is an estimate: the real one is on the supplier's invoice. The total is what you'll pay."
     },
     "step6": {
       "title": "Save or submit",

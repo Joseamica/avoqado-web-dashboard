@@ -66,7 +66,8 @@ import {
 import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
 import { zonaValida } from '@/utils/datetime'
 
-// Un renglón de una orden por renglón sin IVA guardado cuenta como 16 %: el valor de fábrica de la columna en la base.
+// Sólo se usa con `porRenglon`, y el SERVIDOR sólo marca una orden por renglón si TODOS sus renglones traen IVA guardado
+// (`ordenPorRenglon`): el 16 % de respaldo no se alcanza. `PurchaseOrderItem.ivaCompra` admite null y no tiene valor de fábrica.
 const ivaDelRenglon = (item: { ivaCompra?: IvaCompra | null }): IvaCompra => item.ivaCompra ?? 'IVA_16'
 type EstadoLocal = 'damaged' | 'not_processed' | null
 const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>

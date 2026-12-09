@@ -445,9 +445,13 @@ function PurchaseOrderForm({
 
   // D8: el IVA de cada renglón con artículo. Mientras uno no lo tenga, no se guarda y el resumen no inventa un IVA.
   const estadoDelIva = (item: { rawMaterialId?: string; productId?: string; ivaCompra?: IvaCompra }): EstadoDelIva => {
+    const frescos = item.productId ? productosFrescos : insumosFrescos
+    // «Duplicar» crea una orden NUEVA: un artículo que ya no viene en el catálogo fresco no se puede comprar, aunque el detalle
+    // traiga su IVA. Al editar no aplica: ahí el IVA sale del detalle aunque el artículo esté inactivo (diseño D8).
+    if (isDuplicateMode && frescos && !ivaFresco(item)) return 'inactivo'
     // La celda y el formulario nunca discrepan: sólo se enseña el IVA que el renglón ya trae escrito.
     if (item.ivaCompra) return item.ivaCompra
-    if (item.productId ? productosFrescos : insumosFrescos) return ivaFresco(item) ? 'pendiente' : 'inactivo' // lo escribe el efecto de arriba
+    if (frescos) return ivaFresco(item) ? 'pendiente' : 'inactivo' // lo escribe el efecto de arriba
     // Con «Reintentar» leyendo otra vez, el error viejo ya no aplica.
     const falla = item.productId ? productosConError && !productosLeyendo : insumosConError && !insumosLeyendo
     return falla ? 'error' : 'pendiente'

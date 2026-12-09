@@ -282,7 +282,9 @@ describe.each(aperturas)('$nombre', ({ estado, abrir, montar, guardar }) => {
   })
 })
 
-// «Duplicar» toma el IVA de la orden recién leída (spec 5.4: «aunque estén inactivos»), no de la lista ni del detalle en pantalla.
+// «Duplicar» toma el IVA de la orden recién leída, no de la lista ni del detalle en pantalla. Un artículo que ya no viene en el
+// catálogo fresco no se puede volver a comprar: aviso y «Crear Orden» apagado (D2, diseño líneas 148 y 225; «aunque estén
+// inactivos» es sólo de «Editar»).
 describe.each([
   {
     nombre: '«Duplicar» de la lista',
@@ -300,21 +302,20 @@ describe.each([
     ],
   },
 ])('IVA al duplicar: $nombre', ({ montar, abrir, envejecido }) => {
-  it('un insumo desactivado entre tanto trae su IVA vigente de la lectura de la orden y «Crear Orden» se habilita', async () => {
+  it('D2: un insumo desactivado entre tanto dice «Este insumo ya no está activo…» y «Crear Orden» queda apagado', async () => {
     const jabon = insumo('jabon', 'Jabón', 'IVA_0')
     vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(detalle('SENT', jabon))
     // El catálogo de activos ya no trae el jabón.
     montar(envejecido(insumo('jabon', 'Jabón', 'IVA_16')))
     await abrir()
 
-    expect(await within((await screen.findAllByRole('row'))[1]).findByText('Tasa 0 %')).toBeInTheDocument()
     await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalled())
-    expect(screen.queryByText('Este insumo ya no está activo: cámbialo o quítalo')).not.toBeInTheDocument()
-    await waitFor(() => expect(crear()).toBeEnabled())
-
+    expect(
+      await within((await screen.findAllByRole('row'))[1]).findByText('Este insumo ya no está activo: cámbialo o quítalo'),
+    ).toBeInTheDocument()
+    expect(crear()).toBeDisabled()
     await userEvent.setup().click(crear())
-    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
-    expect(enviado().items.map(i => [i.rawMaterialId, i.ivaCompra])).toEqual([['jabon', 'IVA_0']])
+    expect(purchaseOrderService.createPurchaseOrder).not.toHaveBeenCalled()
   })
 
   it('si el IVA del insumo cambió después de cargar la lista, enseña y manda el nuevo', async () => {

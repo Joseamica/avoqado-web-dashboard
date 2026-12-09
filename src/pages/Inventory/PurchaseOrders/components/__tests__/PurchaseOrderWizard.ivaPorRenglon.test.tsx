@@ -505,14 +505,38 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(crear()).toBeDisabled()
   })
 
-  it('duplicar toma el IVA del renglón de la orden de origen, aunque el insumo ya no esté en el catálogo de activos', async () => {
+  it('duplicar toma el IVA vigente del detalle cuando el insumo sigue en el catálogo de activos', async () => {
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(tortilla(), insumo('sal', 'Sal', 'IVA_16')) as never)
     abrir(cliente(), {
       mode: 'create',
       duplicateFrom: duplicado({ rawMaterialId: 'sal', rawMaterial: insumo('sal', 'Sal', 'EXENTO') }),
     })
+    await waitFor(() => expect(vi.mocked(rawMaterialsApi.getAll)).toHaveBeenCalled())
     expect(await within(filas()[0]).findByText('Exento')).toBeInTheDocument()
     expect(screen.queryByText('IVA…')).not.toBeInTheDocument()
     await waitFor(() => expect(crear()).toBeEnabled())
+  })
+
+  it('D2: duplicar con un insumo que ya no viene en el catálogo fresco dice «Este insumo ya no está activo…» y apaga «Crear Orden», aunque el detalle traiga su IVA', async () => {
+    const lento = diferida<unknown>()
+    vi.mocked(rawMaterialsApi.getAll).mockReturnValue(lento.promesa as never)
+    abrir(cliente(), {
+      mode: 'create',
+      duplicateFrom: duplicado({ rawMaterialId: 'sal', rawMaterial: insumo('sal', 'Sal', 'EXENTO') }),
+    })
+    await act(async () => lento.resolver(catalogo(tortilla()))) // el DUEÑO desactivó la sal
+    expect(await within(filas()[0]).findByText('Este insumo ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
+    expect(within(filas()[0]).queryByText('Exento')).not.toBeInTheDocument()
+    expect(crear()).toBeDisabled()
+  })
+
+  it('D2: al EDITAR, un insumo que ya no viene en el catálogo conserva el IVA del detalle (no se marca inactivo)', async () => {
+    vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(ordenPorRenglon())
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogo(detergente) as never) // la tortilla ya no está activa
+    abrir(cliente(), { mode: 'edit', purchaseOrder: ordenPorRenglon() })
+    await waitFor(() => expect(vi.mocked(rawMaterialsApi.getAll)).toHaveBeenCalled())
+    expect(await within(filas()[0]).findByText('16 %')).toBeInTheDocument()
+    expect(screen.queryByText('Este insumo ya no está activo: cámbialo o quítalo')).not.toBeInTheDocument()
   })
 
   // --- Task 16: los dos textos de «Editar tarifas» y del conflicto en una orden por renglón ---
