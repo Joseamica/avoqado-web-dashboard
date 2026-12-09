@@ -79,9 +79,10 @@ export default function AutoReorderSettings() {
     onSuccess: () => releer(),
     onError: (err: any) => {
       // D56: sin respuesta o con un 5xx el cambio pudo quedar. No se afirma que falló ni se adivina cuál quedó: lo mandado se
-      // tira, se relee y se ve lo guardado. Conservarlo hacía que reapareciera o pisara lo que otra persona guardó mientras tanto.
+      // tira, lo leído antes deja de valer (hasta releer no hay botones, ni «Ejecutar ahora») y se ve lo guardado.
       if (isAxiosError(err) && esRespuestaDudosa(err)) {
         setChanges({})
+        void qc.resetQueries({ queryKey: settingsKey })
         releer()
         toast({ title: t('autoReorder.saveUnconfirmed'), variant: 'destructive' })
         return
