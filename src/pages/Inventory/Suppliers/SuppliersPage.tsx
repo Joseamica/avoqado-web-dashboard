@@ -22,6 +22,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useAuth } from '@/context/AuthContext'
+import { useAccess } from '@/hooks/use-access'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/use-toast'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
@@ -32,6 +33,9 @@ export default function SuppliersPage() {
   const { venueId } = useCurrentVenue()
   const { staffInfo } = useAuth()
   const isSuperAdmin = staffInfo?.role === 'SUPERADMIN'
+  // Editar pide lo mismo que su ruta del servidor. Borrar sigue siendo sólo del superadmin.
+  const { can } = useAccess()
+  const puedeEditar = can('inventory:update')
   const { t } = useTranslation('suppliers')
   const tCommon = useTranslation().t
   const queryClient = useQueryClient()
@@ -174,33 +178,47 @@ export default function SuppliersPage() {
           )
         },
       },
-      // SUPERADMIN actions column
-      ...(isSuperAdmin
+      // Acciones: el lápiz, para quien puede editar inventario; borrar, sólo el superadmin (con su marco)
+      ...(puedeEditar || isSuperAdmin
         ? [
             {
               id: 'actions',
-              header: () => (
-                <span className="text-sm font-medium bg-gradient-to-r from-amber-400 to-pink-500 bg-clip-text text-transparent">
-                  Superadmin
-                </span>
-              ),
+              header: () =>
+                isSuperAdmin ? (
+                  <span className="text-sm font-medium bg-gradient-to-r from-amber-400 to-pink-500 bg-clip-text text-transparent">
+                    Superadmin
+                  </span>
+                ) : null,
               cell: ({ row }: { row: { original: Supplier } }) => (
                 <div className="flex items-center justify-end">
-                  <div className="flex items-center gap-1 p-1 rounded-lg bg-gradient-to-r from-amber-400 to-pink-500">
-                    <Button
-                      size="icon"
-                      className="h-7 w-7 bg-background hover:bg-muted text-foreground border-0"
-                      onClick={e => handleEditClick(e, row.original)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      className="h-7 w-7 bg-background hover:bg-destructive/10 text-destructive border-0"
-                      onClick={e => handleDeleteClick(e, row.original)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                  <div
+                    className={
+                      isSuperAdmin ? 'flex items-center gap-1 p-1 rounded-lg bg-gradient-to-r from-amber-400 to-pink-500' : 'flex items-center'
+                    }
+                  >
+                    {puedeEditar && (
+                      <Button
+                        size="icon"
+                        variant={isSuperAdmin ? 'default' : 'ghost'}
+                        className={`h-7 w-7 cursor-pointer ${isSuperAdmin ? 'bg-background hover:bg-muted text-foreground border-0' : ''}`}
+                        aria-label={t('edit')}
+                        title={t('edit')}
+                        data-tour="supplier-edit-btn"
+                        onClick={e => handleEditClick(e, row.original)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    {isSuperAdmin && (
+                      <Button
+                        size="icon"
+                        className="h-7 w-7 cursor-pointer bg-background hover:bg-destructive/10 text-destructive border-0"
+                        aria-label={t('delete.confirm.action')}
+                        onClick={e => handleDeleteClick(e, row.original)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               ),
@@ -209,7 +227,7 @@ export default function SuppliersPage() {
           ]
         : []),
     ],
-    [t, isSuperAdmin, handleEditClick, handleDeleteClick]
+    [t, isSuperAdmin, puedeEditar, handleEditClick, handleDeleteClick]
   )
 
   // Filtered columns based on visibility
