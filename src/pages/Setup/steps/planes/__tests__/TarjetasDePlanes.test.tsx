@@ -400,6 +400,30 @@ describe('TarjetasDePlanes con la versión del editor (planes editables, B2)', (
     },
   })
 
+  it('sin tarjeta enseña primero el precio anual (el que la LANDING trae elegido) y luego el mensual', () => {
+    const base = conOferta({}).oferta!
+    pinta({
+      plazo: 'annual',
+      planQuote: conOferta({ PRO: { ...base.planes.PRO, annual: opcion(903640, 779000, '2026-12-15T18:00:00.000Z') } }),
+    })
+    const textos = within(tarjeta('PRO'))
+      .getAllByText(/al año|mes a mes/)
+      .map(n => n.textContent)
+    expect(textos).toEqual(['Luego $7,790.00 + IVA = $9,036.40 al año', 'o $799.00 + IVA = $926.84 mes a mes'])
+  })
+
+  it('con tarjeta no ofrece el anual: ese camino cobra por mes', () => {
+    const base = conOferta({}).oferta!
+    pinta({
+      plazo: 'annual',
+      planQuote: conOferta({
+        PRO: { ...base.planes.PRO, requiresCard: true, annual: opcion(903640, 779000, '2026-12-15T18:00:00.000Z') },
+      }),
+    })
+    expect(within(tarjeta('PRO')).queryByText(/al año/)).not.toBeInTheDocument()
+    expect(within(tarjeta('PRO')).getByText('Luego $799.00 + IVA = $926.84 al mes')).toBeInTheDocument()
+  })
+
   it('B4: con la versión, el título y el botón llevan el nombre de ESA versión («Plus»); sin versión, el de marca', () => {
     const base = conOferta({})
     pinta({
