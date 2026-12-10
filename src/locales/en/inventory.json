@@ -1462,6 +1462,7 @@
     "save": "Save",
     "saved": "Settings saved",
     "runNow": "Run now",
+    "running": "Running...",
     "runNowError": "Could not run automatic re-ordering",
     "runNowDone": "{{orders}} order(s) created, {{emails}} email(s) sent",
     "runNowBusy": "A reorder run or save is in progress. Try again.",

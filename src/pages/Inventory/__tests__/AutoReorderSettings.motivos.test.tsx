@@ -60,6 +60,16 @@ it('cada renglón que no se pide dice por qué, y «Ejecutar ahora» vuelve a le
   expect(screen.queryByText('autoReorder.previewDisabled')).not.toBeInTheDocument()
 })
 
+it('mientras la corrida no contesta, «Ejecutar ahora» dice que está trabajando (hz:19aedcbb:D2)', async () => {
+  vi.mocked(getAutoReorderSettings).mockResolvedValue(lectura(true, [renglon('Tomate', null)]))
+  post.mockReturnValue(new Promise(() => undefined))
+  pintar()
+  await userEvent.click(await screen.findByRole('button', { name: 'autoReorder.runNow' }))
+  const boton = await screen.findByRole('button', { name: 'autoReorder.running' })
+  expect(boton).toBeDisabled()
+  expect(boton.querySelector('.animate-spin')).not.toBeNull()
+})
+
 it('apagado lo dice, y avisa cuántos artículos no caben en la lista', async () => {
   vi.mocked(getAutoReorderSettings).mockResolvedValue(lectura(false, [renglon('Tomate', null)], 4))
   pintar()
