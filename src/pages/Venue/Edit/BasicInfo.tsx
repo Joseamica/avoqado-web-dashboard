@@ -77,41 +77,45 @@ function coerceNullableNumber(value: unknown): number | null | undefined {
   return null
 }
 
-const basicInfoFormSchema = z.object({
-  // Required fields
-  name: z.string().min(3, { message: 'El nombre debe tener al menos 3 caracteres.' }),
-  address: z.string().min(1, { message: 'La dirección es requerida.' }),
-  city: z.string().min(1, { message: 'La ciudad es requerida.' }),
-  state: z.string().min(1, { message: 'El estado es requerido.' }),
-  country: z.string().min(1, { message: 'El país es requerido.' }).default('MX'),
-  zipCode: z.string().min(1, { message: 'El código postal es requerido.' }),
+const basicInfoFormSchema = (t: (key: string) => string) =>
+  z.object({
+    // Required fields
+    name: z.string().min(3, { message: t('edit.validation.nameMin') }),
+    address: z.string().min(1, { message: t('edit.validation.address') }),
+    city: z.string().min(1, { message: t('edit.validation.city') }),
+    state: z.string().min(1, { message: t('edit.validation.state') }),
+    country: z
+      .string()
+      .min(1, { message: t('edit.validation.country') })
+      .default('MX'),
+    zipCode: z.string().min(1, { message: t('edit.validation.zipCode') }),
 
-  // Optional fields
-  type: z.preprocess(value => coerceBusinessType(value), z.nativeEnum(BusinessType)).default(BusinessType.RESTAURANT),
-  operationalRole: z.enum(['STORE', 'CEDIS', 'HYBRID']).default('STORE'),
-  salesEnabled: z.boolean().default(true),
-  timezone: z.string().default('America/Mexico_City'),
-  currency: z.string().default('MXN'),
-  latitude: z.preprocess(coerceNullableNumber, z.number().nullable().optional()),
-  longitude: z.preprocess(coerceNullableNumber, z.number().nullable().optional()),
-  enableShifts: z.boolean().default(true).optional(),
-  requireClockInPhoto: z.boolean().default(false).optional(),
-  // Propiedad de mesa (PRO): solo el mesero dueño modifica/cierra sus mesas.
-  enforceTableOwnership: z.boolean().default(false).optional(),
-  // Auto Clock-Out settings
-  autoClockOutEnabled: z.boolean().default(false).optional(),
-  autoClockOutTime: z.string().nullable().optional(),
-  maxShiftDurationEnabled: z.boolean().default(false).optional(),
-  maxShiftDurationHours: z.number().min(1).max(24).default(12).optional(),
-  // Asistencia (fase 2). Independiente de enableShifts: caja y reloj son rieles distintos.
-  attendanceEnabled: z.boolean().default(true).optional(),
-  attendanceGraceMinutes: z.number().min(0).max(120).default(10).optional(),
-  attendanceLateAlertEnabled: z.boolean().default(false).optional(),
-  // Turnos rotativos (fase 1 "como Sesame"). Apagado de fábrica; sólo cuenta si está prendido.
-  rotatingShiftsEnabled: z.boolean().default(false).optional(),
-})
+    // Optional fields
+    type: z.preprocess(value => coerceBusinessType(value), z.nativeEnum(BusinessType)).default(BusinessType.RESTAURANT),
+    operationalRole: z.enum(['STORE', 'CEDIS', 'HYBRID']).default('STORE'),
+    salesEnabled: z.boolean().default(true),
+    timezone: z.string().default('America/Mexico_City'),
+    currency: z.string().default('MXN'),
+    latitude: z.preprocess(coerceNullableNumber, z.number().nullable().optional()),
+    longitude: z.preprocess(coerceNullableNumber, z.number().nullable().optional()),
+    enableShifts: z.boolean().default(true).optional(),
+    requireClockInPhoto: z.boolean().default(false).optional(),
+    // Propiedad de mesa (PRO): solo el mesero dueño modifica/cierra sus mesas.
+    enforceTableOwnership: z.boolean().default(false).optional(),
+    // Auto Clock-Out settings
+    autoClockOutEnabled: z.boolean().default(false).optional(),
+    autoClockOutTime: z.string().nullable().optional(),
+    maxShiftDurationEnabled: z.boolean().default(false).optional(),
+    maxShiftDurationHours: z.number().min(1).max(24).default(12).optional(),
+    // Asistencia (fase 2). Independiente de enableShifts: caja y reloj son rieles distintos.
+    attendanceEnabled: z.boolean().default(true).optional(),
+    attendanceGraceMinutes: z.number().min(0).max(120).default(10).optional(),
+    attendanceLateAlertEnabled: z.boolean().default(false).optional(),
+    // Turnos rotativos (fase 1 "como Sesame"). Apagado de fábrica; sólo cuenta si está prendido.
+    rotatingShiftsEnabled: z.boolean().default(false).optional(),
+  })
 
-type BasicInfoFormValues = z.infer<typeof basicInfoFormSchema>
+type BasicInfoFormValues = z.infer<ReturnType<typeof basicInfoFormSchema>>
 
 function BasicInfoSkeleton() {
   return (
@@ -176,7 +180,7 @@ export default function BasicInfo() {
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<BasicInfoFormValues>({
-    resolver: zodResolver(basicInfoFormSchema),
+    resolver: zodResolver(basicInfoFormSchema(t)),
     defaultValues: {
       name: '',
       address: '',
@@ -364,8 +368,8 @@ export default function BasicInfo() {
       // Update form state to match saved value
       form.setValue('enableShifts', enableShifts, { shouldDirty: false })
       toast({
-        title: enableShifts ? 'Sistema de turnos habilitado' : 'Sistema de turnos deshabilitado',
-        description: 'La configuración se guardó correctamente.',
+        title: enableShifts ? t('edit.operations.shiftsEnabled') : t('edit.operations.shiftsDisabled'),
+        description: t('edit.operations.saved'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
@@ -374,7 +378,7 @@ export default function BasicInfo() {
       if (error?.message === 'ACTIVE_SHIFT_BLOCKED') {
         return
       }
-      const errorMessage = error?.response?.data?.message || 'Error al guardar la configuración'
+      const errorMessage = error?.response?.data?.message || t('edit.operations.saveError')
       toast({
         title: 'Error',
         description: errorMessage,
@@ -459,15 +463,15 @@ export default function BasicInfo() {
     onSuccess: enforceTableOwnership => {
       form.setValue('enforceTableOwnership', enforceTableOwnership, { shouldDirty: false })
       toast({
-        title: enforceTableOwnership ? 'Propiedad de mesas activada' : 'Propiedad de mesas desactivada',
+        title: enforceTableOwnership ? t('edit.operations.tableOwnershipEnabled') : t('edit.operations.tableOwnershipDisabled'),
         description: enforceTableOwnership
-          ? 'Cada mesero solo podrá modificar y cobrar las mesas que abrió; los demás las verán en solo lectura.'
-          : 'Cualquier miembro del personal puede volver a modificar cualquier mesa.',
+          ? t('edit.operations.tableOwnershipEnabledDesc')
+          : t('edit.operations.tableOwnershipDisabledDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || 'Error al guardar la configuración'
+      const errorMessage = error?.response?.data?.message || t('edit.operations.saveError')
       toast({
         title: 'Error',
         description: errorMessage,
@@ -490,15 +494,15 @@ export default function BasicInfo() {
         form.setValue('autoClockOutTime', data.autoClockOutTime, { shouldDirty: false })
       }
       toast({
-        title: data.autoClockOutEnabled ? 'Salida automática habilitada' : 'Salida automática deshabilitada',
+        title: data.autoClockOutEnabled ? t('edit.operations.autoClockOutEnabled') : t('edit.operations.autoClockOutDisabled'),
         description: data.autoClockOutEnabled
-          ? `Los turnos se cerrarán automáticamente a las ${data.autoClockOutTime || '03:00'}.`
-          : 'La salida automática por hora fija ha sido deshabilitada.',
+          ? t('edit.operations.autoClockOutEnabledDesc', { time: data.autoClockOutTime || '03:00' })
+          : t('edit.operations.autoClockOutDisabledDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || 'Error al guardar la configuración'
+      const errorMessage = error?.response?.data?.message || t('edit.operations.saveError')
       toast({
         title: 'Error',
         description: errorMessage,
@@ -521,15 +525,15 @@ export default function BasicInfo() {
         form.setValue('maxShiftDurationHours', data.maxShiftDurationHours, { shouldDirty: false })
       }
       toast({
-        title: data.maxShiftDurationEnabled ? 'Duración máxima habilitada' : 'Duración máxima deshabilitada',
+        title: data.maxShiftDurationEnabled ? t('edit.operations.maxDurationEnabled') : t('edit.operations.maxDurationDisabled'),
         description: data.maxShiftDurationEnabled
-          ? `Los turnos se cerrarán automáticamente después de ${data.maxShiftDurationHours || 12} horas.`
-          : 'El límite de duración de turno ha sido deshabilitado.',
+          ? t('edit.operations.maxDurationEnabledDesc', { hours: data.maxShiftDurationHours || 12 })
+          : t('edit.operations.maxDurationDisabledDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
-      const errorMessage = error?.response?.data?.message || 'Error al guardar la configuración'
+      const errorMessage = error?.response?.data?.message || t('edit.operations.saveError')
       toast({
         title: 'Error',
         description: errorMessage,
@@ -607,6 +611,8 @@ export default function BasicInfo() {
   const saveVenueRef = useRef(saveVenue)
   formRef.current = form
   saveVenueRef.current = saveVenue
+  const tRef = useRef(t)
+  tRef.current = t
   // Un solo camino de envío para el botón «Guardar» y para Enter dentro del formulario.
   const enviar = useRef((formValues: BasicInfoFormValues) => {
     if (guardando.current) return
@@ -617,10 +623,9 @@ export default function BasicInfo() {
   const handleSave = useCallback(() => {
     const onInvalid = (errors: FieldErrors<BasicInfoFormValues>) => {
       const firstFieldError = Object.values(errors)[0]
-      const description =
-        typeof firstFieldError?.message === 'string' ? firstFieldError.message : 'Revisa los campos requeridos antes de guardar.'
+      const description = typeof firstFieldError?.message === 'string' ? firstFieldError.message : tRef.current('edit.validation.checkRequired')
       toast({
-        title: 'No se pudo guardar',
+        title: tRef.current('edit.validation.saveFailed'),
         description,
         variant: 'destructive',
       })
@@ -717,7 +722,9 @@ export default function BasicInfo() {
               className="mt-2"
             />
             {suspendReason.length > 0 && suspendReason.length < 10 && (
-              <p className="text-xs text-muted-foreground mt-1">{t('edit.suspendDialog.charsNeeded', { count: 10 - suspendReason.length })}</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {t('edit.suspendDialog.charsNeeded', { count: 10 - suspendReason.length })}
+              </p>
             )}
           </div>
           <AlertDialogFooter>
@@ -739,22 +746,22 @@ export default function BasicInfo() {
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <Clock className="h-5 w-5 text-amber-500" />
-              Turno Activo
+              {t('edit.activeShift.title')}
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-3">
-              <p>No puedes desactivar el sistema de turnos mientras hay un turno abierto.</p>
+              <p>{t('edit.activeShift.description')}</p>
               <p className="text-sm text-muted-foreground">
-                Turno actual: <span className="font-medium">{activeShiftStaffName || 'Desconocido'}</span>
+                {t('edit.activeShift.current')} <span className="font-medium">{activeShiftStaffName || t('edit.activeShift.unknown')}</span>
               </p>
-              <p className="font-medium text-foreground">Primero cierra el turno desde la pantalla de Turnos.</p>
+              <p className="font-medium text-foreground">{t('edit.activeShift.closeFirst')}</p>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setShowActiveShiftBlockedDialog(false)}>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel onClick={() => setShowActiveShiftBlockedDialog(false)}>{t('common:cancel')}</AlertDialogCancel>
             <AlertDialogAction asChild>
               <Link to={`${fullBasePath}/shifts`}>
                 <Clock className="mr-2 h-4 w-4" />
-                Ir a Turnos
+                {t('edit.activeShift.goToShifts')}
               </Link>
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -798,7 +805,7 @@ export default function BasicInfo() {
                 {/* Section Header */}
                 <div className="space-y-1 mb-6">
                   <h3 className="text-lg font-semibold">{t('edit.sections.basicInfo')}</h3>
-                  <p className="text-sm text-muted-foreground">Información general sobre tu establecimiento</p>
+                  <p className="text-sm text-muted-foreground">{t('edit.basicInfoSubtitle')}</p>
                 </div>
                 <Separator className="mb-6" />
 
@@ -1047,9 +1054,7 @@ export default function BasicInfo() {
                             <SelectItem value="CAD">{t('edit.currencies.cad')}</SelectItem>
                           </SelectContent>
                         </Select>
-                        <FormDescription>
-                          {t('edit.descriptions.currencyFixed')}
-                        </FormDescription>
+                        <FormDescription>{t('edit.descriptions.currencyFixed')}</FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -1061,7 +1066,7 @@ export default function BasicInfo() {
                 (venues:manage): un botón o un Enter suyo, como «Agregar» un motivo de descuento, ya no manda también la sucursal. */}
             <fieldset disabled={!canEdit} className={!canEdit ? 'mt-6 opacity-80' : 'mt-6'}>
               <div className="pt-4">
-                <h4 className="text-sm font-medium mb-3">Configuración Operativa</h4>
+                <h4 className="text-sm font-medium mb-3">{t('edit.operations.title')}</h4>
                 <FormField
                   control={form.control}
                   name="enableShifts"
@@ -1070,8 +1075,8 @@ export default function BasicInfo() {
                       {/* Main toggle */}
                       <FormItem className="flex flex-row items-center justify-between p-4">
                         <div className="space-y-0.5">
-                          <FormLabel className="text-base cursor-pointer">Sistema de Turnos</FormLabel>
-                          <FormDescription>Habilita el control de caja y turnos para el personal.</FormDescription>
+                          <FormLabel className="text-base cursor-pointer">{t('edit.operations.shiftsTitle')}</FormLabel>
+                          <FormDescription>{t('edit.operations.shiftsDescription')}</FormDescription>
                         </div>
                         <div className="flex items-center gap-2">
                           {toggleShifts.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
@@ -1103,16 +1108,18 @@ export default function BasicInfo() {
                           {/* Auto clock-out section */}
                           <div className="space-y-3">
                             <div>
-                              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Salida Automática</p>
-                              <p className="text-xs text-muted-foreground">Cierra turnos automáticamente para prevenir olvidos.</p>
+                              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                {t('edit.operations.autoClockOutTitle')}
+                              </p>
+                              <p className="text-xs text-muted-foreground">{t('edit.operations.autoClockOutDescription')}</p>
                             </div>
 
                             {/* Fixed-time auto clock-out */}
                             <div className="rounded-xl border border-border/50 p-3 space-y-2">
                               <div className="flex items-center justify-between">
                                 <div className="space-y-0.5">
-                                  <p className="text-sm font-medium">Cierre por Hora Fija</p>
-                                  <p className="text-xs text-muted-foreground">Cierra todos los turnos abiertos a una hora específica.</p>
+                                  <p className="text-sm font-medium">{t('edit.operations.fixedTimeTitle')}</p>
+                                  <p className="text-xs text-muted-foreground">{t('edit.operations.fixedTimeDescription')}</p>
                                 </div>
                                 <div className="flex items-center gap-2">
                                   {toggleAutoClockOut.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
@@ -1131,7 +1138,7 @@ export default function BasicInfo() {
                               </div>
                               {form.watch('autoClockOutEnabled') && (
                                 <div className="flex items-center gap-2 pt-2 border-t border-border/50">
-                                  <span className="text-sm text-muted-foreground">Hora de cierre:</span>
+                                  <span className="text-sm text-muted-foreground">{t('edit.operations.closingTime')}</span>
                                   <Input
                                     type="time"
                                     className="w-32"
@@ -1154,8 +1161,8 @@ export default function BasicInfo() {
                             <div className="rounded-xl border border-border/50 p-3 space-y-2">
                               <div className="flex items-center justify-between">
                                 <div className="space-y-0.5">
-                                  <p className="text-sm font-medium">Duración Máxima de Turno</p>
-                                  <p className="text-xs text-muted-foreground">Cierra turnos que excedan una cantidad de horas.</p>
+                                  <p className="text-sm font-medium">{t('edit.operations.maxDurationTitle')}</p>
+                                  <p className="text-xs text-muted-foreground">{t('edit.operations.maxDurationDescription')}</p>
                                 </div>
                                 <div className="flex items-center gap-2">
                                   {toggleMaxShiftDuration.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
@@ -1174,7 +1181,7 @@ export default function BasicInfo() {
                               </div>
                               {form.watch('maxShiftDurationEnabled') && (
                                 <div className="flex items-center gap-2 pt-2 border-t border-border/50">
-                                  <span className="text-sm text-muted-foreground">Máximo de horas:</span>
+                                  <span className="text-sm text-muted-foreground">{t('edit.operations.maxHours')}</span>
                                   <Input
                                     type="number"
                                     className="w-20"
@@ -1193,7 +1200,7 @@ export default function BasicInfo() {
                                     }}
                                     disabled={!canEdit || toggleMaxShiftDuration.isPending}
                                   />
-                                  <span className="text-sm text-muted-foreground">horas</span>
+                                  <span className="text-sm text-muted-foreground">{t('edit.operations.hours')}</span>
                                 </div>
                               )}
                             </div>
@@ -1214,15 +1221,12 @@ export default function BasicInfo() {
                   <div className="flex flex-row items-center justify-between p-4">
                     <div className="space-y-0.5">
                       <p className="text-base font-medium">
-                        Propiedad de mesas
+                        {t('edit.operations.tableOwnershipTitle')}
                         <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                           PRO
                         </span>
                       </p>
-                      <p className="text-sm text-muted-foreground">
-                        Solo el mesero que abrió una mesa puede modificarla y cobrarla; los demás la ven en solo lectura. Los gerentes
-                        conservan acceso total. Aplica al Modo restaurante en el POS.
-                      </p>
+                      <p className="text-sm text-muted-foreground">{t('edit.operations.tableOwnershipDescription')}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       {toggleTableOwnership.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}

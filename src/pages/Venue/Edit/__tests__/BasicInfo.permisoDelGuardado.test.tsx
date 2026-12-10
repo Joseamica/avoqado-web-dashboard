@@ -101,7 +101,7 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     expect(bloqueDe(nombre).disabled).toBe(true)
     expect(h.acciones!.canEdit).toBe(false)
     expect(screen.getByText('edit.readOnly')).toBeTruthy()
-    expect(bloqueDe(screen.getByText('Sistema de Turnos')).disabled).toBe(false)
+    expect(bloqueDe(screen.getByText('edit.operations.shiftsTitle')).disabled).toBe(false)
   })
 
   it('con sólo venues:manage: se editan y guardan los datos de la sucursal; los ajustes operativos no', async () => {
@@ -109,13 +109,13 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     expect(bloqueDe(nombre).disabled).toBe(false)
     expect(h.acciones!.canEdit).toBe(true)
     expect(screen.queryByText('edit.readOnly')).toBeNull()
-    expect(bloqueDe(screen.getByText('Sistema de Turnos')).disabled).toBe(true)
+    expect(bloqueDe(screen.getByText('edit.operations.shiftsTitle')).disabled).toBe(true)
   })
 
   it('los ajustes operativos van fuera del formulario de la sucursal: un botón suyo («Agregar» un motivo) no la guarda también', async () => {
     const nombre = await abrir(['venues:read', 'venues:update', 'venues:manage'])
     expect(nombre.closest('form')).not.toBeNull()
-    expect(screen.getByText('Sistema de Turnos').closest('form')).toBeNull()
+    expect(screen.getByText('edit.operations.shiftsTitle').closest('form')).toBeNull()
     expect(screen.getByText('edit.dangerZone.title').closest('form')).toBeNull()
   })
 
@@ -128,6 +128,6 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     const nombre = await abrir(['venues:read', 'venues:update', 'venues:manage'])
     expect(bloqueDe(nombre).disabled).toBe(false)
     expect(h.acciones!.canEdit).toBe(true)
-    expect(bloqueDe(screen.getByText('Sistema de Turnos')).disabled).toBe(false)
+    expect(bloqueDe(screen.getByText('edit.operations.shiftsTitle')).disabled).toBe(false)
   })
 })
