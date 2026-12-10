@@ -181,11 +181,13 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   // Codex r11 #3: la confirmación es del editor abierto. Al cerrarlo (o pasar a otra clase) se cierra; reabrirlo no la trae.
   // hz:6dab954e:D2: a quién se va a quitar. La ✕ ya no quita al toque: a la alumna le llega aviso y no se puede deshacer.
   const [porQuitar, setPorQuitar] = useState<{ id: string; name: string; conPase: boolean } | null>(null)
+  // Abrir/cerrar va aparte de los datos: al cerrar, la ventana se desvanece todavía con el nombre, no con el hueco.
+  const [preguntandoQuitar, setPreguntandoQuitar] = useState(false)
   const quitando = useRef(false)
   useEffect(() => {
     setConfirmarCancelar(false)
     setDudaEn(null)
-    setPorQuitar(null)
+    setPreguntandoQuitar(false)
   }, [open, sessionId])
 
   // Cancel mutation
@@ -230,7 +232,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
     networkMode: 'always', // sin red falla y lo dice, en vez de quedarse en «Quitando…»
     onSettled: () => {
       quitando.current = false
-      setPorQuitar(null)
+      setPreguntandoQuitar(false)
     },
     onSuccess: () => {
       toast({ title: t('classSession.attendeeRemoved', { defaultValue: 'Asistente eliminado' }) })
@@ -527,13 +529,14 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                                 variant="ghost"
                                 size="icon"
                                 className="h-6 w-6"
-                                onClick={() =>
+                                onClick={() => {
                                   setPorQuitar({
                                     id: a.id,
                                     name: nombreCompleto(a.customer) || a.guestName || t('unnamedGuest', { defaultValue: 'Sin nombre' }),
                                     conPase: !!a.aggregatorBooking,
                                   })
-                                }
+                                  setPreguntandoQuitar(true)
+                                }}
                                 disabled={removeAttendeeMutation.isPending}
                                 aria-label={t('classSession.removeAttendee', { defaultValue: 'Quitar de la clase' })}
                               >
@@ -598,7 +601,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                 </>
               )}
             </div>
-            <AlertDialog open={!!porQuitar} onOpenChange={abierta => !abierta && !removeAttendeeMutation.isPending && setPorQuitar(null)}>
+            <AlertDialog open={preguntandoQuitar} onOpenChange={abierta => !removeAttendeeMutation.isPending && setPreguntandoQuitar(abierta)}>
               <AlertDialogContent>
                 <AlertDialogHeader>
                   <AlertDialogTitle>{t('classSession.removeConfirmTitle', { name: porQuitar?.name })}</AlertDialogTitle>
