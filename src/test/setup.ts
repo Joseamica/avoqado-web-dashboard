@@ -23,6 +23,14 @@ afterEach(() => server.resetHandlers())
 // Clean up after all tests
 afterAll(() => server.close())
 
+// Al desmontar una ventana, Radix agenda su aviso con setTimeout(0). Si el archivo termina antes de que dispare, jsdom ya se
+// quitó y `new CustomEvent` es el de Node: «dispatchEvent… not of type 'Event'», con todas las pruebas en verde y la suite en
+// rojo (hz:3ff29a6b:D2). Un turno más: los temporizadores de 0 ms salen en el orden en que se pidieron.
+afterAll(async () => {
+  vi.useRealTimers() // con reloj falso este turno nunca llegaría
+  await new Promise(resolve => setTimeout(resolve, 0))
+})
+
 // Mock window.matchMedia
 //
 // Función real, NO `vi.fn().mockImplementation(...)`, por el MISMO motivo que el
