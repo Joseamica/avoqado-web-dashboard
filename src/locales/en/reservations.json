@@ -331,6 +331,12 @@
     "attendees": "Attendees",
     "attendeeRemoved": "Attendee removed",
     "removeAttendee": "Remove from class",
+    "removeConfirmTitle": "Remove {{name}} from the class?",
+    "removeConfirmDescription": "Their booking is cancelled and this can’t be undone. We notify them by email and WhatsApp, depending on the contact details we have.",
+    "removeConfirmDescriptionPass": "Their booking is cancelled and this can’t be undone. They booked with a pass: we don’t send them a notice.",
+    "removeConfirm": "Yes, remove",
+    "removing": "Removing…",
+    "removeUnknownOutcome": "We couldn’t tell whether they were removed. Check the list before trying again.",
     "passes": "Passes: {{taken}} of {{cap}}",
     "editDescription": "Date, time, capacity, instructor, notes and attendees of this class.",
     "sessionPassCap": {

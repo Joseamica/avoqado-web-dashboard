@@ -179,9 +179,15 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   // hz:ea4f509b:D2 (Codex r12 #6, r13): la clase cuya cancelación quedó sin respuesta. Su editor se vuelve a leer y lo dice.
   const [dudaEn, setDudaEn] = useState<string | null>(null)
   // Codex r11 #3: la confirmación es del editor abierto. Al cerrarlo (o pasar a otra clase) se cierra; reabrirlo no la trae.
+  // hz:6dab954e:D2: a quién se va a quitar. La ✕ ya no quita al toque: a la alumna le llega aviso y no se puede deshacer.
+  const [porQuitar, setPorQuitar] = useState<{ id: string; name: string; conPase: boolean } | null>(null)
+  // Abrir/cerrar va aparte de los datos: al cerrar, la ventana se desvanece todavía con el nombre, no con el hueco.
+  const [preguntandoQuitar, setPreguntandoQuitar] = useState(false)
+  const quitando = useRef(false)
   useEffect(() => {
     setConfirmarCancelar(false)
     setDudaEn(null)
+    setPreguntandoQuitar(false)
   }, [open, sessionId])
 
   // Cancel mutation
@@ -223,6 +229,11 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
   // Remove attendee mutation
   const removeAttendeeMutation = useMutation({
     mutationFn: (reservationId: string) => classSessionService.removeAttendee(venueId!, sessionId!, reservationId),
+    networkMode: 'always', // sin red falla y lo dice, en vez de quedarse en «Quitando…»
+    onSettled: () => {
+      quitando.current = false
+      setPreguntandoQuitar(false)
+    },
     onSuccess: () => {
       toast({ title: t('classSession.attendeeRemoved', { defaultValue: 'Asistente eliminado' }) })
       queryClient.invalidateQueries({ queryKey: ['class-session', venueId, sessionId] })
@@ -231,7 +242,7 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
       queryClient.invalidateQueries({ queryKey: ['staff-pay', venueId] })
     },
     onError: (err: any) => {
-      const msg = err?.response?.data?.message ?? t('toasts.error')
+      const msg = esRespuestaDudosa(err) ? t('classSession.removeUnknownOutcome') : (err?.response?.data?.message ?? t('toasts.error'))
       toast({ title: msg, variant: 'destructive' })
       // hz:ea4f509b:D2 (Codex r5 #2): si no se pudo, la lista pudo ser vieja (p. ej. a esa persona la cambiaron de clase y el
       // SERVIDOR contesta «La reserva cambió: ahora es…»): se recarga sola en vez de quedarse igual.
@@ -518,7 +529,14 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                                 variant="ghost"
                                 size="icon"
                                 className="h-6 w-6"
-                                onClick={() => removeAttendeeMutation.mutate(a.id)}
+                                onClick={() => {
+                                  setPorQuitar({
+                                    id: a.id,
+                                    name: nombreCompleto(a.customer) || a.guestName || t('unnamedGuest', { defaultValue: 'Sin nombre' }),
+                                    conPase: !!a.aggregatorBooking,
+                                  })
+                                  setPreguntandoQuitar(true)
+                                }}
                                 disabled={removeAttendeeMutation.isPending}
                                 aria-label={t('classSession.removeAttendee', { defaultValue: 'Quitar de la clase' })}
                               >
@@ -583,6 +601,33 @@ export function EditClassSessionDialog({ open, onOpenChange, sessionId }: EditCl
                 </>
               )}
             </div>
+            <AlertDialog open={preguntandoQuitar} onOpenChange={abierta => !removeAttendeeMutation.isPending && setPreguntandoQuitar(abierta)}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t('classSession.removeConfirmTitle', { name: porQuitar?.name })}</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {porQuitar?.conPase ? t('classSession.removeConfirmDescriptionPass') : t('classSession.removeConfirmDescription')}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={removeAttendeeMutation.isPending}>{tCommon('cancel')}</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={e => {
+                      e.preventDefault()
+                      if (quitando.current || !porQuitar) return
+                      quitando.current = true
+                      removeAttendeeMutation.mutate(porQuitar.id)
+                    }}
+                    disabled={removeAttendeeMutation.isPending}
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  >
+                    {removeAttendeeMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    {removeAttendeeMutation.isPending ? t('classSession.removing') : t('classSession.removeConfirm')}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+
             <DialogFooter className="pt-2 flex-col sm:flex-row gap-2">
               {/* Cancel session button (destructive, with confirmation) */}
               {!isReadOnly && (
