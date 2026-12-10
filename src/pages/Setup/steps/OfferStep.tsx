@@ -1124,7 +1124,7 @@ export function OfferStep({
           planQuote={planQuote}
           bloqueado={pagoEnVuelo}
           onElegir={tier => elegir(tier)}
-          plazo={plazo}
+          plazo={hayPlazo ? plazo : 'monthly'}
           onPlazo={hayPlazo ? setPlazo : undefined}
           planBasico={planBasico}
           basicoRecomendado={basicoRecomendado}

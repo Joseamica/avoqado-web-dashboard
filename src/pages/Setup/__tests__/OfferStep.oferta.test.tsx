@@ -374,6 +374,21 @@ describe('con la versión del editor: sin tarjeta', () => {
     })
   })
 
+  it('con una campaña a la vista, el otro plan sin tarjeta se anuncia y se activa mensual', async () => {
+    const campana = {
+      code: 'ANUNCIO', slug: 'anuncio', offerVersion: 1, vertical: 'ALL', planTier: 'PREMIUM', planName: 'Premium',
+      available: true, currency: 'MXN', ivaIncluded: true, requiresCard: true,
+      promo: { monthlyCents: 1000, months: 3, subtotalCents: 862, ivaCents: 138, periodTotalCents: 3000 },
+      renewal: { monthlyCents: 197084, subtotalCents: 169900, ivaCents: 27184 },
+      firstChargeCents: 1000, validUntil: '2027-12-31T00:00:00.000Z', limited: true,
+      copy: { headline: null, subheadline: null, bullets: [] },
+    } as const
+    pintar(quoteCon(ofertaCon()), { launchOffer: campana as never })
+    await screen.findByRole('button', { name: 'Elegir Pro' })
+    expect(screen.queryByText(/al año/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Anual' })).not.toBeInTheDocument()
+  })
+
   it('sin ningún plan sin tarjeta con anual no hay interruptor', async () => {
     pintar(quoteCon(ofertaCon({ PRO: { ...PRO_SIN_TARJETA, annual: null } })))
     await screen.findByRole('button', { name: 'Elegir Pro' })
