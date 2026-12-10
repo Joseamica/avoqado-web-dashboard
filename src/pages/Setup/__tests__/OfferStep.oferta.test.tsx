@@ -208,7 +208,7 @@ const CUERPO_PRO_SIN_TARJETA = {
 
 beforeEach(() => {
   toastEstable.mockReset()
-  localStorage.clear()
+  sessionStorage.clear()
   getPublicBasicPlan.mockReset().mockResolvedValue(null)
   activatePlan.mockReset()
   saveStep.mockReset().mockResolvedValue({})
