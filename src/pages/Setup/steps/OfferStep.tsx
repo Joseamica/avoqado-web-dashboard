@@ -291,13 +291,7 @@ export function OfferStep({
   // El plazo mandado se guarda ANTES del envío: con un intento sin cerrar (recarga u otra pestaña) sale ése y no se cambia,
   // porque el SERVIDOR recupera la prueba ya creada.
   const llaveDelPlazo = `alta-plazo:${organizationId}`
-  const [plazoEnCurso] = useState(() => {
-    try {
-      return activacionEnCurso ? sessionStorage.getItem(llaveDelPlazo) : null
-    } catch {
-      return null // el navegador no deja leer: queda el aviso del plazo recuperado
-    }
-  })
+  const [plazoEnCurso] = useState(() => (activacionEnCurso ? localStorage.getItem(llaveDelPlazo) : null))
   const [plazo, setPlazo] = useState<'monthly' | 'annual'>(plazoEnCurso === 'monthly' ? 'monthly' : 'annual')
   const admiteAnual = (tier: PlanDePago) =>
     !mostrarOferta && ofertaDelAlta?.planes[tier]?.requiresCard === false && !!opcionDelAlta(planQuote, tier, 'annual')
@@ -757,11 +751,7 @@ export function OfferStep({
         sinTarjeta: true,
         acceptedAt: new Date().toISOString(),
       }
-      try {
-        sessionStorage.setItem(llaveDelPlazo, interval)
-      } catch {
-        /* sin guardado el alta sigue igual: queda el aviso del plazo recuperado */
-      }
+      localStorage.setItem(llaveDelPlazo, interval)
       await cobrar(cuerpo, plan)
     },
     [cobrar, idioma, llaveDelPlazo, planQuote, t],
