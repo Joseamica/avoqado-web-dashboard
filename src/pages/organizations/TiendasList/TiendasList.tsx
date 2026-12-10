@@ -74,7 +74,7 @@ type ViewMode = 'grid' | 'list'
 const TiendasList: React.FC = () => {
   const { t } = useTranslation(['organization', 'common'])
   const navigate = useNavigate()
-  const { organization: _organization, basePath: _basePath, orgId, venues, venuesQuery, isLoading } = useCurrentOrganization()
+  const { orgId, venues, venuesQuery, statsQuery, isLoading } = useCurrentOrganization()
   const [created, setCreated] = useState<DuplicatedVenue | null>(null)
   const venueNames = useMemo(() => venues.map(v => v.name), [venues])
   const leido = venuesQuery.data !== undefined
@@ -119,7 +119,6 @@ const TiendasList: React.FC = () => {
     total: venues.length,
     active: venues.filter(v => v.status === 'ACTIVE').length,
     totalSales: venues.reduce((sum, v) => sum + (v.metrics?.revenue || 0), 0),
-    totalStaff: venues.reduce((sum, v) => sum + (v.metrics?.staffCount || 0), 0),
   }), [venues])
 
   return (
@@ -220,7 +219,10 @@ const TiendasList: React.FC = () => {
               <Users className="h-4 w-4 text-orange-600 dark:text-orange-400" />
             </div>
             <div>
-              <p className="text-2xl font-bold">{stats.totalStaff}</p>
+              {/* De personas, no la suma por tienda (hz:0fa69c17:D8). */}
+              <p className="text-2xl font-bold">
+                {statsQuery.data?.staffCount ?? (statsQuery.isLoading ? <Skeleton className="h-8 w-8" /> : '—')}
+              </p>
               <p className="text-xs text-muted-foreground">
                 {t('organization:tiendas.totalStaff', { defaultValue: 'Personal' })}
               </p>
@@ -240,7 +242,7 @@ const TiendasList: React.FC = () => {
         />
       </div>
 
-      <AvisoDeCarga query={venuesQuery} hayDatos={!sinLeer} />
+      <AvisoDeCarga query={falloDeCarga(venuesQuery) ? venuesQuery : statsQuery} hayDatos={!sinLeer} />
 
       {/* Loading State */}
       {cargando && (
@@ -323,7 +325,7 @@ const TiendasList: React.FC = () => {
                   <p className="text-xs text-muted-foreground mb-1">
                     {t('organization:tiendas.transactions', { defaultValue: 'Transacciones' })}
                   </p>
-                  <p className="font-semibold">{venue.metrics?.orderCount || 0}</p>
+                  <p className="font-semibold">{venue.metrics?.paymentCount || 0}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">
@@ -411,7 +413,7 @@ const TiendasList: React.FC = () => {
                     {formatCurrency(venue.metrics?.revenue || 0)}
                   </TableCell>
                   <TableCell className="text-right">
-                    {venue.metrics?.orderCount || 0}
+                    {venue.metrics?.paymentCount || 0}
                   </TableCell>
                   <TableCell className="text-right">
                     {venue.metrics?.staffCount || 0}

@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useAuth } from '@/context/AuthContext'
+import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { getOrganizationVenues, type OrganizationVenue, type TimeRange } from '@/services/organization.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { StaffRole } from '@/types'
@@ -83,6 +84,8 @@ const OrganizationVenues: React.FC = () => {
     enabled: !!orgId && canViewOrgVenues,
   })
   const { data: venues, isLoading } = listQuery
+  // El total de personal es de personas: sumar el de cada sucursal repite a quien está en dos (hz:0fa69c17:D8).
+  const { statsQuery } = useCurrentOrganization({ includeVenues: false })
 
   const filteredVenues = useMemo(() => {
     if (!venues) return []
@@ -105,9 +108,8 @@ const OrganizationVenues: React.FC = () => {
         revenue: acc.revenue + v.metrics.revenue,
         orders: acc.orders + v.metrics.orderCount,
         payments: acc.payments + v.metrics.paymentCount,
-        staff: acc.staff + v.metrics.staffCount,
       }),
-      { revenue: 0, orders: 0, payments: 0, staff: 0 },
+      { revenue: 0, orders: 0, payments: 0 },
     )
     const activeCount = venues.filter(v => v.status === 'ACTIVE').length
     return { ...total, active: activeCount, total: venues.length }
@@ -127,7 +129,7 @@ const OrganizationVenues: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold text-foreground">{t('venues.title')}</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
-              {t('venues.subtitle', { count: venues?.length || 0 })}
+              {venues ? t('venues.subtitle', { count: venues.length }) : '\u00a0'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -172,7 +174,7 @@ const OrganizationVenues: React.FC = () => {
             />
             <MetricCard
               label={t('venues.metrics.totalStaff')}
-              value={metrics.staff.toLocaleString(localeCode)}
+              value={statsQuery.data?.staffCount?.toLocaleString(localeCode) ?? '—'}
               icon={<Users className="w-4 h-4" />}
               accent="orange"
             />
