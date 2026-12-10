@@ -53,6 +53,7 @@ import { cn, includesNormalized } from '@/lib/utils'
 import { zonaValida } from '@/utils/datetime'
 import { familiasDe, variantesParaAgregar } from '@/features/product-variants/families'
 import { PurchaseUnitSelect } from './PurchaseUnitSelect'
+import { AvisoYaPedido, useYaPedido } from './YaPedido'
 import { diaDeLaOrden, hoyEn, inicioDelDiaEn } from '../fechasDeLaOrden'
 
 /**
@@ -390,6 +391,8 @@ function PurchaseOrderForm({
 
   // Calculate totals - using useWatch for better reactivity
   const formItems = useWatch({ control: form.control, name: 'items' }) || []
+  // D54: al editar no avisa de la propia orden; al duplicar, la de origen sí cuenta si sigue abierta.
+  const yaPedido = useYaPedido(venue?.id, formItems, isEditMode ? purchaseOrder?.id : undefined)
   const formTax = useWatch({ control: form.control, name: 'tax' })
 
   const itemsToSave = formItems.flatMap((item, index) => (item.rawMaterialId || item.productId ? [{ item, index }] : []))
@@ -1037,6 +1040,7 @@ function PurchaseOrderForm({
                                     }}
                                   />
                                   <FormMessage />
+                                  <AvisoYaPedido pedido={yaPedido(item)} orderBasePath={`${fullBasePath}/inventory/purchase-orders`} />
                                 </FormItem>
                               )}
                             />
