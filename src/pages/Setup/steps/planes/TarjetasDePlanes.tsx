@@ -273,11 +273,25 @@ export function TarjetasDePlanes({
                             : null}
                       {oferta && <span className="text-sm font-normal text-muted-foreground"> · {t('plans.withoutOffer')}</span>}
                     </p>
-                    {mensual && (!cotizado.requiresCard || cotizado.trialDays > 0) && (
-                      <p className="text-sm text-muted-foreground">
-                        {t('plans.thenPerMonth', { price: textoDePrecio(t, mensual.precioCents, mensual.netCents) })}
-                      </p>
-                    )}
+                    {mensual &&
+                      (!cotizado.requiresCard && cotizado.annual ? (
+                        // Sin tarjeta no se cobra nada aquí y el plazo se elige al contratar en «Tu plan»: primero el anual,
+                        // que la LANDING trae elegido. Con tarjeta este alta cobra por mes, así que ahí no se ofrece.
+                        <>
+                          <p className="text-sm text-muted-foreground">
+                            {t('plans.thenPerYear', { price: textoDePrecio(t, cotizado.annual.precioCents, cotizado.annual.netCents) })}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {t('plans.orPerMonth', { price: textoDePrecio(t, mensual.precioCents, mensual.netCents) })}
+                          </p>
+                        </>
+                      ) : (
+                        (!cotizado.requiresCard || cotizado.trialDays > 0) && (
+                          <p className="text-sm text-muted-foreground">
+                            {t('plans.thenPerMonth', { price: textoDePrecio(t, mensual.precioCents, mensual.netCents) })}
+                          </p>
+                        )
+                      ))}
                   </>
                 ) : (
                   <>

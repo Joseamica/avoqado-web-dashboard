@@ -367,6 +367,8 @@
     "yourOffer": "Oferta de tu anuncio",
     "trialPrice": "30 días gratis",
     "thenPerMonth": "Luego {{price}} al mes",
+    "thenPerYear": "Luego {{price}} al año",
+    "orPerMonth": "o {{price}} mes a mes",
     "withoutOffer": "sin la oferta",
     "offerPrice": "{{price}} al mes por {{count}} meses",
     "offerPrice_one": "{{price}} al mes por {{count}} mes",
