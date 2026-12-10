@@ -247,7 +247,7 @@ export default function AutoReorderSettings() {
 
         <div className="rounded-2xl border border-input bg-card p-6">
           <h3 className="text-sm font-semibold text-foreground">{t('autoReorder.previewTitle')}</h3>
-          {!data.config.enabled && data.preview.items.length > 0 && (
+          {data.config?.enabled === false && !!data.preview?.items.length && (
             <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.previewDisabled')}</p>
           )}
           {isLoading ? null : !data?.preview.items.length ? (
@@ -281,7 +281,7 @@ export default function AutoReorderSettings() {
               ))}
             </ul>
           )}
-          {data.preview.totalSuggestions > data.preview.items.length && (
+          {!!data.preview?.items && data.preview.totalSuggestions > data.preview.items.length && (
             <p className="mt-3 text-xs text-muted-foreground">
               {t('autoReorder.previewMore', { count: data.preview.totalSuggestions - data.preview.items.length })}
             </p>
