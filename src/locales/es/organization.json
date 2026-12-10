@@ -2485,7 +2485,7 @@
     "sinRespuesta": "No hubo respuesta del servidor. Intenta de nuevo."
   },
   "tiendas": {
-    "totalSales": "Ventas · últimos 30 días",
+    "totalSales": "Ventas · 30 días",
     "sales": "Ventas · últimos 30 días"
   }
 }

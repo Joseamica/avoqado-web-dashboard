@@ -207,7 +207,7 @@ const TiendasList: React.FC = () => {
             <div>
               <p className="text-2xl font-bold">{formatCurrency(stats.totalSales)}</p>
               <p className="text-xs text-muted-foreground">
-                {t('organization:tiendas.totalSales', { defaultValue: 'Ventas · últimos 30 días' })}
+                {t('organization:tiendas.totalSales', { defaultValue: 'Ventas · 30 días' })}
               </p>
             </div>
           </div>
