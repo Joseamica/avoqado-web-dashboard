@@ -174,7 +174,8 @@
     "descriptions": {
       "operationalRole": "Distingue una tienda, un CEDIS o una operación híbrida sin cambiar el giro fiscal.",
       "salesEnabled": "Permite crear órdenes y cobros en esta sucursal. Sólo se puede apagar en una sucursal que todavía no ha vendido.",
-      "cedisSalesDisabled": "En un almacén no se vende: se cuenta inventario, se registra merma y se recibe mercancía. Las cajas y terminales tampoco pueden cobrar aquí."
+      "cedisSalesDisabled": "En un almacén no se vende: se cuenta inventario, se registra merma y se recibe mercancía. Las cajas y terminales tampoco pueden cobrar aquí.",
+      "currencyFixed": "La moneda se fija al crear la sucursal."
     },
     "cashReconciliation": {
       "title": "Arqueo de caja al cerrar turno",
