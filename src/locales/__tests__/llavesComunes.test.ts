@@ -45,3 +45,15 @@ describe.each(['es', 'en'])('routeProtection en common.json (%s)', idioma => {
     expect([...deLosGuardias].filter(llave => typeof llaves[llave] !== 'string')).toEqual([])
   })
 })
+
+// hz:78a44aa6:D1: en «Detalles del Nuevo Proveedor» dos campos decían «email» y «phone»: pedían `common:email` y
+// `common:phone`, que no existían, y i18next enseña el nombre de la llave.
+const asistente = fs.readFileSync(path.join(SRC, 'pages/Inventory/PurchaseOrders/components/PurchaseOrderWizard.tsx'), 'utf8')
+const delAsistente = [...asistente.matchAll(/t\(\s*'common:([A-Za-z_]+)'/g)].map(m => m[1])
+describe.each(['es', 'en'])('llaves common: del asistente de la orden de compra (%s)', idioma => {
+  const comun = JSON.parse(fs.readFileSync(path.join(SRC, 'locales', idioma, 'common.json'), 'utf8'))
+  it('existen todas', () => {
+    expect(delAsistente).toContain('email')
+    expect(delAsistente.filter(llave => typeof comun[llave] !== 'string')).toEqual([])
+  })
+})
