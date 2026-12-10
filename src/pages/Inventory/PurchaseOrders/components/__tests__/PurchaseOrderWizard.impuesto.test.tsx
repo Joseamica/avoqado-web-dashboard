@@ -86,13 +86,18 @@ function abrir(po: ReturnType<typeof orden>, modo: 'editar' | 'duplicar' = 'edit
   return { rerender: (p: ReturnType<typeof orden>) => r.rerender(ui(p)) }
 }
 
-const campoDelDialogo = () => within(screen.getAllByRole('dialog').slice(-1)[0]).getByPlaceholderText('0.00')
+// D8 (hz:b269897f:D8): una orden nueva o duplicada lleva el IVA en cada renglón, del catálogo leído al abrir; hasta que llega, no
+// se guarda. Editar una orden de IVA de cabecera sigue igual («IVA (16%)»).
+const catalogoConIva = {
+  data: { data: ['rm0', 'rm1', 'rm2', 'rm3'].map(id => ({ id, name: `Insumo ${id}`, unit: 'KILOGRAM', ivaCompra: 'IVA_16' })) },
+}
+const ivaListo = () => screen.findAllByText('wizard.ivaCompra.IVA_16')
 
 describe('Orden de compra: impuesto', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(supplierService.getSuppliers).mockResolvedValue(proveedorOriginal as never)
-    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogoConIva as never)
     vi.mocked(getRawMaterialPresentations).mockResolvedValue([])
     vi.mocked(getProducts).mockResolvedValue([])
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'po2' } } as never)
@@ -158,6 +163,7 @@ describe('Orden de compra: impuesto', () => {
     can.mockImplementation((permission?: string) => permission === 'inventory:create')
     try {
       abrir(orden(), 'duplicar')
+      await ivaListo()
       expect(await screen.findByRole('button', { name: 'wizard.submit' })).toBeDisabled()
       expect(screen.getByText('wizard.confirmPermissionRequired')).toBeInTheDocument()
       const draft = screen.getByRole('button', { name: 'wizard.saveDraft' })
@@ -168,53 +174,6 @@ describe('Orden de compra: impuesto', () => {
     } finally {
       can.mockImplementation(() => true)
     }
-  })
-
-  it('🔴 un impuesto que no se pudo leer no se guarda: «Guardar» se apaga y cerrar regresa al de antes', async () => {
-    const user = userEvent.setup()
-    abrir(orden(), 'duplicar')
-    await user.click(await screen.findByRole('button', { name: 'IVA (16%)' }))
-    await user.clear(campoDelDialogo())
-    await user.type(campoDelDialogo(), '16.1234')
-    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled()
-    await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'IVA (16%)' })).toBeInTheDocument()
-  })
-
-  it('🔴 cerrar con Esc un impuesto que SÍ se puede leer también es cancelar: se guarda el 16 % de antes (Codex r2 #6)', async () => {
-    const user = userEvent.setup()
-    abrir(orden(), 'duplicar')
-    await user.click(await screen.findByRole('button', { name: 'IVA (16%)' }))
-    await user.clear(campoDelDialogo())
-    await user.type(campoDelDialogo(), '8,5')
-    await user.keyboard('{Escape}')
-    expect(await screen.findByRole('button', { name: 'IVA (16%)' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'wizard.saveDraft' }))
-    await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalled())
-    expect(vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1]).toMatchObject({ taxRate: 0.16 })
-  })
-
-  it('🔴 el aviso del impuesto fijo dice lo que se guarda desde antes del primer «Guardar», y no suma renglones sin artículo (Codex r2 #3)', async () => {
-    const user = userEvent.setup()
-    abrir(
-      orden({
-        taxRate: 0,
-        items: [
-          { rawMaterialId: 'rm1', quantityOrdered: '30', unitPrice: '100', unit: 'KILOGRAM' },
-          { rawMaterialId: '', quantityOrdered: '5', unitPrice: '100', unit: 'KILOGRAM' },
-        ],
-      }),
-      'duplicar',
-    )
-    await user.click(await screen.findByRole('button', { name: 'Añadir impuesto' }))
-    await user.click(within(screen.getAllByRole('dialog').slice(-1)[0]).getByRole('button', { name: '$' }))
-    await user.type(campoDelDialogo(), '12.50')
-    expect(screen.getByText('wizard.fixedTaxSavedAs {"rate":0.42,"amount":"12.60"}')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Guardar' }))
-    const totales = within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!)
-    expect(totales.getByText('$3000.00')).toBeInTheDocument() // el renglón sin artículo ($500) no se manda ni se suma
-    expect(totales.getByText('$12.60')).toBeInTheDocument()
   })
 
   it('r7-6: elegir un insumo en gramos envía 500 g sin presentación', async () => {
@@ -239,18 +198,20 @@ describe('Orden de compra: impuesto', () => {
   ])('r8-3: cambiar de insumo en gramos a %s guarda la unidad nueva', async (_caso, opcion, unidades) => {
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [{ id: 'rm1', name: 'Harina', unit: 'GRAM' }] } } as never)
     vi.mocked(getProducts).mockResolvedValue([
-      { id: 'kg', name: 'Harina a granel', trackInventory: true, unit: 'KILOGRAM' },
+      { id: 'kg', name: 'Harina a granel', trackInventory: true, unit: 'KILOGRAM', ivaTratamiento: 'IVA_16' },
       ...['chica', 'grande'].map((talla, index) => ({
         id: talla,
         name: `Playera ${talla}`,
         trackInventory: true,
         unit: 'UNIT',
+        ivaTratamiento: 'IVA_16',
         productGroupId: 'g1',
         productGroupName: 'Playera',
         variantOptions: [{ name: 'Talla', value: talla, namePosition: 0, valuePosition: index }],
       })),
     ] as never)
     abrir(orden({ items: [{ rawMaterialId: 'rm1', quantityOrdered: '2', unitPrice: '100', unit: 'GRAM' }] }), 'duplicar')
+    await ivaListo()
     fireEvent.click(within(screen.getAllByRole('row')[1]).getByRole('combobox'))
     fireEvent.click(await screen.findByRole('option', { name: new RegExp(opcion) }))
     if (unidades.length > 1) {
@@ -328,7 +289,7 @@ describe('Orden de compra: impuesto', () => {
 
   it('🔴 el resumen suma como el SERVIDOR: $10.013 al 16 % da $10.01 + $1.60 = $11.61, la suma de lo que se ve (D51 r3)', async () => {
     abrir(orden({ items: [{ rawMaterialId: 'rm1', quantityOrdered: '1', unitPrice: '10.013', unit: 'KILOGRAM' }] }), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     expect(within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!).getByText('$11.61')).toBeInTheDocument()
   })
 
@@ -344,29 +305,6 @@ describe('Orden de compra: impuesto', () => {
     await user.click(screen.getByRole('button', { name: 'actions.save' }))
     await waitFor(() => expect(purchaseOrderService.updatePurchaseOrder).toHaveBeenCalledTimes(1))
     expect(purchaseOrderService.updatePurchaseOrderFees).not.toHaveBeenCalled()
-  })
-
-  it('r15-5: la captura de impuesto avisa por qué Guardar está apagado fuera de 0 a 100 %', async () => {
-    const user = userEvent.setup()
-    abrir(orden({ taxRate: 0 }), 'duplicar')
-    await user.click(await screen.findByRole('button', { name: 'Añadir impuesto' }))
-    fireEvent.change(campoDelDialogo(), { target: { value: '160' } })
-    fireEvent.blur(campoDelDialogo())
-    const dialog = within(screen.getAllByRole('dialog').slice(-1)[0])
-    expect(dialog.getByRole('button', { name: 'Guardar' })).toBeDisabled()
-    expect(dialog.getByText('validation.invalidTax')).toBeVisible()
-  })
-
-  it('🔴 $1,600.01 fijo sobre $10,000.03124999 avisa que se guarda $1,600.00, como el SERVIDOR (Codex r3 #2)', async () => {
-    const user = userEvent.setup()
-    abrir(
-      orden({ taxRate: 0, items: [{ rawMaterialId: 'rm1', quantityOrdered: '1', unitPrice: '10000.03124999', unit: 'KILOGRAM' }] }),
-      'duplicar',
-    )
-    await user.click(await screen.findByRole('button', { name: 'Añadir impuesto' }))
-    await user.click(within(screen.getAllByRole('dialog').slice(-1)[0]).getByRole('button', { name: '$' }))
-    await user.type(campoDelDialogo(), '1600.01')
-    expect(screen.getByText('wizard.fixedTaxSavedAs {"rate":16,"amount":"1600.00"}')).toBeInTheDocument()
   })
 
   it('🔴 una orden rechazada no manda a «Editar tarifas», que el SERVIDOR rechaza en ese estado (Codex r3 #4)', async () => {
@@ -456,7 +394,7 @@ describe('Orden de compra: impuesto', () => {
   it('🔴 «Crear Orden» confirma en el mismo POST con UN solo aviso de «creada» (Codex r3 #5)', async () => {
     const user = userEvent.setup()
     abrir(orden(), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() =>
       expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledWith('ven1', expect.objectContaining({ status: 'CONFIRMED' })),
@@ -469,7 +407,7 @@ describe('Orden de compra: impuesto', () => {
   it('Guardar como Borrador deja el estado sin confirmar', async () => {
     const user = userEvent.setup()
     abrir(orden(), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     await user.click(screen.getByRole('button', { name: 'wizard.saveDraft' }))
     await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
     expect(vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1].status).toBeUndefined()
@@ -480,7 +418,7 @@ describe('Orden de compra: impuesto', () => {
     const user = userEvent.setup()
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue({ response: { status: 400, data: { message: 'x' } } })
     abrir(orden(), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'x', variant: 'destructive' }))
     expect(toast).toHaveBeenCalledTimes(1)
@@ -488,7 +426,7 @@ describe('Orden de compra: impuesto', () => {
 
   it('🔴 el resumen suma renglón por renglón como el SERVIDOR: 1.001 kg × $5 al 16 % = $5.01 + $0.80 = $5.81 (D51 r4 #3)', async () => {
     abrir(orden({ items: [{ rawMaterialId: 'rm1', quantityOrdered: '1.001', unitPrice: '5', unit: 'KILOGRAM' }] }), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     const totales = within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!)
     expect(totales.getByText('$5.01')).toBeInTheDocument()
     expect(totales.getByText('$0.80')).toBeInTheDocument()
@@ -505,7 +443,7 @@ describe('Orden de compra: impuesto', () => {
       }),
       'duplicar',
     )
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     expect(screen.getAllByText('$1.01')).toHaveLength(2)
     const totales = within(document.querySelector<HTMLElement>('[data-tour="po-wizard-totals"]')!)
     expect(totales.getByText('$2.02')).toBeInTheDocument()
@@ -516,7 +454,7 @@ describe('Orden de compra: impuesto', () => {
     let confirmar!: (v: unknown) => void
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(() => new Promise(r => (confirmar = r)))
     abrir(orden(), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     const crear = screen.getByRole('button', { name: 'wizard.submit' })
     await user.click(crear)
     await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
@@ -544,7 +482,7 @@ describe('Orden de compra: impuesto', () => {
         <PurchaseOrderWizard open mode="create" duplicateFrom={orden()} onClose={() => {}} />
       </QueryClientProvider>,
     )
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     await user.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'x', variant: 'destructive' }))
   })
@@ -555,7 +493,7 @@ describe('Guardado por apertura', () => {
     vi.clearAllMocks()
     vi.mocked(supplierService.getSuppliers).mockResolvedValue(proveedorOriginal as never)
     vi.mocked(getRawMaterialPresentations).mockResolvedValue([])
-    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(catalogoConIva as never)
     vi.mocked(getProducts).mockResolvedValue([])
   })
   afterEach(() => {
@@ -583,7 +521,7 @@ describe('Guardado por apertura', () => {
       .mockRejectedValueOnce({ response: { status: 500, data: { message: 'Error interno del servidor' } } })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
     abrir(orden(), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
     const retry = await screen.findByRole('button', { name: 'messages.retrySave' })
     fireEvent.click(retry)
@@ -610,6 +548,7 @@ describe('Guardado por apertura', () => {
       },
     })
     abrir(orden(), 'duplicar')
+    await ivaListo()
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
     expect(await screen.findByText(/messages.duplicateCreateJustNow .*"folio":"OC-1"/)).toBeInTheDocument()
   })
@@ -631,6 +570,7 @@ describe('Guardado por apertura', () => {
       })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
     abrir(orden(), 'duplicar')
+    await ivaListo()
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
     expect(await screen.findByText(/messages.duplicateCreateRecent .*"folio":"OC-1".*"count":2/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'messages.viewDuplicateOrder' })).toHaveAttribute(
@@ -657,6 +597,7 @@ describe('Guardado por apertura', () => {
       })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
     abrir(orden(), 'duplicar')
+    await ivaListo()
     const submit = await screen.findByRole('button', { name: 'wizard.submit' })
     fireEvent.click(submit)
     await screen.findByRole('link', { name: 'messages.viewDuplicateOrder' })
@@ -675,6 +616,7 @@ describe('Guardado por apertura', () => {
     const message = 'La unidad de compra es incompatible con la unidad del insumo.'
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValueOnce({ response: { status, data: { message } } })
     abrir(orden(), 'duplicar')
+    await ivaListo()
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: message, variant: 'destructive' }))
   })
@@ -698,6 +640,7 @@ describe('Guardado por apertura', () => {
     )
     expect(await screen.findByRole('button', { name: 'wizard.purchaseUnit' })).toHaveTextContent('Caja')
     expect(screen.getAllByPlaceholderText('0')[0]).toHaveValue('2')
+    await ivaListo()
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalledTimes(1))
     const [item] = vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1].items
@@ -728,6 +671,7 @@ describe('Guardado por apertura', () => {
       </QueryClientProvider>,
     )
     await screen.findByText('Sin pedidos')
+    await ivaListo()
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await screen.findByText('messages.unconfirmedSave')
     await screen.findByText('OC-2')
@@ -767,13 +711,13 @@ describe('Guardado por apertura', () => {
         }),
     )
     const { rerender } = abrir(orden(), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     fireEvent.click(screen.getByRole('button', { name: 'wizard.saveDraft' }))
     await waitFor(() => expect(contestar).toBeDefined())
     fireEvent.click(screen.getByRole('button', { name: 'common:close' }))
     expect(screen.getByRole('dialog')).toBeVisible()
     rerender(orden({ id: 'po-b' }))
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     await act(async () => {
       contestar({ success: true, data: { id: 'po2' } })
     })
@@ -791,6 +735,7 @@ describe('Guardado por apertura', () => {
         },
       })
     abrir(orden(), 'duplicar')
+    await ivaListo()
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.saveDraft' }))
     fireEvent.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
     expect(await screen.findByText('messages.savedOrderDeleted')).toBeInTheDocument()
@@ -804,6 +749,7 @@ describe('Guardado por apertura', () => {
       .mockRejectedValueOnce(status ? { response: { status, data: { message: 'Error interno del servidor' } } } : new Error('Sin acuse'))
       .mockResolvedValueOnce({ success: true, data: { id: 'po2' } })
     abrir(orden({ notes: 'La captura original' }), 'duplicar')
+    await ivaListo()
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.saveDraft' }))
     const retry = await screen.findByRole('button', { name: 'messages.retrySave' })
     expect(screen.getByPlaceholderText('Añadir nota')).toHaveValue('La captura original')
@@ -818,6 +764,7 @@ describe('Guardado por apertura', () => {
       .mockRejectedValueOnce({ response: { status: 400, data: { message: 'Corrige la captura' } } })
       .mockResolvedValueOnce({ success: true, data: { id: 'po2' } })
     abrir(orden(), 'duplicar')
+    await ivaListo()
     const draft = await screen.findByRole('button', { name: 'wizard.saveDraft' })
     fireEvent.click(draft)
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
@@ -853,6 +800,8 @@ describe('Guardado por apertura', () => {
     vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [{ id: 'sup-x', name: 'Proveedor X' }] } as never)
 
     abrir(orden({ supplierId: '' }), 'duplicar')
+
+    await ivaListo()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Seleccionar proveedor' }))
     await user.click(await screen.findByRole('option', { name: 'Proveedor X' }))
@@ -885,6 +834,7 @@ describe('Guardado por apertura', () => {
           new Promise((_resolve, reject) => config?.signal?.addEventListener?.('abort', () => reject(new Error('timeout')))),
       )
     abrir(orden({ supplierId: '' }), 'duplicar')
+    await ivaListo()
     const save = await prepararProveedor()
     act(() => onlineManager.setOnline(false))
     fireEvent.click(save)
@@ -905,6 +855,7 @@ describe('Guardado por apertura', () => {
         }),
     )
     const { rerender } = abrir(orden({ supplierId: '' }), 'duplicar')
+    await ivaListo()
     fireEvent.click(await prepararProveedor())
     await waitFor(() => expect(finish).toBeDefined())
     rerender(orden({ id: 'different' }))
@@ -923,6 +874,7 @@ describe('Guardado por apertura', () => {
     let resolver!: (value: Awaited<ReturnType<typeof supplierService.createSupplier>>) => void
     vi.mocked(supplierService.createSupplier).mockImplementationOnce(() => new Promise(resolve => (resolver = resolve)))
     abrir(orden({ supplierId: '' }), 'duplicar')
+    await ivaListo()
     const submit = screen.getByRole('button', { name: 'wizard.submit' })
     const save = await prepararProveedor()
     fireEvent.click(save)
@@ -945,6 +897,7 @@ describe('Guardado por apertura', () => {
   it('b13: un rechazo conserva los campos del proveedor y muestra el motivo dentro de la ventana', async () => {
     vi.mocked(supplierService.createSupplier).mockRejectedValueOnce({ response: { status: 409, data: { message: 'Ese RFC ya existe.' } } })
     abrir(orden({ supplierId: '' }), 'duplicar')
+    await ivaListo()
     fireEvent.click(await prepararProveedor())
     const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Ese RFC ya existe.')
@@ -961,6 +914,7 @@ describe('Guardado por apertura', () => {
     } as never)
     vi.mocked(supplierService.createSupplier).mockRejectedValueOnce({ response: { status: 400, data } })
     abrir(orden({ supplierId: '' }), 'duplicar')
+    await ivaListo()
     const save = await prepararProveedor('Nombre provisional')
     fireEvent.change(screen.getByLabelText('wizard.supplierName'), { target: { value: 'Proveedor A' } })
     const antes = getSuppliers.mock.calls.length
@@ -980,6 +934,7 @@ describe('Guardado por apertura', () => {
         <PurchaseOrderWizard open duplicateFrom={orden()} onClose={() => {}} />
       </QueryClientProvider>,
     )
+    await ivaListo()
     fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
     const retry = await screen.findByRole('button', { name: 'messages.retrySave' })
     act(() => client.setQueryData(['suppliers', 'ven1', { active: true }], { data: [] }))
@@ -1035,7 +990,7 @@ describe('Guardado por apertura', () => {
       )
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockImplementationOnce(real.purchaseOrderService.createPurchaseOrder)
     abrir(orden(), 'duplicar')
-    await screen.findByText('IVA (16%)')
+    await ivaListo()
     fireEvent.click(screen.getByRole('button', { name: 'wizard.submit' }))
     await waitFor(() =>
       expect(post.mock.calls[0]?.[2]).toEqual({

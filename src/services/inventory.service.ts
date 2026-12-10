@@ -1,6 +1,7 @@
 import api from '@/api'
 import type { AxiosRequestConfig } from 'axios'
 import type { WasteReasonCode, WasteSummary } from '@/lib/inventoryWaste'
+import type { IvaCompra } from '@/pages/Inventory/PurchaseOrders/impuestoDeLaOrden'
 
 // ===========================================
 // RAW MATERIALS API
@@ -26,6 +27,8 @@ export interface RawMaterial {
   notifyOnLowStock: boolean
   /** «Lo hacemos aquí» (hz:ddfcd1d0:D4): se repone con «Registrar producción»; puede ir a $0. Un SERVIDOR viejo no lo manda. */
   producedInHouse?: boolean
+  /** D8 (hz:b269897f:D8): IVA con que la orden de compra estima este insumo. Un SERVIDOR viejo no lo manda: se lee como 16 %. */
+  ivaCompra?: IvaCompra
   active: boolean
   lastCountAt?: string
   lastRestockAt?: string
@@ -53,6 +56,8 @@ export interface CreateRawMaterialDto {
   shelfLifeDays?: number // Required if perishable=true
   notifyOnLowStock?: boolean
   producedInHouse?: boolean
+  /** Sin él, el SERVIDOR guarda 16 %. */
+  ivaCompra?: IvaCompra
 }
 
 export interface UpdateRawMaterialDto {
@@ -73,6 +78,8 @@ export interface UpdateRawMaterialDto {
   notifyOnLowStock?: boolean
   /** Sólo si se tocó la casilla (Codex r4 #10): una ficha vieja no regresa lo que otro cambió. */
   producedInHouse?: boolean
+  /** Sólo si se tocó (otro dueño pudo cambiarlo con la ficha abierta). Nunca null ni vacío: el SERVIDOR contesta 400. */
+  ivaCompra?: IvaCompra
 }
 
 export interface AdjustStockDto {

@@ -1158,7 +1158,12 @@
       "noticeHash": "Notice version",
       "day": "Day",
       "phone": "Phone",
-      "error": "Error"
+      "error": "Error",
+      "cause": "Cause",
+      "eventId": "Movement",
+      "localId": "Movement key",
+      "insertedCount": "Movements recorded",
+      "localIds": "Movement keys"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Accounting mapping seeded",
@@ -1221,6 +1226,7 @@
       "CASH_DRAWER_ADJUSTED_AFTER_CLOSE": "Cash drawer adjusted after close",
       "CASH_DRAWER_CLOSED": "Cash drawer closed",
       "CASH_DRAWER_CLOSED_ON_NEXT_OPEN": "Cash drawer closed without a count when the next day's was opened",
+      "CASH_DRAWER_EVENT_AFTER_CLOSE": "Movement that arrived after the drawer was closed",
       "CASH_DRAWER_EVENT_REPOSTED": "Cash drawer event reposted",
       "CASH_DRAWER_OPENED": "Cash drawer opened",
       "CASH_DRAWER_PAY_IN": "Cash added to the drawer",

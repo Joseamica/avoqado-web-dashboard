@@ -19,6 +19,11 @@ import { supplierService } from '@/services/supplier.service'
 import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkles, Timer, Truck } from 'lucide-react'
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import type { IvaCompra } from '../PurchaseOrders/impuestoDeLaOrden'
+
+// D8 (hz:b269897f:D8): el orden en que se ofrece el IVA de compra; el 16 % es el de fábrica (también el de un SERVIDOR viejo).
+const OPCIONES_IVA_COMPRA: IvaCompra[] = ['IVA_16', 'IVA_0', 'EXENTO']
+const IVA_COMPRA_DE_FABRICA: IvaCompra = 'IVA_16'
 
 // Maps base unit → purchase sub-unit options with conversion factors
 const PURCHASE_UNIT_OPTIONS: Record<string, { label: string; toBase: number }[]> = {
@@ -128,11 +133,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       shelfLifeDays: undefined,
       description: '',
       producedInHouse: false,
+      ivaCompra: IVA_COMPRA_DE_FABRICA,
     },
   })
 
   const perishable = watch('perishable')
   const producedInHouse = watch('producedInHouse') ?? false
+  const ivaCompra = watch('ivaCompra') ?? IVA_COMPRA_DE_FABRICA
   const selectedCategory = watch('category')
   const selectedUnit = watch('unit')
 
@@ -229,6 +236,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     [t],
   )
 
+  const ivaCompraOptions = useMemo<SearchableSelectOption[]>(
+    () => OPCIONES_IVA_COMPRA.map(v => ({ value: v, label: t(`rawMaterials.ivaCompra.options.${v}`) })),
+    [t],
+  )
+
   const unidadGuardada = rawMaterial?.unit
   const unitOptions = useMemo<SearchableSelectOption[]>(() => {
     const opciones: SearchableSelectOption[] = ALL_UNIT_OPTIONS.map(unit => ({
@@ -267,6 +279,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         notifyOnLowStock: rawMaterial.notifyOnLowStock ?? true,
         description: rawMaterial.description || '',
         producedInHouse: rawMaterial.producedInHouse ?? false,
+        ivaCompra: rawMaterial.ivaCompra ?? IVA_COMPRA_DE_FABRICA,
       })
     } else if (open && mode === 'create') {
       reset({
@@ -285,6 +298,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         shelfLifeDays: undefined,
         description: '',
         producedInHouse: false,
+        ivaCompra: IVA_COMPRA_DE_FABRICA,
       })
     }
     if (open) {
@@ -344,6 +358,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         await linkSuppliers(newId, watch('costPerUnit'), watch('unit'))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
+      // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
+      queryClient.invalidateQueries({ queryKey: ['raw-materials', venueId] })
       toast({
         title: t('rawMaterials.messages.created'),
         variant: 'default',
@@ -373,6 +389,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
+      // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
+      queryClient.invalidateQueries({ queryKey: ['raw-materials', venueId] })
       toast({
         title: t('rawMaterials.messages.updated'),
         variant: 'default',
@@ -447,6 +465,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     // viejo en $0 se puede renombrar.
     const tocoLaCasilla = mode === 'create' || (data.producedInHouse ?? false) !== (rawMaterial?.producedInHouse ?? false)
     const tocoElCosto = mode === 'create' || costoElegido.current
+    // El IVA de compra igual (D8): se compara contra el que cargó la ficha; si otro dueño lo cambió mientras tanto, no se pisa.
+    const tocoElIva = mode === 'create' || (data.ivaCompra ?? IVA_COMPRA_DE_FABRICA) !== (rawMaterial?.ivaCompra ?? IVA_COMPRA_DE_FABRICA)
 
     // $0 sólo si lo hacen ellos (hz:ddfcd1d0:D4): su costo ya va en la receta del producto que lo vende. El SERVIDOR lo exige igual.
     if ((tocoElCosto || tocoLaCasilla) && !(data.costPerUnit > 0) && !data.producedInHouse) {
@@ -465,12 +485,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     if (mode === 'create') {
       createMutation.mutate({ ...data, ...comun, avgCostPerUnit: data.costPerUnit })
     } else {
-      const { currentStock: _existencia, producedInHouse: casilla, costPerUnit, ...resto } = data
+      const { currentStock: _existencia, producedInHouse: casilla, costPerUnit, ivaCompra: iva, ...resto } = data
       updateMutation.mutate({
         ...resto,
         ...comun,
         ...(tocoElCosto ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}),
         ...(tocoLaCasilla ? { producedInHouse: casilla } : {}),
+        ...(tocoElIva ? { ivaCompra: iva } : {}),
       })
     }
   }
@@ -918,6 +939,18 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
               </Label>
               <p className="text-xs text-muted-foreground mt-0.5">{t('rawMaterials.fieldHelp.producedInHouse')}</p>
             </div>
+          </div>
+
+          {/* «IVA de compra» (D8): con él la orden de compra estima el IVA de cada renglón; el real es el de la factura */}
+          <div className="mt-5" data-tour="ingredient-dialog-iva-compra">
+            <FieldLabel htmlFor="ivaCompra" label={t('rawMaterials.ivaCompra.label')} />
+            <SearchableSelect
+              options={ivaCompraOptions}
+              value={ivaCompra}
+              onValueChange={value => setValue('ivaCompra', value as IvaCompra)}
+              size="lg"
+            />
+            <p className="text-xs text-muted-foreground mt-1">{t('rawMaterials.ivaCompra.help')}</p>
           </div>
         </section>
 

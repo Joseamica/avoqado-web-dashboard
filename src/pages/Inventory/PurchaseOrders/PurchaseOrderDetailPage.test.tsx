@@ -1571,3 +1571,139 @@ it('🔴 con otro renglón y un «Dañado» en la captura, «Volver» no manda n
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
   expect(put.mock.calls[0][2]).toBe('c')
 })
+
+// hz:b269897f:D8 · El detalle de una orden por renglón enseña el IVA de cada renglón y, con dos tasas, el desglose; el total ajustado por
+// «Dañado» / «No tramitado» quita el IVA de ESE renglón. Una orden en cabecera se ve y se ajusta como siempre.
+const linea = (
+  id: string,
+  nombre: string,
+  ivaCompra: 'IVA_16' | 'IVA_0' | 'EXENTO' | null,
+  extra: Partial<PurchaseOrder['items'][number]> = {},
+) => renglon(id, nombre, { quantityOrdered: 1, unitPrice: '100', total: '100', ivaCompra, ...extra })
+const porRenglon = (items: PurchaseOrder['items'], extra: Partial<PurchaseOrder> = {}) =>
+  ({ ...order, ivaPorRenglon: true, taxRate: 0.08, items, ...extra }) as PurchaseOrder
+const mixta = porRenglon([linea('t', 'Tortilla', 'IVA_0'), linea('d', 'Detergente', 'IVA_16')], {
+  subtotal: '200',
+  taxAmount: '16',
+  total: '216',
+  ivaPorTasa: [
+    { tasa: '0.1600', base: '100.00', importe: '16.00' },
+    { tasa: '0.0000', base: '100.00', importe: '0.00' },
+  ],
+})
+const dePedido = (nombre: string) => screen.getByText(nombre).closest('tr')!
+const marcarDanado = async (nombre: string) => {
+  fireEvent.pointerDown(dePedido(nombre).querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+}
+const granTotal = () => screen.getByText('details.grandTotal').parentElement!
+
+it('D8: la orden mixta enseña el IVA de cada renglón y el desglose de las dos tasas con lo que guardó el SERVIDOR', async () => {
+  mount(mixta)
+  await screen.findByText('Tortilla')
+  expect(within(dePedido('Tortilla')).getByText('wizard.ivaCompra.IVA_0')).toBeInTheDocument()
+  expect(within(dePedido('Detergente')).getByText('wizard.ivaCompra.IVA_16')).toBeInTheDocument()
+  expect(screen.getByText('details.tax')).toBeInTheDocument() // la columna «IVA»
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$16.00')
+  expect(screen.getByText('details.taxOnBase {"tasa":"16","base":"$100.00","importe":"$16.00"}')).toBeInTheDocument()
+  expect(screen.getByText('details.zeroRateOnBase {"etiqueta":"wizard.ivaCompra.IVA_0","base":"$100.00"}')).toBeInTheDocument()
+  expect(granTotal()).toHaveTextContent('$216.00')
+  expect(screen.queryByText(/details\.tax \(/)).not.toBeInTheDocument() // sin el porcentaje mezclado de la cabecera
+})
+
+it('D8: al marcar «Dañado» el detergente, el total ajustado quita su IVA con la tasa de ESE renglón: $100.00, no $108.00', async () => {
+  mount(mixta)
+  await screen.findByText('Tortilla')
+  await marcarDanado('Detergente')
+  expect(granTotal()).toHaveTextContent('$100.00')
+  expect(screen.queryByText('$108.00')).not.toBeInTheDocument()
+  // queda UNA tasa: sin desglose, con «IVA estimado» sin porcentaje y en $0.00
+  expect(screen.queryByText(/details\.taxOnBase/)).not.toBeInTheDocument()
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$0.00')
+})
+
+it('D8: «Dañado» el renglón de tasa 0 deja el IVA del que queda al 16 %: $116.00', async () => {
+  mount(mixta)
+  await screen.findByText('Tortilla')
+  await marcarDanado('Tortilla')
+  expect(granTotal()).toHaveTextContent('$116.00')
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$16.00')
+})
+
+it('D8: 0 % y exento comparten fila, con su nombre; al quitar un renglón el desglose se rehace con los que quedan y suma', async () => {
+  const cuatro = porRenglon(
+    [
+      linea('t', 'Tortilla', 'IVA_0'),
+      linea('p', 'Pan', 'EXENTO'),
+      linea('d', 'Detergente', 'IVA_16'),
+      linea('j', 'Jabon', 'IVA_16', { receiveStatus: PurchaseOrderItemStatus.DAMAGED }),
+    ],
+    {
+      subtotal: '400',
+      taxAmount: '32',
+      total: '432',
+      ivaPorTasa: [
+        { tasa: '0.1600', base: '200.00', importe: '32.00' },
+        { tasa: '0.0000', base: '200.00', importe: '0.00' },
+      ],
+    },
+  )
+  mount(cuatro)
+  await screen.findByText('Tortilla')
+  // el «Dañado» ya guardado quita el jabón: base 16 % = $100, 0 % y exento = $200, IVA $16, total $316
+  expect(screen.getByText('details.taxOnBase {"tasa":"16","base":"$100.00","importe":"$16.00"}')).toBeInTheDocument()
+  expect(screen.getByText('details.zeroRateOnBase {"etiqueta":"details.zeroAndExempt","base":"$200.00"}')).toBeInTheDocument()
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$16.00')
+  expect(granTotal()).toHaveTextContent('$316.00')
+})
+
+it('D8: una orden por renglón de una sola tasa dice «IVA estimado» sin porcentaje y sin desglose', async () => {
+  mount(
+    porRenglon([linea('a', 'Aceite', 'IVA_16'), linea('b', 'Sal', 'IVA_16')], {
+      subtotal: '200',
+      taxAmount: '32',
+      total: '232',
+      taxRate: 0.16,
+      ivaPorTasa: [{ tasa: '0.1600', base: '200.00', importe: '32.00' }],
+    }),
+  )
+  await screen.findByText('Aceite')
+  expect(screen.getByText('details.taxEstimated').parentElement).toHaveTextContent('$32.00')
+  expect(screen.queryByText(/details\.taxOnBase|details\.zeroRateOnBase/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/16\s?%/)).not.toBeInTheDocument()
+})
+
+it('D8: un renglón sin IVA guardado en una orden por renglón cuenta como 16 % (el valor de fábrica de la base)', async () => {
+  mount(
+    porRenglon([linea('a', 'Aceite', null), linea('b', 'Sal', 'IVA_0')], {
+      subtotal: '200',
+      taxAmount: '16',
+      total: '216',
+      ivaPorTasa: [
+        { tasa: '0.1600', base: '100.00', importe: '16.00' },
+        { tasa: '0.0000', base: '100.00', importe: '0.00' },
+      ],
+    }),
+  )
+  await screen.findByText('Aceite')
+  expect(within(dePedido('Aceite')).getByText('wizard.ivaCompra.IVA_16')).toBeInTheDocument()
+  await marcarDanado('Sal')
+  expect(granTotal()).toHaveTextContent('$116.00')
+})
+
+it('D8: una orden en cabecera no estrena columna ni desglose y se ajusta como hoy (IVA de cabecera × lo que queda)', async () => {
+  mount({
+    ...order,
+    subtotal: '200',
+    taxRate: 0.16,
+    taxAmount: '32',
+    total: '232',
+    items: [linea('a', 'Aceite', null), linea('b', 'Sal', null)],
+  } as PurchaseOrder)
+  await screen.findByText('Aceite')
+  expect(screen.queryByText(/wizard\.ivaCompra/)).not.toBeInTheDocument()
+  expect(screen.queryByText('details.taxEstimated')).not.toBeInTheDocument()
+  expect(screen.getByText('details.tax (16%)')).toBeInTheDocument()
+  await marcarDanado('Sal')
+  expect(granTotal()).toHaveTextContent('$116.00')
+})
