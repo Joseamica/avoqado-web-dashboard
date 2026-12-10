@@ -5,6 +5,7 @@ import { isAxiosError } from 'axios'
 import { useToast } from '@/hooks/use-toast'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAccess } from '@/hooks/use-access'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,9 +22,15 @@ import {
   type ReorderUrgency,
 } from '@/services/inventory.service'
 import { isPendingAutoReorder, type PurchaseOrder } from '@/services/purchaseOrder.service'
+import { useCandado } from '@/lib/llaveDeEnvio'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { Currency } from '@/utils/currency'
 
 const URGENCIES: ReorderUrgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
+
+/** Lo capturado que todavía no es lo guardado. */
+const sinGuardar = (cambios: Partial<AutoReorderConfig>, guardado?: AutoReorderConfig): Partial<AutoReorderConfig> =>
+  Object.fromEntries(Object.entries(cambios).filter(([k, v]) => (guardado?.[k as keyof AutoReorderConfig] ?? null) !== (v ?? null)))
 
 export default function AutoReorderSettings() {
   const { t } = useTranslation('inventory')
@@ -31,6 +38,9 @@ export default function AutoReorderSettings() {
   const navigate = useNavigate()
   const { venueId, fullBasePath } = useCurrentVenue()
   const qc = useQueryClient()
+  // D56: guardar y ejecutar piden `inventory:update` en el SERVIDOR; sin él la configuración sólo se ve.
+  const { can } = useAccess()
+  const puedeEditar = can('inventory:update')
   const settingsKey = ['autoReorderSettings', venueId]
 
   const settingsQuery = useQuery({
@@ -41,27 +51,43 @@ export default function AutoReorderSettings() {
   const { data, isLoading } = settingsQuery
 
   const [changes, setChanges] = useState<Partial<AutoReorderConfig>>({})
-  const hasChanges = Object.keys(changes).length > 0
   const config = { ...data?.config, ...changes }
+  // D56: pendiente es lo que difiere de lo guardado.
+  const hasChanges = Object.keys(sinGuardar(changes, data?.config)).length > 0
 
-  // D43: un tope que no se pudo leer (NaN) o negativo no se guarda; vacío es «Sin tope».
-  const topeLegible = config.dailyCapMxn == null || (Number.isFinite(config.dailyCapMxn) && config.dailyCapMxn >= 0)
+  // D43: un tope que no se pudo leer (NaN) no se guarda; vacío es «Sin tope». Cero o negativo los rechaza el SERVIDOR.
+  const topeLegible = config.dailyCapMxn == null || config.dailyCapMxn > 0
 
   // False only when the backend explicitly reports no delivery address (default true while loading).
   const hasDeliveryAddress = data?.hasDeliveryAddress !== false
+
+  // D56: un doble clic llega antes de que el botón se apague.
+  const guardarUnaVez = useCandado()
+  const ejecutarUnaVez = useCandado()
+
+  const releer = () => {
+    void qc.invalidateQueries({ queryKey: settingsKey })
+    void qc.invalidateQueries({
+      queryKey: ['purchase-order', venueId],
+      predicate: ({ queryKey }) => isPendingAutoReorder(qc.getQueryData<{ data: PurchaseOrder }>(queryKey)?.data),
+    })
+  }
 
   const saveMut = useMutation({
     mutationFn: (submitted: Partial<AutoReorderConfig>) => updateAutoReorderSettings(venueId!, submitted),
     networkMode: 'always',
     retry: false,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: settingsKey })
-      void qc.invalidateQueries({
-        queryKey: ['purchase-order', venueId],
-        predicate: ({ queryKey }) => isPendingAutoReorder(qc.getQueryData<{ data: PurchaseOrder }>(queryKey)?.data),
-      })
-    },
+    onSuccess: () => releer(),
     onError: (err: any) => {
+      // D56: sin respuesta o con un 5xx el cambio pudo quedar. No se afirma que falló ni se adivina cuál quedó: lo mandado se
+      // tira, lo leído antes deja de valer (hasta releer no hay botones, ni «Ejecutar ahora») y se ve lo guardado.
+      if (isAxiosError(err) && esRespuestaDudosa(err)) {
+        setChanges({})
+        void qc.resetQueries({ queryKey: settingsKey })
+        releer()
+        toast({ title: t('autoReorder.saveUnconfirmed'), variant: 'destructive' })
+        return
+      }
       toast({ title: err?.response?.data?.message ?? t('autoReorder.saveError'), variant: 'destructive' })
     },
   })
@@ -87,6 +113,12 @@ export default function AutoReorderSettings() {
     },
     onError: error => {
       const response = isAxiosError<{ code?: string; message?: string }>(error) ? error.response?.data : undefined
+      // D56: sin respuesta o con un 5xx la corrida pudo quedar. No se afirma que falló: se relee la lista.
+      if (isAxiosError(error) && esRespuestaDudosa(error)) {
+        void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+        toast({ title: t('autoReorder.runNowUnconfirmed'), variant: 'destructive' })
+        return
+      }
       const fallback = error instanceof Error && error.message === 'Offline' ? 'autoReorder.runNowError' : 'autoReorder.runNowFailed'
       const title = response?.code === 'AUTO_REORDER_BUSY' ? t('autoReorder.runNowBusy') : (response?.message ?? t(fallback))
       toast({ title, variant: 'destructive' })
@@ -125,7 +157,7 @@ export default function AutoReorderSettings() {
           </div>
         )}
 
-        <fieldset disabled={saveMut.isPending} className="min-w-0 space-y-4 rounded-2xl border border-input bg-card p-6">
+        <fieldset disabled={saveMut.isPending || !puedeEditar} className="min-w-0 space-y-4 rounded-2xl border border-input bg-card p-6">
           <label className="flex items-start justify-between gap-4">
             <span>
               <span className="block text-sm font-medium text-foreground">{t('autoReorder.enable')}</span>
@@ -135,7 +167,7 @@ export default function AutoReorderSettings() {
               data-tour="auto-reorder-toggle"
               checked={config.enabled}
               onCheckedChange={enabled => setChanges(prev => ({ ...prev, enabled }))}
-              disabled={!hasDeliveryAddress}
+              disabled={!puedeEditar || !hasDeliveryAddress}
             />
           </label>
 
@@ -144,7 +176,11 @@ export default function AutoReorderSettings() {
             {/* D43: «1,500» ya no se vuelve «Sin tope» ni 1.5 en silencio; lo que no se puede leer no se guarda. */}
             <CampoNumero
               vacioEsNulo
-              error={!topeLegible ? t('purchaseOrders:validation.unreadableNumber') : undefined}
+              error={
+                topeLegible
+                  ? undefined
+                  : t(Number.isFinite(config.dailyCapMxn) ? 'autoReorder.dailyCapPositive' : 'purchaseOrders:validation.unreadableNumber')
+              }
               maxDecimales={2}
               className="mt-1 h-12 text-base"
               value={config.dailyCapMxn}
@@ -171,31 +207,40 @@ export default function AutoReorderSettings() {
             <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.minUrgencyHelp')}</p>
           </div>
 
-          <div className="flex gap-3 pt-2">
-            <Button
-              className="cursor-pointer"
-              disabled={saveMut.isPending || !hasChanges || !topeLegible}
-              onClick={() =>
-                saveMut.mutate(changes, {
-                  onSuccess: saved => {
-                    qc.setQueryData<AutoReorderSettingsResponse>(settingsKey, current => current && { ...current, config: saved.config })
-                    setChanges({})
-                    toast({ title: t('autoReorder.saved') })
-                  },
-                })
-              }
-            >
-              {t('autoReorder.save')}
-            </Button>
-            <Button
-              variant="outline"
-              className="cursor-pointer"
-              disabled={runMut.isPending || !config.enabled}
-              onClick={() => runMut.mutate()}
-            >
-              {t('autoReorder.runNow')}
-            </Button>
-          </div>
+          {puedeEditar && (
+            <div className="flex gap-3 pt-2">
+              <Button
+                className="cursor-pointer"
+                disabled={saveMut.isPending || !hasChanges || !topeLegible}
+                onClick={() =>
+                  void guardarUnaVez(() =>
+                    saveMut.mutateAsync(changes, {
+                      onSuccess: saved => {
+                        qc.setQueryData<AutoReorderSettingsResponse>(
+                          settingsKey,
+                          current => current && { ...current, config: saved.config },
+                        )
+                        setChanges({})
+                        toast({ title: t('autoReorder.saved') })
+                      },
+                    }),
+                  ).catch(() => undefined)
+                }
+              >
+                {saveMut.isPending ? t('common:saving') : t('autoReorder.save')}
+              </Button>
+              <Button
+                variant="outline"
+                className="cursor-pointer"
+                disabled={runMut.isPending || !config.enabled || hasChanges}
+                onClick={() => void ejecutarUnaVez(() => runMut.mutateAsync()).catch(() => undefined)}
+              >
+                {t('autoReorder.runNow')}
+              </Button>
+            </div>
+          )}
+          {/* La corrida usa lo GUARDADO: con cambios a medias se ejecutaría con el tope de antes. */}
+          {hasChanges && config.enabled && <p className="text-xs text-muted-foreground">{t('autoReorder.runNowSaveFirst')}</p>}
         </fieldset>
 
         <div className="rounded-2xl border border-input bg-card p-6">

@@ -589,6 +589,21 @@ describe('Guardado por apertura', () => {
     expect(crear.mock.calls[2][1].allowDuplicateOf).toEqual(['po1', 'po3'])
   })
 
+  it('d56: el aviso enseña todas las iguales y «Sí, crear otra» las confirma de una vez', async () => {
+    const details = { id: 'po1', orderNumber: 'OC-1', alsoMatching: [{ id: 'po3', orderNumber: 'OC-3' }] }
+    const crear = vi
+      .mocked(purchaseOrderService.createPurchaseOrder)
+      .mockRejectedValueOnce({ response: { status: 409, data: { code: 'PURCHASE_ORDER_DUPLICATE', details } } })
+      .mockResolvedValueOnce({ success: true, data: { id: 'po2', orderNumber: 'OC-2' } })
+    abrir(orden(), 'duplicar')
+    await ivaListo()
+    fireEvent.click(await screen.findByRole('button', { name: 'wizard.submit' }))
+    expect(await screen.findByRole('link', { name: 'OC-3' })).toHaveAttribute('href', expect.stringContaining('po3'))
+    fireEvent.click(screen.getByRole('button', { name: 'messages.createDuplicateAnyway' }))
+    await waitFor(() => expect(crear).toHaveBeenCalledTimes(2))
+    expect(crear.mock.calls[1][1].allowDuplicateOf).toEqual(['po1', 'po3'])
+  })
+
   it('r8-2: la captura queda editable y al corregirla confirma con los datos nuevos', async () => {
     const crear = vi
       .mocked(purchaseOrderService.createPurchaseOrder)
@@ -841,7 +856,7 @@ describe('Guardado por apertura', () => {
     await waitFor(() => expect(post.mock.calls[0]?.[2]).toMatchObject({ signal: controller.signal, repetible: false }))
     expect(plazo).toHaveBeenCalledWith(20_000)
     act(() => controller.abort())
-    expect(await screen.findByRole('alert')).toHaveTextContent('wizard.supplierCreateError')
+    expect(await screen.findByRole('alert')).toHaveTextContent('wizard.supplierUnconfirmed')
     act(() => onlineManager.setOnline(true))
     expect(post).toHaveBeenCalledTimes(1)
   })
@@ -894,6 +909,14 @@ describe('Guardado por apertura', () => {
     )
   })
 
+  it('d56: si se pierde la respuesta del alta del proveedor, no dice que falló: pide revisarlo en la lista', async () => {
+    vi.mocked(supplierService.createSupplier).mockRejectedValueOnce(Object.assign(new Error('timeout'), { isAxiosError: true }))
+    abrir(orden({ supplierId: '' }), 'duplicar')
+    fireEvent.click(await prepararProveedor())
+    const dialog = await screen.findByRole('dialog', { name: 'wizard.newSupplierDetails' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('wizard.supplierUnconfirmed')
+  })
+
   it('b13: un rechazo conserva los campos del proveedor y muestra el motivo dentro de la ventana', async () => {
     vi.mocked(supplierService.createSupplier).mockRejectedValueOnce({ response: { status: 409, data: { message: 'Ese RFC ya existe.' } } })
     abrir(orden({ supplierId: '' }), 'duplicar')
@@ -923,7 +946,10 @@ describe('Guardado por apertura', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('wizard.supplierAlreadyExists')
     expect(within(dialog).queryByRole('button', { name: /PROVEEDOR A|Proveedor A/ })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'wizard.saveSupplier' })).toBeEnabled()
-    await waitFor(() => expect(getSuppliers.mock.calls.length).toBeGreaterThan(antes))
+    // D56: se relee UNA vez (una invalidación repetida cancelaba la lectura en curso).
+    await waitFor(() => expect(getSuppliers).toHaveBeenCalledTimes(antes + 1))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(getSuppliers).toHaveBeenCalledTimes(antes + 1)
   })
 
   it('b13: Reintentar conserva la misma llave y el mismo proveedor aunque desaparezca de la lista', async () => {

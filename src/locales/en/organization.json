@@ -1202,6 +1202,8 @@
       "AUTO_RECHARGE_SETTINGS_UPDATED": "Auto-recharge settings updated",
       "AUTO_REORDER_CONFIG_UPDATED": "Auto-reorder config updated",
       "AUTO_REORDER_PO_CREATED": "Auto reorder created",
+      "AUTO_REORDER_EMAIL_RESEND_REQUESTED": "Supplier email resend",
+      "AUTO_REORDER_EMAIL_RESEND_RESULT": "Supplier email resend result",
       "AUTO_REORDER_RUN": "Auto-reorder run",
       "BIRTHDAY_AUTOMATION_DISABLED": "Birthday greeting turned off",
       "BIRTHDAY_AUTOMATION_ENABLED": "Birthday greeting turned on",

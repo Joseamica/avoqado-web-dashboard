@@ -20,11 +20,21 @@ type Props = Omit<React.ComponentProps<'input'>, 'value' | 'onChange' | 'type'> 
 }
 
 /** El número leído, o por qué no se puede guardar. */
-function leer(texto: string, maxDecimales?: number): { n: number | null; aviso: 'unreadableNumber' | 'tooManyDecimals' | null } {
+function leer(
+  texto: string,
+  maxDecimales?: number,
+): { n: number | null; aviso: 'unreadableNumber' | 'tooManyDecimals' | 'negativeNumber' | null } {
   const limpio = normalizarNumero(texto)
-  if (limpio === null) return { n: null, aviso: 'unreadableNumber' }
+  if (limpio === null) {
+    // D56: «-1» se lee bien; lo que está mal es el signo, no las comas.
+    const sinSigno = texto.trim().replace(/^-/, '')
+    const negativo = sinSigno !== texto.trim() && normalizarNumero(sinSigno) !== null
+    return { n: null, aviso: negativo ? 'negativeNumber' : 'unreadableNumber' }
+  }
   if (maxDecimales != null && decimalesDe(limpio) > maxDecimales) return { n: null, aviso: 'tooManyDecimals' }
-  return { n: Number(limpio), aviso: null }
+  const n = Number(limpio)
+  // D56: tantas cifras dan `Infinity`, que viaja como `null` (en el reorden, «Sin tope»).
+  return Number.isFinite(n) ? { n, aviso: null } : { n: null, aviso: 'unreadableNumber' }
 }
 
 /** El número como texto que el lector vuelve a leer: nunca «1e-8» (Codex r2: un precio de 0.00000001 se marcaba ilegible). */

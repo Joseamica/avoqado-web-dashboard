@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { Fragment, useCallback, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,7 @@ import { useToast } from '@/hooks/use-toast'
 import { llaveNueva } from '@/lib/llaveDeEnvio'
 import { formatPrice, getCurrentPurchaseOrder, guardadoSinConfirmar, nombreDelRenglon } from '@/services/purchaseOrder.service'
 
-type DuplicateOrder = { id: string; orderNumber: string; createdAt?: string }
+type DuplicateOrder = { id: string; orderNumber: string; createdAt?: string; alsoMatching?: { id: string; orderNumber: string }[] }
 type SaveErrorResponse = { status?: number; data?: { code?: string; message?: string; details?: Partial<DuplicateOrder> } }
 
 type SaveResponse = { data?: { id?: string; orderNumber?: string } }
@@ -63,8 +63,11 @@ export function usePurchaseOrderSave<T>({
     mutationFn: send,
     networkMode: 'always',
     retry: false,
-    onError: (error, { venueId }) => {
-      if (guardadoSinConfirmar(error)) void client.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+    // Sin acuse, o con un 409 (la orden ya no es la que se abrió), lo que está en pantalla puede ser viejo: se vuelve a leer.
+    onError: (error, { venueId, orderId }) => {
+      if (!guardadoSinConfirmar(error) && (error as { response?: SaveErrorResponse }).response?.status !== 409) return
+      void client.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
+      if (orderId) void client.invalidateQueries({ queryKey: ['purchase-order', venueId, orderId] })
     },
     onSuccess: (response, { venueId, orderId }) => {
       void client.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
@@ -84,6 +87,12 @@ export function usePurchaseOrderSave<T>({
         const response = (error as { response?: SaveErrorResponse } | null)?.response
         const code = response?.data?.code
         const status = response?.status
+        // No salió del navegador: una duda o un aviso anterior sigue como estaba. Y con una duda abierta no se afirma que la
+        // orden no se guardó: el primer intento pudo llegar.
+        if ((error as { code?: string }).code === 'ERR_INTERNET_DISCONNECTED') {
+          toast({ description: t(uncertain ? 'common:errors.offline' : 'messages.saveOffline'), variant: 'destructive' })
+          return
+        }
         const message =
           status != null && status >= 400 && status < 500 && typeof response?.data?.message === 'string'
             ? response.data.message.trim()
@@ -108,8 +117,9 @@ export function usePurchaseOrderSave<T>({
           if (typeof order?.id === 'string' && typeof order.orderNumber === 'string') {
             setDuplicate({
               attempt: sent,
-              reviewed: [...(request.data.allowDuplicateOf ?? []), order.id],
-              order: { id: order.id, orderNumber: order.orderNumber, createdAt: order.createdAt },
+              // Only what the warning lists gets confirmed.
+              reviewed: [...(request.data.allowDuplicateOf ?? []), order.id, ...(order.alsoMatching ?? []).map(o => o.id)],
+              order: { id: order.id, orderNumber: order.orderNumber, createdAt: order.createdAt, alsoMatching: order.alsoMatching },
             })
             return
           }
@@ -210,6 +220,24 @@ export function usePurchaseOrderSave<T>({
                   count: Math.floor((Date.now() - createdAt) / 60_000),
                 })}
         </p>
+        {!!duplicate.order.alsoMatching?.length && (
+          <p>
+            {t('messages.duplicateAlso')}{' '}
+            {duplicate.order.alsoMatching.map((other, i) => (
+              <Fragment key={other.id}>
+                {i > 0 && ', '}
+                <a
+                  className="underline"
+                  href={`${createConfirmation.orderBasePath}/${encodeURIComponent(other.id)}`}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {other.orderNumber}
+                </a>
+              </Fragment>
+            ))}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
             <a href={`${createConfirmation.orderBasePath}/${encodeURIComponent(duplicate.order.id)}`} target="_blank" rel="noopener">

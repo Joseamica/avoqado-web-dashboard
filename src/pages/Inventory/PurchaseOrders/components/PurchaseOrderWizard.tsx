@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { supplierService, type CreateSupplierDto } from '@/services/supplier.service'
 import { mensajeDelServidor4xx } from '@/utils/apiError'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import {
   formatPrice,
   purchaseOrderService,
@@ -176,7 +177,7 @@ function PurchaseOrderForm({
   const { can } = useAccess()
   const canCreate = can('inventory:create')
   const canUpdate = can('inventory:update')
-  const canSubmit = isEditMode || (!!userId && canCreate && canUpdate)
+  const canSubmit = canUpdate && (isEditMode || (!!userId && canCreate))
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -367,6 +368,7 @@ function PurchaseOrderForm({
     suppliers?.data?.find(s => s.id === formSupplierId && s.name) ?? (createdSupplier?.id === formSupplierId ? createdSupplier : undefined)
   const esperandoProveedor = !!formSupplierId && !selectedSupplier
   const supplierInFlight = useRef(false)
+  const lineWarning = useRef<{ dismiss: () => void }>()
   const { mutate: createSupplier, isPending: savingSupplier } = useMutation({
     mutationFn: ({ venueId, data }: { venueId: string; data: CreateSupplierDto }) =>
       supplierService.createSupplier(venueId, data, AbortSignal.timeout(20_000)),
@@ -511,7 +513,13 @@ function PurchaseOrderForm({
       item => (item.rawMaterialId || item.productId) && !(Number(item.quantityOrdered) > 0 && Number(item.unitPrice) > 0),
     )
     if (malo >= 0) {
-      toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
+      // D56: además del número de renglón, se marca y se enfoca el campo que hay que corregir.
+      const cantidadBien = Number(values.items[malo].quantityOrdered) > 0
+      const campo = `items.${malo}.${cantidadBien ? 'unitPrice' : 'quantityOrdered'}` as const
+      form.setError(campo, { message: t(cantidadBien ? 'validation.invalidPrice' : 'validation.invalidQuantity') })
+      form.setFocus(campo)
+      lineWarning.current?.dismiss() // tocar otra vez reemplaza el aviso, no lo apila
+      lineWarning.current = toast({ description: t('validation.checkLine', { n: malo + 1 }), variant: 'destructive' })
       return
     }
     const validItems = values.items.filter(item => item.rawMaterialId || item.productId)
@@ -562,10 +570,15 @@ function PurchaseOrderForm({
 
     if (!venue) return
     const status = !isEditMode && !saveAsDraft ? PurchaseOrderStatus.CONFIRMED : undefined
+    // D56: al editar, lo que se borró se manda como `null`; si no se manda, el SERVIDOR conserva lo de antes.
+    const borrados = {
+      ...(orderAtOpen?.expectedDeliveryDate && !values.expectedDeliveryDate && { expectedDeliveryDate: null }),
+      ...(orderAtOpen?.notes && !values.notes && { notes: null }),
+    }
     guardar.save(
       venue.id,
       isEditMode ? purchaseOrder.id : undefined,
-      { ...dto, version: versionAlAbrir, status, expectedStaffId: status ? userId : undefined },
+      { ...dto, ...borrados, version: versionAlAbrir, status, expectedStaffId: status ? userId : undefined },
       confirmationAttempt,
     )
   }
@@ -667,12 +680,12 @@ function PurchaseOrderForm({
           const code = (error as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code
           // Un servidor anterior sólo identifica este rechazo por su texto.
           if (code === 'SUPPLIER_NAME_ALREADY_EXISTS' || message?.startsWith('Ya existe un proveedor ')) {
-            // Sólo el aviso: el proveedor se elige en la lista de siempre, que se vuelve a leer para traerlo al día.
-            void queryClient.invalidateQueries({ queryKey: ['suppliers', venue.id] })
+            // Sólo el aviso: el proveedor se elige en la lista de siempre (`onSettled` ya la vuelve a leer).
             setSupplierError(t('wizard.supplierAlreadyExists'))
             return
           }
-          setSupplierError(message ?? t('wizard.supplierCreateError'))
+          // D56: sin respuesta o con un 5xx el alta pudo quedar; `onSettled` ya vuelve a leer la lista.
+          setSupplierError(esRespuestaDudosa(error) ? t('wizard.supplierUnconfirmed') : (message ?? t('wizard.supplierCreateError')))
         },
         onSettled: () => {
           supplierInFlight.current = false
@@ -690,6 +703,7 @@ function PurchaseOrderForm({
         onClose()
       }}
       title={isEditMode ? t('edit') : t('wizard.title')}
+      titleClassName="max-sm:invisible"
       actions={
         <div className="flex gap-2">
           {!isEditMode && (
@@ -698,7 +712,7 @@ function PurchaseOrderForm({
               variant="outline"
               onClick={() => handleSubmit(true)}
               disabled={guardar.blocked || isCreatingNewSupplier || !canCreate || ivaPendiente}
-              className="rounded-full"
+              className="rounded-full max-sm:px-3 max-sm:text-xs"
               data-tour="po-wizard-save-draft"
             >
               {t('wizard.saveDraft')}
@@ -708,8 +722,8 @@ function PurchaseOrderForm({
             type="button"
             onClick={() => handleSubmit(false)}
             disabled={guardar.blocked || isCreatingNewSupplier || (!isEditMode && esperandoProveedor) || !canSubmit || ivaPendiente}
-            aria-describedby={!isEditMode && canCreate && !canUpdate ? 'po-confirm-permission' : undefined}
-            className="rounded-full"
+            aria-describedby={(isEditMode || canCreate) && !canUpdate ? 'po-confirm-permission' : undefined}
+            className="rounded-full max-sm:px-3 max-sm:text-xs"
             data-tour="po-wizard-submit"
           >
             {guardar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -725,13 +739,13 @@ function PurchaseOrderForm({
             {t('wizard.savingOrder')}
           </p>
         )}
-        {!isEditMode && canCreate && !canUpdate && (
+        {(isEditMode || canCreate) && !canUpdate && (
           <p id="po-confirm-permission" className="mb-4 text-sm text-muted-foreground">
-            {t('wizard.confirmPermissionRequired')}
+            {t(isEditMode ? 'wizard.editPermissionRequired' : 'wizard.confirmPermissionRequired')}
           </p>
         )}
         <Form {...form}>
-          <fieldset disabled={guardar.blocked || isCreatingNewSupplier} className="space-y-6">
+          <fieldset disabled={guardar.blocked || isCreatingNewSupplier} className="min-w-0 space-y-6">
             {/* Square-style Information Table */}
             <div className="overflow-hidden">
               <div className="bg-muted/50 px-4 py-3 mb-px">
@@ -740,105 +754,112 @@ function PurchaseOrderForm({
 
               <div className="divide-y divide-border/50">
                 {/* Nombre de proveedor */}
-                <div className="grid grid-cols-[200px_1fr]" data-tour="po-wizard-supplier">
+                <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]" data-tour="po-wizard-supplier">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Nombre de proveedor</div>
                   <div className="px-4 py-3 bg-background">
-                    <FormField
-                      control={form.control}
-                      name="supplierId"
-                      render={({ field }) => (
-                        <FormItem>
-                          <Popover
-                            open={supplierComboboxOpen && !guardar.blocked && !isCreatingNewSupplier}
-                            onOpenChange={next => setSupplierComboboxOpen(next && !guardar.blocked && !guardar.isSaving())}
-                            modal={true}
-                          >
-                            <PopoverTrigger asChild>
-                              {!selectedSupplier ? (
-                                <button type="button" className="text-muted-foreground hover:text-foreground text-sm text-left">
-                                  {esperandoProveedor ? t('wizard.selectedSupplierUnavailable') : 'Seleccionar proveedor'}
-                                </button>
-                              ) : (
-                                <div className="flex items-center justify-between w-full">
-                                  <span className="text-sm">{selectedSupplier.name}</span>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={e => {
-                                      e.stopPropagation()
-                                      if (guardar.isSaving()) return
-                                      form.setValue('supplierId', '')
-                                    }}
-                                    className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
-                                  >
-                                    Cambiar
-                                  </Button>
-                                </div>
-                              )}
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[400px] p-0" align="start">
-                              <Command shouldFilter={false}>
-                                <CommandInput
-                                  placeholder={t('wizard.searchSupplierPlaceholder')}
-                                  value={supplierSearchValue}
-                                  onValueChange={setSupplierSearchValue}
-                                />
-                                <CommandList>
-                                  <CommandEmpty>
-                                    <div className="py-6 text-center text-sm">
-                                      <p className="text-muted-foreground mb-3">{t('wizard.noSuppliersFound')}</p>
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={handleStartCreatingSupplier}
-                                        className="gap-2"
-                                      >
-                                        <Plus className="h-4 w-4" />
-                                        {t('wizard.createSupplier', { name: supplierSearchValue || '...' })}
-                                      </Button>
-                                    </div>
-                                  </CommandEmpty>
-                                  <CommandGroup>
-                                    {filteredSuppliers.map(supplier => (
-                                      <CommandItem
-                                        key={supplier.id}
-                                        value={supplier.id}
-                                        onSelect={() => {
-                                          if (guardar.isSaving()) return
-                                          form.setValue('supplierId', supplier.id)
-                                          form.clearErrors('supplierId')
-                                          setSupplierComboboxOpen(false)
-                                          setSupplierSearchValue('')
-                                        }}
-                                      >
-                                        <Check className={cn('mr-2 h-4 w-4', supplier.id === field.value ? 'opacity-100' : 'opacity-0')} />
-                                        <div className="flex-1">
-                                          <p className="font-medium">{supplier.name}</p>
-                                          {(supplier.email || supplier.phone) && (
-                                            <div className="flex gap-3 text-xs text-muted-foreground">
-                                              {supplier.email && <span>{supplier.email}</span>}
-                                              {supplier.phone && <span>{supplier.phone}</span>}
-                                            </div>
-                                          )}
-                                        </div>
-                                      </CommandItem>
-                                    ))}
-                                  </CommandGroup>
-                                </CommandList>
-                              </Command>
-                            </PopoverContent>
-                          </Popover>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                    {isEditMode ? (
+                      // D56: el SERVIDOR no cambia el proveedor de una orden ya creada; no se ofrece.
+                      <>
+                        <span className="text-sm">{selectedSupplier?.name ?? orderAtOpen?.supplier?.name}</span>
+                        <p className="mt-1 text-xs text-muted-foreground">{t('wizard.supplierLocked')}</p>
+                      </>
+                    ) : (
+                      <FormField
+                        control={form.control}
+                        name="supplierId"
+                        render={({ field }) => (
+                          <FormItem>
+                            <Popover
+                              open={supplierComboboxOpen && !guardar.blocked && !isCreatingNewSupplier}
+                              onOpenChange={next => setSupplierComboboxOpen(next && !guardar.blocked && !guardar.isSaving())}
+                              modal={true}
+                            >
+                              <PopoverTrigger asChild>
+                                {!selectedSupplier ? (
+                                  <button type="button" className="text-muted-foreground hover:text-foreground text-sm text-left">
+                                    {esperandoProveedor ? t('wizard.selectedSupplierUnavailable') : 'Seleccionar proveedor'}
+                                  </button>
+                                ) : (
+                                  <div className="flex items-center justify-between w-full">
+                                    <span className="text-sm">{selectedSupplier.name}</span>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      className="text-muted-foreground hover:text-foreground h-auto px-2 py-1 text-xs"
+                                    >
+                                      Cambiar
+                                    </Button>
+                                  </div>
+                                )}
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[400px] p-0" align="start">
+                                <Command shouldFilter={false}>
+                                  <CommandInput
+                                    placeholder={t('wizard.searchSupplierPlaceholder')}
+                                    value={supplierSearchValue}
+                                    onValueChange={setSupplierSearchValue}
+                                  />
+                                  <CommandList>
+                                    <CommandEmpty>
+                                      <div className="py-6 text-center text-sm">
+                                        <p className="text-muted-foreground mb-3">{t('wizard.noSuppliersFound')}</p>
+                                        {canCreate && (
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={handleStartCreatingSupplier}
+                                            className="gap-2"
+                                          >
+                                            <Plus className="h-4 w-4" />
+                                            {t('wizard.createSupplier', { name: supplierSearchValue || '...' })}
+                                          </Button>
+                                        )}
+                                      </div>
+                                    </CommandEmpty>
+                                    <CommandGroup>
+                                      {filteredSuppliers.map(supplier => (
+                                        <CommandItem
+                                          key={supplier.id}
+                                          value={supplier.id}
+                                          onSelect={() => {
+                                            if (guardar.isSaving()) return
+                                            form.setValue('supplierId', supplier.id)
+                                            form.clearErrors('supplierId')
+                                            setSupplierComboboxOpen(false)
+                                            setSupplierSearchValue('')
+                                          }}
+                                        >
+                                          <Check
+                                            className={cn('mr-2 h-4 w-4', supplier.id === field.value ? 'opacity-100' : 'opacity-0')}
+                                          />
+                                          <div className="flex-1">
+                                            <p className="font-medium">{supplier.name}</p>
+                                            {(supplier.email || supplier.phone) && (
+                                              <div className="flex gap-3 text-xs text-muted-foreground">
+                                                {supplier.email && <span>{supplier.email}</span>}
+                                                {supplier.phone && <span>{supplier.phone}</span>}
+                                              </div>
+                                            )}
+                                          </div>
+                                        </CommandItem>
+                                      ))}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
                   </div>
                 </div>
 
                 {/* Enviar a */}
-                <div className="grid grid-cols-[200px_1fr]">
+                <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Enviar a</div>
                   <div className="px-4 py-3 bg-background">
                     <div className="flex items-center justify-between">
@@ -879,7 +900,7 @@ function PurchaseOrderForm({
                 </div>
 
                 {/* Fecha prevista */}
-                <div className="grid grid-cols-[200px_1fr]">
+                <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Fecha prevista</div>
                   <div className="px-4 py-3 bg-background">
                     <FormField
@@ -918,7 +939,7 @@ function PurchaseOrderForm({
                 </div>
 
                 {/* Notas */}
-                <div className="grid grid-cols-[200px_1fr]">
+                <div className="grid grid-cols-1 sm:grid-cols-[200px_1fr]">
                   <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Notas</div>
                   <div className="px-4 py-3 bg-background">
                     <FormField
@@ -1028,7 +1049,7 @@ function PurchaseOrderForm({
                             <FormField
                               control={form.control}
                               name={`items.${index}.quantityOrdered`}
-                              render={({ field }) => (
+                              render={({ field, fieldState }) => (
                                 <FormItem>
                                   <FormControl>
                                     <div className="w-28">
@@ -1036,7 +1057,11 @@ function PurchaseOrderForm({
                                         maxDecimales={3}
                                         placeholder="0"
                                         value={field.value}
-                                        onChange={field.onChange}
+                                        error={fieldState.error?.message}
+                                        onChange={n => {
+                                          if (fieldState.error) form.clearErrors(field.name)
+                                          field.onChange(n)
+                                        }}
                                         onBlur={field.onBlur}
                                         name={field.name}
                                         ref={field.ref}
@@ -1058,7 +1083,6 @@ function PurchaseOrderForm({
                                       />
                                     </div>
                                   </FormControl>
-                                  <FormMessage />
                                 </FormItem>
                               )}
                             />
@@ -1067,21 +1091,24 @@ function PurchaseOrderForm({
                             <FormField
                               control={form.control}
                               name={`items.${index}.unitPrice`}
-                              render={({ field }) => (
+                              render={({ field, fieldState }) => (
                                 <FormItem>
                                   <FormControl>
                                     <CampoNumero
                                       maxDecimales={8}
                                       placeholder="0.00"
                                       value={field.value}
-                                      onChange={field.onChange}
+                                      error={fieldState.error?.message}
+                                      onChange={n => {
+                                        if (fieldState.error) form.clearErrors(field.name)
+                                        field.onChange(n)
+                                      }}
                                       onBlur={field.onBlur}
                                       name={field.name}
                                       ref={field.ref}
                                       className="w-24"
                                     />
                                   </FormControl>
-                                  <FormMessage />
                                 </FormItem>
                               )}
                             />
