@@ -75,6 +75,8 @@ vi.mock('@stripe/react-stripe-js', () => ({
   useElements: () => ({ secret: secretMontado.actual }),
 }))
 vi.mock('react-i18next', () => import('./traduccionesDePrueba'))
+const plazoDeLaLanding = vi.hoisted(() => ({ valor: 'annual' as 'monthly' | 'annual' }))
+vi.mock('@/lib/plazoDeLaLanding', () => ({ leerPlazoDeLaLanding: () => plazoDeLaLanding.valor }))
 // Las tarjetas leen la oferta vigente para recortar sus viñetas; aquí, la v1 de siempre (sin listas del editor).
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
@@ -208,6 +210,7 @@ const CUERPO_PRO_SIN_TARJETA = {
 
 beforeEach(() => {
   toastEstable.mockReset()
+  plazoDeLaLanding.valor = 'annual'
   getPublicBasicPlan.mockReset().mockResolvedValue(null)
   activatePlan.mockReset()
   saveStep.mockReset().mockResolvedValue({})
@@ -374,17 +377,17 @@ describe('con la versión del editor: sin tarjeta', () => {
     })
   })
 
-  it('si el SERVIDOR recupera una prueba con OTRO plazo (intento anterior sin respuesta), se dice cuál quedó y se guarda ése', async () => {
-    activatePlan.mockResolvedValue(exito({ sinTarjeta: true, interval: 'monthly' }))
+  it('si el SERVIDOR recupera un plan con OTRO plazo o plan (intento anterior sin respuesta), se dice cuál quedó y se guarda ése', async () => {
+    activatePlan.mockResolvedValue(exito({ sinTarjeta: true, tier: 'PREMIUM', interval: 'monthly' }))
     pintar(quoteCon(ofertaCon()))
     const user = await abrir('Pro')
     await within(ventana()).findByText(/por un año completo/)
     await user.click(within(ventana()).getByRole('button', { name: 'Empezar mis 14 días gratis' }))
     await waitFor(() => expect(onActivated).toHaveBeenCalledTimes(1))
     expect(toastEstable).toHaveBeenCalledWith({
-      title: 'Tu prueba ya estaba creada con pago mensual. En «Tu plan» ves cuánto se cobrará.',
+      title: 'Ya tenías un plan en curso: quedó Premium con pago mensual. En «Tu plan» ves cuánto se cobrará.',
     })
-    expect(onActivated.mock.calls[0][1]).toMatchObject({ interval: 'monthly' })
+    expect(onActivated.mock.calls[0][1]).toMatchObject({ tier: 'PREMIUM', interval: 'monthly' })
   })
 
   it('con una campaña a la vista, el otro plan sin tarjeta se anuncia y se activa mensual', async () => {
@@ -400,6 +403,13 @@ describe('con la versión del editor: sin tarjeta', () => {
     await screen.findByRole('button', { name: 'Elegir Pro' })
     expect(screen.queryByText(/al año/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Anual' })).not.toBeInTheDocument()
+  })
+
+  it('si en la página de precios eligió «Mensual», el alta arranca en «Mensual»', async () => {
+    plazoDeLaLanding.valor = 'monthly'
+    pintar(quoteCon(ofertaCon()))
+    expect(await screen.findByRole('button', { name: 'Mensual' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Luego $799.00 + IVA = $926.84 al mes')).toBeInTheDocument()
   })
 
   it('sin ningún plan sin tarjeta con anual no hay interruptor', async () => {

@@ -45,6 +45,7 @@ import { formatMXN } from '../offer/formatMXN'
 import { textoDeRechazo } from '../offer/mensajeDeRechazo'
 import { expectedStandardFirstChargeCents, opcionDelAlta } from '../offer/standardQuote'
 import { useToast } from '@/hooks/use-toast'
+import { leerPlazoDeLaLanding } from '@/lib/plazoDeLaLanding'
 import { marcaLegible } from '../offer/marcaLegible'
 import { textoDePrecio } from '../offer/textoDePrecio'
 import { BACKEND_STEP_BY_ID } from '../stepRegistry'
@@ -288,7 +289,7 @@ export function OfferStep({
   const ventanaDeOferta = !!planElegido && !esBasico && mostrarOferta && planElegido === oferta!.planTier
   // 🔴 El plazo con el que nace la prueba SIN tarjeta («Anual» de entrada, founder 10-dic). Con tarjeta, campaña o Básico este alta
   // cobra por mes. `plazoDe` es el único que lo decide: la tarjeta, la ventana y el cuerpo que se manda salen de aquí.
-  const [plazo, setPlazo] = useState<'monthly' | 'annual'>('annual')
+  const [plazo, setPlazo] = useState<'monthly' | 'annual'>(() => leerPlazoDeLaLanding())
   const admiteAnual = (tier: PlanDePago) =>
     !mostrarOferta && ofertaDelAlta?.planes[tier]?.requiresCard === false && !!opcionDelAlta(planQuote, tier, 'annual')
   const plazoDe = (tier: PlanDePago) => (admiteAnual(tier) ? plazo : 'monthly')
@@ -441,11 +442,15 @@ export function OfferStep({
         reintentos.current = 0
         setDesenlace({ tipo: 'nada' })
 
-        // 🔴 El SERVIDOR puede recuperar la prueba de un intento anterior que se quedó sin respuesta, con OTRO plazo que el que
-        // esta pantalla acaba de mandar: se dice cuál quedó y se guarda ése, no el pedido.
-        if (result.interval && result.interval !== plan.interval) {
-          toast({ title: t(result.interval === 'annual' ? 'plans.recoveredAnnual' : 'plans.recoveredMonthly') })
-          plan = { ...plan, interval: result.interval }
+        // 🔴 El SERVIDOR puede recuperar el plan de un intento anterior que se quedó sin respuesta (recarga, otra pestaña), con
+        // OTRO plan o plazo que el que esta pantalla acaba de mandar: se dice cuál quedó y se guarda ése, no el pedido (founder,
+        // 10-dic: «A», avisar en vez de rechazar en el SERVIDOR).
+        const tierReal = result.tier === 'PRO' || result.tier === 'PREMIUM' ? result.tier : plan.tier
+        const intervalReal = result.interval ?? plan.interval
+        if (tierReal !== plan.tier || intervalReal !== plan.interval) {
+          const nombreReal = (tierReal !== 'FREE' && ofertaDelAlta?.planes[tierReal]?.displayName) || NOMBRE_DEL_PLAN[tierReal as PlanDePago]
+          toast({ title: t(intervalReal === 'annual' ? 'plans.recoveredAnnual' : 'plans.recoveredMonthly', { plan: nombreReal }) })
+          plan = { ...plan, tier: tierReal, interval: intervalReal }
         }
 
         // Respaldo del paso 10 — SOLO aquí, con el cobro ya confirmado.
@@ -614,7 +619,7 @@ export function OfferStep({
         return { ok: false, mensaje }
       }
     },
-    [caerAEstandar, marcarCobroEnCurso, onActivated, onRefreshProgress, organizationId, t, terminarPorPrueba, toast],
+    [caerAEstandar, marcarCobroEnCurso, ofertaDelAlta, onActivated, onRefreshProgress, organizationId, t, terminarPorPrueba, toast],
   )
 
   const pagarLaOferta = useCallback(
