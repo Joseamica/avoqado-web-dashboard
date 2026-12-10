@@ -398,7 +398,7 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
     pintar(<TiendasList />, { params: { orgId: 'o1' } })
     await unaVueltaAlLazo()
     expect(seVe('Total tiendas')).toBe(false)
-    expect(seVe('Ventas · últimos 30 días')).toBe(false)
+    expect(seVe('Ventas · 30 días')).toBe(false)
     expect(seVe(/\$0/)).toBe(false)
     expect(seVe('No hay tiendas')).toBe(false)
     expect(screen.getByPlaceholderText('Buscar tiendas...')).toBeInTheDocument()
@@ -2248,8 +2248,9 @@ describe('Panel de organización · cifras y menú', () => {
     enOrg(<TiendasList />)
     await screen.findByText('Tienda Norte')
     expect(seVe(/Ventas hoy/)).toBe(false)
-    // La tarjeta de arriba y la de cada tienda.
-    expect(screen.getAllByText('Ventas · últimos 30 días')).toHaveLength(3)
+    // La tarjeta de arriba (corta: en teléfono es angosta) y la de cada tienda.
+    expect(screen.getByText('Ventas · 30 días')).toBeTruthy()
+    expect(screen.getAllByText('Ventas · últimos 30 días')).toHaveLength(2)
   })
 
   it('Sucursales (vista clásica): el total de personal no repite', async () => {
