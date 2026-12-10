@@ -96,6 +96,8 @@ export default function AutoReorderSettings() {
     mutationFn: () => runAutoReorderNow(venueId!),
     networkMode: 'always',
     retry: false,
+    // La lista «Esto se re-ordenaría hoy» ya no vale: lo recién pedido sale como pedido.
+    onSettled: () => releer(),
     onSuccess: r => {
       void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
       // D46: lo que no se pidió porque el pedido a su proveedor queda bajo su mínimo se dice, para que no se dé por pedido.
@@ -245,6 +247,9 @@ export default function AutoReorderSettings() {
 
         <div className="rounded-2xl border border-input bg-card p-6">
           <h3 className="text-sm font-semibold text-foreground">{t('autoReorder.previewTitle')}</h3>
+          {!data.config.enabled && data.preview.items.length > 0 && (
+            <p className="mt-1 text-xs text-muted-foreground">{t('autoReorder.previewDisabled')}</p>
+          )}
           {isLoading ? null : !data?.preview.items.length ? (
             <p className="mt-2 text-sm text-muted-foreground">{t('autoReorder.previewEmpty')}</p>
           ) : (
@@ -266,9 +271,17 @@ export default function AutoReorderSettings() {
                       })}
                     </p>
                   )}
+                  {it.skippedReason && it.skippedReason !== 'BELOW_MINIMUM' && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{t(`autoReorder.skipped.${it.skippedReason}`)}</p>
+                  )}
                 </li>
               ))}
             </ul>
+          )}
+          {data.preview.totalSuggestions > data.preview.items.length && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {t('autoReorder.previewMore', { count: data.preview.totalSuggestions - data.preview.items.length })}
+            </p>
           )}
         </div>
       </div>

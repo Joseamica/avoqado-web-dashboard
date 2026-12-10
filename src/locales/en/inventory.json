@@ -1477,6 +1477,18 @@
     "runNowOverCap_one": "{{count}} item was left out by the daily cap.",
     "runNowOverCap_other": "{{count}} items were left out by the daily cap.",
     "belowSupplierMinimum": "Below the minimum order of {{supplier}}: {{missing}} short. Not ordered until it is reached.",
+    "previewDisabled": "Auto reorder is off: this is what would be ordered once you turn it on.",
+    "previewMore_one": "And {{count}} more item.",
+    "previewMore_other": "And {{count}} more items.",
+    "skipped": {
+      "NO_SUPPLIER": "Not ordered: no supplier has a price for it.",
+      "NO_QUANTITY": "Not ordered: there is no quantity to order.",
+      "UNUSABLE_PRICE": "Not ordered: its supplier's price is in another unit or is zero.",
+      "OPEN_ORDER": "Already ordered: it has an open purchase order.",
+      "REJECTED_ORDER": "Not ordered: its purchase order was rejected less than 14 days ago.",
+      "LOW_URGENCY": "Not ordered: its urgency is below the minimum.",
+      "DAILY_CAP": "Not ordered today: it does not fit in the daily spending cap."
+    },
     "urgency": {
       "LOW": "Low",
       "MEDIUM": "Medium",

@@ -255,7 +255,7 @@ export function usePurchaseOrderSave<T>({
         </div>
       </div>
     ) : uncertain ? (
-      <div role="alert" className="space-y-2">
+      <div role="alert" className="mb-4 space-y-2">
         <p>{t('messages.unconfirmedSave')}</p>
         <Button type="button" variant="outline" disabled={mutation.isPending} onClick={() => submit(uncertain)} data-tour="po-retry-save">
           {t('messages.retrySave')}
