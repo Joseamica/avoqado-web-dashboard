@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Controller, useFieldArray, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -172,15 +172,27 @@ function OperationDialog({
   const { fields, replace } = useFieldArray({ control: form.control, name: 'items' })
   const watchedItems = form.watch('items')
 
-  // Si el traslado se actualiza con la ventana abierta (otra persona recibió o cerró algo), se quitan los renglones que ya no
-  // tienen saldo y se respeta lo que la persona ya tecleó en los demás: un 0 no regresa solo (hz:35560d5d:D3).
+  // Si el traslado se actualiza con la ventana abierta (otra persona recibió o cerró algo): se quitan los renglones que ya no
+  // tienen saldo; lo que la persona tecleó se respeta (un 0 no regresa solo) y lo que llenó el panel se actualiza (hz:35560d5d:D3).
+  const llenadoAnterior = useRef(defaults)
   useEffect(() => {
+    if (llenadoAnterior.current === defaults) return
     const tecleado = form.getValues('items')
+    const anterior = llenadoAnterior.current
+    llenadoAnterior.current = defaults
     replace(defaults.map(renglon => {
       const previo = tecleado.find(item => item.itemId === renglon.itemId)
-      return previo ? { ...renglon, quantity: previo.quantity, reason: previo.reason ?? renglon.reason, shortfallReason: previo.shortfallReason } : renglon
+      const lleno = anterior.find(item => item.itemId === renglon.itemId)
+      if (!previo || !lleno) return renglon
+      const motivoTecleado = previo.reason !== lleno.reason
+      return {
+        ...renglon,
+        quantity: Number(previo.quantity) !== Number(lleno.quantity) ? previo.quantity : renglon.quantity,
+        reason: motivoTecleado && previo.reason && varianceAvailable(transfer, transfer.items.find(item => item.id === renglon.itemId)!, previo.reason) > 0 ? previo.reason : renglon.reason,
+        shortfallReason: previo.shortfallReason,
+      }
     }))
-  }, [defaults, form, replace])
+  }, [defaults, form, replace, transfer])
 
   const submit = form.handleSubmit(values => {
     let valid = true
