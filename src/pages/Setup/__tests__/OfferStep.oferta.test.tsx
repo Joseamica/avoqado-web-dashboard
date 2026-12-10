@@ -208,6 +208,7 @@ const CUERPO_PRO_SIN_TARJETA = {
 
 beforeEach(() => {
   toastEstable.mockReset()
+  localStorage.clear()
   getPublicBasicPlan.mockReset().mockResolvedValue(null)
   activatePlan.mockReset()
   saveStep.mockReset().mockResolvedValue({})
@@ -385,6 +386,23 @@ describe('con la versión del editor: sin tarjeta', () => {
       title: 'Tu prueba ya estaba creada con pago mensual. En «Tu plan» ves cuánto se cobrará.',
     })
     expect(onActivated.mock.calls[0][1]).toMatchObject({ interval: 'monthly' })
+  })
+
+  it('🔴 el plazo se guarda ANTES de mandarlo: tras recargar con el intento sin cerrar sale el mismo y no se puede cambiar', async () => {
+    activatePlan.mockReturnValue(new Promise(() => {}))
+    const primera = pintar(quoteCon(ofertaCon()))
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Mensual' }))
+    await abrir('Pro', user)
+    await within(ventana()).findByText(/pon tu tarjeta antes/)
+    await user.click(within(ventana()).getByRole('button', { name: 'Empezar mis 14 días gratis' }))
+    await waitFor(() => expect(activatePlan).toHaveBeenCalledTimes(1))
+    primera.unmount()
+
+    pintar(quoteCon(ofertaCon()), { activacionEnCurso: true })
+    await screen.findByRole('button', { name: 'Elegir Pro' })
+    expect(screen.getByText('Luego $799.00 + IVA = $926.84 al mes')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Anual' })).not.toBeInTheDocument()
   })
 
   it('con una campaña a la vista, el otro plan sin tarjeta se anuncia y se activa mensual', async () => {

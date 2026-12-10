@@ -288,7 +288,11 @@ export function OfferStep({
   const ventanaDeOferta = !!planElegido && !esBasico && mostrarOferta && planElegido === oferta!.planTier
   // 🔴 El plazo con el que nace la prueba SIN tarjeta («Anual» de entrada, founder 10-dic). Con tarjeta, campaña o Básico este alta
   // cobra por mes. `plazoDe` es el único que lo decide: la tarjeta, la ventana y el cuerpo que se manda salen de aquí.
-  const [plazo, setPlazo] = useState<'monthly' | 'annual'>('annual')
+  // El plazo mandado se guarda ANTES del envío: con un intento sin cerrar (recarga u otra pestaña) sale ése y no se cambia,
+  // porque el SERVIDOR recupera la prueba ya creada.
+  const llaveDelPlazo = `alta-plazo:${organizationId}`
+  const [plazoEnCurso] = useState(() => (activacionEnCurso ? localStorage.getItem(llaveDelPlazo) : null))
+  const [plazo, setPlazo] = useState<'monthly' | 'annual'>(plazoEnCurso === 'monthly' ? 'monthly' : 'annual')
   const admiteAnual = (tier: PlanDePago) =>
     !mostrarOferta && ofertaDelAlta?.planes[tier]?.requiresCard === false && !!opcionDelAlta(planQuote, tier, 'annual')
   const plazoDe = (tier: PlanDePago) => (admiteAnual(tier) ? plazo : 'monthly')
@@ -747,9 +751,10 @@ export function OfferStep({
         sinTarjeta: true,
         acceptedAt: new Date().toISOString(),
       }
+      localStorage.setItem(llaveDelPlazo, interval)
       await cobrar(cuerpo, plan)
     },
-    [cobrar, idioma, planQuote, t],
+    [cobrar, idioma, llaveDelPlazo, planQuote, t],
   )
 
   // Abrir la ventana de un plan. Con un cobro sin cerrar no se elige otro (las tarjetas ya están apagadas).
@@ -1134,7 +1139,7 @@ export function OfferStep({
           bloqueado={pagoEnVuelo}
           onElegir={tier => elegir(tier)}
           plazo={hayPlazo ? plazo : 'monthly'}
-          onPlazo={hayPlazo ? setPlazo : undefined}
+          onPlazo={hayPlazo && !plazoEnCurso ? setPlazo : undefined}
           planBasico={planBasico}
           basicoRecomendado={basicoRecomendado}
           onElegirBasico={() => elegir('PRO', true)}
