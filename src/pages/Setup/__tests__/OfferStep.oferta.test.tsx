@@ -200,9 +200,9 @@ async function abrir(plan: 'Pro' | 'Premium', user = userEvent.setup(), conTarje
 
 const CUERPO_PRO_SIN_TARJETA = {
   tier: 'PRO',
-  interval: 'monthly',
+  interval: 'annual',
   payNow: false,
-  offer: { kind: 'STANDARD_SIN_TARJETA', expectedFirstChargeCents: 0, quoteToken: 'tok-pro-mes' },
+  offer: { kind: 'STANDARD_SIN_TARJETA', expectedFirstChargeCents: 0, quoteToken: 'tok-pro-anual' },
   language: 'es',
 }
 
@@ -322,12 +322,12 @@ describe('con la versión del editor: con tarjeta', () => {
     expect(within(v).getByText('Si tu cuenta tiene saldo a favor o pendiente en Stripe, se aplica en tu recibo.')).toBeInTheDocument()
     conTarjeta.unmount()
 
-    // Sin tarjeta (con una guardada): el MISMO precio de la versión, con la misma nota.
+    // Sin tarjeta (con una guardada): el precio ANUAL de la versión («Anual» viene elegido), con la misma nota.
     tarjetaDeLaPrueba.mockResolvedValue({ tarjeta: { id: 'pm_guardada', brand: 'visa', last4: '4242' } })
     pintar(quoteCon(ofertaCon()))
     await abrir('Pro')
     v = ventana()
-    expect(await within(v).findByText(/se cobrarán \$926\.84 en tu tarjeta/)).toBeInTheDocument()
+    expect(await within(v).findByText(/se cobrarán \$9,268\.40 por un año completo en tu tarjeta/)).toBeInTheDocument()
     expect(within(v).getByText('Si tu cuenta tiene saldo a favor o pendiente en Stripe, se aplica en tu recibo.')).toBeInTheDocument()
   })
 })
@@ -357,6 +357,29 @@ describe('con la versión del editor: la ventana abierta pasa de sin tarjeta a c
 })
 
 describe('con la versión del editor: sin tarjeta', () => {
+  it('«Mensual»: la prueba sin tarjeta nace mensual, con su comprobante y sin hablar de un año', async () => {
+    activatePlan.mockResolvedValue(exito({ sinTarjeta: true }))
+    pintar(quoteCon(ofertaCon()))
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Mensual' }))
+    await abrir('Pro', user)
+    expect(await within(ventana()).findByText(/si no, ese día tu negocio sigue en Gratis/)).toBeInTheDocument()
+    expect(within(ventana()).queryByText(/año completo/)).not.toBeInTheDocument()
+    await user.click(within(ventana()).getByRole('button', { name: 'Empezar mis 14 días gratis' }))
+    await waitFor(() => expect(activatePlan).toHaveBeenCalledTimes(1))
+    expect(activatePlan).toHaveBeenCalledWith('org_1', {
+      ...CUERPO_PRO_SIN_TARJETA,
+      interval: 'monthly',
+      offer: { ...CUERPO_PRO_SIN_TARJETA.offer, quoteToken: 'tok-pro-mes' },
+    })
+  })
+
+  it('sin ningún plan sin tarjeta con anual no hay interruptor', async () => {
+    pintar(quoteCon(ofertaCon({ PRO: { ...PRO_SIN_TARJETA, annual: null } })))
+    await screen.findByRole('button', { name: 'Elegir Pro' })
+    expect(screen.queryByRole('button', { name: 'Anual' })).not.toBeInTheDocument()
+  })
+
   it('🔴 Pro sin tarjeta: la ventana no monta el formulario de tarjeta; «Empezar mis 14 días gratis» manda offer.kind STANDARD_SIN_TARJETA, sin paymentMethodId, con su quoteToken; con el 200, guarda el respaldo con sinTarjeta y avanza', async () => {
     activatePlan.mockResolvedValue(
       exito({ trialModality: 'RENEWS_AS_PRO', trialEndsAt: FIN_PRO, sinTarjeta: true, tarjetaQueCobrara: null }),
@@ -373,7 +396,7 @@ describe('con la versión del editor: sin tarjeta', () => {
     expect(screen.queryByTestId('payment-element')).not.toBeInTheDocument()
     expect(
       await within(v).findByText(
-        'Tu prueba termina el 15 de diciembre. Para seguir con Pro, pon tu tarjeta antes en «Tu plan»; si no, ese día tu negocio sigue en Gratis. No te pedimos tarjeta ahora.',
+        'Tu prueba termina el 15 de diciembre. Para seguir con Pro, pon tu tarjeta antes en «Tu plan»: se cobrarán $9,268.40 por un año completo. Si no la pones, ese día tu negocio sigue en Gratis. No te pedimos tarjeta ahora.',
       ),
     ).toBeInTheDocument()
 
@@ -384,7 +407,7 @@ describe('con la versión del editor: sin tarjeta', () => {
     // El respaldo del paso 10 va DESPUÉS del 200, con la marca de la prueba sin tarjeta.
     await waitFor(() =>
       expect(saveStep).toHaveBeenCalledWith('org_1', 10, {
-        plan: expect.objectContaining({ tier: 'PRO', interval: 'monthly', payNow: false, sinTarjeta: true }),
+        plan: expect.objectContaining({ tier: 'PRO', interval: 'annual', payNow: false, sinTarjeta: true }),
       }),
     )
     expect(saveStep.mock.calls[0][2].plan).not.toHaveProperty('paymentMethodId')
@@ -393,7 +416,7 @@ describe('con la versión del editor: sin tarjeta', () => {
     expect(confirmSetup).not.toHaveBeenCalled()
   })
 
-  it('🔴 b2-r7 #1 / b2-r8 (el caso de Codex): progress se leyó sin tarjeta; al abrir la ventana, tarjetaDeLaPrueba ya trae ••••4242 → la ventana dice ANTES de confirmar «se cobrarán $926.84 en tu tarjeta Visa ••••4242…» y el cuerpo no lleva nada de la tarjeta', async () => {
+  it('🔴 b2-r7 #1 / b2-r8 (el caso de Codex): progress se leyó sin tarjeta; al abrir la ventana, tarjetaDeLaPrueba ya trae ••••4242 → la ventana dice ANTES de confirmar «se cobrarán $9,268.40 por un año completo en tu tarjeta Visa ••••4242…» y el cuerpo no lleva nada de la tarjeta', async () => {
     tarjetaDeLaPrueba.mockResolvedValue({ tarjeta: { id: 'pm_guardada', brand: 'visa', last4: '4242' } })
     activatePlan.mockResolvedValue(exito({ sinTarjeta: true }))
     pintar(quoteCon(ofertaCon()))
@@ -405,7 +428,7 @@ describe('con la versión del editor: sin tarjeta', () => {
     const v = ventana()
     expect(
       await within(v).findByText(
-        'Al terminar tu prueba el 15 de diciembre se cobrarán $926.84 en tu tarjeta Visa ••••4242; puedes quitarla o cambiarla antes en la página de Stripe desde «Tu plan».',
+        'Al terminar tu prueba el 15 de diciembre se cobrarán $9,268.40 por un año completo en tu tarjeta Visa ••••4242; puedes quitarla o cambiarla antes en la página de Stripe desde «Tu plan».',
       ),
     ).toBeInTheDocument()
     expect(tarjetaDeLaPrueba).toHaveBeenCalledTimes(1)

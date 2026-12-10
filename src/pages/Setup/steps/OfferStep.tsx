@@ -284,8 +284,16 @@ export function OfferStep({
   const mostrarOferta = !!oferta && !verEstandar
   // La ventana abierta es la de la campaña (cuerpo LAUNCH), no la de un plan de la lista.
   const ventanaDeOferta = !!planElegido && !esBasico && mostrarOferta && planElegido === oferta!.planTier
+  // 🔴 El plazo con el que nace la prueba SIN tarjeta («Anual» de entrada, founder 10-dic). Con tarjeta, campaña o Básico este alta
+  // cobra por mes. `plazoDe` es el único que lo decide: la tarjeta, la ventana y el cuerpo que se manda salen de aquí.
+  const [plazo, setPlazo] = useState<'monthly' | 'annual'>('annual')
+  const admiteAnual = (tier: PlanDePago) =>
+    !mostrarOferta && ofertaDelAlta?.planes[tier]?.requiresCard === false && !!opcionDelAlta(planQuote, tier, 'annual')
+  const plazoDe = (tier: PlanDePago) => (admiteAnual(tier) ? plazo : 'monthly')
+  const hayPlazo = (['PRO', 'PREMIUM'] as const).some(admiteAnual)
   // Planes editables: la opción cotizada (y firmada) de la ventana abierta. Sin versión del editor, `null`.
-  const opcionElegida = planElegido && ofertaDelAlta && !ventanaDeOferta ? opcionDelAlta(planQuote, planElegido, 'monthly') : null
+  const opcionElegida =
+    planElegido && ofertaDelAlta && !ventanaDeOferta ? opcionDelAlta(planQuote, planElegido, plazoDe(planElegido)) : null
   const planCotizado = planElegido && ofertaDelAlta ? ofertaDelAlta.planes[planElegido] : null
   // La prueba SIN tarjeta: su ventana no monta el formulario de Stripe ni pide un SetupIntent.
   const ventanaSinTarjeta = !!opcionElegida && planCotizado?.requiresCard === false
@@ -706,9 +714,9 @@ export function OfferStep({
    * nada de la tarjeta que enseñó la ventana: esa sólo informa.
    */
   const empezarSinTarjeta = useCallback(
-    async (tier: PlanDePago) => {
+    async (tier: PlanDePago, interval: 'monthly' | 'annual') => {
       if (cobroEnCursoRef.current) return
-      const opcion = opcionDelAlta(planQuote, tier, 'monthly')
+      const opcion = opcionDelAlta(planQuote, tier, interval)
       if (!opcion) {
         setDesenlace({
           tipo: 'rechazo',
@@ -718,14 +726,14 @@ export function OfferStep({
       }
       const cuerpo: ActivatePlanSinTarjetaBody = {
         tier,
-        interval: 'monthly',
+        interval,
         payNow: false,
         offer: { kind: 'STANDARD_SIN_TARJETA', expectedFirstChargeCents: 0, quoteToken: opcion.quoteToken },
         language: idioma,
       }
       const plan: NonNullable<SetupData['plan']> = {
         tier,
-        interval: 'monthly',
+        interval,
         payNow: false,
         sinTarjeta: true,
         acceptedAt: new Date().toISOString(),
@@ -984,6 +992,8 @@ export function OfferStep({
     const finTexto = fin && !Number.isNaN(fin.getTime()) ? formatearFecha(fin) : ''
     if (!planCotizado.requiresCard) {
       const tarjeta = lecturaDeTarjeta.estado === 'lista' ? lecturaDeTarjeta.tarjeta : undefined
+      // Anual: antes de aceptar se dice el monto y que es un año completo.
+      const anual = !!planElegido && plazoDe(planElegido) === 'annual'
       return {
         titulo: t('plans.noCardTitle', { plan: nombre }),
         subtitulo: t('plans.noCardSubtitle', { count: planCotizado.trialDays }),
@@ -991,14 +1001,14 @@ export function OfferStep({
         primerCobro: undefined,
         // §18: se avisa ANTES de confirmar qué tarjeta se cobraría; sin saberlo (cargando o fallida), no se dice nada.
         legal: tarjeta
-          ? t('plans.noCardWithCardLegal', {
+          ? t(anual ? 'plans.noCardWithCardLegalAnnual' : 'plans.noCardWithCardLegal', {
               fecha: finTexto,
               monto: precio,
               brand: marcaLegible(tarjeta.brand) ?? '',
               last4: tarjeta.last4 ?? '',
             }).replace(/\s{2,}/g, ' ')
           : tarjeta === null
-            ? t('plans.noCardLegal', { fecha: finTexto, plan: nombre })
+            ? t(anual ? 'plans.noCardLegalAnnual' : 'plans.noCardLegal', { fecha: finTexto, plan: nombre, monto: precio })
             : '',
         boton: t('plans.startNoCard', { count: planCotizado.trialDays }),
       }
@@ -1114,6 +1124,8 @@ export function OfferStep({
           planQuote={planQuote}
           bloqueado={pagoEnVuelo}
           onElegir={tier => elegir(tier)}
+          plazo={plazo}
+          onPlazo={hayPlazo ? setPlazo : undefined}
           planBasico={planBasico}
           basicoRecomendado={basicoRecomendado}
           onElegirBasico={() => elegir('PRO', true)}
@@ -1231,7 +1243,7 @@ export function OfferStep({
               disabled={pagoBloqueado || lecturaDeTarjeta.estado !== 'lista'}
               aria-busy={cobroEnCurso}
               onClick={() => {
-                if (lecturaDeTarjeta.estado === 'lista' && planElegido) void empezarSinTarjeta(planElegido)
+                if (lecturaDeTarjeta.estado === 'lista' && planElegido) void empezarSinTarjeta(planElegido, plazoDe(planElegido))
               }}
               className="h-12 rounded-full text-base transition-transform duration-150 ease-out active:scale-[0.98]"
             >

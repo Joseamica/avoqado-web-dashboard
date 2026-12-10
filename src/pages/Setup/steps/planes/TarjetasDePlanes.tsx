@@ -128,6 +128,9 @@ interface TarjetasDePlanesProps {
   /** El Básico llega recomendado (`hybridOffer=plan-basico`): queda marcado y Pro pierde su «Recomendado». */
   basicoRecomendado?: boolean
   onElegirBasico?: () => void
+  /** El plazo de la prueba SIN tarjeta. Con `onPlazo` se pinta el interruptor Mensual/Anual. */
+  plazo?: 'monthly' | 'annual'
+  onPlazo?: (plazo: 'monthly' | 'annual') => void
 }
 
 /**
@@ -147,6 +150,8 @@ export function TarjetasDePlanes({
   planBasico,
   basicoRecomendado = false,
   onElegirBasico,
+  plazo = 'monthly',
+  onPlazo,
 }: TarjetasDePlanesProps) {
   const { t, i18n } = useTranslation('setup')
   const esCelular = useIsMobile()
@@ -197,6 +202,31 @@ export function TarjetasDePlanes({
 
   return (
     <div className="flex flex-col items-center gap-3">
+      {onPlazo && (
+        // El mismo control segmentado del selector de planes (`PlanPicker`).
+        <div
+          role="group"
+          aria-label={t('plans.intervalLabel')}
+          data-tour="setup-plan-interval"
+          className="mb-3 inline-flex rounded-full border border-input bg-muted/60 p-1"
+        >
+          {(['monthly', 'annual'] as const).map(valor => (
+            <button
+              key={valor}
+              type="button"
+              aria-pressed={plazo === valor}
+              disabled={bloqueado}
+              onClick={() => onPlazo(valor)}
+              className={cn(
+                'cursor-pointer rounded-full px-4 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50',
+                plazo === valor ? 'bg-foreground text-background' : 'text-muted-foreground',
+              )}
+            >
+              {t(valor === 'monthly' ? 'plans.intervalMonthly' : 'plans.intervalAnnual')}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-3">
         {orden.map(plan => {
           const destacada = plan === planDestacado && !basicoRecomendado
@@ -274,9 +304,9 @@ export function TarjetasDePlanes({
                       {oferta && <span className="text-sm font-normal text-muted-foreground"> · {t('plans.withoutOffer')}</span>}
                     </p>
                     {mensual &&
-                      (!cotizado.requiresCard && cotizado.annual ? (
-                        // Sin tarjeta no se cobra nada aquí y el plazo se elige al contratar en «Tu plan»: primero el anual,
-                        // que la LANDING trae elegido. Con tarjeta este alta cobra por mes, así que ahí no se ofrece.
+                      (plazo === 'annual' && !cotizado.requiresCard && cotizado.annual ? (
+                        // La prueba nacerá anual: el total del año y, debajo, el mensual para comparar. Con tarjeta este alta
+                        // cobra por mes, así que ahí no se ofrece.
                         <>
                           <p className="text-sm text-muted-foreground">
                             {t('plans.thenPerYear', { price: textoDePrecio(t, cotizado.annual.precioCents, cotizado.annual.netCents) })}
