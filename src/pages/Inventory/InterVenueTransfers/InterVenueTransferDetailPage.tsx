@@ -168,11 +168,19 @@ function OperationDialog({
     return varianceItems
   }, [kind, transfer])
 
-  // Las cantidades se llenan una sola vez, al abrir la ventana (se monta de nuevo en cada apertura). Si el traslado se
-  // actualiza con la ventana abierta, no se vuelven a llenar: un 0 que la persona dejó no regresa solo (hz:35560d5d:D3).
   const form = useForm<OperationValues>({ resolver: zodResolver(operationSchema), defaultValues: { notes: '', items: defaults } })
-  const { fields } = useFieldArray({ control: form.control, name: 'items' })
+  const { fields, replace } = useFieldArray({ control: form.control, name: 'items' })
   const watchedItems = form.watch('items')
+
+  // Si el traslado se actualiza con la ventana abierta (otra persona recibió o cerró algo), se quitan los renglones que ya no
+  // tienen saldo y se respeta lo que la persona ya tecleó en los demás: un 0 no regresa solo (hz:35560d5d:D3).
+  useEffect(() => {
+    const tecleado = form.getValues('items')
+    replace(defaults.map(renglon => {
+      const previo = tecleado.find(item => item.itemId === renglon.itemId)
+      return previo ? { ...renglon, quantity: previo.quantity, reason: previo.reason ?? renglon.reason, shortfallReason: previo.shortfallReason } : renglon
+    }))
+  }, [defaults, form, replace])
 
   const submit = form.handleSubmit(values => {
     let valid = true
@@ -255,7 +263,7 @@ function OperationDialog({
                 {kind === 'dispatch' && Number(watchedItems[index]?.quantity ?? 0) < Number(item.quantityRequested) && (
                   <div className="space-y-2">
                     <Label htmlFor={`shortfall-${index}`}>{t('interVenueTransfers.form.shortfallReason')}</Label>
-                    <Textarea id={`shortfall-${index}`} {...form.register(`items.${index}.shortfallReason`)} />
+                    <Textarea id={`shortfall-${index}`} maxLength={1000} {...form.register(`items.${index}.shortfallReason`)} />
                     {form.formState.errors.items?.[index]?.shortfallReason && <p className="text-sm text-destructive">{form.formState.errors.items[index]?.shortfallReason?.message}</p>}
                   </div>
                 )}
