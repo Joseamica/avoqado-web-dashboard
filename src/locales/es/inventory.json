@@ -1477,6 +1477,18 @@
     "runNowOverCap_one": "{{count}} artículo quedó fuera por el tope diario.",
     "runNowOverCap_other": "{{count}} artículos quedaron fuera por el tope diario.",
     "belowSupplierMinimum": "Bajo la orden mínima de {{supplier}}: faltan {{missing}}. No se pide hasta juntarla.",
+    "previewDisabled": "El re-orden automático está apagado: esto es lo que se pediría al prenderlo.",
+    "previewMore_one": "Y {{count}} insumo más.",
+    "previewMore_other": "Y {{count}} insumos más.",
+    "skipped": {
+      "NO_SUPPLIER": "No se pide: ningún proveedor tiene su precio.",
+      "NO_QUANTITY": "No se pide: no hay cantidad que pedir.",
+      "UNUSABLE_PRICE": "No se pide: el precio de su proveedor está en otra unidad o en cero.",
+      "OPEN_ORDER": "Ya está pedido: tiene una orden de compra abierta.",
+      "REJECTED_ORDER": "No se pide: su orden de compra se rechazó hace menos de 14 días.",
+      "LOW_URGENCY": "No se pide: su urgencia es menor que la mínima.",
+      "DAILY_CAP": "No se pide hoy: no cabe en el tope de gasto diario."
+    },
     "urgency": {
       "LOW": "Baja",
       "MEDIUM": "Media",
