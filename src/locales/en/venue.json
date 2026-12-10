@@ -603,6 +603,10 @@
       "deleteError": "Delete failed",
       "deleteErrorTitle": "Delete failed",
       "deleteErrorDesc": "Failed to delete venue. Please try again.",
+      "suspendSuccess": "Venue suspended",
+      "suspendSuccessDesc": "The venue has been suspended.",
+      "suspendError": "Failed to suspend venue",
+      "suspendErrorTitle": "Suspension failed",
       "logoUploadedTitle": "Logo uploaded",
       "logoUploadedDesc": "The logo has been uploaded successfully",
       "logoRemovedTitle": "Logo removed",
@@ -616,10 +620,23 @@
       "title": "Delete Venue",
       "description": "Are you sure you want to delete {{venueName}}? This action cannot be undone. Type 'delete {{venueName}}' to confirm."
     },
+    "suspendDialog": {
+      "title": "Suspend Venue",
+      "description": "Are you sure you want to suspend {{venueName}}? Staff won't be able to sign in and no payments will be processed until you reactivate the venue.",
+      "reasonPlaceholder": "Reason for suspension (at least 10 characters)",
+      "reasonLabel": "Suspension reason",
+      "charsNeeded_one": "{{count}} more character required",
+      "charsNeeded_other": "{{count}} more characters required"
+    },
     "dangerZone": {
       "title": "Danger Zone",
       "description": "Actions in this section are irreversible. Proceed with caution.",
-      "deleteButton": "Delete Venue"
+      "deleteButton": "Delete Venue",
+      "deleteDescription": "This will permanently delete this venue and all its data.",
+      "delete": "Delete",
+      "suspendButton": "Suspend Venue",
+      "suspendDescription": "Suspend temporarily. Staff won't be able to sign in and no payments will be processed.",
+      "suspend": "Suspend"
     },
     "addDialog": {
       "upload": {
