@@ -634,7 +634,9 @@
       "title": "Suspender Establecimiento",
       "description": "¿Estás seguro de suspender {{venueName}}? El personal no podrá iniciar sesión y no se procesarán pagos hasta que reactives el establecimiento.",
       "reasonPlaceholder": "Razón de la suspensión (mínimo 10 caracteres)",
-      "reasonLabel": "Motivo de la suspensión"
+      "reasonLabel": "Motivo de la suspensión",
+      "charsNeeded_one": "{{count}} carácter más requerido",
+      "charsNeeded_other": "{{count}} caracteres más requeridos"
     },
     "addDialog": {
       "upload": {

@@ -717,7 +717,7 @@ export default function BasicInfo() {
               className="mt-2"
             />
             {suspendReason.length > 0 && suspendReason.length < 10 && (
-              <p className="text-xs text-muted-foreground mt-1">{10 - suspendReason.length} caracteres más requeridos</p>
+              <p className="text-xs text-muted-foreground mt-1">{t('edit.suspendDialog.charsNeeded', { count: 10 - suspendReason.length })}</p>
             )}
           </div>
           <AlertDialogFooter>
