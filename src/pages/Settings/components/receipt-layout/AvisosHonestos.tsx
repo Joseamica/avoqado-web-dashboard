@@ -111,12 +111,12 @@ export function AvisosHonestos({
             <div className="flex flex-wrap items-center gap-2 font-medium">
               {t('devices.terminalsTitle', { count: terminales.length })}
               <Badge variant="outline" className="text-[10px] font-medium uppercase tracking-wide">
-                {t('devices.comingSoon')}
+                {t('devices.onlyTexts')}
               </Badge>
             </div>
             <p className="mt-0.5 text-muted-foreground">{t('devices.terminalsBody')}</p>
-            {/* Sin versión a propósito: aquí actualizar no cambia nada, y ponerla invitaría a
-                intentarlo. Sin la etiqueta de plataforma tampoco: en ESTE aviso todas son
+            {/* Sin versión a propósito: el diseño COMPLETO no llega con ninguna versión (sus textos al pie sí,
+                hz:41d22374:D2, y eso lo dice el párrafo), y ponerla invitaría a esperar el diseño entero. Sin la etiqueta de plataforma tampoco: en ESTE aviso todas son
                 terminales, y «Terminal Barra · Terminal NEXGO» repite la palabra (se vio
                 renderizando la pantalla). La MARCA sí va: dice cuál de las dos es. */}
             <ul className="mt-1 space-y-0.5 text-muted-foreground">

@@ -5,7 +5,7 @@
  */
 
 import { decimalesDe, normalizarNumero } from '@/utils/leerNumero'
-import { totalComoElServidor } from './cuentasDeLaOrden'
+import { centavosDelRenglon } from './impuestoDeLaOrden'
 
 export type RenglonDelEnvio = {
   itemId: string
@@ -36,10 +36,10 @@ export const faltaPorRecibir = (pedido: number, recibido: number) =>
 /**
  * Subtotal de cada fila de un renglón recibido a medias (hz:ca369b5a:D2), en la presentación del renglón: lo recibido = cantidad ×
  * precio; lo que falta = el resto del renglón, así las dos filas siempre suman su total. Se redondea UNA vez y con la aritmética
- * del SERVIDOR (D56: redondear dos veces mandaba $1.0049999 a $1.01).
+ * del SERVIDOR, la misma de «cada renglón al centavo» (D56: redondear dos veces mandaba $1.0049999 a $1.01).
  */
 export function subtotalesPartidos(total: number, precio: number, recibido: number) {
-  const centavos = Math.round(totalComoElServidor([{ quantityOrdered: recibido, unitPrice: precio }], 0, 0) * 100)
+  const centavos = centavosDelRenglon(recibido, precio)
   return { recibido: centavos / 100, falta: (Math.round(total * 100) - centavos) / 100 }
 }
 

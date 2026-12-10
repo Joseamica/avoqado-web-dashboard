@@ -134,6 +134,37 @@ export const updateTpv = async (venueId: string, tpvId: string, data: { name?: s
 }
 
 /**
+ * Varias cajas (hz:de3ca3e4:D1): lo que contesta `PUT …/tpv/:tpvId/caja`. Ojo: aquí `caja` es la ELEGIDA; con `efectiva: false`
+ * la app vieja sigue en la principal. En `CajaDeLaFicha` (el GET) es al revés: `caja` es la EFECTIVA y la elegida va en `fichaNombre`.
+ */
+export interface CajaDelAparatoGuardada {
+  caja: { id: string | null; nombre: string; ninguna: boolean; efectiva: boolean }
+  cambio: boolean
+  efectivoHoyEnLaAnterior: { cents: number; cajaNombre: string } | null
+}
+
+/**
+ * Varias cajas: `caja` de la ficha (`GET …/tpv/:tpvId`). `id`, `nombre` y `ninguna` son la caja que el aparato usa HOY; con
+ * `efectiva: false` (app vieja) `fichaNombre` es la que pide la ficha. Sólo TPV y POS; si su lectura falla, no viene.
+ */
+export interface CajaDeLaFicha {
+  id: string | null
+  nombre: string
+  ninguna: boolean
+  efectiva: boolean
+  fichaNombre?: string
+}
+
+/** Elegir la caja de un aparato (parte 1: sólo la principal o «Ninguna»). Pide `cash-registers:manage`. */
+export const setCajaDelAparato = async (venueId: string, tpvId: string, destino: 'PRINCIPAL' | 'NINGUNA') => {
+  const response = await api.put<CajaDelAparatoGuardada>(`/api/v1/dashboard/venues/${venueId}/tpv/${tpvId}/caja`, {
+    id: null,
+    ninguna: destino === 'NINGUNA',
+  })
+  return response.data
+}
+
+/**
  * Delete a terminal (only non-activated terminals can be deleted)
  * Activated terminals should be RETIRED instead
  */

@@ -158,8 +158,8 @@ export default function ReceiptLayoutPage() {
 
             {/* 🔴 DÓNDE se imprime, dicho de frente y siempre — no sólo cuando hay aparatos
                 pendientes. El dueño diseña su ticket y tiene que saber en qué aparatos va a
-                salir: hoy en el POS (Android e iPad) y todavía NO en las terminales de cobro,
-                que imprimen con otro motor y lo tendrán después. Prometerle que «tus aparatos»
+                salir: hoy en el POS (Android e iPad); en las terminales de cobro, que imprimen
+                con otro motor, sólo sus bloques «Texto» al pie (hz:41d22374:D2) y el resto después. Prometerle que «tus aparatos»
                 lo imprimen, a secas, es prometer de más. */}
             <div className="mt-4 border-t border-border/50 pt-4" data-testid="receipt-layout-where">
               <p className="text-xs font-medium">{t('where.title')}</p>
@@ -181,7 +181,7 @@ export default function ReceiptLayoutPage() {
                     <CreditCard aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     <span className="font-medium">{t('where.terminals')}</span>
                     <Badge variant="outline" className="text-[10px] font-medium uppercase tracking-wide">
-                      {t('where.comingSoon')}
+                      {t('where.onlyTexts')}
                     </Badge>
                   </div>
                   <p className="mt-0.5 pl-5 text-xs text-muted-foreground">{t('where.terminalsBody')}</p>

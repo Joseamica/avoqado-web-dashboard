@@ -24,6 +24,7 @@ import {
 import { isPendingAutoReorder, type PurchaseOrder } from '@/services/purchaseOrder.service'
 import { useCandado } from '@/lib/llaveDeEnvio'
 import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import { Currency } from '@/utils/currency'
 
 const URGENCIES: ReorderUrgency[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 
@@ -97,10 +98,17 @@ export default function AutoReorderSettings() {
     retry: false,
     onSuccess: r => {
       void qc.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
-      const fuera = r.result.skippedCap
+      // D46: lo que no se pidió porque el pedido a su proveedor queda bajo su mínimo se dice, para que no se dé por pedido.
+      // Y lo que dejó fuera el tope del día (Codex r3 #2: con orden mínima el pedido entra completo o no entra, y antes no se decía).
+      const bajoElMinimo = r.result.skippedBajoElMinimo ?? 0
+      const fueraDelTope = r.result.skippedCap ?? 0
+      const avisos = [
+        bajoElMinimo > 0 && t('autoReorder.runNowBelowMinimum', { count: bajoElMinimo }),
+        fueraDelTope > 0 && t('autoReorder.runNowOverCap', { count: fueraDelTope }),
+      ].filter(Boolean)
       toast({
         title: t('autoReorder.runNowDone', { count: r.result.ordersCreated }),
-        description: fuera ? t('autoReorder.runNowOverCap', { count: fuera }) : undefined,
+        description: avisos.length ? avisos.join(' ') : undefined,
       })
     },
     onError: error => {
@@ -242,12 +250,22 @@ export default function AutoReorderSettings() {
           ) : (
             <ul className="mt-3 space-y-2">
               {data.preview.items.map((it, i) => (
-                <li key={i} className="flex items-center justify-between text-sm">
-                  <span className="text-foreground">{it.name}</span>
-                  <span className="flex items-center gap-2 text-muted-foreground">
-                    <Badge variant="outline">{t(`autoReorder.urgency.${it.urgency}`)}</Badge>
-                    {it.supplier ?? '—'} · {it.suggestedQuantity}
-                  </span>
+                <li key={i} className="text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-foreground">{it.name}</span>
+                    <span className="flex items-center gap-2 text-muted-foreground">
+                      <Badge variant="outline">{t(`autoReorder.urgency.${it.urgency}`)}</Badge>
+                      {it.supplier ?? '—'} · {it.suggestedQuantity}
+                    </span>
+                  </div>
+                  {it.belowSupplierMinimum && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t('autoReorder.belowSupplierMinimum', {
+                        supplier: it.belowSupplierMinimum.supplier,
+                        missing: Currency(it.belowSupplierMinimum.missing),
+                      })}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

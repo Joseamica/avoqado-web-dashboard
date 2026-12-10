@@ -106,7 +106,8 @@ const CURACION = {
   ],
   operations: [
     ['SHIFTS', ['shifts'], 'Shifts'],
-    ['CASH_DRAWER', ['cash-drawer'], 'Cash drawer'],
+    // Varias cajas (hz:de3ca3e4:D1): «Administrar cajas» (crear cajas y elegir la de cada aparato) vive junto al cajón.
+    ['CASH_DRAWER', ['cash-drawer', 'cash-registers'], 'Cash drawer'],
     // Máquina de efectivo (fase 1a): habilitar la PC de la máquina y resolver sus cobros en duda (gerente).
     ['CASH_MACHINE', ['cash-machine'], 'Máquina de efectivo'],
     ['TPV', ['tpv'], 'TPV Management'],

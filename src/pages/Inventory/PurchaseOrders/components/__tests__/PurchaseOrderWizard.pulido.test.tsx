@@ -36,6 +36,7 @@ const renglon = {
   quantityOrdered: 2,
   unit: 'LITER',
   unitPrice: 180,
+  ivaCompra: 'IVA_16', // D8: sin IVA conocido el asistente no deja guardar
 }
 const proveedor = { id: 'cprov00000000000000000001', name: 'Proveedor Uno' }
 
@@ -80,7 +81,9 @@ describe('Orden de compra: pulido', () => {
     vi.clearAllMocks()
     can.mockImplementation(() => true)
     vi.mocked(supplierService.getSuppliers).mockResolvedValue({ data: [proveedor] } as never)
-    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({ data: { data: [] } } as never)
+    vi.mocked(rawMaterialsApi.getAll).mockResolvedValue({
+      data: { data: [{ id: renglon.rawMaterialId, name: 'Leche', unit: 'LITER', ivaCompra: 'IVA_16' }] },
+    } as never)
     vi.mocked(getProducts).mockResolvedValue([] as never)
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockResolvedValue({ data: { id: 'cpo0000000000000000000001' } } as never)
   })

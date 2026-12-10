@@ -173,7 +173,7 @@ export function usePurchaseOrderSave<T>({
           (currentOrder ? (
             <>
               <p>
-                {t('messages.currentOrder', {
+                {t(currentOrder.ivaPorRenglon ? 'messages.currentOrderPorRenglon' : 'messages.currentOrder', {
                   folio: currentOrder.orderNumber,
                   estado: t(`statuses.${currentOrder.status}`),
                   total: formatPrice(currentOrder.total),

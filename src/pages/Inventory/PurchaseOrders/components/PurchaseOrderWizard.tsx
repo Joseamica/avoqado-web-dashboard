@@ -5,6 +5,7 @@ import { useForm, useFieldArray, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useAccess } from '@/hooks/use-access'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
@@ -28,14 +29,15 @@ import { Input } from '@/components/ui/input'
 import { CampoNumero } from './CampoNumero'
 import { usePurchaseOrderSave } from './PurchaseOrderSave'
 import {
-  aCentavos,
   aEscala,
   centavosDelRenglon,
+  ivaDeCompraDelProducto,
   subtotalDeRenglones,
   tarifasEditables,
-  tasaDeImporteFijo,
   tasaDelImpuesto,
   totalesDeLaOrden,
+  totalesPorRenglon,
+  type IvaCompra,
 } from '../impuestoDeLaOrden'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -61,6 +63,13 @@ import { diaDeLaOrden, hoyEn, inicioDelDiaEn } from '../fechasDeLaOrden'
  */
 type ArticuloComprable = { id: string; name: string; unit: string; kind: 'RAW_MATERIAL' | 'PRODUCT' | 'FAMILY' }
 
+/**
+ * D8 (hz:b269897f:D8): el IVA de compra de un renglón, o por qué todavía no lo tiene. `pendiente` = el catálogo no ha llegado
+ * desde que se abrió el asistente; `inactivo` = ya llegó y el artículo no viene; `error` = no se pudo leer.
+ */
+type EstadoDelIva = IvaCompra | 'pendiente' | 'inactivo' | 'error'
+const ivaConocido = (estado?: EstadoDelIva): estado is IvaCompra => estado === 'IVA_16' || estado === 'IVA_0' || estado === 'EXENTO'
+
 // Validation schema
 //
 // Un renglón apunta a UN insumo de cocina O a UN producto de reventa (mercancía de
@@ -78,6 +87,8 @@ const orderItemSchema = z
     // Unidad de compra ("caja"). Si viene, cantidad y precio están EN ESA unidad
     // y el backend convierte a la unidad base al recibir. Sólo aplica a insumos.
     presentationName: z.string().optional(),
+    // D8: el IVA de compra del renglón, fijado al entrar el artículo (nunca se relee al enviar).
+    ivaCompra: z.enum(['IVA_16', 'IVA_0', 'EXENTO']).optional(),
   })
   .superRefine((item, ctx) => {
     const insumo = !!item.rawMaterialId
@@ -131,6 +142,8 @@ interface PurchaseOrderWizardProps {
   purchaseOrder?: any // For edit mode - will be populated with existing PO data
   duplicateFrom?: any // For duplicate mode - will be populated with PO data to duplicate
   mode?: 'create' | 'edit'
+  /** Al crear una orden nueva (no al editar): quien abrió el asistente decide a dónde llevar al usuario (p. ej. a la orden nueva). */
+  onCreated?: (id: string) => void
 }
 
 export function PurchaseOrderWizard(props: PurchaseOrderWizardProps) {
@@ -148,6 +161,7 @@ function PurchaseOrderForm({
   duplicateFrom,
   mode = 'create',
   operationId,
+  onCreated,
   userId,
 }: PurchaseOrderWizardProps & { userId?: string }) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
@@ -157,6 +171,8 @@ function PurchaseOrderForm({
   const zona = zonaValida(venue?.timezone)
   const isEditMode = mode === 'edit' && !!purchaseOrder
   const isDuplicateMode = mode === 'create' && !!duplicateFrom
+  // D8: una orden nueva (o duplicada) va con IVA por renglón; editar sólo si la orden ya lo era. La de cabecera se edita como siempre.
+  const porRenglon = !isEditMode || purchaseOrder?.ivaPorRenglon === true
   const { can } = useAccess()
   const canCreate = can('inventory:create')
   const canUpdate = can('inventory:update')
@@ -176,11 +192,6 @@ function PurchaseOrderForm({
   const [supplierError, setSupplierError] = useState<string>()
   const [createdSupplier, setCreatedSupplier] = useState<{ id: string; name: string }>()
   const supplierName = newSupplierData.name?.trim()
-
-  // Tax state
-  const [_taxEnabled, setTaxEnabled] = useState(false)
-  const [taxDialogOpen, setTaxDialogOpen] = useState(false)
-  const [taxType, setTaxType] = useState<'percentage' | 'fixed'>('percentage')
 
   // Shipping address state
   const [shippingDialogOpen, setShippingDialogOpen] = useState(false)
@@ -222,6 +233,12 @@ function PurchaseOrderForm({
               // sin esto, editar o duplicar una orden comprada en cajas la devolvería
               // a unidad base y el costo del lote saldría inflado por el factor
               presentationName: item.presentationName ?? undefined,
+              // D8: al editar una orden por renglón o al duplicar cualquiera, el IVA VIGENTE del artículo, del detalle que se acaba de
+              // releer (también si el artículo ya está inactivo). Sin él (servidor viejo), el renglón lo toma del catálogo al abrir.
+              ivaCompra:
+                (isEditMode && porRenglon) || isDuplicateMode
+                  ? (item.rawMaterial?.ivaCompra ?? item.product?.ivaCompraTraducido ?? undefined)
+                  : undefined,
             })) || [],
         }
       : {
@@ -269,27 +286,61 @@ function PurchaseOrderForm({
     enabled: !!venue,
   })
 
-  const { data: rawMaterials } = useQuery({
+  const {
+    data: rawMaterials,
+    isError: insumosConError,
+    isFetching: insumosLeyendo,
+    isFetchedAfterMount: insumosLeidosAlAbrir,
+    refetch: releerInsumos,
+  } = useQuery({
     queryKey: ['raw-materials', venue?.id, { active: true }],
     queryFn: async () => {
       const response = await rawMaterialsApi.getAll(venue!.id, { active: true })
       return response.data
     },
     enabled: !!venue,
+    // D8: siempre se relee al abrir; lo que ya había en caché no cuenta para el IVA de un renglón.
+    refetchOnMount: 'always',
   })
 
   // Mercancía de reventa (tienda de conveniencia). Sólo los productos que RASTREAN
   // inventario y tienen unidad: sin eso el backend rechaza la compra, y descubrirlo
   // cuando el camión ya está en la puerta no le sirve a nadie. `includeRecipe:false`
   // y `includeModifiers:false` porque aquí sólo hacen falta id, nombre y unidad.
-  const { data: productosComprables } = useQuery({
+  const {
+    data: productosComprables,
+    isError: productosConError,
+    error: errorDeProductos,
+    isFetching: productosLeyendo,
+    isFetchedAfterMount: productosLeidosAlAbrir,
+    refetch: releerProductos,
+  } = useQuery({
     queryKey: ['productos-comprables', venue?.id],
     queryFn: async () => {
       const productos = await getProducts(venue!.id, { includeRecipe: false, includeModifiers: false })
       return productos.filter(p => p.trackInventory && p.unit)
     },
     enabled: !!venue,
+    refetchOnMount: 'always',
+    // Sin permiso de leer el menú, reintentar no lo arregla: el renglón de mercancía duplicado sale ya con el IVA del detalle.
+    retry: reintentarSalvoSinPermiso,
   })
+
+  // Sólo una lectura que llegó DESPUÉS de abrir (y no falló) da el IVA de un renglón.
+  const insumosFrescos = insumosLeidosAlAbrir && !insumosConError ? rawMaterials : undefined
+  const productosFrescos = productosLeidosAlAbrir && !productosConError ? productosComprables : undefined
+  // R2-3: quien compra sin permiso de leer el menú recibe 403 en la mercancía; sólo ese error (no un 500 ni la red) cuenta aquí.
+  const menuSinPermiso = (errorDeProductos as { response?: { status?: number } } | null)?.response?.status === 403
+  /** El IVA de compra de un artículo según la lectura fresca del catálogo; undefined si no hay lectura fresca o no viene. */
+  const ivaFresco = useCallback(
+    (articulo: { rawMaterialId?: string; productId?: string }): IvaCompra | undefined => {
+      if (articulo.productId) return ivaDeCompraDelProducto(productosFrescos?.find(p => p.id === articulo.productId)?.ivaTratamiento)
+      const insumo = insumosFrescos?.data?.find((m: { id: string }) => m.id === articulo.rawMaterialId)
+      // Un SERVIDOR viejo no manda el IVA del insumo: se lee como 16 %, igual que la ficha del insumo. A un producto nunca se le supone.
+      return insumo ? ((insumo.ivaCompra as IvaCompra | undefined) ?? 'IVA_16') : undefined
+    },
+    [insumosFrescos, productosFrescos],
+  )
 
   // Familias con al menos una variante comprable (ya filtradas arriba); sin familias, la lista queda igual que siempre.
   const familiasComprables = useMemo(() => familiasDe(productosComprables ?? []), [productosComprables])
@@ -327,44 +378,19 @@ function PurchaseOrderForm({
     },
   })
 
-  const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
-    operationId,
-    createConfirmation: isEditMode
-      ? undefined
-      : {
-          orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
-          canConfirm: canSubmit && !isCreatingNewSupplier && !esperandoProveedor,
-          onConfirm: attempt => handleSubmit(false, attempt),
-        },
-    send: ({ venueId, orderId, data }) =>
-      orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
-    errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
-    onSuccess: ({ data }) => {
-      toast({
-        ...(data?.orderNumber && !isEditMode ? { title: data.orderNumber } : {}),
-        description: t(isEditMode ? 'messages.updateSuccess' : 'messages.createSuccess'),
-      })
-      onClose()
-    },
-  })
-
-  const { clearDuplicate } = guardar
+  // D8: un renglón que entró sin IVA (catálogo viejo o en camino) lo toma de la primera lectura fresca; el que ya lo tiene no cambia.
   useEffect(() => {
-    const subscription = form.watch(clearDuplicate)
-    return () => subscription.unsubscribe()
-  }, [form, clearDuplicate])
-
-  // D43 (Codex r1 #3): el impuesto del diálogo se puede guardar sólo si se pudo leer; al abrirlo se guarda una copia para volver a ella.
-  const impuestoAlAbrir = useRef<PurchaseOrderFormValues['tax'] | null>(null)
-  useEffect(() => {
-    if (taxDialogOpen) impuestoAlAbrir.current = { ...form.getValues('tax')! }
-  }, [taxDialogOpen, form])
+    if (!porRenglon) return
+    form.getValues('items').forEach((item, index) => {
+      if (item.ivaCompra || !(item.rawMaterialId || item.productId)) return
+      const iva = ivaFresco(item)
+      if (iva) form.setValue(`items.${index}.ivaCompra`, iva)
+    })
+  }, [porRenglon, ivaFresco, form])
 
   // Calculate totals - using useWatch for better reactivity
   const formItems = useWatch({ control: form.control, name: 'items' }) || []
   const formTax = useWatch({ control: form.control, name: 'tax' })
-
-  const impuestoLegible = formTax?.type === 'fixed' ? !Number.isNaN(Number(formTax?.amount)) : !Number.isNaN(Number(formTax?.rate ?? 0))
 
   const itemsToSave = formItems.flatMap((item, index) => (item.rawMaterialId || item.productId ? [{ item, index }] : []))
   // Match the server's ordered comparison at the precision that each column stores.
@@ -385,7 +411,7 @@ function PurchaseOrderForm({
         aEscala(item.unitPrice, 8) === aEscala(Number(saved.unitPrice), 8)
       )
     })
-  const savedOrder = linesUnchanged ? orderAtOpen : undefined
+  const savedOrder = linesUnchanged && !porRenglon ? orderAtOpen : undefined
   const lineTotals = savedOrder && new Map(itemsToSave.map(({ index }, i) => [index, savedOrder.items[i].total]))
   const subtotal = savedOrder
     ? Number(savedOrder.subtotal)
@@ -396,9 +422,71 @@ function PurchaseOrderForm({
       )
   const tasa = isEditMode ? Number(orderAtOpen?.taxRate ?? 0) : tasaDelImpuesto(formTax, subtotal)
   const comisionDeLaOrden = Number((isEditMode ? orderAtOpen : duplicateFrom)?.commissionRate ?? 0)
-  const totales = savedOrder
-    ? { subtotal, impuesto: Number(savedOrder.taxAmount), comision: Number(savedOrder.commission), total: Number(savedOrder.total) }
-    : totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden)
+
+  // D8: el IVA de cada renglón con artículo. Mientras uno no lo tenga, no se guarda y el resumen no inventa un IVA.
+  const estadoDelIva = (item: { rawMaterialId?: string; productId?: string; ivaCompra?: IvaCompra }): EstadoDelIva => {
+    const frescos = item.productId ? productosFrescos : insumosFrescos
+    // Con «Reintentar» leyendo otra vez, el error viejo ya no aplica.
+    const falla = item.productId ? productosConError && !productosLeyendo : insumosConError && !insumosLeyendo
+    // «Duplicar» crea una orden NUEVA: el IVA que trae el detalle no vale hasta que el catálogo fresco diga que el artículo sigue
+    // activo (mientras llega, «IVA…» y no se guarda); si ya no viene, no se puede comprar. Al editar no aplica: ahí el IVA sale
+    // del detalle aunque el artículo esté inactivo (diseño D8). Tampoco a la mercancía sin permiso de leer el menú (403): ahí el
+    // catálogo nunca va a llegar y, como al editar, vale el IVA del detalle (R2-3).
+    if (isDuplicateMode && !(item.productId && menuSinPermiso)) {
+      if (!frescos) return falla ? 'error' : 'pendiente'
+      if (!ivaFresco(item)) return 'inactivo'
+    }
+    // La celda y el formulario nunca discrepan: sólo se enseña el IVA que el renglón ya trae escrito.
+    if (item.ivaCompra) return item.ivaCompra
+    if (frescos) return ivaFresco(item) ? 'pendiente' : 'inactivo' // lo escribe el efecto de arriba
+    return falla ? 'error' : 'pendiente'
+  }
+  const estados = porRenglon ? new Map(itemsToSave.map(({ item, index }) => [index, estadoDelIva(item)])) : undefined
+  const ivaPendiente = !!estados && [...estados.values()].some(estado => !ivaConocido(estado))
+  const cuentaPorRenglon =
+    estados && !ivaPendiente
+      ? totalesPorRenglon(
+          itemsToSave
+            .filter(({ item }) => item.quantityOrdered > 0 && item.unitPrice > 0)
+            .map(({ item, index }) => ({ cantidad: item.quantityOrdered, precio: item.unitPrice, iva: estados.get(index) as IvaCompra })),
+          comisionDeLaOrden,
+        )
+      : undefined
+  const totales =
+    cuentaPorRenglon ??
+    (savedOrder
+      ? { subtotal, impuesto: Number(savedOrder.taxAmount), comision: Number(savedOrder.commission), total: Number(savedOrder.total) }
+      : totalesDeLaOrden(subtotal, tasa, comisionDeLaOrden))
+
+  // Va después de `ivaPendiente`: su confirmación del duplicado se apaga con el mismo estado que los botones de guardar.
+  const guardar = usePurchaseOrderSave<CreatePurchaseOrderDto & { version?: string }>({
+    operationId,
+    createConfirmation: isEditMode
+      ? undefined
+      : {
+          orderBasePath: `${fullBasePath}/inventory/purchase-orders`,
+          // R2-2: con un IVA por saber (el catálogo se releyó y el artículo ya no está), «Sí, crear otra» también se apaga.
+          canConfirm: canSubmit && !isCreatingNewSupplier && !esperandoProveedor && !ivaPendiente,
+          onConfirm: attempt => handleSubmit(false, attempt),
+        },
+    send: ({ venueId, orderId, data }) =>
+      orderId ? purchaseOrderService.updatePurchaseOrder(venueId, orderId, data) : purchaseOrderService.createPurchaseOrder(venueId, data),
+    errorMessage: t(isEditMode ? 'messages.updateError' : 'messages.createError'),
+    onSuccess: ({ data }) => {
+      toast({
+        ...(data?.orderNumber && !isEditMode ? { title: data.orderNumber } : {}),
+        description: t(isEditMode ? 'messages.updateSuccess' : 'messages.createSuccess'),
+      })
+      onClose()
+      if (!isEditMode && data?.id) onCreated?.(data.id)
+    },
+  })
+
+  const { clearDuplicate } = guardar
+  useEffect(() => {
+    const subscription = form.watch(clearDuplicate)
+    return () => subscription.unsubscribe()
+  }, [form, clearDuplicate])
 
   const displayAmount = (amount: number) => (isEditMode ? formatPrice(amount) : `$${amount.toFixed(2)}`)
 
@@ -432,24 +520,21 @@ function PurchaseOrderForm({
       return
     }
     const validItems = values.items.filter(item => item.rawMaterialId || item.productId)
-    if (
-      values.tax?.enabled &&
-      (values.tax.type === 'percentage' ? Number.isNaN(Number(values.tax.rate)) : Number.isNaN(Number(values.tax.amount)))
-    ) {
-      toast({ description: t('validation.invalidTax'), variant: 'destructive' })
-      return
-    }
 
     if (validItems.length === 0) {
       toast({ description: t('validation.noItems'), variant: 'destructive' })
       return
     }
+    // D8: todos los renglones van con un IVA conocido, el mismo estado que apaga los botones (R2-2: no basta con que el renglón
+    // traiga uno escrito; al duplicar, el catálogo releído puede decir que el artículo ya no está activo).
+    if (ivaPendiente || (porRenglon && validItems.some(item => !item.ivaCompra))) return
 
-    // La tasa que guarda el SERVIDOR, la misma del resumen (al editar, el SERVIDOR conserva la de la orden).
-    const taxRate = tasaDelImpuesto(
-      values.tax,
-      subtotalDeRenglones(validItems.map(item => ({ cantidad: Number(item.quantityOrdered), precio: Number(item.unitPrice) }))),
-    )
+    // La tasa que guarda el SERVIDOR, la misma del resumen. Por renglón, la común o la efectiva (la leen los lectores viejos); en
+    // cabecera, la de la orden (al editar, el SERVIDOR conserva la suya).
+    const renglones = validItems.map(item => ({ cantidad: Number(item.quantityOrdered), precio: Number(item.unitPrice) }))
+    const taxRate = porRenglon
+      ? totalesPorRenglon(validItems.map((item, i) => ({ ...renglones[i], iva: item.ivaCompra! }))).tasa
+      : tasaDelImpuesto(values.tax, subtotalDeRenglones(renglones))
 
     const dto: CreatePurchaseOrderDto = {
       supplierId: values.supplierId,
@@ -476,6 +561,7 @@ function PurchaseOrderForm({
         unitPrice: Number(item.unitPrice),
         // Las presentaciones de compra sólo aplican a insumos.
         presentationName: item.productId ? undefined : item.presentationName || undefined,
+        ...(porRenglon && { ivaCompra: item.ivaCompra }),
       })),
     }
 
@@ -511,12 +597,22 @@ function PurchaseOrderForm({
         form.setValue(`items.${index}.productId`, primera.id, { shouldDirty: true })
         form.setValue(`items.${index}.unit`, primera.unit as Unit, { shouldDirty: true })
         form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
+        form.setValue(`items.${index}.ivaCompra`, porRenglon ? ivaFresco({ productId: primera.id }) : undefined, { shouldDirty: true })
       }
       if (resto.length > 0) {
-        append(resto.map(v => ({ rawMaterialId: '', productId: v.id, quantityOrdered: 0, unit: v.unit as Unit, unitPrice: 0 })))
+        append(
+          resto.map(v => ({
+            rawMaterialId: '',
+            productId: v.id,
+            quantityOrdered: 0,
+            unit: v.unit as Unit,
+            unitPrice: 0,
+            ivaCompra: porRenglon ? ivaFresco({ productId: v.id }) : undefined,
+          })),
+        )
       }
     },
-    [familiasComprables, form, append, toast, tv],
+    [familiasComprables, form, append, toast, tv, porRenglon, ivaFresco],
   )
 
   const handleAddItem = useCallback(() => {
@@ -612,7 +708,7 @@ function PurchaseOrderForm({
               type="button"
               variant="outline"
               onClick={() => handleSubmit(true)}
-              disabled={guardar.blocked || isCreatingNewSupplier || !canCreate}
+              disabled={guardar.blocked || isCreatingNewSupplier || !canCreate || ivaPendiente}
               className="rounded-full max-sm:px-3 max-sm:text-xs"
               data-tour="po-wizard-save-draft"
             >
@@ -622,7 +718,7 @@ function PurchaseOrderForm({
           <Button
             type="button"
             onClick={() => handleSubmit(false)}
-            disabled={guardar.blocked || isCreatingNewSupplier || (!isEditMode && esperandoProveedor) || !canSubmit}
+            disabled={guardar.blocked || isCreatingNewSupplier || (!isEditMode && esperandoProveedor) || !canSubmit || ivaPendiente}
             aria-describedby={(isEditMode || canCreate) && !canUpdate ? 'po-confirm-permission' : undefined}
             className="rounded-full max-sm:px-3 max-sm:text-xs"
             data-tour="po-wizard-submit"
@@ -888,6 +984,7 @@ function PurchaseOrderForm({
                       <TableHead>{t('wizard.columns.quantity')}</TableHead>
                       <TableHead>{t('wizard.columns.unitPrice')}</TableHead>
                       <TableHead>{t('wizard.columns.subtotal')}</TableHead>
+                      {porRenglon && <TableHead>{t('wizard.tax')}</TableHead>}
                       <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -901,6 +998,7 @@ function PurchaseOrderForm({
                       // por el id que traiga el renglón, sea cual sea.
                       const idSeleccionado = item?.rawMaterialId || item?.productId || ''
                       const unitLabel = idSeleccionado && item?.unit ? getShortLabel(item.unit) : ''
+                      const estado = estados?.get(index)
 
                       return (
                         <TableRow key={field.id}>
@@ -931,6 +1029,11 @@ function PurchaseOrderForm({
                                       }
                                       form.setValue(`items.${index}.presentationName`, undefined, { shouldDirty: true })
                                       form.setValue(`items.${index}.unit`, unit as Unit, { shouldDirty: true })
+                                      // D8: otro artículo, su IVA (de la lectura fresca; si todavía no llega, «IVA…»).
+                                      const articulo = kind === 'PRODUCT' ? { productId: value } : { rawMaterialId: value }
+                                      form.setValue(`items.${index}.ivaCompra`, porRenglon ? ivaFresco(articulo) : undefined, {
+                                        shouldDirty: true,
+                                      })
                                     }}
                                   />
                                   <FormMessage />
@@ -1009,6 +1112,32 @@ function PurchaseOrderForm({
                           <TableCell>
                             <span className="font-medium">{idSeleccionado ? displayAmount(itemSubtotal) : '—'}</span>
                           </TableCell>
+                          {porRenglon && (
+                            <TableCell className="max-w-48 text-sm">
+                              {/* Un renglón sin artículo no se guarda: no tiene IVA que enseñar. */}
+                              {!estado ? null : ivaConocido(estado) ? (
+                                t(`wizard.ivaCompra.${estado}`)
+                              ) : estado === 'pendiente' ? (
+                                <span className="text-muted-foreground">{t('wizard.ivaPendiente')}</span>
+                              ) : estado === 'inactivo' ? (
+                                <span className="text-destructive">
+                                  {t(item?.productId ? 'wizard.productoInactivo' : 'wizard.articuloInactivo')}
+                                </span>
+                              ) : (
+                                <span className="text-destructive">
+                                  {t('wizard.catalogoNoLeido')}{' '}
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    className="h-auto p-0 cursor-pointer"
+                                    onClick={() => void (item?.productId ? releerProductos() : releerInsumos())}
+                                  >
+                                    {t('wizard.reintentarCatalogo')}
+                                  </Button>
+                                </span>
+                              )}
+                            </TableCell>
+                          )}
                           <TableCell>
                             {fields.length > 1 && (
                               <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}>
@@ -1031,7 +1160,29 @@ function PurchaseOrderForm({
                   </div>
 
                   {/* Tax Section */}
-                  {isEditMode ? (
+                  {porRenglon ? (
+                    // D8: el IVA es la suma de cada renglón con su tasa; es estimado (el real es el de la factura).
+                    <div className="space-y-2 border-t pt-2">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">{t('wizard.ivaEstimado')}</span>
+                        <span className="font-medium">{cuentaPorRenglon ? displayAmount(cuentaPorRenglon.impuesto) : '—'}</span>
+                      </div>
+                      {isEditMode && (comisionDeLaOrden > 0 || totales.comision > 0) && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">
+                            {t('wizard.commissionLine', { rate: Number((comisionDeLaOrden * 100).toFixed(2)) })}
+                          </span>
+                          <span className="font-medium">{displayAmount(totales.comision)}</span>
+                        </div>
+                      )}
+                      {isEditMode && (
+                        <p className="text-xs text-muted-foreground">
+                          {/* Aquí «Editar tarifas» sólo cambia la comisión: el IVA sale de cada renglón. */}
+                          {t(tarifasEditables(purchaseOrder?.status) ? 'wizard.ivaDeCadaRenglon' : 'wizard.taxLockedForStatus')}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
                     <div className="space-y-2 border-t pt-2">
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">
@@ -1054,42 +1205,6 @@ function PurchaseOrderForm({
                         {t(tarifasEditables(purchaseOrder.status) ? 'wizard.taxEditedInOrder' : 'wizard.taxLockedForStatus')}
                       </p>
                     </div>
-                  ) : !form.watch('tax.enabled') ? (
-                    <div className="border-t pt-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          // Sync taxType with current form value
-                          const currentType = form.getValues('tax.type')
-                          if (currentType) {
-                            setTaxType(currentType)
-                          }
-                          setTaxDialogOpen(true)
-                        }}
-                        className="text-sm font-medium underline hover:no-underline cursor-pointer"
-                      >
-                        Añadir impuesto
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2 border-t pt-2">
-                      <div className="flex justify-between text-sm items-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const currentType = form.getValues('tax.type')
-                            if (currentType) {
-                              setTaxType(currentType)
-                            }
-                            setTaxDialogOpen(true)
-                          }}
-                          className="text-muted-foreground hover:text-foreground cursor-pointer"
-                        >
-                          {`${formTax?.type === 'percentage' ? 'IVA' : 'Impuesto'} (${Number((tasa * 100).toFixed(2))}%)`}
-                        </button>
-                        <span className="font-medium">{displayAmount(totales.impuesto)}</span>
-                      </div>
-                    </div>
                   )}
 
                   {!isEditMode && totales.comision > 0 && (
@@ -1103,8 +1218,8 @@ function PurchaseOrderForm({
 
                   <Separator />
                   <div className="flex justify-between">
-                    <span className="font-semibold">{t('wizard.total')}</span>
-                    <span className="font-semibold text-lg">{displayAmount(totales.total)}</span>
+                    <span className="font-semibold">{t(porRenglon ? 'wizard.totalEstimado' : 'wizard.total')}</span>
+                    <span className="font-semibold text-lg">{porRenglon && !cuentaPorRenglon ? '—' : displayAmount(totales.total)}</span>
                   </div>
                 </div>
               </div>
@@ -1248,126 +1363,6 @@ function PurchaseOrderForm({
                 {savingSupplier ? t('wizard.savingSupplier') : t('wizard.saveSupplier')}
               </Button>
             </fieldset>
-          </DialogContent>
-        </Dialog>
-
-        {/* Tax Dialog */}
-        <Dialog
-          open={taxDialogOpen}
-          onOpenChange={abierto => {
-            // D43 (Codex r1 #3 y r2 #6): cerrar con Esc, la X o tocando afuera es «cancelar»: regresa el impuesto de antes. Sólo
-            // «Guardar» lo cambia (ese botón cierra sin pasar por aquí).
-            if (!abierto && impuestoAlAbrir.current) {
-              form.setValue('tax', impuestoAlAbrir.current)
-              setTaxType(impuestoAlAbrir.current.type ?? 'percentage')
-            }
-            setTaxDialogOpen(abierto)
-          }}
-        >
-          <DialogContent className="sm:max-w-[600px]">
-            <DialogHeader>
-              <DialogTitle>Añadir impuesto</DialogTitle>
-              <DialogDescription>Configura el impuesto para este pedido</DialogDescription>
-            </DialogHeader>
-
-            <div className="py-4">
-              {/* Square-style table */}
-              <div className="overflow-hidden border rounded-lg">
-                <div className="divide-y divide-border/50">
-                  {/* Nombre row */}
-                  <div className="grid grid-cols-[200px_1fr]">
-                    <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Nombre</div>
-                    <div className="px-4 py-3 bg-background text-sm">Impuesto</div>
-                  </div>
-
-                  {/* Importe row */}
-                  <div className="grid grid-cols-[200px_1fr]">
-                    <div className="bg-muted/30 px-4 py-3 font-medium text-sm">Importe</div>
-                    <div className="px-4 py-3 bg-background">
-                      <div className="flex gap-2 items-center">
-                        <CampoNumero
-                          key={taxType}
-                          error={!impuestoLegible ? t('validation.invalidTax') : undefined}
-                          maxDecimales={2}
-                          placeholder="0.00"
-                          value={
-                            taxType === 'percentage' ? Number(((form.watch('tax.rate') ?? 0) * 100).toFixed(6)) : form.watch('tax.amount')
-                          }
-                          onChange={n => {
-                            if (taxType === 'percentage') {
-                              // Fuera de 0–100 % no se ignora en silencio (antes el campo decía «160» y la orden iba con el impuesto viejo).
-                              form.setValue('tax.rate', n >= 0 && n <= 100 ? n / 100 : NaN)
-                            } else {
-                              form.setValue('tax.amount', n)
-                            }
-                          }}
-                          className="w-32 h-9 text-sm"
-                        />
-                        <div className="flex rounded-md overflow-hidden border">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTaxType('percentage')
-                              form.setValue('tax.type', 'percentage')
-                              form.setValue('tax.amount', 0)
-                            }}
-                            className={cn(
-                              'px-3 py-1.5 text-sm font-medium transition-colors',
-                              taxType === 'percentage' ? 'bg-foreground text-background' : 'bg-background hover:bg-muted',
-                            )}
-                          >
-                            %
-                          </button>
-                          <div className="w-px bg-border" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTaxType('fixed')
-                              form.setValue('tax.type', 'fixed')
-                              form.setValue('tax.rate', 0)
-                            }}
-                            className={cn(
-                              'px-3 py-1.5 text-sm font-medium transition-colors',
-                              taxType === 'fixed' ? 'bg-foreground text-background' : 'bg-background hover:bg-muted',
-                            )}
-                          >
-                            $
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {(() => {
-              // Lo que de verdad se guarda con un importe fijo (Codex r2 #3: antes leía el resumen, en $0 hasta el primer «Guardar»).
-              const importe = Number(formTax?.amount)
-              if (taxType !== 'fixed' || !impuestoLegible || !(importe > 0)) return null
-              const tasaFija = tasaDeImporteFijo(importe, subtotal)
-              const guardado = totalesDeLaOrden(subtotal, tasaFija).impuesto
-              if (guardado === aCentavos(importe)) return null
-              return (
-                <p className="pb-3 text-xs text-muted-foreground">
-                  {t('wizard.fixedTaxSavedAs', { rate: Number((tasaFija * 100).toFixed(2)), amount: guardado.toFixed(2) })}
-                </p>
-              )
-            })()}
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                disabled={!impuestoLegible}
-                onClick={() => {
-                  form.setValue('tax.enabled', true)
-                  setTaxEnabled(true)
-                  setTaxDialogOpen(false)
-                }}
-                className="rounded-full px-6"
-              >
-                Guardar
-              </Button>
-            </div>
           </DialogContent>
         </Dialog>
 

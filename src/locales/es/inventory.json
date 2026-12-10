@@ -219,6 +219,15 @@
       "shelfLifeDays": "El número de días que este ingrediente se mantiene fresco después de recibirlo. Esto se usa para calcular automáticamente las fechas de vencimiento de cada lote que recibas. Por ejemplo, si la leche tiene una vida útil de 7 días, un lote recibido hoy vencerá en 7 días.",
       "producedInHouse": "Pan, salsas o lo que preparan ustedes y va dentro de otra receta. Aparece en «Registrar producción». Su costo ya va en la receta del producto que lo vende: puedes dejarlo en $0."
     },
+    "ivaCompra": {
+      "label": "IVA de compra",
+      "help": "Lo usa la orden de compra para estimar el IVA. El real es el de la factura.",
+      "options": {
+        "IVA_16": "16 %",
+        "IVA_0": "Tasa 0 %",
+        "EXENTO": "Exento"
+      }
+    },
     "costCalculator": {
       "sectionTitle": "Costo y Compra",
       "toggle": "Calculadora de costo",
@@ -1463,8 +1472,11 @@
     "saveUnconfirmed": "No pudimos confirmar el guardado. Revisa la configuración y, si falta tu cambio, vuelve a hacerlo.",
     "dailyCapPositive": "El tope debe ser mayor a 0. Déjalo vacío si no quieres tope.",
     "runNowSaveFirst": "Guarda los cambios para poder ejecutar.",
+    "runNowBelowMinimum_one": "{{count}} insumo no se pidió: el pedido a su proveedor queda bajo su orden mínima.",
+    "runNowBelowMinimum_other": "{{count}} insumos no se pidieron: el pedido a su proveedor queda bajo su orden mínima.",
     "runNowOverCap_one": "{{count}} artículo quedó fuera por el tope diario.",
     "runNowOverCap_other": "{{count}} artículos quedaron fuera por el tope diario.",
+    "belowSupplierMinimum": "Bajo la orden mínima de {{supplier}}: faltan {{missing}}. No se pide hasta juntarla.",
     "urgency": {
       "LOW": "Baja",
       "MEDIUM": "Media",

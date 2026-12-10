@@ -219,6 +219,15 @@
       "shelfLifeDays": "The number of days this ingredient stays fresh after receiving it. This is used to automatically calculate expiration dates for each batch you receive. For example, if milk has a 7-day shelf life, a batch received today will expire in 7 days.",
       "producedInHouse": "Bread, sauces or anything you prepare that goes inside another recipe. It shows up in «Register production». Its cost is already in the recipe of the product that sells it: you can leave it at $0."
     },
+    "ivaCompra": {
+      "label": "Purchase VAT",
+      "help": "Used by the purchase order to estimate the VAT. The real one is the invoice's.",
+      "options": {
+        "IVA_16": "16 %",
+        "IVA_0": "0 % rate",
+        "EXENTO": "Exempt"
+      }
+    },
     "costCalculator": {
       "sectionTitle": "Cost & Purchase",
       "toggle": "Cost calculator",
@@ -1463,8 +1472,11 @@
     "saveUnconfirmed": "We couldn't confirm the save. Check the settings and, if your change is missing, make it again.",
     "dailyCapPositive": "The limit must be greater than 0. Leave it blank for no limit.",
     "runNowSaveFirst": "Save your changes before running.",
+    "runNowBelowMinimum_one": "{{count}} item was not ordered: the order to its supplier is below the supplier minimum.",
+    "runNowBelowMinimum_other": "{{count}} items were not ordered: the order to their supplier is below the supplier minimum.",
     "runNowOverCap_one": "{{count}} item was left out by the daily cap.",
     "runNowOverCap_other": "{{count}} items were left out by the daily cap.",
+    "belowSupplierMinimum": "Below the minimum order of {{supplier}}: {{missing}} short. Not ordered until it is reached.",
     "urgency": {
       "LOW": "Low",
       "MEDIUM": "Medium",

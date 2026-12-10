@@ -25,7 +25,7 @@ import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } f
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
 import { PurchaseOrderOpening } from './PurchaseOrderOpening'
-import { datosParaDuplicar } from '../duplicarOrden'
+import { datosParaDuplicar, puedeEditarRenglones } from '../duplicarOrden'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,12 +64,14 @@ export function POActions({
   const puedeEditar = can('inventory:update')
 
   // Dialog states
+  const [generandoPdf, setGenerandoPdf] = useState(false)
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [showRejectDialog, setShowRejectDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showUndoReceiveDialog, setShowUndoReceiveDialog] = useState(false)
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
   const [editOrderId, setEditOrderId] = useState<string>()
+  const [duplicateOrderId, setDuplicateOrderId] = useState<string>()
   const [cancelReason, setCancelReason] = useState('')
   const [rejectReason, setRejectReason] = useState('')
 
@@ -262,18 +264,17 @@ export function POActions({
     if (!recargando && venueId) setEditOrderId(purchaseOrder.id)
   }
 
-  // Duplicate PO - navigate back to list with data in sessionStorage
+  // «Duplicar» lee la orden otra vez (no usa la que ya está en pantalla, que puede ir vieja) y abre el asistente aquí mismo.
   const handleDuplicate = () => {
-    // console.log('🔄 Duplicating order from detail:', purchaseOrder)
-    const duplicateData = datosParaDuplicar(purchaseOrder)
-    // console.log('💾 Saving to sessionStorage:', duplicateData)
-    sessionStorage.setItem('duplicatePOData', JSON.stringify(duplicateData))
-    // console.log('🔙 Navigating back to list')
-    navigate(`${fullBasePath}/inventory/purchase-orders`)
+    if (venueId) setDuplicateOrderId(purchaseOrder.id)
   }
 
   // Save as PDF - generate PDF from backend
   const handleSaveAsPDF = async () => {
+    // hz:7b93121d:D8: el menú se cierra al tocar y el PDF tarda; sin aviso, con red lenta parecía que no pasó nada (y se tocaba otra vez).
+    if (generandoPdf) return
+    setGenerandoPdf(true)
+    const aviso = toast({ description: t('actions.generatingPDF') })
     try {
       const blob = await purchaseOrderService.generatePDF(venueId!, purchaseOrder.id)
 
@@ -285,12 +286,16 @@ export function POActions({
       link.click()
       URL.revokeObjectURL(url)
 
-      toast({ description: 'PDF descargado exitosamente' })
+      aviso.dismiss()
+      toast({ description: t('actions.pdfDownloaded') })
     } catch (_error) {
+      aviso.dismiss()
       toast({
-        description: 'Error al generar PDF',
+        description: t('actions.pdfError'),
         variant: 'destructive',
       })
+    } finally {
+      setGenerandoPdf(false)
     }
   }
 
@@ -380,14 +385,19 @@ export function POActions({
     cancelMutation.isPending ||
     rejectMutation.isPending ||
     deleteMutation.isPending ||
-    submitApprovalMutation.isPending
+    submitApprovalMutation.isPending ||
+    generandoPdf
 
   // More Actions Dropdown (shared across all status except RECEIVED/CANCELLED)
   const MoreActionsDropdown = () => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" disabled={isLoading}>
-          <MoreHorizontal className="h-4 w-4" />
+          {generandoPdf ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-label={t('actions.generatingPDF')} />
+          ) : (
+            <MoreHorizontal className="h-4 w-4" />
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -685,7 +695,7 @@ export function POActions({
           target={{ venueId, orderId: editOrderId }}
           title={t('edit')}
           onClose={() => setEditOrderId(undefined)}
-          canEdit={order => order.status === PurchaseOrderStatus.DRAFT || order.status === PurchaseOrderStatus.REJECTED}
+          canEdit={puedeEditarRenglones}
         >
           {(order, operationId) => (
             <PurchaseOrderWizard
@@ -694,6 +704,28 @@ export function POActions({
               onClose={() => setEditOrderId(undefined)}
               purchaseOrder={order}
               mode="edit"
+            />
+          )}
+        </PurchaseOrderOpening>
+      )}
+
+      {/* Duplicar: abre para cualquier estado, con la orden recién leída */}
+      {venueId && duplicateOrderId === purchaseOrder.id && (
+        <PurchaseOrderOpening
+          target={{ venueId, orderId: duplicateOrderId }}
+          title={t('actions.duplicate')}
+          onClose={() => setDuplicateOrderId(undefined)}
+          canEdit={() => true}
+        >
+          {(order, operationId) => (
+            <PurchaseOrderWizard
+              open
+              operationId={operationId}
+              onClose={() => setDuplicateOrderId(undefined)}
+              duplicateFrom={datosParaDuplicar(order)}
+              mode="create"
+              // Si no, el usuario se queda viendo la orden original y sus siguientes toques («Enviar», «Recibir»…) caen en ella, no en la copia.
+              onCreated={id => navigate(`${fullBasePath}/inventory/purchase-orders/${id}`)}
             />
           )}
         </PurchaseOrderOpening>
