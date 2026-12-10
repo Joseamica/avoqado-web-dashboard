@@ -207,7 +207,7 @@ const TiendasList: React.FC = () => {
             <div>
               <p className="text-2xl font-bold">{formatCurrency(stats.totalSales)}</p>
               <p className="text-xs text-muted-foreground">
-                {t('organization:tiendas.totalSales', { defaultValue: 'Ventas hoy' })}
+                {t('organization:tiendas.totalSales', { defaultValue: 'Ventas · últimos 30 días' })}
               </p>
             </div>
           </div>
@@ -317,7 +317,7 @@ const TiendasList: React.FC = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">
-                    {t('organization:tiendas.sales', { defaultValue: 'Ventas hoy' })}
+                    {t('organization:tiendas.sales', { defaultValue: 'Ventas · últimos 30 días' })}
                   </p>
                   <p className="font-semibold">{formatCurrency(venue.metrics?.revenue || 0)}</p>
                 </div>
