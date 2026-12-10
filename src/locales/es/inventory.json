@@ -1549,6 +1549,7 @@
       "shortfallRequired": "Explica por qué se despacha menos de lo solicitado.",
       "reasonRequired": "Escribe un motivo de al menos 3 caracteres.",
       "exceedsPending": "La cantidad supera el saldo disponible para este motivo.",
+      "changedWhileOpen": "Otra persona actualizó este traslado mientras capturabas. Revisa «Disponible» antes de confirmar.",
       "greaterThanZero": "Escribe una cantidad mayor que 0.",
       "nothingToSubmit": "Escribe al menos una cantidad mayor que 0.",
       "zeroSkips": {

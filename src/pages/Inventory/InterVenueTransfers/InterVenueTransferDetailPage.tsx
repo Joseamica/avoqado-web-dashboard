@@ -169,30 +169,14 @@ function OperationDialog({
   }, [kind, transfer])
 
   const form = useForm<OperationValues>({ resolver: zodResolver(operationSchema), defaultValues: { notes: '', items: defaults } })
-  const { fields, replace } = useFieldArray({ control: form.control, name: 'items' })
+  const { fields } = useFieldArray({ control: form.control, name: 'items' })
   const watchedItems = form.watch('items')
 
-  // Si el traslado se actualiza con la ventana abierta (otra persona recibió o cerró algo): se quitan los renglones que ya no
-  // tienen saldo; lo que la persona tecleó se respeta (un 0 no regresa solo) y lo que llenó el panel se actualiza (hz:35560d5d:D3).
-  const llenadoAnterior = useRef(defaults)
-  useEffect(() => {
-    if (llenadoAnterior.current === defaults) return
-    const tecleado = form.getValues('items')
-    const anterior = llenadoAnterior.current
-    llenadoAnterior.current = defaults
-    replace(defaults.map(renglon => {
-      const previo = tecleado.find(item => item.itemId === renglon.itemId)
-      const lleno = anterior.find(item => item.itemId === renglon.itemId)
-      if (!previo || !lleno) return renglon
-      const motivoTecleado = previo.reason !== lleno.reason
-      return {
-        ...renglon,
-        quantity: Number(previo.quantity) !== Number(lleno.quantity) ? previo.quantity : renglon.quantity,
-        reason: motivoTecleado && previo.reason && varianceAvailable(transfer, transfer.items.find(item => item.id === renglon.itemId)!, previo.reason) > 0 ? previo.reason : renglon.reason,
-        shortfallReason: previo.shortfallReason,
-      }
-    }))
-  }, [defaults, form, replace, transfer])
+  // La ventana se llena una sola vez, al abrir, y nunca se reescribe sola mientras la persona captura: si el traslado cambia
+  // (otra persona recibió o cerró algo), sólo avisa. «Disponible» y el máximo del campo sí se ponen al día, y el SERVIDOR
+  // rechaza lo que exceda el saldo; así nunca se manda algo que la persona no tecleó (hz:35560d5d:D3, Codex r1-r4).
+  const llenadoAlAbrir = useRef(defaults)
+  const cambioConLaVentanaAbierta = llenadoAlAbrir.current !== defaults && JSON.stringify(llenadoAlAbrir.current) !== JSON.stringify(defaults)
 
   const submit = form.handleSubmit(values => {
     let valid = true
@@ -282,6 +266,12 @@ function OperationDialog({
               </div>
             )
           })}
+          {cambioConLaVentanaAbierta && (
+            <Alert data-tour={`inter-venue-transfer-${kind}-changed`}>
+              <CircleAlert className="h-4 w-4" />
+              <AlertDescription>{t('interVenueTransfers.form.changedWhileOpen')}</AlertDescription>
+            </Alert>
+          )}
           {kind !== 'dispatch' && <p className="text-sm text-muted-foreground">{t(`interVenueTransfers.form.zeroSkips.${kind}`)}</p>}
           {form.formState.errors.root && <p className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
           {(kind === 'receive' || kind === 'variance') && (
