@@ -2483,5 +2483,9 @@
       "queSeDescarta": "{{tipo}} · {{resumen}} · by {{nombre}}"
     },
     "sinRespuesta": "The server didn't respond. Try again."
+  },
+  "tiendas": {
+    "totalSales": "Sales · 30 days",
+    "sales": "Sales · last 30 days"
   }
 }

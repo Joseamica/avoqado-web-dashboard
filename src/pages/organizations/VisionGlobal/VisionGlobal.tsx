@@ -76,7 +76,7 @@ const MetricCard: React.FC<MetricCardProps> = ({ title, value, icon: Icon, iconC
 const VisionGlobal: React.FC = () => {
   const { t } = useTranslation(['organization', 'common'])
   const navigate = useNavigate()
-  const { organization: _organization, basePath, venues, venuesQuery, isLoading } = useCurrentOrganization()
+  const { basePath, venues, venuesQuery, statsQuery, isLoading } = useCurrentOrganization()
   const leido = venuesQuery.data !== undefined
   const sinLeer = !leido && falloDeCarga(venuesQuery)
   // Por las tiendas, no por las estadísticas de la organización: esas colgadas no esconden lo que sí llegó.
@@ -94,16 +94,14 @@ const VisionGlobal: React.FC = () => {
         totalSales: 0,
         totalTransactions: 0,
         activeStores: 0,
-        totalStaff: 0,
       }
     }
 
     return {
       totalSales: venues.reduce((sum, v) => sum + (v.metrics?.revenue || 0), 0),
-      totalTransactions: venues.reduce((sum, v) => sum + (v.metrics?.orderCount || 0), 0),
+      totalTransactions: venues.reduce((sum, v) => sum + (v.metrics?.paymentCount || 0), 0),
       // salesEnabled sólo falta en un SERVIDOR viejo: ahí cuenta como activa, igual que hoy.
       activeStores: tiendas.filter(v => v.status === 'ACTIVE' && v.salesEnabled !== false).length,
-      totalStaff: venues.reduce((sum, v) => sum + (v.metrics?.staffCount || 0), 0),
     }
   }, [venues, tiendas])
 
@@ -129,7 +127,7 @@ const VisionGlobal: React.FC = () => {
         </p>
       </div>
 
-      <AvisoDeCarga query={venuesQuery} hayDatos={!sinLeer} />
+      <AvisoDeCarga query={falloDeCarga(venuesQuery) ? venuesQuery : statsQuery} hayDatos={!sinLeer} />
 
       {/* KPI Grid */}
       {(leido || cargando) && (
@@ -157,10 +155,11 @@ const VisionGlobal: React.FC = () => {
           />
           <MetricCard
             title={t('organization:metrics.totalStaff', { defaultValue: 'Personal Total' })}
-            value={metrics.totalStaff.toLocaleString()}
+            // De personas, no la suma por tienda: quien trabaja en dos cuenta una vez (hz:0fa69c17:D8).
+            value={statsQuery.data?.staffCount?.toLocaleString() ?? '—'}
             icon={Users}
             iconColor="from-orange-500/80 to-orange-600/80"
-            loading={cargando}
+            loading={cargando || statsQuery.isLoading}
           />
         </div>
       )}
@@ -239,7 +238,7 @@ const VisionGlobal: React.FC = () => {
                 <div className="text-right">
                   <p className="font-semibold">{formatCurrency(venue.metrics?.revenue || 0)}</p>
                   <p className="text-xs text-muted-foreground">
-                    {venue.metrics?.orderCount || 0} {t('organization:transactions', { defaultValue: 'trans.' })}
+                    {venue.metrics?.paymentCount || 0} {t('organization:transactions', { defaultValue: 'trans.' })}
                   </p>
                 </div>
               </div>

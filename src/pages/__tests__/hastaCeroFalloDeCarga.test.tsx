@@ -201,6 +201,9 @@ import LiveLocation from '@/pages/organizations/LiveLocation/LiveLocation'
 import SalesDetail from '@/pages/organizations/SalesDetail/SalesDetail'
 import TiendasList from '@/pages/organizations/TiendasList/TiendasList'
 import VisionGlobal from '@/pages/organizations/VisionGlobal/VisionGlobal'
+import WLOrgSidebar from '@/pages/organizations/components/WLOrgSidebar'
+import OrgSidebar from '@/pages/Organization/components/OrgSidebar'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import CommandCenter from '@/pages/playtelecom/CommandCenter/CommandCenter'
 import PlaytelecomManagers from '@/pages/playtelecom/Managers/ManagersDashboard'
 import OrgStockControlPage from '@/pages/playtelecom/Organization/OrgStockControlPage'
@@ -395,7 +398,7 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
     pintar(<TiendasList />, { params: { orgId: 'o1' } })
     await unaVueltaAlLazo()
     expect(seVe('Total tiendas')).toBe(false)
-    expect(seVe('Ventas hoy')).toBe(false)
+    expect(seVe('Ventas · 30 días')).toBe(false)
     expect(seVe(/\$0/)).toBe(false)
     expect(seVe('No hay tiendas')).toBe(false)
     expect(screen.getByPlaceholderText('Buscar tiendas...')).toBeInTheDocument()
@@ -2199,5 +2202,91 @@ describe('r12 · Integraciones: la recarga caída también avisa', () => {
     await sinConsultasEnCamino()
     expect(screen.queryByText(SIN_DATOS)).toBeNull()
     expect(screen.queryByText(CON_DATOS)).toBeNull()
+  })
+})
+
+// ─── Panel de organización: cifras y menú (hz:0fa69c17:D8, D9) ───
+describe('Panel de organización · cifras y menú', () => {
+  const DOS_TIENDAS = [
+    { ...TIENDA, metrics: { revenue: 1234, orderCount: 11, paymentCount: 41, staffCount: 31 } },
+    { ...TIENDA, id: 's2', name: 'Tienda Sur', slug: 'sur', metrics: { revenue: 10, orderCount: 13, paymentCount: 43, staffCount: 33 } },
+  ]
+  // 57 personas: menos que 31 + 33, porque algunas trabajan en las dos tiendas.
+  const RUTAS: Ruta[] = [
+    [/organizations\/o1\/stats/, { id: 'o1', name: 'Org', venueCount: 2, staffCount: 57 }],
+    [/organizations\/o1\/venues/, DOS_TIENDAS],
+  ]
+  const enOrg = (pantalla: ReactElement) => pintar(pantalla, { params: { orgId: 'o1' }, rutas: RUTAS })
+
+  it('Visión Global: «Transacciones» cuenta cobros y «Personal Total» cuenta personas', async () => {
+    enOrg(<VisionGlobal />)
+    await screen.findByText('57')
+    expect(screen.getByText('84')).toBeTruthy()
+    expect(screen.queryByText('64')).toBeNull()
+    expect(document.body.textContent).toMatch(/43\s*trans/)
+    expect(document.body.textContent).not.toMatch(/13\s*trans/)
+  })
+
+  it('Visión Global: si no llega el total de personal no inventa un número, y deja reintentar', async () => {
+    red.caida = /organizations\/o1\/stats/
+    enOrg(<VisionGlobal />)
+    await screen.findByText('Tienda Norte')
+    await screen.findByText('—')
+    expect(screen.queryByText('64')).toBeNull()
+    expect(await reintentar()).toBeTruthy()
+  })
+
+  it('Sucursales: transacciones por tienda son cobros y el total de personal no repite', async () => {
+    enOrg(<TiendasList />)
+    await screen.findByText('57')
+    expect(screen.getByText('43')).toBeTruthy()
+    expect(screen.queryByText('13')).toBeNull()
+    expect(screen.queryByText('64')).toBeNull()
+  })
+
+  it('Sucursales: no llama «hoy» a las ventas de 30 días (hz:0fa69c17:D10)', async () => {
+    enOrg(<TiendasList />)
+    await screen.findByText('Tienda Norte')
+    expect(seVe(/Ventas hoy/)).toBe(false)
+    // La tarjeta de arriba (corta: en teléfono es angosta) y la de cada tienda.
+    expect(screen.getByText('Ventas · 30 días')).toBeTruthy()
+    expect(screen.getAllByText('Ventas · últimos 30 días')).toHaveLength(2)
+  })
+
+  it('Sucursales (vista clásica): el total de personal no repite', async () => {
+    enOrg(<OrganizationVenues />)
+    await screen.findByText('57')
+    expect(screen.queryByText('64')).toBeNull()
+  })
+
+  it.each(['colgada', 'caida'] as const)('Menú: con la lista de sucursales %s no dice «0 sucursales»', async modo => {
+    red[modo] = /organizations\/o1\/venues/
+    enOrg(
+      <SidebarProvider>
+        <WLOrgSidebar />
+      </SidebarProvider>,
+    )
+    await unaVueltaAlLazo()
+    expect(seVe('organization:venuesCount')).toBe(false)
+  })
+
+  it('Menú: con la lista leída sí dice cuántas sucursales hay', async () => {
+    enOrg(
+      <SidebarProvider>
+        <WLOrgSidebar />
+      </SidebarProvider>,
+    )
+    await screen.findByText('organization:venuesCount')
+  })
+
+  it.each(['colgada', 'caida'] as const)('Menú clásico: con las cifras %s no dice «0 sucursales»', async modo => {
+    red[modo] = /organizations\/o1\/stats/
+    enOrg(
+      <SidebarProvider>
+        <OrgSidebar />
+      </SidebarProvider>,
+    )
+    await unaVueltaAlLazo()
+    expect(seVe(/venuesLabel|venuesCount/)).toBe(false)
   })
 })
