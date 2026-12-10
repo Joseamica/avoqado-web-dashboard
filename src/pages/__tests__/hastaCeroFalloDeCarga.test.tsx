@@ -440,6 +440,14 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
     expect(orden).toEqual(['Bbb', 'Ccc', 'Aaa'])
   })
 
+  it('Visión Global: no enseña avisos ni porcentajes inventados, y el Top 5 dice su periodo (hz:0fa69c17:D7)', async () => {
+    pintar(<VisionGlobal />, { params: { orgId: 'o1' }, rutas: [[/organizations\/o1\/venues/, [TIENDA]]] })
+    await screen.findByText('Tienda Norte')
+    for (const inventado of [/Alertas/, /Zona Norte/, /Polanco/, /inventario crítico/, /12\.5%/, /8\.2%/, /2\.1%/, /tiendas hoy/])
+      expect(document.body.textContent).not.toMatch(inventado)
+    expect(document.body.textContent).toMatch(/Top 5 tiendas · últimos 30 días/)
+  })
+
   it('Recetas de un insumo: no dice «no se usa»', async () => {
     red.colgada = /raw-materials\/m1\/recipes/
     pintar(<RecipeUsageDialog open onOpenChange={() => {}} rawMaterial={{ id: 'm1', name: 'Leche' } as never} onRecipeClick={() => {}} />)
