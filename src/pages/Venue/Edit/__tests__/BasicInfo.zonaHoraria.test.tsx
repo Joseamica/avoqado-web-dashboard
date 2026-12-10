@@ -58,18 +58,30 @@ vi.mock('@/components/timezone-combobox', () => ({
 vi.mock('@/components/ui/select', async () => {
   const React = await import('react')
   const Elegir = React.createContext<(v: string) => void>(() => {})
+  const Apagado = React.createContext(false)
   const Pasa = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>
   return {
-    Select: ({ onValueChange, children }: { onValueChange?: (v: string) => void; children?: React.ReactNode }) => (
-      <Elegir.Provider value={onValueChange ?? (() => {})}>{children}</Elegir.Provider>
+    Select: ({
+      onValueChange,
+      disabled,
+      children,
+    }: {
+      onValueChange?: (v: string) => void
+      disabled?: boolean
+      children?: React.ReactNode
+    }) => (
+      <Apagado.Provider value={!!disabled}>
+        <Elegir.Provider value={onValueChange ?? (() => {})}>{children}</Elegir.Provider>
+      </Apagado.Provider>
     ),
     SelectTrigger: Pasa,
     SelectContent: Pasa,
     SelectValue: () => null,
     SelectItem: ({ value }: { value: string }) => {
       const elegir = React.useContext(Elegir)
+      const apagado = React.useContext(Apagado)
       return (
-        <button type="button" onClick={() => elegir(value)}>
+        <button type="button" disabled={apagado} onClick={() => elegir(value)}>
           {`opcion-${value}`}
         </button>
       )
@@ -248,6 +260,14 @@ describe('Guardar la información del local (D5)', () => {
 
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
     expect(h.put.mock.calls[0][1]).toEqual({ timezone: 'America/Tijuana' })
+  })
+
+  // hz:b82ca1b7:D2: el SERVIDOR nunca guardó la moneda y el panel decía «actualizado». Ahora el selector sale apagado y lo explica.
+  it('«Moneda» no se puede cambiar: sale apagada y dice que se fija al crear la sucursal', async () => {
+    await abrir()
+    expect(screen.getByRole('button', { name: 'opcion-USD' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'opcion-MXN' })).toBeDisabled()
+    expect(screen.getByText('edit.descriptions.currencyFixed')).toBeInTheDocument()
   })
 
   // hz:ddfcd1d0:D5 (Codex r7 #6): «Visión Global» usa la lista de sucursales de la organización (con su papel, almacén o tienda).

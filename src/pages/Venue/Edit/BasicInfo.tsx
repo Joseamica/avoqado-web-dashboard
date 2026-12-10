@@ -1032,7 +1032,9 @@ export default function BasicInfo() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>{t('edit.labels.currency', { defaultValue: 'Moneda' })}</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value || 'MXN'}>
+                        {/* hz:b82ca1b7:D2: el SERVIDOR nunca guardó la moneda y el panel decía «actualizado». Se fija al crear la
+                            sucursal (como Square: la moneda va con el país de la cuenta; aquí además se cobra sólo en MXN). */}
+                        <Select onValueChange={field.onChange} value={field.value || 'MXN'} disabled>
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder={t('edit.placeholders.currency', { defaultValue: 'Selecciona una moneda' })} />
@@ -1045,6 +1047,9 @@ export default function BasicInfo() {
                             <SelectItem value="CAD">{t('edit.currencies.cad')}</SelectItem>
                           </SelectContent>
                         </Select>
+                        <FormDescription>
+                          {t('edit.descriptions.currencyFixed')}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
