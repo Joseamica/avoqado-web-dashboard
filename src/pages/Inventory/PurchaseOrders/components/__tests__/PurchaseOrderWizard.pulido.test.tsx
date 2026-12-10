@@ -75,9 +75,16 @@ function editar(extra: Record<string, unknown> = {}) {
 }
 const campo = (nombre: string) => document.querySelector<HTMLInputElement>(`input[name='${nombre}']`)!
 const guardar = () => screen.getByRole('button', { name: 'wizard.submit' })
+// Al «Duplicar», «Guardar» sigue apagado hasta que llega el catálogo fresco con el IVA (D8): con una máquina lenta, un clic
+// inmediato no hace nada. Siempre se espera a que el botón esté listo antes de tocarlo.
+const guardarListo = async () => {
+  await waitFor(() => expect(guardar()).toBeEnabled())
+  return guardar()
+}
 
 // El asistente es pesado: con la suite completa en paralelo, 1 s se queda corto para esperar un botón.
 configure({ asyncUtilTimeout: 5_000 })
+vi.setConfig({ testTimeout: 20_000 }) // la prueba espera hasta 5 s por paso: su tope no puede ser también de 5 s
 
 describe('Orden de compra: pulido', () => {
   beforeEach(() => {
@@ -111,7 +118,7 @@ describe('Orden de compra: pulido', () => {
   it('#18: sin red dice que NO se guardó, sin «no pudimos confirmar»', async () => {
     vi.mocked(purchaseOrderService.createPurchaseOrder).mockRejectedValue(new AxiosError('Offline', 'ERR_INTERNET_DISCONNECTED'))
     const user = abrir()
-    await user.click(guardar())
+    await user.click(await guardarListo())
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'messages.saveOffline', variant: 'destructive' }))
     expect(screen.queryByText('messages.unconfirmedSave')).toBeNull()
     expect(guardar()).toBeEnabled()
@@ -122,7 +129,7 @@ describe('Orden de compra: pulido', () => {
       .mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'))
       .mockRejectedValue(new AxiosError('Offline', 'ERR_INTERNET_DISCONNECTED'))
     const user = abrir()
-    await user.click(guardar())
+    await user.click(await guardarListo())
     await user.click(await screen.findByRole('button', { name: 'messages.retrySave' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'common:errors.offline', variant: 'destructive' }))
     expect(toast).not.toHaveBeenCalledWith({ description: 'messages.saveOffline', variant: 'destructive' })
@@ -134,7 +141,7 @@ describe('Orden de compra: pulido', () => {
     ['precio', { unitPrice: 0 }, 'items.0.unitPrice', 'validation.invalidPrice'],
   ])('#20 y #25: con %s en 0 marca ese campo y lo enfoca; al corregirlo se desmarca', async (_n, cambio, nombre, aviso) => {
     const user = abrir([{ ...renglon, ...cambio }])
-    await user.click(guardar())
+    await user.click(await guardarListo())
     expect(purchaseOrderService.createPurchaseOrder).not.toHaveBeenCalled()
     await waitFor(() => expect(campo(nombre)).toHaveFocus())
     expect(campo(nombre)).toHaveAttribute('aria-invalid', 'true')
@@ -148,7 +155,7 @@ describe('Orden de compra: pulido', () => {
     const user = abrir()
     await user.clear(campo('items.0.quantityOrdered'))
     await user.type(campo('items.0.quantityOrdered'), '-1')
-    await user.click(guardar())
+    await user.click(await guardarListo())
     expect(screen.getByText('validation.negativeNumber')).toBeInTheDocument()
     expect(screen.queryByText('validation.unreadableNumber')).toBeNull()
     expect(purchaseOrderService.createPurchaseOrder).not.toHaveBeenCalled()
@@ -160,11 +167,11 @@ describe('Orden de compra: pulido', () => {
     const user = abrir()
     await user.clear(campo('items.0.quantityOrdered'))
     await user.type(campo('items.0.quantityOrdered'), '0')
-    await user.click(guardar())
+    await user.click(await guardarListo())
     expect(campo('items.0.quantityOrdered')).toHaveFocus()
     expect(campo('items.0.quantityOrdered')).toHaveAttribute('aria-invalid', 'true')
     expect(dismiss).not.toHaveBeenCalled()
-    await user.click(guardar())
+    await user.click(await guardarListo())
     expect(dismiss).toHaveBeenCalledTimes(1)
     expect(purchaseOrderService.createPurchaseOrder).not.toHaveBeenCalled()
   })
@@ -192,7 +199,7 @@ describe('Orden de compra: pulido', () => {
     expect(screen.getByPlaceholderText('wizard.searchSupplierPlaceholder')).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.queryByPlaceholderText('wizard.searchSupplierPlaceholder')).toBeNull()
-    await user.click(guardar())
+    await user.click(await guardarListo())
     await waitFor(() => expect(purchaseOrderService.createPurchaseOrder).toHaveBeenCalled())
     expect((vi.mocked(purchaseOrderService.createPurchaseOrder).mock.calls[0][1] as { supplierId: string }).supplierId).toBe(proveedor.id)
   })
