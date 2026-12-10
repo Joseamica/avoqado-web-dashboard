@@ -260,7 +260,10 @@ export default function AutoReorderSettings() {
                     <span className="text-foreground">{it.name}</span>
                     <span className="flex items-center gap-2 text-muted-foreground">
                       <Badge variant="outline">{t(`autoReorder.urgency.${it.urgency}`)}</Badge>
-                      {it.supplier ?? '—'} · {it.suggestedQuantity}
+                      {/* Espacios que no se parten: en celular «— · 30» queda en un renglón. */}
+                      {it.supplier ?? '—'}
+                      {'\u00a0·\u00a0'}
+                      {it.suggestedQuantity}
                     </span>
                   </div>
                   {it.belowSupplierMinimum && (
