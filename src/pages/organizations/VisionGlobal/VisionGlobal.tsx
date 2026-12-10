@@ -6,7 +6,6 @@
  * - Aggregate metrics (total sales, transactions, active stores)
  * - Sales trend charts
  * - Store performance ranking
- * - Operational insights/anomalies
  *
  * Part of the white-label organization routes: /wl/organizations/:orgSlug
  */
@@ -17,15 +16,7 @@ import { useNavigate } from 'react-router-dom'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import {
-  DollarSign,
-  Store,
-  Users,
-  TrendingUp,
-  AlertTriangle,
-  ArrowUpRight,
-  ArrowDownRight,
-} from 'lucide-react'
+import { DollarSign, Store, Users, TrendingUp, ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -44,7 +35,7 @@ const GlassCard: React.FC<{
       'shadow-sm transition-all duration-300',
       hover && 'cursor-pointer hover:shadow-md hover:border-border hover:bg-card/90 hover:-translate-y-0.5',
       onClick && 'cursor-pointer',
-      className
+      className,
     )}
   >
     {children}
@@ -55,27 +46,16 @@ const GlassCard: React.FC<{
 interface MetricCardProps {
   title: string
   value: string | number
-  change?: number
   icon: React.ElementType
   iconColor: string
   loading?: boolean
 }
 
-const MetricCard: React.FC<MetricCardProps> = ({
-  title,
-  value,
-  change,
-  icon: Icon,
-  iconColor,
-  loading = false,
-}) => {
+const MetricCard: React.FC<MetricCardProps> = ({ title, value, icon: Icon, iconColor, loading = false }) => {
   if (loading) {
     return (
       <GlassCard className="p-6">
-        <div className="flex items-start justify-between">
-          <Skeleton className="h-10 w-10 rounded-xl" />
-          <Skeleton className="h-4 w-16" />
-        </div>
+        <Skeleton className="h-10 w-10 rounded-xl" />
         <Skeleton className="h-8 w-24 mt-4" />
         <Skeleton className="h-4 w-32 mt-2" />
       </GlassCard>
@@ -84,23 +64,8 @@ const MetricCard: React.FC<MetricCardProps> = ({
 
   return (
     <GlassCard className="p-6">
-      <div className="flex items-start justify-between">
-        <div className={cn('p-2 rounded-xl bg-gradient-to-br', iconColor)}>
-          <Icon className="w-5 h-5 text-primary-foreground" />
-        </div>
-        {change !== undefined && (
-          <div className={cn(
-            'flex items-center gap-1 text-sm font-medium',
-            change >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-          )}>
-            {change >= 0 ? (
-              <ArrowUpRight className="w-4 h-4" />
-            ) : (
-              <ArrowDownRight className="w-4 h-4" />
-            )}
-            {Math.abs(change)}%
-          </div>
-        )}
+      <div className={cn('w-fit p-2 rounded-xl bg-gradient-to-br', iconColor)}>
+        <Icon className="w-5 h-5 text-primary-foreground" />
       </div>
       <p className="text-3xl font-bold tracking-tight mt-4">{value}</p>
       <p className="text-sm text-muted-foreground mt-1">{title}</p>
@@ -156,9 +121,7 @@ const VisionGlobal: React.FC = () => {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold tracking-tight">
-          {t('organization:visionGlobal.title', { defaultValue: 'Visión Global' })}
-        </h1>
+        <h1 className="text-3xl font-bold tracking-tight">{t('organization:visionGlobal.title', { defaultValue: 'Visión Global' })}</h1>
         <p className="text-muted-foreground">
           {t('organization:visionGlobal.subtitle', {
             defaultValue: 'Resumen de todas tus tiendas en un solo lugar',
@@ -169,39 +132,38 @@ const VisionGlobal: React.FC = () => {
       <AvisoDeCarga query={venuesQuery} hayDatos={!sinLeer} />
 
       {/* KPI Grid */}
-      {(leido || cargando) && <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard
-          title={t('organization:metrics.totalSales', { defaultValue: 'Ventas Totales' })}
-          value={formatCurrency(metrics.totalSales)}
-          change={12.5}
-          icon={DollarSign}
-          iconColor="from-green-500/80 to-green-600/80"
-          loading={cargando}
-        />
-        <MetricCard
-          title={t('organization:metrics.transactions', { defaultValue: 'Transacciones' })}
-          value={metrics.totalTransactions.toLocaleString()}
-          change={8.2}
-          icon={TrendingUp}
-          iconColor="from-blue-500/80 to-blue-600/80"
-          loading={cargando}
-        />
-        <MetricCard
-          title={t('organization:metrics.activeStores', { defaultValue: 'Tiendas Activas' })}
-          value={`${metrics.activeStores}/${tiendas.length}`}
-          icon={Store}
-          iconColor="from-purple-500/80 to-purple-600/80"
-          loading={cargando}
-        />
-        <MetricCard
-          title={t('organization:metrics.totalStaff', { defaultValue: 'Personal Total' })}
-          value={metrics.totalStaff.toLocaleString()}
-          change={-2.1}
-          icon={Users}
-          iconColor="from-orange-500/80 to-orange-600/80"
-          loading={cargando}
-        />
-      </div>}
+      {(leido || cargando) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <MetricCard
+            title={t('organization:metrics.totalSales', { defaultValue: 'Ventas Totales' })}
+            value={formatCurrency(metrics.totalSales)}
+            icon={DollarSign}
+            iconColor="from-green-500/80 to-green-600/80"
+            loading={cargando}
+          />
+          <MetricCard
+            title={t('organization:metrics.transactions', { defaultValue: 'Transacciones' })}
+            value={metrics.totalTransactions.toLocaleString()}
+            icon={TrendingUp}
+            iconColor="from-blue-500/80 to-blue-600/80"
+            loading={cargando}
+          />
+          <MetricCard
+            title={t('organization:metrics.activeStores', { defaultValue: 'Tiendas Activas' })}
+            value={`${metrics.activeStores}/${tiendas.length}`}
+            icon={Store}
+            iconColor="from-purple-500/80 to-purple-600/80"
+            loading={cargando}
+          />
+          <MetricCard
+            title={t('organization:metrics.totalStaff', { defaultValue: 'Personal Total' })}
+            value={metrics.totalStaff.toLocaleString()}
+            icon={Users}
+            iconColor="from-orange-500/80 to-orange-600/80"
+            loading={cargando}
+          />
+        </div>
+      )}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -209,18 +171,12 @@ const VisionGlobal: React.FC = () => {
         <GlassCard className="p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-semibold">
-                {t('organization:charts.salesTrend', { defaultValue: 'Tendencia de Ventas' })}
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                {t('organization:charts.last30Days', { defaultValue: 'Últimos 30 días' })}
-              </p>
+              <h3 className="font-semibold">{t('organization:charts.salesTrend', { defaultValue: 'Tendencia de Ventas' })}</h3>
+              <p className="text-sm text-muted-foreground">{t('organization:charts.last30Days', { defaultValue: 'Últimos 30 días' })}</p>
             </div>
           </div>
           <div className="h-[200px] flex items-center justify-center bg-muted/30 rounded-xl">
-            <p className="text-muted-foreground text-sm">
-              {t('common:comingSoon', { defaultValue: 'Gráfica próximamente' })}
-            </p>
+            <p className="text-muted-foreground text-sm">{t('common:comingSoon', { defaultValue: 'Gráfica próximamente' })}</p>
           </div>
         </GlassCard>
 
@@ -228,151 +184,69 @@ const VisionGlobal: React.FC = () => {
         <GlassCard className="p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-semibold">
-                {t('organization:charts.productMix', { defaultValue: 'Mix de Productos' })}
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                {t('organization:charts.byCategory', { defaultValue: 'Por categoría' })}
-              </p>
+              <h3 className="font-semibold">{t('organization:charts.productMix', { defaultValue: 'Mix de Productos' })}</h3>
+              <p className="text-sm text-muted-foreground">{t('organization:charts.byCategory', { defaultValue: 'Por categoría' })}</p>
             </div>
           </div>
           <div className="h-[200px] flex items-center justify-center bg-muted/30 rounded-xl">
-            <p className="text-muted-foreground text-sm">
-              {t('common:comingSoon', { defaultValue: 'Gráfica próximamente' })}
+            <p className="text-muted-foreground text-sm">{t('common:comingSoon', { defaultValue: 'Gráfica próximamente' })}</p>
+          </div>
+        </GlassCard>
+      </div>
+
+      {/* Store Performance */}
+      <GlassCard className="p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="font-semibold">{t('organization:storePerformance.title', { defaultValue: 'Rendimiento por Tienda' })}</h3>
+            <p className="text-sm text-muted-foreground">
+              {t('organization:storePerformance.subtitle', { defaultValue: 'Top 5 tiendas · últimos 30 días' })}
             </p>
           </div>
-        </GlassCard>
-      </div>
+          <Button variant="ghost" size="sm" onClick={() => navigate(`${basePath}/venues`)}>
+            {t('common:viewAll', { defaultValue: 'Ver todas' })}
+            <ArrowUpRight className="w-4 h-4 ml-1" />
+          </Button>
+        </div>
 
-      {/* Bottom Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Store Performance */}
-        <GlassCard className="p-6 lg:col-span-2">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-semibold">
-                {t('organization:storePerformance.title', { defaultValue: 'Rendimiento por Tienda' })}
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                {t('organization:storePerformance.subtitle', { defaultValue: 'Top 5 tiendas hoy' })}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate(`${basePath}/venues`)}
-            >
-              {t('common:viewAll', { defaultValue: 'Ver todas' })}
-              <ArrowUpRight className="w-4 h-4 ml-1" />
-            </Button>
-          </div>
-
-          {cargando ? (
-            <div className="space-y-3">
-              {[1, 2, 3, 4, 5].map((i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : !leido ? null : tiendas.length === 0 ? (
-            <div className="h-[200px] flex items-center justify-center">
-              <p className="text-muted-foreground">
-                {t('organization:storePerformance.noStores', { defaultValue: 'No hay tiendas registradas' })}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {top5.map((venue, index) => (
-                <div
-                  key={venue.id}
-                  className="flex items-center justify-between p-3 rounded-xl hover:bg-muted/50 transition-colors cursor-pointer"
-                  onClick={() => navigate(`/wl/venues/${venue.slug}`)}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center text-sm font-medium">
-                      {index + 1}
-                    </div>
-                    <div>
-                      <p className="font-medium">{venue.name}</p>
-                      <p className="text-xs text-muted-foreground">{venue.city || 'Sin ubicación'}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-semibold">{formatCurrency(venue.metrics?.revenue || 0)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {venue.metrics?.orderCount || 0} {t('organization:transactions', { defaultValue: 'trans.' })}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </GlassCard>
-
-        {/* Insights/Anomalies */}
-        <GlassCard className="p-6">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-semibold">
-                {t('organization:insights.title', { defaultValue: 'Alertas' })}
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                {t('organization:insights.subtitle', { defaultValue: 'Requieren atención' })}
-              </p>
-            </div>
-          </div>
-
+        {cargando ? (
           <div className="space-y-3">
-            {/* Placeholder insights */}
-            <div className="p-3 rounded-xl bg-yellow-500/10 border border-yellow-500/20">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-yellow-600 dark:text-yellow-400 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium">
-                    {t('organization:insights.lowStock', { defaultValue: 'Stock bajo' })}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t('organization:insights.lowStockDesc', {
-                      defaultValue: '3 tiendas con inventario crítico',
-                    })}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
-              <div className="flex items-start gap-2">
-                <TrendingUp className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium">
-                    {t('organization:insights.salesSpike', { defaultValue: 'Pico de ventas' })}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t('organization:insights.salesSpikeDesc', {
-                      defaultValue: 'Zona Norte +45% vs ayer',
-                    })}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-green-500/10 border border-green-500/20">
-              <div className="flex items-start gap-2">
-                <Store className="w-4 h-4 text-green-600 dark:text-green-400 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium">
-                    {t('organization:insights.newStore', { defaultValue: 'Nueva tienda' })}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t('organization:insights.newStoreDesc', {
-                      defaultValue: 'Sucursal Polanco lista para activar',
-                    })}
-                  </p>
-                </div>
-              </div>
-            </div>
+            {[1, 2, 3, 4, 5].map(i => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
           </div>
-        </GlassCard>
-      </div>
+        ) : !leido ? null : tiendas.length === 0 ? (
+          <div className="h-[200px] flex items-center justify-center">
+            <p className="text-muted-foreground">
+              {t('organization:storePerformance.noStores', { defaultValue: 'No hay tiendas registradas' })}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {top5.map((venue, index) => (
+              <div
+                key={venue.id}
+                className="flex items-center justify-between p-3 rounded-xl hover:bg-muted/50 transition-colors cursor-pointer"
+                onClick={() => navigate(`/wl/venues/${venue.slug}`)}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center text-sm font-medium">{index + 1}</div>
+                  <div>
+                    <p className="font-medium">{venue.name}</p>
+                    <p className="text-xs text-muted-foreground">{venue.city || 'Sin ubicación'}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold">{formatCurrency(venue.metrics?.revenue || 0)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {venue.metrics?.orderCount || 0} {t('organization:transactions', { defaultValue: 'trans.' })}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </GlassCard>
     </div>
   )
 }
