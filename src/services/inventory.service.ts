@@ -1,6 +1,7 @@
 import api from '@/api'
 import type { AxiosRequestConfig } from 'axios'
 import type { WasteReasonCode, WasteSummary } from '@/lib/inventoryWaste'
+import type { IvaCompra } from '@/pages/Inventory/PurchaseOrders/impuestoDeLaOrden'
 
 // ===========================================
 // RAW MATERIALS API
@@ -26,6 +27,8 @@ export interface RawMaterial {
   notifyOnLowStock: boolean
   /** «Lo hacemos aquí» (hz:ddfcd1d0:D4): se repone con «Registrar producción»; puede ir a $0. Un SERVIDOR viejo no lo manda. */
   producedInHouse?: boolean
+  /** D8 (hz:b269897f:D8): IVA con que la orden de compra estima este insumo. Un SERVIDOR viejo no lo manda: se lee como 16 %. */
+  ivaCompra?: IvaCompra
   active: boolean
   lastCountAt?: string
   lastRestockAt?: string
@@ -53,6 +56,8 @@ export interface CreateRawMaterialDto {
   shelfLifeDays?: number // Required if perishable=true
   notifyOnLowStock?: boolean
   producedInHouse?: boolean
+  /** Sin él, el SERVIDOR guarda 16 %. */
+  ivaCompra?: IvaCompra
 }
 
 export interface UpdateRawMaterialDto {
@@ -73,6 +78,8 @@ export interface UpdateRawMaterialDto {
   notifyOnLowStock?: boolean
   /** Sólo si se tocó la casilla (Codex r4 #10): una ficha vieja no regresa lo que otro cambió. */
   producedInHouse?: boolean
+  /** Sólo si se tocó (otro dueño pudo cambiarlo con la ficha abierta). Nunca null ni vacío: el SERVIDOR contesta 400. */
+  ivaCompra?: IvaCompra
 }
 
 export interface AdjustStockDto {
@@ -1099,6 +1106,8 @@ export interface AutoReorderPreviewItem {
   suggestedQuantity: number
   estimatedCost: number | null
   supplier: string | null
+  /** D46: el pedido a su proveedor queda bajo el «pedido mínimo» de ese proveedor (pesos, con IVA): el reorden no lo prepara. */
+  belowSupplierMinimum?: { supplier: string; minimumOrder: number; orderTotal: number; missing: number } | null
 }
 
 export interface AutoReorderSettingsResponse {
@@ -1113,13 +1122,27 @@ export async function getAutoReorderSettings(venueId: string): Promise<AutoReord
   return data
 }
 
-export async function updateAutoReorderSettings(venueId: string, config: AutoReorderConfig): Promise<{ config: AutoReorderConfig }> {
-  const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder`, config)
+export async function updateAutoReorderSettings(
+  venueId: string,
+  config: Partial<AutoReorderConfig>,
+): Promise<{ config: AutoReorderConfig }> {
+  if (!navigator.onLine) throw new Error('Offline')
+  const { data } = await api.put(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder`, config, {
+    repetible: false,
+    signal: AbortSignal.timeout(20_000),
+  })
   return data
 }
 
-export async function runAutoReorderNow(venueId: string): Promise<{ result: { ordersCreated: number; emailsSent: number } }> {
-  const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`, {})
+export async function runAutoReorderNow(
+  venueId: string,
+): Promise<{ result: { ordersCreated: number; emailsSent: number; skippedBajoElMinimo?: number; skippedCap?: number } }> {
+  if (!navigator.onLine) throw new Error('Offline')
+  const { data } = await api.post(
+    `/api/v1/dashboard/venues/${venueId}/inventory/auto-reorder/run-now`,
+    {},
+    { repetible: false, signal: AbortSignal.timeout(20_000) },
+  )
   return data
 }
 

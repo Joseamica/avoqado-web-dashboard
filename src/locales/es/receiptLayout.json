@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "Diseño del ticket",
-    "description": "Decide qué sale impreso en el ticket de tus clientes y en qué orden. Se imprime en tu POS Android e iPad; en las terminales de cobro llega próximamente.",
+    "description": "Decide qué sale impreso en el ticket de tus clientes y en qué orden. Se imprime en tu POS Android e iPad; las terminales de cobro, por ahora, sólo imprimen tus textos al pie.",
     "thisIsWhatPrints": "Éste es el ticket que sale hoy",
     "sourceCustom": "Diseño propio",
     "sourceDefault": "Diseño de Avoqado",
@@ -26,8 +26,8 @@
     "available": "Disponible",
     "posBody": "Cada POS empieza a imprimir tu diseño cuando actualiza su app. Mientras tanto imprime el ticket anterior.",
     "terminals": "Terminales de cobro (PAX y Nexgo)",
-    "comingSoon": "Próximamente",
-    "terminalsBody": "Todavía no. Imprimen con otro motor y su versión del diseño llega después; por ahora sacan su ticket de siempre. No hay nada que configurar."
+    "onlyTexts": "Sólo tus textos",
+    "terminalsBody": "Por ahora sólo imprimen tus bloques «Texto» (como tu política de cambios) al pie del ticket de venta, en lugar de «Gracias por su compra». Salen cuando la terminal tiene la app más nueva y toma tus cambios en unos minutos. El orden, el logo y lo demás del diseño llegan después."
   },
   "paper": {
     "aria": "Vista previa del ticket, {{width}} columnas",
@@ -57,10 +57,10 @@
       "POS_IOS": "POS iPad o iPhone",
       "POS_DESKTOP": "POS Windows"
     },
-    "terminalsTitle_one": "{{count}} terminal de cobro todavía no puede imprimir tu diseño",
-    "terminalsTitle_other": "{{count}} terminales de cobro todavía no pueden imprimir tu diseño",
-    "terminalsBody": "No es que les falte actualizar: el diseño todavía no llega a las terminales. Siguen imprimiendo su ticket de siempre.",
-    "comingSoon": "Próximamente"
+    "terminalsTitle_one": "{{count}} terminal de cobro todavía no imprime tu diseño completo",
+    "terminalsTitle_other": "{{count}} terminales de cobro todavía no imprimen tu diseño completo",
+    "terminalsBody": "Por ahora sólo imprimen tus textos al pie, cuando tienen la app más nueva. El resto del diseño todavía no llega a las terminales: sacan su ticket de siempre.",
+    "onlyTexts": "Sólo tus textos"
   },
   "designer": {
     "title": "Diseño del ticket",

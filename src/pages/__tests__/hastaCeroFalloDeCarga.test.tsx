@@ -414,6 +414,32 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
     await screen.findByText('Tienda Norte')
   })
 
+  it('Visión Global: el almacén (CEDIS) no cuenta en «Tiendas Activas» ni sale en el Top 5 (hz:ddfcd1d0:D5)', async () => {
+    const almacen = { ...TIENDA, id: 's2', name: 'Almacén Central', slug: 'almacen', operationalRole: 'CEDIS' }
+    pintar(<VisionGlobal />, { params: { orgId: 'o1' }, rutas: [[/organizations\/o1\/venues/, [TIENDA, almacen]]] })
+    await screen.findByText('Tienda Norte')
+    expect(seVe('1/1')).toBe(true)
+    expect(screen.queryByText('Almacén Central')).toBeNull()
+  })
+
+  it('Visión Global: «Tiendas Activas» no cuenta una sucursal con las ventas apagadas (hz:f32fb920:D8)', async () => {
+    const sinVentas = { ...TIENDA, id: 's3', name: 'Sucursal sin ventas', slug: 'sin-ventas', salesEnabled: false }
+    pintar(<VisionGlobal />, { params: { orgId: 'o1' }, rutas: [[/organizations\/o1\/venues/, [TIENDA, sinVentas]]] })
+    await screen.findByText('Tienda Norte')
+    expect(seVe('1/2')).toBe(true)
+  })
+
+  it('Visión Global: el Top 5 va ordenado por ventas, no por nombre (hz:f32fb920:D8)', async () => {
+    const mas = (id: string, name: string, revenue: number) => ({ ...TIENDA, id, name, slug: id, metrics: { ...TIENDA.metrics, revenue } })
+    pintar(<VisionGlobal />, {
+      params: { orgId: 'o1' },
+      rutas: [[/organizations\/o1\/venues/, [mas('a', 'Aaa', 10), mas('b', 'Bbb', 900), mas('c', 'Ccc', 500)]]],
+    })
+    await screen.findByText('Bbb')
+    const orden = ['Aaa', 'Bbb', 'Ccc'].map(n => [n, document.body.textContent!.indexOf(n)] as const).sort((x, y) => x[1] - y[1]).map(x => x[0])
+    expect(orden).toEqual(['Bbb', 'Ccc', 'Aaa'])
+  })
+
   it('Recetas de un insumo: no dice «no se usa»', async () => {
     red.colgada = /raw-materials\/m1\/recipes/
     pintar(<RecipeUsageDialog open onOpenChange={() => {}} rawMaterial={{ id: 'm1', name: 'Leche' } as never} onRecipeClick={() => {}} />)

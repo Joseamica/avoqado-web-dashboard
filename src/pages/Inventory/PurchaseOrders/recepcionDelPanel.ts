@@ -1,50 +1,29 @@
 /**
  * «Recibir artículo» del panel (hz:a66e7173:D14, founder 4-dic «A»): una sola forma de recibir, la de la tablet. El panel manda
- * «cuántos llegaron ahora» (nunca el total) con un número de envío; si la respuesta se pierde, se repite EL MISMO envío con EL
- * MISMO número y el SERVIDOR contesta «ya entró» sin sumar otra vez.
+ * «cuántos llegaron ahora» (nunca el total) con lo que vio quien capturó cada renglón (hz:b269897f:D1). Si la respuesta se pierde, el
+ * panel relee la orden y no repite nada (camino D, founder 8-dic): el SERVIDOR compara lo que vio y una copia tardía choca sola.
  */
 
-export type RenglonDelEnvio = { itemId: string; receivedQuantity: number }
-export type Envio = { llave: string; items: RenglonDelEnvio[] }
+import { decimalesDe, normalizarNumero } from '@/utils/leerNumero'
+
+export type RenglonDelEnvio = {
+  itemId: string
+  receivedQuantity: number
+  /**
+   * «Ya recibidos» que la pantalla enseñaba al capturar el renglón (hz:b269897f:D1): el SERVIDOR lo compara con la orden bloqueada y,
+   * si otra entrega lo movió, contesta «La orden cambió» sin escribir.
+   */
+  quantityReceivedBefore: number
+}
 
 /**
- * El envío que quedó en duda, por orden. Vive en el `sessionStorage` de la pestaña (Codex r4 #2): sobrevive a salir y volver a la
- * orden, a recargar la página y al ir y volver de «Iniciar sesión» (un 401 recarga el documento); se pierde sólo al cerrar la pestaña.
+ * Lo que el usuario escribió en «¿Cuántos llegaron ahora?»: mayor que 0 y a lo más 3 decimales exactos, o `null`. Se lee como
+ * el resto del panel (D43, hz:77bc0e80:D43): «1,500» ya no se toma como 1.5 sin avisar (en México es mil quinientos).
  */
-const CLAVE = 'avoqado:recepcion-en-duda:'
-// Si la pestaña no deja guardar, la duda vive al menos en la memoria de esta página (Codex r5 #2).
-const enMemoria = new Map<string, Envio>()
-export const llaveDeLaOrden = (venueId: string, poId: string) => `${venueId}:${poId}`
-export function envioEnDuda(orden: string): Envio | undefined {
-  try {
-    const crudo = sessionStorage.getItem(CLAVE + orden)
-    return crudo ? (JSON.parse(crudo) as Envio) : enMemoria.get(orden)
-  } catch {
-    return enMemoria.get(orden)
-  }
-}
-// Si el navegador no deja guardar (modo privado lleno), el envío sale igual: sin número guardado sólo se pierde «Repetir».
-export const anotarEnvio = (orden: string, envio: Envio) => {
-  enMemoria.set(orden, envio)
-  try {
-    sessionStorage.setItem(CLAVE + orden, JSON.stringify(envio))
-  } catch {
-    /* ponytail: sin almacenamiento, la duda vive hasta repintar; la recepción no se frena por eso */
-  }
-}
-export const soltarEnvio = (orden: string) => {
-  enMemoria.delete(orden)
-  try {
-    sessionStorage.removeItem(CLAVE + orden)
-  } catch {
-    /* nada que soltar */
-  }
-}
-
-/** Lo que el usuario escribió en «¿Cuántos llegaron ahora?»: mayor que 0 y a lo más 3 decimales exactos, o `null`. */
 export function cantidadQueLlego(texto: string): number | null {
-  const limpio = texto.trim().replace(',', '.')
-  if (!/^\d+(\.\d{1,3})?$/.test(limpio)) return null
+  const limpio = normalizarNumero(texto)
+  // Los ceros del final no cuentan («2.5000» es 2.5); más de 3 decimales la base los redondearía.
+  if (limpio === null || decimalesDe(limpio) > 3) return null
   const n = Number(limpio)
   return n > 0 ? n : null
 }
@@ -65,27 +44,32 @@ export function subtotalesPartidos(total: number, precio: number, recibido: numb
 
 export type Desenlace = 'GUARDADO' | 'DUDA' | 'RECHAZADO'
 
+/** Un renglón que el SERVIDOR cree repetido (409 `RECEIVE_LOOKS_REPEATED`, hz:b269897f:D1, founder 8-dic «A»). */
+export type RenglonRepetido = { itemId: string; nombre: string; cantidad: number; unidad: string; recibidoEn: string; por?: string }
+
+/** Los renglones del «¿Son otras?», o `null` si el rechazo es otro. */
+export function repetidosDe(error: any): RenglonRepetido[] | null {
+  const d = error?.response?.status === 409 ? error.response.data : null
+  const lista = d?.code === 'RECEIVE_LOOKS_REPEATED' ? (d.details?.repetidos ?? d.repetidos) : null
+  return Array.isArray(lista) && lista.length ? lista : null
+}
+
+/** Minutos desde que entró la entrega igual, al menos 1. */
+export const minutosDesde = (iso: string, ahora = Date.now()) => Math.max(1, Math.round((ahora - Date.parse(iso)) / 60_000))
+
 /**
  * Qué pasó con el envío:
- * - GUARDADO: el servidor dijo que entró (también «ya entró» en una repetición).
- * - DUDA: no se sabe (sin respuesta, 5xx, 408, 429, o un 2xx que no es el del servidor): se guarda el número y sólo se repite.
- * - RECHAZADO: no entró nada; se suelta el número. Un 4xx lo prueba porque el servidor revisa el número ANTES que lo demás: si el
- *   primer intento hubiera entrado, la repetición contestaría «ya entró». Excepción tras una duda: 401/403 (sesión o plan) se
- *   deciden antes de mirar el número y no prueban nada, así que la duda sigue.
+ * - GUARDADO: el SERVIDOR dijo que entró (un 2xx con `success: true`).
+ * - DUDA: no se sabe (sin respuesta, 5xx, 408, 429, o un 2xx que no es el del SERVIDOR): se borra la captura y se relee la orden.
+ * - RECHAZADO: un 4xx; no entró. Aunque lo diga un intermediario, volver a mandar la captura es seguro: lleva lo que vio y, si sí
+ *   hubiera entrado, el SERVIDOR contestaría «La orden cambió».
  */
-export function desenlaceDe(resultado: { ok: boolean; data?: unknown; error?: any }, habiaDuda: boolean): Desenlace {
+export function desenlaceDe(resultado: { ok: boolean; data?: unknown; error?: any }): Desenlace {
   if (resultado.ok) {
     const d = resultado.data as { success?: unknown } | null
     return d && typeof d === 'object' && d.success === true ? 'GUARDADO' : 'DUDA'
   }
   const status: number | undefined = resultado.error?.response?.status
   if (!status || status >= 500 || status === 408 || status === 429) return 'DUDA'
-  const code = resultado.error.response.data?.code
-  if (status === 409 && (code === 'RECEIVE_KEY_REUSED' || code === 'RECEIVE_ORDER_CHANGED')) return 'RECHAZADO'
-  if (habiaDuda && (status === 401 || status === 403)) return 'DUDA'
-  // Tras una duda sólo prueba algo un rechazo que escribió el SERVIDOR; un 404 con HTML de un intermediario no (Codex r5 #3).
-  const cuerpo = resultado.error.response.data
-  if (habiaDuda && !(cuerpo && typeof cuerpo === 'object' && typeof cuerpo.message === 'string')) return 'DUDA'
-  if (status >= 400 && status < 500) return 'RECHAZADO'
-  return 'DUDA'
+  return status >= 400 && status < 500 ? 'RECHAZADO' : 'DUDA'
 }

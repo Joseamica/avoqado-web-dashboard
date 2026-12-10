@@ -323,8 +323,13 @@ const CASOS: Caso[] = [
     nombre: 'Reabasto automático',
     ui: () => <AutoReorderSettings />,
     lectura: /inventory\/auto-reorder/,
-    guardar: () => toca(boton('autoReorder.save')),
-    conservaLoReal: cuerpo => expect(cuerpo).toEqual({ enabled: true, dailyCapMxn: 500, minUrgency: 'HIGH' }),
+    // «Guardar» sólo se prende con un cambio y manda sólo ese campo (hz:77bc0e80:D51): lo demás ni viaja, así que la
+    // lectura caída no lo puede pisar.
+    guardar: () => {
+      escribe(screen.queryAllByRole('textbox')[0], '600')
+      toca(boton('autoReorder.save'))
+    },
+    conservaLoReal: cuerpo => expect(cuerpo).toEqual({ dailyCapMxn: 600 }),
   },
   {
     nombre: 'Presentaciones del insumo',

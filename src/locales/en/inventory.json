@@ -219,6 +219,15 @@
       "shelfLifeDays": "The number of days this ingredient stays fresh after receiving it. This is used to automatically calculate expiration dates for each batch you receive. For example, if milk has a 7-day shelf life, a batch received today will expire in 7 days.",
       "producedInHouse": "Bread, sauces or anything you prepare that goes inside another recipe. It shows up in «Register production». Its cost is already in the recipe of the product that sells it: you can leave it at $0."
     },
+    "ivaCompra": {
+      "label": "Purchase VAT",
+      "help": "Used by the purchase order to estimate the VAT. The real one is the invoice's.",
+      "options": {
+        "IVA_16": "16 %",
+        "IVA_0": "0 % rate",
+        "EXENTO": "Exempt"
+      }
+    },
     "costCalculator": {
       "sectionTitle": "Cost & Purchase",
       "toggle": "Cost calculator",
@@ -1441,11 +1450,11 @@
   },
   "autoReorder": {
     "title": "Automatic re-ordering",
-    "subtitle": "When an ingredient drops to its reorder point, the system creates the purchase order and emails the supplier automatically, every night.",
+    "subtitle": "When an ingredient reaches its reorder point, Avoqado prepares a purchase order for the manager to review and send.",
     "enable": "Enable automatic re-ordering",
-    "enableHelp": "Sends REAL emails to your suppliers with no human review. Turn on only if you trust your prices and loaded suppliers.",
+    "enableHelp": "New orders appear under To send. The manager receives an email and a notification to review them.",
     "dailyCap": "Daily spend cap (MXN)",
-    "dailyCapHelp": "Max that can be auto-ordered per day. Empty = no cap.",
+    "dailyCapHelp": "Daily purchase limit for auto-reordering, including VAT. Leave blank for no limit.",
     "minUrgency": "Minimum urgency",
     "minUrgencyHelp": "Only items at or above this urgency are re-ordered.",
     "previewTitle": "This would be re-ordered today",
@@ -1453,7 +1462,17 @@
     "save": "Save",
     "saved": "Settings saved",
     "runNow": "Run now",
+    "runNowError": "Could not run automatic re-ordering",
     "runNowDone": "{{orders}} order(s) created, {{emails}} email(s) sent",
+    "runNowBusy": "A reorder run or save is in progress. Try again.",
+    "runNowFailed": "Automatic reordering could not run. Try again.",
+    "runNowDone_one": "{{count}} order ready for review",
+    "runNowDone_other": "{{count}} orders ready for review",
+    "runNowBelowMinimum_one": "{{count}} item was not ordered: the order to its supplier is below the supplier minimum.",
+    "runNowBelowMinimum_other": "{{count}} items were not ordered: the order to their supplier is below the supplier minimum.",
+    "runNowOverCap_one": "{{count}} item was left out by the daily cap.",
+    "runNowOverCap_other": "{{count}} items were left out by the daily cap.",
+    "belowSupplierMinimum": "Below the minimum order of {{supplier}}: {{missing}} short. Not ordered until it is reached.",
     "urgency": {
       "LOW": "Low",
       "MEDIUM": "Medium",
@@ -1462,7 +1481,7 @@
     },
     "autoBadge": "Automatic",
     "noAddressTitle": "Your branch address is missing",
-    "noAddressHelp": "Auto-reorder emails the purchase order to your supplier with your delivery address. Add it to enable.",
+    "noAddressHelp": "Add the delivery address to include in automatic purchase orders.",
     "addAddress": "Add address",
     "saveError": "Couldn't save the settings"
   },

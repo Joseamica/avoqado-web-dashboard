@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 78 categorías · 260 permisos · derivado de avoqado-server · huella 075a585c61ebaaa7.
+ * 78 categorías · 261 permisos · derivado de avoqado-server · huella 321789a4eefd8546.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -135,7 +135,7 @@ export const PERMISSION_CATEGORIES = {
   },
   CASH_DRAWER: {
     label: 'Cash drawer',
-    permissions: ['cash-drawer:view-expected', 'cash-drawer:pay-out'],
+    permissions: ['cash-drawer:view-expected', 'cash-drawer:pay-out', 'cash-registers:manage'],
   },
   CASH_MACHINE: {
     label: 'Máquina de efectivo',
@@ -522,4 +522,4 @@ export const SUPER_CATEGORY_KEYS = {
 } as const satisfies Record<string, readonly PermissionCategoryKey[]>
 
 /** Huella del catálogo del servidor del que salió este archivo. */
-export const CATALOG_DIGEST = '075a585c61ebaaa7'
+export const CATALOG_DIGEST = '321789a4eefd8546'

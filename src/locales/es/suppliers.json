@@ -27,6 +27,9 @@
     "emailPlaceholder": "contacto@proveedor.com",
     "zipCode": "Código Postal",
     "zipCodePlaceholder": "12345",
+    "minimumOrder": "Orden Mínima (MXN, con IVA)",
+    "minimumOrderPlaceholder": "Sin mínimo",
+    "minimumOrderHelp": "Opcional. Una compra a este proveedor por menos de esta cantidad no se puede crear, y el re-orden automático no la prepara hasta juntarla. Vacío = sin mínimo.",
     "notes": "Notas",
     "notesPlaceholder": "Notas adicionales sobre este proveedor"
   },
