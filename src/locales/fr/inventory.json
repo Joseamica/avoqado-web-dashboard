@@ -215,7 +215,13 @@
       "shortfallReason": "Motif de la quantité non expédiée",
       "shortfallRequired": "Expliquez pourquoi la quantité expédiée est inférieure.",
       "reasonRequired": "Saisissez un motif d'au moins 3 caractères.",
-      "exceedsPending": "La quantité dépasse le solde disponible."
+      "exceedsPending": "La quantité dépasse le solde disponible.",
+      "greaterThanZero": "Saisissez une quantité supérieure à 0.",
+      "nothingToSubmit": "Saisissez au moins une quantité supérieure à 0.",
+      "zeroSkips": {
+        "receive": "Si rien n'est arrivé pour une matière, laissez 0 : elle n'est pas enregistrée.",
+        "variance": "Laissez 0 pour ce que vous ne voulez pas clôturer maintenant : rien n'est enregistré."
+      }
     },
     "actions": {
       "approve": "Approuver",

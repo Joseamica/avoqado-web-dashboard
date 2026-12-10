@@ -32,6 +32,8 @@ import {
   type InterVenueTransferVarianceReason,
 } from '@/services/interVenueTransfer.service'
 
+import { renglonesAMandar } from './renglonesAMandar'
+
 type DecisionKind = 'reject' | 'cancel'
 type OperationKind = 'dispatch' | 'receive' | 'variance'
 
@@ -43,7 +45,7 @@ const operationSchema = z.object({
   items: z.array(
     z.object({
       itemId: z.string().min(1),
-      quantity: z.coerce.number().positive(),
+      quantity: z.coerce.number().min(0),
       shortfallReason: z.string().trim().max(1000).optional(),
       reason: z.enum(['NOT_DISPATCHED', 'DAMAGED', 'LOST_IN_TRANSIT', 'QUANTITY_ERROR', 'OTHER']).optional(),
     }),
@@ -180,6 +182,10 @@ function OperationDialog({
     let valid = true
     values.items.forEach((value, index) => {
       const item = transfer.items.find(candidate => candidate.id === value.itemId)!
+      if (kind === 'dispatch' && value.quantity <= 0) {
+        form.setError(`items.${index}.quantity`, { message: t('interVenueTransfers.form.greaterThanZero') })
+        valid = false
+      }
       if (kind === 'dispatch' && value.quantity < Number(item.quantityRequested) && !value.shortfallReason?.trim()) {
         form.setError(`items.${index}.shortfallReason`, { message: t('interVenueTransfers.form.shortfallRequired') })
         valid = false
@@ -192,7 +198,12 @@ function OperationDialog({
         }
       }
     })
-    if (valid) onSubmit(values)
+    const items = renglonesAMandar(kind, values.items)
+    if (valid && items.length === 0) {
+      form.setError('root', { message: t('interVenueTransfers.form.nothingToSubmit') })
+      valid = false
+    }
+    if (valid) onSubmit({ ...values, items })
   })
 
   return (
@@ -223,7 +234,7 @@ function OperationDialog({
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor={`${kind}-quantity-${index}`}>{t('interVenueTransfers.form.quantity')}</Label>
-                    <Input id={`${kind}-quantity-${index}`} type="number" min="0.001" max={available} step="0.001" {...form.register(`items.${index}.quantity`)} />
+                    <Input id={`${kind}-quantity-${index}`} type="number" min={kind === 'dispatch' ? '0.001' : '0'} max={available} step="0.001" {...form.register(`items.${index}.quantity`)} />
                     {form.formState.errors.items?.[index]?.quantity && <p className="text-sm text-destructive">{form.formState.errors.items[index]?.quantity?.message}</p>}
                   </div>
                   {kind === 'variance' && (
@@ -254,6 +265,8 @@ function OperationDialog({
               </div>
             )
           })}
+          {kind !== 'dispatch' && <p className="text-sm text-muted-foreground">{t(`interVenueTransfers.form.zeroSkips.${kind}`)}</p>}
+          {form.formState.errors.root && <p className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
           {(kind === 'receive' || kind === 'variance') && (
             <div className="space-y-2">
               <Label htmlFor={`${kind}-notes`}>{t('interVenueTransfers.form.notes')}</Label>
