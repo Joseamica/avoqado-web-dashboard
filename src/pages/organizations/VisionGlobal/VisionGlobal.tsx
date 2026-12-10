@@ -55,10 +55,7 @@ const MetricCard: React.FC<MetricCardProps> = ({ title, value, icon: Icon, iconC
   if (loading) {
     return (
       <GlassCard className="p-6">
-        <div className="flex items-start justify-between">
-          <Skeleton className="h-10 w-10 rounded-xl" />
-          <Skeleton className="h-4 w-16" />
-        </div>
+        <Skeleton className="h-10 w-10 rounded-xl" />
         <Skeleton className="h-8 w-24 mt-4" />
         <Skeleton className="h-4 w-32 mt-2" />
       </GlassCard>
