@@ -206,32 +206,37 @@ export default function BasicInfo() {
 
   useEffect(() => {
     if (venue) {
-      form.reset({
-        name: venue.name || '',
-        address: venue.address || '',
-        city: venue.city || '',
-        state: venue.state || '',
-        country: venue.country || 'MX',
-        zipCode: venue.zipCode || '',
-        type: coerceBusinessType(venue.type),
-        operationalRole: venue.operationalRole || 'STORE',
-        salesEnabled: venue.salesEnabled ?? true,
-        timezone: venue.timezone || 'America/Mexico_City',
-        currency: venue.currency || 'MXN',
-        latitude: venue.latitude ?? null,
-        longitude: venue.longitude ?? null,
-        enableShifts: venue.settings?.enableShifts ?? true,
-        requireClockInPhoto: venue.settings?.requireClockInPhoto ?? false,
-        enforceTableOwnership: venue.settings?.enforceTableOwnership ?? false,
-        autoClockOutEnabled: venue.settings?.autoClockOutEnabled ?? false,
-        attendanceEnabled: venue.settings?.attendanceEnabled ?? true,
-        attendanceGraceMinutes: venue.settings?.attendanceGraceMinutes ?? 10,
-        attendanceLateAlertEnabled: venue.settings?.attendanceLateAlertEnabled ?? false,
-        rotatingShiftsEnabled: venue.settings?.rotatingShiftsEnabled ?? false,
-        autoClockOutTime: venue.settings?.autoClockOutTime ?? null,
-        maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
-        maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
-      })
+      // hz:f32fb920:D6 (Codex r2 #3): un ajuste de abajo (turnos, motivos de descuento…) guarda solo y vuelve a leer la sucursal; lo que
+      // la persona escribió arriba y no ha guardado se conserva. Los ajustes cambian su valor sin marcarlo como escrito (shouldDirty: false).
+      form.reset(
+        {
+          name: venue.name || '',
+          address: venue.address || '',
+          city: venue.city || '',
+          state: venue.state || '',
+          country: venue.country || 'MX',
+          zipCode: venue.zipCode || '',
+          type: coerceBusinessType(venue.type),
+          operationalRole: venue.operationalRole || 'STORE',
+          salesEnabled: venue.salesEnabled ?? true,
+          timezone: venue.timezone || 'America/Mexico_City',
+          currency: venue.currency || 'MXN',
+          latitude: venue.latitude ?? null,
+          longitude: venue.longitude ?? null,
+          enableShifts: venue.settings?.enableShifts ?? true,
+          requireClockInPhoto: venue.settings?.requireClockInPhoto ?? false,
+          enforceTableOwnership: venue.settings?.enforceTableOwnership ?? false,
+          autoClockOutEnabled: venue.settings?.autoClockOutEnabled ?? false,
+          attendanceEnabled: venue.settings?.attendanceEnabled ?? true,
+          attendanceGraceMinutes: venue.settings?.attendanceGraceMinutes ?? 10,
+          attendanceLateAlertEnabled: venue.settings?.attendanceLateAlertEnabled ?? false,
+          rotatingShiftsEnabled: venue.settings?.rotatingShiftsEnabled ?? false,
+          autoClockOutTime: venue.settings?.autoClockOutTime ?? null,
+          maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
+          maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
+        },
+        { keepDirtyValues: true },
+      )
     }
   }, [venue, form])
 
@@ -272,6 +277,7 @@ export default function BasicInfo() {
       await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
     },
     onSuccess: (_, data) => {
+      form.reset(data) // lo guardado es el nuevo punto de partida: el refresco de abajo ya no lo trata como «sin guardar»
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
@@ -1051,8 +1057,6 @@ export default function BasicInfo() {
                   />
                 </div>
               </fieldset>
-              {/* Enter en un campo de arriba guarda la sucursal; sin este botón el navegador «oprimiría» uno de los ajustes de abajo. */}
-              <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
             </form>
             {/* hz:f32fb920:D6 (Codex r1 #3): estos ajustes guardan solos en /settings (venues:update) y van FUERA del formulario de la sucursal
                 (venues:manage): un botón o un Enter suyo, como «Agregar» un motivo de descuento, ya no manda también la sucursal. */}
