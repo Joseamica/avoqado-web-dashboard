@@ -49,6 +49,51 @@
     "submit": "Update password"
   },
   "rolePermissions": {
+    "niveles": {
+      "titulo": "Permission level",
+      "ayuda": "A level ticks a list of checkboxes for you. Below you can see each one and adjust it.",
+      "basico": {
+        "nombre": "Basic",
+        "frase": "Basic permissions to sell and take payments, without sensitive money movements.",
+        "ejemplos": "Examples: servers, cashiers, hosts"
+      },
+      "ampliado": {
+        "nombre": "Extended",
+        "frase": "More permissions, such as refunds, comps, voids, inventory and shifts.",
+        "ejemplos": "Examples: managers, shift leads"
+      },
+      "completo": {
+        "nombre": "Full",
+        "frase": "All permissions, except paying for or changing the Avoqado plan.",
+        "ejemplos": "Examples: owners, partners, administrators"
+      },
+      "personalizado": "Custom.",
+      "cercano": "Close to {{nivel}}: {{sobran}} extra and {{faltan}} missing.",
+      "motivoPropio": "You can't change the level of your own role: some permissions are protected. Adjust individual checkboxes.",
+      "motivoSoloLectura": "This role isn't edited by checkboxes.",
+      "motivoAviso": "Resolve the notice above first.",
+      "motivoOcupado": "Saving… Wait for it to finish.",
+      "motivoTodos": "Turn off «All permissions» to choose a level.",
+      "personalizar": {
+        "nombre": "Personalizar",
+        "frase": "You pick each checkbox, below.",
+        "ejemplos": "For a role that fits no level"
+      },
+      "motivoViejo": "Reload the page to choose a level.",
+      "nota": {
+        "aplicado": "{{nivel}} level applied.",
+        "yaTiene": "It already has that level.",
+        "dinero": "Money permissions turned on: {{lista}}.",
+        "omitidas": "Not turned on (your role cannot grant them or they depend on something you cannot see): {{lista}}.",
+        "noQuitadas": "Left on because other permissions depend on them: {{lista}}."
+      },
+      "columna": "Level",
+      "categoria": {
+        "leQueda": "The person keeps: {{lista}}.",
+        "leQuedaMas": "The person keeps: {{lista}} and {{mas}} more.",
+        "leQuedaNada": "The person keeps nothing from this category."
+      }
+    },
     "title": "Role Permissions",
     "description": "Customize permissions for each role in your venue",
     "tabs": {
@@ -655,6 +700,7 @@
       "customers_approve": "Approve new customers",
       "cash-drawer_view-expected": "See expected drawer cash (not a blind count)",
       "cash-drawer_pay-out": "Withdraw cash from the drawer",
+      "cash-registers_manage": "Manage cash registers",
       "cash-machine_configure": "Set up the machine on the device",
       "cash-machine_resolve": "Resolve cash machine payments in doubt",
       "marketing_read": "View the privacy notice",
@@ -689,7 +735,8 @@
       "shifts_close": "Generates the cash register cut with the shift's sales summary.",
       "orders_merge": "Allows combining two open checks into one and closing the source check. This cannot be undone.",
       "cash-drawer_view-expected": "Sees during the day how much cash should be in the physical drawer. Without it the cashier counts blind and sees the result on close.",
-      "cash-drawer_pay-out": "Take cash out of the drawer mid-shift (drops, payouts). Without it, the cashier needs a manager PIN."
+      "cash-drawer_pay-out": "Take cash out of the drawer mid-shift (drops, payouts). Without it, the cashier needs a manager PIN.",
+      "cash-registers_manage": "Choose which cash register each device charges into (or «None»). Opening and closing the register keep their own permissions."
     },
     "resources": {
       "home": "Home",
@@ -739,6 +786,7 @@
       "goals": "Goals",
       "billing": "Billing",
       "cash-drawer": "Cash drawer",
+      "cash-registers": "Cash registers",
       "cash-machine": "Cash machine"
     },
     "dependencias": {
@@ -753,11 +801,19 @@
       "apagar": "Turn off",
       "cancelar": "Cancel",
       "sinPermisosNuevos": "From now on this role won't automatically get Avoqado's new permissions",
+      "recargaFallo": "Could not reload the role. Check your connection and tap “Reload” again.",
       "recargar": "Reload",
       "recargaLaPagina": "Reload the page: the permissions changed since you opened them.",
       "noSePuedeQuitar": "Can't remove «{{permiso}}»: «{{loNecesita}}» needs it. Remove both.",
       "puestoNoEditable": "This role can’t be edited from «Roles & Permissions».",
-      "restablecerListaExacta": "This role will be saved with Avoqado’s default permissions and, from now on, won’t automatically get Avoqado’s new permissions. This action cannot be undone."
+      "restablecerListaExacta": "This role will be saved with Avoqado’s default permissions and, from now on, won’t automatically get Avoqado’s new permissions. This action cannot be undone.",
+      "revertirDescarta": "Unsaved changes on this screen, including Appearance, will be discarded.",
+      "sinConfirmar": "We couldn’t confirm whether it was saved: the connection dropped or the server didn’t answer. Tap “Reload” to see how it ended up; if it didn’t save, make your changes again.",
+      "aparienciaNoSeGuardo": "Nothing was saved: {{motivo}}",
+      "aparienciaSiQuedo": "The appearance of “{{role}}” was saved; the other notice tells you what happened with the permissions.",
+      "colorNoSeQuita": "A color is already saved: to change it, pick another one. Going back to the default color isn’t possible yet.",
+      "salirEnDuda": "We couldn’t confirm whether your last changes were saved. If you leave, anything not saved is lost: open it again to see how it ended up.",
+      "aparienciaSinPermiso": "You don’t have permission to see the roles’ name and appearance. Ask whoever manages your business."
     },
     "impliedByInline": "included in",
     "includedInBadge": "Included",

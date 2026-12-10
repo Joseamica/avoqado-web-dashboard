@@ -1157,6 +1157,18 @@
       "sinElegir": "Sin elegir",
       "noAplica": "No aplica a este tipo de aparato"
     },
+    "caja": {
+      "label": "Caja de este aparato",
+      "principal": "Caja principal",
+      "ninguna": "Ninguna — no pide caja; su efectivo sale aparte, en «Efectivo sin corte»",
+      "ningunaCorto": "Ninguna",
+      "saving": "Guardando…",
+      "applies": "Cambia desde el siguiente cobro (si el aparato está sin internet, al conectarse). Lo que ya cobró se queda en su caja.",
+      "needsUpdate": "Actualiza la app de {{aparato}} para pasarla a {{caja}}",
+      "noPermission": "Necesitas el permiso «Administrar cajas» para cambiarla.",
+      "saveError": "No se pudo cambiar la caja.",
+      "uncertain": "No supimos si se guardó: revisa la caja de este aparato."
+    },
     "setup": {
       "title": "Qué hace este aparato",
       "what": "¿Qué hace?",

@@ -1,12 +1,17 @@
-import { useMemo, useState, useEffect, useReducer } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
+import { isAxiosError } from 'axios'
 import { useTranslation } from 'react-i18next'
 
+import { AutoReorderReviewPanel } from './components/AutoReorderReviewPanel'
 import { InvoiceSection } from './components/InvoiceSection'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
+import { useSocket } from '@/context/SocketContext'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import {
   purchaseOrderService,
@@ -14,35 +19,57 @@ import {
   PurchaseOrderItemStatus,
   PurchaseOrderStatus,
   nombreDelRenglon,
+  waitingForPurchaseOrderDelivery,
 } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ArrowLeft, Package, Edit, Loader2, MoreHorizontal } from 'lucide-react'
 import { POActions } from './components/POActions'
+import { PurchaseOrderOpening } from './components/PurchaseOrderOpening'
+import { EditPurchaseOrderFees } from './components/EditPurchaseOrderFees'
 import { getStatusBadgeColor } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useVenueDateTime } from '@/utils/datetime'
 import { llaveNueva, useCandado } from '@/lib/llaveDeEnvio'
+import { cn } from '@/lib/utils'
+import { tarifasEditables, totalesDeLaOrden, totalesPorRenglon, type IvaCompra } from './impuestoDeLaOrden'
 import {
-  anotarEnvio,
   cantidadQueLlego,
   desenlaceDe,
-  envioEnDuda,
+  repetidosDe,
+  minutosDesde,
+  type RenglonRepetido,
   faltaPorRecibir,
-  llaveDeLaOrden,
-  soltarEnvio,
   subtotalesPartidos,
   type Desenlace,
-  type Envio,
+  type RenglonDelEnvio,
 } from './recepcionDelPanel'
+import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
+import { AvisoYaPedido, useYaPedido } from './components/YaPedido'
+import { zonaValida } from '@/utils/datetime'
 
+// Sólo se usa con `porRenglon`, y el SERVIDOR sólo marca una orden por renglón si TODOS sus renglones traen IVA guardado
+// (`ordenPorRenglon`): el 16 % de respaldo no se alcanza. `PurchaseOrderItem.ivaCompra` admite null y no tiene valor de fábrica.
+const ivaDelRenglon = (item: { ivaCompra?: IvaCompra | null }): IvaCompra => item.ivaCompra ?? 'IVA_16'
 type EstadoLocal = 'damaged' | 'not_processed' | null
 const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
   receiveStatus === PurchaseOrderItemStatus.DAMAGED
@@ -54,6 +81,11 @@ const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
 const sumar = (a: number, b: number) => (Math.round(a * 1000) + Math.round(b * 1000)) / 1000
 // Lo más que se espera a la orden recargada antes de avisar; si no llega, el aviso dice «recarga la página».
 const TOPE_DE_RECARGA_MS = 10_000
+// El SERVIDOR vio que otra entrega movió un renglón desde que se capturó (hz:b269897f:D1).
+// Los avisos de una recepción que no quedó como se esperaba traen instrucciones: duran 20 s, no los 5 s de un aviso normal.
+const AVISO_LARGO_MS = 20_000
+
+const cambioLaOrden = (error: any) => error?.response?.status === 409 && error.response.data?.code === 'RECEIVE_ORDER_CHANGED'
 
 const formatDateMx = (value?: string | Date | null) => {
   if (!value) return '-'
@@ -65,24 +97,46 @@ const formatDateMx = (value?: string | Date | null) => {
   return `${day}/${month}/${year}`
 }
 
+// Los 409 del reenvío tras los que repetir la misma confirmación no puede servir.
+const CONFIRMACION_QUE_YA_NO_SIRVE = ['RESEND_KEY_EXPIRED', 'RESEND_REQUEST_CHANGED', 'ORDER_NOT_SENT', 'DEMO', 'NO_EMAIL', 'NO_SUMMARY']
+
+/**
+ * D54: mientras la orden no se confirma, el comprador todavía puede decidir no pedir lo que ya viene en otra. Una rechazada
+ * cuenta: «Corregir y reenviar» la manda otra vez a aprobación desde esta misma pantalla (Codex r3 #10).
+ */
+const ORDEN_SIN_CONFIRMAR: PurchaseOrderStatus[] = [
+  PurchaseOrderStatus.DRAFT,
+  PurchaseOrderStatus.PENDING_APPROVAL,
+  PurchaseOrderStatus.REJECTED,
+  PurchaseOrderStatus.APPROVED,
+  PurchaseOrderStatus.SENT,
+]
+
 export default function PurchaseOrderDetailPage() {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { formatUnitWithQuantity } = useUnitTranslation()
+  const { formatTime } = useVenueDateTime()
   const { poId } = useParams<{ poId: string }>()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
   const navigate = useNavigate()
   const { venue, fullBasePath } = useCurrentVenue()
   const queryClient = useQueryClient()
+  const { socket } = useSocket()
+  const venueId = venue?.id
   const { toast } = useToast()
+  const { can } = useAccess()
 
-  const [editFeesOpen, setEditFeesOpen] = useState(false)
-  const [editingFees, setEditingFees] = useState({ taxRate: 0, commissionRate: 0 })
+  const orderScope = `${venue?.id}:${poId}`
+  const [feesScope, setFeesScope] = useState<string>()
+  useEffect(() => setFeesScope(undefined), [orderScope])
 
   // hz:a66e7173:D14 (founder 4-dic «A») · Lo que el usuario capturó y todavía no se guarda: CUÁNTOS LLEGARON AHORA de cada
   // renglón (nunca el total), y los cambios de estado (Dañado / No se tramitará). Sólo el usuario los borra («Deshacer», «Recibir
   // ninguno») o un guardado confirmado: una recarga de la orden no los toca (Codex r3 #5).
-  const [porGuardar, setPorGuardar] = useState<Record<string, number>>({})
-  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, EstadoLocal>>({})
+  // hz:b269897f:D1 · Cada uno guarda también el «Ya recibidos» que la pantalla enseñaba AL CAPTURARLO (`quantityReceivedBefore` /
+  // `vi`), y una recarga tampoco lo cambia: si lo cambiara, el SERVIDOR aceptaría en silencio una captura hecha sobre otro número.
+  const [porGuardar, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
+  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
   const deshacer = (itemId: string) =>
     setPorGuardar(prev => {
       const resto = { ...prev }
@@ -96,14 +150,9 @@ export default function PurchaseOrderDetailPage() {
     item: any | null
     texto: string
     maximo: number
+    /** Ya salió del campo: desde ahí se marca en rojo lo que no se puede leer. */
   }>({ open: false, item: null, texto: '', maximo: 0 })
 
-  // El envío en duda vive fuera del componente (sobrevive a salir y volver a la orden); esto sólo repinta cuando cambia.
-  const [, repintar] = useReducer((n: number) => n + 1, 0)
-  const orden = venue?.id && poId ? llaveDeLaOrden(venue.id, poId) : null
-  // El envío se anota ANTES de mandarlo; mientras viaja por primera vez todavía no hay duda (QA con red lenta, 4-dic).
-  const [enviandoNuevo, setEnviandoNuevo] = useState(false)
-  const duda = orden && !enviandoNuevo ? envioEnDuda(orden) : undefined
   const candado = useCandado()
 
   // Fetch purchase order
@@ -111,49 +160,115 @@ export default function PurchaseOrderDetailPage() {
     queryKey: ['purchase-order', venue?.id, poId],
     // Una respuesta que no es ESTA orden (un portal con 200) cuenta como fallo y no reemplaza la orden en pantalla (Codex r5 #5).
     queryFn: async () => {
-      const respuesta = await purchaseOrderService.getPurchaseOrder(venue!.id, poId!)
+      const respuesta = await purchaseOrderService.getPurchaseOrder(venue!.id, poId!, AbortSignal.timeout(20_000))
       if (respuesta?.data?.id !== poId) throw new Error('La respuesta no es la orden')
       return respuesta
     },
     enabled: !!venue && !!poId,
+    networkMode: 'always',
+    retry: false,
+    refetchInterval: query => {
+      const email = query.state.data?.data.autoReorderReview
+      if (query.state.data?.data.status !== PurchaseOrderStatus.SENT) return false
+      if (email?.state === 'SENDING') return 3_000
+      // A link can open a different venue than the one joined by the socket.
+      return waitingForPurchaseOrderDelivery(email) ? 180_000 : false
+    },
   })
   const { data: response, isLoading } = purchaseOrderQuery
 
   const purchaseOrder = response?.data
+  // D54: antes de aprobar, enviar o confirmar esta orden, avisa si OTRA orden abierta ya trae alguno de sus artículos.
+  const yaPedido = useYaPedido(
+    venue?.id,
+    purchaseOrder && ORDEN_SIN_CONFIRMAR.includes(purchaseOrder.status) ? (purchaseOrder.items ?? []) : [],
+    poId,
+  )
+  const porRenglon = purchaseOrder?.ivaPorRenglon === true // D8: sólo estas órdenes enseñan la columna «IVA» y el desglose
+  const autoGenerated = purchaseOrder?.autoGenerated
+  useEffect(() => {
+    if (!venueId || !poId || !socket || !autoGenerated) return
+    const refresh = async () => {
+      const queryKey = ['purchase-order', venueId, poId]
+      await queryClient.cancelQueries({ queryKey, exact: true })
+      await queryClient.invalidateQueries({ queryKey, exact: true })
+    }
+    const onOrderUpdated = (event?: { venueId: string; purchaseOrderId: string }) => {
+      if (event?.venueId === venueId && event.purchaseOrderId === poId) void refresh()
+    }
+    socket.on('auto_reorder_order_updated', onOrderUpdated)
+    socket.on('connect', refresh)
+    // Catch changes that happened before the first response let us subscribe.
+    void refresh()
+    return () => {
+      socket.off('auto_reorder_order_updated', onOrderUpdated)
+      socket.off('connect', refresh)
+    }
+  }, [venueId, poId, socket, autoGenerated, queryClient])
 
-  // Lo que se pinta: lo guardado + lo que llegó ahora y falta guardar. Con un envío en duda sólo lo guardado (Codex r4 #6): si el
-  // envío sí entró, la orden recargada ya lo trae y sumarlo otra vez pintaría el doble.
+  // D56: `enDuda` = algún intento de esta confirmación pudo salir. Eso ya no lo descarta ni un rechazo en el reintento ni un
+  // cambio de la orden.
+  const [resendConfirmation, setResendConfirmation] = useState<{ venueId: string; orderId: string; key: string; enDuda?: boolean } | null>(
+    null,
+  )
+  const dejarEnDuda = (key: string) => setResendConfirmation(current => (current?.key === key ? { ...current, enDuda: true } : current))
+  const resendLock = useCandado()
+  const resendEmail = useMutation({
+    networkMode: 'always',
+    retry: false,
+    mutationFn: ({ venueId, orderId, key }: NonNullable<typeof resendConfirmation>) =>
+      purchaseOrderService.resendAutoReorderEmail(venueId, orderId, key),
+    onError: (error, { key }) => {
+      if ((error as { code?: string }).code !== 'ERR_INTERNET_DISCONNECTED' && esRespuestaDudosa(error)) dejarEnDuda(key)
+    },
+    onSuccess: (email, { key, enDuda }) => {
+      if (email.state === 'FAILED' && (email.uncertain || enDuda)) return dejarEnDuda(key)
+      setResendConfirmation(current => (current?.key === key ? null : current))
+      toast({
+        description:
+          email.state === 'SENT'
+            ? t('autoReview.emailSent')
+            : email.reason === 'RECIPIENT'
+              ? t('autoReview.emailRecipientHelp')
+              : t('autoReview.emailServiceHelp'),
+        ...(email.state === 'FAILED' && { variant: 'destructive' }),
+      })
+    },
+  })
+  const resendError = isAxiosError<{ code?: string; message?: string }>(resendEmail.error) ? resendEmail.error : undefined
+  const resendOffline = resendError?.code === 'ERR_INTERNET_DISCONNECTED'
+  const resendEnDuda = !!resendConfirmation?.enDuda
+
+  // Lo que se pinta: lo guardado + lo que llegó ahora y falta guardar.
   const pendientes = useMemo<Record<string, number>>(
-    () => (duda ? Object.fromEntries(duda.items.map(i => [i.itemId, i.receivedQuantity])) : porGuardar),
-    [duda, porGuardar],
+    () => Object.fromEntries(Object.values(porGuardar).map(i => [i.itemId, i.receivedQuantity])),
+    [porGuardar],
   )
   const localQuantities = useMemo<Record<string, number>>(
     () =>
       Object.fromEntries(
-        (purchaseOrder?.items ?? []).map(item => [
-          item.id,
-          sumar(Number(item.quantityReceived || 0), duda ? 0 : (pendientes[item.id] ?? 0)),
-        ]),
+        (purchaseOrder?.items ?? []).map(item => [item.id, sumar(Number(item.quantityReceived || 0), pendientes[item.id] ?? 0)]),
       ),
-    [purchaseOrder?.items, pendientes, duda],
+    [purchaseOrder?.items, pendientes],
   )
   const localItemStatuses = useMemo<Record<string, EstadoLocal>>(
     () =>
       Object.fromEntries(
         (purchaseOrder?.items ?? []).map(item => [
           item.id,
-          !duda && item.id in cambiosDeEstado ? cambiosDeEstado[item.id] : estadoGuardado(item.receiveStatus),
+          item.id in cambiosDeEstado ? cambiosDeEstado[item.id].estado : estadoGuardado(item.receiveStatus),
         ]),
       ),
-    [purchaseOrder?.items, cambiosDeEstado, duda],
+    [purchaseOrder?.items, cambiosDeEstado],
   )
   const estadosPorGuardar = (purchaseOrder?.items ?? []).flatMap(item => {
     const nuevo = localItemStatuses[item.id]
     if (nuevo === estadoGuardado(item.receiveStatus) || nuevo === null) return []
     const receiveStatus = nuevo === 'damaged' ? PurchaseOrderItemStatus.DAMAGED : PurchaseOrderItemStatus.NOT_PROCESSED
-    return [{ itemId: item.id, nombre: nombreDelRenglon(item), cuerpo: { receiveStatus, quantityReceived: 0 } }]
+    const cuerpo = { receiveStatus, quantityReceived: 0, quantityReceivedBefore: cambiosDeEstado[item.id]?.vi }
+    return [{ itemId: item.id, nombre: nombreDelRenglon(item), cuerpo }]
   })
-  const hasUnsavedChanges = !duda && (Object.keys(porGuardar).length > 0 || estadosPorGuardar.length > 0)
+  const hasUnsavedChanges = Object.keys(porGuardar).length > 0 || estadosPorGuardar.length > 0
 
   // Sin esto la miga de pan pinta el cuid crudo del pedido
   // ("Ordenes de compra > Cmtbubvds0001q00rjczxm7wv"), porque el segmento es un id y
@@ -209,25 +324,7 @@ export default function PurchaseOrderDetailPage() {
   }, [purchaseOrder?.items, localQuantities])
 
   // Mutation to update fees
-  const updateFeesMutation = useMutation({
-    mutationFn: (fees: { taxRate?: number; commissionRate?: number }) =>
-      purchaseOrderService.updatePurchaseOrderFees(venue!.id, poId!, fees),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchase-order', venue?.id, poId] })
-      queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
-      toast({ description: t('actions.updateFeesSuccess') })
-      setEditFeesOpen(false)
-    },
-    onError: (error: any) => {
-      toast({
-        description: error.response?.data?.message || t('actions.updateFeesError'),
-        variant: 'destructive',
-      })
-    },
-  })
 
-  // «Recibir»: pregunta cuántos llegaron AHORA; a lo más lo que falta (lo guardado + lo ya capturado). El tope lo vuelve a
-  // imponer el SERVIDOR con lo que hay en ese momento.
   const openReceiveDialog = (item: any) => {
     const itemId = item.originalItemId || item.id
     const guardado = purchaseOrder?.items.find(i => i.id === itemId)
@@ -248,19 +345,28 @@ export default function PurchaseOrderDetailPage() {
       toast({ variant: 'destructive', description: t('actions.cannotExceedOrdered') })
       return
     }
-    const itemId = receiveItemDialog.item.id
-    setPorGuardar(prev => ({ ...prev, [itemId]: sumar(prev[itemId] ?? 0, cuantos) }))
+    const { id: itemId, quantityReceived } = receiveItemDialog.item
+    setPorGuardar(prev => ({
+      ...prev,
+      [itemId]: {
+        itemId,
+        receivedQuantity: sumar(prev[itemId]?.receivedQuantity ?? 0, cuantos),
+        // El «Ya recibidos» de la PRIMERA captura del renglón; las siguientes suman sobre ella (hz:b269897f:D1).
+        quantityReceivedBefore: prev[itemId]?.quantityReceivedBefore ?? Number(quantityReceived || 0),
+      },
+    }))
     setReceiveItemDialog({ open: false, item: null, texto: '', maximo: 0 })
   }
 
   // «Recibir todo»: lo que falta de cada renglón sin Dañado / No se tramitará guardado; descarta los estados sin guardar.
   const handleReceiveAll = () => {
     if (!purchaseOrder?.items) return
-    const todo: Record<string, number> = {}
+    const todo: Record<string, RenglonDelEnvio> = {}
     purchaseOrder.items.forEach(item => {
       if (estadoGuardado(item.receiveStatus)) return
-      const falta = faltaPorRecibir(Number(item.quantityOrdered), Number(item.quantityReceived || 0))
-      if (falta > 0) todo[item.id] = falta
+      const visto = Number(item.quantityReceived || 0)
+      const falta = faltaPorRecibir(Number(item.quantityOrdered), visto)
+      if (falta > 0) todo[item.id] = { itemId: item.id, receivedQuantity: falta, quantityReceivedBefore: visto }
     })
     setPorGuardar(todo)
     setCambiosDeEstado({})
@@ -272,116 +378,198 @@ export default function PurchaseOrderDetailPage() {
     setCambiosDeEstado({})
   }
 
-  // «Guardar» (y «Repetir» tras una duda). hz:a66e7173:D14 · Lo que llegó viaja en UN envío con su número, que se anota ANTES de
-  // mandarlo: si la respuesta se pierde, el mismo envío con el mismo número es lo único que se puede volver a mandar, y el SERVIDOR
-  // contesta «ya entró» sin sumar otra vez. Dañado / No se tramitará siguen por el PUT de hoy, un renglón por petición.
+  // «Guardar». Lo que llegó viaja en UN envío con un número nuevo (`Idempotency-Key`, sólo para el reintento dentro de la misma
+  // petición) y con lo que vio quien capturó en cada renglón. Si la respuesta se pierde, el panel no guarda el envío ni lo repite: borra
+  // la captura y relee la orden, que enseña si entró (hz:b269897f:D1, camino D, founder 8-dic). Volver a capturar no suma dos veces: si
+  // el envío perdido entró (o entra después), el SERVIDOR ve otro «Recibido» y contesta «La orden cambió» sin escribir. Dañado / No se
+  // tramitará siguen por el PUT de hoy, un renglón por petición.
+  // «¿Son otras?» (hz:b269897f:D1, founder 8-dic «A»): el SERVIDOR vio la misma cantidad recibida hace minutos en ese renglón. La
+  // ventana es como la de Square al recibir (vista el 8-dic; founder 8-dic tras r21): «Sí, llegaron otras» manda la captura otra vez
+  // con la confirmación y «Volver» sólo cierra la ventana. La captura NUNCA la toca la ventana: si eran las mismas, ENCARGADO las quita
+  // con «Deshacer». Un botón de regresar que quitaba renglones o mandaba el resto dio esquinas cinco rondas (r17 a r21).
+  const [repetida, setRepetida] = useState<RenglonRepetido[] | null>(null)
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      const previo = envioEnDuda(orden!)
-      let envio: Envio | undefined = previo
-      if (!envio) {
-        const items = Object.entries(porGuardar).map(([itemId, receivedQuantity]) => ({ itemId, receivedQuantity }))
-        if (items.length) {
-          envio = { llave: llaveNueva(), items }
-          anotarEnvio(orden!, envio)
-          setEnviandoNuevo(true)
+    mutationFn: async (opciones: { confirmarRepetida?: boolean } = {}) => {
+      const items = Object.values(porGuardar)
+      const pedidos = estadosPorGuardar
+      // Primero lo que llegó y después Dañado / No se tramitará: el PUT recalcula el estado de la orden al final con todos los
+      // renglones, y un «Dañado» guardado antes podía cerrar la orden y hacer rechazar el envío (Codex r4 #1 y #3).
+      let desenlace: Desenlace | null = null
+      let errorDelEnvio: any = null
+      if (items.length) {
+        try {
+          desenlace = desenlaceDe({
+            ok: true,
+            data: await purchaseOrderService.recibirEnvio(
+              venue!.id,
+              poId!,
+              items,
+              llaveNueva(),
+              ...(opciones.confirmarRepetida ? [true] : []),
+            ),
+          })
+        } catch (error) {
+          errorDelEnvio = error
+          desenlace = desenlaceDe({ ok: false, error })
         }
       }
-      const pedidos = previo ? [] : estadosPorGuardar
-      // Primero lo que llegó y después Dañado / No se tramitará: el PUT recalcula el estado de la orden al final con todos los
-      // renglones, y un «Dañado» guardado antes podía cerrar la orden y hacer rechazar el envío (Codex r4 #1 y #3: ya no hay un
-      // recálculo aparte desde el panel; cada petición deja la orden calculada dentro de su transacción).
-      const [resultadoEnvio] = await Promise.allSettled([
-        envio ? purchaseOrderService.recibirEnvio(venue!.id, poId!, envio.items, envio.llave) : Promise.resolve(null),
-      ])
-      let desenlace: Desenlace | null = null
-      if (envio) {
-        desenlace = desenlaceDe(
-          resultadoEnvio.status === 'fulfilled' ? { ok: true, data: resultadoEnvio.value } : { ok: false, error: resultadoEnvio.reason },
-          !!previo,
-        )
-        if (desenlace !== 'DUDA') soltarEnvio(orden!)
-        setEnviandoNuevo(false)
-      }
-      // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): con el envío en duda o rechazado se
+      // Dañado / No se tramitará sólo salen si lo que llegó entró (o no había nada que mandar): sin saber o rechazado se
       // quedan capturados para el siguiente «Guardar», y no reabren una orden que alguien canceló (Codex r5 #4 y #6).
-      const estados = !envio || desenlace === 'GUARDADO' ? pedidos : []
+      const estados = !items.length || desenlace === 'GUARDADO' ? pedidos : []
       const resultados = await Promise.allSettled(
         estados.map(c => purchaseOrderService.updatePurchaseOrderItemStatus(venue!.id, poId!, c.itemId, c.cuerpo)),
       )
-      // En duda, la recarga no se espera (Codex r4 #5): sin red quedaría en pausa y «Repetir» seguiría apagado. Si no, se espera
-      // con tope y «ya se recargó» sólo si llegó ESTA orden (un portal que contesta 200 con otra cosa no cuenta).
-      let recargo = false
-      if (desenlace === 'DUDA') {
-        void purchaseOrderQuery.refetch()
-      } else {
-        const recarga = await Promise.race([
-          purchaseOrderQuery.refetch(),
-          new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS)),
-        ])
-        recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
-      }
-      return {
-        envio,
-        desenlace,
-        errorDelEnvio: resultadoEnvio.status === 'rejected' ? resultadoEnvio.reason : null,
-        porRenglon: estados.map((c, i) => ({ ...c, resultado: resultados[i] })),
-        recargo,
-      }
+      // «¿Son otras?»: nada entró y la pregunta sale YA, sin esperar la recarga (Codex r20 #2). Sólo sale si el «Ya recibidos» de cada
+      // renglón mandado es el del SERVIDOR: la ficha ya está al día en ellos.
+      const repetidos = desenlace === 'RECHAZADO' ? repetidosDe(errorDelEnvio) : null
+      // La recarga se espera con tope (sin red quedaría en pausa) y «ya se recargó» sólo si llegó ESTA orden (un portal que contesta
+      // 200 con otra cosa no cuenta).
+      const recarga = repetidos
+        ? null
+        : await Promise.race([purchaseOrderQuery.refetch(), new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS))])
+      const recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
+      const porRenglon = estados.map((c, i) => ({ ...c, resultado: resultados[i] }))
+      // hz:b269897f:D1 · «La orden cambió» en lo que llegó: otra persona movió la orden desde que se capturó y NO entró nada. Se borra
+      // TODA la captura de esta recepción y ALMACÉN vuelve a teclear sobre la orden al día (como NetSuite y Business Central: rechazar
+      // y volver a capturar). Conservar una parte dejaba esquinas en cada ronda (Codex r4-r6). Si lo rechazado fue sólo un «Dañado»
+      // / «No se tramitará», lo que llegó sí entró: se borra lo marcado en ESE renglón y se dice por renglón (Codex r7 #1).
+      const laOrdenCambio = desenlace === 'RECHAZADO' && cambioLaOrden(errorDelEnvio)
+      const nombres = new Map((purchaseOrder?.items ?? []).map(item => [item.id, nombreDelRenglon(item)]))
+      const recibidos = desenlace === 'GUARDADO' ? items.map(i => nombres.get(i.itemId) ?? i.itemId) : []
+      // Sin saber, los «Dañado» / «No se tramitará» NO salieron (sólo salen si lo que llegó entró): se quedan marcados para el siguiente
+      // «Guardar» y el aviso los nombra (Codex r15 #5). Su PUT lleva lo que vio quien los marcó.
+      const sinMandar = desenlace === 'DUDA' ? pedidos.map(c => c.nombre) : []
+      return { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar, repetidos }
     },
-    onSuccess: ({ envio, desenlace, errorDelEnvio, porRenglon, recargo }) => {
-      repintar()
-      if (envio && desenlace === 'GUARDADO') {
-        setPorGuardar(prev => {
-          const resto = { ...prev }
-          envio.items.forEach(i => delete resto[i.itemId])
-          return resto
-        })
+    onSuccess: resultado => {
+      const { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar, repetidos } = resultado
+      // Nada entró y nada se borra: la pregunta decide (los «Dañado» tampoco salieron y se quedan marcados).
+      if (repetidos) {
+        setRepetida(repetidos)
+        return
       }
-      const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled')
-      if (guardados.length) {
-        setCambiosDeEstado(prev => {
-          const resto = { ...prev }
-          guardados.forEach(r => delete resto[r.itemId])
-          return resto
-        })
+      // Un renglón se guardó sólo con el `success: true` del SERVIDOR; sin respuesta, 5xx, 408, 429 o un 200 ajeno (un portal) no se
+      // sabe: se borra su marca como lo que llegó en duda y la orden releída lo dice (hz:b269897f:D1, Codex r14 #6).
+      const sinSaber = (r: (typeof porRenglon)[number]) =>
+        r.resultado.status === 'fulfilled'
+          ? desenlaceDe({ ok: true, data: r.resultado.value }) !== 'GUARDADO'
+          : desenlaceDe({ ok: false, error: r.resultado.reason }) === 'DUDA'
+      const guardados = porRenglon.filter(r => r.resultado.status === 'fulfilled' && !sinSaber(r))
+      const enDuda = porRenglon.filter(sinSaber)
+      const renglonCambio = porRenglon.filter(r => r.resultado.status === 'rejected' && cambioLaOrden(r.resultado.reason))
+      // Sin saber si entró, lo que llegó se borra igual que con «La orden cambió»: ALMACÉN mira la orden releída y vuelve a capturar lo
+      // que no aparezca. Los «Dañado» / «No se tramitará» se quedan: no salieron (`sinMandar`).
+      if (laOrdenCambio) {
+        setPorGuardar({})
+        setCambiosDeEstado({})
+      } else if (desenlace === 'DUDA') {
+        setPorGuardar({})
+      } else {
+        if (desenlace === 'GUARDADO') {
+          setPorGuardar(prev => {
+            const resto = { ...prev }
+            items.forEach(i => delete resto[i.itemId])
+            return resto
+          })
+        }
+        if (guardados.length || renglonCambio.length || enDuda.length) {
+          setCambiosDeEstado(prev => {
+            const resto = { ...prev }
+            ;[...guardados, ...renglonCambio, ...enDuda].forEach(r => delete resto[r.itemId])
+            return resto
+          })
+        }
       }
       const lineaDeRenglon = (nombre: string, error: any) =>
         !error?.response
           ? t('actions.receiveUnknownItem', { item: nombre })
           : t('actions.receiveFailedItem', { item: nombre, reason: error.response.data?.message || t('actions.receiveError') })
       const fallas = [
-        ...(desenlace === 'RECHAZADO' ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
-        ...porRenglon.flatMap(r => (r.resultado.status === 'rejected' ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [])),
+        // «La orden cambió» lo dice el panel con sus palabras (abajo): el texto del SERVIDOR pide «vuelve a abrirla» y aquí ya se recargó.
+        ...(desenlace === 'RECHAZADO' && !laOrdenCambio ? [errorDelEnvio?.response?.data?.message || t('actions.receiveError')] : []),
+        ...enDuda.map(r => t('actions.receiveUnknownItem', { item: r.nombre })),
+        ...porRenglon.flatMap(r =>
+          r.resultado.status === 'rejected' && !sinSaber(r) ? [lineaDeRenglon(r.nombre, r.resultado.reason)] : [],
+        ),
+        ...(laOrdenCambio ? [t('actions.receiveOrderChanged')] : []),
+        ...(renglonCambio.length ? [t('actions.receiveItemsChanged')] : []),
       ]
+      const seGuardo = [...recibidos, ...guardados.map(r => r.nombre)]
       const recarga = t(recargo ? 'actions.receiveReloaded' : 'actions.receiveReloadFailed')
+      if (desenlace === 'DUDA') {
+        toast({
+          variant: 'destructive',
+          duration: AVISO_LARGO_MS,
+          title: t('actions.receiveUnknownTitle'),
+          description: [
+            t(recargo ? 'actions.receiveUnknown' : 'actions.receiveUnknownNoReload'),
+            ...(sinMandar.length ? [t('actions.receiveStatusNotSent', { items: sinMandar.join(', ') })] : []),
+          ].join('\n'),
+        })
+        return
+      }
       if (fallas.length) {
         toast({
           variant: 'destructive',
+          duration: AVISO_LARGO_MS,
           title: t('actions.receiveError'),
           description: [
-            ...(guardados.length ? [t('actions.receiveSavedItems', { items: guardados.map(r => r.nombre).join(', ') })] : []),
+            ...(seGuardo.length ? [t('actions.receiveSavedItems', { items: seGuardo.join(', ') })] : []),
             ...fallas,
             recarga,
           ].join('\n'),
         })
         return
       }
-      // En duda no hay aviso que se vaya solo: lo dice el recuadro con «Repetir», que se queda.
-      if (desenlace === 'DUDA') return
       toast(recargo ? { description: t('actions.receiveSuccess') } : { description: [t('actions.receiveSuccess'), recarga].join('\n') })
     },
+    // Sólo llega aquí lo que truena fuera del envío: la captura se queda.
+    onError: (error: Error) => {
+      toast({ variant: 'destructive', title: t('actions.receiveError'), description: error.message })
+    },
     onSettled: () => {
-      setEnviandoNuevo(false)
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
       queryClient.invalidateQueries({ queryKey: ['inventory-summary', venue?.id] })
     },
   })
-  const guardar = () => {
-    if (!orden) return
-    void candado(() => saveMutation.mutateAsync())
+  const guardar = (opciones: { confirmarRepetida?: boolean } = {}) => {
+    // El error ya lo enseña `onError`; aquí sólo se evita la promesa rechazada sin atender.
+    candado(() => saveMutation.mutateAsync(opciones)).catch(() => {})
   }
-  const bloqueada = saveMutation.isPending || !!duda
+  // Al cerrar «¿Son otras?» sin confirmar («Volver», Esc), el foco regresa a la tabla de artículos, donde están los «Deshacer»: quien
+  // usa teclado sigue dentro de la captura (Codex r22 #4). Nunca a un botón: una tecla sostenida lo activaría y cambiaría la captura
+  // sin que nadie lo pidiera, y el «Deshacer» de un renglón puede ya no existir (Codex r23 #1 y #3).
+  const confirmoRepetida = useRef(false)
+  const tablaDeArticulos = useRef<HTMLTableElement>(null)
+  const sonOtras = () => {
+    confirmoRepetida.current = true
+    setRepetida(null)
+    guardar({ confirmarRepetida: true })
+  }
+  const unidadDe = (r: RenglonRepetido) => {
+    const renglon = purchaseOrder?.items.find(i => i.id === r.itemId)
+    return renglon?.presentationName || formatUnitWithQuantity(r.cantidad, renglon?.unit ?? r.unidad, true)
+  }
+  // La versión anterior del panel guardaba en la pestaña su envío en duda para «Repetir». Esta versión ya no repite: al abrir la orden
+  // con ese envío guardado avisa una vez «No supimos si se guardó» y lo suelta; la orden releída enseña si entró (Codex r14 #2, r19 #2).
+  const envioViejo = venue?.id && poId ? `avoqado:recepcion-en-duda:${venue.id}:${poId}` : null
+  const ordenVisible = purchaseOrderQuery.isSuccess && purchaseOrder?.id === poId
+  useEffect(() => {
+    if (!ordenVisible || !envioViejo) return
+    try {
+      if (sessionStorage.getItem(envioViejo) === null) return
+      sessionStorage.removeItem(envioViejo)
+    } catch {
+      return
+    }
+    toast({
+      variant: 'destructive',
+      duration: AVISO_LARGO_MS,
+      title: t('actions.receiveUnknownTitle'),
+      description: t('actions.receiveUnknown'),
+    })
+  }, [ordenVisible, envioViejo, toast, t])
+  const bloqueada = saveMutation.isPending
 
   // Status badge
   const statusBadge = useMemo(() => {
@@ -395,23 +583,11 @@ export default function PurchaseOrderDetailPage() {
   }, [purchaseOrder, t])
 
   // Open edit fees dialog
-  const openEditFees = () => {
-    if (purchaseOrder) {
-      setEditingFees({
-        taxRate: purchaseOrder.taxRate * 100,
-        commissionRate: purchaseOrder.commissionRate * 100,
-      })
-      setEditFeesOpen(true)
-    }
-  }
-
-  // Save fees
-  const handleSaveFees = () => {
-    updateFeesMutation.mutate({
-      taxRate: editingFees.taxRate / 100,
-      commissionRate: editingFees.commissionRate / 100,
-    })
-  }
+  // D51 (Codex r3 #3): mientras la orden se vuelve a pedir (tras conciliar una factura, por ejemplo) no se abre: con la versión de
+  // antes, «Guardar» daba un «La orden cambió mientras la editabas» falso.
+  // Y si la recarga FALLÓ, la orden en pantalla puede estar vieja: «Editar» y «Editar tarifas» siguen apagados hasta que «Reintentar»
+  // la lea bien (D51 r4 #5: con la versión de antes, «Guardar» daba «La orden cambió mientras la editabas»).
+  const recargando = purchaseOrderQuery.fetchStatus !== 'idle' || purchaseOrderQuery.isRefetchError
 
   if (isLoading) {
     return (
@@ -444,9 +620,121 @@ export default function PurchaseOrderDetailPage() {
     )
   }
 
+  const autoReview = purchaseOrder.autoReorderReview
+  const cancelledBeforeSending =
+    purchaseOrder.autoGenerated && purchaseOrder.status === PurchaseOrderStatus.CANCELLED && !purchaseOrder.approvedAt
+  // D56: «Recibir» sólo donde hay «Guardar» (los estados que acepta receive-delivery) y con permiso: en una cancelada, por
+  // aprobar o rechazada se capturaba la cantidad y no había cómo guardarla.
+  const puedeRecibir = can('inventory:update') && !['PENDING_APPROVAL', 'REJECTED', 'RECEIVED', 'CANCELLED'].includes(purchaseOrder.status)
+  if (autoReview?.state === 'PENDING') {
+    return (
+      <AutoReorderReviewPanel
+        key={purchaseOrder.id}
+        venueId={venue!.id}
+        orderId={purchaseOrder.id}
+        orderNumber={purchaseOrder.orderNumber}
+        state={autoReview}
+        orderQuery={purchaseOrderQuery}
+      />
+    )
+  }
+
+  const showEmail =
+    autoReview &&
+    (purchaseOrder.status === PurchaseOrderStatus.SENT ||
+      (autoReview.state === 'SENT' && purchaseOrder.status !== PurchaseOrderStatus.CANCELLED))
+
+  // Un borrador cancelado antes de enviarse nunca tuvo correo: ahí «sólo puedes reenviar mientras siga Enviada» confunde.
+  const resend = can('inventory:update') && !cancelledBeforeSending ? purchaseOrder.autoReorderResend : undefined
+  const canResend = resend?.blockedReason === null && purchaseOrder.status === PurchaseOrderStatus.SENT
+  // Esta confirmación ya no sirve (venció, cambió el correo, la orden ya no admite reenvío o ya no hay permiso): sólo queda cerrarla.
+  const resendSoloCerrar =
+    !canResend || resendError?.response?.status === 403 || CONFIRMACION_QUE_YA_NO_SIRVE.includes(resendError?.response?.data?.code ?? '')
+
   return (
     <div className="p-6 space-y-8">
-      <AvisoDeCarga query={purchaseOrderQuery} hayDatos />
+      {recargando &&
+        (purchaseOrderQuery.isFetching ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('messages.loadingOrderForEdit')}
+          </p>
+        ) : (
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+            <p>{t('messages.detailReloadFailed')}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void purchaseOrderQuery.refetch()} data-tour="po-detail-retry">
+              {t('messages.retrySave')}
+            </Button>
+          </div>
+        ))}
+      {!recargando && <AvisoDeCarga query={purchaseOrderQuery} hayDatos />}
+      <AlertDialog
+        open={resendConfirmation?.venueId === venueId && resendConfirmation?.orderId === purchaseOrder.id && (canResend || resendEnDuda)}
+        onOpenChange={open => {
+          resendEmail.reset()
+          setResendConfirmation(open ? { venueId: purchaseOrder.venueId, orderId: purchaseOrder.id, key: llaveNueva() } : null)
+        }}
+      >
+        {(showEmail || resend) && (
+          <Alert>
+            <AlertDescription>
+              {showEmail && (
+                <span role="status">
+                  {autoReview.state === 'SENDING'
+                    ? t('autoReview.sending')
+                    : autoReview.state === 'SENT'
+                      ? t('autoReview.emailSent')
+                      : autoReview.uncertain
+                        ? t('autoReview.emailUncertainHelp')
+                        : autoReview.reason === 'RECIPIENT'
+                          ? t('autoReview.emailRecipientHelp')
+                          : t('autoReview.emailServiceHelp')}
+                </span>
+              )}
+              {resend?.blockedReason && <span>{t(`autoReview.resendBlocked.${resend.blockedReason}`)}</span>}
+              {canResend && (
+                <AlertDialogTrigger asChild>
+                  <Button variant="outline" size="sm" data-tour="purchase-order-resend-email" disabled={resendEmail.isPending}>
+                    {t('autoReview.resendEmail')}
+                  </Button>
+                </AlertDialogTrigger>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('autoReview.resendEmail')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('autoReview.resendConfirmation', { proveedor: purchaseOrder.supplier?.name })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {(resendEmail.isError || resendEnDuda) && (
+            <div role="alert" className="space-y-1 text-sm text-destructive">
+              {resendEnDuda && <p>{t('autoReview.resendUnconfirmed')}</p>}
+              {resendOffline ? (
+                <p>{t('common:errors.offline')}</p>
+              ) : resendEmail.isError && !esRespuestaDudosa(resendEmail.error) ? (
+                <p>{resendError?.response?.data?.message || t('autoReview.emailServiceHelp')}</p>
+              ) : null}
+              {resend?.blockedReason && <p>{t(`autoReview.resendBlocked.${resend.blockedReason}`)}</p>}
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>{resendSoloCerrar ? t('common:close') : t('common:cancel')}</AlertDialogCancel>
+            {!resendSoloCerrar && (
+              <Button
+                disabled={resendEmail.isPending}
+                onClick={() => {
+                  if (resendConfirmation) void resendLock(() => resendEmail.mutateAsync(resendConfirmation)).catch(() => undefined)
+                }}
+              >
+                {resendEmail.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+                {resendEnDuda || resendOffline ? t('common:retry') : t('autoReview.resendEmail')}
+              </Button>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* Header & Actions */}
       <div className="flex flex-col gap-6">
         {/* En pantalla angosta los botones bajan a su propio renglón en vez de salirse por la derecha (hz:b269897f:D2). */}
@@ -463,11 +751,13 @@ export default function PurchaseOrderDetailPage() {
 
           <div className="flex items-center gap-2">
             <POActions
+              key={`${venue?.id}:${purchaseOrder.id}`}
               purchaseOrder={purchaseOrder}
               hasUnsavedChanges={hasUnsavedChanges}
-              onSave={guardar}
+              onSave={() => guardar()}
               isSaving={saveMutation.isPending}
-              bloqueada={!!duda}
+              bloqueada={bloqueada}
+              recargando={recargando}
             />
           </div>
         </div>
@@ -492,12 +782,14 @@ export default function PurchaseOrderDetailPage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <span className="text-sm text-muted-foreground block mb-1">{t('details.orderDate')}</span>
-              <span className="font-medium">{formatDateMx(purchaseOrder.orderDate)}</span>
+              <span className="font-medium">{formatoDelDiaMx(diaDeLaOrden(purchaseOrder.orderDate, zonaValida(venue?.timezone)))}</span>
             </div>
             {purchaseOrder.expectedDeliveryDate && (
               <div>
                 <span className="text-sm text-muted-foreground block mb-1">{t('details.expectedDelivery')}</span>
-                <span className="font-medium">{formatDateMx(purchaseOrder.expectedDeliveryDate)}</span>
+                <span className="font-medium">
+                  {formatoDelDiaMx(diaDeLaOrden(purchaseOrder.expectedDeliveryDate, zonaValida(venue?.timezone)))}
+                </span>
               </div>
             )}
             <div>
@@ -514,20 +806,9 @@ export default function PurchaseOrderDetailPage() {
 
       {/* Items Section */}
       <div className="space-y-6">
-        {duda && (
-          <Alert variant="destructive">
-            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-              <span>{t('actions.receiveUnknownBanner')}</span>
-              <Button size="sm" onClick={guardar} disabled={saveMutation.isPending}>
-                {saveMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                {t('actions.receiveRepeat')}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold">{t('details.items')}</h3>
-          {purchaseOrder.status !== 'RECEIVED' && (
+          {puedeRecibir && (
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={handleReceiveAll} disabled={bloqueada}>
                 {t('actions.receiveAll')}
@@ -541,16 +822,16 @@ export default function PurchaseOrderDetailPage() {
 
         <Card className="overflow-hidden border-none shadow-sm bg-muted/30">
           <CardContent className="p-0">
-            {/* Mientras se guarda, o con un envío en duda, no se edita esta orden: lo único que se puede hacer es «Repetir» el
-                mismo envío. Un fieldset deshabilitado apaga todos sus botones. */}
+            {/* Mientras se guarda no se edita esta orden. Un fieldset deshabilitado apaga todos sus botones. */}
             <fieldset disabled={bloqueada} className="m-0 min-w-0 border-0 p-0">
-              <Table>
+              <Table ref={tablaDeArticulos} tabIndex={-1} data-tour="po-items-table">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent border-border/50">
                     <TableHead className="pl-8 py-5">{t('details.item')}</TableHead>
                     <TableHead className="text-right py-5">{t('details.quantity')}</TableHead>
                     <TableHead className="text-right py-5">{t('details.unitPrice')}</TableHead>
                     <TableHead className="text-right py-5">{t('details.subtotal')}</TableHead>
+                    {porRenglon && <TableHead className="text-right py-5">{t('details.tax')}</TableHead>}
                     <TableHead className="text-right w-[180px] py-5 pr-8">{t('details.status')}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -586,6 +867,9 @@ export default function PurchaseOrderDetailPage() {
                             directo dejaba la pantalla en blanco para las órdenes de
                             tienda de conveniencia. */}
                           {nombreDelRenglon(item)}
+                          {item.isSplitRemaining !== false && (
+                            <AvisoYaPedido pedido={yaPedido(item)} orderBasePath={`${fullBasePath}/inventory/purchase-orders`} />
+                          )}
                         </TableCell>
                         <TableCell className="text-right py-6">
                           {/* Comprado en presentación: se DEBE leer "50 cajas", no "50 piezas"
@@ -593,11 +877,14 @@ export default function PurchaseOrderDetailPage() {
                             capturar 50 huevos en vez de 50 cajas. */}
                           {item.quantityOrdered} {item.presentationName || formatUnitWithQuantity(item.quantityOrdered, item.unit, true)}
                         </TableCell>
-                        <TableCell className="text-right py-6">{formatPrice(item.unitPrice)}</TableCell>
+                        <TableCell className="text-right py-6">{formatPrice(item.unitPrice, 8)}</TableCell>
                         <TableCell className="text-right py-6 font-medium">{formatPrice(item.total)}</TableCell>
+                        {porRenglon && <TableCell className="text-right py-6">{t(`wizard.ivaCompra.${ivaDelRenglon(item)}`)}</TableCell>}
                         <TableCell className="text-right py-6 pr-8">
                           {/* Split item: received portion - show received with undo option */}
-                          {isSplitReceived && hasLocalChanges && purchaseOrder.status !== PurchaseOrderStatus.RECEIVED ? (
+                          {cancelledBeforeSending ? (
+                            <span className="text-sm text-muted-foreground">-</span>
+                          ) : isSplitReceived && hasLocalChanges && purchaseOrder.status !== PurchaseOrderStatus.RECEIVED ? (
                             <div className="flex items-center justify-end gap-3">
                               <span className="text-sm text-green-600 dark:text-green-500">{t('details.received')}</span>
                               <Button variant="link" size="sm" className="h-auto p-0 text-sm underline" onClick={() => deshacer(itemId)}>
@@ -608,22 +895,26 @@ export default function PurchaseOrderDetailPage() {
                             <span className="text-sm text-green-600 dark:text-green-500">{t('details.received')}</span>
                           ) : /* Split item: remaining portion - show receive button */
                           isSplitRemaining ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="underline"
-                              onClick={() => {
-                                // Create a temporary item object for the remaining quantity
-                                const remainingItem = {
-                                  ...item,
-                                  quantityOrdered: item.quantityOrdered,
-                                  id: item.originalItemId,
-                                }
-                                openReceiveDialog(remainingItem)
-                              }}
-                            >
-                              {t('actions.receive')}
-                            </Button>
+                            puedeRecibir ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="underline"
+                                onClick={() => {
+                                  // Create a temporary item object for the remaining quantity
+                                  const remainingItem = {
+                                    ...item,
+                                    quantityOrdered: item.quantityOrdered,
+                                    id: item.originalItemId,
+                                  }
+                                  openReceiveDialog(remainingItem)
+                                }}
+                              >
+                                {t('actions.receive')}
+                              </Button>
+                            ) : (
+                              <span className="text-sm text-muted-foreground">-</span>
+                            )
                           ) : /* Always show status, even when order is RECEIVED */
                           showDamagedStatus ? (
                             <div className="flex items-center justify-end gap-3">
@@ -684,7 +975,7 @@ export default function PurchaseOrderDetailPage() {
                             </div>
                           ) : isReceived ? (
                             <span className="text-sm text-green-600 dark:text-green-500">{t('details.received')}</span>
-                          ) : purchaseOrder.status !== 'RECEIVED' ? (
+                          ) : puedeRecibir ? (
                             <div className="flex items-center justify-end gap-2">
                               <Button variant="ghost" size="sm" className="underline" onClick={() => openReceiveDialog(item)}>
                                 {t('actions.receive')}
@@ -696,10 +987,25 @@ export default function PurchaseOrderDetailPage() {
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => setCambiosDeEstado(prev => ({ ...prev, [item.id]: 'damaged' }))}>
+                                  {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setCambiosDeEstado(prev => ({
+                                        ...prev,
+                                        [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
+                                      }))
+                                    }
+                                  >
                                     {t('actions.markAsDamaged')}
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => setCambiosDeEstado(prev => ({ ...prev, [item.id]: 'not_processed' }))}>
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setCambiosDeEstado(prev => ({
+                                        ...prev,
+                                        [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
+                                      }))
+                                    }
+                                  >
                                     {t('actions.markAsNotProcessed')}
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
@@ -743,12 +1049,49 @@ export default function PurchaseOrderDetailPage() {
               const notProcessedTotal = notProcessedItems.reduce((sum, item) => sum + parseFloat(item.total), 0)
 
               const removedTotal = damagedTotal + notProcessedTotal
-              const adjustedSubtotal = parseFloat(purchaseOrder.subtotal) - removedTotal
-              const adjustedTaxAmount = adjustedSubtotal * purchaseOrder.taxRate
-              const adjustedCommission = adjustedSubtotal * purchaseOrder.commissionRate
-              const adjustedTotal = adjustedSubtotal + adjustedTaxAmount + adjustedCommission
-
               const hasRemovedItems = removedTotal > 0
+
+              // D8: en una orden por renglón, el IVA de lo que queda se cuenta renglón por renglón con SU tasa (no subtotal × tasa
+              // mezclada de la cabecera). Sin renglones quitados se enseña lo guardado: importes y filas por tasa del SERVIDOR.
+              const lineasQueQuedan = hasRemovedItems
+                ? purchaseOrder.items.filter(item => !localItemStatuses[item.id])
+                : purchaseOrder.items
+              const cuentaPorRenglon =
+                porRenglon && hasRemovedItems
+                  ? totalesPorRenglon(
+                      lineasQueQuedan.map(item => ({
+                        cantidad: Number(item.quantityOrdered),
+                        precio: Number(item.unitPrice),
+                        iva: ivaDelRenglon(item),
+                      })),
+                      purchaseOrder.commissionRate,
+                    )
+                  : undefined
+              const adjustedSubtotal = cuentaPorRenglon ? cuentaPorRenglon.subtotal : parseFloat(purchaseOrder.subtotal) - removedTotal
+              // Con la misma cuenta que el SERVIDOR: cada parte al centavo y el total es su suma (D51 r3).
+              const ajustados = cuentaPorRenglon ?? totalesDeLaOrden(adjustedSubtotal, purchaseOrder.taxRate, purchaseOrder.commissionRate)
+              const adjustedTaxAmount = ajustados.impuesto
+              const adjustedCommission = ajustados.comision
+              const adjustedTotal = ajustados.total
+
+              // Filas del desglose: lo del SERVIDOR (o, si no las mandó, la misma cuenta aquí) y, con renglones quitados, la de los que quedan.
+              const filasPorTasa = !porRenglon
+                ? []
+                : (cuentaPorRenglon?.porTasa ??
+                  purchaseOrder.ivaPorTasa?.map(f => ({ tasa: Number(f.tasa), base: Number(f.base), impuesto: Number(f.importe) })) ??
+                  totalesPorRenglon(
+                    lineasQueQuedan.map(item => ({
+                      cantidad: Number(item.quantityOrdered),
+                      precio: Number(item.unitPrice),
+                      iva: ivaDelRenglon(item),
+                    })),
+                  ).porTasa)
+              // La fila de tasa 0 junta «Tasa 0 %» y «Exento», como el SERVIDOR: su nombre sale de los renglones de ese grupo.
+              const deTasaCero = lineasQueQuedan.map(ivaDelRenglon).filter(iva => iva !== 'IVA_16')
+              const etiquetaTasaCero =
+                deTasaCero.includes('IVA_0') && deTasaCero.includes('EXENTO')
+                  ? t('details.zeroAndExempt')
+                  : t(`wizard.ivaCompra.${deTasaCero.includes('EXENTO') ? 'EXENTO' : 'IVA_0'}`)
 
               return (
                 <>
@@ -786,12 +1129,33 @@ export default function PurchaseOrderDetailPage() {
 
                   <div className="flex justify-between text-sm items-center">
                     <span className="text-muted-foreground">
-                      {t('details.tax')}
-                      {(Number(purchaseOrder.taxRate) !== 0 || parseFloat(purchaseOrder.taxAmount) === 0) &&
-                        ` (${(purchaseOrder.taxRate * 100).toFixed(0)}%)`}
+                      {porRenglon ? (
+                        t('details.taxEstimated') // la tasa de la cabecera es una mezcla: no se enseña como si fuera una tasa real
+                      ) : (
+                        <>
+                          {t('details.tax')}
+                          {(Number(purchaseOrder.taxRate) !== 0 || parseFloat(purchaseOrder.taxAmount) === 0) &&
+                            ` (${Number((purchaseOrder.taxRate * 100).toFixed(2))}%)`}
+                        </>
+                      )}
                     </span>
                     <span className="font-medium">{formatPrice(hasRemovedItems ? adjustedTaxAmount : purchaseOrder.taxAmount)}</span>
                   </div>
+                  {filasPorTasa.length >= 2 && (
+                    <div className="space-y-1 text-xs text-muted-foreground">
+                      {filasPorTasa.map(fila => (
+                        <p key={fila.tasa}>
+                          {fila.tasa > 0
+                            ? t('details.taxOnBase', {
+                                tasa: String(Number((fila.tasa * 100).toFixed(2))),
+                                base: formatPrice(fila.base),
+                                importe: formatPrice(fila.impuesto),
+                              })
+                            : t('details.zeroRateOnBase', { etiqueta: etiquetaTasaCero, base: formatPrice(fila.base) })}
+                        </p>
+                      ))}
+                    </div>
+                  )}
 
                   {purchaseOrder.commission && parseFloat(purchaseOrder.commission) > 0 && (
                     <div className="flex justify-between text-sm">
@@ -800,12 +1164,21 @@ export default function PurchaseOrderDetailPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end">
-                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={openEditFees}>
-                      <Edit className="w-3 h-3 mr-1" />
-                      {t('actions.editFees')}
-                    </Button>
-                  </div>
+                  {/* D43 (Codex r3 #4): sólo donde el SERVIDOR acepta el cambio (borrador y enviada); antes se ofrecía y rebotaba. */}
+                  {can('inventory:update') && tarifasEditables(purchaseOrder.status) && (
+                    <div className="flex items-center justify-end">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => setFeesScope(orderScope)}
+                        disabled={recargando}
+                      >
+                        <Edit className="w-3 h-3 mr-1" />
+                        {t('actions.editFees')}
+                      </Button>
+                    </div>
+                  )}
 
                   <div className="border-t pt-4 mt-4 flex justify-between items-end">
                     <span className="font-bold text-lg">{t('details.grandTotal')}</span>
@@ -818,50 +1191,19 @@ export default function PurchaseOrderDetailPage() {
         </div>
       </div>
 
-      {/* Edit Fees Dialog */}
-      <Dialog open={editFeesOpen} onOpenChange={setEditFeesOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('actions.editFeesTitle')}</DialogTitle>
-            <DialogDescription>{t('actions.editFeesDescription')}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="taxRate">{t('actions.taxRate')}</Label>
-              <Input
-                id="taxRate"
-                type="number"
-                step="0.01"
-                min="0"
-                max="100"
-                value={editingFees.taxRate}
-                onChange={e => setEditingFees({ ...editingFees, taxRate: parseFloat(e.target.value) || 0 })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="commissionRate">{t('actions.commissionRate')}</Label>
-              <Input
-                id="commissionRate"
-                type="number"
-                step="0.01"
-                min="0"
-                max="100"
-                value={editingFees.commissionRate}
-                onChange={e => setEditingFees({ ...editingFees, commissionRate: parseFloat(e.target.value) || 0 })}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditFeesOpen(false)}>
-              {t('common:cancel')}
-            </Button>
-            <Button onClick={handleSaveFees} disabled={updateFeesMutation.isPending}>
-              {updateFeesMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {t('actions.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {feesScope === orderScope && venue && poId && (
+        <PurchaseOrderOpening
+          key={`${venue.id}:${poId}`}
+          target={{ venueId: venue.id, orderId: poId }}
+          title={t('actions.editFeesTitle')}
+          onClose={() => setFeesScope(undefined)}
+          canEdit={order => order.status === PurchaseOrderStatus.DRAFT || order.status === PurchaseOrderStatus.SENT}
+        >
+          {(order, operationId) => (
+            <EditPurchaseOrderFees venueId={venue.id} order={order} operationId={operationId} onClose={() => setFeesScope(undefined)} />
+          )}
+        </PurchaseOrderOpening>
+      )}
 
       {/* «Recibir artículo»: cuántos llegaron AHORA (se guarda con «Guardar», arriba). */}
       <Dialog open={receiveItemDialog.open} onOpenChange={open => setReceiveItemDialog(prev => ({ ...prev, open }))}>
@@ -876,6 +1218,7 @@ export default function PurchaseOrderDetailPage() {
               item?.presentationName || (item?.unit ? formatUnitWithQuantity(cantidad, item.unit, true) : '')
             const cuantos = cantidadQueLlego(receiveItemDialog.texto)
             const excede = cuantos !== null && cuantos > receiveItemDialog.maximo
+            const ilegible = cuantos === null
             return (
               <>
                 <div className="space-y-4 py-4">
@@ -894,6 +1237,8 @@ export default function PurchaseOrderDetailPage() {
                         inputMode="decimal"
                         autoComplete="off"
                         value={receiveItemDialog.texto}
+                        aria-invalid={ilegible}
+                        className={cn(ilegible && 'border-destructive')}
                         onChange={e => setReceiveItemDialog(prev => ({ ...prev, texto: e.target.value }))}
                       />
                       <span className="text-sm text-muted-foreground min-w-[80px] uppercase">{unidad(cuantos ?? 0)}</span>
@@ -901,6 +1246,7 @@ export default function PurchaseOrderDetailPage() {
                     <p className="text-xs text-muted-foreground">
                       {t('actions.receiveRemainingLabel')} {receiveItemDialog.maximo} {unidad(receiveItemDialog.maximo)}
                     </p>
+                    {ilegible && <p className="text-xs text-destructive">{t('actions.receiveInvalidQuantity')}</p>}
                     {excede && (
                       <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
                         <p className="text-xs text-destructive">{t('actions.cannotExceedOrdered')}</p>
@@ -912,7 +1258,7 @@ export default function PurchaseOrderDetailPage() {
                   <Button variant="outline" onClick={() => setReceiveItemDialog({ open: false, item: null, texto: '', maximo: 0 })}>
                     {t('common:cancel')}
                   </Button>
-                  <Button onClick={handleSaveReceiveDialog} disabled={excede}>
+                  <Button onClick={handleSaveReceiveDialog} disabled={excede || cuantos === null}>
                     {t('actions.save')}
                   </Button>
                 </DialogFooter>
@@ -921,6 +1267,52 @@ export default function PurchaseOrderDetailPage() {
           })()}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={repetida !== null} onOpenChange={abierto => !abierto && setRepetida(null)}>
+        {/* El foco entra a la ventana, no a un botón: un Enter sostenido sobre «Guardar» no activa nada aquí (Codex r21 #2). */}
+        <AlertDialogContent
+          data-tour="po-receive-repeated"
+          className="max-h-[90dvh] overflow-y-auto"
+          onOpenAutoFocus={e => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement | null)?.focus()
+          }}
+          onCloseAutoFocus={e => {
+            const confirmo = confirmoRepetida.current
+            confirmoRepetida.current = false
+            if (confirmo || !tablaDeArticulos.current) return
+            e.preventDefault()
+            tablaDeArticulos.current.focus()
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('actions.receiveRepeatedTitle')}</AlertDialogTitle>
+            {/* La lista se desplaza sola y Safari no deja llegar con Tab a algo que sólo se desplaza: con `tabIndex` las flechas la
+                recorren antes de llegar a los botones (Codex r24 #2). */}
+            <AlertDialogDescription asChild>
+              <div tabIndex={0} data-tour="po-receive-repeated-list" className="max-h-[50vh] space-y-2 overflow-y-auto">
+                {(repetida ?? []).map(r => (
+                  <p key={r.itemId}>
+                    {t(r.por ? 'actions.receiveRepeatedLineBy' : 'actions.receiveRepeatedLine', {
+                      cantidad: r.cantidad,
+                      unidad: unidadDe(r),
+                      item: r.nombre,
+                      minutos: minutosDesde(r.recibidoEn),
+                      hora: formatTime(r.recibidoEn),
+                      por: r.por,
+                    })}
+                  </p>
+                ))}
+                <p>{t('actions.receiveRepeatedHint')}</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('actions.receiveRepeatedBack')}</AlertDialogCancel>
+            <AlertDialogAction onClick={sonOtras}>{t('actions.receiveRepeatedConfirm')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Facturas del proveedor sobre esta orden. Comprueban lo cobrado contra lo pedido;
           nunca cambian el costo de la mercancía. */}

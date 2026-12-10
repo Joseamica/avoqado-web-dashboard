@@ -1158,7 +1158,12 @@
       "noticeHash": "Versión del aviso",
       "day": "Día",
       "phone": "Teléfono",
-      "error": "Error"
+      "error": "Error",
+      "cause": "Causa",
+      "eventId": "Movimiento",
+      "localId": "Llave del movimiento",
+      "insertedCount": "Movimientos registrados",
+      "localIds": "Llaves de los movimientos"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Mapeo contable generado",
@@ -1197,6 +1202,8 @@
       "AUTO_RECHARGE_SETTINGS_UPDATED": "Recarga automática actualizada",
       "AUTO_REORDER_CONFIG_UPDATED": "Config. de reorden automático actualizada",
       "AUTO_REORDER_PO_CREATED": "Reorden automático creado",
+      "AUTO_REORDER_EMAIL_RESEND_REQUESTED": "Reenvío del correo al proveedor",
+      "AUTO_REORDER_EMAIL_RESEND_RESULT": "Resultado del reenvío al proveedor",
       "AUTO_REORDER_RUN": "Reorden automático ejecutado",
       "BIRTHDAY_AUTOMATION_DISABLED": "Felicitación de cumpleaños apagada",
       "BIRTHDAY_AUTOMATION_ENABLED": "Felicitación de cumpleaños prendida",
@@ -1221,6 +1228,7 @@
       "CASH_DRAWER_ADJUSTED_AFTER_CLOSE": "Caja ajustada después del cierre",
       "CASH_DRAWER_CLOSED": "Caja cerrada",
       "CASH_DRAWER_CLOSED_ON_NEXT_OPEN": "Caja cerrada sin conteo al abrir la del día siguiente",
+      "CASH_DRAWER_EVENT_AFTER_CLOSE": "Movimiento que llegó después de cerrar la caja",
       "CASH_DRAWER_EVENT_REPOSTED": "Movimiento de caja repuesto",
       "CASH_DRAWER_OPENED": "Caja abierta",
       "CASH_DRAWER_PAY_IN": "Entrada de efectivo a la caja",

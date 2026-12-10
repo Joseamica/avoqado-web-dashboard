@@ -1,17 +1,36 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { POActions } from './POActions'
 import { PurchaseOrderStatus, type PurchaseOrder } from '@/services/purchaseOrder.service'
 
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'venue', fullBasePath: '/venue' }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+const { toastMock, dismissMock, generatePDFMock } = vi.hoisted(() => ({
+  toastMock: vi.fn(),
+  dismissMock: vi.fn(),
+  generatePDFMock: vi.fn(),
+}))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
+vi.mock('@/services/purchaseOrder.service', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/services/purchaseOrder.service')>()),
+  purchaseOrderService: { generatePDF: generatePDFMock },
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('./PurchaseOrderWizard', () => ({ PurchaseOrderWizard: () => null }))
 vi.mock('./LabelPrintDialog', () => ({ LabelPrintDialog: () => null }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 
-afterEach(() => cleanup())
+beforeEach(() => {
+  toastMock.mockImplementation(() => ({ dismiss: dismissMock }))
+})
+
+afterEach(() => {
+  cleanup()
+  toastMock.mockReset()
+  dismissMock.mockReset()
+  generatePDFMock.mockReset()
+})
 
 function mount(status: PurchaseOrderStatus, props: { hasUnsavedChanges?: boolean; isSaving?: boolean } = {}) {
   const onSave = vi.fn()
@@ -63,3 +82,37 @@ it.each([PurchaseOrderStatus.PENDING_APPROVAL, PurchaseOrderStatus.REJECTED, Pur
     expect(screen.queryByRole('button', { name: 'actions.save' })).not.toBeInTheDocument()
   },
 )
+
+// hz:7b93121d:D8 · «Guardar como PDF»: el menú se cierra al tocar y el PDF tarda; antes no salía ningún aviso y se tocaba otra vez.
+it('«Guardar como PDF»: avisa «Generando PDF», apaga el botón de los tres puntos mientras tarda y lo vuelve a prender al terminar', async () => {
+  let terminar: (blob: Blob) => void = () => {}
+  generatePDFMock.mockReturnValue(new Promise<Blob>(resolve => (terminar = resolve)))
+  URL.createObjectURL = vi.fn(() => 'blob:pdf')
+  URL.revokeObjectURL = vi.fn()
+  mount(PurchaseOrderStatus.SENT)
+
+  const tresPuntos = () => document.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement
+  fireEvent.pointerDown(tresPuntos(), { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'actions.saveAsPDF' }))
+
+  expect(toastMock).toHaveBeenCalledWith({ description: 'actions.generatingPDF' })
+  await waitFor(() => expect(tresPuntos()).toBeDisabled())
+  expect(generatePDFMock).toHaveBeenCalledTimes(1)
+
+  await act(async () => terminar(new Blob(['%PDF'])))
+  await waitFor(() => expect(tresPuntos()).toBeEnabled())
+  expect(dismissMock).toHaveBeenCalledTimes(1) // el «Generando PDF…» se quita al terminar
+  expect(toastMock).toHaveBeenCalledWith({ description: 'actions.pdfDownloaded' })
+})
+
+it('«Guardar como PDF» que falla: avisa el error y el botón vuelve a quedar libre', async () => {
+  generatePDFMock.mockRejectedValue(new Error('red'))
+  mount(PurchaseOrderStatus.SENT)
+
+  const tresPuntos = () => document.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement
+  fireEvent.pointerDown(tresPuntos(), { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'actions.saveAsPDF' }))
+
+  await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'actions.pdfError', variant: 'destructive' }))
+  await waitFor(() => expect(tresPuntos()).toBeEnabled())
+})

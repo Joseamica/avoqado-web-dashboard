@@ -320,7 +320,7 @@
     "cancelSuccess": "Class cancelled",
     "cancelSession": "Cancel class",
     "cancelConfirmTitle": "Cancel this class?",
-    "cancelConfirmWithAttendees": "There are {{count}} attendee(s) registered. They will be notified of the cancellation.",
+    "cancelConfirmRule": "Bookings marked “Confirmed” or “Pending” are cancelled. “Checked In” and “No Show” bookings stay as they are: cancelling does not give them their class back.",
     "cancelConfirmEmpty": "This action cannot be undone.",
     "confirmCancel": "Yes, cancel",
     "cancelling": "Cancelling…",

@@ -43,7 +43,12 @@ const m = vi.hoisted(() => ({
   patch: vi.fn(),
   t: (k: string, o?: string | { defaultValue?: string }) => (typeof o === 'string' ? o : (o?.defaultValue ?? k)),
   // Las mismas referencias en cada pintada, como las dan sus contextos: un objeto nuevo reiniciaría los formularios.
-  venue: { venueId: 'v1', venueSlug: 'mi-negocio', fullBasePath: '/venues/mi-negocio', venue: { id: 'v1', name: 'Mi negocio', timezone: 'America/Mexico_City' } },
+  venue: {
+    venueId: 'v1',
+    venueSlug: 'mi-negocio',
+    fullBasePath: '/venues/mi-negocio',
+    venue: { id: 'v1', name: 'Mi negocio', timezone: 'America/Mexico_City' },
+  },
   auth: {
     user: { role: 'SUPERADMIN', venues: [] },
     staffInfo: { role: 'OWNER' },
@@ -85,16 +90,58 @@ const RECETA = {
   notes: 'Con cariño',
   totalCost: 40,
   lines: [
-    { id: 'l1', rawMaterialId: 'rm1', quantity: 2, unit: 'PIECE', isOptional: false, substituteNotes: null, isVariable: false, linkedModifierGroupId: null, costPerServing: 5, rawMaterial: { name: 'Huevo', unit: 'PIECE', costPerUnit: 5 } },
-    { id: 'l2', rawMaterialId: 'rm2', quantity: 1, unit: 'LITER', isOptional: false, substituteNotes: null, isVariable: false, linkedModifierGroupId: null, costPerServing: 5, rawMaterial: { name: 'Leche', unit: 'LITER', costPerUnit: 20 } },
+    {
+      id: 'l1',
+      rawMaterialId: 'rm1',
+      quantity: 2,
+      unit: 'PIECE',
+      isOptional: false,
+      substituteNotes: null,
+      isVariable: false,
+      linkedModifierGroupId: null,
+      costPerServing: 5,
+      rawMaterial: { name: 'Huevo', unit: 'PIECE', costPerUnit: 5 },
+    },
+    {
+      id: 'l2',
+      rawMaterialId: 'rm2',
+      quantity: 1,
+      unit: 'LITER',
+      isOptional: false,
+      substituteNotes: null,
+      isVariable: false,
+      linkedModifierGroupId: null,
+      costPerServing: 5,
+      rawMaterial: { name: 'Leche', unit: 'LITER', costPerUnit: 20 },
+    },
   ],
 }
 const RESERVACIONES = {
-  scheduling: { slotIntervalMin: 30, defaultDurationMin: 60, autoConfirm: false, maxAdvanceDays: 90, minNoticeMin: 30, noShowGraceMin: 10, nightlyOutreachEnabled: false, pacingMaxPerSlot: 4, onlineCapacityPercent: 80 },
+  scheduling: {
+    slotIntervalMin: 30,
+    defaultDurationMin: 60,
+    autoConfirm: false,
+    maxAdvanceDays: 90,
+    minNoticeMin: 30,
+    noShowGraceMin: 10,
+    nightlyOutreachEnabled: false,
+    pacingMaxPerSlot: 4,
+    onlineCapacityPercent: 80,
+  },
   deposits: { mode: 'deposit', fixedAmount: 150, percentageOfTotal: null, requiredForPartySizeGte: null },
   payments: { appointmentUpfrontDefault: 'required', classUpfrontDefault: 'required' },
   publicBooking: { enabled: true, requirePhone: true, requireEmail: false, requireAccount: false, requireCustomerApproval: false },
-  cancellation: { allowCustomerCancel: true, minHoursBeforeStart: 24, forfeitDeposit: true, noShowFeePercent: 50, creditRefundMode: 'TIME_BASED', creditFreeRefundHoursBefore: 12, creditLateRefundPercent: 0, creditNoShowRefund: false, allowCustomerReschedule: true },
+  cancellation: {
+    allowCustomerCancel: true,
+    minHoursBeforeStart: 24,
+    forfeitDeposit: true,
+    noShowFeePercent: 50,
+    creditRefundMode: 'TIME_BASED',
+    creditFreeRefundHoursBefore: 12,
+    creditLateRefundPercent: 0,
+    creditNoShowRefund: false,
+    allowCustomerReschedule: true,
+  },
   waitlist: { enabled: true, maxSize: 50, priorityMode: 'fifo', notifyWindowMin: 30 },
   reminders: { enabled: true, channels: ['EMAIL'], minutesBefore: [1440] },
   operatingHours: null,
@@ -102,28 +149,71 @@ const RESERVACIONES = {
 }
 const LUNES = { enabled: true, ranges: [{ open: '07:00', close: '15:00' }] }
 const DIA_LIBRE = { enabled: false, ranges: [] }
-const SEMANA = { monday: LUNES, tuesday: DIA_LIBRE, wednesday: DIA_LIBRE, thursday: DIA_LIBRE, friday: DIA_LIBRE, saturday: DIA_LIBRE, sunday: DIA_LIBRE }
+const SEMANA = {
+  monday: LUNES,
+  tuesday: DIA_LIBRE,
+  wednesday: DIA_LIBRE,
+  thursday: DIA_LIBRE,
+  friday: DIA_LIBRE,
+  saturday: DIA_LIBRE,
+  sunday: DIA_LIBRE,
+}
 
 /** Las respuestas sanas, en la forma que devuelve el SERVIDOR. La primera que coincide con la URL gana. */
 const LECTURAS: [RegExp, unknown][] = [
   [/role-permissions/, { data: [{ role: StaffRole.WAITER, permissions: PERMISOS_DEL_ROL, deniedPermissions: [], isCustom: false }] }],
-  [/role-config/, { configs: [{ role: StaffRole.WAITER, displayName: 'Anfitrión', description: 'Recibe gente', isActive: true, showAsSeller: false }] }],
+  [
+    /role-config/,
+    { configs: [{ role: StaffRole.WAITER, displayName: 'Anfitrión', description: 'Recibe gente', isActive: true, showAsSeller: false }] },
+  ],
   [/inventory\/products\/p1\/recipe/, { data: RECETA }],
   [/reservations\/settings/, RESERVACIONES],
   [/reservations\/branding/, { ...DEFAULT_RESERVATION_BRANDING, accentColor: '#123456', showLogo: false }],
   [/org-payout-config/, { data: { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH'] } }],
   [/loyalty\/card-design/, { backgroundColor: '#112233', foregroundColor: '#ffffff', labelColor: '#ffffff', stampShape: 'CIRCLE' }],
-  [/loyalty\/config/, { active: true, stampsEnabled: true, stampsRequired: 7, stampRewardType: 'FREE_PRODUCT', stampRewardValue: null, stampRewardProductId: 'p-cafe', stampRewardLabel: 'Café gratis' }],
-  [/inventory\/auto-reorder/, { config: { enabled: true, dailyCapMxn: 500, minUrgency: 'HIGH' }, hasDeliveryAddress: true, preview: { items: [] } }],
+  [
+    /loyalty\/config/,
+    {
+      active: true,
+      stampsEnabled: true,
+      stampsRequired: 7,
+      stampRewardType: 'FREE_PRODUCT',
+      stampRewardValue: null,
+      stampRewardProductId: 'p-cafe',
+      stampRewardLabel: 'Café gratis',
+    },
+  ],
+  [
+    /inventory\/auto-reorder/,
+    { config: { enabled: true, dailyCapMxn: 500, minUrgency: 'HIGH' }, hasDeliveryAddress: true, preview: { items: [] } },
+  ],
   [/raw-materials\/rm1\/presentations/, { data: [{ name: 'Caja', factorToBase: 12 }] }],
   [/payment-links\/settings/, { ...DEFAULT_PAYMENT_LINK_SETTINGS, merchantPolicies: 'Sin devoluciones', notifyOnPaid: false }],
   [/payment-links\/branding/, { ...DEFAULT_PAYMENT_LINK_BRANDING, buttonColor: '#123456', showLogo: false }],
   [/birthday-automation/, { data: { automation: { id: 'a1', status: 'ACTIVE', subject: 'Feliz día', contentBlocks: [], daysBefore: 3 } } }],
   [/integrations\/google\/status/, { connected: false }],
-  [/venues\/v1\/settings$/, { notifyBadReviews: false, badReviewThreshold: 2, badReviewAlertRoles: [StaffRole.OWNER], googleReviewLink: 'https://g.page/r/real/review' }],
+  [
+    /venues\/v1\/settings$/,
+    {
+      notifyBadReviews: false,
+      badReviewThreshold: 2,
+      badReviewAlertRoles: [StaffRole.OWNER],
+      googleReviewLink: 'https://g.page/r/real/review',
+    },
+  ],
   [/work-schedule/, { weekly: SEMANA, exceptions: [] }],
   [/notifications\/preferences/, { data: [{ type: TIPO_DE_AVISO, enabled: true, channels: ['SMS'], priority: 'NORMAL' }] }],
-  [/venues\/v1$/, { id: 'v1', name: 'Mi negocio', logo: 'https://x/chico.png', logoFull: 'https://x/grande.png', heroImageUrl: 'https://x/portada.png', primaryColor: '#123456' }],
+  [
+    /venues\/v1$/,
+    {
+      id: 'v1',
+      name: 'Mi negocio',
+      logo: 'https://x/chico.png',
+      logoFull: 'https://x/grande.png',
+      heroImageUrl: 'https://x/portada.png',
+      primaryColor: '#123456',
+    },
+  ],
 ]
 function lecturaSana(url: string) {
   const hit = LECTURAS.find(([re]) => re.test(url))
@@ -183,7 +273,10 @@ const CASOS: Caso[] = [
     lectura: /role-permissions/,
     guardar: () => {
       // Sin nada marcado la categoría sale cerrada: se abre con su interruptor, que ya es «marcar».
-      toca(screen.queryAllByRole('checkbox').find(c => !(c as HTMLButtonElement).disabled) ?? screen.queryAllByRole('switch', { name: 'rolePermissions.selectAll' })[0])
+      toca(
+        screen.queryAllByRole('checkbox').find(c => !(c as HTMLButtonElement).disabled) ??
+          screen.queryAllByRole('switch', { name: 'rolePermissions.selectAll' })[0],
+      )
       toca(boton('rolePermissions.saveChanges'))
     },
     // Marcar una casilla no le quita al rol lo que ya tenía.
@@ -230,8 +323,13 @@ const CASOS: Caso[] = [
     nombre: 'Reabasto automático',
     ui: () => <AutoReorderSettings />,
     lectura: /inventory\/auto-reorder/,
-    guardar: () => toca(boton('autoReorder.save')),
-    conservaLoReal: cuerpo => expect(cuerpo).toEqual({ enabled: true, dailyCapMxn: 500, minUrgency: 'HIGH' }),
+    // «Guardar» sólo se prende con un cambio y manda sólo ese campo (hz:77bc0e80:D51): lo demás ni viaja, así que la
+    // lectura caída no lo puede pisar.
+    guardar: () => {
+      escribe(screen.queryAllByRole('textbox')[0], '600')
+      toca(boton('autoReorder.save'))
+    },
+    conservaLoReal: cuerpo => expect(cuerpo).toEqual({ dailyCapMxn: 600 }),
   },
   {
     nombre: 'Presentaciones del insumo',
@@ -287,7 +385,13 @@ const CASOS: Caso[] = [
       toca(boton('onlineBooking.brandIdentity.next'))
       toca(boton('onlineBooking.brandIdentity.complete'))
     },
-    conservaLoReal: cuerpo => expect(cuerpo).toEqual({ logo: 'https://x/chico.png', logoFull: 'https://x/grande.png', heroImageUrl: 'https://x/portada.png', primaryColor: '#123456' }),
+    conservaLoReal: cuerpo =>
+      expect(cuerpo).toEqual({
+        logo: 'https://x/chico.png',
+        logoFull: 'https://x/grande.png',
+        heroImageUrl: 'https://x/portada.png',
+        primaryColor: '#123456',
+      }),
   },
   {
     nombre: 'Felicitación de cumpleaños',
@@ -397,18 +501,21 @@ describe.each(CASOS)('$nombre', ({ ui, lectura, guardar, conservaLoReal, aviso =
 })
 
 describe('recarga caída con datos previos', () => {
-  it.each(CASOS.filter(c => c.nombre !== 'Horario de la persona'))('$nombre: conserva lo real, avisa y deja guardar', async ({ ui, lectura, guardar, conservaLoReal }) => {
-    montar(ui())
-    await asentar()
-    m.get.mockImplementation((url: string) => (lectura.test(url) ? Promise.reject(new Error('500')) : lecturaSana(url)))
-    await act(async () => {
-      await client.refetchQueries()
-    })
-    await screen.findByText('loadFailure.partial')
-    await guardar()
-    await waitFor(() => expect(escrituras()).toHaveLength(1))
-    conservaLoReal(escrituras()[0][1])
-  })
+  it.each(CASOS.filter(c => c.nombre !== 'Horario de la persona'))(
+    '$nombre: conserva lo real, avisa y deja guardar',
+    async ({ ui, lectura, guardar, conservaLoReal }) => {
+      montar(ui())
+      await asentar()
+      m.get.mockImplementation((url: string) => (lectura.test(url) ? Promise.reject(new Error('500')) : lecturaSana(url)))
+      await act(async () => {
+        await client.refetchQueries()
+      })
+      await screen.findByText('loadFailure.partial')
+      await guardar()
+      await waitFor(() => expect(escrituras()).toHaveLength(1))
+      conservaLoReal(escrituras()[0][1])
+    },
+  )
 
   it('Horario de la persona: conserva lo real, avisa y deja guardar', async () => {
     montar(<WorkScheduleSection venueId="v1" staffVenueId="sv1" />)
@@ -436,7 +543,9 @@ describe('los casos que no son un fallo', () => {
   })
 
   it('Pago de comisiones: `null` significa que no hay registro y ahí sí se puede crear', async () => {
-    m.get.mockImplementation((url: string) => (/org-payout-config/.test(url) ? Promise.resolve({ data: { data: null } }) : lecturaSana(url)))
+    m.get.mockImplementation((url: string) =>
+      /org-payout-config/.test(url) ? Promise.resolve({ data: { data: null } }) : lecturaSana(url),
+    )
     montar(<OrgPayoutConfigSection />)
     await asentar()
     expect(screen.queryByText('loadFailure.empty')).toBeNull()
@@ -447,7 +556,9 @@ describe('los casos que no son un fallo', () => {
   })
 
   it('Felicitación: `automation: null` sigue siendo «sin configurar» y se puede crear', async () => {
-    m.get.mockImplementation((url: string) => (/birthday-automation/.test(url) ? Promise.resolve({ data: { data: { automation: null } } }) : lecturaSana(url)))
+    m.get.mockImplementation((url: string) =>
+      /birthday-automation/.test(url) ? Promise.resolve({ data: { data: { automation: null } } }) : lecturaSana(url),
+    )
     montar(<BirthdayAutomationCard venueId="v1" />)
     await asentar()
     expect(screen.getByTestId('birthday-status')).toHaveTextContent('birthday.notConfigured')
@@ -458,14 +569,22 @@ describe('los casos que no son un fallo', () => {
   })
 })
 
-describe('Permisos del rol: la apariencia se llena de OTRA lectura', () => {
+describe('Permisos del rol: la apariencia sale de la MISMA lectura que las casillas (D12 rumbo C)', () => {
+  const conPuesto = (extra: Record<string, unknown>) => (url: string) =>
+    /role-permissions/.test(url)
+      ? Promise.resolve({
+          data: {
+            data: [{ role: StaffRole.WAITER, permissions: PERMISOS_DEL_ROL, deniedPermissions: [], isCustom: false, ...extra }],
+          },
+        })
+      : lecturaSana(url)
+
   it('sin poder leer los nombres del rol no ofrece editarlos: guardaría el nombre de fábrica encima del propio', async () => {
-    m.get.mockImplementation((url: string) =>
-      /role-config/.test(url) ? Promise.reject(Object.assign(new Error('403'), { response: { status: 403 } })) : lecturaSana(url),
-    )
+    // El SERVIDOR manda la versión pero no la Apariencia: quien edita no tiene «role-config:read».
+    m.get.mockImplementation(conPuesto({ versionApariencia: 'a1' }))
     montar(<PermissionEditorModal open onClose={() => undefined} role={StaffRole.WAITER} venueId="v1" />)
     await asentar()
-    expect(screen.getByText('loadFailure.forbidden')).toBeInTheDocument()
+    expect(screen.getByText('rolePermissions.dependencias.aparienciaSinPermiso')).toBeInTheDocument()
     const apariencia = screen.getByText('Apariencia').closest('button')
     expect(apariencia).toBeDisabled()
     toca(apariencia)
@@ -474,6 +593,12 @@ describe('Permisos del rol: la apariencia se llena de OTRA lectura', () => {
   })
 
   it('con la lectura sana se abre con el nombre real', async () => {
+    m.get.mockImplementation(
+      conPuesto({
+        apariencia: { displayName: 'Anfitrión', description: 'Recibe gente', color: null, showAsSeller: false },
+        versionApariencia: 'a1',
+      }),
+    )
     montar(<PermissionEditorModal open onClose={() => undefined} role={StaffRole.WAITER} venueId="v1" />)
     await asentar()
     toca(screen.getByText('Apariencia').closest('button'))

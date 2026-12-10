@@ -94,7 +94,8 @@
       "suppliers": "Proveedores",
       "suppliersPlaceholder": "Buscar y seleccionar proveedores...",
       "noSuppliersFound": "No se encontraron proveedores",
-      "suppliersHint": "Selecciona los proveedores que surten este ingrediente"
+      "suppliersHint": "Selecciona los proveedores que surten este ingrediente",
+      "producedInHouse": "Lo hacemos aquí"
     },
     "validation": {
       "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en este establecimiento",
@@ -215,7 +216,17 @@
       "costPerUnit": "El costo por la unidad de medida que seleccionaste. Por ejemplo, si seleccionaste 'kg', ingresa el costo por kilogramo. Si 'litros', ingresa el costo por litro.",
       "notifyOnLowStock": "Envía notificación por correo y en la app cuando el stock llegue al punto de reorden. La alerta se sigue registrando en el dashboard aunque esté desactivado.",
       "perishable": "Marca esto si el ingrediente tiene fecha de vencimiento o vida útil limitada (carne, lácteos, frutas/verduras). Activa el seguimiento de vencimiento y alertas.",
-      "shelfLifeDays": "El número de días que este ingrediente se mantiene fresco después de recibirlo. Esto se usa para calcular automáticamente las fechas de vencimiento de cada lote que recibas. Por ejemplo, si la leche tiene una vida útil de 7 días, un lote recibido hoy vencerá en 7 días."
+      "shelfLifeDays": "El número de días que este ingrediente se mantiene fresco después de recibirlo. Esto se usa para calcular automáticamente las fechas de vencimiento de cada lote que recibas. Por ejemplo, si la leche tiene una vida útil de 7 días, un lote recibido hoy vencerá en 7 días.",
+      "producedInHouse": "Pan, salsas o lo que preparan ustedes y va dentro de otra receta. Aparece en «Registrar producción». Su costo ya va en la receta del producto que lo vende: puedes dejarlo en $0."
+    },
+    "ivaCompra": {
+      "label": "IVA de compra",
+      "help": "Lo usa la orden de compra para estimar el IVA. El real es el de la factura.",
+      "options": {
+        "IVA_16": "16 %",
+        "IVA_0": "Tasa 0 %",
+        "EXENTO": "Exento"
+      }
     },
     "costCalculator": {
       "sectionTitle": "Costo y Compra",
@@ -229,6 +240,56 @@
       "useCalculator": "Usar calculadora",
       "muyChico": "El costo por unidad sale menor a $0.00000001 y se guardaría en $0: usa una unidad más grande.",
       "muyGrande": "El costo por unidad sale de $1,000,000 o más: revisa el precio y la cantidad."
+    },
+    "production": {
+      "open": "Registrar producción",
+      "title": "Registrar producción",
+      "description": "Escribe cuánto prepararon de cada cosa (por ejemplo, las conchas que salieron del horno). Se suma a su existencia.",
+      "search": "Buscar por nombre",
+      "stock": "Existencia: {{stock}}",
+      "quantityFor": "Cantidad de {{name}}",
+      "invalidQuantity": "Escribe un número mayor a cero, con hasta 3 decimales.",
+      "summary": "Vas a registrar: {{items}}",
+      "submit": "Registrar",
+      "showing": "Mostrando {{shown}} de {{total}}",
+      "loadMore": "Cargar más",
+      "empty": "Aún no tienes nada marcado «Lo hacemos aquí». Abre el insumo (por ejemplo, «Concha horneada») y marca la casilla.",
+      "noMatches": "Ninguno coincide con tu búsqueda.",
+      "loadError": "No se pudo cargar la lista. Revisa tu conexión e intenta otra vez.",
+      "registered": "Producción registrada",
+      "alreadyRegistered": "Esta producción ya estaba registrada; no se sumó otra vez.",
+      "notConfirmed": "No sabemos si se registró. Toca «Registrar» otra vez: no se suma dos veces.",
+      "offline": "Sin conexión: no se registró. Intenta cuando vuelva la red.",
+      "summaryItem": "{{name}}: {{quantity}} (quedarán cerca de {{after}})",
+      "listOffline": "Sin conexión: no se puede cargar la lista. Intenta cuando vuelva la red.",
+      "alreadyRegisteredUndone": "Esta producción ya estaba registrada y {{who}} la deshizo a las {{time}}.",
+      "lastProduction": "Última producción: {{quantity}} · {{when}}",
+      "undoneTag": "deshecha",
+      "tooMany": "Registra a lo más 100 insumos a la vez.",
+      "someone": "alguien",
+      "anotherBatch": {
+        "title": "¿Es otra tanda?",
+        "description": "Ya se registró una producción que esta pantalla no había mostrado:",
+        "more": "…y otras más antes.",
+        "yes": "Sí, registrar otra",
+        "no": "No",
+        "nothingRegistered": "No se registró nada."
+      },
+      "runs": {
+        "title": "Últimas producciones",
+        "empty": "Todavía no hay producciones registradas.",
+        "undo": "Deshacer",
+        "undoneBy": "Deshecha por {{who}} · {{when}}",
+        "confirmTitle": "¿Deshacer esta producción?",
+        "confirmDescription": "Se quitarán {{items}}. Si ya se vendieron, la existencia puede quedar en negativo; lo que de esta tanda ya caducó no se vuelve a quitar. La producción se queda en el historial, marcada como deshecha.",
+        "confirmUndo": "Sí, deshacer",
+        "cancel": "Cancelar",
+        "undone": "Producción deshecha",
+        "alreadyExpired": "De «{{name}}», {{quantity}} ya habían caducado y no se volvieron a quitar.",
+        "alreadyUndone": "Esa producción ya estaba deshecha; no se quitó nada otra vez.",
+        "undoFailed": "No sabemos si se deshizo. Intenta otra vez: no se quita dos veces.",
+        "loadError": "No se pudo cargar el historial. Revisa tu conexión e intenta otra vez."
+      }
     }
   },
   "productStock": {
@@ -892,10 +953,10 @@
     "DOZEN_plural": "Docenas",
     "DOZEN_abbr": "dz",
     "DOZEN_abbr_plural": "dzs",
-    "CASE": "Caja",
-    "CASE_plural": "Cajas",
-    "CASE_abbr": "cj",
-    "CASE_abbr_plural": "cjs",
+    "CASE": "Caja de 24",
+    "CASE_plural": "Cajas de 24",
+    "CASE_abbr": "cj de 24",
+    "CASE_abbr_plural": "cjs de 24",
     "BOX": "Caja",
     "BOX_plural": "Cajas",
     "BOX_abbr": "cj",
@@ -1123,7 +1184,8 @@
     "negativeStockWarning": "Este ajuste resultará en stock negativo. El stock no puede ser negativo.",
     "optionalPriceFloor": "Precio mínimo opcional - el precio sugerido no será menor a este valor",
     "invalidStockLevels": "Niveles de stock inválidos",
-    "minimumStockMustBeLessOrEqualToReorderPoint": "El stock mínimo debe ser menor o igual al punto de reorden. El punto de reorden es cuando se activa una orden de compra, así que debe ser mayor que el stock mínimo para considerar el tiempo de entrega."
+    "minimumStockMustBeLessOrEqualToReorderPoint": "El stock mínimo debe ser menor o igual al punto de reorden. El punto de reorden es cuando se activa una orden de compra, así que debe ser mayor que el stock mínimo para considerar el tiempo de entrega.",
+    "costRequiresInHouse": "El costo debe ser mayor a cero. Si lo hacen ustedes y su costo ya va en la receta, marca «Lo hacemos aquí»."
   },
   "pricingStrategy": {
     "manualDescription": "Establece manualmente los precios de los productos",
@@ -1388,11 +1450,11 @@
   },
   "autoReorder": {
     "title": "Re-orden automático",
-    "subtitle": "Cuando un ingrediente baja a su punto de reorden, el sistema crea la orden de compra y le manda el correo al proveedor automáticamente, cada noche.",
+    "subtitle": "Cuando un insumo baja a su punto de reorden, Avoqado prepara la orden de compra para que el gerente la revise y la envíe.",
     "enable": "Activar re-orden automático",
-    "enableHelp": "Manda correos REALES a tus proveedores sin que nadie los revise. Actívalo solo si confías en tus precios y proveedores cargados.",
+    "enableHelp": "Las órdenes nuevas aparecen en «Por enviar». El gerente recibe un correo y un aviso para revisarlas.",
     "dailyCap": "Tope de gasto diario (MXN)",
-    "dailyCapHelp": "Máximo que se puede ordenar automáticamente por día. Vacío = sin tope.",
+    "dailyCapHelp": "Máximo diario de compras del reorden, con IVA. Vacío = sin tope.",
     "minUrgency": "Urgencia mínima",
     "minUrgencyHelp": "Solo se re-ordenan ítems con esta urgencia o mayor.",
     "previewTitle": "Esto se re-ordenaría hoy",
@@ -1400,7 +1462,33 @@
     "save": "Guardar",
     "saved": "Configuración guardada",
     "runNow": "Ejecutar ahora",
+    "runNowError": "No se pudo ejecutar el reorden automático",
     "runNowDone": "{{orders}} orden(es) creada(s), {{emails}} correo(s) enviado(s)",
+    "runNowBusy": "Hay una corrida o un guardado en curso. Intenta de nuevo.",
+    "runNowFailed": "No se pudo ejecutar el reorden. Intenta de nuevo.",
+    "runNowDone_one": "{{count}} orden lista para revisar",
+    "runNowDone_other": "{{count}} órdenes listas para revisar",
+    "runNowUnconfirmed": "No pudimos confirmar la corrida. Revisa las órdenes de compra antes de volver a ejecutar.",
+    "saveUnconfirmed": "No pudimos confirmar el guardado. Revisa la configuración y, si falta tu cambio, vuelve a hacerlo.",
+    "dailyCapPositive": "El tope debe ser mayor a 0. Déjalo vacío si no quieres tope.",
+    "runNowSaveFirst": "Guarda los cambios para poder ejecutar.",
+    "runNowBelowMinimum_one": "{{count}} insumo no se pidió: el pedido a su proveedor queda bajo su orden mínima.",
+    "runNowBelowMinimum_other": "{{count}} insumos no se pidieron: el pedido a su proveedor queda bajo su orden mínima.",
+    "runNowOverCap_one": "{{count}} artículo quedó fuera por el tope diario.",
+    "runNowOverCap_other": "{{count}} artículos quedaron fuera por el tope diario.",
+    "belowSupplierMinimum": "Bajo la orden mínima de {{supplier}}: faltan {{missing}}. No se pide hasta juntarla.",
+    "previewDisabled": "El re-orden automático está apagado: esto es lo que se pediría al prenderlo.",
+    "previewMore_one": "Y {{count}} insumo más.",
+    "previewMore_other": "Y {{count}} insumos más.",
+    "skipped": {
+      "NO_SUPPLIER": "No se pide: ningún proveedor tiene su precio.",
+      "NO_QUANTITY": "No se pide: no hay cantidad que pedir.",
+      "UNUSABLE_PRICE": "No se pide: el precio de su proveedor está en otra unidad o en cero.",
+      "OPEN_ORDER": "Ya está pedido: tiene una orden de compra abierta.",
+      "REJECTED_ORDER": "No se pide: su orden de compra se rechazó hace menos de 14 días.",
+      "LOW_URGENCY": "No se pide: su urgencia es menor que la mínima.",
+      "DAILY_CAP": "No se pide hoy: no cabe en el tope de gasto diario."
+    },
     "urgency": {
       "LOW": "Baja",
       "MEDIUM": "Media",
@@ -1409,7 +1497,7 @@
     },
     "autoBadge": "Automático",
     "noAddressTitle": "Falta la dirección de tu sucursal",
-    "noAddressHelp": "El re-orden automático le manda la orden de compra a tu proveedor con tu dirección de entrega. Agrégala para poder activarlo.",
+    "noAddressHelp": "Agrega la dirección de entrega que aparecerá en las órdenes del reorden.",
     "addAddress": "Agregar dirección",
     "saveError": "No se pudo guardar la configuración"
   },
@@ -1476,7 +1564,14 @@
       "shortfallReason": "Motivo de la cantidad no despachada",
       "shortfallRequired": "Explica por qué se despacha menos de lo solicitado.",
       "reasonRequired": "Escribe un motivo de al menos 3 caracteres.",
-      "exceedsPending": "La cantidad supera el saldo disponible para este motivo."
+      "exceedsPending": "La cantidad supera el saldo disponible para este motivo.",
+      "changedWhileOpen": "Otra persona actualizó este traslado mientras capturabas. Revisa «Disponible» antes de confirmar.",
+      "greaterThanZero": "Escribe una cantidad mayor que 0.",
+      "nothingToSubmit": "Escribe al menos una cantidad mayor que 0.",
+      "zeroSkips": {
+        "receive": "Si de un insumo no llegó nada, déjalo en 0: no se registra.",
+        "variance": "Deja en 0 lo que no quieras cerrar ahora: no se registra."
+      }
     },
     "actions": {
       "approve": "Aprobar",

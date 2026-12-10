@@ -5,8 +5,11 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
+import { usePermissionSets } from '@/hooks/use-permission-sets'
 
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -16,12 +19,34 @@ import { StaffRole } from '@/types'
 import { PermissionGate } from '@/components/PermissionGate'
 import { getModifiableRoles, PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import rolePermissionService from '@/services/rolePermission.service'
-import permissionSetService, { type PermissionSet } from '@/services/permissionSet.service'
+import { type PermissionSet } from '@/services/permissionSet.service'
 import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
+import { useCategoriasVisibles } from './components/useCasillasVisibles'
+import { nivelDeLaLista, type NivelDeLaLista } from '@/lib/permissions/nivelesDePermisos'
 
 import PermissionEditorModal from './components/PermissionEditorModal'
 import PermissionSetEditorModal from './components/PermissionSetEditorModal'
 import { includesNormalized } from '@/lib/utils'
+
+/** El nivel de un puesto, con las MISMAS casillas que ve el editor (`permisosAbiertos`); sin ellas (servidor viejo) no se dice. */
+function etiquetaDelNivel(
+  datos: { permisosAbiertos?: string[]; accesoTotal?: boolean; admiteCambios?: boolean } | undefined,
+  visibles: ReadonlySet<string>,
+  t: any,
+): { texto: string; cercano?: string } | null {
+  if (!datos?.admiteCambios || !datos.permisosAbiertos) return null
+  if (datos.accesoTotal) return { texto: t('rolePermissions.allPermissions', 'All access') }
+  const n: NivelDeLaLista = nivelDeLaLista(datos.permisosAbiertos, visibles)
+  if (n.nivel !== 'personalizado') return { texto: t(`rolePermissions.niveles.${n.nivel}.nombre`) }
+  return {
+    texto: t('rolePermissions.niveles.personalizado').replace(/\.$/, ''),
+    cercano: t('rolePermissions.niveles.cercano', {
+      nivel: t(`rolePermissions.niveles.${n.cercano}.nombre`),
+      sobran: n.sobran,
+      faltan: n.faltan,
+    }),
+  }
+}
 
 /** Compute a short access summary from permissions list */
 function getAccessSummary(permissions: string[], t: any): string {
@@ -51,6 +76,7 @@ export default function RolePermissions() {
   const { t } = useTranslation('settings')
   const { t: tCommon } = useTranslation('common')
   const { getDisplayName: getRoleDisplayName } = useRoleConfig()
+  const { casillasVisibles } = useCategoriasVisibles()
 
   const [editingRole, setEditingRole] = useState<StaffRole | null>(null)
   const [editingPermissionSet, setEditingPermissionSet] = useState<PermissionSet | null>(null)
@@ -63,25 +89,31 @@ export default function RolePermissions() {
   const modifiableRoles = useMemo(() => (staffInfo?.role ? getModifiableRoles(staffInfo.role) : []), [staffInfo?.role])
 
   // Fetch all role permissions
-  const { data: rolePermissionsData, isLoading } = useQuery({
+  const rolePermissionsQuery = useQuery({
     queryKey: ['rolePermissions', venueId],
-    queryFn: () => rolePermissionService.getAllRolePermissions(venueId!),
+    // 30 s en total, reintentos incluidos (Codex r17 #7); la misma lectura que la del editor.
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getAllRolePermissions(venueId!, config)),
     enabled: !!venueId,
+    retry: false,
   })
+  const { data: rolePermissionsData, isLoading } = rolePermissionsQuery
 
-  // Fetch permission sets
-  const { data: permissionSetsData, isLoading: isLoadingPermSets } = useQuery({
-    queryKey: ['permission-sets', venueId],
-    queryFn: () => permissionSetService.getAll(venueId!),
-    enabled: !!venueId,
-  })
+  // Conjuntos: 30 s en total, la MISMA lectura que «Editar miembro», y con su propio aviso si falla: un error no puede verse como
+  // «no hay conjuntos» (Codex r19 #3 y #4, r20 #2).
+  const permissionSetsQuery = usePermissionSets(venueId)
+  const { data: permissionSetsData, isLoading: isLoadingPermSets } = permissionSetsQuery
 
   // Build role rows
   const roleRows = useMemo(() => {
+    // Sin la lectura de puestos (falló o no hay red) no hay filas de puestos: «Sin acceso» y 0 empleados serían datos inventados.
+    // Los conjuntos que sí cargaron se siguen viendo, con el aviso y «Reintentar» arriba (Codex r17 #6).
+    if (!rolePermissionsData) return []
     return modifiableRoles
       .filter(role => {
         if (!filterTerm) return true
-        return includesNormalized(getRoleDisplayName(role) ?? '', filterTerm)
+        // El mismo nombre que enseña la fila: el de la lectura de puestos, no la copia de «Equipo» (Codex r19 #5).
+        const apariencia = rolePermissionsData?.data.find(rp => rp.role === role)?.apariencia
+        return includesNormalized(apariencia?.displayName ?? getRoleDisplayName(role) ?? '', filterTerm)
       })
       .map(role => {
         const roleData = rolePermissionsData?.data.find(rp => rp.role === role)
@@ -90,14 +122,15 @@ export default function RolePermissions() {
 
         return {
           role,
-          label: getRoleDisplayName(role),
+          label: roleData?.apariencia?.displayName ?? getRoleDisplayName(role),
           permissions,
           accessSummary,
+          nivel: etiquetaDelNivel(roleData, casillasVisibles, t),
           staffCount: roleData?.staffCount || 0,
           isCustom: roleData?.isCustom || false,
         }
       })
-  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t])
+  }, [modifiableRoles, rolePermissionsData, filterTerm, getRoleDisplayName, t, casillasVisibles])
 
   // Build permission set rows (filtered)
   const permissionSetRows = useMemo(() => {
@@ -106,7 +139,9 @@ export default function RolePermissions() {
     return sets.filter(s => includesNormalized(s.name ?? '', filterTerm))
   }, [permissionSetsData, filterTerm])
 
-  const tableIsLoading = isLoading || isLoadingPermSets
+  // Cada lista se enseña en cuanto llega: una lectura colgada no deja en gris la otra (Codex r18 #7). El esqueleto completo, sólo
+  // mientras no llegó ninguna; la que falta se ve con su renglón en gris dentro de la tabla.
+  const tableIsLoading = !rolePermissionsData && !permissionSetsData && (isLoading || isLoadingPermSets)
   const allRows = roleRows.length + permissionSetRows.length
 
   // Loading
@@ -203,6 +238,10 @@ export default function RolePermissions() {
             )}
           </div>
 
+          {/* Si la lectura falló (también por tiempo), su aviso con «Reintentar»: sin ella, la tabla diría «Sin acceso» y 0 empleados
+              como si fueran datos (Codex r16 #7). */}
+          <AvisoDeCarga query={rolePermissionsQuery} hayDatos={!!rolePermissionsData} />
+          <AvisoDeCarga query={permissionSetsQuery} hayDatos={!!permissionSetsData} />
           {/* Unified Table */}
           {tableIsLoading ? (
             <div className="space-y-3">
@@ -210,19 +249,31 @@ export default function RolePermissions() {
                 <Skeleton key={i} className="h-16 w-full" />
               ))}
             </div>
-          ) : (
+          ) : !rolePermissionsData && !isLoading && permissionSetRows.length === 0 && !isLoadingPermSets ? null : (
             <div className="border border-border rounded-xl overflow-hidden">
               {/* Table header */}
               <div className="flex items-center gap-4 px-4 sm:px-6 py-3 bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 <span className="w-[180px] sm:w-[220px] shrink-0">{t('rolePermissions.columnName', 'Nombre')}</span>
+                <span className="w-[130px] hidden md:block shrink-0">{t('rolePermissions.niveles.columna')}</span>
                 <span className="flex-1 hidden sm:block">{t('rolePermissions.columnAccess', 'Acceso')}</span>
                 <span className="w-[80px] sm:w-[100px] text-right shrink-0">{t('rolePermissions.columnEmployees', 'Empleados')}</span>
               </div>
 
-              {allRows === 0 ? (
+              {allRows === 0 &&
+              !isLoading &&
+              !isLoadingPermSets &&
+              !!rolePermissionsData &&
+              !!permissionSetsData &&
+              !rolePermissionsQuery.isError &&
+              !permissionSetsQuery.isError ? (
                 <div className="px-6 py-12 text-center text-muted-foreground text-sm">{t('rolePermissions.noResultsFound')}</div>
               ) : (
                 <>
+                  {isLoading && !rolePermissionsData && (
+                    <div className="px-4 sm:px-6 py-3.5 border-b border-border/50" data-testid="puestos-cargando">
+                      <Skeleton className="h-8 w-full" />
+                    </div>
+                  )}
                   {/* Role rows */}
                   {roleRows.map((row, idx) => (
                     <button
@@ -240,6 +291,13 @@ export default function RolePermissions() {
                           </Badge>
                         )}
                       </div>
+                      <span
+                        className="w-[130px] hidden md:block shrink-0 text-sm"
+                        data-testid={`nivel-de-${row.role}`}
+                        title={row.nivel?.cercano}
+                      >
+                        {row.nivel ? <span className="font-medium">{row.nivel.texto}</span> : null}
+                      </span>
                       <span className="flex-1 hidden sm:block text-sm text-muted-foreground line-clamp-2">{row.accessSummary}</span>
                       <span className="w-[80px] sm:w-[100px] text-sm text-muted-foreground text-right shrink-0 tabular-nums">
                         {row.staffCount}
@@ -262,6 +320,7 @@ export default function RolePermissions() {
                           {t('rolePermissions.permissionSets.badge', 'Conjunto')}
                         </Badge>
                       </div>
+                      <span className="w-[130px] hidden md:block shrink-0" />
                       <span className="flex-1 hidden sm:block text-sm text-muted-foreground line-clamp-2">
                         {getAccessSummary(set.permissions, t)}
                       </span>
@@ -270,12 +329,16 @@ export default function RolePermissions() {
                       </span>
                     </button>
                   ))}
+                  {isLoadingPermSets && !permissionSetsData && (
+                    <div className="px-4 sm:px-6 py-3.5" data-testid="conjuntos-cargando">
+                      <Skeleton className="h-8 w-full" />
+                    </div>
+                  )}
                 </>
               )}
             </div>
           )}
         </div>
-
       </div>
 
       {/* Role Permission Editor Modal */}

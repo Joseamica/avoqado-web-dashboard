@@ -1,4 +1,5 @@
 import api from '@/api'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 
 export interface PermissionSet {
   id: string
@@ -39,8 +40,8 @@ export interface DuplicatePermissionSetRequest {
 }
 
 export const permissionSetService = {
-  async getAll(venueId: string): Promise<{ success: boolean; data: PermissionSet[] }> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/permission-sets`)
+  async getAll(venueId: string, config?: ConfigDeLectura): Promise<{ success: boolean; data: PermissionSet[] }> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/permission-sets`, config)
     return response.data
   },
 
@@ -49,40 +50,23 @@ export const permissionSetService = {
     return response.data
   },
 
-  async create(
-    venueId: string,
-    data: CreatePermissionSetRequest,
-  ): Promise<{ success: boolean; data: PermissionSet }> {
+  async create(venueId: string, data: CreatePermissionSetRequest): Promise<{ success: boolean; data: PermissionSet }> {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/permission-sets`, data)
     return response.data
   },
 
-  async update(
-    venueId: string,
-    id: string,
-    data: UpdatePermissionSetRequest,
-  ): Promise<{ success: boolean; data: PermissionSet }> {
+  async update(venueId: string, id: string, data: UpdatePermissionSetRequest): Promise<{ success: boolean; data: PermissionSet }> {
     const response = await api.put(`/api/v1/dashboard/venues/${venueId}/permission-sets/${id}`, data)
     return response.data
   },
 
-  async remove(
-    venueId: string,
-    id: string,
-  ): Promise<{ success: boolean; data: { deleted: boolean; affectedStaff: number } }> {
+  async remove(venueId: string, id: string): Promise<{ success: boolean; data: { deleted: boolean; affectedStaff: number } }> {
     const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/permission-sets/${id}`)
     return response.data
   },
 
-  async duplicate(
-    venueId: string,
-    id: string,
-    data: DuplicatePermissionSetRequest,
-  ): Promise<{ success: boolean; data: PermissionSet }> {
-    const response = await api.post(
-      `/api/v1/dashboard/venues/${venueId}/permission-sets/${id}/duplicate`,
-      data,
-    )
+  async duplicate(venueId: string, id: string, data: DuplicatePermissionSetRequest): Promise<{ success: boolean; data: PermissionSet }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/permission-sets/${id}/duplicate`, data)
     return response.data
   },
 
@@ -91,10 +75,7 @@ export const permissionSetService = {
     teamMemberId: string,
     permissionSetId: string | null,
   ): Promise<{ success: boolean; data: { permissionSetId: string | null; permissionSetName: string | null } }> {
-    const response = await api.put(
-      `/api/v1/dashboard/venues/${venueId}/team/${teamMemberId}/permission-set`,
-      { permissionSetId },
-    )
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/team/${teamMemberId}/permission-set`, { permissionSetId })
     return response.data
   },
 }

@@ -31,6 +31,16 @@ vi.mock('@/pages/Settings/components/areaTickets/TerminalAreaTicketEditor', () =
     <div data-testid="editor-de-vales" data-terminal={p.terminal.id} data-bascula={String(p.showScale)} />
   ),
 }))
+// La caja guarda estado propio: este doble lo congela al montarse, así se ve si cambiar de aparato lo vuelve a montar (M2).
+vi.mock('../components/CajaDeEsteAparato', async () => {
+  const { useState } = await import('react')
+  return {
+    CajaDeEsteAparato: (p: { tpv: { id: string } }) => {
+      const [montadoCon] = useState(p.tpv.id)
+      return <div data-testid="caja-del-aparato" data-montado-con={montadoCon} />
+    },
+  }
+})
 vi.mock('../components/DeviceMenusEditor', () => ({ DeviceMenusEditor: () => <div data-testid="editor-de-menus" /> }))
 vi.mock('../customer-display/queries', () => ({
   usePasosDelCobro: () => h.pasos,
@@ -122,6 +132,21 @@ describe('DeviceSetupBlock (casos migrados del Paso 1)', () => {
     pintar(pc({ canIssueAreaTickets: true, defaultWorkspace: 'AREA_OPERATIONS', fulfillmentArea: { ...panaderia, sendsComanda: true, fulfillmentMode: 'PREPARE_ON_PAID' } }))
     expect(within(renglon('device-setup-papel')).getByText('device.papel.emite(Panadería)')).toBeInTheDocument()
     expect(renglon('device-setup-comanda')).toBeNull()
+  })
+})
+
+describe('DeviceSetupBlock (varias cajas)', () => {
+  it('M2: otra ficha (otro aparato) vuelve a montar la caja, sin heredar lo que guardó la anterior', () => {
+    const { rerender } = pintar(pc())
+    expect(screen.getByTestId('caja-del-aparato')).toHaveAttribute('data-montado-con', 't1')
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <DeviceSetupBlock venueId="v1" tpv={pc({ id: 't2' })} fullBasePath={BASE} onGoTo={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('caja-del-aparato')).toHaveAttribute('data-montado-con', 't2')
   })
 })
 

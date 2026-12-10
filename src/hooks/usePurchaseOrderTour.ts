@@ -169,7 +169,7 @@ export function usePurchaseOrderTour() {
             }),
             description: t('tourPurchaseOrder.step5.description', {
               defaultValue:
-                'El <b>IVA</b> es opcional — activa <i>"Añadir impuesto"</i> si tu proveedor te lo factura. Puede ser porcentual (16%) o fijo. El <b>total</b> es lo que realmente vas a pagar.',
+                'El IVA sale de cada artículo (16 %, Tasa 0 % o Exento) y es estimado: el real es el de la factura del proveedor. El total es lo que vas a pagar.',
             }),
             side: 'top',
             align: 'end',

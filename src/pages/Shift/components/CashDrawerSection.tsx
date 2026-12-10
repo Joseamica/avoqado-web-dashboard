@@ -1,6 +1,7 @@
 import api from '@/api'
 import { useQuery } from '@tanstack/react-query'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle } from 'lucide-react'
 
@@ -13,6 +14,9 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
+import { EfectivoSinCorte } from './EfectivoSinCorte'
+import { LlegoDespues, type LoQueLlegoDespues } from './LlegoDespues'
+import { sesionDeLaUrl } from './cajaDespuesDelCorte'
 
 /**
  * LA CAJA FÍSICA — fase 1 de la unificación de caja (auditoría 27-ago).
@@ -27,7 +31,7 @@ import { useVenueDateTime } from '@/utils/datetime'
  *   · si hay más de una caja abierta a la vez, se avisa en vez de esconderlo.
  */
 
-interface DrawerSession {
+interface DrawerSession extends LoQueLlegoDespues {
   id: string
   status: string
   deviceName: string | null
@@ -68,6 +72,10 @@ export function CashDrawerSection() {
   const { venueId } = useCurrentVenue()
   const { formatDateTime } = useVenueDateTime()
   const [page, setPage] = useState(1)
+  // hz:de3ca3e4:D1: el aviso «llegó después» abre `?sesion=<id>`: ese corte, aunque no esté en la primera página del historial.
+  const [params] = useSearchParams()
+  const sesionPedida = sesionDeLaUrl(params.get('sesion'))
+  const delAvisoRef = useRef<HTMLDivElement>(null)
 
   const status = useQuery({
     queryKey: ['cash-drawer', 'status', venueId],
@@ -83,27 +91,38 @@ export function CashDrawerSection() {
     enabled: !!venueId,
   })
 
+  // Si el id no existe o es de otra sucursal, el servidor contesta vacío y no se pinta nada (la pantalla carga normal). Un servidor
+  // anterior ignora `sesionId` y devuelve la más reciente: sólo vale si el id coincide, para no rotular otro corte.
+  const delAviso = useQuery({
+    queryKey: ['cash-drawer', 'sesion-del-aviso', venueId, sesionPedida],
+    queryFn: async () => {
+      const r = await api.get<DrawerSessions>(`/api/v1/dashboard/venues/${venueId}/cash-drawer/sessions`, {
+        params: { page: 1, pageSize: 1, sesionId: sesionPedida },
+      })
+      const s = r.data.sessions[0]
+      return s?.id === sesionPedida ? s : null
+    },
+    enabled: !!venueId && !!sesionPedida,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  })
   const open = status.data?.open ?? null
   const anomalies = status.data?.anomalies ?? []
-  const sessions = history.data?.sessions ?? []
-  const totalPages = history.data?.pagination.totalPages ?? 1
-  const hayRedondeo = sessions.some(s => redondeoDe(s.cashRounding) !== 0)
+  // El recuadro sale arriba con los datos de SU consulta en cuanto contesta (sin esperar al historial), y mientras se ve, el
+  // historial omite esa sesión: nunca se elige entre dos respuestas ni se repite. Sin recuadro (id inexistente o consulta
+  // fallida), el historial queda completo.
+  const corteDelAviso = sesionPedida ? (delAviso.data ?? null) : null
+  const fallaDelAviso = !!sesionPedida && delAviso.isError
+  const sessions = (history.data?.sessions ?? []).filter(s => s.id !== corteDelAviso?.id)
 
-  const diffBadge = useMemo(
-    () => (s: DrawerSession) => {
-      if (!s.counted) {
-        return <Badge variant="outline">{t('drawer.notCounted')}</Badge>
-      }
-      const v = s.overShort ?? 0
-      if (v === 0) return <Badge variant="secondary">{t('drawer.balanced')}</Badge>
-      return (
-        <Badge variant={v < 0 ? 'destructive' : 'secondary'}>
-          {v < 0 ? t('drawer.short') : t('drawer.over')} {Currency(Math.abs(v))}
-        </Badge>
-      )
-    },
-    [t],
-  )
+  // Una vez, cuando ya se ve: lleva la pantalla hasta el recuadro.
+  const yaSeMostro = useRef<string | null>(null)
+  useEffect(() => {
+    if (!corteDelAviso || yaSeMostro.current === corteDelAviso.id) return
+    yaSeMostro.current = corteDelAviso.id
+    delAvisoRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }, [corteDelAviso])
+  const totalPages = history.data?.pagination.totalPages ?? 1
 
   return (
     <section className="mt-10" data-tour="cash-drawer-section">
@@ -119,6 +138,30 @@ export function CashDrawerSection() {
             {anomalies.map(a => (
               <p key={a.code}>{a.message}</p>
             ))}
+          </div>
+        </div>
+      )}
+
+      {fallaDelAviso && (
+        <p className="mb-4 flex items-center gap-1 text-sm text-muted-foreground" data-testid="corte-del-aviso-error">
+          {t('drawer.fromNoticeError')}
+          <Button size="sm" variant="link" className="h-auto p-0" onClick={() => delAviso.refetch()}>
+            {t('drawer.retry')}
+          </Button>
+        </p>
+      )}
+
+      {corteDelAviso && (
+        <div
+          ref={delAvisoRef}
+          className="mb-6 scroll-mt-4 rounded-lg border border-primary p-4 ring-1 ring-primary"
+          data-tour="cash-drawer-sesion-del-aviso"
+          data-testid="corte-del-aviso"
+        >
+          <p className="mb-3 text-base font-semibold">{t('drawer.fromNotice')}</p>
+          {/* El mismo detalle que una fila del historial (nota del cierre, ventas, redondeo, «Llegó después»). */}
+          <div className="overflow-hidden rounded-md border border-input">
+            <TablaDeCortes sessions={[corteDelAviso]} />
           </div>
         </div>
       )}
@@ -174,59 +217,11 @@ export function CashDrawerSection() {
                 {t('drawer.retry')}
               </Button>
             </div>
-          ) : sessions.length === 0 ? (
+          ) : history.data.pagination.total === 0 && !corteDelAviso ? (
             <p className="p-4 text-sm text-muted-foreground">{t('drawer.empty')}</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-muted/50 text-left text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-2 font-medium">{t('drawer.col.opened')}</th>
-                    <th className="px-4 py-2 font-medium">{t('drawer.col.closed')}</th>
-                    <th className="px-4 py-2 font-medium">{t('drawer.col.by')}</th>
-                    <th className="px-4 py-2 text-right font-medium">{t('drawer.starting')}</th>
-                    <th className="px-4 py-2 text-right font-medium">{t('drawer.cashSales')}</th>
-                    {hayRedondeo && <th className="px-4 py-2 text-right font-medium">{t('drawer.cashRounding')}</th>}
-                    <th className="px-4 py-2 text-right font-medium">{t('drawer.expected')}</th>
-                    <th className="px-4 py-2 text-right font-medium">{t('drawer.col.counted')}</th>
-                    <th className="px-4 py-2 font-medium">{t('drawer.col.result')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sessions.map(s => (
-                    <Fragment key={s.id}>
-                      <tr className="border-t border-border">
-                        <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(s.openedAt)}</td>
-                        <td className="px-4 py-2 whitespace-nowrap">
-                          {s.closedAt ? formatDateTime(s.closedAt) : <Badge variant="secondary">{t('drawer.stillOpen')}</Badge>}
-                        </td>
-                        <td className="px-4 py-2">{s.closedByName ?? s.openedByName}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{Currency(s.startingAmount)}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{Currency(ventasEnEfectivo(s))}</td>
-                        {hayRedondeo && (
-                          <td className="px-4 py-2 text-right tabular-nums">
-                            {redondeoDe(s.cashRounding) !== 0 ? conSigno(redondeoDe(s.cashRounding)) : '—'}
-                          </td>
-                        )}
-                        <td className="px-4 py-2 text-right tabular-nums">{Currency(s.expectedAmount)}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{s.counted && s.actualAmount !== null ? Currency(s.actualAmount) : '—'}</td>
-                        <td className="px-4 py-2">{s.status === 'OPEN' ? '' : diffBadge(s)}</td>
-                      </tr>
-                      {/* La nota que se escribió al cerrar (y desde hz:38821b26:D6, el fondo y el retiro que calculó el POS). */}
-                      {s.closingNote?.trim() && (
-                        <tr>
-                          <td colSpan={hayRedondeo ? 9 : 8} className="px-4 pb-2 text-xs text-muted-foreground">
-                            <span className="font-medium">{t('drawer.closingNote')}</span>
-                            {': '}
-                            <span className="whitespace-pre-wrap break-words">{s.closingNote.trim()}</span>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            // Una página que quedó sin filas porque su única sesión está en el recuadro de arriba no dice «no hay cajas».
+            sessions.length > 0 && <TablaDeCortes sessions={sessions} />
           )}
           {totalPages > 1 && (
             <div className="flex items-center justify-end gap-2 border-t border-border p-3 text-sm">
@@ -243,7 +238,87 @@ export function CashDrawerSection() {
           )}
         </CardContent>
       </Card>
+
+      <EfectivoSinCorte />
     </section>
+  )
+}
+
+/** La tabla de cortes del historial; el recuadro del aviso usa la misma, así enseña exactamente lo que enseña una fila. */
+function TablaDeCortes({ sessions }: { sessions: DrawerSession[] }) {
+  const { t } = useTranslation('shifts')
+  const { formatDateTime } = useVenueDateTime()
+  const hayRedondeo = sessions.some(s => redondeoDe(s.cashRounding) !== 0)
+  const diffBadge = (s: DrawerSession) => {
+    if (!s.counted) return <Badge variant="outline">{t('drawer.notCounted')}</Badge>
+    const v = s.overShort ?? 0
+    if (v === 0) return <Badge variant="secondary">{t('drawer.balanced')}</Badge>
+    return (
+      <Badge variant={v < 0 ? 'destructive' : 'secondary'}>
+        {v < 0 ? t('drawer.short') : t('drawer.over')} {Currency(Math.abs(v))}
+      </Badge>
+    )
+  }
+
+  return (
+    <div className="@container overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="bg-muted/50 text-left text-muted-foreground">
+          <tr>
+            <th className="px-4 py-2 font-medium">{t('drawer.col.opened')}</th>
+            <th className="px-4 py-2 font-medium">{t('drawer.col.closed')}</th>
+            <th className="px-4 py-2 font-medium">{t('drawer.col.by')}</th>
+            <th className="px-4 py-2 text-right font-medium">{t('drawer.starting')}</th>
+            <th className="px-4 py-2 text-right font-medium">{t('drawer.cashSales')}</th>
+            {hayRedondeo && <th className="px-4 py-2 text-right font-medium">{t('drawer.cashRounding')}</th>}
+            <th className="px-4 py-2 text-right font-medium">{t('drawer.expected')}</th>
+            <th className="px-4 py-2 text-right font-medium">{t('drawer.col.counted')}</th>
+            <th className="px-4 py-2 font-medium">{t('drawer.col.result')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sessions.map(s => (
+            <Fragment key={s.id}>
+              <tr className="border-t border-border">
+                <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(s.openedAt)}</td>
+                <td className="px-4 py-2 whitespace-nowrap">
+                  {s.closedAt ? formatDateTime(s.closedAt) : <Badge variant="secondary">{t('drawer.stillOpen')}</Badge>}
+                </td>
+                <td className="px-4 py-2">{s.closedByName ?? s.openedByName}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{Currency(s.startingAmount)}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{Currency(ventasEnEfectivo(s))}</td>
+                {hayRedondeo && (
+                  <td className="px-4 py-2 text-right tabular-nums">
+                    {redondeoDe(s.cashRounding) !== 0 ? conSigno(redondeoDe(s.cashRounding)) : '—'}
+                  </td>
+                )}
+                <td className="px-4 py-2 text-right tabular-nums">{Currency(s.expectedAmount)}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{s.counted && s.actualAmount !== null ? Currency(s.actualAmount) : '—'}</td>
+                <td className="px-4 py-2">{s.status === 'OPEN' ? '' : diffBadge(s)}</td>
+              </tr>
+              {/* La nota que se escribió al cerrar (y desde hz:38821b26:D6, el fondo y el retiro que calculó el POS). */}
+              {s.closingNote?.trim() && (
+                <tr>
+                  <td colSpan={hayRedondeo ? 9 : 8} className="px-4 pb-2 text-xs text-muted-foreground">
+                    <span className="font-medium">{t('drawer.closingNote')}</span>
+                    {': '}
+                    <span className="whitespace-pre-wrap break-words">{s.closingNote.trim()}</span>
+                  </td>
+                </tr>
+              )}
+              {/* hz:de3ca3e4:D1: el corte de arriba es el firmado; lo que entró después va aparte, debajo. */}
+              {s.status === 'CLOSED' && (s.llegoDespues?.length ?? 0) > 0 && (
+                <tr>
+                  <td colSpan={hayRedondeo ? 9 : 8} className="px-4 pb-3">
+                    <LlegoDespues sessionId={s.id} datos={s} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 

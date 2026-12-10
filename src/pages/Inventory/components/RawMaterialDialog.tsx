@@ -19,6 +19,11 @@ import { supplierService } from '@/services/supplier.service'
 import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkles, Timer, Truck } from 'lucide-react'
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import type { IvaCompra } from '../PurchaseOrders/impuestoDeLaOrden'
+
+// D8 (hz:b269897f:D8): el orden en que se ofrece el IVA de compra; el 16 % es el de fábrica (también el de un SERVIDOR viejo).
+const OPCIONES_IVA_COMPRA: IvaCompra[] = ['IVA_16', 'IVA_0', 'EXENTO']
+const IVA_COMPRA_DE_FABRICA: IvaCompra = 'IVA_16'
 
 // Maps base unit → purchase sub-unit options with conversion factors
 const PURCHASE_UNIT_OPTIONS: Record<string, { label: string; toBase: number }[]> = {
@@ -127,10 +132,14 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       perishable: false,
       shelfLifeDays: undefined,
       description: '',
+      producedInHouse: false,
+      ivaCompra: IVA_COMPRA_DE_FABRICA,
     },
   })
 
   const perishable = watch('perishable')
+  const producedInHouse = watch('producedInHouse') ?? false
+  const ivaCompra = watch('ivaCompra') ?? IVA_COMPRA_DE_FABRICA
   const selectedCategory = watch('category')
   const selectedUnit = watch('unit')
 
@@ -227,6 +236,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     [t],
   )
 
+  const ivaCompraOptions = useMemo<SearchableSelectOption[]>(
+    () => OPCIONES_IVA_COMPRA.map(v => ({ value: v, label: t(`rawMaterials.ivaCompra.options.${v}`) })),
+    [t],
+  )
+
   const unidadGuardada = rawMaterial?.unit
   const unitOptions = useMemo<SearchableSelectOption[]>(() => {
     const opciones: SearchableSelectOption[] = ALL_UNIT_OPTIONS.map(unit => ({
@@ -264,6 +278,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         shelfLifeDays: rawMaterial.shelfLifeDays || undefined,
         notifyOnLowStock: rawMaterial.notifyOnLowStock ?? true,
         description: rawMaterial.description || '',
+        producedInHouse: rawMaterial.producedInHouse ?? false,
+        ivaCompra: rawMaterial.ivaCompra ?? IVA_COMPRA_DE_FABRICA,
       })
     } else if (open && mode === 'create') {
       reset({
@@ -281,6 +297,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         perishable: false,
         shelfLifeDays: undefined,
         description: '',
+        producedInHouse: false,
+        ivaCompra: IVA_COMPRA_DE_FABRICA,
       })
     }
     if (open) {
@@ -340,6 +358,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         await linkSuppliers(newId, watch('costPerUnit'), watch('unit'))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
+      // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
+      queryClient.invalidateQueries({ queryKey: ['raw-materials', venueId] })
       toast({
         title: t('rawMaterials.messages.created'),
         variant: 'default',
@@ -369,6 +389,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
+      // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
+      queryClient.invalidateQueries({ queryKey: ['raw-materials', venueId] })
       toast({
         title: t('rawMaterials.messages.updated'),
         variant: 'default',
@@ -438,6 +460,21 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       return
     }
 
+    // En edición, el costo y la casilla viajan sólo si se tocaron (Codex r4 #10 y código r1 #6; Codex D1 código r3 #6): una ficha abierta
+    // antes no regresa lo que otro cambió (un $4 viejo encima de un $0, o el costo de una compra recibida mientras tanto), y un insumo
+    // viejo en $0 se puede renombrar.
+    const tocoLaCasilla = mode === 'create' || (data.producedInHouse ?? false) !== (rawMaterial?.producedInHouse ?? false)
+    const tocoElCosto = mode === 'create' || costoElegido.current
+    // El IVA de compra igual (D8): se compara contra el que cargó la ficha; si otro dueño lo cambió mientras tanto, no se pisa.
+    const tocoElIva = mode === 'create' || (data.ivaCompra ?? IVA_COMPRA_DE_FABRICA) !== (rawMaterial?.ivaCompra ?? IVA_COMPRA_DE_FABRICA)
+
+    // $0 sólo si lo hacen ellos (hz:ddfcd1d0:D4): su costo ya va en la receta del producto que lo vende. El SERVIDOR lo exige igual.
+    if ((tocoElCosto || tocoLaCasilla) && !(data.costPerUnit > 0) && !data.producedInHouse) {
+      setError('costPerUnit', { type: 'validate', message: t('validation.costRequiresInHouse') })
+      scrollToField('costPerUnit')
+      return
+    }
+
     // En edición la existencia no viaja (sólo cambia con «Ajustar Stock»): una existencia negativa, que deja una venta sin
     // existencia, tumbaba el guardado con 400 en un SERVIDOR que exige ≥ 0 (hz:fadcb147:D40).
     const comun = {
@@ -448,11 +485,14 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     if (mode === 'create') {
       createMutation.mutate({ ...data, ...comun, avgCostPerUnit: data.costPerUnit })
     } else {
-      // El costo sólo viaja si se tocó (Codex D1 código r3 #6): el formulario trae el de cuando se abrió, y una compra recibida
-      // mientras tanto sube el costo y el promedio; guardar sólo la descripción los regresaba al costo viejo.
-      const { currentStock: _existencia, costPerUnit, ...sinExistencia } = data
-      const costo = costoElegido.current ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}
-      updateMutation.mutate({ ...sinExistencia, ...comun, ...costo })
+      const { currentStock: _existencia, producedInHouse: casilla, costPerUnit, ivaCompra: iva, ...resto } = data
+      updateMutation.mutate({
+        ...resto,
+        ...comun,
+        ...(tocoElCosto ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}),
+        ...(tocoLaCasilla ? { producedInHouse: casilla } : {}),
+        ...(tocoElIva ? { ivaCompra: iva } : {}),
+      })
     }
   }
 
@@ -495,12 +535,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       onClose={() => onOpenChange(false)}
       title={mode === 'create' ? t('rawMaterials.add') : t('rawMaterials.edit')}
       actions={
-        <Button
-          data-tour="ingredient-dialog-save"
-          onClick={handleSubmit(onSubmit)}
-          disabled={isLoading}
-          className="h-10 px-6"
-        >
+        <Button data-tour="ingredient-dialog-save" onClick={handleSubmit(onSubmit)} disabled={isLoading} className="h-10 px-6">
           {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {t('save')}
         </Button>
@@ -634,9 +669,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                 disabled={mode === 'edit'}
               />
               {mode === 'edit' && (
-                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                  {t('rawMaterials.fieldHelp.currentStockReadonly')}
-                </p>
+                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{t('rawMaterials.fieldHelp.currentStockReadonly')}</p>
               )}
               {errors.currentStock && <p className="text-xs text-destructive mt-1">{t('validation.required')}</p>}
             </div>
@@ -658,9 +691,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                 placeholder="0"
               />
               {errors.minimumStock && (
-                <p className="text-xs text-destructive mt-1">
-                  {errors.minimumStock.message || t('validation.required')}
-                </p>
+                <p className="text-xs text-destructive mt-1">{errors.minimumStock.message || t('validation.required')}</p>
               )}
             </div>
 
@@ -865,7 +896,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                     {t(`rawMaterials.costCalculator.${calculadora}`)}
                   </p>
                 )}
-                {errors.costPerUnit && <p className="text-xs text-destructive mt-1">{t('validation.required')}</p>}
+                {errors.costPerUnit && (
+                  <p className="text-xs text-destructive mt-1">{errors.costPerUnit.message || t('validation.required')}</p>
+                )}
                 {/* Sanity check for unit confusion: $X/g > $1 almost always means
                     the user meant $X/kg. Same for ml vs liter. Surfaces the bug
                     that took us all day to track down (Dátiles $224.20/g). El ejemplo va con los 8 decimales que se
@@ -882,8 +915,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                   return (
                     <div className="mt-2 rounded-md border border-amber-300 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 px-3 py-2">
                       <p className="text-xs text-amber-800 dark:text-amber-300">
-                        <strong>¿Estás seguro?</strong> ${cost.toFixed(2)} por {smallUnit} = ${bigUnitTotal} por {bigUnit}.
-                        Si lo compras por {bigUnit}, divide entre 1000 (ej: ${cost.toFixed(2)}/kg → ${Number((cost / 1000).toFixed(8))}/g).
+                        <strong>¿Estás seguro?</strong> ${cost.toFixed(2)} por {smallUnit} = ${bigUnitTotal} por {bigUnit}. Si lo compras
+                        por {bigUnit}, divide entre 1000 (ej: ${cost.toFixed(2)}/kg → ${Number((cost / 1000).toFixed(8))}/g).
                       </p>
                     </div>
                   )
@@ -892,6 +925,33 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             )
           })()}
 
+          {/* «Lo hacemos aquí» (hz:ddfcd1d0:D4): la pieza que preparan ellos y va dentro de otra receta */}
+          <div className="mt-5 flex items-start gap-3 rounded-lg border border-input p-4" data-tour="ingredient-dialog-produced-in-house">
+            <Checkbox
+              id="producedInHouse"
+              checked={producedInHouse}
+              onCheckedChange={checked => setValue('producedInHouse', checked === true)}
+              className="mt-0.5"
+            />
+            <div>
+              <Label htmlFor="producedInHouse" className="cursor-pointer text-base font-medium">
+                {t('rawMaterials.fields.producedInHouse')}
+              </Label>
+              <p className="text-xs text-muted-foreground mt-0.5">{t('rawMaterials.fieldHelp.producedInHouse')}</p>
+            </div>
+          </div>
+
+          {/* «IVA de compra» (D8): con él la orden de compra estima el IVA de cada renglón; el real es el de la factura */}
+          <div className="mt-5" data-tour="ingredient-dialog-iva-compra">
+            <FieldLabel htmlFor="ivaCompra" label={t('rawMaterials.ivaCompra.label')} />
+            <SearchableSelect
+              options={ivaCompraOptions}
+              value={ivaCompra}
+              onValueChange={value => setValue('ivaCompra', value as IvaCompra)}
+              size="lg"
+            />
+            <p className="text-xs text-muted-foreground mt-1">{t('rawMaterials.ivaCompra.help')}</p>
+          </div>
         </section>
 
         {/* Perishable Section */}
