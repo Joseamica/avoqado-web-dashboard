@@ -331,6 +331,12 @@
     "attendees": "Asistentes",
     "attendeeRemoved": "Asistente eliminado",
     "removeAttendee": "Quitar de la clase",
+    "removeConfirmTitle": "¿Quitar a {{name}} de la clase?",
+    "removeConfirmDescription": "Se cancela su reservación y no se puede deshacer. Le avisamos por correo y WhatsApp, según los datos que tengamos.",
+    "removeConfirmDescriptionPass": "Se cancela su reservación y no se puede deshacer. Reservó con un pase: no le mandamos aviso.",
+    "removeConfirm": "Sí, quitar",
+    "removing": "Quitando…",
+    "removeUnknownOutcome": "No supimos si se quitó. Revisa la lista antes de repetirlo.",
     "passes": "Pases: {{taken}} de {{cap}}",
     "editDescription": "Fecha, horario, cupo, instructor, notas y asistentes de esta clase.",
     "sessionPassCap": {
