@@ -78,8 +78,11 @@
     "createSupplierHint": "Puedes agregar más detalles del proveedor después de crear la orden",
     "confirmPermissionRequired": "Para confirmar la orden necesitas el permiso de editar órdenes de compra. Pídeselo a tu administrador.",
     "supplierCreated": "Proveedor creado exitosamente",
+    "editPermissionRequired": "Para guardar cambios necesitas el permiso de editar órdenes de compra. Pídeselo a tu administrador.",
+    "supplierLocked": "El proveedor de una orden ya creada no se cambia.",
+    "supplierUnconfirmed": "No pudimos confirmar si el proveedor se guardó. Búscalo en la lista antes de crearlo otra vez.",
     "supplierCreateError": "Error al crear el proveedor",
-    "supplierAlreadyExists": "Ese proveedor ya existe. Elígelo de la lista; si no aparece, está desactivado: actívalo en Proveedores.",
+    "supplierAlreadyExists": "Ese proveedor ya existe. Búscalo en la lista (puede tardar unos segundos en aparecer). Si no aparece, puede estar desactivado: revísalo en Proveedores.",
     "noSuppliers": "No hay proveedores disponibles",
     "supplier": "Proveedor",
     "changeSupplier": "Cambiar",
@@ -146,6 +149,7 @@
     }
   },
   "validation": {
+    "negativeNumber": "No puede ser negativo",
     "supplierRequired": "Debes seleccionar un proveedor",
     "supplierNameRequired": "El nombre del proveedor es requerido",
     "noItems": "Debes agregar al menos un artículo",
@@ -338,6 +342,7 @@
     "categorySelectionNotImplemented": "La selección por categoría estará disponible próximamente"
   },
   "messages": {
+    "saveOffline": "Sin conexión: la orden no se guardó. Vuelve a guardar cuando regrese el internet.",
     "createSuccess": "Orden de compra creada exitosamente",
     "createError": "Error al crear la orden de compra",
     "updateSuccess": "Orden de compra actualizada exitosamente",
@@ -349,6 +354,7 @@
     "duplicateCreate": "La orden {{folio}} tiene los mismos artículos de este proveedor. ¿Es la misma compra?",
     "duplicateCreateRecent": "Hace {{count}} min se creó {{folio}} con los mismos artículos de este proveedor. ¿Es la misma compra?",
     "duplicateCreateJustNow": "Hace un momento se creó {{folio}} con los mismos artículos de este proveedor. ¿Es la misma compra?",
+    "duplicateAlso": "También tienen los mismos artículos:",
     "viewDuplicateOrder": "Ver orden",
     "createDuplicateAnyway": "Sí, crear otra",
     "savedOrderDeleted": "La orden que guardaste se eliminó después. Revisa la lista.",

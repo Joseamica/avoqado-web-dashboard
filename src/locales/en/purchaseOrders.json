@@ -78,8 +78,11 @@
     "createSupplierHint": "You can add more supplier details after creating the order",
     "confirmPermissionRequired": "To confirm the order, you need permission to edit purchase orders. Ask your administrator.",
     "supplierCreated": "Supplier created successfully",
+    "editPermissionRequired": "To save changes you need permission to edit purchase orders. Ask your administrator.",
+    "supplierLocked": "The supplier of an existing order cannot be changed.",
+    "supplierUnconfirmed": "We could not confirm whether the supplier was saved. Look for it in the list before creating it again.",
     "supplierCreateError": "Error creating supplier",
-    "supplierAlreadyExists": "This supplier already exists. Select it from the list; if it isn't there, it is inactive: activate it in Suppliers.",
+    "supplierAlreadyExists": "That supplier already exists. Look for it in the list (it can take a few seconds to show up). If it doesn't show up, it may be deactivated: check Suppliers.",
     "noSuppliers": "No suppliers available",
     "supplier": "Supplier",
     "changeSupplier": "Change",
@@ -146,6 +149,7 @@
     }
   },
   "validation": {
+    "negativeNumber": "It can't be negative",
     "supplierRequired": "You must select a supplier",
     "supplierNameRequired": "Supplier name is required",
     "noItems": "You must add at least one item",
@@ -338,6 +342,7 @@
     "categorySelectionNotImplemented": "Category selection coming soon"
   },
   "messages": {
+    "saveOffline": "You're offline: the order wasn't saved. Save again when your connection is back.",
     "createSuccess": "Purchase order created successfully",
     "createError": "Error creating purchase order",
     "updateSuccess": "Purchase order updated successfully",
@@ -349,6 +354,7 @@
     "duplicateCreate": "Purchase order {{folio}} has the same items from this supplier. Is this the same purchase?",
     "duplicateCreateRecent": "Purchase order {{folio}} was created {{count}} min ago with the same items from this supplier. Is this the same purchase?",
     "duplicateCreateJustNow": "Purchase order {{folio}} was created a moment ago with the same items from this supplier. Is this the same purchase?",
+    "duplicateAlso": "These have the same items too:",
     "viewDuplicateOrder": "View order",
     "createDuplicateAnyway": "Yes, create another",
     "savedOrderDeleted": "The order you saved was later deleted. Check the list.",

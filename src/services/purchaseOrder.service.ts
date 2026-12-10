@@ -218,10 +218,10 @@ export interface CreatePurchaseOrderDto {
   status?: PurchaseOrderStatus.CONFIRMED
   supplierId: string
   orderDate: string
-  expectedDeliveryDate?: string
+  expectedDeliveryDate?: string | null
   taxRate: number
   commissionRate?: number
-  notes?: string
+  notes?: string | null // `null` sólo al editar: borra el dato (D56)
   // Shipping address (optional custom delivery location)
   shippingAddressType?: 'VENUE' | 'CUSTOM'
   shippingAddress?: string
@@ -238,9 +238,9 @@ export interface UpdatePurchaseOrderDto {
   supplierId?: string
   orderDate?: string
   status?: PurchaseOrderStatus
-  expectedDeliveryDate?: string
+  expectedDeliveryDate?: string | null
   taxRate?: number
-  notes?: string
+  notes?: string | null // `null` sólo al editar: borra el dato (D56)
   // Shipping address (optional custom delivery location)
   shippingAddressType?: 'VENUE' | 'CUSTOM'
   shippingAddress?: string
@@ -325,6 +325,8 @@ export const LABEL_TYPES: LabelTemplate[] = [
 const purchaseOrderSaveConfig = { repetible: false }
 
 function boundedPurchaseOrderSave() {
+  // D56: sin red la orden no sale del navegador, y así la pantalla puede decir «no se guardó».
+  if (!navigator.onLine) throw new AxiosError('Offline', 'ERR_INTERNET_DISCONNECTED')
   return { ...purchaseOrderSaveConfig, signal: AbortSignal.timeout(20_000) }
 }
 
@@ -597,11 +599,12 @@ export interface PurchaseOrderFilters {
 /**
  * Format decimal price string for display
  */
-export function formatPrice(price: string | number): string {
+export function formatPrice(price: string | number, maximumFractionDigits = 2): string {
   const numPrice = typeof price === 'string' ? parseFloat(price) : price
   return new Intl.NumberFormat('es-MX', {
     style: 'currency',
     currency: 'MXN',
+    maximumFractionDigits,
   }).format(numPrice)
 }
 
