@@ -15,7 +15,7 @@
 *{box-sizing:border-box; margin:0; padding:0;}
 @page{ size:letter; margin:0; }
 html,body{ background:var(--bg); color:var(--ink); font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; -webkit-font-smoothing:antialiased;}
-.page{ width:8.5in; height:11in; padding:0.24in 0.54in 0.16in; overflow:hidden; position:relative; display:flex; flex-direction:column;}
+.page{ width:8.5in; height:11in; padding:0.16in 0.54in 0.16in; overflow:hidden; position:relative; display:flex; flex-direction:column;}
 .page::before{ content:""; position:absolute; inset:0 0 auto 0; height:2.6in; pointer-events:none;
   background:radial-gradient(90% 80% at 93% -28%, var(--green-soft) 0%, transparent 56%);}
 h1,h2,h3{ font-weight:600; letter-spacing:-0.03em;}
@@ -27,9 +27,9 @@ h1,h2,h3{ font-weight:600; letter-spacing:-0.03em;}
 .formula .c{ font-size:9.5px; font-weight:700; line-height:1.3; letter-spacing:0.01em; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:999px; padding:2px 7px;}
 .formula .c.m{ background:var(--green-soft); border-color:#7add2c66; color:var(--green-ink);}
 .formula .p{ font-family:'DM Mono',monospace; font-size:10px; font-weight:500; color:var(--green-deep); width:9px; text-align:center;}
-.hero{ margin-top:10px; position:relative; z-index:2;}
+.hero{ margin-top:8px; position:relative; z-index:2;}
 .hero h1{ font-size:31px; line-height:1.04; max-width:7in; letter-spacing:-0.035em;}
-.hero p{ font-size:12.5px; color:var(--ink2); line-height:1.52; margin-top:8px; max-width:7in;}
+.hero p{ font-size:12.5px; color:var(--ink2); line-height:1.52; margin-top:6px; max-width:7in;}
 .sec{ margin-top:4px; position:relative; z-index:2;}
 .sec-h{ font-family:'DM Mono',monospace; font-size:9.5px; font-weight:500; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink3); margin-bottom:5px; display:flex; align-items:center; gap:8px;}
 .sec-h::before{ content:""; width:16px; height:2px; background:var(--green-deep); border-radius:2px;}
