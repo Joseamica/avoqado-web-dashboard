@@ -320,6 +320,8 @@
     "declineAuthentication": "No se completó la autorización de tu banco. Inténtalo otra vez o usa otra tarjeta.",
     "genericError": "No pudimos procesar el pago. Intenta de nuevo.",
     "alreadyActivated": "Ya tienes el plan {{tier}} activo en este negocio.",
+    "alreadyActivatedMonthly": "Ya tienes el plan {{tier}} activo en este negocio, con pago mensual.",
+    "alreadyActivatedAnnual": "Ya tienes el plan {{tier}} activo en este negocio, con pago anual.",
     "activeWithoutOffer": "Tu plan {{tier}} ya está activo con los días de prueba, así que la oferta no se puede aplicar encima. No te cobramos nada ahora.",
     "activeWithoutOfferPaid": "Ya tienes activo el plan {{tier}} que pagaste en un intento anterior, así que la oferta no se puede aplicar encima. No te cobramos otra vez.",
     "alreadyActiveTitle": "Tu plan ya está activo",

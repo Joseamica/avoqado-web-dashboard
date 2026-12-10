@@ -290,8 +290,12 @@ export function OfferStep({
   // 🔴 El plazo con el que nace la prueba SIN tarjeta («Anual» de entrada, founder 10-dic). Con tarjeta, campaña o Básico este alta
   // cobra por mes. `plazoDe` es el único que lo decide: la tarjeta, la ventana y el cuerpo que se manda salen de aquí.
   const [plazo, setPlazo] = useState<'monthly' | 'annual'>(() => leerPlazoDeLaLanding())
-  const admiteAnual = (tier: PlanDePago) =>
-    !mostrarOferta && ofertaDelAlta?.planes[tier]?.requiresCard === false && !!opcionDelAlta(planQuote, tier, 'annual')
+  // Como la página de precios: el año se ofrece sólo si cuesta menos que doce meses.
+  const admiteAnual = (tier: PlanDePago) => {
+    const anual = opcionDelAlta(planQuote, tier, 'annual')
+    const mensual = opcionDelAlta(planQuote, tier, 'monthly')
+    return !mostrarOferta && ofertaDelAlta?.planes[tier]?.requiresCard === false && !!anual && !!mensual && anual.precioCents < mensual.precioCents * 12
+  }
   const plazoDe = (tier: PlanDePago) => (admiteAnual(tier) ? plazo : 'monthly')
   const hayPlazo = (['PRO', 'PREMIUM'] as const).some(admiteAnual)
   // Planes editables: la opción cotizada (y firmada) de la ventana abierta. Sin versión del editor, `null`.
@@ -537,10 +541,16 @@ export function OfferStep({
         }
 
         if (code === 'PLAN_ALREADY_ACTIVATED') {
-          const mensaje = t('offer.alreadyActivated', {
-            defaultValue: 'Ya tienes el plan {{tier}} activo en este negocio.',
-            tier: String((details as { currentTier?: string } | undefined)?.currentTier ?? ''),
-          })
+          // El plan y el plazo que de verdad quedaron (el SERVIDOR los manda), con el nombre que ve la persona.
+          const { currentTier, currentInterval } = (details ?? {}) as { currentTier?: string; currentInterval?: string }
+          const nombre =
+            currentTier === 'PRO' || currentTier === 'PREMIUM'
+              ? ofertaDelAlta?.planes[currentTier]?.displayName ?? NOMBRE_DEL_PLAN[currentTier]
+              : String(currentTier ?? '')
+          const mensaje =
+            currentInterval === 'annual' || currentInterval === 'monthly'
+              ? t(currentInterval === 'annual' ? 'offer.alreadyActivatedAnnual' : 'offer.alreadyActivatedMonthly', { tier: nombre })
+              : t('offer.alreadyActivated', { defaultValue: 'Ya tienes el plan {{tier}} activo en este negocio.', tier: nombre })
           setDesenlace({ tipo: 'ya-activo', mensaje })
           return { ok: false, mensaje }
         }

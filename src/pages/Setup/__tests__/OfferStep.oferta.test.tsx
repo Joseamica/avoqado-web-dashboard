@@ -412,6 +412,22 @@ describe('con la versión del editor: sin tarjeta', () => {
     expect(screen.getByText('Luego $799.00 + IVA = $926.84 al mes')).toBeInTheDocument()
   })
 
+  it('sin ahorro por pagar el año, no hay interruptor y el alta es mensual (como la página de precios)', async () => {
+    pintar(quoteCon(ofertaCon({ PRO: { ...PRO_SIN_TARJETA, annual: opcion('tok-pro-anual', 92684 * 12, 79900 * 12, FIN_PRO) } })))
+    await screen.findByRole('button', { name: 'Elegir Pro' })
+    expect(screen.queryByRole('button', { name: 'Anual' })).not.toBeInTheDocument()
+    expect(screen.getByText('Luego $799.00 + IVA = $926.84 al mes')).toBeInTheDocument()
+  })
+
+  it('409 «ya está activo» dice el plan Y el plazo que quedaron', async () => {
+    activatePlan.mockRejectedValue(errorHttp(409, 'PLAN_ALREADY_ACTIVATED', { details: { currentTier: 'PRO', currentInterval: 'annual' } }))
+    pintar(quoteCon(ofertaCon()))
+    const user = await abrir('Pro')
+    await within(ventana()).findByText(/por un año completo/)
+    await user.click(within(ventana()).getByRole('button', { name: 'Empezar mis 14 días gratis' }))
+    expect(await screen.findByText('Ya tienes el plan Pro activo en este negocio, con pago anual.')).toBeInTheDocument()
+  })
+
   it('sin ningún plan sin tarjeta con anual no hay interruptor', async () => {
     pintar(quoteCon(ofertaCon({ PRO: { ...PRO_SIN_TARJETA, annual: null } })))
     await screen.findByRole('button', { name: 'Elegir Pro' })

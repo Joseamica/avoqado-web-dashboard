@@ -320,6 +320,8 @@
     "declineAuthentication": "Your bank's authorization wasn't completed. Try again or use another card.",
     "genericError": "We could not process the payment. Try again.",
     "alreadyActivated": "You already have the {{tier}} plan active in this business.",
+    "alreadyActivatedMonthly": "You already have the {{tier}} plan active in this business, billed monthly.",
+    "alreadyActivatedAnnual": "You already have the {{tier}} plan active in this business, billed yearly.",
     "activeWithoutOffer": "Your {{tier}} plan is already active with the free trial, so the offer cannot be applied on top. We did not charge you anything now.",
     "activeWithoutOfferPaid": "Your {{tier}} plan, paid in an earlier attempt, is already active, so the offer cannot be applied on top. We did not charge you again.",
     "alreadyActiveTitle": "Your plan is already active",
