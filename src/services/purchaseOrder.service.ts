@@ -336,6 +336,24 @@ function checkSaveResponse(response: { success?: boolean; data?: { id?: string }
 
 export type PurchaseOrderFeesInput = { taxRate?: number; commissionRate?: number; version?: string; operationId?: string }
 
+/** D54: una orden abierta que ya trae el artículo, con lo que le falta por llegar en la unidad en que se pidió. */
+export interface OrdenQueYaLoTrae {
+  id: string
+  orderNumber: string
+  status: PurchaseOrderStatus
+  pendiente: number
+  unit: Unit
+  presentationName: string | null
+}
+
+export interface ArticuloYaPedido {
+  rawMaterialId: string | null
+  productId: string | null
+  /** Hasta 3 órdenes (primero las ya enviadas); `totalDeOrdenes` dice cuántas son. */
+  ordenes: OrdenQueYaLoTrae[]
+  totalDeOrdenes: number
+}
+
 export const purchaseOrderService = {
   /**
    * Get all purchase orders for a venue
@@ -343,6 +361,44 @@ export const purchaseOrderService = {
   getPurchaseOrders: async (venueId: string, filters?: PurchaseOrderFilters) => {
     const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders`, { params: filters })
     return data
+  },
+
+  /** D54: lo que ya viene de estos artículos en OTRAS órdenes abiertas (hasta 100 artículos por llamada). */
+  getOnOrder: async (
+    venueId: string,
+    filtro: { rawMaterialIds?: string[]; productIds?: string[]; excludeOrderId?: string },
+    signal?: AbortSignal,
+  ): Promise<ArticuloYaPedido[]> => {
+    const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/on-order`, {
+      params: {
+        rawMaterialIds: filtro.rawMaterialIds?.join(',') || undefined,
+        productIds: filtro.productIds?.join(',') || undefined,
+        excludeOrderId: filtro.excludeOrderId,
+      },
+      signal,
+      // Es un aviso opcional: si la sesión venció o no hay red, la compra sigue igual (no saca de la captura), y con plazo
+      // propio para que una lectura colgada no deje a la vista un dato viejo (Codex r2 #2 y #3).
+      deFondo: true,
+      timeout: 8_000,
+    })
+    // Un 200 con otro cuerpo (la página de un portal de WiFi, un proxy) es una lectura fallida: el aviso no se enseña, y lo
+    // que no trae su lista de órdenes y su total, con los tipos que el aviso pinta, no llega a pintarse (Codex r3 #8, r4 #4, r5 #4 y r6 #4).
+    const lista: unknown = data?.data
+    if (!Array.isArray(lista)) throw new Error('Respuesta inesperada de lo ya pedido')
+    const esOrden = (o: unknown) => {
+      const x = o as Partial<Record<keyof OrdenQueYaLoTrae, unknown>> | null
+      return (
+        !!x &&
+        [x.id, x.orderNumber, x.status, x.unit].every(v => typeof v === 'string') &&
+        typeof x.pendiente === 'number' &&
+        Number.isFinite(x.pendiente) &&
+        (x.presentationName == null || typeof x.presentationName === 'string')
+      )
+    }
+    return lista.filter((a): a is ArticuloYaPedido => {
+      const x = a as Partial<Record<keyof ArticuloYaPedido, unknown>> | null
+      return Array.isArray(x?.ordenes) && x.ordenes.every(esOrden) && Number.isFinite(x.totalDeOrdenes)
+    })
   },
 
   getPendingPurchaseOrders: async (venueId: string, params: { countOnly: true } | { page: number; search: string }) => {
