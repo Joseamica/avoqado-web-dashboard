@@ -54,6 +54,7 @@ const organizacion = (orgId: string | null) =>
     basePath: '/wl/organizations/mi-org',
     organization: { id: orgId, name: 'Mi organización' },
     venues: [],
+    venuesQuery: { data: [] },
     hasSerializedInventory: true,
   }) as unknown as ReturnType<typeof useCurrentOrganization>
 

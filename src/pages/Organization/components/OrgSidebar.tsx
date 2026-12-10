@@ -67,7 +67,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
   const { t } = useTranslation('organization')
   const navigate = useNavigate()
   const { orgId } = useParams<{ orgId: string }>()
-  const { organization, isOwner: _isOwner, hasSerializedInventory } = useCurrentOrganization({ includeVenues: false })
+  const { organization, statsQuery, isOwner: _isOwner, hasSerializedInventory } = useCurrentOrganization({ includeVenues: false })
   const { user, allVenues } = useAuth()
   const { venue: _activeVenue, venueSlug: _venueSlug } = useCurrentVenue()
   const { isMobile } = useSidebar()
@@ -310,7 +310,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
                   <div className="grid flex-1 text-sm leading-tight text-left">
                     <span className="font-semibold truncate">{organization?.name || t('myOrganization')}</span>
                     <span className="text-xs truncate text-muted-foreground">
-                      {organization?.venueCount || 0} {t('venuesLabel')}
+                      {statsQuery.data ? t('venuesCount', { count: statsQuery.data.venueCount }) : '\u00a0'}
                     </span>
                   </div>
                   <ChevronsUpDown className="ml-auto" />
