@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Controller, useFieldArray, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -32,6 +32,8 @@ import {
   type InterVenueTransferVarianceReason,
 } from '@/services/interVenueTransfer.service'
 
+import { renglonesAMandar } from './renglonesAMandar'
+
 type DecisionKind = 'reject' | 'cancel'
 type OperationKind = 'dispatch' | 'receive' | 'variance'
 
@@ -43,7 +45,7 @@ const operationSchema = z.object({
   items: z.array(
     z.object({
       itemId: z.string().min(1),
-      quantity: z.coerce.number().positive(),
+      quantity: z.coerce.number().min(0),
       shortfallReason: z.string().trim().max(1000).optional(),
       reason: z.enum(['NOT_DISPATCHED', 'DAMAGED', 'LOST_IN_TRANSIT', 'QUANTITY_ERROR', 'OTHER']).optional(),
     }),
@@ -147,10 +149,6 @@ function OperationDialog({
   onSubmit: (values: OperationValues) => void
 }) {
   const { t } = useTranslation('inventory')
-  const form = useForm<OperationValues>({ resolver: zodResolver(operationSchema), defaultValues: { notes: '', items: [] } })
-  const { fields, replace } = useFieldArray({ control: form.control, name: 'items' })
-  const watchedItems = form.watch('items')
-
   const defaults = useMemo<OperationValues['items']>(() => {
     if (kind === 'dispatch') {
       return transfer.items.map(item => ({ itemId: item.id, quantity: Number(item.quantityRequested), shortfallReason: '' }))
@@ -170,16 +168,25 @@ function OperationDialog({
     return varianceItems
   }, [kind, transfer])
 
-  useEffect(() => {
-    if (!open) return
-    form.reset({ notes: '', items: defaults })
-    replace(defaults)
-  }, [defaults, form, open, replace])
+  const form = useForm<OperationValues>({ resolver: zodResolver(operationSchema), defaultValues: { notes: '', items: defaults } })
+  const { fields } = useFieldArray({ control: form.control, name: 'items' })
+  const watchedItems = form.watch('items')
+
+  // La ventana se llena una sola vez, al abrir, y nunca se reescribe sola mientras la persona captura: si el traslado cambia
+  // (otra persona recibió o cerró algo), sólo avisa. «Disponible» y el máximo del campo sí se ponen al día, y el SERVIDOR
+  // rechaza lo que exceda el saldo; así nunca se manda algo que la persona no tecleó (hz:35560d5d:D3, Codex r1-r4).
+  const llenadoAlAbrir = useRef(defaults)
+  const cambioConLaVentanaAbierta = llenadoAlAbrir.current !== defaults && JSON.stringify(llenadoAlAbrir.current) !== JSON.stringify(defaults)
 
   const submit = form.handleSubmit(values => {
     let valid = true
     values.items.forEach((value, index) => {
       const item = transfer.items.find(candidate => candidate.id === value.itemId)!
+      if (kind === 'dispatch' && value.quantity <= 0) {
+        form.setError(`items.${index}.quantity`, { message: t('interVenueTransfers.form.greaterThanZero') })
+        valid = false
+        return
+      }
       if (kind === 'dispatch' && value.quantity < Number(item.quantityRequested) && !value.shortfallReason?.trim()) {
         form.setError(`items.${index}.shortfallReason`, { message: t('interVenueTransfers.form.shortfallRequired') })
         valid = false
@@ -192,7 +199,12 @@ function OperationDialog({
         }
       }
     })
-    if (valid) onSubmit(values)
+    const items = renglonesAMandar(kind, values.items)
+    if (valid && items.length === 0) {
+      form.setError('root', { message: t('interVenueTransfers.form.nothingToSubmit') })
+      valid = false
+    }
+    if (valid) onSubmit({ ...values, items })
   })
 
   return (
@@ -223,7 +235,7 @@ function OperationDialog({
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor={`${kind}-quantity-${index}`}>{t('interVenueTransfers.form.quantity')}</Label>
-                    <Input id={`${kind}-quantity-${index}`} type="number" min="0.001" max={available} step="0.001" {...form.register(`items.${index}.quantity`)} />
+                    <Input id={`${kind}-quantity-${index}`} type="number" min={kind === 'dispatch' ? '0.001' : '0'} max={available} step="0.001" {...form.register(`items.${index}.quantity`)} />
                     {form.formState.errors.items?.[index]?.quantity && <p className="text-sm text-destructive">{form.formState.errors.items[index]?.quantity?.message}</p>}
                   </div>
                   {kind === 'variance' && (
@@ -247,17 +259,25 @@ function OperationDialog({
                 {kind === 'dispatch' && Number(watchedItems[index]?.quantity ?? 0) < Number(item.quantityRequested) && (
                   <div className="space-y-2">
                     <Label htmlFor={`shortfall-${index}`}>{t('interVenueTransfers.form.shortfallReason')}</Label>
-                    <Textarea id={`shortfall-${index}`} {...form.register(`items.${index}.shortfallReason`)} />
+                    <Textarea id={`shortfall-${index}`} maxLength={1000} {...form.register(`items.${index}.shortfallReason`)} />
                     {form.formState.errors.items?.[index]?.shortfallReason && <p className="text-sm text-destructive">{form.formState.errors.items[index]?.shortfallReason?.message}</p>}
                   </div>
                 )}
               </div>
             )
           })}
+          {cambioConLaVentanaAbierta && (
+            <Alert data-tour={`inter-venue-transfer-${kind}-changed`}>
+              <CircleAlert className="h-4 w-4" />
+              <AlertDescription>{t('interVenueTransfers.form.changedWhileOpen')}</AlertDescription>
+            </Alert>
+          )}
+          {kind !== 'dispatch' && <p className="text-sm text-muted-foreground">{t(`interVenueTransfers.form.zeroSkips.${kind}`)}</p>}
+          {form.formState.errors.root && <p className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
           {(kind === 'receive' || kind === 'variance') && (
             <div className="space-y-2">
               <Label htmlFor={`${kind}-notes`}>{t('interVenueTransfers.form.notes')}</Label>
-              <Textarea id={`${kind}-notes`} {...form.register('notes')} />
+              <Textarea id={`${kind}-notes`} maxLength={2000} {...form.register('notes')} />
             </div>
           )}
         </form>

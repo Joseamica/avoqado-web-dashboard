@@ -1548,7 +1548,14 @@
       "shortfallReason": "Reason for the dispatch shortfall",
       "shortfallRequired": "Explain why less than requested is being dispatched.",
       "reasonRequired": "Enter a reason with at least 3 characters.",
-      "exceedsPending": "The quantity exceeds the balance available for this reason."
+      "exceedsPending": "The quantity exceeds the balance available for this reason.",
+      "changedWhileOpen": "Someone else updated this transfer while you were entering it. Check «Available» before confirming.",
+      "greaterThanZero": "Enter a quantity greater than 0.",
+      "nothingToSubmit": "Enter at least one quantity greater than 0.",
+      "zeroSkips": {
+        "receive": "If nothing arrived for an item, leave it at 0: it is not recorded.",
+        "variance": "Leave at 0 what you don't want to close now: it is not recorded."
+      }
     },
     "actions": {
       "approve": "Approve",
