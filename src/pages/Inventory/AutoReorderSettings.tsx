@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { CampoNumero } from './PurchaseOrders/components/CampoNumero'
 import { Button } from '@/components/ui/button'
+import { LoadingButton } from '@/components/ui/loading-button'
 import { Badge } from '@/components/ui/badge'
 import {
   getAutoReorderSettings,
@@ -231,14 +232,15 @@ export default function AutoReorderSettings() {
               >
                 {saveMut.isPending ? t('common:saving') : t('autoReorder.save')}
               </Button>
-              <Button
+              <LoadingButton
                 variant="outline"
                 className="cursor-pointer"
-                disabled={runMut.isPending || !config.enabled || hasChanges}
+                isLoading={runMut.isPending}
+                disabled={!config.enabled || hasChanges}
                 onClick={() => void ejecutarUnaVez(() => runMut.mutateAsync()).catch(() => undefined)}
               >
-                {t('autoReorder.runNow')}
-              </Button>
+                {runMut.isPending ? t('autoReorder.running') : t('autoReorder.runNow')}
+              </LoadingButton>
             </div>
           )}
           {/* La corrida usa lo GUARDADO: con cambios a medias se ejecutaría con el tope de antes. */}
