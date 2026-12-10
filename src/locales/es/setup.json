@@ -481,6 +481,8 @@
     "noCardSubtitle_one": "{{count}} día gratis, sin tarjeta.",
     "noCardLegal": "Tu prueba termina el {{fecha}}. Para seguir con {{plan}}, pon tu tarjeta antes en «Tu plan»; si no, ese día tu negocio sigue en Gratis. No te pedimos tarjeta ahora.",
     "noCardWithCardLegal": "Al terminar tu prueba el {{fecha}} se cobrarán {{monto}} en tu tarjeta {{brand}} ••••{{last4}}; puedes quitarla o cambiarla antes en la página de Stripe desde «Tu plan».",
+    "recoveredMonthly": "Tu prueba ya estaba creada con pago mensual. En «Tu plan» ves cuánto se cobrará.",
+    "recoveredAnnual": "Tu prueba ya estaba creada con pago anual. En «Tu plan» ves cuánto se cobrará.",
     "intervalLabel": "Forma de pago",
     "intervalMonthly": "Mensual",
     "intervalAnnual": "Anual",

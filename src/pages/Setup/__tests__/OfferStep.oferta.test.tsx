@@ -374,6 +374,19 @@ describe('con la versión del editor: sin tarjeta', () => {
     })
   })
 
+  it('si el SERVIDOR recupera una prueba con OTRO plazo (intento anterior sin respuesta), se dice cuál quedó y se guarda ése', async () => {
+    activatePlan.mockResolvedValue(exito({ sinTarjeta: true, interval: 'monthly' }))
+    pintar(quoteCon(ofertaCon()))
+    const user = await abrir('Pro')
+    await within(ventana()).findByText(/por un año completo/)
+    await user.click(within(ventana()).getByRole('button', { name: 'Empezar mis 14 días gratis' }))
+    await waitFor(() => expect(onActivated).toHaveBeenCalledTimes(1))
+    expect(toastEstable).toHaveBeenCalledWith({
+      title: 'Tu prueba ya estaba creada con pago mensual. En «Tu plan» ves cuánto se cobrará.',
+    })
+    expect(onActivated.mock.calls[0][1]).toMatchObject({ interval: 'monthly' })
+  })
+
   it('con una campaña a la vista, el otro plan sin tarjeta se anuncia y se activa mensual', async () => {
     const campana = {
       code: 'ANUNCIO', slug: 'anuncio', offerVersion: 1, vertical: 'ALL', planTier: 'PREMIUM', planName: 'Premium',
@@ -397,7 +410,7 @@ describe('con la versión del editor: sin tarjeta', () => {
 
   it('🔴 Pro sin tarjeta: la ventana no monta el formulario de tarjeta; «Empezar mis 14 días gratis» manda offer.kind STANDARD_SIN_TARJETA, sin paymentMethodId, con su quoteToken; con el 200, guarda el respaldo con sinTarjeta y avanza', async () => {
     activatePlan.mockResolvedValue(
-      exito({ trialModality: 'RENEWS_AS_PRO', trialEndsAt: FIN_PRO, sinTarjeta: true, tarjetaQueCobrara: null }),
+      exito({ interval: 'annual', trialModality: 'RENEWS_AS_PRO', trialEndsAt: FIN_PRO, sinTarjeta: true, tarjetaQueCobrara: null }),
     )
     pintar(quoteCon(ofertaCon()))
     const user = await abrir('Pro')

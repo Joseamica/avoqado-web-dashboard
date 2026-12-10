@@ -44,6 +44,7 @@ import { focoPerdido } from '../offer/focoPerdido'
 import { formatMXN } from '../offer/formatMXN'
 import { textoDeRechazo } from '../offer/mensajeDeRechazo'
 import { expectedStandardFirstChargeCents, opcionDelAlta } from '../offer/standardQuote'
+import { useToast } from '@/hooks/use-toast'
 import { marcaLegible } from '../offer/marcaLegible'
 import { textoDePrecio } from '../offer/textoDePrecio'
 import { BACKEND_STEP_BY_ID } from '../stepRegistry'
@@ -199,6 +200,7 @@ export function OfferStep({
   onPruebaTerminada,
 }: OfferStepProps) {
   const { t, i18n } = useTranslation('setup')
+  const { toast } = useToast()
   const idioma = i18n?.language?.startsWith('en') ? 'en' : 'es'
 
   const oferta = isOfferAvailable(launchOffer) ? launchOffer : null
@@ -439,6 +441,13 @@ export function OfferStep({
         reintentos.current = 0
         setDesenlace({ tipo: 'nada' })
 
+        // 🔴 El SERVIDOR puede recuperar la prueba de un intento anterior que se quedó sin respuesta, con OTRO plazo que el que
+        // esta pantalla acaba de mandar: se dice cuál quedó y se guarda ése, no el pedido.
+        if (result.interval && result.interval !== plan.interval) {
+          toast({ title: t(result.interval === 'annual' ? 'plans.recoveredAnnual' : 'plans.recoveredMonthly') })
+          plan = { ...plan, interval: result.interval }
+        }
+
         // Respaldo del paso 10 — SOLO aquí, con el cobro ya confirmado.
         try {
           await setupService.saveStep(organizationId, BACKEND_STEP_BY_ID.offer, { plan })
@@ -605,7 +614,7 @@ export function OfferStep({
         return { ok: false, mensaje }
       }
     },
-    [caerAEstandar, marcarCobroEnCurso, onActivated, onRefreshProgress, organizationId, t, terminarPorPrueba],
+    [caerAEstandar, marcarCobroEnCurso, onActivated, onRefreshProgress, organizationId, t, terminarPorPrueba, toast],
   )
 
   const pagarLaOferta = useCallback(
