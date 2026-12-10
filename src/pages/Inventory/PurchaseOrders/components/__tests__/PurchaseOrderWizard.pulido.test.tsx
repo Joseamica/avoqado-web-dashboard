@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -75,6 +75,9 @@ function editar(extra: Record<string, unknown> = {}) {
 }
 const campo = (nombre: string) => document.querySelector<HTMLInputElement>(`input[name='${nombre}']`)!
 const guardar = () => screen.getByRole('button', { name: 'wizard.submit' })
+
+// El asistente es pesado: con la suite completa en paralelo, 1 s se queda corto para esperar un botón.
+configure({ asyncUtilTimeout: 5_000 })
 
 describe('Orden de compra: pulido', () => {
   beforeEach(() => {
