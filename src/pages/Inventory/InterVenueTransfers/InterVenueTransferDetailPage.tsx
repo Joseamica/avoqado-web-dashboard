@@ -10,8 +10,19 @@ import { z } from 'zod'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { esFolioDeOtraOperacion, llaveNueva } from '@/lib/llaveDeEnvio'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -23,6 +34,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { useVenueDateTime } from '@/utils/datetime'
 import {
   interVenueTransferService,
@@ -31,6 +43,7 @@ import {
   type InterVenueTransferVarianceReason,
 } from '@/services/interVenueTransfer.service'
 
+import { minutosDesde, repetidosDe, type RenglonRepetido } from '../PurchaseOrders/recepcionDelPanel'
 import { renglonesAMandar } from './renglonesAMandar'
 import { receiptAvailable, varianceAvailable } from './saldosDelTraslado'
 
@@ -53,6 +66,13 @@ const operationSchema = z.object({
 })
 type OperationValues = z.infer<typeof operationSchema>
 
+/**
+ * hz:35560d5d:D1: lo que manda la ventana de despachar, recibir o cerrar diferencia. La llave y la versión nacen al abrirla y no cambian
+ * mientras siga abierta: el doble clic, el reintento de `api.ts` y el «Confirmar» otra vez llevan las mismas y, si el primero sí entró,
+ * el SERVIDOR devuelve lo ya registrado. Una captura hecha sobre una versión vieja no entra (409 `TRANSFER_CHANGED`).
+ */
+type EnvioDeLaVentana = { values: OperationValues; llave: string; expectedVersion: number; confirmarRepetida?: boolean }
+
 const varianceReasons: InterVenueTransferVarianceReason[] = ['NOT_DISPATCHED', 'DAMAGED', 'LOST_IN_TRANSIT', 'QUANTITY_ERROR', 'OTHER']
 
 function statusVariant(status: InterVenueTransferStatus): 'default' | 'secondary' | 'outline' | 'destructive' {
@@ -65,6 +85,19 @@ function statusVariant(status: InterVenueTransferStatus): 'default' | 'secondary
 function errorMessage(error: unknown, fallback: string): string {
   const candidate = error as { response?: { data?: { message?: string } } }
   return candidate.response?.data?.message || fallback
+}
+
+/** Sin respuesta, 5xx, 408, 429 o el «en curso» del SERVIDOR: no se sabe si entró. Un 4xx es una respuesta clara. */
+function codigoDe(error: unknown): unknown {
+  const respuesta = (error as { response?: { status?: number; data?: { code?: unknown } } }).response
+  return respuesta?.status === 409 ? respuesta.data?.code : undefined
+}
+
+function sinRespuestaClara(error: unknown): boolean {
+  const respuesta = (error as { response?: { status?: number; data?: { error?: unknown } } }).response
+  const status = respuesta?.status
+  if (status === undefined) return true
+  return status >= 500 || status === 408 || status === 429 || respuesta?.data?.error === 'IDEMPOTENCY_IN_FLIGHT'
 }
 
 function DecisionDialog({
@@ -121,42 +154,45 @@ function OperationDialog({
   open: boolean
   pending: boolean
   onClose: () => void
-  onSubmit: (values: OperationValues) => void
+  onSubmit: (envio: EnvioDeLaVentana) => void
 }) {
   const { t } = useTranslation('inventory')
+  // hz:35560d5d:D1: la ventana se monta al abrirse. Ahí nacen su llave y la foto del traslado: la versión que viaja y los topes del
+  // formulario («Disponible» y el máximo de cada campo). Una lectura que llega después (la de fondo, o la que sigue a una respuesta
+  // perdida) no los cambia: así el «Confirmar» otra vez manda exactamente lo mismo y el SERVIDOR lo reconoce (Codex r2 #3).
+  const [alAbrir] = useState(() => ({ llave: llaveNueva(), foto: transfer }))
+  const foto = alAbrir.foto
   const defaults = useMemo<OperationValues['items']>(() => {
     if (kind === 'dispatch') {
-      return transfer.items.map(item => ({ itemId: item.id, quantity: Number(item.quantityRequested), shortfallReason: '' }))
+      return foto.items.map(item => ({ itemId: item.id, quantity: Number(item.quantityRequested), shortfallReason: '' }))
     }
     if (kind === 'receive') {
-      return transfer.items
-        .filter(item => receiptAvailable(transfer, item) > 0)
-        .map(item => ({ itemId: item.id, quantity: receiptAvailable(transfer, item) }))
+      return foto.items
+        .filter(item => receiptAvailable(foto, item) > 0)
+        .map(item => ({ itemId: item.id, quantity: receiptAvailable(foto, item) }))
     }
     const varianceItems: OperationValues['items'] = []
-    transfer.items.forEach(item => {
-      const notDispatched = varianceAvailable(transfer, item, 'NOT_DISPATCHED')
-      const inTransit = varianceAvailable(transfer, item, 'LOST_IN_TRANSIT')
+    foto.items.forEach(item => {
+      const notDispatched = varianceAvailable(foto, item, 'NOT_DISPATCHED')
+      const inTransit = varianceAvailable(foto, item, 'LOST_IN_TRANSIT')
       if (notDispatched > 0) varianceItems.push({ itemId: item.id, quantity: notDispatched, reason: 'NOT_DISPATCHED' })
       else if (inTransit > 0) varianceItems.push({ itemId: item.id, quantity: inTransit, reason: 'LOST_IN_TRANSIT' })
     })
     return varianceItems
-  }, [kind, transfer])
+  }, [kind, foto])
 
   const form = useForm<OperationValues>({ resolver: zodResolver(operationSchema), defaultValues: { notes: '', items: defaults } })
   const { fields } = useFieldArray({ control: form.control, name: 'items' })
   const watchedItems = form.watch('items')
 
-  // La ventana se llena una sola vez, al abrir, y nunca se reescribe sola mientras la persona captura: si el traslado cambia
-  // (otra persona recibió o cerró algo), sólo avisa. «Disponible» y el máximo del campo sí se ponen al día, y el SERVIDOR
-  // rechaza lo que exceda el saldo; así nunca se manda algo que la persona no tecleó (hz:35560d5d:D3, Codex r1-r4).
-  const llenadoAlAbrir = useRef(defaults)
-  const cambioConLaVentanaAbierta = llenadoAlAbrir.current !== defaults && JSON.stringify(llenadoAlAbrir.current) !== JSON.stringify(defaults)
+  // La ventana nunca se reescribe sola mientras la persona captura: si el traslado cambia, sólo avisa (hz:35560d5d:D3). Si lo cambió
+  // otra persona, el SERVIDOR rechaza la captura sin escribir; si fue su propio envío sin respuesta, «Confirmar» otra vez lo reconoce.
+  const cambioConLaVentanaAbierta = transfer.version !== foto.version
 
   const submit = form.handleSubmit(values => {
     let valid = true
     values.items.forEach((value, index) => {
-      const item = transfer.items.find(candidate => candidate.id === value.itemId)!
+      const item = foto.items.find(candidate => candidate.id === value.itemId)!
       if (kind === 'dispatch' && value.quantity <= 0) {
         form.setError(`items.${index}.quantity`, { message: t('interVenueTransfers.form.greaterThanZero') })
         valid = false
@@ -168,7 +204,7 @@ function OperationDialog({
       }
       if (kind === 'variance') {
         const reason = value.reason ?? 'OTHER'
-        if (value.quantity > varianceAvailable(transfer, item, reason)) {
+        if (value.quantity > varianceAvailable(foto, item, reason)) {
           form.setError(`items.${index}.quantity`, { message: t('interVenueTransfers.form.exceedsPending') })
           valid = false
         }
@@ -179,7 +215,7 @@ function OperationDialog({
       form.setError('root', { message: t('interVenueTransfers.form.nothingToSubmit') })
       valid = false
     }
-    if (valid) onSubmit({ ...values, items })
+    if (valid) onSubmit({ values: { ...values, items }, llave: alAbrir.llave, expectedVersion: foto.version })
   })
 
   return (
@@ -190,14 +226,16 @@ function OperationDialog({
           <DialogDescription>{t(`interVenueTransfers.confirm.${kind}`)}</DialogDescription>
         </DialogHeader>
         <form id="transfer-operation-form" onSubmit={submit} className="space-y-4" data-tour={`inter-venue-transfer-${kind}-form`}>
+          {/* Mientras se envía no se edita: «Sí, llegaron otras» manda lo que se envió, y es lo que se ve (Codex r4 #3). */}
+          <fieldset disabled={pending} className="space-y-4">
           {fields.map((field, index) => {
-            const item = transfer.items.find(candidate => candidate.id === field.itemId)!
+            const item = foto.items.find(candidate => candidate.id === field.itemId)!
             const selectedReason = watchedItems[index]?.reason ?? 'OTHER'
             const available = kind === 'dispatch'
               ? Number(item.quantityRequested)
               : kind === 'receive'
-                ? receiptAvailable(transfer, item)
-                : varianceAvailable(transfer, item, selectedReason as InterVenueTransferVarianceReason)
+                ? receiptAvailable(foto, item)
+                : varianceAvailable(foto, item, selectedReason as InterVenueTransferVarianceReason)
             return (
               <div key={field.id} className="space-y-3 rounded-xl border border-border p-4">
                 <div className="flex items-center justify-between gap-3">
@@ -220,7 +258,8 @@ function OperationDialog({
                         control={form.control}
                         name={`items.${index}.reason`}
                         render={({ field: reasonField }) => (
-                          <Select value={reasonField.value} onValueChange={reasonField.onChange}>
+                          // El <fieldset> apagado no basta: Radix abre con pointerdown y Chromium lo manda igual (Codex r5 #2).
+                          <Select value={reasonField.value} onValueChange={reasonField.onChange} disabled={pending}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                               {varianceReasons.map(reason => <SelectItem key={reason} value={reason}>{t(`interVenueTransfers.varianceReasons.${reason}`)}</SelectItem>)}
@@ -255,6 +294,7 @@ function OperationDialog({
               <Textarea id={`${kind}-notes`} maxLength={2000} {...form.register('notes')} />
             </div>
           )}
+          </fieldset>
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t('interVenueTransfers.actions.back')}</Button>
@@ -273,11 +313,25 @@ export default function InterVenueTransferDetailPage() {
   const { transferId } = useParams<{ transferId: string }>()
   const navigate = useNavigate()
   const { venueId, fullBasePath, venue } = useCurrentVenue()
-  const { formatDateTime, formatDate } = useVenueDateTime()
+  const { formatDateTime, formatDate, formatTime } = useVenueDateTime()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const [decision, setDecision] = useState<DecisionKind | null>(null)
   const [operation, setOperation] = useState<OperationKind | null>(null)
+  // «¿Son otras?» (hz:35560d5d:D1, la misma regla que compras, founder 8-dic «A»): el SERVIDOR vio esa misma cantidad recibida hace
+  // minutos. «Volver» sólo cierra la pregunta (la captura sigue en la ventana); «Sí, llegaron otras» manda el mismo envío confirmado.
+  const [repetida, setRepetida] = useState<{ renglones: RenglonRepetido[]; envio: EnvioDeLaVentana & { ventana: number } } | null>(null)
+  // Cada ventana que se abre lleva su número: la respuesta de un envío sólo toca SU ventana (Codex r3 #3). Si la persona tocó «Volver»
+  // con el envío en el aire y abrió otra, la respuesta tardía de la primera sólo relee el traslado; no cierra ni avisa sobre la nueva.
+  const ventanaRef = useRef(0)
+  const abrirVentana = (kind: OperationKind | null) => {
+    ventanaRef.current += 1
+    setOperation(kind)
+  }
+  // Salir de la página (Atrás del navegador) también cierra la ventana: la respuesta pendiente no avisa sobre la de la próxima visita
+  // (Codex r4 #4).
+  useEffect(() => () => void (ventanaRef.current += 1), [])
+  const { formatUnitWithQuantity } = useUnitTranslation()
 
   const transferQuery = useQuery({
     queryKey: ['inter-venue-transfer', venueId, transferId],
@@ -287,41 +341,70 @@ export default function InterVenueTransferDetailPage() {
   const transfer = transferQuery.data
 
   const actionMutation = useMutation({
-    mutationFn: async (action: { kind: 'approve' | DecisionKind | OperationKind; reason?: string; values?: OperationValues }) => {
+    // Sin red no se queda en pausa para mandarse solo después (eso es TanStack con `online`): falla y la ventana sigue abierta.
+    networkMode: 'always',
+    mutationFn: async (
+      action: { kind: 'approve' | DecisionKind; reason?: string } | ({ kind: OperationKind; ventana: number } & EnvioDeLaVentana),
+    ) => {
       if (!venueId || !transferId) throw new Error('missing transfer context')
-      if (action.kind === 'approve') return interVenueTransferService.approve(venueId, transferId)
-      if (action.kind === 'reject') return interVenueTransferService.reject(venueId, transferId, action.reason!)
-      if (action.kind === 'cancel') return interVenueTransferService.cancel(venueId, transferId, action.reason!)
+      // Sólo los envíos de la ventana llevan llave: así TypeScript separa las dos formas de la acción.
+      if (!('llave' in action)) {
+        if (action.kind === 'approve') return interVenueTransferService.approve(venueId, transferId)
+        if (action.kind === 'reject') return interVenueTransferService.reject(venueId, transferId, action.reason!)
+        return interVenueTransferService.cancel(venueId, transferId, action.reason!)
+      }
+      const vio = { expectedVersion: action.expectedVersion, confirmarRepetida: action.confirmarRepetida }
       if (action.kind === 'dispatch') {
-        return interVenueTransferService.dispatch(venueId, transferId, action.values!.items.map(item => ({
+        return interVenueTransferService.dispatch(venueId, transferId, action.values.items.map(item => ({
           itemId: item.itemId,
           quantity: item.quantity,
           shortfallReason: item.shortfallReason || undefined,
-        })))
+        })), action.llave, vio)
       }
       if (action.kind === 'receive') {
         return interVenueTransferService.receive(venueId, transferId, {
-          notes: action.values!.notes || undefined,
-          items: action.values!.items.map(item => ({ itemId: item.itemId, quantity: item.quantity })),
-        })
+          notes: action.values.notes || undefined,
+          items: action.values.items.map(item => ({ itemId: item.itemId, quantity: item.quantity })),
+        }, action.llave, vio)
       }
       return interVenueTransferService.resolveVariance(venueId, transferId, {
-        notes: action.values!.notes || undefined,
-        items: action.values!.items.map(item => ({
+        notes: action.values.notes || undefined,
+        items: action.values.items.map(item => ({
           itemId: item.itemId,
           quantity: item.quantity,
           reason: item.reason ?? 'OTHER',
         })),
-      })
+      }, action.llave, vio)
     },
-    onSuccess: () => {
+    onSuccess: (_data, action) => {
       void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfer', venueId, transferId] })
       void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfers'] })
+      if ('ventana' in action && action.ventana !== ventanaRef.current) return
       setDecision(null)
       setOperation(null)
+      setRepetida(null)
       toast({ description: t('interVenueTransfers.messages.actionSuccess') })
     },
-    onError: error => toast({ description: errorMessage(error, t('interVenueTransfers.messages.actionError')), variant: 'destructive' }),
+    onError: (error, action) => {
+      // Lo que sí entró se ve al volver a leer, detrás de la ventana (hz:35560d5d:D1).
+      void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfer', venueId, transferId] })
+      if ('ventana' in action && action.ventana !== ventanaRef.current) return
+      const codigo = codigoDe(error)
+      const renglones = action.kind === 'receive' && codigo === 'RECEIVE_LOOKS_REPEATED' ? repetidosDe(error) : null
+      if (renglones && action.kind === 'receive') {
+        setRepetida({ renglones, envio: action })
+        return
+      }
+      // El traslado cambió (otra recepción, un cierre) o esa llave ya entró con otras cantidades: nada de esta captura se registró.
+      // Se cierra la ventana para que se vea cómo quedó y se captura sólo lo que falte. Cualquier otro error la deja abierta con su llave.
+      if (codigo === 'TRANSFER_CHANGED' || esFolioDeOtraOperacion(error)) setOperation(null)
+      toast({
+        description: 'llave' in action && sinRespuestaClara(error)
+          ? t('interVenueTransfers.messages.actionUncertain')
+          : errorMessage(error, t('interVenueTransfers.messages.actionError')),
+        variant: 'destructive',
+      })
+    },
   })
 
   const timeline = useMemo(() => {
@@ -394,17 +477,17 @@ export default function InterVenueTransferDetailPage() {
             )}
             {isSource && transfer.status === 'APPROVED' && (
               <PermissionGate permission="inventory-transfers:dispatch">
-                <Button onClick={() => setOperation('dispatch')}><Send className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.dispatch')}</Button>
+                <Button onClick={() => abrirVentana('dispatch')}><Send className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.dispatch')}</Button>
               </PermissionGate>
             )}
             {isDestination && (transfer.status === 'IN_TRANSIT' || transfer.status === 'PARTIALLY_RECEIVED') && canReceive && (
               <PermissionGate permission="inventory-transfers:receive">
-                <Button onClick={() => setOperation('receive')}><PackageCheck className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.receive')}</Button>
+                <Button onClick={() => abrirVentana('receive')}><PackageCheck className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.receive')}</Button>
               </PermissionGate>
             )}
             {isDestination && (transfer.status === 'IN_TRANSIT' || transfer.status === 'PARTIALLY_RECEIVED') && canResolveVariance && (
               <PermissionGate permission="inventory-transfers:receive">
-                <Button variant="outline" onClick={() => setOperation('variance')}><CircleAlert className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.variance')}</Button>
+                <Button variant="outline" onClick={() => abrirVentana('variance')}><CircleAlert className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.variance')}</Button>
               </PermissionGate>
             )}
             {canCancel && (
@@ -512,10 +595,48 @@ export default function InterVenueTransferDetailPage() {
             transfer={transfer}
             open
             pending={actionMutation.isPending}
-            onClose={() => setOperation(null)}
-            onSubmit={values => actionMutation.mutate({ kind: operation, values })}
+            onClose={() => abrirVentana(null)}
+            onSubmit={envio => actionMutation.mutate({ kind: operation, ...envio, ventana: ventanaRef.current })}
           />
         )}
+        <AlertDialog open={!!repetida} onOpenChange={abierta => !abierta && setRepetida(null)}>
+          <AlertDialogContent data-tour="inter-venue-transfer-receive-repeated">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('interVenueTransfers.repeated.title')}</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="max-h-[50vh] space-y-2 overflow-y-auto">
+                  {(repetida?.renglones ?? []).map(r => (
+                    <p key={r.itemId}>
+                      {t(r.por ? 'interVenueTransfers.repeated.lineBy' : 'interVenueTransfers.repeated.line', {
+                        cantidad: r.cantidad,
+                        unidad: formatUnitWithQuantity(r.cantidad, r.unidad, true),
+                        item: r.nombre,
+                        minutos: minutosDesde(r.recibidoEn),
+                        hora: formatTime(r.recibidoEn),
+                        por: r.por,
+                      })}
+                    </p>
+                  ))}
+                  <p>{t('interVenueTransfers.repeated.hint')}</p>
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('interVenueTransfers.repeated.back')}</AlertDialogCancel>
+              <AlertDialogAction
+                data-tour="inter-venue-transfer-receive-repeated-confirm"
+                onClick={() => {
+                  if (!repetida) return
+                  const envio = repetida.envio
+                  setRepetida(null)
+                  actionMutation.mutate({ kind: 'receive', ...envio, confirmarRepetida: true })
+                }}
+              >
+                {t('interVenueTransfers.repeated.confirm')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </FeatureGate>
   )

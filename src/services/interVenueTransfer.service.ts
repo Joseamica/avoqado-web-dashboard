@@ -67,6 +67,8 @@ export interface InterVenueTransferItem {
 
 export interface InterVenueTransferDetail extends Omit<InterVenueTransferListItem, '_count'> {
   organizationId: string
+  /** Sube con cada acción de una persona. Viaja como `expectedVersion` para que una captura vieja no entre (hz:35560d5d:D1). */
+  version: number
   notes: string | null
   requestedByStaffId: string
   requestedAt: string
@@ -135,7 +137,17 @@ export interface ConsolidatedInventory {
 }
 
 const base = (venueId: string) => `/api/v1/dashboard/venues/${venueId}/inventory/inter-venue-transfers`
-const mutationHeaders = () => ({ 'Idempotency-Key': crypto.randomUUID() })
+/**
+ * hz:35560d5d:D1: la llave la pone quien llama, una por ventana abierta. Si cada envío inventara la suya, el reintento tras perder la
+ * respuesta (o el doble clic) registraría dos veces una recepción parcial.
+ */
+const conLlave = (idempotencyKey: string) => ({ headers: { 'Idempotency-Key': idempotencyKey } })
+
+/**
+ * Lo que vio quien capturó: la versión del traslado al abrir la ventana (si cambió, el SERVIDOR contesta 409 `TRANSFER_CHANGED` sin
+ * escribir) y, en Recibir, «Sí, llegaron otras» tras el 409 `RECEIVE_LOOKS_REPEATED`.
+ */
+export type LoQueVio = { expectedVersion: number; confirmarRepetida?: boolean }
 
 export const interVenueTransferService = {
   list: async (
@@ -178,20 +190,28 @@ export const interVenueTransferService = {
     venueId: string,
     transferId: string,
     items: Array<{ itemId: string; quantity: number; shortfallReason?: string }>,
+    idempotencyKey: string,
+    vio: LoQueVio,
   ) => {
     const response = await api.post<{ success: boolean; data: InterVenueTransferDetail }>(
       `${base(venueId)}/${transferId}/dispatch`,
-      { items },
-      { headers: mutationHeaders() },
+      { items, expectedVersion: vio.expectedVersion },
+      conLlave(idempotencyKey),
     )
     return response.data.data
   },
 
-  receive: async (venueId: string, transferId: string, input: { notes?: string; items: Array<{ itemId: string; quantity: number }> }) => {
+  receive: async (
+    venueId: string,
+    transferId: string,
+    input: { notes?: string; items: Array<{ itemId: string; quantity: number }> },
+    idempotencyKey: string,
+    vio: LoQueVio,
+  ) => {
     const response = await api.post<{ success: boolean; data: InterVenueTransferDetail }>(
       `${base(venueId)}/${transferId}/receive`,
-      input,
-      { headers: mutationHeaders() },
+      { ...input, expectedVersion: vio.expectedVersion, ...(vio.confirmarRepetida ? { confirmarRepetida: true } : {}) },
+      conLlave(idempotencyKey),
     )
     return response.data.data
   },
@@ -203,11 +223,13 @@ export const interVenueTransferService = {
       notes?: string
       items: Array<{ itemId: string; quantity: number; reason: InterVenueTransferVarianceReason; notes?: string }>
     },
+    idempotencyKey: string,
+    vio: LoQueVio,
   ) => {
     const response = await api.post<{ success: boolean; data: InterVenueTransferDetail }>(
       `${base(venueId)}/${transferId}/resolve-variance`,
-      input,
-      { headers: mutationHeaders() },
+      { ...input, expectedVersion: vio.expectedVersion },
+      conLlave(idempotencyKey),
     )
     return response.data.data
   },
