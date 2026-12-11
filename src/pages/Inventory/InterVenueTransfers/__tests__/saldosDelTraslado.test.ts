@@ -27,3 +27,23 @@ describe('saldosDelTraslado (hz:b36914c8:D2)', () => {
     expect(receiptAvailable(conPerdida('0.100'), item)).toBe(0.2)
   })
 })
+
+describe('saldosDelTraslado con historial largo (Codex r1)', () => {
+  // 999,999,910.701 enviados; un cierre de 999,999,900 y 10,700 de 0.001: falta exactamente 0.001.
+  const grande = {
+    id: 'g',
+    quantityRequested: '999999910.701',
+    quantityDispatched: '999999910.701',
+    quantityReceived: '0',
+  } as InterVenueTransferItem
+  const lineas = [
+    { itemId: 'g', quantity: '999999900', reason: 'LOST_IN_TRANSIT' },
+    ...Array.from({ length: 10700 }, () => ({ itemId: 'g', quantity: '0.001', reason: 'DAMAGED' })),
+  ]
+  const transfer = { items: [grande], varianceResolutions: [{ lines: lineas }] } as unknown as InterVenueTransferDetail
+
+  it('no esconde la milésima que sí falta', () => {
+    expect(receiptAvailable(transfer, grande)).toBe(0.001)
+    expect(varianceAvailable(transfer, grande, 'LOST_IN_TRANSIT')).toBe(0.001)
+  })
+})
