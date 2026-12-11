@@ -342,7 +342,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       setSelectedSuppliers(ligados)
     } else if (detail) {
       // r6 #2: la recarga dice cuáles siguen ligados (una tarifa vencida ya no sale); lo que el DUEÑO agregó se queda.
-      setSelectedSuppliers(prev => [...ligados, ...prev.filter(p => agregados.current.has(p.value) && !ligados.some(l => l.value === p.value))])
+      setSelectedSuppliers(prev => [
+        ...ligados,
+        ...prev.filter(p => agregados.current.has(p.value) && !ligados.some(l => l.value === p.value)),
+      ])
     }
   }, [open, mode, rawMaterial?.id, rawMaterialDetail])
 
@@ -532,6 +535,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   }
 
   const isLoading = createMutation.isPending || updateMutation.isPending
+  // Codex r6: mientras se guarda ESTA apertura, los proveedores no se cambian (lo elegido se tomó al tocar «Guardar»). Otra
+  // apertura (otro insumo, o el mismo reabierto) sí puede elegir.
+  const enVuelo = updateMutation.isPending ? updateMutation.variables : createMutation.isPending ? createMutation.variables : undefined
+  const guardandoEsta = !!enVuelo && enVuelo.ligar.sesion === sesionDeProveedores.current
 
   // Section header component
   const SectionHeader = ({ icon: Icon, title }: { icon: React.ElementType; title: string }) => (
@@ -673,6 +680,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             options={supplierOptions}
             selected={selectedSuppliers}
             onChange={elegirProveedores}
+            disabled={guardandoEsta}
             placeholder={t('rawMaterials.fields.suppliersPlaceholder')}
             emptyText={t('rawMaterials.fields.noSuppliersFound')}
             isLoading={isSuppliersLoading}

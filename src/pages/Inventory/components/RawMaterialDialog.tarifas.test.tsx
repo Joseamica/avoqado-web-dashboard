@@ -28,12 +28,12 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, 
 vi.mock('./RawMaterialPresentationsSection', () => ({ RawMaterialPresentationsSection: () => null }))
 // El selector real (popover + cmdk) no aporta a estas pruebas: uno mínimo enseña lo elegido y deja elegir a C.
 vi.mock('@/components/multi-select-combobox', () => ({
-  MultiSelectCombobox: ({ selected, onChange }: any) => (
+  MultiSelectCombobox: ({ selected, onChange, disabled }: any) => (
     <div>
       {selected.map((s: any) => (
         <span key={s.value}>{s.label}</span>
       ))}
-      <button type="button" onClick={() => onChange([...selected, { value: 'C', label: 'Proveedor C' }])}>
+      <button type="button" disabled={disabled} onClick={() => onChange([...selected, { value: 'C', label: 'Proveedor C' }])}>
         elegir C
       </button>
     </div>
@@ -99,6 +99,19 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     expect(m.addPricing.mock.calls[0][2]).toMatchObject({ rawMaterialId: 'rm1', pricePerUnit: 22, onlyIfMissing: true })
   })
 
+  it('🔴 mientras se guarda, los proveedores no se pueden cambiar: lo que se ve es lo que se guarda (Codex r6)', async () => {
+    await abrir()
+    let contestar: (v: unknown) => void = () => undefined
+    m.update.mockImplementation(() => new Promise(r => (contestar = r)))
+    fireEvent.click(screen.getByText('elegir C'))
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect((screen.getByText('elegir C') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => contestar({ data: { data: harina } }))
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(ligados()).toEqual(['C'])
+  })
+
   it('A se venció mientras la ficha estaba abierta: guardar no le da una tarifa nueva (Codex r5 #2)', async () => {
     const { qc } = await abrir()
     m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[1]] } })
@@ -114,7 +127,9 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
   it('guardar Harina con C, abrir Aceite y elegir D antes de que conteste: C va a Harina, D no se liga y Aceite sigue abierto (Codex r5 #1)', async () => {
     const aceite = { ...harina, id: 'rm2', name: 'Aceite', unit: 'LITER' }
     let contestar: (v: unknown) => void = () => undefined
-    m.getById.mockImplementation(async (_v: string, id: string) => ({ data: { ...(id === 'rm1' ? harina : aceite), supplierPricing: id === 'rm1' ? tarifas : [] } }))
+    m.getById.mockImplementation(async (_v: string, id: string) => ({
+      data: { ...(id === 'rm1' ? harina : aceite), supplierPricing: id === 'rm1' ? tarifas : [] },
+    }))
     m.update.mockImplementation(() => new Promise(r => (contestar = r)))
     m.addPricing.mockResolvedValue({})
     const cerrar = vi.fn()
