@@ -1,7 +1,8 @@
 /**
  * hz:e0204fcf:D3 · Guardar un insumo no pisa el precio de compra de cada proveedor.
- * DUEÑO edita «Harina» (costo $20/kg) con dos proveedores: A a $20 y B a $25.50 (precio propio). El panel liga a los elegidos con
- * `onlyIfMissing`; quién ya tenía su tarifa lo decide el SERVIDOR (supplier.tarifaSoloSiNoTiene.test.ts).
+ * DUEÑO edita «Harina» (costo $20/kg) con dos proveedores: A a $20 y B a $25.50 (precio propio). Desde Codex r5 (founder: «A»), el
+ * panel sólo liga a los que el DUEÑO agregó a mano en esta edición, con `onlyIfMissing`; quién ya tenía su tarifa lo decide el
+ * SERVIDOR (supplier.tarifaSoloSiNoTiene.test.ts). Los que ya venían ligados sólo se enseñan.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -78,22 +79,64 @@ const recargar = (qc: QueryClient) => act(() => qc.invalidateQueries({ queryKey:
 beforeEach(() => vi.clearAllMocks())
 
 describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
-  it('cambiar sólo el punto de reorden liga a A y B con «sólo si no tiene»: el SERVIDOR conserva sus precios', async () => {
+  it('cambiar sólo el punto de reorden no toca a A ni a B: ya estaban ligados y conservan su precio', async () => {
     await abrir()
     fireEvent.change(document.getElementById('reorderPoint') as HTMLInputElement, { target: { value: '5' } })
     fireEvent.click(screen.getByText('save'))
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(2))
-    expect(m.addPricing.mock.calls.map(c => c[1]).sort()).toEqual(['A', 'B'])
-    for (const [, , cuerpo] of m.addPricing.mock.calls) expect(cuerpo).toMatchObject({ rawMaterialId: 'rm1', onlyIfMissing: true })
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
   })
 
-  it('cambiar el costo a $22 también va con «sólo si no tiene»: el precio de cada proveedor es suyo', async () => {
+  it('cambiar el costo a $22 y elegir C liga sólo a C, con «sólo si no tiene»', async () => {
     await abrir()
     fireEvent.change(document.getElementById('costPerUnit') as HTMLInputElement, { target: { value: '22' } })
+    fireEvent.click(screen.getByText('elegir C'))
     fireEvent.click(screen.getByText('save'))
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(m.update.mock.calls[0][2].costPerUnit).toBe(22)
-    for (const [, , cuerpo] of m.addPricing.mock.calls) expect(cuerpo.onlyIfMissing).toBe(true)
+    expect(m.addPricing.mock.calls[0][1]).toBe('C')
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ rawMaterialId: 'rm1', pricePerUnit: 22, onlyIfMissing: true })
+  })
+
+  it('A se venció mientras la ficha estaba abierta: guardar no le da una tarifa nueva (Codex r5 #2)', async () => {
+    const { qc } = await abrir()
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[1]] } })
+    await recargar(qc)
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
+    fireEvent.change(document.getElementById('reorderPoint') as HTMLInputElement, { target: { value: '5' } })
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
+  })
+
+  it('guardar Harina con C, abrir Aceite y elegir D antes de que conteste: C va a Harina, D no se liga y Aceite sigue abierto (Codex r5 #1)', async () => {
+    const aceite = { ...harina, id: 'rm2', name: 'Aceite', unit: 'LITER' }
+    let contestar: (v: unknown) => void = () => undefined
+    m.getById.mockImplementation(async (_v: string, id: string) => ({ data: { ...(id === 'rm1' ? harina : aceite), supplierPricing: id === 'rm1' ? tarifas : [] } }))
+    m.update.mockImplementation(() => new Promise(r => (contestar = r)))
+    m.addPricing.mockResolvedValue({})
+    const cerrar = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const ficha = (rm: any) => (
+      <QueryClientProvider client={qc}>
+        <RawMaterialDialog open onOpenChange={cerrar} mode="edit" rawMaterial={rm} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ficha(harina))
+    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    fireEvent.click(screen.getByText('elegir C'))
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    rerender(ficha(aceite))
+    await waitFor(() => expect(screen.queryByText('Proveedor B')).toBeNull())
+    fireEvent.click(screen.getByText('elegir C')) // en Aceite elige otro (el doble sólo sabe elegir C)
+    await act(async () => contestar({ data: { data: harina } }))
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2].rawMaterialId).toBe('rm1')
+    expect(cerrar).not.toHaveBeenCalled()
+    expect(screen.getByText('Proveedor C')).toBeTruthy() // lo elegido en Aceite sigue ahí
   })
 
   it('Harina → Aceite: mientras llega la ficha de Aceite, guardar no liga a A ni B en Aceite (Codex r3 #2, r4 #2)', async () => {
@@ -129,8 +172,8 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     await new Promise(r => setTimeout(r, 30))
     expect(screen.getByText('Proveedor C')).toBeTruthy()
     fireEvent.click(screen.getByText('save'))
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(3))
-    expect(ligados()).toEqual(['A', 'B', 'C'])
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(ligados()).toEqual(['C'])
   })
 
   it('si la recarga falla, no se borra lo elegido (Codex r4 #3)', async () => {
@@ -142,8 +185,8 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     await new Promise(r => setTimeout(r, 30))
     expect(screen.getByText('Proveedor C')).toBeTruthy()
     fireEvent.click(screen.getByText('save'))
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(3))
-    expect(ligados()).toEqual(['A', 'B', 'C'])
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(ligados()).toEqual(['C'])
   })
 
   it('con la ficha aún cargando (o fallida) el DUEÑO puede elegir C y guardar lo liga; al llegar la ficha se suman A y B (Codex r4 #4)', async () => {
