@@ -150,18 +150,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const [selectedSuppliers, setSelectedSuppliers] = useState<{ label: string; value: string }[]>([])
 
   // Fetch raw material detail (includes supplierPricing) when editing
-  const { data: rawMaterialDetail, isError: detalleFallo } = useQuery({
+  const { data: rawMaterialDetail } = useQuery({
     queryKey: ['rawMaterial', venueId, rawMaterial?.id],
     queryFn: () => rawMaterialsApi.getById(venueId, rawMaterial!.id),
     enabled: !!venueId && open && mode === 'edit' && !!rawMaterial?.id,
   })
-  // D3 (Codex r3 #1 y #2): hasta que llega la ficha de ESTE insumo, la selección puede ser la del insumo anterior (la ficha se queda
-  // montada) o el detalle la reemplazaría al llegar: el selector espera y guardar no liga a nadie. Si la consulta falla se vacía y se
-  // puede usar: el SERVIDOR conserva la tarifa del proveedor que ya tenía una (onlyIfMissing).
-  const proveedoresListos = mode === 'create' || rawMaterialDetail !== undefined || detalleFallo
-  useEffect(() => {
-    if (detalleFallo) setSelectedSuppliers([])
-  }, [detalleFallo])
 
   // Fetch suppliers
   const { data: suppliersData, isLoading: isSuppliersLoading } = useQuery({
@@ -313,26 +306,28 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       setPurchaseQty('')
       setPurchaseUnit('')
       setManualCostMode(false)
-
-      // Suppliers are pre-populated via the detail query effect below
-      if (mode === 'create') {
-        setSelectedSuppliers([])
-      }
     }
   }, [open, mode, rawMaterial, reset])
 
-  // Pre-populate suppliers when raw material detail loads (has supplierPricing)
+  // D3 (hz:e0204fcf:D3, Codex r3 y r4): la selección es del DUEÑO. Al abrir la ficha (u otro insumo) empieza con los proveedores ya
+  // ligados, o vacía mientras llegan; cuando llegan (o se recargan) se SUMAN a lo que él ya eligió, nunca lo reemplazan, y un fallo
+  // no borra nada. Ligar sólo agrega y va con `onlyIfMissing`: repetir uno ya ligado no cambia su precio.
+  const sesionDeProveedores = useRef<string | null>(null)
   useEffect(() => {
-    if (mode === 'edit' && rawMaterialDetail) {
-      const detail = rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail
-      if (detail?.supplierPricing && Array.isArray(detail.supplierPricing)) {
-        const existing = detail.supplierPricing
+    const sesion = open ? `${mode}:${rawMaterial?.id ?? ''}` : null
+    const detail = mode === 'edit' ? rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail : undefined
+    const ligados: { label: string; value: string }[] = Array.isArray(detail?.supplierPricing)
+      ? detail.supplierPricing
           .filter((sp: any) => sp.active && sp.supplier)
           .map((sp: any) => ({ value: sp.supplier.id, label: sp.supplier.name }))
-        setSelectedSuppliers(existing)
-      }
+      : []
+    if (sesionDeProveedores.current !== sesion) {
+      sesionDeProveedores.current = sesion
+      setSelectedSuppliers(ligados)
+    } else if (ligados.length > 0) {
+      setSelectedSuppliers(prev => [...prev, ...ligados.filter(l => !prev.some(p => p.value === l.value))])
     }
-  }, [mode, rawMaterialDetail])
+  }, [open, mode, rawMaterial?.id, rawMaterialDetail])
 
   // Reset purchase unit when base unit changes or dialog opens — default to the base unit (toBase === 1)
   useEffect(() => {
@@ -392,7 +387,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const updateMutation = useMutation({
     mutationFn: (data: UpdateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.update(venueId, rawMaterial!.id, data),
     onSuccess: async () => {
-      if (proveedoresListos && selectedSuppliers.length > 0) {
+      if (selectedSuppliers.length > 0) {
         await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
@@ -650,8 +645,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             onChange={setSelectedSuppliers}
             placeholder={t('rawMaterials.fields.suppliersPlaceholder')}
             emptyText={t('rawMaterials.fields.noSuppliersFound')}
-            isLoading={isSuppliersLoading || !proveedoresListos}
-            disabled={!proveedoresListos}
+            isLoading={isSuppliersLoading}
           />
           <p className="text-xs text-muted-foreground mt-2">{t('rawMaterials.fields.suppliersHint')}</p>
         </section>
