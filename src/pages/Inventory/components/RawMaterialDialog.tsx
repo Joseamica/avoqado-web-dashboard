@@ -16,6 +16,7 @@ import { RawMaterialPresentationsSection } from './RawMaterialPresentationsSecti
 import { useToast } from '@/hooks/use-toast'
 import { rawMaterialsApi, type RawMaterial, type CreateRawMaterialDto, type UpdateRawMaterialDto } from '@/services/inventory.service'
 import { supplierService } from '@/services/supplier.service'
+import { proveedoresQueRecibenTarifa, type TarifaVigente } from './proveedoresQueRecibenTarifa'
 import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkles, Timer, Truck } from 'lucide-react'
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -148,6 +149,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
   // Supplier selection state
   const [selectedSuppliers, setSelectedSuppliers] = useState<{ label: string; value: string }[]>([])
+  // Tarifas vigentes y costo con que abrió la ficha (D3): guardar no pisa el precio propio de cada proveedor. null = aún no cargan.
+  const tarifasAlAbrir = useRef<{ id: string; vigentes: TarifaVigente[]; costo: number | null } | null>(null)
 
   // Fetch raw material detail (includes supplierPricing) when editing
   const { data: rawMaterialDetail } = useQuery({
@@ -319,6 +322,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     if (mode === 'edit' && rawMaterialDetail) {
       const detail = rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail
       if (detail?.supplierPricing && Array.isArray(detail.supplierPricing)) {
+        tarifasAlAbrir.current = {
+          id: detail.id,
+          vigentes: detail.supplierPricing.filter((sp: any) => sp.active && sp.supplier),
+          costo: detail.costPerUnit ?? rawMaterial?.costPerUnit ?? null,
+        }
         const existing = detail.supplierPricing
           .filter((sp: any) => sp.active && sp.supplier)
           .map((sp: any) => ({ value: sp.supplier.id, label: sp.supplier.name }))
@@ -355,7 +363,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     onSuccess: async (result: any) => {
       const newId = result?.data?.data?.id || result?.data?.id || result?.id
       if (newId && selectedSuppliers.length > 0) {
-        await linkSuppliers(newId, watch('costPerUnit'), watch('unit'))
+        await linkSuppliers(newId, watch('costPerUnit'), watch('unit'), selectedSuppliers.map(s => s.value))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
       // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
@@ -386,7 +394,14 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     mutationFn: (data: UpdateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.update(venueId, rawMaterial!.id, data),
     onSuccess: async () => {
       if (selectedSuppliers.length > 0) {
-        await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'))
+        // Sólo las del insumo que se está editando: la ficha se queda montada entre aperturas.
+        const al = tarifasAlAbrir.current?.id === rawMaterial!.id ? tarifasAlAbrir.current : null
+        const nuevos = proveedoresQueRecibenTarifa(
+          selectedSuppliers.map(s => s.value),
+          al?.vigentes ?? null,
+          { tocoElCosto: costoElegido.current, anterior: al?.costo, nuevo: Number(watch('costPerUnit')), unidad: watch('unit') },
+        )
+        await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'), nuevos)
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
       // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
@@ -413,13 +428,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   })
 
   // Link suppliers after creating/updating a raw material
-  const linkSuppliers = async (rawMaterialId: string, costPerUnit: number, unit: string) => {
-    if (!venueId || selectedSuppliers.length === 0) return
+  const linkSuppliers = async (rawMaterialId: string, costPerUnit: number, unit: string, supplierIds: string[]) => {
+    if (!venueId || supplierIds.length === 0) return
 
     try {
       await Promise.all(
-        selectedSuppliers.map(supplier =>
-          supplierService.addPricing(venueId, supplier.value, {
+        supplierIds.map(supplierId =>
+          supplierService.addPricing(venueId, supplierId, {
             rawMaterialId,
             pricePerUnit: costPerUnit,
             unit,
