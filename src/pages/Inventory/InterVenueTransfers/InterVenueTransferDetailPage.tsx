@@ -371,9 +371,12 @@ export default function InterVenueTransferDetailPage() {
       action: { kind: 'approve' | DecisionKind; reason?: string } | ({ kind: OperationKind; ventana: number } & EnvioDeLaVentana),
     ) => {
       if (!venueId || !transferId) throw new Error('missing transfer context')
-      if (action.kind === 'approve') return interVenueTransferService.approve(venueId, transferId)
-      if (action.kind === 'reject') return interVenueTransferService.reject(venueId, transferId, action.reason!)
-      if (action.kind === 'cancel') return interVenueTransferService.cancel(venueId, transferId, action.reason!)
+      // Sólo los envíos de la ventana llevan llave: así TypeScript separa las dos formas de la acción.
+      if (!('llave' in action)) {
+        if (action.kind === 'approve') return interVenueTransferService.approve(venueId, transferId)
+        if (action.kind === 'reject') return interVenueTransferService.reject(venueId, transferId, action.reason!)
+        return interVenueTransferService.cancel(venueId, transferId, action.reason!)
+      }
       const vio = { expectedVersion: action.expectedVersion, confirmarRepetida: action.confirmarRepetida }
       if (action.kind === 'dispatch') {
         return interVenueTransferService.dispatch(venueId, transferId, action.values.items.map(item => ({
