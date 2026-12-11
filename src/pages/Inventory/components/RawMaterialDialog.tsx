@@ -150,11 +150,18 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const [selectedSuppliers, setSelectedSuppliers] = useState<{ label: string; value: string }[]>([])
 
   // Fetch raw material detail (includes supplierPricing) when editing
-  const { data: rawMaterialDetail } = useQuery({
+  const { data: rawMaterialDetail, isError: detalleFallo } = useQuery({
     queryKey: ['rawMaterial', venueId, rawMaterial?.id],
     queryFn: () => rawMaterialsApi.getById(venueId, rawMaterial!.id),
     enabled: !!venueId && open && mode === 'edit' && !!rawMaterial?.id,
   })
+  // D3 (Codex r3 #1 y #2): hasta que llega la ficha de ESTE insumo, la selección puede ser la del insumo anterior (la ficha se queda
+  // montada) o el detalle la reemplazaría al llegar: el selector espera y guardar no liga a nadie. Si la consulta falla se vacía y se
+  // puede usar: el SERVIDOR conserva la tarifa del proveedor que ya tenía una (onlyIfMissing).
+  const proveedoresListos = mode === 'create' || rawMaterialDetail !== undefined || detalleFallo
+  useEffect(() => {
+    if (detalleFallo) setSelectedSuppliers([])
+  }, [detalleFallo])
 
   // Fetch suppliers
   const { data: suppliersData, isLoading: isSuppliersLoading } = useQuery({
@@ -385,7 +392,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const updateMutation = useMutation({
     mutationFn: (data: UpdateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.update(venueId, rawMaterial!.id, data),
     onSuccess: async () => {
-      if (selectedSuppliers.length > 0) {
+      if (proveedoresListos && selectedSuppliers.length > 0) {
         await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
@@ -643,7 +650,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             onChange={setSelectedSuppliers}
             placeholder={t('rawMaterials.fields.suppliersPlaceholder')}
             emptyText={t('rawMaterials.fields.noSuppliersFound')}
-            isLoading={isSuppliersLoading}
+            isLoading={isSuppliersLoading || !proveedoresListos}
+            disabled={!proveedoresListos}
           />
           <p className="text-xs text-muted-foreground mt-2">{t('rawMaterials.fields.suppliersHint')}</p>
         </section>

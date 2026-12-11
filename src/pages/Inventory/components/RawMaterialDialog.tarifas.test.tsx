@@ -78,4 +78,41 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     expect(m.update.mock.calls[0][2].costPerUnit).toBe(22)
     for (const [, , cuerpo] of m.addPricing.mock.calls) expect(cuerpo.onlyIfMissing).toBe(true)
   })
+
+  it('Harina → Aceite: mientras llega la ficha de Aceite, el selector no se usa y guardar no liga a A ni B en Aceite (Codex r3 #2)', async () => {
+    const aceite = { ...harina, id: 'rm2', name: 'Aceite', unit: 'LITER' }
+    m.getById.mockImplementation(async (_v: string, id: string) =>
+      id === 'rm1' ? { data: { ...harina, supplierPricing: tarifas } } : new Promise(() => undefined),
+    )
+    m.update.mockResolvedValue({ data: { data: aceite } })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ficha = (rm: any) => (
+      <QueryClientProvider client={qc}>
+        <RawMaterialDialog open onOpenChange={() => undefined} mode="edit" rawMaterial={rm} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ficha(harina))
+    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    rerender(ficha(aceite))
+    const boton = () => document.querySelector('[data-tour="ingredient-dialog-suppliers"], section button[disabled]') as HTMLButtonElement | null
+    await waitFor(() => expect(boton()).toBeTruthy())
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][1]).toBe('rm2')
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
+  })
+
+  it('si la ficha no carga, el selector se puede usar (vacío)', async () => {
+    m.getById.mockRejectedValue(new Error('500'))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <RawMaterialDialog open onOpenChange={() => undefined} mode="edit" rawMaterial={harina} />
+      </QueryClientProvider>,
+    )
+    const boton = () =>
+      Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('rawMaterials.fields.suppliersPlaceholder'))
+    await waitFor(() => expect(boton()?.disabled).toBe(false))
+  })
 })
