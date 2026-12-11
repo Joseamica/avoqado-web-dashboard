@@ -1,6 +1,6 @@
 /**
  * hz:e0204fcf:D3 · Guardar un insumo no pisa el precio de compra de cada proveedor.
- * DUEÑO edita «Harina» (costo $20/kg) con dos proveedores: A a $20 (seguía al insumo) y B a $25.50 (precio propio).
+ * DUEÑO edita «Harina» (costo $20/kg) con dos proveedores: A a $20 y B a $25.50 (precio propio).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -69,12 +69,30 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     expect(m.addPricing).not.toHaveBeenCalled()
   })
 
-  it('cambiar el costo a $22 mueve sólo a A (seguía al insumo); B conserva sus $25.50', async () => {
+  it('cambiar el costo a $22 tampoco pisa a A ni a B: el precio de cada proveedor es suyo', async () => {
     await abrir()
     fireEvent.change(document.getElementById('costPerUnit') as HTMLInputElement, { target: { value: '22' } })
     fireEvent.click(screen.getByText('save'))
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
-    expect(m.addPricing.mock.calls[0][1]).toBe('A')
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ rawMaterialId: 'rm1', pricePerUnit: 22, unit: 'KILOGRAM' })
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    expect(m.update.mock.calls[0][2].costPerUnit).toBe(22)
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
+  })
+
+  it('mientras la ficha carga sus tarifas, el selector de proveedores no se puede usar', async () => {
+    let soltar: (v: unknown) => void = () => undefined
+    m.getById.mockReturnValue(new Promise(r => (soltar = r)))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <RawMaterialDialog open onOpenChange={() => undefined} mode="edit" rawMaterial={harina} />
+      </QueryClientProvider>,
+    )
+    const botonProveedores = () =>
+      Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('rawMaterials.fields.suppliersPlaceholder'))
+    await waitFor(() => expect(botonProveedores()).toBeTruthy())
+    expect(botonProveedores()!.disabled).toBe(true)
+    soltar({ data: { ...harina, supplierPricing: tarifas } })
+    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
   })
 })

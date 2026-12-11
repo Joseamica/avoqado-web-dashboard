@@ -149,11 +149,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
   // Supplier selection state
   const [selectedSuppliers, setSelectedSuppliers] = useState<{ label: string; value: string }[]>([])
-  // Tarifas vigentes y costo con que abrió la ficha (D3): guardar no pisa el precio propio de cada proveedor. null = aún no cargan.
-  const tarifasAlAbrir = useRef<{ id: string; vigentes: TarifaVigente[]; costo: number | null } | null>(null)
-
   // Fetch raw material detail (includes supplierPricing) when editing
-  const { data: rawMaterialDetail } = useQuery({
+  const { data: rawMaterialDetail, isFetching: cargandoDetalle } = useQuery({
     queryKey: ['rawMaterial', venueId, rawMaterial?.id],
     queryFn: () => rawMaterialsApi.getById(venueId, rawMaterial!.id),
     enabled: !!venueId && open && mode === 'edit' && !!rawMaterial?.id,
@@ -317,16 +314,19 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     }
   }, [open, mode, rawMaterial, reset])
 
+  // Las tarifas vigentes del detalle FRESCO de este insumo (D3); null mientras carga o si es de otro.
+  const tarifasVigentes = useMemo<TarifaVigente[] | null>(() => {
+    if (cargandoDetalle || !rawMaterialDetail) return null
+    const detail = rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail
+    if (detail?.id !== rawMaterial?.id || !Array.isArray(detail?.supplierPricing)) return null
+    return detail.supplierPricing.filter((sp: any) => sp.active && sp.supplier).map((sp: any) => ({ supplierId: sp.supplier.id }))
+  }, [cargandoDetalle, rawMaterialDetail, rawMaterial?.id])
+
   // Pre-populate suppliers when raw material detail loads (has supplierPricing)
   useEffect(() => {
     if (mode === 'edit' && rawMaterialDetail) {
       const detail = rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail
       if (detail?.supplierPricing && Array.isArray(detail.supplierPricing)) {
-        tarifasAlAbrir.current = {
-          id: detail.id,
-          vigentes: detail.supplierPricing.filter((sp: any) => sp.active && sp.supplier),
-          costo: detail.costPerUnit ?? rawMaterial?.costPerUnit ?? null,
-        }
         const existing = detail.supplierPricing
           .filter((sp: any) => sp.active && sp.supplier)
           .map((sp: any) => ({ value: sp.supplier.id, label: sp.supplier.name }))
@@ -394,13 +394,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     mutationFn: (data: UpdateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.update(venueId, rawMaterial!.id, data),
     onSuccess: async () => {
       if (selectedSuppliers.length > 0) {
-        // Sólo las del insumo que se está editando: la ficha se queda montada entre aperturas.
-        const al = tarifasAlAbrir.current?.id === rawMaterial!.id ? tarifasAlAbrir.current : null
-        const nuevos = proveedoresQueRecibenTarifa(
-          selectedSuppliers.map(s => s.value),
-          al?.vigentes ?? null,
-          { tocoElCosto: costoElegido.current, anterior: al?.costo, nuevo: Number(watch('costPerUnit')), unidad: watch('unit') },
-        )
+        // D3: sólo el proveedor recién agregado recibe tarifa; con el detalle viejo o cargando no se sabe cuál es nuevo.
+        const nuevos = proveedoresQueRecibenTarifa(selectedSuppliers.map(s => s.value), tarifasVigentes)
         await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'), nuevos)
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
@@ -655,7 +650,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             onChange={setSelectedSuppliers}
             placeholder={t('rawMaterials.fields.suppliersPlaceholder')}
             emptyText={t('rawMaterials.fields.noSuppliersFound')}
-            isLoading={isSuppliersLoading}
+            isLoading={isSuppliersLoading || (mode === 'edit' && tarifasVigentes === null)}
+            disabled={mode === 'edit' && tarifasVigentes === null}
           />
           <p className="text-xs text-muted-foreground mt-2">{t('rawMaterials.fields.suppliersHint')}</p>
         </section>
