@@ -1,8 +1,9 @@
 /**
  * hz:35560d5d:D1: «Recibir» (y «Despachar», «Cerrar diferencia») mandaba una llave nueva en CADA envío. Si la respuesta se perdía
  * y la persona volvía a tocar «Confirmar», o daba doble clic, una recepción parcial entraba dos veces al inventario.
- * Regla: la llave vive con el ENVÍO, desde «Confirmar» hasta una respuesta clara del SERVIDOR. Mientras siga en duda, volver a
- * confirmar —en la misma ventana o al volver a abrirla— lleva la misma llave y lo que se mandó. Con la respuesta clara, otra llave.
+ * Regla (v3): la ventana nace con su llave y con la versión del traslado que vio la persona, y no cambian mientras siga abierta:
+ * «Confirmar» otra vez repite las dos. Volver a abrirla es otra captura (otra llave, la versión de ese momento); si la persona vuelve
+ * a capturar lo mismo sobre «Recibido» ya al día, el SERVIDOR pregunta «¿Son otras?».
  *
  * La pantalla y TanStack son de verdad: sólo se finge la red (`@/api`) y quién mira.
  */
@@ -18,7 +19,7 @@ const red = vi.hoisted(() => ({
   lecturas: 0,
   envios: [] as Array<{ url: string; llave: string | undefined; cuerpo: unknown }>,
   /** Qué contesta cada envío, en orden; sin respuesta preparada, éxito con el traslado. */
-  respuestas: [] as Array<'perdida' | 'rechazo' | 'ok' | (() => Promise<never>)>,
+  respuestas: [] as Array<'perdida' | 'rechazo' | 'cambio' | 'repetida' | 'ok' | (() => Promise<never>)>,
 }))
 
 vi.mock('@/api', () => {
@@ -32,6 +33,19 @@ vi.mock('@/api', () => {
       const respuesta = red.respuestas.shift() ?? 'ok'
       if (respuesta === 'perdida') throw Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
       if (respuesta === 'rechazo') throw Object.assign(new Error('400'), { response: { status: 400, data: { message: 'La cantidad excede lo despachado' } } })
+      if (respuesta === 'cambio')
+        throw Object.assign(new Error('409'), { response: { status: 409, data: { code: 'TRANSFER_CHANGED', message: 'Este traslado cambió mientras capturabas' } } })
+      if (respuesta === 'repetida')
+        throw Object.assign(new Error('409'), {
+          response: {
+            status: 409,
+            data: {
+              code: 'RECEIVE_LOOKS_REPEATED',
+              message: '¿Son otras?',
+              details: { repetidos: [{ itemId: 'item-1', nombre: 'Harina', cantidad: 4, unidad: 'KILOGRAM', recibidoEn: new Date().toISOString(), por: 'Ana' }] },
+            },
+          },
+        })
       if (typeof respuesta === 'function') return respuesta()
       return { data: { success: true, data: red.traslado } }
     },
@@ -45,7 +59,7 @@ vi.mock('@/hooks/use-current-venue', async original => ({
 }))
 vi.mock('@/utils/datetime', async original => ({
   ...(await original<typeof import('@/utils/datetime')>()),
-  useVenueDateTime: () => ({ formatDate: (d: string) => d, formatDateTime: (d: string) => d }),
+  useVenueDateTime: () => ({ formatDate: (d: string) => d, formatDateTime: (d: string) => d, formatTime: (d: string) => d }),
 }))
 vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
@@ -63,9 +77,10 @@ import InterVenueTransferDetailPage from '@/pages/Inventory/InterVenueTransfers/
 
 const sucursal = (id: string) => ({ id, name: id, operationalRole: 'STORE' as const })
 
-function traslado(status: string, recibido = '0') {
+function traslado(status: string, recibido = '0', version = 3) {
   return {
     id: 't1',
+    version,
     number: 'TR-0001',
     externalReference: null,
     mode: 'PULL',
@@ -139,8 +154,10 @@ afterEach(() => {
   onlineManager.setOnline(true)
 })
 
-describe('Recibir un traslado desde el panel: la misma ventana lleva la misma llave (hz:35560d5d:D1)', () => {
-  it('tocar «Confirmar» otra vez tras perder la respuesta manda la MISMA llave', async () => {
+const cuerpo = (n: number) => red.envios[n].cuerpo as Record<string, unknown>
+
+describe('Recibir un traslado desde el panel: la misma ventana lleva la misma llave y la misma versión (hz:35560d5d:D1)', () => {
+  it('tocar «Confirmar» otra vez tras perder la respuesta manda la MISMA llave, la misma versión y lo mismo', async () => {
     red.respuestas = ['perdida', 'ok']
     pintar()
     await abrirRecibir()
@@ -152,7 +169,8 @@ describe('Recibir un traslado desde el panel: la misma ventana lleva la misma ll
     await waitFor(() => expect(red.envios).toHaveLength(2))
     expect(red.envios[0].llave).toBeTruthy()
     expect(red.envios[1].llave).toBe(red.envios[0].llave)
-    expect(red.envios[1].cuerpo).toEqual(red.envios[0].cuerpo)
+    expect(cuerpo(0)).toMatchObject({ expectedVersion: 3, items: [{ itemId: 'item-1', quantity: 4 }] })
+    expect(cuerpo(1)).toEqual(cuerpo(0))
   })
 
   it('doble clic: los dos envíos llevan la misma llave', async () => {
@@ -168,33 +186,86 @@ describe('Recibir un traslado desde el panel: la misma ventana lleva la misma ll
     for (const envio of red.envios) expect(envio.llave).toBe(red.envios[0].llave)
   })
 
-  it('si falla, la página vuelve a leer el traslado: al cerrar y volver a abrir se ve lo que sí entró', async () => {
-    red.respuestas = ['perdida']
+  it('si la respuesta se pierde y la relectura trae el traslado ya cambiado, la ventana no se mueve: mismo tope, misma versión (Codex r2 #3)', async () => {
+    red.respuestas = ['perdida', 'ok']
     pintar()
     await abrirRecibir()
     const lecturasAntes = red.lecturas
+    // Sí había entrado: la relectura trae «Recibido» 4 y la versión 4.
+    red.traslado = traslado('PARTIALLY_RECEIVED', '4', 4)
     confirmar()
     await waitFor(() => expect(red.lecturas).toBeGreaterThan(lecturasAntes))
+    await waitFor(() => expect(screen.getByText('interVenueTransfers.form.changedWhileOpen')).toBeInTheDocument())
+    const campo = screen.getByLabelText('interVenueTransfers.form.quantity') as HTMLInputElement
+    expect(campo.value).toBe('4')
+    expect(campo.getAttribute('max')).toBe('10')
+    confirmar()
+    await waitFor(() => expect(red.envios).toHaveLength(2))
+    expect(red.envios[1].llave).toBe(red.envios[0].llave)
+    expect(cuerpo(1)).toEqual(cuerpo(0))
   })
 
-  it('con el envío en duda, volver a abrir la ventana repite la llave y lo que se mandó, sin el tope de «Disponible»', async () => {
+  it('volver a abrir la ventana es otra captura: otra llave y la versión de ese momento (Codex r2 #2)', async () => {
     red.respuestas = ['perdida', 'ok']
+    pintar()
+    await abrirRecibir()
+    // Sí había entrado: la relectura que sigue al error trae la versión 4.
+    red.traslado = traslado('PARTIALLY_RECEIVED', '4', 4)
+    confirmar()
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    await screen.findByText('interVenueTransfers.form.changedWhileOpen')
+    fireEvent.click(screen.getByRole('button', { name: /interVenueTransfers.actions.back/ }))
+    await waitFor(() => expect(screen.queryByLabelText('interVenueTransfers.form.quantity')).toBeNull())
+    await abrirRecibir('4')
+    confirmar()
+    await waitFor(() => expect(red.envios).toHaveLength(2))
+    expect(red.envios[1].llave).toBeTruthy()
+    expect(red.envios[1].llave).not.toBe(red.envios[0].llave)
+    expect(cuerpo(1)).toMatchObject({ expectedVersion: 4 })
+  })
+
+  it('«¿Son otras?»: la pregunta sale sin cerrar la ventana; «Sí, llegaron otras» manda lo mismo, con la misma llave y la confirmación', async () => {
+    red.respuestas = ['repetida', 'ok']
+    pintar()
+    await abrirRecibir()
+    confirmar()
+    await screen.findByText('interVenueTransfers.repeated.title')
+    expect(screen.getByLabelText('interVenueTransfers.form.quantity')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'interVenueTransfers.repeated.confirm' }))
+    await waitFor(() => expect(red.envios).toHaveLength(2))
+    expect(red.envios[1].llave).toBe(red.envios[0].llave)
+    expect(cuerpo(1)).toEqual({ ...cuerpo(0), confirmarRepetida: true })
+    await waitFor(() => expect(screen.queryByLabelText('interVenueTransfers.form.quantity')).toBeNull())
+  })
+
+  it('«¿Son otras?» → «Volver» sólo cierra la pregunta: no manda nada y la captura sigue', async () => {
+    red.respuestas = ['repetida']
+    pintar()
+    await abrirRecibir()
+    confirmar()
+    await screen.findByText('interVenueTransfers.repeated.title')
+    fireEvent.click(screen.getByRole('button', { name: 'interVenueTransfers.repeated.back' }))
+    await waitFor(() => expect(screen.queryByText('interVenueTransfers.repeated.title')).toBeNull())
+    expect(red.envios).toHaveLength(1)
+    expect((screen.getByLabelText('interVenueTransfers.form.quantity') as HTMLInputElement).value).toBe('4')
+  })
+
+  it('409 «el traslado cambió»: se cierra la ventana para ver cómo quedó', async () => {
+    red.respuestas = ['cambio']
     pintar()
     await abrirRecibir()
     confirmar()
     await waitFor(() => expect(red.envios).toHaveLength(1))
-    // Sí había entrado: al volver a leer, «Disponible» ya es 6.
-    red.traslado = traslado('PARTIALLY_RECEIVED', '4')
-    fireEvent.click(screen.getByRole('button', { name: /interVenueTransfers.actions.back/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /interVenueTransfers.actions.receive/ }))
-    const cantidad = (await screen.findByLabelText('interVenueTransfers.form.quantity')) as HTMLInputElement
-    expect(cantidad.value).toBe('4')
-    expect(cantidad.getAttribute('max')).toBeNull()
-    expect(screen.getByText('interVenueTransfers.form.finishUncertain')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByLabelText('interVenueTransfers.form.quantity')).toBeNull())
+  })
+
+  it('un rechazo claro del SERVIDOR (400) deja la ventana abierta con lo capturado', async () => {
+    red.respuestas = ['rechazo']
+    pintar()
+    await abrirRecibir('4')
     confirmar()
-    await waitFor(() => expect(red.envios).toHaveLength(2))
-    expect(red.envios[1].llave).toBe(red.envios[0].llave)
-    expect(red.envios[1].cuerpo).toEqual(red.envios[0].cuerpo)
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    expect((screen.getByLabelText('interVenueTransfers.form.quantity') as HTMLInputElement).value).toBe('4')
   })
 
   it('tras registrarse, la siguiente ventana es otra recepción: otra llave', async () => {
@@ -211,31 +282,17 @@ describe('Recibir un traslado desde el panel: la misma ventana lleva la misma ll
     expect(red.envios[1].llave).not.toBe(red.envios[0].llave)
   })
 
-  it('un rechazo claro del SERVIDOR cierra ese envío: al volver a abrir, otra llave y la captura de siempre', async () => {
-    red.respuestas = ['rechazo', 'ok']
-    pintar()
-    await abrirRecibir('4')
-    confirmar()
-    await waitFor(() => expect(red.envios).toHaveLength(1))
-    fireEvent.click(screen.getByRole('button', { name: /interVenueTransfers.actions.back/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /interVenueTransfers.actions.receive/ }))
-    expect(((await screen.findByLabelText('interVenueTransfers.form.quantity')) as HTMLInputElement).value).toBe('10')
-    expect(screen.queryByText('interVenueTransfers.form.finishUncertain')).toBeNull()
-    confirmar()
-    await waitFor(() => expect(red.envios).toHaveLength(2))
-    expect(red.envios[1].llave).not.toBe(red.envios[0].llave)
-  })
-
-  it('sin red no se queda en pausa para mandarse solo después: sale y queda en duda', async () => {
+  it('sin red no se queda en pausa para mandarse solo después: sale y la ventana sigue abierta', async () => {
     red.respuestas = ['perdida']
     pintar()
     await abrirRecibir()
     onlineManager.setOnline(false)
     confirmar()
     await waitFor(() => expect(red.envios).toHaveLength(1))
+    expect(screen.getByLabelText('interVenueTransfers.form.quantity')).toBeInTheDocument()
   })
 
-  it('«Despachar» otra vez tras perder la respuesta repite la llave', async () => {
+  it('«Despachar» otra vez tras perder la respuesta repite la llave y la versión', async () => {
     red.traslado = traslado('APPROVED')
     red.venue = { ...red.venue, id: 'origen' }
     red.respuestas = ['perdida', 'ok']
@@ -249,5 +306,7 @@ describe('Recibir un traslado desde el panel: la misma ventana lleva la misma ll
     await waitFor(() => expect(red.envios).toHaveLength(2))
     expect(red.envios[0].url).toMatch(/\/dispatch$/)
     expect(red.envios[1].llave).toBe(red.envios[0].llave)
+    expect(cuerpo(0)).toMatchObject({ expectedVersion: 3 })
+    expect(cuerpo(1)).toEqual(cuerpo(0))
   })
 })

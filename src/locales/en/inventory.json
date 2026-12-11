@@ -1566,9 +1566,8 @@
       "shortfallRequired": "Explain why less than requested is being dispatched.",
       "reasonRequired": "Enter a reason with at least 3 characters.",
       "exceedsPending": "The quantity exceeds the balance available for this reason.",
-      "changedWhileOpen": "This transfer changed while you were entering it. Check «Available» before confirming.",
+      "changedWhileOpen": "This transfer changed while you were entering it. If you had already tapped \"Confirm\", tap it again: it won't be added twice.",
       "greaterThanZero": "Enter a quantity greater than 0.",
-      "finishUncertain": "Your previous submission wasn't confirmed. Tap «Confirm» to finish it: if it already went through, it won't be recorded twice.",
       "nothingToSubmit": "Enter at least one quantity greater than 0.",
       "zeroSkips": {
         "receive": "If nothing arrived for an item, leave it at 0: it is not recorded.",
@@ -1646,6 +1645,14 @@
       "actionSuccess": "The transfer was updated.",
       "actionError": "The transfer could not be updated.",
       "actionUncertain": "We couldn't tell if it was saved. Tap «Confirm» again: if it already went through, it won't be recorded twice."
+    },
+    "repeated": {
+      "title": "Are these new ones?",
+      "line": "{{minutos}} min ago, at {{hora}}, {{cantidad}} {{unidad}} of {{item}} were already received.",
+      "lineBy": "{{minutos}} min ago, at {{hora}}, {{por}} already received {{cantidad}} {{unidad}} of {{item}}.",
+      "hint": "If they are the same ones, go back and close the window: they are already in \"Received\".",
+      "back": "Go back",
+      "confirm": "Yes, more arrived"
     }
   },
   "presentations": {
