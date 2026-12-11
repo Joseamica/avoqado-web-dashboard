@@ -250,6 +250,32 @@ describe('Recibir un traslado desde el panel: la misma ventana lleva la misma ll
     expect((screen.getByLabelText('interVenueTransfers.form.quantity') as HTMLInputElement).value).toBe('4')
   })
 
+  it.each([
+    ['un 409 «el traslado cambió»', 'cambio'],
+    ['un éxito', 'ok'],
+  ] as const)('%s tardío de una ventana ya cerrada no cierra la ventana nueva ni toca lo capturado (Codex r3 #3)', async (_caso, final) => {
+    let soltar!: () => void
+    const lenta = () =>
+      new Promise<never>((resolver, rechazar) => {
+        soltar = () =>
+          final === 'ok'
+            ? (resolver as (v: unknown) => void)({ data: { success: true, data: red.traslado } })
+            : rechazar(Object.assign(new Error('409'), { response: { status: 409, data: { code: 'TRANSFER_CHANGED', message: 'cambió' } } }))
+      })
+    red.respuestas = [lenta as () => Promise<never>]
+    pintar()
+    await abrirRecibir()
+    confirmar()
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    // ENCARGADO toca «Volver» con el envío en el aire y abre otra captura.
+    fireEvent.click(screen.getByRole('button', { name: /interVenueTransfers.actions.back/ }))
+    await waitFor(() => expect(screen.queryByLabelText('interVenueTransfers.form.quantity')).toBeNull())
+    await abrirRecibir('2')
+    await act(async () => soltar())
+    await waitFor(() => expect(screen.getByRole('button', { name: /interVenueTransfers.actions.confirm/ })).toBeEnabled())
+    expect((screen.getByLabelText('interVenueTransfers.form.quantity') as HTMLInputElement).value).toBe('2')
+  })
+
   it('409 «el traslado cambió»: se cierra la ventana para ver cómo quedó', async () => {
     red.respuestas = ['cambio']
     pintar()

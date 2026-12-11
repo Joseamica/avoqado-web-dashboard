@@ -1650,7 +1650,7 @@
       "title": "¿Son otras?",
       "line": "Hace {{minutos}} min, a las {{hora}}, ya se recibieron {{cantidad}} {{unidad}} de {{item}}.",
       "lineBy": "Hace {{minutos}} min, a las {{hora}}, {{por}} ya recibió {{cantidad}} {{unidad}} de {{item}}.",
-      "hint": "Si son las mismas, toca «Volver» y cierra la ventana: ya están en «Recibido».",
+      "hint": "Si son las mismas, toca «Volver» y pon esas cantidades en 0: ya están en «Recibido». Lo demás sí se registra al confirmar.",
       "back": "Volver",
       "confirm": "Sí, llegaron otras"
     }

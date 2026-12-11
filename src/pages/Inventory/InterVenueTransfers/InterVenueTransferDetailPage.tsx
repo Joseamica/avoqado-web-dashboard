@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Controller, useFieldArray, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -341,7 +341,14 @@ export default function InterVenueTransferDetailPage() {
   const [operation, setOperation] = useState<OperationKind | null>(null)
   // «¿Son otras?» (hz:35560d5d:D1, la misma regla que compras, founder 8-dic «A»): el SERVIDOR vio esa misma cantidad recibida hace
   // minutos. «Volver» sólo cierra la pregunta (la captura sigue en la ventana); «Sí, llegaron otras» manda el mismo envío confirmado.
-  const [repetida, setRepetida] = useState<{ renglones: RenglonRepetido[]; envio: EnvioDeLaVentana } | null>(null)
+  const [repetida, setRepetida] = useState<{ renglones: RenglonRepetido[]; envio: EnvioDeLaVentana & { ventana: number } } | null>(null)
+  // Cada ventana que se abre lleva su número: la respuesta de un envío sólo toca SU ventana (Codex r3 #3). Si la persona tocó «Volver»
+  // con el envío en el aire y abrió otra, la respuesta tardía de la primera sólo relee el traslado; no cierra ni avisa sobre la nueva.
+  const ventanaRef = useRef(0)
+  const abrirVentana = (kind: OperationKind | null) => {
+    ventanaRef.current += 1
+    setOperation(kind)
+  }
   const { formatUnitWithQuantity } = useUnitTranslation()
 
   const transferQuery = useQuery({
@@ -355,7 +362,7 @@ export default function InterVenueTransferDetailPage() {
     // Sin red no se queda en pausa para mandarse solo después (eso es TanStack con `online`): falla y la ventana sigue abierta.
     networkMode: 'always',
     mutationFn: async (
-      action: { kind: 'approve' | DecisionKind; reason?: string } | ({ kind: OperationKind } & EnvioDeLaVentana),
+      action: { kind: 'approve' | DecisionKind; reason?: string } | ({ kind: OperationKind; ventana: number } & EnvioDeLaVentana),
     ) => {
       if (!venueId || !transferId) throw new Error('missing transfer context')
       if (action.kind === 'approve') return interVenueTransferService.approve(venueId, transferId)
@@ -384,9 +391,10 @@ export default function InterVenueTransferDetailPage() {
         })),
       }, action.llave, vio)
     },
-    onSuccess: () => {
+    onSuccess: (_data, action) => {
       void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfer', venueId, transferId] })
       void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfers'] })
+      if ('ventana' in action && action.ventana !== ventanaRef.current) return
       setDecision(null)
       setOperation(null)
       setRepetida(null)
@@ -395,6 +403,7 @@ export default function InterVenueTransferDetailPage() {
     onError: (error, action) => {
       // Lo que sí entró se ve al volver a leer, detrás de la ventana (hz:35560d5d:D1).
       void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfer', venueId, transferId] })
+      if ('ventana' in action && action.ventana !== ventanaRef.current) return
       const codigo = codigoDe(error)
       const renglones = action.kind === 'receive' && codigo === 'RECEIVE_LOOKS_REPEATED' ? repetidosDe(error) : null
       if (renglones && action.kind === 'receive') {
@@ -483,17 +492,17 @@ export default function InterVenueTransferDetailPage() {
             )}
             {isSource && transfer.status === 'APPROVED' && (
               <PermissionGate permission="inventory-transfers:dispatch">
-                <Button onClick={() => setOperation('dispatch')}><Send className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.dispatch')}</Button>
+                <Button onClick={() => abrirVentana('dispatch')}><Send className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.dispatch')}</Button>
               </PermissionGate>
             )}
             {isDestination && (transfer.status === 'IN_TRANSIT' || transfer.status === 'PARTIALLY_RECEIVED') && canReceive && (
               <PermissionGate permission="inventory-transfers:receive">
-                <Button onClick={() => setOperation('receive')}><PackageCheck className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.receive')}</Button>
+                <Button onClick={() => abrirVentana('receive')}><PackageCheck className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.receive')}</Button>
               </PermissionGate>
             )}
             {isDestination && (transfer.status === 'IN_TRANSIT' || transfer.status === 'PARTIALLY_RECEIVED') && canResolveVariance && (
               <PermissionGate permission="inventory-transfers:receive">
-                <Button variant="outline" onClick={() => setOperation('variance')}><CircleAlert className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.variance')}</Button>
+                <Button variant="outline" onClick={() => abrirVentana('variance')}><CircleAlert className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.variance')}</Button>
               </PermissionGate>
             )}
             {canCancel && (
@@ -601,8 +610,8 @@ export default function InterVenueTransferDetailPage() {
             transfer={transfer}
             open
             pending={actionMutation.isPending}
-            onClose={() => setOperation(null)}
-            onSubmit={envio => actionMutation.mutate({ kind: operation, ...envio })}
+            onClose={() => abrirVentana(null)}
+            onSubmit={envio => actionMutation.mutate({ kind: operation, ...envio, ventana: ventanaRef.current })}
           />
         )}
         <AlertDialog open={!!repetida} onOpenChange={abierta => !abierta && setRepetida(null)}>

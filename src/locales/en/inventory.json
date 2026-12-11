@@ -1650,7 +1650,7 @@
       "title": "Are these new ones?",
       "line": "{{minutos}} min ago, at {{hora}}, {{cantidad}} {{unidad}} of {{item}} were already received.",
       "lineBy": "{{minutos}} min ago, at {{hora}}, {{por}} already received {{cantidad}} {{unidad}} of {{item}}.",
-      "hint": "If they are the same ones, go back and close the window: they are already in \"Received\".",
+      "hint": "If they are the same ones, go back and set those quantities to 0: they are already in \"Received\". The rest is still recorded when you confirm.",
       "back": "Go back",
       "confirm": "Yes, more arrived"
     }
