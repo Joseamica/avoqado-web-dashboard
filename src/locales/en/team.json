@@ -238,7 +238,17 @@
     },
     "labels": {
       "pin": "Access PIN",
-      "pinNotAssigned": "No PIN assigned in this venue"
+      "pinNotAssigned": "No PIN assigned in this venue",
+      "huella": "Fingerprint",
+      "huellaRegistrada": "Registered on {{fecha}} by {{quien}}. Works on every activated register of the location.",
+      "huellaRegistradaSinNombre": "Registered on {{fecha}}. Works on every activated register of the location.",
+      "huellaQuitar": "Remove",
+      "huellaQuitarConfirmar": "Remove {{nombre}}'s fingerprint? On every register they will have to sign in with their PIN until it is registered again.",
+      "huellaQuitando": "Removing…",
+      "huellaQuitada": "Fingerprint removed",
+      "huellaCambio": "The fingerprint had already changed. Check the profile.",
+      "huellaErrorTitle": "Could not remove the fingerprint",
+      "huellaErrorDesc": "Try again in a moment."
     },
     "errors": {
       "memberNotFoundTitle": "Member not found",
