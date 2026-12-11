@@ -27,12 +27,12 @@ import { useVenueDateTime } from '@/utils/datetime'
 import {
   interVenueTransferService,
   type InterVenueTransferDetail,
-  type InterVenueTransferItem,
   type InterVenueTransferStatus,
   type InterVenueTransferVarianceReason,
 } from '@/services/interVenueTransfer.service'
 
 import { renglonesAMandar } from './renglonesAMandar'
+import { receiptAvailable, varianceAvailable } from './saldosDelTraslado'
 
 type DecisionKind = 'reject' | 'cancel'
 type OperationKind = 'dispatch' | 'receive' | 'variance'
@@ -65,31 +65,6 @@ function statusVariant(status: InterVenueTransferStatus): 'default' | 'secondary
 function errorMessage(error: unknown, fallback: string): string {
   const candidate = error as { response?: { data?: { message?: string } } }
   return candidate.response?.data?.message || fallback
-}
-
-function pendingReceipt(item: InterVenueTransferItem): number {
-  return Math.max(0, Number(item.quantityDispatched) - Number(item.quantityReceived))
-}
-
-function priorVariance(transfer: InterVenueTransferDetail, itemId: string, notDispatched: boolean): number {
-  return transfer.varianceResolutions.reduce(
-    (total, resolution) =>
-      total + resolution.lines
-        .filter(line => line.itemId === itemId && (line.reason === 'NOT_DISPATCHED') === notDispatched)
-        .reduce((lineTotal, line) => lineTotal + Number(line.quantity), 0),
-    0,
-  )
-}
-
-function varianceAvailable(transfer: InterVenueTransferDetail, item: InterVenueTransferItem, reason: InterVenueTransferVarianceReason): number {
-  if (reason === 'NOT_DISPATCHED') {
-    return Math.max(0, Number(item.quantityRequested) - Number(item.quantityDispatched) - priorVariance(transfer, item.id, true))
-  }
-  return Math.max(0, pendingReceipt(item) - priorVariance(transfer, item.id, false))
-}
-
-function receiptAvailable(transfer: InterVenueTransferDetail, item: InterVenueTransferItem): number {
-  return Math.max(0, pendingReceipt(item) - priorVariance(transfer, item.id, false))
 }
 
 function DecisionDialog({
