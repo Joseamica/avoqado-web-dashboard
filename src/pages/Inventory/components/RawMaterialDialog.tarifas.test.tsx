@@ -26,12 +26,13 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) })
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }), Trans: () => null }))
 vi.mock('./RawMaterialPresentationsSection', () => ({ RawMaterialPresentationsSection: () => null }))
-// El selector real (popover + cmdk) no aporta a estas pruebas: uno mínimo enseña lo elegido y deja elegir a C.
+// El selector real (popover + cmdk) no aporta a estas pruebas: uno mínimo enseña lo elegido y deja elegir a C. Lo elegido lleva
+// «elegido:» porque desde D2 cada proveedor también tiene su renglón de precio con su nombre.
 vi.mock('@/components/multi-select-combobox', () => ({
   MultiSelectCombobox: ({ selected, onChange, disabled }: any) => (
     <div>
       {selected.map((s: any) => (
-        <span key={s.value}>{s.label}</span>
+        <span key={s.value}>{`elegido: ${s.label}`}</span>
       ))}
       <button type="button" disabled={disabled} onClick={() => onChange([...selected, { value: 'C', label: 'Proveedor C' }])}>
         elegir C
@@ -70,7 +71,7 @@ async function abrir() {
     </QueryClientProvider>
   )
   const vista = render(ficha())
-  await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+  await waitFor(() => expect(screen.getByText('elegido: Proveedor B')).toBeTruthy())
   return { qc, rerender: (open: boolean) => vista.rerender(ficha(open)) }
 }
 const ligados = () => m.addPricing.mock.calls.map(c => c[1]).sort()
@@ -140,18 +141,18 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
       </QueryClientProvider>
     )
     const { rerender } = render(ficha(harina))
-    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('elegido: Proveedor B')).toBeTruthy())
     fireEvent.click(screen.getByText('elegir C'))
     fireEvent.click(screen.getByText('save'))
     await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
     rerender(ficha(aceite))
-    await waitFor(() => expect(screen.queryByText('Proveedor B')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('elegido: Proveedor B')).toBeNull())
     fireEvent.click(screen.getByText('elegir C')) // en Aceite elige otro (el doble sólo sabe elegir C)
     await act(async () => contestar({ data: { data: harina } }))
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(m.addPricing.mock.calls[0][2].rawMaterialId).toBe('rm1')
     expect(cerrar).not.toHaveBeenCalled()
-    expect(screen.getByText('Proveedor C')).toBeTruthy() // lo elegido en Aceite sigue ahí
+    expect(screen.getByText('elegido: Proveedor C')).toBeTruthy() // lo elegido en Aceite sigue ahí
   })
 
   it('Harina → Aceite: mientras llega la ficha de Aceite, guardar no liga a A ni B en Aceite (Codex r3 #2, r4 #2)', async () => {
@@ -167,9 +168,9 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
       </QueryClientProvider>
     )
     const { rerender } = render(ficha(harina))
-    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('elegido: Proveedor B')).toBeTruthy())
     rerender(ficha(aceite))
-    await waitFor(() => expect(screen.queryByText('Proveedor B')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('elegido: Proveedor B')).toBeNull())
     fireEvent.click(screen.getByText('save'))
     await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
     expect(m.update.mock.calls[0][1]).toBe('rm2')
@@ -185,7 +186,7 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     await recargar(qc)
     await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
     await new Promise(r => setTimeout(r, 30))
-    expect(screen.getByText('Proveedor C')).toBeTruthy()
+    expect(screen.getByText('elegido: Proveedor C')).toBeTruthy()
     fireEvent.click(screen.getByText('save'))
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(ligados()).toEqual(['C'])
@@ -198,7 +199,7 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     await recargar(qc)
     await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
     await new Promise(r => setTimeout(r, 30))
-    expect(screen.getByText('Proveedor C')).toBeTruthy()
+    expect(screen.getByText('elegido: Proveedor C')).toBeTruthy()
     fireEvent.click(screen.getByText('save'))
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(ligados()).toEqual(['C'])
@@ -220,8 +221,8 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(ligados()).toEqual(['C'])
     await act(async () => soltar({ data: { ...harina, supplierPricing: tarifas } }))
-    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
-    expect(screen.getByText('Proveedor C')).toBeTruthy()
+    await waitFor(() => expect(screen.getByText('elegido: Proveedor B')).toBeTruthy())
+    expect(screen.getByText('elegido: Proveedor C')).toBeTruthy()
   })
 
   it('guardar Harina con C, cerrar y volver a abrir Harina antes de que conteste: la respuesta vieja no cierra la ficha nueva (r6 #1)', async () => {
@@ -237,13 +238,13 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
       </QueryClientProvider>
     )
     const { rerender } = render(ficha(true))
-    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('elegido: Proveedor B')).toBeTruthy())
     fireEvent.click(screen.getByText('elegir C'))
     fireEvent.click(screen.getByText('save'))
     await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
     rerender(ficha(false))
     rerender(ficha(true))
-    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('elegido: Proveedor B')).toBeTruthy())
     await act(async () => contestar({ data: { data: harina } }))
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(m.addPricing.mock.calls[0][1]).toBe('C')
@@ -255,16 +256,16 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     fireEvent.click(screen.getByText('elegir C'))
     m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[1]] } })
     await recargar(qc)
-    await waitFor(() => expect(screen.queryByText('Proveedor A')).toBeNull())
-    expect(screen.getByText('Proveedor B')).toBeTruthy()
-    expect(screen.getByText('Proveedor C')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('elegido: Proveedor A')).toBeNull())
+    expect(screen.getByText('elegido: Proveedor B')).toBeTruthy()
+    expect(screen.getByText('elegido: Proveedor C')).toBeTruthy()
   })
 
   it('cerrar y volver a abrir el mismo insumo enseña sus proveedores (caché)', async () => {
     const { rerender } = await abrir()
     rerender(false)
     rerender(true)
-    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
-    expect(screen.getByText('Proveedor A')).toBeTruthy()
+    await waitFor(() => expect(screen.getByText('elegido: Proveedor B')).toBeTruthy())
+    expect(screen.getByText('elegido: Proveedor A')).toBeTruthy()
   })
 })

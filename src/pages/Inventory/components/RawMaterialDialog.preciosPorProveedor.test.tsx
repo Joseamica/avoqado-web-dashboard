@@ -1,0 +1,168 @@
+/**
+ * hz:b3f543f2:D2 · El DUEÑO ve y cambia el precio de compra de CADA proveedor en el editor del insumo, y si un precio no se guarda lo ve.
+ * «Harina» (costo $20/kg) con A a $20 y B a $25.50. Cambiar B manda la tarifa que se vio (`replacesPricingId`); el SERVIDOR decide si
+ * sigue vigente (supplier.tarifaCambiarPrecio.test.ts). Un agregado (C) nace con lo que se tecleó, o con el costo.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { RawMaterialDialog } from './RawMaterialDialog'
+
+const m = vi.hoisted(() => ({
+  getById: vi.fn(),
+  update: vi.fn(),
+  addPricing: vi.fn(),
+  toast: vi.fn(),
+  venue: { venueId: 'v1', venueSlug: 'mi-negocio', fullBasePath: '/venues/mi-negocio', venue: { id: 'v1', name: 'Mi negocio' } },
+}))
+vi.mock('@/services/inventory.service', () => ({
+  rawMaterialsApi: { getById: m.getById, update: m.update, create: vi.fn(), generateSku: vi.fn() },
+}))
+vi.mock('@/services/supplier.service', () => ({
+  supplierService: { getSuppliers: vi.fn(async () => ({ data: [] })), addPricing: m.addPricing },
+}))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }), Trans: () => null }))
+vi.mock('./RawMaterialPresentationsSection', () => ({ RawMaterialPresentationsSection: () => null }))
+vi.mock('@/components/multi-select-combobox', () => ({
+  MultiSelectCombobox: ({ selected, onChange }: any) => (
+    <button type="button" onClick={() => onChange([...selected, { value: 'C', label: 'Proveedor C' }])}>
+      elegir C
+    </button>
+  ),
+}))
+
+const harina = {
+  id: 'rm1',
+  name: 'Harina',
+  sku: 'HAR-001',
+  category: 'GRAINS',
+  unit: 'KILOGRAM',
+  currentStock: 0,
+  minimumStock: 0,
+  reorderPoint: 0,
+  maximumStock: null,
+  costPerUnit: 20,
+  perishable: false,
+  active: true,
+} as any
+const tarifa = (id: string, proveedor: string, precio: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  supplierId: proveedor,
+  pricePerUnit: precio,
+  unit: 'KILOGRAM',
+  active: true,
+  supplier: { id: proveedor, name: `Proveedor ${proveedor}` },
+  ...extra,
+})
+const tarifas = [tarifa('tA', 'A', '20'), tarifa('tB', 'B', '25.5')]
+const precio = (p: string) => document.getElementById(`supplier-price-${p}`) as HTMLInputElement
+
+async function abrir(ligadas = tarifas) {
+  m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: ligadas } })
+  m.update.mockResolvedValue({ data: { data: harina } })
+  m.addPricing.mockResolvedValue({})
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <RawMaterialDialog open onOpenChange={() => undefined} mode="edit" rawMaterial={harina} />
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(precio('B')).toBeTruthy())
+  return qc
+}
+const guardar = () => fireEvent.click(screen.getByText('save'))
+
+beforeEach(() => vi.clearAllMocks())
+
+describe('Insumo · precio propio de cada proveedor (D2)', () => {
+  it('enseña el precio de cada proveedor ligado: A $20 y B $25.50', async () => {
+    await abrir()
+    expect(precio('A').value).toBe('20')
+    expect(precio('B').value).toBe('25.5')
+  })
+
+  it('🔴 cambiar B a $28 guarda sólo B, con la tarifa que se vio; A no se toca', async () => {
+    await abrir()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][1]).toBe('B')
+    const dto = m.addPricing.mock.calls[0][2]
+    expect(dto).toMatchObject({ rawMaterialId: 'rm1', pricePerUnit: 28, unit: 'KILOGRAM', replacesPricingId: 'tB' })
+    expect(dto.onlyIfMissing).toBeUndefined()
+  })
+
+  it('teclear el mismo precio que ya tenía no manda nada', async () => {
+    await abrir()
+    fireEvent.change(precio('B'), { target: { value: '25.50' } })
+    guardar()
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
+  })
+
+  it('un proveedor agregado (C) nace con el precio que tecleó el DUEÑO, «sólo si no tiene»', async () => {
+    await abrir()
+    fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C')).toBeTruthy())
+    fireEvent.change(precio('C'), { target: { value: '18' } })
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][1]).toBe('C')
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 18, onlyIfMissing: true })
+  })
+
+  it('agregado sin precio tecleado: nace con el costo del insumo, como antes', async () => {
+    await abrir()
+    fireEvent.click(screen.getByText('elegir C'))
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+  })
+
+  it('🔴 un precio de $0 frena el guardado ahí mismo: ni el insumo ni el precio se mandan', async () => {
+    await abrir()
+    fireEvent.change(precio('B'), { target: { value: '0' } })
+    expect(screen.getByText('rawMaterials.validation.supplierPricePositive')).toBeTruthy()
+    guardar()
+    await new Promise(r => setTimeout(r, 30))
+    expect(m.update).not.toHaveBeenCalled()
+    expect(m.addPricing).not.toHaveBeenCalled()
+  })
+
+  it('🔴 si el precio no se guarda (otro lo cambió: 409), el DUEÑO lo ve con el nombre del proveedor y el motivo', async () => {
+    await abrir()
+    m.addPricing.mockRejectedValue({
+      response: { status: 409, data: { message: 'El precio de este proveedor cambió mientras editabas: ahora es $26.00.' } },
+    })
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    guardar()
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    const aviso = m.toast.mock.calls.find(c => c[0].variant === 'destructive')![0]
+    expect(aviso.title).toBe('rawMaterials.messages.supplierPriceNotSaved')
+    expect(aviso.description).toContain('ahora es $26.00')
+  })
+
+  it('agregar un proveedor que el SERVIDOR rechaza (un 500) ya no se calla (D3 caso 8)', async () => {
+    await abrir()
+    m.addPricing.mockRejectedValue(new Error('500'))
+    fireEvent.click(screen.getByText('elegir C'))
+    guardar()
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+  })
+
+  it('🔴 si la ficha se recarga mientras el DUEÑO teclea, se manda la tarifa que él vio, no la nueva (así otro cambio no se pisa)', async () => {
+    const qc = await abrir()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0], tarifa('tB2', 'B', '26')] } })
+    await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
+    expect(precio('B').value).toBe('28') // lo tecleado no se borra
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
+  })
+})
