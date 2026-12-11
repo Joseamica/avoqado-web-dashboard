@@ -251,6 +251,8 @@ function OperationDialog({
           <DialogDescription>{t(`interVenueTransfers.confirm.${kind}`)}</DialogDescription>
         </DialogHeader>
         <form id="transfer-operation-form" onSubmit={submit} className="space-y-4" data-tour={`inter-venue-transfer-${kind}-form`}>
+          {/* Mientras se envía no se edita: «Sí, llegaron otras» manda lo que se envió, y es lo que se ve (Codex r4 #3). */}
+          <fieldset disabled={pending} className="space-y-4">
           {fields.map((field, index) => {
             const item = foto.items.find(candidate => candidate.id === field.itemId)!
             const selectedReason = watchedItems[index]?.reason ?? 'OTHER'
@@ -316,6 +318,7 @@ function OperationDialog({
               <Textarea id={`${kind}-notes`} maxLength={2000} {...form.register('notes')} />
             </div>
           )}
+          </fieldset>
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t('interVenueTransfers.actions.back')}</Button>
@@ -349,6 +352,9 @@ export default function InterVenueTransferDetailPage() {
     ventanaRef.current += 1
     setOperation(kind)
   }
+  // Salir de la página (Atrás del navegador) también cierra la ventana: la respuesta pendiente no avisa sobre la de la próxima visita
+  // (Codex r4 #4).
+  useEffect(() => () => void (ventanaRef.current += 1), [])
   const { formatUnitWithQuantity } = useUnitTranslation()
 
   const transferQuery = useQuery({

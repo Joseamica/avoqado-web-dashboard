@@ -20,7 +20,9 @@ const red = vi.hoisted(() => ({
   envios: [] as Array<{ url: string; llave: string | undefined; cuerpo: unknown }>,
   /** Qué contesta cada envío, en orden; sin respuesta preparada, éxito con el traslado. */
   respuestas: [] as Array<'perdida' | 'rechazo' | 'cambio' | 'repetida' | 'ok' | (() => Promise<never>)>,
+  avisos: vi.fn(),
 }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: red.avisos }), toast: red.avisos }))
 
 vi.mock('@/api', () => {
   const cliente = {
@@ -124,8 +126,7 @@ function traslado(status: string, recibido = '0', version = 3) {
   }
 }
 
-function pintar() {
-  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+function pintar(cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
   render(
     <QueryClientProvider client={cliente}>
       <MemoryRouter>
@@ -133,6 +134,7 @@ function pintar() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return cliente
 }
 
 async function abrirRecibir(cantidad = '4') {
@@ -148,6 +150,7 @@ beforeEach(() => {
   red.lecturas = 0
   red.envios = []
   red.respuestas = []
+  red.avisos.mockClear()
 })
 afterEach(() => {
   cleanup()
@@ -274,6 +277,39 @@ describe('Recibir un traslado desde el panel: la misma ventana lleva la misma ll
     await act(async () => soltar())
     await waitFor(() => expect(screen.getByRole('button', { name: /interVenueTransfers.actions.confirm/ })).toBeEnabled())
     expect((screen.getByLabelText('interVenueTransfers.form.quantity') as HTMLInputElement).value).toBe('2')
+  })
+
+  it('salir de la página con el envío en el aire: su respuesta no avisa sobre la captura de la próxima visita (Codex r4 #4)', async () => {
+    let soltar!: () => void
+    const lenta = () =>
+      new Promise<never>(resolver => {
+        soltar = () => (resolver as (v: unknown) => void)({ data: { success: true, data: red.traslado } })
+      })
+    red.respuestas = [lenta as () => Promise<never>]
+    const cliente = pintar()
+    await abrirRecibir()
+    confirmar()
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    // ENCARGADO toca «Atrás» del navegador y vuelve a entrar: otra visita de la página, el mismo cliente de TanStack.
+    cleanup()
+    pintar(cliente)
+    await abrirRecibir('2')
+    await act(async () => soltar())
+    expect(red.avisos).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'interVenueTransfers.messages.actionSuccess' }))
+    expect((screen.getByLabelText('interVenueTransfers.form.quantity') as HTMLInputElement).value).toBe('2')
+  })
+
+  it('mientras se envía no se editan las cantidades: «Sí, llegaron otras» confirma lo que se ve (Codex r4 #3)', async () => {
+    let soltar!: () => void
+    const lenta = () => new Promise<never>((_, rechazar) => (soltar = () => rechazar(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))))
+    red.respuestas = [lenta as () => Promise<never>]
+    pintar()
+    await abrirRecibir()
+    confirmar()
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    expect(screen.getByLabelText('interVenueTransfers.form.quantity')).toBeDisabled()
+    await act(async () => soltar())
+    await waitFor(() => expect(screen.getByLabelText('interVenueTransfers.form.quantity')).toBeEnabled())
   })
 
   it('409 «el traslado cambió»: se cierra la ventana para ver cómo quedó', async () => {
