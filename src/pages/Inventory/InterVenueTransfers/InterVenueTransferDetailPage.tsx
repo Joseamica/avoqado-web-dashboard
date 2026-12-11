@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { esFolioDeOtraOperacion, llaveNueva } from '@/lib/llaveDeEnvio'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -53,6 +54,14 @@ const operationSchema = z.object({
 })
 type OperationValues = z.infer<typeof operationSchema>
 
+/**
+ * hz:35560d5d:D1: un envío de despachar, recibir o cerrar diferencia, desde que se toca «Confirmar» hasta que el SERVIDOR contesta
+ * algo claro (registrado, o un rechazo 4xx). Mientras tanto toda vuelta a confirmar —en la misma ventana o al volver a abrirla— lleva
+ * su llave, y el SERVIDOR devuelve lo ya registrado en vez de sumarlo. `enDuda`: ya falló sin respuesta clara (sin red, 5xx, «en curso»).
+ * Vive en la página: si se recarga, la página vuelve a leer el traslado.
+ */
+type EnvioPendiente = { kind: OperationKind; llave: string; values: OperationValues; enDuda: boolean }
+
 const varianceReasons: InterVenueTransferVarianceReason[] = ['NOT_DISPATCHED', 'DAMAGED', 'LOST_IN_TRANSIT', 'QUANTITY_ERROR', 'OTHER']
 
 function statusVariant(status: InterVenueTransferStatus): 'default' | 'secondary' | 'outline' | 'destructive' {
@@ -65,6 +74,14 @@ function statusVariant(status: InterVenueTransferStatus): 'default' | 'secondary
 function errorMessage(error: unknown, fallback: string): string {
   const candidate = error as { response?: { data?: { message?: string } } }
   return candidate.response?.data?.message || fallback
+}
+
+/** Sin respuesta, 5xx, 408, 429 o el «en curso» del SERVIDOR viejo: no se sabe si entró. Un 4xx es una respuesta clara. */
+function sinRespuestaClara(error: unknown): boolean {
+  const respuesta = (error as { response?: { status?: number; data?: { error?: unknown } } }).response
+  const status = respuesta?.status
+  if (status === undefined) return true
+  return status >= 500 || status === 408 || status === 429 || respuesta?.data?.error === 'IDEMPOTENCY_IN_FLIGHT'
 }
 
 function pendingReceipt(item: InterVenueTransferItem): number {
@@ -138,6 +155,7 @@ function OperationDialog({
   transfer,
   open,
   pending,
+  envio,
   onClose,
   onSubmit,
 }: {
@@ -145,10 +163,16 @@ function OperationDialog({
   transfer: InterVenueTransferDetail
   open: boolean
   pending: boolean
+  /** El envío de esta misma operación que todavía no tiene respuesta clara (hz:35560d5d:D1). */
+  envio: EnvioPendiente | null
   onClose: () => void
-  onSubmit: (values: OperationValues) => void
+  onSubmit: (values: OperationValues, llave: string) => void
 }) {
   const { t } = useTranslation('inventory')
+  // hz:35560d5d:D1: la llave nace con la ventana, salvo que haya un envío de esta operación sin respuesta clara: entonces es la
+  // suya, aunque la ventana se haya cerrado y vuelto a abrir. La llevan el doble clic, el reintento de `api.ts` y el «Confirmar» otra vez.
+  const [llave] = useState(() => envio?.llave ?? llaveNueva())
+  const enDuda = !!envio?.enDuda && envio.llave === llave
   const defaults = useMemo<OperationValues['items']>(() => {
     if (kind === 'dispatch') {
       return transfer.items.map(item => ({ itemId: item.id, quantity: Number(item.quantityRequested), shortfallReason: '' }))
@@ -168,7 +192,9 @@ function OperationDialog({
     return varianceItems
   }, [kind, transfer])
 
-  const form = useForm<OperationValues>({ resolver: zodResolver(operationSchema), defaultValues: { notes: '', items: defaults } })
+  // Con un envío en duda, la ventana se llena con lo que se mandó: confirmarlo otra vez es terminar ESE envío, no capturar otro.
+  const [valoresIniciales] = useState<OperationValues>(() => (enDuda && envio ? envio.values : { notes: '', items: defaults }))
+  const form = useForm<OperationValues>({ resolver: zodResolver(operationSchema), defaultValues: valoresIniciales })
   const { fields } = useFieldArray({ control: form.control, name: 'items' })
   const watchedItems = form.watch('items')
 
@@ -191,7 +217,8 @@ function OperationDialog({
         form.setError(`items.${index}.shortfallReason`, { message: t('interVenueTransfers.form.shortfallRequired') })
         valid = false
       }
-      if (kind === 'variance') {
+      // Al terminar un envío en duda no se mide contra «Disponible»: si ya había entrado, ya no cabe, y el SERVIDOR lo reconoce.
+      if (kind === 'variance' && !enDuda) {
         const reason = value.reason ?? 'OTHER'
         if (value.quantity > varianceAvailable(transfer, item, reason)) {
           form.setError(`items.${index}.quantity`, { message: t('interVenueTransfers.form.exceedsPending') })
@@ -204,7 +231,7 @@ function OperationDialog({
       form.setError('root', { message: t('interVenueTransfers.form.nothingToSubmit') })
       valid = false
     }
-    if (valid) onSubmit({ ...values, items })
+    if (valid) onSubmit({ ...values, items }, llave)
   })
 
   return (
@@ -235,7 +262,7 @@ function OperationDialog({
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor={`${kind}-quantity-${index}`}>{t('interVenueTransfers.form.quantity')}</Label>
-                    <Input id={`${kind}-quantity-${index}`} type="number" min={kind === 'dispatch' ? '0.001' : '0'} max={available} step="0.001" {...form.register(`items.${index}.quantity`)} />
+                    <Input id={`${kind}-quantity-${index}`} type="number" min={kind === 'dispatch' ? '0.001' : '0'} max={enDuda ? undefined : available} step="0.001" {...form.register(`items.${index}.quantity`)} />
                     {form.formState.errors.items?.[index]?.quantity && <p className="text-sm text-destructive">{form.formState.errors.items[index]?.quantity?.message}</p>}
                   </div>
                   {kind === 'variance' && (
@@ -266,7 +293,13 @@ function OperationDialog({
               </div>
             )
           })}
-          {cambioConLaVentanaAbierta && (
+          {enDuda && (
+            <Alert data-tour={`inter-venue-transfer-${kind}-uncertain`}>
+              <CircleAlert className="h-4 w-4" />
+              <AlertDescription>{t('interVenueTransfers.form.finishUncertain')}</AlertDescription>
+            </Alert>
+          )}
+          {cambioConLaVentanaAbierta && !enDuda && (
             <Alert data-tour={`inter-venue-transfer-${kind}-changed`}>
               <CircleAlert className="h-4 w-4" />
               <AlertDescription>{t('interVenueTransfers.form.changedWhileOpen')}</AlertDescription>
@@ -303,6 +336,7 @@ export default function InterVenueTransferDetailPage() {
   const queryClient = useQueryClient()
   const [decision, setDecision] = useState<DecisionKind | null>(null)
   const [operation, setOperation] = useState<OperationKind | null>(null)
+  const [envioPendiente, setEnvioPendiente] = useState<EnvioPendiente | null>(null)
 
   const transferQuery = useQuery({
     queryKey: ['inter-venue-transfer', venueId, transferId],
@@ -312,7 +346,14 @@ export default function InterVenueTransferDetailPage() {
   const transfer = transferQuery.data
 
   const actionMutation = useMutation({
-    mutationFn: async (action: { kind: 'approve' | DecisionKind | OperationKind; reason?: string; values?: OperationValues }) => {
+    // Sin red no se queda en pausa para mandarse solo después (eso es TanStack con `online`): falla y queda en duda (hz:35560d5d:D1).
+    networkMode: 'always',
+    onMutate: action => {
+      const { kind, llave, values } = action
+      if (!llave || !values || (kind !== 'dispatch' && kind !== 'receive' && kind !== 'variance')) return
+      setEnvioPendiente(previo => (previo?.llave === llave ? previo : { kind, llave, values, enDuda: false }))
+    },
+    mutationFn: async (action: { kind: 'approve' | DecisionKind | OperationKind; reason?: string; values?: OperationValues; llave?: string }) => {
       if (!venueId || !transferId) throw new Error('missing transfer context')
       if (action.kind === 'approve') return interVenueTransferService.approve(venueId, transferId)
       if (action.kind === 'reject') return interVenueTransferService.reject(venueId, transferId, action.reason!)
@@ -322,13 +363,13 @@ export default function InterVenueTransferDetailPage() {
           itemId: item.itemId,
           quantity: item.quantity,
           shortfallReason: item.shortfallReason || undefined,
-        })))
+        })), action.llave!)
       }
       if (action.kind === 'receive') {
         return interVenueTransferService.receive(venueId, transferId, {
           notes: action.values!.notes || undefined,
           items: action.values!.items.map(item => ({ itemId: item.itemId, quantity: item.quantity })),
-        })
+        }, action.llave!)
       }
       return interVenueTransferService.resolveVariance(venueId, transferId, {
         notes: action.values!.notes || undefined,
@@ -337,16 +378,33 @@ export default function InterVenueTransferDetailPage() {
           quantity: item.quantity,
           reason: item.reason ?? 'OTHER',
         })),
-      })
+      }, action.llave!)
     },
     onSuccess: () => {
+      setEnvioPendiente(null)
       void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfer', venueId, transferId] })
       void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfers'] })
       setDecision(null)
       setOperation(null)
       toast({ description: t('interVenueTransfers.messages.actionSuccess') })
     },
-    onError: error => toast({ description: errorMessage(error, t('interVenueTransfers.messages.actionError')), variant: 'destructive' }),
+    onError: (error, action) => {
+      // Lo que sí entró se ve al volver a leer, detrás de la ventana (hz:35560d5d:D1).
+      void queryClient.invalidateQueries({ queryKey: ['inter-venue-transfer', venueId, transferId] })
+      const enDuda = !!action.llave && sinRespuestaClara(error)
+      if (action.llave) {
+        // Un rechazo claro (4xx) cierra ese envío: lo siguiente es otra operación. Sin respuesta clara, sigue en duda con su llave.
+        setEnvioPendiente(previo => (previo?.llave !== action.llave ? previo : enDuda ? { ...previo, enDuda: true } : null))
+      }
+      // Esa llave ya se usó con otras cantidades: lo primero sí había entrado. Se cierra la ventana para que se vea cómo quedó.
+      if (esFolioDeOtraOperacion(error)) setOperation(null)
+      toast({
+        description: enDuda
+          ? t('interVenueTransfers.messages.actionUncertain')
+          : errorMessage(error, t('interVenueTransfers.messages.actionError')),
+        variant: 'destructive',
+      })
+    },
   })
 
   const timeline = useMemo(() => {
@@ -537,8 +595,9 @@ export default function InterVenueTransferDetailPage() {
             transfer={transfer}
             open
             pending={actionMutation.isPending}
+            envio={envioPendiente?.kind === operation ? envioPendiente : null}
             onClose={() => setOperation(null)}
-            onSubmit={values => actionMutation.mutate({ kind: operation, values })}
+            onSubmit={(values, llave) => actionMutation.mutate({ kind: operation, values, llave })}
           />
         )}
       </div>

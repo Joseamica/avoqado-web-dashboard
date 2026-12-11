@@ -1566,8 +1566,9 @@
       "shortfallRequired": "Explain why less than requested is being dispatched.",
       "reasonRequired": "Enter a reason with at least 3 characters.",
       "exceedsPending": "The quantity exceeds the balance available for this reason.",
-      "changedWhileOpen": "Someone else updated this transfer while you were entering it. Check «Available» before confirming.",
+      "changedWhileOpen": "This transfer changed while you were entering it. Check «Available» before confirming.",
       "greaterThanZero": "Enter a quantity greater than 0.",
+      "finishUncertain": "Your previous submission wasn't confirmed. Tap «Confirm» to finish it: if it already went through, it won't be recorded twice.",
       "nothingToSubmit": "Enter at least one quantity greater than 0.",
       "zeroSkips": {
         "receive": "If nothing arrived for an item, leave it at 0: it is not recorded.",
@@ -1643,7 +1644,8 @@
       "loadError": "Transfer information could not be loaded.",
       "notFound": "The transfer was not found.",
       "actionSuccess": "The transfer was updated.",
-      "actionError": "The transfer could not be updated."
+      "actionError": "The transfer could not be updated.",
+      "actionUncertain": "We couldn't tell if it was saved. Tap «Confirm» again: if it already went through, it won't be recorded twice."
     }
   },
   "presentations": {

@@ -135,7 +135,11 @@ export interface ConsolidatedInventory {
 }
 
 const base = (venueId: string) => `/api/v1/dashboard/venues/${venueId}/inventory/inter-venue-transfers`
-const mutationHeaders = () => ({ 'Idempotency-Key': crypto.randomUUID() })
+/**
+ * hz:35560d5d:D1: la llave la pone quien llama, una por ventana (`llaveDeEnvio.ts`). Si cada envío inventara la suya, el reintento
+ * tras perder la respuesta (o el doble clic) registraría dos veces una recepción parcial.
+ */
+const conLlave = (idempotencyKey: string) => ({ headers: { 'Idempotency-Key': idempotencyKey } })
 
 export const interVenueTransferService = {
   list: async (
@@ -178,20 +182,26 @@ export const interVenueTransferService = {
     venueId: string,
     transferId: string,
     items: Array<{ itemId: string; quantity: number; shortfallReason?: string }>,
+    idempotencyKey: string,
   ) => {
     const response = await api.post<{ success: boolean; data: InterVenueTransferDetail }>(
       `${base(venueId)}/${transferId}/dispatch`,
       { items },
-      { headers: mutationHeaders() },
+      conLlave(idempotencyKey),
     )
     return response.data.data
   },
 
-  receive: async (venueId: string, transferId: string, input: { notes?: string; items: Array<{ itemId: string; quantity: number }> }) => {
+  receive: async (
+    venueId: string,
+    transferId: string,
+    input: { notes?: string; items: Array<{ itemId: string; quantity: number }> },
+    idempotencyKey: string,
+  ) => {
     const response = await api.post<{ success: boolean; data: InterVenueTransferDetail }>(
       `${base(venueId)}/${transferId}/receive`,
       input,
-      { headers: mutationHeaders() },
+      conLlave(idempotencyKey),
     )
     return response.data.data
   },
@@ -203,11 +213,12 @@ export const interVenueTransferService = {
       notes?: string
       items: Array<{ itemId: string; quantity: number; reason: InterVenueTransferVarianceReason; notes?: string }>
     },
+    idempotencyKey: string,
   ) => {
     const response = await api.post<{ success: boolean; data: InterVenueTransferDetail }>(
       `${base(venueId)}/${transferId}/resolve-variance`,
       input,
-      { headers: mutationHeaders() },
+      conLlave(idempotencyKey),
     )
     return response.data.data
   },

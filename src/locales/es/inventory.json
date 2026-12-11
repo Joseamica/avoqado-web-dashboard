@@ -1566,8 +1566,9 @@
       "shortfallRequired": "Explica por qué se despacha menos de lo solicitado.",
       "reasonRequired": "Escribe un motivo de al menos 3 caracteres.",
       "exceedsPending": "La cantidad supera el saldo disponible para este motivo.",
-      "changedWhileOpen": "Otra persona actualizó este traslado mientras capturabas. Revisa «Disponible» antes de confirmar.",
+      "changedWhileOpen": "Este traslado cambió mientras capturabas. Revisa «Disponible» antes de confirmar.",
       "greaterThanZero": "Escribe una cantidad mayor que 0.",
+      "finishUncertain": "Tu envío anterior no se confirmó. Toca «Confirmar» para terminarlo: si ya había entrado, no se registra dos veces.",
       "nothingToSubmit": "Escribe al menos una cantidad mayor que 0.",
       "zeroSkips": {
         "receive": "Si de un insumo no llegó nada, déjalo en 0: no se registra.",
@@ -1643,7 +1644,8 @@
       "loadError": "No se pudo cargar la información de traslados.",
       "notFound": "No se encontró el traslado.",
       "actionSuccess": "El traslado se actualizó correctamente.",
-      "actionError": "No se pudo actualizar el traslado."
+      "actionError": "No se pudo actualizar el traslado.",
+      "actionUncertain": "No supimos si se guardó. Vuelve a tocar «Confirmar»: si ya había entrado, no se registra dos veces."
     }
   },
   "presentations": {
