@@ -1120,7 +1120,8 @@ function PurchaseOrderForm({
                             <TableCell className="max-w-48 text-sm">
                               {/* Un renglón sin artículo no se guarda: no tiene IVA que enseñar. */}
                               {!estado ? null : ivaConocido(estado) ? (
-                                t(`wizard.ivaCompra.${estado}`)
+                                // hz:e0204fcf:D13: «16 %» no se parte en dos renglones cuando la columna queda angosta.
+                                <span className="whitespace-nowrap">{t(`wizard.ivaCompra.${estado}`)}</span>
                               ) : estado === 'pendiente' ? (
                                 <span className="text-muted-foreground">{t('wizard.ivaPendiente')}</span>
                               ) : estado === 'inactivo' ? (

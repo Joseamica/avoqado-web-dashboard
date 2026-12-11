@@ -178,6 +178,8 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
 
     expect(within(filas()[0]).getByText('Tasa 0 %')).toBeInTheDocument()
     expect(within(filas()[1]).getByText('16 %')).toBeInTheDocument()
+    // D13 (hz:e0204fcf): la tasa no se parte en dos renglones cuando la columna queda angosta.
+    expect(within(filas()[1]).getByText('16 %')).toHaveClass('whitespace-nowrap')
     expect(importeDe('IVA estimado').getByText('$16.00')).toBeInTheDocument()
     expect(importeDe('Total estimado').getByText('$216.00')).toBeInTheDocument()
     expect(screen.queryByText('Añadir impuesto')).not.toBeInTheDocument()
