@@ -54,11 +54,11 @@
       "action": "Delete"
     }
   },
-  "create": {
+  "createMessages": {
     "success": "Supplier created successfully",
     "error": "Failed to create supplier"
   },
-  "update": {
+  "updateMessages": {
     "success": "Supplier updated successfully",
     "error": "Failed to update supplier"
   }

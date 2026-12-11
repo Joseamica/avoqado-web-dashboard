@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { PermissionGate } from '@/components/PermissionGate'
+import { FeatureGate } from '@/components/billing/FeatureGate'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -42,18 +44,32 @@ const STATUS_TONE: Record<InvoiceMatchStatus, 'ok' | 'warn'> = {
   LINES_MISMATCH: 'warn',
 }
 
-export function InvoiceSection({ venueId, purchaseOrderId }: Props) {
+export function InvoiceSection(props: Props) {
+  // Sin la función CFDI, el candado de plan del panel (el mismo de «Facturas sin orden»), con el recuadro borroso detrás.
+  return (
+    <div className="mt-8">
+      <FeatureGate feature="CFDI">
+        <InvoiceSectionBody {...props} />
+      </FeatureGate>
+    </div>
+  )
+}
+
+function InvoiceSectionBody({ venueId, purchaseOrderId }: Props) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { formatCalendarDate: formatDate } = useVenueDateTime()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isReading, setIsReading] = useState(false)
+  // El SERVIDOR pide la función CFDI para leer y subir facturas (doble candado, inventory.routes.ts). Sin ella no se pregunta: el 403
+  // de plan salía como «No tienes permiso…» a un DUEÑO, que tiene todos los permisos (D60).
+  const { hasAccess: cfdi } = useTierFeatureAccess('CFDI')
 
   const invoicesQuery = useQuery({
     queryKey: ['purchase-order-invoices', venueId, purchaseOrderId],
     queryFn: () => purchaseOrderInvoiceService.list(venueId, purchaseOrderId),
-    enabled: !!venueId && !!purchaseOrderId,
+    enabled: !!venueId && !!purchaseOrderId && cfdi,
   })
   const { data: invoices = [], isLoading } = invoicesQuery
 
@@ -101,7 +117,7 @@ export function InvoiceSection({ venueId, purchaseOrderId }: Props) {
   const busy = isReading || attachMutation.isPending
 
   return (
-    <Card className="border-input mt-8">
+    <Card className="border-input">
       <CardContent className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -116,7 +132,7 @@ export function InvoiceSection({ venueId, purchaseOrderId }: Props) {
 
           <PermissionGate permission="inventory:update">
             <input ref={fileInputRef} type="file" accept=".xml,text/xml,application/xml" className="hidden" onChange={handleFile} />
-            <Button variant="outline" size="sm" className="cursor-pointer" disabled={busy} onClick={() => fileInputRef.current?.click()}>
+            <Button variant="outline" size="sm" className="cursor-pointer" disabled={busy || !cfdi} onClick={() => fileInputRef.current?.click()}>
               <Upload className="mr-2 h-4 w-4" />
               {busy ? t('invoices.uploading') : t('invoices.upload')}
             </Button>
