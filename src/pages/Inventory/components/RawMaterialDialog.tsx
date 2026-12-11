@@ -317,6 +317,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   // no borra nada. Codex r5 (founder: «A»): al guardar sólo se ligan los que el DUEÑO AGREGÓ a mano en esta edición (`agregados`),
   // con `onlyIfMissing`; los que ya venían ligados sólo se enseñan, así una tarifa que venció mientras tanto no revive.
   const sesionDeProveedores = useRef<string | null>(null)
+  const aperturas = useRef({ n: 0, abierta: false }) // r6 #1: reabrir el mismo insumo (o «Nuevo» otra vez) es otra sesión
   const agregados = useRef<Set<string>>(new Set())
   const elegirProveedores = (nuevos: { label: string; value: string }[]) => {
     const antes = new Set(selectedSuppliers.map(s => s.value))
@@ -326,7 +327,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     setSelectedSuppliers(nuevos)
   }
   useEffect(() => {
-    const sesion = open ? `${mode}:${rawMaterial?.id ?? ''}` : null
+    if (open && !aperturas.current.abierta) aperturas.current.n += 1
+    aperturas.current.abierta = open
+    const sesion = open ? `${aperturas.current.n}:${mode}:${rawMaterial?.id ?? ''}` : null
     const detail = mode === 'edit' ? rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail : undefined
     const ligados: { label: string; value: string }[] = Array.isArray(detail?.supplierPricing)
       ? detail.supplierPricing
@@ -337,8 +340,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       sesionDeProveedores.current = sesion
       agregados.current = new Set()
       setSelectedSuppliers(ligados)
-    } else if (ligados.length > 0) {
-      setSelectedSuppliers(prev => [...prev, ...ligados.filter(l => !prev.some(p => p.value === l.value))])
+    } else if (detail) {
+      // r6 #2: la recarga dice cuáles siguen ligados (una tarifa vencida ya no sale); lo que el DUEÑO agregó se queda.
+      setSelectedSuppliers(prev => [...ligados, ...prev.filter(p => agregados.current.has(p.value) && !ligados.some(l => l.value === p.value))])
     }
   }, [open, mode, rawMaterial?.id, rawMaterialDetail])
 

@@ -209,6 +209,42 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     expect(screen.getByText('Proveedor C')).toBeTruthy()
   })
 
+  it('guardar Harina con C, cerrar y volver a abrir Harina antes de que conteste: la respuesta vieja no cierra la ficha nueva (r6 #1)', async () => {
+    let contestar: (v: unknown) => void = () => undefined
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: tarifas } })
+    m.update.mockImplementation(() => new Promise(r => (contestar = r)))
+    m.addPricing.mockResolvedValue({})
+    const cerrar = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const ficha = (open: boolean) => (
+      <QueryClientProvider client={qc}>
+        <RawMaterialDialog open={open} onOpenChange={cerrar} mode="edit" rawMaterial={harina} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ficha(true))
+    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    fireEvent.click(screen.getByText('elegir C'))
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    rerender(ficha(false))
+    rerender(ficha(true))
+    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    await act(async () => contestar({ data: { data: harina } }))
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][1]).toBe('C')
+    expect(cerrar).not.toHaveBeenCalled()
+  })
+
+  it('la recarga quita de la pantalla a A si su tarifa venció, y conserva a C que eligió el DUEÑO (r6 #2)', async () => {
+    const { qc } = await abrir()
+    fireEvent.click(screen.getByText('elegir C'))
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[1]] } })
+    await recargar(qc)
+    await waitFor(() => expect(screen.queryByText('Proveedor A')).toBeNull())
+    expect(screen.getByText('Proveedor B')).toBeTruthy()
+    expect(screen.getByText('Proveedor C')).toBeTruthy()
+  })
+
   it('cerrar y volver a abrir el mismo insumo enseña sus proveedores (caché)', async () => {
     const { rerender } = await abrir()
     rerender(false)
