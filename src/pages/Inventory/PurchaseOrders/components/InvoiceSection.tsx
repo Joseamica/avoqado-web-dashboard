@@ -64,12 +64,14 @@ function InvoiceSectionBody({ venueId, purchaseOrderId }: Props) {
   const [isReading, setIsReading] = useState(false)
   // El SERVIDOR pide la función CFDI para leer y subir facturas (doble candado, inventory.routes.ts). Sin ella no se pregunta: el 403
   // de plan salía como «No tienes permiso…» a un DUEÑO, que tiene todos los permisos (D60).
-  const { hasAccess: cfdi } = useTierFeatureAccess('CFDI')
+  // Mientras el plan llega, `hasAccess` deja pasar (fail-open a propósito): sin esperar, el 403 de plan se reintentaba 4 veces y salía
+  // «No tienes permiso…» unos segundos (D1). Si /plan-tier falla de verdad, `isLoading` baja al agotar sus reintentos y se decide como antes.
+  const { hasAccess: cfdi, isLoading: esperandoPlan } = useTierFeatureAccess('CFDI')
 
   const invoicesQuery = useQuery({
     queryKey: ['purchase-order-invoices', venueId, purchaseOrderId],
     queryFn: () => purchaseOrderInvoiceService.list(venueId, purchaseOrderId),
-    enabled: !!venueId && !!purchaseOrderId && cfdi,
+    enabled: !!venueId && !!purchaseOrderId && cfdi && !esperandoPlan,
   })
   const { data: invoices = [], isLoading } = invoicesQuery
 
@@ -132,7 +134,7 @@ function InvoiceSectionBody({ venueId, purchaseOrderId }: Props) {
 
           <PermissionGate permission="inventory:update">
             <input ref={fileInputRef} type="file" accept=".xml,text/xml,application/xml" className="hidden" onChange={handleFile} />
-            <Button variant="outline" size="sm" className="cursor-pointer" disabled={busy || !cfdi} onClick={() => fileInputRef.current?.click()}>
+            <Button variant="outline" size="sm" className="cursor-pointer" disabled={busy || !cfdi || esperandoPlan} onClick={() => fileInputRef.current?.click()}>
               <Upload className="mr-2 h-4 w-4" />
               {busy ? t('invoices.uploading') : t('invoices.upload')}
             </Button>
@@ -142,7 +144,7 @@ function InvoiceSectionBody({ venueId, purchaseOrderId }: Props) {
         <p className="text-xs text-muted-foreground">{t('invoices.hint')}</p>
 
         <AvisoDeCarga query={invoicesQuery} hayDatos={invoicesQuery.data !== undefined} />
-        {isLoading ? (
+        {isLoading || esperandoPlan ? (
           <p className="text-sm text-muted-foreground">{t('common:loading')}</p>
         ) : invoicesQuery.data === undefined && falloDeCarga(invoicesQuery) ? null : invoices.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('invoices.empty')}</p>
