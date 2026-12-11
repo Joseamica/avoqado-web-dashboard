@@ -16,7 +16,6 @@ import { RawMaterialPresentationsSection } from './RawMaterialPresentationsSecti
 import { useToast } from '@/hooks/use-toast'
 import { rawMaterialsApi, type RawMaterial, type CreateRawMaterialDto, type UpdateRawMaterialDto } from '@/services/inventory.service'
 import { supplierService } from '@/services/supplier.service'
-import { proveedoresQueRecibenTarifa, type TarifaVigente } from './proveedoresQueRecibenTarifa'
 import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkles, Timer, Truck } from 'lucide-react'
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -149,8 +148,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
   // Supplier selection state
   const [selectedSuppliers, setSelectedSuppliers] = useState<{ label: string; value: string }[]>([])
+
   // Fetch raw material detail (includes supplierPricing) when editing
-  const { data: rawMaterialDetail, isFetching: cargandoDetalle } = useQuery({
+  const { data: rawMaterialDetail } = useQuery({
     queryKey: ['rawMaterial', venueId, rawMaterial?.id],
     queryFn: () => rawMaterialsApi.getById(venueId, rawMaterial!.id),
     enabled: !!venueId && open && mode === 'edit' && !!rawMaterial?.id,
@@ -314,14 +314,6 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     }
   }, [open, mode, rawMaterial, reset])
 
-  // Las tarifas vigentes del detalle FRESCO de este insumo (D3); null mientras carga o si es de otro.
-  const tarifasVigentes = useMemo<TarifaVigente[] | null>(() => {
-    if (cargandoDetalle || !rawMaterialDetail) return null
-    const detail = rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail
-    if (detail?.id !== rawMaterial?.id || !Array.isArray(detail?.supplierPricing)) return null
-    return detail.supplierPricing.filter((sp: any) => sp.active && sp.supplier).map((sp: any) => ({ supplierId: sp.supplier.id }))
-  }, [cargandoDetalle, rawMaterialDetail, rawMaterial?.id])
-
   // Pre-populate suppliers when raw material detail loads (has supplierPricing)
   useEffect(() => {
     if (mode === 'edit' && rawMaterialDetail) {
@@ -363,7 +355,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     onSuccess: async (result: any) => {
       const newId = result?.data?.data?.id || result?.data?.id || result?.id
       if (newId && selectedSuppliers.length > 0) {
-        await linkSuppliers(newId, watch('costPerUnit'), watch('unit'), selectedSuppliers.map(s => s.value))
+        await linkSuppliers(newId, watch('costPerUnit'), watch('unit'))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
       // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
@@ -394,9 +386,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     mutationFn: (data: UpdateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.update(venueId, rawMaterial!.id, data),
     onSuccess: async () => {
       if (selectedSuppliers.length > 0) {
-        // D3: sólo el proveedor recién agregado recibe tarifa; con el detalle viejo o cargando no se sabe cuál es nuevo.
-        const nuevos = proveedoresQueRecibenTarifa(selectedSuppliers.map(s => s.value), tarifasVigentes)
-        await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'), nuevos)
+        await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'))
       }
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
       // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
@@ -423,18 +413,21 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   })
 
   // Link suppliers after creating/updating a raw material
-  const linkSuppliers = async (rawMaterialId: string, costPerUnit: number, unit: string, supplierIds: string[]) => {
-    if (!venueId || supplierIds.length === 0) return
+  const linkSuppliers = async (rawMaterialId: string, costPerUnit: number, unit: string) => {
+    if (!venueId || selectedSuppliers.length === 0) return
 
     try {
       await Promise.all(
-        supplierIds.map(supplierId =>
-          supplierService.addPricing(venueId, supplierId, {
+        selectedSuppliers.map(supplier =>
+          supplierService.addPricing(venueId, supplier.value, {
             rawMaterialId,
             pricePerUnit: costPerUnit,
             unit,
             minimumQuantity: 1,
             effectiveFrom: new Date().toISOString(),
+            // D3 (hz:e0204fcf:D3): el SERVIDOR sólo la da de alta si ese proveedor no tiene ya su tarifa (vigente o programada):
+            // guardar el insumo no pisa el precio propio de cada proveedor. Un SERVIDOR viejo ignora la marca y reemplaza, como antes.
+            onlyIfMissing: true,
           }),
         ),
       )
@@ -650,8 +643,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             onChange={setSelectedSuppliers}
             placeholder={t('rawMaterials.fields.suppliersPlaceholder')}
             emptyText={t('rawMaterials.fields.noSuppliersFound')}
-            isLoading={isSuppliersLoading || (mode === 'edit' && tarifasVigentes === null)}
-            disabled={mode === 'edit' && tarifasVigentes === null}
+            isLoading={isSuppliersLoading}
           />
           <p className="text-xs text-muted-foreground mt-2">{t('rawMaterials.fields.suppliersHint')}</p>
         </section>

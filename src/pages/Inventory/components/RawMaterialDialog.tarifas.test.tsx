@@ -1,6 +1,7 @@
 /**
  * hz:e0204fcf:D3 · Guardar un insumo no pisa el precio de compra de cada proveedor.
- * DUEÑO edita «Harina» (costo $20/kg) con dos proveedores: A a $20 y B a $25.50 (precio propio).
+ * DUEÑO edita «Harina» (costo $20/kg) con dos proveedores: A a $20 y B a $25.50 (precio propio). El panel liga a los elegidos con
+ * `onlyIfMissing`; quién ya tenía su tarifa lo decide el SERVIDOR (supplier.tarifaSoloSiNoTiene.test.ts).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -60,39 +61,21 @@ async function abrir() {
 beforeEach(() => vi.clearAllMocks())
 
 describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
-  it('cambiar sólo el punto de reorden no da de alta ninguna tarifa', async () => {
+  it('cambiar sólo el punto de reorden liga a A y B con «sólo si no tiene»: el SERVIDOR conserva sus precios', async () => {
     await abrir()
     fireEvent.change(document.getElementById('reorderPoint') as HTMLInputElement, { target: { value: '5' } })
     fireEvent.click(screen.getByText('save'))
-    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
-    await new Promise(r => setTimeout(r, 20))
-    expect(m.addPricing).not.toHaveBeenCalled()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(2))
+    expect(m.addPricing.mock.calls.map(c => c[1]).sort()).toEqual(['A', 'B'])
+    for (const [, , cuerpo] of m.addPricing.mock.calls) expect(cuerpo).toMatchObject({ rawMaterialId: 'rm1', onlyIfMissing: true })
   })
 
-  it('cambiar el costo a $22 tampoco pisa a A ni a B: el precio de cada proveedor es suyo', async () => {
+  it('cambiar el costo a $22 también va con «sólo si no tiene»: el precio de cada proveedor es suyo', async () => {
     await abrir()
     fireEvent.change(document.getElementById('costPerUnit') as HTMLInputElement, { target: { value: '22' } })
     fireEvent.click(screen.getByText('save'))
-    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(2))
     expect(m.update.mock.calls[0][2].costPerUnit).toBe(22)
-    await new Promise(r => setTimeout(r, 20))
-    expect(m.addPricing).not.toHaveBeenCalled()
-  })
-
-  it('mientras la ficha carga sus tarifas, el selector de proveedores no se puede usar', async () => {
-    let soltar: (v: unknown) => void = () => undefined
-    m.getById.mockReturnValue(new Promise(r => (soltar = r)))
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={qc}>
-        <RawMaterialDialog open onOpenChange={() => undefined} mode="edit" rawMaterial={harina} />
-      </QueryClientProvider>,
-    )
-    const botonProveedores = () =>
-      Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('rawMaterials.fields.suppliersPlaceholder'))
-    await waitFor(() => expect(botonProveedores()).toBeTruthy())
-    expect(botonProveedores()!.disabled).toBe(true)
-    soltar({ data: { ...harina, supplierPricing: tarifas } })
-    await waitFor(() => expect(screen.getByText('Proveedor B')).toBeTruthy())
+    for (const [, , cuerpo] of m.addPricing.mock.calls) expect(cuerpo.onlyIfMissing).toBe(true)
   })
 })

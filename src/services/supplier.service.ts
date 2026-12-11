@@ -58,6 +58,8 @@ export interface SupplierPricingDto {
   bulkDiscount?: number
   effectiveFrom: string
   effectiveTo?: string
+  /** D3: el SERVIDOR sólo la crea si el proveedor no tiene ya tarifa para ese insumo. */
+  onlyIfMissing?: boolean
 }
 
 export interface SupplierPerformance {
