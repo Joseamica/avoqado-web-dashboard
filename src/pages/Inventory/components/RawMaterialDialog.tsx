@@ -100,6 +100,9 @@ interface RawMaterialDialogProps {
   rawMaterial?: RawMaterial | null
 }
 
+// Lo que «Guardar» liga, tomado en ese momento: la ficha puede cambiar de insumo antes de que conteste (Codex r5 #1).
+type PorLigar = { sesion: string | null; insumo?: string; proveedores: string[]; costo: number; unidad: string }
+
 export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: RawMaterialDialogProps) {
   const { t } = useTranslation('inventory')
   const { t: _tCommon } = useTranslation('common')
@@ -306,26 +309,45 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       setPurchaseQty('')
       setPurchaseUnit('')
       setManualCostMode(false)
-
-      // Suppliers are pre-populated via the detail query effect below
-      if (mode === 'create') {
-        setSelectedSuppliers([])
-      }
     }
   }, [open, mode, rawMaterial, reset])
 
-  // Pre-populate suppliers when raw material detail loads (has supplierPricing)
+  // D3 (hz:e0204fcf:D3, Codex r3 y r4): la selección es del DUEÑO. Al abrir la ficha (u otro insumo) empieza con los proveedores ya
+  // ligados, o vacía mientras llegan; cuando llegan (o se recargan) se SUMAN a lo que él ya eligió, nunca lo reemplazan, y un fallo
+  // no borra nada. Codex r5 (founder: «A»): al guardar sólo se ligan los que el DUEÑO AGREGÓ a mano en esta edición (`agregados`),
+  // con `onlyIfMissing`; los que ya venían ligados sólo se enseñan, así una tarifa que venció mientras tanto no revive.
+  const sesionDeProveedores = useRef<string | null>(null)
+  const aperturas = useRef({ n: 0, abierta: false }) // r6 #1: reabrir el mismo insumo (o «Nuevo» otra vez) es otra sesión
+  const agregados = useRef<Set<string>>(new Set())
+  const elegirProveedores = (nuevos: { label: string; value: string }[]) => {
+    const antes = new Set(selectedSuppliers.map(s => s.value))
+    const ahora = new Set(nuevos.map(s => s.value))
+    for (const v of ahora) if (!antes.has(v)) agregados.current.add(v)
+    for (const v of antes) if (!ahora.has(v)) agregados.current.delete(v)
+    setSelectedSuppliers(nuevos)
+  }
   useEffect(() => {
-    if (mode === 'edit' && rawMaterialDetail) {
-      const detail = rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail
-      if (detail?.supplierPricing && Array.isArray(detail.supplierPricing)) {
-        const existing = detail.supplierPricing
+    if (open && !aperturas.current.abierta) aperturas.current.n += 1
+    aperturas.current.abierta = open
+    const sesion = open ? `${aperturas.current.n}:${mode}:${rawMaterial?.id ?? ''}` : null
+    const detail = mode === 'edit' ? rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail : undefined
+    const ligados: { label: string; value: string }[] = Array.isArray(detail?.supplierPricing)
+      ? detail.supplierPricing
           .filter((sp: any) => sp.active && sp.supplier)
           .map((sp: any) => ({ value: sp.supplier.id, label: sp.supplier.name }))
-        setSelectedSuppliers(existing)
-      }
+      : []
+    if (sesionDeProveedores.current !== sesion) {
+      sesionDeProveedores.current = sesion
+      agregados.current = new Set()
+      setSelectedSuppliers(ligados)
+    } else if (detail) {
+      // r6 #2: la recarga dice cuáles siguen ligados (una tarifa vencida ya no sale); lo que el DUEÑO agregó se queda.
+      setSelectedSuppliers(prev => [
+        ...ligados,
+        ...prev.filter(p => agregados.current.has(p.value) && !ligados.some(l => l.value === p.value)),
+      ])
     }
-  }, [mode, rawMaterialDetail])
+  }, [open, mode, rawMaterial?.id, rawMaterialDetail])
 
   // Reset purchase unit when base unit changes or dialog opens — default to the base unit (toBase === 1)
   useEffect(() => {
@@ -351,12 +373,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
   // Create mutation
   const createMutation = useMutation({
-    mutationFn: (data: CreateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.create(venueId, data),
-    onSuccess: async (result: any) => {
+    mutationFn: ({ datos }: { datos: CreateRawMaterialDto & { supplierIds?: string[] }; ligar: PorLigar }) =>
+      rawMaterialsApi.create(venueId, datos),
+    onSuccess: async (result: any, { ligar }) => {
       const newId = result?.data?.data?.id || result?.data?.id || result?.id
-      if (newId && selectedSuppliers.length > 0) {
-        await linkSuppliers(newId, watch('costPerUnit'), watch('unit'))
-      }
+      if (newId) await linkSuppliers(newId, ligar)
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
       // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
       queryClient.invalidateQueries({ queryKey: ['raw-materials', venueId] })
@@ -364,8 +385,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         title: t('rawMaterials.messages.created'),
         variant: 'default',
       })
-      onOpenChange(false)
-      reset()
+      sigueAbierta(ligar)
     },
     onError: (error: any) => {
       const msg = error.response?.data?.message || ''
@@ -383,11 +403,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
   // Update mutation
   const updateMutation = useMutation({
-    mutationFn: (data: UpdateRawMaterialDto & { supplierIds?: string[] }) => rawMaterialsApi.update(venueId, rawMaterial!.id, data),
-    onSuccess: async () => {
-      if (selectedSuppliers.length > 0) {
-        await linkSuppliers(rawMaterial!.id, watch('costPerUnit'), watch('unit'))
-      }
+    mutationFn: ({ datos, ligar }: { datos: UpdateRawMaterialDto & { supplierIds?: string[] }; ligar: PorLigar }) =>
+      rawMaterialsApi.update(venueId, ligar.insumo!, datos),
+    onSuccess: async (_result: any, { ligar }) => {
+      await linkSuppliers(ligar.insumo!, ligar)
       queryClient.invalidateQueries({ queryKey: ['rawMaterials', venueId] })
       // El asistente de órdenes de compra guarda su catálogo con otra llave, y de ahí sale el IVA de cada renglón.
       queryClient.invalidateQueries({ queryKey: ['raw-materials', venueId] })
@@ -395,8 +414,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         title: t('rawMaterials.messages.updated'),
         variant: 'default',
       })
-      onOpenChange(false)
-      reset()
+      sigueAbierta(ligar)
     },
     onError: (error: any) => {
       const msg = error.response?.data?.message || ''
@@ -412,19 +430,29 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     },
   })
 
-  // Link suppliers after creating/updating a raw material
-  const linkSuppliers = async (rawMaterialId: string, costPerUnit: number, unit: string) => {
-    if (!venueId || selectedSuppliers.length === 0) return
+  // Codex r5 #1: si mientras se guardaba el DUEÑO ya abrió otro insumo, no se le cierra ni se le borra lo que lleva.
+  const sigueAbierta = (ligar: PorLigar) => {
+    if (sesionDeProveedores.current !== ligar.sesion) return
+    onOpenChange(false)
+    reset()
+  }
+
+  // Liga los proveedores que el DUEÑO agregó a mano, con lo que había en pantalla al tocar «Guardar» (Codex r5 #1).
+  const linkSuppliers = async (rawMaterialId: string, ligar: PorLigar) => {
+    if (!venueId || ligar.proveedores.length === 0) return
 
     try {
       await Promise.all(
-        selectedSuppliers.map(supplier =>
-          supplierService.addPricing(venueId, supplier.value, {
+        ligar.proveedores.map(proveedor =>
+          supplierService.addPricing(venueId, proveedor, {
             rawMaterialId,
-            pricePerUnit: costPerUnit,
-            unit,
+            pricePerUnit: ligar.costo,
+            unit: ligar.unidad,
             minimumQuantity: 1,
             effectiveFrom: new Date().toISOString(),
+            // D3 (hz:e0204fcf:D3): el SERVIDOR sólo la da de alta si ese proveedor no tiene ya su tarifa (vigente o programada):
+            // guardar el insumo no pisa el precio propio de cada proveedor. Un SERVIDOR viejo ignora la marca y reemplaza, como antes.
+            onlyIfMissing: true,
           }),
         ),
       )
@@ -482,21 +510,35 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       supplierIds: selectedSuppliers.map(s => s.value),
     }
 
+    const ligar: PorLigar = {
+      sesion: sesionDeProveedores.current,
+      insumo: rawMaterial?.id,
+      proveedores: selectedSuppliers.map(s => s.value).filter(v => agregados.current.has(v)),
+      costo: data.costPerUnit,
+      unidad: data.unit,
+    }
     if (mode === 'create') {
-      createMutation.mutate({ ...data, ...comun, avgCostPerUnit: data.costPerUnit })
+      createMutation.mutate({ datos: { ...data, ...comun, avgCostPerUnit: data.costPerUnit }, ligar })
     } else {
       const { currentStock: _existencia, producedInHouse: casilla, costPerUnit, ivaCompra: iva, ...resto } = data
       updateMutation.mutate({
-        ...resto,
-        ...comun,
-        ...(tocoElCosto ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}),
-        ...(tocoLaCasilla ? { producedInHouse: casilla } : {}),
-        ...(tocoElIva ? { ivaCompra: iva } : {}),
+        datos: {
+          ...resto,
+          ...comun,
+          ...(tocoElCosto ? { costPerUnit, avgCostPerUnit: costPerUnit } : {}),
+          ...(tocoLaCasilla ? { producedInHouse: casilla } : {}),
+          ...(tocoElIva ? { ivaCompra: iva } : {}),
+        },
+        ligar,
       })
     }
   }
 
   const isLoading = createMutation.isPending || updateMutation.isPending
+  // Codex r6: mientras se guarda ESTA apertura, los proveedores no se cambian (lo elegido se tomó al tocar «Guardar»). Otra
+  // apertura (otro insumo, o el mismo reabierto) sí puede elegir.
+  const enVuelo = updateMutation.isPending ? updateMutation.variables : createMutation.isPending ? createMutation.variables : undefined
+  const guardandoEsta = !!enVuelo && enVuelo.ligar.sesion === sesionDeProveedores.current
 
   // Section header component
   const SectionHeader = ({ icon: Icon, title }: { icon: React.ElementType; title: string }) => (
@@ -637,7 +679,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
           <MultiSelectCombobox
             options={supplierOptions}
             selected={selectedSuppliers}
-            onChange={setSelectedSuppliers}
+            onChange={elegirProveedores}
+            disabled={guardandoEsta}
             placeholder={t('rawMaterials.fields.suppliersPlaceholder')}
             emptyText={t('rawMaterials.fields.noSuppliersFound')}
             isLoading={isSuppliersLoading}
