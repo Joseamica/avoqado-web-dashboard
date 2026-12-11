@@ -39,13 +39,13 @@ import { useVenueDateTime } from '@/utils/datetime'
 import {
   interVenueTransferService,
   type InterVenueTransferDetail,
-  type InterVenueTransferItem,
   type InterVenueTransferStatus,
   type InterVenueTransferVarianceReason,
 } from '@/services/interVenueTransfer.service'
 
 import { minutosDesde, repetidosDe, type RenglonRepetido } from '../PurchaseOrders/recepcionDelPanel'
 import { renglonesAMandar } from './renglonesAMandar'
+import { receiptAvailable, varianceAvailable } from './saldosDelTraslado'
 
 type DecisionKind = 'reject' | 'cancel'
 type OperationKind = 'dispatch' | 'receive' | 'variance'
@@ -98,31 +98,6 @@ function sinRespuestaClara(error: unknown): boolean {
   const status = respuesta?.status
   if (status === undefined) return true
   return status >= 500 || status === 408 || status === 429 || respuesta?.data?.error === 'IDEMPOTENCY_IN_FLIGHT'
-}
-
-function pendingReceipt(item: InterVenueTransferItem): number {
-  return Math.max(0, Number(item.quantityDispatched) - Number(item.quantityReceived))
-}
-
-function priorVariance(transfer: InterVenueTransferDetail, itemId: string, notDispatched: boolean): number {
-  return transfer.varianceResolutions.reduce(
-    (total, resolution) =>
-      total + resolution.lines
-        .filter(line => line.itemId === itemId && (line.reason === 'NOT_DISPATCHED') === notDispatched)
-        .reduce((lineTotal, line) => lineTotal + Number(line.quantity), 0),
-    0,
-  )
-}
-
-function varianceAvailable(transfer: InterVenueTransferDetail, item: InterVenueTransferItem, reason: InterVenueTransferVarianceReason): number {
-  if (reason === 'NOT_DISPATCHED') {
-    return Math.max(0, Number(item.quantityRequested) - Number(item.quantityDispatched) - priorVariance(transfer, item.id, true))
-  }
-  return Math.max(0, pendingReceipt(item) - priorVariance(transfer, item.id, false))
-}
-
-function receiptAvailable(transfer: InterVenueTransferDetail, item: InterVenueTransferItem): number {
-  return Math.max(0, pendingReceipt(item) - priorVariance(transfer, item.id, false))
 }
 
 function DecisionDialog({

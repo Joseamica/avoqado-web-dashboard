@@ -19,7 +19,8 @@ const estables = vi.hoisted(() => {
 vi.mock('@/services/menu.service', async importOriginal => ({ ...(await importOriginal<object>()), ...menu }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/mi-tienda' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
+const avisos = vi.hoisted(() => ({ toast: vi.fn() }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisos.toast }) }))
 vi.mock('@/hooks/useDebounce', () => ({ useDebounce: (v: unknown) => v }))
 vi.mock('@/hooks/use-menu-socket-events', () => ({ useMenuSocketEvents: () => {} }))
 vi.mock('@/hooks/useProductCreationTour', () => ({ useProductCreationTour: () => ({ start: estables.start }) }))
@@ -87,5 +88,20 @@ describe('Products — cada fila es SU producto aunque la lista se reacomode', (
     await user.click(await screen.findByRole('button', { name: 'products.detail.deleteConfirm' }))
     await waitFor(() => expect(menu.deleteProduct).toHaveBeenCalledTimes(1))
     expect(menu.deleteProduct).toHaveBeenCalledWith('v1', 'b')
+  })
+
+  it('🔴 si el servidor se niega a borrar (orden de compra abierta), el aviso dice su motivo, no un genérico (hz:78d02b29:D1)', async () => {
+    const motivo =
+      'No se puede borrar «Botella»: viene en la orden OC-12 (Enviada). Recíbela, márcalo «No recibido» o quítalo de la orden antes de borrarlo.'
+    menu.deleteProduct.mockRejectedValue({ response: { status: 400, data: { message: motivo } } })
+    const user = userEvent.setup()
+    pintar()
+    await user.click(
+      within((await screen.findByText('Botella')).closest('tr')!).getByRole('button', { name: 'modifiers.actions.openMenu' }),
+    )
+    await user.click(await screen.findByRole('menuitem', { name: 'delete' }))
+    await user.click(await screen.findByRole('button', { name: 'products.detail.deleteConfirm' }))
+
+    await waitFor(() => expect(avisos.toast).toHaveBeenCalledWith(expect.objectContaining({ description: motivo, variant: 'destructive' })))
   })
 })
