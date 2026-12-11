@@ -33,6 +33,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import api from '@/api'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { ProductWizardDialog } from '@/pages/Inventory/components/ProductWizardDialog'
 import { useMasterCatalogError } from '@/features/master-catalog/use-master-catalog-error'
 import { cn } from '@/lib/utils'
@@ -79,6 +80,7 @@ import { useVenderEnCanales } from '@/pages/Delivery/components/useVenderEnCanal
 
 export default function ProductId() {
   const { t, i18n } = useTranslation('menu')
+  const { t: tCommon } = useTranslation('common')
   const { productId } = useParams()
   const { venue, venueId, venueSlug, fullBasePath } = useCurrentVenue()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
@@ -284,6 +286,14 @@ export default function ProductId() {
         description: t('products.detail.toasts.deletedDesc'),
       })
       navigate(from)
+    },
+    // hz:78d02b29:D1: sin esto, un «no se puede borrar» del servidor no se veía (el botón sólo dejaba de girar).
+    onError: (error: unknown) => {
+      toast({
+        title: tCommon('error'),
+        description: mensajeDelServidor4xx(error) ?? t('products.detail.toasts.saveErrorDesc'),
+        variant: 'destructive',
+      })
     },
   })
 

@@ -83,7 +83,7 @@ import { filasConFamilias, rangoDePrecio, type FilaProducto } from '@/pages/Menu
 import { esAgrupable, sugerirDesdeNombres, type EstadoAgrupar } from '@/features/product-variants/groupExisting'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAccess } from '@/hooks/use-access'
-import { textoDelServidor } from '@/utils/apiError'
+import { mensajeDelServidor4xx, textoDelServidor } from '@/utils/apiError'
 import { quedoEnDuda, useEnvioUnico } from '@/pages/Commissions/envioUnico'
 
 // 🔴 `flexRender` pinta cada `cell` como componente: si `columns` cambia, React remonta TODAS las celdas y el foco del teclado cae al
@@ -632,11 +632,12 @@ export default function Products() {
         description: t('products.detail.toasts.deletedDesc'),
       })
     },
-    onError: () => {
+    onError: (error: unknown) => {
       setDeleteDialogOpen(false)
       toast({
         title: tCommon('error'),
-        description: t('products.detail.toasts.saveErrorDesc'),
+        // hz:78d02b29:D1: un 4xx explica qué falta (p. ej. la orden de compra abierta que lo trae).
+        description: mensajeDelServidor4xx(error) ?? t('products.detail.toasts.saveErrorDesc'),
         variant: 'destructive',
       })
     },
