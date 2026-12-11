@@ -283,7 +283,8 @@ function OperationDialog({
                         control={form.control}
                         name={`items.${index}.reason`}
                         render={({ field: reasonField }) => (
-                          <Select value={reasonField.value} onValueChange={reasonField.onChange}>
+                          // El <fieldset> apagado no basta: Radix abre con pointerdown y Chromium lo manda igual (Codex r5 #2).
+                          <Select value={reasonField.value} onValueChange={reasonField.onChange} disabled={pending}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                               {varianceReasons.map(reason => <SelectItem key={reason} value={reason}>{t(`interVenueTransfers.varianceReasons.${reason}`)}</SelectItem>)}

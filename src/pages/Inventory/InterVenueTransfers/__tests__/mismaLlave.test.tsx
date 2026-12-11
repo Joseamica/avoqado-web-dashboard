@@ -312,6 +312,23 @@ describe('Recibir un traslado desde el panel: la misma ventana lleva la misma ll
     await waitFor(() => expect(screen.getByLabelText('interVenueTransfers.form.quantity')).toBeEnabled())
   })
 
+  it('«Cerrar diferencia»: mientras se envía no se cambia el motivo; el selector no abre (Codex r5 #2)', async () => {
+    // Radix abre el selector con pointerdown, y Chromium manda ese evento aunque el <fieldset> esté apagado: hace falta su `disabled`.
+    Element.prototype.hasPointerCapture ??= () => false
+    Element.prototype.releasePointerCapture ??= () => {}
+    let soltar!: () => void
+    const lenta = () => new Promise<never>((_, rechazar) => (soltar = () => rechazar(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))))
+    red.respuestas = [lenta as () => Promise<never>]
+    pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'interVenueTransfers.actions.variance' }))
+    fireEvent.change(await screen.findByLabelText('interVenueTransfers.form.quantity'), { target: { value: '2' } })
+    confirmar()
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    fireEvent.pointerDown(screen.getByRole('combobox'), { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await act(async () => soltar())
+  })
+
   it('409 «el traslado cambió»: se cierra la ventana para ver cómo quedó', async () => {
     red.respuestas = ['cambio']
     pintar()
