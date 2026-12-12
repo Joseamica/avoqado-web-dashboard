@@ -361,7 +361,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const aperturaDePermiso = `${open}:${mode}:${rawMaterial?.id ?? ''}`
   if (permisoDeEstaApertura.current.sesion !== aperturaDePermiso)
     permisoDeEstaApertura.current = { sesion: aperturaDePermiso, puede: false }
-  const yaEditoPrecios = Object.keys(tecleados).length > 0 || agregados.current.size > 0
+  // Codex r14: volver a elegir uno que ya tenía tarifa no es editar precios (no manda nada).
+  const yaEditoPrecios = Object.keys(tecleados).length > 0 || [...agregados.current].some(v => !vistos[v])
   if (can('inventory:create')) permisoDeEstaApertura.current.puede = true
   else if (!yaEditoPrecios) permisoDeEstaApertura.current.puede = false
   const puedePonerPrecio = permisoDeEstaApertura.current.puede
