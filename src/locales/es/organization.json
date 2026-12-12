@@ -1446,6 +1446,7 @@
       "DEVICE_REGISTERED": "Dispositivo registrado",
       "DEVICE_SESSIONS_REVOKED": "Sesiones del dispositivo cerradas",
       "DISCOUNT_APPLIED": "Descuento aplicado",
+      "DISCOUNT_ASSIGNED_TO_CUSTOMER": "Descuento asignado a un cliente",
       "DISCOUNT_CLONED": "Descuento clonado",
       "DISCOUNT_CREATED": "Descuento creado",
       "DISCOUNT_DELETED": "Descuento eliminado",

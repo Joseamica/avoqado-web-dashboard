@@ -640,6 +640,7 @@
       "DEVICE_REGISTERED": "Appareil enregistré",
       "DEVICE_SESSIONS_REVOKED": "Sessions de l'appareil révoquées",
       "DISCOUNT_APPLIED": "Remise appliquée",
+      "DISCOUNT_ASSIGNED_TO_CUSTOMER": "Remise attribuée à un client",
       "DISCOUNT_CLONED": "Remise dupliquée",
       "DISCOUNT_CREATED": "Remise créée",
       "DISCOUNT_DELETED": "Remise supprimée",
