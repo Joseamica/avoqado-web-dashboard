@@ -194,7 +194,8 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const selectedRoleInfo = filteredRoleOptions.find(option => option.value === selectedRole)
 
   // Un dueño no se apaga desde aquí; la dueña de la organización tampoco, aunque aquí tenga otro puesto (rango del servidor; Codex r3 #5, D3)
-  const canDeactivate = (teamMember.effectiveRole ?? teamMember.role) !== StaffRole.OWNER
+  // La dueña no se apaga aquí: ni la de esta sucursal ni la de la organización (con otra ficha aquí). Codex r3 #5 y r4 #2.
+  const canDeactivate = teamMember.role !== StaffRole.OWNER && teamMember.effectiveRole !== StaffRole.OWNER
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">

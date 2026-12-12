@@ -99,6 +99,12 @@ describe('Editar miembro: «Estado del miembro» (hz:4f44541a:D3, Codex r3 #5)',
     expect(screen.getByText('edit.cannotDeactivateOwner')).toBeInTheDocument()
   })
 
+  // Codex r4 #2: una dueña con su ficha de DUEÑA que además es superadmin en otra sucursal sigue sin poderse apagar aquí.
+  it('🔴 dueña local que además es superadmin en otra sucursal: el interruptor sigue apagado', () => {
+    montarCon({ role: 'OWNER', effectiveRole: 'SUPERADMIN' })
+    expect(screen.getByRole('switch')).toBeDisabled()
+  })
+
   it('una GERENTE común sí se puede apagar', () => {
     montarCon({ role: 'MANAGER', effectiveRole: 'MANAGER' })
     expect(screen.getByRole('switch')).not.toBeDisabled()
