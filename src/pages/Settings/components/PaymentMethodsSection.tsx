@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import {
 import { CreditCard, AlertCircle, Trash2, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/use-toast'
+import { useAccess } from '@/hooks/use-access'
 import { AddPaymentMethodDialog } from '@/components/AddPaymentMethodDialog'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import api from '@/api'
@@ -43,11 +44,16 @@ export function PaymentMethodsSection({
   venueId,
   defaultPaymentMethodLast4,
   openAddDialog,
-  onOpenAddDialogChange
+  onOpenAddDialogChange,
 }: PaymentMethodsSectionProps) {
   const { t } = useTranslation('billing')
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  // Mismo nombre que las rutas de la tarjeta en el SERVIDOR: agregar, reemplazar, «Predeterminada» y «Eliminar» (hz:54570a1c:D4).
+  const { can, role } = useAccess()
+  const puedeAdministrar = can('billing:payment-methods:manage')
+  // Mientras carga el acceso (o si no cargó) `can` dice que no: el botón espera apagado, pero el aviso no le dice al dueño que lo pida.
+  const avisoSinPermiso = role !== null && !puedeAdministrar
   const [internalShowAddDialog, setInternalShowAddDialog] = useState(false)
   const [deletingPaymentMethodId, setDeletingPaymentMethodId] = useState<string | null>(null)
   const [removingPaymentMethodId, setRemovingPaymentMethodId] = useState<string | null>(null)
@@ -61,6 +67,15 @@ export function PaymentMethodsSection({
       setInternalShowAddDialog(open)
     }
   }
+
+  // Sabido que no tiene el permiso (p. ej. se lo quitaron con una ventana abierta), se olvida la ventana: si se lo devuelven,
+  // «Agregar» o la confirmación de «Eliminar» no reaparecen solas sobre la tarjeta de antes (hz:54570a1c:D4, Codex r4).
+  useEffect(() => {
+    if (!avisoSinPermiso) return
+    setDeletingPaymentMethodId(null)
+    if (onOpenAddDialogChange) onOpenAddDialogChange(false)
+    else setInternalShowAddDialog(false)
+  }, [avisoSinPermiso, onOpenAddDialogChange])
 
   // Fetch payment methods
   const paymentMethodsQuery = useQuery<PaymentMethod[]>({
@@ -154,12 +169,13 @@ export function PaymentMethodsSection({
               <CreditCard className="h-5 w-5" />
               <CardTitle>{t('paymentMethods.title')}</CardTitle>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setShowAddPaymentDialog(true)}>
+            <Button variant="outline" size="sm" disabled={!puedeAdministrar} onClick={() => setShowAddPaymentDialog(true)}>
               <CreditCard className="h-4 w-4 mr-2" />
               {t('paymentMethods.addButton')}
             </Button>
           </div>
           <CardDescription>{t('paymentMethods.subtitle')}</CardDescription>
+          {avisoSinPermiso && <p className="text-sm text-muted-foreground">{t('paymentMethods.needManage')}</p>}
         </CardHeader>
         <CardContent>
           <AvisoDeCarga query={paymentMethodsQuery} hayDatos={paymentMethods !== undefined} />
@@ -207,36 +223,39 @@ export function PaymentMethodsSection({
                       </p>
 
                       {/* Actions */}
-                      <div className="flex gap-2">
-                        {!isDefault && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="flex-1"
-                            onClick={() => setDefaultPaymentMethodMutation.mutate(method.id)}
-                            disabled={setDefaultPaymentMethodMutation.isPending}
-                          >
-                            <Check className="h-3 w-3 mr-1" />
-                            {t('paymentMethods.setDefaultButton')}
-                          </Button>
-                        )}
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          className={isDefault ? 'flex-1' : 'w-9 px-0'}
-                          onClick={() => setDeletingPaymentMethodId(method.id)}
-                          disabled={isRemoving}
-                        >
-                          {isRemoving ? (
-                            <span className="text-xs">{t('paymentMethods.removing')}</span>
-                          ) : (
-                            <>
-                              <Trash2 className="h-3 w-3" />
-                              {isDefault && <span className="ml-1 text-xs">{t('paymentMethods.removeButton')}</span>}
-                            </>
+                      {puedeAdministrar && (
+                        <div className="flex gap-2">
+                          {!isDefault && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="flex-1"
+                              onClick={() => setDefaultPaymentMethodMutation.mutate(method.id)}
+                              disabled={setDefaultPaymentMethodMutation.isPending}
+                            >
+                              <Check className="h-3 w-3 mr-1" />
+                              {t('paymentMethods.setDefaultButton')}
+                            </Button>
                           )}
-                        </Button>
-                      </div>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className={isDefault ? 'flex-1' : 'w-9 px-0'}
+                            onClick={() => setDeletingPaymentMethodId(method.id)}
+                            disabled={isRemoving}
+                            aria-label={t('paymentMethods.removeButton')}
+                          >
+                            {isRemoving ? (
+                              <span className="text-xs">{t('paymentMethods.removing')}</span>
+                            ) : (
+                              <>
+                                <Trash2 className="h-3 w-3" />
+                                {isDefault && <span className="ml-1 text-xs">{t('paymentMethods.removeButton')}</span>}
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 )
@@ -247,7 +266,8 @@ export function PaymentMethodsSection({
       </Card>
 
       {/* Delete confirmation dialog */}
-      <AlertDialog open={!!deletingPaymentMethodId} onOpenChange={() => setDeletingPaymentMethodId(null)}>
+      {/* Sin el permiso (p. ej. se lo quitaron con la ventana abierta) la ventana se cierra; el SERVIDOR igual lo rechaza. */}
+      <AlertDialog open={!!deletingPaymentMethodId && puedeAdministrar} onOpenChange={() => setDeletingPaymentMethodId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('paymentMethods.deleteDialog.title')}</AlertDialogTitle>
@@ -264,7 +284,7 @@ export function PaymentMethodsSection({
 
       {/* Add Payment Method Dialog */}
       <AddPaymentMethodDialog
-        open={showAddPaymentDialog}
+        open={showAddPaymentDialog && puedeAdministrar}
         onOpenChange={setShowAddPaymentDialog}
         onSuccess={handlePaymentMethodSuccess}
         venueId={venueId}
