@@ -87,6 +87,14 @@ describe('Organización › Usuarios sin permiso (403)', () => {
     expect(m.getOrgTeam).toHaveBeenCalledTimes(1)
   })
 
+  it('un 401 (sesión vencida) no pinta el texto técnico del servidor', async () => {
+    m.getOrgTeam.mockRejectedValue({ response: { status: 401, data: { message: 'No authentication token provided' } } })
+    montar()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('loadFailure.forbidden')
+    expect(screen.queryByText(/No authentication token/)).not.toBeInTheDocument()
+  })
+
   async function abrirFicha(error: unknown) {
     m.getOrgTeam.mockResolvedValue(equipo)
     m.getOrgTeamMemberActivity.mockRejectedValue(error)

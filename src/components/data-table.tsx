@@ -34,7 +34,7 @@ type DataTableProps<TData> = {
    * tabla nueva se olvide. `null` si los datos no vienen de una consulta, o si la pantalla ya resuelve su propio fallo.
    */
   query: EstadoDeCarga | null
-  /** Lo que explicó el SERVIDOR si la consulta dio «sin permiso» (401/403); sin él, el texto genérico. */
+  /** Lo que explicó el SERVIDOR si la consulta dio «sin permiso» (403); sin él, el texto genérico. */
   motivoDelServidor?: string
   clickableRow?: (row: TData) => { to: string; state?: Record<string, any> }
   onRowClick?: (row: TData) => void
