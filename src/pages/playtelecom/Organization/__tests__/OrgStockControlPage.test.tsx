@@ -28,7 +28,7 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: vi.fn() }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: vi.fn() }))
 
 vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => null }))
-vi.mock('../StockControl/components/ExportButton', () => ({ ExportButton: () => null }))
+vi.mock('../StockControl/components/ExportButton', () => ({ ExportButton: () => <span data-testid="exportar-excel" /> }))
 vi.mock('../StockControl/components/AssignToSupervisorDialog', () => ({
   AssignToSupervisorDialog: () => null,
 }))
@@ -68,6 +68,7 @@ const mockStockOverview = {
 }
 
 const requestedQueryKeys: string[] = []
+let summaryFails = false
 
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => {
@@ -76,6 +77,7 @@ vi.mock('@tanstack/react-query', () => ({
       return { data: mockStockOverview, isLoading: false, isError: false, error: null, refetch: vi.fn() }
     }
     if (queryKey[0] === 'org-stock-summary') {
+      if (summaryFails) return { data: undefined, isLoading: false, isError: true, error: { response: { status: 403 } }, refetch: vi.fn() }
       return {
         data: {
           summary: mockStockOverview.summary,
@@ -107,8 +109,16 @@ function renderPage() {
 describe('OrgStockControlPage — Reasignar SIMs header button', () => {
   beforeEach(() => {
     requestedQueryKeys.length = 0
+    summaryFails = false
     vi.mocked(useAuth).mockReturnValue({ user: { role: 'VIEWER' }, staffInfo: null } as any)
     vi.mocked(useAccess).mockReturnValue({ can: () => false } as any)
+  })
+
+  it('si el resumen no carga (sesión en otra org), «Exportar Excel» sigue a la mano (hz:f65dda20:D4)', () => {
+    summaryFails = true
+    renderPage()
+    expect(screen.getByText('No se pudo cargar Control de Stock')).toBeInTheDocument()
+    expect(screen.getByTestId('exportar-excel')).toBeInTheDocument()
   })
 
   it('no consulta el overview legado que materializa todo el inventario', () => {

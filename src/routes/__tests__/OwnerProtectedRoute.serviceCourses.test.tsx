@@ -93,3 +93,18 @@ it('el slug de una org que coincide con el id de OTRA no la suplanta (Codex r1, 
   page('/organizations/oB/settings')
   expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
 })
+it('en marca blanca el slug gana: «oB» es el slug de A aunque también sea el id de B', () => {
+  state.role = 'OWNER'
+  state.memberships = []
+  state.venues = [
+    { organizationId: 'oA', role: 'OWNER', organization: { id: 'oA', slug: 'oB' } },
+    { organizationId: 'oB', role: 'ADMIN', organization: { id: 'oB', slug: 'b-slug' } },
+  ]
+  page('/wl/organizations/oB/settings', true)
+  expect(screen.getByText('Legacy settings')).toBeInTheDocument()
+})
+it('marca blanca de una org sin sucursales en el perfil: el slug sale de la membresía (Codex r2)', () => {
+  state.memberships = [{ organizationId: 'o9', role: 'OWNER', organizationSlug: 'nueve' } as (typeof state.memberships)[number]]
+  page('/wl/organizations/nueve/settings', true)
+  expect(screen.getByText('Legacy settings')).toBeInTheDocument()
+})

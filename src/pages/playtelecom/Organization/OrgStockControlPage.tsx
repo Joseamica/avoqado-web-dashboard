@@ -181,6 +181,13 @@ export default function OrgStockControlPage() {
             <h3 className="text-lg font-semibold mb-2">No se pudo cargar Control de Stock</h3>
             <p className="text-sm text-muted-foreground mb-4">{message}</p>
             <BotonReintentar query={summaryQuery} />
+            {/* El resumen pide que la sesión esté en esta org; la descarga no (la dueña de la org que llega desde otra
+                organización, hz:f65dda20:D4): el Excel sigue a la mano aunque el resumen no cargue. */}
+            {orgId && (
+              <div className="mt-3 flex justify-center">
+                <ExportButton orgId={orgId} params={queryParams} />
+              </div>
+            )}
           </GlassCard>
         )}
       </div>

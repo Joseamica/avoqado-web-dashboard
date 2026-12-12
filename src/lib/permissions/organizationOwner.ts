@@ -21,12 +21,21 @@ export function isOrganizationOwner(
 
 type OrgVenue = Pick<Venue, 'organizationId' | 'role'> & { organization?: { id?: string; slug?: string } | null }
 
-/** El id de la organización de la URL (`/organizations/:orgId` o el slug de `/wl/organizations/:orgSlug`). */
-export function resolveOrganizationId(allVenues: OrgVenue[], orgIdentifier: string | null | undefined): string | null {
-  if (!orgIdentifier) return null
-  // Primero el id exacto y sólo después el slug: un slug que coincida con el id de OTRA org no la suplanta.
-  if (allVenues.some(v => v.organizationId === orgIdentifier || v.organization?.id === orgIdentifier)) return orgIdentifier
-  return allVenues.find(v => v.organization?.slug === orgIdentifier)?.organizationId ?? orgIdentifier
+type Memberships = Pick<User, 'organizationMemberships'>['organizationMemberships']
+
+/**
+ * El id de la org que nombra un slug de marca blanca (`/wl/organizations/:orgSlug`): primero el slug de sus sucursales o de
+ * la membresía (una org sin sucursales en el perfil), y sólo si no hay ninguno, una liga vieja que trae el id. Así un slug
+ * igual al id de OTRA org no la suplanta (Codex r1 y r2, hz:f65dda20:D4). `null` si no sale de nada.
+ */
+export function findOrganizationIdBySlug(allVenues: OrgVenue[], memberships: Memberships, slug: string | null | undefined): string | null {
+  if (!slug) return null
+  const bySlug =
+    allVenues.find(v => v.organization?.slug === slug)?.organizationId ?? memberships?.find(m => m.organizationSlug === slug)?.organizationId
+  if (bySlug) return bySlug
+  const isKnownId =
+    allVenues.some(v => v.organizationId === slug || v.organization?.id === slug) || !!memberships?.some(m => m.organizationId === slug)
+  return isKnownId ? slug : null
 }
 
 /**
@@ -39,9 +48,11 @@ export function canEnterOrganization(
   user: Pick<User, 'role' | 'organizationMemberships'> | null | undefined,
   allVenues: OrgVenue[],
   orgIdentifier: string | null | undefined,
+  /** `slug` sólo en `/wl/organizations/:orgSlug`; en lo demás llega el id. */
+  kind: 'id' | 'slug' = 'id',
 ): boolean {
   if (user?.role === 'SUPERADMIN') return true
-  const organizationId = resolveOrganizationId(allVenues, orgIdentifier)
+  const organizationId = kind === 'slug' ? findOrganizationIdBySlug(allVenues, user?.organizationMemberships, orgIdentifier) : orgIdentifier
   if (!organizationId) return false
   if (allVenues.some(v => v.organizationId === organizationId && v.role === StaffRole.OWNER)) return true
   return isOrganizationOwner(user, organizationId)

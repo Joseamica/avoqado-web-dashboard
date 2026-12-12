@@ -1856,6 +1856,8 @@ export interface Customer {
 export interface OrganizationMembership {
   organizationId: string
   organizationName: string
+  /** Slug de marca blanca; lo manda el servidor desde hz:f65dda20:D4 (opcional: uno viejo no lo trae). */
+  organizationSlug?: string | null
   role: 'OWNER' | 'ADMIN' | 'VIEWER' | 'MEMBER'
   /** Navigation hint only. The organization-scoped access endpoint remains authoritative. */
   masterCatalogVisible: boolean

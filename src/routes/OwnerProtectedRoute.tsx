@@ -76,7 +76,9 @@ export const OwnerProtectedRoute = () => {
   // aunque sus fichas sean de ADMIN (hz:f65dda20:D4).
   const fallbackOrgId = firstEnterableOrganizationId(user, allVenues)
   const fallbackOrgSlug = fallbackOrgId
-    ? ((allVenues.find(v => v.organizationId === fallbackOrgId)?.organization as { slug?: string } | undefined)?.slug ?? null)
+    ? ((allVenues.find(v => v.organizationId === fallbackOrgId)?.organization as { slug?: string } | undefined)?.slug ??
+      user?.organizationMemberships?.find(m => m.organizationId === fallbackOrgId)?.organizationSlug ??
+      null)
     : null
   const fallbackOrgIdentifier = fallbackOrgId ? (isWhiteLabelOrgRoute ? fallbackOrgSlug || fallbackOrgId : fallbackOrgId) : null
   const fallbackPath = fallbackOrgIdentifier
@@ -100,7 +102,7 @@ export const OwnerProtectedRoute = () => {
     )
   }
 
-  if (requestedOrgIdentifier && !canEnterOrganization(user, allVenues, requestedOrgIdentifier)) {
+  if (requestedOrgIdentifier && !canEnterOrganization(user, allVenues, requestedOrgIdentifier, params.orgSlug ? 'slug' : 'id')) {
     return (
       <div className="container py-8 mx-auto">
         <Alert variant="destructive" className="mb-4">

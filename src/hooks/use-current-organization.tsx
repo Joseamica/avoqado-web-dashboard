@@ -1,5 +1,5 @@
 import { useParams, useLocation } from 'react-router-dom'
-import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
+import { canEnterOrganization, findOrganizationIdBySlug } from '@/lib/permissions/organizationOwner'
 import { useAuth } from '@/context/AuthContext'
 import { useQuery } from '@tanstack/react-query'
 import { getOrganizationStats, OrganizationStats, OrganizationVenue, getOrganizationVenues } from '@/services/organization.service'
@@ -73,19 +73,10 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
 
   // Get orgId from URL params (legacy /organizations/:orgId routes) or from venue/user context
   const orgIdFromUrl = params.orgId
-  const orgIdFromSlug = useMemo(() => {
-    if (!orgSlugFromUrl) return null
-
-    const matchingVenue = allVenues.find(venue => {
-      if (venue.organizationId === orgSlugFromUrl) return true
-      if (venue.organization?.id === orgSlugFromUrl) return true
-
-      const orgWithSlug = venue.organization as (typeof venue.organization & { slug?: string }) | undefined
-      return orgWithSlug?.slug === orgSlugFromUrl
-    })
-
-    return matchingVenue?.organizationId || null
-  }, [orgSlugFromUrl, allVenues])
+  const orgIdFromSlug = useMemo(
+    () => findOrganizationIdBySlug(allVenues, user?.organizationMemberships, orgSlugFromUrl),
+    [orgSlugFromUrl, allVenues, user?.organizationMemberships],
+  )
   const orgIdFromVenue = venue?.organizationId
   const orgIdFromUser = user?.organizationId
 

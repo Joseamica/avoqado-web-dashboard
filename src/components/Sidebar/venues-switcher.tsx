@@ -23,6 +23,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { AddVenueDialog } from './add-venue-dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
+import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { VenueTierBadge, VenueTierBadgeById } from '@/components/venue-tier-badge'
 import { useVenuePlanTier } from '@/hooks/use-tier-feature-access'
 import { useTranslation } from 'react-i18next'
@@ -45,7 +46,7 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
   const isCollapsed = sidebarState === 'collapsed' && !isMobile
   const navigate = useNavigate()
   const location = useLocation()
-  const { checkVenueAccess, user, switchVenue, isLoading, isAuthenticated } = useAuth()
+  const { checkVenueAccess, user, switchVenue, isLoading, isAuthenticated, allVenues } = useAuth()
   const { venue: activeVenue } = useCurrentVenue()
   const { organization, orgId, isOwner } = useCurrentOrganization()
   const { t } = useTranslation()
@@ -269,7 +270,9 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
 
                   {venueGroups.map((group, groupIndex) => {
                     const showOrgHeader = isSuperadmin || group.venues.length > 1
-                    const isClickableOrg = group.orgId !== 'unknown' && group.orgId !== 'default'
+                    // «Ir a org» sólo si la puerta la va a dejar entrar (Codex r2, hz:f65dda20:D4).
+                    const isClickableOrg =
+                      group.orgId !== 'unknown' && group.orgId !== 'default' && canEnterOrganization(user, allVenues, group.orgId)
 
                     return (
                       <div key={group.orgId}>
