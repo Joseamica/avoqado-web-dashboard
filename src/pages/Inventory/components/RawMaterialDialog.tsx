@@ -16,6 +16,7 @@ import { RawMaterialPresentationsSection } from './RawMaterialPresentationsSecti
 import { useToast } from '@/hooks/use-toast'
 import { rawMaterialsApi, type RawMaterial, type CreateRawMaterialDto, type UpdateRawMaterialDto } from '@/services/inventory.service'
 import { supplierService } from '@/services/supplier.service'
+import { guardadoSinConfirmar } from '@/services/purchaseOrder.service'
 import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkles, Timer, Truck } from 'lucide-react'
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -335,7 +336,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   // no borra nada. Codex r5 (founder: «A»): al guardar sólo se ligan los que el DUEÑO AGREGÓ a mano en esta edición (`agregados`),
   // con `onlyIfMissing`; los que ya venían ligados sólo se enseñan, así una tarifa que venció mientras tanto no revive.
   // D2: lo que el DUEÑO teclea en el precio de cada proveedor, con la tarifa que veía al empezar a teclear (no la de una recarga posterior).
-  const [tecleados, setTecleados] = useState<Record<string, { texto: string; tarifaVista?: string }>>({})
+  // Codex r2 #3: también el precio y la unidad de esa tarifa: «¿cambió?» se compara con lo que él vio, no con una recarga.
+  const [tecleados, setTecleados] = useState<
+    Record<string, { texto: string; tarifaVista?: string; precioVisto?: number; unidadVista?: string }>
+  >({})
   const tecleadosAhora = useRef(tecleados) // la recarga de abajo lo lee sin volver a correr por cada tecla
   tecleadosAhora.current = tecleados
   const detalleDeTarifas = mode === 'edit' ? rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail : undefined
@@ -349,7 +353,16 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const puedePonerPrecio = can('inventory:create')
   const textoDelPrecio = (proveedor: string) => tecleados[proveedor]?.texto ?? (vistos[proveedor] ? String(vistos[proveedor].precio) : '')
   const teclearPrecio = (proveedor: string, texto: string) =>
-    setTecleados(prev => ({ ...prev, [proveedor]: { texto, tarifaVista: prev[proveedor]?.tarifaVista ?? vistos[proveedor]?.id } }))
+    setTecleados(prev => {
+      const antes = prev[proveedor]
+      const visto = vistos[proveedor]
+      return {
+        ...prev,
+        [proveedor]: antes
+          ? { ...antes, texto }
+          : { texto, tarifaVista: visto?.id, precioVisto: visto?.precio, unidadVista: visto?.unidad },
+      }
+    })
   const sesionDeProveedores = useRef<string | null>(null)
   const aperturas = useRef({ n: 0, abierta: false }) // r6 #1: reabrir el mismo insumo (o «Nuevo» otra vez) es otra sesión
   const agregados = useRef<Set<string>>(new Set())
@@ -357,7 +370,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const antes = new Set(selectedSuppliers.map(s => s.value))
     const ahora = new Set(nuevos.map(s => s.value))
     for (const v of ahora) if (!antes.has(v)) agregados.current.add(v)
-    for (const v of antes) if (!ahora.has(v)) agregados.current.delete(v)
+    const quitados = [...antes].filter(v => !ahora.has(v))
+    for (const v of quitados) agregados.current.delete(v)
+    // Codex r2 #2: lo escrito para un proveedor que se quitó no regresa con una recarga.
+    if (quitados.length) setTecleados(prev => Object.fromEntries(Object.entries(prev).filter(([v]) => !quitados.includes(v))))
     setSelectedSuppliers(nuevos)
   }
   useEffect(() => {
@@ -496,10 +512,14 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const resultados = await Promise.allSettled(envios.map(e => supplierService.addPricing(venueId, e.proveedor, e.dto)))
     return resultados.flatMap((r, i) => {
       if (r.status !== 'rejected') return []
-      const respuesta = (r.reason as any)?.response
-      // Codex r1 #6: sin respuesta (se cortó la red) no sabemos si quedó: no se afirma que no se guardó.
+      // Codex r1 #6 y r2 #5: sin respuesta, o con un 5xx/504 de en medio, no sabemos si quedó: no se afirma que no se guardó. La misma
+      // regla que la orden de compra.
       return [
-        { nombre: ligar.nombres[envios[i].proveedor] ?? envios[i].proveedor, motivo: respuesta?.data?.message, sinRespuesta: !respuesta },
+        {
+          nombre: ligar.nombres[envios[i].proveedor] ?? envios[i].proveedor,
+          motivo: (r.reason as any)?.response?.data?.message,
+          sinRespuesta: guardadoSinConfirmar(r.reason),
+        },
       ]
     })
   }
@@ -581,15 +601,18 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         return
       }
       if (precio === 'vacio') continue
-      if (agregados.current.has(proveedor)) precios[proveedor] = precio
-      // Codex r1 #3: la misma cifra en otra unidad también es un cambio (corrige la tarifa que el reorden no usa).
-      else if (tecleado.tarifaVista && (precio !== vistos[proveedor]?.precio || vistos[proveedor]?.unidad !== data.unit))
-        cambios.push({ proveedor, precio, tarifaVista: tecleado.tarifaVista })
+      // Codex r2 #4: si al escribir ya se veía su tarifa (lo quitó y lo volvió a elegir), es un cambio de ESA tarifa, no «sin precio».
+      if (tecleado.tarifaVista) {
+        // Codex r1 #3: la misma cifra en otra unidad también es un cambio (corrige la tarifa que el reorden no usa).
+        if (precio !== tecleado.precioVisto || tecleado.unidadVista !== data.unit)
+          cambios.push({ proveedor, precio, tarifaVista: tecleado.tarifaVista })
+      } else if (agregados.current.has(proveedor)) precios[proveedor] = precio
     }
     const ligar: PorLigar = {
       sesion: sesionDeProveedores.current,
       insumo: rawMaterial?.id,
-      proveedores: selectedSuppliers.map(s => s.value).filter(v => agregados.current.has(v)),
+      // Uno que ya tenía tarifa y se volvió a elegir va por su cambio, no también por el alta al costo (Codex r2 #4).
+      proveedores: selectedSuppliers.map(s => s.value).filter(v => agregados.current.has(v) && !tecleados[v]?.tarifaVista),
       costo: data.costPerUnit,
       unidad: data.unit,
       precios,

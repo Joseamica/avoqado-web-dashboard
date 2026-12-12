@@ -29,9 +29,17 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, 
 vi.mock('./RawMaterialPresentationsSection', () => ({ RawMaterialPresentationsSection: () => null }))
 vi.mock('@/components/multi-select-combobox', () => ({
   MultiSelectCombobox: ({ selected, onChange }: any) => (
-    <button type="button" onClick={() => onChange([...selected, { value: 'C', label: 'Proveedor C' }])}>
-      elegir C
-    </button>
+    <>
+      <button type="button" onClick={() => onChange([...selected, { value: 'C', label: 'Proveedor C' }])}>
+        elegir C
+      </button>
+      <button type="button" onClick={() => onChange(selected.filter((s: any) => s.value !== 'B'))}>
+        quitar B
+      </button>
+      <button type="button" onClick={() => onChange([...selected, { value: 'B', label: 'Proveedor B' }])}>
+        elegir B
+      </button>
+    </>
   ),
 }))
 
@@ -208,5 +216,56 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await abrir()
     expect(precio('B').disabled).toBe(true)
     expect(screen.getByText('rawMaterials.fields.supplierPriceNoPermission')).toBeTruthy()
+  })
+
+  it('🔴 Codex r2 #2: quitar a B con $28 escrito y que la ficha se recargue no lo revive con esos $28', async () => {
+    const qc = await abrir()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    fireEvent.click(screen.getByText('quitar B'))
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0], tarifa('tB2', 'B', '26')] } })
+    await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    expect(precio('B')?.value).toBe('26') // vuelve ligado, con su precio, no con lo que se quitó
+    guardar()
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
+  })
+
+  it('🔴 Codex r2 #3: vio $25.50 y escribió $28; otro puso $28 y luego $30: se manda con la tarifa que vio y el SERVIDOR avisa', async () => {
+    const qc = await abrir()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0], tarifa('tB2', 'B', '28')] } })
+    await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
+  })
+
+  it('🔴 Codex r2 #4: B en litros; quitarlo y volverlo a elegir con $28 corrige la tarifa que vio (no «sin precio»)', async () => {
+    await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
+    fireEvent.click(screen.getByText('quitar B'))
+    fireEvent.click(screen.getByText('elegir B'))
+    await waitFor(() => expect(precio('B')).toBeTruthy())
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).toHaveBeenCalledTimes(1)
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, unit: 'KILOGRAM', replacesPricingId: 'tB' })
+    expect(m.addPricing.mock.calls[0][2].onlyIfMissing).toBeUndefined()
+  })
+
+  it('🔴 Codex r2 #5: un 504 del intermediario tampoco dice que no se guardó: «no supimos»', async () => {
+    await abrir()
+    m.addPricing.mockRejectedValue({ response: { status: 504, data: {} } })
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    guardar()
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    const aviso = m.toast.mock.calls.find(c => c[0].variant === 'destructive')![0]
+    expect(aviso.title).toBe('rawMaterials.messages.supplierPriceUnknown')
   })
 })
