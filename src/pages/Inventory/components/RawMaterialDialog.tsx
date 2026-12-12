@@ -104,7 +104,7 @@ interface RawMaterialDialogProps {
 // Lo que «Guardar» liga, tomado en ese momento: la ficha puede cambiar de insumo antes de que conteste (Codex r5 #1).
 // D2 (hz:b3f543f2:D2): además, el precio que el DUEÑO tecleó por proveedor. A un agregado se le liga con ese precio (o el costo); a uno
 // ya ligado, sólo si lo cambió, con la tarifa que vio (`replacesPricingId`): si otro la cambió mientras tanto, el SERVIDOR contesta 409.
-type CambioDePrecio = { proveedor: string; precio: number; tarifaVista: string }
+type CambioDePrecio = { proveedor: string; precio: number; tarifaVista: string | null }
 type PorLigar = {
   sesion: string | null
   insumo?: string
@@ -616,6 +616,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         if (precio !== tecleado.precioVisto || tecleado.unidadVista !== data.unit)
           cambios.push({ proveedor, precio, tarifaVista: tecleado.tarifaVista })
       } else if (agregados.current.has(proveedor)) precios[proveedor] = precio
+      // Codex r7 #1: uno ya ligado sin tarifa a la vista (venció, o nunca tuvo) también guarda lo escrito, como «no tenía ninguno».
+      else cambios.push({ proveedor, precio, tarifaVista: null })
     }
     const ligar: PorLigar = {
       sesion: sesionDeProveedores.current,
