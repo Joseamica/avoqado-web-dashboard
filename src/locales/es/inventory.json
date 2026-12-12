@@ -96,7 +96,7 @@
       "noSuppliersFound": "No se encontraron proveedores",
       "suppliersHint": "Selecciona los proveedores que surten este ingrediente",
       "producedInHouse": "Lo hacemos aquí",
-      "supplierPricePlaceholder": "Costo del insumo",
+      "supplierPricePlaceholder": "Escribe su precio",
       "supplierPricePerUnit": "por {{unit}}",
       "supplierPriceOtherUnit": "Este precio está en otra unidad: el reorden no lo usa. Escribe el precio por la unidad del insumo.",
       "supplierPricesHint": "Es lo que te cobra cada proveedor. Lo usa el reorden automático; cambiarlo aquí no cambia el costo del insumo.",

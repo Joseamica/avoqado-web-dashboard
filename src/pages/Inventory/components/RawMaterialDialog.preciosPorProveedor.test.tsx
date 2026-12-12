@@ -128,12 +128,14 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(m.addPricing.mock.calls[0][2].onlyIfMissing).toBeUndefined()
   })
 
-  it('agregado sin precio tecleado: nace con el costo del insumo, como antes', async () => {
+  it('🔴 founder «B»: agregado sin tarifa trae ESCRITO el costo del insumo y se guarda eso, «no tenía ninguno»', async () => {
     await abrir()
     fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C').value).toBe('20'))
     guardar()
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, replacesPricingId: null })
+    expect(m.addPricing.mock.calls[0][2].onlyIfMissing).toBeUndefined()
   })
 
   it('🔴 un precio de $0 frena el guardado ahí mismo: ni el insumo ni el precio se mandan', async () => {
@@ -337,11 +339,11 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await abrir()
     fireEvent.click(screen.getByText('elegir C'))
     await waitFor(() => expect(precio('C')).toBeTruthy())
-    expect(precio('C').placeholder).toBe('rawMaterials.fields.supplierPricePlaceholder')
+    expect(precio('C').value).toBe('20')
     guardar()
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(m.addPricing.mock.calls[0][1]).toBe('C')
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, replacesPricingId: null })
   })
 
   it('🔴 Codex r4 #5: si no se guardan dos precios (409), cada motivo dice de qué proveedor es', async () => {
@@ -377,7 +379,7 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(precio('B').value).toBe('25.5')
   })
 
-  it('🔴 Codex r5 #3: escribe y borra; su tarifa vence y la ficha se recarga: «Costo del insumo» y eso se manda', async () => {
+  it('🔴 Codex r5 #3 (founder «B»): escribe y borra; su tarifa vence y se recarga: el campo queda vacío y no se manda nada', async () => {
     const qc = await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
     await volverAElegirB()
     fireEvent.change(precio('B'), { target: { value: '28' } })
@@ -385,10 +387,8 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0]] } })
     await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
     await waitFor(() => expect(precio('B').placeholder).toBe('rawMaterials.fields.supplierPricePlaceholder'))
-    guardar()
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
-    expect(m.addPricing.mock.calls[0][1]).toBe('B')
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+    expect(precio('B').value).toBe('')
+    await nadaSeManda()
   })
 
   it('🔴 Codex r5 #4: escribió con C sin precio, llega el suyo, borra y escribe otro: se compara contra el que ahora ve', async () => {
@@ -421,5 +421,23 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(m.addPricing.mock.calls[0][1]).toBe('B')
     expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 29, unit: 'KILOGRAM', replacesPricingId: null })
+  })
+
+  it('🔴 Codex r7 #2 (founder «B»): un GERENTE sin permiso agrega a C: el campo no trae nada y no se manda nada (sin «no se guardó»)', async () => {
+    m.can.mockImplementation((p: string) => p !== 'inventory:create')
+    await abrir()
+    fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C')).toBeTruthy())
+    expect(precio('C').value).toBe('')
+    expect(precio('C').disabled).toBe(true)
+    await nadaSeManda()
+  })
+
+  it('founder «B»: borra el costo que trae escrito C: se liga sin precio', async () => {
+    await abrir()
+    fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C').value).toBe('20'))
+    fireEvent.change(precio('C'), { target: { value: '' } })
+    await nadaSeManda()
   })
 })

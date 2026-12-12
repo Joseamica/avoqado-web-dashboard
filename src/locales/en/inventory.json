@@ -96,7 +96,7 @@
       "noSuppliersFound": "No suppliers found",
       "suppliersHint": "Select the suppliers that provide this ingredient",
       "producedInHouse": "We make it here",
-      "supplierPricePlaceholder": "Ingredient cost",
+      "supplierPricePlaceholder": "Enter its price",
       "supplierPricePerUnit": "per {{unit}}",
       "supplierPriceOtherUnit": "This price is in another unit: reordering does not use it. Enter the price per the ingredient unit.",
       "supplierPricesHint": "What each supplier charges you. Automatic reorder uses it; changing it here does not change the ingredient cost.",
