@@ -2,8 +2,23 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft, Mail, Calendar, DollarSign, ShoppingCart, Star, Edit3,
-  UserMinus, Trash2, Eye, EyeOff, Download, KeyRound, Fingerprint, Building2, TrendingUp, AlertTriangle,
+  ArrowLeft,
+  Mail,
+  Calendar,
+  DollarSign,
+  ShoppingCart,
+  Star,
+  Edit3,
+  UserMinus,
+  Trash2,
+  Eye,
+  EyeOff,
+  Download,
+  KeyRound,
+  Fingerprint,
+  Building2,
+  TrendingUp,
+  AlertTriangle,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -11,8 +26,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -26,6 +47,7 @@ import { StaffRole } from '@/types'
 import { useInvalidarConteosDePuesto } from '@/hooks/useRh'
 import teamService, { type TeamMemberDetails } from '@/services/team.service'
 import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissions'
+import { puedeTocarAMiembro } from '@/lib/permissions/roleHierarchy'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -57,7 +79,7 @@ export default function TeamId() {
   // Misma regla que oculta Pago al personal en el menú (módulo WHITE_LABEL_DASHBOARD): ahí todo /rh responde 403 (spec §5.3).
   const { isWhiteLabelEnabled } = useWhiteLabelConfig()
   const rhApagado = isWhiteLabelMode || isWhiteLabelEnabled
-  const { can } = useAccess()
+  const { can, role: miRol } = useAccess()
   const location = useLocation()
   const attendanceOn = venue?.settings?.attendanceEnabled
   const { memberId } = useParams<{ memberId: string }>()
@@ -112,19 +134,28 @@ export default function TeamId() {
     if (memberDetails && memberId) {
       setCustomSegment(memberId, `${memberDetails.firstName} ${memberDetails.lastName}`)
     }
-    return () => { if (memberId) clearCustomSegment(memberId) }
+    return () => {
+      if (memberId) clearCustomSegment(memberId)
+    }
   }, [memberDetails, memberId, setCustomSegment, clearCustomSegment])
 
   // ── Mutations ──────────────────────────────────────────
   const removeTeamMemberMutation = useMutation({
     mutationFn: () => teamService.removeTeamMember(venueId, memberId!),
     onSuccess: () => {
-      toast({ title: t('toasts.memberRemovedTitle'), description: t('toasts.memberRemovedDesc', { firstName: memberDetails?.firstName || '', lastName: memberDetails?.lastName || '' }) })
+      toast({
+        title: t('toasts.memberRemovedTitle'),
+        description: t('toasts.memberRemovedDesc', { firstName: memberDetails?.firstName || '', lastName: memberDetails?.lastName || '' }),
+      })
       refrescarConteosDePuesto()
       navigate(-1)
     },
     onError: (error: any) => {
-      toast({ title: t('toasts.memberRemoveErrorTitle'), description: error.response?.data?.message || t('toasts.memberRemoveErrorDesc'), variant: 'destructive' })
+      toast({
+        title: t('toasts.memberRemoveErrorTitle'),
+        description: error.response?.data?.message || t('toasts.memberRemoveErrorDesc'),
+        variant: 'destructive',
+      })
     },
   })
 
@@ -135,7 +166,10 @@ export default function TeamId() {
     onSuccess: resultado => {
       setHuellaPorQuitar(null)
       if (resultado.quitada) {
-        queryClient.setQueryData<TeamMemberDetails>(['team-member', venueId, memberId], antes => antes && { ...antes, huellaDactilar: null })
+        queryClient.setQueryData<TeamMemberDetails>(
+          ['team-member', venueId, memberId],
+          antes => antes && { ...antes, huellaDactilar: null },
+        )
         toast({ title: t('detail.labels.huellaQuitada') })
       } else {
         toast({ title: t('detail.labels.huellaCambio') })
@@ -157,13 +191,24 @@ export default function TeamId() {
   const hardDeleteMutation = useMutation({
     mutationFn: () => teamService.hardDeleteTeamMember(venueId, memberId!),
     onSuccess: result => {
-      toast({ title: t('toasts.memberHardDeletedTitle'), description: t('toasts.memberHardDeletedDesc', { firstName: memberDetails?.firstName || '', lastName: memberDetails?.lastName || '', count: Object.values(result.deletedRecords).reduce((a: number, b: number) => a + b, 0) }) })
+      toast({
+        title: t('toasts.memberHardDeletedTitle'),
+        description: t('toasts.memberHardDeletedDesc', {
+          firstName: memberDetails?.firstName || '',
+          lastName: memberDetails?.lastName || '',
+          count: Object.values(result.deletedRecords).reduce((a: number, b: number) => a + b, 0),
+        }),
+      })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       refrescarConteosDePuesto()
       navigate(-1)
     },
     onError: (error: any) => {
-      toast({ title: t('toasts.memberHardDeleteErrorTitle'), description: error.response?.data?.message || t('toasts.memberHardDeleteErrorDesc'), variant: 'destructive' })
+      toast({
+        title: t('toasts.memberHardDeleteErrorTitle'),
+        description: error.response?.data?.message || t('toasts.memberHardDeleteErrorDesc'),
+        variant: 'destructive',
+      })
     },
   })
 
@@ -233,7 +278,9 @@ export default function TeamId() {
             </div>
           </div>
           <div className="grid grid-cols-4 gap-4">
-            {[...Array(4)].map((_, i) => <div key={i} className="h-24 bg-muted rounded-xl" />)}
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="h-24 bg-muted rounded-xl" />
+            ))}
           </div>
           <div className="h-64 bg-muted rounded-xl" />
         </div>
@@ -254,7 +301,9 @@ export default function TeamId() {
       <div className="p-6 text-center py-24">
         <h1 className="text-xl font-semibold">{t('detail.errors.memberNotFoundTitle')}</h1>
         <p className="text-muted-foreground mt-2">{t('detail.errors.memberNotFoundDesc')}</p>
-        <Button onClick={handleGoBack} className="mt-4">{t('detail.errors.backToTeam')}</Button>
+        <Button onClick={handleGoBack} className="mt-4">
+          {t('detail.errors.backToTeam')}
+        </Button>
       </div>
     )
   }
@@ -264,13 +313,20 @@ export default function TeamId() {
       <div className="p-6 text-center py-24">
         <h1 className="text-xl font-semibold">{t('detail.errors.accessDeniedTitle')}</h1>
         <p className="text-muted-foreground mt-2">{t('detail.errors.accessDeniedDesc')}</p>
-        <Button onClick={handleGoBack} className="mt-4">{t('detail.errors.backToTeam')}</Button>
+        <Button onClick={handleGoBack} className="mt-4">
+          {t('detail.errors.backToTeam')}
+        </Button>
       </div>
     )
   }
 
-  const canEdit = memberDetails.role !== StaffRole.SUPERADMIN
-  const canRemove = memberDetails.role !== StaffRole.OWNER && memberDetails.role !== StaffRole.SUPERADMIN
+  // A alguien de rango mayor no se le ofrece editar, quitar ni quitarle la huella: el SERVIDOR lo rechaza (hz:4f44541a:D3).
+  // Mi rango y el de la persona como los resuelve el SERVIDOR (dueña de la organización = DUEÑO; «Ver como» = el rol que se ve).
+  const rangoDelMiembro = memberDetails.effectiveRole ?? memberDetails.role
+  const tocable = puedeTocarAMiembro(miRol ?? staffInfo?.role, rangoDelMiembro)
+  const canEdit = memberDetails.role !== StaffRole.SUPERADMIN && tocable
+  // La dueña de la organización (aunque aquí tenga otro puesto) no se desactiva desde «Equipo», igual que en la lista (Codex r2 #5).
+  const canRemove = rangoDelMiembro !== StaffRole.OWNER && rangoDelMiembro !== StaffRole.SUPERADMIN && tocable
   // El borrado permanente ya no es exclusivo de la plataforma: el dueno del negocio
   // tambien lo ejecuta. El backend aplica las mismas guardas (no borra a un
   // propietario ni al ultimo administrador).
@@ -298,12 +354,21 @@ export default function TeamId() {
     [
       { value: 'summary', visible: true },
       { value: 'positionAndPay', visible: !rhApagado || can('commissions:read') || (!isWhiteLabelMode && can('staffpay:read')) },
-      { value: 'attendance', visible: !!venueId && !!memberDetails.id && !isWhiteLabelMode && (attendanceOn ?? true) && can('attendance:read') },
+      {
+        value: 'attendance',
+        visible: !!venueId && !!memberDetails.id && !isWhiteLabelMode && (attendanceOn ?? true) && can('attendance:read'),
+      },
       // Pago al personal no existe en marca blanca (el menú lo oculta con la misma regla).
       { value: 'receipts', visible: !rhApagado && can('staffpay:read') },
       {
         value: 'documents',
-        visible: STAFF_DOCUMENTS_ENABLED && !!venueId && !!venueSlug && !!memberDetails.staffId && !isWhiteLabelMode && can('staff-documents:read'),
+        visible:
+          STAFF_DOCUMENTS_ENABLED &&
+          !!venueId &&
+          !!venueSlug &&
+          !!memberDetails.staffId &&
+          !isWhiteLabelMode &&
+          can('staff-documents:read'),
       },
     ] as Array<{ value: TabValue; visible: boolean }>
   ).filter(p => p.visible)
@@ -323,11 +388,14 @@ export default function TeamId() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-primary-foreground font-bold text-lg shrink-0">
-            {memberDetails.firstName[0]}{memberDetails.lastName[0]}
+            {memberDetails.firstName[0]}
+            {memberDetails.lastName[0]}
           </div>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl font-bold">{memberDetails.firstName} {memberDetails.lastName}</h1>
+              <h1 className="text-2xl font-bold">
+                {memberDetails.firstName} {memberDetails.lastName}
+              </h1>
               <Badge variant="soft" className={getRoleBadgeColor(memberDetails.role, staffInfo?.role)}>
                 {getCustomRoleDisplayName(memberDetails.role)}
               </Badge>
@@ -351,7 +419,10 @@ export default function TeamId() {
                   <span className="flex items-center gap-1">
                     <span className="font-mono text-xs">{isSuperadmin && showPin ? memberDetails.pin : '••••'}</span>
                     {isSuperadmin && (
-                      <button onClick={() => setShowPin(!showPin)} className="p-0.5 rounded hover:bg-muted transition-colors cursor-pointer">
+                      <button
+                        onClick={() => setShowPin(!showPin)}
+                        className="p-0.5 rounded hover:bg-muted transition-colors cursor-pointer"
+                      >
                         {showPin ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                       </button>
                     )}
@@ -401,7 +472,13 @@ export default function TeamId() {
           </Button>
           <PermissionGate permission="teams:update">
             {canEdit && (
-              <Button id="member-edit-button" variant="outline" size="sm" onClick={() => setShowEditDialog(true)} className="cursor-pointer">
+              <Button
+                id="member-edit-button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowEditDialog(true)}
+                className="cursor-pointer"
+              >
                 <Edit3 className="h-4 w-4 mr-2" />
                 {t('actions.edit')}
               </Button>
@@ -409,19 +486,19 @@ export default function TeamId() {
           </PermissionGate>
           <PermissionGate permission="teams:delete">
             {canRemove && (
-              <Button variant="outline" size="sm" onClick={() => setShowRemoveDialog(true)} className="text-amber-600 hover:text-amber-700 dark:text-amber-500 dark:hover:text-amber-400 cursor-pointer">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowRemoveDialog(true)}
+                className="text-amber-600 hover:text-amber-700 dark:text-amber-500 dark:hover:text-amber-400 cursor-pointer"
+              >
                 <UserMinus className="h-4 w-4 mr-2" />
                 {t('actions.deactivate')}
               </Button>
             )}
           </PermissionGate>
           {canHardDelete && canRemove && (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setShowHardDeleteDialog(true)}
-              className="cursor-pointer"
-            >
+            <Button variant="destructive" size="sm" onClick={() => setShowHardDeleteDialog(true)} className="cursor-pointer">
               <Trash2 className="h-4 w-4 mr-2" />
               {t('actions.hardDelete')}
             </Button>
@@ -478,9 +555,7 @@ export default function TeamId() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">{t('detail.kpis.avgRating')}</p>
-                <p className="text-2xl font-bold mt-1">
-                  {memberDetails.averageRating > 0 ? memberDetails.averageRating.toFixed(1) : '—'}
-                </p>
+                <p className="text-2xl font-bold mt-1">{memberDetails.averageRating > 0 ? memberDetails.averageRating.toFixed(1) : '—'}</p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-yellow-500/10 flex items-center justify-center">
                 <Star className="h-5 w-5 text-yellow-500" />
@@ -525,34 +600,44 @@ export default function TeamId() {
                 <CardContent className="pt-0">
                   <div className="divide-y divide-border/50">
                     <div className="flex justify-between items-center py-3">
-                      <span className="text-sm text-muted-foreground">{t('detail.performance.avgPerOrder', { defaultValue: 'Ticket promedio' })}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {t('detail.performance.avgPerOrder', { defaultValue: 'Ticket promedio' })}
+                      </span>
                       <span className="font-semibold tabular-nums">{formatCurrency(avgTicket)}</span>
                     </div>
                     <div className="flex justify-between items-center py-3">
-                      <span className="text-sm text-muted-foreground">{t('detail.performance.totalTips', { defaultValue: 'Propinas totales' })}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {t('detail.performance.totalTips', { defaultValue: 'Propinas totales' })}
+                      </span>
                       <span className="font-semibold tabular-nums">{formatCurrency(memberDetails.totalTips)}</span>
                     </div>
                     <div className="flex justify-between items-center py-3">
-                      <span className="text-sm text-muted-foreground">{t('detail.performance.tipsRate', { defaultValue: 'Tasa de propina' })}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {t('detail.performance.tipsRate', { defaultValue: 'Tasa de propina' })}
+                      </span>
                       <span className="font-semibold tabular-nums">
-                        {memberDetails.totalSales > 0
-                          ? `${((memberDetails.totalTips / memberDetails.totalSales) * 100).toFixed(1)}%`
-                          : '—'}
+                        {memberDetails.totalSales > 0 ? `${((memberDetails.totalTips / memberDetails.totalSales) * 100).toFixed(1)}%` : '—'}
                       </span>
                     </div>
                     <div className="flex justify-between items-center py-3">
-                      <span className="text-sm text-muted-foreground">{t('detail.performance.avgRating', { defaultValue: 'Calificación promedio' })}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {t('detail.performance.avgRating', { defaultValue: 'Calificación promedio' })}
+                      </span>
                       <span className="font-semibold flex items-center gap-1">
                         {memberDetails.averageRating > 0 ? (
                           <>
                             <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
                             {memberDetails.averageRating.toFixed(1)}
                           </>
-                        ) : '—'}
+                        ) : (
+                          '—'
+                        )}
                       </span>
                     </div>
                     <div className="flex justify-between items-center py-3">
-                      <span className="text-sm text-muted-foreground">{t('detail.performance.activeDays', { defaultValue: 'Días en equipo' })}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {t('detail.performance.activeDays', { defaultValue: 'Días en equipo' })}
+                      </span>
                       <span className="font-semibold tabular-nums">
                         {(() => {
                           const d = new Date(memberDetails.startDate)
@@ -591,7 +676,12 @@ export default function TeamId() {
                       <div className="h-2 rounded-full bg-muted overflow-hidden">
                         <div
                           className="h-full rounded-full bg-purple-500 transition-all"
-                          style={{ width: memberDetails.totalSales > 0 ? `${Math.min((memberDetails.totalTips / memberDetails.totalSales) * 100, 100)}%` : '0%' }}
+                          style={{
+                            width:
+                              memberDetails.totalSales > 0
+                                ? `${Math.min((memberDetails.totalTips / memberDetails.totalSales) * 100, 100)}%`
+                                : '0%',
+                          }}
                         />
                       </div>
                       <p className="text-xs text-muted-foreground mt-1">
@@ -607,7 +697,9 @@ export default function TeamId() {
                       </div>
                       <div className="text-center p-3 rounded-xl bg-muted/50">
                         <p className="text-2xl font-bold">{formatCurrency(avgTicket)}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{t('detail.performance.avgPerOrder', { defaultValue: 'Ticket promedio' })}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {t('detail.performance.avgPerOrder', { defaultValue: 'Ticket promedio' })}
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -620,7 +712,10 @@ export default function TeamId() {
                 <ShoppingCart className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
                 <h3 className="font-semibold text-lg">{t('detail.emptyState.title', { defaultValue: 'Sin actividad registrada' })}</h3>
                 <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-                  {t('detail.emptyState.desc', { defaultValue: 'Este miembro aún no ha registrado ventas u órdenes. Los datos aparecerán aquí una vez que comience a operar.' })}
+                  {t('detail.emptyState.desc', {
+                    defaultValue:
+                      'Este miembro aún no ha registrado ventas u órdenes. Los datos aparecerán aquí una vez que comience a operar.',
+                  })}
                 </p>
               </CardContent>
             </Card>
@@ -729,7 +824,14 @@ export default function TeamId() {
             )}
             <AlertDialogFooter>
               <AlertDialogCancel>{t('dialogs.removeCancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={() => { removeTeamMemberMutation.mutate(); setShowRemoveDialog(false) }} disabled={removeTeamMemberMutation.isPending} className="bg-amber-600 hover:bg-amber-700">
+              <AlertDialogAction
+                onClick={() => {
+                  removeTeamMemberMutation.mutate()
+                  setShowRemoveDialog(false)
+                }}
+                disabled={removeTeamMemberMutation.isPending}
+                className="bg-amber-600 hover:bg-amber-700"
+              >
                 {removeTeamMemberMutation.isPending ? t('dialogs.deactivating') : t('dialogs.deactivateConfirm')}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -773,13 +875,22 @@ export default function TeamId() {
             <AlertDialogHeader>
               <AlertDialogTitle className="text-destructive">{t('dialogs.hardDeleteTitle')}</AlertDialogTitle>
               <AlertDialogDescription className="space-y-2">
-                <span className="block">{t('dialogs.hardDeleteDesc', { firstName: memberDetails.firstName, lastName: memberDetails.lastName })}</span>
+                <span className="block">
+                  {t('dialogs.hardDeleteDesc', { firstName: memberDetails.firstName, lastName: memberDetails.lastName })}
+                </span>
                 <span className="block font-semibold text-destructive">{t('dialogs.hardDeleteWarning')}</span>
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('dialogs.removeCancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={() => { hardDeleteMutation.mutate(); setShowHardDeleteDialog(false) }} disabled={hardDeleteMutation.isPending} className="bg-destructive hover:bg-destructive/90">
+              <AlertDialogAction
+                onClick={() => {
+                  hardDeleteMutation.mutate()
+                  setShowHardDeleteDialog(false)
+                }}
+                disabled={hardDeleteMutation.isPending}
+                className="bg-destructive hover:bg-destructive/90"
+              >
                 {hardDeleteMutation.isPending ? t('dialogs.hardDeleting') : t('dialogs.hardDeleteConfirm')}
               </AlertDialogAction>
             </AlertDialogFooter>

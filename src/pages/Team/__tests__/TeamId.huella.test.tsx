@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import TeamId from '../TeamId'
 
 type Mutacion = {
@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
   // No son vi.fn: `mockReset: true` (vitest.config) los borraría antes de cada prueba.
   sinPermiso: [] as string[],
   rolDeQuienMira: 'OWNER',
+  rolDelServidor: null as string | null,
   marcaBlanca: false,
   modoMarcaBlanca: false,
   getTeamMember: vi.fn(),
@@ -38,7 +39,9 @@ vi.mock('react-i18next', () => ({
     i18n: { language: 'es' },
   }),
 }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !m.sinPermiso.includes(p) }) }))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({ can: (p: string) => !m.sinPermiso.includes(p), role: m.rolDelServidor }),
+}))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({
     venueId: 'v1',
@@ -139,7 +142,13 @@ const huella = (o: Record<string, unknown> = {}) => ({
   ...o,
 })
 const consulta = <T,>(data: T) => ({ data, isLoading: false, isError: false, refetch: vi.fn() })
-const mutacion = () => ({ mutate: vi.fn(), mutateAsync: vi.fn().mockResolvedValue({}), isPending: false, isPaused: false, cancelarEnPausa: vi.fn() })
+const mutacion = () => ({
+  mutate: vi.fn(),
+  mutateAsync: vi.fn().mockResolvedValue({}),
+  isPending: false,
+  isPaused: false,
+  cancelarEnPausa: vi.fn(),
+})
 
 // La respuesta del SERVIDOR se retiene a mano: así se ve qué pasa mientras la red tarda.
 function respuestaRetenida<T>() {
@@ -155,6 +164,7 @@ function respuestaRetenida<T>() {
 beforeEach(() => {
   m.sinPermiso = []
   m.rolDeQuienMira = 'OWNER'
+  m.rolDelServidor = null
   m.marcaBlanca = false
   m.modoMarcaBlanca = false
   m.getTeamMember.mockResolvedValue(miembro({ huellaDactilar: huella() }))
@@ -181,7 +191,10 @@ async function montar() {
   return cliente
 }
 // TanStack avisa del dato nuevo un instante después de que termina el refetch: se espera a que la pantalla lo pinte.
-const recargada = () => act(async () => { await new Promise(r => setTimeout(r, 20)) })
+const recargada = () =>
+  act(async () => {
+    await new Promise(r => setTimeout(r, 20))
+  })
 const abrirDialogo = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'detail.labels.huellaQuitar' }))
   return within(await screen.findByRole('alertdialog'))
@@ -259,16 +272,19 @@ describe('Huella en la ficha de la persona (hz:45c542ef:D1)', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
-  it.each(['ya-no-estaba', 'cambio'])('con quitada false (%s) no dice «Huella quitada», dice que cambió y recarga la ficha', async motivo => {
-    m.quitarHuella.mockResolvedValue({ quitada: false, motivo })
-    await montar()
-    const dialogo = await abrirDialogo()
-    fireEvent.click(dialogo.getByRole('button', { name: 'detail.labels.huellaQuitar' }))
-    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'detail.labels.huellaCambio' })))
-    expect(m.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'detail.labels.huellaQuitada' }))
-    await waitFor(() => expect(m.getTeamMember).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  })
+  it.each(['ya-no-estaba', 'cambio'])(
+    'con quitada false (%s) no dice «Huella quitada», dice que cambió y recarga la ficha',
+    async motivo => {
+      m.quitarHuella.mockResolvedValue({ quitada: false, motivo })
+      await montar()
+      const dialogo = await abrirDialogo()
+      fireEvent.click(dialogo.getByRole('button', { name: 'detail.labels.huellaQuitar' }))
+      await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'detail.labels.huellaCambio' })))
+      expect(m.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'detail.labels.huellaQuitada' }))
+      await waitFor(() => expect(m.getTeamMember).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    },
+  )
 
   it('un 503 o un error de red deja el diálogo abierto, con el error del panel, el botón otra vez activo y sin decir «Huella quitada»', async () => {
     m.quitarHuella.mockRejectedValue({ response: { status: 503, data: { message: 'Vuelve a intentarlo en un momento.' } } })
@@ -294,7 +310,11 @@ describe('Huella en la ficha de la persona (hz:45c542ef:D1)', () => {
     fireEvent.click(dialogo.getByRole('button', { name: 'detail.labels.huellaQuitar' }))
     await waitFor(() =>
       expect(m.toast).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'detail.labels.huellaErrorTitle', description: 'detail.labels.huellaErrorDesc', variant: 'destructive' }),
+        expect.objectContaining({
+          title: 'detail.labels.huellaErrorTitle',
+          description: 'detail.labels.huellaErrorDesc',
+          variant: 'destructive',
+        }),
       ),
     )
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
@@ -334,5 +354,61 @@ describe('Huella en la ficha de la persona (hz:45c542ef:D1)', () => {
     await montar()
     expect(screen.getByText('detail.labels.huella')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'detail.labels.huellaQuitar' })).toBeNull()
+  })
+})
+
+describe('rango en la ficha: a alguien de rango mayor no se le ofrece tocarlo (hz:4f44541a:D3)', () => {
+  it('el GERENTE abre la ficha del DUEÑO: ve la huella pero no «Editar», «Desactivar» ni «Quitar» huella', async () => {
+    m.rolDeQuienMira = 'MANAGER'
+    m.getTeamMember.mockResolvedValue(miembro({ role: 'OWNER', huellaDactilar: huella() }))
+    await montar()
+    expect(screen.getByText('detail.labels.huella')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /actions\.edit/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /actions\.deactivate/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'detail.labels.huellaQuitar' })).toBeNull()
+  })
+
+  it('el GERENTE abre la ficha de un ADMIN: tampoco «Editar» ni «Desactivar»', async () => {
+    m.rolDeQuienMira = 'MANAGER'
+    m.getTeamMember.mockResolvedValue(miembro({ role: 'ADMIN' }))
+    await montar()
+    expect(screen.queryByRole('button', { name: /actions\.edit/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /actions\.deactivate/ })).toBeNull()
+  })
+
+  it.each([
+    ['el GERENTE a una CAJERA', 'MANAGER', 'CASHIER'],
+    ['el GERENTE a otro GERENTE', 'MANAGER', 'MANAGER'],
+    ['el DUEÑO a un ADMIN', 'OWNER', 'ADMIN'],
+  ])('%s: sigue viendo «Editar» y «Quitar» huella', async (_n, quien, aQuien) => {
+    m.rolDeQuienMira = quien
+    m.getTeamMember.mockResolvedValue(miembro({ role: aQuien, huellaDactilar: huella() }))
+    await montar()
+    expect(screen.getByRole('button', { name: /actions\.edit/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'detail.labels.huellaQuitar' })).toBeInTheDocument()
+  })
+
+  it('🔴 la dueña de la organización con puesto de GERENTE aquí cuenta como DUEÑO: el ADMIN no ve «Editar»', async () => {
+    m.rolDeQuienMira = 'ADMIN'
+    m.getTeamMember.mockResolvedValue(miembro({ role: 'MANAGER', effectiveRole: 'OWNER', huellaDactilar: huella() }))
+    await montar()
+    expect(screen.queryByRole('button', { name: /actions\.edit/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'detail.labels.huellaQuitar' })).toBeNull()
+  })
+
+  it('la dueña de la organización con puesto de GERENTE no tiene «Desactivar» en la ficha, igual que en la lista', async () => {
+    m.rolDeQuienMira = 'OWNER'
+    m.getTeamMember.mockResolvedValue(miembro({ role: 'MANAGER', effectiveRole: 'OWNER' }))
+    await montar()
+    expect(screen.getByRole('button', { name: /actions\.edit/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /actions\.deactivate/ })).toBeNull()
+  })
+
+  it('manda el rango que resolvió el servidor para quien mira (dueña de la organización con ficha de GERENTE)', async () => {
+    m.rolDeQuienMira = 'MANAGER' // su ficha aquí
+    m.rolDelServidor = 'OWNER' // lo que el servidor resuelve: dueña de la organización
+    m.getTeamMember.mockResolvedValue(miembro({ role: 'ADMIN' }))
+    await montar()
+    expect(screen.getByRole('button', { name: /actions\.edit/ })).toBeInTheDocument()
   })
 })
