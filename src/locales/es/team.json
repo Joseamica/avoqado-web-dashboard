@@ -47,6 +47,7 @@
     }
   },
   "invite": {
+    "soloDuenoDeLaOrg": "Para invitar a otro Propietario o dar acceso a todos los establecimientos, pídeselo al dueño de la organización.",
     "invitationSent": "Invitación enviada",
     "invitationSentDesc": "Se envió una invitación a {{email}}. La invitación expira en 7 días.",
     "emailLabel": "Correo del invitado",
