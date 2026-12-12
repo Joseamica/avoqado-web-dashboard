@@ -275,15 +275,12 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     fireEvent.click(screen.getByText('elegir B'))
     await waitFor(() => expect(precio('B')).toBeTruthy())
   }
-  // Sin precio escrito sólo viaja «al costo, si no tiene ninguno»: el SERVIDOR conserva la suya (supplier.tarifaSoloSiNoTiene.test.ts).
+  // Codex r6 #1 y #2: con su precio en pantalla no viaja nada (ni el costo): el costo sólo va cuando el renglón dice «Costo del insumo».
   const nadaSeManda = async () => {
     guardar()
     await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
     await new Promise(r => setTimeout(r, 20))
-    for (const [, , dto] of m.addPricing.mock.calls) {
-      expect(dto.onlyIfMissing).toBe(true)
-      expect(dto.replacesPricingId).toBeUndefined()
-    }
+    expect(m.addPricing).not.toHaveBeenCalled()
   }
 
   it('🔴 A: B en litros, lo vuelve a elegir sin escribir: enseña sus $25.50 por L con el aviso, y no se manda nada', async () => {
@@ -325,6 +322,7 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await volverAElegirB()
     expect(precio('B').value).toBe('25.5')
     expect(precio('B').disabled).toBe(true)
+    await nadaSeManda() // r6 #2: ni un envío que su puesto no puede hacer (y que daría «no se guardó»)
   })
 
   it('B guardado en $0: vuelto a elegir enseña $0 sin el error rojo (el rojo es sólo para lo tecleado)', async () => {

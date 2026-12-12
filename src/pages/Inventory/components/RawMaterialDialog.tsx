@@ -620,9 +620,12 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const ligar: PorLigar = {
       sesion: sesionDeProveedores.current,
       insumo: rawMaterial?.id,
-      // Un agregado sin precio escrito va «al costo, si no tiene ninguno»: lo decide el SERVIDOR con la tarifa de hoy, así una ficha
-      // que llegó tarde o vieja no pisa el precio de nadie (founder «A», Codex r5 #1 y #3). Uno con su cambio va sólo por el cambio.
-      proveedores: selectedSuppliers.map(s => s.value).filter(v => agregados.current.has(v) && !cambios.some(c => c.proveedor === v)),
+      // Un agregado sin precio escrito va «al costo, si no tiene ninguno» sólo si su renglón dice «Costo del insumo» (no se ve tarifa;
+      // Codex r6 #1 y #2). El SERVIDOR decide con la de hoy y el costo ya guardado: una ficha que llegó tarde o vieja no pisa el precio
+      // de nadie (founder «A», Codex r5 #1 y #3). Uno con su cambio va sólo por el cambio.
+      proveedores: selectedSuppliers
+        .map(s => s.value)
+        .filter(v => agregados.current.has(v) && !cambios.some(c => c.proveedor === v) && (precios[v] !== undefined || !vistos[v])),
       costo: data.costPerUnit,
       unidad: data.unit,
       precios,
