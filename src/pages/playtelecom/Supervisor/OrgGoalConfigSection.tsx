@@ -15,6 +15,9 @@ import { useOrgConfigGoals, useCreateOrgConfigGoal, useUpdateOrgConfigGoal, useD
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { useToast } from '@/hooks/use-toast'
+import { useAuth } from '@/context/AuthContext'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -35,12 +38,16 @@ type OrgGoalFormData = z.infer<typeof orgGoalSchema>
 export default function OrgGoalConfigSection() {
   const { t } = useTranslation(['playtelecom', 'common'])
   const { can } = useAccess()
-  const { isOwner } = useCurrentOrganization()
+  const { isOwner, orgId } = useCurrentOrganization()
   const { toast } = useToast()
+  const { user } = useAuth()
 
   // In org context (/organizations/:orgId), useAccess depends on venueId which is null.
   // OWNER is already verified by OwnerProtectedRoute, so we allow if isOwner.
   const hasPermission = can('goals:org-manage') || isOwner
+  // Las metas de la org valen para TODAS las tiendas: el servidor sólo deja cambiarlas al dueño de la ORGANIZACIÓN
+  // (hz:f65dda20:D1). La dueña de una sola tienda también entra aquí, así que se pregunta lo mismo que el servidor.
+  const soloLectura = !isOrganizationOwner(user, orgId)
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingGoal, setEditingGoal] = useState<OrgGoal | null>(null)
@@ -81,8 +88,8 @@ export default function OrgGoalConfigSection() {
       try {
         await deleteMutation.mutateAsync(goalId)
         toast({ title: t('playtelecom:supervisor.orgGoals.deleteSuccess') })
-      } catch {
-        toast({ title: t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
+      } catch (error) {
+        toast({ title: mensajeDelServidor4xx(error) ?? t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
       }
     },
     [deleteMutation, toast, t],
@@ -100,8 +107,8 @@ export default function OrgGoalConfigSection() {
       }
       toast({ title: t('playtelecom:supervisor.orgGoals.success') })
       setDialogOpen(false)
-    } catch {
-      toast({ title: t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
+    } catch (error) {
+      toast({ title: mensajeDelServidor4xx(error) ?? t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
     }
   }
 
@@ -128,12 +135,17 @@ export default function OrgGoalConfigSection() {
               {t('playtelecom:supervisor.orgGoals.title')}
             </h4>
           </div>
-          <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-primary hover:text-primary/80 hover:bg-primary/10" onClick={handleOpenCreate}>
+          <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-primary hover:text-primary/80 hover:bg-primary/10" onClick={handleOpenCreate} disabled={soloLectura}>
             <Plus className="w-3 h-3 mr-1" />
             {t('playtelecom:supervisor.goalDialog.createGoal')}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground mb-3">{t('playtelecom:supervisor.orgGoals.description')}</p>
+        {soloLectura && (
+          <p className="text-xs text-muted-foreground mb-3 rounded-lg border border-input bg-muted/40 px-3 py-2.5">
+            {t('playtelecom:supervisor.orgGoals.soloDuenoOrg')}
+          </p>
+        )}
 
         {isLoading ? (
           <div className="space-y-2">
@@ -153,10 +165,10 @@ export default function OrgGoalConfigSection() {
                   <span className="text-xs text-muted-foreground">{periodLabel(goal.period)}</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleOpenEdit(goal)}>
+                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleOpenEdit(goal)} disabled={soloLectura}>
                     <Pencil className="w-3 h-3" />
                   </Button>
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-300" onClick={() => handleDelete(goal.id)}>
+                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-300" onClick={() => handleDelete(goal.id)} disabled={soloLectura}>
                     <Trash2 className="w-3 h-3" />
                   </Button>
                 </div>
