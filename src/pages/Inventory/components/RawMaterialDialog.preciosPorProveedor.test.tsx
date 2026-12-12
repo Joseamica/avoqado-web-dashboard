@@ -286,6 +286,16 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(m.addPricing).not.toHaveBeenCalled()
   })
 
+  it('🔴 Codex r11: escribió $28 y le quitan el permiso: se manda igual (el SERVIDOR lo rechaza y el aviso dice que quedó fuera)', async () => {
+    await abrir()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    m.can.mockImplementation((p: string) => p !== 'inventory:create')
+    fireEvent.click(screen.getByText('elegir C')) // vuelve a pintar con el permiso nuevo
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
+  })
+
   it('🔴 Codex r9 #3: reabre y la lectura nueva falla: con la copia de la apertura anterior el agregado no trae el costo', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     m.getById.mockResolvedValueOnce({ data: harina })

@@ -618,13 +618,15 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       scrollToField(`supplier-price-${sinPrecio[0]}`)
       return
     }
-    // Codex r10 #2: sin ese permiso los renglones de precio no cuentan para nada (ni frenan ni se mandan).
-    for (const { value: proveedor } of puedePonerPrecio ? selectedSuppliers : []) {
+    for (const { value: proveedor } of selectedSuppliers) {
       const escrito = sugerido(proveedor)
       const tecleado = tecleados[proveedor] ?? (escrito !== undefined ? { texto: escrito } : undefined)
       if (!tecleado) continue
       const precio = precioTecleado(tecleado.texto)
+      // Codex r10 #2 y r11: sin ese permiso (se lo quitaron con la ficha abierta) un precio inválido no frena el insumo; uno válido se
+      // manda igual y el SERVIDOR lo rechaza, así el aviso «no se guardó el precio de…» dice que quedó fuera.
       if (precio === 'invalido') {
+        if (!puedePonerPrecio) continue
         scrollToField(`supplier-price-${proveedor}`)
         return
       }
@@ -825,7 +827,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             <div className="mt-4 space-y-3" data-tour="ingredient-dialog-supplier-prices">
               {selectedSuppliers.map(({ value: proveedor, label }) => {
                 const texto = textoDelPrecio(proveedor)
-                const malo = !!tecleados[proveedor] && precioTecleado(texto) === 'invalido' // r4 #1: el rojo, sólo en lo tecleado (es lo que frena)
+                const malo = puedePonerPrecio && !!tecleados[proveedor] && precioTecleado(texto) === 'invalido' // r4 #1: el rojo, sólo en lo tecleado (es lo que frena)
                 const visto = vistos[proveedor]
                 // Vacío con tarifa = se queda la que tiene: la enseña de fondo, en su unidad, y el aviso si es otra.
                 const otraUnidad = !!visto && visto.unidad !== selectedUnit && (!tecleados[proveedor] || precioTecleado(texto) === 'vacio')
