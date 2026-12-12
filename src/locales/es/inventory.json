@@ -95,11 +95,17 @@
       "suppliersPlaceholder": "Buscar y seleccionar proveedores...",
       "noSuppliersFound": "No se encontraron proveedores",
       "suppliersHint": "Selecciona los proveedores que surten este ingrediente",
-      "producedInHouse": "Lo hacemos aquí"
+      "producedInHouse": "Lo hacemos aquí",
+      "supplierPricePlaceholder": "Costo del insumo",
+      "supplierPricePerUnit": "por {{unit}}",
+      "supplierPriceOtherUnit": "Este precio está en otra unidad: el reorden no lo usa. Escribe el precio por la unidad del insumo.",
+      "supplierPricesHint": "Es lo que te cobra cada proveedor. Lo usa el reorden automático; cambiarlo aquí no cambia el costo del insumo.",
+      "supplierPriceNoPermission": "Tu puesto no puede cambiar el precio de los proveedores."
     },
     "validation": {
       "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en este establecimiento",
-      "skuDuplicate": "Ya existe un ingrediente con este SKU en este establecimiento"
+      "skuDuplicate": "Ya existe un ingrediente con este SKU en este establecimiento",
+      "supplierPricePositive": "Escribe un precio mayor a $0"
     },
     "categories": {
       "MEAT": "Carne",
@@ -176,7 +182,11 @@
       "stockAdjusted": "Stock ajustado exitosamente",
       "stockAdjustEnDudaTitle": "No supimos si se guardó el ajuste",
       "stockAdjustEnDuda": "No supimos si se guardó. Toca Guardar otra vez: no se sumará dos veces. Si cierras la ventana, revisa las existencias antes de volver a ajustar.",
-      "skuGenerationFailed": "No se pudo generar un SKU único. Por favor intenta de nuevo o ingrésalo manualmente."
+      "skuGenerationFailed": "No se pudo generar un SKU único. Por favor intenta de nuevo o ingrésalo manualmente.",
+      "supplierPriceNotSaved": "El insumo se guardó, pero no el precio de: {{suppliers}}",
+      "supplierPriceRetry": "Ábrelo otra vez y vuelve a guardar ese precio.",
+      "supplierPriceUnknown": "El insumo se guardó, pero no supimos si quedó el precio de: {{suppliers}}",
+      "supplierPriceUnknownHint": "No recibimos la confirmación. Ábrelo otra vez para ver qué precio quedó."
     },
     "notFound": "No se encontraron materias primas",
     "selectCategory": "Seleccionar categoría",
