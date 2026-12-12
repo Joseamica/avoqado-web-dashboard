@@ -268,4 +268,16 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     const aviso = m.toast.mock.calls.find(c => c[0].variant === 'destructive')![0]
     expect(aviso.title).toBe('rawMaterials.messages.supplierPriceUnknown')
   })
+
+  it('🔴 Codex r3 #1: lo vuelve a elegir, escribe $28 y lo borra: vuelve al costo del insumo y corrige la tarifa en litros, como D3', async () => {
+    await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
+    fireEvent.click(screen.getByText('quitar B'))
+    fireEvent.click(screen.getByText('elegir B'))
+    await waitFor(() => expect(precio('B')).toBeTruthy())
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    fireEvent.change(precio('B'), { target: { value: '' } })
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+  })
 })

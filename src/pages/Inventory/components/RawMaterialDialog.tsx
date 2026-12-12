@@ -611,8 +611,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const ligar: PorLigar = {
       sesion: sesionDeProveedores.current,
       insumo: rawMaterial?.id,
-      // Uno que ya tenía tarifa y se volvió a elegir va por su cambio, no también por el alta al costo (Codex r2 #4).
-      proveedores: selectedSuppliers.map(s => s.value).filter(v => agregados.current.has(v) && !tecleados[v]?.tarifaVista),
+      // Uno que ya tenía tarifa y se volvió a elegir va por su cambio, no también por el alta al costo (Codex r2 #4); si borró lo que
+      // escribió, vuelve al costo, como D3 (Codex r3 #1).
+      proveedores: selectedSuppliers.map(s => s.value).filter(v => agregados.current.has(v) && !cambios.some(c => c.proveedor === v)),
       costo: data.costPerUnit,
       unidad: data.unit,
       precios,
