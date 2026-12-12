@@ -99,7 +99,8 @@
       "supplierPricePlaceholder": "Ingredient cost",
       "supplierPricePerUnit": "per {{unit}}",
       "supplierPriceOtherUnit": "This price is in another unit: reordering does not use it. Enter the price per the ingredient unit.",
-      "supplierPricesHint": "What each supplier charges you. Reordering and purchase orders use it; changing it here does not change the ingredient cost."
+      "supplierPricesHint": "What each supplier charges you. Automatic reorder uses it; changing it here does not change the ingredient cost.",
+      "supplierPriceNoPermission": "Your role can't change supplier prices."
     },
     "validation": {
       "gtinDuplicate": "An ingredient with this GTIN code already exists in this venue",
@@ -183,7 +184,9 @@
       "stockAdjustEnDuda": "We couldn't confirm it was saved. Tap Save again: it won't be added twice. If you close the window, check the stock before adjusting again.",
       "skuGenerationFailed": "Could not generate unique SKU. Please try again or enter manually.",
       "supplierPriceNotSaved": "The ingredient was saved, but not the price of: {{suppliers}}",
-      "supplierPriceRetry": "Open it again and save that price again."
+      "supplierPriceRetry": "Open it again and save that price again.",
+      "supplierPriceUnknown": "The ingredient was saved, but we couldn't confirm the price for: {{suppliers}}",
+      "supplierPriceUnknownHint": "The connection dropped. Open it again to see which price was kept."
     },
     "notFound": "No raw materials found",
     "selectCategory": "Select category",

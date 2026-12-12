@@ -99,7 +99,8 @@
       "supplierPricePlaceholder": "Costo del insumo",
       "supplierPricePerUnit": "por {{unit}}",
       "supplierPriceOtherUnit": "Este precio está en otra unidad: el reorden no lo usa. Escribe el precio por la unidad del insumo.",
-      "supplierPricesHint": "Es lo que te cobra cada proveedor. Lo usan el reorden y las órdenes de compra; cambiarlo aquí no cambia el costo del insumo."
+      "supplierPricesHint": "Es lo que te cobra cada proveedor. Lo usa el reorden automático; cambiarlo aquí no cambia el costo del insumo.",
+      "supplierPriceNoPermission": "Tu puesto no puede cambiar el precio de los proveedores."
     },
     "validation": {
       "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en este establecimiento",
@@ -183,7 +184,9 @@
       "stockAdjustEnDuda": "No supimos si se guardó. Toca Guardar otra vez: no se sumará dos veces. Si cierras la ventana, revisa las existencias antes de volver a ajustar.",
       "skuGenerationFailed": "No se pudo generar un SKU único. Por favor intenta de nuevo o ingrésalo manualmente.",
       "supplierPriceNotSaved": "El insumo se guardó, pero no el precio de: {{suppliers}}",
-      "supplierPriceRetry": "Ábrelo otra vez y vuelve a guardar ese precio."
+      "supplierPriceRetry": "Ábrelo otra vez y vuelve a guardar ese precio.",
+      "supplierPriceUnknown": "El insumo se guardó, pero no supimos si quedó el precio de: {{suppliers}}",
+      "supplierPriceUnknownHint": "Se perdió la conexión. Ábrelo otra vez para ver qué precio quedó."
     },
     "notFound": "No se encontraron materias primas",
     "selectCategory": "Seleccionar categoría",

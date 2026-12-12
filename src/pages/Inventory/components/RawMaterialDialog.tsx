@@ -336,6 +336,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   // con `onlyIfMissing`; los que ya venían ligados sólo se enseñan, así una tarifa que venció mientras tanto no revive.
   // D2: lo que el DUEÑO teclea en el precio de cada proveedor, con la tarifa que veía al empezar a teclear (no la de una recarga posterior).
   const [tecleados, setTecleados] = useState<Record<string, { texto: string; tarifaVista?: string }>>({})
+  const tecleadosAhora = useRef(tecleados) // la recarga de abajo lo lee sin volver a correr por cada tecla
+  tecleadosAhora.current = tecleados
   const detalleDeTarifas = mode === 'edit' ? rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail : undefined
   const vistos = useMemo(() => {
     const porProveedor: Record<string, { id: string; precio: number; unidad: string }> = {}
@@ -344,6 +346,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         if (sp.active && sp.supplier) porProveedor[sp.supplier.id] = { id: sp.id, precio: Number(sp.pricePerUnit), unidad: sp.unit }
     return porProveedor
   }, [detalleDeTarifas])
+  const puedePonerPrecio = can('inventory:create')
   const textoDelPrecio = (proveedor: string) => tecleados[proveedor]?.texto ?? (vistos[proveedor] ? String(vistos[proveedor].precio) : '')
   const teclearPrecio = (proveedor: string, texto: string) =>
     setTecleados(prev => ({ ...prev, [proveedor]: { texto, tarifaVista: prev[proveedor]?.tarifaVista ?? vistos[proveedor]?.id } }))
@@ -373,11 +376,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       setTecleados({})
       setSelectedSuppliers(ligados)
     } else if (detail) {
-      // r6 #2: la recarga dice cuáles siguen ligados (una tarifa vencida ya no sale); lo que el DUEÑO agregó se queda.
-      setSelectedSuppliers(prev => [
-        ...ligados,
-        ...prev.filter(p => agregados.current.has(p.value) && !ligados.some(l => l.value === p.value)),
-      ])
+      // r6 #2: la recarga dice cuáles siguen ligados (una tarifa vencida ya no sale); lo que el DUEÑO agregó se queda. D2 (Codex r1
+      // #4): también uno cuyo precio ya está escribiendo; al guardar, el SERVIDOR le dice que esa tarifa ya no vale.
+      const sigue = (p: { value: string }) => agregados.current.has(p.value) || !!tecleadosAhora.current[p.value]
+      setSelectedSuppliers(prev => [...ligados, ...prev.filter(p => sigue(p) && !ligados.some(l => l.value === p.value))])
     }
   }, [open, mode, rawMaterial?.id, rawMaterialDetail])
 
@@ -481,28 +483,42 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const envios = [
       ...ligar.proveedores.map(proveedor => ({
         proveedor,
-        // D3 (hz:e0204fcf:D3): el SERVIDOR sólo la da de alta si ese proveedor no tiene ya su tarifa (vigente o programada): guardar el
-        // insumo no pisa el precio propio de cada proveedor. Un SERVIDOR viejo ignora la marca y reemplaza, como antes.
-        dto: { ...comun, pricePerUnit: ligar.precios[proveedor] ?? ligar.costo, onlyIfMissing: true },
+        // D3 (hz:e0204fcf:D3): sin precio escrito, el SERVIDOR sólo la da de alta si ese proveedor no tiene ya su tarifa (vigente o
+        // programada): guardar el insumo no pisa el precio propio de cada proveedor. D2 (Codex r1 #2): con precio escrito va «no tenía
+        // ninguno» (null): si alguien le puso otro mientras tanto, 409 en vez de un éxito con el precio de otro.
+        dto:
+          ligar.precios[proveedor] !== undefined
+            ? { ...comun, pricePerUnit: ligar.precios[proveedor], replacesPricingId: null }
+            : { ...comun, pricePerUnit: ligar.costo, onlyIfMissing: true },
       })),
       ...ligar.cambios.map(c => ({ proveedor: c.proveedor, dto: { ...comun, pricePerUnit: c.precio, replacesPricingId: c.tarifaVista } })),
     ]
     const resultados = await Promise.allSettled(envios.map(e => supplierService.addPricing(venueId, e.proveedor, e.dto)))
-    return resultados.flatMap((r, i) =>
-      r.status === 'rejected'
-        ? [{ nombre: ligar.nombres[envios[i].proveedor] ?? envios[i].proveedor, motivo: (r.reason as any)?.response?.data?.message }]
-        : [],
-    )
+    return resultados.flatMap((r, i) => {
+      if (r.status !== 'rejected') return []
+      const respuesta = (r.reason as any)?.response
+      // Codex r1 #6: sin respuesta (se cortó la red) no sabemos si quedó: no se afirma que no se guardó.
+      return [
+        { nombre: ligar.nombres[envios[i].proveedor] ?? envios[i].proveedor, motivo: respuesta?.data?.message, sinRespuesta: !respuesta },
+      ]
+    })
   }
 
-  const avisarFallidos = (fallidos: { nombre: string; motivo?: string }[]) => {
-    if (fallidos.length === 0) return
-    toast({
-      title: t('rawMaterials.messages.supplierPriceNotSaved', { suppliers: fallidos.map(f => f.nombre).join(', ') }),
-      description: [...new Set(fallidos.map(f => f.motivo).filter(Boolean))].join(' ') || t('rawMaterials.messages.supplierPriceRetry'),
-      variant: 'destructive',
-      duration: 15000,
-    })
+  const avisarFallidos = (fallidos: { nombre: string; motivo?: string; sinRespuesta?: boolean }[]) => {
+    for (const grupo of [fallidos.filter(f => !f.sinRespuesta), fallidos.filter(f => f.sinRespuesta)]) {
+      if (grupo.length === 0) continue
+      const suppliers = grupo.map(f => f.nombre).join(', ')
+      toast({
+        title: grupo[0].sinRespuesta
+          ? t('rawMaterials.messages.supplierPriceUnknown', { suppliers })
+          : t('rawMaterials.messages.supplierPriceNotSaved', { suppliers }),
+        description: grupo[0].sinRespuesta
+          ? t('rawMaterials.messages.supplierPriceUnknownHint')
+          : [...new Set(grupo.map(f => f.motivo).filter(Boolean))].join(' ') || t('rawMaterials.messages.supplierPriceRetry'),
+        variant: 'destructive',
+        duration: 15000,
+      })
+    }
   }
 
   // Scroll to the first field with an error
@@ -566,7 +582,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       }
       if (precio === 'vacio') continue
       if (agregados.current.has(proveedor)) precios[proveedor] = precio
-      else if (tecleado.tarifaVista && precio !== vistos[proveedor]?.precio)
+      // Codex r1 #3: la misma cifra en otra unidad también es un cambio (corrige la tarifa que el reorden no usa).
+      else if (tecleado.tarifaVista && (precio !== vistos[proveedor]?.precio || vistos[proveedor]?.unidad !== data.unit))
         cambios.push({ proveedor, precio, tarifaVista: tecleado.tarifaVista })
     }
     const ligar: PorLigar = {
@@ -748,7 +765,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             isLoading={isSuppliersLoading}
           />
           <p className="text-xs text-muted-foreground mt-2">{t('rawMaterials.fields.suppliersHint')}</p>
-          {/* D2: el precio de compra de CADA proveedor (el que usan el reorden y la orden de compra), por unidad del insumo. */}
+          {/* D2: el precio de compra de CADA proveedor (el que usa el reorden automático), por unidad del insumo. Guardarlo pide el permiso
+              de crear en inventario, como la ruta del SERVIDOR: sin él se ve y no se edita (Codex r1 #12). */}
           {selectedSuppliers.length > 0 && (
             <div className="mt-4 space-y-3" data-tour="ingredient-dialog-supplier-prices">
               {selectedSuppliers.map(({ value: proveedor, label }) => {
@@ -773,7 +791,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                           className="h-12 text-base"
                           value={texto}
                           placeholder={agregados.current.has(proveedor) ? t('rawMaterials.fields.supplierPricePlaceholder') : undefined}
-                          disabled={guardandoEsta}
+                          disabled={guardandoEsta || !puedePonerPrecio}
                           aria-invalid={malo}
                           onChange={e => teclearPrecio(proveedor, e.target.value)}
                         />
@@ -793,7 +811,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                   </div>
                 )
               })}
-              <p className="text-xs text-muted-foreground">{t('rawMaterials.fields.supplierPricesHint')}</p>
+              <p className="text-xs text-muted-foreground">
+                {t(puedePonerPrecio ? 'rawMaterials.fields.supplierPricesHint' : 'rawMaterials.fields.supplierPriceNoPermission')}
+              </p>
             </div>
           )}
         </section>

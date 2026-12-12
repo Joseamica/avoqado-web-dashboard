@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   update: vi.fn(),
   addPricing: vi.fn(),
   toast: vi.fn(),
+  can: vi.fn((_p: string) => true),
   venue: { venueId: 'v1', venueSlug: 'mi-negocio', fullBasePath: '/venues/mi-negocio', venue: { id: 'v1', name: 'Mi negocio' } },
 }))
 vi.mock('@/services/inventory.service', () => ({
@@ -22,7 +23,7 @@ vi.mock('@/services/supplier.service', () => ({
   supplierService: { getSuppliers: vi.fn(async () => ({ data: [] })), addPricing: m.addPricing },
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => m.venue }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: m.can }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }), Trans: () => null }))
 vi.mock('./RawMaterialPresentationsSection', () => ({ RawMaterialPresentationsSection: () => null }))
@@ -75,7 +76,10 @@ async function abrir(ligadas = tarifas) {
 }
 const guardar = () => fireEvent.click(screen.getByText('save'))
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  m.can.mockImplementation(() => true)
+})
 
 describe('Insumo · precio propio de cada proveedor (D2)', () => {
   it('enseña el precio de cada proveedor ligado: A $20 y B $25.50', async () => {
@@ -104,7 +108,7 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(m.addPricing).not.toHaveBeenCalled()
   })
 
-  it('un proveedor agregado (C) nace con el precio que tecleó el DUEÑO, «sólo si no tiene»', async () => {
+  it('🔴 Codex r1 #2: un proveedor agregado (C) nace con el precio que tecleó el DUEÑO, «si no tenía ninguno» (null)', async () => {
     await abrir()
     fireEvent.click(screen.getByText('elegir C'))
     await waitFor(() => expect(precio('C')).toBeTruthy())
@@ -112,7 +116,8 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     guardar()
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(m.addPricing.mock.calls[0][1]).toBe('C')
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 18, onlyIfMissing: true })
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 18, replacesPricingId: null })
+    expect(m.addPricing.mock.calls[0][2].onlyIfMissing).toBeUndefined()
   })
 
   it('agregado sin precio tecleado: nace con el costo del insumo, como antes', async () => {
@@ -164,5 +169,44 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     guardar()
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
+  })
+
+  it('🔴 Codex r1 #3: B está en litros a $25.50; escribir $25.50 por kg SÍ lo corrige (misma cifra, otra unidad)', async () => {
+    await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
+    fireEvent.change(precio('B'), { target: { value: '25.50' } })
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 25.5, unit: 'KILOGRAM', replacesPricingId: 'tB' })
+  })
+
+  it('🔴 Codex r1 #4: si B vence mientras el DUEÑO teclea su precio, el renglón no se esfuma: se manda y el SERVIDOR avisa', async () => {
+    const qc = await abrir()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0]] } })
+    await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
+    await act(() => new Promise(r => setTimeout(r, 50))) // que la recarga llegue a la pantalla
+    expect(precio('B')?.value).toBe('28')
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
+  })
+
+  it('🔴 Codex r1 #6: sin respuesta del SERVIDOR no se afirma que no se guardó: «no supimos», y que lo revise', async () => {
+    await abrir()
+    m.addPricing.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    guardar()
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    const aviso = m.toast.mock.calls.find(c => c[0].variant === 'destructive')![0]
+    expect(aviso.title).toBe('rawMaterials.messages.supplierPriceUnknown')
+    expect(aviso.description).toBe('rawMaterials.messages.supplierPriceUnknownHint')
+  })
+
+  it('🔴 Codex r1 #12: sin permiso para crear en inventario, el precio se ve pero no se edita, y lo dice', async () => {
+    m.can.mockImplementation((p: string) => p !== 'inventory:create')
+    await abrir()
+    expect(precio('B').disabled).toBe(true)
+    expect(screen.getByText('rawMaterials.fields.supplierPriceNoPermission')).toBeTruthy()
   })
 })
