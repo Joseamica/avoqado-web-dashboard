@@ -275,11 +275,15 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     fireEvent.click(screen.getByText('elegir B'))
     await waitFor(() => expect(precio('B')).toBeTruthy())
   }
+  // Sin precio escrito sólo viaja «al costo, si no tiene ninguno»: el SERVIDOR conserva la suya (supplier.tarifaSoloSiNoTiene.test.ts).
   const nadaSeManda = async () => {
     guardar()
     await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
     await new Promise(r => setTimeout(r, 20))
-    expect(m.addPricing).not.toHaveBeenCalled()
+    for (const [, , dto] of m.addPricing.mock.calls) {
+      expect(dto.onlyIfMissing).toBe(true)
+      expect(dto.replacesPricingId).toBeUndefined()
+    }
   }
 
   it('🔴 A: B en litros, lo vuelve a elegir sin escribir: enseña sus $25.50 por L con el aviso, y no se manda nada', async () => {
@@ -354,5 +358,55 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     const aviso = m.toast.mock.calls.find(c => c[0].variant === 'destructive')![0]
     expect(aviso.description).toContain('Proveedor A: ahora es $21.00.')
     expect(aviso.description).toContain('Proveedor B: ahora es $26.00.')
+  })
+
+  it('🔴 Codex r5 #1: mientras carga la ficha, el precio no se edita ni dice «Costo del insumo»', async () => {
+    let llega: (v: unknown) => void = () => undefined
+    m.getById.mockReturnValue(new Promise(r => (llega = r)))
+    m.update.mockResolvedValue({ data: { data: harina } })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <RawMaterialDialog open onOpenChange={() => undefined} mode="edit" rawMaterial={harina} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByText('elegir B'))
+    await waitFor(() => expect(precio('B')).toBeTruthy())
+    expect(precio('B').disabled).toBe(true)
+    expect(precio('B').placeholder).toBe('')
+    await act(async () => llega({ data: { ...harina, supplierPricing: [tarifa('tB', 'B', '25.5', { unit: 'LITER' })] } }))
+    await waitFor(() => expect(precio('B').disabled).toBe(false))
+    expect(precio('B').value).toBe('25.5')
+  })
+
+  it('🔴 Codex r5 #3: escribe y borra; su tarifa vence y la ficha se recarga: «Costo del insumo» y eso se manda', async () => {
+    const qc = await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
+    await volverAElegirB()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    fireEvent.change(precio('B'), { target: { value: '' } })
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0]] } })
+    await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+    await waitFor(() => expect(precio('B').placeholder).toBe('rawMaterials.fields.supplierPricePlaceholder'))
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][1]).toBe('B')
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+  })
+
+  it('🔴 Codex r5 #4: escribió con C sin precio, llega el suyo, borra y escribe otro: se compara contra el que ahora ve', async () => {
+    const qc = await abrir()
+    fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C')).toBeTruthy())
+    fireEvent.change(precio('C'), { target: { value: '28' } })
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [...tarifas, tarifa('tC', 'C', '25.5', { unit: 'LITER' })] } })
+    await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    fireEvent.change(precio('C'), { target: { value: '' } })
+    expect(precio('C').placeholder).toBe('25.5')
+    fireEvent.change(precio('C'), { target: { value: '29' } })
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 29, unit: 'KILOGRAM', replacesPricingId: 'tC' })
   })
 })

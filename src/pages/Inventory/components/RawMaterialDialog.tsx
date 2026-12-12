@@ -172,7 +172,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const [selectedSuppliers, setSelectedSuppliers] = useState<{ label: string; value: string }[]>([])
 
   // Fetch raw material detail (includes supplierPricing) when editing
-  const { data: rawMaterialDetail } = useQuery({
+  const { data: rawMaterialDetail, isLoading: cargandoTarifas } = useQuery({
     queryKey: ['rawMaterial', venueId, rawMaterial?.id],
     queryFn: () => rawMaterialsApi.getById(venueId, rawMaterial!.id),
     enabled: !!venueId && open && mode === 'edit' && !!rawMaterial?.id,
@@ -360,9 +360,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       const visto = vistos[proveedor]
       return {
         ...prev,
-        [proveedor]: antes
-          ? { ...antes, texto }
-          : { texto, tarifaVista: visto?.id, precioVisto: visto?.precio, unidadVista: visto?.unidad },
+        // Codex r5 #4: si el campo estaba vacío, el DUEÑO empieza de nuevo sobre el precio que ahora ve de fondo.
+        [proveedor]:
+          antes && antes.texto.trim()
+            ? { ...antes, texto }
+            : { texto, tarifaVista: visto?.id, precioVisto: visto?.precio, unidadVista: visto?.unidad },
       }
     })
   const sesionDeProveedores = useRef<string | null>(null)
@@ -618,16 +620,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const ligar: PorLigar = {
       sesion: sesionDeProveedores.current,
       insumo: rawMaterial?.id,
-      // Al costo del insumo, sólo un agregado que no tenía tarifa (ni al escribir ni ahora): uno que ya la tenía y se volvió a elegir
-      // va por su cambio, o no se manda (founder: «A»; Codex r4 #1, #3 y #4). Con precio escrito va «no tenía ninguno» (null).
-      proveedores: selectedSuppliers
-        .map(s => s.value)
-        .filter(
-          v =>
-            agregados.current.has(v) &&
-            !cambios.some(c => c.proveedor === v) &&
-            (precios[v] !== undefined || (!tecleados[v]?.tarifaVista && !vistos[v])),
-        ),
+      // Un agregado sin precio escrito va «al costo, si no tiene ninguno»: lo decide el SERVIDOR con la tarifa de hoy, así una ficha
+      // que llegó tarde o vieja no pisa el precio de nadie (founder «A», Codex r5 #1 y #3). Uno con su cambio va sólo por el cambio.
+      proveedores: selectedSuppliers.map(s => s.value).filter(v => agregados.current.has(v) && !cambios.some(c => c.proveedor === v)),
       costo: data.costPerUnit,
       unidad: data.unit,
       precios,
@@ -832,11 +827,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                           placeholder={
                             visto
                               ? String(visto.precio)
-                              : agregados.current.has(proveedor)
+                              : agregados.current.has(proveedor) && !cargandoTarifas // r5 #1: sin saber aún su precio, ni se edita ni dice «Costo del insumo»
                                 ? t('rawMaterials.fields.supplierPricePlaceholder')
                                 : undefined
                           }
-                          disabled={guardandoEsta || !puedePonerPrecio}
+                          disabled={guardandoEsta || !puedePonerPrecio || cargandoTarifas}
                           aria-invalid={malo}
                           onChange={e => teclearPrecio(proveedor, e.target.value)}
                         />
