@@ -3,7 +3,12 @@ import { AlertCircle } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { StaffRole } from '@/types'
-import { canEnterOrganization, firstEnterableOrganizationId } from '@/lib/permissions/organizationOwner'
+import {
+  canEnterOrganization,
+  findOrganizationIdBySlug,
+  firstEnterableOrganizationId,
+  isOrganizationOwner,
+} from '@/lib/permissions/organizationOwner'
 import { useTranslation } from 'react-i18next'
 
 /**
@@ -45,13 +50,9 @@ export const OwnerProtectedRoute = () => {
   // Service-course configuration uses the canonical organization membership.
   // A branch OWNER is not necessarily the owner of its organization.
   if (location.pathname.endsWith('/settings/service-courses')) {
-    const targetOrgId =
-      params.orgId ||
-      allVenues.find(v => {
-        const org = v.organization as (typeof v.organization & { slug?: string }) | undefined
-        return v.organizationId === params.orgSlug || org?.slug === params.orgSlug
-      })?.organizationId
-    const ownsTarget = !!targetOrgId && user.organizationMemberships?.some(m => m.organizationId === targetOrgId && m.role === 'OWNER')
+    // La misma resolución que el contenido (`useCurrentOrganization`): slug primero, también desde la membresía (Codex r3).
+    const targetOrgId = params.orgId || findOrganizationIdBySlug(allVenues, user.organizationMemberships, params.orgSlug)
+    const ownsTarget = isOrganizationOwner(user, targetOrgId)
     if (isSuperAdmin || ownsTarget) return <Outlet />
     return (
       <div className="container mx-auto py-8">
