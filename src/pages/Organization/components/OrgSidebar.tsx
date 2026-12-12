@@ -1,4 +1,5 @@
 import { NavUser } from '@/components/Sidebar/nav-user'
+import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -82,7 +83,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
     // Find organizations where user has OWNER role
     const orgsWithOwnerAccess = new Set<string>()
     allVenues.forEach(venue => {
-      if (isSuperadmin || venue.role === StaffRole.OWNER) {
+      if (isSuperadmin || canEnterOrganization(user, allVenues, venue.organizationId)) {
         orgsWithOwnerAccess.add(venue.organizationId || 'unknown')
       }
     })
@@ -129,7 +130,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
     const sortedStandalone = standalone.sort((a, b) => a.name.localeCompare(b.name))
 
     return { orgGroups: sortedGroups, standaloneVenues: sortedStandalone }
-  }, [allVenues, user?.role, orgId])
+  }, [allVenues, user, orgId])
 
   // Check if user has multiple organizations
   const _hasMultipleOrgs = orgGroups.length > 1

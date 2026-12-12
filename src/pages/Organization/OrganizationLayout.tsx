@@ -1,4 +1,5 @@
 import React from 'react'
+import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { Outlet, useLocation, useParams, Link } from 'react-router-dom'
 import { Separator } from '@radix-ui/react-separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
@@ -29,7 +30,7 @@ const OrganizationLayout: React.FC<OrganizationLayoutProps> = ({ catalogOnly = f
   // Organization pages require OWNER or SUPERADMIN role IN THIS ORGANIZATION
   // SUPERADMIN can access any org, OWNER can only access their own org
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
-  const isOwnerInThisOrg = allVenues.some(venue => venue.organizationId === orgId && venue.role === StaffRole.OWNER)
+  const isOwnerInThisOrg = canEnterOrganization(user, allVenues, orgId)
   const canAccessOrg = catalogOnly
     ? Boolean(masterCatalogMembership)
     : location.pathname.endsWith('/settings/service-courses') && orgId

@@ -1,4 +1,5 @@
 import { useParams, useLocation } from 'react-router-dom'
+import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { useAuth } from '@/context/AuthContext'
 import { useQuery } from '@tanstack/react-query'
 import { getOrganizationStats, OrganizationStats, OrganizationVenue, getOrganizationVenues } from '@/services/organization.service'
@@ -108,7 +109,8 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
 
   // Check if user is OWNER in the organization being viewed (for org routes)
-  const isOwnerInTargetOrg = orgId ? allVenues.some(v => v.organizationId === orgId && v.role === StaffRole.OWNER) : false
+  // Ficha OWNER en una sucursal de la org, o membresía OWNER de la organización (hz:f65dda20:D4).
+  const isOwnerInTargetOrg = orgId ? canEnterOrganization(user, allVenues, orgId) : false
 
   // For API calls, determine if we can fetch org data:
   // - SUPERADMIN can always fetch

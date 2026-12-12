@@ -3,6 +3,7 @@ import { AlertCircle } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { StaffRole } from '@/types'
+import { canEnterOrganization, firstEnterableOrganizationId } from '@/lib/permissions/organizationOwner'
 import { useTranslation } from 'react-i18next'
 
 /**
@@ -10,12 +11,12 @@ import { useTranslation } from 'react-i18next'
  *
  * Only allows access to:
  * - SUPERADMIN (can access any organization)
- * - OWNER (can only access organizations where they have a venue with OWNER role)
+ * - OWNER of the organization: a venue with OWNER role in it, or an organization OWNER membership
  *
  * Validates that:
  * 1. User is authenticated
  * 2. User has OWNER or SUPERADMIN role
- * 3. For OWNER: user has a venue with OWNER role in the requested organization
+ * 3. For OWNER: `canEnterOrganization` (venue OWNER in the org, or organization OWNER membership)
  */
 export const OwnerProtectedRoute = () => {
   const { user, isAuthenticated, allVenues, isLoading } = useAuth()
@@ -40,7 +41,6 @@ export const OwnerProtectedRoute = () => {
   }
 
   const isSuperAdmin = user.role === StaffRole.SUPERADMIN
-  const isOwner = user.role === StaffRole.OWNER
 
   // Service-course configuration uses the canonical organization membership.
   // A branch OWNER is not necessarily the owner of its organization.
@@ -64,8 +64,28 @@ export const OwnerProtectedRoute = () => {
     )
   }
 
-  // Must be OWNER or SUPERADMIN
-  if (!isOwner && !isSuperAdmin) {
+  // SUPERADMIN can access any organization
+  if (isSuperAdmin) {
+    return <Outlet />
+  }
+
+  const isWhiteLabelOrgRoute = location.pathname.startsWith('/wl/organizations/')
+  const requestedOrgIdentifier = params.orgSlug || params.orgId
+
+  // La misma regla que el SERVIDOR: ficha OWNER en una sucursal de la org, o membresía OWNER de la organización
+  // aunque sus fichas sean de ADMIN (hz:f65dda20:D4).
+  const fallbackOrgId = firstEnterableOrganizationId(user, allVenues)
+  const fallbackOrgSlug = fallbackOrgId
+    ? ((allVenues.find(v => v.organizationId === fallbackOrgId)?.organization as { slug?: string } | undefined)?.slug ?? null)
+    : null
+  const fallbackOrgIdentifier = fallbackOrgId ? (isWhiteLabelOrgRoute ? fallbackOrgSlug || fallbackOrgId : fallbackOrgId) : null
+  const fallbackPath = fallbackOrgIdentifier
+    ? isWhiteLabelOrgRoute
+      ? `/wl/organizations/${fallbackOrgIdentifier}`
+      : `/organizations/${fallbackOrgIdentifier}`
+    : '/'
+
+  if (!fallbackOrgId) {
     return (
       <div className="container py-8 mx-auto">
         <Alert variant="destructive" className="mb-4">
@@ -80,43 +100,7 @@ export const OwnerProtectedRoute = () => {
     )
   }
 
-  // SUPERADMIN can access any organization
-  if (isSuperAdmin) {
-    return <Outlet />
-  }
-
-  const isWhiteLabelOrgRoute = location.pathname.startsWith('/wl/organizations/')
-  const requestedOrgIdentifier = params.orgSlug || params.orgId
-
-  const matchesRequestedOrganization = (venue: (typeof allVenues)[number], orgIdentifier: string) => {
-    if (venue.organizationId === orgIdentifier) return true
-    if (venue.organization?.id === orgIdentifier) return true
-
-    const orgWithSlug = venue.organization as (typeof venue.organization & { slug?: string }) | undefined
-    return orgWithSlug?.slug === orgIdentifier
-  }
-
-  const ownerVenue = allVenues.find(v => v.role === StaffRole.OWNER)
-  const ownerOrgSlug = ownerVenue
-    ? ((ownerVenue.organization as (typeof ownerVenue.organization & { slug?: string }) | undefined)?.slug ?? null)
-    : null
-  const fallbackOrgIdentifier = ownerVenue
-    ? isWhiteLabelOrgRoute
-      ? ownerOrgSlug || ownerVenue.organizationId
-      : ownerVenue.organizationId
-    : null
-  const fallbackPath = fallbackOrgIdentifier
-    ? isWhiteLabelOrgRoute
-      ? `/wl/organizations/${fallbackOrgIdentifier}`
-      : `/organizations/${fallbackOrgIdentifier}`
-    : '/'
-
-  // Check if user has a venue with OWNER role in the requested organization
-  const isOwnerInRequestedOrg = allVenues.some(
-    venue => venue.role === StaffRole.OWNER && !!requestedOrgIdentifier && matchesRequestedOrganization(venue, requestedOrgIdentifier),
-  )
-
-  if (requestedOrgIdentifier && !isOwnerInRequestedOrg) {
+  if (requestedOrgIdentifier && !canEnterOrganization(user, allVenues, requestedOrgIdentifier)) {
     return (
       <div className="container py-8 mx-auto">
         <Alert variant="destructive" className="mb-4">
@@ -125,7 +109,7 @@ export const OwnerProtectedRoute = () => {
           <AlertDescription>{t('notYourOrganization')}</AlertDescription>
         </Alert>
         <div className="flex justify-center mt-4">
-          {fallbackOrgIdentifier ? <Navigate to={fallbackPath} replace /> : <Navigate to="/" replace />}
+          <Navigate to={fallbackPath} replace />
         </div>
       </div>
     )

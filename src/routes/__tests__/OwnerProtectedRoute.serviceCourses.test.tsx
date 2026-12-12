@@ -53,7 +53,33 @@ it('venue OWNER alone cannot configure the organization catalog', () => {
   page('/organizations/o1/settings/service-courses')
   expect(screen.queryByText('Shared courses')).not.toBeInTheDocument()
 })
-it('does not broaden the existing settings route with new course-specific ownership', () => {
+it('la dueña de la organización con fichas de ADMIN abre las pantallas de la organización (hz:f65dda20:D4)', () => {
+  page('/organizations/o1/settings')
+  expect(screen.getByText('Legacy settings')).toBeInTheDocument()
+})
+it('…también por el slug de marca blanca', () => {
+  page('/wl/organizations/la-mesa/settings', true)
+  expect(screen.getByText('Legacy settings')).toBeInTheDocument()
+})
+it('la dueña de UNA sucursal sigue entrando como hasta hoy', () => {
+  state.role = 'OWNER'
+  state.memberships = [{ organizationId: 'o1', role: 'MEMBER' }]
+  state.venues[0].role = 'OWNER'
+  page('/organizations/o1/settings')
+  expect(screen.getByText('Legacy settings')).toBeInTheDocument()
+})
+it('un ADMIN que no es dueño de la organización no entra', () => {
+  state.memberships = [{ organizationId: 'o1', role: 'ADMIN' }]
+  page('/organizations/o1/settings')
+  expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
+})
+it('ser dueña de OTRA organización no abre ésta', () => {
+  state.memberships = [{ organizationId: 'o2', role: 'OWNER' }]
+  page('/organizations/o1/settings')
+  expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
+})
+it('un servidor viejo sin organizationMemberships falla cerrado', () => {
+  state.memberships = undefined as unknown as typeof state.memberships
   page('/organizations/o1/settings')
   expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
 })

@@ -1,4 +1,4 @@
-import type { User } from '@/types'
+import { StaffRole, type User, type Venue } from '@/types'
 
 /**
  * ¿Esta persona es DUEÑA de la organización? La misma regla que el servidor (`requireOrgOwner` /
@@ -17,4 +17,43 @@ export function isOrganizationOwner(
   if (user?.role === 'SUPERADMIN') return true
   if (!organizationId) return false
   return !!user?.organizationMemberships?.some(m => m.organizationId === organizationId && m.role === 'OWNER')
+}
+
+type OrgVenue = Pick<Venue, 'organizationId' | 'role'> & { organization?: { id?: string; slug?: string } | null }
+
+/** El id de la organización de la URL (`/organizations/:orgId` o el slug de `/wl/organizations/:orgSlug`). */
+export function resolveOrganizationId(allVenues: OrgVenue[], orgIdentifier: string | null | undefined): string | null {
+  if (!orgIdentifier) return null
+  const venue = allVenues.find(
+    v => v.organizationId === orgIdentifier || v.organization?.id === orgIdentifier || v.organization?.slug === orgIdentifier,
+  )
+  return venue?.organizationId ?? orgIdentifier
+}
+
+/**
+ * ¿Puede abrir las pantallas de la organización (`OwnerProtectedRoute`, `OrganizationLayout`)? La regla con la que el
+ * SERVIDOR ya le hereda OWNER en cada sucursal (`esDuenoDeLaOrganizacion`): superadmin, la ficha OWNER en una sucursal
+ * de la org (la cuenta vieja, como hasta hoy) o la membresía OWNER de la organización aunque sus fichas sean de ADMIN
+ * (hz:f65dda20:D4). Cada pantalla y cada acción siguen con su propio candado en el servidor.
+ */
+export function canEnterOrganization(
+  user: Pick<User, 'role' | 'organizationMemberships'> | null | undefined,
+  allVenues: OrgVenue[],
+  orgIdentifier: string | null | undefined,
+): boolean {
+  if (user?.role === 'SUPERADMIN') return true
+  const organizationId = resolveOrganizationId(allVenues, orgIdentifier)
+  if (!organizationId) return false
+  if (allVenues.some(v => v.organizationId === organizationId && v.role === StaffRole.OWNER)) return true
+  return isOrganizationOwner(user, organizationId)
+}
+
+/** La primera organización que puede abrir (para redirigir desde una org ajena o sin id en la URL). */
+export function firstEnterableOrganizationId(
+  user: Pick<User, 'role' | 'organizationMemberships'> | null | undefined,
+  allVenues: OrgVenue[],
+): string | null {
+  const ownerVenue = allVenues.find(v => v.role === StaffRole.OWNER)
+  if (ownerVenue?.organizationId) return ownerVenue.organizationId
+  return user?.organizationMemberships?.find(m => m.role === 'OWNER')?.organizationId ?? null
 }

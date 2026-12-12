@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -42,9 +43,7 @@ const OrganizationDashboard: React.FC = () => {
   const { user, allVenues } = useAuth()
 
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
-  const isOwnerInThisOrg = allVenues.some(
-    venue => venue.organizationId === orgId && venue.role === StaffRole.OWNER,
-  )
+  const isOwnerInThisOrg = canEnterOrganization(user, allVenues, orgId)
   const canViewOrgAnalytics = isSuperadmin || isOwnerInThisOrg
 
   const overviewQuery = useQuery({

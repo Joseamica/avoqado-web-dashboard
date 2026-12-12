@@ -1,4 +1,5 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useToast } from '@/hooks/use-toast'
 import { useTpvTour } from '@/hooks/useTpvTour'
@@ -94,7 +95,7 @@ import { canConfigurePayments, canSendCommand } from './deviceCapabilities'
 export default function Tpvs() {
   const { venueId, venue } = useCurrentVenue()
   const { can } = useAccess()
-  const { user } = useAuth()
+  const { user, allVenues } = useAuth()
   const location = useLocation()
   const { t } = useTranslation()
   const { t: tCommon } = useTranslation('common')
@@ -863,7 +864,7 @@ export default function Tpvs() {
             )}
 
             {/* Link to org-level TPV config — only OWNER/SUPERADMIN (they have access to org settings page) */}
-            {venue?.organizationId && (user?.role === StaffRole.OWNER || isSuperadmin) && (
+            {venue?.organizationId && (isSuperadmin || canEnterOrganization(user, allVenues, venue.organizationId)) && (
               <Button size="sm" variant="outline" className="h-9" asChild>
                 <Link to={`/organizations/${venue.organizationId}/settings`}>
                   <Settings2 className="w-4 h-4 mr-1.5" />
