@@ -269,36 +269,90 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(aviso.title).toBe('rawMaterials.messages.supplierPriceUnknown')
   })
 
-  it('🔴 Codex r3 #1: lo vuelve a elegir, escribe $28 y lo borra: vuelve al costo del insumo y corrige la tarifa en litros, como D3', async () => {
-    await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
+  // Founder «A» (12-dic): volver a elegir a un proveedor no cambia su precio; sólo cambia lo que el DUEÑO escribe.
+  const volverAElegirB = async () => {
     fireEvent.click(screen.getByText('quitar B'))
     fireEvent.click(screen.getByText('elegir B'))
     await waitFor(() => expect(precio('B')).toBeTruthy())
+  }
+  const nadaSeManda = async () => {
+    guardar()
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
+  }
+
+  it('🔴 A: B en litros, lo vuelve a elegir sin escribir: enseña sus $25.50 por L con el aviso, y no se manda nada', async () => {
+    await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
+    await volverAElegirB()
+    expect(precio('B').value).toBe('25.5')
+    expect(screen.getByText('rawMaterials.fields.supplierPriceOtherUnit')).toBeTruthy()
+    await nadaSeManda()
+  })
+
+  it('🔴 A (era Codex r3 #1): lo vuelve a elegir, escribe $28 y lo borra: de fondo su precio en litros, el aviso, y nada se manda', async () => {
+    await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
+    await volverAElegirB()
     fireEvent.change(precio('B'), { target: { value: '28' } })
     fireEvent.change(precio('B'), { target: { value: '' } })
-    guardar()
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+    expect(precio('B').placeholder).toBe('25.5')
+    expect(screen.getByText('rawMaterials.fields.supplierPriceOtherUnit')).toBeTruthy()
+    await nadaSeManda()
   })
 
-  it('🔴 r4 #1: B en litros, lo vuelve a elegir sin escribir: el renglón no enseña los $25.50 por L, enseña lo que se guarda (el costo)', async () => {
+  it('🔴 A · Codex r4 #1: lo vuelve a elegir, escribe $28 y regresa a $25.50: no cambia nada y no se manda nada', async () => {
+    await abrir()
+    await volverAElegirB()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    fireEvent.change(precio('B'), { target: { value: '25.5' } })
+    await nadaSeManda()
+  })
+
+  it('🔴 A · Codex r4 #3: B sólo tiene una tarifa programada de $31; vuelto a elegir la enseña y no se manda el costo', async () => {
+    await abrir([tarifas[0], tarifa('tB', 'B', '31', { effectiveFrom: '2099-01-01T00:00:00.000Z' })])
+    await volverAElegirB()
+    expect(precio('B').value).toBe('31')
+    await nadaSeManda()
+  })
+
+  it('🔴 A · Codex r4 #4: un gerente sin permiso que lo vuelve a elegir sigue viendo sus $25.50 por L', async () => {
+    m.can.mockImplementation((p: string) => p !== 'inventory:create')
     await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
-    fireEvent.click(screen.getByText('quitar B'))
-    fireEvent.click(screen.getByText('elegir B'))
-    await waitFor(() => expect(precio('B')).toBeTruthy())
-    expect(precio('B').value).toBe('')
-    expect(precio('B').placeholder).toBe('rawMaterials.fields.supplierPricePlaceholder')
-    guardar()
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+    await volverAElegirB()
+    expect(precio('B').value).toBe('25.5')
+    expect(precio('B').disabled).toBe(true)
   })
 
-  it('🔴 r4 #1: B guardado en $0: lo vuelve a elegir y sale vacío (se guarda el costo); sin volverlo a elegir no sale el error rojo', async () => {
+  it('B guardado en $0: vuelto a elegir enseña $0 sin el error rojo (el rojo es sólo para lo tecleado)', async () => {
     await abrir([tarifas[0], tarifa('tB', 'B', '0')])
     expect(screen.queryByText('rawMaterials.validation.supplierPricePositive')).toBeNull()
-    fireEvent.click(screen.getByText('quitar B'))
-    fireEvent.click(screen.getByText('elegir B'))
-    await waitFor(() => expect(precio('B')).toBeTruthy())
-    expect(precio('B').value).toBe('')
+    await volverAElegirB()
+    expect(precio('B').value).toBe('0')
+    expect(screen.queryByText('rawMaterials.validation.supplierPricePositive')).toBeNull()
+  })
+
+  it('un proveedor nuevo que se agrega (C, sin tarifa) sigue naciendo con el costo del insumo', async () => {
+    await abrir()
+    fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C')).toBeTruthy())
+    expect(precio('C').placeholder).toBe('rawMaterials.fields.supplierPricePlaceholder')
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][1]).toBe('C')
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+  })
+
+  it('🔴 Codex r4 #5: si no se guardan dos precios (409), cada motivo dice de qué proveedor es', async () => {
+    await abrir()
+    m.addPricing.mockImplementation(async (_v: string, p: string) => {
+      throw { response: { status: 409, data: { message: p === 'A' ? 'ahora es $21.00.' : 'ahora es $26.00.' } } }
+    })
+    fireEvent.change(precio('A'), { target: { value: '22' } })
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    guardar()
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    const aviso = m.toast.mock.calls.find(c => c[0].variant === 'destructive')![0]
+    expect(aviso.description).toContain('Proveedor A: ahora es $21.00.')
+    expect(aviso.description).toContain('Proveedor B: ahora es $26.00.')
   })
 })

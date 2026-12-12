@@ -351,14 +351,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     return porProveedor
   }, [detalleDeTarifas])
   const puedePonerPrecio = can('inventory:create')
-  // r4 #1: a un proveedor AGREGADO sin teclear se le guarda el costo del insumo si su tarifa no sirve (otra unidad o $0, el SERVIDOR la
-  // reemplaza): el renglón enseña eso (vacío, «Costo del insumo»), no la tarifa vieja que no se va a guardar.
-  const tarifaInservible = (proveedor: string) => {
-    const visto = vistos[proveedor]
-    return !!visto && !tecleados[proveedor] && agregados.current.has(proveedor) && (visto.unidad !== selectedUnit || !(visto.precio > 0))
-  }
-  const textoDelPrecio = (proveedor: string) =>
-    tecleados[proveedor]?.texto ?? (vistos[proveedor] && !tarifaInservible(proveedor) ? String(vistos[proveedor].precio) : '')
+  // D2 (founder: «A», 12-dic): el precio de un proveedor sólo cambia si el DUEÑO lo escribe. Uno que ya tiene tarifa enseña la suya,
+  // aunque lo quite y lo vuelva a elegir, y si no escribe nada no se manda nada; el costo del insumo sólo es para uno que no tiene ninguna.
+  const textoDelPrecio = (proveedor: string) => tecleados[proveedor]?.texto ?? (vistos[proveedor] ? String(vistos[proveedor].precio) : '')
   const teclearPrecio = (proveedor: string, texto: string) =>
     setTecleados(prev => {
       const antes = prev[proveedor]
@@ -541,7 +536,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
           : t('rawMaterials.messages.supplierPriceNotSaved', { suppliers }),
         description: grupo[0].sinRespuesta
           ? t('rawMaterials.messages.supplierPriceUnknownHint')
-          : [...new Set(grupo.map(f => f.motivo).filter(Boolean))].join(' ') || t('rawMaterials.messages.supplierPriceRetry'),
+          : // Codex r4 #5: con dos o más, cada motivo lleva su proveedor («ahora es $26» no dice de quién).
+            grupo
+              .filter(f => f.motivo)
+              .map(f => (grupo.length > 1 ? `${f.nombre}: ${f.motivo}` : f.motivo))
+              .join(' ') || t('rawMaterials.messages.supplierPriceRetry'),
         variant: 'destructive',
         duration: 15000,
       })
@@ -608,7 +607,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         return
       }
       if (precio === 'vacio') continue
-      // Codex r2 #4: si al escribir ya se veía su tarifa (lo quitó y lo volvió a elegir), es un cambio de ESA tarifa, no «sin precio».
+      // Codex r2 #4: si al escribir ya se veía su tarifa (lo quitó y lo volvió a elegir), es un cambio de ESA tarifa, no «sin precio»;
+      // si escribió lo mismo o lo borró, no cambia nada (founder: «A»).
       if (tecleado.tarifaVista) {
         // Codex r1 #3: la misma cifra en otra unidad también es un cambio (corrige la tarifa que el reorden no usa).
         if (precio !== tecleado.precioVisto || tecleado.unidadVista !== data.unit)
@@ -618,9 +618,16 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const ligar: PorLigar = {
       sesion: sesionDeProveedores.current,
       insumo: rawMaterial?.id,
-      // Uno que ya tenía tarifa y se volvió a elegir va por su cambio, no también por el alta al costo (Codex r2 #4); si borró lo que
-      // escribió, vuelve al costo, como D3 (Codex r3 #1).
-      proveedores: selectedSuppliers.map(s => s.value).filter(v => agregados.current.has(v) && !cambios.some(c => c.proveedor === v)),
+      // Al costo del insumo, sólo un agregado que no tenía tarifa (ni al escribir ni ahora): uno que ya la tenía y se volvió a elegir
+      // va por su cambio, o no se manda (founder: «A»; Codex r4 #1, #3 y #4). Con precio escrito va «no tenía ninguno» (null).
+      proveedores: selectedSuppliers
+        .map(s => s.value)
+        .filter(
+          v =>
+            agregados.current.has(v) &&
+            !cambios.some(c => c.proveedor === v) &&
+            (precios[v] !== undefined || (!tecleados[v]?.tarifaVista && !vistos[v])),
+        ),
       costo: data.costPerUnit,
       unidad: data.unit,
       precios,
@@ -804,7 +811,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                 const texto = textoDelPrecio(proveedor)
                 const malo = !!tecleados[proveedor] && precioTecleado(texto) === 'invalido' // r4 #1: el rojo, sólo en lo tecleado (es lo que frena)
                 const visto = vistos[proveedor]
-                const otraUnidad = !!visto && !tecleados[proveedor] && visto.unidad !== selectedUnit && !tarifaInservible(proveedor)
+                // Vacío con tarifa = se queda la que tiene: la enseña de fondo, en su unidad, y el aviso si es otra.
+                const otraUnidad = !!visto && visto.unidad !== selectedUnit && (!tecleados[proveedor] || precioTecleado(texto) === 'vacio')
                 return (
                   <div key={proveedor} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
                     <Label htmlFor={`supplier-price-${proveedor}`} className="text-sm font-medium sm:w-1/3 truncate">
@@ -821,7 +829,13 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                           min="0"
                           className="h-12 text-base"
                           value={texto}
-                          placeholder={agregados.current.has(proveedor) ? t('rawMaterials.fields.supplierPricePlaceholder') : undefined}
+                          placeholder={
+                            visto
+                              ? String(visto.precio)
+                              : agregados.current.has(proveedor)
+                                ? t('rawMaterials.fields.supplierPricePlaceholder')
+                                : undefined
+                          }
                           disabled={guardandoEsta || !puedePonerPrecio}
                           aria-invalid={malo}
                           onChange={e => teclearPrecio(proveedor, e.target.value)}
