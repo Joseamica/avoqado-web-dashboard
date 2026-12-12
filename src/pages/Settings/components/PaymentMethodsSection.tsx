@@ -234,6 +234,7 @@ export function PaymentMethodsSection({
                             className={isDefault ? 'flex-1' : 'w-9 px-0'}
                             onClick={() => setDeletingPaymentMethodId(method.id)}
                             disabled={isRemoving}
+                            aria-label={t('paymentMethods.removeButton')}
                           >
                             {isRemoving ? (
                               <span className="text-xs">{t('paymentMethods.removing')}</span>
@@ -256,7 +257,8 @@ export function PaymentMethodsSection({
       </Card>
 
       {/* Delete confirmation dialog */}
-      <AlertDialog open={!!deletingPaymentMethodId} onOpenChange={() => setDeletingPaymentMethodId(null)}>
+      {/* Sin el permiso (p. ej. se lo quitaron con la ventana abierta) la ventana se cierra; el SERVIDOR igual lo rechaza. */}
+      <AlertDialog open={!!deletingPaymentMethodId && puedeAdministrar} onOpenChange={() => setDeletingPaymentMethodId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('paymentMethods.deleteDialog.title')}</AlertDialogTitle>
@@ -273,7 +275,7 @@ export function PaymentMethodsSection({
 
       {/* Add Payment Method Dialog */}
       <AddPaymentMethodDialog
-        open={showAddPaymentDialog}
+        open={showAddPaymentDialog && puedeAdministrar}
         onOpenChange={setShowAddPaymentDialog}
         onSuccess={handlePaymentMethodSuccess}
         venueId={venueId}

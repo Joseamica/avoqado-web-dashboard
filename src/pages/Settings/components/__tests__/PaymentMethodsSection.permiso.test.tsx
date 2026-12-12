@@ -4,7 +4,7 @@
  * trae «Predeterminada» ni «Eliminar» (antes se veían y daban 403, o pasaban con «Editar sucursal»).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/billing.json'
 
@@ -17,7 +17,9 @@ vi.mock('@/api', () => ({ default: { get: async () => ({ data: { data: TARJETAS 
 const acceso = { role: 'ADMIN' as string | null }
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: mockCan, role: acceso.role }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
-vi.mock('@/components/AddPaymentMethodDialog', () => ({ AddPaymentMethodDialog: () => null }))
+vi.mock('@/components/AddPaymentMethodDialog', () => ({
+  AddPaymentMethodDialog: ({ open }: { open: boolean }) => (open ? <div>ventana-agregar-tarjeta</div> : null),
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key.split('.').reduce<any>((o, k) => o?.[k], es) ?? key }),
 }))
@@ -25,12 +27,17 @@ vi.mock('react-i18next', () => ({
 import { PaymentMethodsSection } from '../PaymentMethodsSection'
 
 const ADMINISTRAR = 'billing:payment-methods:manage'
-const pintar = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <PaymentMethodsSection venueId="v1" />
-    </QueryClientProvider>,
-  )
+const cliente = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const seccion = (qc: QueryClient) => (
+  <QueryClientProvider client={qc}>
+    <PaymentMethodsSection venueId="v1" />
+  </QueryClientProvider>
+)
+const pintar = () => {
+  const qc = cliente()
+  const r = render(seccion(qc))
+  return { ...r, repintar: () => r.rerender(seccion(qc)) }
+}
 const agregar = () => screen.getByRole('button', { name: es.paymentMethods.addButton })
 
 describe('PaymentMethodsSection · permiso de la tarjeta del plan', () => {
@@ -46,7 +53,9 @@ describe('PaymentMethodsSection · permiso de la tarjeta del plan', () => {
     expect(agregar()).toBeDisabled()
     expect(screen.getByText(es.paymentMethods.needManage)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: es.paymentMethods.setDefaultButton })).toBeNull()
-    expect(screen.queryByRole('button', { name: es.paymentMethods.removeButton })).toBeNull()
+    expect(screen.queryAllByRole('button', { name: es.paymentMethods.removeButton })).toHaveLength(0)
+    // Ni un botón sin nombre (la papelera de la tarjeta secundaria): el único botón es «Agregar».
+    expect(screen.getAllByRole('button')).toEqual([agregar()])
     expect(mockCan).toHaveBeenCalledWith(ADMINISTRAR)
   })
 
@@ -57,7 +66,32 @@ describe('PaymentMethodsSection · permiso de la tarjeta del plan', () => {
     expect(agregar()).toBeEnabled()
     expect(screen.queryByText(es.paymentMethods.needManage)).toBeNull()
     expect(screen.getByRole('button', { name: es.paymentMethods.setDefaultButton })).toBeEnabled()
-    expect(screen.getByRole('button', { name: es.paymentMethods.removeButton })).toBeEnabled()
+    // Una papelera por tarjeta, también la de la secundaria (que sólo lleva el ícono).
+    const eliminar = screen.getAllByRole('button', { name: es.paymentMethods.removeButton })
+    expect(eliminar).toHaveLength(TARJETAS.length)
+    eliminar.forEach(b => expect(b).toBeEnabled())
+  })
+
+  it('si le quitan el permiso con «Agregar» abierto, la ventana se cierra', async () => {
+    mockCan.mockImplementation((p: string) => p === ADMINISTRAR)
+    const { repintar } = pintar()
+    await screen.findAllByText(es.paymentMethods.cardEnding)
+    fireEvent.click(agregar())
+    expect(screen.getByText('ventana-agregar-tarjeta')).toBeInTheDocument()
+    mockCan.mockReturnValue(false)
+    repintar()
+    expect(screen.queryByText('ventana-agregar-tarjeta')).toBeNull()
+  })
+
+  it('si le quitan el permiso con «Eliminar» abierto, la confirmación se cierra', async () => {
+    mockCan.mockImplementation((p: string) => p === ADMINISTRAR)
+    const { repintar } = pintar()
+    await screen.findAllByText(es.paymentMethods.cardEnding)
+    fireEvent.click(screen.getAllByRole('button', { name: es.paymentMethods.removeButton })[0])
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(es.paymentMethods.deleteDialog.title)
+    mockCan.mockReturnValue(false)
+    repintar()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('mientras carga el acceso: «Agregar» espera apagado, pero sin decirle al dueño que lo pida', async () => {

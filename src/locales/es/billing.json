@@ -525,6 +525,11 @@
     "addFirst": "Agrega tu primer método de pago para habilitar suscripciones",
     "addButton": "Agregar Método de Pago",
     "needManage": "Para agregar o cambiar tarjetas, pide a tu administrador el permiso «Gestionar Métodos de Pago».",
+    "deleteDialog": {
+      "title": "¿Eliminar esta tarjeta?",
+      "description": "La tarjeta se quitará de los métodos de pago guardados. No se puede deshacer: para volver a usarla tendrás que agregarla otra vez.",
+      "confirm": "Eliminar tarjeta"
+    },
     "removeButton": "Eliminar",
     "setDefaultButton": "Establecer como Predeterminado",
     "defaultBadge": "Predeterminado",

@@ -525,6 +525,11 @@
     "addFirst": "Add your first payment method to enable subscriptions",
     "addButton": "Add Payment Method",
     "needManage": "To add or change cards, ask your administrator for the “Manage Payment Methods” permission.",
+    "deleteDialog": {
+      "title": "Remove this card?",
+      "description": "The card will be removed from your saved payment methods. This can't be undone: to use it again you'll have to add it again.",
+      "confirm": "Remove card"
+    },
     "removeButton": "Remove",
     "setDefaultButton": "Set as Default",
     "defaultBadge": "Default",
