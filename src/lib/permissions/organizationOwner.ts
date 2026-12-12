@@ -24,10 +24,9 @@ type OrgVenue = Pick<Venue, 'organizationId' | 'role'> & { organization?: { id?:
 /** El id de la organización de la URL (`/organizations/:orgId` o el slug de `/wl/organizations/:orgSlug`). */
 export function resolveOrganizationId(allVenues: OrgVenue[], orgIdentifier: string | null | undefined): string | null {
   if (!orgIdentifier) return null
-  const venue = allVenues.find(
-    v => v.organizationId === orgIdentifier || v.organization?.id === orgIdentifier || v.organization?.slug === orgIdentifier,
-  )
-  return venue?.organizationId ?? orgIdentifier
+  // Primero el id exacto y sólo después el slug: un slug que coincida con el id de OTRA org no la suplanta.
+  if (allVenues.some(v => v.organizationId === orgIdentifier || v.organization?.id === orgIdentifier)) return orgIdentifier
+  return allVenues.find(v => v.organization?.slug === orgIdentifier)?.organizationId ?? orgIdentifier
 }
 
 /**

@@ -103,7 +103,6 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
   // 2. canFetchOrgData: For API call permissions
   //    - If on org route: Check if user is OWNER in the TARGET organization
   //    - If on venue route: Check current venue's role
-  const isOwner = !!user?.role && (user.role === 'OWNER' || user.role === 'SUPERADMIN')
 
   // Check if user is SUPERADMIN
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
@@ -111,6 +110,9 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
   // Check if user is OWNER in the organization being viewed (for org routes)
   // Ficha OWNER en una sucursal de la org, o membresía OWNER de la organización (hz:f65dda20:D4).
   const isOwnerInTargetOrg = orgId ? canEnterOrganization(user, allVenues, orgId) : false
+  // También la dueña de ESTA organización aunque su rol más alto sea ADMIN (hz:f65dda20:D4): sin esto Metas,
+  // Categorías y Configuración TPV de la org salían vacías para ella.
+  const isOwner = (!!user?.role && (user.role === 'OWNER' || user.role === 'SUPERADMIN')) || isOwnerInTargetOrg
 
   // For API calls, determine if we can fetch org data:
   // - SUPERADMIN can always fetch

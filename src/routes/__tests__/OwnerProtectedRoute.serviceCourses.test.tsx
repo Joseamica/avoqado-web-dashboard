@@ -32,7 +32,7 @@ function page(url: string, wl = false) {
 beforeEach(() => {
   state.role = 'ADMIN'
   state.memberships = [{ organizationId: 'o1', role: 'OWNER' }]
-  state.venues[0].role = 'ADMIN'
+  state.venues = [{ organizationId: 'o1', role: 'ADMIN', organization: { id: 'o1', slug: 'la-mesa' } }]
 })
 it('a canonical organization OWNER can configure courses even when their branch role is ADMIN', () => {
   page('/organizations/o1/settings/service-courses')
@@ -81,5 +81,15 @@ it('ser dueña de OTRA organización no abre ésta', () => {
 it('un servidor viejo sin organizationMemberships falla cerrado', () => {
   state.memberships = undefined as unknown as typeof state.memberships
   page('/organizations/o1/settings')
+  expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
+})
+it('el slug de una org que coincide con el id de OTRA no la suplanta (Codex r1, hz:f65dda20:D4)', () => {
+  state.role = 'OWNER'
+  state.memberships = []
+  state.venues = [
+    { organizationId: 'oA', role: 'OWNER', organization: { id: 'oA', slug: 'oB' } },
+    { organizationId: 'oB', role: 'ADMIN', organization: { id: 'oB', slug: 'b-slug' } },
+  ]
+  page('/organizations/oB/settings')
   expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
 })
