@@ -200,9 +200,10 @@ export function UsersManagement() {
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', venueId, 'team'] })
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', venueId, 'activity'] })
     },
-    onError: () => {
+    onError: (error: any) => {
       toast({
         title: t('playtelecom:users.venuesUpdateError', { defaultValue: 'Error al actualizar tiendas' }),
+        description: error?.response?.data?.message,
         variant: 'destructive',
       })
     },
