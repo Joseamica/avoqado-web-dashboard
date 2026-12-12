@@ -2299,6 +2299,16 @@
       "VENUE_PRICING_SAVED": "Tarifa del negocio guardada"
     },
     "detailValues": {
+      "previousStatus": {
+        "ACTIVE": "Activa",
+        "SUSPENDED": "Suspendida",
+        "CLOSED": "Cerrada"
+      },
+      "newStatus": {
+        "ACTIVE": "Activa",
+        "SUSPENDED": "Suspendida",
+        "CLOSED": "Cerrada"
+      },
       "camino": {
         "cancelOrder": "Cancelar la cuenta en el POS",
         "abandonedOrdersCleanup": "Limpieza automática de cuentas abandonadas",

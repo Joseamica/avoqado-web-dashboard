@@ -2299,6 +2299,16 @@
       "VENUE_PRICING_SAVED": "Business rates saved"
     },
     "detailValues": {
+      "previousStatus": {
+        "ACTIVE": "Active",
+        "SUSPENDED": "Suspended",
+        "CLOSED": "Closed"
+      },
+      "newStatus": {
+        "ACTIVE": "Active",
+        "SUSPENDED": "Suspended",
+        "CLOSED": "Closed"
+      },
       "camino": {
         "cancelOrder": "Cancel the check on the POS",
         "abandonedOrdersCleanup": "Automatic cleanup of abandoned checks",
