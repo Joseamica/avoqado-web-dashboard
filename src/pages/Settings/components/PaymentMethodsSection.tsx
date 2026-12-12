@@ -50,7 +50,10 @@ export function PaymentMethodsSection({
   const { toast } = useToast()
   const queryClient = useQueryClient()
   // Mismo nombre que las rutas de la tarjeta en el SERVIDOR: agregar, reemplazar, «Predeterminada» y «Eliminar» (hz:54570a1c:D4).
-  const puedeAdministrar = useAccess().can('billing:payment-methods:manage')
+  const { can, role } = useAccess()
+  const puedeAdministrar = can('billing:payment-methods:manage')
+  // Mientras carga el acceso (o si no cargó) `can` dice que no: el botón espera apagado, pero el aviso no le dice al dueño que lo pida.
+  const avisoSinPermiso = role !== null && !puedeAdministrar
   const [internalShowAddDialog, setInternalShowAddDialog] = useState(false)
   const [deletingPaymentMethodId, setDeletingPaymentMethodId] = useState<string | null>(null)
   const [removingPaymentMethodId, setRemovingPaymentMethodId] = useState<string | null>(null)
@@ -163,7 +166,7 @@ export function PaymentMethodsSection({
             </Button>
           </div>
           <CardDescription>{t('paymentMethods.subtitle')}</CardDescription>
-          {!puedeAdministrar && <p className="text-sm text-muted-foreground">{t('paymentMethods.needManage')}</p>}
+          {avisoSinPermiso && <p className="text-sm text-muted-foreground">{t('paymentMethods.needManage')}</p>}
         </CardHeader>
         <CardContent>
           <AvisoDeCarga query={paymentMethodsQuery} hayDatos={paymentMethods !== undefined} />

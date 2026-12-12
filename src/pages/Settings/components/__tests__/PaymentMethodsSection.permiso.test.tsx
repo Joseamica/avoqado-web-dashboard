@@ -14,7 +14,8 @@ const TARJETAS = [
   { id: 'pm2', isDefault: false, card: { brand: 'mastercard', last4: '5555', exp_month: 2, exp_year: 2031 } },
 ]
 vi.mock('@/api', () => ({ default: { get: async () => ({ data: { data: TARJETAS } }), put: vi.fn(), delete: vi.fn() } }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: mockCan }) }))
+const acceso = { role: 'ADMIN' as string | null }
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: mockCan, role: acceso.role }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/components/AddPaymentMethodDialog', () => ({ AddPaymentMethodDialog: () => null }))
 vi.mock('react-i18next', () => ({
@@ -33,7 +34,10 @@ const pintar = () =>
 const agregar = () => screen.getByRole('button', { name: es.paymentMethods.addButton })
 
 describe('PaymentMethodsSection · permiso de la tarjeta del plan', () => {
-  beforeEach(() => mockCan.mockReset())
+  beforeEach(() => {
+    mockCan.mockReset()
+    acceso.role = 'ADMIN'
+  })
 
   it('sin «Gestionar métodos de pago»: ve sus tarjetas, «Agregar» apagado con el aviso y sin acciones por tarjeta', async () => {
     mockCan.mockImplementation((p: string) => p === 'venues:manage' || p === 'billing:payment-methods:read')
@@ -54,5 +58,14 @@ describe('PaymentMethodsSection · permiso de la tarjeta del plan', () => {
     expect(screen.queryByText(es.paymentMethods.needManage)).toBeNull()
     expect(screen.getByRole('button', { name: es.paymentMethods.setDefaultButton })).toBeEnabled()
     expect(screen.getByRole('button', { name: es.paymentMethods.removeButton })).toBeEnabled()
+  })
+
+  it('mientras carga el acceso: «Agregar» espera apagado, pero sin decirle al dueño que lo pida', async () => {
+    acceso.role = null
+    mockCan.mockReturnValue(false)
+    pintar()
+    await screen.findAllByText(es.paymentMethods.cardEnding)
+    expect(agregar()).toBeDisabled()
+    expect(screen.queryByText(es.paymentMethods.needManage)).toBeNull()
   })
 })
