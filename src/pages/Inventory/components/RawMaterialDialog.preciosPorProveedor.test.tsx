@@ -280,4 +280,25 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
     expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
   })
+
+  it('🔴 r4 #1: B en litros, lo vuelve a elegir sin escribir: el renglón no enseña los $25.50 por L, enseña lo que se guarda (el costo)', async () => {
+    await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
+    fireEvent.click(screen.getByText('quitar B'))
+    fireEvent.click(screen.getByText('elegir B'))
+    await waitFor(() => expect(precio('B')).toBeTruthy())
+    expect(precio('B').value).toBe('')
+    expect(precio('B').placeholder).toBe('rawMaterials.fields.supplierPricePlaceholder')
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 20, onlyIfMissing: true })
+  })
+
+  it('🔴 r4 #1: B guardado en $0: lo vuelve a elegir y sale vacío (se guarda el costo); sin volverlo a elegir no sale el error rojo', async () => {
+    await abrir([tarifas[0], tarifa('tB', 'B', '0')])
+    expect(screen.queryByText('rawMaterials.validation.supplierPricePositive')).toBeNull()
+    fireEvent.click(screen.getByText('quitar B'))
+    fireEvent.click(screen.getByText('elegir B'))
+    await waitFor(() => expect(precio('B')).toBeTruthy())
+    expect(precio('B').value).toBe('')
+  })
 })

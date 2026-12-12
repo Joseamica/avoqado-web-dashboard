@@ -351,7 +351,14 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     return porProveedor
   }, [detalleDeTarifas])
   const puedePonerPrecio = can('inventory:create')
-  const textoDelPrecio = (proveedor: string) => tecleados[proveedor]?.texto ?? (vistos[proveedor] ? String(vistos[proveedor].precio) : '')
+  // r4 #1: a un proveedor AGREGADO sin teclear se le guarda el costo del insumo si su tarifa no sirve (otra unidad o $0, el SERVIDOR la
+  // reemplaza): el renglón enseña eso (vacío, «Costo del insumo»), no la tarifa vieja que no se va a guardar.
+  const tarifaInservible = (proveedor: string) => {
+    const visto = vistos[proveedor]
+    return !!visto && !tecleados[proveedor] && agregados.current.has(proveedor) && (visto.unidad !== selectedUnit || !(visto.precio > 0))
+  }
+  const textoDelPrecio = (proveedor: string) =>
+    tecleados[proveedor]?.texto ?? (vistos[proveedor] && !tarifaInservible(proveedor) ? String(vistos[proveedor].precio) : '')
   const teclearPrecio = (proveedor: string, texto: string) =>
     setTecleados(prev => {
       const antes = prev[proveedor]
@@ -795,9 +802,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             <div className="mt-4 space-y-3" data-tour="ingredient-dialog-supplier-prices">
               {selectedSuppliers.map(({ value: proveedor, label }) => {
                 const texto = textoDelPrecio(proveedor)
-                const malo = precioTecleado(texto) === 'invalido'
+                const malo = !!tecleados[proveedor] && precioTecleado(texto) === 'invalido' // r4 #1: el rojo, sólo en lo tecleado (es lo que frena)
                 const visto = vistos[proveedor]
-                const otraUnidad = !!visto && !tecleados[proveedor] && visto.unidad !== selectedUnit
+                const otraUnidad = !!visto && !tecleados[proveedor] && visto.unidad !== selectedUnit && !tarifaInservible(proveedor)
                 return (
                   <div key={proveedor} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
                     <Label htmlFor={`supplier-price-${proveedor}`} className="text-sm font-medium sm:w-1/3 truncate">
