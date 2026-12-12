@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -67,6 +67,15 @@ export function PaymentMethodsSection({
       setInternalShowAddDialog(open)
     }
   }
+
+  // Sabido que no tiene el permiso (p. ej. se lo quitaron con una ventana abierta), se olvida la ventana: si se lo devuelven,
+  // «Agregar» o la confirmación de «Eliminar» no reaparecen solas sobre la tarjeta de antes (hz:54570a1c:D4, Codex r4).
+  useEffect(() => {
+    if (!avisoSinPermiso) return
+    setDeletingPaymentMethodId(null)
+    if (onOpenAddDialogChange) onOpenAddDialogChange(false)
+    else setInternalShowAddDialog(false)
+  }, [avisoSinPermiso, onOpenAddDialogChange])
 
   // Fetch payment methods
   const paymentMethodsQuery = useQuery<PaymentMethod[]>({

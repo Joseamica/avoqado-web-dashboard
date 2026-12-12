@@ -72,7 +72,7 @@ describe('PaymentMethodsSection · permiso de la tarjeta del plan', () => {
     eliminar.forEach(b => expect(b).toBeEnabled())
   })
 
-  it('si le quitan el permiso con «Agregar» abierto, la ventana se cierra', async () => {
+  it('si le quitan el permiso con «Agregar» abierto, la ventana se cierra y no vuelve sola si se lo devuelven', async () => {
     mockCan.mockImplementation((p: string) => p === ADMINISTRAR)
     const { repintar } = pintar()
     await screen.findAllByText(es.paymentMethods.cardEnding)
@@ -81,15 +81,22 @@ describe('PaymentMethodsSection · permiso de la tarjeta del plan', () => {
     mockCan.mockReturnValue(false)
     repintar()
     expect(screen.queryByText('ventana-agregar-tarjeta')).toBeNull()
+    mockCan.mockImplementation((p: string) => p === ADMINISTRAR)
+    repintar()
+    expect(screen.queryByText('ventana-agregar-tarjeta')).toBeNull()
   })
 
-  it('si le quitan el permiso con «Eliminar» abierto, la confirmación se cierra', async () => {
+  it('si le quitan el permiso con «Eliminar» abierto, la confirmación se cierra y no vuelve sola si se lo devuelven', async () => {
     mockCan.mockImplementation((p: string) => p === ADMINISTRAR)
     const { repintar } = pintar()
     await screen.findAllByText(es.paymentMethods.cardEnding)
     fireEvent.click(screen.getAllByRole('button', { name: es.paymentMethods.removeButton })[0])
     expect(screen.getByRole('alertdialog')).toHaveTextContent(es.paymentMethods.deleteDialog.title)
     mockCan.mockReturnValue(false)
+    repintar()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    // Codex r4: al devolverle el permiso, la confirmación sobre la tarjeta de antes no reaparece.
+    mockCan.mockImplementation((p: string) => p === ADMINISTRAR)
     repintar()
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
