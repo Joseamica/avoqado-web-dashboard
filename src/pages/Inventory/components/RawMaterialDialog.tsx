@@ -353,14 +353,17 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         if (sp.active && sp.supplier) porProveedor[sp.supplier.id] = { id: sp.id, precio: Number(sp.pricePerUnit), unidad: sp.unit }
     return porProveedor
   }, [detalleDeTarifas])
-  // Codex r9–r12 (founder «B»): el permiso se mira al abrir la ficha y ya no cambia su forma a media edición; si se lo quitan con la
-  // ficha abierta, decide el SERVIDOR (403) y el aviso «no se guardó el precio de…» lo dice. Se queda prendido una vez visto en esta
-  // apertura (la lista de permisos puede llegar un momento después de abrir).
+  const agregados = useRef<Set<string>>(new Set())
+  // Codex r9–r13 (founder «B»): el permiso sigue a la lista de permisos HASTA que se edita un precio o se agrega un proveedor; desde
+  // ahí ya no cambia la forma de la ficha a media edición: si se lo quitan, decide el SERVIDOR (403) y el aviso «no se guardó el
+  // precio de…» lo dice.
   const permisoDeEstaApertura = useRef<{ sesion: string; puede: boolean }>({ sesion: '', puede: false })
   const aperturaDePermiso = `${open}:${mode}:${rawMaterial?.id ?? ''}`
   if (permisoDeEstaApertura.current.sesion !== aperturaDePermiso)
     permisoDeEstaApertura.current = { sesion: aperturaDePermiso, puede: false }
+  const yaEditoPrecios = Object.keys(tecleados).length > 0 || agregados.current.size > 0
   if (can('inventory:create')) permisoDeEstaApertura.current.puede = true
+  else if (!yaEditoPrecios) permisoDeEstaApertura.current.puede = false
   const puedePonerPrecio = permisoDeEstaApertura.current.puede
   // D2 (founder: «A», 12-dic): el precio de un proveedor sólo cambia si el DUEÑO lo escribe. Uno que ya tiene tarifa enseña la suya,
   // aunque lo quite y lo vuelva a elegir, y si no escribe nada no se manda nada; el costo del insumo sólo es para uno que no tiene ninguna.
@@ -389,7 +392,6 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     })
   const sesionDeProveedores = useRef<string | null>(null)
   const aperturas = useRef({ n: 0, abierta: false }) // r6 #1: reabrir el mismo insumo (o «Nuevo» otra vez) es otra sesión
-  const agregados = useRef<Set<string>>(new Set())
   const elegirProveedores = (nuevos: { label: string; value: string }[]) => {
     const antes = new Set(selectedSuppliers.map(s => s.value))
     const ahora = new Set(nuevos.map(s => s.value))

@@ -275,6 +275,17 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
       expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
     })
 
+    it('🔴 Codex r13: se lo quitan ANTES de que escriba: los precios se apagan y no se manda nada', async () => {
+      const qc = await abrir()
+      quitarPermiso()
+      await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] })) // cualquier repintado con el permiso nuevo
+      await waitFor(() => expect(precio('B').disabled).toBe(true))
+      guardar()
+      await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+      await new Promise(r => setTimeout(r, 20))
+      expect(m.addPricing).not.toHaveBeenCalled()
+    })
+
     it('un $0 escrito sigue en rojo y se puede corregir (no queda atorado)', async () => {
       await abrir()
       fireEvent.change(precio('B'), { target: { value: '1' } })
