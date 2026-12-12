@@ -171,7 +171,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   const [selectedSuppliers, setSelectedSuppliers] = useState<{ label: string; value: string }[]>([])
 
   // Fetch raw material detail (includes supplierPricing) when editing
-  const { data: rawMaterialDetail, isLoading: cargandoTarifas } = useQuery({
+  const {
+    data: rawMaterialDetail,
+    isLoading: cargandoTarifas,
+    dataUpdatedAt: fichaLeidaEn,
+  } = useQuery({
     queryKey: ['rawMaterial', venueId, rawMaterial?.id],
     queryFn: () => rawMaterialsApi.getById(venueId, rawMaterial!.id),
     enabled: !!venueId && open && mode === 'edit' && !!rawMaterial?.id,
@@ -335,12 +339,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   // no borra nada. Codex r5: al guardar sólo reciben precio los que el DUEÑO AGREGÓ a mano en esta edición (`agregados`), con lo que diga
   // su campo; los que ya venían ligados sólo se enseñan, así una tarifa que venció mientras tanto no revive.
   // D2: lo que el DUEÑO teclea en el precio de cada proveedor, con la tarifa que veía al empezar a teclear (no la de una recarga posterior).
-  // Codex r2 #3: también el precio y la unidad de esa tarifa: «¿cambió?» se compara con lo que él vio, no con una recarga.
+  // «¿Cambió?» se compara al guardar con lo que está guardado en ese momento (Codex r9 #1, founder «B»).
   // Codex r8 #1: un proveedor agregado sin precio no se puede ligar (el SERVIDOR liga por su tarifa): se pide ahí mismo.
   const [faltaPrecio, setFaltaPrecio] = useState<Set<string>>(new Set())
-  const [tecleados, setTecleados] = useState<
-    Record<string, { texto: string; tarifaVista?: string; precioVisto?: number; unidadVista?: string }>
-  >({})
+  const [tecleados, setTecleados] = useState<Record<string, { texto: string; tarifaVista?: string }>>({})
   const tecleadosAhora = useRef(tecleados) // la recarga de abajo lo lee sin volver a correr por cada tecla
   tecleadosAhora.current = tecleados
   const detalleDeTarifas = mode === 'edit' ? rawMaterialDetail?.data?.data || rawMaterialDetail?.data || rawMaterialDetail : undefined
@@ -357,8 +359,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   // Founder «B» (Codex r5-r7): un agregado sin tarifa trae ESCRITO el costo del insumo, y eso es lo que se guarda; sin saber aún su precio
   // (la ficha cargando) o sin permiso para guardarlo, no trae nada y no se manda nada.
   const costoDelInsumo = Number(watch('costPerUnit') || 0)
-  // Codex r8 #2: sólo con la ficha YA leída (en edición) se sabe que no tiene tarifa; si falló, no se adivina.
-  const fichaLeida = mode === 'create' || !!detalleDeTarifas
+  // Codex r8 #2 y r9 #3: sólo con la ficha leída en ESTA apertura (en edición) se sabe que no tiene tarifa; con la copia de una
+  // apertura anterior (la lectura nueva falló o no ha llegado) no se adivina.
+  const abiertaEn = useMemo(() => Date.now(), [open, rawMaterial?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fichaLeida = mode === 'create' || (!!detalleDeTarifas && fichaLeidaEn >= abiertaEn)
   const sugerido = (proveedor: string) =>
     agregados.current.has(proveedor) && !vistos[proveedor] && fichaLeida && puedePonerPrecio && costoDelInsumo > 0
       ? String(costoDelInsumo)
@@ -372,10 +376,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       return {
         ...prev,
         // Codex r5 #4: si el campo estaba vacío, el DUEÑO empieza de nuevo sobre el precio que ahora ve de fondo.
-        [proveedor]:
-          antes && antes.texto.trim()
-            ? { ...antes, texto }
-            : { texto, tarifaVista: visto?.id, precioVisto: visto?.precio, unidadVista: visto?.unidad },
+        [proveedor]: antes && antes.texto.trim() ? { ...antes, texto } : { texto, tarifaVista: visto?.id },
       }
     })
   const sesionDeProveedores = useRef<string | null>(null)
@@ -611,7 +612,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const sinPrecio = selectedSuppliers
       .map(s => s.value)
       .filter(v => agregados.current.has(v) && !vistos[v] && precioTecleado(textoDelPrecio(v)) === 'vacio')
-    if (sinPrecio.length) {
+    // Codex r9 #2: sin permiso para poner precios (también si se lo quitaron con la ficha abierta) no se frena: no se manda ninguno.
+    if (sinPrecio.length && puedePonerPrecio) {
       setFaltaPrecio(new Set(sinPrecio))
       scrollToField(`supplier-price-${sinPrecio[0]}`)
       return
@@ -629,8 +631,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       // Codex r2 #4: si al escribir ya se veía su tarifa (lo quitó y lo volvió a elegir), es un cambio de ESA tarifa, no «sin precio»;
       // si escribió lo mismo o lo borró, no cambia nada (founder: «A»).
       if (tecleado.tarifaVista) {
-        // Codex r1 #3: la misma cifra en otra unidad también es un cambio (corrige la tarifa que el reorden no usa).
-        if (precio !== tecleado.precioVisto || tecleado.unidadVista !== data.unit)
+        // Codex r1 #3: la misma cifra en otra unidad también es un cambio (corrige la tarifa que el reorden no usa). Codex r9 #1: se
+        // compara con lo que está guardado AHORA (la ficha pudo recargarse con el precio de otro): si el campo no lo dice, se manda,
+        // con la tarifa que él vio, y el SERVIDOR contesta 409 si ya es otra.
+        const guardado = vistos[proveedor]
+        if (!guardado || precio !== guardado.precio || guardado.unidad !== data.unit)
           cambios.push({ proveedor, precio, tarifaVista: tecleado.tarifaVista })
       } else if (agregados.current.has(proveedor)) precios[proveedor] = precio
       // Codex r7 #1: uno ya ligado sin tarifa a la vista (venció, o nunca tuvo) también guarda lo escrito, como «no tenía ninguno».

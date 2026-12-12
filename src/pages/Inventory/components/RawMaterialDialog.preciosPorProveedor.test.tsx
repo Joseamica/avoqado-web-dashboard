@@ -235,7 +235,7 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(m.addPricing).not.toHaveBeenCalled()
   })
 
-  it('🔴 Codex r2 #3: vio $25.50 y escribió $28; otro puso $28 y luego $30: se manda con la tarifa que vio y el SERVIDOR avisa', async () => {
+  it('Codex r2 #3 con «B»: vio $25.50 y escribió $28; otro guardó $28: el campo ya dice lo guardado y no se manda nada', async () => {
     const qc = await abrir()
     fireEvent.change(precio('B'), { target: { value: '28' } })
     m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0], tarifa('tB2', 'B', '28')] } })
@@ -243,8 +243,59 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
     await act(() => new Promise(r => setTimeout(r, 50)))
     guardar()
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
+  })
+
+  it('🔴 Codex r9 #1: vio $25.50 y escribió $28; otro guardó $30; vuelve a escribir $25.50: se manda con la tarifa que vio (409)', async () => {
+    const qc = await abrir()
+    fireEvent.change(precio('B'), { target: { value: '28' } })
+    m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0], tarifa('tB2', 'B', '30')] } })
+    await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    fireEvent.change(precio('B'), { target: { value: '25.5' } })
+    guardar()
     await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 25.5, replacesPricingId: 'tB' })
+  })
+
+  it('🔴 Codex r9 #2: le quitan el permiso con la ficha abierta y un agregado vacío: guarda el insumo sin frenarse ni mandar precios', async () => {
+    await abrir()
+    fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C').value).toBe('20'))
+    fireEvent.change(precio('C'), { target: { value: '' } })
+    m.can.mockImplementation((p: string) => p !== 'inventory:create')
+    fireEvent.change(precio('B'), { target: { value: '' } }) // cualquier cambio vuelve a pintar con el permiso nuevo
+    guardar()
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
+    expect(screen.queryByText('rawMaterials.validation.supplierPriceRequired')).toBeNull()
+  })
+
+  it('🔴 Codex r9 #3: reabre y la lectura nueva falla: con la copia de la apertura anterior el agregado no trae el costo', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    m.getById.mockResolvedValueOnce({ data: harina })
+    m.update.mockResolvedValue({ data: { data: harina } })
+    const ui = (open: boolean) => (
+      <QueryClientProvider client={qc}>
+        <RawMaterialDialog open={open} onOpenChange={() => undefined} mode="edit" rawMaterial={harina} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(true))
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(1))
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    rerender(ui(false))
+    m.getById.mockRejectedValue(new Error('red'))
+    await act(() => new Promise(r => setTimeout(r, 5)))
+    rerender(ui(true))
+    await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C')).toBeTruthy())
+    expect(precio('C').value).toBe('')
   })
 
   it('🔴 Codex r2 #4: B en litros; quitarlo y volverlo a elegir con $28 corrige la tarifa que vio (no «sin precio»)', async () => {
