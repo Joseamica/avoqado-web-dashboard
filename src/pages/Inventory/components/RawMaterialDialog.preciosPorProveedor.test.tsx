@@ -28,9 +28,9 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }), Trans: () => null }))
 vi.mock('./RawMaterialPresentationsSection', () => ({ RawMaterialPresentationsSection: () => null }))
 vi.mock('@/components/multi-select-combobox', () => ({
-  MultiSelectCombobox: ({ selected, onChange }: any) => (
+  MultiSelectCombobox: ({ selected, onChange, disabled }: any) => (
     <>
-      <button type="button" onClick={() => onChange([...selected, { value: 'C', label: 'Proveedor C' }])}>
+      <button type="button" disabled={disabled} onClick={() => onChange([...selected, { value: 'C', label: 'Proveedor C' }])}>
         elegir C
       </button>
       <button type="button" onClick={() => onChange(selected.filter((s: any) => s.value !== 'B'))}>
@@ -379,7 +379,7 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(precio('B').value).toBe('25.5')
   })
 
-  it('🔴 Codex r5 #3 (founder «B»): escribe y borra; su tarifa vence y se recarga: el campo queda vacío y no se manda nada', async () => {
+  it('🔴 Codex r5 #3 (founder «B», r8 #1): escribe y borra; su tarifa vence y se recarga: el campo queda vacío y pide su precio', async () => {
     const qc = await abrir([tarifas[0], tarifa('tB', 'B', '25.5', { unit: 'LITER' })])
     await volverAElegirB()
     fireEvent.change(precio('B'), { target: { value: '28' } })
@@ -388,7 +388,10 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
     await waitFor(() => expect(precio('B').placeholder).toBe('rawMaterials.fields.supplierPricePlaceholder'))
     expect(precio('B').value).toBe('')
-    await nadaSeManda()
+    guardar()
+    await waitFor(() => expect(screen.getByText('rawMaterials.validation.supplierPriceRequired')).toBeTruthy())
+    expect(m.update).not.toHaveBeenCalled()
+    expect(m.addPricing).not.toHaveBeenCalled()
   })
 
   it('🔴 Codex r5 #4: escribió con C sin precio, llega el suyo, borra y escribe otro: se compara contra el que ahora ve', async () => {
@@ -423,21 +426,42 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 29, unit: 'KILOGRAM', replacesPricingId: null })
   })
 
-  it('🔴 Codex r7 #2 (founder «B»): un GERENTE sin permiso agrega a C: el campo no trae nada y no se manda nada (sin «no se guardó»)', async () => {
+  it('🔴 Codex r7 #2 y r8 #1: un GERENTE sin permiso no puede agregar proveedores (ligar es ponerle precio); guardar no manda precios', async () => {
     m.can.mockImplementation((p: string) => p !== 'inventory:create')
     await abrir()
-    fireEvent.click(screen.getByText('elegir C'))
-    await waitFor(() => expect(precio('C')).toBeTruthy())
-    expect(precio('C').value).toBe('')
-    expect(precio('C').disabled).toBe(true)
+    expect((screen.getByText('elegir C') as HTMLButtonElement).disabled).toBe(true)
     await nadaSeManda()
   })
 
-  it('founder «B»: borra el costo que trae escrito C: se liga sin precio', async () => {
+  it('🔴 Codex r8 #1: borra el costo que trae escrito C: pide su precio ahí y no guarda nada; al escribirlo, guarda', async () => {
     await abrir()
     fireEvent.click(screen.getByText('elegir C'))
     await waitFor(() => expect(precio('C').value).toBe('20'))
     fireEvent.change(precio('C'), { target: { value: '' } })
-    await nadaSeManda()
+    guardar()
+    await waitFor(() => expect(screen.getByText('rawMaterials.validation.supplierPriceRequired')).toBeTruthy())
+    expect(m.update).not.toHaveBeenCalled()
+    fireEvent.change(precio('C'), { target: { value: '17' } })
+    expect(screen.queryByText('rawMaterials.validation.supplierPriceRequired')).toBeNull()
+    guardar()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 17, replacesPricingId: null })
+  })
+
+  it('🔴 Codex r8 #2: si la ficha no se pudo leer, el agregado no trae el costo (no se sabe si ya tiene precio)', async () => {
+    m.getById.mockRejectedValue(new Error('red'))
+    m.update.mockResolvedValue({ data: { data: harina } })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <RawMaterialDialog open onOpenChange={() => undefined} mode="edit" rawMaterial={harina} />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    fireEvent.click(screen.getByText('elegir C'))
+    await waitFor(() => expect(precio('C')).toBeTruthy())
+    expect(precio('C').value).toBe('')
+    expect(precio('C').disabled).toBe(false)
   })
 })

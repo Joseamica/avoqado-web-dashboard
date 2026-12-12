@@ -105,6 +105,7 @@
     "validation": {
       "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en este establecimiento",
       "skuDuplicate": "Ya existe un ingrediente con este SKU en este establecimiento",
+      "supplierPriceRequired": "Escribe el precio de este proveedor.",
       "supplierPricePositive": "Escribe un precio mayor a $0"
     },
     "categories": {

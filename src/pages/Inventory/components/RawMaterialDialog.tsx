@@ -336,6 +336,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   // su campo; los que ya venían ligados sólo se enseñan, así una tarifa que venció mientras tanto no revive.
   // D2: lo que el DUEÑO teclea en el precio de cada proveedor, con la tarifa que veía al empezar a teclear (no la de una recarga posterior).
   // Codex r2 #3: también el precio y la unidad de esa tarifa: «¿cambió?» se compara con lo que él vio, no con una recarga.
+  // Codex r8 #1: un proveedor agregado sin precio no se puede ligar (el SERVIDOR liga por su tarifa): se pide ahí mismo.
+  const [faltaPrecio, setFaltaPrecio] = useState<Set<string>>(new Set())
   const [tecleados, setTecleados] = useState<
     Record<string, { texto: string; tarifaVista?: string; precioVisto?: number; unidadVista?: string }>
   >({})
@@ -355,8 +357,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
   // Founder «B» (Codex r5-r7): un agregado sin tarifa trae ESCRITO el costo del insumo, y eso es lo que se guarda; sin saber aún su precio
   // (la ficha cargando) o sin permiso para guardarlo, no trae nada y no se manda nada.
   const costoDelInsumo = Number(watch('costPerUnit') || 0)
+  // Codex r8 #2: sólo con la ficha YA leída (en edición) se sabe que no tiene tarifa; si falló, no se adivina.
+  const fichaLeida = mode === 'create' || !!detalleDeTarifas
   const sugerido = (proveedor: string) =>
-    agregados.current.has(proveedor) && !vistos[proveedor] && !cargandoTarifas && puedePonerPrecio && costoDelInsumo > 0
+    agregados.current.has(proveedor) && !vistos[proveedor] && fichaLeida && puedePonerPrecio && costoDelInsumo > 0
       ? String(costoDelInsumo)
       : undefined
   const textoDelPrecio = (proveedor: string) =>
@@ -401,6 +405,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       sesionDeProveedores.current = sesion
       agregados.current = new Set()
       setTecleados({})
+      setFaltaPrecio(new Set())
       setSelectedSuppliers(ligados)
     } else if (detail) {
       // r6 #2: la recarga dice cuáles siguen ligados (una tarifa vencida ya no sale); lo que el DUEÑO agregó se queda. D2 (Codex r1
@@ -603,6 +608,14 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     // D2: un precio tecleado que el SERVIDOR no aceptaría ($0, letras) frena el guardado ahí mismo, en su renglón.
     const precios: Record<string, number> = {}
     const cambios: CambioDePrecio[] = []
+    const sinPrecio = selectedSuppliers
+      .map(s => s.value)
+      .filter(v => agregados.current.has(v) && !vistos[v] && precioTecleado(textoDelPrecio(v)) === 'vacio')
+    if (sinPrecio.length) {
+      setFaltaPrecio(new Set(sinPrecio))
+      scrollToField(`supplier-price-${sinPrecio[0]}`)
+      return
+    }
     for (const { value: proveedor } of selectedSuppliers) {
       const escrito = sugerido(proveedor)
       const tecleado = tecleados[proveedor] ?? (escrito !== undefined ? { texto: escrito } : undefined)
@@ -794,7 +807,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             options={supplierOptions}
             selected={selectedSuppliers}
             onChange={elegirProveedores}
-            disabled={guardandoEsta}
+            disabled={guardandoEsta || !puedePonerPrecio} // r8 #1: ligar a un proveedor ES ponerle precio (r5 #5)
             placeholder={t('rawMaterials.fields.suppliersPlaceholder')}
             emptyText={t('rawMaterials.fields.noSuppliersFound')}
             isLoading={isSuppliersLoading}
@@ -846,6 +859,9 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                         </span>
                       </div>
                       {malo && <p className="text-xs text-destructive mt-1">{t('rawMaterials.validation.supplierPricePositive')}</p>}
+                      {!malo && faltaPrecio.has(proveedor) && precioTecleado(texto) === 'vacio' && (
+                        <p className="text-xs text-destructive mt-1">{t('rawMaterials.validation.supplierPriceRequired')}</p>
+                      )}
                       {otraUnidad && (
                         <p className="text-xs text-muted-foreground mt-1">{t('rawMaterials.fields.supplierPriceOtherUnit')}</p>
                       )}

@@ -206,7 +206,7 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     expect(ligados()).toEqual(['C'])
   })
 
-  it('con la ficha aún cargando el DUEÑO puede elegir C y guardar: se liga sin precio (no se veía ninguno); al llegar la ficha se suman A y B (Codex r4 #4, founder «B»)', async () => {
+  it('con la ficha aún cargando el DUEÑO elige C: guardar pide su precio; al llegar la ficha se suman A y B y C trae el costo (Codex r4 #4, r8 #1)', async () => {
     let soltar: (v: unknown) => void = () => undefined
     m.getById.mockImplementation(() => new Promise(r => (soltar = r)))
     m.update.mockResolvedValue({ data: { data: harina } })
@@ -219,13 +219,15 @@ describe('Insumo · guardar no pisa la tarifa de cada proveedor (D3)', () => {
     )
     fireEvent.click(screen.getByText('elegir C'))
     fireEvent.click(screen.getByText('save'))
-    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
-    expect(m.update.mock.calls[0][2].supplierIds).toContain('C')
-    await new Promise(r => setTimeout(r, 20))
-    expect(ligados()).toEqual([]) // r7 #2: sin un precio a la vista no se manda ninguno
+    await waitFor(() => expect(screen.getByText('rawMaterials.validation.supplierPriceRequired')).toBeTruthy())
+    expect(m.update).not.toHaveBeenCalled()
     await act(async () => soltar({ data: { ...harina, supplierPricing: tarifas } }))
     await waitFor(() => expect(screen.getByText('elegido: Proveedor B')).toBeTruthy())
     expect(screen.getByText('elegido: Proveedor C')).toBeTruthy()
+    expect((document.getElementById('supplier-price-C') as HTMLInputElement).value).toBe('20')
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(ligados()).toEqual(['C'])
   })
 
   it('guardar Harina con C, cerrar y volver a abrir Harina antes de que conteste: la respuesta vieja no cierra la ficha nueva (r6 #1)', async () => {
