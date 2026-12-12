@@ -235,7 +235,7 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(m.addPricing).not.toHaveBeenCalled()
   })
 
-  it('Codex r2 #3 con «B»: vio $25.50 y escribió $28; otro guardó $28: el campo ya dice lo guardado y no se manda nada', async () => {
+  it('🔴 Codex r2 #3 y r10 #1: vio $25.50 y escribió $28; otro guardó $28: se manda con la tarifa que vio (el SERVIDOR acepta si ya es igual, 409 si cambió otra vez)', async () => {
     const qc = await abrir()
     fireEvent.change(precio('B'), { target: { value: '28' } })
     m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0], tarifa('tB2', 'B', '28')] } })
@@ -243,9 +243,8 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await waitFor(() => expect(m.getById).toHaveBeenCalledTimes(2))
     await act(() => new Promise(r => setTimeout(r, 50)))
     guardar()
-    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
-    await new Promise(r => setTimeout(r, 20))
-    expect(m.addPricing).not.toHaveBeenCalled()
+    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
   })
 
   it('🔴 Codex r9 #1: vio $25.50 y escribió $28; otro guardó $30; vuelve a escribir $25.50: se manda con la tarifa que vio (409)', async () => {
@@ -273,6 +272,18 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     await new Promise(r => setTimeout(r, 20))
     expect(m.addPricing).not.toHaveBeenCalled()
     expect(screen.queryByText('rawMaterials.validation.supplierPriceRequired')).toBeNull()
+  })
+
+  it('🔴 Codex r10 #2: escribió $0 y le quitan el permiso: el insumo se guarda sin frenarse ni mandar precios', async () => {
+    await abrir()
+    fireEvent.change(precio('B'), { target: { value: '0' } })
+    m.can.mockImplementation((p: string) => p !== 'inventory:create')
+    fireEvent.change(precio('B'), { target: { value: '0' } })
+    fireEvent.click(screen.getByText('elegir C')) // vuelve a pintar con el permiso nuevo
+    guardar()
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(m.addPricing).not.toHaveBeenCalled()
   })
 
   it('🔴 Codex r9 #3: reabre y la lectura nueva falla: con la copia de la apertura anterior el agregado no trae el costo', async () => {

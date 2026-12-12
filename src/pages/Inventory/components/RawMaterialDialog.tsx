@@ -618,7 +618,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       scrollToField(`supplier-price-${sinPrecio[0]}`)
       return
     }
-    for (const { value: proveedor } of selectedSuppliers) {
+    // Codex r10 #2: sin ese permiso los renglones de precio no cuentan para nada (ni frenan ni se mandan).
+    for (const { value: proveedor } of puedePonerPrecio ? selectedSuppliers : []) {
       const escrito = sugerido(proveedor)
       const tecleado = tecleados[proveedor] ?? (escrito !== undefined ? { texto: escrito } : undefined)
       if (!tecleado) continue
@@ -631,11 +632,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       // Codex r2 #4: si al escribir ya se veía su tarifa (lo quitó y lo volvió a elegir), es un cambio de ESA tarifa, no «sin precio»;
       // si escribió lo mismo o lo borró, no cambia nada (founder: «A»).
       if (tecleado.tarifaVista) {
-        // Codex r1 #3: la misma cifra en otra unidad también es un cambio (corrige la tarifa que el reorden no usa). Codex r9 #1: se
-        // compara con lo que está guardado AHORA (la ficha pudo recargarse con el precio de otro): si el campo no lo dice, se manda,
-        // con la tarifa que él vio, y el SERVIDOR contesta 409 si ya es otra.
+        // Codex r1 #3: la misma cifra en otra unidad también es un cambio (corrige la tarifa que el reorden no usa). Codex r9 #1 y r10 #1:
+        // no cambia nada sólo si la guardada sigue siendo la que él vio y el campo dice lo mismo; si otro la cambió (aunque la recarga
+        // traiga la cifra que escribió), se manda con la que vio: el SERVIDOR acepta si ya es igual y contesta 409 si es otra.
         const guardado = vistos[proveedor]
-        if (!guardado || precio !== guardado.precio || guardado.unidad !== data.unit)
+        if (guardado?.id !== tecleado.tarifaVista || precio !== guardado.precio || guardado.unidad !== data.unit)
           cambios.push({ proveedor, precio, tarifaVista: tecleado.tarifaVista })
       } else if (agregados.current.has(proveedor)) precios[proveedor] = precio
       // Codex r7 #1: uno ya ligado sin tarifa a la vista (venció, o nunca tuvo) también guarda lo escrito, como «no tenía ninguno».
