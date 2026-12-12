@@ -10,6 +10,7 @@
  * - Detail: FullScreenModal with user info, role, venue assignment, PIN, activity
  */
 
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import DataTable from '@/components/data-table'
 import { CheckboxFilterContent, FilterPill, FilterPillBar } from '@/components/filters'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
@@ -26,6 +27,7 @@ import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import { useOrgTeam, useOrgZones } from '@/hooks/useOrganizationConfig'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
+import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
 import { cn, includesNormalized } from '@/lib/utils'
 import {
   getOrgTeamMemberActivity,
@@ -39,6 +41,7 @@ import {
 } from '@/services/organizationConfig.service'
 import { StaffRole } from '@/types'
 import { getRoleBadgeColor } from '@/utils/role-permissions'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
 import { motivoPinInvalido, PIN_DE_8_MOTIVO, PIN_FORMATO_MOTIVO, soloDigitosDePin } from '@/utils/pin'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -172,10 +175,12 @@ export default function OrgUsersPage() {
 
   // Fetch activity log for selected user
   const selectedMember = teamMembers.find(m => m.id === selectedUserId)
-  const { data: rawActivityLog = [] } = useQuery({
+  const activityQuery = useQuery({
     queryKey: ['org-config', orgId, 'activity', selectedUserId],
     queryFn: () => getOrgTeamMemberActivity(orgId!, selectedUserId!),
     enabled: !!orgId && !!selectedUserId,
+    // Un 403 (no es dueña de la organización) o un 404 (la persona ya no es parte de ella) no se arreglan reintentando.
+    retry: (fallas, error) => reintentarSirve(error) && fallas < 3,
   })
 
   // ---------- Mutations ----------
@@ -292,7 +297,7 @@ export default function OrgUsersPage() {
 
   const auditLogEntries: AuditLogEntry[] = useMemo(
     () =>
-      rawActivityLog.map((log: any) => ({
+      (activityQuery.data ?? []).map((log: any) => ({
         id: log.id,
         timestamp: log.createdAt,
         action: ACTION_TYPE_MAP[log.action] || 'warning',
@@ -301,7 +306,7 @@ export default function OrgUsersPage() {
           log.performedBy,
         ),
       })),
-    [rawActivityLog],
+    [activityQuery.data],
   )
 
   // All venues from the org context
@@ -702,6 +707,8 @@ export default function OrgUsersPage() {
         {/* Table */}
         <DataTable
           query={listQuery}
+          // El 403 del SERVIDOR dice por qué y a quién pedírselo («Sólo el dueño de la organización…», hz:f65dda20:D5).
+          motivoDelServidor={mensajeDelServidor4xx(listQuery.error)}
           data={filteredRows}
           columns={columns}
           rowCount={filteredRows.length}
@@ -1116,8 +1123,16 @@ export default function OrgUsersPage() {
               </div>
             )}
 
-            {/* Activity Log */}
-            <AuditLogTerminal entries={auditLogEntries} maxHeight={240} />
+            {/* Activity Log: si no cargó, el aviso con su motivo; nunca un «Sin actividad registrada» que no es cierto (hz:f65dda20:D5). */}
+            <AvisoDeCarga
+              query={activityQuery}
+              hayDatos={activityQuery.data !== undefined}
+              deUnRegistro
+              motivoDelServidor={mensajeDelServidor4xx(activityQuery.error)}
+            />
+            {(!falloDeCarga(activityQuery) || activityQuery.data !== undefined) && (
+              <AuditLogTerminal entries={auditLogEntries} maxHeight={240} isLoading={activityQuery.isLoading} />
+            )}
           </div>
         )}
       </FullScreenModal>

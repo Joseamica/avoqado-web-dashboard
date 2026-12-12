@@ -43,6 +43,7 @@
     "backToShifts": "Volver a Turnos",
     "statusClosed": "Cerrado",
     "statusOpen": "Abierto",
+    "statusClosing": "Cerrándose",
     "turnId": "Turno",
     "copiedToClipboard": "{{label}} copiado al portapapeles",
     "turnIdLabel": "ID de Turno",
