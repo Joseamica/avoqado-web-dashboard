@@ -186,7 +186,7 @@
       "supplierPriceNotSaved": "The ingredient was saved, but not the price of: {{suppliers}}",
       "supplierPriceRetry": "Open it again and save that price again.",
       "supplierPriceUnknown": "The ingredient was saved, but we couldn't confirm the price for: {{suppliers}}",
-      "supplierPriceUnknownHint": "The connection dropped. Open it again to see which price was kept."
+      "supplierPriceUnknownHint": "We didn't get a confirmation. Open it again to see which price was kept."
     },
     "notFound": "No raw materials found",
     "selectCategory": "Select category",

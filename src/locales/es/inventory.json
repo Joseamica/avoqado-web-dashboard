@@ -186,7 +186,7 @@
       "supplierPriceNotSaved": "El insumo se guardó, pero no el precio de: {{suppliers}}",
       "supplierPriceRetry": "Ábrelo otra vez y vuelve a guardar ese precio.",
       "supplierPriceUnknown": "El insumo se guardó, pero no supimos si quedó el precio de: {{suppliers}}",
-      "supplierPriceUnknownHint": "Se perdió la conexión. Ábrelo otra vez para ver qué precio quedó."
+      "supplierPriceUnknownHint": "No recibimos la confirmación. Ábrelo otra vez para ver qué precio quedó."
     },
     "notFound": "No se encontraron materias primas",
     "selectCategory": "Seleccionar categoría",
