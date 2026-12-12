@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Save, Settings2, FolderOpen } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -84,6 +84,9 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null)
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set())
 
+  // La lista con la que se abrió: el SERVIDOR la compara para saber si quien guarda la tocó (hz:4f44541a:D3, Codex r4 #1).
+  const listaAlAbrir = useRef<string[]>([])
+
   // Load existing data when editing, or reset for creation
   useEffect(() => {
     if (open) {
@@ -91,6 +94,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         // Editing: go straight to customize step
         setName(permissionSet.name)
         setSelectedPermissions([...permissionSet.permissions])
+        listaAlAbrir.current = [...permissionSet.permissions]
         setStep('customize')
       } else {
         // Creating: start at preset step with standard preset loaded
@@ -211,6 +215,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         name: name.trim(),
         permissions: selectedPermissions,
         withoutTeamSalesHistory: sinHistorialDelEquipo(selectedPermissions, catalogo),
+        basePermissions: listaAlAbrir.current,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })

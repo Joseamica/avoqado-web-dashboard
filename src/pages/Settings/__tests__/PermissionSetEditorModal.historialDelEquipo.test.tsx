@@ -80,6 +80,15 @@ describe('Conjuntos de permisos — historial de ventas de todo el equipo', () =
   })
 })
 
+// hz:4f44541a:D3, Codex r4 #1: con la lista que tenía al abrir, el SERVIDOR sabe si quien guarda la tocó; si no, sólo renombra
+// (una pestaña vieja no revive un permiso que el dueño quitó mientras tanto).
+describe('Conjuntos de permisos — pestaña vieja', () => {
+  it('🔴 manda también la lista con la que se abrió el editor', async () => {
+    const enviado = (await guardar(['home:read', 'orders:read'])) as { basePermissions?: string[] }
+    expect(enviado.basePermissions).toEqual(['home:read', 'orders:read'])
+  })
+})
+
 describe('sinHistorialDelEquipo — la marca del guardado', () => {
   const catalogo = ['home:read', 'products:read', 'orders:read', 'orders:read-all', 'orders:create']
 
