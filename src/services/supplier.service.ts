@@ -60,6 +60,8 @@ export interface SupplierPricingDto {
   effectiveTo?: string
   /** D3: el SERVIDOR sólo la crea si el proveedor no tiene ya tarifa para ese insumo. */
   onlyIfMissing?: boolean
+  /** D2 (hz:b3f543f2:D2): cambia el precio de un proveedor ya ligado, sólo si su tarifa vigente sigue siendo ésta (si no, 409). */
+  replacesPricingId?: string | null
 }
 
 export interface SupplierPerformance {
