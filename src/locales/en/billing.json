@@ -524,6 +524,7 @@
     "noPaymentMethods": "No payment methods saved",
     "addFirst": "Add your first payment method to enable subscriptions",
     "addButton": "Add Payment Method",
+    "needManage": "To add or change cards, ask your administrator for the “Manage Payment Methods” permission.",
     "removeButton": "Remove",
     "setDefaultButton": "Set as Default",
     "defaultBadge": "Default",

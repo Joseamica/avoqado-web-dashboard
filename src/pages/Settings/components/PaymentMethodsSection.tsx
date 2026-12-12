@@ -16,6 +16,7 @@ import {
 import { CreditCard, AlertCircle, Trash2, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '@/hooks/use-toast'
+import { useAccess } from '@/hooks/use-access'
 import { AddPaymentMethodDialog } from '@/components/AddPaymentMethodDialog'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import api from '@/api'
@@ -43,11 +44,13 @@ export function PaymentMethodsSection({
   venueId,
   defaultPaymentMethodLast4,
   openAddDialog,
-  onOpenAddDialogChange
+  onOpenAddDialogChange,
 }: PaymentMethodsSectionProps) {
   const { t } = useTranslation('billing')
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  // Mismo nombre que las rutas de la tarjeta en el SERVIDOR: agregar, reemplazar, «Predeterminada» y «Eliminar» (hz:54570a1c:D4).
+  const puedeAdministrar = useAccess().can('billing:payment-methods:manage')
   const [internalShowAddDialog, setInternalShowAddDialog] = useState(false)
   const [deletingPaymentMethodId, setDeletingPaymentMethodId] = useState<string | null>(null)
   const [removingPaymentMethodId, setRemovingPaymentMethodId] = useState<string | null>(null)
@@ -154,12 +157,13 @@ export function PaymentMethodsSection({
               <CreditCard className="h-5 w-5" />
               <CardTitle>{t('paymentMethods.title')}</CardTitle>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setShowAddPaymentDialog(true)}>
+            <Button variant="outline" size="sm" disabled={!puedeAdministrar} onClick={() => setShowAddPaymentDialog(true)}>
               <CreditCard className="h-4 w-4 mr-2" />
               {t('paymentMethods.addButton')}
             </Button>
           </div>
           <CardDescription>{t('paymentMethods.subtitle')}</CardDescription>
+          {!puedeAdministrar && <p className="text-sm text-muted-foreground">{t('paymentMethods.needManage')}</p>}
         </CardHeader>
         <CardContent>
           <AvisoDeCarga query={paymentMethodsQuery} hayDatos={paymentMethods !== undefined} />
@@ -207,36 +211,38 @@ export function PaymentMethodsSection({
                       </p>
 
                       {/* Actions */}
-                      <div className="flex gap-2">
-                        {!isDefault && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="flex-1"
-                            onClick={() => setDefaultPaymentMethodMutation.mutate(method.id)}
-                            disabled={setDefaultPaymentMethodMutation.isPending}
-                          >
-                            <Check className="h-3 w-3 mr-1" />
-                            {t('paymentMethods.setDefaultButton')}
-                          </Button>
-                        )}
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          className={isDefault ? 'flex-1' : 'w-9 px-0'}
-                          onClick={() => setDeletingPaymentMethodId(method.id)}
-                          disabled={isRemoving}
-                        >
-                          {isRemoving ? (
-                            <span className="text-xs">{t('paymentMethods.removing')}</span>
-                          ) : (
-                            <>
-                              <Trash2 className="h-3 w-3" />
-                              {isDefault && <span className="ml-1 text-xs">{t('paymentMethods.removeButton')}</span>}
-                            </>
+                      {puedeAdministrar && (
+                        <div className="flex gap-2">
+                          {!isDefault && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="flex-1"
+                              onClick={() => setDefaultPaymentMethodMutation.mutate(method.id)}
+                              disabled={setDefaultPaymentMethodMutation.isPending}
+                            >
+                              <Check className="h-3 w-3 mr-1" />
+                              {t('paymentMethods.setDefaultButton')}
+                            </Button>
                           )}
-                        </Button>
-                      </div>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className={isDefault ? 'flex-1' : 'w-9 px-0'}
+                            onClick={() => setDeletingPaymentMethodId(method.id)}
+                            disabled={isRemoving}
+                          >
+                            {isRemoving ? (
+                              <span className="text-xs">{t('paymentMethods.removing')}</span>
+                            ) : (
+                              <>
+                                <Trash2 className="h-3 w-3" />
+                                {isDefault && <span className="ml-1 text-xs">{t('paymentMethods.removeButton')}</span>}
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 )

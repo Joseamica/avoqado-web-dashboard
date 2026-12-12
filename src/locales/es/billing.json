@@ -524,6 +524,7 @@
     "noPaymentMethods": "No hay métodos de pago guardados",
     "addFirst": "Agrega tu primer método de pago para habilitar suscripciones",
     "addButton": "Agregar Método de Pago",
+    "needManage": "Para agregar o cambiar tarjetas, pide a tu administrador el permiso «Gestionar Métodos de Pago».",
     "removeButton": "Eliminar",
     "setDefaultButton": "Establecer como Predeterminado",
     "defaultBadge": "Predeterminado",
