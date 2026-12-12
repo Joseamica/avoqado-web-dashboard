@@ -121,6 +121,16 @@ describe('Organización › Usuarios sin permiso (403)', () => {
     expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
   })
 
+  it('mientras la actividad carga dice «Cargando...», no «Sin actividad registrada»', async () => {
+    m.getOrgTeam.mockResolvedValue(equipo)
+    m.getOrgTeamMemberActivity.mockReturnValue(new Promise(() => {}))
+    montar()
+    await userEvent.click(await screen.findByText('Ana López'))
+
+    expect(await screen.findByText('Cargando...')).toBeInTheDocument()
+    expect(screen.queryByText('Sin actividad registrada')).not.toBeInTheDocument()
+  })
+
   it('una persona sin actividad sigue diciendo «Sin actividad registrada»', async () => {
     m.getOrgTeam.mockResolvedValue(equipo)
     m.getOrgTeamMemberActivity.mockResolvedValue([])

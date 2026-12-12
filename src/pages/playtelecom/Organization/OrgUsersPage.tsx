@@ -1131,7 +1131,7 @@ export default function OrgUsersPage() {
               motivoDelServidor={mensajeDelServidor4xx(activityQuery.error)}
             />
             {(!falloDeCarga(activityQuery) || activityQuery.data !== undefined) && (
-              <AuditLogTerminal entries={auditLogEntries} maxHeight={240} />
+              <AuditLogTerminal entries={auditLogEntries} maxHeight={240} isLoading={activityQuery.isLoading} />
             )}
           </div>
         )}
