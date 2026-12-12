@@ -260,40 +260,47 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
     expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 25.5, replacesPricingId: 'tB' })
   })
 
-  it('🔴 Codex r9 #2: le quitan el permiso con la ficha abierta y un agregado vacío: guarda el insumo sin frenarse ni mandar precios', async () => {
-    await abrir()
-    fireEvent.click(screen.getByText('elegir C'))
-    await waitFor(() => expect(precio('C').value).toBe('20'))
-    fireEvent.change(precio('C'), { target: { value: '' } })
-    m.can.mockImplementation((p: string) => p !== 'inventory:create')
-    fireEvent.change(precio('B'), { target: { value: '' } }) // cualquier cambio vuelve a pintar con el permiso nuevo
-    guardar()
-    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
-    await new Promise(r => setTimeout(r, 20))
-    expect(m.addPricing).not.toHaveBeenCalled()
-    expect(screen.queryByText('rawMaterials.validation.supplierPriceRequired')).toBeNull()
-  })
+  describe('Codex r9 #2 – r12: le quitan el permiso con la ficha abierta (decide el SERVIDOR)', () => {
+    // Se lo quitan y el siguiente cambio en la ficha la vuelve a pintar con el permiso nuevo.
+    const quitarPermiso = () => m.can.mockImplementation((p: string) => p !== 'inventory:create')
 
-  it('🔴 Codex r10 #2: escribió $0 y le quitan el permiso: el insumo se guarda sin frenarse ni mandar precios', async () => {
-    await abrir()
-    fireEvent.change(precio('B'), { target: { value: '0' } })
-    m.can.mockImplementation((p: string) => p !== 'inventory:create')
-    fireEvent.change(precio('B'), { target: { value: '0' } })
-    fireEvent.click(screen.getByText('elegir C')) // vuelve a pintar con el permiso nuevo
-    guardar()
-    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
-    await new Promise(r => setTimeout(r, 20))
-    expect(m.addPricing).not.toHaveBeenCalled()
-  })
+    it('lo escrito ($28) se manda igual: si el SERVIDOR lo rechaza, el aviso lo dice', async () => {
+      await abrir()
+      fireEvent.change(precio('B'), { target: { value: '27' } })
+      quitarPermiso()
+      fireEvent.change(precio('B'), { target: { value: '28' } })
+      expect(precio('B').disabled).toBe(false) // la ficha no cambia de forma a media edición
+      guardar()
+      await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
+      expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
+    })
 
-  it('🔴 Codex r11: escribió $28 y le quitan el permiso: se manda igual (el SERVIDOR lo rechaza y el aviso dice que quedó fuera)', async () => {
-    await abrir()
-    fireEvent.change(precio('B'), { target: { value: '28' } })
-    m.can.mockImplementation((p: string) => p !== 'inventory:create')
-    fireEvent.click(screen.getByText('elegir C')) // vuelve a pintar con el permiso nuevo
-    guardar()
-    await waitFor(() => expect(m.addPricing).toHaveBeenCalledTimes(1))
-    expect(m.addPricing.mock.calls[0][2]).toMatchObject({ pricePerUnit: 28, replacesPricingId: 'tB' })
+    it('un $0 escrito sigue en rojo y se puede corregir (no queda atorado)', async () => {
+      await abrir()
+      fireEvent.change(precio('B'), { target: { value: '1' } })
+      quitarPermiso()
+      fireEvent.change(precio('B'), { target: { value: '0' } })
+      guardar()
+      await waitFor(() => expect(screen.getByText('rawMaterials.validation.supplierPricePositive')).toBeTruthy())
+      expect(m.update).not.toHaveBeenCalled()
+      fireEvent.change(precio('B'), { target: { value: '' } })
+      guardar()
+      await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+      await new Promise(r => setTimeout(r, 20))
+      expect(m.addPricing).not.toHaveBeenCalled()
+    })
+
+    it('un agregado vacío pide su precio y el selector sigue prendido para quitarlo', async () => {
+      await abrir()
+      fireEvent.click(screen.getByText('elegir C'))
+      await waitFor(() => expect(precio('C').value).toBe('20'))
+      fireEvent.change(precio('C'), { target: { value: '' } })
+      m.can.mockImplementation((p: string) => p !== 'inventory:create')
+      fireEvent.change(precio('B'), { target: { value: '' } })
+      guardar()
+      await waitFor(() => expect(screen.getByText('rawMaterials.validation.supplierPriceRequired')).toBeTruthy())
+      expect(precio('C').disabled).toBe(false)
+    })
   })
 
   it('🔴 Codex r9 #3: reabre y la lectura nueva falla: con la copia de la apertura anterior el agregado no trae el costo', async () => {

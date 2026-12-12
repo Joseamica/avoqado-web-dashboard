@@ -353,7 +353,15 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         if (sp.active && sp.supplier) porProveedor[sp.supplier.id] = { id: sp.id, precio: Number(sp.pricePerUnit), unidad: sp.unit }
     return porProveedor
   }, [detalleDeTarifas])
-  const puedePonerPrecio = can('inventory:create')
+  // Codex r9–r12 (founder «B»): el permiso se mira al abrir la ficha y ya no cambia su forma a media edición; si se lo quitan con la
+  // ficha abierta, decide el SERVIDOR (403) y el aviso «no se guardó el precio de…» lo dice. Se queda prendido una vez visto en esta
+  // apertura (la lista de permisos puede llegar un momento después de abrir).
+  const permisoDeEstaApertura = useRef<{ sesion: string; puede: boolean }>({ sesion: '', puede: false })
+  const aperturaDePermiso = `${open}:${mode}:${rawMaterial?.id ?? ''}`
+  if (permisoDeEstaApertura.current.sesion !== aperturaDePermiso)
+    permisoDeEstaApertura.current = { sesion: aperturaDePermiso, puede: false }
+  if (can('inventory:create')) permisoDeEstaApertura.current.puede = true
+  const puedePonerPrecio = permisoDeEstaApertura.current.puede
   // D2 (founder: «A», 12-dic): el precio de un proveedor sólo cambia si el DUEÑO lo escribe. Uno que ya tiene tarifa enseña la suya,
   // aunque lo quite y lo vuelva a elegir, y si no escribe nada no se manda nada; el costo del insumo sólo es para uno que no tiene ninguna.
   // Founder «B» (Codex r5-r7): un agregado sin tarifa trae ESCRITO el costo del insumo, y eso es lo que se guarda; sin saber aún su precio
@@ -612,8 +620,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const sinPrecio = selectedSuppliers
       .map(s => s.value)
       .filter(v => agregados.current.has(v) && !vistos[v] && precioTecleado(textoDelPrecio(v)) === 'vacio')
-    // Codex r9 #2: sin permiso para poner precios (también si se lo quitaron con la ficha abierta) no se frena: no se manda ninguno.
-    if (sinPrecio.length && puedePonerPrecio) {
+    if (sinPrecio.length) {
       setFaltaPrecio(new Set(sinPrecio))
       scrollToField(`supplier-price-${sinPrecio[0]}`)
       return
@@ -623,10 +630,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       const tecleado = tecleados[proveedor] ?? (escrito !== undefined ? { texto: escrito } : undefined)
       if (!tecleado) continue
       const precio = precioTecleado(tecleado.texto)
-      // Codex r10 #2 y r11: sin ese permiso (se lo quitaron con la ficha abierta) un precio inválido no frena el insumo; uno válido se
-      // manda igual y el SERVIDOR lo rechaza, así el aviso «no se guardó el precio de…» dice que quedó fuera.
       if (precio === 'invalido') {
-        if (!puedePonerPrecio) continue
         scrollToField(`supplier-price-${proveedor}`)
         return
       }
@@ -827,7 +831,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             <div className="mt-4 space-y-3" data-tour="ingredient-dialog-supplier-prices">
               {selectedSuppliers.map(({ value: proveedor, label }) => {
                 const texto = textoDelPrecio(proveedor)
-                const malo = puedePonerPrecio && !!tecleados[proveedor] && precioTecleado(texto) === 'invalido' // r4 #1: el rojo, sólo en lo tecleado (es lo que frena)
+                const malo = !!tecleados[proveedor] && precioTecleado(texto) === 'invalido' // r4 #1: el rojo, sólo en lo tecleado (es lo que frena)
                 const visto = vistos[proveedor]
                 // Vacío con tarifa = se queda la que tiene: la enseña de fondo, en su unidad, y el aviso si es otra.
                 const otraUnidad = !!visto && visto.unidad !== selectedUnit && (!tecleados[proveedor] || precioTecleado(texto) === 'vacio')
