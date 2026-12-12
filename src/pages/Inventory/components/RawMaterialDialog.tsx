@@ -623,7 +623,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     const sinPrecio = selectedSuppliers
       .map(s => s.value)
       .filter(v => agregados.current.has(v) && !vistos[v] && precioTecleado(textoDelPrecio(v)) === 'vacio')
-    if (sinPrecio.length) {
+    // Codex r15: con el campo apagado (sin permiso) no se puede exigir un precio: se guarda el insumo y no se manda ninguno.
+    if (sinPrecio.length && puedePonerPrecio) {
       setFaltaPrecio(new Set(sinPrecio))
       scrollToField(`supplier-price-${sinPrecio[0]}`)
       return

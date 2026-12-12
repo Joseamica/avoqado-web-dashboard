@@ -295,6 +295,22 @@ describe('Insumo · precio propio de cada proveedor (D2)', () => {
       await waitFor(() => expect(precio('B').disabled).toBe(true))
     })
 
+    it('🔴 Codex r15: sin permiso y la tarifa de B vence con la ficha abierta: el insumo se guarda igual', async () => {
+      const qc = await abrir()
+      fireEvent.click(screen.getByText('quitar B'))
+      fireEvent.click(screen.getByText('elegir B'))
+      quitarPermiso()
+      await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+      await waitFor(() => expect(precio('B').disabled).toBe(true))
+      m.getById.mockResolvedValue({ data: { ...harina, supplierPricing: [tarifas[0]] } }) // la de B venció
+      await act(() => qc.invalidateQueries({ queryKey: ['rawMaterial'] }))
+      await waitFor(() => expect(precio('B').value).toBe(''))
+      guardar()
+      await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
+      await new Promise(r => setTimeout(r, 20))
+      expect(m.addPricing).not.toHaveBeenCalled()
+    })
+
     it('un $0 escrito sigue en rojo y se puede corregir (no queda atorado)', async () => {
       await abrir()
       fireEvent.change(precio('B'), { target: { value: '1' } })
