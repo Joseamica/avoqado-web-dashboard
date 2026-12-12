@@ -329,6 +329,8 @@
       "READY": "Ready",
       "CLOSED": "Closed",
       "COMPLETED": "Completed",
+      "PARTIAL": "Partially paid",
+      "REFUNDED": "Refunded",
       "CANCELED": "Cancelled",
       "CANCELLED": "Cancelled",
       "PRECREATED": "Pre-created",
