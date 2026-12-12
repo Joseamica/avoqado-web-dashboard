@@ -2229,6 +2229,7 @@
       "VENTA_SIN_RED_TURNO_CERRADO": "Offline sale from an already closed shift",
       "VENUE_APPROVED": "Venue approved",
       "VENUE_ASSIGNED": "Venue assigned",
+      "VENUE_CLOSED": "Venue permanently closed",
       "VENUE_CREATED": "Venue created",
       "VENUE_CREATED_FROM_ONBOARDING": "Venue created from onboarding",
       "VENUE_DELETED": "Venue deleted",

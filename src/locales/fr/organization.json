@@ -1024,6 +1024,7 @@
       "USER_PASSWORD_RESET": "Mot de passe de l'utilisateur réinitialisé",
       "VENUE_APPROVED": "Établissement approuvé",
       "VENUE_ASSIGNED": "Établissement attribué",
+      "VENUE_CLOSED": "Établissement fermé définitivement",
       "VENUE_CREATED": "Établissement créé",
       "VENUE_CREATED_FROM_ONBOARDING": "Établissement créé depuis l'inscription",
       "VENUE_DELETED": "Établissement supprimé",
