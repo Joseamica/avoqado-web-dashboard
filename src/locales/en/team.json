@@ -47,6 +47,7 @@
     }
   },
   "invite": {
+    "soloDuenoDeLaOrg": "To invite another Owner or give access to every location, ask the organization owner.",
     "invitationSent": "Invitation sent",
     "invitationSentDesc": "An invitation was sent to {{email}}. The invitation expires in 7 days.",
     "emailLabel": "Guest email",
