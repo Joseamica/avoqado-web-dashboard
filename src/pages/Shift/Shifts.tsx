@@ -493,7 +493,7 @@ export default function Shifts() {
           title={t('title')}
           className="text-xl font-semibold"
           tooltip={t('info.list', {
-            defaultValue: 'Lista de turnos con ventas y propinas, incluyendo detalle por staff.',
+            defaultValue: 'Lista de cortes de caja con ventas y propinas, incluyendo el detalle por persona.',
           })}
         />
         {/* <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>

@@ -776,7 +776,7 @@ export default function ShiftId() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>{tCommon('superadmin.delete.title')}</AlertDialogTitle>
                         <AlertDialogDescription>
-                          {tCommon('superadmin.delete.description', { item: `Turno #${shift.turnId}` })}
+                          {tCommon('superadmin.delete.description', { item: `Corte #${shift.turnId}` })}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>

@@ -43,7 +43,7 @@
     "csv": "Exportar como CSV (Excel)",
     "payments": "Pagos",
     "reviews": "Reseñas",
-    "paymentMethods": "Métodos de Pago",
+    "paymentMethods": "Formas de pago",
     "summary": "Resumen"
   },
   "noData": "No hay datos disponibles",
@@ -63,7 +63,7 @@
   },
   "sections": {
     "bestSellers": "Productos mejor vendidos",
-    "paymentMethods": "Métodos de pago",
+    "paymentMethods": "Formas de pago",
     "peakHours": "Horas Pico de Ventas",
     "peakHoursDesc": "Actividad de ventas por hora del día",
     "tipsOverTime": "Propinas a lo largo del tiempo",
@@ -289,7 +289,7 @@
           "steps": {
             "overview": {
               "title": "Pagos y pedidos",
-              "description": "Aquí ves cada transacción: pagos, pedidos, ligas de pago y terminal virtual. Filtra por método, mesero o fecha."
+              "description": "Aquí ves cada transacción: pagos, pedidos, ligas de pago y terminal virtual. Filtra por forma de pago, mesero o fecha."
             }
           }
         },
@@ -410,12 +410,12 @@
       "ndLabel": "N/D",
       "compareFailed": "No pudimos cargar el periodo de comparación: lo que ves es sólo el periodo actual.",
       "ventasFailed": "No pudimos calcular las ventas netas y brutas.",
-      "compareVentasFailed": "No pudimos calcular las ventas del periodo anterior: netas, brutas, devoluciones y descuentos no se comparan.",
+      "compareVentasFailed": "No pudimos calcular las ventas del periodo anterior: netas, brutas, reembolsos y descuentos no se comparan.",
       "ventasLoading": "Calculando ventas",
       "details": {
         "grossSales": "Ventas brutas",
         "transactions": "Transacciones",
-        "refunds": "Devoluciones",
+        "refunds": "Reembolsos",
         "avgSale": "Venta media",
         "discounts": "Artículos de cortesía y descuentos",
         "tips": "Propinas",

@@ -181,7 +181,7 @@ export default function PaymentMethods() {
             title={t('paymentMethods.title')}
             className="text-2xl font-bold"
             tooltip={t('info.paymentMethods', {
-              defaultValue: 'Desglose de cuánto cobraste por cada método de pago, incluyendo propinas, reembolsos y comisiones.',
+              defaultValue: 'Desglose de cuánto cobraste por cada forma de pago, incluyendo propinas, reembolsos y comisiones.',
             })}
           />
           <Badge variant="outline" className="text-xs font-normal">

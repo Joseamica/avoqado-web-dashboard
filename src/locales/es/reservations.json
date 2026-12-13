@@ -172,9 +172,9 @@
       "amount": "Monto",
       "status": "Estado",
       "waiting": "Esperando pago",
-      "refund": "Devolución",
+      "refund": "Reembolso",
       "refundInProgress": "En proceso: se termina sola",
-      "refundFailed": "No se pudo devolver"
+      "refundFailed": "No se pudo reembolsar"
     },
     "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
     "changeClass": {

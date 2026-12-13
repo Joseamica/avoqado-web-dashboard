@@ -186,7 +186,7 @@ describe('ExchangeLinksCard', () => {
   // hz:7f369ac9:D4: TENDER sólo existe con COLLECT (el servidor lo rechaza con PAYOUT): es un tipo de pago del negocio, no la forma original.
   it.each([
     ['es', 'Transferencia', 'Transferencia'],
-    ['es', undefined, 'Tipo de pago del negocio'],
+    ['es', undefined, 'Forma de pago del negocio'],
     ['en', undefined, 'Business payment type'],
   ])('COLLECT con un tipo de pago del negocio dice su nombre o un genérico honesto (%s, %s)', async (language, tenderLabel, shown) => {
     m.language = language
@@ -201,7 +201,7 @@ describe('ExchangeLinksCard', () => {
     m.detail.settlement = { kind: 'PAYOUT', method: 'CASH', amountCents: 5000 }
     card()
     await expand()
-    expect(screen.getByText('Devolución de la diferencia')).toBeInTheDocument()
+    expect(screen.getByText('Reembolso de la diferencia')).toBeInTheDocument()
     expect(screen.getByText('Efectivo')).toBeInTheDocument()
   })
 

@@ -941,7 +941,7 @@ export function AppSidebar({
         url: 'reports/payment-methods',
         icon: CreditCard,
         permission: 'reports:read',
-        keywords: ['metodos de pago', 'efectivo', 'tarjeta', 'propinas', 'comisiones'],
+        keywords: ['formas de pago', 'metodos de pago', 'efectivo', 'tarjeta', 'propinas', 'comisiones'],
       },
       {
         title: t('sidebar:reportsMenu.refunds'),

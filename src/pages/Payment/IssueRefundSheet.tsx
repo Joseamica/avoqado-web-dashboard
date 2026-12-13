@@ -341,7 +341,7 @@ export function IssueRefundSheet({
                 : t('refund.title', { defaultValue: 'Emitir reembolso' })}
           </DialogTitle>
         </div>
-        <DialogDescription className="sr-only">{t('refund.description', { defaultValue: 'Elige qué devolver y por qué.' })}</DialogDescription>
+        <DialogDescription className="sr-only">{t('refund.description', { defaultValue: 'Elige qué reembolsar y por qué.' })}</DialogDescription>
 
 
         {/* Tabs (hidden on step 2/3 of items flow to avoid accidental switch) */}
@@ -761,7 +761,7 @@ function ConfirmBody({
             </div>
             <div className="text-xs text-muted-foreground mt-0.5">
               {includeTip
-                ? t('refund.items.includeTipOn', { defaultValue: 'Se devuelve también la propina del cobro.' })
+                ? t('refund.items.includeTipOn', { defaultValue: 'Se reembolsa también la propina del cobro.' })
                 : t('refund.items.includeTipOff', {
                     defaultValue: 'Solo se reembolsan los artículos; la propina del mesero queda intacta.',
                   })}
@@ -810,7 +810,7 @@ function AmountBody({
         <p className="text-sm text-muted-foreground mt-1">
           {t('refund.amount.note1', {
             defaultValue:
-              'Al devolver un importe (en lugar de un artículo específico) puede haber discrepancias en tu inventario y en tus informes de ventas de artículos.',
+              'Al reembolsar un importe (en lugar de un artículo específico) puede haber discrepancias en tu inventario y en tus informes de ventas de artículos.',
           })}
         </p>
       </div>
