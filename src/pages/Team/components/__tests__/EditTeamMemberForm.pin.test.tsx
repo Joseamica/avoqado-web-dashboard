@@ -12,12 +12,27 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => r }) }))
 const m = vi.hoisted(() => ({ actualizar: vi.fn() }))
 vi.mock('@/services/team.service', () => ({ default: { updateTeamMember: (...a: unknown[]) => m.actualizar(...a) } }))
-vi.mock('@/services/permissionSet.service', () => ({ default: { getAll: vi.fn().mockResolvedValue({ data: [] }), assignToStaff: vi.fn() } }))
+vi.mock('@/services/permissionSet.service', () => ({
+  default: { getAll: vi.fn().mockResolvedValue({ data: [] }), assignToStaff: vi.fn() },
+}))
 
 import EditTeamMemberForm from '../EditTeamMemberForm'
 
 const miembro: any = {
-  id: 's1', firstName: 'Ana', lastName: 'López', email: 'ana@example.com', role: 'WAITER', active: true, permissionSetId: null, startDate: '2026-01-01', endDate: null, pin: null, totalSales: 0, totalTips: 0, totalOrders: 0, averageRating: 0,
+  id: 's1',
+  firstName: 'Ana',
+  lastName: 'López',
+  email: 'ana@example.com',
+  role: 'WAITER',
+  active: true,
+  permissionSetId: null,
+  startDate: '2026-01-01',
+  endDate: null,
+  pin: null,
+  totalSales: 0,
+  totalTips: 0,
+  totalOrders: 0,
+  averageRating: 0,
 }
 function montar() {
   render(
@@ -67,5 +82,31 @@ describe('Editar miembro: campo PIN', () => {
     await userEvent.click(guardar())
     expect(await screen.findByText('edit.validation.pinOcho')).toBeInTheDocument()
     expect(m.actualizar).not.toHaveBeenCalled()
+  })
+})
+
+describe('Editar miembro: «Estado del miembro» (hz:4f44541a:D3, Codex r3 #5)', () => {
+  const montarCon = (extra: Record<string, unknown>) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EditTeamMemberForm venueId="v1" teamMember={{ ...miembro, ...extra }} onSuccess={() => undefined} />
+      </QueryClientProvider>,
+    )
+
+  it('🔴 la dueña de la organización con puesto de GERENTE aquí: el interruptor sale apagado y dice por qué', () => {
+    montarCon({ role: 'MANAGER', effectiveRole: 'OWNER' })
+    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(screen.getByText('edit.cannotDeactivateOwner')).toBeInTheDocument()
+  })
+
+  // Codex r4 #2: una dueña con su ficha de DUEÑA que además es superadmin en otra sucursal sigue sin poderse apagar aquí.
+  it('🔴 dueña local que además es superadmin en otra sucursal: el interruptor sigue apagado', () => {
+    montarCon({ role: 'OWNER', effectiveRole: 'SUPERADMIN' })
+    expect(screen.getByRole('switch')).toBeDisabled()
+  })
+
+  it('una GERENTE común sí se puede apagar', () => {
+    montarCon({ role: 'MANAGER', effectiveRole: 'MANAGER' })
+    expect(screen.getByRole('switch')).not.toBeDisabled()
   })
 })

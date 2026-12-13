@@ -111,6 +111,16 @@ export function canModifyRole(modifierRole: StaffRole, targetRole: StaffRole): b
  * @param targetRole The role of the member being deactivated
  * @returns true if the action should be offered
  */
+/**
+ * ¿Quien mira puede tocar a esta persona en «Equipo» (editar su PIN o «activo», quitarla, quitarle la huella)? Mismo rango sí,
+ * mayor no (hz:4f44541a:D3). Espeja `exigirRangoSobreMiembro` del SERVIDOR, que es quien de verdad lo decide (el dueño de la
+ * organización cuenta allá como DUEÑO aunque su fila de la sucursal sea menor).
+ */
+export function puedeTocarAMiembro(actorRole: StaffRole | null | undefined, memberRole: StaffRole): boolean {
+  if (!actorRole) return false
+  return getRoleHierarchyLevel(memberRole) <= getRoleHierarchyLevel(actorRole)
+}
+
 export function canDeactivateTeamMember(actorRole: StaffRole | null | undefined, targetRole: StaffRole): boolean {
   if (!actorRole) return false
   if (targetRole === StaffRole.OWNER || targetRole === StaffRole.SUPERADMIN) return false
