@@ -16,8 +16,9 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }),
   initReactI18next: { type: '3rdParty', init: () => {} },
 }))
+const sesion = vi.hoisted(() => ({ rolEnLaSucursal: 'OWNER' }))
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ user: { role: 'OWNER' }, staffInfo: { role: 'OWNER' }, allVenues: [] }),
+  useAuth: () => ({ user: { role: 'OWNER' }, staffInfo: { role: sesion.rolEnLaSucursal }, allVenues: [] }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-role-config', () => ({
@@ -48,6 +49,18 @@ const ultimo = <T,>(fn: { mock: { calls: T[][] } }) => fn.mock.calls[fn.mock.cal
 
 describe('Invitar: el botón se habilita sin que el último campo pierda el foco', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('🔴 dueña de otra organización y ADMIN aquí: no le ofrece «Propietario» (hz:f65dda20:D4)', async () => {
+    sesion.rolEnLaSucursal = 'ADMIN'
+    try {
+      montar()
+      await userEvent.click(document.querySelector('[data-tour="team-invite-role"]') as HTMLElement)
+      expect(await screen.findByRole('option', { name: /ADMIN/ })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: /^OWNER/ })).not.toBeInTheDocument()
+    } finally {
+      sesion.rolEnLaSucursal = 'OWNER'
+    }
+  })
 
   it('Con correo: válido con el correo aún enfocado, sin un error a media escritura', async () => {
     const onValidChange = montar()

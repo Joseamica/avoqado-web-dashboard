@@ -69,7 +69,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
   const navigate = useNavigate()
   const { orgId } = useParams<{ orgId: string }>()
   const { organization, statsQuery, isOwner: _isOwner, hasSerializedInventory } = useCurrentOrganization({ includeVenues: false })
-  const { user, allVenues } = useAuth()
+  const { user, allVenues, switchVenue } = useAuth()
   const { venue: _activeVenue, venueSlug: _venueSlug } = useCurrentVenue()
   const { isMobile } = useSidebar()
 
@@ -273,8 +273,15 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
     [t, orgId, isWhiteLabelOrg, catalogOnly, hasSerializedInventory],
   )
 
-  const handleVenueClick = (slug: string) => {
+  // La sesión se cambia a la sucursal elegida (como el selector): sin esto el panel abría la sucursal con el puesto y la
+  // sucursal anteriores del token, y lo que lee el token contestaba «No tienes permiso» (Codex r5, hz:f65dda20:D4).
+  const handleVenueClick = async (slug: string) => {
     setDropdownOpen(false)
+    try {
+      await switchVenue(slug)
+    } catch {
+      // Igual que antes: sin cambio de sesión se abre la sucursal y el SERVIDOR decide en cada petición.
+    }
     navigate(`/venues/${slug}/home`)
   }
 

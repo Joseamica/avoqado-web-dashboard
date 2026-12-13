@@ -233,8 +233,10 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
     const isSuperadmin = (staffInfo?.role || user?.role) === StaffRole.SUPERADMIN
     const allowFakeEmailForSuperadmin = isSuperadmin && (unaSolaForma || tipoManual === 'email')
 
-    // Only OWNER and SUPERADMIN can invite as OWNER
-    const canInviteAsOwner = user?.role === StaffRole.OWNER || user?.role === StaffRole.SUPERADMIN
+    // Only OWNER and SUPERADMIN can invite as OWNER — con el puesto de ESTA sucursal: ser dueña de otra organización no la
+    // hace dueña aquí, y el SERVIDOR lo rechazaría (Codex r5, hz:f65dda20:D4).
+    const rolEnEstaSucursal = staffInfo?.role || user?.role
+    const canInviteAsOwner = rolEnEstaSucursal === StaffRole.OWNER || rolEnEstaSucursal === StaffRole.SUPERADMIN
 
     const ALL_ROLE_OPTIONS = [
       // OWNER option only visible for OWNER/SUPERADMIN users
