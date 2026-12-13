@@ -495,9 +495,10 @@
       "success": "Organization goal saved",
       "deleteSuccess": "Organization goal deleted",
       "deleteConfirmTitle": "Delete the organization goal?",
-      "deleteConfirmDescription": "The {{periodo}} goal of {{valor}} will be removed from every store without its own goal. You can create it again later.",
+      "deleteConfirmDescription": "The {{valor}} · {{periodo}} goal will be removed from every store without its own goal. You can create it again later.",
       "deleteConfirmAction": "Delete",
-      "salesCount": "{{count}} sales",
+      "salesCount_one": "{{count}} sale",
+      "salesCount_other": "{{count}} sales",
       "error": "Error saving organization goal"
     },
     "tabs": {

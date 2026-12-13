@@ -184,6 +184,18 @@ describe('Borrar una meta: casos de Codex r1 (hz:e2ddd08c:D1)', () => {
   })
 })
 
+describe('Borrar una meta: casos de Codex r2 (hz:e2ddd08c:D1)', () => {
+  it('tras borrar, el foco va a «Crear Meta» (el bote de esa fila desaparece)', async () => {
+    auth.user = DUENA_DE_LA_ORG
+    borrarMeta.mockResolvedValue(undefined)
+    render(<OrgGoalConfigSection />)
+    confirmarBorrado()
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: /createGoal/ })).toHaveFocus())
+  })
+})
+
 describe('Categorías de la organización — sólo el dueño de la org las cambia', () => {
   it('🔴 la dueña de UNA tienda las ve en sólo lectura, con el porqué', async () => {
     auth.user = DUENA_DE_TIENDA

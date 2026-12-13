@@ -68,6 +68,9 @@ export default function OrgGoalConfigSection() {
   const borrandoRef = useRef(false)
   // El bote que abrió la ventana: al cerrarla el foco regresa ahí (la ventana no tiene Trigger de Radix).
   const boteRef = useRef<HTMLButtonElement | null>(null)
+  // Tras un borrado su bote desaparece: el foco va a «Crear Meta».
+  const crearRef = useRef<HTMLButtonElement | null>(null)
+  const borradaRef = useRef(false)
 
   const { data: orgGoals, isLoading } = useOrgConfigGoals({ enabled: hasPermission })
   const createMutation = useCreateOrgConfigGoal()
@@ -100,20 +103,25 @@ export default function OrgGoalConfigSection() {
     [form],
   )
 
+  const activeGoals = useMemo(() => (orgGoals ?? []).filter(g => g.active), [orgGoals])
+  const goalToDelete = activeGoals.find(g => g.id === goalToDeleteId) ?? null
+
   const handleConfirmDelete = useCallback(async () => {
-    const goalId = goalToDeleteId
+    // Sólo la meta que sigue en la lista: si otra pestaña ya la borró, la ventana se está cerrando y no se manda nada.
+    const goalId = goalToDelete?.id
     if (!goalId || borrandoRef.current) return
     borrandoRef.current = true
     try {
       await deleteMutation.mutateAsync(goalId)
       toast({ title: t('playtelecom:supervisor.orgGoals.deleteSuccess') })
+      borradaRef.current = true
       setGoalToDeleteId(actual => (actual === goalId ? null : actual))
     } catch (error) {
       toast({ title: mensajeDelServidor4xx(error) ?? t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
     } finally {
       borrandoRef.current = false
     }
-  }, [goalToDeleteId, deleteMutation, toast, t])
+  }, [goalToDelete?.id, deleteMutation, toast, t])
 
   const onSubmit = async (data: OrgGoalFormData) => {
     try {
@@ -133,9 +141,6 @@ export default function OrgGoalConfigSection() {
   }
 
   const isMutating = createMutation.isPending || updateMutation.isPending
-
-  const activeGoals = useMemo(() => (orgGoals ?? []).filter(g => g.active), [orgGoals])
-  const goalToDelete = activeGoals.find(g => g.id === goalToDeleteId) ?? null
 
   if (!hasPermission) return null
 
@@ -158,6 +163,7 @@ export default function OrgGoalConfigSection() {
             variant="ghost"
             size="sm"
             className="h-6 px-2 text-[10px] text-primary hover:text-primary/80 hover:bg-primary/10"
+            ref={crearRef}
             onClick={handleOpenCreate}
             disabled={soloLectura}
           >
@@ -228,7 +234,9 @@ export default function OrgGoalConfigSection() {
         <AlertDialogContent
           onCloseAutoFocus={e => {
             e.preventDefault()
-            boteRef.current?.focus()
+            const destino = borradaRef.current || !boteRef.current?.isConnected ? crearRef.current : boteRef.current
+            borradaRef.current = false
+            destino?.focus()
           }}
         >
           <AlertDialogHeader>
@@ -236,7 +244,7 @@ export default function OrgGoalConfigSection() {
             <AlertDialogDescription>
               {goalToDelete &&
                 t('playtelecom:supervisor.orgGoals.deleteConfirmDescription', {
-                  periodo: periodLabel(goalToDelete.period).toLowerCase(),
+                  periodo: periodLabel(goalToDelete.period),
                   valor: formatGoalValue(goalToDelete),
                 })}
             </AlertDialogDescription>
@@ -247,7 +255,7 @@ export default function OrgGoalConfigSection() {
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteMutation.isPending}
+              disabled={!goalToDelete || deleteMutation.isPending}
               onClick={e => {
                 e.preventDefault() // se cierra sólo cuando el servidor confirma
                 void handleConfirmDelete()

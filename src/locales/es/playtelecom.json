@@ -495,9 +495,10 @@
       "success": "Meta de organización guardada",
       "deleteSuccess": "Meta de organización eliminada",
       "deleteConfirmTitle": "¿Borrar la meta de la organización?",
-      "deleteConfirmDescription": "Se borrará la meta {{periodo}} de {{valor}} de todas las sucursales que no tienen meta propia. Puedes volver a crearla después.",
+      "deleteConfirmDescription": "Se borrará la meta de {{valor}} · {{periodo}} de todas las sucursales que no tienen meta propia. Puedes volver a crearla después.",
       "deleteConfirmAction": "Borrar",
-      "salesCount": "{{count}} ventas",
+      "salesCount_one": "{{count}} venta",
+      "salesCount_other": "{{count}} ventas",
       "error": "Error al guardar la meta de organización"
     },
     "tabs": {
