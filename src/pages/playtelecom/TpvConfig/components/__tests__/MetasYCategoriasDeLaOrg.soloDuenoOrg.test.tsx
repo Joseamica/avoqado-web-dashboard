@@ -196,6 +196,24 @@ describe('Borrar una meta: casos de Codex r2 (hz:e2ddd08c:D1)', () => {
   })
 })
 
+describe('Borrar una meta: la fila sale de la lista al borrar (hz:e2ddd08c:D1, Codex r3)', () => {
+  it('🔴 aunque falle la recarga, la meta borrada ya no ofrece «Borrar» otra vez', async () => {
+    const real = await vi.importActual<typeof import('@/hooks/useOrganizationConfig')>('@/hooks/useOrganizationConfig')
+    const svc = await import('@/services/organizationConfig.service')
+    ;(svc as any).deleteOrgGoal = vi.fn(async () => undefined)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(['org-config', 'org-1', 'goals'], [META])
+    const { result } = await import('@testing-library/react').then(({ renderHook }) =>
+      renderHook(() => real.useDeleteOrgConfigGoal(), {
+        wrapper: ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+      }),
+    )
+    await result.current.mutateAsync('meta-1')
+
+    expect(qc.getQueryData(['org-config', 'org-1', 'goals'])).toEqual([])
+  })
+})
+
 describe('Categorías de la organización — sólo el dueño de la org las cambia', () => {
   it('🔴 la dueña de UNA tienda las ve en sólo lectura, con el porqué', async () => {
     auth.user = DUENA_DE_TIENDA
