@@ -6,7 +6,7 @@
  * Los simulacros contestan COMO el SERVIDOR: sin `statuses` no hay canceladas; con `statuses=CANCELLED`, sólo canceladas.
  * Así la prueba falla si la pestaña deja de pedirlas.
  *
- * hz:e9a77248:A: la dirección de Pedidos (`?tab=cancelled&from=…&to=…&withVoids=1`) y el filtro «Con productos anulados». El
+ * hz:e9a77248:A: la dirección de Pedidos (`?tab=cancelled&from=…&to=…&withVoids=1`) y el filtro «Con productos cancelados». El
  * simulacro también contesta como el SERVIDOR: con `withVoids=1` trae las cuentas con anulaciones (incluida una ABIERTA, PENDING),
  * sin canceladas, y su resumen dice `withVoids: true`; un SERVIDOR viejo ignora el parámetro y no manda esa marca.
  */
@@ -41,7 +41,7 @@ const orden = (id: string, orderNumber: string, status: string, total: number) =
 // La tabla enseña los últimos 6 caracteres del número: «ORD-1001» sale como «#D-1001».
 const COMPLETADAS = [orden('o1', 'ORD-1001', 'COMPLETED', 150), orden('o2', 'ORD-1002', 'COMPLETED', 200), orden('o3', 'ORD-1003', 'COMPLETED', 100)]
 const CANCELADAS = [orden('c1', 'ORD-2001', 'CANCELLED', 120), orden('c2', 'ORD-2002', 'CANCELLED', 180)]
-// Con «Con productos anulados» el SERVIDOR trae también las cuentas abiertas (PENDING) y deja fuera las canceladas.
+// Con «Con productos cancelados» el SERVIDOR trae también las cuentas abiertas (PENDING) y deja fuera las canceladas.
 const CON_ANULADOS = [orden('a1', 'ORD-3001', 'PENDING', 90), orden('a2', 'ORD-3002', 'COMPLETED', 60)]
 const TODAS = [...COMPLETADAS, ...CANCELADAS, ...CON_ANULADOS]
 
@@ -180,9 +180,9 @@ test('«Cancelados» cuenta y enseña las cuentas canceladas; «Todos» no cambi
   await expect(page.getByRole('button', { name: /^Estado/ }).first()).toBeVisible()
 })
 
-// ─── hz:e9a77248:A · la dirección de Pedidos y «Con productos anulados» ──────────────────────────────────────────────────────
+// ─── hz:e9a77248:A · la dirección de Pedidos y «Con productos cancelados» ──────────────────────────────────────────────────────
 
-const PILDORA = /^Con productos anulados/
+const PILDORA = /^Con productos cancelados/
 
 /** Una píldora inactiva está en la barra o, si no cabe, dentro de «Más filtros»: la abre de donde esté. */
 async function abrirPildora(page: Page, nombre: RegExp) {
@@ -201,7 +201,7 @@ async function prenderConAnulados(page: Page) {
   await page.getByRole('button', { name: 'Aplicar' }).click()
 }
 
-/** Cuántas píldoras «Con productos anulados» se ofrecen: en la barra (`:visible` deja fuera la copia con la que la barra mide su
+/** Cuántas píldoras «Con productos cancelados» se ofrecen: en la barra (`:visible` deja fuera la copia con la que la barra mide su
  *  ancho) o dentro de «Más filtros». */
 async function pildorasDeAnulados(page: Page) {
   const enLaBarra = await page.locator('[data-filter-pill]:visible').filter({ hasText: 'Con productos cancelados' }).count()
@@ -218,7 +218,7 @@ const fila = (page: Page, texto: string) => page.locator('tr').filter({ hasText:
 /** La píldora activa (las activas siempre están en la barra). */
 const pildoraActiva = (page: Page) => page.locator('[data-filter-pill-active="true"]:visible').filter({ hasText: 'Con productos cancelados' })
 
-test('«Con productos anulados» desde la dirección: listado y resumen lo piden con esas fechas, enseña la cuenta abierta y al quitarlo se apaga', async ({
+test('«Con productos cancelados» desde la dirección: listado y resumen lo piden con esas fechas, enseña la cuenta abierta y al quitarlo se apaga', async ({
   page,
 }) => {
   // El resumen con el filtro queda detenido en una compuerta que la prueba suelta: mientras no confirme `withVoids: true`, el listado
