@@ -459,7 +459,9 @@ export function useDeleteOrgAttendanceConfig() {
  */
 export function useOrgTpvDefaults(options?: { enabled?: boolean; venueId?: string | null }) {
   const { venueId: currentVenueId } = useCurrentVenue()
-  const resolvedVenueId = options?.venueId ?? currentVenueId
+  // Un `venueId: null` explícito es «esta organización no tiene sucursal a la cual preguntar»: nunca la sucursal activa, que
+  // puede ser de OTRA organización (Codex r4, hz:f65dda20:D4).
+  const resolvedVenueId = options?.venueId !== undefined ? options.venueId : currentVenueId
 
   return useQuery({
     queryKey: ['stores-analysis', resolvedVenueId, 'org-tpv-defaults'],
@@ -475,7 +477,9 @@ export function useOrgTpvDefaults(options?: { enabled?: boolean; venueId?: strin
  */
 export function useUpsertOrgTpvDefaults(options?: { venueId?: string | null }) {
   const { venueId: currentVenueId } = useCurrentVenue()
-  const resolvedVenueId = options?.venueId ?? currentVenueId
+  // Un `venueId: null` explícito es «esta organización no tiene sucursal a la cual preguntar»: nunca la sucursal activa, que
+  // puede ser de OTRA organización (Codex r4, hz:f65dda20:D4).
+  const resolvedVenueId = options?.venueId !== undefined ? options.venueId : currentVenueId
   const queryClient = useQueryClient()
 
   return useMutation({
@@ -496,7 +500,9 @@ export function useUpsertOrgTpvDefaults(options?: { venueId?: string | null }) {
  */
 export function useOrgTpvStats(options?: { enabled?: boolean; venueId?: string | null }) {
   const { venueId: currentVenueId } = useCurrentVenue()
-  const resolvedVenueId = options?.venueId ?? currentVenueId
+  // Un `venueId: null` explícito es «esta organización no tiene sucursal a la cual preguntar»: nunca la sucursal activa, que
+  // puede ser de OTRA organización (Codex r4, hz:f65dda20:D4).
+  const resolvedVenueId = options?.venueId !== undefined ? options.venueId : currentVenueId
 
   return useQuery({
     queryKey: ['stores-analysis', resolvedVenueId, 'org-tpv-stats'],

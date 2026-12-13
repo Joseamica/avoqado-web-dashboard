@@ -212,6 +212,12 @@ export default function OrgStockControlPage() {
           <Package className="w-10 h-10 mx-auto mb-3 text-muted-foreground opacity-50" />
           <h3 className="text-lg font-semibold mb-2">Aún no hay SIMs cargadas</h3>
           <p className="text-sm text-muted-foreground">Cuando alguien cargue inventario serializado en esta organización, lo verás aquí.</p>
+          {/* Un periodo sin SIMs no quita el Excel: la dueña puede bajarlo igual (Codex r4, hz:f65dda20:D4). */}
+          {orgId && (
+            <div className="mt-4 flex justify-center">
+              <ExportButton orgId={orgId} params={queryParams} />
+            </div>
+          )}
         </GlassCard>
       </div>
     )

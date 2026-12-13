@@ -69,6 +69,7 @@ const mockStockOverview = {
 
 const requestedQueryKeys: string[] = []
 let summaryFails = false
+let summaryEmpty = false
 
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => {
@@ -80,7 +81,7 @@ vi.mock('@tanstack/react-query', () => ({
       if (summaryFails) return { data: undefined, isLoading: false, isError: true, error: { response: { status: 403 } }, refetch: vi.fn() }
       return {
         data: {
-          summary: mockStockOverview.summary,
+          summary: summaryEmpty ? { ...mockStockOverview.summary, totalSims: 0 } : mockStockOverview.summary,
           aggregatesBySucursal: mockStockOverview.aggregatesBySucursal,
           aggregatesByCategoria: mockStockOverview.aggregatesByCategoria,
         },
@@ -110,6 +111,7 @@ describe('OrgStockControlPage — Reasignar SIMs header button', () => {
   beforeEach(() => {
     requestedQueryKeys.length = 0
     summaryFails = false
+    summaryEmpty = false
     vi.mocked(useAuth).mockReturnValue({ user: { role: 'VIEWER' }, staffInfo: null } as any)
     vi.mocked(useAccess).mockReturnValue({ can: () => false } as any)
   })
@@ -118,6 +120,13 @@ describe('OrgStockControlPage — Reasignar SIMs header button', () => {
     summaryFails = true
     renderPage()
     expect(screen.getByText('No se pudo cargar Control de Stock')).toBeInTheDocument()
+    expect(screen.getByTestId('exportar-excel')).toBeInTheDocument()
+  })
+
+  it('un periodo sin SIMs no quita «Exportar Excel» (Codex r4, hz:f65dda20:D4)', () => {
+    summaryEmpty = true
+    renderPage()
+    expect(screen.getByText('Aún no hay SIMs cargadas')).toBeInTheDocument()
     expect(screen.getByTestId('exportar-excel')).toBeInTheDocument()
   })
 
