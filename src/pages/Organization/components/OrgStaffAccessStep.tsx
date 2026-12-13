@@ -67,7 +67,9 @@ export default function OrgStaffAccessStep({
   const { data: candidates = [], isLoading } = useOrgVenueAccessCandidates(orgId, destVenueId, sourceVenueId)
   const grantMutation = useGrantOrgVenueAccess()
   // Doble clic: `disabled={isPending}` llega en el siguiente tick y el segundo clic del mismo instante mandaba otro POST, que
-  // chocaba y le pintaba «No se pudo dar el acceso» a la dueña aunque sí quedó (hz:4f44541a:D8).
+  // chocaba y le pintaba «No se pudo dar el acceso» a la dueña aunque sí quedó. Con red rápida el primero ya volvió y el botón
+  // sigue ahí mientras la ventana se cierra o el asistente revisa el destino: el segundo clic de un doble clic (`detail` 2) no
+  // cuenta (hz:4f44541a:D8).
   const conCandado = useCandado()
 
   // Rows the OWNER is granting access to. Seeded from candidates who were using
@@ -137,7 +139,8 @@ export default function OrgStaffAccessStep({
 
   const roleLabel = (role: OrgStaffRole): string => t(`terminals.staffAccess.roles.${role}` as const, { defaultValue: role })
 
-  const handleGrant = () => {
+  const handleGrant = (clic: React.MouseEvent) => {
+    if (clic.detail > 1) return
     if (rows.length === 0) {
       onDone()
       return

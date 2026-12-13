@@ -1,6 +1,7 @@
 // «Desactivar» y «Activar» de la ficha de «Usuarios» de Organización (hz:4f44541a:D8): un doble clic mandaba dos PATCH y la
 // bitácora quedaba con dos renglones. `isPending` de TanStack llega en el siguiente tick, así que el segundo clic del mismo
-// instante pasaba; ahora un candado síncrono lo frena y el botón se apaga mientras guarda.
+// instante pasaba; ahora un candado síncrono lo frena, el botón se apaga mientras guarda y el segundo clic de un doble clic no
+// cuenta.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -83,6 +84,18 @@ describe.each([
     expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
     expect(m.cambiarEstado).toHaveBeenCalledWith('org-1', 's1', manda)
     await waitFor(() => expect(screen.getByRole('button', { name: boton })).toBeDisabled())
+  })
+
+  // Si la primera respuesta llega antes del segundo clic, el botón ya cambió («Desactivar» → «Activar») en el mismo lugar y el
+  // segundo clic lo deshacía (Codex r1 #4). El segundo clic de un doble clic trae `detail: 2` y no cuenta.
+  it('el segundo clic de un doble clic no cuenta aunque la primera petición ya haya vuelto', async () => {
+    m.equipo = { team: [ana(activa)] }
+    await abrirFicha()
+
+    fireEvent.click(screen.getByRole('button', { name: boton }), { detail: 2 })
+    await unRato()
+
+    expect(m.cambiarEstado).not.toHaveBeenCalled()
   })
 
   it('si falla, se vuelve a poder (el candado se suelta)', async () => {

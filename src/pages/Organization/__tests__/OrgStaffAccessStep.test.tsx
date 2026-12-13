@@ -274,6 +274,18 @@ describe('OrgStaffAccessStep', () => {
     expect(mutateImpl).toHaveBeenCalledTimes(1)
   })
 
+  // Con red rápida la primera respuesta llega antes del segundo clic: la ventana se está cerrando (o el asistente revisa el
+  // destino) y el botón sigue ahí. El segundo clic de un doble clic trae `detail: 2` y no cuenta (Codex r1 #7).
+  it('el segundo clic de un doble clic no cuenta aunque la primera petición ya haya vuelto', () => {
+    mockCandidates([sourcePerson])
+    mockMutation()
+    render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
+
+    fireEvent.click(screen.getByText('terminals.staffAccess.grantAndContinue'), { detail: 2 })
+
+    expect(mutateImpl).not.toHaveBeenCalled()
+  })
+
   it('si falla, la DUEÑA puede volver a intentarlo (el candado se suelta) y ve el motivo', async () => {
     mockCandidates([sourcePerson])
     const error = { response: { data: { message: 'Este PIN ya está en uso en esta sucursal' } } }

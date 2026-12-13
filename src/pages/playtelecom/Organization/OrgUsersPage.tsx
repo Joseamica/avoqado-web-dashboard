@@ -219,12 +219,8 @@ export default function OrgUsersPage() {
             : t('playtelecom:users.userDeactivated', { defaultValue: 'Usuario desactivado' }),
         })
       }
-      // Se devuelve la recarga: el botón sigue apagado hasta que la lista enseña el estado nuevo (si no, en ese rato seguía
-      // diciendo «Desactivar» y otro clic mandaba otro PATCH; hz:4f44541a:D8).
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] }),
-        queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'activity'] }),
-      ])
+      queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
+      queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'activity'] })
     },
     onError: (error: any) => {
       const msg = error?.response?.data?.message || t('playtelecom:users.statusUpdateError', { defaultValue: 'Error al cambiar estado' })
@@ -525,11 +521,12 @@ export default function OrgUsersPage() {
   }, [selectedMember, initDetailState])
 
   // Doble clic en «Desactivar»/«Activar»: `isPending` llega en el siguiente tick; sin el candado salían dos PATCH y dos renglones
-  // en la bitácora (hz:4f44541a:D8).
+  // en la bitácora. Y si el primero ya volvió, el botón cambió en el mismo lugar y el segundo clic lo deshacía: el segundo clic
+  // de un doble clic (`detail` 2) no cuenta (hz:4f44541a:D8).
   const conCandado = useCandado()
   const handleStatusChange = useCallback(
-    (active: boolean) => {
-      if (!selectedUserId || !canEditSelectedUser) return
+    (active: boolean, clic: React.MouseEvent) => {
+      if (clic.detail > 1 || !selectedUserId || !canEditSelectedUser) return
       void conCandado(() => updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).catch(() => undefined))
     },
     [selectedUserId, canEditSelectedUser, updateStatusMutation, conCandado],
@@ -931,7 +928,7 @@ export default function OrgUsersPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleStatusChange(false)}
+                      onClick={e => handleStatusChange(false, e)}
                       disabled={isSaving}
                       className="h-7 text-xs text-yellow-600 hover:text-yellow-700 hover:bg-yellow-500/10 dark:text-yellow-400 dark:hover:text-yellow-300 cursor-pointer"
                     >
@@ -942,7 +939,7 @@ export default function OrgUsersPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleStatusChange(true)}
+                      onClick={e => handleStatusChange(true, e)}
                       disabled={isSaving}
                       className="h-7 text-xs text-green-600 hover:text-green-700 hover:bg-green-500/10 dark:text-green-400 dark:hover:text-green-300 cursor-pointer"
                     >
