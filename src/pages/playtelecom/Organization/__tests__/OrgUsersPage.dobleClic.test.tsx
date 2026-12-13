@@ -1,7 +1,7 @@
 // «Desactivar» y «Activar» de la ficha de «Usuarios» de Organización (hz:4f44541a:D8): un doble clic mandaba dos PATCH y la
 // bitácora quedaba con dos renglones. `isPending` de TanStack llega en el siguiente tick, así que el segundo clic del mismo
-// instante pasaba; ahora un candado síncrono lo frena, el botón se apaga mientras guarda y el segundo clic de un doble clic no
-// cuenta.
+// instante pasaba; ahora un candado síncrono lo frena, el botón se apaga mientras guarda y el candado se queda medio segundo
+// tras la respuesta (el segundo clic de un doble clic ya no cae en «Activar»).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -86,16 +86,35 @@ describe.each([
     await waitFor(() => expect(screen.getByRole('button', { name: boton })).toBeDisabled())
   })
 
-  // Si la primera respuesta llega antes del segundo clic, el botón ya cambió («Desactivar» → «Activar») en el mismo lugar y el
-  // segundo clic lo deshacía (Codex r1 #4). El segundo clic de un doble clic trae `detail: 2` y no cuenta.
-  it('el segundo clic de un doble clic no cuenta aunque la primera petición ya haya vuelto', async () => {
+  // Si la primera respuesta llega antes del segundo clic de un doble clic, el botón ya cambió («Desactivar» → «Activar») en su
+  // lugar y el segundo clic lo deshacía (Codex r1 #4, medido en el navegador). El candado se queda medio segundo tras la respuesta.
+  it('el segundo clic que llega justo después de la respuesta no cuenta; uno medio segundo después, sí', async () => {
     m.equipo = { team: [ana(activa)] }
+    m.cambiarEstado.mockResolvedValue({})
+    await abrirFicha()
+
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    await unRato() // ya volvió
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    await unRato()
+    expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
+
+    await new Promise(r => setTimeout(r, 550))
+    fireEvent.click(screen.getByRole('button', { name: boton }))
+    await unRato()
+    expect(m.cambiarEstado).toHaveBeenCalledTimes(2)
+  })
+
+  // El navegador cuenta como «segundo» un clic que llega justo después de otro fuera del botón: ése sí cuenta (Codex r2 #1).
+  it('un primer clic que el navegador marca como segundo (detail 2) sí cuenta', async () => {
+    m.equipo = { team: [ana(activa)] }
+    m.cambiarEstado.mockReturnValue(new Promise(() => {}))
     await abrirFicha()
 
     fireEvent.click(screen.getByRole('button', { name: boton }), { detail: 2 })
     await unRato()
 
-    expect(m.cambiarEstado).not.toHaveBeenCalled()
+    expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
   })
 
   it('si falla, se vuelve a poder (el candado se suelta)', async () => {
@@ -105,6 +124,7 @@ describe.each([
 
     fireEvent.click(screen.getByRole('button', { name: boton }))
     await waitFor(() => expect(screen.getByRole('button', { name: boton })).toBeEnabled())
+    await new Promise(r => setTimeout(r, 550)) // el candado se queda medio segundo tras la respuesta
     m.cambiarEstado.mockReturnValue(new Promise(() => {}))
     fireEvent.click(screen.getByRole('button', { name: boton }))
     await unRato()

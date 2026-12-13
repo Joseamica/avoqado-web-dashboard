@@ -28,7 +28,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useOrgTeam, useOrgZones } from '@/hooks/useOrganizationConfig'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
-import { useCandado } from '@/lib/llaveDeEnvio'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { cn, includesNormalized } from '@/lib/utils'
 import {
   getOrgTeamMemberActivity,
@@ -521,12 +521,12 @@ export default function OrgUsersPage() {
   }, [selectedMember, initDetailState])
 
   // Doble clic en «Desactivar»/«Activar»: `isPending` llega en el siguiente tick; sin el candado salían dos PATCH y dos renglones
-  // en la bitácora. Y si el primero ya volvió, el botón cambió en el mismo lugar y el segundo clic lo deshacía: el segundo clic
-  // de un doble clic (`detail` 2) no cuenta (hz:4f44541a:D8).
-  const conCandado = useCandado()
+  // en la bitácora. Y si el primero ya volvió, el botón cambió en el mismo lugar y el segundo clic lo deshacía: el candado se
+  // queda medio segundo tras la respuesta (hz:4f44541a:D8).
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const handleStatusChange = useCallback(
-    (active: boolean, clic: React.MouseEvent) => {
-      if (clic.detail > 1 || !selectedUserId || !canEditSelectedUser) return
+    (active: boolean) => {
+      if (!selectedUserId || !canEditSelectedUser) return
       void conCandado(() => updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).catch(() => undefined))
     },
     [selectedUserId, canEditSelectedUser, updateStatusMutation, conCandado],
@@ -928,7 +928,7 @@ export default function OrgUsersPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={e => handleStatusChange(false, e)}
+                      onClick={() => handleStatusChange(false)}
                       disabled={isSaving}
                       className="h-7 text-xs text-yellow-600 hover:text-yellow-700 hover:bg-yellow-500/10 dark:text-yellow-400 dark:hover:text-yellow-300 cursor-pointer"
                     >
@@ -939,7 +939,7 @@ export default function OrgUsersPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={e => handleStatusChange(true, e)}
+                      onClick={() => handleStatusChange(true)}
                       disabled={isSaving}
                       className="h-7 text-xs text-green-600 hover:text-green-700 hover:bg-green-500/10 dark:text-green-400 dark:hover:text-green-300 cursor-pointer"
                     >

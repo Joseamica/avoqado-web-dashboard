@@ -35,18 +35,29 @@ export function useLlaveDeLaVentana(abierta: boolean) {
   return { llave, estrenar }
 }
 
-/** Candado síncrono contra el doble clic del mismo instante: `isPending` de TanStack Query llega tarde. */
-export function useCandado() {
+/** Lo más que tarda el segundo clic de un doble clic (o el segundo toque en una tableta) después de la respuesta del primero. */
+export const RATO_DEL_DOBLE_CLIC_MS = 500
+
+/**
+ * Candado síncrono contra el doble clic del mismo instante: `isPending` de TanStack Query llega tarde. Con `retenerMs` se queda
+ * cerrado ese rato después de terminar: si la respuesta llegó antes del segundo clic de un doble clic, ese clic cae en un botón
+ * que ya cambió en su lugar («Desactivar» → «Activar») y no debe contar (hz:4f44541a:D8).
+ */
+export function useCandado(retenerMs = 0) {
   const ocupado = useRef(false)
-  return useCallback(async <T,>(trabajo: () => Promise<T>): Promise<T | undefined> => {
-    if (ocupado.current) return undefined
-    ocupado.current = true
-    try {
-      return await trabajo()
-    } finally {
-      ocupado.current = false
-    }
-  }, [])
+  return useCallback(
+    async <T,>(trabajo: () => Promise<T>): Promise<T | undefined> => {
+      if (ocupado.current) return undefined
+      ocupado.current = true
+      try {
+        return await trabajo()
+      } finally {
+        if (retenerMs > 0) setTimeout(() => (ocupado.current = false), retenerMs)
+        else ocupado.current = false
+      }
+    },
+    [retenerMs],
+  )
 }
 
 /** El servidor ya tiene esta llave con OTROS datos: lo primero (que quedó en duda) sí entró. No se duplica. */

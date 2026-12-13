@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useToast } from '@/hooks/use-toast'
-import { useCandado } from '@/lib/llaveDeEnvio'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { includesNormalized } from '@/lib/utils'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
 import {
@@ -68,9 +68,9 @@ export default function OrgStaffAccessStep({
   const grantMutation = useGrantOrgVenueAccess()
   // Doble clic: `disabled={isPending}` llega en el siguiente tick y el segundo clic del mismo instante mandaba otro POST, que
   // chocaba y le pintaba «No se pudo dar el acceso» a la dueña aunque sí quedó. Con red rápida el primero ya volvió y el botón
-  // sigue ahí mientras la ventana se cierra o el asistente revisa el destino: el segundo clic de un doble clic (`detail` 2) no
-  // cuenta (hz:4f44541a:D8).
-  const conCandado = useCandado()
+  // sigue ahí mientras la ventana se cierra o el asistente revisa el destino: el candado se queda medio segundo tras la
+  // respuesta (hz:4f44541a:D8).
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
   // Rows the OWNER is granting access to. Seeded from candidates who were using
   // the terminal at the source venue (pre-selected for the common migration case).
@@ -139,8 +139,7 @@ export default function OrgStaffAccessStep({
 
   const roleLabel = (role: OrgStaffRole): string => t(`terminals.staffAccess.roles.${role}` as const, { defaultValue: role })
 
-  const handleGrant = (clic: React.MouseEvent) => {
-    if (clic.detail > 1) return
+  const handleGrant = () => {
     if (rows.length === 0) {
       onDone()
       return
