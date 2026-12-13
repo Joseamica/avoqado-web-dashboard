@@ -1,0 +1,108 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/**
+ * Metas y categorías de la ORGANIZACIÓN (/organizations/:orgId/org-goals y /org-categories) valen para TODAS las
+ * sucursales; desde hz:f65dda20:D1 el servidor sólo deja cambiarlas al dueño de la organización. La dueña de UNA tienda
+ * entra a la página, así que aquí se pregunta lo mismo que el servidor (`isOrganizationOwner`): quien no lo es las ve en
+ * sólo lectura, con el porqué. Un 4xx del servidor sale en el toast con su mensaje.
+ */
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+const auth: { user: any } = { user: null }
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/hooks/use-current-organization', () => ({ useCurrentOrganization: () => ({ isOwner: true, orgId: 'org-1' }) }))
+const toast = vi.fn()
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+
+const META = { id: 'meta-1', goal: 15000, goalType: 'AMOUNT', period: 'MONTHLY', active: true }
+const borrarMeta = vi.fn()
+vi.mock('@/hooks/useOrganizationConfig', () => ({
+  useOrgConfigGoals: () => ({ data: [META], isLoading: false }),
+  useCreateOrgConfigGoal: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateOrgConfigGoal: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteOrgConfigGoal: () => ({ mutateAsync: borrarMeta, isPending: false }),
+}))
+vi.mock('@/services/organizationConfig.service', () => ({
+  getOrgCategories: vi.fn(async () => [
+    { id: 'cat-1', name: 'Negra', description: null, suggestedPrice: null, sortOrder: 0, active: true },
+  ]),
+  createOrgCategory: vi.fn(),
+  updateOrgCategory: vi.fn(),
+  deleteOrgCategory: vi.fn(),
+}))
+
+import OrgGoalConfigSection from '@/pages/playtelecom/Supervisor/OrgGoalConfigSection'
+import OrgCategoryConfigSection from '@/pages/playtelecom/TpvConfig/components/OrgCategoryConfigSection'
+
+const DUENA_DE_TIENDA = { role: 'OWNER', organizationMemberships: [{ organizationId: 'org-1', role: 'MEMBER' }] }
+const DUENA_DE_LA_ORG = { role: 'OWNER', organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
+
+function conConsultas(ui: React.ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>)
+}
+
+beforeEach(() => vi.clearAllMocks())
+
+describe('Metas de la organización — sólo el dueño de la org las cambia', () => {
+  it('🔴 la dueña de UNA tienda las ve en sólo lectura, con el porqué', () => {
+    auth.user = DUENA_DE_TIENDA
+    render(<OrgGoalConfigSection />)
+
+    expect(screen.getByText('playtelecom:supervisor.orgGoals.soloDuenoOrg')).toBeInTheDocument()
+    for (const boton of screen.getAllByRole('button')) expect(boton).toBeDisabled()
+  })
+
+  it('la dueña de la org las puede cambiar', () => {
+    auth.user = DUENA_DE_LA_ORG
+    render(<OrgGoalConfigSection />)
+
+    expect(screen.queryByText('playtelecom:supervisor.orgGoals.soloDuenoOrg')).toBeNull()
+    for (const boton of screen.getAllByRole('button')) expect(boton).toBeEnabled()
+  })
+
+  it('🔴 un 4xx del servidor sale en el toast con SU mensaje', async () => {
+    auth.user = DUENA_DE_LA_ORG
+    borrarMeta.mockRejectedValue({ response: { status: 403, data: { message: 'Sólo el dueño de la organización…' } } })
+    render(<OrgGoalConfigSection />)
+    const botones = screen.getAllByRole('button')
+    fireEvent.click(botones[botones.length - 1]) // borrar la meta
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Sólo el dueño de la organización…', variant: 'destructive' })),
+    )
+  })
+
+  it('regresión: sin respuesta del servidor queda el mensaje genérico', async () => {
+    auth.user = DUENA_DE_LA_ORG
+    borrarMeta.mockRejectedValue(new Error('Network Error'))
+    render(<OrgGoalConfigSection />)
+    const botones = screen.getAllByRole('button')
+    fireEvent.click(botones[botones.length - 1])
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'playtelecom:supervisor.orgGoals.error' })))
+  })
+})
+
+describe('Categorías de la organización — sólo el dueño de la org las cambia', () => {
+  it('🔴 la dueña de UNA tienda las ve en sólo lectura, con el porqué', async () => {
+    auth.user = DUENA_DE_TIENDA
+    conConsultas(<OrgCategoryConfigSection />)
+
+    expect(await screen.findByText('Negra')).toBeInTheDocument()
+    expect(screen.getByText('playtelecom:tpvConfig.orgCategories.soloDuenoOrg')).toBeInTheDocument()
+    for (const boton of screen.getAllByRole('button')) expect(boton).toBeDisabled()
+  })
+
+  it('la dueña de la org las puede cambiar', async () => {
+    auth.user = DUENA_DE_LA_ORG
+    conConsultas(<OrgCategoryConfigSection />)
+
+    expect(await screen.findByText('Negra')).toBeInTheDocument()
+    expect(screen.queryByText('playtelecom:tpvConfig.orgCategories.soloDuenoOrg')).toBeNull()
+    for (const boton of screen.getAllByRole('button')) expect(boton).toBeEnabled()
+  })
+})

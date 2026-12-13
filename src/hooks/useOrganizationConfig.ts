@@ -4,6 +4,7 @@
  */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import {
   getOrgGoals,
   createOrgGoal,
@@ -237,6 +238,8 @@ export function useOrgTeam(options?: { enabled?: boolean }) {
     queryFn: () => getOrgTeam(orgId!),
     enabled: options?.enabled !== false && !!orgId,
     staleTime: 30000,
+    // Quien no es dueña de la organización recibe 403 (hz:f65dda20:D5): reintentarlo sólo la dejaba esperando.
+    retry: reintentarSalvoSinPermiso,
   })
 }
 

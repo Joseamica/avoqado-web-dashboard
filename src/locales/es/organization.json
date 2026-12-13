@@ -2229,6 +2229,7 @@
       "VENTA_SIN_RED_TURNO_CERRADO": "Venta sin internet de un turno ya cerrado",
       "VENUE_APPROVED": "Sucursal aprobada",
       "VENUE_ASSIGNED": "Sucursal asignada",
+      "VENUE_CLOSED": "Sucursal cerrada para siempre",
       "VENUE_CREATED": "Sucursal creada",
       "VENUE_CREATED_FROM_ONBOARDING": "Sucursal creada desde onboarding",
       "VENUE_DELETED": "Sucursal eliminada",
@@ -2298,6 +2299,16 @@
       "VENUE_PRICING_SAVED": "Tarifa del negocio guardada"
     },
     "detailValues": {
+      "previousStatus": {
+        "ACTIVE": "Activa",
+        "SUSPENDED": "Suspendida",
+        "CLOSED": "Cerrada"
+      },
+      "newStatus": {
+        "ACTIVE": "Activa",
+        "SUSPENDED": "Suspendida",
+        "CLOSED": "Cerrada"
+      },
       "camino": {
         "cancelOrder": "Cancelar la cuenta en el POS",
         "abandonedOrdersCleanup": "Limpieza automática de cuentas abandonadas",

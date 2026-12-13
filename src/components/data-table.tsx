@@ -34,6 +34,8 @@ type DataTableProps<TData> = {
    * tabla nueva se olvide. `null` si los datos no vienen de una consulta, o si la pantalla ya resuelve su propio fallo.
    */
   query: EstadoDeCarga | null
+  /** Lo que explicó el SERVIDOR si la consulta dio «sin permiso» (403); sin él, el texto genérico. */
+  motivoDelServidor?: string
   clickableRow?: (row: TData) => { to: string; state?: Record<string, any> }
   onRowClick?: (row: TData) => void
   pagination?: PaginationState
@@ -87,6 +89,7 @@ function DataTable<TData>({
   columns,
   isLoading = false,
   query,
+  motivoDelServidor,
   clickableRow,
   onRowClick,
   pagination,
@@ -388,7 +391,7 @@ function DataTable<TData>({
           </div>
         </div>
       )}
-      <AvisoDeCarga query={query} hayDatos={yaLeida} />
+      <AvisoDeCarga query={query} hayDatos={yaLeida} motivoDelServidor={motivoDelServidor} />
       {(tableTab || tableTabLeft) && (
         <div className="flex items-end justify-between gap-2">
           {tableTabLeft ? (

@@ -395,6 +395,9 @@
     "actions": "Acciones",
     "addCategory": "Nueva Categoría",
     "preview": "Vista Previa TPV",
+    "orgCategories": {
+      "soloDuenoOrg": "Sólo el dueño de la organización puede cambiar estas categorías, porque se aplican a todas las sucursales. Si necesitas un cambio, pídeselo al dueño de la organización."
+    },
     "orgTpvConfig": {
       "title": "Configuración TPV Organizacional",
       "description": "Valores predeterminados de módulos TPV y asistencia para todas las tiendas de la organización. Las tiendas con configuración propia mantienen sus valores.",
@@ -475,6 +478,7 @@
     },
     "orgGoals": {
       "title": "Metas de Organización",
+      "soloDuenoOrg": "Sólo el dueño de la organización puede cambiar estas metas, porque se aplican a todas las sucursales. Si necesitas un cambio, pídeselo al dueño de la organización.",
       "description": "Metas por defecto que aplican a todas las tiendas sin meta propia",
       "createTitle": "Crear Meta de Organización",
       "editTitle": "Editar Meta de Organización",

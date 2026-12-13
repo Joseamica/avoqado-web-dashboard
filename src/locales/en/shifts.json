@@ -43,6 +43,7 @@
     "backToShifts": "Back to Shifts",
     "statusClosed": "Closed",
     "statusOpen": "Open",
+    "statusClosing": "Closing",
     "turnId": "Shift",
     "copiedToClipboard": "{{label}} copied to clipboard",
     "turnIdLabel": "Shift ID",

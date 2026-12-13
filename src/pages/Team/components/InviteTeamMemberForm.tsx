@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { useAuth } from '@/context/AuthContext'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -207,7 +208,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
     const { t: tCommon } = useTranslation()
     const { toast } = useToast()
     const queryClient = useQueryClient()
-    const { user, staffInfo, allVenues } = useAuth()
+    const { user, staffInfo, allVenues, activeVenue } = useAuth()
     const [selectedRole, setSelectedRole] = useState<StaffRole | undefined>()
     const [showResendDialog, setShowResendDialog] = useState(false)
     const [pendingResendEmail, setPendingResendEmail] = useState<string | null>(null)
@@ -233,8 +234,12 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
     const isSuperadmin = (staffInfo?.role || user?.role) === StaffRole.SUPERADMIN
     const allowFakeEmailForSuperadmin = isSuperadmin && (unaSolaForma || tipoManual === 'email')
 
-    // Only OWNER and SUPERADMIN can invite as OWNER
-    const canInviteAsOwner = user?.role === StaffRole.OWNER || user?.role === StaffRole.SUPERADMIN
+    // hz:f65dda20:D3 · «Propietario» y «Dar acceso a todos los establecimientos» los da sólo el dueño de la ORGANIZACIÓN o un
+    // superadmin, la misma regla que el SERVIDOR: ser dueña de UNA sucursal no basta (antes así se creaban dueños de toda la org).
+    const orgDeLaSucursal = allVenues.find(v => v.id === venueId)?.organizationId ?? activeVenue?.organizationId
+    const canInviteAsOwner = isOrganizationOwner(user, orgDeLaSucursal)
+    // La dueña de una sucursal antes veía las dos opciones: se le dice por qué ya no y a quién pedírselo.
+    const veAvisoDeDueno = !canInviteAsOwner && (staffInfo?.role || user?.role) === StaffRole.OWNER
 
     const ALL_ROLE_OPTIONS = [
       // OWNER option only visible for OWNER/SUPERADMIN users
@@ -668,8 +673,18 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
             </div>
           )}
 
-          {/* Todas las sucursales: sólo dueño o administrador, que es desde donde el SERVIDOR la aplica (con gerente no surtía efecto) */}
-          {selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && allVenues.length > 1 && (
+          {veAvisoDeDueno && (
+            <p className="text-xs text-muted-foreground">
+              {t('invite.soloDuenoDeLaOrg', {
+                defaultValue:
+                  'Para invitar a otro Propietario o dar acceso a todos los establecimientos, pídeselo al dueño de la organización.',
+              })}
+            </p>
+          )}
+
+          {/* Todas las sucursales: sólo dueño o administrador, que es desde donde el SERVIDOR la aplica (con gerente no surtía efecto),
+              y sólo si quien invita es dueño de la organización (hz:f65dda20:D3) */}
+          {canInviteAsOwner && selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && allVenues.length > 1 && (
             <div className="mt-4 p-4 rounded-xl border border-primary/20 bg-primary/5">
               <div className="flex items-start gap-3">
                 <Checkbox
@@ -967,7 +982,10 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                       placeholder={t('invite.pinPlaceholder', { defaultValue: '4-10 dígitos' })}
                       className="h-12 text-base"
                       autoComplete="off"
-                      {...register('pin', { setValueAs: soloDigitosDePin, onChange: e => (e.target.value = soloDigitosDePin(e.target.value)) })}
+                      {...register('pin', {
+                        setValueAs: soloDigitosDePin,
+                        onChange: e => (e.target.value = soloDigitosDePin(e.target.value)),
+                      })}
                     />
                     {errors.pin && <p className="text-sm text-destructive">{errors.pin.message}</p>}
                     <p className="text-xs text-muted-foreground">

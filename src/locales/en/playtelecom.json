@@ -395,6 +395,9 @@
     "actions": "Actions",
     "addCategory": "New Category",
     "preview": "TPV Preview",
+    "orgCategories": {
+      "soloDuenoOrg": "Only the organization owner can change these categories, because they apply to every store. If you need a change, ask the organization owner."
+    },
     "orgTpvConfig": {
       "title": "Organization TPV Configuration",
       "description": "Default TPV module and attendance values for all stores in the organization. Stores with their own configuration keep their values.",
@@ -475,6 +478,7 @@
     },
     "orgGoals": {
       "title": "Organization Goals",
+      "soloDuenoOrg": "Only the organization owner can change these goals, because they apply to every store. If you need a change, ask the organization owner.",
       "description": "Default goals that apply to all stores without a custom goal",
       "createTitle": "Create Organization Goal",
       "editTitle": "Edit Organization Goal",

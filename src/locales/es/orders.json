@@ -330,6 +330,8 @@
       "READY": "Listo",
       "CLOSED": "Cerrado",
       "COMPLETED": "Completado",
+      "PARTIAL": "Pago parcial",
+      "REFUNDED": "Reembolsado",
       "CANCELED": "Cancelado",
       "CANCELLED": "Cancelado",
       "PRECREATED": "Pre-creado",

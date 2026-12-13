@@ -246,7 +246,7 @@
     "UNKNOWN": "Desconocido"
   },
   "receipt": {
-    "loading": "Cargando tu recibo digital...",
+    "loading": "Cargando tu ticket digital...",
     "statuses": {
       "VIEWED": "Visto",
       "SENT": "Enviado",
@@ -262,13 +262,13 @@
       "CRYPTOCURRENCY": "Criptomoneda"
     },
     "labels": {
-      "receipt": "Recibo",
-      "order": "Orden",
+      "receipt": "Ticket",
+      "order": "Folio",
       "date": "Fecha",
       "time": "Hora",
-      "servedBy": "Atendido por",
+      "servedBy": "Atendió",
       "customer": "Cliente",
-      "itemsTitle": "Productos ordenados",
+      "itemsTitle": "Productos",
       "quantity": "Cantidad: {{count}}",
       "weightPrice": "{{weight}} kg × {{price}}/kg",
       "courtesy": "Cortesía",
@@ -288,7 +288,7 @@
       "total": "Total",
       "paidInCash": "Pagado en efectivo",
       "totalRefunded": "Total reembolsado",
-      "shareThisReceipt": "Compartir este recibo",
+      "shareThisReceipt": "Compartir este ticket",
       "cashRounding": "Redondeo"
     },
     "actions": {
@@ -301,10 +301,10 @@
     "footer": {
       "thanks": "¡Gracias por tu preferencia!",
       "seeYou": "Esperamos verte pronto en {{venue}}",
-      "generatedBy": "Recibo digital generado por Avoqado",
+      "generatedBy": "Ticket digital generado por Avoqado",
       "sentTo": "Enviado a: {{email}}",
-      "refundProcessed": "Reembolso Procesado",
-      "refundMessage": "Tu reembolso ha sido procesado exitosamente. El monto será acreditado a tu método de pago original."
+      "refundProcessed": "Reembolso procesado",
+      "refundMessage": "Tu reembolso quedó procesado."
     },
     "paymentStatus": {
       "COMPLETED": "Pago completado",
@@ -313,14 +313,14 @@
     },
     "errors": {
       "invalidResponse": "Formato de respuesta inválido del servidor",
-      "notImplemented": "La visualización de recibos en el panel aún no está implementada",
-      "invalidIdentifier": "Identificador de recibo inválido",
-      "load": "Error al cargar el recibo"
+      "notImplemented": "La vista del ticket en el panel aún no está lista",
+      "invalidIdentifier": "El enlace del ticket no es válido",
+      "load": "No se pudo cargar el ticket"
     },
     "toasts": {
       "linkCopied": {
         "title": "¡Enlace copiado!",
-        "desc": "El enlace del recibo se ha copiado al portapapeles"
+        "desc": "Se copió el enlace del ticket"
       },
       "copyError": {
         "title": "Error",
@@ -328,16 +328,16 @@
       },
       "shared": {
         "title": "¡Compartido!",
-        "desc": "El recibo ha sido compartido exitosamente"
+        "desc": "Se compartió el ticket"
       }
     },
     "share": {
-      "title": "Recibo de {{venue}}",
-      "text": "Recibo digital de {{venue}}"
+      "title": "Ticket de {{venue}}",
+      "text": "Ticket digital de {{venue}}"
     },
     "printing": {
       "title": "Imprimiendo...",
-      "desc": "Se ha enviado el recibo a la impresora"
+      "desc": "Se mandó el ticket a la impresora"
     },
     "email": {
       "soon": {
