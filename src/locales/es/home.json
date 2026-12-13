@@ -86,23 +86,23 @@
     "hourOfDay": "Hora del día",
     "transactionsSuffix": "transacciones",
     "avg": "promedio",
-    "orders": "órdenes",
+    "orders": "ventas",
     "margin": "margen",
     "sold": "vendidos",
-    "totalOrders": "Órdenes totales",
-    "ordersLabel": "Órdenes",
+    "totalOrders": "Ventas totales",
+    "ordersLabel": "Ventas",
     "rating": "Calificación",
     "reviewCount": "N° Reviews",
     "prepTime": "Tiempo Real",
     "target": "Meta"
   },
   "orderFrequency": {
-    "title": "Frecuencia de Órdenes",
-    "desc": "Número de órdenes por hora"
+    "title": "Frecuencia de ventas",
+    "desc": "Número de ventas por hora"
   },
   "aov": {
     "title": "Ticket Promedio",
-    "desc": "Valor promedio por orden"
+    "desc": "Valor promedio por venta"
   },
   "customerSatisfaction": {
     "title": "Satisfacción del Cliente",
@@ -136,7 +136,7 @@
   },
   "salesHeatmap": {
     "title": "Mapa de Calor",
-    "desc": "Volumen de órdenes por hora y día"
+    "desc": "Volumen de ventas por hora y día"
   },
   "discountAnalysis": {
     "title": "Análisis de Descuentos",
@@ -187,7 +187,7 @@
     "name": "Nombre",
     "role": "Rol",
     "sales": "Ventas",
-    "orders": "Órdenes",
+    "orders": "N.º de ventas",
     "tips": "Propinas"
   },
   "error": {
@@ -201,9 +201,9 @@
     "avgTipPercentage": "Promedio propinas %",
     "totalTransactions": "Total transacciones",
     "avgTicket": "Ticket promedio",
-    "totalOrders": "Órdenes totales",
+    "totalOrders": "Ventas totales",
     "totalOrdersEntertainment": "Compras totales",
-    "avgItemsPerOrder": "Artículos por orden",
+    "avgItemsPerOrder": "Productos por venta",
     "avgItemsPerOrderRetail": "Productos por venta",
     "uniqueCustomers": "Clientes únicos",
     "totalDiscounts": "Total descuentos",
@@ -230,9 +230,9 @@
     "weekdaySales": "Aún no hay ventas registradas en este período",
     "categoryMix": "No hay categorías con ventas en este rango",
     "revenue": "No hay ingresos para mostrar tendencia",
-    "aov": "No hay órdenes para calcular ticket promedio",
+    "aov": "No hay ventas para calcular ticket promedio",
     "tips": "No se han registrado propinas en este período",
-    "orderFrequency": "No hay órdenes para mostrar frecuencia",
+    "orderFrequency": "No hay ventas para mostrar frecuencia",
     "reservations": "No hay reservaciones en este período",
     "staffRanking": "No hay actividad de personal en este período"
   },
@@ -540,7 +540,7 @@
       "bank": "Dónde te depositamos",
       "bankDesc": "La CLABE de la cuenta a la que llega tu dinero.",
       "address": "Dirección de tu local",
-      "addressDesc": "La que sale en tus recibos y a donde te mandamos la terminal."
+      "addressDesc": "La que sale en tus tickets y a donde te mandamos la terminal."
     },
     "addressLabel": "Dirección del local",
     "addressPlaceholder": "Calle, número, colonia",

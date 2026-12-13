@@ -1,13 +1,13 @@
 {
-  "title": "Pedidos",
+  "title": "Historial de ventas",
   "searchPlaceholder": "Buscar",
-  "cancelBlockedByTerminalCharge": "Hay un cobro en curso en la terminal para este pedido. Espera su resultado o cancélalo desde la terminal antes de cancelar o eliminar el pedido.",
-  "errorPrefix": "Error al cargar pedidos",
+  "cancelBlockedByTerminalCharge": "Hay un cobro en curso en la terminal para esta venta. Espera su resultado o cancélalo desde la terminal antes de cancelar o eliminar la venta.",
+  "errorPrefix": "Error al cargar ventas",
   "summaryUnavailable": "No pudimos cargar los totales. La tabla sigue disponible, pero no mostraremos ceros que puedan ser incorrectos.",
   "counter": "Mostrador",
   "columns": {
     "date": "Fecha",
-    "orderNumber": "Número de pedido",
+    "orderNumber": "Folio",
     "customer": "Cliente",
     "type": "Tipo",
     "products": "Artículos",
@@ -20,7 +20,7 @@
     "total": "Total"
   },
   "productsDialog": {
-    "title": "Artículos del pedido {{number}}",
+    "title": "Artículos de la venta {{number}}",
     "empty": "Sin artículos",
     "loading": "Cargando artículos…"
   },
@@ -52,39 +52,39 @@
     "withVoidsUnavailable": "Este filtro todavía no está disponible"
   },
   "summaryCards": {
-    "orders": "Pedidos",
+    "orders": "Ventas",
     "total": "Total",
     "avgTicket": "Ticket Promedio"
   },
   "export": {
-    "title": "Exportar pedidos",
+    "title": "Exportar ventas",
     "button": "Exportar",
     "asCSV": "Exportar como CSV",
     "asExcel": "Exportar como Excel (.xlsx)",
-    "success": "Se exportaron {{count}} pedidos exitosamente",
-    "error": "Error al exportar pedidos",
+    "success": "Se exportaron {{count}} ventas exitosamente",
+    "error": "Error al exportar ventas",
     "noData": "No hay datos para exportar"
   },
   "payLater": {
-    "badge": "Por Cobrar",
-    "button": "Cuentas por Cobrar",
+    "badge": "Por cobrar",
+    "button": "Cuentas por cobrar",
     "banner": {
-      "title": "⚠️ Cuentas por Cobrar Pendientes",
+      "title": "⚠️ Cuentas por cobrar pendientes",
       "viewDetails": "Ver reporte →"
     }
   },
   "editDialog": {
-    "description": "Editar pedido #{{id}}"
+    "description": "Editar venta #{{id}}"
   },
   "drawer": {
-    "title": "Recibo n.° {{number}}",
+    "title": "Ticket n.° {{number}}",
     "actions": {
       "title": "Acciones",
       "print": "Imprimir",
       "more": "Más acciones",
       "close": "Cerrar",
       "viewTransaction": "Ver la información de la transacción",
-      "sendReceipt": "Enviar recibo",
+      "sendReceipt": "Enviar ticket",
       "selectPayment": "Selecciona un pago"
     },
     "sections": {
@@ -142,7 +142,7 @@
       "showMore": "Mostrar más",
       "showLess": "Ocultar detalles",
       "refund": "Reembolso",
-      "receipt": "Recibo",
+      "receipt": "Ticket",
       "originalPayment": "Pago original",
       "processedBy": "Procesado por",
       "authorization": "Autorización",
@@ -161,12 +161,12 @@
       "OTHER": "Otro"
     },
     "activity": {
-      "created": "Pedido creado",
+      "created": "Venta creada",
       "itemsAdded_one": "Se ha añadido {{count}} artículo",
       "itemsAdded_other": "Se han añadido {{count}} artículos",
       "paymentProcessed": "Pago de {{amount}} con {{method}}",
       "refundIssued": "Reembolso emitido: {{amount}}",
-      "completed": "Pedido completado",
+      "completed": "Venta completada",
       "showDetails": "Mostrar detalles",
       "hideDetails": "Ocultar detalles",
       "actionWithProducts": "{{label}}: {{products}}",
@@ -182,18 +182,18 @@
       }
     },
     "toast": {
-      "receiptSent": "Recibo enviado",
-      "receiptError": "No se pudo enviar el recibo"
+      "receiptSent": "Ticket enviado",
+      "receiptError": "No se pudo enviar el ticket"
     }
   },
   "detail": {
-    "title": "Pedido {{number}}",
-    "loading": "Cargando pedido...",
-    "notFound": "Pedido no encontrado",
-    "backToOrders": "Volver a pedidos",
-    "backToList": "Volver a pedidos",
+    "title": "Venta {{number}}",
+    "loading": "Cargando venta...",
+    "notFound": "Venta no encontrada",
+    "backToOrders": "Volver a ventas",
+    "backToList": "Volver a ventas",
     "idLabel": "ID",
-    "deleteWarning": "Esta acción no se puede deshacer. Esto eliminará permanentemente el pedido.",
+    "deleteWarning": "Esta acción no se puede deshacer. Esto eliminará permanentemente la venta.",
     "copiedToClipboard": "{{label}} copiado al portapapeles",
     "breadcrumb": {
       "transactions": "Transacciones"
@@ -209,17 +209,17 @@
       "title": "Actividad reciente",
       "paymentReceived": "Pago recibido",
       "statusUpdated": "Estado actualizado",
-      "orderCreated": "Pedido creado"
+      "orderCreated": "Venta creada"
     },
     "toast": {
-      "updatedTitle": "Pedido actualizado",
-      "updatedDesc": "El pedido ha sido actualizado exitosamente.",
-      "deletedTitle": "Pedido eliminado",
-      "deletedDesc": "El pedido ha sido eliminado exitosamente.",
+      "updatedTitle": "Venta actualizada",
+      "updatedDesc": "La venta ha sido actualizada exitosamente.",
+      "deletedTitle": "Venta eliminada",
+      "deletedDesc": "La venta ha sido eliminada exitosamente.",
       "updateErrorTitle": "Error",
-      "updateErrorDesc": "No se pudo actualizar el pedido",
+      "updateErrorDesc": "No se pudo actualizar la venta",
       "deleteErrorTitle": "Error",
-      "deleteErrorDesc": "No se pudo eliminar el pedido"
+      "deleteErrorDesc": "No se pudo eliminar la venta"
     },
     "totals": {
       "total": "Total"
@@ -234,17 +234,17 @@
       "total": "Total"
     },
     "actions": {
-      "title": "Acciones del pedido",
+      "title": "Acciones de la venta",
       "copyId": "Copiar ID",
       "export": "Exportar"
     },
     "sections": {
-      "orderInfo": "Información del pedido",
-      "orderInfoDesc": "Detalles generales del pedido",
-      "items": "Artículos del pedido",
-      "itemsDesc": "Lista de productos en este pedido",
+      "orderInfo": "Información de la venta",
+      "orderInfoDesc": "Detalles generales de la venta",
+      "items": "Artículos de la venta",
+      "itemsDesc": "Lista de productos en esta venta",
       "payments": "Pagos",
-      "paymentsDesc": "Historial de pagos de este pedido",
+      "paymentsDesc": "Historial de pagos de esta venta",
       "verification": "Verificación de Venta",
       "verificationDesc": "{{count}} fotos capturadas"
     },
@@ -254,10 +254,10 @@
       "scannedProducts": "Productos escaneados"
     },
     "fields": {
-      "orderId": "ID de pedido",
+      "orderId": "ID de venta",
       "dateTime": "Fecha y Hora",
       "createdAt": "Creado el",
-      "orderNumber": "Número de pedido",
+      "orderNumber": "Folio",
       "customer": "Cliente",
       "customerName": "Nombre del cliente",
       "customerPlaceholder": "Nombre del cliente",
@@ -265,7 +265,7 @@
       "noTable": "Sin mesa",
       "waiter": "Mesero",
       "noWaiter": "Sin mesero",
-      "orderType": "Tipo de pedido",
+      "orderType": "Tipo de venta",
       "noType": "Sin tipo",
       "name": "Nombre",
       "email": "Email",
@@ -275,7 +275,7 @@
       "productNotAvailable": "Producto no disponible",
       "each": "c/u",
       "modifiers": "{{count}} modificadores",
-      "noItems": "No hay artículos en este pedido"
+      "noItems": "No hay artículos en esta venta"
     },
     "payments": {
       "base": "Base",
@@ -285,7 +285,7 @@
     },
     "sidebar": {
       "status": "Estado",
-      "statusTitle": "Estado del pedido",
+      "statusTitle": "Estado de la venta",
       "lastUpdate": "Última actualización",
       "notAvailable": "No disponible",
       "financialSummary": "Resumen Financiero",
@@ -303,7 +303,7 @@
     },
     "footer": {
       "copyright": "© 2025 Avoqado",
-      "orderId": "ID de pedido: {{id}}",
+      "orderId": "ID de venta: {{id}}",
       "generated": "Generado: {{date}}"
     },
     "financialSummary": {

@@ -46,7 +46,7 @@
   "detail": {
     "paymentsTitle": "Pagos",
     "noPayments": "Esta liga todavía no tiene pagos.",
-    "viewReceipt": "Ver recibo",
+    "viewReceipt": "Ver ticket",
     "shownOf": "Se muestran los {{shown}} pagos más recientes de {{total}}.",
     "loadError": "No se pudieron cargar los pagos de esta liga.",
     "retry": "Reintentar",

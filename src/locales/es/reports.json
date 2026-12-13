@@ -388,7 +388,7 @@
     "diotMismatch": "⚠ El IVA de la DIOT no cuadra con el IVA-flujo; revisa el desglose por tasa."
   },
   "payLaterAging": {
-    "title": "Cuentas por Cobrar",
+    "title": "Cuentas por cobrar",
     "subtitle": "Órdenes \"Pagar Después\" agrupadas por antigüedad de vencimiento",
     "liveBadge": "Actualizado cada minuto",
     "totalLabel": "Total por cobrar",

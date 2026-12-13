@@ -661,7 +661,7 @@
       "locked": "Bloqueado"
     },
     "type": {
-      "receipt": "Impresora Recibo",
+      "receipt": "Impresora de tickets",
       "kitchen": "Impresora Cocina"
     },
     "pagination": {
