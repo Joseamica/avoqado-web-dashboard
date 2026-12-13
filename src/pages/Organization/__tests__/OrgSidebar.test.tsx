@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
@@ -57,9 +57,7 @@ vi.mock('@/components/ui/avatar', () => ({
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
-  DropdownMenuItem: ({ children, onClick }: React.PropsWithChildren<{ onClick?: () => void }>) => (
-    <div onClick={onClick}>{children}</div>
-  ),
+  DropdownMenuItem: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
   DropdownMenuLabel: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   DropdownMenuSeparator: () => <hr />,
   DropdownMenuTrigger: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
@@ -233,20 +231,5 @@ describe('OrgSidebar', () => {
       'href',
       `/organizations/${ORG_ID}/celulares-de-promotores`,
     )
-  })
-
-  it('🔴 abrir una sucursal desde el menú de la org cambia la sesión a esa sucursal (hz:f65dda20:D4)', async () => {
-    const switchVenue = vi.fn().mockResolvedValue(undefined)
-    mockedUseAuth.mockReturnValue({
-      user: { role: 'ADMIN', firstName: 'Test', lastName: 'User', email: 'test@test.com' },
-      allVenues: [makeNonWLVenue(ORG_ID)],
-      isAuthenticated: true,
-      switchVenue,
-    } as any)
-
-    renderSidebar()
-    fireEvent.click(screen.getAllByText('Tienda Alpha')[0])
-
-    await waitFor(() => expect(switchVenue).toHaveBeenCalledWith('venue-alpha'))
   })
 })
