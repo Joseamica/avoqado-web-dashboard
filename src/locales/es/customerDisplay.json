@@ -112,7 +112,7 @@
     "reviewQuestion": "¿Cómo te atendimos?",
     "reviewSend": "Enviar",
     "paid": "Pagaste {{amount}}",
-    "receiptQr": "Escanea para tu recibo",
+    "receiptQr": "Escanea tu ticket",
     "stepsUnknown": "No pudimos leer los pasos del cobro de este dispositivo: la vista previa usa los de siempre."
   },
   "copy": {
@@ -172,7 +172,7 @@
     "loadError": "No pudimos cargar los pasos del cobro.",
     "tip": "Pedir propina",
     "review": "Calificar con estrellas",
-    "receipt": "Ofrecer recibo",
+    "receipt": "Ofrecer ticket",
     "receiptNeedsUpdate": "Actualiza la app de este dispositivo para que este ajuste tenga efecto.",
     "tipRemove": "Quitar {{percent}} %",
     "tipAddLabel": "Agregar un porcentaje de propina",
@@ -184,7 +184,7 @@
     "names": {
       "showTipScreen": "pedir propina",
       "showReviewScreen": "calificar con estrellas",
-      "showReceiptScreen": "ofrecer recibo"
+      "showReceiptScreen": "ofrecer ticket"
     },
     "savedOn": "Guardado: {{step}} prendido.",
     "savedOff": "Guardado: {{step}} apagado.",

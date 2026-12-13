@@ -45,7 +45,7 @@
   "salesMenu": {
     "exchanges": "Cambios",
     "title": "Ventas",
-    "orders": "Pedidos",
+    "orders": "Historial de ventas",
     "transactions": "Transacciones",
     "paymentLinks": "Ligas de Pago",
     "virtualTerminal": "Terminal Virtual",
@@ -111,7 +111,7 @@
   },
   "reportsMenu": {
     "title": "Reportes",
-    "payLaterAging": "Cuentas por Cobrar",
+    "payLaterAging": "Cuentas por cobrar",
     "accounting": "Contabilidad",
     "salesSummary": "Resumen de Ventas",
     "salesByItem": "Ventas por Artículo",
@@ -156,7 +156,7 @@
     "overview": "Resumen",
     "inventory": "Inventario",
     "payments": "Pagos",
-    "orders": "Pedidos",
+    "orders": "Historial de ventas",
     "shifts": "Cortes de caja",
     "cashMachineDoubts": "Cobros de la máquina en duda",
     "tpv": "Dispositivos",

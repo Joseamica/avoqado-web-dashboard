@@ -540,7 +540,7 @@
       "bank": "Dónde te depositamos",
       "bankDesc": "La CLABE de la cuenta a la que llega tu dinero.",
       "address": "Dirección de tu local",
-      "addressDesc": "La que sale en tus recibos y a donde te mandamos la terminal."
+      "addressDesc": "La que sale en tus tickets y a donde te mandamos la terminal."
     },
     "addressLabel": "Dirección del local",
     "addressPlaceholder": "Calle, número, colonia",

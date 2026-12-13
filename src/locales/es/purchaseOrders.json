@@ -520,7 +520,7 @@
     }
   },
   "autoReview": {
-    "ordersMenu": "Pedidos",
+    "ordersMenu": "Órdenes de compra",
     "pending": "Por enviar",
     "filter_other": "Por enviar ({{count}})",
     "filter_one": "Por enviar ({{count}})",

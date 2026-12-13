@@ -366,7 +366,7 @@
     "terminalTypes": {
       "tpvAndroid": "TPV Android",
       "tpvIOS": "TPV iOS",
-      "printerReceipt": "Impresora Recibos",
+      "printerReceipt": "Impresora de tickets",
       "printerKitchen": "Impresora Cocina",
       "kds": "KDS"
     },
@@ -491,8 +491,8 @@
     "showTipScreenDesc": "Muestra opciones de propina al cliente antes de procesar el pago",
     "showReviewScreen": "Mostrar pantalla de reseñas",
     "showReviewScreenDesc": "Permite al cliente dejar una reseña después del pago",
-    "showReceiptScreen": "Mostrar opciones de recibo",
-    "showReceiptScreenDesc": "Muestra opciones para enviar o imprimir recibo después del pago",
+    "showReceiptScreen": "Mostrar opciones de ticket",
+    "showReceiptScreenDesc": "Muestra opciones para enviar o imprimir el ticket después del pago",
     "requirePinLogin": "Requerir PIN para login",
     "requirePinLoginDesc": "Requiere que el personal ingrese un PIN para iniciar sesión en el terminal",
     "defaultTipPercentage": "Propina pre-seleccionada",
@@ -549,7 +549,7 @@
     "selectMerchant": "Seleccionar comercio",
     "showMerchantSelection": "Mostrar selección",
     "paymentSection": "Experiencia de Pago",
-    "paymentSectionDesc": "Configura el flujo de cobro y opciones de recibo",
+    "paymentSectionDesc": "Configura el flujo de cobro y opciones de ticket",
     "allowOfflineCardPayment": "Cobrar aunque el servidor no responda",
     "allowOfflineCardPaymentDesc": "Permite cobrar con tarjeta aunque Avoqado no esté disponible. El cobro pasa por el procesador (Blumon) y se registra al volver la conexión. Úsalo solo en terminales con red inestable.",
     "allowOfflineCardPaymentVersionGate": "Requiere TPV v2.5.0 o superior. Esta terminal tiene v{{version}}.",
@@ -1218,7 +1218,7 @@
     },
     "settings": {
       "inherit": "Usar los ajustes de la organización",
-      "inheritDesc": "Propina, recibo, PIN y pantallas igual que las otras terminales.",
+      "inheritDesc": "Propina, ticket, PIN y pantallas igual que las otras terminales.",
       "customize": "Personalizar sólo esta terminal",
       "customizeDesc": "Lo que no cambies sigue a la organización."
     },

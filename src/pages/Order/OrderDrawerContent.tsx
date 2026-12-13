@@ -77,8 +77,8 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
   if (!order) {
     return (
       <div className="p-8 text-center space-y-3">
-        <p className="text-muted-foreground">{t('detail.notFound', { defaultValue: 'Orden no encontrada' })}</p>
-        <Button onClick={onClose}>{t('detail.backToOrders', { defaultValue: 'Volver a pedidos' })}</Button>
+        <p className="text-muted-foreground">{t('detail.notFound', { defaultValue: 'Venta no encontrada' })}</p>
+        <Button onClick={onClose}>{t('detail.backToOrders', { defaultValue: 'Volver a ventas' })}</Button>
       </div>
     )
   }
@@ -139,7 +139,7 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
                 variant="outline"
                 className="text-xs px-1.5 py-0.5 bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800"
               >
-                {t('payLater.badge', { defaultValue: 'Por Cobrar' })}
+                {t('payLater.badge', { defaultValue: 'Por cobrar' })}
               </Badge>
             )}
             {isRefunded && (

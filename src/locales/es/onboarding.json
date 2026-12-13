@@ -92,7 +92,7 @@
     "form": {
       "businessName": "Nombre del Negocio",
       "businessNamePlaceholder": "Ingresa el nombre de tu negocio",
-      "businessNameHelp": "Aparecerá en recibos y materiales de cara al cliente",
+      "businessNameHelp": "Aparecerá en tickets y materiales de cara al cliente",
       "businessType": "Tipo de Negocio",
       "businessTypePlaceholder": "Selecciona el tipo de negocio",
       "address": "Dirección",

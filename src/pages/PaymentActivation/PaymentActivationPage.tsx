@@ -156,7 +156,7 @@ export default function PaymentActivationPage() {
       <Seccion
         titulo={t('paymentActivation.sections.address', { defaultValue: 'Dirección de tu local' })}
         descripcion={t('paymentActivation.sections.addressDesc', {
-          defaultValue: 'La que sale en tus recibos y a donde te mandamos la terminal.',
+          defaultValue: 'La que sale en tus tickets y a donde te mandamos la terminal.',
         })}
         hecho={direccionHecha}
       >
