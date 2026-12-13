@@ -14,6 +14,16 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import DataTable from '@/components/data-table'
 import { CheckboxFilterContent, FilterPill, FilterPillBar } from '@/components/filters'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -28,6 +38,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useOrgTeam, useOrgZones } from '@/hooks/useOrganizationConfig'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { cn, includesNormalized } from '@/lib/utils'
 import {
   getOrgTeamMemberActivity,
@@ -519,13 +530,32 @@ export default function OrgUsersPage() {
     initDetailState(selectedMember)
   }, [selectedMember, initDetailState])
 
+  // Doble clic en «Desactivar»/«Activar» (hz:4f44541a:D8): `isPending` llega en el siguiente tick y salían dos PATCH; y si el
+  // primero ya había vuelto, el mismo botón decía «Activar» y el segundo clic volvía a prender a la persona. «Desactivar» pide
+  // confirmación, como «Equipo» de la sucursal (un doble clic sólo abre la ventana), y el candado frena el clic del mismo instante.
+  // Tras guardar bien se queda medio segundo: la ventana tarda en irse y su botón todavía recibía el segundo clic (medido).
+  const [confirmarDesactivar, setConfirmarDesactivar] = useState(false)
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  // Un doble clic en «Activar»: tras la respuesta el botón ya dice «Desactivar» y el segundo clic abría su confirmación (medido en
+  // el navegador). Ese clic no cuenta si llega medio segundo después de un cambio que salió bien.
+  const cambioBienEn = useRef(0)
   const handleStatusChange = useCallback(
     (active: boolean) => {
       if (!selectedUserId || !canEditSelectedUser) return
-      updateStatusMutation.mutate({ staffId: selectedUserId, active })
+      // El aviso del error ya lo da onError; se atrapa fuera del candado para que, si falla, se abra al momento.
+      void conCandado(() =>
+        updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).then(() => {
+          cambioBienEn.current = Date.now()
+          setConfirmarDesactivar(false)
+        }),
+      ).catch(() => undefined)
     },
-    [selectedUserId, canEditSelectedUser, updateStatusMutation],
+    [selectedUserId, canEditSelectedUser, updateStatusMutation, conCandado],
   )
+  const abrirConfirmarDesactivar = useCallback(() => {
+    if (Date.now() - cambioBienEn.current < RATO_DEL_DOBLE_CLIC_MS) return
+    setConfirmarDesactivar(true)
+  }, [])
 
   const handleResetPassword = useCallback(() => {
     if (selectedUserId) {
@@ -923,7 +953,8 @@ export default function OrgUsersPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleStatusChange(false)}
+                      onClick={abrirConfirmarDesactivar}
+                      disabled={isSaving}
                       className="h-7 text-xs text-yellow-600 hover:text-yellow-700 hover:bg-yellow-500/10 dark:text-yellow-400 dark:hover:text-yellow-300 cursor-pointer"
                     >
                       <Ban className="w-3 h-3 mr-1" />
@@ -934,6 +965,7 @@ export default function OrgUsersPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => handleStatusChange(true)}
+                      disabled={isSaving}
                       className="h-7 text-xs text-green-600 hover:text-green-700 hover:bg-green-500/10 dark:text-green-400 dark:hover:text-green-300 cursor-pointer"
                     >
                       <UserCheck className="w-3 h-3 mr-1" />
@@ -1143,6 +1175,40 @@ export default function OrgUsersPage() {
           </div>
         )}
       </FullScreenModal>
+
+      {/* Confirmación de «Desactivar» (hz:4f44541a:D8): queda abierta, con el botón apagado, hasta que el servidor contesta. */}
+      {/* Mientras guarda no se cancela: cerrarla no detiene la baja y la dueña creería haberla cancelado (Codex r4 #1). */}
+      <AlertDialog open={confirmarDesactivar} onOpenChange={abierta => !updateStatusMutation.isPending && setConfirmarDesactivar(abierta)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('team:dialogs.removeTitle', { defaultValue: '¿Desactivar miembro del equipo?' })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('team:dialogs.removeDesc', {
+                firstName: selectedMember?.firstName ?? '',
+                lastName: selectedMember?.lastName ?? '',
+                defaultValue: '¿Estás seguro de que deseas desactivar a {{firstName}} {{lastName}}?',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updateStatusMutation.isPending}>
+              {t('team:dialogs.removeCancel', { defaultValue: 'Cancelar' })}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault() // se cierra cuando el servidor contesta bien, no al tocar
+                handleStatusChange(false)
+              }}
+              disabled={isSaving}
+              className="bg-amber-600 hover:bg-amber-700"
+            >
+              {updateStatusMutation.isPending
+                ? t('team:dialogs.deactivating', { defaultValue: 'Desactivando...' })
+                : t('team:dialogs.deactivateConfirm', { defaultValue: 'Desactivar' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Invite Dialog */}
       {orgVenues.length > 0 && (

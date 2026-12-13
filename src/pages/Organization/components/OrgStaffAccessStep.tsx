@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useToast } from '@/hooks/use-toast'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { includesNormalized } from '@/lib/utils'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
 import {
@@ -65,6 +66,11 @@ export default function OrgStaffAccessStep({
 
   const { data: candidates = [], isLoading } = useOrgVenueAccessCandidates(orgId, destVenueId, sourceVenueId)
   const grantMutation = useGrantOrgVenueAccess()
+  // Doble clic: `disabled={isPending}` llega en el siguiente tick y el segundo clic del mismo instante mandaba otro POST, que
+  // chocaba y le pintaba «No se pudo dar el acceso» a la dueña aunque sí quedó. Con red rápida el primero ya volvió y el botón
+  // sigue ahí mientras la ventana se cierra o el asistente revisa el destino: tras guardar bien, el candado se queda medio
+  // segundo; si falla se abre al momento (hz:4f44541a:D8).
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
   // Rows the OWNER is granting access to. Seeded from candidates who were using
   // the terminal at the source venue (pre-selected for the common migration case).
@@ -138,27 +144,29 @@ export default function OrgStaffAccessStep({
       onDone()
       return
     }
-    grantMutation.mutate(
-      {
-        orgId,
-        venueId: destVenueId,
-        grants: rows.map(r => ({ staffId: r.staffId, role: r.role, ...(r.pin ? { pin: r.pin } : {}) })),
-      },
-      {
-        onSuccess: () => {
-          toast({ title: t('terminals.staffAccess.grantedToast', { count: rows.length }) })
-          onDone()
+    void conCandado(() =>
+      grantMutation.mutateAsync(
+        {
+          orgId,
+          venueId: destVenueId,
+          grants: rows.map(r => ({ staffId: r.staffId, role: r.role, ...(r.pin ? { pin: r.pin } : {}) })),
         },
-        onError: (err: any) => {
-          // Backend returns Spanish messages (e.g. duplicate PIN) — surface verbatim.
-          toast({
-            variant: 'destructive',
-            title: t('terminals.staffAccess.grantError'),
-            description: err?.response?.data?.message ?? err?.message,
-          })
+        {
+          onSuccess: () => {
+            toast({ title: t('terminals.staffAccess.grantedToast', { count: rows.length }) })
+            onDone()
+          },
+          onError: (err: any) => {
+            // Backend returns Spanish messages (e.g. duplicate PIN) — surface verbatim.
+            toast({
+              variant: 'destructive',
+              title: t('terminals.staffAccess.grantError'),
+              description: err?.response?.data?.message ?? err?.message,
+            })
+          },
         },
-      },
-    )
+      ),
+    ).catch(() => undefined) // el aviso ya lo dio onError; fuera del candado para que, si falla, se abra al momento
   }
 
   const isSubmitting = grantMutation.isPending
