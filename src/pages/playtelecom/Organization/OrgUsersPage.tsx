@@ -1167,7 +1167,8 @@ export default function OrgUsersPage() {
       </FullScreenModal>
 
       {/* Confirmación de «Desactivar» (hz:4f44541a:D8): queda abierta, con el botón apagado, hasta que el servidor contesta. */}
-      <AlertDialog open={confirmarDesactivar} onOpenChange={setConfirmarDesactivar}>
+      {/* Mientras guarda no se cancela: cerrarla no detiene la baja y la dueña creería haberla cancelado (Codex r4 #1). */}
+      <AlertDialog open={confirmarDesactivar} onOpenChange={abierta => !updateStatusMutation.isPending && setConfirmarDesactivar(abierta)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('team:dialogs.removeTitle', { defaultValue: '¿Desactivar miembro del equipo?' })}</AlertDialogTitle>
@@ -1180,7 +1181,9 @@ export default function OrgUsersPage() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t('team:dialogs.removeCancel', { defaultValue: 'Cancelar' })}</AlertDialogCancel>
+            <AlertDialogCancel disabled={updateStatusMutation.isPending}>
+              {t('team:dialogs.removeCancel', { defaultValue: 'Cancelar' })}
+            </AlertDialogCancel>
             <AlertDialogAction
               onClick={e => {
                 e.preventDefault() // se cierra cuando el servidor contesta bien, no al tocar

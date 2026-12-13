@@ -126,6 +126,22 @@ describe('Organización › Usuarios › «Desactivar» pide confirmación', () 
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
   })
 
+  // Codex r4 #1: «Cancelar» durante «Desactivando...» cerraba la ventana y la baja seguía; la DUEÑA creía haberla cancelado.
+  it('mientras guarda no se puede cancelar: «Cancelar» apagado y la ventana no se cierra con Escape', async () => {
+    m.equipo = { team: [ana(true)] }
+    m.cambiarEstado.mockReturnValue(new Promise(() => {})) // sigue en vuelo
+    await abrirFicha()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }))
+    const dialogo = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }))
+    await waitFor(() => expect(within(dialogo).getByRole('button', { name: 'Cancelar' })).toBeDisabled())
+    fireEvent.keyDown(dialogo, { key: 'Escape' })
+    await unRato()
+
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
   it('«Cancelar» no manda nada', async () => {
     m.equipo = { team: [ana(true)] }
     await abrirFicha()
