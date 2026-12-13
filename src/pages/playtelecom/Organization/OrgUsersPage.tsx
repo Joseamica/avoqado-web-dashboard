@@ -838,7 +838,7 @@ export default function OrgUsersPage() {
             {/* User Info Card */}
             <GlassCard className="p-4">
               <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="relative shrink-0">
                     <div className="w-11 h-11 rounded-full flex items-center justify-center bg-linear-to-br from-primary/20 to-primary/5 text-sm font-semibold text-primary">
                       {selectedMember.photoUrl ? (
@@ -859,7 +859,7 @@ export default function OrgUsersPage() {
                     />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <h2 className="text-base font-semibold truncate">
                         {`${selectedMember.firstName} ${selectedMember.lastName}`.trim()}
                       </h2>
