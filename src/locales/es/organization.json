@@ -2500,5 +2500,9 @@
   "tiendas": {
     "totalSales": "Ventas · 30 días",
     "sales": "Ventas · últimos 30 días"
+  },
+  "sinPuestoEnSucursal": {
+    "title": "No tienes un puesto en «{{name}}»",
+    "description": "Eres dueña de la organización, pero para abrir esta sucursal necesitas tu puesto en ella. Agrégatelo en Equipo de esa sucursal o pídeselo a quien la administra."
   }
 }

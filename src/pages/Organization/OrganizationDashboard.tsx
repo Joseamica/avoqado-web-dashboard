@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useAbrirSucursalDeLaOrg } from '@/hooks/useAbrirSucursalDeLaOrg'
 import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -39,6 +40,7 @@ const OrganizationDashboard: React.FC = () => {
   const localeCode = getIntlLocale(i18n.language)
   const { orgId } = useParams<{ orgId: string }>()
   const navigate = useNavigate()
+  const abrirSucursal = useAbrirSucursalDeLaOrg()
   const [timeRange, setTimeRange] = useState<TimeRange>('30d')
   const { user, allVenues } = useAuth()
 
@@ -224,7 +226,7 @@ const OrganizationDashboard: React.FC = () => {
                 <div
                   key={venue.id}
                   className="rounded-xl border border-border/40 bg-muted/20 p-4 cursor-pointer hover:bg-muted/40 transition-colors"
-                  onClick={() => navigate(`/venues/${venue.slug}/home`)}
+                  onClick={() => abrirSucursal(venue, `/venues/${venue.slug}/home`)}
                 >
                   {/* Top row */}
                   <div className="flex items-center gap-3 mb-3">

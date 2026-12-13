@@ -11,6 +11,7 @@
  */
 
 import React, { useMemo } from 'react'
+import { useAbrirSucursalDeLaOrg } from '@/hooks/useAbrirSucursalDeLaOrg'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
@@ -76,6 +77,7 @@ const MetricCard: React.FC<MetricCardProps> = ({ title, value, icon: Icon, iconC
 const VisionGlobal: React.FC = () => {
   const { t } = useTranslation(['organization', 'common'])
   const navigate = useNavigate()
+  const abrirSucursal = useAbrirSucursalDeLaOrg()
   const { basePath, venues, venuesQuery, statsQuery, isLoading } = useCurrentOrganization()
   const leido = venuesQuery.data !== undefined
   const sinLeer = !leido && falloDeCarga(venuesQuery)
@@ -226,7 +228,7 @@ const VisionGlobal: React.FC = () => {
               <div
                 key={venue.id}
                 className="flex items-center justify-between p-3 rounded-xl hover:bg-muted/50 transition-colors cursor-pointer"
-                onClick={() => navigate(`/wl/venues/${venue.slug}`)}
+                onClick={() => abrirSucursal(venue, `/wl/venues/${venue.slug}`)}
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center text-sm font-medium">{index + 1}</div>

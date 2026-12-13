@@ -1,5 +1,5 @@
 import { NavUser } from '@/components/Sidebar/nav-user'
-import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
+import { canEnterOrganization, orgsDeDuenaSinSucursales } from '@/lib/permissions/organizationOwner'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
+import { orgTieneModulo } from '@/lib/modulosDeLaOrg'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { cn } from '@/lib/utils'
 import { StaffRole, Venue } from '@/types'
@@ -68,18 +69,8 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
   const { t } = useTranslation('organization')
   const navigate = useNavigate()
   const { orgId } = useParams<{ orgId: string }>()
-  const {
-    organization,
-    statsQuery,
-    isOwner: _isOwner,
-    hasSerializedInventory: serializadoEnSuPerfil,
-  } = useCurrentOrganization({
-    includeVenues: false,
-  })
-  // Los módulos de la org salen también de sus cifras: el perfil sólo trae las sucursales con ficha de quien entra, y la dueña
-  // por membresía con fichas ADMIN puede no tener ninguna con el módulo (hz:f65dda20:D4, dirección C).
-  const modulosDeLaOrg = organization?.moduleCodes
-  const hasSerializedInventory = serializadoEnSuPerfil || !!modulosDeLaOrg?.includes('SERIALIZED_INVENTORY')
+  // `hasSerializedInventory` ya mira también las cifras de la org (hz:f65dda20:D4).
+  const { organization, statsQuery, isOwner: _isOwner, hasSerializedInventory } = useCurrentOrganization({ includeVenues: false })
   const { user, allVenues } = useAuth()
   const { venue: _activeVenue, venueSlug: _venueSlug } = useCurrentVenue()
   const { isMobile } = useSidebar()
@@ -140,19 +131,23 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
     // Sort standalone venues alphabetically
     const sortedStandalone = standalone.sort((a, b) => a.name.localeCompare(b.name))
 
-    return { orgGroups: sortedGroups, standaloneVenues: sortedStandalone }
+    // Y las de dueña sin ninguna sucursal en su perfil (Codex r7 #2, hz:f65dda20:D4).
+    const sinSucursales = orgsDeDuenaSinSucursales(user, allVenues)
+      .filter(o => !groups.has(o.orgId))
+      .map(o => ({ orgId: o.orgId, orgName: o.orgName, venues: [] as Venue[], isCurrentOrg: o.orgId === orgId }))
+
+    return { orgGroups: [...sortedGroups, ...sinSucursales], standaloneVenues: sortedStandalone }
   }, [allVenues, user, orgId])
 
   // Check if user has multiple organizations
   const _hasMultipleOrgs = orgGroups.length > 1
 
   // Check if current org has white-label features enabled (any venue with WHITE_LABEL_DASHBOARD module)
-  const isWhiteLabelOrg = useMemo(() => {
-    return (
-      !!modulosDeLaOrg?.includes('WHITE_LABEL_DASHBOARD') ||
-      allVenues.some(v => v.organizationId === orgId && v.modules?.some(m => m.module?.code === 'WHITE_LABEL_DASHBOARD' && m.enabled))
-    )
-  }, [allVenues, orgId, modulosDeLaOrg])
+  // También por las cifras de la org: la dueña por membresía puede no tener ficha en la tienda con el módulo (hz:f65dda20:D4).
+  const isWhiteLabelOrg = useMemo(
+    () => orgTieneModulo(allVenues, orgId, organization?.moduleCodes, 'WHITE_LABEL_DASHBOARD'),
+    [allVenues, orgId, organization?.moduleCodes],
+  )
 
   const navigationItems = useMemo(
     () =>

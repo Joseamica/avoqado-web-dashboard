@@ -1,4 +1,5 @@
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { useAbrirSucursalDeLaOrg } from '@/hooks/useAbrirSucursalDeLaOrg'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { GlassCard } from '@/components/ui/glass-card'
@@ -34,7 +35,7 @@ import {
 } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { includesNormalized } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import type { DuplicatedVenue } from '@/services/organization.service'
@@ -67,7 +68,7 @@ const OrganizationVenues: React.FC = () => {
   const { t, i18n } = useTranslation('organization')
   const localeCode = getIntlLocale(i18n.language)
   const { orgId } = useParams<{ orgId: string }>()
-  const navigate = useNavigate()
+  const abrirSucursal = useAbrirSucursalDeLaOrg()
   const { staffInfo, user, allVenues } = useAuth()
   const [timeRange, setTimeRange] = useState<TimeRange>('30d')
   const [searchTerm, setSearchTerm] = useState('')
@@ -240,7 +241,7 @@ const OrganizationVenues: React.FC = () => {
                 venue={venue}
                 isNew={venue.id === created?.venueId}
                 formatCurrency={formatCurrency}
-                onClick={() => navigate(`/venues/${venue.slug}/home`)}
+                onClick={() => abrirSucursal(venue, `/venues/${venue.slug}/home`)}
               />
             ))}
           </div>
@@ -249,7 +250,7 @@ const OrganizationVenues: React.FC = () => {
             venues={filteredVenues}
             newVenueId={created?.venueId}
             formatCurrency={formatCurrency}
-            onNavigate={slug => navigate(`/venues/${slug}/home`)}
+            onNavigate={slug => abrirSucursal({ slug, name: filteredVenues.find(v => v.slug === slug)?.name }, `/venues/${slug}/home`)}
           />
         )}
       </div>

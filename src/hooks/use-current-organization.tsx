@@ -7,6 +7,7 @@ import { useCurrentVenue } from './use-current-venue'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
 import { StaffRole } from '@/types'
 import { useMemo } from 'react'
+import { orgTieneModulo } from '@/lib/modulosDeLaOrg'
 import { findMasterCatalogMembership, type MasterCatalogMembership } from '@/features/master-catalog/types'
 
 interface UseCurrentOrganizationReturn {
@@ -154,12 +155,11 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
   // Derive hasSerializedInventory from the auth context venues. `allVenues`
   // is populated from /auth/status and already includes `modules[]`, so we
   // avoid extra network calls. Scope: only venues inside this organization.
-  const hasSerializedInventory = useMemo(() => {
-    if (!orgId || !allVenues.length) return false
-    return allVenues.some(
-      v => v.organizationId === orgId && (v.modules ?? []).some(m => m.module.code === 'SERIALIZED_INVENTORY' && m.enabled),
-    )
-  }, [allVenues, orgId])
+  // También por las cifras de la org (`moduleCodes`): el perfil no trae las sucursales sin ficha de la dueña (hz:f65dda20:D4).
+  const hasSerializedInventory = useMemo(
+    () => orgTieneModulo(allVenues, orgId, organization?.moduleCodes, 'SERIALIZED_INVENTORY'),
+    [allVenues, orgId, organization?.moduleCodes],
+  )
 
   return {
     organization:

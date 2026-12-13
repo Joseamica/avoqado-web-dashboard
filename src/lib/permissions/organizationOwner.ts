@@ -88,3 +88,16 @@ export function enseñaLaOrgEnElSelector(
 /** ¿Es dueña de alguna organización por su membresía? Para agrupar el selector por organización como a cualquier dueña. */
 export const esDuenaDeAlgunaOrg = (user: Pick<User, 'organizationMemberships'> | null | undefined): boolean =>
   !!user?.organizationMemberships?.some(m => m.role === 'OWNER')
+
+/**
+ * Las organizaciones de las que es dueña por membresía y que no tienen ni una sucursal en su perfil: los desplegables arman
+ * sus grupos con sucursales y estas nunca salían, aunque su liga sí abre (Codex r7 #2, hz:f65dda20:D4).
+ */
+export function orgsDeDuenaSinSucursales(
+  user: Pick<User, 'organizationMemberships'> | null | undefined,
+  allVenues: OrgVenue[],
+): Array<{ orgId: string; orgName: string }> {
+  return (user?.organizationMemberships ?? [])
+    .filter(m => m.role === 'OWNER' && !allVenues.some(v => v.organizationId === m.organizationId))
+    .map(m => ({ orgId: m.organizationId, orgName: m.organizationName }))
+}

@@ -339,9 +339,13 @@ export function OrgTpvConfigSection({ orgId }: { orgId: string }) {
   const { user, activeVenue } = useAuth()
 
   // Org settings page has no venue in URL — find any venue from this org to proxy API calls
+  // De preferencia una sucursal de la org con marca blanca (la ruta la exige en la sucursal): la dueña por membresía
+  // puede tener su ficha en una sin ella (Codex r7 #6, hz:f65dda20:D4). Si la marca blanca es de la org entera, da igual.
   const venueId = useMemo(() => {
-    if (activeVenue?.organizationId === orgId) return activeVenue.id
-    return user?.venues?.find(v => v.organizationId === orgId)?.id ?? null
+    const deLaOrg = (user?.venues ?? []).filter(v => v.organizationId === orgId)
+    const conMarcaBlanca = deLaOrg.find(v => v.modules?.some(m => m.module?.code === 'WHITE_LABEL_DASHBOARD' && m.enabled))
+    if (activeVenue?.organizationId === orgId && (!conMarcaBlanca || activeVenue.id === conMarcaBlanca.id)) return activeVenue.id
+    return conMarcaBlanca?.id ?? deLaOrg[0]?.id ?? null
   }, [activeVenue, orgId, user?.venues])
 
   const orgDefaultsQuery = useOrgTpvDefaults({ venueId })

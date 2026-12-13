@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useAbrirSucursalDeLaOrg } from '@/hooks/useAbrirSucursalDeLaOrg'
 import { useTranslation } from 'react-i18next'
 import { GlassCard } from '@/components/ui/glass-card'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -15,7 +15,7 @@ interface TopVenuesRankingProps {
 
 export function TopVenuesRanking({ venues, isLoading, formatCurrency }: TopVenuesRankingProps) {
   const { t } = useTranslation('organization')
-  const navigate = useNavigate()
+  const abrirSucursal = useAbrirSucursalDeLaOrg()
 
   const getRankIcon = (rank: number) => {
     switch (rank) {
@@ -83,7 +83,7 @@ export function TopVenuesRanking({ venues, isLoading, formatCurrency }: TopVenue
               <div
                 key={venue.id}
                 className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-muted/50 cursor-pointer transition-colors"
-                onClick={() => navigate(`/venues/${venue.slug}/home`)}
+                onClick={() => abrirSucursal(venue, `/venues/${venue.slug}/home`)}
               >
                 <div className="w-6 flex justify-center shrink-0">
                   {getRankIcon(venue.rank)}

@@ -239,7 +239,8 @@ describe('OrgSidebar', () => {
     mockedUseCurrentOrganization.mockReturnValue({
       ...mockedUseCurrentOrganization(),
       organization: { name: 'Test Organization', moduleCodes: ['WHITE_LABEL_DASHBOARD', 'SERIALIZED_INVENTORY'] } as any,
-      hasSerializedInventory: false,
+      // El hook ya lo calcula con las mismas cifras (`orgTieneModulo`, probado aparte).
+      hasSerializedInventory: true,
     })
     mockedUseAuth.mockReturnValue({
       user: { role: 'ADMIN', firstName: 'Test', lastName: 'User', email: 'test@test.com', organizationMemberships: [{ organizationId: ORG_ID, role: 'OWNER' }] },

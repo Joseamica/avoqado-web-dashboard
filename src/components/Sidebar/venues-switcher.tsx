@@ -23,7 +23,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { AddVenueDialog } from './add-venue-dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
-import { canEnterOrganization, enseñaLaOrgEnElSelector, esDuenaDeAlgunaOrg } from '@/lib/permissions/organizationOwner'
+import { canEnterOrganization, enseñaLaOrgEnElSelector, esDuenaDeAlgunaOrg, orgsDeDuenaSinSucursales } from '@/lib/permissions/organizationOwner'
 import { VenueTierBadge, VenueTierBadgeById } from '@/components/venue-tier-badge'
 import { useVenuePlanTier } from '@/hooks/use-tier-feature-access'
 import { useTranslation } from 'react-i18next'
@@ -48,7 +48,8 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
   const location = useLocation()
   const { checkVenueAccess, user, switchVenue, isLoading, isAuthenticated, allVenues } = useAuth()
   const { venue: activeVenue } = useCurrentVenue()
-  const { organization, orgId, isOwner } = useCurrentOrganization()
+  // Sin la lista de tiendas de la org: el selector dibuja las del perfil y no debe disparar esa consulta (Codex r7 #8).
+  const { organization, orgId, isOwner } = useCurrentOrganization({ includeVenues: false })
   const { t } = useTranslation()
 
   const [isDialogOpen, setDialogOpen] = useState(false)
@@ -109,8 +110,12 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
         venues: group.venues.sort((a, b) => a.name.localeCompare(b.name)),
       }))
 
-    return sortedGroups
-  }, [venues, isSuperadmin, isOwner, orgId, organization?.name, user])
+    // Y las de dueña sin ninguna sucursal en su perfil: sólo su encabezado con «Ir a org» (Codex r7 #2, hz:f65dda20:D4).
+    const sinSucursales = orgsDeDuenaSinSucursales(user, allVenues)
+      .filter(o => !groups.has(o.orgId))
+      .map(o => ({ orgId: o.orgId, orgName: o.orgName, venues: [] as Array<Venue | SessionVenue> }))
+    return [...sortedGroups, ...sinSucursales]
+  }, [venues, isSuperadmin, isOwner, orgId, organization?.name, user, allVenues])
 
   // Usar el venue actual del contexto, url, localStorage, o fallback al default
   const currentVenueSlug = (() => {

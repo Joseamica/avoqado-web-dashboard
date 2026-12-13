@@ -12,8 +12,8 @@
  */
 
 import React, { useMemo, useState } from 'react'
+import { useAbrirSucursalDeLaOrg } from '@/hooks/useAbrirSucursalDeLaOrg'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -73,7 +73,7 @@ type ViewMode = 'grid' | 'list'
 
 const TiendasList: React.FC = () => {
   const { t } = useTranslation(['organization', 'common'])
-  const navigate = useNavigate()
+  const abrirSucursal = useAbrirSucursalDeLaOrg()
   const { orgId, venues, venuesQuery, statsQuery, isLoading } = useCurrentOrganization()
   const [created, setCreated] = useState<DuplicatedVenue | null>(null)
   const venueNames = useMemo(() => venues.map(v => v.name), [venues])
@@ -111,7 +111,7 @@ const TiendasList: React.FC = () => {
 
   // Navigate to venue
   const handleVenueClick = (slug: string) => {
-    navigate(`/wl/venues/${slug}`)
+    abrirSucursal({ slug, name: venues.find(v => v.slug === slug)?.name }, `/wl/venues/${slug}`)
   }
 
   // Aggregate stats
