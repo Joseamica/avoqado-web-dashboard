@@ -19,6 +19,16 @@ import { useAuth } from '@/context/AuthContext'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -51,6 +61,8 @@ export default function OrgGoalConfigSection() {
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingGoal, setEditingGoal] = useState<OrgGoal | null>(null)
+  // La meta vale para TODAS las sucursales sin meta propia: borrarla pide confirmación (hz:e2ddd08c:D1).
+  const [goalToDelete, setGoalToDelete] = useState<OrgGoal | null>(null)
 
   const { data: orgGoals, isLoading } = useOrgConfigGoals({ enabled: hasPermission })
   const createMutation = useCreateOrgConfigGoal()
@@ -83,17 +95,16 @@ export default function OrgGoalConfigSection() {
     [form],
   )
 
-  const handleDelete = useCallback(
-    async (goalId: string) => {
-      try {
-        await deleteMutation.mutateAsync(goalId)
-        toast({ title: t('playtelecom:supervisor.orgGoals.deleteSuccess') })
-      } catch (error) {
-        toast({ title: mensajeDelServidor4xx(error) ?? t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
-      }
-    },
-    [deleteMutation, toast, t],
-  )
+  const handleConfirmDelete = useCallback(async () => {
+    if (!goalToDelete || deleteMutation.isPending) return
+    try {
+      await deleteMutation.mutateAsync(goalToDelete.id)
+      toast({ title: t('playtelecom:supervisor.orgGoals.deleteSuccess') })
+      setGoalToDelete(null)
+    } catch (error) {
+      toast({ title: mensajeDelServidor4xx(error) ?? t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
+    }
+  }, [goalToDelete, deleteMutation, toast, t])
 
   const onSubmit = async (data: OrgGoalFormData) => {
     try {
@@ -131,11 +142,15 @@ export default function OrgGoalConfigSection() {
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Building2 className="w-4 h-4 text-primary" />
-            <h4 className="text-xs font-bold text-muted-foreground uppercase">
-              {t('playtelecom:supervisor.orgGoals.title')}
-            </h4>
+            <h4 className="text-xs font-bold text-muted-foreground uppercase">{t('playtelecom:supervisor.orgGoals.title')}</h4>
           </div>
-          <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-primary hover:text-primary/80 hover:bg-primary/10" onClick={handleOpenCreate} disabled={soloLectura}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-[10px] text-primary hover:text-primary/80 hover:bg-primary/10"
+            onClick={handleOpenCreate}
+            disabled={soloLectura}
+          >
             <Plus className="w-3 h-3 mr-1" />
             {t('playtelecom:supervisor.goalDialog.createGoal')}
           </Button>
@@ -156,7 +171,10 @@ export default function OrgGoalConfigSection() {
         ) : activeGoals.length > 0 ? (
           <div className="space-y-2">
             {activeGoals.map(goal => (
-              <div key={goal.id} className="flex items-center justify-between rounded-lg bg-background/50 px-3 py-2 border border-border/50">
+              <div
+                key={goal.id}
+                className="flex items-center justify-between rounded-lg bg-background/50 px-3 py-2 border border-border/50"
+              >
                 <div className="flex items-center gap-3">
                   <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
                     {t('playtelecom:supervisor.orgGoals.source.organization')}
@@ -168,7 +186,14 @@ export default function OrgGoalConfigSection() {
                   <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleOpenEdit(goal)} disabled={soloLectura}>
                     <Pencil className="w-3 h-3" />
                   </Button>
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-300" onClick={() => handleDelete(goal.id)} disabled={soloLectura}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0 text-red-400 hover:text-red-300"
+                    onClick={() => setGoalToDelete(goal)}
+                    disabled={soloLectura}
+                    aria-label={t('playtelecom:supervisor.orgGoals.deleteConfirmAction')}
+                  >
                     <Trash2 className="w-3 h-3" />
                   </Button>
                 </div>
@@ -182,6 +207,37 @@ export default function OrgGoalConfigSection() {
           </div>
         )}
       </GlassCard>
+
+      <AlertDialog open={!!goalToDelete} onOpenChange={open => !open && !deleteMutation.isPending && setGoalToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('playtelecom:supervisor.orgGoals.deleteConfirmTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {goalToDelete &&
+                t('playtelecom:supervisor.orgGoals.deleteConfirmDescription', {
+                  periodo: periodLabel(goalToDelete.period).toLowerCase(),
+                  valor: formatGoalValue(goalToDelete),
+                })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
+              {t('playtelecom:supervisor.goalDialog.cancel', { defaultValue: 'Cancelar' })}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteMutation.isPending}
+              onClick={e => {
+                e.preventDefault() // se cierra sólo cuando el servidor confirma
+                void handleConfirmDelete()
+              }}
+            >
+              {deleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              {t('playtelecom:supervisor.orgGoals.deleteConfirmAction')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Create/Edit Org Goal Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -209,8 +265,12 @@ export default function OrgGoalConfigSection() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="AMOUNT">{t('playtelecom:supervisor.goalDialog.goalTypes.AMOUNT', { defaultValue: 'Monto ($)' })}</SelectItem>
-                        <SelectItem value="QUANTITY">{t('playtelecom:supervisor.goalDialog.goalTypes.QUANTITY', { defaultValue: 'Cantidad de ventas' })}</SelectItem>
+                        <SelectItem value="AMOUNT">
+                          {t('playtelecom:supervisor.goalDialog.goalTypes.AMOUNT', { defaultValue: 'Monto ($)' })}
+                        </SelectItem>
+                        <SelectItem value="QUANTITY">
+                          {t('playtelecom:supervisor.goalDialog.goalTypes.QUANTITY', { defaultValue: 'Cantidad de ventas' })}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -231,7 +291,9 @@ export default function OrgGoalConfigSection() {
                     </FormLabel>
                     <FormControl>
                       <div className="relative">
-                        {watchGoalType !== 'QUANTITY' && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>}
+                        {watchGoalType !== 'QUANTITY' && (
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                        )}
                         <Input
                           type="number"
                           className={watchGoalType !== 'QUANTITY' ? 'pl-7' : ''}
@@ -263,9 +325,15 @@ export default function OrgGoalConfigSection() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="DAILY">{t('playtelecom:supervisor.goalDialog.periods.DAILY', { defaultValue: 'Diario' })}</SelectItem>
-                        <SelectItem value="WEEKLY">{t('playtelecom:supervisor.goalDialog.periods.WEEKLY', { defaultValue: 'Semanal' })}</SelectItem>
-                        <SelectItem value="MONTHLY">{t('playtelecom:supervisor.goalDialog.periods.MONTHLY', { defaultValue: 'Mensual' })}</SelectItem>
+                        <SelectItem value="DAILY">
+                          {t('playtelecom:supervisor.goalDialog.periods.DAILY', { defaultValue: 'Diario' })}
+                        </SelectItem>
+                        <SelectItem value="WEEKLY">
+                          {t('playtelecom:supervisor.goalDialog.periods.WEEKLY', { defaultValue: 'Semanal' })}
+                        </SelectItem>
+                        <SelectItem value="MONTHLY">
+                          {t('playtelecom:supervisor.goalDialog.periods.MONTHLY', { defaultValue: 'Mensual' })}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />

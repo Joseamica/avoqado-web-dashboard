@@ -494,6 +494,9 @@
       "revertConfirm": "¿Eliminar la meta personalizada? La tienda heredará la meta de organización.",
       "success": "Meta de organización guardada",
       "deleteSuccess": "Meta de organización eliminada",
+      "deleteConfirmTitle": "¿Borrar la meta de la organización?",
+      "deleteConfirmDescription": "Se borrará la meta {{periodo}} de {{valor}} de todas las sucursales que no tienen meta propia. Puedes volver a crearla después.",
+      "deleteConfirmAction": "Borrar",
       "error": "Error al guardar la meta de organización"
     },
     "tabs": {

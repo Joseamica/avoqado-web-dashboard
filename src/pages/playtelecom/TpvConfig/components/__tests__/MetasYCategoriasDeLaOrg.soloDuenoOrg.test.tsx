@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,7 +9,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  * sólo lectura, con el porqué. Un 4xx del servidor sale en el toast con su mensaje.
  */
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o?.valor ? `${key} ${o.periodo} ${o.valor}` : key) }),
+}))
 const auth: { user: any } = { user: null }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
@@ -47,6 +49,15 @@ function conConsultas(ui: React.ReactElement) {
 
 beforeEach(() => vi.clearAllMocks())
 
+/** Toca el bote de basura de la meta y luego «Borrar» en la ventana de confirmación. */
+function confirmarBorrado() {
+  const botones = screen.getAllByRole('button')
+  fireEvent.click(botones[botones.length - 1])
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', { name: 'playtelecom:supervisor.orgGoals.deleteConfirmAction' }),
+  )
+}
+
 describe('Metas de la organización — sólo el dueño de la org las cambia', () => {
   it('🔴 la dueña de UNA tienda las ve en sólo lectura, con el porqué', () => {
     auth.user = DUENA_DE_TIENDA
@@ -68,8 +79,7 @@ describe('Metas de la organización — sólo el dueño de la org las cambia', (
     auth.user = DUENA_DE_LA_ORG
     borrarMeta.mockRejectedValue({ response: { status: 403, data: { message: 'Sólo el dueño de la organización…' } } })
     render(<OrgGoalConfigSection />)
-    const botones = screen.getAllByRole('button')
-    fireEvent.click(botones[botones.length - 1]) // borrar la meta
+    confirmarBorrado()
 
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Sólo el dueño de la organización…', variant: 'destructive' })),
@@ -80,10 +90,45 @@ describe('Metas de la organización — sólo el dueño de la org las cambia', (
     auth.user = DUENA_DE_LA_ORG
     borrarMeta.mockRejectedValue(new Error('Network Error'))
     render(<OrgGoalConfigSection />)
+    confirmarBorrado()
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'playtelecom:supervisor.orgGoals.error' })))
+  })
+})
+
+describe('Borrar una meta de la organización pide confirmación (hz:e2ddd08c:D1)', () => {
+  it('🔴 el bote de basura NO borra: abre la ventana con el monto y el periodo', () => {
+    auth.user = DUENA_DE_LA_ORG
+    render(<OrgGoalConfigSection />)
     const botones = screen.getAllByRole('button')
     fireEvent.click(botones[botones.length - 1])
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'playtelecom:supervisor.orgGoals.error' })))
+    const ventana = screen.getByRole('alertdialog')
+    expect(within(ventana).getByText(/deleteConfirmDescription .* \$15,000/)).toBeInTheDocument()
+    expect(borrarMeta).not.toHaveBeenCalled()
+  })
+
+  it('«Cancelar» no borra nada', () => {
+    auth.user = DUENA_DE_LA_ORG
+    render(<OrgGoalConfigSection />)
+    const botones = screen.getAllByRole('button')
+    fireEvent.click(botones[botones.length - 1])
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'playtelecom:supervisor.goalDialog.cancel' }))
+
+    expect(borrarMeta).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('«Borrar» borra esa meta, avisa y cierra la ventana', async () => {
+    auth.user = DUENA_DE_LA_ORG
+    borrarMeta.mockResolvedValue(undefined)
+    render(<OrgGoalConfigSection />)
+    confirmarBorrado()
+
+    await waitFor(() => expect(borrarMeta).toHaveBeenCalledWith('meta-1'))
+    expect(borrarMeta).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'playtelecom:supervisor.orgGoals.deleteSuccess' }))
   })
 })
 
