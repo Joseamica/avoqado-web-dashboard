@@ -272,12 +272,12 @@ export default function TeamId() {
           <div className="flex items-center gap-4">
             <div className="h-10 w-10 bg-muted rounded-full" />
             <div className="h-14 w-14 bg-muted rounded-full" />
-            <div className="space-y-2">
-              <div className="h-6 bg-muted rounded w-48" />
-              <div className="h-4 bg-muted rounded w-72" />
+            <div className="space-y-2 min-w-0">
+              <div className="h-6 bg-muted rounded w-48 max-w-full" />
+              <div className="h-4 bg-muted rounded w-72 max-w-full" />
             </div>
           </div>
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[...Array(4)].map((_, i) => (
               <div key={i} className="h-24 bg-muted rounded-xl" />
             ))}
@@ -382,8 +382,8 @@ export default function TeamId() {
     <div className="p-6">
       <AvisoDeCarga query={memberQuery} hayDatos />
       {/* ─── Header ─────────────────────────────────────── */}
-      <div className="flex items-start justify-between mb-8">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-8">
+        <div className="flex items-center gap-4 min-w-0">
           <Button variant="ghost" size="icon" onClick={handleGoBack} className="cursor-pointer shrink-0">
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -391,7 +391,7 @@ export default function TeamId() {
             {memberDetails.firstName[0]}
             {memberDetails.lastName[0]}
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-2xl font-bold">
                 {memberDetails.firstName} {memberDetails.lastName}
@@ -404,8 +404,8 @@ export default function TeamId() {
               </Badge>
             </div>
             <div className="flex items-center gap-4 mt-1.5 text-sm text-muted-foreground flex-wrap">
-              <span className="flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5" />
+              <span className="flex items-center gap-1.5 [overflow-wrap:anywhere]">
+                <Mail className="h-3.5 w-3.5 shrink-0" />
                 {correoParaMostrar(memberDetails.email, !!memberDetails.pin)}
               </span>
               <span className="flex items-center gap-1.5">
@@ -465,7 +465,7 @@ export default function TeamId() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={handleDownloadReport} className="cursor-pointer">
             <Download className="h-4 w-4 mr-2" />
             {t('actions.download', { defaultValue: 'Descargar' })}
@@ -507,15 +507,16 @@ export default function TeamId() {
       </div>
 
       {/* ─── KPI Cards ──────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+      {/* @container: el icono va arriba o al lado según el ancho de LA TARJETA, no el de la ventana (con el menú lateral abierto una ventana ancha da tarjetas angostas); la cifra encoge con la tarjeta (13cqw, de 16 a 24 px) para que 7 dígitos quepan */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
+          <CardContent className="@container p-4 sm:p-5">
+            <div className="flex flex-col-reverse items-start gap-2 @[12rem]:flex-row @[12rem]:items-center @[12rem]:justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">{t('detail.kpis.totalSales')}</p>
-                <p className="text-2xl font-bold mt-1">{formatCurrency(memberDetails.totalSales)}</p>
+                <p className="text-[length:clamp(1rem,13cqw,1.5rem)] font-bold mt-1">{formatCurrency(memberDetails.totalSales)}</p>
               </div>
-              <div className="h-10 w-10 rounded-xl bg-green-500/10 flex items-center justify-center">
+              <div className="h-10 w-10 shrink-0 rounded-xl bg-green-500/10 flex items-center justify-center">
                 <DollarSign className="h-5 w-5 text-green-500" />
               </div>
             </div>
@@ -523,13 +524,15 @@ export default function TeamId() {
         </Card>
 
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
+          <CardContent className="@container p-4 sm:p-5">
+            <div className="flex flex-col-reverse items-start gap-2 @[12rem]:flex-row @[12rem]:items-center @[12rem]:justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">{t('detail.kpis.totalOrders')}</p>
-                <p className="text-2xl font-bold mt-1">{Number(memberDetails.totalOrders).toLocaleString(locale)}</p>
+                <p className="text-[length:clamp(1rem,13cqw,1.5rem)] font-bold mt-1">
+                  {Number(memberDetails.totalOrders).toLocaleString(locale)}
+                </p>
               </div>
-              <div className="h-10 w-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
+              <div className="h-10 w-10 shrink-0 rounded-xl bg-blue-500/10 flex items-center justify-center">
                 <ShoppingCart className="h-5 w-5 text-blue-500" />
               </div>
             </div>
@@ -537,13 +540,13 @@ export default function TeamId() {
         </Card>
 
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
+          <CardContent className="@container p-4 sm:p-5">
+            <div className="flex flex-col-reverse items-start gap-2 @[12rem]:flex-row @[12rem]:items-center @[12rem]:justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">{t('detail.kpis.totalTips', { defaultValue: 'Propinas' })}</p>
-                <p className="text-2xl font-bold mt-1">{formatCurrency(memberDetails.totalTips)}</p>
+                <p className="text-[length:clamp(1rem,13cqw,1.5rem)] font-bold mt-1">{formatCurrency(memberDetails.totalTips)}</p>
               </div>
-              <div className="h-10 w-10 rounded-xl bg-purple-500/10 flex items-center justify-center">
+              <div className="h-10 w-10 shrink-0 rounded-xl bg-purple-500/10 flex items-center justify-center">
                 <TrendingUp className="h-5 w-5 text-purple-500" />
               </div>
             </div>
@@ -551,13 +554,15 @@ export default function TeamId() {
         </Card>
 
         <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
+          <CardContent className="@container p-4 sm:p-5">
+            <div className="flex flex-col-reverse items-start gap-2 @[12rem]:flex-row @[12rem]:items-center @[12rem]:justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">{t('detail.kpis.avgRating')}</p>
-                <p className="text-2xl font-bold mt-1">{memberDetails.averageRating > 0 ? memberDetails.averageRating.toFixed(1) : '—'}</p>
+                <p className="text-[length:clamp(1rem,13cqw,1.5rem)] font-bold mt-1">
+                  {memberDetails.averageRating > 0 ? memberDetails.averageRating.toFixed(1) : '—'}
+                </p>
               </div>
-              <div className="h-10 w-10 rounded-xl bg-yellow-500/10 flex items-center justify-center">
+              <div className="h-10 w-10 shrink-0 rounded-xl bg-yellow-500/10 flex items-center justify-center">
                 <Star className="h-5 w-5 text-yellow-500" />
               </div>
             </div>
