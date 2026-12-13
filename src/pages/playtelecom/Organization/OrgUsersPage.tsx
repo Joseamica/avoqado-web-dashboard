@@ -28,6 +28,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useOrgTeam, useOrgZones } from '@/hooks/useOrganizationConfig'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
+import { useCandado } from '@/lib/llaveDeEnvio'
 import { cn, includesNormalized } from '@/lib/utils'
 import {
   getOrgTeamMemberActivity,
@@ -218,8 +219,12 @@ export default function OrgUsersPage() {
             : t('playtelecom:users.userDeactivated', { defaultValue: 'Usuario desactivado' }),
         })
       }
-      queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
-      queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'activity'] })
+      // Se devuelve la recarga: el botón sigue apagado hasta que la lista enseña el estado nuevo (si no, en ese rato seguía
+      // diciendo «Desactivar» y otro clic mandaba otro PATCH; hz:4f44541a:D8).
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] }),
+        queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'activity'] }),
+      ])
     },
     onError: (error: any) => {
       const msg = error?.response?.data?.message || t('playtelecom:users.statusUpdateError', { defaultValue: 'Error al cambiar estado' })
@@ -519,12 +524,15 @@ export default function OrgUsersPage() {
     initDetailState(selectedMember)
   }, [selectedMember, initDetailState])
 
+  // Doble clic en «Desactivar»/«Activar»: `isPending` llega en el siguiente tick; sin el candado salían dos PATCH y dos renglones
+  // en la bitácora (hz:4f44541a:D8).
+  const conCandado = useCandado()
   const handleStatusChange = useCallback(
     (active: boolean) => {
       if (!selectedUserId || !canEditSelectedUser) return
-      updateStatusMutation.mutate({ staffId: selectedUserId, active })
+      void conCandado(() => updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).catch(() => undefined))
     },
-    [selectedUserId, canEditSelectedUser, updateStatusMutation],
+    [selectedUserId, canEditSelectedUser, updateStatusMutation, conCandado],
   )
 
   const handleResetPassword = useCallback(() => {
@@ -924,6 +932,7 @@ export default function OrgUsersPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => handleStatusChange(false)}
+                      disabled={isSaving}
                       className="h-7 text-xs text-yellow-600 hover:text-yellow-700 hover:bg-yellow-500/10 dark:text-yellow-400 dark:hover:text-yellow-300 cursor-pointer"
                     >
                       <Ban className="w-3 h-3 mr-1" />
@@ -934,6 +943,7 @@ export default function OrgUsersPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => handleStatusChange(true)}
+                      disabled={isSaving}
                       className="h-7 text-xs text-green-600 hover:text-green-700 hover:bg-green-500/10 dark:text-green-400 dark:hover:text-green-300 cursor-pointer"
                     >
                       <UserCheck className="w-3 h-3 mr-1" />

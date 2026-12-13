@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -105,9 +105,14 @@ function mockCandidates(list: OrgVenueAccessCandidate[]) {
 
 let mutateImpl: ReturnType<typeof vi.fn>
 
-function mockMutation(impl?: (vars: any, opts: any) => void) {
+function mockMutation(impl?: (vars: any, opts: any) => unknown) {
   mutateImpl = vi.fn(impl ?? (() => {}))
-  mockedGrant.mockReturnValue({ mutate: mutateImpl, isPending: false } as any)
+  // `mutate` y `mutateAsync` pasan por el mismo espía: se cuenta cada petición, la mande quien la mande.
+  mockedGrant.mockReturnValue({
+    mutate: mutateImpl,
+    mutateAsync: (vars: any, opts: any) => Promise.resolve(mutateImpl(vars, opts)),
+    isPending: false,
+  } as any)
 }
 
 // ─── Tests ─────────────────────────────────────────────────────
@@ -253,5 +258,37 @@ describe('OrgStaffAccessStep', () => {
     await userEvent.click(campo)
     await userEvent.paste('1234-567890')
     expect(campo.value).toBe('1234567890')
+  })
+
+  // hz:4f44541a:D8 — doble clic: salían dos POST; el segundo chocaba en el SERVIDOR y a la DUEÑA le salía «No se pudo dar el
+  // acceso» aunque sí quedó. `isPending` llega en el siguiente tick: el candado síncrono frena el clic del mismo instante.
+  it('doble clic en «Dar acceso» manda UNA petición', () => {
+    mockCandidates([sourcePerson])
+    mockMutation(() => new Promise(() => {})) // sigue en vuelo
+    render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
+
+    const boton = screen.getByText('terminals.staffAccess.grantAndContinue')
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+
+    expect(mutateImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falla, la DUEÑA puede volver a intentarlo (el candado se suelta) y ve el motivo', async () => {
+    mockCandidates([sourcePerson])
+    const error = { response: { data: { message: 'Este PIN ya está en uso en esta sucursal' } } }
+    mockMutation((_, opts) => {
+      opts.onError?.(error)
+      return Promise.reject(error)
+    })
+    render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
+
+    const boton = screen.getByText('terminals.staffAccess.grantAndContinue')
+    fireEvent.click(boton)
+    await waitFor(() => expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ description: error.response.data.message })))
+    await new Promise(r => setTimeout(r, 0))
+    fireEvent.click(boton)
+
+    expect(mutateImpl).toHaveBeenCalledTimes(2)
   })
 })
