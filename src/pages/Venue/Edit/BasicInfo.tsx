@@ -44,6 +44,7 @@ import { CashReconciliationSetting } from './components/CashReconciliationSettin
 import { CashRoundingSetting } from './components/CashRoundingSetting'
 import { ExchangesSetting, StoreCreditSetting } from './components/ExchangesSetting'
 import { ManagerPinOverrideSetting } from './components/ManagerPinOverrideSetting'
+import { CorteQueCuadraSetting } from './components/CorteQueCuadraSetting'
 import { DiscountReasonsSetting } from './components/DiscountReasonsSetting'
 
 const LEGACY_BUSINESS_TYPE_MAP: Record<string, BusinessType> = {
@@ -1244,6 +1245,12 @@ export default function BasicInfo() {
                 {venueId && (
                   <div className="mt-3">
                     <ManagerPinOverrideSetting venueId={venueId} storedSetting={venue.settings?.managerPinOverrideEnabled ?? false} />
+                  </div>
+                )}
+                {/* hz:80ad6cb1:D1 corte que cuadra con el banco: core, todos los planes, nace apagado. */}
+                {venueId && (
+                  <div className="mt-3">
+                    <CorteQueCuadraSetting venueId={venueId} storedSetting={venue.settings?.corteQueCuadraEnabled ?? false} />
                   </div>
                 )}
                 {/* Redondeo de efectivo (27-nov): core, todos los planes, nace «Apagado»; el POS sólo lo lee. */}
