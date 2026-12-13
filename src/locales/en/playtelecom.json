@@ -493,6 +493,7 @@
       "revertToOrg": "Revert to organization",
       "revertConfirm": "Delete the custom goal? The store will inherit the organization goal.",
       "success": "Organization goal saved",
+      "deleteError": "Could not delete the organization goal",
       "deleteSuccess": "Organization goal deleted",
       "deleteConfirmTitle": "Delete the organization goal?",
       "deleteConfirmDescription": "The {{valor}} · {{periodo}} goal will be removed from every store without its own goal. You can create it again later.",

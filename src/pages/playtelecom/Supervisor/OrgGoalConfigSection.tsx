@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { mensajeDelServidor4xx } from '@/utils/apiError'
+import { Currency } from '@/utils/currency'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import {
   AlertDialog,
@@ -117,7 +118,7 @@ export default function OrgGoalConfigSection() {
       borradaRef.current = true
       setGoalToDeleteId(actual => (actual === goalId ? null : actual))
     } catch (error) {
-      toast({ title: mensajeDelServidor4xx(error) ?? t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
+      toast({ title: mensajeDelServidor4xx(error) ?? t('playtelecom:supervisor.orgGoals.deleteError'), variant: 'destructive' })
     } finally {
       borrandoRef.current = false
     }
@@ -146,7 +147,7 @@ export default function OrgGoalConfigSection() {
 
   const formatGoalValue = (goal: OrgGoal) => {
     if (goal.goalType === 'QUANTITY') return t('playtelecom:supervisor.orgGoals.salesCount', { count: goal.goal })
-    return `$${goal.goal.toLocaleString()}`
+    return Currency(goal.goal)
   }
 
   const periodLabel = (period: string) => t(`playtelecom:supervisor.goalDialog.periods.${period}`, { defaultValue: period })

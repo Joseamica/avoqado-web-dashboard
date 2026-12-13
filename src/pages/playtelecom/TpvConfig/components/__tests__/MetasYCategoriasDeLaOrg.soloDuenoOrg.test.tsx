@@ -90,13 +90,15 @@ describe('Metas de la organización — sólo el dueño de la org las cambia', (
     )
   })
 
-  it('regresión: sin respuesta del servidor queda el mensaje genérico', async () => {
+  it('sin respuesta del servidor dice que no se pudo BORRAR (no «guardar»; full-testing D1)', async () => {
     auth.user = DUENA_DE_LA_ORG
     borrarMeta.mockRejectedValue(new Error('Network Error'))
     render(<OrgGoalConfigSection />)
     confirmarBorrado()
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'playtelecom:supervisor.orgGoals.error' })))
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'playtelecom:supervisor.orgGoals.deleteError' })),
+    )
   })
 })
 
@@ -110,6 +112,13 @@ describe('Borrar una meta de la organización pide confirmación (hz:e2ddd08c:D1
     const ventana = screen.getByRole('alertdialog')
     expect(within(ventana).getByText(/deleteConfirmDescription .* \$15,000/)).toBeInTheDocument()
     expect(borrarMeta).not.toHaveBeenCalled()
+  })
+
+  it('el monto va con sus dos decimales ($15,000.50, no $15,000.5; full-testing D1)', () => {
+    auth.user = DUENA_DE_LA_ORG
+    metas = [{ ...META, goal: 15000.5 }]
+    render(<OrgGoalConfigSection />)
+    expect(screen.getByText(/\$15,000\.50/)).toBeInTheDocument()
   })
 
   it('«Cancelar» no borra nada', () => {
