@@ -38,7 +38,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useOrgTeam, useOrgZones } from '@/hooks/useOrganizationConfig'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
-import { useCandado } from '@/lib/llaveDeEnvio'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { cn, includesNormalized } from '@/lib/utils'
 import {
   getOrgTeamMemberActivity,
@@ -533,17 +533,16 @@ export default function OrgUsersPage() {
   // Doble clic en «Desactivar»/«Activar» (hz:4f44541a:D8): `isPending` llega en el siguiente tick y salían dos PATCH; y si el
   // primero ya había vuelto, el mismo botón decía «Activar» y el segundo clic volvía a prender a la persona. «Desactivar» pide
   // confirmación, como «Equipo» de la sucursal (un doble clic sólo abre la ventana), y el candado frena el clic del mismo instante.
+  // Tras guardar bien se queda medio segundo: la ventana tarda en irse y su botón todavía recibía el segundo clic (medido).
   const [confirmarDesactivar, setConfirmarDesactivar] = useState(false)
-  const conCandado = useCandado()
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const handleStatusChange = useCallback(
     (active: boolean) => {
       if (!selectedUserId || !canEditSelectedUser) return
+      // El aviso del error ya lo da onError; se atrapa fuera del candado para que, si falla, se abra al momento.
       void conCandado(() =>
-        updateStatusMutation
-          .mutateAsync({ staffId: selectedUserId, active })
-          .then(() => setConfirmarDesactivar(false))
-          .catch(() => undefined),
-      )
+        updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).then(() => setConfirmarDesactivar(false)),
+      ).catch(() => undefined)
     },
     [selectedUserId, canEditSelectedUser, updateStatusMutation, conCandado],
   )
