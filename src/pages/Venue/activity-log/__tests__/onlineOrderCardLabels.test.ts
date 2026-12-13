@@ -51,7 +51,7 @@ describe('bitácora: tarjeta en línea de pedidos en línea', () => {
   it('las etiquetas en español son las del contrato', () => {
     const { actions } = (es as unknown as Bitacora).activityLog
     expect(actions.ONLINE_ORDER_CARD_CAPTURED_OUTSIDE).toBe(
-      'Tarjeta cobrada fuera de Avoqado (antes de ser pedido, o en un pedido rechazado/vencido/cancelado): devolverla',
+      'Tarjeta cobrada fuera de Avoqado (antes de ser pedido, o en un pedido rechazado/vencido/cancelado): reembolsarla',
     )
     expect(actions.ONLINE_ORDER_CARD_REFUND_REVERSED).toBe('El reembolso falló después: reembolsar por otro medio')
   })

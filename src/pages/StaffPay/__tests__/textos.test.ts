@@ -306,10 +306,10 @@ describe('textos de pago por servicio', () => {
         cuando: cuandoSeDescuenta(tEs, alCerrar.seDescuenta, nombre),
       }),
     ).toBe(
-      'Carla QA tiene −$50.00 en devoluciones que se descontarán solas al cerrar el periodo de octubre de 2026. Si este ajuste es por eso, no lo registres.',
+      'Carla QA tiene −$50.00 en reembolsos que se descontarán solos al cerrar el periodo de octubre de 2026. Si este ajuste es por eso, no lo registres.',
     )
     expect(tEs('manualAdjust.pendingMany', { persona: 'Carla QA', monto: '−$80.00' })).toBe(
-      'Carla QA tiene −$80.00 en devoluciones que se descontarán solas. Si este ajuste es por eso, no lo registres:',
+      'Carla QA tiene −$80.00 en reembolsos que se descontarán solos. Si este ajuste es por eso, no lo registres:',
     )
   })
 
@@ -332,7 +332,7 @@ describe('textos de pago por servicio', () => {
     // Resolución 16 (progress.md: «E5b debe decir cobros o devoluciones»), con el verbo que concuerda.
     expect(tEs('close.commissionsToReview', { count: 1 })).toBe('1 cobro o reembolso con comisión por revisar: no entra hasta resolverlo.')
     expect(tEs('close.commissionsToReview', { count: 2 })).toBe(
-      '2 cobros o devoluciones con comisión por revisar: no entran hasta resolverlas.',
+      '2 cobros o reembolsos con comisión por revisar: no entran hasta resolverlos.',
     )
     expect(tEs('close.empty')).toBe('No hay nada que pagar en este periodo: se cierra en $0.')
     // El bloqueo en rojo, según haya otra sede con plan (diseño r4.7), con el verbo que concuerda.

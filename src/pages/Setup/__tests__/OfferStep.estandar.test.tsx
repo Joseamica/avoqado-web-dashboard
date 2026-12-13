@@ -519,7 +519,7 @@ describe('viñetas de los planes según el giro', () => {
     expect(await vinetas('PRO')).toEqual([
       'Cobra con tarjeta y efectivo',
       'Usuarios ilimitados',
-      'Corte y arqueo de caja',
+      'Corte de caja y conteo de efectivo',
       'Lealtad, promociones y reservas',
     ])
     expect(await vinetas('PREMIUM')).toContain('Control de inventario')
