@@ -170,6 +170,28 @@ describe('Organización › Usuarios › doble clic en «Activar»', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Activar' })).toBeDisabled())
   })
 
+  it('el segundo clic que cae en «Desactivar» justo tras activar no abre su confirmación; un clic después sí', async () => {
+    // Medido en el navegador: con la red rápida la respuesta llega entre los dos clics, el botón ya dice «Desactivar» y el segundo
+    // clic abría «¿Desactivar miembro del equipo?» (la dueña podía confirmar lo contrario de lo que quiso).
+    m.equipo = { team: [ana(false)] }
+    m.cambiarEstado.mockImplementation(async () => {
+      m.equipo = { team: [ana(true)] }
+      return { success: true }
+    })
+    await abrirFicha()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Activar' }))
+    const desactivar = await screen.findByRole('button', { name: 'Desactivar' })
+    fireEvent.click(desactivar) // el segundo clic del doble clic
+    await unRato()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+
+    await new Promise(r => setTimeout(r, 600))
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivar' })) // un clic deliberado, después
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
+    expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
+  })
+
   it('si falla, se vuelve a poder (el candado se suelta)', async () => {
     m.equipo = { team: [ana(false)] }
     m.cambiarEstado.mockRejectedValueOnce({ response: { status: 500, data: { message: 'falló' } } })

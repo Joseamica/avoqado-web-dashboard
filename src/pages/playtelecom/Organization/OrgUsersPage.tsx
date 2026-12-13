@@ -536,16 +536,26 @@ export default function OrgUsersPage() {
   // Tras guardar bien se queda medio segundo: la ventana tarda en irse y su botón todavía recibía el segundo clic (medido).
   const [confirmarDesactivar, setConfirmarDesactivar] = useState(false)
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  // Un doble clic en «Activar»: tras la respuesta el botón ya dice «Desactivar» y el segundo clic abría su confirmación (medido en
+  // el navegador). Ese clic no cuenta si llega medio segundo después de un cambio que salió bien.
+  const cambioBienEn = useRef(0)
   const handleStatusChange = useCallback(
     (active: boolean) => {
       if (!selectedUserId || !canEditSelectedUser) return
       // El aviso del error ya lo da onError; se atrapa fuera del candado para que, si falla, se abra al momento.
       void conCandado(() =>
-        updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).then(() => setConfirmarDesactivar(false)),
+        updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).then(() => {
+          cambioBienEn.current = Date.now()
+          setConfirmarDesactivar(false)
+        }),
       ).catch(() => undefined)
     },
     [selectedUserId, canEditSelectedUser, updateStatusMutation, conCandado],
   )
+  const abrirConfirmarDesactivar = useCallback(() => {
+    if (Date.now() - cambioBienEn.current < RATO_DEL_DOBLE_CLIC_MS) return
+    setConfirmarDesactivar(true)
+  }, [])
 
   const handleResetPassword = useCallback(() => {
     if (selectedUserId) {
@@ -943,7 +953,7 @@ export default function OrgUsersPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setConfirmarDesactivar(true)}
+                      onClick={abrirConfirmarDesactivar}
                       disabled={isSaving}
                       className="h-7 text-xs text-yellow-600 hover:text-yellow-700 hover:bg-yellow-500/10 dark:text-yellow-400 dark:hover:text-yellow-300 cursor-pointer"
                     >
