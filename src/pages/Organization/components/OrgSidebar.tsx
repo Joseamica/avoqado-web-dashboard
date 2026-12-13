@@ -1,5 +1,5 @@
 import { NavUser } from '@/components/Sidebar/nav-user'
-import { canEnterOrganization, orgsDeDuenaSinSucursales } from '@/lib/permissions/organizationOwner'
+import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -131,12 +131,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
     // Sort standalone venues alphabetically
     const sortedStandalone = standalone.sort((a, b) => a.name.localeCompare(b.name))
 
-    // Y las de dueña sin ninguna sucursal en su perfil (Codex r7 #2, hz:f65dda20:D4).
-    const sinSucursales = orgsDeDuenaSinSucursales(user, allVenues)
-      .filter(o => !groups.has(o.orgId))
-      .map(o => ({ orgId: o.orgId, orgName: o.orgName, venues: [] as Venue[], isCurrentOrg: o.orgId === orgId }))
-
-    return { orgGroups: [...sortedGroups, ...sinSucursales], standaloneVenues: sortedStandalone }
+    return { orgGroups: sortedGroups, standaloneVenues: sortedStandalone }
   }, [allVenues, user, orgId])
 
   // Check if user has multiple organizations

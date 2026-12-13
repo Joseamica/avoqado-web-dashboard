@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
-const auth: { user: any; activeVenue: any } = { user: null, activeVenue: { id: 'venue-a', organizationId: 'org-1' } }
+const auth: { user: any } = { user: null }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 
 const toast = vi.fn()
@@ -21,11 +21,26 @@ const mutateAsync = vi.fn()
 type Lectura = { data: any; isLoading: boolean; isError: boolean; isSuccess: boolean }
 const LISTA: Lectura = { data: {}, isLoading: false, isError: false, isSuccess: true }
 let lectura: Lectura = LISTA
-vi.mock('@/hooks/useStoresAnalysis', () => ({
-  useOrgTpvDefaults: () => lectura,
-  useOrgTpvStats: () => ({ data: { totalTerminals: 2, venues: [] } }),
-  useUpsertOrgTpvDefaults: () => ({ mutateAsync, isPending: false }),
+// La sección lee y guarda por la ruta de la ORGANIZACIÓN (hz:f65dda20:D4, Codex r8 #4): se capturan las consultas para ver a dónde van.
+const consultas: Array<{ queryKey: unknown[]; queryFn: () => unknown }> = []
+vi.mock('@tanstack/react-query', () => ({
+  useQuery: (o: { queryKey: unknown[]; queryFn: () => unknown }) => {
+    consultas.push(o)
+    return o.queryKey[2] === 'tpv-stats' ? { data: { totalTerminals: 2, venues: [] } } : lectura
+  },
+  useMutation: (o: { mutationFn: (s: object) => unknown }) => {
+    mutacion = o
+    return { mutateAsync, isPending: false }
+  },
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }))
+let mutacion: { mutationFn: (s: object) => unknown } | null = null
+const servicioDeLaOrg = vi.hoisted(() => ({
+  getOrgTpvDefaults: vi.fn(async () => ({})),
+  getOrgTpvStats: vi.fn(async () => ({})),
+  upsertOrgTpvDefaults: vi.fn(async () => ({ terminalsUpdated: 1 })),
+}))
+vi.mock('@/services/organizationConfig.service', () => servicioDeLaOrg)
 
 // Los 35 controles no son lo que se prueba aquí: basta ver si les llega `disabled` y poder cambiar uno.
 vi.mock('@/components/tpv/TpvSettingsFields', () => ({
@@ -45,6 +60,19 @@ const guardar = () => screen.getByRole('button', { name: /tpvSettings\.saveAndAp
 beforeEach(() => {
   vi.clearAllMocks()
   lectura = LISTA
+  consultas.length = 0
+  mutacion = null
+})
+
+it('lee, cuenta y guarda por la ruta de la ORGANIZACIÓN de la URL, nunca por una sucursal (Codex r8 #4)', async () => {
+  auth.user = DUENO_DE_LA_ORG
+  render(<OrgTpvConfigSection orgId="org-1" />)
+  await Promise.all(consultas.map(c => c.queryFn()))
+  await mutacion!.mutationFn({ enableCardPayments: false })
+
+  expect(servicioDeLaOrg.getOrgTpvDefaults).toHaveBeenCalledWith('org-1')
+  expect(servicioDeLaOrg.getOrgTpvStats).toHaveBeenCalledWith('org-1')
+  expect(servicioDeLaOrg.upsertOrgTpvDefaults).toHaveBeenCalledWith('org-1', { enableCardPayments: false })
 })
 
 describe('pestaña TPV de la organización — sólo el dueño de la org la cambia', () => {

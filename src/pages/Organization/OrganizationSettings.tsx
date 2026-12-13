@@ -13,14 +13,19 @@ import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { mensajeDelServidor4xx } from '@/utils/apiError'
-import { useOrgTpvDefaults, useOrgTpvStats, useUpsertOrgTpvDefaults } from '@/hooks/useStoresAnalysis'
+import {
+  getOrgTpvDefaults as getOrgTpvDefaultsDeLaOrg,
+  getOrgTpvStats as getOrgTpvStatsDeLaOrg,
+  upsertOrgTpvDefaults as upsertOrgTpvDefaultsDeLaOrg,
+} from '@/services/organizationConfig.service'
+import type { OrgTpvStats } from '@/services/storesAnalysis.service'
 import { getOrganization, updateOrganization, type OrganizationInfo } from '@/services/organization.service'
 import type { TpvSettings } from '@/services/tpv-settings.service'
 import { ORG_DEFAULT_TPV_SETTINGS } from './orgTpvDefaults'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, Info, Loader2, Mail, Monitor, Phone, Receipt, Save, Settings, TrendingUp } from 'lucide-react'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
@@ -336,25 +341,35 @@ export function OrgTpvConfigSection({ orgId }: { orgId: string }) {
   const { t } = useTranslation('organization')
   const { t: tTpv } = useTranslation('tpv')
   const { toast } = useToast()
-  const { user, activeVenue } = useAuth()
+  const { user } = useAuth()
 
-  // Org settings page has no venue in URL — find any venue from this org to proxy API calls
-  // De preferencia una sucursal de la org con marca blanca (la ruta la exige en la sucursal): la dueña por membresía
-  // puede tener su ficha en una sin ella (Codex r7 #6, hz:f65dda20:D4). Si la marca blanca es de la org entera, da igual.
-  const venueId = useMemo(() => {
-    const deLaOrg = (user?.venues ?? []).filter(v => v.organizationId === orgId)
-    const conMarcaBlanca = deLaOrg.find(v => v.modules?.some(m => m.module?.code === 'WHITE_LABEL_DASHBOARD' && m.enabled))
-    if (activeVenue?.organizationId === orgId && (!conMarcaBlanca || activeVenue.id === conMarcaBlanca.id)) return activeVenue.id
-    return conMarcaBlanca?.id ?? deLaOrg[0]?.id ?? null
-  }, [activeVenue, orgId, user?.venues])
-
-  const orgDefaultsQuery = useOrgTpvDefaults({ venueId })
+  // Por la ruta de la ORGANIZACIÓN (`/organizations/:orgId/org-tpv-defaults`), no por una sucursal: con una sucursal había que
+  // adivinar cuál tenía marca blanca y que fuera de la org correcta (Codex r4, r7 #6 y r8 #4, hz:f65dda20:D4). Lee la dueña de
+  // la org en su sesión o la dueña de una tienda de la org; guarda sólo la dueña de la org.
+  const queryClient = useQueryClient()
+  const orgDefaultsQuery = useQuery({
+    queryKey: ['org-config', orgId, 'tpv-defaults'],
+    queryFn: () => getOrgTpvDefaultsDeLaOrg(orgId) as Promise<Record<string, any> | null>,
+    enabled: !!orgId,
+    staleTime: 60000,
+  })
   const { data: orgDefaults, isLoading, isSuccess } = orgDefaultsQuery
-  // Sin leer no se enseñan los valores de fábrica como si fueran los suyos: sin internet la consulta se pausa sin marcar error, y sin
-  // sucursal a la cual preguntar nunca corre.
+  // Sin leer no se enseñan los valores de fábrica como si fueran los suyos: sin internet la consulta se pausa sin marcar error.
   const sinLeer = orgDefaults === undefined && (falloDeCarga(orgDefaultsQuery) || orgDefaultsQuery.fetchStatus === 'idle')
-  const { data: stats } = useOrgTpvStats({ venueId })
-  const upsertMutation = useUpsertOrgTpvDefaults({ venueId })
+  const { data: stats } = useQuery({
+    queryKey: ['org-config', orgId, 'tpv-stats'],
+    queryFn: async () => (await getOrgTpvStatsDeLaOrg(orgId)) as unknown as OrgTpvStats,
+    enabled: !!orgId,
+    staleTime: 60000,
+  })
+  const upsertMutation = useMutation({
+    mutationFn: (settings: Record<string, any>) =>
+      upsertOrgTpvDefaultsDeLaOrg(orgId, settings) as Promise<{ config: Record<string, any>; terminalsUpdated: number }>,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'tpv-defaults'] })
+      queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'tpv-stats'] })
+    },
+  })
   // El servidor empuja estos ajustes a TODAS las terminales de todas las sucursales y sólo deja cambiarlos al dueño de la
   // ORGANIZACIÓN. La página deja entrar también al OWNER de una sucursal: aquí se pregunta lo mismo que el servidor. Si la
   // lectura falló —o todavía no responde (ronda 3, Codex)— tampoco se edita: el formulario tendría los valores de

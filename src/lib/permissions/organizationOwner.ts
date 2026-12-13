@@ -56,7 +56,9 @@ export function canEnterOrganization(
   const organizationId = kind === 'slug' ? findOrganizationIdBySlug(allVenues, user?.organizationMemberships, orgIdentifier) : orgIdentifier
   if (!organizationId) return false
   if (allVenues.some(v => v.organizationId === organizationId && v.role === StaffRole.OWNER)) return true
-  return isOrganizationOwner(user, organizationId)
+  // La dueña por membresía entra a las organizaciones donde tiene puesto en alguna tienda (el caso de la tarjeta). A una
+  // donde no tiene ninguno no entra, como en `develop`: ahí cada pantalla le pediría una ficha que no tiene (Codex r8 #5 y #8).
+  return isOrganizationOwner(user, organizationId) && allVenues.some(v => v.organizationId === organizationId)
 }
 
 /** La primera organización que puede abrir (para redirigir desde una org ajena o sin id en la URL). */
@@ -66,7 +68,10 @@ export function firstEnterableOrganizationId(
 ): string | null {
   const ownerVenue = allVenues.find(v => v.role === StaffRole.OWNER)
   if (ownerVenue?.organizationId) return ownerVenue.organizationId
-  return user?.organizationMemberships?.find(m => m.role === 'OWNER')?.organizationId ?? null
+  return (
+    user?.organizationMemberships?.find(m => m.role === 'OWNER' && allVenues.some(v => v.organizationId === m.organizationId))
+      ?.organizationId ?? null
+  )
 }
 
 /**
@@ -88,16 +93,3 @@ export function enseñaLaOrgEnElSelector(
 /** ¿Es dueña de alguna organización por su membresía? Para agrupar el selector por organización como a cualquier dueña. */
 export const esDuenaDeAlgunaOrg = (user: Pick<User, 'organizationMemberships'> | null | undefined): boolean =>
   !!user?.organizationMemberships?.some(m => m.role === 'OWNER')
-
-/**
- * Las organizaciones de las que es dueña por membresía y que no tienen ni una sucursal en su perfil: los desplegables arman
- * sus grupos con sucursales y estas nunca salían, aunque su liga sí abre (Codex r7 #2, hz:f65dda20:D4).
- */
-export function orgsDeDuenaSinSucursales(
-  user: Pick<User, 'organizationMemberships'> | null | undefined,
-  allVenues: OrgVenue[],
-): Array<{ orgId: string; orgName: string }> {
-  return (user?.organizationMemberships ?? [])
-    .filter(m => m.role === 'OWNER' && !allVenues.some(v => v.organizationId === m.organizationId))
-    .map(m => ({ orgId: m.organizationId, orgName: m.organizationName }))
-}

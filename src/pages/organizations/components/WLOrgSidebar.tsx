@@ -6,7 +6,8 @@
  */
 
 import React, { useMemo } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useAbrirSucursalDeLaOrg } from '@/hooks/useAbrirSucursalDeLaOrg'
+import { NavLink } from 'react-router-dom'
 import { LayoutDashboard, Building2, Store, Users, BarChart3, ChevronsUpDown, ChevronRight, Receipt, MapPin, Clock, Smartphone, ScrollText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
@@ -41,7 +42,6 @@ type WLOrgSidebarProps = React.ComponentProps<typeof Sidebar>
 
 const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
   const { t } = useTranslation(['organization', 'common'])
-  const navigate = useNavigate()
   const { organization, basePath, venues, venuesQuery, hasSerializedInventory } = useCurrentOrganization()
   const { user } = useAuth()
   const { isMobile } = useSidebar()
@@ -116,9 +116,11 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
   )
 
   // Navigate to venue in white-label mode
+  // Con el aviso si no tiene puesto en esa tienda (Codex r8 #6, hz:f65dda20:D4).
+  const abrirSucursal = useAbrirSucursalDeLaOrg()
   const handleVenueClick = (slug: string) => {
     setDropdownOpen(false)
-    navigate(`/wl/venues/${slug}`)
+    abrirSucursal({ slug, name: venues.find(v => v.slug === slug)?.name }, `/wl/venues/${slug}`)
   }
 
   // Map app User -> NavUser expected shape
@@ -232,7 +234,14 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                 {venues.slice(0, 5).map(venue => (
                   <SidebarMenuItem key={venue.id}>
                     <SidebarMenuButton asChild>
-                      <NavLink to={`/wl/venues/${venue.slug}`} className="flex items-center gap-2">
+                      <NavLink
+                        to={`/wl/venues/${venue.slug}`}
+                        onClick={e => {
+                          e.preventDefault()
+                          handleVenueClick(venue.slug)
+                        }}
+                        className="flex items-center gap-2"
+                      >
                         <Avatar className="h-4 w-4 rounded">
                           <AvatarImage src={venue.logo || undefined} alt={venue.name} />
                           <AvatarFallback className="text-[10px]">{venue.name?.charAt(0).toUpperCase() || 'V'}</AvatarFallback>

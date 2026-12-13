@@ -12,6 +12,9 @@ describe('orgTieneModulo', () => {
     expect(orgTieneModulo([tiendaConWL], 'org-b', undefined, 'WHITE_LABEL_DASHBOARD')).toBe(true)
     expect(orgTieneModulo([tiendaSinModulo], 'org-b', undefined, 'WHITE_LABEL_DASHBOARD')).toBe(false)
   })
+  it('🔴 con cifras (aunque vacías) no se cuela un módulo del perfil, p. ej. de una tienda cerrada (Codex r8 #7)', () => {
+    expect(orgTieneModulo([tiendaConWL], 'org-b', [], 'WHITE_LABEL_DASHBOARD')).toBe(false)
+  })
   it('las tiendas de OTRA org no cuentan', () => {
     expect(orgTieneModulo([tiendaConWL], 'org-a', [], 'WHITE_LABEL_DASHBOARD')).toBe(false)
   })

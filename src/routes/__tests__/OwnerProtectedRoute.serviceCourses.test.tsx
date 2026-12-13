@@ -103,8 +103,10 @@ it('en marca blanca el slug gana: «oB» es el slug de A aunque también sea el 
   page('/wl/organizations/oB/settings', true)
   expect(screen.getByText('Legacy settings')).toBeInTheDocument()
 })
-it('marca blanca de una org sin sucursales en el perfil: el slug sale de la membresía (Codex r2)', () => {
+it('una org donde la dueña por membresía no tiene ningún puesto no abre, como en develop (Codex r8 #5 y #8)', () => {
   state.memberships = [{ organizationId: 'o9', role: 'OWNER', organizationSlug: 'nueve' } as (typeof state.memberships)[number]]
   page('/wl/organizations/nueve/settings', true)
-  expect(screen.getByText('Legacy settings')).toBeInTheDocument()
+  expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
+  page('/organizations/o9/settings')
+  expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
 })

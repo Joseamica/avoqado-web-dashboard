@@ -12,7 +12,8 @@
  */
 
 import React from 'react'
-import { Outlet, useLocation, Link, useNavigate } from 'react-router-dom'
+import { useAbrirSucursalDeLaOrg } from '@/hooks/useAbrirSucursalDeLaOrg'
+import { Outlet, useLocation, Link } from 'react-router-dom'
 import { Separator } from '@radix-ui/react-separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { ThemeToggle } from '@/components/theme-toggle'
@@ -28,7 +29,6 @@ import { Store } from 'lucide-react'
 const WLOrganizationLayout: React.FC = () => {
   const { t } = useTranslation(['organization', 'common'])
   const location = useLocation()
-  const navigate = useNavigate()
   const { organization, orgSlug, basePath, venues, isLoading: _isLoading } = useCurrentOrganization()
 
   // Build breadcrumb from path
@@ -50,8 +50,10 @@ const WLOrganizationLayout: React.FC = () => {
   }
 
   // Handle venue selection from dropdown
+  // Con el aviso si no tiene puesto en esa tienda (Codex r8 #6, hz:f65dda20:D4).
+  const abrirSucursal = useAbrirSucursalDeLaOrg()
   const handleVenueSelect = (venueSlug: string) => {
-    navigate(`/wl/venues/${venueSlug}`)
+    abrirSucursal({ slug: venueSlug, name: venues.find(v => v.slug === venueSlug)?.name }, `/wl/venues/${venueSlug}`)
   }
 
   return (
