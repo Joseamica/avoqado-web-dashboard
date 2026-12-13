@@ -10,7 +10,7 @@
  * Access: OWNER+ only (guarded by OwnerProtectedRoute in router)
  */
 
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -29,6 +29,17 @@ import DataTable from '@/components/data-table'
 import { FilterPill, FilterPillBar, CheckboxFilterContent } from '@/components/filters'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import InviteTeamMemberDialog from '@/pages/Team/components/InviteTeamMemberDialog'
 import { AuditLogTerminal, type AuditLogEntry } from '@/pages/playtelecom/Users/components/AuditLogTerminal'
@@ -362,12 +373,33 @@ const OrganizationTeam: React.FC = () => {
     [updateRoleMutation],
   )
 
-  const handleStatusToggle = useCallback(
-    (venueId: string, staffVenueId: string | null, currentActive: boolean) => {
-      if (!staffVenueId) return
-      updateStatusMutation.mutate({ venueId, staffVenueId, active: !currentActive })
+  // Doble clic en «Desactivar»/«Activar» de una sucursal (hz:4f44541a:D10, mismo defecto que D8 en «Usuarios»): `isPending` llega en
+  // el siguiente tick y salían dos PATCH; y si el primero ya había vuelto, el mismo botón decía «Activar» y el segundo clic volvía a
+  // prender a la persona. «Desactivar» pide confirmación (un doble clic sólo abre la ventana) y el candado frena el clic del mismo
+  // instante. Tras guardar bien se queda medio segundo: la respuesta puede llegar entre los dos clics del doble clic.
+  const [confirmarDesactivar, setConfirmarDesactivar] = useState<{ venueId: string; staffVenueId: string; venueName: string } | null>(null)
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  const cambioBienEn = useRef(0)
+  const cambiarEstado = useCallback(
+    (venueId: string, staffVenueId: string, active: boolean) => {
+      // El aviso del error ya lo da onError; se atrapa fuera del candado para que, si falla, se abra al momento.
+      void conCandado(() =>
+        updateStatusMutation.mutateAsync({ venueId, staffVenueId, active }).then(() => {
+          cambioBienEn.current = Date.now()
+          setConfirmarDesactivar(null)
+        }),
+      ).catch(() => undefined)
     },
-    [updateStatusMutation],
+    [updateStatusMutation, conCandado],
+  )
+  const handleStatusToggle = useCallback(
+    (venueId: string, staffVenueId: string | null, currentActive: boolean, venueName: string) => {
+      if (!staffVenueId) return
+      if (Date.now() - cambioBienEn.current < RATO_DEL_DOBLE_CLIC_MS) return // el segundo clic de un doble clic
+      if (currentActive) setConfirmarDesactivar({ venueId, staffVenueId, venueName })
+      else cambiarEstado(venueId, staffVenueId, true)
+    },
+    [cambiarEstado],
   )
 
   const handleResetPassword = useCallback(() => {
@@ -512,7 +544,9 @@ const OrganizationTeam: React.FC = () => {
               defaultValue: 'Gestiona miembros y roles a nivel organizacion.',
             })}
           />
-          {orgTeam !== undefined && <p className="text-muted-foreground mt-1">{t('organization:team.subtitle', { count: orgTeam.length })}</p>}
+          {orgTeam !== undefined && (
+            <p className="text-muted-foreground mt-1">{t('organization:team.subtitle', { count: orgTeam.length })}</p>
+          )}
         </div>
 
         {/* Invite button — header right */}
@@ -759,7 +793,7 @@ const OrganizationTeam: React.FC = () => {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleStatusToggle(venue.venueId, venue.staffVenueId, venue.active)}
+                            onClick={() => handleStatusToggle(venue.venueId, venue.staffVenueId, venue.active, venue.venueName)}
                             disabled={isMutating}
                             className={cn(
                               'h-7 text-xs cursor-pointer',
@@ -810,6 +844,44 @@ const OrganizationTeam: React.FC = () => {
           </div>
         )}
       </FullScreenModal>
+
+      {/* Confirmación de «Desactivar» (hz:4f44541a:D10): queda abierta, con el botón apagado, hasta que el servidor contesta. */}
+      {/* Mientras guarda no se cancela: cerrarla no detiene la baja y la dueña creería haberla cancelado. */}
+      <AlertDialog
+        open={!!confirmarDesactivar}
+        onOpenChange={abierta => !updateStatusMutation.isPending && !abierta && setConfirmarDesactivar(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('team:dialogs.removeTitle', { defaultValue: '¿Desactivar miembro del equipo?' })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('organization:team.deactivateVenueDesc', {
+                name: selectedMemberName,
+                venue: confirmarDesactivar?.venueName ?? '',
+                defaultValue:
+                  '¿Desactivar a {{name}} en «{{venue}}»? Perderá acceso a esa sucursal; su historial de ventas, propinas y comisiones se conserva.',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updateStatusMutation.isPending}>
+              {t('team:dialogs.removeCancel', { defaultValue: 'Cancelar' })}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault() // se cierra cuando el servidor contesta bien, no al tocar
+                if (confirmarDesactivar) cambiarEstado(confirmarDesactivar.venueId, confirmarDesactivar.staffVenueId, false)
+              }}
+              disabled={updateStatusMutation.isPending}
+              className="bg-amber-600 hover:bg-amber-700"
+            >
+              {updateStatusMutation.isPending
+                ? t('team:dialogs.deactivating', { defaultValue: 'Desactivando...' })
+                : t('team:dialogs.deactivateConfirm', { defaultValue: 'Desactivar' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Invite Modal */}
       {contextVenueId && (
