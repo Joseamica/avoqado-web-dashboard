@@ -493,7 +493,14 @@
       "revertToOrg": "Revertir a organización",
       "revertConfirm": "¿Eliminar la meta personalizada? La tienda heredará la meta de organización.",
       "success": "Meta de organización guardada",
+      "deleteError": "No se pudo borrar la meta de organización",
       "deleteSuccess": "Meta de organización eliminada",
+      "deleteConfirmTitle": "¿Borrar la meta de la organización?",
+      "deleteConfirmDescription": "Se borrará la meta de {{valor}} · {{periodo}} de todas las sucursales que no tienen meta propia. Puedes volver a crearla después.",
+      "deleteConfirmAction": "Borrar",
+      "salesCount_one": "{{count}} venta",
+      "salesCount_other": "{{count}} ventas",
+      "salesCount_many": "{{count}} ventas",
       "error": "Error al guardar la meta de organización"
     },
     "tabs": {
