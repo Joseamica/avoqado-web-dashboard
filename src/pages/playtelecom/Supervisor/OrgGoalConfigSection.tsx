@@ -5,7 +5,7 @@
  * Available to OWNER role (and any role granted goals:org-manage).
  */
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GlassCard } from '@/components/ui/glass-card'
 import { Badge } from '@/components/ui/badge'
@@ -62,7 +62,12 @@ export default function OrgGoalConfigSection() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingGoal, setEditingGoal] = useState<OrgGoal | null>(null)
   // La meta vale para TODAS las sucursales sin meta propia: borrarla pide confirmación (hz:e2ddd08c:D1).
-  const [goalToDelete, setGoalToDelete] = useState<OrgGoal | null>(null)
+  // Se guarda sólo CUÁL meta; su monto y periodo se leen de la lista viva (si alguien la cambia, la ventana dice lo que se borrará).
+  const [goalToDeleteId, setGoalToDeleteId] = useState<string | null>(null)
+  // Marca síncrona: un segundo clic o Enter antes de que React pinte `isPending` no manda otro borrado ni cierra la ventana.
+  const borrandoRef = useRef(false)
+  // El bote que abrió la ventana: al cerrarla el foco regresa ahí (la ventana no tiene Trigger de Radix).
+  const boteRef = useRef<HTMLButtonElement | null>(null)
 
   const { data: orgGoals, isLoading } = useOrgConfigGoals({ enabled: hasPermission })
   const createMutation = useCreateOrgConfigGoal()
@@ -96,15 +101,19 @@ export default function OrgGoalConfigSection() {
   )
 
   const handleConfirmDelete = useCallback(async () => {
-    if (!goalToDelete || deleteMutation.isPending) return
+    const goalId = goalToDeleteId
+    if (!goalId || borrandoRef.current) return
+    borrandoRef.current = true
     try {
-      await deleteMutation.mutateAsync(goalToDelete.id)
+      await deleteMutation.mutateAsync(goalId)
       toast({ title: t('playtelecom:supervisor.orgGoals.deleteSuccess') })
-      setGoalToDelete(null)
+      setGoalToDeleteId(actual => (actual === goalId ? null : actual))
     } catch (error) {
       toast({ title: mensajeDelServidor4xx(error) ?? t('playtelecom:supervisor.orgGoals.error'), variant: 'destructive' })
+    } finally {
+      borrandoRef.current = false
     }
-  }, [goalToDelete, deleteMutation, toast, t])
+  }, [goalToDeleteId, deleteMutation, toast, t])
 
   const onSubmit = async (data: OrgGoalFormData) => {
     try {
@@ -126,11 +135,12 @@ export default function OrgGoalConfigSection() {
   const isMutating = createMutation.isPending || updateMutation.isPending
 
   const activeGoals = useMemo(() => (orgGoals ?? []).filter(g => g.active), [orgGoals])
+  const goalToDelete = activeGoals.find(g => g.id === goalToDeleteId) ?? null
 
   if (!hasPermission) return null
 
   const formatGoalValue = (goal: OrgGoal) => {
-    if (goal.goalType === 'QUANTITY') return `${goal.goal} ventas`
+    if (goal.goalType === 'QUANTITY') return t('playtelecom:supervisor.orgGoals.salesCount', { count: goal.goal })
     return `$${goal.goal.toLocaleString()}`
   }
 
@@ -190,9 +200,12 @@ export default function OrgGoalConfigSection() {
                     variant="ghost"
                     size="sm"
                     className="h-7 w-7 p-0 text-red-400 hover:text-red-300"
-                    onClick={() => setGoalToDelete(goal)}
+                    onClick={e => {
+                      boteRef.current = e.currentTarget
+                      setGoalToDeleteId(goal.id)
+                    }}
                     disabled={soloLectura}
-                    aria-label={t('playtelecom:supervisor.orgGoals.deleteConfirmAction')}
+                    aria-label={`${t('playtelecom:supervisor.orgGoals.deleteConfirmAction')} ${formatGoalValue(goal)} ${periodLabel(goal.period)}`}
                   >
                     <Trash2 className="w-3 h-3" />
                   </Button>
@@ -208,8 +221,16 @@ export default function OrgGoalConfigSection() {
         )}
       </GlassCard>
 
-      <AlertDialog open={!!goalToDelete} onOpenChange={open => !open && !deleteMutation.isPending && setGoalToDelete(null)}>
-        <AlertDialogContent>
+      <AlertDialog
+        open={!!goalToDelete}
+        onOpenChange={open => !open && !borrandoRef.current && !deleteMutation.isPending && setGoalToDeleteId(null)}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={e => {
+            e.preventDefault()
+            boteRef.current?.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{t('playtelecom:supervisor.orgGoals.deleteConfirmTitle')}</AlertDialogTitle>
             <AlertDialogDescription>

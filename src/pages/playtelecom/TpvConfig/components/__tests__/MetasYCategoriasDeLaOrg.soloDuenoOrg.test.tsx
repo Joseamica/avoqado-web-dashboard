@@ -20,9 +20,10 @@ const toast = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 
 const META = { id: 'meta-1', goal: 15000, goalType: 'AMOUNT', period: 'MONTHLY', active: true }
+let metas: any[] = [META]
 const borrarMeta = vi.fn()
 vi.mock('@/hooks/useOrganizationConfig', () => ({
-  useOrgConfigGoals: () => ({ data: [META], isLoading: false }),
+  useOrgConfigGoals: () => ({ data: metas, isLoading: false }),
   useCreateOrgConfigGoal: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateOrgConfigGoal: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteOrgConfigGoal: () => ({ mutateAsync: borrarMeta, isPending: false }),
@@ -47,7 +48,10 @@ function conConsultas(ui: React.ReactElement) {
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>)
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  metas = [META]
+})
 
 /** Toca el bote de basura de la meta y luego «Borrar» en la ventana de confirmación. */
 function confirmarBorrado() {
@@ -129,6 +133,54 @@ describe('Borrar una meta de la organización pide confirmación (hz:e2ddd08c:D1
     expect(borrarMeta).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'playtelecom:supervisor.orgGoals.deleteSuccess' }))
+  })
+})
+
+describe('Borrar una meta: casos de Codex r1 (hz:e2ddd08c:D1)', () => {
+  it('🔴 doble clic en «Borrar» antes de que conteste el servidor manda UN solo borrado', () => {
+    auth.user = DUENA_DE_LA_ORG
+    borrarMeta.mockReturnValue(new Promise(() => {}))
+    render(<OrgGoalConfigSection />)
+    confirmarBorrado()
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'playtelecom:supervisor.orgGoals.deleteConfirmAction' }),
+    )
+
+    expect(borrarMeta).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 si la meta cambia con la ventana abierta, la ventana dice lo que de verdad se borrará', () => {
+    auth.user = DUENA_DE_LA_ORG
+    const { rerender } = render(<OrgGoalConfigSection />)
+    const botones = screen.getAllByRole('button')
+    fireEvent.click(botones[botones.length - 1])
+    metas = [{ ...META, goal: 9000 }]
+    rerender(<OrgGoalConfigSection />)
+
+    expect(within(screen.getByRole('alertdialog')).getByText(/\$9,000/)).toBeInTheDocument()
+  })
+
+  it('si la meta desaparece con la ventana abierta, la ventana se cierra sin borrar', () => {
+    auth.user = DUENA_DE_LA_ORG
+    const { rerender } = render(<OrgGoalConfigSection />)
+    const botones = screen.getAllByRole('button')
+    fireEvent.click(botones[botones.length - 1])
+    metas = []
+    rerender(<OrgGoalConfigSection />)
+
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(borrarMeta).not.toHaveBeenCalled()
+  })
+
+  it('«Cancelar» regresa el foco al bote de basura que abrió la ventana', async () => {
+    auth.user = DUENA_DE_LA_ORG
+    render(<OrgGoalConfigSection />)
+    const botones = screen.getAllByRole('button')
+    const bote = botones[botones.length - 1]
+    fireEvent.click(bote)
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'playtelecom:supervisor.goalDialog.cancel' }))
+
+    await waitFor(() => expect(bote).toHaveFocus())
   })
 })
 
