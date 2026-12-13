@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { useOrgVenueAccessCandidates, useGrantOrgVenueAccess } from '@/hooks/use-org-venue-access'
 import type { OrgVenueAccessCandidate } from '@/services/organizationDashboard.service'
@@ -103,7 +103,7 @@ function mockCandidates(list: OrgVenueAccessCandidate[]) {
   mockedCandidates.mockReturnValue({ data: list, isLoading: false } as any)
 }
 
-let mutateImpl: ReturnType<typeof vi.fn>
+let mutateImpl: Mock<(vars: any, opts: any) => unknown>
 
 function mockMutation(impl?: (vars: any, opts: any) => unknown) {
   mutateImpl = vi.fn(impl ?? (() => {}))
