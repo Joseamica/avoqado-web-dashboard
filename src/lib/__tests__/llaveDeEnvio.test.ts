@@ -69,8 +69,8 @@ describe('el candado del doble clic', () => {
   })
 
   // hz:4f44541a:D8: si la respuesta llega antes del segundo clic de un doble clic (o del segundo toque en una tableta), ese clic
-  // cae en un botón que ya cambió («Desactivar» → «Activar») y lo deshacía.
-  it('🔴 con «retenerMs» sigue cerrado ese rato después de terminar', async () => {
+  // mandaba otra vez lo mismo mientras la ventana se cerraba o el asistente revisaba el destino.
+  it('🔴 con «retenerMs» sigue cerrado ese rato después de terminar bien', async () => {
     vi.useFakeTimers()
     try {
       const { result } = renderHook(() => useCandado(500))
@@ -89,6 +89,18 @@ describe('el candado del doble clic', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('🔴 con «retenerMs», si el trabajo falla se abre al momento (la persona quiere volver a intentar)', async () => {
+    const { result } = renderHook(() => useCandado(500))
+    let corridas = 0
+    const falla = async () => {
+      corridas += 1
+      throw new Error('falló')
+    }
+    await expect(result.current(falla)).rejects.toThrow('falló')
+    await expect(result.current(falla)).rejects.toThrow('falló')
+    expect(corridas).toBe(2)
   })
 })
 

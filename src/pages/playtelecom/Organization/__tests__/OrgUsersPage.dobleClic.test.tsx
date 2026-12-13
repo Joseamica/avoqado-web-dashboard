@@ -1,9 +1,9 @@
-// «Desactivar» y «Activar» de la ficha de «Usuarios» de Organización (hz:4f44541a:D8): un doble clic mandaba dos PATCH y la
-// bitácora quedaba con dos renglones. `isPending` de TanStack llega en el siguiente tick, así que el segundo clic del mismo
-// instante pasaba; ahora un candado síncrono lo frena, el botón se apaga mientras guarda y el candado se queda medio segundo
-// tras la respuesta (el segundo clic de un doble clic ya no cae en «Activar»).
+// «Desactivar» y «Activar» de la ficha de «Usuarios» de Organización (hz:4f44541a:D8). Un doble clic mandaba dos PATCH; y si la
+// primera respuesta llegaba antes del segundo clic, el mismo botón ya decía «Activar» y el segundo clic volvía a prender a la
+// persona (medido en el navegador). Ahora «Desactivar» pide confirmación, como «Equipo» de la sucursal: un doble clic sólo abre la
+// ventana. El candado síncrono frena el clic del mismo instante (`isPending` de TanStack llega en el siguiente tick).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -67,66 +67,102 @@ beforeEach(() => {
   m.cambiarEstado.mockReset()
 })
 
-describe.each([
-  { boton: 'Desactivar', activa: true, manda: false },
-  { boton: 'Activar', activa: false, manda: true },
-])('Organización › Usuarios › doble clic en «$boton»', ({ boton, activa, manda }) => {
-  it('manda UNA petición y el botón se queda apagado mientras guarda', async () => {
-    m.equipo = { team: [ana(activa)] }
+describe('Organización › Usuarios › «Desactivar» pide confirmación', () => {
+  it('doble clic en «Desactivar» sólo abre la confirmación: ningún PATCH', async () => {
+    m.equipo = { team: [ana(true)] }
+    await abrirFicha()
+
+    const boton = screen.getByRole('button', { name: 'Desactivar' })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    await unRato()
+
+    expect(m.cambiarEstado).not.toHaveBeenCalled()
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('doble clic en la confirmación manda UNA petición y la ventana sigue, con el botón apagado, mientras guarda', async () => {
+    m.equipo = { team: [ana(true)] }
     m.cambiarEstado.mockReturnValue(new Promise(() => {})) // sigue en vuelo
     await abrirFicha()
 
-    const elBoton = screen.getByRole('button', { name: boton })
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }))
+    const confirmar = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Desactivar' })
+    fireEvent.click(confirmar)
+    fireEvent.click(confirmar)
+    await unRato()
+
+    expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
+    expect(m.cambiarEstado).toHaveBeenCalledWith('org-1', 's1', false)
+    await waitFor(() => expect(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Desactivando...' })).toBeDisabled())
+  })
+
+  it('al guardar se cierra la confirmación', async () => {
+    m.equipo = { team: [ana(true)] }
+    m.cambiarEstado.mockResolvedValue({})
+    await abrirFicha()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Desactivar' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falla, la confirmación sigue abierta y se puede volver a intentar', async () => {
+    m.equipo = { team: [ana(true)] }
+    m.cambiarEstado.mockRejectedValueOnce({ response: { status: 500, data: { message: 'falló' } } })
+    await abrirFicha()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }))
+    const dialogo = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }))
+    await waitFor(() => expect(within(dialogo).getByRole('button', { name: 'Desactivar' })).toBeEnabled())
+    m.cambiarEstado.mockReturnValue(new Promise(() => {}))
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }))
+    await unRato()
+
+    expect(m.cambiarEstado).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('«Cancelar» no manda nada', async () => {
+    m.equipo = { team: [ana(true)] }
+    await abrirFicha()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(m.cambiarEstado).not.toHaveBeenCalled()
+  })
+})
+
+describe('Organización › Usuarios › doble clic en «Activar»', () => {
+  it('manda UNA petición y el botón se queda apagado mientras guarda', async () => {
+    m.equipo = { team: [ana(false)] }
+    m.cambiarEstado.mockReturnValue(new Promise(() => {})) // sigue en vuelo
+    await abrirFicha()
+
+    const elBoton = screen.getByRole('button', { name: 'Activar' })
     fireEvent.click(elBoton)
     fireEvent.click(elBoton) // el mismo instante: React aún no repinta
     await unRato()
 
     expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
-    expect(m.cambiarEstado).toHaveBeenCalledWith('org-1', 's1', manda)
-    await waitFor(() => expect(screen.getByRole('button', { name: boton })).toBeDisabled())
-  })
-
-  // Si la primera respuesta llega antes del segundo clic de un doble clic, el botón ya cambió («Desactivar» → «Activar») en su
-  // lugar y el segundo clic lo deshacía (Codex r1 #4, medido en el navegador). El candado se queda medio segundo tras la respuesta.
-  it('el segundo clic que llega justo después de la respuesta no cuenta; uno medio segundo después, sí', async () => {
-    m.equipo = { team: [ana(activa)] }
-    m.cambiarEstado.mockResolvedValue({})
-    await abrirFicha()
-
-    fireEvent.click(screen.getByRole('button', { name: boton }))
-    await unRato() // ya volvió
-    fireEvent.click(screen.getByRole('button', { name: boton }))
-    await unRato()
-    expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
-
-    await new Promise(r => setTimeout(r, 550))
-    fireEvent.click(screen.getByRole('button', { name: boton }))
-    await unRato()
-    expect(m.cambiarEstado).toHaveBeenCalledTimes(2)
-  })
-
-  // El navegador cuenta como «segundo» un clic que llega justo después de otro fuera del botón: ése sí cuenta (Codex r2 #1).
-  it('un primer clic que el navegador marca como segundo (detail 2) sí cuenta', async () => {
-    m.equipo = { team: [ana(activa)] }
-    m.cambiarEstado.mockReturnValue(new Promise(() => {}))
-    await abrirFicha()
-
-    fireEvent.click(screen.getByRole('button', { name: boton }), { detail: 2 })
-    await unRato()
-
-    expect(m.cambiarEstado).toHaveBeenCalledTimes(1)
+    expect(m.cambiarEstado).toHaveBeenCalledWith('org-1', 's1', true)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Activar' })).toBeDisabled())
   })
 
   it('si falla, se vuelve a poder (el candado se suelta)', async () => {
-    m.equipo = { team: [ana(activa)] }
+    m.equipo = { team: [ana(false)] }
     m.cambiarEstado.mockRejectedValueOnce({ response: { status: 500, data: { message: 'falló' } } })
     await abrirFicha()
 
-    fireEvent.click(screen.getByRole('button', { name: boton }))
-    await waitFor(() => expect(screen.getByRole('button', { name: boton })).toBeEnabled())
-    await new Promise(r => setTimeout(r, 550)) // el candado se queda medio segundo tras la respuesta
+    fireEvent.click(screen.getByRole('button', { name: 'Activar' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Activar' })).toBeEnabled())
     m.cambiarEstado.mockReturnValue(new Promise(() => {}))
-    fireEvent.click(screen.getByRole('button', { name: boton }))
+    fireEvent.click(screen.getByRole('button', { name: 'Activar' }))
     await unRato()
 
     expect(m.cambiarEstado).toHaveBeenCalledTimes(2)

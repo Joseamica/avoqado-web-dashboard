@@ -39,9 +39,9 @@ export function useLlaveDeLaVentana(abierta: boolean) {
 export const RATO_DEL_DOBLE_CLIC_MS = 500
 
 /**
- * Candado síncrono contra el doble clic del mismo instante: `isPending` de TanStack Query llega tarde. Con `retenerMs` se queda
- * cerrado ese rato después de terminar: si la respuesta llegó antes del segundo clic de un doble clic, ese clic cae en un botón
- * que ya cambió en su lugar («Desactivar» → «Activar») y no debe contar (hz:4f44541a:D8).
+ * Candado síncrono contra el doble clic del mismo instante: `isPending` de TanStack Query llega tarde. Con `retenerMs`, tras
+ * terminar BIEN se queda cerrado ese rato: si la respuesta llegó antes del segundo clic de un doble clic, ese clic mandaba otra vez
+ * lo mismo mientras la ventana se cerraba (hz:4f44541a:D8). Si el trabajo falla se abre al momento: la persona quiere reintentar.
  */
 export function useCandado(retenerMs = 0) {
   const ocupado = useRef(false)
@@ -49,10 +49,13 @@ export function useCandado(retenerMs = 0) {
     async <T,>(trabajo: () => Promise<T>): Promise<T | undefined> => {
       if (ocupado.current) return undefined
       ocupado.current = true
+      let salioBien = false
       try {
-        return await trabajo()
+        const resultado = await trabajo()
+        salioBien = true
+        return resultado
       } finally {
-        if (retenerMs > 0) setTimeout(() => (ocupado.current = false), retenerMs)
+        if (salioBien && retenerMs > 0) setTimeout(() => (ocupado.current = false), retenerMs)
         else ocupado.current = false
       }
     },

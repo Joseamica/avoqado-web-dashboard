@@ -14,6 +14,16 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import DataTable from '@/components/data-table'
 import { CheckboxFilterContent, FilterPill, FilterPillBar } from '@/components/filters'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -28,7 +38,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useOrgTeam, useOrgZones } from '@/hooks/useOrganizationConfig'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
-import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
+import { useCandado } from '@/lib/llaveDeEnvio'
 import { cn, includesNormalized } from '@/lib/utils'
 import {
   getOrgTeamMemberActivity,
@@ -520,14 +530,20 @@ export default function OrgUsersPage() {
     initDetailState(selectedMember)
   }, [selectedMember, initDetailState])
 
-  // Doble clic en «Desactivar»/«Activar»: `isPending` llega en el siguiente tick; sin el candado salían dos PATCH y dos renglones
-  // en la bitácora. Y si el primero ya volvió, el botón cambió en el mismo lugar y el segundo clic lo deshacía: el candado se
-  // queda medio segundo tras la respuesta (hz:4f44541a:D8).
-  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  // Doble clic en «Desactivar»/«Activar» (hz:4f44541a:D8): `isPending` llega en el siguiente tick y salían dos PATCH; y si el
+  // primero ya había vuelto, el mismo botón decía «Activar» y el segundo clic volvía a prender a la persona. «Desactivar» pide
+  // confirmación, como «Equipo» de la sucursal (un doble clic sólo abre la ventana), y el candado frena el clic del mismo instante.
+  const [confirmarDesactivar, setConfirmarDesactivar] = useState(false)
+  const conCandado = useCandado()
   const handleStatusChange = useCallback(
     (active: boolean) => {
       if (!selectedUserId || !canEditSelectedUser) return
-      void conCandado(() => updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).catch(() => undefined))
+      void conCandado(() =>
+        updateStatusMutation
+          .mutateAsync({ staffId: selectedUserId, active })
+          .then(() => setConfirmarDesactivar(false))
+          .catch(() => undefined),
+      )
     },
     [selectedUserId, canEditSelectedUser, updateStatusMutation, conCandado],
   )
@@ -928,7 +944,7 @@ export default function OrgUsersPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleStatusChange(false)}
+                      onClick={() => setConfirmarDesactivar(true)}
                       disabled={isSaving}
                       className="h-7 text-xs text-yellow-600 hover:text-yellow-700 hover:bg-yellow-500/10 dark:text-yellow-400 dark:hover:text-yellow-300 cursor-pointer"
                     >
@@ -1150,6 +1166,37 @@ export default function OrgUsersPage() {
           </div>
         )}
       </FullScreenModal>
+
+      {/* Confirmación de «Desactivar» (hz:4f44541a:D8): queda abierta, con el botón apagado, hasta que el servidor contesta. */}
+      <AlertDialog open={confirmarDesactivar} onOpenChange={setConfirmarDesactivar}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('team:dialogs.removeTitle', { defaultValue: '¿Desactivar miembro del equipo?' })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('team:dialogs.removeDesc', {
+                firstName: selectedMember?.firstName ?? '',
+                lastName: selectedMember?.lastName ?? '',
+                defaultValue: '¿Estás seguro de que deseas desactivar a {{firstName}} {{lastName}}?',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('team:dialogs.removeCancel', { defaultValue: 'Cancelar' })}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault() // se cierra cuando el servidor contesta bien, no al tocar
+                handleStatusChange(false)
+              }}
+              disabled={isSaving}
+              className="bg-amber-600 hover:bg-amber-700"
+            >
+              {updateStatusMutation.isPending
+                ? t('team:dialogs.deactivating', { defaultValue: 'Desactivando...' })
+                : t('team:dialogs.deactivateConfirm', { defaultValue: 'Desactivar' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Invite Dialog */}
       {orgVenues.length > 0 && (

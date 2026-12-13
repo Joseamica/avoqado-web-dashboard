@@ -275,7 +275,7 @@ describe('OrgStaffAccessStep', () => {
   })
 
   // Con red rápida la primera respuesta llega antes del segundo clic: la ventana se está cerrando (o el asistente revisa el
-  // destino) y el botón sigue ahí (Codex r1 #7). El candado se queda medio segundo tras la respuesta.
+  // destino) y el botón sigue ahí (Codex r1 #7). Tras guardar bien, el candado se queda medio segundo.
   it('el segundo clic que llega justo después de la respuesta no cuenta', async () => {
     mockCandidates([sourcePerson])
     mockMutation()
@@ -311,7 +311,7 @@ describe('OrgStaffAccessStep', () => {
     const boton = screen.getByText('terminals.staffAccess.grantAndContinue')
     fireEvent.click(boton)
     await waitFor(() => expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ description: error.response.data.message })))
-    await new Promise(r => setTimeout(r, 550)) // el candado se queda medio segundo tras la respuesta
+    await new Promise(r => setTimeout(r, 0)) // al fallar, el candado se abre al momento
     fireEvent.click(boton)
 
     expect(mutateImpl).toHaveBeenCalledTimes(2)
