@@ -43,6 +43,7 @@ import { StaffRole } from '@/types'
 import { getRoleBadgeColor } from '@/utils/role-permissions'
 import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
+import { useVenueDateTime } from '@/utils/datetime'
 import { motivoPinInvalido, PIN_DE_8_MOTIVO, PIN_FORMATO_MOTIVO, soloDigitosDePin } from '@/utils/pin'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -134,6 +135,7 @@ export default function OrgUsersPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { staffInfo, user } = useAuth()
+  const { formatDate } = useVenueDateTime()
   const { getDisplayName, getColor } = useRoleConfig()
   // Surface the org-specific employee code field only on white-label orgs
   // (e.g. PlayTelecom). Avoids leaking PT terminology to other orgs.
@@ -175,6 +177,9 @@ export default function OrgUsersPage() {
 
   // Fetch activity log for selected user
   const selectedMember = teamMembers.find(m => m.id === selectedUserId)
+  // Fecha de alta en la zona del negocio; un SERVIDOR viejo no la manda y entonces no se pinta (hz:f65dda20:D6).
+  const fechaDeAlta =
+    selectedMember?.createdAt && !Number.isNaN(Date.parse(selectedMember.createdAt)) ? formatDate(selectedMember.createdAt) : null
   const activityQuery = useQuery({
     queryKey: ['org-config', orgId, 'activity', selectedUserId],
     queryFn: () => getOrgTeamMemberActivity(orgId!, selectedUserId!),
@@ -885,10 +890,12 @@ export default function OrgUsersPage() {
                           {selectedMember.phone}
                         </span>
                       )}
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3 h-3 shrink-0" />
-                        {new Date(selectedMember.createdAt).toLocaleDateString('es-MX')}
-                      </span>
+                      {fechaDeAlta && (
+                        <span className="flex items-center gap-1">
+                          <Calendar className="w-3 h-3 shrink-0" />
+                          {fechaDeAlta}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
