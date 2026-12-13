@@ -387,13 +387,13 @@
       "promotions": "promociones",
       "reservations": "reservas",
       "cashCut": "corte de caja",
-      "cashCount": "arqueo"
+      "cashCount": "conteo de efectivo"
     },
     "benefits": {
       "pro": {
         "1": "Cobra con tarjeta y efectivo",
         "2": "Mesas y usuarios ilimitados",
-        "3": "Corte y arqueo de caja",
+        "3": "Corte de caja y conteo de efectivo",
         "4": "Lealtad, promociones y reservas"
       },
       "premium": {
@@ -412,7 +412,7 @@
         "pro": {
           "1": "Cobra con tarjeta y efectivo",
           "2": "Usuarios y cajas ilimitados",
-          "3": "Corte y arqueo de caja",
+          "3": "Corte de caja y conteo de efectivo",
           "4": "Lealtad y promociones"
         },
         "premium": {
@@ -440,7 +440,7 @@
         "pro": {
           "1": "Cobra con tarjeta y efectivo",
           "2": "Usuarios ilimitados",
-          "3": "Corte y arqueo de caja",
+          "3": "Corte de caja y conteo de efectivo",
           "4": "Lealtad, promociones y reservas"
         },
         "premium": {

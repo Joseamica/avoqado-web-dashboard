@@ -39,11 +39,11 @@
     "zeroTitle": "Sin ventas en el periodo",
     "zeroBody": "No hay ventas cobradas en las fechas seleccionadas. Prueba ampliando el rango de fechas.",
     "grossSales": "Ventas brutas",
-    "grossSalesTip": "Total facturado en el periodo, antes de devoluciones (incluye IVA).",
-    "refunds": "Devoluciones",
+    "grossSalesTip": "Total facturado en el periodo, antes de reembolsos (incluye IVA).",
+    "refunds": "Reembolsos",
     "refundsCount": "{{n}} reembolsos",
     "netRevenue": "Ingreso neto",
-    "netRevenueTip": "Ventas brutas menos devoluciones (lo que realmente entró).",
+    "netRevenueTip": "Ventas brutas menos reembolsos (lo que realmente entró).",
     "taxableBase": "Base gravable",
     "taxableBaseTip": "Ventas sin IVA de lo que lleva IVA (16 %, 8 % y 0 %). Lo exento y lo no objeto van aparte.",
     "iva": "IVA trasladado",
@@ -71,7 +71,7 @@
     "exento": "exento",
     "noObjeto": "no objeto",
     "aproximadoBadge": "Aproximado",
-    "aproximado": "Ventas y devoluciones con IVA aproximado: {{count}}. No se pudo saber su IVA exacto: mezclan productos de distinto IVA y no queda registrado a qué producto le tocó un descuento o una devolución, vienen de un sistema que no dice si su precio ya incluía el IVA, o la venta trae un descuento mayor que sus productos o se devolvió más de lo cobrado. Su IVA se calculó en proporción.",
+    "aproximado": "Ventas y reembolsos con IVA aproximado: {{count}}. No se pudo saber su IVA exacto: mezclan productos de distinto IVA y no queda registrado a qué producto le tocó un descuento o un reembolso, vienen de un sistema que no dice si su precio ya incluía el IVA, o la venta trae un descuento mayor que sus productos o se reembolsó más de lo cobrado. Su IVA se calculó en proporción.",
     "nota": "Nota",
     "notaFacturas": "El IVA se calcula por tasa sobre lo cobrado y puede diferir por centavos del desglose de tus facturas"
   },
@@ -81,7 +81,7 @@
     "zeroTitle": "Sin ventas en el periodo",
     "zeroBody": "No hay ventas cobradas en las fechas seleccionadas. Prueba ampliando el rango de fechas.",
     "netRevenue": "Ingreso neto",
-    "netRevenueTip": "Lo que realmente entró: ventas menos devoluciones (incluye IVA).",
+    "netRevenueTip": "Lo que realmente entró: ventas menos reembolsos (incluye IVA).",
     "invoicedPct": "Facturado",
     "invoicedOf": "{{count}} CFDIs timbrados",
     "invoicedPctTip": "Porcentaje del ingreso neto ya amparado por un CFDI timbrado en el periodo.",
@@ -116,7 +116,7 @@
     "cashTotal": "Efectivo (caja)",
     "cashTotalTip": "Total cobrado en efectivo: se queda en tu caja, no pasa por el banco.",
     "electronicTotal": "Electrónico (banco)",
-    "electronicTotalTip": "Total cobrado con tarjeta, transferencia, monedero, etc. (antes de comisiones).",
+    "electronicTotalTip": "Total cobrado con tarjeta, transferencia, cartera digital, etc. (antes de comisiones).",
     "fees": "Comisiones",
     "netToBank": "Neto al banco",
     "netToBankTip": "Lo que debería depositarte el banco: electrónico menos comisiones de procesamiento.",
@@ -133,7 +133,7 @@
       "cash": "Efectivo",
       "card": "Tarjetas",
       "transfer": "Transferencias",
-      "wallet": "Monederos digitales",
+      "wallet": "Carteras digitales",
       "crypto": "Cripto",
       "other": "Otros"
     },
@@ -272,7 +272,7 @@
     "source": {
       "MANUAL": "Manual",
       "PAYMENT": "Cobro",
-      "REFUND": "Devolución",
+      "REFUND": "Reembolso",
       "CFDI": "CFDI",
       "COGS": "Costo",
       "ADJUSTMENT": "Ajuste",
@@ -487,7 +487,7 @@
         "title": "Desbloquea los reportes completos con Pro",
         "history": "Consulta las ventas de cualquier día o rango de fechas",
         "periods": "Consulta tus ventas por hora, día, semana y mes",
-        "breakdowns": "Desgloses detallados por comercio y tipo de pago",
+        "breakdowns": "Desgloses detallados por comercio y forma de pago",
         "export": "Exporta tus reportes a Excel, CSV o PDF",
         "compare": "Compara contra el periodo anterior o el mismo periodo del año pasado"
       }
@@ -514,10 +514,10 @@
       "sections": {
         "label": "Secciones a incluir",
         "totals": "Totales",
-        "paymentMethods": "Desglose por método de pago",
+        "paymentMethods": "Desglose por forma de pago",
         "cardTypes": "Detalle por tipo de tarjeta",
-        "cardTypesDisabledHint": "Quita el filtro de método de pago para incluir el detalle por tipo de tarjeta.",
-        "paymentMethodsDisabledHint": "Quita el filtro de método de pago para incluir el desglose por método.",
+        "cardTypesDisabledHint": "Quita el filtro de forma de pago para incluir el detalle por tipo de tarjeta.",
+        "paymentMethodsDisabledHint": "Quita el filtro de forma de pago para incluir el desglose por forma de pago.",
         "merchantAccounts": "Desglose por comercio",
         "merchantAccountsQrHint": "Los cobros del QR anterior no tienen comercio.",
         "statement": "Estado del periodo",
@@ -528,7 +528,7 @@
       },
       "filters": {
         "label": "Filtros",
-        "paymentMethod": "Método de pago",
+        "paymentMethod": "Forma de pago",
         "paymentMethodOptions": {
           "all": "Todos",
           "cash": "Efectivo",
@@ -549,7 +549,7 @@
           "all": "Todos"
         },
         "staff": "Mesero",
-        "shift": "Turno",
+        "shift": "Corte de caja",
         "shiftOptions": {
           "all": "Todos"
         }
@@ -595,7 +595,7 @@
     "sections": {
       "summary": "Resumen",
       "summaryDesc": "Desglose de las ventas del periodo",
-      "paymentMethods": "Métodos de pago",
+      "paymentMethods": "Formas de pago",
       "paymentMethodsDesc": "Distribución por forma de pago"
     },
     "columns": {
@@ -604,7 +604,7 @@
       "amount": "Monto"
     },
     "tableColumns": {
-      "method": "Método de pago",
+      "method": "Forma de pago",
       "percentage": "Porcentaje"
     },
     "rows": {
@@ -612,7 +612,7 @@
       "items": "Artículos",
       "serviceCosts": "Cargos por servicio",
       "discounts": "Descuentos",
-      "refunds": "Devoluciones",
+      "refunds": "Reembolsos",
       "netSales": "Ventas netas",
       "deferredSales": "Sin cobrar",
       "taxes": "Impuestos incluidos",
@@ -630,36 +630,36 @@
       "cashRounding": "Redondeo de efectivo"
     },
     "tooltips": {
-      "grossSales": "Lo vendido en cuentas ya cobradas (artículos y cargos por servicio), antes de descuentos y devoluciones. Las cuentas abiertas van en «Sin cobrar»",
+      "grossSales": "Lo vendido en cuentas ya cobradas (artículos y cargos por servicio), antes de descuentos y reembolsos. Las cuentas abiertas van en «Sin cobrar»",
       "items": "Ventas de artículos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
       "serviceCosts": "Cargos que se suman a la cuenta, como servicio, descorche o entrega propia. Son venta y ya están dentro de las ventas brutas; la propina va aparte",
       "discounts": "Descuentos aplicados a los pedidos, incluyendo promociones y cupones",
-      "refunds": "Lo que devolviste a tus clientes en el periodo, también las devoluciones parciales",
-      "netSales": "Ventas brutas menos descuentos y devoluciones. Ya trae los impuestos adentro",
+      "refunds": "Lo que reembolsaste a tus clientes en el periodo, también los reembolsos parciales",
+      "netSales": "Ventas brutas menos descuentos y reembolsos. Ya trae los impuestos adentro",
       "deferredSales": "Cuentas abiertas o pagadas a medias: lo que todavía deben, sin propina. No cuentan como venta hasta que se cobren",
       "deferredSalesOld": "Lo que todavía deben las cuentas abiertas o pagadas a medias, con propina",
       "grossSalesOld": "Importe total de ventas antes de aplicar descuentos y reembolsos",
       "totalCollectedOld": "Dinero recibido: ventas netas + propinas - comisiones de plataforma",
-      "totalCollectedMovements": "Los pagos de este filtro (menos sus devoluciones) + propinas - comisiones de plataforma y de terceros",
-      "netProfitMovements": "Los pagos de este filtro (menos sus devoluciones) - comisiones de plataforma, de terceros y a empleados",
+      "totalCollectedMovements": "Los pagos de este filtro (menos sus reembolsos) + propinas - comisiones de plataforma y de terceros",
+      "netProfitMovements": "Los pagos de este filtro (menos sus reembolsos) - comisiones de plataforma, de terceros y a empleados",
       "netProfitOld": "Ventas netas - comisiones de plataforma - comisiones a empleados. No resta lo que te costó lo que vendiste",
       "taxes": "El IVA y los demás impuestos de las ventas del periodo. Ya vienen dentro de tus precios y de «Ventas netas»: es informativo, no se suma",
       "tips": "Propinas recibidas por el personal durante el período",
       "platformFees": "Comisiones cobradas por Avoqado por procesamiento de pagos y uso de la plataforma",
-      "tenderCommissions": "Lo que se quedan Rappi, Uber Eats, DiDi o un tipo de pago con comisión (vales, por ejemplo) de cada cobro. No es de Avoqado",
+      "tenderCommissions": "Lo que se quedan Rappi, Uber Eats, DiDi o una forma de pago con comisión (vales, por ejemplo) de cada cobro. No es de Avoqado",
       "staffCommissions": "Comisiones de tus empleados según las reglas de comisiones del negocio. No las resta «Neto cobrado»; sí «Ganancia neta»",
       "totalCollected": "Dinero recibido: ventas netas + propinas - comisiones de plataforma y de terceros",
       "totalCollectedWithGiftCards": "Ventas netas + propinas − comisiones. No incluye lo cargado en tarjetas de regalo (va en su renglón) y sí incluye lo que se pagó con saldo de tarjeta.",
       "totalCollectedWithGiftCardsNoLoadsRow": "Ventas netas + propinas − comisiones. No incluye lo cargado en tarjetas de regalo y sí incluye lo que se pagó con saldo de tarjeta.",
-      "totalCollectedSettlement": "El tiempo de depósito varía según el método de pago: tarjetas de débito y crédito se liquidan en {{debitDays}} día(s) hábil(es), mientras que Amex e internacionales tardan {{amexDays}} día(s) hábil(es).",
+      "totalCollectedSettlement": "El tiempo de depósito varía según la forma de pago: tarjetas de débito y crédito se liquidan en {{debitDays}} día(s) hábil(es), mientras que Amex e internacionales tardan {{amexDays}} día(s) hábil(es).",
       "netProfit": "Ventas netas - comisiones de plataforma - comisiones de terceros - comisiones a empleados. No resta lo que te costó lo que vendiste",
       "giftCardLoads": "Saldo que vendiste en tarjetas de regalo, menos las cancelaciones. No es venta todavía: cuenta como venta cuando el cliente lo usa.",
       "paidWithGiftCardBalance": "Parte de las ventas y propinas que se pagó con saldo de tarjetas de regalo, menos lo devuelto al saldo. Ese dinero entró cuando se vendió la tarjeta.",
       "packagesSoldOnline": "Paquetes de clases que tus clientes compraron en línea en el periodo, por el día en que Avoqado confirmó el cobro. No es venta todavía ni entra a «Neto cobrado»: lo cobraste por adelantado y se usa en sus clases. Los paquetes vendidos en la caja ya están en las ventas.",
-      "reservationDeposits": "Depósitos que tus clientes pagaron en línea para apartar una reserva, por el día en que Avoqado confirmó el cobro, menos los que devolviste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
-      "totalCollectedVsStatement": "Puede no dar lo mismo que «Te queda» del estado del periodo: aquí cuentan las ventas ya cobradas, en el día de la venta; allá, cada cobro y cada devolución en el día en que pasó (también los abonos de cuentas abiertas).",
-      "chargedAmount": "Los cobros de este filtro en el periodo, con propina, sin las devoluciones. Cobrado − devoluciones − comisiones = Neto cobrado",
-      "tipsMovements": "Las propinas de estos cobros, menos las devueltas. Ya vienen dentro de «Cobrado» y de «Devoluciones»: no se suman otra vez",
+      "reservationDeposits": "Depósitos que tus clientes pagaron en línea para apartar una reserva, por el día en que Avoqado confirmó el cobro, menos los que reembolsaste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
+      "totalCollectedVsStatement": "Puede no dar lo mismo que «Te queda» del estado del periodo: aquí cuentan las ventas ya cobradas, en el día de la venta; allá, cada cobro y cada reembolso en el día en que pasó (también los abonos de cuentas abiertas).",
+      "chargedAmount": "Los cobros de este filtro en el periodo, con propina, sin los reembolsos. Cobrado − reembolsos − comisiones = Neto cobrado",
+      "tipsMovements": "Las propinas de estos cobros, menos las reembolsadas. Ya vienen dentro de «Cobrado» y de «Reembolsos»: no se suman otra vez",
       "cashRounding": "Lo que de más o de menos entró a la caja al redondear los cobros en efectivo. No es venta: las ventas y «Neto cobrado» quedan exactos."
     },
     "giftBalanceLine_one": "Además, {{amount}} se pagó con saldo de tarjetas de regalo (1 cobro). Ese dinero entró cuando se vendieron.",
@@ -674,12 +674,12 @@
     "packagesOtherCurrency_other": "Además, en otra moneda (no se suma): {{amount}} · {{count}} paquetes",
     "depositsCountLabel_one": "cobrado",
     "depositsCountLabel_other": "cobrados",
-    "depositsCountLabelWithRefunds_one": "cobrado · {{refunded}} devuelto",
-    "depositsCountLabelWithRefunds_other": "cobrados · {{refunded}} devuelto",
+    "depositsCountLabelWithRefunds_one": "cobrado · {{refunded}} reembolsado",
+    "depositsCountLabelWithRefunds_other": "cobrados · {{refunded}} reembolsado",
     "unpaidOrdersLabel_one": "cuenta",
     "unpaidOrdersLabel_other": "cuentas",
-    "refundsCountLabel_one": "devolución",
-    "refundsCountLabel_other": "devoluciones",
+    "refundsCountLabel_one": "reembolso",
+    "refundsCountLabel_other": "reembolsos",
     "paymentMethodsEmpty": "En este periodo no hubo cobros con tarjeta, efectivo u otros métodos.",
     "settlement": {
       "label": "Liquidación",
@@ -727,7 +727,7 @@
           "gauge": "Barra",
           "gaugeDesc": "Barra horizontal con desglose de porcentajes",
           "pie": "Gráfica circular",
-          "pieDesc": "Dona con el reparto por método de pago",
+          "pieDesc": "Dona con el reparto por forma de pago",
           "table": "Tabla",
           "tableDesc": "Vista detallada en formato tabla"
         },
@@ -757,10 +757,10 @@
         "filteredMessage": "Quita el filtro para ver la distribución completa",
         "hiddenMetricsMessage": "Con un filtro de pago no salen las ventas brutas, los descuentos ni los impuestos: una cuenta se puede pagar con varios métodos y no se pueden repartir.",
         "paymentMethod": {
-          "label": "Método de pago",
+          "label": "Forma de pago",
           "options": {
             "all": "Todos los métodos",
-            "allDesc": "Sin filtro de método de pago",
+            "allDesc": "Sin filtro de forma de pago",
             "cash": "Efectivo",
             "cashDesc": "Solo pagos en efectivo",
             "card": "Tarjeta",
@@ -801,10 +801,10 @@
           "serviceCostsDesc": "Cargos que se suman a la cuenta (servicio, descorche, entrega propia). Son venta; la propina no",
           "discounts": "Descuentos",
           "discountsDesc": "Deducciones aplicadas a tus ventas por promociones, cupones o cortesías",
-          "refunds": "Devoluciones",
-          "refundsDesc": "Lo que devolviste a tus clientes en el periodo, también las devoluciones parciales",
+          "refunds": "Reembolsos",
+          "refundsDesc": "Lo que reembolsaste a tus clientes en el periodo, también los reembolsos parciales",
           "netSales": "Ventas netas",
-          "netSalesDesc": "Ventas brutas menos devoluciones, descuentos y cortesías",
+          "netSalesDesc": "Ventas brutas menos reembolsos, descuentos y cortesías",
           "deferredSales": "Sin cobrar",
           "deferredSalesDesc": "Lo que todavía deben las cuentas abiertas o pagadas a medias. No cuenta como venta hasta que se cobre",
           "taxes": "Impuestos",
@@ -853,30 +853,30 @@
         "lastDepositLanded": "último depósito debió caer ~{{date}}",
         "otherRow": "Otros métodos",
         "cardDetailToggle": "Ver detalle por tipo de tarjeta",
-        "refunds": "Devoluciones ({{count}})",
-        "tenderCommissions": "Comisión de plataformas y tipos de pago (según la tasa que configuraste)",
-        "cancelledRefunds": "Incluye {{amount}} devueltos de cuentas canceladas: aquí se restan porque el dinero sí salió; en «Ventas netas» no, porque esas ventas tampoco se cuentan.",
+        "refunds": "Reembolsos ({{count}})",
+        "tenderCommissions": "Comisión de plataformas y formas de pago (según la tasa que configuraste)",
+        "cancelledRefunds": "Incluye {{amount}} reembolsados de cuentas canceladas: aquí se restan porque el dinero sí salió; en «Ventas netas» no, porque esas ventas tampoco se cuentan.",
         "bankRowNegative": "Se descuenta de tu banco",
-        "bankRefunds": "ya descuenta {{amount}} de devoluciones",
+        "bankRefunds": "ya descuenta {{amount}} de reembolsos",
         "cashRounding": "Redondeo de efectivo (en el cajón, no es venta)",
-        "tenderRow": "Comisión de plataformas y tipos de pago",
-        "otherTypesToggle": "Ver por tipo de pago",
+        "tenderRow": "Comisión de plataformas y formas de pago",
+        "otherTypesToggle": "Ver por forma de pago",
         "otherTypeCommission": "comisión de la plataforma {{amount}}",
         "foreignCurrency": "Movimientos en otra moneda, sin convertir y fuera de las cuentas en pesos: {{amounts}}",
         "otherTypes": {
           "CARD": "Tarjeta de otra terminal",
           "CASH": "Efectivo que no entró a la caja",
           "BANK_TRANSFER": "Transferencia",
-          "DIGITAL_WALLET": "Monedero digital",
+          "DIGITAL_WALLET": "Cartera digital",
           "CRYPTOCURRENCY": "Cripto",
-          "OTHER": "Otro método",
+          "OTHER": "Otra forma de pago",
           "QR_LEGACY": "QR del sistema anterior"
         },
         "foreignCurrencyItem": "{{amount}} neto ({{charges}}, {{refunds}})",
         "foreignCurrencyCharges_one": "{{count}} cobro",
         "foreignCurrencyCharges_other": "{{count}} cobros",
-        "foreignCurrencyRefunds_one": "{{count}} devolución",
-        "foreignCurrencyRefunds_other": "{{count}} devoluciones"
+        "foreignCurrencyRefunds_one": "{{count}} reembolso",
+        "foreignCurrencyRefunds_other": "{{count}} reembolsos"
       },
       "merchants": {
         "title": "Por comercio",
@@ -887,7 +887,7 @@
           "net": "Neto a recibir",
           "share": "Parte",
           "payout": "Depósito",
-          "refunds": "Devoluciones"
+          "refunds": "Reembolsos"
         },
         "payout": {
           "lands": "Cae ~{{date}}",
@@ -923,7 +923,7 @@
         "merchantLine": "comisión {{fee}} · recibes {{net}}",
         "note": "Estimado según las reglas de liquidación de cada comercio (días hábiles + festivos). La confirmación real llegará cuando conectemos tu banco. El efectivo no aparece aquí: ya está en tu mano."
       },
-      "filteredNote": "El estado de cuenta se muestra sin filtros de método de pago."
+      "filteredNote": "El estado de cuenta se muestra sin filtros de forma de pago."
     },
     "settlementWeek": {
       "title": "Cuándo cae (semana)",
@@ -956,7 +956,7 @@
       "transactions_one": "{{count}} cobro",
       "transactions_other": "{{count}} cobros",
       "empty": "No hubo ventas en este periodo.",
-      "filteredNote": "Las ventas por canal sólo salen sin filtro de método de pago ni de comercio: con un filtro el reporte cuenta cobros, no cuentas.",
+      "filteredNote": "Las ventas por canal sólo salen sin filtro de forma de pago ni de comercio: con un filtro el reporte cuenta cobros, no cuentas.",
       "names": {
         "COUNTER": "Mostrador",
         "TABLES": "Mesas",
@@ -989,15 +989,15 @@
       "ordersWithoutLegacy_other": "{{count}} pedidos (sin los del QR anterior)"
     },
     "beta": "Beta",
-    "pageInfo": "Tus ventas del periodo: los totales, por canal y por método de pago, por hora o por día, y cuándo cae el dinero a tu banco.",
+    "pageInfo": "Tus ventas del periodo: los totales, por canal y por forma de pago, por hora o por día, y cuándo cae el dinero a tu banco.",
     "empty": "No hubo ventas en este periodo.",
     "cancellations": {
       "title": "Cancelaciones",
       "help": "De las cuentas abiertas en este periodo",
       "cancelled_one": "1 cuenta cancelada",
       "cancelled_other": "{{count}} cuentas canceladas",
-      "withVoids_one": "1 cuenta con productos anulados",
-      "withVoids_other": "{{count}} cuentas con productos anulados",
+      "withVoids_one": "1 cuenta con productos cancelados",
+      "withVoids_other": "{{count}} cuentas con productos cancelados",
       "loading": "Cargando cancelaciones…",
       "error": "No se pudieron cargar las cancelaciones",
       "empty": "Sin cancelaciones en este periodo"
@@ -1011,9 +1011,9 @@
     "movementsLabel": "movimientos",
     "netProfitCaption": "Neto cobrado sin propinas (son del personal) y sin comisiones a empleados",
     "paymentSplit": {
-      "title": "Por método de pago",
-      "tooltip": "Cómo se reparte por método de pago lo registrado en el periodo. Es otra cuenta: no es «Neto cobrado» ni «Cobraste», y no resta comisiones. Puede traer propinas, abonos de cuentas abiertas y pagos con saldo (de tarjetas de regalo o a favor), que no siempre son dinero nuevo del periodo.",
-      "titleWithTotal": "Por método de pago · {{amount}}"
+      "title": "Por forma de pago",
+      "tooltip": "Cómo se reparte por forma de pago lo registrado en el periodo. Es otra cuenta: no es «Neto cobrado» ni «Cobraste», y no resta comisiones. Puede traer propinas, abonos de cuentas abiertas y pagos con saldo (de tarjetas de regalo o a favor), que no siempre son dinero nuevo del periodo.",
+      "titleWithTotal": "Por forma de pago · {{amount}}"
     },
     "compare": {
       "label": "Comparar con",
@@ -1104,7 +1104,7 @@
           "categoryDesc": "Agrupa por categoría del artículo",
           "channel": "Canal",
           "channelDesc": "Agrupa por canal de venta",
-          "paymentMethod": "Método de pago",
+          "paymentMethod": "Forma de pago",
           "paymentMethodDesc": "Agrupa por forma de pago",
           "device": "Dispositivo",
           "deviceDesc": "Agrupa por dispositivo",
@@ -1207,7 +1207,7 @@
     }
   },
   "paymentMethods": {
-    "title": "Métodos de pago",
+    "title": "Formas de pago",
     "noData": "Sin pagos para este período",
     "columns": {
       "method": "Método",
@@ -1294,7 +1294,7 @@
       "CASH": "Efectivo",
       "CREDIT_CARD": "Tarjeta de crédito",
       "DEBIT_CARD": "Tarjeta de débito",
-      "DIGITAL_WALLET": "Monedero digital",
+      "DIGITAL_WALLET": "Cartera digital",
       "BANK_TRANSFER": "Transferencia",
       "CRYPTOCURRENCY": "Cripto",
       "OTHER": "Otro"

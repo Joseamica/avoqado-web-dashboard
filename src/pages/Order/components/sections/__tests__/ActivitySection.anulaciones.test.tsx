@@ -38,7 +38,7 @@ const accion = (over: Record<string, unknown>) => ({
 describe('ActivitySection · anulaciones y cortesías', () => {
   it('un producto anulado dice cuál, el motivo y quién; nunca «VOID» ni un monto que confunda', () => {
     pintar([accion({ actionType: 'VOID', reason: 'Se equivocó de mesa', metadata: { voidAmount: 45, itemNames: ['Tacos al pastor'] } })])
-    expect(screen.getByText('Producto anulado: Tacos al pastor')).toBeInTheDocument()
+    expect(screen.getByText('Producto cancelado: Tacos al pastor')).toBeInTheDocument()
     expect(screen.getByText('Motivo: Se equivocó de mesa · Ana Ruiz')).toBeInTheDocument()
     expect(screen.queryByText(/VOID/)).not.toBeInTheDocument()
     expect(screen.queryByText(/\$45/)).not.toBeInTheDocument()
@@ -46,12 +46,12 @@ describe('ActivitySection · anulaciones y cortesías', () => {
 
   it('varios productos van en plural', () => {
     pintar([accion({ actionType: 'VOID', reason: 'Cliente se fue', metadata: { voidAmount: 90, itemNames: ['Tacos', 'Agua'] } })])
-    expect(screen.getByText('Productos anulados: Tacos, Agua')).toBeInTheDocument()
+    expect(screen.getByText('Productos cancelados: Tacos, Agua')).toBeInTheDocument()
   })
 
   it('una anulación vieja sin metadata no inventa producto ni monto', () => {
     pintar([accion({ actionType: 'VOID', reason: 'Viejo', metadata: null })])
-    expect(screen.getByText('Producto anulado')).toBeInTheDocument()
+    expect(screen.getByText('Producto cancelado')).toBeInTheDocument()
     expect(screen.getByText('Motivo: Viejo · Ana Ruiz')).toBeInTheDocument()
   })
 

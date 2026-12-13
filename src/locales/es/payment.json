@@ -38,14 +38,14 @@
     "settlement": {
       "even": "Sin diferencia",
       "collect": "Cobro de la diferencia",
-      "payout": "Devolución de la diferencia"
+      "payout": "Reembolso de la diferencia"
     },
     "methods": {
       "cash": "Efectivo",
       "card": "Tarjeta en terminal",
       "bankTransfer": "Transferencia",
       "giftCard": "Saldo a favor",
-      "tender": "Tipo de pago del negocio",
+      "tender": "Forma de pago del negocio",
       "storeCredit": "Saldo a favor"
     },
     "reasons": {
@@ -89,11 +89,11 @@
     },
     "yourPayment": {
       "title": "¡Este es TU cobro de {{amount}}! 🎉",
-      "description": "Llegó al instante desde la terminal hasta tu dashboard — con propina, método de pago y quién cobró."
+      "description": "Llegó al instante desde la terminal hasta tu dashboard — con propina, forma de pago y quién cobró."
     },
     "feedFallback": {
       "title": "Aquí caen tus cobros, al instante",
-      "description": "Cada venta de la terminal aparece aquí al momento — con propina, método de pago y quién cobró. Los cobros que ves son datos de ejemplo de este negocio demo."
+      "description": "Cada venta de la terminal aparece aquí al momento — con propina, forma de pago y quién cobró. Los cobros que ves son datos de ejemplo de este negocio demo."
     },
     "reservations": {
       "title": "📅 Reservaciones",
@@ -132,7 +132,7 @@
     },
     "linkPayment": {
       "title": "Y aquí está el pago de tu liga 💸",
-      "description": "El cobro de {{amount}} llegó a Transacciones como cualquier venta — con método de pago y canal web."
+      "description": "El cobro de {{amount}} llegó a Transacciones como cualquier venta — con forma de pago y canal web."
     },
     "ligaComplete": {
       "title": "Cobra a distancia, sin terminal",
@@ -163,8 +163,8 @@
     "searchPlaceholder": "Buscar...",
     "merchantAccount": "Cuenta Comercial",
     "allMerchantAccounts": "Todas las Cuentas",
-    "method": "Método de Pago",
-    "allMethods": "Todos los Métodos",
+    "method": "Forma de pago",
+    "allMethods": "Todas las formas de pago",
     "source": "Origen",
     "allSources": "Todos los Orígenes",
     "waiter": "Mesero",
@@ -182,7 +182,7 @@
     "notAvailable": "N/D",
     "tip": "Propina",
     "source": "Origen",
-    "method": "Método",
+    "method": "Forma de pago",
     "status": "Estado",
     "subtotal": "Subtotal",
     "profit": "Ganancia Avoqado",
@@ -209,7 +209,7 @@
     "credit_card": "Tarjeta de crédito",
     "creditCard": "Tarjeta de Crédito",
     "debitCard": "Tarjeta de Débito",
-    "digitalWallet": "Monedero Digital",
+    "digitalWallet": "Cartera digital",
     "bankTransfer": "Transferencia Bancaria",
     "cryptocurrency": "Criptomoneda",
     "other": "Otro",
@@ -393,7 +393,7 @@
       "base": "Monto Base",
       "tips": "Propinas",
       "total": "Total",
-      "method": "Método",
+      "method": "Forma de pago",
       "waiter": "Mesero",
       "waiterUnknown": "N/A",
       "merchantAccount": "Cuenta Comercial",
@@ -450,7 +450,7 @@
       "noTable": "Sin mesa",
       "referenceNumber": "Número de Referencia",
       "orderId": "Número de Orden",
-      "shiftId": "ID de Turno",
+      "shiftId": "ID del corte",
       "entryMode": "Modo de Entrada",
       "merchantName": "Nombre del Comercio",
       "bankName": "Banco",
@@ -594,7 +594,7 @@
       "receipts": "Recibos",
       "order": "Orden",
       "processedBy": "Procesado por",
-      "shift": "Turno",
+      "shift": "Corte de caja",
       "noBeneficiary": "Sin beneficiario",
       "editMode": "Modo Edición",
       "covers": "Comensales",
@@ -633,7 +633,7 @@
     "stats": {
       "base": "Base",
       "tip": "Propina",
-      "method": "Método",
+      "method": "Forma de pago",
       "table": "Mesa",
       "source": "Fuente"
     },
@@ -697,7 +697,7 @@
       "perTransaction": "por transacción"
     },
     "cardTypes": {
-      "title": "Desglose de Métodos de Pago",
+      "title": "Desglose por forma de pago",
       "transactions": "transacciones",
       "average": "prom"
     },
@@ -811,7 +811,7 @@
       "note": "Los artículos se reabastecerán en el lugar de compra original: {{venue}}"
     },
     "title": "Emitir reembolso",
-    "description": "Elige qué devolver y por qué.",
+    "description": "Elige qué reembolsar y por qué.",
     "tabs": {
       "items": "Reembolsar artículos",
       "amount": "Reembolsos por importe"
@@ -830,7 +830,7 @@
       "each": "c/u",
       "tipUntouched": "Sin tocar la propina del mesero",
       "includeTip": "Incluir propina en el reembolso",
-      "includeTipOn": "Se devuelve también la propina del cobro.",
+      "includeTipOn": "Se reembolsa también la propina del cobro.",
       "includeTipOff": "Solo se reembolsan los artículos; la propina del mesero queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
       "tipIncluded": "Incluye {{amount}} de propina"
@@ -842,7 +842,7 @@
       "reason": "Motivo del reembolso",
       "selectReason": "Selecciona un motivo",
       "heading": "Selecciona el importe a reembolsar",
-      "note1": "Al devolver un importe (en lugar de un artículo específico) puede haber discrepancias en tu inventario y en tus informes de ventas de artículos.",
+      "note1": "Al reembolsar un importe (en lugar de un artículo específico) puede haber discrepancias en tu inventario y en tus informes de ventas de artículos.",
       "asMax": "como máximo",
       "includeTip": "Incluir propina en el reembolso",
       "includeTipOn": "El reembolso se divide proporcionalmente entre la venta y la propina del pago original.",

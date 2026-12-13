@@ -197,14 +197,14 @@ async function abrirPildora(page: Page, nombre: RegExp) {
 
 async function prenderConAnulados(page: Page) {
   await abrirPildora(page, PILDORA)
-  await page.getByRole('checkbox', { name: 'Con productos anulados' }).click()
+  await page.getByRole('checkbox', { name: 'Con productos cancelados' }).click()
   await page.getByRole('button', { name: 'Aplicar' }).click()
 }
 
 /** Cuántas píldoras «Con productos anulados» se ofrecen: en la barra (`:visible` deja fuera la copia con la que la barra mide su
  *  ancho) o dentro de «Más filtros». */
 async function pildorasDeAnulados(page: Page) {
-  const enLaBarra = await page.locator('[data-filter-pill]:visible').filter({ hasText: 'Con productos anulados' }).count()
+  const enLaBarra = await page.locator('[data-filter-pill]:visible').filter({ hasText: 'Con productos cancelados' }).count()
   await abrirMasFiltros(page)
   const enElMenu = await page.getByRole('dialog').getByRole('button', { name: PILDORA }).count()
   await page.keyboard.press('Escape')
@@ -216,7 +216,7 @@ async function pildorasDeAnulados(page: Page) {
 const fila = (page: Page, texto: string) => page.locator('tr').filter({ hasText: texto })
 
 /** La píldora activa (las activas siempre están en la barra). */
-const pildoraActiva = (page: Page) => page.locator('[data-filter-pill-active="true"]:visible').filter({ hasText: 'Con productos anulados' })
+const pildoraActiva = (page: Page) => page.locator('[data-filter-pill-active="true"]:visible').filter({ hasText: 'Con productos cancelados' })
 
 test('«Con productos anulados» desde la dirección: listado y resumen lo piden con esas fechas, enseña la cuenta abierta y al quitarlo se apaga', async ({
   page,
@@ -258,7 +258,7 @@ test('«Con productos anulados» desde la dirección: listado y resumen lo piden
 
   // Quitarla: se piden otra vez las listas SIN `withVoids` y con las mismas fechas, y la dirección ya no lo trae (conserva el rango).
   const antes = peticiones.length
-  await page.getByRole('button', { name: 'Clear Con productos anulados filter', exact: true }).click()
+  await page.getByRole('button', { name: 'Clear Con productos cancelados filter', exact: true }).click()
   await expect(page.getByText('#D-1001')).toBeVisible()
   await expect(page.getByText('#D-3001')).toHaveCount(0)
   const despues = peticiones.slice(antes)

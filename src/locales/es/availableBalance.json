@@ -1,6 +1,6 @@
 {
   "title": "Saldo Disponible",
-  "description": "Visualiza tu calendario de liquidación y fondos disponibles por método de pago",
+  "description": "Visualiza tu calendario de liquidación y fondos disponibles por forma de pago",
 
   "hero": {
     "title": "Tu próximo depósito",
@@ -58,7 +58,7 @@
 
   "breakdown": {
     "title": "Desglose por Tipo de Tarjeta",
-    "description": "Detalles de liquidación por método de pago",
+    "description": "Detalles de liquidación por forma de pago",
     "table": {
       "cardType": "Tipo de Tarjeta",
       "transactions": "Transacciones",
@@ -106,7 +106,7 @@
       "noData": "No hay datos de liquidación disponibles"
     },
     "viewAll": "Ver Todo ({{count}})",
-    "filterAll": "Todos los métodos",
+    "filterAll": "Todas las formas de pago",
     "today": "Hoy",
     "showEarlier": "Mostrar días anteriores ({{count}})",
     "daysSummary_one": "{{count}} día · {{net}} neto",
@@ -221,8 +221,8 @@
     },
     "operations": {
       "SALE": "Venta",
-      "REFUND": "Devolución",
-      "TIP_REFUND": "Devolución de propina"
+      "REFUND": "Reembolso",
+      "TIP_REFUND": "Reembolso de propina"
     },
     "columns": {
       "title": "Columnas",

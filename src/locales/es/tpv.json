@@ -579,7 +579,7 @@
     "showCheckout": "Mostrar Cobrar",
     "showCheckoutDesc": "Muestra el botón de Cobrar (Checkout unificado) en la pantalla de inicio",
     "showCryptoOption": "Pago con Crypto",
-    "showCryptoOptionDesc": "Muestra la opción de pago con criptomonedas en la selección de método de pago",
+    "showCryptoOptionDesc": "Muestra la opción de pago con criptomonedas al elegir la forma de pago",
     "experimental": "Experimental",
     "cellularFailoverSection": "Conmutación a Celular",
     "cellularFailoverSectionDesc": "Cambia automáticamente a red celular cuando el Wi-Fi falla (experimental)",

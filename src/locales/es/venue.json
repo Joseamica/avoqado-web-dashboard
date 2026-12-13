@@ -178,12 +178,12 @@
       "currencyFixed": "La moneda se fija al crear la sucursal."
     },
     "cashReconciliation": {
-      "title": "Arqueo de caja al cerrar turno",
+      "title": "Contar efectivo al cerrar caja",
       "description": "Pide contar el efectivo físico antes de cerrar y lo compara contra la caja esperada.",
       "proBadge": "PRO",
-      "switchLabel": "Activar arqueo de caja",
-      "enabledTitle": "Arqueo de caja activado",
-      "disabledTitle": "Arqueo de caja desactivado",
+      "switchLabel": "Activar conteo de efectivo",
+      "enabledTitle": "Conteo de efectivo activado",
+      "disabledTitle": "Conteo de efectivo desactivado",
       "saved": "La configuración se guardó correctamente.",
       "downgraded": "El plan actual ya no incluye esta función. Está inactiva; puedes apagar el ajuste guardado.",
       "readOnly": "Necesitas permiso para actualizar la configuración del local.",
@@ -635,10 +635,10 @@
         "title": "Configuración Operativa",
         "saved": "La configuración se guardó correctamente.",
         "saveError": "Error al guardar la configuración",
-        "shiftsTitle": "Sistema de Turnos",
-        "shiftsDescription": "Habilita el control de caja y turnos para el personal.",
-        "shiftsEnabled": "Sistema de turnos habilitado",
-        "shiftsDisabled": "Sistema de turnos deshabilitado",
+        "shiftsTitle": "Caja y cortes",
+        "shiftsDescription": "Habilita abrir y cerrar caja, con su corte de caja.",
+        "shiftsEnabled": "Caja y cortes habilitados",
+        "shiftsDisabled": "Caja y cortes deshabilitados",
         "autoClockOutTitle": "Salida Automática",
         "autoClockOutDescription": "Cierra turnos automáticamente para prevenir olvidos.",
         "fixedTimeTitle": "Cierre por Hora Fija",
@@ -664,12 +664,12 @@
         "tableOwnershipDisabledDesc": "Cualquier miembro del personal puede volver a modificar cualquier mesa."
       },
       "activeShift": {
-        "title": "Turno Activo",
-        "description": "No puedes desactivar el sistema de turnos mientras hay un turno abierto.",
-        "current": "Turno actual:",
+        "title": "Caja abierta",
+        "description": "No puedes desactivar la caja mientras hay una caja abierta.",
+        "current": "Corte actual:",
         "unknown": "Desconocido",
-        "closeFirst": "Primero cierra el turno desde la pantalla de Turnos.",
-        "goToShifts": "Ir a Turnos"
+        "closeFirst": "Primero cierra la caja desde Cortes de caja.",
+        "goToShifts": "Ir a Cortes de caja"
       },
     "dangerZone": {
       "title": "Zona de Peligro",
@@ -759,10 +759,10 @@
   },
   "attendance": {
     "title": "Control de asistencia",
-    "description": "Tu personal marca entrada y salida en la terminal o la app. Aquí revisas sus horas y su puntualidad. No afecta los turnos de caja.",
+    "description": "Tu personal marca entrada y salida en la terminal o la app. Aquí revisas sus horas y su puntualidad. No afecta la caja.",
     "graceTitle": "Tolerancia de retardo",
     "graceDesc": "Minutos de gracia antes de contar un retardo.",
-    "disabledHint": "Apagado: la sección desaparece del menú y la terminal deja de aceptar checadas. Los turnos de caja siguen igual.",
+    "disabledHint": "Apagado: la sección desaparece del menú y la terminal deja de aceptar checadas. La caja sigue igual.",
     "toastEnabled": "Control de asistencia activado",
     "toastDisabled": "Control de asistencia desactivado",
     "toastGraceSaved": "Tolerancia guardada",

@@ -402,7 +402,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               label={t('detail.fields.merchantAccount', { defaultValue: 'Cuenta comercial' })}
               value={merchantAccountBank ? `${merchantAccountLabel} · ${merchantAccountBank}` : merchantAccountLabel}
             />
-            <InfoLine label={t('detail.fields.method', { defaultValue: 'Método de pago' })} value={methodDisplay} />
+            <InfoLine label={t('detail.fields.method', { defaultValue: 'Forma de pago' })} value={methodDisplay} />
             <InfoLine label={t('detail.fields.device', { defaultValue: 'Dispositivo' })} value={deviceName} />
             <InfoLine label={t('detail.fields.orderSource', { defaultValue: 'Fuente del pedido' })} value={sourceLabel} />
             <InfoLine label={t('detail.fields.attributedTo', { defaultValue: 'Venta atribuida a' })} value={staffName} />

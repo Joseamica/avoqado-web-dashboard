@@ -141,7 +141,7 @@
   },
   "settings": {
     "title": "Ajustes generales",
-    "description": "Configura los ajustes y metodos de pago para tus ligas",
+    "description": "Configura los ajustes y formas de pago para tus ligas",
     "payments": "Pagos",
     "creditCard": "Tarjeta de crédito",
     "creditCardHint": "Visa, Mastercard y Amex aceptadas",

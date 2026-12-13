@@ -47,7 +47,7 @@
     "cancelled": "Cancelados"
   },
   "filters": {
-    "withVoids": "Con productos anulados",
+    "withVoids": "Con productos cancelados",
     "withVoidsOn": "Sí",
     "withVoidsUnavailable": "Este filtro todavía no está disponible"
   },
@@ -128,8 +128,8 @@
       "full": "Reembolsado",
       "partial": "Reembolso parcial: {{amount}}",
       "partialLabel": "Reembolso parcial",
-      "checking": "Revisando la devolución…",
-      "unchecked": "No se pudo revisar en qué quedó la devolución"
+      "checking": "Revisando el reembolso…",
+      "unchecked": "No se pudo revisar en qué quedó el reembolso"
     },
     "totals": {
       "subtotal": "Subtotal",
@@ -172,8 +172,8 @@
       "actionWithProducts": "{{label}}: {{products}}",
       "reason": "Motivo: {{reason}}",
       "actions": {
-        "VOID_one": "Producto anulado",
-        "VOID_other": "Productos anulados",
+        "VOID_one": "Producto cancelado",
+        "VOID_other": "Productos cancelados",
         "COMP": "Cortesía",
         "DISCOUNT": "Descuento",
         "SPLIT": "Cuenta dividida",
@@ -318,7 +318,7 @@
         "paymentId": "ID de pago",
         "amount": "Monto",
         "tip": "Propina",
-        "method": "Método"
+        "method": "Forma de pago"
       }
     },
     "statuses": {

@@ -330,7 +330,7 @@ describe('textos de pago por servicio', () => {
     ).toBe('Se congelan 1 clase y 2 propinas de 2 personas en Roma: $600.00.')
     expect(tEs('close.reversals', { count: 1 })).toBe('Incluye 1 comisión anulada que se descuenta.')
     // Resolución 16 (progress.md: «E5b debe decir cobros o devoluciones»), con el verbo que concuerda.
-    expect(tEs('close.commissionsToReview', { count: 1 })).toBe('1 cobro o devolución con comisión por revisar: no entra hasta resolverla.')
+    expect(tEs('close.commissionsToReview', { count: 1 })).toBe('1 cobro o reembolso con comisión por revisar: no entra hasta resolverlo.')
     expect(tEs('close.commissionsToReview', { count: 2 })).toBe(
       '2 cobros o devoluciones con comisión por revisar: no entran hasta resolverlas.',
     )
@@ -354,7 +354,7 @@ describe('textos de pago por servicio', () => {
     expect(tEs('close.bySede.entra', { cuenta: '3 clases ($1,500.00)' })).toBe('Entra: 3 clases ($1,500.00).')
     expect(tEn('close.bySede.fuera', { cuenta: '1 commission ($30.00)' })).toBe('Not in this close: 1 commission ($30.00).')
     for (const g of [es.close.bySede, en.close.bySede]) expect(JSON.stringify(g)).not.toMatch(/de este periodo|this period/i)
-    expect(tEs('close.pendingTitle')).toBe('Devoluciones que este cierre no descuenta')
+    expect(tEs('close.pendingTitle')).toBe('Reembolsos que este cierre no descuenta')
     for (const texto of [JSON.stringify(es), JSON.stringify(en)]) expect(texto).not.toMatch(/muy pronto|coming soon/i)
   })
 
