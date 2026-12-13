@@ -232,4 +232,25 @@ describe('OrgSidebar', () => {
       `/organizations/${ORG_ID}/celulares-de-promotores`,
     )
   })
+
+  // hz:f65dda20:D4 (dirección C): la dueña por membresía con ficha ADMIN sólo en una tienda sin los módulos; otra tienda de la
+  // org sí los tiene. El perfil no trae esa otra tienda: los módulos salen de las cifras de la org.
+  it('la dueña por membresía ve «Configuración Org.» y «Celulares» si OTRA tienda de la org tiene el módulo', () => {
+    mockedUseCurrentOrganization.mockReturnValue({
+      ...mockedUseCurrentOrganization(),
+      organization: { name: 'Test Organization', moduleCodes: ['WHITE_LABEL_DASHBOARD', 'SERIALIZED_INVENTORY'] } as any,
+      hasSerializedInventory: false,
+    })
+    mockedUseAuth.mockReturnValue({
+      user: { role: 'ADMIN', firstName: 'Test', lastName: 'User', email: 'test@test.com', organizationMemberships: [{ organizationId: ORG_ID, role: 'OWNER' }] },
+      allVenues: [{ ...makeNonWLVenue(ORG_ID), role: 'ADMIN' }],
+      isAuthenticated: true,
+    } as any)
+
+    renderSidebar()
+
+    expect(screen.getByText('Configuración Org.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Control de Stock/i })).toHaveAttribute('href', `/organizations/${ORG_ID}/stock-control`)
+    expect(screen.getByRole('link', { name: /Celulares de promotores/i })).toBeInTheDocument()
+  })
 })

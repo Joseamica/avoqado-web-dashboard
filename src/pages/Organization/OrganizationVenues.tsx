@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useAuth } from '@/context/AuthContext'
+import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { getOrganizationVenues, type OrganizationVenue, type TimeRange } from '@/services/organization.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -67,16 +68,17 @@ const OrganizationVenues: React.FC = () => {
   const localeCode = getIntlLocale(i18n.language)
   const { orgId } = useParams<{ orgId: string }>()
   const navigate = useNavigate()
-  const { staffInfo } = useAuth()
+  const { staffInfo, user, allVenues } = useAuth()
   const [timeRange, setTimeRange] = useState<TimeRange>('30d')
   const [searchTerm, setSearchTerm] = useState('')
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
   const debouncedSearch = useDebounce(searchTerm, 300)
   const [created, setCreated] = useState<DuplicatedVenue | null>(null)
 
+  // También la dueña de la org aunque su ficha en la sucursal activa sea de otro puesto (hz:f65dda20:D4).
   const canViewOrgVenues =
-    staffInfo?.role &&
-    [StaffRole.SUPERADMIN, StaffRole.OWNER, StaffRole.ADMIN].includes(staffInfo.role as StaffRole)
+    canEnterOrganization(user, allVenues, orgId) ||
+    (!!staffInfo?.role && [StaffRole.SUPERADMIN, StaffRole.OWNER, StaffRole.ADMIN].includes(staffInfo.role as StaffRole))
 
   const listQuery = useQuery({
     queryKey: ['organization', 'venues', orgId, timeRange],

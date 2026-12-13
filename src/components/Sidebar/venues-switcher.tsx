@@ -23,7 +23,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { AddVenueDialog } from './add-venue-dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
-import { canEnterOrganization } from '@/lib/permissions/organizationOwner'
+import { canEnterOrganization, enseñaLaOrgEnElSelector, esDuenaDeAlgunaOrg } from '@/lib/permissions/organizationOwner'
 import { VenueTierBadge, VenueTierBadgeById } from '@/components/venue-tier-badge'
 import { useVenuePlanTier } from '@/hooks/use-tier-feature-access'
 import { useTranslation } from 'react-i18next'
@@ -77,7 +77,8 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
 
   // Group venues by organization for SUPERADMIN/OWNER users
   const venueGroups = useMemo((): VenueGroup[] => {
-    if (!isSuperadmin && !isOwner) {
+    // También la dueña por membresía cuyas fichas dicen ADMIN (hz:f65dda20:D4): si no, no hay grupo ni «Ir a org».
+    if (!isSuperadmin && !isOwner && !esDuenaDeAlgunaOrg(user)) {
       return [{
         orgId: orgId || 'default',
         orgName: organization?.name || '',
@@ -109,7 +110,7 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
       }))
 
     return sortedGroups
-  }, [venues, isSuperadmin, isOwner, orgId, organization?.name])
+  }, [venues, isSuperadmin, isOwner, orgId, organization?.name, user])
 
   // Usar el venue actual del contexto, url, localStorage, o fallback al default
   const currentVenueSlug = (() => {
@@ -269,7 +270,7 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
                   )}
 
                   {venueGroups.map((group, groupIndex) => {
-                    const showOrgHeader = isSuperadmin || group.venues.length > 1
+                    const showOrgHeader = isSuperadmin || enseñaLaOrgEnElSelector(user, allVenues, group.orgId, group.venues.length)
                     // «Ir a org» sólo si la puerta la va a dejar entrar (Codex r2, hz:f65dda20:D4).
                     const isClickableOrg =
                       group.orgId !== 'unknown' && group.orgId !== 'default' && canEnterOrganization(user, allVenues, group.orgId)

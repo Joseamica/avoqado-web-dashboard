@@ -31,7 +31,8 @@ type Memberships = Pick<User, 'organizationMemberships'>['organizationMembership
 export function findOrganizationIdBySlug(allVenues: OrgVenue[], memberships: Memberships, slug: string | null | undefined): string | null {
   if (!slug) return null
   const bySlug =
-    allVenues.find(v => v.organization?.slug === slug)?.organizationId ?? memberships?.find(m => m.organizationSlug === slug)?.organizationId
+    allVenues.find(v => v.organization?.slug === slug)?.organizationId ??
+    memberships?.find(m => m.organizationSlug === slug)?.organizationId
   if (bySlug) return bySlug
   const isKnownId =
     allVenues.some(v => v.organizationId === slug || v.organization?.id === slug) || !!memberships?.some(m => m.organizationId === slug)
@@ -67,3 +68,23 @@ export function firstEnterableOrganizationId(
   if (ownerVenue?.organizationId) return ownerVenue.organizationId
   return user?.organizationMemberships?.find(m => m.role === 'OWNER')?.organizationId ?? null
 }
+
+/**
+ * ¿El selector de sucursales enseña el encabezado de esta org (con «Ir a org» si puede entrar)? Como hasta hoy: con dos o
+ * más sucursales visibles. Y además la dueña por membresía sin ficha OWNER en esa org (sus fichas dicen ADMIN), que con una
+ * sola tienda visible nunca encontraba su entrada (hz:f65dda20:D4, dirección C). Quien tiene ficha OWNER sigue igual.
+ */
+export function enseñaLaOrgEnElSelector(
+  user: Pick<User, 'role' | 'organizationMemberships'> | null | undefined,
+  allVenues: OrgVenue[],
+  organizationId: string,
+  sucursalesVisibles: number,
+): boolean {
+  if (sucursalesVisibles > 1) return true
+  const tieneFichaOwner = allVenues.some(v => v.organizationId === organizationId && v.role === StaffRole.OWNER)
+  return !tieneFichaOwner && isOrganizationOwner(user, organizationId) && user?.role !== 'SUPERADMIN'
+}
+
+/** ¿Es dueña de alguna organización por su membresía? Para agrupar el selector por organización como a cualquier dueña. */
+export const esDuenaDeAlgunaOrg = (user: Pick<User, 'organizationMemberships'> | null | undefined): boolean =>
+  !!user?.organizationMemberships?.some(m => m.role === 'OWNER')

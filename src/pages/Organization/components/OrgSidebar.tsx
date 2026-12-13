@@ -68,7 +68,18 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
   const { t } = useTranslation('organization')
   const navigate = useNavigate()
   const { orgId } = useParams<{ orgId: string }>()
-  const { organization, statsQuery, isOwner: _isOwner, hasSerializedInventory } = useCurrentOrganization({ includeVenues: false })
+  const {
+    organization,
+    statsQuery,
+    isOwner: _isOwner,
+    hasSerializedInventory: serializadoEnSuPerfil,
+  } = useCurrentOrganization({
+    includeVenues: false,
+  })
+  // Los módulos de la org salen también de sus cifras: el perfil sólo trae las sucursales con ficha de quien entra, y la dueña
+  // por membresía con fichas ADMIN puede no tener ninguna con el módulo (hz:f65dda20:D4, dirección C).
+  const modulosDeLaOrg = organization?.moduleCodes
+  const hasSerializedInventory = serializadoEnSuPerfil || !!modulosDeLaOrg?.includes('SERIALIZED_INVENTORY')
   const { user, allVenues } = useAuth()
   const { venue: _activeVenue, venueSlug: _venueSlug } = useCurrentVenue()
   const { isMobile } = useSidebar()
@@ -137,8 +148,11 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
 
   // Check if current org has white-label features enabled (any venue with WHITE_LABEL_DASHBOARD module)
   const isWhiteLabelOrg = useMemo(() => {
-    return allVenues.some(v => v.organizationId === orgId && v.modules?.some(m => m.module?.code === 'WHITE_LABEL_DASHBOARD' && m.enabled))
-  }, [allVenues, orgId])
+    return (
+      !!modulosDeLaOrg?.includes('WHITE_LABEL_DASHBOARD') ||
+      allVenues.some(v => v.organizationId === orgId && v.modules?.some(m => m.module?.code === 'WHITE_LABEL_DASHBOARD' && m.enabled))
+    )
+  }, [allVenues, orgId, modulosDeLaOrg])
 
   const navigationItems = useMemo(
     () =>

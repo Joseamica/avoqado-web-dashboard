@@ -79,6 +79,8 @@ export interface OrganizationStats {
   name: string
   venueCount: number
   staffCount: number
+  /** Módulos prendidos en alguna sucursal de la org (hz:f65dda20:D4). Opcional: un SERVIDOR viejo no lo manda. */
+  moduleCodes?: string[]
 }
 
 export interface OrganizationInfo {
