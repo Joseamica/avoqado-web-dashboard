@@ -79,20 +79,22 @@ function coerceNullableNumber(value: unknown): number | null | undefined {
 
 // hz:a3cf9914:D31 (Codex r3 #4): los datos sólo son obligatorios para quien puede llenarlos. Un ADMIN sin «Editar datos de la sucursal»
 // que cambia la zona horaria no se queda trabado por un código postal vacío en un campo apagado (no se manda: no cambió).
+// Codex r5 #4: dirección, ciudad, estado y código postal son opcionales, como en el alta de la sucursal (onboarding.schema.ts): una
+// sucursal que nació sin ellos se puede renombrar sin inventarlos. Facturación revisa el código postal en su propia lista.
 const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true) =>
   z.object({
     // Required fields
     name: puedeEditarDatos ? z.string().min(3, { message: t('edit.validation.nameMin') }) : z.string(),
-    address: puedeEditarDatos ? z.string().min(1, { message: t('edit.validation.address') }) : z.string(),
-    city: puedeEditarDatos ? z.string().min(1, { message: t('edit.validation.city') }) : z.string(),
-    state: puedeEditarDatos ? z.string().min(1, { message: t('edit.validation.state') }) : z.string(),
+    address: z.string(),
+    city: z.string(),
+    state: z.string(),
     country: puedeEditarDatos
       ? z
           .string()
           .min(1, { message: t('edit.validation.country') })
           .default('MX')
       : z.string().default('MX'),
-    zipCode: puedeEditarDatos ? z.string().min(1, { message: t('edit.validation.zipCode') }) : z.string(),
+    zipCode: z.string(),
 
     // Optional fields
     type: z.preprocess(value => coerceBusinessType(value), z.nativeEnum(BusinessType)).default(BusinessType.RESTAURANT),

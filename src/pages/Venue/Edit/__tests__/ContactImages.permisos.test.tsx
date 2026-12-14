@@ -15,25 +15,30 @@ const h = vi.hoisted(() => ({
   permisos: [] as string[],
   telefono: '5512345678' as string | null,
   portada: '' as string,
+  lecturaColgada: false,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/api', () => ({
   default: {
-    get: async () => ({
-      data: {
-        id: 'v1',
-        phone: h.telefono,
-        email: 'sucursal@correo.mx',
-        website: '',
-        logo: '',
-        heroImageUrl: h.portada,
-        primaryColor: '#111111',
-      },
-    }),
+    // Codex r5 #3: la relectura tras guardar puede tardar; mientras, la pantalla sólo tiene lo que leyó antes.
+    get: async () => (h.lecturaColgada ? new Promise(() => undefined) : leer()),
     put: h.put,
   },
 }))
+function leer() {
+  return {
+    data: {
+      id: 'v1',
+      phone: h.telefono,
+      email: 'sucursal@correo.mx',
+      website: '',
+      logo: '',
+      heroImageUrl: h.portada,
+      primaryColor: '#111111',
+    },
+  }
+}
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'mi-sucursal' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
@@ -63,7 +68,10 @@ async function abrir(permisos: string[]) {
   return correo
 }
 
-beforeEach(() => h.put.mockClear())
+beforeEach(() => {
+  h.put.mockClear()
+  h.lecturaColgada = false
+})
 
 describe('Contacto e imágenes · permisos (D31)', () => {
   it('🔴 un GERENTE con «Editar datos de la sucursal» edita y guarda, pero el correo va apagado y no se manda', async () => {
@@ -77,6 +85,23 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     h.acciones!.onSave()
     await waitFor(() => expect(h.put).toHaveBeenCalled())
     expect(h.put.mock.calls[0][1]).toEqual({ phone: '5599998888' })
+  })
+
+  // Codex r5 #3: lo que esta pantalla ya guardó cuenta como «lo guardado» aunque la relectura no haya llegado. Antes, «Quitar» el logo
+  // recién subido (o regresar un dato al de antes) se comparaba con la lectura vieja, no mandaba nada y decía «Logo eliminado».
+  it('🔴 regresar un dato al de antes, mientras la relectura no llega, sí se guarda', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const tel = screen.getByLabelText('telefono')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5599998888')
+    h.lecturaColgada = true
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5512345678')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(h.put.mock.calls[1][1]).toEqual({ phone: '5512345678' })
   })
 
   it('🔴 un ADMIN que sólo cambia el correo manda sólo el correo (no reenvía teléfono ni colores)', async () => {

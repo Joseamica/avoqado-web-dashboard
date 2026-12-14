@@ -211,11 +211,18 @@ export default function ContactImages() {
     reader.readAsDataURL(file)
   }
 
+  // Codex r5 #3: lo que esta pantalla ya guardó, hasta que llegue la relectura (que lo trae y lo reemplaza). Sin esto, «Quitar» el
+  // logo recién subido se comparaba con la lectura de antes de subirlo, no mandaba nada y decía «Logo eliminado».
+  const yaGuardado = useRef<Partial<ContactImagesFormValues>>({})
+  useEffect(() => {
+    yaGuardado.current = {}
+  }, [venue])
+
   const saveVenue = useMutation({
     mutationFn: async (data: ContactImagesFormValues) => {
       // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de lo que esta pantalla leyó. Al recortar el logo no se reenvían
       // el teléfono ni el correo del formulario (pisarían lo que otra persona guardó mientras tanto).
-      const leido = valoresLeidos(venue)
+      const leido = { ...valoresLeidos(venue), ...yaGuardado.current }
       const venueData: Record<string, unknown> = Object.fromEntries(
         (Object.keys(leido) as (keyof ContactImagesFormValues)[])
           .filter(k => data[k] !== undefined && data[k] !== null && data[k] !== leido[k])
@@ -225,7 +232,9 @@ export default function ContactImages() {
       if ('heroImageUrl' in venueData) venueData.heroImageUrl = venueData.heroImageUrl || null
       if (!canManage) delete venueData.email
 
-      return await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      for (const k of Object.keys(venueData) as (keyof ContactImagesFormValues)[]) yaGuardado.current[k] = data[k] as never
+      return respuesta
     },
     onSuccess: () => {
       toast({

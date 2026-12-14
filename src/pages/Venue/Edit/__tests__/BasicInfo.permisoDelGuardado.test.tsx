@@ -159,6 +159,22 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     }
   })
 
+  // Codex r5 #4: el alta deja dirección y código postal opcionales; corregir el nombre no obliga a inventar un dato que nadie tocó.
+  it('🔴 sin código postal guardado, el GERENTE con la casilla guarda el nombre', async () => {
+    h.put.mockClear()
+    h.cp = ''
+    try {
+      const nombre = await abrir(['venues:read', 'venues:edit-info'])
+      await userEvent.clear(nombre)
+      await userEvent.type(nombre, 'Sucursal Norte')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ name: 'Sucursal Norte' })
+    } finally {
+      h.cp = '77500'
+    }
+  })
+
   it('🔴 «Reenviar Documentos» del aviso de KYC rechazado sólo lo ve quien entra a Documentación (Codex r2 #7)', async () => {
     h.kyc = 'REJECTED'
     try {

@@ -283,8 +283,8 @@ export function PlanRow(props: PlanRowProps) {
           )}
         </div>
       )}
-      {/* hz:a3cf9914:D31: apagado se explica. Sin «Gestionar Suscripciones» ya lo dice el aviso de «Tu selección». */}
-      {origin.kind === 'CLASSIC' && canManage && !props.canCard && (
+      {/* hz:a3cf9914:D31: apagado se explica, con las dos casillas que pide (Codex r5 #5: también si faltan las dos). */}
+      {origin.kind === 'CLASSIC' && !props.canCard && (
         <p className="text-xs text-muted-foreground" data-tour="plan-card-permission">
           {t('plan.selection.cardPermission')}
         </p>

@@ -244,6 +244,17 @@ describe('the plan row says where the plan comes from', () => {
     expect(document.querySelector('[data-tour="plan-card-permission"]')).toHaveTextContent(esBilling.plan.selection.cardPermission)
   })
 
+  // Codex r5 #5: sin NINGUNA de las dos, el aviso nombra las dos (dar sólo «Suscripciones» no prende el botón).
+  it('🔴 sin «Gestionar Suscripciones» ni «Gestionar Métodos de Pago», el aviso de la tarjeta nombra las dos', async () => {
+    access.manage = false
+    access.card = false
+    vi.mocked(getVenuePlan).mockResolvedValue(plan(CLASSIC_PRO) as never)
+    renderPage()
+    expect(await screen.findByText('Se renueva el 2026-10-27')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Actualizar método de pago' })).toBeDisabled()
+    expect(document.querySelector('[data-tour="plan-card-permission"]')).toHaveTextContent(esBilling.plan.selection.cardPermission)
+  })
+
   it('a plan by contract: "Cancelar renovación"', async () => {
     vi.mocked(getVenuePlan).mockResolvedValue(
       plan({
