@@ -2,7 +2,7 @@ import api from '@/api'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { Landmark, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,8 @@ import { useTranslation } from 'react-i18next'
 interface CorteQueCuadraSettingProps {
   venueId: string
   storedSetting: boolean
+  /** `dataUpdatedAt` de la lectura de la sucursal: cada lectura nueva del servidor vuelve a pintar lo guardado (Codex r6 #10). */
+  syncedAt?: number
 }
 
 interface ToggleVariables {
@@ -26,16 +28,16 @@ interface ToggleVariables {
  * 🔴 Es el switch CANÓNICO del venue: escribe `VenueSettings.corteQueCuadraEnabled` en el server y el POS sólo lee el corte que le
  * manda. Core, todos los planes (sin `useTierFeatureAccess`). Nace APAGADO: ningún corte cambia hasta que el dueño lo prende.
  */
-export function CorteQueCuadraSetting({ venueId, storedSetting }: CorteQueCuadraSettingProps) {
+export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: CorteQueCuadraSettingProps) {
   const { t } = useTranslation('venue')
   const { can } = useAccess()
   const { toast } = useToast()
-  const queryClient = useQueryClient()
   const [enabled, setEnabled] = useState(storedSetting)
 
+  // Por cada lectura del servidor, no sólo cuando cambia el valor: si otro administrador lo cambió, aquí se ve lo guardado (r6 #10).
   useEffect(() => {
     setEnabled(storedSetting)
-  }, [storedSetting])
+  }, [storedSetting, syncedAt])
 
   const canUpdate = can('venues:update')
 
@@ -47,11 +49,13 @@ export function CorteQueCuadraSetting({ venueId, storedSetting }: CorteQueCuadra
       return next
     },
     onSuccess: next => {
+      setEnabled(next)
       toast({
         title: t(next ? 'edit.corteQueCuadra.enabledTitle' : 'edit.corteQueCuadra.disabledTitle'),
         description: t('edit.corteQueCuadra.saved'),
       })
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
+      // 🔴 Sin volver a leer la sucursal (Codex r6 #7): esa lectura reinicia el formulario de Ajustes y borraría el nombre o la
+      // dirección que el dueño lleva escrito sin guardar. El switch ya dice lo guardado; la próxima lectura lo confirma.
     },
     onError: (error: any, variables) => {
       // El switch vuelve a donde estaba: nunca puede quedarse pintado como
@@ -64,7 +68,6 @@ export function CorteQueCuadraSetting({ venueId, storedSetting }: CorteQueCuadra
         description: error?.response?.data?.message || fallback,
         variant: 'destructive',
       })
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
   })
 

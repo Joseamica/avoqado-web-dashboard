@@ -49,7 +49,25 @@ describe('CorteQueCuadraSetting', () => {
       }),
     )
     expect(toggle).toBeChecked()
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['get-venue-data', 'venue-1'] })
+    // 🔴 Codex r6 #7: no vuelve a leer la sucursal (reiniciaría el formulario y borraría lo que el dueño lleva escrito).
+    expect(invalidateSpy).not.toHaveBeenCalled()
+  })
+
+  it('🔴 r6 #10: una lectura nueva del servidor vuelve a pintar lo guardado aunque el valor no haya cambiado en caché', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const pintar = (syncedAt: number) => (
+      <QueryClientProvider client={queryClient}>
+        <CorteQueCuadraSetting venueId="venue-1" storedSetting={false} syncedAt={syncedAt} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(pintar(1))
+    const toggle = screen.getByRole('switch', { name: 'edit.corteQueCuadra.switchLabel' })
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle).toBeChecked())
+    await waitFor(() => expect(toggle).toBeEnabled())
+    // Otro administrador lo apagó: la siguiente lectura dice `false`, igual que la de antes.
+    rerender(pintar(2))
+    expect(toggle).not.toBeChecked()
   })
 
   it('se puede apagar', async () => {

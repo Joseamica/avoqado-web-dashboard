@@ -624,7 +624,8 @@ export default function BasicInfo() {
   const handleSave = useCallback(() => {
     const onInvalid = (errors: FieldErrors<BasicInfoFormValues>) => {
       const firstFieldError = Object.values(errors)[0]
-      const description = typeof firstFieldError?.message === 'string' ? firstFieldError.message : tRef.current('edit.validation.checkRequired')
+      const description =
+        typeof firstFieldError?.message === 'string' ? firstFieldError.message : tRef.current('edit.validation.checkRequired')
       toast({
         title: tRef.current('edit.validation.saveFailed'),
         description,
@@ -1250,7 +1251,11 @@ export default function BasicInfo() {
                 {/* hz:80ad6cb1:D1 corte que cuadra con el banco: core, todos los planes, nace apagado. */}
                 {venueId && (
                   <div className="mt-3">
-                    <CorteQueCuadraSetting venueId={venueId} storedSetting={venue.settings?.corteQueCuadraEnabled ?? false} />
+                    <CorteQueCuadraSetting
+                      venueId={venueId}
+                      storedSetting={venue.settings?.corteQueCuadraEnabled ?? false}
+                      syncedAt={venueQuery.dataUpdatedAt}
+                    />
                   </div>
                 )}
                 {/* Redondeo de efectivo (27-nov): core, todos los planes, nace «Apagado»; el POS sólo lo lee. */}
