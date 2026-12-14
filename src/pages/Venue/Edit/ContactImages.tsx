@@ -1,6 +1,6 @@
 import api from '@/api'
 import { Button } from '@/components/ui/button'
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { PhoneInput } from '@/components/phone-input'
 import { ColorPicker } from '@/components/ui/color-picker'
@@ -9,8 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Slider } from '@/components/ui/slider'
 
 import { useToast } from '@/hooks/use-toast'
-import { useAuth } from '@/context/AuthContext'
-import { StaffRole } from '@/types'
+import { useAccess } from '@/hooks/use-access'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -28,19 +27,34 @@ import { storage, buildStoragePath } from '@/firebase'
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage'
 import { getCroppedImgWithRotation, analyzeImageContrast } from '@/utils/cropImage'
 
-const contactImagesFormSchema = z.object({
-  phone: z.string().min(1, { message: 'El teléfono es requerido.' }),
-  email: z.string().email({ message: 'Debe ser un email válido.' }),
-  website: z.string().nullable().optional(),
-  logo: z.string().nullable().optional(),
-  heroImageUrl: z.string().url({ message: 'Debe ser una URL válida (https://…)' }).or(z.literal('')).nullable().optional(),
-  primaryColor: z.string().nullable().optional(),
-  secondaryColor: z.string().nullable().optional(),
-  latitude: z.number().nullable().optional(),
-  longitude: z.number().nullable().optional(),
-})
+const esquemaDelFormulario = (puedeCambiarElCorreo: boolean) =>
+  z.object({
+    phone: z.string().min(1, { message: 'El teléfono es requerido.' }),
+    // hz:a3cf9914:D31: sin «venues:manage» el correo va apagado y no se manda: no se le pide uno válido que no puede escribir.
+    email: puedeCambiarElCorreo ? z.string().email({ message: 'Debe ser un email válido.' }) : z.string(),
+    website: z.string().nullable().optional(),
+    logo: z.string().nullable().optional(),
+    heroImageUrl: z.string().url({ message: 'Debe ser una URL válida (https://…)' }).or(z.literal('')).nullable().optional(),
+    primaryColor: z.string().nullable().optional(),
+    secondaryColor: z.string().nullable().optional(),
+    latitude: z.number().nullable().optional(),
+    longitude: z.number().nullable().optional(),
+  })
 
-type ContactImagesFormValues = z.infer<typeof contactImagesFormSchema>
+type ContactImagesFormValues = z.infer<ReturnType<typeof esquemaDelFormulario>>
+
+/** Lo que el formulario lee de la sucursal; también es la base para mandar sólo lo que cambió (hz:a3cf9914:D31, Codex r1 #3). */
+const valoresLeidos = (venue: any): ContactImagesFormValues => ({
+  phone: venue?.phone || '',
+  email: venue?.email || '',
+  website: venue?.website || '',
+  logo: venue?.logo || '',
+  heroImageUrl: venue?.heroImageUrl || '',
+  primaryColor: venue?.primaryColor || '',
+  secondaryColor: venue?.secondaryColor || '',
+  latitude: venue?.latitude ? Number(venue.latitude) : null,
+  longitude: venue?.longitude ? Number(venue.longitude) : null,
+})
 
 function ContactImagesSkeleton() {
   return (
@@ -66,8 +80,11 @@ export default function ContactImages() {
   const { t } = useTranslation(['venue', 'common'])
   const { t: tCommon } = useTranslation('common')
   const { venueId, venueSlug } = useCurrentVenue()
-  const { user } = useAuth()
-  const canEdit = [StaffRole.OWNER, StaffRole.ADMIN, StaffRole.SUPERADMIN].includes((user?.role as StaffRole) || ('' as any))
+  const { can } = useAccess()
+  // hz:a3cf9914:D31 (hz:b82ca1b7:D3): por permiso, como su ruta. Teléfono, sitio, logo, portada y colores son «Editar datos de la
+  // sucursal»; el correo es de ADMIN o DUEÑO (ahí llegan los avisos del plan, con la liga al portal de Stripe).
+  const canEdit = can('venues:edit-info')
+  const canManage = can('venues:manage')
   const { setActions } = useVenueEditActions()
 
   const { toast } = useToast()
@@ -89,7 +106,7 @@ export default function ContactImages() {
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<ContactImagesFormValues>({
-    resolver: zodResolver(contactImagesFormSchema),
+    resolver: zodResolver(esquemaDelFormulario(canManage)),
     defaultValues: {
       phone: '',
       email: '',
@@ -105,17 +122,7 @@ export default function ContactImages() {
 
   useEffect(() => {
     if (venue) {
-      form.reset({
-        phone: venue.phone || '',
-        email: venue.email || '',
-        website: venue.website || '',
-        logo: venue.logo || '',
-        heroImageUrl: venue.heroImageUrl || '',
-        primaryColor: venue.primaryColor || '',
-        secondaryColor: venue.secondaryColor || '',
-        latitude: venue.latitude ? Number(venue.latitude) : null,
-        longitude: venue.longitude ? Number(venue.longitude) : null,
-      })
+      form.reset(valoresLeidos(venue))
     }
   }, [venue, form])
 
@@ -202,19 +209,17 @@ export default function ContactImages() {
 
   const saveVenue = useMutation({
     mutationFn: async (data: ContactImagesFormValues) => {
-      const venueData: any = {
-        phone: data.phone,
-        email: data.email,
-      }
-
-      if (data.website !== undefined && data.website !== null) venueData.website = data.website
-      if (data.logo !== undefined) venueData.logo = data.logo
-      // Empty string clears the hero photo on save; undefined leaves it untouched.
-      if (data.heroImageUrl !== undefined) venueData.heroImageUrl = data.heroImageUrl || null
-      if (data.primaryColor !== undefined && data.primaryColor !== null) venueData.primaryColor = data.primaryColor
-      if (data.secondaryColor !== undefined && data.secondaryColor !== null) venueData.secondaryColor = data.secondaryColor
-      if (data.latitude !== null && data.latitude !== undefined) venueData.latitude = data.latitude
-      if (data.longitude !== null && data.longitude !== undefined) venueData.longitude = data.longitude
+      // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de lo que esta pantalla leyó. Al recortar el logo no se reenvían
+      // el teléfono ni el correo del formulario (pisarían lo que otra persona guardó mientras tanto).
+      const leido = valoresLeidos(venue)
+      const venueData: Record<string, unknown> = Object.fromEntries(
+        (Object.keys(leido) as (keyof ContactImagesFormValues)[])
+          .filter(k => data[k] !== undefined && data[k] !== null && data[k] !== leido[k])
+          .map(k => [k, data[k]]),
+      )
+      // Empty string clears the hero photo on save.
+      if ('heroImageUrl' in venueData) venueData.heroImageUrl = venueData.heroImageUrl || null
+      if (!canManage) delete venueData.email
 
       return await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
     },
@@ -412,8 +417,15 @@ export default function ContactImages() {
                     <FormItem>
                       <FormLabel>{t('edit.labels.email', { defaultValue: 'Email' })}</FormLabel>
                       <FormControl>
-                        <Input type="email" placeholder={t('edit.placeholders.email', { defaultValue: 'email@ejemplo.com' })} {...field} />
+                        <Input
+                          type="email"
+                          placeholder={t('edit.placeholders.email', { defaultValue: 'email@ejemplo.com' })}
+                          {...field}
+                          disabled={!canManage}
+                          data-tour="venue-contact-email"
+                        />
                       </FormControl>
+                      {canEdit && !canManage && <FormDescription>{t('edit.emailOnlyAdmins')}</FormDescription>}
                       <FormMessage />
                     </FormItem>
                   )}

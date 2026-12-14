@@ -2,7 +2,8 @@
 // operativos en PUT /venues/:id/settings, que pide venues:update. Cada parte de la pantalla se habilita con el permiso de SU ruta:
 // antes todo pedía venues:update y un puesto con sólo ese permiso veía «Guardar» y recibía 403.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import BasicInfo from '../BasicInfo'
@@ -104,12 +105,35 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     expect(bloqueDe(screen.getByText('edit.operations.shiftsTitle')).disabled).toBe(false)
   })
 
-  it('con sólo venues:manage: se editan y guardan los datos de la sucursal; los ajustes operativos no', async () => {
+  it('con sólo venues:manage: guarda giro, ventas y zona horaria; el nombre pide «Editar datos de la sucursal» (D31)', async () => {
     const nombre = await abrir(['venues:read', 'venues:manage'])
-    expect(bloqueDe(nombre).disabled).toBe(false)
+    expect(bloqueDe(nombre).disabled).toBe(true)
+    expect(bloqueDe(screen.getByText('zona-tijuana')).disabled).toBe(false)
     expect(h.acciones!.canEdit).toBe(true)
-    expect(screen.queryByText('edit.readOnly')).toBeNull()
+    expect(screen.getByText('edit.needDataPermission')).toBeTruthy()
     expect(bloqueDe(screen.getByText('edit.operations.shiftsTitle')).disabled).toBe(true)
+  })
+
+  // hz:a3cf9914:D31 (hz:b82ca1b7:D3, founder «A»): la casilla «Editar datos de la sucursal», como Square.
+  it('🔴 con sólo «Editar datos de la sucursal» (un GERENTE): nombre y dirección se editan; giro, ventas y zona horaria no', async () => {
+    const nombre = await abrir(['venues:read', 'venues:edit-info'])
+    expect(bloqueDe(nombre).disabled).toBe(false)
+    expect(bloqueDe(screen.getByText('zona-tijuana')).disabled).toBe(true)
+    expect(bloqueDe(screen.getByText('opcion-CEDIS')).disabled).toBe(true)
+    expect(h.acciones!.canEdit).toBe(true)
+    expect(screen.getByText('edit.onlyDataEditable')).toBeTruthy()
+    // Borrar y suspender siguen siendo de venues:manage.
+    expect(bloqueDe(screen.getByText('edit.dangerZone.title')).disabled).toBe(true)
+  })
+
+  it('🔴 un GERENTE con la casilla guarda sólo el nombre que cambió (el SERVIDOR revisa lo que cambia)', async () => {
+    h.put.mockClear()
+    const nombre = await abrir(['venues:read', 'venues:edit-info'])
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Sucursal Norte')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    expect(h.put.mock.calls[0][1]).toEqual({ name: 'Sucursal Norte' })
   })
 
   it('los ajustes operativos van fuera del formulario de la sucursal: un botón suyo («Agregar» un motivo) no la guarda también', async () => {
@@ -124,9 +148,12 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     expect(nombre.closest('form')!.querySelector('button[type="submit"], button:not([type])')).toBeNull()
   })
 
-  it('con los dos (dueño y administrador de fábrica): todo se edita, como antes', async () => {
-    const nombre = await abrir(['venues:read', 'venues:update', 'venues:manage'])
+  it('con todo (dueño y administrador de fábrica): todo se edita, como antes', async () => {
+    const nombre = await abrir(['venues:read', 'venues:update', 'venues:manage', 'venues:edit-info'])
     expect(bloqueDe(nombre).disabled).toBe(false)
+    expect(bloqueDe(screen.getByText('zona-tijuana')).disabled).toBe(false)
+    expect(screen.queryByText('edit.onlyDataEditable')).toBeNull()
+    expect(screen.queryByText('edit.needDataPermission')).toBeNull()
     expect(h.acciones!.canEdit).toBe(true)
     expect(bloqueDe(screen.getByText('edit.operations.shiftsTitle')).disabled).toBe(false)
   })

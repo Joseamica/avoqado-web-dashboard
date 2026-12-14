@@ -142,8 +142,11 @@ export default function BasicInfo() {
   const { venueId, venueSlug: _venueSlug, fullBasePath } = useCurrentVenue()
   const { can } = useAccess()
   const canEdit = can('venues:update') // ajustes que guardan en /settings (turnos, mesas, caja…)
-  // hz:f32fb920:D6: los datos de la sucursal, borrar y suspender guardan en rutas que piden venues:manage; el botón pide lo mismo.
-  const canSave = can('venues:manage')
+  // hz:f32fb920:D6: borrar, suspender y los ajustes de la sucursal (giro, papel, ventas, zona horaria) piden venues:manage, como su ruta.
+  const canManage = can('venues:manage')
+  // hz:a3cf9914:D31 (hz:b82ca1b7:D3): los DATOS (nombre y dirección) piden «Editar datos de la sucursal»; el SERVIDOR revisa lo que cambia.
+  const canDatos = can('venues:edit-info')
+  const canSave = canDatos || canManage
   const { setActions } = useVenueEditActions()
   const { activeVenue } = useAuth()
 
@@ -623,7 +626,8 @@ export default function BasicInfo() {
   const handleSave = useCallback(() => {
     const onInvalid = (errors: FieldErrors<BasicInfoFormValues>) => {
       const firstFieldError = Object.values(errors)[0]
-      const description = typeof firstFieldError?.message === 'string' ? firstFieldError.message : tRef.current('edit.validation.checkRequired')
+      const description =
+        typeof firstFieldError?.message === 'string' ? firstFieldError.message : tRef.current('edit.validation.checkRequired')
       toast({
         title: tRef.current('edit.validation.saveFailed'),
         description,
@@ -643,7 +647,7 @@ export default function BasicInfo() {
       onCancel: handleCancel,
       isDirty: form.formState.isDirty,
       isLoading: saveVenue.isPending,
-      canEdit: canSave, // el «Guardar» de arriba manda la sucursal (venues:manage)
+      canEdit: canSave, // el «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31)
     })
   }, [form.formState.isDirty, saveVenue.isPending, canSave, handleSave, handleCancel, setActions])
 
@@ -696,7 +700,7 @@ export default function BasicInfo() {
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => deleteVenue.mutate()}
-              disabled={!canSave || !isDeleteConfirmed}
+              disabled={!canManage || !isDeleteConfirmed}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deleteVenue.isPending ? t('common:deleting') : t('common:delete')}
@@ -731,7 +735,7 @@ export default function BasicInfo() {
             <AlertDialogCancel>{t('common:cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => suspendVenue.mutate(suspendReason)}
-              disabled={!canSave || suspendReason.length < 10}
+              disabled={!canManage || suspendReason.length < 10}
               className="bg-amber-600 text-primary-foreground hover:bg-amber-700"
             >
               {suspendVenue.isPending ? t('common:suspending', { defaultValue: 'Suspendiendo...' }) : t('edit.dangerZone.suspend')}
@@ -795,9 +799,12 @@ export default function BasicInfo() {
         <div className="max-w-3xl mx-auto">
           <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
           <Form {...form}>
-            {!canSave && (
-              <div className="mb-6 rounded-md border border-border bg-muted/40 text-muted-foreground text-sm px-4 py-3">
-                {t('edit.readOnly')}
+            {(!canSave || !canManage || !canDatos) && (
+              <div
+                className="mb-6 rounded-md border border-border bg-muted/40 text-muted-foreground text-sm px-4 py-3"
+                data-tour="venue-edit-permission-notice"
+              >
+                {!canSave ? t('edit.readOnly') : !canManage ? t('edit.onlyDataEditable') : t('edit.needDataPermission')}
               </div>
             )}
             <form onSubmit={form.handleSubmit(formValues => enviar.current(formValues))} className="space-y-8">
@@ -810,153 +817,231 @@ export default function BasicInfo() {
                 <Separator className="mb-6" />
 
                 <div className="space-y-6">
-                  <FormField
-                    control={form.control}
-                    name="name"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.name')}</FormLabel>
-                        <FormControl>
-                          <Input placeholder={t('edit.placeholders.name')} {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="type"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.type')}</FormLabel>
-                        <Select
-                          onValueChange={value => {
-                            form.setValue('type', coerceBusinessType(value), {
-                              shouldDirty: true,
-                              shouldTouch: true,
-                              shouldValidate: true,
-                            })
-                          }}
-                          value={coerceBusinessType(field.value)}
-                          disabled={!canSave || form.watch('operationalRole') === 'CEDIS'}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder={t('edit.placeholders.type')} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {Object.values(BusinessType).map(type => (
-                              <SelectItem key={type} value={type}>
-                                {t(`edit.types.${type}`, { defaultValue: type.replace(/_/g, ' ') })}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <div className="grid gap-4 rounded-xl border border-border p-4 md:grid-cols-2" data-tour="venue-operational-settings">
+                  <fieldset disabled={!canDatos} className="min-w-0 space-y-6">
                     <FormField
                       control={form.control}
-                      name="operationalRole"
+                      name="name"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>{t('edit.labels.operationalRole')}</FormLabel>
+                          <FormLabel>{t('edit.labels.name')}</FormLabel>
+                          <FormControl>
+                            <Input placeholder={t('edit.placeholders.name')} {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </fieldset>
+
+                  <fieldset disabled={!canManage} className="min-w-0 space-y-6" data-tour="venue-admin-only-fields">
+                    <FormField
+                      control={form.control}
+                      name="type"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('edit.labels.type')}</FormLabel>
                           <Select
-                            value={field.value}
                             onValueChange={value => {
-                              field.onChange(value)
-                              if (value === 'CEDIS') {
-                                form.setValue('type', BusinessType.OTHER, { shouldDirty: true })
-                                form.setValue('salesEnabled', false, { shouldDirty: true })
-                              }
+                              form.setValue('type', coerceBusinessType(value), {
+                                shouldDirty: true,
+                                shouldTouch: true,
+                                shouldValidate: true,
+                              })
                             }}
+                            value={coerceBusinessType(field.value)}
+                            disabled={!canManage || form.watch('operationalRole') === 'CEDIS'}
                           >
                             <FormControl>
-                              <SelectTrigger data-tour="venue-operational-role">
-                                <SelectValue />
+                              <SelectTrigger>
+                                <SelectValue placeholder={t('edit.placeholders.type')} />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {(['STORE', 'CEDIS', 'HYBRID'] as const).map(role => (
-                                <SelectItem key={role} value={role}>
-                                  {t(`edit.operationalRoles.${role}`)}
+                              {Object.values(BusinessType).map(type => (
+                                <SelectItem key={type} value={type}>
+                                  {t(`edit.types.${type}`, { defaultValue: type.replace(/_/g, ' ') })}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
-                          <FormDescription>{t('edit.descriptions.operationalRole')}</FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
+
+                    <div className="grid gap-4 rounded-xl border border-border p-4 md:grid-cols-2" data-tour="venue-operational-settings">
+                      <FormField
+                        control={form.control}
+                        name="operationalRole"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.operationalRole')}</FormLabel>
+                            <Select
+                              value={field.value}
+                              onValueChange={value => {
+                                field.onChange(value)
+                                if (value === 'CEDIS') {
+                                  form.setValue('type', BusinessType.OTHER, { shouldDirty: true })
+                                  form.setValue('salesEnabled', false, { shouldDirty: true })
+                                }
+                              }}
+                            >
+                              <FormControl>
+                                <SelectTrigger data-tour="venue-operational-role">
+                                  <SelectValue />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {(['STORE', 'CEDIS', 'HYBRID'] as const).map(role => (
+                                  <SelectItem key={role} value={role}>
+                                    {t(`edit.operationalRoles.${role}`)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormDescription>{t('edit.descriptions.operationalRole')}</FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="salesEnabled"
+                        render={({ field }) => (
+                          <FormItem className="flex items-center justify-between gap-4 rounded-lg bg-muted/40 p-3">
+                            <div className="space-y-1">
+                              <FormLabel>{t('edit.labels.salesEnabled')}</FormLabel>
+                              <FormDescription>
+                                {form.watch('operationalRole') === 'CEDIS'
+                                  ? t('edit.descriptions.cedisSalesDisabled')
+                                  : t('edit.descriptions.salesEnabled')}
+                              </FormDescription>
+                            </div>
+                            <FormControl>
+                              <Switch
+                                checked={form.watch('operationalRole') === 'CEDIS' ? false : field.value}
+                                onCheckedChange={field.onChange}
+                                disabled={!canManage || form.watch('operationalRole') === 'CEDIS'}
+                                className="data-[state=unchecked]:border-border data-[state=unchecked]:bg-muted-foreground/30"
+                                data-tour="venue-sales-enabled"
+                              />
+                            </FormControl>
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </fieldset>
+
+                  <fieldset disabled={!canDatos} className="min-w-0 space-y-6">
                     <FormField
                       control={form.control}
-                      name="salesEnabled"
+                      name="address"
                       render={({ field }) => (
-                        <FormItem className="flex items-center justify-between gap-4 rounded-lg bg-muted/40 p-3">
-                          <div className="space-y-1">
-                            <FormLabel>{t('edit.labels.salesEnabled')}</FormLabel>
-                            <FormDescription>
-                              {form.watch('operationalRole') === 'CEDIS'
-                                ? t('edit.descriptions.cedisSalesDisabled')
-                                : t('edit.descriptions.salesEnabled')}
-                            </FormDescription>
-                          </div>
+                        <FormItem>
+                          <FormLabel>{t('edit.labels.address')}</FormLabel>
                           <FormControl>
-                            <Switch
-                              checked={form.watch('operationalRole') === 'CEDIS' ? false : field.value}
-                              onCheckedChange={field.onChange}
-                              disabled={!canSave || form.watch('operationalRole') === 'CEDIS'}
-                              className="data-[state=unchecked]:border-border data-[state=unchecked]:bg-muted-foreground/30"
-                              data-tour="venue-sales-enabled"
+                            <AddressAutocomplete
+                              value={field.value}
+                              onAddressSelect={(place: PlaceDetails) => {
+                                form.setValue('address', place.address, { shouldDirty: true })
+                                form.setValue('city', place.city, { shouldDirty: true })
+                                form.setValue('state', place.state, { shouldDirty: true })
+                                form.setValue('country', place.country, { shouldDirty: true })
+                                form.setValue('zipCode', place.zipCode, { shouldDirty: true })
+                                form.setValue('latitude', place.latitude, { shouldDirty: true })
+                                form.setValue('longitude', place.longitude, { shouldDirty: true })
+                                // hz:a3cf9914:D31 (Codex r1 #3): la zona horaria es de ADMIN o DUEÑO; elegir la dirección no la cambia por ellos.
+                                if (place.timezone && canManage) form.setValue('timezone', place.timezone, { shouldDirty: true })
+                              }}
+                              placeholder={t('edit.placeholders.address')}
                             />
                           </FormControl>
+                          <FormMessage />
                         </FormItem>
                       )}
                     />
-                  </div>
 
-                  <FormField
-                    control={form.control}
-                    name="address"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.address')}</FormLabel>
-                        <FormControl>
-                          <AddressAutocomplete
-                            value={field.value}
-                            onAddressSelect={(place: PlaceDetails) => {
-                              form.setValue('address', place.address, { shouldDirty: true })
-                              form.setValue('city', place.city, { shouldDirty: true })
-                              form.setValue('state', place.state, { shouldDirty: true })
-                              form.setValue('country', place.country, { shouldDirty: true })
-                              form.setValue('zipCode', place.zipCode, { shouldDirty: true })
-                              form.setValue('latitude', place.latitude, { shouldDirty: true })
-                              form.setValue('longitude', place.longitude, { shouldDirty: true })
-                              if (place.timezone) form.setValue('timezone', place.timezone, { shouldDirty: true })
-                            }}
-                            placeholder={t('edit.placeholders.address')}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="city"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.city')}</FormLabel>
+                            <FormControl>
+                              <Input placeholder={t('edit.placeholders.city')} {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
 
-                  <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="state"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.state')}</FormLabel>
+                            <FormControl>
+                              <Input placeholder={t('edit.placeholders.state')} {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="country"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.country')}</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value || ''}>
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder={t('edit.placeholders.country')} />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {countries.map((country: any) => (
+                                  <SelectItem key={country.value} value={country.value}>
+                                    {country.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="zipCode"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('edit.labels.zipCode')}</FormLabel>
+                            <FormControl>
+                              <Input placeholder={t('edit.placeholders.zipCode')} {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </fieldset>
+
+                  <fieldset disabled={!canManage} className="min-w-0 space-y-6">
                     <FormField
                       control={form.control}
-                      name="city"
+                      name="timezone"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>{t('edit.labels.city')}</FormLabel>
+                          <FormLabel>{t('edit.labels.timezone', { defaultValue: 'Zona horaria' })}</FormLabel>
                           <FormControl>
-                            <Input placeholder={t('edit.placeholders.city')} {...field} />
+                            <TimezoneCombobox value={field.value} onValueChange={field.onChange} disabled={!canManage} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -965,100 +1050,31 @@ export default function BasicInfo() {
 
                     <FormField
                       control={form.control}
-                      name="state"
+                      name="currency"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>{t('edit.labels.state')}</FormLabel>
-                          <FormControl>
-                            <Input placeholder={t('edit.placeholders.state')} {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <FormField
-                      control={form.control}
-                      name="country"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t('edit.labels.country')}</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value || ''}>
+                          <FormLabel>{t('edit.labels.currency', { defaultValue: 'Moneda' })}</FormLabel>
+                          {/* hz:b82ca1b7:D2: el SERVIDOR nunca guardó la moneda y el panel decía «actualizado». Se fija al crear la
+                            sucursal (como Square: la moneda va con el país de la cuenta; aquí además se cobra sólo en MXN). */}
+                          <Select onValueChange={field.onChange} value={field.value || 'MXN'} disabled>
                             <FormControl>
                               <SelectTrigger>
-                                <SelectValue placeholder={t('edit.placeholders.country')} />
+                                <SelectValue placeholder={t('edit.placeholders.currency', { defaultValue: 'Selecciona una moneda' })} />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {countries.map((country: any) => (
-                                <SelectItem key={country.value} value={country.value}>
-                                  {country.label}
-                                </SelectItem>
-                              ))}
+                              <SelectItem value="MXN">{t('edit.currencies.mxn')}</SelectItem>
+                              <SelectItem value="USD">{t('edit.currencies.usd')}</SelectItem>
+                              <SelectItem value="EUR">{t('edit.currencies.eur')}</SelectItem>
+                              <SelectItem value="CAD">{t('edit.currencies.cad')}</SelectItem>
                             </SelectContent>
                           </Select>
+                          <FormDescription>{t('edit.descriptions.currencyFixed')}</FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-
-                    <FormField
-                      control={form.control}
-                      name="zipCode"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t('edit.labels.zipCode')}</FormLabel>
-                          <FormControl>
-                            <Input placeholder={t('edit.placeholders.zipCode')} {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  <FormField
-                    control={form.control}
-                    name="timezone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.timezone', { defaultValue: 'Zona horaria' })}</FormLabel>
-                        <FormControl>
-                          <TimezoneCombobox value={field.value} onValueChange={field.onChange} disabled={!canSave} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="currency"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('edit.labels.currency', { defaultValue: 'Moneda' })}</FormLabel>
-                        {/* hz:b82ca1b7:D2: el SERVIDOR nunca guardó la moneda y el panel decía «actualizado». Se fija al crear la
-                            sucursal (como Square: la moneda va con el país de la cuenta; aquí además se cobra sólo en MXN). */}
-                        <Select onValueChange={field.onChange} value={field.value || 'MXN'} disabled>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder={t('edit.placeholders.currency', { defaultValue: 'Selecciona una moneda' })} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="MXN">{t('edit.currencies.mxn')}</SelectItem>
-                            <SelectItem value="USD">{t('edit.currencies.usd')}</SelectItem>
-                            <SelectItem value="EUR">{t('edit.currencies.eur')}</SelectItem>
-                            <SelectItem value="CAD">{t('edit.currencies.cad')}</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormDescription>{t('edit.descriptions.currencyFixed')}</FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  </fieldset>
                 </div>
               </fieldset>
             </form>
@@ -1278,7 +1294,7 @@ export default function BasicInfo() {
                 )}
               </div>
             </fieldset>
-            <fieldset disabled={!canSave} className={!canSave ? 'opacity-80' : undefined}>
+            <fieldset disabled={!canManage} className={!canManage ? 'opacity-80' : undefined}>
               {/* Danger Zone Section */}
               <div className="pt-8 mt-8 border-t">
                 <div className="space-y-4">
@@ -1296,7 +1312,13 @@ export default function BasicInfo() {
                           <p className="font-medium text-sm">{t('edit.dangerZone.deleteButton')}</p>
                           <p className="text-xs text-muted-foreground">{t('edit.dangerZone.deleteDescription')}</p>
                         </div>
-                        <Button type="button" variant="destructive" size="sm" onClick={() => setShowDeleteDialog(true)} disabled={!canSave}>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => setShowDeleteDialog(true)}
+                          disabled={!canManage}
+                        >
                           {t('edit.dangerZone.delete')}
                         </Button>
                       </div>
@@ -1315,7 +1337,7 @@ export default function BasicInfo() {
                           size="sm"
                           className="border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950"
                           onClick={() => setShowSuspendDialog(true)}
-                          disabled={!canSave}
+                          disabled={!canManage}
                         >
                           {t('edit.dangerZone.suspend')}
                         </Button>

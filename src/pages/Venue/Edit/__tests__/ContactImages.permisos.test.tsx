@@ -1,0 +1,95 @@
+/**
+ * hz:a3cf9914:D31 (hz:b82ca1b7:D3, Codex r1 #1 y #3): «Contacto e imágenes» decide por permiso, como su ruta. Teléfono, sitio, logo,
+ * portada y colores son «Editar datos de la sucursal»; el correo es de ADMIN o DUEÑO (ahí llegan los avisos del plan). Y manda sólo lo
+ * que cambió: no reenvía lo que otra persona pudo guardar mientras tanto.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import ContactImages from '../ContactImages'
+
+const h = vi.hoisted(() => ({
+  acciones: null as null | { onSave: () => void; canEdit: boolean },
+  permisos: [] as string[],
+  put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
+}))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
+vi.mock('@/api', () => ({
+  default: {
+    get: async () => ({
+      data: {
+        id: 'v1',
+        phone: '5512345678',
+        email: 'sucursal@correo.mx',
+        website: '',
+        logo: '',
+        heroImageUrl: '',
+        primaryColor: '#111111',
+      },
+    }),
+    put: h.put,
+  },
+}))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'mi-sucursal' }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p) }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
+vi.mock('../../VenueEditLayout', () => ({
+  useVenueEditActions: () => ({ setActions: (a: { onSave: () => void; canEdit: boolean }) => (h.acciones = a) }),
+}))
+vi.mock('@/firebase', () => ({ storage: {}, buildStoragePath: (p: string) => p }))
+vi.mock('firebase/storage', () => ({ getDownloadURL: async () => '', ref: () => ({}), uploadBytesResumable: () => ({}) }))
+vi.mock('@/components/phone-input', () => ({
+  PhoneInput: ({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) => (
+    <input aria-label="telefono" value={value} disabled={disabled} onChange={e => onChange(e.target.value)} />
+  ),
+}))
+
+async function abrir(permisos: string[]) {
+  h.permisos = permisos
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <ContactImages />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const correo = (await screen.findByPlaceholderText('edit.placeholders.email')) as HTMLInputElement
+  await waitFor(() => expect(correo.value).toBe('sucursal@correo.mx'))
+  return correo
+}
+
+beforeEach(() => h.put.mockClear())
+
+describe('Contacto e imágenes · permisos (D31)', () => {
+  it('🔴 un GERENTE con «Editar datos de la sucursal» edita y guarda, pero el correo va apagado y no se manda', async () => {
+    const correo = await abrir(['venues:read', 'venues:edit-info'])
+    expect(correo).toBeDisabled()
+    expect(screen.getByText('edit.emailOnlyAdmins')).toBeInTheDocument()
+    expect(h.acciones!.canEdit).toBe(true)
+    const tel = screen.getByLabelText('telefono')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5599998888')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    expect(h.put.mock.calls[0][1]).toEqual({ phone: '5599998888' })
+  })
+
+  it('🔴 un ADMIN que sólo cambia el correo manda sólo el correo (no reenvía teléfono ni colores)', async () => {
+    const correo = await abrir(['venues:read', 'venues:edit-info', 'venues:manage'])
+    expect(correo).not.toBeDisabled()
+    await userEvent.clear(correo)
+    await userEvent.type(correo, 'nuevo@correo.mx')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    expect(h.put.mock.calls[0][1]).toEqual({ email: 'nuevo@correo.mx' })
+  })
+
+  it('sin la casilla: sólo lectura, como antes para quien no era ADMIN', async () => {
+    await abrir(['venues:read'])
+    expect(h.acciones!.canEdit).toBe(false)
+    expect(screen.getByText('edit.readOnly')).toBeInTheDocument()
+  })
+})

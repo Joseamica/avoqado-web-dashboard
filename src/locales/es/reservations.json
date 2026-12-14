@@ -496,6 +496,7 @@
       }
     },
     "brandIdentity": {
+      "needPermission": "Para guardar la marca necesitas el permiso «Editar datos de la sucursal». Pídeselo al dueño o a un administrador.",
       "business": "Negocio",
       "moreActions": "Más acciones",
       "editIdentity": "Editar identidad de marca",

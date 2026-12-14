@@ -319,6 +319,7 @@
       "amountUnavailable": "No pudimos calcular cuánto se cobrará al terminar tu prueba. Intenta en unos minutos.",
       "trialWithCard": "Tu prueba termina el {{date}}; ese día se cobrarán {{price}} en tu tarjeta ••••{{last4}}. Puedes cambiarla o cancelar.",
       "portalNote": "Pondrás tu tarjeta en la página segura de Stripe y volverás aquí.",
+      "cardPermission": "Para poner o cambiar la tarjeta del plan necesitas los permisos «Gestionar Suscripciones» y «Gestionar Métodos de Pago». Pídeselos al dueño o a tu administrador.",
       "addCard": "Poner mi tarjeta",
       "cardAdded": "Listo: al terminar tu prueba se cobrarán {{price}} en tu tarjeta ••••{{last4}}.",
       "trialEnded": "Tu prueba terminó; revisa tu plan aquí.",

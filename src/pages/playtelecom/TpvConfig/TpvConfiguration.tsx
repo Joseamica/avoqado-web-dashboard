@@ -99,6 +99,10 @@ export function TpvConfiguration() {
   const navigate = useNavigate()
 
   const canManageGoals = can('goals:org-manage')
+  // hz:a3cf9914:D31 (hz:b82ca1b7:D3): «Información de la tienda» guarda con la ruta de la sucursal, que pide el permiso de lo que cambia:
+  // nombre y dirección, «Editar datos de la sucursal»; la zona horaria, venues:manage (ADMIN o DUEÑO).
+  const canDatosDeLaTienda = can('venues:edit-info')
+  const canZonaHoraria = can('venues:manage')
   // --- Venue goals state ---
   const [goalDialogOpen, setGoalDialogOpen] = useState(false)
   const [selectedStoreForGoal, setSelectedStoreForGoal] = useState<string | null>(null)
@@ -336,22 +340,28 @@ export function TpvConfiguration() {
     }
   }, [activeVenue])
 
-  const handleAddressSelect = useCallback((place: PlaceDetails) => {
-    setVenueAddress(place.address)
-    if (place.city) setVenueCity(place.city)
-    if (place.state) setVenueState(place.state)
-    if (place.zipCode) setVenueZipCode(place.zipCode)
-    if (place.latitude) setVenueLatitude(place.latitude)
-    if (place.longitude) setVenueLongitude(place.longitude)
-    if (place.timezone) setVenueTimezone(place.timezone)
-    setVenueInfoHasChanges(true)
-  }, [])
+  const handleAddressSelect = useCallback(
+    (place: PlaceDetails) => {
+      setVenueAddress(place.address)
+      if (place.city) setVenueCity(place.city)
+      if (place.state) setVenueState(place.state)
+      if (place.zipCode) setVenueZipCode(place.zipCode)
+      if (place.latitude) setVenueLatitude(place.latitude)
+      if (place.longitude) setVenueLongitude(place.longitude)
+      // hz:a3cf9914:D31 (Codex r1 #3): elegir la dirección no cambia la zona horaria por quien no puede cambiarla.
+      if (place.timezone && canZonaHoraria) setVenueTimezone(place.timezone)
+      setVenueInfoHasChanges(true)
+    },
+    [canZonaHoraria],
+  )
 
   const saveVenueInfoMutation = useMutation({
     mutationFn: async () => {
       if (!venueId) throw new Error('No venue ID')
       const zonaEnviada = venueTimezone
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, {
+      // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de la sucursal que leyó esta pantalla. Antes mandaba la zona horaria
+      // siempre: con una pestaña vieja regresaba la que otra persona acababa de cambiar.
+      const quiere = {
         name: venueName,
         address: venueAddress,
         city: venueCity,
@@ -360,7 +370,21 @@ export function TpvConfiguration() {
         timezone: zonaEnviada,
         latitude: venueLatitude,
         longitude: venueLongitude,
-      })
+      }
+      const leido: Record<keyof typeof quiere, unknown> = {
+        name: activeVenue?.name || '',
+        address: activeVenue?.address || '',
+        city: activeVenue?.city || '',
+        state: activeVenue?.state || '',
+        zipCode: activeVenue?.zipCode || '',
+        timezone: activeVenue?.timezone || 'America/Mexico_City',
+        latitude: activeVenue?.latitude ?? null,
+        longitude: activeVenue?.longitude ?? null,
+      }
+      const cambios = Object.fromEntries(
+        (Object.keys(quiere) as (keyof typeof quiere)[]).filter(k => quiere[k] !== leido[k]).map(k => [k, quiere[k]]),
+      )
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, cambios)
       return zonaEnviada
     },
     onSuccess: zonaEnviada => {
@@ -518,7 +542,7 @@ export function TpvConfiguration() {
                 <Button
                   size="sm"
                   onClick={() => saveVenueInfoMutation.mutate()}
-                  disabled={saveVenueInfoMutation.isPending || !venueName.trim()}
+                  disabled={saveVenueInfoMutation.isPending || !venueName.trim() || (!canDatosDeLaTienda && !canZonaHoraria)}
                 >
                   {saveVenueInfoMutation.isPending ? (
                     <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
@@ -530,31 +554,43 @@ export function TpvConfiguration() {
               )}
             </div>
 
+            {!canDatosDeLaTienda && (
+              <p className="mb-3 text-xs text-muted-foreground" data-tour="tpv-config-venue-info-permission">
+                {t('venue:edit.needDataPermission')}
+              </p>
+            )}
             <div className="space-y-4">
-              {/* Name */}
-              <div className="space-y-1.5">
-                <Label className="text-sm font-medium">{t('playtelecom:tpvConfig.venueInfo.name', { defaultValue: 'Nombre' })}</Label>
-                <Input
-                  value={venueName}
-                  onChange={e => {
-                    setVenueName(e.target.value)
-                    setVenueInfoHasChanges(true)
-                  }}
-                  placeholder="Nombre de la tienda"
-                />
-              </div>
+              <fieldset disabled={!canDatosDeLaTienda} className="min-w-0 space-y-4">
+                {/* Name */}
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-medium">{t('playtelecom:tpvConfig.venueInfo.name', { defaultValue: 'Nombre' })}</Label>
+                  <Input
+                    value={venueName}
+                    onChange={e => {
+                      setVenueName(e.target.value)
+                      setVenueInfoHasChanges(true)
+                    }}
+                    placeholder="Nombre de la tienda"
+                  />
+                </div>
 
-              {/* Address */}
-              <div className="space-y-1.5">
-                <Label className="text-sm font-medium flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5" />
-                  {t('playtelecom:tpvConfig.venueInfo.address', { defaultValue: 'Direccion' })}
-                </Label>
-                <AddressAutocomplete value={venueAddress} onAddressSelect={handleAddressSelect} placeholder="Buscar direccion..." />
-                {(venueCity || venueState || venueZipCode) && (
-                  <p className="text-xs text-muted-foreground pl-1">{[venueCity, venueState, venueZipCode].filter(Boolean).join(', ')}</p>
-                )}
-              </div>
+                {/* Address */}
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-medium flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {t('playtelecom:tpvConfig.venueInfo.address', { defaultValue: 'Direccion' })}
+                  </Label>
+                  <AddressAutocomplete
+                    value={venueAddress}
+                    onAddressSelect={handleAddressSelect}
+                    placeholder="Buscar direccion..."
+                    disabled={!canDatosDeLaTienda}
+                  />
+                  {(venueCity || venueState || venueZipCode) && (
+                    <p className="text-xs text-muted-foreground pl-1">{[venueCity, venueState, venueZipCode].filter(Boolean).join(', ')}</p>
+                  )}
+                </div>
+              </fieldset>
 
               {/* Timezone */}
               <div className="space-y-1.5">
@@ -564,6 +600,7 @@ export function TpvConfiguration() {
                 </Label>
                 <TimezoneCombobox
                   value={venueTimezone}
+                  disabled={!canZonaHoraria}
                   onValueChange={tz => {
                     setVenueTimezone(tz)
                     setVenueInfoHasChanges(true)
@@ -665,12 +702,12 @@ export function TpvConfiguration() {
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl font-bold">{categoriesData === undefined ? '—' : summaryStats.activeCategories}</span>
                   {categoriesData !== undefined && (
-                  <span className="text-sm text-muted-foreground">
-                    {t('playtelecom:tpvConfig.summary.categoriesTotal', {
-                      total: summaryStats.totalCategories,
-                      defaultValue: `${summaryStats.totalCategories} total`,
-                    })}
-                  </span>
+                    <span className="text-sm text-muted-foreground">
+                      {t('playtelecom:tpvConfig.summary.categoriesTotal', {
+                        total: summaryStats.totalCategories,
+                        defaultValue: `${summaryStats.totalCategories} total`,
+                      })}
+                    </span>
                   )}
                 </div>
                 <div className="w-full bg-muted rounded-full h-1.5">
@@ -703,12 +740,12 @@ export function TpvConfiguration() {
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl font-bold">{messagesData === undefined ? '—' : summaryStats.totalMessages}</span>
                   {messagesData !== undefined && (
-                  <span className="text-sm text-muted-foreground">
-                    {t('playtelecom:tpvConfig.summary.messagesCount', {
-                      count: summaryStats.totalMessages,
-                      defaultValue: `${summaryStats.totalMessages} enviados`,
-                    })}
-                  </span>
+                    <span className="text-sm text-muted-foreground">
+                      {t('playtelecom:tpvConfig.summary.messagesCount', {
+                        count: summaryStats.totalMessages,
+                        defaultValue: `${summaryStats.totalMessages} enviados`,
+                      })}
+                    </span>
                   )}
                 </div>
               </div>

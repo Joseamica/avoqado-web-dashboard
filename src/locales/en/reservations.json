@@ -496,6 +496,7 @@
       }
     },
     "brandIdentity": {
+      "needPermission": "To save the brand you need the “Edit location details” permission. Ask the owner or an admin.",
       "business": "Business",
       "moreActions": "More actions",
       "editIdentity": "Edit brand identity",
