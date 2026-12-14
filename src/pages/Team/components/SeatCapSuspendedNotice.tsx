@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Sparkles, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -42,7 +42,9 @@ type Resultado = { volvieron: string[] } & Record<SeatCapNotRestoredReason, stri
  * volvería; nombra a las apagadas, el botón manda a esas, y el SERVIDOR, que decide con sus candados al escribir, dice quiénes
  * volvieron y por qué las demás no. Parada 3 (founder «a», 14-dic): eso sale en una VENTANA, «Volviendo a activar…» y luego el
  * resultado, que se cierra con «Entendido». No se guarda en la pantalla (Codex c7 #1–#3): no lo ve otra cuenta, no se pierde al
- * cambiar de pestaña, porque con la ventana abierta no se puede, y no lo mezcla con un cupo leído antes del toque.
+ * cambiar de pestaña, porque con la ventana abierta no se puede, y no lo mezcla con un cupo leído antes del toque. Parada 4
+ * (founder «a», 14-dic): una sola fuente. La ventana sólo informa (quién volvió y por qué no) y el cupo que contesta el SERVIDOR
+ * pinta el aviso de atrás, que es el único que ofrece «Mejora tu plan» o «Volver a activarlas» (Codex c9 #2 y #4).
  */
 export function SeatCapSuspendedNotice({
   venueId,
@@ -60,16 +62,12 @@ export function SeatCapSuspendedNotice({
   const { can, role } = useAccess()
   const queryClient = useQueryClient()
   const suspendidas = seatStatus?.suspendedByCap
-  // `cupoAlContestar`: el cupo que la pantalla tenía cuando contestó el SERVIDOR. Sólo una lectura que llegue DESPUÉS cuenta
-  // para cambiar «mejora tu plan» por «ya hay lugar» (Codex c7 #3 y c8 #5): TanStack no cambia el objeto hasta que llega otra.
-  const [ventana, setVentana] = useState<{ resultado: Resultado | null; cupoAlContestar?: SeatStatus } | null>(null)
+  const [ventana, setVentana] = useState<{ resultado: Resultado | null } | null>(null)
   // «Mandando» se comparte entre pantallas (Codex c8 #2): si el aviso se desmonta y vuelve con la petición en camino, el botón
   // sigue apagado.
   const claveDelEnvio = ['seatCapReactivate', venueId]
   const mandando = useIsMutating({ mutationKey: claveDelEnvio }) > 0
-  const cupoEnPantalla = useRef(seatStatus)
-  cupoEnPantalla.current = seatStatus
-  // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece después («Entendido», «Mejora tu plan»).
+  // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece después («Entendido»).
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
   const reactivar = useMutation({
@@ -82,7 +80,7 @@ export function SeatCapSuspendedNotice({
         venueId,
         personas.map(p => p.id),
       ),
-    onSuccess: ({ restored, notRestored = [] }, personas) => {
+    onSuccess: async ({ restored, notRestored = [], seatStatus: cupoNuevo }, personas) => {
       const nombres = new Map(personas.map(p => [p.id, nombreDe(p)]))
       if (notRestored.length === 0 && restored.length > 0) {
         setVentana(null)
@@ -90,7 +88,6 @@ export function SeatCapSuspendedNotice({
       } else {
         const de = (razon: SeatCapNotRestoredReason) => notRestored.filter(n => n.reason === razon).map(n => nombres.get(n.id) ?? '')
         setVentana({
-          cupoAlContestar: cupoEnPantalla.current,
           resultado: {
             volvieron: restored.map(id => nombres.get(id) ?? ''),
             NO_ROOM: de('NO_ROOM'),
@@ -99,17 +96,24 @@ export function SeatCapSuspendedNotice({
           },
         })
       }
-      queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+      // El aviso de atrás se pinta con el cupo que contestó el SERVIDOR; una lectura de antes que siga en camino se cancela para
+      // que no lo pise. Un SERVIDOR que todavía no lo manda: se vuelve a leer, como antes.
+      if (cupoNuevo) {
+        await queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
+        queryClient.setQueryData(['seatStatus', venueId], cupoNuevo)
+      } else queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       onRestored()
     },
     onError: (error: any) => {
       setVentana(null)
-      // Sin respuesta (red caída o tope) no se sabe si el SERVIDOR alcanzó a prenderlas: se vuelve a leer y se dice así.
+      // Sin respuesta del SERVIDOR (red caída, tope de 30 s o un 502/503/504 del intermediario) no se sabe si alcanzó a prenderlas:
+      // se pide la lista otra vez (sin red, TanStack la lee al volver la conexión) y se dice así (Codex c9 #3).
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
+      const sinRespuesta = !error?.response || [502, 503, 504].includes(error.response.status)
       toast({
-        title: !error?.response ? t('suspendedByCap.unknownToast') : error.response.data?.message || t('suspendedByCap.errorToast'),
+        title: sinRespuesta ? t('suspendedByCap.unknownToast') : error.response.data?.message || t('suspendedByCap.errorToast'),
         variant: 'destructive',
       })
     },
@@ -122,17 +126,12 @@ export function SeatCapSuspendedNotice({
   const puedeMejorar = PERMISOS_DE_SUSCRIPCIONES.every(p => can(p)) && PUESTOS_DE_FACTURACION.includes(String(role))
   const lista = (nombres: string[]) => nombres.join(', ')
   const resultado = ventana?.resultado ?? null
-  const yaHayLugar = !!resultado && seatStatus !== ventana?.cupoAlContestar && lugar > 0
 
   // Lo que contestó el SERVIDOR al escribir; nada de la pantalla de antes del toque (Codex c7 #3).
   const detalleDelResultado: string[] = []
   if (resultado) {
     if (resultado.NO_ROOM.length > 0)
-      detalleDelResultado.push(
-        `${t('suspendedByCap.resultNoRoom', { count: resultado.NO_ROOM.length, names: lista(resultado.NO_ROOM) })} ${t(
-          yaHayLugar ? 'suspendedByCap.noRoomNowFits' : puedeMejorar ? 'suspendedByCap.noRoomUpgrade' : 'suspendedByCap.noRoomAskOwner',
-        )}`,
-      )
+      detalleDelResultado.push(t('suspendedByCap.resultNoRoom', { count: resultado.NO_ROOM.length, names: lista(resultado.NO_ROOM) }))
     if (resultado.OUT_OF_REACH.length > 0)
       detalleDelResultado.push(
         t('suspendedByCap.resultOutOfReach', { count: resultado.OUT_OF_REACH.length, names: lista(resultado.OUT_OF_REACH) }),
@@ -201,6 +200,8 @@ export function SeatCapSuspendedNotice({
         <AlertDialogContent
           data-tour="team-seatcap-result"
           tabIndex={-1}
+          // Con muchos nombres se desplaza dentro: «Entendido» nunca queda fuera de una pantalla chica (Codex c9 #5).
+          className="max-h-[85vh] overflow-y-auto"
           // La ventana de alerta de Radix enfoca su «Cancelar» y ésta no tiene: sin esto el foco se queda atrás y el teclado
           // llega a «Invitaciones Pendientes» mientras espera (Codex c8 #2). Al salir el resultado, «Entendido» toma el foco.
           onOpenAutoFocus={e => {
@@ -226,22 +227,7 @@ export function SeatCapSuspendedNotice({
             </AlertDialogDescription>
           </AlertDialogHeader>
           {resultado && (
-            <AlertDialogFooter className="gap-2">
-              {resultado.NO_ROOM.length > 0 && puedeMejorar && !yaHayLugar && (
-                <Button
-                  variant="outline"
-                  className="cursor-pointer"
-                  onClick={() =>
-                    void conCandado(async () => {
-                      cerrar()
-                      onUpgrade()
-                    })
-                  }
-                >
-                  <Sparkles className="mr-2 h-4 w-4" />
-                  {t('suspendedByCap.upgradeCta')}
-                </Button>
-              )}
+            <AlertDialogFooter>
               <Button
                 data-tour="team-seatcap-dismiss"
                 autoFocus

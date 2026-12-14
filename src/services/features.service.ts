@@ -429,6 +429,8 @@ export const reactivateSeatCapSuspended = async (
   notRestored?: { id: string; reason: SeatCapNotRestoredReason }[]
   cap: number | null
   remaining: number
+  /** Cómo quedó el cupo justo después de escribir (parada 4: una sola fuente). Opcional: un SERVIDOR anterior no lo manda. */
+  seatStatus?: SeatStatus
 }> => {
   // Con tope (Codex c8 #1): un SERVIDOR colgado no deja la ventana «Volviendo a activar…» abierta para siempre.
   const response = await api.post(`/api/v1/dashboard/venues/${venueId}/team/seat-cap/reactivate`, { staffVenueIds }, { timeout: 30_000 })
