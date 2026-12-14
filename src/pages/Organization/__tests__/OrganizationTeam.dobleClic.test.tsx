@@ -37,7 +37,7 @@ vi.mock('@/services/organization.service', () => ({
       phone: null,
       employeeCode: null,
       createdAt: '2026-01-01',
-      venues: [{ venueId: 'v1', venueName: 'Sucursal Centro', venueSlug: 'centro', role: 'WAITER' }],
+      venues: [{ venueId: 'v1', venueName: 'Sucursal Centro', venueSlug: 'centro', role: 'WAITER', staffVenueId: 'sv-s1', active: m.activa }],
     },
   ],
 }))

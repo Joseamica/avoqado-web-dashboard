@@ -142,11 +142,12 @@ const OrganizationTeam: React.FC = () => {
   })
   const { data: orgTeam, isLoading } = listQuery
 
-  // Richer team data with staffVenueId for mutations
+  // Respaldo para un SERVIDOR que todavía no manda staffVenueId/active en el equipo de la org. Sólo en white-label: sin el
+  // módulo esta ruta contesta 403 (hz:279511ec:D1).
   const { data: storesTeamData } = useQuery({
     queryKey: ['stores-analysis', contextVenueId, 'team'],
     queryFn: () => getTeam(contextVenueId!),
-    enabled: !!contextVenueId,
+    enabled: !!contextVenueId && isWhiteLabelOrg,
   })
   const storesTeam = storesTeamData?.team
 
@@ -282,7 +283,8 @@ const OrganizationTeam: React.FC = () => {
 
   const selectedMemberName = selectedOrgMember ? `${selectedOrgMember.firstName} ${selectedOrgMember.lastName}`.trim() : ''
 
-  // Merge venue data: org data (venueName, venueSlug, role) + stores data (staffVenueId, active)
+  // La asignación (staffVenueId) y si está activa vienen del equipo de la org; el reporte de white-label sólo es respaldo
+  // para un SERVIDOR anterior (hz:279511ec:D1).
   const selectedMemberVenues = useMemo(() => {
     if (!selectedOrgMember) return []
     return selectedOrgMember.venues.map(orgVenue => {
@@ -290,9 +292,9 @@ const OrganizationTeam: React.FC = () => {
       return {
         venueId: orgVenue.venueId,
         venueName: orgVenue.venueName,
-        role: storesVenue?.role || orgVenue.role,
-        active: storesVenue?.active ?? true,
-        staffVenueId: storesVenue?.staffVenueId || null,
+        role: orgVenue.role,
+        active: orgVenue.active ?? storesVenue?.active ?? true,
+        staffVenueId: orgVenue.staffVenueId ?? storesVenue?.staffVenueId ?? null,
       }
     })
   }, [selectedOrgMember, selectedStoresMember])
