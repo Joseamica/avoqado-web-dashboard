@@ -192,6 +192,30 @@ describe('SeatCapSuspendedNotice', () => {
     expect(qc.getQueryData(['seatStatus', 'v1'])).toEqual(lleno)
   })
 
+  it('🔴 después de guardar el cupo de la respuesta lo vuelve a leer: una respuesta tardía no deja un cupo viejo (Codex c10 #1)', async () => {
+    const lleno = estado(2, 2, [beto])
+    m.reactivar.mockResolvedValue({
+      restored: ['sv-ana'],
+      notRestored: [{ id: 'sv-beto', reason: 'NO_ROOM' }],
+      cap: 2,
+      remaining: 1,
+      seatStatus: lleno,
+    })
+    const { qc } = pintar(estado(2, 1))
+    await volver()
+    await waitFor(() => expect(qc.getQueryData(['seatStatus', 'v1'])).toEqual(lleno))
+    expect(qc.getQueryState(['seatStatus', 'v1'])?.isInvalidated).toBe(true)
+  })
+
+  it('🔴 mientras el cupo se vuelve a leer, «Volver a activarlas» queda apagado: no se manda dos veces lo mismo (Codex c10 #3)', async () => {
+    const { qc } = pintar(estado(2, 1))
+    let soltar: (v: SeatStatus) => void = () => {}
+    void qc.prefetchQuery({ queryKey: ['seatStatus', 'v1'], queryFn: () => new Promise<SeatStatus>(r => (soltar = r)) })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).toBeDisabled())
+    await act(async () => soltar(estado(2, 1)))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled())
+  })
+
   it('con un SERVIDOR que todavía no manda el cupo, vuelve a leerlo', async () => {
     m.reactivar.mockResolvedValue({ restored: ['sv-ana'], notRestored: [{ id: 'sv-beto', reason: 'NO_ROOM' }], cap: 2, remaining: 1 })
     const { qc } = pintar(estado(2, 1))

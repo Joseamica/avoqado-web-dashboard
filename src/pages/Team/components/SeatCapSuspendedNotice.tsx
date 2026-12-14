@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Sparkles, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -62,11 +62,14 @@ export function SeatCapSuspendedNotice({
   const { can, role } = useAccess()
   const queryClient = useQueryClient()
   const suspendidas = seatStatus?.suspendedByCap
-  const [ventana, setVentana] = useState<{ resultado: Resultado | null } | null>(null)
+  // `abierta` aparte del resultado: al cerrar, la ventana se desvanece con lo que dijo y no con «Volviendo a activar…».
+  const [ventana, setVentana] = useState<{ abierta: boolean; resultado: Resultado | null } | null>(null)
   // «Mandando» se comparte entre pantallas (Codex c8 #2): si el aviso se desmonta y vuelve con la petición en camino, el botón
   // sigue apagado.
   const claveDelEnvio = ['seatCapReactivate', venueId]
   const mandando = useIsMutating({ mutationKey: claveDelEnvio }) > 0
+  // Mientras el cupo se vuelve a leer, la lista puede ser la de antes: el botón espera (Codex c10 #3).
+  const leyendoCupo = useIsFetching({ queryKey: ['seatStatus', venueId] }) > 0
   // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece después («Entendido»).
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
@@ -88,6 +91,7 @@ export function SeatCapSuspendedNotice({
       } else {
         const de = (razon: SeatCapNotRestoredReason) => notRestored.filter(n => n.reason === razon).map(n => nombres.get(n.id) ?? '')
         setVentana({
+          abierta: true,
           resultado: {
             volvieron: restored.map(id => nombres.get(id) ?? ''),
             NO_ROOM: de('NO_ROOM'),
@@ -96,12 +100,14 @@ export function SeatCapSuspendedNotice({
           },
         })
       }
-      // El aviso de atrás se pinta con el cupo que contestó el SERVIDOR; una lectura de antes que siga en camino se cancela para
-      // que no lo pise. Un SERVIDOR que todavía no lo manda: se vuelve a leer, como antes.
+      // El aviso de atrás se pinta al instante con el cupo que contestó el SERVIDOR (una lectura de antes que siga en camino se
+      // cancela para que no lo pise) y enseguida se vuelve a leer: si la respuesta llegó tarde, gana lo último (Codex c10 #1). Un
+      // SERVIDOR que todavía no lo manda: sólo se vuelve a leer, como antes.
       if (cupoNuevo) {
         await queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
         queryClient.setQueryData(['seatStatus', venueId], cupoNuevo)
-      } else queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+      }
+      queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       onRestored()
     },
@@ -120,7 +126,7 @@ export function SeatCapSuspendedNotice({
   })
 
   const hayApagadas = !!suspendidas && suspendidas.total > 0
-  if (!hayApagadas && !ventana) return null
+  if (!hayApagadas && !ventana?.abierta) return null
 
   const lugar = seatStatus?.cap == null ? Infinity : Math.max(0, seatStatus.cap - seatStatus.current)
   const puedeMejorar = PERMISOS_DE_SUSCRIPCIONES.every(p => can(p)) && PUESTOS_DE_FACTURACION.includes(String(role))
@@ -141,7 +147,7 @@ export function SeatCapSuspendedNotice({
         t('suspendedByCap.resultNotSuspended', { count: resultado.NOT_SUSPENDED.length, names: lista(resultado.NOT_SUSPENDED) }),
       )
   }
-  const cerrar = () => setVentana(null)
+  const cerrar = () => setVentana(v => (v ? { ...v, abierta: false } : v))
 
   return (
     <PermissionGate permission="teams:update">
@@ -180,11 +186,11 @@ export function SeatCapSuspendedNotice({
               <Button
                 data-tour="team-seatcap-reactivate"
                 className="cursor-pointer"
-                disabled={mandando || !!ventana}
-                aria-busy={mandando}
+                disabled={mandando || leyendoCupo || !!ventana?.abierta}
+                aria-busy={mandando || leyendoCupo}
                 onClick={() =>
                   void conCandado(() => {
-                    setVentana({ resultado: null })
+                    setVentana({ abierta: true, resultado: null })
                     return reactivar.mutateAsync(suspendidas!.people)
                   }).catch(() => undefined)
                 }
@@ -196,7 +202,7 @@ export function SeatCapSuspendedNotice({
         </div>
       )}
       {/* Mientras espera no se cierra (ni con Escape): la respuesta tardía siempre tiene dónde pintarse. */}
-      <AlertDialog open={!!ventana} onOpenChange={abierta => !abierta && resultado && cerrar()}>
+      <AlertDialog open={!!ventana?.abierta} onOpenChange={abierta => !abierta && resultado && cerrar()}>
         <AlertDialogContent
           data-tour="team-seatcap-result"
           tabIndex={-1}
