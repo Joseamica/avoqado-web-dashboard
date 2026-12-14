@@ -161,7 +161,11 @@ const OrganizationTeam: React.FC = () => {
   const storesTeam = storesTeamData?.team
 
   // Activity log for selected member
-  const { data: rawActivityLog = [], isError: actividadFallo } = useQuery({
+  const {
+    data: rawActivityLog = [],
+    isError: actividadFallo,
+    isLoading: actividadCargando,
+  } = useQuery({
     queryKey: ['team-member-activity', fuenteDeLaFicha, fuenteDeLaFicha === 'org' ? orgId : contextVenueId, selectedMemberId],
     queryFn: () =>
       fuenteDeLaFicha === 'org'
@@ -198,6 +202,7 @@ const OrganizationTeam: React.FC = () => {
           ? t('organization:team.userActivated', { defaultValue: 'Usuario activado' })
           : t('organization:team.userDeactivated', { defaultValue: 'Usuario desactivado' }),
       })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'team'] })
     },
@@ -218,6 +223,8 @@ const OrganizationTeam: React.FC = () => {
         title: t('organization:team.resetLinkSent', { defaultValue: 'Enlace enviado' }),
         description: data.message,
       })
+      // El SERVIDOR anota el envío: la actividad abierta se vuelve a pedir (Codex D1 r1 #4).
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -234,6 +241,7 @@ const OrganizationTeam: React.FC = () => {
     onSuccess: () => {
       toast({ title: t('organization:team.employeeCodeUpdated', { defaultValue: 'ID actualizado' }) })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -691,20 +699,24 @@ const OrganizationTeam: React.FC = () => {
               </div>
 
               {/* Quick Actions */}
-              {fuenteDeLaFicha && (
-                <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleResetPassword}
-                    disabled={resetPasswordMutation.isPending}
-                    className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
-                  >
-                    <KeyRound className="w-3 h-3 mr-1" />
-                    {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
-                  </Button>
-                </div>
-              )}
+              {/* El SERVIDOR no le manda el enlace a quien no está activo en ninguna sucursal (404) ni a un superadmin si quien
+                  mira no lo es (403): no se ofrece (Codex D1 r1 #1). */}
+              {fuenteDeLaFicha &&
+                selectedMemberVenues.some(v => v.active) &&
+                (user?.role === StaffRole.SUPERADMIN || !selectedMemberVenues.some(v => v.role === StaffRole.SUPERADMIN)) && (
+                  <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleResetPassword}
+                      disabled={resetPasswordMutation.isPending}
+                      className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
+                    >
+                      <KeyRound className="w-3 h-3 mr-1" />
+                      {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
+                    </Button>
+                  </div>
+                )}
             </GlassCard>
 
             {/* Employee Code (white-label only — used by orgs like PlayTelecom
@@ -864,7 +876,7 @@ const OrganizationTeam: React.FC = () => {
                   {t('organization:team.activityLoadError', { defaultValue: 'No se pudo cargar la actividad de esta persona.' })}
                 </p>
               ) : (
-                <AuditLogTerminal entries={auditLogEntries} maxHeight={240} />
+                <AuditLogTerminal entries={auditLogEntries} isLoading={actividadCargando} maxHeight={240} />
               ))}
           </div>
         )}

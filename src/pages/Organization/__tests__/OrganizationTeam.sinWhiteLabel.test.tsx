@@ -174,4 +174,22 @@ describe('Organización › Equipo sin white-label', () => {
     expect(m.actividadOrg).not.toHaveBeenCalled()
     expect(m.actividadWl).not.toHaveBeenCalled()
   })
+
+  // Codex D1 r1 #4: tras mandar el enlace, la actividad se vuelve a pedir (el SERVIDOR anota el envío).
+  it('después de mandar el enlace se vuelve a leer la actividad', async () => {
+    m.auth.user = { role: 'OWNER', organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
+    await abrirFicha()
+    await waitFor(() => expect(m.actividadOrg).toHaveBeenCalledTimes(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar enlace de contraseña' }))
+    await waitFor(() => expect(m.actividadOrg).toHaveBeenCalledTimes(2))
+  })
+
+  // Codex D1 r1 #1: a quien ya no está activo en ninguna sucursal el SERVIDOR no le manda el enlace (404): no se ofrece.
+  it('sin ninguna sucursal activa no se ofrece el enlace', async () => {
+    m.auth.user = { role: 'OWNER', organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
+    m.activa = false
+    await abrirFicha()
+    await screen.findByRole('button', { name: 'Activar' })
+    expect(screen.queryByRole('button', { name: 'Enviar enlace de contraseña' })).not.toBeInTheDocument()
+  })
 })
