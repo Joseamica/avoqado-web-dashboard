@@ -13,6 +13,7 @@ import ContactImages from '../ContactImages'
 const h = vi.hoisted(() => ({
   acciones: null as null | { onSave: () => void; canEdit: boolean },
   permisos: [] as string[],
+  telefono: '5512345678' as string | null,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
@@ -21,7 +22,7 @@ vi.mock('@/api', () => ({
     get: async () => ({
       data: {
         id: 'v1',
-        phone: '5512345678',
+        phone: h.telefono,
         email: 'sucursal@correo.mx',
         website: '',
         logo: '',
@@ -98,6 +99,20 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     h.acciones!.onSave()
     await waitFor(() => expect(h.put).toHaveBeenCalled())
     expect(h.put.mock.calls[0][1]).toEqual({ email: 'admin@correo.mx' })
+  })
+
+  it('🔴 sin teléfono guardado, el ADMIN sin la casilla igual cambia el correo (el teléfono apagado no lo traba) (Codex r3 #4)', async () => {
+    h.telefono = null
+    try {
+      const correo = await abrir(['venues:read', 'venues:manage'])
+      await userEvent.clear(correo)
+      await userEvent.type(correo, 'admin@correo.mx')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ email: 'admin@correo.mx' })
+    } finally {
+      h.telefono = '5512345678'
+    }
   })
 
   it('sin la casilla: sólo lectura, como antes para quien no era ADMIN', async () => {

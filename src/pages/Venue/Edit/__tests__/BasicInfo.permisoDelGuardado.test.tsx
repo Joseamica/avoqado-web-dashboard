@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   acciones: null as null | { onSave: () => void; canEdit: boolean },
   permisos: [] as string[],
   role: 'MANAGER' as string,
+  cp: '77500' as string,
   kyc: null as null | string,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
   toast: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock('@/api', () => ({
         city: 'Cancún',
         state: 'Quintana Roo',
         country: 'MX',
-        zipCode: '77500',
+        zipCode: h.cp,
         type: 'RETAIL_STORE',
         timezone: 'America/Cancun',
         currency: 'MXN',
@@ -142,6 +143,20 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     await waitFor(() => expect(h.put).toHaveBeenCalled())
     // Las coordenadas llegan como texto y no se reenvían: una pestaña vieja no regresa las de antes (Codex r2 #5).
     expect(h.put.mock.calls[0][1]).toEqual({ name: 'Sucursal Norte' })
+  })
+
+  it('🔴 sin código postal guardado, el ADMIN sin la casilla igual cambia la zona horaria (Codex r3 #4)', async () => {
+    h.put.mockClear()
+    h.cp = ''
+    try {
+      await abrir(['venues:read', 'venues:manage'])
+      await userEvent.click(screen.getByText('zona-tijuana'))
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ timezone: 'America/Tijuana' })
+    } finally {
+      h.cp = '77500'
+    }
   })
 
   it('🔴 «Reenviar Documentos» del aviso de KYC rechazado sólo lo ve quien entra a Documentación (Codex r2 #7)', async () => {

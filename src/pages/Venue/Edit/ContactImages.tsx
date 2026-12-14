@@ -27,9 +27,10 @@ import { storage, buildStoragePath } from '@/firebase'
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage'
 import { getCroppedImgWithRotation, analyzeImageContrast } from '@/utils/cropImage'
 
-const esquemaDelFormulario = (puedeCambiarElCorreo: boolean) =>
+const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: boolean) =>
   z.object({
-    phone: z.string().min(1, { message: 'El teléfono es requerido.' }),
+    // hz:a3cf9914:D31 (Codex r3 #4): obligatorio sólo para quien puede llenarlo (un ADMIN sin la casilla cambia el correo sin trabarse).
+    phone: puedeEditarDatos ? z.string().min(1, { message: 'El teléfono es requerido.' }) : z.string(),
     // hz:a3cf9914:D31: sin «venues:manage» el correo va apagado y no se manda: no se le pide uno válido que no puede escribir.
     email: puedeCambiarElCorreo ? z.string().email({ message: 'Debe ser un email válido.' }) : z.string(),
     website: z.string().nullable().optional(),
@@ -106,7 +107,7 @@ export default function ContactImages() {
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<ContactImagesFormValues>({
-    resolver: zodResolver(esquemaDelFormulario(canManage)),
+    resolver: zodResolver(esquemaDelFormulario(canManage, canEdit)),
     defaultValues: {
       phone: '',
       email: '',

@@ -17,7 +17,7 @@
  * avisar "este permiso viene incluido en aquél". Sin ellas la pantalla dejaba desmarcar algo
  * que el backend repone en silencio: mentía.
  *
- * 208 entradas · derivado de avoqado-server · huella 3c8a496b0218a379.
+ * 208 entradas · derivado de avoqado-server · huella 91fb2ad8652597ad.
  * (12 excluidas: vertical white-label de PlayTelecom.)
  */
 
@@ -226,10 +226,10 @@ export const PERMISSION_DEPENDENCIES: Record<string, string[]> = {
   'upsells:read': ['upsells:read'],
   'upsells:update': ['upsells:read', 'upsells:update'],
   'venue-fiscal-profile:manage': ['venue-fiscal-profile:manage'],
-  'venues:edit-info': ['venues:read', 'venues:edit-info'],
+  'venues:edit-info': ['venues:edit-info'],
   'venues:manage': ['venues:manage', 'venues:read', 'billing:subscriptions:manage', 'billing:payment-methods:manage'],
   'venues:read': ['venues:read'],
   'venues:update': ['venues:read', 'venues:update'],
 }
 
-export const PERMISSION_DEPENDENCIES_DIGEST = '3c8a496b0218a379'
+export const PERMISSION_DEPENDENCIES_DIGEST = '91fb2ad8652597ad'

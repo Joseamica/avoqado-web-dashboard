@@ -105,7 +105,6 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
 
   // El negocio, su plan y sus reportes
   'venues:update': ['venues:read'],
-  'venues:edit-info': ['venues:read'],
   'venues:manage': ['venues:read'],
   'settings:manage': ['settings:read'],
   'billing:subscriptions:read': ['billing:read'],

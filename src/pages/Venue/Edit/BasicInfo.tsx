@@ -77,18 +77,22 @@ function coerceNullableNumber(value: unknown): number | null | undefined {
   return null
 }
 
-const basicInfoFormSchema = (t: (key: string) => string) =>
+// hz:a3cf9914:D31 (Codex r3 #4): los datos sólo son obligatorios para quien puede llenarlos. Un ADMIN sin «Editar datos de la sucursal»
+// que cambia la zona horaria no se queda trabado por un código postal vacío en un campo apagado (no se manda: no cambió).
+const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true) =>
   z.object({
     // Required fields
-    name: z.string().min(3, { message: t('edit.validation.nameMin') }),
-    address: z.string().min(1, { message: t('edit.validation.address') }),
-    city: z.string().min(1, { message: t('edit.validation.city') }),
-    state: z.string().min(1, { message: t('edit.validation.state') }),
-    country: z
-      .string()
-      .min(1, { message: t('edit.validation.country') })
-      .default('MX'),
-    zipCode: z.string().min(1, { message: t('edit.validation.zipCode') }),
+    name: puedeEditarDatos ? z.string().min(3, { message: t('edit.validation.nameMin') }) : z.string(),
+    address: puedeEditarDatos ? z.string().min(1, { message: t('edit.validation.address') }) : z.string(),
+    city: puedeEditarDatos ? z.string().min(1, { message: t('edit.validation.city') }) : z.string(),
+    state: puedeEditarDatos ? z.string().min(1, { message: t('edit.validation.state') }) : z.string(),
+    country: puedeEditarDatos
+      ? z
+          .string()
+          .min(1, { message: t('edit.validation.country') })
+          .default('MX')
+      : z.string().default('MX'),
+    zipCode: puedeEditarDatos ? z.string().min(1, { message: t('edit.validation.zipCode') }) : z.string(),
 
     // Optional fields
     type: z.preprocess(value => coerceBusinessType(value), z.nativeEnum(BusinessType)).default(BusinessType.RESTAURANT),
@@ -186,7 +190,7 @@ export default function BasicInfo() {
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<BasicInfoFormValues>({
-    resolver: zodResolver(basicInfoFormSchema(t)),
+    resolver: zodResolver(basicInfoFormSchema(t, canDatos)),
     defaultValues: {
       name: '',
       address: '',
