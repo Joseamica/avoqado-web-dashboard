@@ -422,16 +422,18 @@ function TeamsContent() {
     // #8). También si falla: un «ya se procesó» quiere decir que otra persona la canceló o la aceptó (Codex c15 #1).
     // Y «Miembros»: si la persona aceptó mientras tanto, el aviso pide revisar ahí (Codex c16 #2).
     // Una lectura que ya iba en camino no basta (pudo leer antes de cancelar; sin datos todavía, TanStack la reusaría) ni se
-    // tira (trae datos válidos): se deja terminar y luego se pide otra (Codex c17 #2 y c18).
-    onSettled: async () => {
+    // tira (trae datos válidos): se deja terminar y luego se pide otra (Codex c17 #2 y c18). Sin `await`: esa espera no apaga
+    // «Cancelar» de las demás invitaciones (Codex c19).
+    onSettled: () => {
       const claves = [
         ['team-invitations', venueId],
         ['seatStatus', venueId],
         ['team-members', venueId],
       ]
       const enCamino = claves.flatMap(queryKey => queryClient.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' }))
-      await Promise.all(enCamino.map(q => q.promise?.catch(() => undefined)))
-      claves.forEach(queryKey => queryClient.invalidateQueries({ queryKey }))
+      void Promise.all(enCamino.map(q => q.promise?.catch(() => undefined))).then(() =>
+        claves.forEach(queryKey => queryClient.invalidateQueries({ queryKey })),
+      )
     },
   })
 

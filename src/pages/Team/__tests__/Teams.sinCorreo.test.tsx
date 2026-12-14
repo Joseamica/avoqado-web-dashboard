@@ -270,4 +270,31 @@ describe('Equipo: cancelar una invitación que otra persona ya procesó', () => 
     const miembros = cliente.getQueryCache().findAll({ queryKey: ['team-members'] })
     await waitFor(() => expect(miembros.some(q => q.state.data !== undefined)).toBe(true))
   })
+
+  it('🔴 mientras termina esa lectura, «Cancelar» de las demás invitaciones sigue disponible (Codex c19)', async () => {
+    const invitacion = (id: string, email: string) => ({
+      id,
+      email,
+      role: StaffRole.WAITER,
+      status: 'PENDING',
+      expiresAt: '2099-12-31T00:00:00.000Z',
+      createdAt: '2026-11-30T00:00:00.000Z',
+      invitedBy: { name: 'Dueño' },
+    })
+    m.invitaciones = [invitacion('i1', 'una@example.com'), invitacion('i2', 'otra@example.com')]
+    m.cancelInvitation.mockResolvedValue(undefined)
+    m.getTeamMembers.mockReset().mockReturnValue(new Promise(() => {})) // la lectura de «Miembros» no termina
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter initialEntries={['/venues/demo/team#invitations']}>
+          <Teams />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByText('otra@example.com')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancelar' })[0])
+    await waitFor(() => expect(m.cancelInvitation).toHaveBeenCalledTimes(1))
+    await waitFor(() => screen.getAllByRole('button', { name: 'Cancelar' }).forEach(b => expect(b).not.toBeDisabled()))
+  })
 })
