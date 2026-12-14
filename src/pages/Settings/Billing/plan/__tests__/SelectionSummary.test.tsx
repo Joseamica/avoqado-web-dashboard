@@ -387,6 +387,7 @@ describe('a refusal comes into view', () => {
       model: model(),
       seatRule: 'CHOOSE',
       canManage: true,
+      canCard: true,
       busy: false,
       error: null,
       onReview: vi.fn(),

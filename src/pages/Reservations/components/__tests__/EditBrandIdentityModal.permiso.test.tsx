@@ -11,7 +11,7 @@ import { EditBrandIdentityModal } from '../EditBrandIdentityModal'
 const m = vi.hoisted(() => ({
   permisos: ['venues:edit-info'] as string[],
   get: vi.fn(),
-  put: vi.fn(async () => ({ data: {} })),
+  put: vi.fn(async (_url: string, _body?: unknown) => ({ data: {} })),
   venue: { venueId: 'v1', venueSlug: 'mi-sucursal', venue: { name: 'Mi sucursal' } },
 }))
 vi.mock('@/api', () => ({ default: { get: m.get, put: m.put } }))
