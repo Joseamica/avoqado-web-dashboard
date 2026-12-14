@@ -148,6 +148,9 @@ export default function BasicInfo() {
   const { venueId, venueSlug: _venueSlug, fullBasePath } = useCurrentVenue()
   const { can, role } = useAccess()
   const canEdit = can('venues:update') // ajustes que guardan en /settings (turnos, mesas, caja…)
+  // hz:a3cf9914:D31 (Codex r6 #2): quien entra sólo con «Editar datos de la sucursal» no lee la configuración (la ficha no la trae):
+  // el bloque de ajustes de operación no se pinta, en vez de enseñarlo apagado con valores que no son los suyos.
+  const veAjustes = canEdit || can('venues:read')
   // hz:f32fb920:D6: borrar, suspender y los ajustes de la sucursal (giro, papel, ventas, zona horaria) piden venues:manage, como su ruta.
   const canManage = can('venues:manage')
   // hz:a3cf9914:D31 (hz:b82ca1b7:D3): los DATOS (nombre y dirección) piden «Editar datos de la sucursal»; el SERVIDOR revisa lo que cambia.
@@ -1091,220 +1094,222 @@ export default function BasicInfo() {
             </form>
             {/* hz:f32fb920:D6 (Codex r1 #3): estos ajustes guardan solos en /settings (venues:update) y van FUERA del formulario de la sucursal
                 (venues:manage): un botón o un Enter suyo, como «Agregar» un motivo de descuento, ya no manda también la sucursal. */}
-            <fieldset disabled={!canEdit} className={!canEdit ? 'mt-6 opacity-80' : 'mt-6'}>
-              <div className="pt-4">
-                <h4 className="text-sm font-medium mb-3">{t('edit.operations.title')}</h4>
-                <FormField
-                  control={form.control}
-                  name="enableShifts"
-                  render={({ field }) => (
-                    <div className="rounded-xl border border-border/50 bg-card shadow-sm">
-                      {/* Main toggle */}
-                      <FormItem className="flex flex-row items-center justify-between p-4">
-                        <div className="space-y-0.5">
-                          <FormLabel className="text-base cursor-pointer">{t('edit.operations.shiftsTitle')}</FormLabel>
-                          <FormDescription>{t('edit.operations.shiftsDescription')}</FormDescription>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {toggleShifts.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                          <FormControl>
-                            <Switch
-                              checked={field.value}
-                              onCheckedChange={checked => {
-                                toggleShifts.mutate(checked)
-                              }}
-                              disabled={!canEdit || toggleShifts.isPending}
-                            />
-                          </FormControl>
-                        </div>
-                      </FormItem>
+            {veAjustes && (
+              <fieldset disabled={!canEdit} className={!canEdit ? 'mt-6 opacity-80' : 'mt-6'}>
+                <div className="pt-4">
+                  <h4 className="text-sm font-medium mb-3">{t('edit.operations.title')}</h4>
+                  <FormField
+                    control={form.control}
+                    name="enableShifts"
+                    render={({ field }) => (
+                      <div className="rounded-xl border border-border/50 bg-card shadow-sm">
+                        {/* Main toggle */}
+                        <FormItem className="flex flex-row items-center justify-between p-4">
+                          <div className="space-y-0.5">
+                            <FormLabel className="text-base cursor-pointer">{t('edit.operations.shiftsTitle')}</FormLabel>
+                            <FormDescription>{t('edit.operations.shiftsDescription')}</FormDescription>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {toggleShifts.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                            <FormControl>
+                              <Switch
+                                checked={field.value}
+                                onCheckedChange={checked => {
+                                  toggleShifts.mutate(checked)
+                                }}
+                                disabled={!canEdit || toggleShifts.isPending}
+                              />
+                            </FormControl>
+                          </div>
+                        </FormItem>
 
-                      {/* Sub-options — only when shifts enabled */}
-                      {field.value && (
-                        <div className="px-4 pb-4 space-y-4">
-                          {venueId && (
-                            <CashReconciliationSetting
-                              venueId={venueId}
-                              storedSetting={venue.settings?.cashReconciliationEnabled ?? false}
-                            />
-                          )}
+                        {/* Sub-options — only when shifts enabled */}
+                        {field.value && (
+                          <div className="px-4 pb-4 space-y-4">
+                            {venueId && (
+                              <CashReconciliationSetting
+                                venueId={venueId}
+                                storedSetting={venue.settings?.cashReconciliationEnabled ?? false}
+                              />
+                            )}
 
-                          {/* «Foto de Entrada» se mudó a Equipo → Asistencia con el resto del checador (15-nov,
-                                  encargo b0c1a1): aquí sólo se veía con los turnos de caja prendidos. */}
+                            {/* «Foto de Entrada» se mudó a Equipo → Asistencia con el resto del checador (15-nov,
+                                    encargo b0c1a1): aquí sólo se veía con los turnos de caja prendidos. */}
 
-                          {/* Auto clock-out section */}
-                          <div className="space-y-3">
-                            <div>
-                              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                                {t('edit.operations.autoClockOutTitle')}
-                              </p>
-                              <p className="text-xs text-muted-foreground">{t('edit.operations.autoClockOutDescription')}</p>
-                            </div>
-
-                            {/* Fixed-time auto clock-out */}
-                            <div className="rounded-xl border border-border/50 p-3 space-y-2">
-                              <div className="flex items-center justify-between">
-                                <div className="space-y-0.5">
-                                  <p className="text-sm font-medium">{t('edit.operations.fixedTimeTitle')}</p>
-                                  <p className="text-xs text-muted-foreground">{t('edit.operations.fixedTimeDescription')}</p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {toggleAutoClockOut.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                                  <Switch
-                                    checked={form.watch('autoClockOutEnabled') ?? false}
-                                    onCheckedChange={checked => {
-                                      const currentTime = form.getValues('autoClockOutTime') || '03:00'
-                                      toggleAutoClockOut.mutate({
-                                        autoClockOutEnabled: checked,
-                                        autoClockOutTime: checked ? currentTime : null,
-                                      })
-                                    }}
-                                    disabled={!canEdit || toggleAutoClockOut.isPending}
-                                  />
-                                </div>
+                            {/* Auto clock-out section */}
+                            <div className="space-y-3">
+                              <div>
+                                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                  {t('edit.operations.autoClockOutTitle')}
+                                </p>
+                                <p className="text-xs text-muted-foreground">{t('edit.operations.autoClockOutDescription')}</p>
                               </div>
-                              {form.watch('autoClockOutEnabled') && (
-                                <div className="flex items-center gap-2 pt-2 border-t border-border/50">
-                                  <span className="text-sm text-muted-foreground">{t('edit.operations.closingTime')}</span>
-                                  <Input
-                                    type="time"
-                                    className="w-32"
-                                    value={form.watch('autoClockOutTime') || '03:00'}
-                                    onChange={e => {
-                                      const newTime = e.target.value
-                                      form.setValue('autoClockOutTime', newTime, { shouldDirty: false })
-                                      toggleAutoClockOut.mutate({
-                                        autoClockOutEnabled: true,
-                                        autoClockOutTime: newTime,
-                                      })
-                                    }}
-                                    disabled={!canEdit || toggleAutoClockOut.isPending}
-                                  />
-                                </div>
-                              )}
-                            </div>
 
-                            {/* Max shift duration */}
-                            <div className="rounded-xl border border-border/50 p-3 space-y-2">
-                              <div className="flex items-center justify-between">
-                                <div className="space-y-0.5">
-                                  <p className="text-sm font-medium">{t('edit.operations.maxDurationTitle')}</p>
-                                  <p className="text-xs text-muted-foreground">{t('edit.operations.maxDurationDescription')}</p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {toggleMaxShiftDuration.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                                  <Switch
-                                    checked={form.watch('maxShiftDurationEnabled') ?? false}
-                                    onCheckedChange={checked => {
-                                      const currentHours = form.getValues('maxShiftDurationHours') || 12
-                                      toggleMaxShiftDuration.mutate({
-                                        maxShiftDurationEnabled: checked,
-                                        maxShiftDurationHours: currentHours,
-                                      })
-                                    }}
-                                    disabled={!canEdit || toggleMaxShiftDuration.isPending}
-                                  />
-                                </div>
-                              </div>
-                              {form.watch('maxShiftDurationEnabled') && (
-                                <div className="flex items-center gap-2 pt-2 border-t border-border/50">
-                                  <span className="text-sm text-muted-foreground">{t('edit.operations.maxHours')}</span>
-                                  <Input
-                                    type="number"
-                                    className="w-20"
-                                    min={1}
-                                    max={24}
-                                    value={form.watch('maxShiftDurationHours') || 12}
-                                    onChange={e => {
-                                      const newHours = parseInt(e.target.value, 10)
-                                      if (newHours >= 1 && newHours <= 24) {
-                                        form.setValue('maxShiftDurationHours', newHours, { shouldDirty: false })
-                                        toggleMaxShiftDuration.mutate({
-                                          maxShiftDurationEnabled: true,
-                                          maxShiftDurationHours: newHours,
+                              {/* Fixed-time auto clock-out */}
+                              <div className="rounded-xl border border-border/50 p-3 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <div className="space-y-0.5">
+                                    <p className="text-sm font-medium">{t('edit.operations.fixedTimeTitle')}</p>
+                                    <p className="text-xs text-muted-foreground">{t('edit.operations.fixedTimeDescription')}</p>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {toggleAutoClockOut.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                                    <Switch
+                                      checked={form.watch('autoClockOutEnabled') ?? false}
+                                      onCheckedChange={checked => {
+                                        const currentTime = form.getValues('autoClockOutTime') || '03:00'
+                                        toggleAutoClockOut.mutate({
+                                          autoClockOutEnabled: checked,
+                                          autoClockOutTime: checked ? currentTime : null,
                                         })
-                                      }
-                                    }}
-                                    disabled={!canEdit || toggleMaxShiftDuration.isPending}
-                                  />
-                                  <span className="text-sm text-muted-foreground">{t('edit.operations.hours')}</span>
+                                      }}
+                                      disabled={!canEdit || toggleAutoClockOut.isPending}
+                                    />
+                                  </div>
                                 </div>
-                              )}
+                                {form.watch('autoClockOutEnabled') && (
+                                  <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+                                    <span className="text-sm text-muted-foreground">{t('edit.operations.closingTime')}</span>
+                                    <Input
+                                      type="time"
+                                      className="w-32"
+                                      value={form.watch('autoClockOutTime') || '03:00'}
+                                      onChange={e => {
+                                        const newTime = e.target.value
+                                        form.setValue('autoClockOutTime', newTime, { shouldDirty: false })
+                                        toggleAutoClockOut.mutate({
+                                          autoClockOutEnabled: true,
+                                          autoClockOutTime: newTime,
+                                        })
+                                      }}
+                                      disabled={!canEdit || toggleAutoClockOut.isPending}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Max shift duration */}
+                              <div className="rounded-xl border border-border/50 p-3 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <div className="space-y-0.5">
+                                    <p className="text-sm font-medium">{t('edit.operations.maxDurationTitle')}</p>
+                                    <p className="text-xs text-muted-foreground">{t('edit.operations.maxDurationDescription')}</p>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {toggleMaxShiftDuration.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                                    <Switch
+                                      checked={form.watch('maxShiftDurationEnabled') ?? false}
+                                      onCheckedChange={checked => {
+                                        const currentHours = form.getValues('maxShiftDurationHours') || 12
+                                        toggleMaxShiftDuration.mutate({
+                                          maxShiftDurationEnabled: checked,
+                                          maxShiftDurationHours: currentHours,
+                                        })
+                                      }}
+                                      disabled={!canEdit || toggleMaxShiftDuration.isPending}
+                                    />
+                                  </div>
+                                </div>
+                                {form.watch('maxShiftDurationEnabled') && (
+                                  <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+                                    <span className="text-sm text-muted-foreground">{t('edit.operations.maxHours')}</span>
+                                    <Input
+                                      type="number"
+                                      className="w-20"
+                                      min={1}
+                                      max={24}
+                                      value={form.watch('maxShiftDurationHours') || 12}
+                                      onChange={e => {
+                                        const newHours = parseInt(e.target.value, 10)
+                                        if (newHours >= 1 && newHours <= 24) {
+                                          form.setValue('maxShiftDurationHours', newHours, { shouldDirty: false })
+                                          toggleMaxShiftDuration.mutate({
+                                            maxShiftDurationEnabled: true,
+                                            maxShiftDurationHours: newHours,
+                                          })
+                                        }
+                                      }}
+                                      disabled={!canEdit || toggleMaxShiftDuration.isPending}
+                                    />
+                                    <span className="text-sm text-muted-foreground">{t('edit.operations.hours')}</span>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      )}
+                        )}
+                      </div>
+                    )}
+                  />
+
+                  {/* Los ajustes de ASISTENCIA (checador, tolerancia, aviso de retardo) y de
+                          TURNOS ROTATIVOS se movieron a Equipo → Asistencia: son ajustes de la
+                          gente, no del local. Es donde los pone Square (Staff & Payroll → Team).
+                          Decisión del founder, 28-ago. Ver `pages/Team/AsistenciaSettings.tsx`. */}
+
+                  {/* Propiedad de mesas (PRO — Modo restaurante iOS/Android) */}
+                  <div className="mt-3 rounded-xl border border-border/50 bg-card shadow-sm">
+                    <div className="flex flex-row items-center justify-between p-4">
+                      <div className="space-y-0.5">
+                        <p className="text-base font-medium">
+                          {t('edit.operations.tableOwnershipTitle')}
+                          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            PRO
+                          </span>
+                        </p>
+                        <p className="text-sm text-muted-foreground">{t('edit.operations.tableOwnershipDescription')}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {toggleTableOwnership.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                        <Switch
+                          checked={form.watch('enforceTableOwnership') ?? false}
+                          onCheckedChange={checked => toggleTableOwnership.mutate(checked)}
+                          disabled={!canEdit || toggleTableOwnership.isPending}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* PIN de autorización de gerente — fuera del bloque de turnos a propósito:
+                          no depende de que el venue use turnos. Core, sin candado de plan. */}
+                  {venueId && (
+                    <div className="mt-3">
+                      <ManagerPinOverrideSetting venueId={venueId} storedSetting={venue.settings?.managerPinOverrideEnabled ?? false} />
                     </div>
                   )}
-                />
-
-                {/* Los ajustes de ASISTENCIA (checador, tolerancia, aviso de retardo) y de
-                        TURNOS ROTATIVOS se movieron a Equipo → Asistencia: son ajustes de la
-                        gente, no del local. Es donde los pone Square (Staff & Payroll → Team).
-                        Decisión del founder, 28-ago. Ver `pages/Team/AsistenciaSettings.tsx`. */}
-
-                {/* Propiedad de mesas (PRO — Modo restaurante iOS/Android) */}
-                <div className="mt-3 rounded-xl border border-border/50 bg-card shadow-sm">
-                  <div className="flex flex-row items-center justify-between p-4">
-                    <div className="space-y-0.5">
-                      <p className="text-base font-medium">
-                        {t('edit.operations.tableOwnershipTitle')}
-                        <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          PRO
-                        </span>
-                      </p>
-                      <p className="text-sm text-muted-foreground">{t('edit.operations.tableOwnershipDescription')}</p>
+                  {/* Redondeo de efectivo (27-nov): core, todos los planes, nace «Apagado»; el POS sólo lo lee. */}
+                  {venueId && (
+                    <div className="mt-3">
+                      <CashRoundingSetting venueId={venueId} storedMode={venue.settings?.cashRoundingMode} />
                     </div>
-                    <div className="flex items-center gap-2">
-                      {toggleTableOwnership.isPending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                      <Switch
-                        checked={form.watch('enforceTableOwnership') ?? false}
-                        onCheckedChange={checked => toggleTableOwnership.mutate(checked)}
-                        disabled={!canEdit || toggleTableOwnership.isPending}
+                  )}
+                  {/* Motivo obligatorio en los descuentos (encargo f998c8): misma familia que el PIN (control de descuentos). */}
+                  {venueId && (
+                    <div className="mt-3">
+                      <DiscountReasonsSetting
+                        venueId={venueId}
+                        storedRequired={venue.settings?.discountReasonRequired ?? false}
+                        storedReasons={venue.settings?.discountReasons ?? []}
                       />
                     </div>
-                  </div>
+                  )}
+                  {venueId && venue.exchangesEnabledEffective !== undefined && (
+                    <div className="mt-3">
+                      <ExchangesSetting venueId={venueId} effective={venue.exchangesEnabledEffective} />
+                    </div>
+                  )}
+                  {venueId && (
+                    <div className="mt-3">
+                      <StoreCreditSetting
+                        venueId={venueId}
+                        storeCreditOnly={venue.storeCreditOnly ?? false}
+                        available={venue.storeCreditAvailable ?? false}
+                      />
+                    </div>
+                  )}
                 </div>
-
-                {/* PIN de autorización de gerente — fuera del bloque de turnos a propósito:
-                        no depende de que el venue use turnos. Core, sin candado de plan. */}
-                {venueId && (
-                  <div className="mt-3">
-                    <ManagerPinOverrideSetting venueId={venueId} storedSetting={venue.settings?.managerPinOverrideEnabled ?? false} />
-                  </div>
-                )}
-                {/* Redondeo de efectivo (27-nov): core, todos los planes, nace «Apagado»; el POS sólo lo lee. */}
-                {venueId && (
-                  <div className="mt-3">
-                    <CashRoundingSetting venueId={venueId} storedMode={venue.settings?.cashRoundingMode} />
-                  </div>
-                )}
-                {/* Motivo obligatorio en los descuentos (encargo f998c8): misma familia que el PIN (control de descuentos). */}
-                {venueId && (
-                  <div className="mt-3">
-                    <DiscountReasonsSetting
-                      venueId={venueId}
-                      storedRequired={venue.settings?.discountReasonRequired ?? false}
-                      storedReasons={venue.settings?.discountReasons ?? []}
-                    />
-                  </div>
-                )}
-                {venueId && venue.exchangesEnabledEffective !== undefined && (
-                  <div className="mt-3">
-                    <ExchangesSetting venueId={venueId} effective={venue.exchangesEnabledEffective} />
-                  </div>
-                )}
-                {venueId && (
-                  <div className="mt-3">
-                    <StoreCreditSetting
-                      venueId={venueId}
-                      storeCreditOnly={venue.storeCreditOnly ?? false}
-                      available={venue.storeCreditAvailable ?? false}
-                    />
-                  </div>
-                )}
-              </div>
-            </fieldset>
+              </fieldset>
+            )}
             <fieldset disabled={!canManage} className={!canManage ? 'opacity-80' : undefined}>
               {/* Danger Zone Section */}
               <div className="pt-8 mt-8 border-t">

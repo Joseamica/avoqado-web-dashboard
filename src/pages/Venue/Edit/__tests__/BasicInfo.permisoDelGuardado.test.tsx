@@ -134,6 +134,15 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     expect(bloqueDe(screen.getByText('edit.dangerZone.title')).disabled).toBe(true)
   })
 
+  // Codex r6 #2: sin «Ver configuración del venue» la ficha no trae los ajustes; pintarlos los mostraría apagados aunque estén prendidos.
+  it('🔴 con la casilla y sin «Ver configuración del venue», el bloque de ajustes de operación no sale', async () => {
+    await abrir(['venues:edit-info'])
+    expect(screen.queryByText('edit.operations.title')).toBeNull()
+    cleanup()
+    await abrir(['venues:read', 'venues:edit-info'])
+    expect(screen.getByText('edit.operations.title')).toBeTruthy()
+  })
+
   it('🔴 un GERENTE con la casilla guarda sólo el nombre que cambió (el SERVIDOR revisa lo que cambia)', async () => {
     h.put.mockClear()
     const nombre = await abrir(['venues:read', 'venues:edit-info'])

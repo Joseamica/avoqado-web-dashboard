@@ -104,6 +104,39 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(h.put.mock.calls[1][1]).toEqual({ phone: '5512345678' })
   })
 
+  // Codex r6 #1: «Quitar» el logo mientras su subida todavía se guarda. Lo que ya salió cuenta como guardado desde que sale.
+  it('🔴 regresar un dato al de antes mientras el primer guardado sigue en camino, sí se guarda', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    let soltar: (v: { data: object }) => void = () => undefined
+    h.put.mockImplementationOnce(() => new Promise(r => (soltar = r)))
+    const tel = screen.getByLabelText('telefono')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5599998888')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5512345678')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(h.put.mock.calls[1][1]).toEqual({ phone: '5512345678' })
+    soltar({ data: {} })
+  })
+
+  // Codex r6 #3: el alta deja el teléfono opcional; una sucursal sin teléfono guarda su sitio web.
+  it('🔴 sin teléfono guardado, el GERENTE con la casilla guarda el sitio web', async () => {
+    h.telefono = null
+    try {
+      await abrir(['venues:read', 'venues:edit-info'])
+      const sitio = screen.getByPlaceholderText('edit.placeholders.website')
+      await userEvent.type(sitio, 'https://mi-sucursal.mx')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ website: 'https://mi-sucursal.mx' })
+    } finally {
+      h.telefono = '5512345678'
+    }
+  })
+
   it('🔴 un ADMIN que sólo cambia el correo manda sólo el correo (no reenvía teléfono ni colores)', async () => {
     const correo = await abrir(['venues:read', 'venues:edit-info', 'venues:manage'])
     expect(correo).not.toBeDisabled()

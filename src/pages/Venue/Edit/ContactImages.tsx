@@ -29,8 +29,8 @@ import { getCroppedImgWithRotation, analyzeImageContrast } from '@/utils/cropIma
 
 const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: boolean) =>
   z.object({
-    // hz:a3cf9914:D31 (Codex r3 #4): obligatorio sólo para quien puede llenarlo (un ADMIN sin la casilla cambia el correo sin trabarse).
-    phone: puedeEditarDatos ? z.string().min(1, { message: 'El teléfono es requerido.' }) : z.string(),
+    // hz:a3cf9914:D31 (Codex r6 #3): opcional, como en el alta de la sucursal: una sucursal sin teléfono guarda su sitio o su portada.
+    phone: z.string(),
     // hz:a3cf9914:D31: sin «venues:manage» el correo va apagado y no se manda: no se le pide uno válido que no puede escribir.
     email: puedeCambiarElCorreo ? z.string().email({ message: 'Debe ser un email válido.' }) : z.string(),
     website: z.string().nullable().optional(),
@@ -232,9 +232,16 @@ export default function ContactImages() {
       if ('heroImageUrl' in venueData) venueData.heroImageUrl = venueData.heroImageUrl || null
       if (!canManage) delete venueData.email
 
-      const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      // Codex r6 #1: cuenta como guardado desde que sale (un «Quitar» mientras la subida del logo sigue en camino sí se manda); si
+      // falla, se regresa a lo de antes.
+      const antes = { ...yaGuardado.current }
       for (const k of Object.keys(venueData) as (keyof ContactImagesFormValues)[]) yaGuardado.current[k] = data[k] as never
-      return respuesta
+      try {
+        return await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      } catch (error) {
+        yaGuardado.current = antes
+        throw error
+      }
     },
     onSuccess: () => {
       toast({
