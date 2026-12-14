@@ -3,7 +3,7 @@
 // adivina antes del toque). Parada 3 (founder «a», 14-dic): ese resultado sale en una ventana y no se guarda en la pantalla.
 // Parada 4 (founder «a», 14-dic): una sola fuente: la ventana sólo informa y la respuesta del SERVIDOR pinta el aviso de atrás.
 // Un doble clic no manda dos veces. Textos reales de es/team.json.
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
@@ -59,6 +59,22 @@ function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
     // Otra pestaña de Equipo («Invitaciones Pendientes»): el aviso se desmonta.
     quitar: () => rerender(<QueryClientProvider client={qc}>{null}</QueryClientProvider>),
   }
+}
+
+// Como Equipo: el aviso recibe el cupo de la consulta ['seatStatus', venueId], que `leer` vuelve a pedir al invalidarse.
+function pintarComoEquipo(inicial: SeatStatus, leer: () => Promise<SeatStatus>) {
+  const qc = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } })
+  qc.setQueryData(['seatStatus', 'v1'], inicial)
+  function Equipo() {
+    const { data } = useQuery({ queryKey: ['seatStatus', 'v1'], queryFn: leer, staleTime: Infinity })
+    return <SeatCapSuspendedNotice venueId="v1" seatStatus={data} onUpgrade={() => {}} onRestored={() => {}} />
+  }
+  render(
+    <QueryClientProvider client={qc}>
+      <Equipo />
+    </QueryClientProvider>,
+  )
+  return { qc }
 }
 
 beforeEach(() => {
@@ -207,13 +223,34 @@ describe('SeatCapSuspendedNotice', () => {
     expect(qc.getQueryState(['seatStatus', 'v1'])?.isInvalidated).toBe(true)
   })
 
-  it('🔴 mientras el cupo se vuelve a leer, «Volver a activarlas» queda apagado: no se manda dos veces lo mismo (Codex c10 #3)', async () => {
+  it('🔴 una lectura colgada del cupo no apaga «Volver a activarlas»: el botón no espera a nadie más que al envío (Codex c11 #1)', async () => {
     const { qc } = pintar(estado(2, 1))
-    let soltar: (v: SeatStatus) => void = () => {}
-    void qc.prefetchQuery({ queryKey: ['seatStatus', 'v1'], queryFn: () => new Promise<SeatStatus>(r => (soltar = r)) })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).toBeDisabled())
-    await act(async () => soltar(estado(2, 1)))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled())
+    void qc.prefetchQuery({ queryKey: ['seatStatus', 'v1'], queryFn: () => new Promise<SeatStatus>(() => {}) })
+    await act(async () => new Promise(r => setTimeout(r, 50)))
+    expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled()
+  })
+
+  it('🔴 sin cupo en la respuesta y con la relectura fallida, quien ya volvió sale del aviso y no se manda otra vez (Codex c11 #2)', async () => {
+    m.access = { role: 'MANAGER', permisos: ['teams:update'] }
+    m.reactivar.mockResolvedValue({
+      restored: ['sv-ana'],
+      notRestored: [{ id: 'sv-beto', reason: 'OUT_OF_REACH' }],
+      cap: null,
+      remaining: 0,
+    })
+    const leer = vi.fn().mockRejectedValue(new Error('sin red'))
+    const { qc } = pintarComoEquipo(estado(null, 1), leer)
+    await volver()
+    await act(async () => new Promise(r => setTimeout(r, 600))) // pasa el candado del doble clic
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Entendido' })))
+    await waitFor(() => expect(leer).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByText('1 persona está apagada por el límite de tu plan')).toBeInTheDocument())
+    expect(screen.getByText('Beto Ruiz')).toBeInTheDocument()
+    expect(qc.getQueryData<SeatStatus>(['seatStatus', 'v1'])?.current).toBe(2)
+    await act(async () => new Promise(r => setTimeout(r, 600))) // pasa el candado de «Entendido»
+    await volver()
+    expect(m.reactivar).toHaveBeenCalledTimes(2)
+    expect(m.reactivar).toHaveBeenLastCalledWith('v1', ['sv-beto'])
   })
 
   it('con un SERVIDOR que todavía no manda el cupo, vuelve a leerlo', async () => {

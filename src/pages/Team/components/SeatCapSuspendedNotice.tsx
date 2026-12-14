@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useIsFetching, useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Sparkles, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -32,6 +32,19 @@ const PUESTOS_DE_FACTURACION = ['ADMIN', 'OWNER', 'SUPERADMIN']
 const PERMISOS_DE_SUSCRIPCIONES = ['billing:read', 'billing:subscriptions:read', 'billing:subscriptions:manage']
 
 const nombreDe = (p: SeatCapSuspendedPerson) => `${p.firstName} ${p.lastName}`.trim()
+
+/** El cupo de antes sin quienes el SERVIDOR dijo que volvieron: ya cuentan como activas y salen de la lista de apagadas. */
+const sinLasQueVolvieron = (antes: SeatStatus | undefined, volvieron: string[]): SeatStatus | undefined => {
+  if (!antes?.suspendedByCap) return antes
+  const ya = new Set(volvieron)
+  const people = antes.suspendedByCap.people.filter(p => !ya.has(p.id))
+  const salieron = antes.suspendedByCap.people.length - people.length
+  return {
+    ...antes,
+    current: antes.current + salieron,
+    suspendedByCap: { total: Math.max(0, antes.suspendedByCap.total - salieron), people },
+  }
+}
 
 /** Lo que pasó al tocar, con nombres: quiénes volvieron y, de las demás, por qué no. */
 type Resultado = { volvieron: string[] } & Record<SeatCapNotRestoredReason, string[]>
@@ -68,8 +81,6 @@ export function SeatCapSuspendedNotice({
   // sigue apagado.
   const claveDelEnvio = ['seatCapReactivate', venueId]
   const mandando = useIsMutating({ mutationKey: claveDelEnvio }) > 0
-  // Mientras el cupo se vuelve a leer, la lista puede ser la de antes: el botón espera (Codex c10 #3).
-  const leyendoCupo = useIsFetching({ queryKey: ['seatStatus', venueId] }) > 0
   // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece después («Entendido»).
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
@@ -100,13 +111,12 @@ export function SeatCapSuspendedNotice({
           },
         })
       }
-      // El aviso de atrás se pinta al instante con el cupo que contestó el SERVIDOR (una lectura de antes que siga en camino se
-      // cancela para que no lo pise) y enseguida se vuelve a leer: si la respuesta llegó tarde, gana lo último (Codex c10 #1). Un
-      // SERVIDOR que todavía no lo manda: sólo se vuelve a leer, como antes.
-      if (cupoNuevo) {
-        await queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
-        queryClient.setQueryData(['seatStatus', venueId], cupoNuevo)
-      }
+      // El aviso de atrás se pinta al instante con lo que contestó el SERVIDOR: su cupo, o, si no lo mandó (uno anterior, o su
+      // lectura falló), el de antes sin quienes ya volvieron, para no mandarlas otra vez aunque la relectura falle (Codex c11 #2).
+      // Una lectura de antes que siga en camino se cancela para que no lo pise, y enseguida se vuelve a leer en segundo plano sin
+      // apagar el botón: si la respuesta llegó tarde, gana lo último (Codex c10 #1, c11 #1).
+      await queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
+      queryClient.setQueryData<SeatStatus>(['seatStatus', venueId], antes => cupoNuevo ?? sinLasQueVolvieron(antes, restored))
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       onRestored()
@@ -186,8 +196,8 @@ export function SeatCapSuspendedNotice({
               <Button
                 data-tour="team-seatcap-reactivate"
                 className="cursor-pointer"
-                disabled={mandando || leyendoCupo || !!ventana?.abierta}
-                aria-busy={mandando || leyendoCupo}
+                disabled={mandando || !!ventana?.abierta}
+                aria-busy={mandando}
                 onClick={() =>
                   void conCandado(() => {
                     setVentana({ abierta: true, resultado: null })
