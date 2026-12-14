@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Sparkles, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -49,16 +50,14 @@ export function SeatCapSuspendedNotice({
   const { can, role } = useAccess()
   const queryClient = useQueryClient()
   const suspendidas = seatStatus?.suspendedByCap
-  // El resultado vive en el caché y no en el componente: sobrevive a cambiar de pestaña dentro de Equipo (Codex c6 #3).
+  // El resultado se respalda en el caché de consultas: al cambiar de pestaña dentro de Equipo el aviso se desmonta, y al
+  // volver lo retoma hasta «Entendido» (Codex c6 #3). El estado de aquí lo pinta sin esperar al caché.
   const claveDelResultado = ['seatCapReactivationResult', venueId]
-  const { data: resultado = null } = useQuery<Resultado | null>({
-    queryKey: claveDelResultado,
-    queryFn: () => null,
-    enabled: false,
-    staleTime: Infinity,
-    gcTime: Infinity,
-  })
-  const setResultado = (r: Resultado | null) => queryClient.setQueryData(claveDelResultado, r)
+  const [resultado, setLocal] = useState<Resultado | null>(() => queryClient.getQueryData<Resultado>(claveDelResultado) ?? null)
+  const setResultado = (r: Resultado | null) => {
+    queryClient.setQueryData(claveDelResultado, r)
+    setLocal(r)
+  }
   // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece en el mismo sitio («Entendido», «Mejora tu plan»).
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
