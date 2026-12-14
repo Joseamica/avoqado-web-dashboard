@@ -180,7 +180,7 @@ export function getSuperadminV2Navigation(
           keywords: ['modules', 'modulos'],
         },
         {
-          name: 'Organizaciones',
+          name: 'Negocios',
           href: '/superadmin-v2/organizations',
           icon: Landmark,
           keywords: ['organizations', 'organizaciones', 'orgs'],

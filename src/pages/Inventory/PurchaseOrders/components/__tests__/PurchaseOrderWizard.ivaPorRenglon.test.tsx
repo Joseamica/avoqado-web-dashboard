@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// D8 (hz:b269897f:D8, Task 15a): el asistente de la orden calcula el IVA por renglón con el IVA de compra de cada artículo.
+// D8 (hz:b269897f:D8, Task 15a): el asistente de la orden calcula el IVA por renglón con el IVA de compra de cada producto.
 // Los textos se leen del español real, así la prueba fija también las llaves de i18n.
 vi.mock('react-i18next', async () => {
   const es = (await import('@/locales/es/purchaseOrders.json')).default as Record<string, unknown>
@@ -172,7 +172,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalled())
     await elegirArticulo(user, 0, /Tortilla/)
     capturar(0, '1', '100')
-    await user.click(screen.getByRole('button', { name: 'Agregar Artículo' }))
+    await user.click(screen.getByRole('button', { name: 'Agregar producto o insumo' }))
     await elegirArticulo(user, 1, /Detergente/)
     capturar(1, '1', '100')
 
@@ -224,7 +224,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(borrador()).toBeEnabled()
   })
 
-  it('editar una orden por renglón relee la orden y usa el IVA VIGENTE de cada artículo; un renglón agregado toma el del catálogo', async () => {
+  it('editar una orden por renglón relee la orden y usa el IVA VIGENTE de cada producto; un renglón agregado toma el del catálogo', async () => {
     const user = userEvent.setup()
     vi.mocked(getCurrentPurchaseOrder).mockResolvedValue(ordenPorRenglon())
     vi.mocked(rawMaterialsApi.getAll).mockResolvedValue(
@@ -245,7 +245,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(importeDe('IVA estimado').getByText('$32.00')).toBeInTheDocument()
     expect(importeDe('Total estimado').getByText('$232.00')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Agregar Artículo' }))
+    await user.click(screen.getByRole('button', { name: 'Agregar producto o insumo' }))
     await elegirArticulo(user, 2, /Jabón/)
     capturar(2, '1', '50')
     expect(within(filas()[2]).getByText('Tasa 0 %')).toBeInTheDocument()
@@ -276,7 +276,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(crear()).toBeEnabled()
   })
 
-  it('un artículo que ya no viene en el catálogo fresco lo dice con la captura intacta, y el guardado sigue apagado', async () => {
+  it('un producto que ya no viene en el catálogo fresco lo dice con la captura intacta, y el guardado sigue apagado', async () => {
     const user = userEvent.setup()
     const client = cliente()
     client.setQueryData(CLAVE_INSUMOS, catalogo(tortilla(), insumo('salsa', 'Salsa', 'IVA_16')).data)
@@ -317,7 +317,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(crear()).toBeEnabled()
   })
 
-  it('editar un borrador por renglón y cambiar su único artículo mientras el catálogo tarda: «Guardar» apagado y no sale ningún PUT', async () => {
+  it('editar un borrador por renglón y cambiar su único producto mientras el catálogo tarda: «Guardar» apagado y no sale ningún PUT', async () => {
     const user = userEvent.setup()
     const client = cliente()
     client.setQueryData(CLAVE_INSUMOS, catalogo(tortilla(), detergente).data)
@@ -334,7 +334,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
   })
 
   it.each(['individual', 'familia'] as const)(
-    'cambiar el artículo de una fila (%s) de la tortilla (tasa 0) a uno de 16 por ciento cambia su IVA y lo manda',
+    'cambiar el producto de una fila (%s) de la tortilla (tasa 0) a uno de 16 por ciento cambia su IVA y lo manda',
     async caso => {
       const user = userEvent.setup()
       vi.mocked(getProducts).mockResolvedValue(
@@ -453,7 +453,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     items: [{ quantityOrdered: '1', unitPrice: '100', unit: 'KILOGRAM', ...renglon }],
   })
 
-  it('(a) el artículo ya está en el catálogo fresco pero su IVA aún no se escribe en el renglón: la celda dice «IVA…» y no el valor', async () => {
+  it('(a) el producto ya está en el catálogo fresco pero su IVA aún no se escribe en el renglón: la celda dice «IVA…» y no el valor', async () => {
     const lento = diferida<unknown>()
     vi.mocked(rawMaterialsApi.getAll).mockReturnValue(lento.promesa as never)
     abrir(cliente(), {
@@ -497,12 +497,12 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(await within(filas()[0]).findByText('Tasa 0 %')).toBeInTheDocument()
   })
 
-  it('(c) un renglón de MERCANCÍA cuyo IVA no se puede saber dice «Este artículo ya no está activo…»; el de insumo conserva «Este insumo…»', async () => {
+  it('(c) un renglón de MERCANCÍA cuyo IVA no se puede saber dice «Este producto ya no está activo…»; el de insumo conserva «Este insumo…»', async () => {
     abrir(cliente(), {
       mode: 'create',
       duplicateFrom: duplicado({ productId: 'playera', product: { id: 'playera', name: 'Playera', unit: 'UNIT' }, unit: 'UNIT' }),
     })
-    expect(await within(filas()[0]).findByText('Este artículo ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
+    expect(await within(filas()[0]).findByText('Este producto ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
     expect(screen.queryByText('Este insumo ya no está activo: cámbialo o quítalo')).not.toBeInTheDocument()
     expect(crear()).toBeDisabled()
   })

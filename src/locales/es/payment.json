@@ -128,7 +128,7 @@
     },
     "linkFallback": {
       "title": "Tus ligas de pago viven aquí",
-      "description": "Crea ligas de monto fijo, abierto o por artículo y compártelas por WhatsApp, QR o link directo."
+      "description": "Crea ligas de monto fijo, abierto o por producto y compártelas por WhatsApp, QR o link directo."
     },
     "linkPayment": {
       "title": "Y aquí está el pago de tu liga 💸",
@@ -439,8 +439,8 @@
       "cardDetailsDesc": "Información de la tarjeta y procesamiento",
       "orderItems": "Productos de la venta",
       "orderItemsDesc": "Detalle de los productos en esta venta",
-      "venueInfo": "Información del Establecimiento",
-      "venueInfoDesc": "Datos del establecimiento donde se realizó el pago"
+      "venueInfo": "Información de la sucursal",
+      "venueInfoDesc": "Datos de la sucursal donde se realizó el pago"
     },
     "fields": {
       "dateTime": "Fecha y Hora",
@@ -603,7 +603,7 @@
       "people": "personas"
     },
     "venue": {
-      "name": "Establecimiento",
+      "name": "Sucursal",
       "address": "Dirección",
       "city": "Ciudad",
       "country": "País",
@@ -673,7 +673,7 @@
     "tableDesc": "Credenciales seguras de cuentas de comercio para procesamiento de pagos",
     "searchPlaceholder": "Buscar cuentas...",
     "filterByVenue": "Filtrar por sucursal",
-    "allVenues": "Todas las Sucursales",
+    "allVenues": "Todas las sucursales",
     "columns": {
       "account": "Cuenta",
       "provider": "Proveedor",
@@ -733,7 +733,7 @@
     "processorLegacy": "Sistema Heredado",
     "processorMenta": "Menta",
     "processorClip": "Clip",
-    "venuePricing": "Precios de Sucursal",
+    "venuePricing": "Precios de la sucursal",
     "venuePricingDesc": "Tarifas cobradas a esta sucursal",
     "providerCosts": "Costos de Proveedor",
     "providerCostsDesc": "Costos pagados a proveedores de pago",
@@ -778,7 +778,7 @@
     "amex": "Amex",
     "international": "Internacional",
     "providerCost": "Costo de Proveedor",
-    "venueCharge": "Cargo a Sucursal",
+    "venueCharge": "Cargo a la sucursal",
     "netProfit": "Beneficio Neto",
     "margin": "margen"
   },
@@ -807,22 +807,22 @@
       "title": "Reabastecer existencias",
       "skip": "Omitir",
       "confirm": "Reabastecer existencias",
-      "heading": "Seleccionar artículos para reabastecer",
-      "note": "Los artículos se reabastecerán en el lugar de compra original: {{venue}}"
+      "heading": "Seleccionar productos para reabastecer",
+      "note": "Los productos se reabastecerán en el lugar de compra original: {{venue}}"
     },
     "title": "Emitir reembolso",
     "description": "Elige qué reembolsar y por qué.",
     "tabs": {
-      "items": "Reembolsar artículos",
+      "items": "Reembolsar productos",
       "amount": "Reembolsos por importe"
     },
     "processing": "Procesando...",
     "confirm": "Reembolsar",
     "items": {
-      "heading": "Selecciona los artículos a reembolsar",
-      "note": "El importe del artículo incluye impuestos y descuentos, si aplica. La comisión del empleado obtenida de la venta original no será modificada.",
+      "heading": "Selecciona los productos a reembolsar",
+      "note": "El importe del producto incluye impuestos y descuentos, si aplica. La comisión del empleado obtenida de la venta original no será modificada.",
       "column": {
-        "item": "Artículos",
+        "item": "Productos",
         "amount": "Importe"
       },
       "customLabel": "Importe personalizado",
@@ -831,7 +831,7 @@
       "tipUntouched": "Sin tocar la propina del mesero",
       "includeTip": "Incluir propina en el reembolso",
       "includeTipOn": "Se reembolsa también la propina del cobro.",
-      "includeTipOff": "Solo se reembolsan los artículos; la propina del mesero queda intacta.",
+      "includeTipOff": "Solo se reembolsan los productos; la propina del mesero queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
       "tipIncluded": "Incluye {{amount}} de propina"
     },
@@ -842,7 +842,7 @@
       "reason": "Motivo del reembolso",
       "selectReason": "Selecciona un motivo",
       "heading": "Selecciona el importe a reembolsar",
-      "note1": "Al reembolsar un importe (en lugar de un artículo específico) puede haber discrepancias en tu inventario y en tus informes de ventas de artículos.",
+      "note1": "Al reembolsar un importe (en lugar de un producto específico) puede haber discrepancias en tu inventario y en tus informes de ventas de productos.",
       "asMax": "como máximo",
       "includeTip": "Incluir propina en el reembolso",
       "includeTipOn": "El reembolso se divide proporcionalmente entre la venta y la propina del pago original.",

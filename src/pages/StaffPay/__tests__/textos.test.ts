@@ -56,12 +56,12 @@ describe('textos de pago por servicio', () => {
       expect(tEs(k), k).not.toMatch(/staffpay:/)
       expect(tEn(k), k).toMatch(/Ask the business owner/)
     }
-    expect(tEs('orgPermission')).toContain('en todas las sedes de la organización')
+    expect(tEs('orgPermission')).toContain('en todas las sedes del negocio')
   })
   // E6a-fix3 C2: el bloqueo de las acciones de organización que piden «Configurar pago al personal» (niveles y asignaciones).
   it('🔴 el bloqueo de configurar en todas las sedes nombra el permiso y a quién pedírselo, sin códigos internos', () => {
     expect(tEs('orgConfigPermission')).toBe(
-      'Para esto necesitas el permiso «Configurar pago al personal» en todas las sedes de la organización. Pídeselo al dueño del negocio.',
+      'Para esto necesitas el permiso «Configurar pago al personal» en todas las sedes del negocio. Pídeselo al dueño del negocio.',
     )
     expect(tEs('orgConfigPermission')).not.toMatch(/staffpay:/)
     expect(tEn('orgConfigPermission')).toMatch(/Ask the business owner/)

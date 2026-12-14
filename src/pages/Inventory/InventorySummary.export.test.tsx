@@ -109,7 +109,7 @@ afterEach(() => {
 })
 
 describe('Exportar en Resumen de Existencias', () => {
-  it('descarga TODO lo de la pestaña, no sólo la página que se ve, y dice cuántos artículos llevó', async () => {
+  it('descarga TODO lo de la pestaña, no sólo la página que se ve, y dice cuántos productos llevó', async () => {
     mocks.products.mockResolvedValue([...Array.from({ length: 60 }, (_, i) => prenda(i + 1)), receta])
     mocks.materials.mockResolvedValue({ data: [leche] })
     renderSummary()
@@ -122,9 +122,9 @@ describe('Exportar en Resumen de Existencias', () => {
     expect(nombre).toBe('existencias-iq-hoy')
     expect(hoja.name).toBe('Existencias')
     expect(hoja.rows).toHaveLength(61)
-    expect(hoja.rows[0]).toEqual({ Artículo: 'Vestido 1', Tipo: 'Producto', SKU: 'VES-1', Disponible: 1, Unidad: '', Mínimo: '', Precio: 5550 })
-    expect(hoja.rows[60]).toMatchObject({ Artículo: 'Leche', Tipo: 'Ingrediente', Disponible: 3, Unidad: 'LITER', Mínimo: 1 })
-    await waitFor(() => expect(toasts()).toEqual([{ title: 'Excel descargado', description: 'Artículos: 61' }]))
+    expect(hoja.rows[0]).toEqual({ 'Producto o insumo': 'Vestido 1', Tipo: 'Producto', SKU: 'VES-1', Disponible: 1, Unidad: '', Mínimo: '', Precio: 5550 })
+    expect(hoja.rows[60]).toMatchObject({ 'Producto o insumo': 'Leche', Tipo: 'Ingrediente', Disponible: 3, Unidad: 'LITER', Mínimo: 1 })
+    await waitFor(() => expect(toasts()).toEqual([{ title: 'Excel descargado', description: 'Renglones exportados: 61' }]))
   })
 
   it('respeta la búsqueda: sale lo mismo que se ve en pantalla', async () => {
@@ -151,16 +151,16 @@ describe('Exportar en Resumen de Existencias', () => {
     await waitFor(() => expect(mocks.exportSheets).toHaveBeenCalledTimes(1))
     const [[hoja], nombre] = mocks.exportSheets.mock.calls[0]
     expect(nombre).toBe('existencias-receta-iq-hoy')
-    expect(hoja.rows).toEqual([{ Artículo: 'Latte', SKU: 'LAT', 'Disponible (teórico)': 4, Precio: 65 }])
+    expect(hoja.rows).toEqual([{ 'Producto o insumo': 'Latte', SKU: 'LAT', 'Disponible (teórico)': 4, Precio: 65 }])
   })
 
-  it('sin artículos lo dice y no descarga un archivo vacío', async () => {
+  it('sin productos lo dice y no descarga un archivo vacío', async () => {
     renderSummary()
     await terminoDeCargar()
 
     fireEvent.click(exportar())
 
-    await waitFor(() => expect(toasts()).toEqual([{ title: 'No hay artículos para exportar' }]))
+    await waitFor(() => expect(toasts()).toEqual([{ title: 'No hay productos ni insumos para exportar' }]))
     expect(mocks.exportSheets).not.toHaveBeenCalled()
   })
 
@@ -289,7 +289,7 @@ describe('Si falla la carga del inventario', () => {
   const caida = { response: { status: 500 } }
   const aviso = () => screen.queryByRole('alert')
   const reintentar = () => screen.getByRole('button', { name: 'retry' })
-  const pestanaFisica = () => screen.getByRole('button', { name: /Artículos e Ingredientes/ })
+  const pestanaFisica = () => screen.getByRole('button', { name: /Productos e insumos/ })
   const pestanaRecetas = () => screen.getByRole('button', { name: /Basados en Receta/ })
 
   it('si no cargó nada lo dice y deja reintentar, en vez de «Sin resultados» con el contador en 0', async () => {

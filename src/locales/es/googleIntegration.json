@@ -12,7 +12,7 @@
 
   "connectedInfo": {
     "account": "Cuenta Conectada",
-    "businessLocation": "Ubicación del Negocio",
+    "businessLocation": "Ubicación del negocio",
     "lastSync": "Última Sincronización",
     "never": "Nunca",
     "reviewsCount": "{{count}} reseñas sincronizadas",
@@ -49,7 +49,7 @@
     },
     "step4": {
       "title": "4. Selecciona tu ubicación comercial",
-      "description": "Si administras múltiples ubicaciones, elige la de este local"
+      "description": "Si administras múltiples ubicaciones, elige la de esta sucursal"
     }
   },
 

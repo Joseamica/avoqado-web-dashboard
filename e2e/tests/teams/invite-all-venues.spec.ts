@@ -48,7 +48,7 @@ test.describe('Invite to All Venues checkbox', () => {
     await expect(checkbox).toBeVisible()
 
     // "Dar acceso a todos los establecimientos" text visible
-    await expect(page.getByText(/dar acceso a todos los establecimientos/i)).toBeVisible()
+    await expect(page.getByText(/dar acceso a todas las sucursales/i)).toBeVisible()
 
     // Amber warning about role downgrade should NOT be visible for OWNER
     await expect(page.getByText(/si la persona ya tiene un rol más alto/i)).not.toBeVisible()
@@ -211,6 +211,6 @@ test.describe('Invite to All Venues checkbox', () => {
     await page.locator('[role="option"]').filter({ hasText: /admin/i }).first().click()
 
     await expect(page.locator('#inviteToAllVenues')).not.toBeVisible()
-    await expect(page.getByText(/pídeselo al dueño de la organización|ask the organization owner/i)).toBeVisible()
+    await expect(page.getByText(/pídeselo al dueño del negocio|ask the organization owner/i)).toBeVisible()
   })
 })

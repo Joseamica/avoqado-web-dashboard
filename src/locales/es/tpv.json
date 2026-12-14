@@ -430,7 +430,7 @@
     "activateMaintenance": "Activar Modo Mantenimiento",
     "updateStatus": "Actualizar Estado",
     "systemDetails": "Detalles del Sistema",
-    "venueId": "ID del Venue",
+    "venueId": "ID de la sucursal",
     "created": "Creado",
     "lastUpdate": "Última Actualización",
     "activatedOn": "Activado el",
@@ -456,7 +456,7 @@
       "serialRequired": "El número de serie es obligatorio"
     },
     "errors": {
-      "venueOrTpvUndefined": "El ID del Venue o TPV no está definido",
+      "venueOrTpvUndefined": "El ID de la sucursal o TPV no está definido",
       "updateFailed": "Error al actualizar el terminal",
       "loadError": "Error al cargar el terminal",
       "tpvIdUndefined": "El ID del TPV no está definido",
@@ -752,7 +752,7 @@
         "postalCodeRequired": "El código postal es obligatorio",
         "countryRequired": "El país es obligatorio"
       },
-      "venueDataIncomplete": "El perfil de tu establecimiento no tiene información completa de dirección o contacto. Por favor, completa los detalles de envío manualmente."
+      "venueDataIncomplete": "El perfil de tu sucursal no tiene información completa de dirección o contacto. Por favor, completa los detalles de envío manualmente."
     },
     "step3": {
       "title": "Método de Pago",
@@ -795,7 +795,7 @@
       "title": "Revisar y Confirmar",
       "description": "Revisa tu orden antes de realizar el pedido",
       "orderSummary": "Resumen del Pedido",
-      "itemsTitle": "Artículos",
+      "itemsTitle": "Productos",
       "shippingTitle": "Envío",
       "paymentTitle": "Método de pago",
       "terminalSelected": "Terminal",
@@ -852,7 +852,7 @@
     "columns": {
       "orderNumber": "# Pedido",
       "date": "Fecha",
-      "items": "Items",
+      "items": "Productos",
       "total": "Total",
       "method": "Método",
       "status": "Estado"
@@ -888,7 +888,7 @@
     "detail": {
       "title": "Pedido",
       "notFound": "Pedido no encontrado",
-      "items": "Items",
+      "items": "Productos",
       "shipping": "Dirección de envío",
       "assignedTerminals": "Terminales asignados",
       "activationCode": "Código de activación",
@@ -1217,10 +1217,10 @@
       "recommended": "Recomendado"
     },
     "settings": {
-      "inherit": "Usar los ajustes de la organización",
+      "inherit": "Usar los ajustes del negocio",
       "inheritDesc": "Propina, ticket, PIN y pantallas igual que las otras terminales.",
       "customize": "Personalizar sólo esta terminal",
-      "customizeDesc": "Lo que no cambies sigue a la organización."
+      "customizeDesc": "Lo que no cambies sigue al negocio."
     },
     "submitWithCode": "Crear y generar código",
     "submitActivate": "Crear y activar",

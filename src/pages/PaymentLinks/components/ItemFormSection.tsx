@@ -210,7 +210,7 @@ export function ItemFormSection({
     <div className="space-y-8">
       {/* ── Bundle line items ─────────────────────────── */}
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Artículos</h2>
+        <h2 className="text-lg font-semibold">Productos</h2>
         {selectedGroup ? (
           <div className="space-y-3">
             <div className="flex items-center gap-3 rounded-xl border border-input bg-card p-3">
