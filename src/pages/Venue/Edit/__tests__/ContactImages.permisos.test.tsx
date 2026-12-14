@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   permisos: [] as string[],
   telefono: '5512345678' as string | null,
   portada: '' as string,
+  logo: '' as string,
+  correo: 'sucursal@correo.mx' as string,
   lecturaColgada: false,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
 }))
@@ -31,9 +33,9 @@ function leer() {
     data: {
       id: 'v1',
       phone: h.telefono,
-      email: 'sucursal@correo.mx',
+      email: h.correo,
       website: '',
-      logo: '',
+      logo: h.logo,
       heroImageUrl: h.portada,
       primaryColor: '#111111',
     },
@@ -134,6 +136,66 @@ describe('Contacto e imágenes · permisos (D31)', () => {
       expect(h.put.mock.calls[0][1]).toEqual({ website: 'https://mi-sucursal.mx' })
     } finally {
       h.telefono = '5512345678'
+    }
+  })
+
+  // Codex r8 #1: «Quitar» el logo se apaga mientras hay un guardado en camino (así nunca se cruzan dos guardados del logo).
+  it('🔴 «Quitar» el logo se apaga mientras un guardado sigue en camino', async () => {
+    h.logo = 'https://x/logo.png'
+    try {
+      await abrir(['venues:read', 'venues:edit-info'])
+      let soltar: (v: { data: object }) => void = () => undefined
+      h.put.mockImplementationOnce(() => new Promise(r => (soltar = r)))
+      const tel = screen.getByLabelText('telefono')
+      await userEvent.clear(tel)
+      await userEvent.type(tel, '5599998888')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      const quitar = screen.getByRole('button', { name: 'remove' })
+      await waitFor(() => expect(quitar).toBeDisabled())
+      soltar({ data: {} })
+      await waitFor(() => expect(quitar).toBeEnabled())
+    } finally {
+      h.logo = ''
+    }
+  })
+
+  // Codex r8 #2: «Quitar» manda sólo el logo, no lo que se quedó a medio escribir en el formulario (que no pasó por su validación).
+  it('🔴 «Quitar» el logo manda sólo el logo', async () => {
+    h.logo = 'https://x/logo.png'
+    try {
+      await abrir(['venues:read', 'venues:edit-info'])
+      const tel = screen.getByLabelText('telefono')
+      await userEvent.clear(tel)
+      await userEvent.type(tel, '55')
+      await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ logo: '' })
+    } finally {
+      h.logo = ''
+    }
+  })
+
+  // Codex r8 #2: el alta deja el correo opcional; uno vacío ya guardado no frena al ADMIN que cambia otro dato.
+  it('🔴 sin correo guardado, el ADMIN guarda el sitio web', async () => {
+    h.correo = ''
+    try {
+      h.permisos = ['venues:read', 'venues:edit-info', 'venues:manage']
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <ContactImages />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      const sitio = await screen.findByPlaceholderText('edit.placeholders.website')
+      await userEvent.type(sitio, 'https://mi-sucursal.mx')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ website: 'https://mi-sucursal.mx' })
+    } finally {
+      h.correo = 'sucursal@correo.mx'
     }
   })
 

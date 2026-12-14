@@ -27,12 +27,15 @@ import { storage, buildStoragePath } from '@/firebase'
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage'
 import { getCroppedImgWithRotation, analyzeImageContrast } from '@/utils/cropImage'
 
-const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: boolean, portadaGuardada = '') =>
+const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: boolean, portadaGuardada = '', correoGuardado = '') =>
   z.object({
     // hz:a3cf9914:D31 (Codex r6 #3): opcional, como en el alta de la sucursal: una sucursal sin teléfono guarda su sitio o su portada.
     phone: z.string(),
     // hz:a3cf9914:D31: sin «venues:manage» el correo va apagado y no se manda: no se le pide uno válido que no puede escribir.
-    email: puedeCambiarElCorreo ? z.string().email({ message: 'Debe ser un email válido.' }) : z.string(),
+    // Codex r8 #2: el que ya estaba guardado (el alta lo deja opcional) no frena; uno nuevo sí se revisa.
+    email: puedeCambiarElCorreo
+      ? z.string().refine(v => v === correoGuardado || z.string().email().safeParse(v).success, { message: 'Debe ser un email válido.' })
+      : z.string(),
     website: z.string().nullable().optional(),
     logo: z.string().nullable().optional(),
     // Codex r4 #3 y r7 #2: una liga vieja inválida que nadie tocó no frena el guardado (ni apagada ni prendida); sólo se revisa una nueva.
@@ -114,7 +117,7 @@ export default function ContactImages() {
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<ContactImagesFormValues>({
-    resolver: zodResolver(esquemaDelFormulario(canManage, canEdit, venue?.heroImageUrl || '')),
+    resolver: zodResolver(esquemaDelFormulario(canManage, canEdit, venue?.heroImageUrl || '', venue?.email || '')),
     defaultValues: {
       phone: '',
       email: '',
@@ -223,15 +226,21 @@ export default function ContactImages() {
   }, [venue])
 
   const saveVenue = useMutation({
-    mutationFn: async (data: ContactImagesFormValues) => {
+    // Codex r8 #2: subir o quitar el logo manda sólo el logo ({ soloLogo }), no lo que quedó a medio escribir en el formulario.
+    mutationFn: async (variables: ContactImagesFormValues | { soloLogo: string }) => {
+      const data: ContactImagesFormValues =
+        'soloLogo' in variables ? { ...valoresLeidos(venue), ...yaGuardado.current, logo: variables.soloLogo } : variables
       // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de lo que esta pantalla leyó. Al recortar el logo no se reenvían
       // el teléfono ni el correo del formulario (pisarían lo que otra persona guardó mientras tanto).
       const leido = { ...valoresLeidos(venue), ...yaGuardado.current }
-      const venueData: Record<string, unknown> = Object.fromEntries(
-        (Object.keys(leido) as (keyof ContactImagesFormValues)[])
-          .filter(k => data[k] !== undefined && data[k] !== null && data[k] !== leido[k])
-          .map(k => [k, data[k]]),
-      )
+      const venueData: Record<string, unknown> =
+        'soloLogo' in variables
+          ? { logo: variables.soloLogo }
+          : Object.fromEntries(
+              (Object.keys(leido) as (keyof ContactImagesFormValues)[])
+                .filter(k => data[k] !== undefined && data[k] !== null && data[k] !== leido[k])
+                .map(k => [k, data[k]]),
+            )
       // Empty string clears the hero photo on save.
       if ('heroImageUrl' in venueData) venueData.heroImageUrl = venueData.heroImageUrl || null
       if (!canManage) delete venueData.email
@@ -315,7 +324,7 @@ export default function ContactImages() {
             setZoom(1)
             formRef.current.setValue('logo', downloadURL, { shouldDirty: true })
 
-            saveVenueRef.current.mutate({ ...formRef.current.getValues(), logo: downloadURL })
+            saveVenueRef.current.mutate({ soloLogo: downloadURL })
 
             toast({
               title: t('edit.toast.logoUploadedTitle', { defaultValue: 'Logo actualizado' }),
@@ -335,17 +344,13 @@ export default function ContactImages() {
     }
   }
 
+  // Codex r8 #1: «Quitar», «Confirmar» y el selector del logo se apagan mientras hay un guardado en camino: dos guardados del logo
+  // nunca se cruzan (el SERVIDOR los aplicaría en el orden en que lleguen).
   const handleFileRemove = () => {
     setImageUrl(null)
     formRef.current.setValue('logo', '', { shouldDirty: true })
 
-    const currentValues = formRef.current.getValues()
-    const payload = {
-      ...currentValues,
-      logo: '',
-    }
-
-    saveVenueRef.current.mutate(payload, {
+    saveVenueRef.current.mutate({ soloLogo: '' }, {
       onSuccess: () => {
         toast({
           title: t('edit.toast.logoRemovedTitle', { defaultValue: 'Logo eliminado' }),
@@ -686,7 +691,7 @@ export default function ContactImages() {
                               alt={t('edit.logoAlt', { defaultValue: 'Logo' })}
                               className="max-w-xs max-h-48 object-cover rounded-md"
                             />
-                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={uploading}>
+                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={uploading || saveVenue.isPending}>
                               {tCommon('remove', { defaultValue: 'Quitar' })}
                             </Button>
                           </div>
@@ -807,7 +812,7 @@ export default function ContactImages() {
                               >
                                 {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
                               </Button>
-                              <Button type="button" onClick={handleCropConfirm} disabled={uploading}>
+                              <Button type="button" onClick={handleCropConfirm} disabled={uploading || saveVenue.isPending}>
                                 {uploading ? 'Subiendo...' : t('addDialog.upload.confirm', { defaultValue: 'Confirmar' })}
                               </Button>
                             </div>
@@ -817,7 +822,7 @@ export default function ContactImages() {
                             type="file"
                             onChange={e => handleFileUpload(e.target.files?.[0])}
                             className="block w-full p-2 text-sm border rounded-md"
-                            disabled={uploading}
+                            disabled={uploading || saveVenue.isPending}
                           />
                         )}
                       </div>
