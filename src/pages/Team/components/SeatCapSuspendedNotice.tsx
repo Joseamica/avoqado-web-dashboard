@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Sparkles, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -50,7 +49,16 @@ export function SeatCapSuspendedNotice({
   const { can, role } = useAccess()
   const queryClient = useQueryClient()
   const suspendidas = seatStatus?.suspendedByCap
-  const [resultado, setResultado] = useState<Resultado | null>(null)
+  // El resultado vive en el caché y no en el componente: sobrevive a cambiar de pestaña dentro de Equipo (Codex c6 #3).
+  const claveDelResultado = ['seatCapReactivationResult', venueId]
+  const { data: resultado = null } = useQuery<Resultado | null>({
+    queryKey: claveDelResultado,
+    queryFn: () => null,
+    enabled: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+  const setResultado = (r: Resultado | null) => queryClient.setQueryData(claveDelResultado, r)
   // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece en el mismo sitio («Entendido», «Mejora tu plan»).
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
@@ -95,15 +103,16 @@ export function SeatCapSuspendedNotice({
         : t('suspendedByCap.resultBack', { count: resultado.volvieron.length, names: lista(resultado.volvieron) })
     if (resultado.NO_ROOM.length > 0)
       detalle.push(
+        // Con el cupo de AHORA (Codex c6 #4): si después se liberó un lugar, ya no manda a mejorar el plan.
         `${t('suspendedByCap.resultNoRoom', { count: resultado.NO_ROOM.length, names: lista(resultado.NO_ROOM) })} ${t(
-          puedeMejorar ? 'suspendedByCap.noRoomUpgrade' : 'suspendedByCap.noRoomAskOwner',
+          lugar > 0 ? 'suspendedByCap.noRoomNowFits' : puedeMejorar ? 'suspendedByCap.noRoomUpgrade' : 'suspendedByCap.noRoomAskOwner',
         )}`,
       )
     if (resultado.OUT_OF_REACH.length > 0)
       detalle.push(t('suspendedByCap.resultOutOfReach', { count: resultado.OUT_OF_REACH.length, names: lista(resultado.OUT_OF_REACH) }))
     if (resultado.NOT_SUSPENDED.length > 0)
       detalle.push(t('suspendedByCap.resultNotSuspended', { count: resultado.NOT_SUSPENDED.length, names: lista(resultado.NOT_SUSPENDED) }))
-    ofreceMejorar = resultado.NO_ROOM.length > 0 && puedeMejorar
+    ofreceMejorar = resultado.NO_ROOM.length > 0 && puedeMejorar && lugar === 0
   } else {
     const deMas = suspendidas!.total - suspendidas!.people.length
     principal = t('suspendedByCap.title', { count: suspendidas!.total })

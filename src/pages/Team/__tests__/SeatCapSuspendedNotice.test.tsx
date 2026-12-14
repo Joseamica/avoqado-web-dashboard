@@ -50,7 +50,12 @@ function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
     </QueryClientProvider>
   )
   const { rerender } = render(arbol(seatStatus))
-  return { onUpgrade, repintar: (estadoNuevo: SeatStatus) => rerender(arbol(estadoNuevo)) }
+  return {
+    onUpgrade,
+    repintar: (estadoNuevo: SeatStatus) => rerender(arbol(estadoNuevo)),
+    // Otra pestaña de Equipo («Invitaciones Pendientes»): el aviso se desmonta.
+    quitar: () => rerender(<QueryClientProvider client={qc}>{null}</QueryClientProvider>),
+  }
 }
 
 beforeEach(() => {
@@ -94,9 +99,10 @@ describe('SeatCapSuspendedNotice', () => {
       cap: 3,
       remaining: 2,
     })
-    pintar(estado(3, 1, [ana, beto, alma, mia]))
+    const { repintar } = pintar(estado(3, 1, [ana, beto, alma, mia]))
     expect(screen.queryByText(/puesto mayor|Volverán/)).toBeNull()
     await volver()
+    repintar(estado(3, 3, [beto, alma])) // el cupo se vuelve a leer: ya no hay lugar
 
     expect(m.reactivar).toHaveBeenCalledWith('v1', ['sv-ana', 'sv-beto', 'sv-alma', 'sv-mia'])
     expect(screen.getByText('Volvió Ana Ruiz.')).toBeInTheDocument()
@@ -121,8 +127,9 @@ describe('SeatCapSuspendedNotice', () => {
       cap: 2,
       remaining: 2,
     })
-    const { onUpgrade } = pintar(estado(2, 1))
+    const { onUpgrade, repintar } = pintar(estado(2, 1))
     await volver()
+    repintar(estado(2, 2)) // el SERVIDOR dijo que no cupo: al releer el cupo, ya no hay lugar
 
     expect(screen.getByText('No volvió nadie.')).toBeInTheDocument()
     expect(
@@ -131,6 +138,26 @@ describe('SeatCapSuspendedNotice', () => {
     await act(async () => new Promise(r => setTimeout(r, 600))) // pasado el rato del doble clic
     fireEvent.click(screen.getByRole('button', { name: 'Mejora tu plan' }))
     expect(onUpgrade).toHaveBeenCalled()
+  })
+
+  it('🔴 el resultado sobrevive a cambiar de pestaña dentro de Equipo (Codex c6 #3)', async () => {
+    m.reactivar.mockResolvedValue({ restored: ['sv-ana'], notRestored: [{ id: 'sv-beto', reason: 'NO_ROOM' }], cap: 2, remaining: 1 })
+    const { repintar, quitar } = pintar(estado(2, 1))
+    await volver()
+    quitar()
+    repintar(estado(2, 2, [beto]))
+    expect(screen.getByText('Volvió Ana Ruiz.')).toBeInTheDocument()
+  })
+
+  it('🔴 si después se libera un lugar, el resultado ya no manda a mejorar el plan (Codex c6 #4)', async () => {
+    m.reactivar.mockResolvedValue({ restored: [], notRestored: [{ id: 'sv-ana', reason: 'NO_ROOM' }], cap: 2, remaining: 1 })
+    const { repintar } = pintar(estado(2, 1, [ana]))
+    await volver()
+    repintar(estado(2, 1, [ana])) // alguien canceló una invitación: hay un lugar
+    expect(
+      screen.getByText('Ana Ruiz no volvió: ya no cabe en tu plan. Ahora ya hay lugar: toca «Entendido» y vuelve a activarlas.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mejora tu plan' })).toBeNull()
   })
 
   it('el resultado se queda hasta «Entendido», aunque ya no quede nadie apagado', async () => {
@@ -146,7 +173,7 @@ describe('SeatCapSuspendedNotice', () => {
 
     expect(screen.getByText('Volvió Ana Ruiz.')).toBeInTheDocument()
     await act(async () => new Promise(r => setTimeout(r, 600)))
-    fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Entendido' })))
     expect(screen.queryByRole('status')).toBeNull()
   })
 

@@ -150,6 +150,7 @@
     "resultNoRoom_other": "{{names}} didn't come back: no room left in your plan.",
     "noRoomUpgrade": "To bring them back, upgrade your plan.",
     "noRoomAskOwner": "To bring them back, ask whoever manages the plan to upgrade it.",
+    "noRoomNowFits": "There's room now: tap «Got it» and turn them back on.",
     "resultOutOfReach_one": "{{names}} didn't come back: they have a higher role than yours. Ask whoever runs the business.",
     "resultOutOfReach_other": "{{names}} didn't come back: they have a higher role than yours. Ask whoever runs the business.",
     "resultNotSuspended_one": "{{names}} was no longer on this list: someone else changed it in the meantime.",
