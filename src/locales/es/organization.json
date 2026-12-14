@@ -384,7 +384,8 @@
     "email": "Correo",
     "phone": "Teléfono",
     "venues": "Sucursales",
-    "joined": "Se unió"
+    "joined": "Se unió",
+    "activityLoadError": "No se pudo cargar la actividad de esta persona."
   },
   "settings": {
     "title": "Ajustes de Organización",

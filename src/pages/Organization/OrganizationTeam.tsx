@@ -16,7 +16,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { type ColumnDef } from '@tanstack/react-table'
 import { getOrganizationTeam, type OrganizationTeamMember } from '@/services/organization.service'
-import { updateOrgTeamMemberEmployeeCode } from '@/services/organizationConfig.service'
+import {
+  getOrgTeamMemberActivity,
+  resetOrgTeamMemberPassword,
+  updateOrgTeamMemberEmployeeCode,
+} from '@/services/organizationConfig.service'
 import { getTeam, adminResetPassword, getStaffActivityLog, type TeamMember as StoresTeamMember } from '@/services/storesAnalysis.service'
 import { teamService } from '@/services/team.service'
 import { Input } from '@/components/ui/input'
@@ -51,8 +55,9 @@ import { getRoleBadgeColor } from '@/utils/role-permissions'
 import { useToast } from '@/hooks/use-toast'
 import { StaffRole } from '@/types'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { cn, includesNormalized } from '@/lib/utils'
-import { correoParaMostrar } from '@/utils/correoDeRelleno'
+import { correoParaMostrar, esCorreoDeRelleno } from '@/utils/correoDeRelleno'
 
 /** Max venue badges visible in the table before showing "+N" */
 const MAX_VISIBLE_VENUES = 2
@@ -94,13 +99,17 @@ interface TeamRow {
 const OrganizationTeam: React.FC = () => {
   const { t } = useTranslation(['organization', 'common', 'team'])
   const { orgId } = useParams<{ orgId: string }>()
-  const { allVenues, activeVenue, staffInfo } = useAuth()
+  const { allVenues, activeVenue, staffInfo, user } = useAuth()
   const { formatDate } = useVenueDateTime()
   const { getDisplayName } = useRoleConfig()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   // Surface the org-specific employee code field only on white-label orgs.
   const isWhiteLabelOrg = useIsOrgWhiteLabel(orgId)
+  // De dónde salen el enlace de contraseña y la actividad de la ficha (hz:720bed89:D1). Las rutas de la organización sirven sin
+  // white-label pero son del dueño de la organización (o soporte); un dueño de una sola sucursal conserva las de white-label si
+  // su organización lo tiene. Sin ninguna, no se ofrece el botón ni se pinta una actividad vacía (antes: 403 y «sin actividad»).
+  const fuenteDeLaFicha: 'org' | 'wl' | null = isOrganizationOwner(user, orgId) ? 'org' : isWhiteLabelOrg ? 'wl' : null
 
   // Context venue for venue-scoped API calls — MUST belong to the organization
   // in the URL, otherwise invitations end up assigned to another org (production
@@ -142,19 +151,27 @@ const OrganizationTeam: React.FC = () => {
   })
   const { data: orgTeam, isLoading } = listQuery
 
-  // Richer team data with staffVenueId for mutations
+  // Respaldo para un SERVIDOR que todavía no manda staffVenueId/active en el equipo de la org. Sólo en white-label: sin el
+  // módulo esta ruta contesta 403 (hz:279511ec:D1).
   const { data: storesTeamData } = useQuery({
     queryKey: ['stores-analysis', contextVenueId, 'team'],
     queryFn: () => getTeam(contextVenueId!),
-    enabled: !!contextVenueId,
+    enabled: !!contextVenueId && isWhiteLabelOrg,
   })
   const storesTeam = storesTeamData?.team
 
   // Activity log for selected member
-  const { data: rawActivityLog = [] } = useQuery({
-    queryKey: ['stores-analysis', contextVenueId, 'activity', selectedMemberId],
-    queryFn: () => getStaffActivityLog(contextVenueId!, selectedMemberId!),
-    enabled: !!contextVenueId && !!selectedMemberId,
+  const {
+    data: rawActivityLog = [],
+    isError: actividadFallo,
+    isPending: actividadCargando,
+  } = useQuery({
+    queryKey: ['team-member-activity', fuenteDeLaFicha, fuenteDeLaFicha === 'org' ? orgId : contextVenueId, selectedMemberId],
+    queryFn: () =>
+      fuenteDeLaFicha === 'org'
+        ? getOrgTeamMemberActivity(orgId!, selectedMemberId!)
+        : getStaffActivityLog(contextVenueId!, selectedMemberId!),
+    enabled: !!selectedMemberId && (fuenteDeLaFicha === 'org' ? !!orgId : fuenteDeLaFicha === 'wl' && !!contextVenueId),
   })
 
   // ---------- Mutations ----------
@@ -166,7 +183,7 @@ const OrganizationTeam: React.FC = () => {
       toast({ title: t('organization:team.roleUpdated', { defaultValue: 'Rol actualizado' }) })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'team'] })
-      queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'activity'] })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -185,6 +202,7 @@ const OrganizationTeam: React.FC = () => {
           ? t('organization:team.userActivated', { defaultValue: 'Usuario activado' })
           : t('organization:team.userDeactivated', { defaultValue: 'Usuario desactivado' }),
       })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'team'] })
     },
@@ -197,13 +215,16 @@ const OrganizationTeam: React.FC = () => {
   })
 
   const resetPasswordMutation = useMutation({
-    mutationFn: (userId: string) => adminResetPassword(contextVenueId!, userId),
+    mutationFn: (userId: string) =>
+      fuenteDeLaFicha === 'org' ? resetOrgTeamMemberPassword(orgId!, userId) : adminResetPassword(contextVenueId!, userId),
     // Decisión B (24-sep): ya no hay contraseña temporal; al empleado le llega un enlace a SU correo.
     onSuccess: data => {
       toast({
         title: t('organization:team.resetLinkSent', { defaultValue: 'Enlace enviado' }),
         description: data.message,
       })
+      // El SERVIDOR anota el envío: la actividad abierta se vuelve a pedir (Codex D1 r1 #4).
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -220,6 +241,7 @@ const OrganizationTeam: React.FC = () => {
     onSuccess: () => {
       toast({ title: t('organization:team.employeeCodeUpdated', { defaultValue: 'ID actualizado' }) })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -282,7 +304,8 @@ const OrganizationTeam: React.FC = () => {
 
   const selectedMemberName = selectedOrgMember ? `${selectedOrgMember.firstName} ${selectedOrgMember.lastName}`.trim() : ''
 
-  // Merge venue data: org data (venueName, venueSlug, role) + stores data (staffVenueId, active)
+  // La asignación (staffVenueId) y si está activa vienen del equipo de la org; el reporte de white-label sólo es respaldo
+  // para un SERVIDOR anterior (hz:279511ec:D1).
   const selectedMemberVenues = useMemo(() => {
     if (!selectedOrgMember) return []
     return selectedOrgMember.venues.map(orgVenue => {
@@ -290,15 +313,17 @@ const OrganizationTeam: React.FC = () => {
       return {
         venueId: orgVenue.venueId,
         venueName: orgVenue.venueName,
-        role: storesVenue?.role || orgVenue.role,
-        active: storesVenue?.active ?? true,
-        staffVenueId: storesVenue?.staffVenueId || null,
+        role: orgVenue.role,
+        active: orgVenue.active ?? storesVenue?.active ?? true,
+        staffVenueId: orgVenue.staffVenueId ?? storesVenue?.staffVenueId ?? null,
       }
     })
   }, [selectedOrgMember, selectedStoresMember])
 
   // ---------- Role Hierarchy ----------
 
+  // Los botones de puesto y estado siguen la regla de siempre: el puesto de quien mira en la sucursal activa. Que el SERVIDOR
+  // diga qué puede hacer en cada sucursal quedó como trabajo aparte (founder, 14-dic: «C»; ver direccion.md de hz:279511ec:D1).
   const currentUserRole = staffInfo?.role as StaffRole | undefined
 
   const assignableRoles = useMemo(() => {
@@ -679,18 +704,22 @@ const OrganizationTeam: React.FC = () => {
               </div>
 
               {/* Quick Actions */}
-              <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleResetPassword}
-                  disabled={resetPasswordMutation.isPending}
-                  className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
-                >
-                  <KeyRound className="w-3 h-3 mr-1" />
-                  {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
-                </Button>
-              </div>
+              {/* Sin correo (entra sólo con PIN) o sin ninguna sucursal activa, el SERVIDOR no manda el enlace: no se ofrece
+                  (Codex D1 r1 #1 y r2 #1). */}
+              {fuenteDeLaFicha && !esCorreoDeRelleno(selectedOrgMember.email) && selectedMemberVenues.some(v => v.active) && (
+                <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetPassword}
+                    disabled={resetPasswordMutation.isPending}
+                    className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
+                  >
+                    <KeyRound className="w-3 h-3 mr-1" />
+                    {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
+                  </Button>
+                </div>
+              )}
             </GlassCard>
 
             {/* Employee Code (white-label only — used by orgs like PlayTelecom
@@ -840,7 +869,14 @@ const OrganizationTeam: React.FC = () => {
             </div>
 
             {/* Activity Log */}
-            <AuditLogTerminal entries={auditLogEntries} maxHeight={240} />
+            {fuenteDeLaFicha &&
+              (actividadFallo ? (
+                <p className="text-sm text-muted-foreground">
+                  {t('organization:team.activityLoadError', { defaultValue: 'No se pudo cargar la actividad de esta persona.' })}
+                </p>
+              ) : (
+                <AuditLogTerminal entries={auditLogEntries} isLoading={actividadCargando} maxHeight={240} />
+              ))}
           </div>
         )}
       </FullScreenModal>

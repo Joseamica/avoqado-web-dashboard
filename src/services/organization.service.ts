@@ -70,6 +70,9 @@ export interface OrganizationTeamMember {
     venueName: string
     venueSlug: string
     role: string
+    // La asignación (StaffVenue.id) y si está activa ahí. Opcionales: un SERVIDOR anterior no los manda (hz:279511ec:D1).
+    staffVenueId?: string
+    active?: boolean
   }>
   createdAt: string
 }
