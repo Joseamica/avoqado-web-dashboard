@@ -16,7 +16,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { type ColumnDef } from '@tanstack/react-table'
 import { getOrganizationTeam, type OrganizationTeamMember } from '@/services/organization.service'
-import { updateOrgTeamMemberEmployeeCode } from '@/services/organizationConfig.service'
+import {
+  getOrgTeamMemberActivity,
+  resetOrgTeamMemberPassword,
+  updateOrgTeamMemberEmployeeCode,
+} from '@/services/organizationConfig.service'
 import { getTeam, adminResetPassword, getStaffActivityLog, type TeamMember as StoresTeamMember } from '@/services/storesAnalysis.service'
 import { teamService } from '@/services/team.service'
 import { Input } from '@/components/ui/input'
@@ -102,6 +106,10 @@ const OrganizationTeam: React.FC = () => {
   const queryClient = useQueryClient()
   // Surface the org-specific employee code field only on white-label orgs.
   const isWhiteLabelOrg = useIsOrgWhiteLabel(orgId)
+  // De dónde salen el enlace de contraseña y la actividad de la ficha (hz:720bed89:D1). Las rutas de la organización sirven sin
+  // white-label pero son del dueño de la organización (o soporte); un dueño de una sola sucursal conserva las de white-label si
+  // su organización lo tiene. Sin ninguna, no se ofrece el botón ni se pinta una actividad vacía (antes: 403 y «sin actividad»).
+  const fuenteDeLaFicha: 'org' | 'wl' | null = isOrganizationOwner(user, orgId) ? 'org' : isWhiteLabelOrg ? 'wl' : null
 
   // Context venue for venue-scoped API calls — MUST belong to the organization
   // in the URL, otherwise invitations end up assigned to another org (production
@@ -153,10 +161,13 @@ const OrganizationTeam: React.FC = () => {
   const storesTeam = storesTeamData?.team
 
   // Activity log for selected member
-  const { data: rawActivityLog = [] } = useQuery({
-    queryKey: ['stores-analysis', contextVenueId, 'activity', selectedMemberId],
-    queryFn: () => getStaffActivityLog(contextVenueId!, selectedMemberId!),
-    enabled: !!contextVenueId && !!selectedMemberId,
+  const { data: rawActivityLog = [], isError: actividadFallo } = useQuery({
+    queryKey: ['team-member-activity', fuenteDeLaFicha, fuenteDeLaFicha === 'org' ? orgId : contextVenueId, selectedMemberId],
+    queryFn: () =>
+      fuenteDeLaFicha === 'org'
+        ? getOrgTeamMemberActivity(orgId!, selectedMemberId!)
+        : getStaffActivityLog(contextVenueId!, selectedMemberId!),
+    enabled: !!selectedMemberId && (fuenteDeLaFicha === 'org' ? !!orgId : fuenteDeLaFicha === 'wl' && !!contextVenueId),
   })
 
   // ---------- Mutations ----------
@@ -168,7 +179,7 @@ const OrganizationTeam: React.FC = () => {
       toast({ title: t('organization:team.roleUpdated', { defaultValue: 'Rol actualizado' }) })
       queryClient.invalidateQueries({ queryKey: ['organization', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'team'] })
-      queryClient.invalidateQueries({ queryKey: ['stores-analysis', contextVenueId, 'activity'] })
+      queryClient.invalidateQueries({ queryKey: ['team-member-activity'] })
     },
     onError: (error: any) => {
       toast({
@@ -199,7 +210,8 @@ const OrganizationTeam: React.FC = () => {
   })
 
   const resetPasswordMutation = useMutation({
-    mutationFn: (userId: string) => adminResetPassword(contextVenueId!, userId),
+    mutationFn: (userId: string) =>
+      fuenteDeLaFicha === 'org' ? resetOrgTeamMemberPassword(orgId!, userId) : adminResetPassword(contextVenueId!, userId),
     // Decisión B (24-sep): ya no hay contraseña temporal; al empleado le llega un enlace a SU correo.
     onSuccess: data => {
       toast({
@@ -679,18 +691,20 @@ const OrganizationTeam: React.FC = () => {
               </div>
 
               {/* Quick Actions */}
-              <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleResetPassword}
-                  disabled={resetPasswordMutation.isPending}
-                  className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
-                >
-                  <KeyRound className="w-3 h-3 mr-1" />
-                  {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
-                </Button>
-              </div>
+              {fuenteDeLaFicha && (
+                <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetPassword}
+                    disabled={resetPasswordMutation.isPending}
+                    className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
+                  >
+                    <KeyRound className="w-3 h-3 mr-1" />
+                    {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
+                  </Button>
+                </div>
+              )}
             </GlassCard>
 
             {/* Employee Code (white-label only — used by orgs like PlayTelecom
@@ -844,7 +858,14 @@ const OrganizationTeam: React.FC = () => {
             </div>
 
             {/* Activity Log */}
-            <AuditLogTerminal entries={auditLogEntries} maxHeight={240} />
+            {fuenteDeLaFicha &&
+              (actividadFallo ? (
+                <p className="text-sm text-muted-foreground">
+                  {t('organization:team.activityLoadError', { defaultValue: 'No se pudo cargar la actividad de esta persona.' })}
+                </p>
+              ) : (
+                <AuditLogTerminal entries={auditLogEntries} maxHeight={240} />
+              ))}
           </div>
         )}
       </FullScreenModal>

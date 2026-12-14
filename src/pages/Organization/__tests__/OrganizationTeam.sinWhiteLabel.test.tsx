@@ -2,7 +2,7 @@
 // si está activa sólo del reporte de white-label (`stores-analysis/team`), que sin el módulo contesta 403: el DUEÑO veía el
 // puesto como etiqueta y nunca «Desactivar». Ahora los toma del equipo de la organización.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,10 @@ const CENTRO = (activa: boolean): Sucursal => ({
 })
 const m = vi.hoisted(() => ({
   getTeam: vi.fn(),
+  enlaceOrg: vi.fn(),
+  actividadOrg: vi.fn(),
+  enlaceWl: vi.fn(),
+  actividadWl: vi.fn(),
   activa: true,
   // Quién mira: DUEÑO de Centro por su ficha de la sucursal (el caso normal).
   auth: {
@@ -58,10 +62,14 @@ vi.mock('@/services/organization.service', () => ({
 }))
 vi.mock('@/services/storesAnalysis.service', () => ({
   getTeam: (...a: unknown[]) => m.getTeam(...a),
-  adminResetPassword: vi.fn(),
-  getStaffActivityLog: async () => [],
+  adminResetPassword: (...a: unknown[]) => m.enlaceWl(...a),
+  getStaffActivityLog: (...a: unknown[]) => m.actividadWl(...a),
 }))
-vi.mock('@/services/organizationConfig.service', () => ({ updateOrgTeamMemberEmployeeCode: vi.fn() }))
+vi.mock('@/services/organizationConfig.service', () => ({
+  updateOrgTeamMemberEmployeeCode: vi.fn(),
+  resetOrgTeamMemberPassword: (...a: unknown[]) => m.enlaceOrg(...a),
+  getOrgTeamMemberActivity: (...a: unknown[]) => m.actividadOrg(...a),
+}))
 vi.mock('@/services/team.service', () => ({ teamService: { updateTeamMember: vi.fn() } }))
 vi.mock('@/pages/Team/components/InviteTeamMemberDialog', () => ({ default: () => null }))
 vi.mock('@/pages/playtelecom/Users/components/AuditLogTerminal', () => ({ AuditLogTerminal: () => null }))
@@ -81,6 +89,10 @@ async function abrirFicha() {
 }
 
 beforeEach(() => {
+  for (const f of [m.enlaceOrg, m.actividadOrg, m.enlaceWl, m.actividadWl]) f.mockReset()
+  m.enlaceOrg.mockResolvedValue({ message: 'ok' })
+  m.actividadOrg.mockResolvedValue([])
+  m.actividadWl.mockResolvedValue([])
   m.activa = true
   m.sucursales = null
   m.auth.allVenues = [{ id: 'v1', name: 'Sucursal Centro', organizationId: 'org-1', role: 'OWNER' }]
@@ -139,5 +151,27 @@ describe('Organización › Equipo sin white-label', () => {
     await abrirFicha()
     await screen.findByRole('combobox')
     expect(screen.queryByRole('button', { name: 'Desactivar' })).not.toBeInTheDocument()
+  })
+
+  // hz:720bed89:D1: «Enviar enlace de contraseña» y la actividad usaban rutas de white-label (403 sin el módulo). El dueño de
+  // la organización usa las de la organización.
+  it('el dueño de la organización manda el enlace y lee la actividad por las rutas de la organización', async () => {
+    m.auth.user = { role: 'OWNER', organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
+    await abrirFicha()
+    await waitFor(() => expect(m.actividadOrg).toHaveBeenCalledWith('org-1', 's1'))
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar enlace de contraseña' }))
+    await waitFor(() => expect(m.enlaceOrg).toHaveBeenCalledWith('org-1', 's1'))
+    expect(m.enlaceWl).not.toHaveBeenCalled()
+    expect(m.actividadWl).not.toHaveBeenCalled()
+  })
+
+  // Un dueño de una sola sucursal, sin white-label: ninguna de las dos rutas le sirve, así que no se le ofrece el botón ni se
+  // pinta una actividad vacía que parezca «no hizo nada».
+  it('a un dueño de sucursal sin white-label no se le ofrece el enlace ni la actividad', async () => {
+    await abrirFicha()
+    await screen.findByRole('button', { name: 'Desactivar' })
+    expect(screen.queryByRole('button', { name: 'Enviar enlace de contraseña' })).not.toBeInTheDocument()
+    expect(m.actividadOrg).not.toHaveBeenCalled()
+    expect(m.actividadWl).not.toHaveBeenCalled()
   })
 })

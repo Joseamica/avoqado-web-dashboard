@@ -384,7 +384,8 @@
     "email": "Email",
     "phone": "Phone",
     "venues": "Venues",
-    "joined": "Joined"
+    "joined": "Joined",
+    "activityLoadError": "Couldn't load this person's activity."
   },
   "settings": {
     "title": "Organization Settings",
