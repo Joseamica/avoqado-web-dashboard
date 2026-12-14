@@ -316,14 +316,18 @@ const OrganizationTeam: React.FC = () => {
         role: orgVenue.role,
         active: orgVenue.active ?? storesVenue?.active ?? true,
         staffVenueId: orgVenue.staffVenueId ?? storesVenue?.staffVenueId ?? null,
+        puedeCambiarPuesto: orgVenue.puedeCambiarPuesto,
+        puedeDesactivar: orgVenue.puedeDesactivar,
+        puedeActivar: orgVenue.puedeActivar,
+        puestosAsignables: orgVenue.puestosAsignables,
       }
     })
   }, [selectedOrgMember, selectedStoresMember])
 
   // ---------- Role Hierarchy ----------
 
-  // Los botones de puesto y estado siguen la regla de siempre: el puesto de quien mira en la sucursal activa. Que el SERVIDOR
-  // diga qué puede hacer en cada sucursal quedó como trabajo aparte (founder, 14-dic: «C»; ver direccion.md de hz:279511ec:D1).
+  // Los botones de puesto y estado los dice el SERVIDOR por sucursal, con las reglas del guardado (hz:720bed89:D4). Si no los
+  // manda (SERVIDOR anterior), la regla de siempre: el puesto de quien mira en la sucursal activa.
   const currentUserRole = staffInfo?.role as StaffRole | undefined
 
   const assignableRoles = useMemo(() => {
@@ -779,7 +783,14 @@ const OrganizationTeam: React.FC = () => {
 
               <GlassCard className="p-0 overflow-hidden divide-y divide-border/50">
                 {selectedMemberVenues.map(venue => {
-                  const editable = canEditMember(venue.role)
+                  const delServidor = venue.puedeCambiarPuesto !== undefined
+                  const puedePuesto = !!venue.staffVenueId && (delServidor ? !!venue.puedeCambiarPuesto : canEditMember(venue.role))
+                  const puedeEstado =
+                    !!venue.staffVenueId &&
+                    (delServidor ? !!(venue.active ? venue.puedeDesactivar : venue.puedeActivar) : canEditMember(venue.role))
+                  const puestos = delServidor ? (venue.puestosAsignables ?? []) : assignableRoles
+                  // El aviso «No puedes modificar» sólo cuando es por permisos (no cuando falta la asignación).
+                  const sinPermiso = delServidor ? !puedePuesto && !puedeEstado : !canEditMember(venue.role)
                   return (
                     <div key={venue.venueId} className="flex items-center justify-between gap-3 px-4 py-3">
                       {/* Venue name + status dot */}
@@ -790,7 +801,7 @@ const OrganizationTeam: React.FC = () => {
 
                       {/* Role + status actions */}
                       <div className="flex items-center gap-2 shrink-0">
-                        {editable && venue.staffVenueId ? (
+                        {puedePuesto ? (
                           <Select
                             value={venue.role}
                             onValueChange={newRole => handleRoleChange(venue.venueId, venue.staffVenueId, newRole)}
@@ -800,7 +811,7 @@ const OrganizationTeam: React.FC = () => {
                               <SelectValue>{getDisplayName(venue.role)}</SelectValue>
                             </SelectTrigger>
                             <SelectContent>
-                              {assignableRoles.map(r => (
+                              {puestos.map(r => (
                                 <SelectItem key={r} value={r}>
                                   {getDisplayName(r)}
                                 </SelectItem>
@@ -818,7 +829,7 @@ const OrganizationTeam: React.FC = () => {
                           </span>
                         )}
 
-                        {editable && venue.staffVenueId && (
+                        {puedeEstado && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -845,7 +856,7 @@ const OrganizationTeam: React.FC = () => {
                           </Button>
                         )}
 
-                        {!editable && (
+                        {sinPermiso && (
                           <TooltipProvider delayDuration={200}>
                             <Tooltip>
                               <TooltipTrigger asChild>
