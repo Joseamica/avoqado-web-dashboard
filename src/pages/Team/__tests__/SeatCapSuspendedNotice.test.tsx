@@ -379,6 +379,18 @@ describe('SeatCapSuspendedNotice', () => {
     expect(m.reactivar).toHaveBeenCalledTimes(1)
   })
 
+  it('🔴 «Entendido» vuelve a leer el cupo: mientras la ventana estuvo abierta pudo vencer una invitación (Codex c15 #2)', async () => {
+    m.reactivar.mockResolvedValue({ restored: ['sv-ana'], notRestored: [{ id: 'sv-beto', reason: 'NO_ROOM' }], cap: 2, remaining: 0 })
+    const leer = vi.fn().mockResolvedValue(estado(2, 2, [beto]))
+    pintarComoEquipo(estado(2, 1), leer)
+    await volver()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Entendido' })).toBeInTheDocument())
+    const antes = leer.mock.calls.length
+    await act(async () => new Promise(r => setTimeout(r, 600)))
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Entendido' })))
+    await waitFor(() => expect(leer.mock.calls.length).toBe(antes + 1))
+  })
+
   it('la ventana se queda hasta «Entendido», aunque ya no quede nadie apagado', async () => {
     m.reactivar.mockResolvedValue({
       restored: ['sv-ana'],

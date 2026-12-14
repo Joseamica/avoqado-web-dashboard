@@ -153,7 +153,11 @@ export function SeatCapSuspendedNotice({
         t('suspendedByCap.resultNotSuspended', { count: resultado.NOT_SUSPENDED.length, names: lista(resultado.NOT_SUSPENDED) }),
       )
   }
-  const cerrar = () => setVentana(v => (v ? { ...v, abierta: false } : v))
+  // Al cerrar se vuelve a leer el cupo: mientras la ventana estuvo abierta pudo vencer una invitación (Codex c15 #2).
+  const cerrar = () => {
+    setVentana(v => (v ? { ...v, abierta: false } : v))
+    queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+  }
 
   return (
     <PermissionGate permission="teams:update">

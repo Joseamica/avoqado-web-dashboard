@@ -2,7 +2,7 @@
 // «Sin correo · entra con PIN»; sin PIN sólo «Sin correo»; un correo real se queda igual. Se finge lo que está fuera de la
 // pantalla (servicio, sesión, permisos y formularios); la tabla es la de verdad y los textos son los reales de es/*.json.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TeamMember } from '@/services/team.service'
@@ -20,6 +20,8 @@ const m = vi.hoisted(() => ({
   // El `enabled` con que Teams llamó a usePositions en cada pintada (false = no hay petición de puestos).
   puestosEnabled: [] as boolean[],
   invitaciones: [] as unknown[],
+  cancelInvitation: vi.fn(),
+  leerCupo: vi.fn(),
 }))
 
 // Textos reales de es/*.json (el espacio de nombres por omisión es `common`). Un traductor estable por espacio: Teams los usa en
@@ -59,7 +61,7 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) })
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => `rol:${r}`, getColor: () => undefined }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/hooks/useTeamInvitationTour', () => ({ useTeamInvitationTour: () => {} }))
-vi.mock('@/services/features.service', () => ({ getVenueSeatStatus: async () => ({ allowed: true }) }))
+vi.mock('@/services/features.service', () => ({ getVenueSeatStatus: (...a: unknown[]) => m.leerCupo(...a) }))
 // `useInvalidarConteosDePuesto` es el de verdad (se prueba que activar/desactivar refresca [rh, sede]); los puestos se fingen.
 vi.mock('@/hooks/useRh', async importOriginal => ({
   ...(await importOriginal<typeof import('@/hooks/useRh')>()),
@@ -74,6 +76,7 @@ vi.mock('@/services/team.service', () => ({
     getTeamMembers: (...a: unknown[]) => m.getTeamMembers(...a),
     getPendingInvitations: async () => ({ data: m.invitaciones }),
     updateTeamMember: (...a: unknown[]) => m.updateTeamMember(...a),
+    cancelInvitation: (...a: unknown[]) => m.cancelInvitation(...a),
   },
 }))
 vi.mock('../AsistenciaSettings', () => ({ default: () => null }))
@@ -108,6 +111,8 @@ beforeEach(() => {
   m.rol = 'OWNER'
   m.puestos = []
   m.invitaciones = []
+  m.leerCupo.mockReset().mockResolvedValue({ allowed: true })
+  m.cancelInvitation.mockReset()
   m.getTeamMembers.mockResolvedValue({
     data: [
       miembro({ id: 'm1', firstName: 'Con', lastName: 'Pin', email: RELLENO, pin: '1234' }),
@@ -156,5 +161,35 @@ describe('Equipo: el correo de relleno no se enseña', () => {
     await screen.findByText('real@example.com')
     expect(container.textContent).not.toContain('@internal.avoqado.io')
     expect(screen.getByText('Sin correo')).toBeInTheDocument()
+  })
+})
+
+describe('Equipo: cancelar una invitación que otra persona ya procesó', () => {
+  it('🔴 con «ya se procesó» (409) vuelve a leer la lista y el cupo (Codex c15 #1)', async () => {
+    m.invitaciones = [
+      {
+        id: 'i2',
+        email: 'real@example.com',
+        role: StaffRole.WAITER,
+        status: 'PENDING',
+        expiresAt: '2099-12-31T00:00:00.000Z',
+        createdAt: '2026-11-30T00:00:00.000Z',
+        invitedBy: { name: 'Dueño' },
+      },
+    ]
+    m.cancelInvitation.mockRejectedValue({ response: { status: 409, data: { message: 'La invitación ya se aceptó o se procesó' } } })
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter initialEntries={['/venues/demo/team#invitations']}>
+          <Teams />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByText('real@example.com')
+    await waitFor(() => expect(m.leerCupo).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(m.cancelInvitation).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(m.leerCupo).toHaveBeenCalledTimes(2))
   })
 })
