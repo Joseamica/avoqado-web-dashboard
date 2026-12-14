@@ -157,10 +157,17 @@ export function useImpersonation(): UseImpersonationReturn {
     queryClient.resetQueries({ queryKey: ['seatStatus'] })
   }, [queryClient, venueId])
 
+  // El equipo de la org trae qué botones le acepta el guardado a quien mira (hz:720bed89:D4, Codex d4-r1 #2): se reinicia sólo
+  // cuando cambia quien mira (entrar o salir de «Ver como»), no al extender (Codex d4-r2 #2).
+  const reiniciarEquipoDeLaOrg = useCallback(() => {
+    queryClient.resetQueries({ queryKey: ['organization', 'team'] })
+  }, [queryClient])
+
   const startMutation = useMutation({
     mutationFn: (args: StartImpersonationArgs) => impersonationService.start(args),
     onSuccess: () => {
       invalidateAccessAndStatus()
+      reiniciarEquipoDeLaOrg()
     },
   })
 
@@ -175,6 +182,7 @@ export function useImpersonation(): UseImpersonationReturn {
     mutationFn: () => impersonationService.stop(),
     onSuccess: () => {
       invalidateAccessAndStatus()
+      reiniciarEquipoDeLaOrg()
     },
   })
 
