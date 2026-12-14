@@ -42,12 +42,15 @@ interface AuditLogTerminalProps {
   entries: AuditLogEntry[]
   maxHeight?: number
   className?: string
+  /** La actividad todavía no llega: dice «Cargando...» en vez de un «Sin actividad registrada» que no es cierto (hz:f65dda20:D5). */
+  isLoading?: boolean
 }
 
 export const AuditLogTerminal: React.FC<AuditLogTerminalProps> = ({
   entries,
   maxHeight = 200,
   className,
+  isLoading = false,
 }) => {
   const { t } = useTranslation(['playtelecom', 'common'])
   const { activeVenue } = useAuth()
@@ -67,7 +70,9 @@ export const AuditLogTerminal: React.FC<AuditLogTerminalProps> = ({
           <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
             <Terminal className="w-5 h-5 mb-2 opacity-40" />
             <p className="text-xs">
-              {t('playtelecom:users.noActivity', { defaultValue: 'Sin actividad registrada' })}
+              {isLoading
+                ? t('common:loading', { defaultValue: 'Cargando...' })
+                : t('playtelecom:users.noActivity', { defaultValue: 'Sin actividad registrada' })}
             </p>
           </div>
         ) : (

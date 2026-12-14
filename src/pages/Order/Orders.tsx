@@ -754,7 +754,7 @@ export default function Orders() {
                   className="text-xs px-1.5 py-0.5 bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800"
                 >
                   <Clock className="h-3 w-3 mr-0.5" />
-                  {t('payLater.badge', { defaultValue: 'Por Cobrar' })}
+                  {t('payLater.badge', { defaultValue: 'Por cobrar' })}
                 </Badge>
               </div>
             )
@@ -1142,7 +1142,7 @@ export default function Orders() {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button variant="outline" size="sm" className="h-9 gap-2" onClick={() => navigate('../reports/pay-later-aging')}>
             <Clock className="h-4 w-4" />
-            {t('payLater.button', { defaultValue: 'Cuentas por Cobrar' })}
+            {t('payLater.button', { defaultValue: 'Cuentas por cobrar' })}
           </Button>
           {canCreateManualPayment && (
             <Button size="sm" className="h-9 gap-1.5" onClick={() => setManualPaymentOpen(true)}>
@@ -1191,10 +1191,10 @@ export default function Orders() {
             <Clock className="h-5 w-5 text-red-600 dark:text-red-400" />
             <div className="flex-1">
               <p className="font-semibold text-red-900 dark:text-red-200">
-                {t('payLater.banner.title', { defaultValue: '⚠️ Cuentas por Cobrar Pendientes' })}
+                {t('payLater.banner.title', { defaultValue: '⚠️ Cuentas por cobrar pendientes' })}
               </p>
               <p className="text-sm text-red-700 dark:text-red-300">
-                {payLaterSummary.total_count} {payLaterSummary.total_count === 1 ? 'pedido' : 'pedidos'} pendiente
+                {payLaterSummary.total_count} {payLaterSummary.total_count === 1 ? 'cuenta' : 'cuentas'} pendiente
                 {payLaterSummary.total_count === 1 ? '' : 's'} de pago - {Currency(payLaterSummary.total_balance)}
               </p>
             </div>
@@ -1748,7 +1748,7 @@ export default function Orders() {
       <ExportDialog
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        title={t('export.title', { defaultValue: 'Exportar pedidos' })}
+        title={t('export.title', { defaultValue: 'Exportar ventas' })}
         endpoint={`/api/v1/dashboard/venues/${venueId}/orders/export`}
         baseParams={exportBaseParams}
         columns={exportColumns}

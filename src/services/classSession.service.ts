@@ -1,5 +1,5 @@
 import api from '@/api'
-import { PLAZO_DE_CANCELAR_CLASE } from '@/lib/respuestaDudosa'
+import { PLAZO_DE_CANCELAR_CLASE, PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type { SessionPasses } from '@/types/passes'
 
 export type ClassSessionStatus = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED'
@@ -164,7 +164,7 @@ const classSessionService = {
   },
 
   async removeAttendee(venueId: string, sessionId: string, reservationId: string): Promise<void> {
-    await api.delete(`/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/attendees/${reservationId}`)
+    await api.delete(`/api/v1/dashboard/venues/${venueId}/class-sessions/${sessionId}/attendees/${reservationId}`, PLAZO_DE_UN_CAMBIO)
   },
 }
 

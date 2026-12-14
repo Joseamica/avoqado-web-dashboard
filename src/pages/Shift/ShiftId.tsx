@@ -91,6 +91,13 @@ const getShiftStatusConfig = (status: string) => {
         bg: 'bg-muted',
         border: 'border-transparent',
       }
+    case 'CLOSING':
+      return {
+        icon: Clock,
+        color: 'text-amber-800 dark:text-amber-400',
+        bg: 'bg-amber-100 dark:bg-amber-900/30',
+        border: 'border-transparent',
+      }
     case 'OPEN':
       return {
         icon: Clock,
@@ -660,6 +667,9 @@ export default function ShiftId() {
   const shiftStatus = shift?.status || (shift?.endTime ? 'CLOSED' : 'OPEN')
   const statusConfig = getShiftStatusConfig(shiftStatus)
   const StatusIcon = statusConfig.icon
+  // D3 (hz:abdd85a0:D3): un turno CLOSING (la TPV ya dice «Caja cerrándose») no se pinta «Abierto».
+  const statusLabel =
+    shiftStatus === 'CLOSED' ? t('detail.statusClosed') : shiftStatus === 'CLOSING' ? t('detail.statusClosing') : t('detail.statusOpen')
 
   // ========== RENDER ==========
   return (
@@ -679,7 +689,7 @@ export default function ShiftId() {
                     className={`${statusConfig.bg} ${statusConfig.color} ${statusConfig.border} border`}
                   >
                     <StatusIcon className="h-3 w-3 mr-1" />
-                    {shiftStatus === 'CLOSED' ? t('detail.statusClosed') : t('detail.statusOpen')}
+                    {statusLabel}
                   </Badge>
                 </div>
                 <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
@@ -766,7 +776,7 @@ export default function ShiftId() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>{tCommon('superadmin.delete.title')}</AlertDialogTitle>
                         <AlertDialogDescription>
-                          {tCommon('superadmin.delete.description', { item: `Turno #${shift.turnId}` })}
+                          {tCommon('superadmin.delete.description', { item: `Corte #${shift.turnId}` })}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
@@ -936,7 +946,7 @@ export default function ShiftId() {
                     </div>
                     <div>
                       <p className="text-sm font-medium text-foreground">
-                        {shiftStatus === 'CLOSED' ? t('detail.statusClosed') : t('detail.statusOpen')}
+                        {statusLabel}
                       </p>
                       <p className="text-[10px] text-muted-foreground">
                         {t('detail.sidebar.lastUpdate')}: {formatDateShort(shift.updatedAt, i18n.language, venueTimezone)}

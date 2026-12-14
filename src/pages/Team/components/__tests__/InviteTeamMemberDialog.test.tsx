@@ -24,7 +24,14 @@ vi.mock('react-i18next', async () => {
   return { useTranslation: () => ({ t, i18n: { language: 'es' } }), initReactI18next: { type: '3rdParty', init: () => {} } }
 })
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({ user: { role: 'OWNER' }, staffInfo: { role: 'OWNER' }, allVenues: m.sucursales }),
+  // La dueña de la ORGANIZACIÓN (hz:f65dda20:D3): sólo ella ve «Propietario» y «todos». La de una sucursal, en
+  // InviteTeamMemberForm.propietario.test.tsx.
+  useAuth: () => ({
+    user: { role: 'OWNER', organizationMemberships: [{ organizationId: 'org1', role: 'OWNER' }] },
+    staffInfo: { role: 'OWNER' },
+    allVenues: m.sucursales.map(v => ({ organizationId: 'org1', ...v })),
+    activeVenue: { organizationId: 'org1' },
+  }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-role-config', () => ({

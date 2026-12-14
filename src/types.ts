@@ -1964,6 +1964,8 @@ export interface TeamMember {
   permissionSetName: string | null
   /** Puestos vigentes (RH 1a). Opcional: servidores anteriores a RH no lo mandan. */
   currentAssignments?: Asignacion[]
+  /** El rango con que cuenta: OWNER si es la dueña de la organización aunque su puesto aquí sea menor (hz:4f44541a:D3). Opcional. */
+  effectiveRole?: StaffRole
 }
 
 export interface TeamMemberDetails extends TeamMember {

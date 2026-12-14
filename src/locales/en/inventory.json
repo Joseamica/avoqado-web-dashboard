@@ -95,11 +95,18 @@
       "suppliersPlaceholder": "Search and select suppliers...",
       "noSuppliersFound": "No suppliers found",
       "suppliersHint": "Select the suppliers that provide this ingredient",
-      "producedInHouse": "We make it here"
+      "producedInHouse": "We make it here",
+      "supplierPricePlaceholder": "Enter its price",
+      "supplierPricePerUnit": "per {{unit}}",
+      "supplierPriceOtherUnit": "This price is in another unit: reordering does not use it. Enter the price per the ingredient unit.",
+      "supplierPricesHint": "What each supplier charges you. Automatic reorder uses it; changing it here does not change the ingredient cost.",
+      "supplierPriceNoPermission": "Your role can't change supplier prices."
     },
     "validation": {
       "gtinDuplicate": "An ingredient with this GTIN code already exists in this venue",
-      "skuDuplicate": "An ingredient with this SKU already exists in this venue"
+      "skuDuplicate": "An ingredient with this SKU already exists in this venue",
+      "supplierPriceRequired": "Enter this supplier's price.",
+      "supplierPricePositive": "Enter a price greater than $0"
     },
     "categories": {
       "MEAT": "Meat",
@@ -176,7 +183,11 @@
       "stockAdjusted": "Stock adjusted successfully",
       "stockAdjustEnDudaTitle": "We couldn't confirm the adjustment was saved",
       "stockAdjustEnDuda": "We couldn't confirm it was saved. Tap Save again: it won't be added twice. If you close the window, check the stock before adjusting again.",
-      "skuGenerationFailed": "Could not generate unique SKU. Please try again or enter manually."
+      "skuGenerationFailed": "Could not generate unique SKU. Please try again or enter manually.",
+      "supplierPriceNotSaved": "The ingredient was saved, but not the price of: {{suppliers}}",
+      "supplierPriceRetry": "Open it again and save that price again.",
+      "supplierPriceUnknown": "The ingredient was saved, but we couldn't confirm the price for: {{suppliers}}",
+      "supplierPriceUnknownHint": "We didn't get a confirmation. Open it again to see which price was kept."
     },
     "notFound": "No raw materials found",
     "selectCategory": "Select category",
@@ -953,10 +964,10 @@
     "DOZEN_plural": "Dozens",
     "DOZEN_abbr": "dz",
     "DOZEN_abbr_plural": "dzs",
-    "CASE": "Case",
-    "CASE_plural": "Cases",
-    "CASE_abbr": "cs",
-    "CASE_abbr_plural": "css",
+    "CASE": "Case of 24",
+    "CASE_plural": "Cases of 24",
+    "CASE_abbr": "case of 24",
+    "CASE_abbr_plural": "cases of 24",
     "BOX": "Box",
     "BOX_plural": "Boxes",
     "BOX_abbr": "bx",
@@ -1462,17 +1473,34 @@
     "save": "Save",
     "saved": "Settings saved",
     "runNow": "Run now",
+    "running": "Running...",
     "runNowError": "Could not run automatic re-ordering",
     "runNowDone": "{{orders}} order(s) created, {{emails}} email(s) sent",
     "runNowBusy": "A reorder run or save is in progress. Try again.",
     "runNowFailed": "Automatic reordering could not run. Try again.",
     "runNowDone_one": "{{count}} order ready for review",
     "runNowDone_other": "{{count}} orders ready for review",
+    "runNowUnconfirmed": "We couldn't confirm the run. Check your purchase orders before running it again.",
+    "saveUnconfirmed": "We couldn't confirm the save. Check the settings and, if your change is missing, make it again.",
+    "dailyCapPositive": "The limit must be greater than 0. Leave it blank for no limit.",
+    "runNowSaveFirst": "Save your changes before running.",
     "runNowBelowMinimum_one": "{{count}} item was not ordered: the order to its supplier is below the supplier minimum.",
     "runNowBelowMinimum_other": "{{count}} items were not ordered: the order to their supplier is below the supplier minimum.",
     "runNowOverCap_one": "{{count}} item was left out by the daily cap.",
     "runNowOverCap_other": "{{count}} items were left out by the daily cap.",
     "belowSupplierMinimum": "Below the minimum order of {{supplier}}: {{missing}} short. Not ordered until it is reached.",
+    "previewDisabled": "Auto reorder is off: this is what would be ordered once you turn it on.",
+    "previewMore_one": "And {{count}} more item.",
+    "previewMore_other": "And {{count}} more items.",
+    "skipped": {
+      "NO_SUPPLIER": "Not ordered: no supplier has a price for it.",
+      "NO_QUANTITY": "Not ordered: there is no quantity to order.",
+      "UNUSABLE_PRICE": "Not ordered: its supplier's price is in another unit or is zero.",
+      "OPEN_ORDER": "Already ordered: it has an open purchase order.",
+      "REJECTED_ORDER": "Not ordered: its purchase order was rejected less than 14 days ago.",
+      "LOW_URGENCY": "Not ordered: its urgency is below the minimum.",
+      "DAILY_CAP": "Not ordered today: it does not fit in the daily spending cap."
+    },
     "urgency": {
       "LOW": "Low",
       "MEDIUM": "Medium",
@@ -1548,7 +1576,14 @@
       "shortfallReason": "Reason for the dispatch shortfall",
       "shortfallRequired": "Explain why less than requested is being dispatched.",
       "reasonRequired": "Enter a reason with at least 3 characters.",
-      "exceedsPending": "The quantity exceeds the balance available for this reason."
+      "exceedsPending": "The quantity exceeds the balance available for this reason.",
+      "changedWhileOpen": "This transfer changed while you were entering it. If you had already tapped \"Confirm\", tap it again: it won't be added twice.",
+      "greaterThanZero": "Enter a quantity greater than 0.",
+      "nothingToSubmit": "Enter at least one quantity greater than 0.",
+      "zeroSkips": {
+        "receive": "If nothing arrived for an item, leave it at 0: it is not recorded.",
+        "variance": "Leave at 0 what you don't want to close now: it is not recorded."
+      }
     },
     "actions": {
       "approve": "Approve",
@@ -1619,7 +1654,16 @@
       "loadError": "Transfer information could not be loaded.",
       "notFound": "The transfer was not found.",
       "actionSuccess": "The transfer was updated.",
-      "actionError": "The transfer could not be updated."
+      "actionError": "The transfer could not be updated.",
+      "actionUncertain": "We couldn't tell if it was saved. Tap «Confirm» again: if it already went through, it won't be recorded twice."
+    },
+    "repeated": {
+      "title": "Are these new ones?",
+      "line": "{{minutos}} min ago, at {{hora}}, {{cantidad}} {{unidad}} of {{item}} were already received.",
+      "lineBy": "{{minutos}} min ago, at {{hora}}, {{por}} already received {{cantidad}} {{unidad}} of {{item}}.",
+      "hint": "If they are the same ones, go back and set those quantities to 0: they are already in \"Received\". The rest is still recorded when you confirm.",
+      "back": "Go back",
+      "confirm": "Yes, more arrived"
     }
   },
   "presentations": {

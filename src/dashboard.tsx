@@ -155,6 +155,8 @@ const routeKeyMap: Record<string, string> = {
   notifications: 'sidebar:routes.notifications',
   documents: 'sidebar:routes.documents',
   privacy: 'venue:edit.nav.privacy',
+  'basic-info': 'venue:edit.nav.basicInfo',
+  'contact-images': 'venue:edit.nav.contactImages',
   general: 'sidebar:routes.general',
   branding: 'sidebar:routes.branding',
   integrations: 'sidebar:routes.integrations',

@@ -19,6 +19,7 @@ vi.mock('@/services/purchaseOrder.service', async importOriginal => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('./PurchaseOrderWizard', () => ({ PurchaseOrderWizard: () => null }))
 vi.mock('./LabelPrintDialog', () => ({ LabelPrintDialog: () => null }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 
 beforeEach(() => {
   toastMock.mockImplementation(() => ({ dismiss: dismissMock }))

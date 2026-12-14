@@ -55,6 +55,7 @@ async function pintar(lng: 'es' | 'en', n: number) {
     organization: { id: 'org-1', name: 'Mi organización' },
     basePath: '/wl/organizations/mi-org',
     venues: venues(n),
+    venuesQuery: { data: venues(n) },
     hasSerializedInventory: false,
   } as unknown as ReturnType<typeof useCurrentOrganization>)
   render(

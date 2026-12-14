@@ -511,8 +511,8 @@ export const FEATURE_REGISTRY: Record<string, FeatureDefinition> = {
 
   AVOQADO_SHIFTS: {
     code: 'AVOQADO_SHIFTS',
-    name: 'Turnos',
-    description: 'Control de turnos, apertura y cierre de caja',
+    name: 'Cortes de caja',
+    description: 'Apertura y cierre de caja, con su corte de caja',
     category: 'team',
     source: 'avoqado_core',
 
@@ -542,7 +542,7 @@ export const FEATURE_REGISTRY: Record<string, FeatureDefinition> = {
     },
 
     defaultNavItem: {
-      label: 'Turnos',
+      label: 'Cortes de caja',
       icon: 'Clock',
     },
 

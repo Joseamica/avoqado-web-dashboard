@@ -33,6 +33,8 @@ export interface UpdatePermissionSetRequest {
   color?: string | null
   /** Ver `CreatePermissionSetRequest.withoutTeamSalesHistory`. */
   withoutTeamSalesHistory?: boolean
+  /** La lista que el editor tenía al abrirse: si `permissions` es la misma, el SERVIDOR no la vuelve a escribir. */
+  basePermissions?: string[]
 }
 
 export interface DuplicatePermissionSetRequest {

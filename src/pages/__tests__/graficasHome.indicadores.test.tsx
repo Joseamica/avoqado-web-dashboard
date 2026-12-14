@@ -370,7 +370,7 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
     expect(screen.queryByText('cards.splh')).toBeNull()
   })
 
-  it('nombres por giro (venue.type): una tienda lee «Sin ventas», un restaurante «Órdenes totales»', async () => {
+  it('nombres por giro (venue.type): una tienda lee «Sin ventas», y un restaurante también dice «Ventas» (hz:abdd85a0:D2 fase 3)', async () => {
     pintar('RETAIL', [
       [VENTAS, ventas(50)],
       [VENTAS_ANTES, ventas(25)],
@@ -391,7 +391,7 @@ describe('Gráficas (Home) · tarjetas con su propia lectura (hz:117e7d39:D1)', 
       [BASICO_ANTES, tarjetas(800)],
     ])
     await waitFor(() => expect(valor('cards.totalOrders')).toBe('4'))
-    expect(red.traducciones).toContainEqual(['cards.totalOrders', expect.objectContaining({ Ordenes: 'Órdenes' })])
+    expect(red.traducciones).toContainEqual(['cards.totalOrders', expect.objectContaining({ Ordenes: 'Ventas' })])
   })
 
   it('🔴 Codex r3 #1: «Ticket promedio» sin cobros dice «—» y por qué; contra un periodo sin cobros, sin flecha', async () => {

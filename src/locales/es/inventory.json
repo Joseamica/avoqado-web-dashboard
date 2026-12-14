@@ -95,11 +95,18 @@
       "suppliersPlaceholder": "Buscar y seleccionar proveedores...",
       "noSuppliersFound": "No se encontraron proveedores",
       "suppliersHint": "Selecciona los proveedores que surten este ingrediente",
-      "producedInHouse": "Lo hacemos aquí"
+      "producedInHouse": "Lo hacemos aquí",
+      "supplierPricePlaceholder": "Escribe su precio",
+      "supplierPricePerUnit": "por {{unit}}",
+      "supplierPriceOtherUnit": "Este precio está en otra unidad: el reorden no lo usa. Escribe el precio por la unidad del insumo.",
+      "supplierPricesHint": "Es lo que te cobra cada proveedor. Lo usa el reorden automático; cambiarlo aquí no cambia el costo del insumo.",
+      "supplierPriceNoPermission": "Tu puesto no puede cambiar el precio de los proveedores."
     },
     "validation": {
       "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en este establecimiento",
-      "skuDuplicate": "Ya existe un ingrediente con este SKU en este establecimiento"
+      "skuDuplicate": "Ya existe un ingrediente con este SKU en este establecimiento",
+      "supplierPriceRequired": "Escribe el precio de este proveedor.",
+      "supplierPricePositive": "Escribe un precio mayor a $0"
     },
     "categories": {
       "MEAT": "Carne",
@@ -176,7 +183,11 @@
       "stockAdjusted": "Stock ajustado exitosamente",
       "stockAdjustEnDudaTitle": "No supimos si se guardó el ajuste",
       "stockAdjustEnDuda": "No supimos si se guardó. Toca Guardar otra vez: no se sumará dos veces. Si cierras la ventana, revisa las existencias antes de volver a ajustar.",
-      "skuGenerationFailed": "No se pudo generar un SKU único. Por favor intenta de nuevo o ingrésalo manualmente."
+      "skuGenerationFailed": "No se pudo generar un SKU único. Por favor intenta de nuevo o ingrésalo manualmente.",
+      "supplierPriceNotSaved": "El insumo se guardó, pero no el precio de: {{suppliers}}",
+      "supplierPriceRetry": "Ábrelo otra vez y vuelve a guardar ese precio.",
+      "supplierPriceUnknown": "El insumo se guardó, pero no supimos si quedó el precio de: {{suppliers}}",
+      "supplierPriceUnknownHint": "No recibimos la confirmación. Ábrelo otra vez para ver qué precio quedó."
     },
     "notFound": "No se encontraron materias primas",
     "selectCategory": "Seleccionar categoría",
@@ -953,10 +964,10 @@
     "DOZEN_plural": "Docenas",
     "DOZEN_abbr": "dz",
     "DOZEN_abbr_plural": "dzs",
-    "CASE": "Caja",
-    "CASE_plural": "Cajas",
-    "CASE_abbr": "cj",
-    "CASE_abbr_plural": "cjs",
+    "CASE": "Caja de 24",
+    "CASE_plural": "Cajas de 24",
+    "CASE_abbr": "cj de 24",
+    "CASE_abbr_plural": "cjs de 24",
     "BOX": "Caja",
     "BOX_plural": "Cajas",
     "BOX_abbr": "cj",
@@ -1462,17 +1473,34 @@
     "save": "Guardar",
     "saved": "Configuración guardada",
     "runNow": "Ejecutar ahora",
+    "running": "Ejecutando...",
     "runNowError": "No se pudo ejecutar el reorden automático",
     "runNowDone": "{{orders}} orden(es) creada(s), {{emails}} correo(s) enviado(s)",
     "runNowBusy": "Hay una corrida o un guardado en curso. Intenta de nuevo.",
     "runNowFailed": "No se pudo ejecutar el reorden. Intenta de nuevo.",
     "runNowDone_one": "{{count}} orden lista para revisar",
     "runNowDone_other": "{{count}} órdenes listas para revisar",
+    "runNowUnconfirmed": "No pudimos confirmar la corrida. Revisa las órdenes de compra antes de volver a ejecutar.",
+    "saveUnconfirmed": "No pudimos confirmar el guardado. Revisa la configuración y, si falta tu cambio, vuelve a hacerlo.",
+    "dailyCapPositive": "El tope debe ser mayor a 0. Déjalo vacío si no quieres tope.",
+    "runNowSaveFirst": "Guarda los cambios para poder ejecutar.",
     "runNowBelowMinimum_one": "{{count}} insumo no se pidió: el pedido a su proveedor queda bajo su orden mínima.",
     "runNowBelowMinimum_other": "{{count}} insumos no se pidieron: el pedido a su proveedor queda bajo su orden mínima.",
     "runNowOverCap_one": "{{count}} artículo quedó fuera por el tope diario.",
     "runNowOverCap_other": "{{count}} artículos quedaron fuera por el tope diario.",
     "belowSupplierMinimum": "Bajo la orden mínima de {{supplier}}: faltan {{missing}}. No se pide hasta juntarla.",
+    "previewDisabled": "El re-orden automático está apagado: esto es lo que se pediría al prenderlo.",
+    "previewMore_one": "Y {{count}} insumo más.",
+    "previewMore_other": "Y {{count}} insumos más.",
+    "skipped": {
+      "NO_SUPPLIER": "No se pide: ningún proveedor tiene su precio.",
+      "NO_QUANTITY": "No se pide: no hay cantidad que pedir.",
+      "UNUSABLE_PRICE": "No se pide: el precio de su proveedor está en otra unidad o en cero.",
+      "OPEN_ORDER": "Ya está pedido: tiene una orden de compra abierta.",
+      "REJECTED_ORDER": "No se pide: su orden de compra se rechazó hace menos de 14 días.",
+      "LOW_URGENCY": "No se pide: su urgencia es menor que la mínima.",
+      "DAILY_CAP": "No se pide hoy: no cabe en el tope de gasto diario."
+    },
     "urgency": {
       "LOW": "Baja",
       "MEDIUM": "Media",
@@ -1548,7 +1576,14 @@
       "shortfallReason": "Motivo de la cantidad no despachada",
       "shortfallRequired": "Explica por qué se despacha menos de lo solicitado.",
       "reasonRequired": "Escribe un motivo de al menos 3 caracteres.",
-      "exceedsPending": "La cantidad supera el saldo disponible para este motivo."
+      "exceedsPending": "La cantidad supera el saldo disponible para este motivo.",
+      "changedWhileOpen": "Este traslado cambió mientras capturabas. Si tú ya habías tocado «Confirmar», tócalo otra vez: no se suma dos veces.",
+      "greaterThanZero": "Escribe una cantidad mayor que 0.",
+      "nothingToSubmit": "Escribe al menos una cantidad mayor que 0.",
+      "zeroSkips": {
+        "receive": "Si de un insumo no llegó nada, déjalo en 0: no se registra.",
+        "variance": "Deja en 0 lo que no quieras cerrar ahora: no se registra."
+      }
     },
     "actions": {
       "approve": "Aprobar",
@@ -1619,7 +1654,16 @@
       "loadError": "No se pudo cargar la información de traslados.",
       "notFound": "No se encontró el traslado.",
       "actionSuccess": "El traslado se actualizó correctamente.",
-      "actionError": "No se pudo actualizar el traslado."
+      "actionError": "No se pudo actualizar el traslado.",
+      "actionUncertain": "No supimos si se guardó. Vuelve a tocar «Confirmar»: si ya había entrado, no se registra dos veces."
+    },
+    "repeated": {
+      "title": "¿Son otras?",
+      "line": "Hace {{minutos}} min, a las {{hora}}, ya se recibieron {{cantidad}} {{unidad}} de {{item}}.",
+      "lineBy": "Hace {{minutos}} min, a las {{hora}}, {{por}} ya recibió {{cantidad}} {{unidad}} de {{item}}.",
+      "hint": "Si son las mismas, toca «Volver» y pon esas cantidades en 0: ya están en «Recibido». Lo demás sí se registra al confirmar.",
+      "back": "Volver",
+      "confirm": "Sí, llegaron otras"
     }
   },
   "presentations": {

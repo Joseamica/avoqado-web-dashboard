@@ -113,7 +113,7 @@ const OrganizationLayout: React.FC<OrganizationLayoutProps> = ({ catalogOnly = f
             <Separator orientation="vertical" className="h-4 mr-2 hidden sm:block" />
 
             {/* Breadcrumb */}
-            <Breadcrumb>
+            <Breadcrumb className="hidden sm:block">
               <BreadcrumbList>
                 <BreadcrumbItem>
                   <BreadcrumbLink as={Link} to={`/organizations/${orgId}`}>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditClassSessionDialog } from '../components/EditClassSessionDialog'
@@ -10,7 +10,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     // El título de «Sí llegó» lleva nombre, clase y hora, y «y N más» lleva el número: se ven en la salida para poder afirmarlos.
     t: (k: string, o?: { defaultValue?: string }) =>
-      o?.defaultValue ?? ((k === 'undoNoShow.title' || k === 'undoNoShow.rosterMore') && o ? `${k}:${JSON.stringify(o)}` : k),
+      o?.defaultValue ?? ((k === 'undoNoShow.title' || k === 'undoNoShow.rosterMore' || k === 'classSession.removeConfirmTitle') && o ? `${k}:${JSON.stringify(o)}` : k),
     i18n: { language: 'es' },
   }),
 }))
@@ -349,10 +349,65 @@ describe('EditClassSessionDialog — quitar a alguien con la lista vieja', () =>
     const invalidar = vi.spyOn(qc, 'invalidateQueries')
     const quitar = await screen.findAllByRole('button', { name: 'Quitar de la clase' })
     fireEvent.click(quitar[0])
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'classSession.removeConfirm' }))
 
     await waitFor(() => expect(m.remove).toHaveBeenCalledWith('v1', 's1', 'r0'))
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] }))
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-sessions', 'v1'] })
+  })
+})
+
+// hz:6dab954e:D2 — la ✕ quitaba al instante y a la alumna ya le llega aviso: un toque por error no se puede deshacer.
+describe('EditClassSessionDialog — la ✕ pregunta antes de quitar', () => {
+  const tocarX = async () => {
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Quitar de la clase' }))[0])
+    return screen.findByRole('alertdialog')
+  }
+
+  it('🔴 un toque en la ✕ no quita: pregunta a quién y avisa que le llega mensaje; «cancelar» no manda nada', async () => {
+    pintar()
+    const confirmacion = await tocarX()
+
+    expect(within(confirmacion).getByText('classSession.removeConfirmTitle:{"name":"Cliente 0"}')).toBeInTheDocument()
+    expect(within(confirmacion).getByText('classSession.removeConfirmDescription')).toBeInTheDocument()
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(m.remove).not.toHaveBeenCalled()
+  })
+
+  it('🔴 «Sí, quitar»: un solo envío aunque se toque dos veces, en gris hasta que contesta, y luego se cierra', async () => {
+    const respuesta = diferida<unknown>()
+    m.remove.mockReturnValue(respuesta.promesa)
+    pintar()
+    const confirmacion = await tocarX()
+    const boton = within(confirmacion).getByRole('button', { name: 'classSession.removeConfirm' })
+    act(() => {
+      boton.click()
+      boton.click()
+    })
+
+    expect(await within(confirmacion).findByRole('button', { name: 'classSession.removing' })).toBeDisabled()
+    expect(m.remove).toHaveBeenCalledTimes(1)
+    respuesta.soltar(undefined)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(cerrar).not.toHaveBeenCalled()
+  })
+
+  it('a quien reservó con un pase no se le promete un aviso que no recibe', async () => {
+    m.session.mockResolvedValue(clase({ reservations: [{ id: 'r0', guestName: 'Socia', partySize: 1, aggregatorBooking: { id: 'a1' } }] }))
+    pintar()
+    const confirmacion = await tocarX()
+    expect(within(confirmacion).getByText('classSession.removeConfirmDescriptionPass')).toBeInTheDocument()
+  })
+
+  it('sin respuesta no se afirma nada: avisa que no se supo y recarga la lista', async () => {
+    m.remove.mockRejectedValue({ request: {} })
+    const { qc } = pintar()
+    const invalidar = vi.spyOn(qc, 'invalidateQueries')
+    fireEvent.click(within(await tocarX()).getByRole('button', { name: 'classSession.removeConfirm' }))
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({ title: 'classSession.removeUnknownOutcome', variant: 'destructive' }))
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['class-session', 'v1', 's1'] })
   })
 })
 

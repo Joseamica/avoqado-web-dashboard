@@ -103,6 +103,17 @@ export const UserDetailPanel = forwardRef<UserDetailPanelRef, UserDetailPanelPro
     }
   }, [user?.id])
 
+  // Sin cambios pendientes, la ficha sigue a lo que trae el servidor: si se guardó el puesto y se rechazaron
+  // las tiendas (o al revés), el reset del rechazo no deja la otra mitad con el valor viejo (hz:8da87d85:D1)
+  const serverSignature = user ? `${user.role}|${user.selectedZone}|${user.selectedStores.join(',')}` : ''
+  React.useEffect(() => {
+    if (user && !hasChanges) {
+      setSelectedRole(user.role)
+      setSelectedZone(user.selectedZone)
+      setSelectedStores(user.selectedStores)
+    }
+  }, [serverSignature])
+
   const handleRoleChange = (role: string) => {
     setSelectedRole(role)
     updateHasChanges(true)

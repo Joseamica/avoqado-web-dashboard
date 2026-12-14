@@ -404,10 +404,10 @@ export function AppSidebar({
         keywords: ['merma', 'desperdicio', 'perdida', 'caducado', 'robo'],
       },
       {
-        title: 'Pedidos',
+        title: t('sidebar:routes.purchaseOrders', { defaultValue: 'Órdenes de compra' }),
         url: 'inventory/purchase-orders',
         permission: 'inventory:read',
-        keywords: ['ordenes de compra', 'abastecimiento'],
+        keywords: ['pedidos', 'ordenes de compra', 'abastecimiento'],
       },
       {
         title: 'Proveedores',
@@ -482,10 +482,10 @@ export function AppSidebar({
         keywords: ['merchant', 'reglas', 'routing', 'cuentas de cobro', 'enrutamiento', 'afiliacion'],
       },
       {
-        title: t('sidebar:salesMenu.orders', { defaultValue: 'Pedidos' }),
+        title: t('sidebar:salesMenu.orders', { defaultValue: 'Historial de ventas' }),
         url: 'orders',
         permission: 'orders:read',
-        keywords: ['ordenes', 'comandas', 'tickets'],
+        keywords: ['pedidos', 'ventas', 'historial', 'ordenes', 'comandas', 'tickets'],
       },
       // Pedidos en línea (PRO): el ítem navega normal; la Bandeja no tiene candado y el <FeatureGate> vive en la página.
       {
@@ -904,7 +904,7 @@ export function AppSidebar({
         keywords: ['balance', 'liquidaciones', 'depositos', 'transferencias'],
       },
       {
-        title: t('sidebar:reportsMenu.payLaterAging', { defaultValue: 'Cuentas por Cobrar' }),
+        title: t('sidebar:reportsMenu.payLaterAging', { defaultValue: 'Cuentas por cobrar' }),
         url: 'reports/pay-later-aging',
         icon: HandCoins,
         permission: 'tpv-reports:pay-later-aging',
@@ -941,7 +941,7 @@ export function AppSidebar({
         url: 'reports/payment-methods',
         icon: CreditCard,
         permission: 'reports:read',
-        keywords: ['metodos de pago', 'efectivo', 'tarjeta', 'propinas', 'comisiones'],
+        keywords: ['formas de pago', 'metodos de pago', 'efectivo', 'tarjeta', 'propinas', 'comisiones'],
       },
       {
         title: t('sidebar:reportsMenu.refunds'),

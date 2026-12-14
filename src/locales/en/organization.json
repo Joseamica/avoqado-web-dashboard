@@ -371,6 +371,7 @@
   },
   "team": {
     "title": "Team",
+    "deactivateVenueDesc": "Deactivate {{name}} at «{{venue}}»? They will lose access to that venue; their sales, tips and commissions history is kept.",
     "invite": "Add to team",
     "subtitle": "{{count}} team members across all venues",
     "searchPlaceholder": "Search team members...",
@@ -859,6 +860,7 @@
       "CreditOffer": "Credit offer",
       "CreditPackPurchase": "Credit pack purchase",
       "Customer": "Customer",
+      "CustomerDiscount": "Customer discount",
       "CustomerDisplayAsset": "Customer display image",
       "CustomerDisplayDesign": "Customer display design",
       "CustomerGroup": "Customer group",
@@ -1202,6 +1204,8 @@
       "AUTO_RECHARGE_SETTINGS_UPDATED": "Auto-recharge settings updated",
       "AUTO_REORDER_CONFIG_UPDATED": "Auto-reorder config updated",
       "AUTO_REORDER_PO_CREATED": "Auto reorder created",
+      "AUTO_REORDER_EMAIL_RESEND_REQUESTED": "Supplier email resend",
+      "AUTO_REORDER_EMAIL_RESEND_RESULT": "Supplier email resend result",
       "AUTO_REORDER_RUN": "Auto-reorder run",
       "BIRTHDAY_AUTOMATION_DISABLED": "Birthday greeting turned off",
       "BIRTHDAY_AUTOMATION_ENABLED": "Birthday greeting turned on",
@@ -1444,6 +1448,7 @@
       "DEVICE_REGISTERED": "Device registered",
       "DEVICE_SESSIONS_REVOKED": "Device sessions revoked",
       "DISCOUNT_APPLIED": "Discount applied",
+      "DISCOUNT_ASSIGNED_TO_CUSTOMER": "Discount assigned to customer",
       "DISCOUNT_CLONED": "Discount cloned",
       "DISCOUNT_CREATED": "Discount created",
       "DISCOUNT_DELETED": "Discount deleted",
@@ -2087,6 +2092,7 @@
       "STAFF_POSITION_UPDATED": "Position updated",
       "STAFF_RETAINED_FOR_AUDIT": "Staff member removed (history kept)",
       "STAFF_ROLE_ASSIGNED": "Role assigned",
+      "STAFF_ROLE_ASSIGN_UNCONFIRMED": "Role assignment unconfirmed (timed out; check whether it was saved)",
       "STAFF_ROLE_REMOVED": "Role removed",
       "STAFF_SCHEDULE_UPDATED": "Staff schedule updated",
       "STAFF_SESSIONS_REVOKED": "Staff sessions revoked",
@@ -2225,6 +2231,7 @@
       "VENTA_SIN_RED_TURNO_CERRADO": "Offline sale from an already closed shift",
       "VENUE_APPROVED": "Venue approved",
       "VENUE_ASSIGNED": "Venue assigned",
+      "VENUE_CLOSED": "Venue permanently closed",
       "VENUE_CREATED": "Venue created",
       "VENUE_CREATED_FROM_ONBOARDING": "Venue created from onboarding",
       "VENUE_DELETED": "Venue deleted",
@@ -2294,6 +2301,16 @@
       "VENUE_PRICING_SAVED": "Business rates saved"
     },
     "detailValues": {
+      "previousStatus": {
+        "ACTIVE": "Active",
+        "SUSPENDED": "Suspended",
+        "CLOSED": "Closed"
+      },
+      "newStatus": {
+        "ACTIVE": "Active",
+        "SUSPENDED": "Suspended",
+        "CLOSED": "Closed"
+      },
       "camino": {
         "cancelOrder": "Cancel the check on the POS",
         "abandonedOrdersCleanup": "Automatic cleanup of abandoned checks",
@@ -2481,5 +2498,9 @@
       "queSeDescarta": "{{tipo}} · {{resumen}} · by {{nombre}}"
     },
     "sinRespuesta": "The server didn't respond. Try again."
+  },
+  "tiendas": {
+    "totalSales": "Sales · 30 days",
+    "sales": "Sales · last 30 days"
   }
 }

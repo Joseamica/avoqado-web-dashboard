@@ -10,9 +10,20 @@
  * - Detail: FullScreenModal with user info, role, venue assignment, PIN, activity
  */
 
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import DataTable from '@/components/data-table'
 import { CheckboxFilterContent, FilterPill, FilterPillBar } from '@/components/filters'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -26,6 +37,8 @@ import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import { useOrgTeam, useOrgZones } from '@/hooks/useOrganizationConfig'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
+import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { cn, includesNormalized } from '@/lib/utils'
 import {
   getOrgTeamMemberActivity,
@@ -39,7 +52,9 @@ import {
 } from '@/services/organizationConfig.service'
 import { StaffRole } from '@/types'
 import { getRoleBadgeColor } from '@/utils/role-permissions'
+import { mensajeDelServidor4xx } from '@/utils/apiError'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
+import { useVenueDateTime } from '@/utils/datetime'
 import { motivoPinInvalido, PIN_DE_8_MOTIVO, PIN_FORMATO_MOTIVO, soloDigitosDePin } from '@/utils/pin'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -131,6 +146,7 @@ export default function OrgUsersPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { staffInfo, user } = useAuth()
+  const { formatDate } = useVenueDateTime()
   const { getDisplayName, getColor } = useRoleConfig()
   // Surface the org-specific employee code field only on white-label orgs
   // (e.g. PlayTelecom). Avoids leaking PT terminology to other orgs.
@@ -172,10 +188,15 @@ export default function OrgUsersPage() {
 
   // Fetch activity log for selected user
   const selectedMember = teamMembers.find(m => m.id === selectedUserId)
-  const { data: rawActivityLog = [] } = useQuery({
+  // Fecha de alta en la zona del negocio; un SERVIDOR viejo no la manda y entonces no se pinta (hz:f65dda20:D6).
+  const fechaDeAlta =
+    selectedMember?.createdAt && !Number.isNaN(Date.parse(selectedMember.createdAt)) ? formatDate(selectedMember.createdAt) : null
+  const activityQuery = useQuery({
     queryKey: ['org-config', orgId, 'activity', selectedUserId],
     queryFn: () => getOrgTeamMemberActivity(orgId!, selectedUserId!),
     enabled: !!orgId && !!selectedUserId,
+    // Un 403 (no es dueña de la organización) o un 404 (la persona ya no es parte de ella) no se arreglan reintentando.
+    retry: (fallas, error) => reintentarSirve(error) && fallas < 3,
   })
 
   // ---------- Mutations ----------
@@ -292,7 +313,7 @@ export default function OrgUsersPage() {
 
   const auditLogEntries: AuditLogEntry[] = useMemo(
     () =>
-      rawActivityLog.map((log: any) => ({
+      (activityQuery.data ?? []).map((log: any) => ({
         id: log.id,
         timestamp: log.createdAt,
         action: ACTION_TYPE_MAP[log.action] || 'warning',
@@ -301,7 +322,7 @@ export default function OrgUsersPage() {
           log.performedBy,
         ),
       })),
-    [rawActivityLog],
+    [activityQuery.data],
   )
 
   // All venues from the org context
@@ -509,13 +530,32 @@ export default function OrgUsersPage() {
     initDetailState(selectedMember)
   }, [selectedMember, initDetailState])
 
+  // Doble clic en «Desactivar»/«Activar» (hz:4f44541a:D8): `isPending` llega en el siguiente tick y salían dos PATCH; y si el
+  // primero ya había vuelto, el mismo botón decía «Activar» y el segundo clic volvía a prender a la persona. «Desactivar» pide
+  // confirmación, como «Equipo» de la sucursal (un doble clic sólo abre la ventana), y el candado frena el clic del mismo instante.
+  // Tras guardar bien se queda medio segundo: la ventana tarda en irse y su botón todavía recibía el segundo clic (medido).
+  const [confirmarDesactivar, setConfirmarDesactivar] = useState(false)
+  const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  // Un doble clic en «Activar»: tras la respuesta el botón ya dice «Desactivar» y el segundo clic abría su confirmación (medido en
+  // el navegador). Ese clic no cuenta si llega medio segundo después de un cambio que salió bien.
+  const cambioBienEn = useRef(0)
   const handleStatusChange = useCallback(
     (active: boolean) => {
       if (!selectedUserId || !canEditSelectedUser) return
-      updateStatusMutation.mutate({ staffId: selectedUserId, active })
+      // El aviso del error ya lo da onError; se atrapa fuera del candado para que, si falla, se abra al momento.
+      void conCandado(() =>
+        updateStatusMutation.mutateAsync({ staffId: selectedUserId, active }).then(() => {
+          cambioBienEn.current = Date.now()
+          setConfirmarDesactivar(false)
+        }),
+      ).catch(() => undefined)
     },
-    [selectedUserId, canEditSelectedUser, updateStatusMutation],
+    [selectedUserId, canEditSelectedUser, updateStatusMutation, conCandado],
   )
+  const abrirConfirmarDesactivar = useCallback(() => {
+    if (Date.now() - cambioBienEn.current < RATO_DEL_DOBLE_CLIC_MS) return
+    setConfirmarDesactivar(true)
+  }, [])
 
   const handleResetPassword = useCallback(() => {
     if (selectedUserId) {
@@ -702,6 +742,8 @@ export default function OrgUsersPage() {
         {/* Table */}
         <DataTable
           query={listQuery}
+          // El 403 del SERVIDOR dice por qué y a quién pedírselo («Sólo el dueño de la organización…», hz:f65dda20:D5).
+          motivoDelServidor={mensajeDelServidor4xx(listQuery.error)}
           data={filteredRows}
           columns={columns}
           rowCount={filteredRows.length}
@@ -838,7 +880,7 @@ export default function OrgUsersPage() {
             {/* User Info Card */}
             <GlassCard className="p-4">
               <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="relative shrink-0">
                     <div className="w-11 h-11 rounded-full flex items-center justify-center bg-linear-to-br from-primary/20 to-primary/5 text-sm font-semibold text-primary">
                       {selectedMember.photoUrl ? (
@@ -859,7 +901,7 @@ export default function OrgUsersPage() {
                     />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <h2 className="text-base font-semibold truncate">
                         {`${selectedMember.firstName} ${selectedMember.lastName}`.trim()}
                       </h2>
@@ -878,10 +920,12 @@ export default function OrgUsersPage() {
                           {selectedMember.phone}
                         </span>
                       )}
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3 h-3 shrink-0" />
-                        {new Date(selectedMember.createdAt).toLocaleDateString('es-MX')}
-                      </span>
+                      {fechaDeAlta && (
+                        <span className="flex items-center gap-1">
+                          <Calendar className="w-3 h-3 shrink-0" />
+                          {fechaDeAlta}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -909,7 +953,8 @@ export default function OrgUsersPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleStatusChange(false)}
+                      onClick={abrirConfirmarDesactivar}
+                      disabled={isSaving}
                       className="h-7 text-xs text-yellow-600 hover:text-yellow-700 hover:bg-yellow-500/10 dark:text-yellow-400 dark:hover:text-yellow-300 cursor-pointer"
                     >
                       <Ban className="w-3 h-3 mr-1" />
@@ -920,6 +965,7 @@ export default function OrgUsersPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => handleStatusChange(true)}
+                      disabled={isSaving}
                       className="h-7 text-xs text-green-600 hover:text-green-700 hover:bg-green-500/10 dark:text-green-400 dark:hover:text-green-300 cursor-pointer"
                     >
                       <UserCheck className="w-3 h-3 mr-1" />
@@ -1116,11 +1162,53 @@ export default function OrgUsersPage() {
               </div>
             )}
 
-            {/* Activity Log */}
-            <AuditLogTerminal entries={auditLogEntries} maxHeight={240} />
+            {/* Activity Log: si no cargó, el aviso con su motivo; nunca un «Sin actividad registrada» que no es cierto (hz:f65dda20:D5). */}
+            <AvisoDeCarga
+              query={activityQuery}
+              hayDatos={activityQuery.data !== undefined}
+              deUnRegistro
+              motivoDelServidor={mensajeDelServidor4xx(activityQuery.error)}
+            />
+            {(!falloDeCarga(activityQuery) || activityQuery.data !== undefined) && (
+              <AuditLogTerminal entries={auditLogEntries} maxHeight={240} isLoading={activityQuery.isLoading} />
+            )}
           </div>
         )}
       </FullScreenModal>
+
+      {/* Confirmación de «Desactivar» (hz:4f44541a:D8): queda abierta, con el botón apagado, hasta que el servidor contesta. */}
+      {/* Mientras guarda no se cancela: cerrarla no detiene la baja y la dueña creería haberla cancelado (Codex r4 #1). */}
+      <AlertDialog open={confirmarDesactivar} onOpenChange={abierta => !updateStatusMutation.isPending && setConfirmarDesactivar(abierta)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('team:dialogs.removeTitle', { defaultValue: '¿Desactivar miembro del equipo?' })}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('team:dialogs.removeDesc', {
+                firstName: selectedMember?.firstName ?? '',
+                lastName: selectedMember?.lastName ?? '',
+                defaultValue: '¿Estás seguro de que deseas desactivar a {{firstName}} {{lastName}}?',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updateStatusMutation.isPending}>
+              {t('team:dialogs.removeCancel', { defaultValue: 'Cancelar' })}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault() // se cierra cuando el servidor contesta bien, no al tocar
+                handleStatusChange(false)
+              }}
+              disabled={isSaving}
+              className="bg-amber-600 hover:bg-amber-700"
+            >
+              {updateStatusMutation.isPending
+                ? t('team:dialogs.deactivating', { defaultValue: 'Desactivando...' })
+                : t('team:dialogs.deactivateConfirm', { defaultValue: 'Desactivar' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Invite Dialog */}
       {orgVenues.length > 0 && (

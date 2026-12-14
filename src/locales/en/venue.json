@@ -174,7 +174,8 @@
     "descriptions": {
       "operationalRole": "Identifies a store, distribution center, or hybrid operation without changing its fiscal business type.",
       "salesEnabled": "Allows orders and charges to be created at this venue. It can only be turned off at a venue that has never sold.",
-      "cedisSalesDisabled": "A warehouse does not sell: you count inventory, record waste and receive goods. Registers and terminals cannot take payments here either."
+      "cedisSalesDisabled": "A warehouse does not sell: you count inventory, record waste and receive goods. Registers and terminals cannot take payments here either.",
+      "currencyFixed": "The currency is set when the venue is created."
     },
     "cashReconciliation": {
       "title": "Cash reconciliation at shift close",
@@ -602,6 +603,10 @@
       "deleteError": "Delete failed",
       "deleteErrorTitle": "Delete failed",
       "deleteErrorDesc": "Failed to delete venue. Please try again.",
+      "suspendSuccess": "Venue suspended",
+      "suspendSuccessDesc": "The venue has been suspended.",
+      "suspendError": "Failed to suspend venue",
+      "suspendErrorTitle": "Suspension failed",
       "logoUploadedTitle": "Logo uploaded",
       "logoUploadedDesc": "The logo has been uploaded successfully",
       "logoRemovedTitle": "Logo removed",
@@ -615,10 +620,74 @@
       "title": "Delete Venue",
       "description": "Are you sure you want to delete {{venueName}}? This action cannot be undone. Type 'delete {{venueName}}' to confirm."
     },
+    "suspendDialog": {
+      "title": "Suspend Venue",
+      "description": "Are you sure you want to suspend {{venueName}}? Staff won't be able to sign in and no payments will be processed until you reactivate the venue.",
+      "reasonPlaceholder": "Reason for suspension (at least 10 characters)",
+      "reasonLabel": "Suspension reason",
+      "charsNeeded_one": "{{count}} more character required",
+      "charsNeeded_other": "{{count}} more characters required"
+    },
+      "validation": {
+        "nameMin": "The name must be at least 3 characters.",
+        "address": "Address is required.",
+        "city": "City is required.",
+        "state": "State is required.",
+        "country": "Country is required.",
+        "zipCode": "ZIP code is required.",
+        "checkRequired": "Check the required fields before saving.",
+        "saveFailed": "Could not save"
+      },
+      "basicInfoSubtitle": "General information about your venue",
+      "operations": {
+        "title": "Operations settings",
+        "saved": "Your settings were saved.",
+        "saveError": "Could not save your settings",
+        "shiftsTitle": "Shift system",
+        "shiftsDescription": "Enables cash control and shifts for your staff.",
+        "shiftsEnabled": "Shift system turned on",
+        "shiftsDisabled": "Shift system turned off",
+        "autoClockOutTitle": "Automatic clock-out",
+        "autoClockOutDescription": "Closes shifts automatically in case someone forgets.",
+        "fixedTimeTitle": "Close at a set time",
+        "fixedTimeDescription": "Closes every open shift at a specific time.",
+        "closingTime": "Closing time:",
+        "autoClockOutEnabled": "Automatic clock-out turned on",
+        "autoClockOutDisabled": "Automatic clock-out turned off",
+        "autoClockOutEnabledDesc": "Shifts will close automatically at {{time}}.",
+        "autoClockOutDisabledDesc": "Closing at a set time has been turned off.",
+        "maxDurationTitle": "Maximum shift length",
+        "maxDurationDescription": "Closes shifts that run longer than a number of hours.",
+        "maxHours": "Maximum hours:",
+        "hours": "hours",
+        "maxDurationEnabled": "Maximum length turned on",
+        "maxDurationDisabled": "Maximum length turned off",
+        "maxDurationEnabledDesc": "Shifts will close automatically after {{hours}} hours.",
+        "maxDurationDisabledDesc": "The shift length limit has been turned off.",
+        "tableOwnershipTitle": "Table ownership",
+        "tableOwnershipDescription": "Only the server who opened a table can change it and charge it; everyone else sees it as read-only. Managers keep full access. Applies to Restaurant mode on the POS.",
+        "tableOwnershipEnabled": "Table ownership turned on",
+        "tableOwnershipDisabled": "Table ownership turned off",
+        "tableOwnershipEnabledDesc": "Each server can only change and charge the tables they opened; everyone else sees them as read-only.",
+        "tableOwnershipDisabledDesc": "Any staff member can change any table again."
+      },
+      "activeShift": {
+        "title": "Open shift",
+        "description": "You can't turn off the shift system while a shift is open.",
+        "current": "Current shift:",
+        "unknown": "Unknown",
+        "closeFirst": "Close the shift from the Shifts screen first.",
+        "goToShifts": "Go to Shifts"
+      },
     "dangerZone": {
       "title": "Danger Zone",
       "description": "Actions in this section are irreversible. Proceed with caution.",
-      "deleteButton": "Delete Venue"
+      "deleteButton": "Delete Venue",
+      "deleteDescription": "This will permanently delete this venue and all its data.",
+      "delete": "Delete",
+      "suspendButton": "Suspend Venue",
+      "suspendDescription": "Suspend temporarily. Staff won't be able to sign in and no payments will be processed.",
+      "suspend": "Suspend"
     },
     "addDialog": {
       "upload": {

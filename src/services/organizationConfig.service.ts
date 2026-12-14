@@ -204,7 +204,8 @@ export interface OrgTeamMember {
   // Free-text identifier the org owner sets per staff. Surfaced only on
   // white-label orgs (e.g. PlayTelecom internal employee numbers).
   employeeCode?: string | null
-  createdAt: string
+  // Fecha de alta de la persona (ISO). Opcional: el SERVIDOR la manda desde hz:f65dda20:D6; uno anterior no.
+  createdAt?: string
   // 🔴 El estado de la CUENTA, distinto de tener membresías activas. Iniciar sesión en
   // una terminal exige las dos cosas: con la cuenta apagada la TPV responde «Pin
   // Incorrecto» aunque el PIN sea correcto y la sucursal esté asignada. Derivar el

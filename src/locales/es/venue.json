@@ -174,15 +174,16 @@
     "descriptions": {
       "operationalRole": "Distingue una tienda, un CEDIS o una operación híbrida sin cambiar el giro fiscal.",
       "salesEnabled": "Permite crear órdenes y cobros en esta sucursal. Sólo se puede apagar en una sucursal que todavía no ha vendido.",
-      "cedisSalesDisabled": "En un almacén no se vende: se cuenta inventario, se registra merma y se recibe mercancía. Las cajas y terminales tampoco pueden cobrar aquí."
+      "cedisSalesDisabled": "En un almacén no se vende: se cuenta inventario, se registra merma y se recibe mercancía. Las cajas y terminales tampoco pueden cobrar aquí.",
+      "currencyFixed": "La moneda se fija al crear la sucursal."
     },
     "cashReconciliation": {
-      "title": "Arqueo de caja al cerrar turno",
+      "title": "Contar efectivo al cerrar caja",
       "description": "Pide contar el efectivo físico antes de cerrar y lo compara contra la caja esperada.",
       "proBadge": "PRO",
-      "switchLabel": "Activar arqueo de caja",
-      "enabledTitle": "Arqueo de caja activado",
-      "disabledTitle": "Arqueo de caja desactivado",
+      "switchLabel": "Activar conteo de efectivo",
+      "enabledTitle": "Conteo de efectivo activado",
+      "disabledTitle": "Conteo de efectivo desactivado",
       "saved": "La configuración se guardó correctamente.",
       "downgraded": "El plan actual ya no incluye esta función. Está inactiva; puedes apagar el ajuste guardado.",
       "readOnly": "Necesitas permiso para actualizar la configuración del local.",
@@ -619,6 +620,57 @@
       "title": "Eliminar Local",
       "description": "¿Estás seguro de que deseas eliminar {{venueName}}? Esta acción no se puede deshacer. Escribe 'delete {{venueName}}' para confirmar."
     },
+      "validation": {
+        "nameMin": "El nombre debe tener al menos 3 caracteres.",
+        "address": "La dirección es requerida.",
+        "city": "La ciudad es requerida.",
+        "state": "El estado es requerido.",
+        "country": "El país es requerido.",
+        "zipCode": "El código postal es requerido.",
+        "checkRequired": "Revisa los campos requeridos antes de guardar.",
+        "saveFailed": "No se pudo guardar"
+      },
+      "basicInfoSubtitle": "Información general sobre tu establecimiento",
+      "operations": {
+        "title": "Configuración Operativa",
+        "saved": "La configuración se guardó correctamente.",
+        "saveError": "Error al guardar la configuración",
+        "shiftsTitle": "Caja y cortes",
+        "shiftsDescription": "Habilita abrir y cerrar caja, con su corte de caja.",
+        "shiftsEnabled": "Caja y cortes habilitados",
+        "shiftsDisabled": "Caja y cortes deshabilitados",
+        "autoClockOutTitle": "Salida Automática",
+        "autoClockOutDescription": "Cierra turnos automáticamente para prevenir olvidos.",
+        "fixedTimeTitle": "Cierre por Hora Fija",
+        "fixedTimeDescription": "Cierra todos los turnos abiertos a una hora específica.",
+        "closingTime": "Hora de cierre:",
+        "autoClockOutEnabled": "Salida automática habilitada",
+        "autoClockOutDisabled": "Salida automática deshabilitada",
+        "autoClockOutEnabledDesc": "Los turnos se cerrarán automáticamente a las {{time}}.",
+        "autoClockOutDisabledDesc": "La salida automática por hora fija ha sido deshabilitada.",
+        "maxDurationTitle": "Duración Máxima de Turno",
+        "maxDurationDescription": "Cierra turnos que excedan una cantidad de horas.",
+        "maxHours": "Máximo de horas:",
+        "hours": "horas",
+        "maxDurationEnabled": "Duración máxima habilitada",
+        "maxDurationDisabled": "Duración máxima deshabilitada",
+        "maxDurationEnabledDesc": "Los turnos se cerrarán automáticamente después de {{hours}} horas.",
+        "maxDurationDisabledDesc": "El límite de duración de turno ha sido deshabilitado.",
+        "tableOwnershipTitle": "Propiedad de mesas",
+        "tableOwnershipDescription": "Solo el mesero que abrió una mesa puede modificarla y cobrarla; los demás la ven en solo lectura. Los gerentes conservan acceso total. Aplica al Modo restaurante en el POS.",
+        "tableOwnershipEnabled": "Propiedad de mesas activada",
+        "tableOwnershipDisabled": "Propiedad de mesas desactivada",
+        "tableOwnershipEnabledDesc": "Cada mesero solo podrá modificar y cobrar las mesas que abrió; los demás las verán en solo lectura.",
+        "tableOwnershipDisabledDesc": "Cualquier miembro del personal puede volver a modificar cualquier mesa."
+      },
+      "activeShift": {
+        "title": "Caja abierta",
+        "description": "No puedes desactivar la caja mientras hay una caja abierta.",
+        "current": "Corte actual:",
+        "unknown": "Desconocido",
+        "closeFirst": "Primero cierra la caja desde Cortes de caja.",
+        "goToShifts": "Ir a Cortes de caja"
+      },
     "dangerZone": {
       "title": "Zona de Peligro",
       "description": "Las acciones en esta sección son irreversibles. Procede con precaución.",
@@ -633,7 +685,9 @@
       "title": "Suspender Establecimiento",
       "description": "¿Estás seguro de suspender {{venueName}}? El personal no podrá iniciar sesión y no se procesarán pagos hasta que reactives el establecimiento.",
       "reasonPlaceholder": "Razón de la suspensión (mínimo 10 caracteres)",
-      "reasonLabel": "Motivo de la suspensión"
+      "reasonLabel": "Motivo de la suspensión",
+      "charsNeeded_one": "{{count}} carácter más requerido",
+      "charsNeeded_other": "{{count}} caracteres más requeridos"
     },
     "addDialog": {
       "upload": {
@@ -705,10 +759,10 @@
   },
   "attendance": {
     "title": "Control de asistencia",
-    "description": "Tu personal marca entrada y salida en la terminal o la app. Aquí revisas sus horas y su puntualidad. No afecta los turnos de caja.",
+    "description": "Tu personal marca entrada y salida en la terminal o la app. Aquí revisas sus horas y su puntualidad. No afecta la caja.",
     "graceTitle": "Tolerancia de retardo",
     "graceDesc": "Minutos de gracia antes de contar un retardo.",
-    "disabledHint": "Apagado: la sección desaparece del menú y la terminal deja de aceptar checadas. Los turnos de caja siguen igual.",
+    "disabledHint": "Apagado: la sección desaparece del menú y la terminal deja de aceptar checadas. La caja sigue igual.",
     "toastEnabled": "Control de asistencia activado",
     "toastDisabled": "Control de asistencia desactivado",
     "toastGraceSaved": "Tolerancia guardada",

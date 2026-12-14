@@ -11,6 +11,7 @@ vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId:
 // Las de recibir y «Guardar como PDF» viven en POActions.test.tsx.
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 const language = vi.hoisted(() => ({ current: 'es' }))
 vi.mock('react-i18next', async () => {
   const { default: es } = await import('@/locales/es/purchaseOrders.json')

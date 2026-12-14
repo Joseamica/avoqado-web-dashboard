@@ -230,7 +230,7 @@ export function TpvSettingsFields({
                 <div>
                   <h3 className="font-medium text-sm">{t('tpvSettings.paymentSection', 'Experiencia de Pago')}</h3>
                   <p className="text-xs text-muted-foreground">
-                    {t('tpvSettings.paymentSectionDesc', 'Configura el flujo de cobro y opciones de recibo')}
+                    {t('tpvSettings.paymentSectionDesc', 'Configura el flujo de cobro y opciones de ticket')}
                   </p>
                 </div>
               </div>

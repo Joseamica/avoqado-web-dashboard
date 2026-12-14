@@ -70,7 +70,7 @@ const WLOrganizationLayout: React.FC = () => {
             <Separator orientation="vertical" className="h-4 mr-2 hidden sm:block" />
 
             {/* Breadcrumb */}
-            <Breadcrumb>
+            <Breadcrumb className="hidden sm:block">
               <BreadcrumbList>
                 <BreadcrumbItem>
                   <BreadcrumbLink as={Link} to={basePath}>
@@ -102,7 +102,7 @@ const WLOrganizationLayout: React.FC = () => {
             {/* Venue Selector Dropdown */}
             {venues.length > 0 && (
               <Select onValueChange={handleVenueSelect}>
-                <SelectTrigger className="w-[200px] h-9">
+                <SelectTrigger className="w-[140px] sm:w-[200px] h-9">
                   <Store className="w-4 h-4 mr-2 text-muted-foreground" />
                   <SelectValue placeholder={t('organization:selectVenue', { defaultValue: 'Ir a tienda...' })} />
                 </SelectTrigger>

@@ -42,7 +42,7 @@ type WLOrgSidebarProps = React.ComponentProps<typeof Sidebar>
 const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
   const { t } = useTranslation(['organization', 'common'])
   const navigate = useNavigate()
-  const { organization, basePath, venues, hasSerializedInventory } = useCurrentOrganization()
+  const { organization, basePath, venues, venuesQuery, hasSerializedInventory } = useCurrentOrganization()
   const { user } = useAuth()
   const { isMobile } = useSidebar()
 
@@ -152,7 +152,8 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                     </span>
                     <span className="text-xs truncate text-muted-foreground">
                       {/* hz:0b19f986:D9: `organization:venues` es un objeto (pintaba el error de i18next); texto con plural. */}
-                      {t('organization:venuesCount', { count: venues.length })}
+                      {/* Sin la lista leída no se sabe cuántas hay: nada, no «0 sucursales» (hz:0fa69c17:D9). */}
+                      {venuesQuery.data !== undefined ? t('organization:venuesCount', { count: venues.length }) : '\u00a0'}
                     </span>
                   </div>
                   <ChevronsUpDown className="ml-auto" />

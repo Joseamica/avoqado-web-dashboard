@@ -1197,7 +1197,7 @@ export default function PaymentId() {
                   {isLoadingReceipts ? (
                     <div className="flex items-center justify-center py-8">
                       <RefreshCw className="h-6 w-6 animate-spin text-blue-500 mr-2" />
-                      <span className="text-muted-foreground">{t('detail.receipts.loading', { defaultValue: 'Cargando recibos...' })}</span>
+                      <span className="text-muted-foreground">{t('detail.receipts.loading', { defaultValue: 'Cargando tickets...' })}</span>
                     </div>
                   ) : Array.isArray(receipts) && receipts.length > 0 ? (
                     <div className="rounded-xl bg-muted/30 p-2">
@@ -1239,7 +1239,7 @@ export default function PaymentId() {
                                     <Eye className="h-4 w-4" />
                                   </Button>
                                 </TooltipTrigger>
-                                <TooltipContent>{t('detail.receipts.view', { defaultValue: 'Ver recibo' })}</TooltipContent>
+                                <TooltipContent>{t('detail.receipts.view', { defaultValue: 'Ver ticket' })}</TooltipContent>
                               </Tooltip>
 
                               <Tooltip>
@@ -1265,7 +1265,7 @@ export default function PaymentId() {
                                     variant="ghost"
                                     size="sm"
                                     className="hover:bg-muted"
-                                    onClick={() => copyToClipboard(ReceiptUrls.public(receipt.accessKey), 'Enlace del recibo', toast, t)}
+                                    onClick={() => copyToClipboard(ReceiptUrls.public(receipt.accessKey), 'Enlace del ticket', toast, t)}
                                   >
                                     <Copy className="h-4 w-4" />
                                   </Button>
@@ -1281,7 +1281,7 @@ export default function PaymentId() {
                     <Alert className="border-border">
                       <AlertCircle className="h-4 w-4" />
                       <AlertDescription>
-                        {t('detail.receipts.none', { defaultValue: 'No se han enviado recibos digitales para esta transacción.' })}
+                        {t('detail.receipts.none', { defaultValue: 'No se han enviado tickets digitales para esta transacción.' })}
                       </AlertDescription>
                     </Alert>
                   )}
@@ -1355,7 +1355,7 @@ export default function PaymentId() {
                   <DialogTrigger asChild>
                     <Button variant="outline" className="w-full">
                       <Mail className="w-4 h-4 mr-2" />
-                      {t('detail.actions.sendReceipt', { defaultValue: 'Enviar Recibo Digital' })}
+                      {t('detail.actions.sendReceipt', { defaultValue: 'Enviar ticket digital' })}
                     </Button>
                   </DialogTrigger>
                   <DialogContent className="max-w-md">

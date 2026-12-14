@@ -17,6 +17,8 @@ vi.mock('@/services/inventory.service', () => ({ rawMaterialsApi: { getAll: vi.f
 vi.mock('@/services/menu.service', () => ({ getProducts: vi.fn() }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+// D54: el aviso «Ya pedido» hace su propia lectura y tiene su prueba (YaPedido.test.tsx).
+vi.mock('../YaPedido', () => ({ useYaPedido: () => () => undefined, AvisoYaPedido: () => null }))
 
 import { rawMaterialsApi } from '@/services/inventory.service'
 import { getProducts } from '@/services/menu.service'

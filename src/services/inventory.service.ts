@@ -1108,6 +1108,17 @@ export interface AutoReorderPreviewItem {
   supplier: string | null
   /** D46: el pedido a su proveedor queda bajo el «pedido mínimo» de ese proveedor (pesos, con IVA): el reorden no lo prepara. */
   belowSupplierMinimum?: { supplier: string; minimumOrder: number; orderTotal: number; missing: number } | null
+  /** Por qué la corrida no lo pediría; null = sí se pide. Un SERVIDOR anterior no lo manda. */
+  skippedReason?:
+    | 'NO_SUPPLIER'
+    | 'NO_QUANTITY'
+    | 'UNUSABLE_PRICE'
+    | 'OPEN_ORDER'
+    | 'REJECTED_ORDER'
+    | 'LOW_URGENCY'
+    | 'BELOW_MINIMUM'
+    | 'DAILY_CAP'
+    | null
 }
 
 export interface AutoReorderSettingsResponse {

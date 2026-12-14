@@ -12,6 +12,7 @@
  *    exactamente igual, sin campaña.
  */
 
+import { capturarPlazoDeLaLanding } from '@/lib/plazoDeLaLanding'
 import { useEffect, useState } from 'react'
 import { useForm, type SubmitHandler } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
@@ -68,6 +69,7 @@ export default function SignupWizard() {
   useEffect(() => {
     capturarAtribucion()
     captureHybridOffer()
+    capturarPlazoDeLaLanding()
   }, [])
 
   // Atribución del anuncio. Todo este bloque es «mejor esfuerzo»: cualquier fallo deja el alta

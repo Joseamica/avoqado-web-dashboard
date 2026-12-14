@@ -106,7 +106,7 @@ describe('TarjetasDePlanes sin campaña', () => {
     for (const beneficio of [
       'Cobra con tarjeta y efectivo',
       'Mesas y usuarios ilimitados',
-      'Corte y arqueo de caja',
+      'Corte de caja y conteo de efectivo',
       'Lealtad, promociones y reservas',
     ]) {
       expect(within(tarjeta('PRO')).getByText(beneficio)).toBeInTheDocument()
@@ -250,7 +250,7 @@ describe('TarjetasDePlanes — viñetas según el giro (D13)', () => {
     expect(textos('PRO')).toEqual([
       'Cobra con tarjeta y efectivo',
       'Usuarios y cajas ilimitados',
-      'Corte y arqueo de caja',
+      'Corte de caja y conteo de efectivo',
       'Lealtad y promociones',
     ])
     expect(textos('PREMIUM')).toEqual([
@@ -273,7 +273,7 @@ describe('TarjetasDePlanes — viñetas según el giro (D13)', () => {
     expect(textos('PRO')).toEqual([
       'Cobra con tarjeta y efectivo',
       'Usuarios ilimitados',
-      'Corte y arqueo de caja',
+      'Corte de caja y conteo de efectivo',
       'Lealtad, promociones y reservas',
     ])
     expect(textos('PREMIUM')).toEqual(['Todo lo de Pro', 'Facturación CFDI', 'Control de inventario', 'Comisiones del personal'])
@@ -400,6 +400,30 @@ describe('TarjetasDePlanes con la versión del editor (planes editables, B2)', (
     },
   })
 
+  it('sin tarjeta enseña primero el precio anual (el que la LANDING trae elegido) y luego el mensual', () => {
+    const base = conOferta({}).oferta!
+    pinta({
+      plazo: 'annual',
+      planQuote: conOferta({ PRO: { ...base.planes.PRO, annual: opcion(903640, 779000, '2026-12-15T18:00:00.000Z') } }),
+    })
+    const textos = within(tarjeta('PRO'))
+      .getAllByText(/al año|mes a mes/)
+      .map(n => n.textContent)
+    expect(textos).toEqual(['Luego $7,790.00 + IVA = $9,036.40 al año', 'o $799.00 + IVA = $926.84 mes a mes'])
+  })
+
+  it('con tarjeta no ofrece el anual: ese camino cobra por mes', () => {
+    const base = conOferta({}).oferta!
+    pinta({
+      plazo: 'annual',
+      planQuote: conOferta({
+        PRO: { ...base.planes.PRO, requiresCard: true, annual: opcion(903640, 779000, '2026-12-15T18:00:00.000Z') },
+      }),
+    })
+    expect(within(tarjeta('PRO')).queryByText(/al año/)).not.toBeInTheDocument()
+    expect(within(tarjeta('PRO')).getByText('Luego $799.00 + IVA = $926.84 al mes')).toBeInTheDocument()
+  })
+
   it('B4: con la versión, el título y el botón llevan el nombre de ESA versión («Plus»); sin versión, el de marca', () => {
     const base = conOferta({})
     pinta({
@@ -515,10 +539,10 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
   it('Promociones sube a Premium: Pro ya no la promete en ningún giro y dice lo que sí trae', () => {
     ofertaActual.valor = OFERTA_CON_LISTAS
     const esperado = {
-      restaurante: ['Cobra con tarjeta y efectivo', 'Mesas y usuarios ilimitados', 'Corte y arqueo de caja', 'Lealtad y reservas'],
-      comercio: ['Cobra con tarjeta y efectivo', 'Usuarios y cajas ilimitados', 'Corte y arqueo de caja', 'Lealtad'],
+      restaurante: ['Cobra con tarjeta y efectivo', 'Mesas y usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad y reservas'],
+      comercio: ['Cobra con tarjeta y efectivo', 'Usuarios y cajas ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad'],
       servicios: ['Cobra con tarjeta y efectivo', 'Citas y reservas', 'Usuarios ilimitados', 'Lealtad'],
-      generico: ['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte y arqueo de caja', 'Lealtad y reservas'],
+      generico: ['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad y reservas'],
     }
     for (const [beneficios, pro] of Object.entries(esperado)) {
       const { unmount } = pinta({ beneficios: beneficios as keyof typeof esperado, planQuote: cotizacionDeLaVersion(4) })
@@ -537,7 +561,7 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
   it('una función que el plan deja de traer no se promete: «Mesas» sale de Pro y Delivery de todos los planes', () => {
     ofertaActual.valor = v4Sin(['TABLE_SERVICE'], ['DELIVERY_CHANNELS'])
     pinta({ planQuote: cotizacionDeLaVersion(4) })
-    expect(textos('PRO')).toEqual(['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte y arqueo de caja', 'Lealtad y reservas'])
+    expect(textos('PRO')).toEqual(['Cobra con tarjeta y efectivo', 'Usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad y reservas'])
     expect(textos('PREMIUM')).toEqual(['Todo lo de Pro', 'Facturación CFDI', 'Inventario con recetas y costeo'])
   })
 
@@ -564,7 +588,7 @@ describe('🔴 con la versión del editor, cada viñeta sólo promete lo que su 
   })
 
   it('sin versión del editor, con otra versión vigente o sin la oferta cargada: las viñetas de siempre', () => {
-    const deSiempre = ['Cobra con tarjeta y efectivo', 'Mesas y usuarios ilimitados', 'Corte y arqueo de caja', 'Lealtad, promociones y reservas']
+    const deSiempre = ['Cobra con tarjeta y efectivo', 'Mesas y usuarios ilimitados', 'Corte de caja y conteo de efectivo', 'Lealtad, promociones y reservas']
     const casos: [OfertaDePlanes, PlanQuote][] = [
       [OFERTA_CON_LISTAS, cotizacion],
       [OFERTA_CON_LISTAS, cotizacionDeLaVersion(3)],

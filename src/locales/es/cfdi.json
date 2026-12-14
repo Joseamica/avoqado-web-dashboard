@@ -109,7 +109,7 @@
     "subtitle": "Elige la venta que quieres facturar",
     "search": "Buscar",
     "searchPlaceholder": "Folio, nombre, teléfono o monto",
-    "searchHint": "Las más recientes primero. Busca por folio, por monto, o por el nombre (también completo, como «Ana López») o el teléfono del cliente registrado en la venta. Una venta pagada que sigue abierta se factura desde Pedidos.",
+    "searchHint": "Las más recientes primero. Busca por folio, por monto, o por el nombre (también completo, como «Ana López») o el teléfono del cliente registrado en la venta. Una venta pagada que sigue abierta se factura desde Historial de ventas.",
     "clearSearch": "Borrar búsqueda",
     "loading": "Cargando ventas…",
     "error": "No se pudieron cargar las ventas.",
@@ -232,7 +232,7 @@
       "pacRejected": "El SAT rechazó la factura. Revisa que tus datos fiscales coincidan con tu Constancia de Situación Fiscal.",
       "forbidden": "La facturación no está disponible para esta cuenta.",
       "conflict": "Esta cuenta no se puede facturar en este momento.",
-      "notFound": "Recibo no encontrado.",
+      "notFound": "Ticket no encontrado.",
       "generic": "No se pudo generar la factura. Intenta de nuevo."
     },
     "sentEmail": "Te la enviamos por correo a {{email}}",
@@ -250,7 +250,7 @@
     },
     "stampInDoubt": {
       "title": "Tu factura se está procesando",
-      "subtitle": "Vuelve a abrir este recibo en unos minutos para descargarla."
+      "subtitle": "Vuelve a abrir este ticket en unos minutos para descargarla."
     },
     "cancelPending": "La cancelación de esta factura está en trámite ante el SAT; mientras tanto sigue vigente."
   },
@@ -300,7 +300,7 @@
     "save": "Guardar emisor",
     "cancel": "Cancelar",
     "invoiceCashSales": "Facturar ventas en efectivo",
-    "invoiceCashSalesHint": "Apagado por defecto: las ventas en efectivo no se pueden facturar ni con el QR del recibo ni en la factura global. Actívalo para que sí se puedan facturar. Para que una venta pagada sólo en efectivo, sin pasar por la terminal, entre a la factura global, activa también «Incluir en la factura global las ventas cobradas fuera de la terminal». Consulta con tu contador cómo configurarlo.",
+    "invoiceCashSalesHint": "Apagado por defecto: las ventas en efectivo no se pueden facturar ni con el QR del ticket ni en la factura global. Actívalo para que sí se puedan facturar. Para que una venta pagada sólo en efectivo, sin pasar por la terminal, entre a la factura global, activa también «Incluir en la factura global las ventas cobradas fuera de la terminal». Consulta con tu contador cómo configurarlo.",
     "includeCashInAccounting": "Contar el efectivo en la contabilidad",
     "includeCashInAccountingHint": "Apagado por defecto: las ventas en efectivo no se cuentan en las pólizas ni en los cálculos de IVA e ISR de Avoqado. Tu vista de “¿cuánto gané?” siempre las muestra. Actívalo para contarlas. Consulta con tu contador cómo configurarlo.",
     "isnRate": "Tasa de ISN (%)",
@@ -356,7 +356,7 @@
       "button": "Agregar",
       "allConfigured": "Todos los comercios ya están configurados."
     },
-    "globalHelp": "Facturación activa: se pueden emitir facturas de las ventas cobradas por este comercio. Autofactura: tu cliente se factura solo con el QR del recibo. Incluir en global: Avoqado emite la factura global al Público en General por las ventas que nadie facturó, según la periodicidad del emisor; actívalo solo si tu contador NO la emite por su cuenta. En contabilidad: indica si las ventas de este comercio se cuentan en las pólizas y en los cálculos de IVA e ISR de Avoqado; tu vista gerencial siempre las muestra. Consulta con tu contador cómo configurarlo.",
+    "globalHelp": "Facturación activa: se pueden emitir facturas de las ventas cobradas por este comercio. Autofactura: tu cliente se factura solo con el QR del ticket. Incluir en global: Avoqado emite la factura global al Público en General por las ventas que nadie facturó, según la periodicidad del emisor; actívalo solo si tu contador NO la emite por su cuenta. En contabilidad: indica si las ventas de este comercio se cuentan en las pólizas y en los cálculos de IVA e ISR de Avoqado; tu vista gerencial siempre las muestra. Consulta con tu contador cómo configurarlo.",
     "confirmGlobal": {
       "title": "¿Que Avoqado emita tu factura global?",
       "description": "Con esto activado, Avoqado emitirá automáticamente, según la periodicidad del emisor, una factura global al Público en General por las ventas de este comercio que ningún cliente facturó. Si tu contador ya emite esa factura global por su cuenta, NO lo actives: estarías declarando los mismos ingresos dos veces ante el SAT. Actívalo solo si quieres que Avoqado se encargue de la global.",
