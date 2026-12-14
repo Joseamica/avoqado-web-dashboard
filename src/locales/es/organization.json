@@ -371,6 +371,7 @@
   },
   "team": {
     "title": "Equipo",
+    "deactivateVenueDesc": "¿Desactivar a {{name}} en «{{venue}}»? Perderá acceso a esa sucursal; su historial de ventas, propinas y comisiones se conserva.",
     "invite": "Agregar al equipo",
     "subtitle": "{{count}} miembros del equipo en todas las sucursales",
     "searchPlaceholder": "Buscar miembros del equipo...",
