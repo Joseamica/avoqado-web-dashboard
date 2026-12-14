@@ -147,7 +147,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
               title: t('sidebar.masterCatalog', { defaultValue: 'Catálogo maestro' }),
               items: [
                 {
-                  name: t('masterCatalog.navigation.items', { defaultValue: 'Artículos' }),
+                  name: t('masterCatalog.navigation.items', { defaultValue: 'Productos' }),
                   href: `/organizations/${orgId}/master-catalog/items`,
                   icon: Package,
                   end: true,
@@ -212,7 +212,7 @@ const OrgSidebar: React.FC<OrgSidebarProps> = ({ catalogOnly = false, ...props }
             ...(isWhiteLabelOrg
               ? [
                   {
-                    title: t('organization:sidebar.orgConfig', { defaultValue: 'Configuración Org.' }),
+                    title: t('organization:sidebar.orgConfig', { defaultValue: 'Configuración del negocio' }),
                     items: [
                       {
                         name: t('organization:sidebar.orgUsers', { defaultValue: 'Usuarios' }),

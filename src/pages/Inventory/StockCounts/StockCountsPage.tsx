@@ -243,7 +243,7 @@ export default function StockCountsPage() {
       {
         id: 'itemCount',
         accessorKey: 'itemCount',
-        header: 'Artículos',
+        header: 'Renglones',
         cell: ({ row }) => <div className="text-sm">{row.original.itemCount}</div>,
       },
       {

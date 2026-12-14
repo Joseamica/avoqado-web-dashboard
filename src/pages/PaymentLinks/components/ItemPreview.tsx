@@ -123,7 +123,7 @@ export function ItemPreview({ items, groupName, groupId, redirectEnabled, redire
                       ? t('itemPreview.articlePlaceholder')
                       : items.length === 1
                         ? items[0].product.name
-                        : `${items.length} artículos`}
+                        : `${items.length} productos`}
                 </h3>
                 {groupName && desde !== null ? (
                   <p className="text-lg font-medium mt-1.5">
@@ -225,7 +225,7 @@ export function ItemPreview({ items, groupName, groupId, redirectEnabled, redire
                     <p className="text-sm font-bold">{formatPrice(subtotal)}</p>
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {totalQuantity} {totalQuantity === 1 ? 'artículo' : 'artículos'} en total
+                    {totalQuantity} {totalQuantity === 1 ? 'producto' : 'productos'} en total
                   </p>
                 </div>
               )}

@@ -85,7 +85,7 @@ export default function CatalogAuditPage() {
         <CardHeader>
           <CardTitle>{t('masterCatalog.audit.filters', { defaultValue: 'Filtros' })}</CardTitle>
           <CardDescription>
-            {t('masterCatalog.audit.filtersDescription', { defaultValue: 'Todos los filtros se aplican dentro de esta organización.' })}
+            {t('masterCatalog.audit.filtersDescription', { defaultValue: 'Todos los filtros se aplican dentro de este negocio.' })}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 sm:flex-row">

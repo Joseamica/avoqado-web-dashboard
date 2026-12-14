@@ -152,7 +152,7 @@ export default function PromotionSales() {
           className="text-2xl font-bold"
           tooltip={t('info.promotionSales', {
             defaultValue:
-              'Cada promoción como un renglón: cuántas veces se vendió, cuánto valía a precio de lista, cuánto regalaste y cuánto entró. Los componentes sueltos se ven en Ventas por artículo.',
+              'Cada promoción como un renglón: cuántas veces se vendió, cuánto valía a precio de lista, cuánto regalaste y cuánto entró. Los componentes sueltos se ven en Ventas por producto.',
           })}
         />
         <Badge variant="outline" className="text-xs font-normal">

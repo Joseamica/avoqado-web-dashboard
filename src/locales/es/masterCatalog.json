@@ -2,7 +2,7 @@
   "errors": {
     "governanceRequired": {
       "title": "Crea este producto en el Catálogo maestro",
-      "description": "Tu organización administra los productos vendibles de forma central. Créalo o actívalo en el Catálogo maestro y después publícalo en la sucursal."
+      "description": "Tu negocio administra los productos vendibles de forma central. Créalo o actívalo en el Catálogo maestro y después publícalo en la sucursal."
     },
     "codeAlreadyAssigned": {
       "title": "Ese código ya está en uso",

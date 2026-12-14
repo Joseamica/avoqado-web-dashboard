@@ -209,7 +209,7 @@ export function CelularesDePromotoresVista({
       <GlassCard className="px-6 py-16 text-center">
         <Smartphone className="mx-auto h-8 w-8 text-muted-foreground" />
         <p className="mt-3 text-sm text-muted-foreground">
-          {t('celulares.noDisponible', { defaultValue: 'Esta pantalla aparece cuando la organización tiene inventario serializado.' })}
+          {t('celulares.noDisponible', { defaultValue: 'Esta pantalla aparece cuando el negocio tiene inventario serializado.' })}
         </p>
       </GlassCard>
     )

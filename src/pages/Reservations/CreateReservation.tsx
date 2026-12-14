@@ -541,7 +541,7 @@ export function CreateReservationForm({
 
         {/* Servicios y artículos */}
         <div className="space-y-3">
-          <h3 className="text-base font-semibold">{t('form.sections.service', { defaultValue: 'Servicios y artículos' })}</h3>
+          <h3 className="text-base font-semibold">{t('form.sections.service', { defaultValue: 'Servicios y productos' })}</h3>
           {productsLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />

@@ -124,16 +124,16 @@ export function useProductCreationTour() {
           },
         },
 
-        // 3) "Artículo Regular" option — clicking Next auto-selects + advances wizard
+        // 3) "Producto regular" option — clicking Next auto-selects + advances wizard
         {
           element: '[data-tour="product-type-regular"]',
           popover: {
             title: t('tour.step2.title', {
-              defaultValue: 'Elige el tipo de artículo',
+              defaultValue: 'Elige el tipo de producto',
             }),
             description: t('tour.step2.description', {
               defaultValue:
-                'Para merch (hoodies, gorras, botellas) usa <b>Artículo Regular</b>. Para bebidas preparadas o comida fresca usa <b>Comida y Bebida</b>.',
+                'Para merch (hoodies, gorras, botellas) usa <b>Producto regular</b>. Para bebidas preparadas o comida fresca usa <b>Bebidas y alimentos preparados</b>.',
             }),
             side: 'right',
             align: 'start',

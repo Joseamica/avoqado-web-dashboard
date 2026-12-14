@@ -129,8 +129,8 @@ export const SECTOR_TERMINOLOGY: Record<BusinessCategory, Record<SupportedLocale
   },
   SERVICES: {
     es: {
-      menu: 'Artículos/Servicios',
-      menuPlural: 'Artículos/Servicios',
+      menu: 'Productos/Servicios',
+      menuPlural: 'Productos/Servicios',
       item: 'Servicio',
       itemPlural: 'Servicios',
       order: 'Cita/Orden',

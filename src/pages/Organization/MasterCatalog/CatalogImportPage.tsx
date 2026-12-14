@@ -56,7 +56,7 @@ export default function CatalogImportPage() {
       })
       setMessage(
         t('masterCatalog.import.applied', {
-          defaultValue: 'Importación aplicada: {{count}} artículos.',
+          defaultValue: 'Importación aplicada: {{count}} productos.',
           count: result.appliedItemIds.length,
         }),
       )
@@ -78,7 +78,7 @@ export default function CatalogImportPage() {
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t('masterCatalog.import.description', {
-            defaultValue: 'Crea o actualiza artículos corporativos. Este proceso no reemplaza el menú local de ninguna sucursal.',
+            defaultValue: 'Crea o actualiza productos corporativos. Este proceso no reemplaza el menú local de ninguna sucursal.',
           })}
         </p>
       </header>
@@ -102,7 +102,7 @@ export default function CatalogImportPage() {
             <p className="text-sm text-muted-foreground">
               {t('masterCatalog.import.ivaNote', {
                 defaultValue:
-                  'Las columnas iva_rate y objeto_imp son históricas: puedes dejarlas vacías. Se guardan en el artículo, pero no configuran el IVA de ningún producto; el IVA lo elige cada negocio.',
+                  'Las columnas iva_rate y objeto_imp son históricas: puedes dejarlas vacías. Se guardan en el producto, pero no configuran el IVA de ningún producto; el IVA lo elige cada negocio.',
               })}
             </p>
             <div className="space-y-2">

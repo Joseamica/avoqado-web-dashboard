@@ -44,7 +44,7 @@ export function createMockProductTypesResponse(
     {
       code: 'REGULAR',
       label: 'Regular Item',
-      labelEs: 'Artículo Regular',
+      labelEs: 'Producto regular',
       description: 'A standard physical or digital item you sell.',
       descriptionEs: 'Un artículo físico o digital estándar que vendes.',
       fields: ['name', 'price', 'sku', 'inventory'],
