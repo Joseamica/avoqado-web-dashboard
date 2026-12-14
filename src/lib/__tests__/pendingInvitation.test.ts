@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { stashInviteToken, consumeInviteToken, clearInviteToken, resolvePostLoginRedirect } from '../pendingInvitation'
+import {
+  stashInviteToken,
+  consumeInviteToken,
+  clearInviteToken,
+  resolvePostLoginRedirect,
+  prepareInviteTokenForGoogle,
+} from '../pendingInvitation'
 import type { PendingInvitation } from '@/services/auth.service'
 
 /**
@@ -84,5 +90,35 @@ describe('resolvePostLoginRedirect', () => {
 
   it('takes the first invitation when several are pending', () => {
     expect(resolvePostLoginRedirect({ pendingInvitations: [invitation('tok-a'), invitation('tok-b')] })).toBe('/invite/tok-a')
+  })
+})
+
+// hz:77148fd2:D2: un login normal no puede volver a una invitación de un intento abandonado.
+describe('prepareInviteTokenForGoogle', () => {
+  it('🔴 un login normal con Google borra el código que dejó un intento abandonado', () => {
+    stashInviteToken('tok-viejo')
+    prepareInviteTokenForGoogle()
+    expect(consumeInviteToken()).toBeNull()
+  })
+
+  it('desde la invitación, guarda su código para volver a ella', () => {
+    prepareInviteTokenForGoogle('tok-a')
+    expect(consumeInviteToken()).toBe('tok-a')
+  })
+
+  it('con el almacenamiento bloqueado no truena (la invitación la ata el servidor al intento de Google)', () => {
+    const { setItem, getItem, removeItem } = Storage.prototype
+    const bloqueado = () => {
+      throw new Error('SecurityError')
+    }
+    Storage.prototype.setItem = bloqueado
+    Storage.prototype.getItem = bloqueado
+    Storage.prototype.removeItem = bloqueado
+    try {
+      expect(() => prepareInviteTokenForGoogle()).not.toThrow()
+      expect(() => prepareInviteTokenForGoogle('tok-a')).not.toThrow()
+    } finally {
+      Object.assign(Storage.prototype, { setItem, getItem, removeItem })
+    }
   })
 })

@@ -18,7 +18,6 @@ import { Icons } from '@/components/icons'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { contrasenaNuevaZod, CONTRASENA_MIN } from '@/lib/contrasenaNueva'
-import { stashInviteToken } from '@/lib/pendingInvitation'
 import { EmailMismatchWarning } from './Auth/components/EmailMismatchWarning'
 import { DirectAcceptInvitation } from './Auth/components/DirectAcceptInvitation'
 import api from '@/api'
@@ -333,10 +332,10 @@ export default function InviteAccept() {
     if (!token) return
     try {
       setIsGoogleLoading(true)
-      stashInviteToken(token)
       // Aceptar una invitación no es un alta: un intento de alta abandonado no puede viajar aquí (Codex ronda 7, P3).
       descartarIntentoDeAltaGoogle()
-      await loginWithGoogle()
+      // Con su código: el SERVIDOR acepta ESTA invitación y no otra viva de su correo (hz:77148fd2:D2).
+      await loginWithGoogle(token)
     } catch {
       setIsGoogleLoading(false)
       // Error is surfaced by AuthContext
