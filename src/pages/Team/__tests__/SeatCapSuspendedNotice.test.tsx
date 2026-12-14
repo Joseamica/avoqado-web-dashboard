@@ -133,7 +133,9 @@ describe('SeatCapSuspendedNotice', () => {
   it('con lugar pero todas con un puesto mayor: lo dice y no ofrece botón', () => {
     m.access = { role: 'MANAGER', permisos: ['teams:update'] }
     pintar(estado(null, 1, [persona('sv-admin', 'Alma', 'ADMIN')], []))
-    expect(screen.getByText(/Tienen un puesto mayor al tuyo: pídele a la dueña/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Tiene un puesto mayor al tuyo: pídele a quien administra el negocio que la vuelva a activar/),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

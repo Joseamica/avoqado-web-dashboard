@@ -90,7 +90,7 @@ export function SeatCapSuspendedNotice({
       (deMas > 0 ? ` ${t('suspendedByCap.more', { count: deMas })}` : '')
     if (lugar === 0) porQue.push(t(puedeMejorar ? 'suspendedByCap.full' : 'suspendedByCap.fullAskOwner'))
     // Sólo con la respuesta del SERVIDOR se sabe que nadie está a su alcance; uno anterior no lo dice y no se inventa.
-    else if (suspendidas.wouldRestore !== undefined) porQue.push(t('suspendedByCap.outOfReach'))
+    else if (suspendidas.wouldRestore !== undefined) porQue.push(t('suspendedByCap.outOfReach', { count: suspendidas.total }))
   }
 
   return (
