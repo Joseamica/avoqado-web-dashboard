@@ -117,6 +117,11 @@ describe('rutaDeRegresoDeGoogle', () => {
     '/%6Cogin',
     '/%2e/signup',
     '/%E0%A4%A',
+    '/venues//../login',
+    '/venues/x//y',
+    '/venues/./x',
+    '/venues/%2e%2e/login',
+    '/go/login',
     '/' + 'a'.repeat(2048),
   ])('rechaza lo que no es una pantalla del panel o vuelve a la entrada: %s', ruta => {
     expect(rutaDeRegresoDeGoogle(ruta)).toBeNull()

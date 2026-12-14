@@ -130,15 +130,15 @@ export const GOOGLE_RETURN_KEY = 'avoqado_google_purchase_return'
 export function rutaDeRegresoDeGoogle(value: string | null): string | null {
   if (!value || value.length > 2048 || !value.startsWith('/') || value.startsWith('//')) return null
   for (const c of value) if (c === '\\' || c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) return null
-  // La ruta como la verá el enrutador (`/./login`, `/x/../auth`, `%6Cogin`), no el texto tal cual (Codex r1 #2).
+  // La ruta como la verá el enrutador: sin `//` ni segmentos `.`/`..` (que la mueven a otra), y nunca la entrada ni su alias
+  // `/go/login` (Codex r1 #2 y r2 #1). Las ligas del panel nunca traen eso.
   let ruta: string
   try {
-    const url = new URL(value, 'https://panel.invalid')
-    if (url.origin !== 'https://panel.invalid') return null
-    ruta = decodeURIComponent(url.pathname)
+    ruta = decodeURIComponent(value.split(/[?#]/)[0])
   } catch {
     return null
   }
-  if (/^\/(?:login|signup|auth)(?:\/|$)/i.test(ruta)) return null
+  if (ruta.includes('//') || ruta.split('/').some(s => s === '.' || s === '..')) return null
+  if (/^\/(?:go\/)?(?:login|signup|auth)(?:\/|$)/i.test(ruta)) return null
   return value
 }
