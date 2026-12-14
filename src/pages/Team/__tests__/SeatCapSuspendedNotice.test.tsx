@@ -230,41 +230,40 @@ describe('SeatCapSuspendedNotice', () => {
     expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled()
   })
 
-  it('🔴 sin cupo en la respuesta, el botón espera la relectura y manda sólo a quien sigue apagada (Codex c11 #2)', async () => {
+  it('🔴 sin cupo en la respuesta el botón no espera la relectura: volver a tocar es seguro y la ventana dice quién ya había vuelto (parada 7)', async () => {
     m.access = { role: 'MANAGER', permisos: ['teams:update'] }
-    m.reactivar.mockResolvedValue({
-      restored: ['sv-ana'],
-      notRestored: [{ id: 'sv-beto', reason: 'OUT_OF_REACH' }],
-      cap: null,
-      remaining: 0,
-    })
-    let releer: (v: SeatStatus) => void = () => {}
-    const leer = vi.fn().mockReturnValue(new Promise<SeatStatus>(r => (releer = r)))
+    m.reactivar
+      .mockResolvedValueOnce({ restored: ['sv-ana'], notRestored: [{ id: 'sv-beto', reason: 'OUT_OF_REACH' }], cap: null, remaining: 0 })
+      .mockResolvedValueOnce({
+        restored: [],
+        notRestored: [
+          { id: 'sv-ana', reason: 'NOT_SUSPENDED' },
+          { id: 'sv-beto', reason: 'OUT_OF_REACH' },
+        ],
+        cap: null,
+        remaining: 0,
+      })
+    const leer = vi.fn().mockReturnValue(new Promise<SeatStatus>(() => {})) // la relectura no llega
     pintarComoEquipo(estado(null, 1), leer)
     await volver()
     await act(async () => new Promise(r => setTimeout(r, 600))) // pasa el candado del doble clic
     act(() => fireEvent.click(screen.getByRole('button', { name: 'Entendido' })))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).toBeDisabled())
-    await act(async () => releer(estado(null, 2, [beto])))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled()
     await act(async () => new Promise(r => setTimeout(r, 600))) // pasa el candado de «Entendido»
     await volver()
     expect(m.reactivar).toHaveBeenCalledTimes(2)
-    expect(m.reactivar).toHaveBeenLastCalledWith('v1', ['sv-beto'])
+    await waitFor(() => expect(screen.getByText(/Ana Ruiz ya no estaba en esta lista: ya había vuelto/)).toBeInTheDocument())
   })
 
-  it('🔴 sin respuesta (504) el botón espera la relectura y se prende cuando llega (Codex c12 #4)', async () => {
+  it('🔴 tras un 504 se puede volver a tocar enseguida, sin esperar la relectura (parada 7)', async () => {
     m.reactivar.mockRejectedValue({ response: { status: 504 } })
-    let releer: (v: SeatStatus) => void = () => {}
-    const leer = vi.fn().mockReturnValue(new Promise<SeatStatus>(r => (releer = r)))
+    const leer = vi.fn().mockReturnValue(new Promise<SeatStatus>(() => {}))
     pintarComoEquipo(estado(null, 1), leer)
     await volver()
     await waitFor(() =>
       expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No supimos si volvieron. Revisa la lista en un momento.' })),
     )
-    expect(screen.getByRole('button', { name: 'Volver a activarlas' })).toBeDisabled()
-    await act(async () => releer(estado(null, 1, [beto])))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled()
   })
 
   it('🔴 una respuesta tardía no pisa una lectura que el SERVIDOR empezó después: no sale «Mejora tu plan» con lugar (Codex c11 #3)', async () => {

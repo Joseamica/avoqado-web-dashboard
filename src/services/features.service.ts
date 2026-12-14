@@ -467,8 +467,7 @@ export interface DowngradePreview {
 
 /** Get the venue's seat-cap status (drives the invite paywall). */
 export const getVenueSeatStatus = async (venueId: string): Promise<SeatStatus> => {
-  // Con tope: el aviso de Equipo espera esta lectura tras un «Volver a activarlas» sin confirmar, y no puede esperarla para siempre.
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/seat-status`, { timeout: 15_000 })
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/seat-status`)
   return response.data.data
 }
 

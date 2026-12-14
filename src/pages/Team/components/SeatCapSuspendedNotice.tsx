@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useIsFetching, useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Sparkles, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -76,11 +76,8 @@ export function SeatCapSuspendedNotice({
   // sigue apagado.
   const claveDelEnvio = ['seatCapReactivate', venueId]
   const mandando = useIsMutating({ mutationKey: claveDelEnvio }) > 0
-  // Si no se supo cómo quedó (la respuesta no trajo el cupo, o no hubo respuesta), el botón espera a que la lista se vuelva a
-  // leer para no mandar otra vez a quien ya volvió (Codex c11 #2, c12 #4). La lectura tiene tope (features.service): nunca
-  // se queda apagado para siempre (Codex c11 #1).
-  const [porConfirmar, setPorConfirmar] = useState(false)
-  const leyendoCupo = useIsFetching({ queryKey: ['seatStatus', venueId] }) > 0
+  // El botón sólo espera al envío, nunca a la relectura de la lista (parada 7): volver a tocar es seguro porque el SERVIDOR no
+  // prende a nadie dos veces y la ventana dice quién ya había vuelto.
   // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece después («Entendido»).
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
@@ -112,11 +109,10 @@ export function SeatCapSuspendedNotice({
         })
       }
       // El aviso de atrás se pinta con el cupo que contestó el SERVIDOR, salvo que ya haya una lectura que él empezó después (una
-      // que siga en camino se cancela y se pide otra). Si no lo mandó (uno anterior, o su lectura falló), sólo se vuelve a leer y
-      // el botón espera esa lectura. Nada se calcula en el panel (Codex c12).
+      // que siga en camino se cancela y se pide otra). Si no lo mandó (uno anterior, o su lectura falló), sólo se vuelve a leer.
+      // Nada se calcula en el panel (Codex c12).
       await queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
       if (cupoNuevo) queryClient.setQueryData<SeatStatus>(['seatStatus', venueId], antes => laMasNueva(antes, cupoNuevo))
-      setPorConfirmar(!cupoNuevo)
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       onRestored()
@@ -128,7 +124,6 @@ export function SeatCapSuspendedNotice({
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       const sinRespuesta = !error?.response || [502, 503, 504].includes(error.response.status)
-      setPorConfirmar(sinRespuesta)
       toast({
         title: sinRespuesta ? t('suspendedByCap.unknownToast') : error.response.data?.message || t('suspendedByCap.errorToast'),
         variant: 'destructive',
@@ -197,8 +192,8 @@ export function SeatCapSuspendedNotice({
               <Button
                 data-tour="team-seatcap-reactivate"
                 className="cursor-pointer"
-                disabled={mandando || (porConfirmar && leyendoCupo) || !!ventana?.abierta}
-                aria-busy={mandando || (porConfirmar && leyendoCupo)}
+                disabled={mandando || !!ventana?.abierta}
+                aria-busy={mandando}
                 onClick={() =>
                   void conCandado(() => {
                     setVentana({ abierta: true, resultado: null })
