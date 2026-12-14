@@ -81,10 +81,13 @@ function coerceNullableNumber(value: unknown): number | null | undefined {
 // que cambia la zona horaria no se queda trabado por un código postal vacío en un campo apagado (no se manda: no cambió).
 // Codex r5 #4: dirección, ciudad, estado y código postal son opcionales, como en el alta de la sucursal (onboarding.schema.ts): una
 // sucursal que nació sin ellos se puede renombrar sin inventarlos. Facturación revisa el código postal en su propia lista.
-const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true) =>
+// Codex r7 #2: el nombre que ya estaba guardado pasa aunque sea corto (el alta acepta dos letras); la regla sólo frena uno nuevo.
+const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true, nombreGuardado = '') =>
   z.object({
     // Required fields
-    name: puedeEditarDatos ? z.string().min(3, { message: t('edit.validation.nameMin') }) : z.string(),
+    name: puedeEditarDatos
+      ? z.string().refine(v => v.length >= 3 || (nombreGuardado !== '' && v === nombreGuardado), { message: t('edit.validation.nameMin') })
+      : z.string(),
     address: z.string(),
     city: z.string(),
     state: z.string(),
@@ -195,7 +198,7 @@ export default function BasicInfo() {
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<BasicInfoFormValues>({
-    resolver: zodResolver(basicInfoFormSchema(t, canDatos)),
+    resolver: zodResolver(basicInfoFormSchema(t, canDatos, venue?.name ?? '')),
     defaultValues: {
       name: '',
       address: '',

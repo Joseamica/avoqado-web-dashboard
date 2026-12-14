@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   permisos: [] as string[],
   role: 'MANAGER' as string,
   cp: '77500' as string,
+  nombre: 'Smoke Shop' as string,
   kyc: null as null | string,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
   toast: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock('@/api', () => ({
     get: async () => ({
       data: {
         id: 'v1',
-        name: 'Smoke Shop',
+        name: h.nombre,
         address: 'Centro',
         city: 'Cancún',
         state: 'Quintana Roo',
@@ -182,6 +183,33 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     } finally {
       h.cp = '77500'
     }
+  })
+
+  // Codex r7 #2: el alta acepta nombres de dos letras; corregir otro dato no obliga a cambiar un nombre que nadie tocó.
+  it('🔴 con un nombre de dos letras ya guardado, el GERENTE con la casilla guarda la ciudad', async () => {
+    h.put.mockClear()
+    h.nombre = 'MR'
+    try {
+      await abrir(['venues:read', 'venues:edit-info'])
+      const ciudad = screen.getByPlaceholderText('edit.placeholders.city')
+      await userEvent.clear(ciudad)
+      await userEvent.type(ciudad, 'Mérida')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ city: 'Mérida' })
+    } finally {
+      h.nombre = 'Smoke Shop'
+    }
+  })
+
+  it('un nombre NUEVO de menos de 3 letras sí se rechaza y no se manda nada', async () => {
+    h.put.mockClear()
+    const nombre = await abrir(['venues:read', 'venues:edit-info'])
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'AB')
+    h.acciones!.onSave()
+    expect(await screen.findByText('edit.validation.nameMin')).toBeTruthy()
+    expect(h.put).not.toHaveBeenCalled()
   })
 
   it('🔴 «Reenviar Documentos» del aviso de KYC rechazado sólo lo ve quien entra a Documentación (Codex r2 #7)', async () => {

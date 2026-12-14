@@ -174,6 +174,29 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     }
   })
 
+  // Codex r7 #2: la portada vieja con liga inválida tampoco frena a quien SÍ puede editarla, si no la toca.
+  it('🔴 una portada vieja con liga inválida no frena al GERENTE con la casilla que sólo cambia el sitio web', async () => {
+    h.portada = 'portada-sin-https.png'
+    try {
+      await abrir(['venues:read', 'venues:edit-info'])
+      await userEvent.type(screen.getByPlaceholderText('edit.placeholders.website'), 'https://mi-sucursal.mx')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ website: 'https://mi-sucursal.mx' })
+    } finally {
+      h.portada = ''
+    }
+  })
+
+  it('una liga de portada NUEVA inválida sí se rechaza y no se manda nada', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const liga = screen.getByPlaceholderText("https://cdn.tu-marca.com/hero.jpg")
+    await userEvent.type(liga, 'no-es-liga')
+    h.acciones!.onSave()
+    expect(await screen.findByText('Debe ser una URL válida (https://…)')).toBeInTheDocument()
+    expect(h.put).not.toHaveBeenCalled()
+  })
+
   it('🔴 una portada vieja con liga inválida (campo apagado) no frena al ADMIN sin la casilla (Codex r4 #3)', async () => {
     h.portada = 'portada-sin-https.png'
     try {

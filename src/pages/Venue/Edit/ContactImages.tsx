@@ -27,7 +27,7 @@ import { storage, buildStoragePath } from '@/firebase'
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage'
 import { getCroppedImgWithRotation, analyzeImageContrast } from '@/utils/cropImage'
 
-const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: boolean) =>
+const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: boolean, portadaGuardada = '') =>
   z.object({
     // hz:a3cf9914:D31 (Codex r6 #3): opcional, como en el alta de la sucursal: una sucursal sin teléfono guarda su sitio o su portada.
     phone: z.string(),
@@ -35,10 +35,14 @@ const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: b
     email: puedeCambiarElCorreo ? z.string().email({ message: 'Debe ser un email válido.' }) : z.string(),
     website: z.string().nullable().optional(),
     logo: z.string().nullable().optional(),
-    // Codex r4 #3: la portada apagada no frena el guardado del correo aunque traiga una liga vieja inválida.
-    heroImageUrl: puedeEditarDatos
-      ? z.string().url({ message: 'Debe ser una URL válida (https://…)' }).or(z.literal('')).nullable().optional()
-      : z.string().nullable().optional(),
+    // Codex r4 #3 y r7 #2: una liga vieja inválida que nadie tocó no frena el guardado (ni apagada ni prendida); sólo se revisa una nueva.
+    heroImageUrl: z
+      .string()
+      .nullable()
+      .optional()
+      .refine(v => !puedeEditarDatos || !v || v === portadaGuardada || z.string().url().safeParse(v).success, {
+        message: 'Debe ser una URL válida (https://…)',
+      }),
     primaryColor: z.string().nullable().optional(),
     secondaryColor: z.string().nullable().optional(),
     latitude: z.number().nullable().optional(),
@@ -110,7 +114,7 @@ export default function ContactImages() {
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<ContactImagesFormValues>({
-    resolver: zodResolver(esquemaDelFormulario(canManage, canEdit)),
+    resolver: zodResolver(esquemaDelFormulario(canManage, canEdit, venue?.heroImageUrl || '')),
     defaultValues: {
       phone: '',
       email: '',
