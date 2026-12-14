@@ -494,7 +494,7 @@ export default function InviteAccept() {
             <CardDescription>
               {t(
                 'existsInDifferentOrg.description',
-                'Este email ya está registrado en otra organización. Por favor, contacta a soporte si necesitas acceso a múltiples organizaciones.',
+                'Este email ya está registrado en otro negocio. Por favor, contacta a soporte si necesitas acceso a múltiples negocios.',
               )}
             </CardDescription>
           </CardHeader>

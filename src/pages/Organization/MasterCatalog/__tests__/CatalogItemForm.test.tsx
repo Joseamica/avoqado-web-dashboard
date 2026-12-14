@@ -25,10 +25,10 @@ describe('CatalogItemForm', () => {
     fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: 'Botella de 1 litro' } })
     fireEvent.change(screen.getByLabelText('URL de imagen'), { target: { value: 'https://example.com/agave.png' } })
     fireEvent.change(screen.getByLabelText('Presentación'), { target: { value: '1 L' } })
-    fireEvent.change(screen.getByLabelText('Tipo de artículo'), { target: { value: 'PREPARED_DISH' } })
+    fireEvent.change(screen.getByLabelText('Clase de producto'), { target: { value: 'PREPARED_DISH' } })
     fireEvent.change(screen.getByLabelText('Precio de venta'), { target: { value: '120.00' } })
     fireEvent.change(screen.getByLabelText('Costo de compra'), { target: { value: '80.00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar artículo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -61,14 +61,14 @@ describe('CatalogItemForm', () => {
     fireEvent.change(screen.getByLabelText('Presentación'), { target: { value: '1 kg' } })
     fireEvent.change(screen.getByLabelText('Precio de venta'), { target: { value: '300.00' } })
     fireEvent.change(screen.getByLabelText('Costo de compra'), { target: { value: '180.00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar artículo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
     const command = onSubmit.mock.calls[0][0]
     expect(command).not.toHaveProperty('taxRate')
     expect(command).not.toHaveProperty('objetoImp')
   })
 
-  it('D15: editar un artículo cuyo detalle trae IVA no lo vuelve a mandar', () => {
+  it('D15: editar un producto cuyo detalle trae IVA no lo vuelve a mandar', () => {
     const onSubmit = vi.fn()
     const initialItem = {
       id: 'item-1',
@@ -117,7 +117,7 @@ describe('CatalogItemForm', () => {
     } as unknown as CatalogItemDetail
     render(<CatalogItemForm references={references} initialItem={initialItem} onSubmit={onSubmit} isSubmitting={false} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar artículo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
     const command = onSubmit.mock.calls[0][0]
     expect(command).toMatchObject({ name: 'Café en grano' })
@@ -143,7 +143,7 @@ describe('CatalogItemForm', () => {
   it('connects validation errors to the invalid field for assistive technology', () => {
     render(<CatalogItemForm references={references} onSubmit={vi.fn()} isSubmitting={false} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar artículo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
     expect(screen.getByLabelText('SKU corporativo')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('SKU corporativo')).toHaveAccessibleDescription()

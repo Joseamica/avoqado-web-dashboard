@@ -1166,7 +1166,7 @@ export default function Payments() {
             title={t('title')}
             className="text-xl font-semibold"
             tooltip={t('info.list', {
-              defaultValue: 'Historial de pagos del venue con filtros, estado y acceso al detalle.',
+              defaultValue: 'Historial de pagos de la sucursal con filtros, estado y acceso al detalle.',
             })}
           />
           <p className="text-sm text-muted-foreground">

@@ -84,7 +84,7 @@ export function SuperadminPlanControl({ venueId, venueName, planState }: Superad
     onSuccess: (_state, value) => {
       invalidatePlanQueries()
       toast({
-        title: value ? 'Venue marcado como legacy (grandfathered)' : 'Venue removido de legacy',
+        title: value ? 'Sucursal marcada como legacy (grandfathered)' : 'Sucursal quitada de legacy',
         description: value
           ? 'Operará sin paywalls ni límite de usuarios.'
           : 'Entrará al modelo de planes: cap de 2 usuarios en Free y paywalls Pro/Premium.',
@@ -173,7 +173,7 @@ export function SuperadminPlanControl({ venueId, venueName, planState }: Superad
       {/* Toggle Grandfathered */}
       <div className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50 border border-input">
         <div>
-          <p className="text-sm font-medium">Venue legacy (grandfathered)</p>
+          <p className="text-sm font-medium">Sucursal legacy (grandfathered)</p>
           <p className="text-xs text-muted-foreground">Exento de TODA la monetización por planes: sin paywalls y sin cap de usuarios.</p>
         </div>
         <Switch

@@ -215,7 +215,7 @@
       "desc": "El nombre de quien hizo la venta."
     },
     "items": {
-      "label": "Artículos",
+      "label": "Productos",
       "desc": "Qué compró tu cliente, con cantidad y precio. La ley lo pide."
     },
     "totals": {
@@ -274,7 +274,7 @@
     },
     "locks": {
       "title": "🔒 Por qué hay piezas que no puedes quitar",
-      "description": "Algunas traen candado: <b>se pueden mover, pero no quitar</b>. La letra dice por qué, y son tres razones distintas:<br/><br/>• <b>L</b> — lo exige la ley (tu RFC, los artículos, el total)<br/>• <b>O</b> — lo necesita tu operación (el pago, el vale de barra)<br/>• <b>P</b> — es de Avoqado<br/><br/>Pasa el cursor por encima y te lo dice."
+      "description": "Algunas traen candado: <b>se pueden mover, pero no quitar</b>. La letra dice por qué, y son tres razones distintas:<br/><br/>• <b>L</b> — lo exige la ley (tu RFC, los productos, el total)<br/>• <b>O</b> — lo necesita tu operación (el pago, el vale de barra)<br/>• <b>P</b> — es de Avoqado<br/><br/>Pasa el cursor por encima y te lo dice."
     },
     "paper": {
       "title": "El papel, a tamaño real",

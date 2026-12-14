@@ -307,7 +307,7 @@ export default function InventorySummary() {
     () => [
       {
         accessorKey: 'name',
-        header: 'Artículo',
+        header: 'Producto',
         cell: ({ row }) => {
           const item = row.original
           const isLowStock = estaBaja(item)
@@ -495,7 +495,7 @@ export default function InventorySummary() {
     () => [
       {
         accessorKey: 'name',
-        header: 'Artículo',
+        header: 'Producto',
         cell: ({ row }) => {
           const item = row.original
           const stock = Number(item.availableQuantity || 0)
@@ -751,7 +751,7 @@ export default function InventorySummary() {
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Artículos e Ingredientes
+              Productos e insumos
               {!physicalLoadFailed && <span className="ml-1.5 text-xs opacity-60">{filteredPhysicalRows.length}</span>}
               {activeTab === 'physical' && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />

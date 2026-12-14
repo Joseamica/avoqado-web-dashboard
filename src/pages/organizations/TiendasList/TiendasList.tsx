@@ -131,7 +131,7 @@ const TiendasList: React.FC = () => {
           </h1>
           <p className="text-muted-foreground">
             {t('organization:tiendas.subtitle', {
-              defaultValue: 'Gestiona todas las tiendas de tu organización',
+              defaultValue: 'Gestiona todas las tiendas de tu negocio',
             })}
           </p>
         </div>
@@ -269,7 +269,7 @@ const TiendasList: React.FC = () => {
                     defaultValue: 'Intenta con otro término de búsqueda',
                   })
                 : t('organization:tiendas.noStoresDesc', {
-                    defaultValue: 'Las tiendas de tu organización aparecerán aquí',
+                    defaultValue: 'Las tiendas de tu negocio aparecerán aquí',
                   })}
             </p>
           </div>

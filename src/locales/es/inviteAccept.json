@@ -83,16 +83,16 @@
     "accepting": "Aceptando invitación...",
     "note": "Esto agregará el equipo a tu cuenta existente",
     "successTitle": "Invitacion aceptada",
-    "successDescription": "Invitacion aceptada. Redirigiendo al nuevo local..."
+    "successDescription": "Invitacion aceptada. Redirigiendo a la nueva sucursal..."
   },
   "existsInDifferentOrg": {
     "title": "Cuenta ya registrada",
-    "description": "Este email ya está registrado en otra organización. Por favor, contacta a soporte si necesitas acceso a múltiples organizaciones."
+    "description": "Este email ya está registrado en otro negocio. Por favor, contacta a soporte si necesitas acceso a múltiples negocios."
   },
   "existingAccount": {
     "title": "¡Ya tienes cuenta!",
-    "description": "Ya tienes una cuenta en esta organización. Inicia sesión para aceptar la invitación y unirte al nuevo venue.",
-    "verifyDescription": "Ingresa tu contraseña para verificar tu identidad y unirte al nuevo venue.",
+    "description": "Ya tienes una cuenta en este negocio. Inicia sesión para aceptar la invitación y unirte a la nueva sucursal.",
+    "verifyDescription": "Ingresa tu contraseña para verificar tu identidad y unirte a la nueva sucursal.",
     "acceptButton": "Verificar y aceptar invitación",
     "loginMessage": "Inicia sesión para aceptar la invitación",
     "loginButton": "Iniciar sesión y aceptar"

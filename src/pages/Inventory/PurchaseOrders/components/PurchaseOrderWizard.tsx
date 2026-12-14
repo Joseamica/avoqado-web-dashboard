@@ -98,7 +98,7 @@ const orderItemSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Un renglón no puede ser insumo y producto a la vez', path: ['rawMaterialId'] })
     }
     if (!insumo && !producto) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Selecciona un artículo', path: ['rawMaterialId'] })
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Selecciona un producto o insumo', path: ['rawMaterialId'] })
     }
     if (producto && item.presentationName) {
       ctx.addIssue({
@@ -131,7 +131,7 @@ const purchaseOrderSchema = z.object({
     })
     .optional(),
   notes: z.string().optional(),
-  items: z.array(orderItemSchema).min(1, 'Agrega al menos un artículo'),
+  items: z.array(orderItemSchema).min(1, 'Agrega al menos un producto'),
 })
 
 type PurchaseOrderFormValues = z.infer<typeof purchaseOrderSchema>

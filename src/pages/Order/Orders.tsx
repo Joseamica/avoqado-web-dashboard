@@ -797,7 +797,7 @@ export default function Orders() {
                   setProductsDialogOrder(row.original)
                 }}
               >
-                {t('columns.productsCount', { count, defaultValue: `${count} artículos` })}
+                {t('columns.productsCount', { count, defaultValue: `${count} productos` })}
               </Button>
             </div>
           )
@@ -1136,7 +1136,7 @@ export default function Orders() {
           title={t('title')}
           className="text-xl font-semibold"
           tooltip={t('info.list', {
-            defaultValue: 'Consulta y filtra las ordenes del venue, con acceso al detalle y exportacion.',
+            defaultValue: 'Consulta y filtra las ventas de la sucursal, con acceso al detalle y exportación.',
           })}
         />
         <div className="flex flex-wrap items-center gap-2 shrink-0">

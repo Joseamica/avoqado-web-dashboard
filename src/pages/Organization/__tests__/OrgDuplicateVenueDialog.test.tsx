@@ -314,9 +314,9 @@ describe('el diálogo «Duplicar tienda»', () => {
   })
 
   it.each([
-    [403, 'module_disabled', 'Esta función no está prendida para tu organización.'],
+    [403, 'module_disabled', 'Esta función no está prendida para tu negocio.'],
     [400, 'VENUE_NAME_TAKEN', 'Ya hay una tienda con ese nombre o número. Cámbialo e inténtalo de nuevo.'],
-    [400, 'SUPERVISOR_NOT_IN_ORG', 'Ese supervisor ya no es de tu organización. Elige a otro.'],
+    [400, 'SUPERVISOR_NOT_IN_ORG', 'Ese supervisor ya no es de tu negocio. Elige a otro.'],
     [400, 'TEMPLATE_NOT_ACTIVE', 'La tienda modelo ya no está activa. Elige otra.'],
     [400, 'TEMPLATE_HAS_PAID_PLAN', 'La tienda modelo tiene un plan de pago, y no se puede copiar. Elige otra.'],
   ])('🔴 un %s %s muestra su texto propio sin cerrar el diálogo', async (status, code, texto) => {

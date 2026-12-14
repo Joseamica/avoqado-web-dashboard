@@ -508,7 +508,7 @@ function TeamsContent() {
     (member: TeamMember) => {
       if (!staffInfo?.role) return false
       if (!can('teams:update')) return false
-      const rango = member.effectiveRole ?? member.role // la dueña de la organización cuenta como DUEÑO (hz:4f44541a:D3)
+      const rango = member.effectiveRole ?? member.role // la dueña del negocio cuenta como DUEÑO (hz:4f44541a:D3)
       if (rango === StaffRole.OWNER) return false
       return canModifyRole(staffInfo.role, rango)
     },

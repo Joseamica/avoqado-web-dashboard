@@ -221,10 +221,10 @@ async function abrirProductos(page: Page) {
   await expect(page.getByRole('button', { name: 'Nuevo producto' })).toBeVisible({ timeout: 20_000 })
 }
 
-/** «Nuevo producto» → «Artículo Regular» → «Siguiente» → el asistente. */
+/** «Nuevo producto» → «Producto regular» → «Siguiente» → el asistente. */
 async function abrirAsistente(page: Page) {
   await page.getByRole('button', { name: 'Nuevo producto' }).click()
-  await page.getByRole('button', { name: /Artículo Regular/i }).click()
+  await page.getByRole('button', { name: /Producto regular/i }).click()
   await page.getByRole('button', { name: /Siguiente/i }).click()
   await expect(page.locator('input#name')).toBeVisible({ timeout: 10_000 })
 }

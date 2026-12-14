@@ -90,7 +90,7 @@ export const lectoresDelCatalogo = (venueId: string) => [
   ['products', venueId], // lista, familias (detalle, archivadas, sugerencias), Stock de productos, Resumen de existencias
   ['product', venueId], // ficha /menumaker/products/:id
   ['product-detail', venueId], // asistente de producto en modo edición
-  ['salesByItem', 'report', { venueId }], // Ventas por artículo (el negocio va dentro de los filtros)
+  ['salesByItem', 'report', { venueId }], // Ventas por producto (el negocio va dentro de los filtros)
   ['chart', 'best-selling-products', venueId], // Más vendidos del inicio
   ['printRouting', venueId], // Ruteo de impresoras
   ['products-with-recipes', venueId], // Recetas (nombres de las variantes)

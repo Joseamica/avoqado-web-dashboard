@@ -207,7 +207,7 @@ function Layer1Tab({ data }: { data: ReportData['layer1'] }) {
       {/* Venue summary table */}
       {data.venueSummaries.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-foreground mb-2">Resumen por Venue</h3>
+          <h3 className="text-sm font-semibold text-foreground mb-2">Resumen por sucursal</h3>
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-xs text-foreground">
               <thead className="bg-muted text-muted-foreground uppercase">
@@ -324,7 +324,7 @@ function Layer2Tab({ data }: { data: ReportData['layer2'] }) {
       {/* Venue breakdown table */}
       {data.venueBreakdown.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-foreground mb-2">Resumen por Venue</h3>
+          <h3 className="text-sm font-semibold text-foreground mb-2">Resumen por sucursal</h3>
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-xs text-foreground">
               <thead className="bg-muted text-muted-foreground uppercase">

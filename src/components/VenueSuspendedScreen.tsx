@@ -34,9 +34,9 @@ export function VenueSuspendedScreen({
       case 'SUSPENDED':
         return {
           icon: AlertTriangle,
-          title: t('venueSuspended.title', { defaultValue: 'Establecimiento Suspendido' }),
+          title: t('venueSuspended.title', { defaultValue: 'Sucursal suspendida' }),
           description: t('venueSuspended.description', {
-            defaultValue: 'Este establecimiento ha sido suspendido temporalmente.',
+            defaultValue: 'Esta sucursal ha sido suspendida temporalmente.',
           }),
           gradientFrom: 'from-amber-500',
           gradientTo: 'to-orange-600',
@@ -49,7 +49,7 @@ export function VenueSuspendedScreen({
           icon: Ban,
           title: t('venueSuspended.adminTitle', { defaultValue: 'Suspendido por Administrador' }),
           description: t('venueSuspended.adminDescription', {
-            defaultValue: 'Este establecimiento ha sido suspendido por el administrador de la plataforma.',
+            defaultValue: 'Esta sucursal ha sido suspendida por el administrador de la plataforma.',
           }),
           gradientFrom: 'from-red-500',
           gradientTo: 'to-rose-600',
@@ -60,9 +60,9 @@ export function VenueSuspendedScreen({
       case 'CLOSED':
         return {
           icon: XCircle,
-          title: t('venueSuspended.closedTitle', { defaultValue: 'Establecimiento Cerrado' }),
+          title: t('venueSuspended.closedTitle', { defaultValue: 'Sucursal cerrada' }),
           description: t('venueSuspended.closedDescription', {
-            defaultValue: 'Este establecimiento ha sido cerrado permanentemente.',
+            defaultValue: 'Esta sucursal ha sido cerrada permanentemente.',
           }),
           gradientFrom: 'from-slate-500',
           gradientTo: 'to-slate-600',
@@ -130,7 +130,7 @@ export function VenueSuspendedScreen({
                   ) : (
                     <>
                       <RefreshCw className="mr-2 h-4 w-4" />
-                      {t('venueSuspended.reactivate', { defaultValue: 'Reactivar Establecimiento' })}
+                      {t('venueSuspended.reactivate', { defaultValue: 'Reactivar sucursal' })}
                     </>
                   )}
                 </Button>
@@ -156,7 +156,7 @@ export function VenueSuspendedScreen({
               {otherVenuesAvailable && (
                 <Button variant="ghost" className="w-full text-muted-foreground" asChild>
                   <Link to="/venues">
-                    {t('venueSuspended.selectOther', { defaultValue: 'Seleccionar otro establecimiento' })}
+                    {t('venueSuspended.selectOther', { defaultValue: 'Seleccionar otra sucursal' })}
                   </Link>
                 </Button>
               )}
