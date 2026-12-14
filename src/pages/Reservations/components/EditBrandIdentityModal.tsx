@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Calendar as CalendarIcon, ImageIcon, Loader2, Pencil, Trash2, Upload, Users as UsersIcon } from 'lucide-react'
+import {
+  ArrowLeft,
+  Calendar as CalendarIcon,
+  ImageIcon,
+  Loader2,
+  Pencil,
+  Trash2,
+  Upload,
+  Users as UsersIcon,
+} from 'lucide-react'
 import api from '@/api'
 import { storage, buildStoragePath } from '@/firebase'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
@@ -145,13 +154,18 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
           className="rounded-full"
           data-tour="brand-identity-complete"
         >
-          {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-          {t('onlineBooking.brandIdentity.complete')}
+        {saveMutation.isPending ? (
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        ) : null}
+        {t('onlineBooking.brandIdentity.complete')}
         </Button>
       </>
     )
 
-  const title = step === 1 ? t('onlineBooking.brandIdentity.step1Title') : t('onlineBooking.brandIdentity.step2Title')
+  const title =
+    step === 1
+      ? t('onlineBooking.brandIdentity.step1Title')
+      : t('onlineBooking.brandIdentity.step2Title')
 
   // FullScreenModal renders a fixed close button on the left of its header.
   // For step 2 we want a back arrow there instead — we fake that by passing
@@ -159,7 +173,13 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
   // wrapper inside the content area. Since FullScreenModal owns the header,
   // we instead expose a back affordance inside the page content for step 2.
   return (
-    <FullScreenModal open={open} onClose={onClose} title={title} actions={headerActions} contentClassName={step === 2 ? 'bg-muted/30' : ''}>
+    <FullScreenModal
+      open={open}
+      onClose={onClose}
+      title={title}
+      actions={headerActions}
+      contentClassName={step === 2 ? 'bg-muted/30' : ''}
+    >
       {(!lecturaLista || falloDeCarga(venueQuery)) && (
         <div className="mx-auto max-w-2xl px-4 pt-6">
           <AvisoDeCarga query={venueQuery} hayDatos={lecturaLista} />
@@ -177,11 +197,11 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
             else setLogoSmall(url)
             setDirty(true)
           }}
-          onHeroChange={url => {
+          onHeroChange={(url) => {
             setHeroImageUrl(url)
             setDirty(true)
           }}
-          onColorChange={c => {
+          onColorChange={(c) => {
             setPrimaryColor(c)
             setDirty(true)
           }}
@@ -198,11 +218,11 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
           venueSlug={venueSlug ?? null}
           onBack={() => setStep(1)}
           onPreviewModeChange={setPreviewMode}
-          onHeroChange={url => {
+          onHeroChange={(url) => {
             setHeroImageUrl(url)
             setDirty(true)
           }}
-          onColorChange={c => {
+          onColorChange={(c) => {
             setPrimaryColor(c)
             setDirty(true)
           }}
@@ -245,8 +265,12 @@ function Step1Content({
   const { t } = useTranslation('reservations')
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:py-14">
-      <h2 className="text-2xl font-semibold tracking-tight">{t('onlineBooking.brandIdentity.step1Heading')}</h2>
-      <p className="mt-3 text-sm text-muted-foreground">{t('onlineBooking.brandIdentity.step1Description')}</p>
+      <h2 className="text-2xl font-semibold tracking-tight">
+        {t('onlineBooking.brandIdentity.step1Heading')}
+      </h2>
+      <p className="mt-3 text-sm text-muted-foreground">
+        {t('onlineBooking.brandIdentity.step1Description')}
+      </p>
 
       <div className="mt-8 space-y-4">
         <LogoUploadCard
@@ -255,7 +279,7 @@ function Step1Content({
           helper={t('onlineBooking.brandIdentity.logoFullHelper')}
           value={logoFull}
           venueSlug={venueSlug}
-          onChange={url => onLogoChange('logoFull', url)}
+          onChange={(url) => onLogoChange('logoFull', url)}
         />
         <LogoUploadCard
           slot="logo"
@@ -263,7 +287,7 @@ function Step1Content({
           helper={t('onlineBooking.brandIdentity.logoSmallHelper')}
           value={logoSmall}
           venueSlug={venueSlug}
-          onChange={url => onLogoChange('logo', url)}
+          onChange={(url) => onLogoChange('logo', url)}
         />
         {/* La portada también aquí: muchos negocios suben su logo como portada (Mindform, 18-nov) y, si sólo aparecía en
             el paso 2, al abrir la ventana parecía que no tenían ninguna imagen. Es el mismo valor que edita el paso 2. */}
@@ -328,7 +352,7 @@ function LogoUploadCard({ slot, label, helper, value, venueSlug, onChange }: Log
     task.on(
       'state_changed',
       () => {},
-      err => {
+      (err) => {
         console.error(err)
         setUploading(false)
         toast({
@@ -338,7 +362,7 @@ function LogoUploadCard({ slot, label, helper, value, venueSlug, onChange }: Log
         })
       },
       () => {
-        getDownloadURL(task.snapshot.ref).then(url => {
+        getDownloadURL(task.snapshot.ref).then((url) => {
           setUploading(false)
           onChange(url)
         })
@@ -373,7 +397,14 @@ function LogoUploadCard({ slot, label, helper, value, venueSlug, onChange }: Log
               <Trash2 className="h-4 w-4" />
             </Button>
           ) : null}
-          <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={onPick} disabled={uploading}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="rounded-full"
+            onClick={onPick}
+            disabled={uploading}
+          >
             {uploading ? (
               <>
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -420,7 +451,11 @@ function ColorCard({ label, helper, value, onChange }: ColorCardProps) {
     <div>
       <div className="flex items-center justify-between gap-4 rounded-2xl border border-input bg-card px-4 py-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="h-11 w-11 shrink-0 rounded-full border border-input" style={{ background: display }} aria-hidden />
+          <span
+            className="h-11 w-11 shrink-0 rounded-full border border-input"
+            style={{ background: display }}
+            aria-hidden
+          />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-foreground">{label}</p>
             <p className="font-mono text-xs text-muted-foreground">{display.toUpperCase()}</p>
@@ -431,7 +466,13 @@ function ColorCard({ label, helper, value, onChange }: ColorCardProps) {
             <ColorPicker value={value} onChange={onChange} placeholder="#6366F1" />
           </div>
         ) : (
-          <Button type="button" variant="ghost" size="icon" onClick={() => setOpen(true)} aria-label={label}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setOpen(true)}
+            aria-label={label}
+          >
             <Pencil className="h-4 w-4" />
           </Button>
         )}
@@ -489,7 +530,9 @@ function Step2Content({
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <p className="text-sm font-semibold">{t('onlineBooking.brandIdentity.adjust')}</p>
+          <p className="text-sm font-semibold">
+            {t('onlineBooking.brandIdentity.adjust')}
+          </p>
         </div>
 
         {/* Tabs — preview context only (citas vs clases). The brand values
@@ -499,11 +542,17 @@ function Step2Content({
             {t('onlineBooking.brandIdentity.previewContext')}
           </p>
           <div className="inline-flex items-center gap-1 rounded-full border border-input bg-muted/60 p-1">
-            <PreviewTabButton active={previewMode === 'appointments'} onClick={() => onPreviewModeChange('appointments')}>
+            <PreviewTabButton
+              active={previewMode === 'appointments'}
+              onClick={() => onPreviewModeChange('appointments')}
+            >
               <CalendarIcon className="mr-1.5 h-3.5 w-3.5" />
               {t('onlineBooking.brandIdentity.tabAppointments')}
             </PreviewTabButton>
-            <PreviewTabButton active={previewMode === 'classes'} onClick={() => onPreviewModeChange('classes')}>
+            <PreviewTabButton
+              active={previewMode === 'classes'}
+              onClick={() => onPreviewModeChange('classes')}
+            >
               <UsersIcon className="mr-1.5 h-3.5 w-3.5" />
               {t('onlineBooking.brandIdentity.tabClasses')}
             </PreviewTabButton>
@@ -512,13 +561,25 @@ function Step2Content({
 
         {/* Brand design controls */}
         <div className="space-y-5 px-6 py-6">
-          <p className="text-sm font-semibold">{t('onlineBooking.brandIdentity.brandDesign')}</p>
+          <p className="text-sm font-semibold">
+            {t('onlineBooking.brandIdentity.brandDesign')}
+          </p>
 
-          <HeroImageField value={heroImageUrl} venueSlug={venueSlug} onChange={onHeroChange} />
+          <HeroImageField
+            value={heroImageUrl}
+            venueSlug={venueSlug}
+            onChange={onHeroChange}
+          />
 
           <div className="space-y-2">
-            <p className="text-sm font-medium">{t('onlineBooking.brandIdentity.color')}</p>
-            <ColorPicker value={primaryColor} onChange={onColorChange} placeholder="#6366F1" />
+            <p className="text-sm font-medium">
+              {t('onlineBooking.brandIdentity.color')}
+            </p>
+            <ColorPicker
+              value={primaryColor}
+              onChange={onColorChange}
+              placeholder="#6366F1"
+            />
           </div>
         </div>
       </aside>
@@ -526,7 +587,13 @@ function Step2Content({
       {/* RIGHT — Preview pane */}
       <div className="relative flex-1 bg-muted/40 px-4 py-8 sm:px-8 lg:py-12">
         <div className="mx-auto max-w-md">
-          <BookingPagePreview venueName={venueName} accent={accent} heroImageUrl={heroImageUrl} logoSmall={logoSmall} mode={previewMode} />
+          <BookingPagePreview
+            venueName={venueName}
+            accent={accent}
+            heroImageUrl={heroImageUrl}
+            logoSmall={logoSmall}
+            mode={previewMode}
+          />
         </div>
       </div>
     </div>
@@ -536,14 +603,24 @@ function Step2Content({
 // ----------------------------------------------------------------------------
 // Preview tab button (pill-style per UI patterns rule)
 
-function PreviewTabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function PreviewTabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
         'inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition',
-        active ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
+        active
+          ? 'bg-foreground text-background'
+          : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
       )}
     >
       {children}
@@ -554,7 +631,15 @@ function PreviewTabButton({ active, onClick, children }: { active: boolean; onCl
 // ----------------------------------------------------------------------------
 // Hero image upload — Firebase Storage with size + type validation.
 
-function HeroImageField({ value, venueSlug, onChange }: { value: string; venueSlug: string | null; onChange: (url: string) => void }) {
+function HeroImageField({
+  value,
+  venueSlug,
+  onChange,
+}: {
+  value: string
+  venueSlug: string | null
+  onChange: (url: string) => void
+}) {
   const { t } = useTranslation('reservations')
   const { toast } = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -589,7 +674,7 @@ function HeroImageField({ value, venueSlug, onChange }: { value: string; venueSl
     task.on(
       'state_changed',
       () => {},
-      err => {
+      (err) => {
         console.error(err)
         setUploading(false)
         toast({
@@ -599,7 +684,7 @@ function HeroImageField({ value, venueSlug, onChange }: { value: string; venueSl
         })
       },
       () => {
-        getDownloadURL(task.snapshot.ref).then(url => {
+        getDownloadURL(task.snapshot.ref).then((url) => {
           setUploading(false)
           onChange(url)
         })
@@ -609,15 +694,28 @@ function HeroImageField({ value, venueSlug, onChange }: { value: string; venueSl
 
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">{t('onlineBooking.brandIdentity.heroPhoto')}</p>
+      <p className="text-sm font-medium">
+        {t('onlineBooking.brandIdentity.heroPhoto')}
+      </p>
       {value ? (
         <div className="space-y-2">
           <div className="overflow-hidden rounded-lg border border-input bg-muted">
             <img src={value} alt="" className="h-32 w-full object-cover" />
           </div>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" className="flex-1" onClick={onPick} disabled={uploading}>
-              {uploading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-1.5 h-3.5 w-3.5" />}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              onClick={onPick}
+              disabled={uploading}
+            >
+              {uploading ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="mr-1.5 h-3.5 w-3.5" />
+              )}
               {t('onlineBooking.brandIdentity.replace')}
             </Button>
             <Button
@@ -632,13 +730,34 @@ function HeroImageField({ value, venueSlug, onChange }: { value: string; venueSl
           </div>
         </div>
       ) : (
-        <Button type="button" variant="outline" size="sm" onClick={onPick} disabled={uploading} className="w-full">
-          {uploading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <ImageIcon className="mr-1.5 h-3.5 w-3.5" />}
-          {uploading ? t('onlineBooking.brandIdentity.uploading') : t('onlineBooking.brandIdentity.uploadHero')}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onPick}
+          disabled={uploading}
+          className="w-full"
+        >
+          {uploading ? (
+            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <ImageIcon className="mr-1.5 h-3.5 w-3.5" />
+          )}
+          {uploading
+            ? t('onlineBooking.brandIdentity.uploading')
+            : t('onlineBooking.brandIdentity.uploadHero')}
         </Button>
       )}
-      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onFileChange} />
-      <p className="text-xs text-muted-foreground">{t('onlineBooking.brandIdentity.heroHelper')}</p>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={onFileChange}
+      />
+      <p className="text-xs text-muted-foreground">
+        {t('onlineBooking.brandIdentity.heroHelper')}
+      </p>
     </div>
   )
 }
@@ -660,7 +779,9 @@ function BookingPagePreview({
   mode: PreviewMode
 }) {
   const { t } = useTranslation('reservations')
-  const headerBg = heroImageUrl ? undefined : `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 65%, #000))`
+  const headerBg = heroImageUrl
+    ? undefined
+    : `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 65%, #000))`
 
   return (
     <div className="relative rounded-3xl border border-input bg-card shadow-sm">
@@ -718,7 +839,15 @@ function BookingPagePreview({
   )
 }
 
-function PreviewServiceRow({ accent, title, subtitle }: { accent: string; title: string; subtitle: string }) {
+function PreviewServiceRow({
+  accent,
+  title,
+  subtitle,
+}: {
+  accent: string
+  title: string
+  subtitle: string
+}) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border border-input bg-background px-3 py-2.5">
       <div className="min-w-0">

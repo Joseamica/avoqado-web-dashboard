@@ -29,7 +29,9 @@ export function TrialStatusBanner() {
 
   // Get the ACTUAL role for this venue from allVenues (reliable source)
   // This avoids race condition where staffInfo.role might be a fallback value
-  const actualVenueRole = venueId ? allVenues.find(v => v.id === venueId)?.role : null
+  const actualVenueRole = venueId
+    ? allVenues.find(v => v.id === venueId)?.role
+    : null
 
   // Only fetch features for users with billing access (ADMIN and above)
   // CASHIER, WAITER, KITCHEN, HOST, VIEWER don't need to see trial status
@@ -37,7 +39,11 @@ export function TrialStatusBanner() {
   // ADMIN+ only: the trial banner reads venue FEATURES from a billing:subscriptions:read endpoint,
   // which MANAGER does NOT hold (MANAGER has features:read but not billing:*). Including MANAGER here
   // only produced a silent 403 that hid the banner anyway — so scope it to roles that can read it.
-  const canViewBilling = actualVenueRole && [StaffRole.SUPERADMIN, StaffRole.OWNER, StaffRole.ADMIN].includes(actualVenueRole as StaffRole)
+  const canViewBilling = actualVenueRole && [
+    StaffRole.SUPERADMIN,
+    StaffRole.OWNER,
+    StaffRole.ADMIN,
+  ].includes(actualVenueRole as StaffRole)
 
   // Fetch venue features on mount
   useEffect(() => {
@@ -137,16 +143,16 @@ export function TrialStatusBanner() {
         iconBg: 'from-red-600 via-orange-600 to-yellow-600 dark:from-red-500 dark:via-orange-500 dark:to-yellow-500',
       }
     : isWarning
-      ? {
-          gradient: 'from-orange-600 via-yellow-600 to-amber-600 dark:from-orange-700 dark:via-yellow-700 dark:to-amber-700',
-          icon: <Clock className="h-6 w-6 text-foreground" />,
-          iconBg: 'from-orange-600 via-yellow-600 to-amber-600 dark:from-orange-500 dark:via-yellow-500 dark:to-amber-500',
-        }
-      : {
-          gradient: 'from-blue-600 via-purple-600 to-indigo-600 dark:from-blue-700 dark:via-purple-700 dark:to-indigo-700',
-          icon: <Clock className="h-6 w-6 text-foreground" />,
-          iconBg: 'from-blue-600 via-purple-600 to-indigo-600 dark:from-blue-500 dark:via-purple-500 dark:to-indigo-500',
-        }
+    ? {
+        gradient: 'from-orange-600 via-yellow-600 to-amber-600 dark:from-orange-700 dark:via-yellow-700 dark:to-amber-700',
+        icon: <Clock className="h-6 w-6 text-foreground" />,
+        iconBg: 'from-orange-600 via-yellow-600 to-amber-600 dark:from-orange-500 dark:via-yellow-500 dark:to-amber-500',
+      }
+    : {
+        gradient: 'from-blue-600 via-purple-600 to-indigo-600 dark:from-blue-700 dark:via-purple-700 dark:to-indigo-700',
+        icon: <Clock className="h-6 w-6 text-foreground" />,
+        iconBg: 'from-blue-600 via-purple-600 to-indigo-600 dark:from-blue-500 dark:via-purple-500 dark:to-indigo-500',
+      }
 
   return (
     <div className="relative w-full animate-in slide-in-from-top duration-500">
@@ -172,8 +178,8 @@ export function TrialStatusBanner() {
                     {isUrgent
                       ? t('trialBanner.urgentTitle', { days: daysRemaining })
                       : isWarning
-                        ? t('trialBanner.warningTitle', { days: daysRemaining })
-                        : t('trialBanner.normalTitle', { days: daysRemaining })}
+                      ? t('trialBanner.warningTitle', { days: daysRemaining })
+                      : t('trialBanner.normalTitle', { days: daysRemaining })}
                   </h3>
                   <p className="text-sm text-muted-foreground">{t('trialBanner.description', { feature: feature.feature.name })}</p>
                   {!cargandoAcceso && !puedeAbrirElPortal && (

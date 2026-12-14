@@ -96,7 +96,12 @@ export default function VenueEditLayout() {
             <div className="space-x-2 flex items-center">
               {/* Legacy interface */}
               {actions.isDirty && actions.onCancel && (
-                <Button variant="outline" size="sm" onClick={actions.onCancel} disabled={actions.isLoading}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={actions.onCancel}
+                  disabled={actions.isLoading}
+                >
                   {t('edit.cancel', { defaultValue: 'Cancel' })}
                 </Button>
               )}
@@ -113,7 +118,12 @@ export default function VenueEditLayout() {
 
               {/* New interface */}
               {actions.secondary && (
-                <Button variant="outline" size="sm" onClick={actions.secondary.onClick} disabled={actions.secondary.disabled}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={actions.secondary.onClick}
+                  disabled={actions.secondary.disabled}
+                >
                   {actions.secondary.label}
                 </Button>
               )}
@@ -136,10 +146,7 @@ export default function VenueEditLayout() {
           className="sticky top-14 bg-background h-14 z-10"
           items={[
             { to: `${fullBasePath}/settings/local/basic-info`, label: t('edit.nav.basicInfo', { defaultValue: 'Información Básica' }) },
-            {
-              to: `${fullBasePath}/settings/local/contact-images`,
-              label: t('edit.nav.contactImages', { defaultValue: 'Contacto e Imágenes' }),
-            },
+            { to: `${fullBasePath}/settings/local/contact-images`, label: t('edit.nav.contactImages', { defaultValue: 'Contacto e Imágenes' }) },
             ...(isAdmin
               ? [
                   {

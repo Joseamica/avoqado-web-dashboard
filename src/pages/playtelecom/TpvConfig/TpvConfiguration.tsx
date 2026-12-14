@@ -702,12 +702,12 @@ export function TpvConfiguration() {
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl font-bold">{categoriesData === undefined ? '—' : summaryStats.activeCategories}</span>
                   {categoriesData !== undefined && (
-                    <span className="text-sm text-muted-foreground">
-                      {t('playtelecom:tpvConfig.summary.categoriesTotal', {
-                        total: summaryStats.totalCategories,
-                        defaultValue: `${summaryStats.totalCategories} total`,
-                      })}
-                    </span>
+                  <span className="text-sm text-muted-foreground">
+                    {t('playtelecom:tpvConfig.summary.categoriesTotal', {
+                      total: summaryStats.totalCategories,
+                      defaultValue: `${summaryStats.totalCategories} total`,
+                    })}
+                  </span>
                   )}
                 </div>
                 <div className="w-full bg-muted rounded-full h-1.5">
@@ -740,12 +740,12 @@ export function TpvConfiguration() {
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl font-bold">{messagesData === undefined ? '—' : summaryStats.totalMessages}</span>
                   {messagesData !== undefined && (
-                    <span className="text-sm text-muted-foreground">
-                      {t('playtelecom:tpvConfig.summary.messagesCount', {
-                        count: summaryStats.totalMessages,
-                        defaultValue: `${summaryStats.totalMessages} enviados`,
-                      })}
-                    </span>
+                  <span className="text-sm text-muted-foreground">
+                    {t('playtelecom:tpvConfig.summary.messagesCount', {
+                      count: summaryStats.totalMessages,
+                      defaultValue: `${summaryStats.totalMessages} enviados`,
+                    })}
+                  </span>
                   )}
                 </div>
               </div>
