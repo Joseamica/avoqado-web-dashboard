@@ -6,7 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
 import { SeatCapSuspendedNotice } from '../components/SeatCapSuspendedNotice'
 
-const m = vi.hoisted(() => ({ reactivar: vi.fn(), toast: vi.fn() }))
+const m = vi.hoisted(() => ({
+  reactivar: vi.fn(),
+  toast: vi.fn(),
+  access: { role: 'OWNER', permisos: ['teams:update', 'billing:read'] },
+}))
 
 vi.mock('react-i18next', async () => {
   const team = (await import('@/locales/es/team.json')).default as Record<string, unknown>
@@ -20,15 +24,23 @@ vi.mock('react-i18next', async () => {
 })
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({ role: m.access.role, can: (p: string) => m.access.permisos.includes(p) }),
+}))
 vi.mock('@/services/features.service', () => ({ reactivateSeatCapSuspended: (...a: unknown[]) => m.reactivar(...a) }))
 
-const persona = (id: string, firstName: string) => ({ id, firstName, lastName: 'Ruiz', role: 'WAITER', since: '2026-12-01T18:00:00.000Z' })
-const estado = (
-  cap: number | null,
-  current: number,
-  people = [persona('sv-ana', 'Ana'), persona('sv-beto', 'Beto')],
-  total = people.length,
-) => ({ cap, current, allowed: cap === null || current < cap, exempt: false, suspendedByCap: { total, people } }) as SeatStatus
+const persona = (id: string, firstName: string, role = 'WAITER') => ({
+  id,
+  firstName,
+  lastName: 'Ruiz',
+  role,
+  since: '2026-12-01T18:00:00.000Z',
+})
+const ana = persona('sv-ana', 'Ana')
+const beto = persona('sv-beto', 'Beto')
+/** `wouldRestore` es lo que el SERVIDOR calcula con el lugar y el puesto de quien mira; por omisión, vuelven todas. */
+const estado = (cap: number | null, current: number, people = [ana, beto], wouldRestore = people, total = people.length) =>
+  ({ cap, current, allowed: cap === null || current < cap, exempt: false, suspendedByCap: { total, people, wouldRestore } }) as SeatStatus
 
 function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
@@ -43,47 +55,89 @@ function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
 beforeEach(() => {
   m.reactivar.mockReset()
   m.toast.mockReset()
+  m.access = { role: 'OWNER', permisos: ['teams:update', 'billing:read'] }
 })
 
 describe('SeatCapSuspendedNotice', () => {
   it('sin nadie apagado (o con un SERVIDOR que no manda la lista) no enseña nada', () => {
     pintar({ cap: null, current: 1, allowed: true, exempt: false })
-    pintar(estado(null, 1, [], 0))
+    pintar(estado(null, 1, [], [], 0))
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('con plan de pago dice quiénes son y manda a las dos', async () => {
+  it('con plan de pago nombra a quiénes vuelven y manda a esas dos', async () => {
     m.reactivar.mockResolvedValue({ restored: ['sv-ana', 'sv-beto'], cap: null, remaining: 0 })
     pintar(estado(null, 1))
 
     expect(screen.getByText('2 personas están apagadas por el límite de tu plan')).toBeInTheDocument()
-    expect(screen.getByText('Ana Ruiz, Beto Ruiz')).toBeInTheDocument()
+    expect(screen.getByText('Volverán: Ana Ruiz, Beto Ruiz.')).toBeInTheDocument()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Volver a activarlas' })))
 
     expect(m.reactivar).toHaveBeenCalledWith('v1', ['sv-ana', 'sv-beto'])
     expect(m.toast).toHaveBeenCalledWith({ title: 'Volvieron 2 personas' })
   })
 
-  it('con un solo lugar manda sólo a la que se apagó al último y lo dice antes', async () => {
+  it('con un solo lugar nombra a la que vuelve, dice por qué la otra no, y manda sólo a ella', async () => {
     m.reactivar.mockResolvedValue({ restored: ['sv-ana'], cap: 2, remaining: 1 })
-    pintar(estado(2, 1))
+    pintar(estado(2, 1, [ana, beto], [ana]))
 
-    expect(screen.getByText(/Tu plan tiene lugar para 1/)).toBeInTheDocument()
+    expect(screen.getByText('Volverán: Ana Ruiz.')).toBeInTheDocument()
+    expect(screen.getByText(/1 más se queda apagada: ya no cabe en tu plan/)).toBeInTheDocument()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Volver a activar a 1' })))
 
     expect(m.reactivar).toHaveBeenCalledWith('v1', ['sv-ana'])
   })
 
-  it('con el plan lleno no ofrece activar: lleva a mejorar el plan', () => {
-    const { onUpgrade } = pintar(estado(2, 2))
+  it('🔴 seis que vuelven: nombra a las seis y manda exactamente esas seis (Codex c3 #1)', async () => {
+    const seis = ['A', 'B', 'C', 'D', 'E', 'F'].map((n, i) => persona(`sv-${i}`, n))
+    m.reactivar.mockResolvedValue({ restored: seis.map(p => p.id), cap: null, remaining: 0 })
+    pintar(estado(null, 1, seis))
+
+    expect(screen.getByText('Volverán: A Ruiz, B Ruiz, C Ruiz, D Ruiz, E Ruiz, F Ruiz.')).toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Volver a activarlas' })))
+    expect(m.reactivar).toHaveBeenCalledWith(
+      'v1',
+      seis.map(p => p.id),
+    )
+  })
+
+  it('🔴 un gerente con un lugar: vuelve la mesera que el SERVIDOR le da, no la administradora (Codex c3 #8)', async () => {
+    m.access = { role: 'MANAGER', permisos: ['teams:update'] }
+    const admin = persona('sv-admin', 'Alma', 'ADMIN')
+    const mesera = persona('sv-mesera', 'Mía')
+    m.reactivar.mockResolvedValue({ restored: ['sv-mesera'], cap: 2, remaining: 1 })
+    pintar(estado(2, 1, [admin, mesera], [mesera]))
+
+    expect(screen.getByText('Volverán: Mía Ruiz.')).toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Volver a activar a 1' })))
+    expect(m.reactivar).toHaveBeenCalledWith('v1', ['sv-mesera'])
+  })
+
+  it('con lugar pero todas con un puesto mayor: lo dice y no ofrece botón', () => {
+    m.access = { role: 'MANAGER', permisos: ['teams:update'] }
+    pintar(estado(null, 1, [persona('sv-admin', 'Alma', 'ADMIN')], []))
+    expect(screen.getByText(/Tienen un puesto mayor al tuyo: pídele a la dueña/)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('con el plan lleno, quien ve Facturación va a mejorar el plan', () => {
+    const { onUpgrade } = pintar(estado(2, 2, [ana, beto], []))
     expect(screen.queryByRole('button', { name: /Volver a activar/ })).toBeNull()
+    expect(screen.getByText('Ana Ruiz, Beto Ruiz')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Mejora tu plan' }))
     expect(onUpgrade).toHaveBeenCalled()
   })
 
-  it('más de 5 personas: enseña 5 nombres y «y N más» con el total real', () => {
+  it('🔴 con el plan lleno, un gerente sin Facturación no ve un botón que lo rebotaría: le dice a quién pedirlo (Codex c3 #8)', () => {
+    m.access = { role: 'MANAGER', permisos: ['teams:update'] }
+    pintar(estado(2, 2, [ana, beto], []))
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText(/pídele a quien administra el plan que lo mejore/)).toBeInTheDocument()
+  })
+
+  it('más de 5 sin lugar: enseña 5 nombres y «y N más» con el total real', () => {
     const seis = ['A', 'B', 'C', 'D', 'E', 'F'].map((n, i) => persona(`sv-${i}`, n))
-    pintar(estado(null, 1, seis, 30))
+    pintar(estado(2, 2, seis, [], 30))
     expect(screen.getByText('30 personas están apagadas por el límite de tu plan')).toBeInTheDocument()
     expect(screen.getByText('A Ruiz, B Ruiz, C Ruiz, D Ruiz, E Ruiz y 25 más')).toBeInTheDocument()
   })
@@ -101,7 +155,7 @@ describe('SeatCapSuspendedNotice', () => {
     expect(m.reactivar).toHaveBeenCalledTimes(1)
   })
 
-  it('si alguien no cabe o tiene un puesto mayor, lo dice en vez de «Volvieron 2»', async () => {
+  it('si al escribir alguien ya no cabe, lo dice en vez de «Volvieron 2»', async () => {
     m.reactivar.mockResolvedValue({ restored: ['sv-ana'], cap: null, remaining: 1 })
     pintar(estado(null, 1))
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Volver a activarlas' })))

@@ -411,6 +411,8 @@ function TeamsContent() {
         description: t('toasts.invitationCancelledDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
+      // La invitación ocupaba un lugar del plan: el cupo y el aviso «Volver a activarlas» se vuelven a leer (Codex c3 #8).
+      queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
     },
     onError: (error: any) => {
       toast({

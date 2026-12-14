@@ -394,7 +394,12 @@ export interface SeatStatus {
    * Quienes el tope apagó y la dueña puede volver a activar (hz:4f44541a:D13). Opcional: un SERVIDOR anterior no lo manda.
    * `people` trae hasta 20, las apagadas al último primero; `total` es el número real.
    */
-  suspendedByCap?: { total: number; people: SeatCapSuspendedPerson[] }
+  suspendedByCap?: {
+    total: number
+    people: SeatCapSuspendedPerson[]
+    /** Exactamente a quiénes prendería «Volver a activarlas» AHORA, con el lugar del plan y el puesto de quien mira (Codex c3 #1). */
+    wouldRestore?: SeatCapSuspendedPerson[]
+  }
 }
 
 export interface SeatCapSuspendedPerson {
