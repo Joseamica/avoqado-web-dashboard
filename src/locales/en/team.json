@@ -150,6 +150,7 @@
     "resultNoRoom_other": "{{names}} didn't come back: no room left in your plan.",
     "noRoomUpgrade": "To bring them back, upgrade your plan.",
     "noRoomAskOwner": "To bring them back, ask whoever manages the plan to upgrade it.",
+    "noRoomNowFits": "There's room now: tap «Got it» and turn them back on.",
     "working": "Turning them back on…",
     "resultOutOfReach_one": "{{names}} didn't come back: they have a higher role than yours. Ask whoever runs the business.",
     "resultOutOfReach_other": "{{names}} didn't come back: they have a higher role than yours. Ask whoever runs the business.",
@@ -160,7 +161,8 @@
     "upgradeCta": "Upgrade your plan",
     "doneToast_one": "{{count}} person is back",
     "doneToast_other": "{{count}} people are back",
-    "errorToast": "Could not turn them back on. Please try again."
+    "errorToast": "Could not turn them back on. Please try again.",
+    "unknownToast": "We couldn't confirm whether they came back. The list was refreshed: check who's still turned off."
   },
   "tabs": {
     "members": "Members",

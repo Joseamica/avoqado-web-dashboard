@@ -430,7 +430,8 @@ export const reactivateSeatCapSuspended = async (
   cap: number | null
   remaining: number
 }> => {
-  const response = await api.post(`/api/v1/dashboard/venues/${venueId}/team/seat-cap/reactivate`, { staffVenueIds })
+  // Con tope (Codex c8 #1): un SERVIDOR colgado no deja la ventana «Volviendo a activar…» abierta para siempre.
+  const response = await api.post(`/api/v1/dashboard/venues/${venueId}/team/seat-cap/reactivate`, { staffVenueIds }, { timeout: 30_000 })
   return response.data.data
 }
 

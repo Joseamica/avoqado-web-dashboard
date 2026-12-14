@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Sparkles, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -60,11 +60,23 @@ export function SeatCapSuspendedNotice({
   const { can, role } = useAccess()
   const queryClient = useQueryClient()
   const suspendidas = seatStatus?.suspendedByCap
-  const [ventana, setVentana] = useState<{ resultado: Resultado | null } | null>(null)
+  // `cupoAlContestar`: el cupo que la pantalla tenía cuando contestó el SERVIDOR. Sólo una lectura que llegue DESPUÉS cuenta
+  // para cambiar «mejora tu plan» por «ya hay lugar» (Codex c7 #3 y c8 #5): TanStack no cambia el objeto hasta que llega otra.
+  const [ventana, setVentana] = useState<{ resultado: Resultado | null; cupoAlContestar?: SeatStatus } | null>(null)
+  // «Mandando» se comparte entre pantallas (Codex c8 #2): si el aviso se desmonta y vuelve con la petición en camino, el botón
+  // sigue apagado.
+  const claveDelEnvio = ['seatCapReactivate', venueId]
+  const mandando = useIsMutating({ mutationKey: claveDelEnvio }) > 0
+  const cupoEnPantalla = useRef(seatStatus)
+  cupoEnPantalla.current = seatStatus
   // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece después («Entendido», «Mejora tu plan»).
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
   const reactivar = useMutation({
+    mutationKey: claveDelEnvio,
+    // Sin red falla al momento en vez de quedarse en pausa con la ventana abierta (Codex c8 #1); el SERVIDOR colgado lo corta
+    // el tope de la petición (features.service).
+    networkMode: 'always',
     mutationFn: (personas: SeatCapSuspendedPerson[]) =>
       reactivateSeatCapSuspended(
         venueId,
@@ -78,6 +90,7 @@ export function SeatCapSuspendedNotice({
       } else {
         const de = (razon: SeatCapNotRestoredReason) => notRestored.filter(n => n.reason === razon).map(n => nombres.get(n.id) ?? '')
         setVentana({
+          cupoAlContestar: cupoEnPantalla.current,
           resultado: {
             volvieron: restored.map(id => nombres.get(id) ?? ''),
             NO_ROOM: de('NO_ROOM'),
@@ -92,7 +105,13 @@ export function SeatCapSuspendedNotice({
     },
     onError: (error: any) => {
       setVentana(null)
-      toast({ title: error?.response?.data?.message || t('suspendedByCap.errorToast'), variant: 'destructive' })
+      // Sin respuesta (red caída o tope) no se sabe si el SERVIDOR alcanzó a prenderlas: se vuelve a leer y se dice así.
+      queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
+      toast({
+        title: !error?.response ? t('suspendedByCap.unknownToast') : error.response.data?.message || t('suspendedByCap.errorToast'),
+        variant: 'destructive',
+      })
     },
   })
 
@@ -103,6 +122,7 @@ export function SeatCapSuspendedNotice({
   const puedeMejorar = PERMISOS_DE_SUSCRIPCIONES.every(p => can(p)) && PUESTOS_DE_FACTURACION.includes(String(role))
   const lista = (nombres: string[]) => nombres.join(', ')
   const resultado = ventana?.resultado ?? null
+  const yaHayLugar = !!resultado && seatStatus !== ventana?.cupoAlContestar && lugar > 0
 
   // Lo que contestó el SERVIDOR al escribir; nada de la pantalla de antes del toque (Codex c7 #3).
   const detalleDelResultado: string[] = []
@@ -110,7 +130,7 @@ export function SeatCapSuspendedNotice({
     if (resultado.NO_ROOM.length > 0)
       detalleDelResultado.push(
         `${t('suspendedByCap.resultNoRoom', { count: resultado.NO_ROOM.length, names: lista(resultado.NO_ROOM) })} ${t(
-          puedeMejorar ? 'suspendedByCap.noRoomUpgrade' : 'suspendedByCap.noRoomAskOwner',
+          yaHayLugar ? 'suspendedByCap.noRoomNowFits' : puedeMejorar ? 'suspendedByCap.noRoomUpgrade' : 'suspendedByCap.noRoomAskOwner',
         )}`,
       )
     if (resultado.OUT_OF_REACH.length > 0)
@@ -161,8 +181,8 @@ export function SeatCapSuspendedNotice({
               <Button
                 data-tour="team-seatcap-reactivate"
                 className="cursor-pointer"
-                disabled={reactivar.isPending || !!ventana}
-                aria-busy={reactivar.isPending}
+                disabled={mandando || !!ventana}
+                aria-busy={mandando}
                 onClick={() =>
                   void conCandado(() => {
                     setVentana({ resultado: null })
@@ -178,7 +198,16 @@ export function SeatCapSuspendedNotice({
       )}
       {/* Mientras espera no se cierra (ni con Escape): la respuesta tardía siempre tiene dónde pintarse. */}
       <AlertDialog open={!!ventana} onOpenChange={abierta => !abierta && resultado && cerrar()}>
-        <AlertDialogContent data-tour="team-seatcap-result">
+        <AlertDialogContent
+          data-tour="team-seatcap-result"
+          tabIndex={-1}
+          // La ventana de alerta de Radix enfoca su «Cancelar» y ésta no tiene: sin esto el foco se queda atrás y el teclado
+          // llega a «Invitaciones Pendientes» mientras espera (Codex c8 #2). Al salir el resultado, «Entendido» toma el foco.
+          onOpenAutoFocus={e => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement | null)?.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               {!resultado && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -198,7 +227,7 @@ export function SeatCapSuspendedNotice({
           </AlertDialogHeader>
           {resultado && (
             <AlertDialogFooter className="gap-2">
-              {resultado.NO_ROOM.length > 0 && puedeMejorar && (
+              {resultado.NO_ROOM.length > 0 && puedeMejorar && !yaHayLugar && (
                 <Button
                   variant="outline"
                   className="cursor-pointer"

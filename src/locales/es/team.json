@@ -150,6 +150,7 @@
     "resultNoRoom_other": "{{names}} no volvieron: ya no caben en tu plan.",
     "noRoomUpgrade": "Para que vuelvan, mejora tu plan.",
     "noRoomAskOwner": "Para que vuelvan, pídele a quien administra el plan que lo mejore.",
+    "noRoomNowFits": "Ahora ya hay lugar: toca «Entendido» y vuelve a activarlas.",
     "working": "Volviendo a activar…",
     "resultOutOfReach_one": "{{names}} no volvió: tiene un puesto mayor al tuyo. Pídeselo a quien administra el negocio.",
     "resultOutOfReach_other": "{{names}} no volvieron: tienen un puesto mayor al tuyo. Pídeselo a quien administra el negocio.",
@@ -160,7 +161,8 @@
     "upgradeCta": "Mejora tu plan",
     "doneToast_one": "Volvió {{count}} persona",
     "doneToast_other": "Volvieron {{count}} personas",
-    "errorToast": "No se pudieron volver a activar. Intenta de nuevo."
+    "errorToast": "No se pudieron volver a activar. Intenta de nuevo.",
+    "unknownToast": "No supimos si volvieron. La lista ya se volvió a leer: revisa quiénes siguen apagadas."
   },
   "tabs": {
     "members": "Miembros",

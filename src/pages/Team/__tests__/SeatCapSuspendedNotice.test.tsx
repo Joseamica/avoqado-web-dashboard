@@ -2,8 +2,8 @@
 // botón manda a esas, y DESPUÉS dice quiénes volvieron y por qué las demás no (parada 2, founder «b» del 14-dic: el aviso ya no
 // adivina antes del toque). Parada 3 (founder «a», 14-dic): ese resultado sale en una ventana y no se guarda en la pantalla. Un
 // doble clic no manda dos veces. Textos reales de es/team.json.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
 import { SeatCapSuspendedNotice } from '../components/SeatCapSuspendedNotice'
@@ -60,6 +60,7 @@ function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
 }
 
 beforeEach(() => {
+  onlineManager.setOnline(true)
   m.reactivar.mockReset()
   m.toast.mockReset()
   m.access = { role: 'OWNER', permisos: ['teams:update', 'billing:read', 'billing:subscriptions:read', 'billing:subscriptions:manage'] }
@@ -150,6 +151,7 @@ describe('SeatCapSuspendedNotice', () => {
 
     const ventana = screen.getByRole('alertdialog')
     expect(ventana).toHaveTextContent('Volviendo a activar…')
+    expect(ventana.contains(document.activeElement)).toBe(true) // el foco entra: el teclado no llega a lo de atrás (Codex c8 #2)
     fireEvent.keyDown(ventana, { key: 'Escape' })
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Volver a activarlas', hidden: true })).toBeDisabled()
@@ -171,12 +173,52 @@ describe('SeatCapSuspendedNotice', () => {
 
   it('🔴 la ventana dice lo que contestó el SERVIDOR, no el cupo que la pantalla tenía antes del toque (Codex c7 #3)', async () => {
     m.reactivar.mockResolvedValue({ restored: [], notRestored: [{ id: 'sv-ana', reason: 'NO_ROOM' }], cap: 2, remaining: 1 })
-    const { repintar } = pintar(estado(2, 1, [ana]))
+    const antes = estado(2, 1, [ana])
+    const { repintar } = pintar(antes)
     await volver()
-    repintar(estado(2, 1, [ana])) // la lectura vieja del cupo todavía dice que hay lugar
+    repintar(antes) // la lectura de ANTES del toque todavía dice que hay lugar: no cuenta
     expect(screen.getByText('Ana Ruiz no volvió: ya no cabe en tu plan. Para que vuelvan, mejora tu plan.')).toBeInTheDocument()
     expect(screen.queryByText(/Ahora ya hay lugar/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Mejora tu plan' })).toBeInTheDocument()
+  })
+
+  it('🔴 si DESPUÉS de la respuesta llega un cupo con lugar, la ventana ya no manda a mejorar el plan (Codex c8 #5)', async () => {
+    m.reactivar.mockResolvedValue({ restored: [], notRestored: [{ id: 'sv-ana', reason: 'NO_ROOM' }], cap: 2, remaining: 1 })
+    const { repintar } = pintar(estado(2, 1, [ana]))
+    await volver()
+    repintar(estado(2, 2, [ana])) // la lectura nueva: lleno
+    expect(screen.getByRole('button', { name: 'Mejora tu plan' })).toBeInTheDocument()
+    repintar(estado(2, 1, [ana])) // la dueña canceló una invitación en otra pestaña: hay un lugar
+    expect(
+      screen.getByText('Ana Ruiz no volvió: ya no cabe en tu plan. Ahora ya hay lugar: toca «Entendido» y vuelve a activarlas.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mejora tu plan' })).toBeNull()
+  })
+
+  it('🔴 sin red no se queda en «Volviendo a activar…»: falla al momento, se cierra y dice que no se sabe (Codex c8 #1)', async () => {
+    onlineManager.setOnline(false)
+    m.reactivar.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+    pintar(estado(null, 1))
+    await volver()
+    expect(m.reactivar).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(m.toast).toHaveBeenCalledWith({
+      title: 'No supimos si volvieron. La lista ya se volvió a leer: revisa quiénes siguen apagadas.',
+      variant: 'destructive',
+    })
+  })
+
+  it('🔴 al volver a «Miembros» con la petición en camino, el botón sigue apagado (Codex c8 #2)', async () => {
+    let soltar: (v: unknown) => void = () => {}
+    m.reactivar.mockReturnValue(new Promise(r => (soltar = r)))
+    const { repintar, quitar } = pintar(estado(null, 1))
+    await volver()
+    quitar()
+    repintar(estado(null, 1))
+    expect(screen.getByRole('button', { name: 'Volver a activarlas' })).toBeDisabled()
+    await act(async () => soltar({ restored: ['sv-ana', 'sv-beto'], notRestored: [], cap: null, remaining: 0 }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled())
+    expect(m.reactivar).toHaveBeenCalledTimes(1)
   })
 
   it('la ventana se queda hasta «Entendido», aunque ya no quede nadie apagado', async () => {
@@ -255,8 +297,8 @@ describe('SeatCapSuspendedNotice', () => {
     expect(m.reactivar).toHaveBeenCalledTimes(1)
   })
 
-  it('si falla, lo dice y se puede volver a tocar', async () => {
-    m.reactivar.mockRejectedValue(new Error('red'))
+  it('si el SERVIDOR lo rechaza, lo dice y se puede volver a tocar', async () => {
+    m.reactivar.mockRejectedValue(Object.assign(new Error('500'), { response: { status: 500, data: {} } }))
     pintar(estado(null, 1))
     await volver()
     expect(m.toast).toHaveBeenCalledWith({ title: 'No se pudieron volver a activar. Intenta de nuevo.', variant: 'destructive' })
