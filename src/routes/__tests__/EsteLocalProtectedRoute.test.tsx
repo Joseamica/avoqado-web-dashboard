@@ -9,9 +9,14 @@ import { createVenueRoutes } from '@/routes/venueRoutes'
 import { EsteLocalProtectedRoute } from '@/routes/EsteLocalProtectedRoute'
 import { AdminProtectedRoute } from '@/routes/AdminProtectedRoute'
 
-const m = vi.hoisted(() => ({ role: 'MANAGER', permisos: [] as string[], isLoading: false }))
+const m = vi.hoisted(() => ({ role: 'MANAGER', permisos: [] as string[], isLoading: false, marcaBlanca: false, funciones: [] as string[] }))
 vi.mock('@/hooks/use-access', () => ({
-  useAccess: () => ({ can: (p: string) => m.permisos.includes(p), isLoading: m.isLoading, role: m.role }),
+  useAccess: () => ({
+    can: (p: string) => m.permisos.includes(p),
+    canFeature: (f: string) => !m.marcaBlanca || m.funciones.includes(f),
+    isLoading: m.isLoading,
+    role: m.role,
+  }),
 }))
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ isAuthenticated: true, user: { role: m.role }, staffInfo: { role: m.role } }),
@@ -37,11 +42,24 @@ beforeEach(() => {
   m.role = 'MANAGER'
   m.permisos = []
   m.isLoading = false
+  m.marcaBlanca = false
+  m.funciones = []
 })
 
 describe('EsteLocalProtectedRoute', () => {
   it('🔴 un GERENTE con «Editar datos de la sucursal» entra', () => {
     m.permisos = ['venues:edit-info']
+    pintar()
+    expect(screen.getByText('ESTE_LOCAL')).toBeInTheDocument()
+  })
+
+  // Codex r10 #4: en marca blanca, si «Configuración» no está prendida para el puesto, el menú no la enseña: la ruta tampoco se abre.
+  it('🔴 en marca blanca sin «Configuración», la casilla no abre «Este local» (igual que el menú)', () => {
+    m.permisos = ['venues:edit-info']
+    m.marcaBlanca = true
+    pintar()
+    expect(screen.queryByText('ESTE_LOCAL')).not.toBeInTheDocument()
+    m.funciones = ['AVOQADO_SETTINGS']
     pintar()
     expect(screen.getByText('ESTE_LOCAL')).toBeInTheDocument()
   })

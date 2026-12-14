@@ -4,14 +4,15 @@
  * que cambió: no reenvía lo que otra persona pudo guardar mientras tanto.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ContactImages from '../ContactImages'
 
 const h = vi.hoisted(() => ({
-  acciones: null as null | { onSave: () => void; canEdit: boolean },
+  acciones: null as null | { onSave: () => void; onCancel: () => void; canEdit: boolean; isBusy?: boolean },
+  subidaLista: null as null | (() => void),
   permisos: [] as string[],
   telefono: '5512345678' as string | null,
   portada: '' as string,
@@ -45,15 +46,38 @@ vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId:
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p) }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }))
 vi.mock('../../VenueEditLayout', () => ({
-  useVenueEditActions: () => ({ setActions: (a: { onSave: () => void; canEdit: boolean }) => (h.acciones = a) }),
+  useVenueEditActions: () => ({ setActions: (a: NonNullable<typeof h.acciones>) => (h.acciones = a) }),
 }))
 vi.mock('@/firebase', () => ({ storage: {}, buildStoragePath: (p: string) => p }))
-vi.mock('firebase/storage', () => ({ getDownloadURL: async () => '', ref: () => ({}), uploadBytesResumable: () => ({}) }))
+vi.mock('firebase/storage', () => ({
+  getDownloadURL: async () => 'https://x/portada-nueva.png',
+  ref: () => ({}),
+  // La subida termina cuando la prueba llama a `h.subidaLista`.
+  uploadBytesResumable: () => ({
+    snapshot: { ref: {} },
+    on: (_e: string, _p: unknown, _error: unknown, listo: () => void) => (h.subidaLista = listo),
+  }),
+}))
 vi.mock('@/components/phone-input', () => ({
   PhoneInput: ({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) => (
     <input aria-label="telefono" value={value} disabled={disabled} onChange={e => onChange(e.target.value)} />
   ),
 }))
+
+async function abrirConContenedor(permisos: string[]) {
+  h.permisos = permisos
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const r = render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <ContactImages />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const correo = (await screen.findByPlaceholderText('edit.placeholders.email')) as HTMLInputElement
+  await waitFor(() => expect(correo.value).toBe('sucursal@correo.mx'))
+  return r
+}
 
 async function abrir(permisos: string[]) {
   h.permisos = permisos
@@ -178,6 +202,39 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     } finally {
       h.logo = ''
     }
+  })
+
+  // Codex r10 #1: tras guardar, «Cancelar» regresa a lo que se acaba de guardar (no a la lectura de antes, que traería de vuelta el logo
+  // quitado y lo reenviaría con el siguiente guardado).
+  it('🔴 quitar el logo, guardar y «Cancelar» antes de la relectura: el logo no vuelve ni se reenvía', async () => {
+    h.logo = 'https://x/logo.png'
+    try {
+      await abrir(['venues:read', 'venues:edit-info'])
+      h.lecturaColgada = true
+      await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      await act(async () => h.acciones!.onCancel())
+      expect(screen.queryByAltText('edit.logoAlt')).toBeNull()
+      const tel = screen.getByLabelText('telefono')
+      await userEvent.clear(tel)
+      await userEvent.type(tel, '5599998888')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+      expect(h.put.mock.calls[1][1]).toEqual({ phone: '5599998888' })
+    } finally {
+      h.logo = ''
+    }
+  })
+
+  // Codex r10 #2: mientras sube una imagen, «Guardar» y «Cancelar» se apagan: no se guarda a medias ni reaparece después de cancelar.
+  it('🔴 mientras sube la portada, «Guardar» y «Cancelar» van apagados', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    const archivo = new File(['x'], 'portada.png', { type: 'image/png' })
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo)
+    await waitFor(() => expect(h.acciones!.isBusy).toBe(true))
+    await act(async () => h.subidaLista!())
+    await waitFor(() => expect(h.acciones!.isBusy).toBe(false))
   })
 
   // Codex r8 #2: el alta deja el correo opcional; uno vacío ya guardado no frena al ADMIN que cambia otro dato.

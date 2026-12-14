@@ -9,7 +9,8 @@ import { AdminAccessLevel, AdminProtectedRoute } from './AdminProtectedRoute'
  * (el SERVIDOR decide de todos modos), como `PermissionProtectedRoute`.
  */
 export function EsteLocalProtectedRoute() {
-  const { can, isLoading } = useAccess()
-  if (isLoading || can('venues:edit-info')) return <Outlet />
+  const { can, canFeature, isLoading } = useAccess()
+  // Codex r10 #4: en marca blanca la casilla sólo abre si «Configuración» está prendida, como el menú lateral y el de Ajustes.
+  if (isLoading || (can('venues:edit-info') && canFeature('AVOQADO_SETTINGS'))) return <Outlet />
   return <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />
 }

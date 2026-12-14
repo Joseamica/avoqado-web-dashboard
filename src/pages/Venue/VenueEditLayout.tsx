@@ -16,6 +16,7 @@ interface VenueEditContextType {
     onCancel?: () => void
     isDirty?: boolean
     isLoading?: boolean
+    isBusy?: boolean // apaga «Guardar» y «Cancelar» sin decir «Guardando…» (p. ej. mientras sube una imagen)
     canEdit?: boolean
     // New interface (for batch operations like Documents)
     primary?: {
@@ -61,6 +62,7 @@ export default function VenueEditLayout() {
     onCancel?: () => void
     isDirty?: boolean
     isLoading?: boolean
+    isBusy?: boolean // apaga «Guardar» y «Cancelar» sin decir «Guardando…» (p. ej. mientras sube una imagen)
     canEdit?: boolean
     // New interface
     primary?: {
@@ -100,7 +102,7 @@ export default function VenueEditLayout() {
                   variant="outline"
                   size="sm"
                   onClick={actions.onCancel}
-                  disabled={actions.isLoading}
+                  disabled={actions.isLoading || actions.isBusy}
                 >
                   {t('edit.cancel', { defaultValue: 'Cancel' })}
                 </Button>
@@ -110,7 +112,7 @@ export default function VenueEditLayout() {
                   variant="default"
                   size="sm"
                   onClick={actions.onSave}
-                  disabled={!actions.canEdit || !actions.isDirty || actions.isLoading}
+                  disabled={!actions.canEdit || !actions.isDirty || actions.isLoading || actions.isBusy}
                 >
                   {actions.isLoading ? t('edit.saving', { defaultValue: 'Saving...' }) : t('edit.save', { defaultValue: 'Save' })}
                 </Button>

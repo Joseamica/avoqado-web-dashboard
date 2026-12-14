@@ -247,7 +247,10 @@ export default function ContactImages() {
         throw error
       }
     },
-    onSuccess: () => {
+    onSuccess: (_respuesta, guardado) => {
+      // Codex r10 #1: lo guardado es el nuevo punto de partida; «Cancelar» antes de la relectura regresa aquí, no a la lectura vieja. Lo que
+      // se siga escribiendo mientras tanto se queda (keepDirtyValues).
+      formRef.current.reset(guardado, { keepDirtyValues: true })
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
@@ -355,9 +358,11 @@ export default function ContactImages() {
       onCancel: handleCancel,
       isDirty: form.formState.isDirty,
       isLoading: saveVenue.isPending,
+      // Codex r10 #2: mientras sube una imagen no se guarda ni se cancela (lo que sube entra al formulario al terminar).
+      isBusy: uploading || heroUploading,
       canEdit: canEdit || canManage,
     })
-  }, [form.formState.isDirty, saveVenue.isPending, canEdit, canManage, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, saveVenue.isPending, uploading, heroUploading, canEdit, canManage, handleSave, handleCancel, setActions])
 
   if (isLoading) return <ContactImagesSkeleton />
 
