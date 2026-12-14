@@ -150,7 +150,7 @@
     "resultNoRoom_other": "{{names}} no volvieron: ya no caben en tu plan.",
     "noRoomUpgrade": "Para que vuelvan, mejora tu plan.",
     "noRoomAskOwner": "Para que vuelvan, pídele a quien administra el plan que lo mejore.",
-    "noRoomNowFits": "Ahora ya hay lugar: toca «Entendido» y vuelve a activarlas.",
+    "working": "Volviendo a activar…",
     "resultOutOfReach_one": "{{names}} no volvió: tiene un puesto mayor al tuyo. Pídeselo a quien administra el negocio.",
     "resultOutOfReach_other": "{{names}} no volvieron: tienen un puesto mayor al tuyo. Pídeselo a quien administra el negocio.",
     "resultNotSuspended_one": "{{names}} ya no estaba en esta lista: alguien más lo cambió mientras tanto.",
