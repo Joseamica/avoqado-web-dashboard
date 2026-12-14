@@ -209,9 +209,10 @@ export default function BasicInfo() {
     },
   })
 
-  useEffect(() => {
-    if (venue) {
-      form.reset({
+  // hz:80ad6cb1:D1 (Codex r7 #5): el formulario se reinicia sólo si cambió algo DEL FORMULARIO. Un switch que vive fuera de él («Corte
+  // que cuadra», que se guarda solo) cambia la lectura de la sucursal y antes borraba el nombre o la dirección escritos sin guardar.
+  const loGuardadoEnElFormulario = venue
+    ? JSON.stringify({
         name: venue.name || '',
         address: venue.address || '',
         city: venue.city || '',
@@ -237,8 +238,10 @@ export default function BasicInfo() {
         maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
         maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
       })
-    }
-  }, [venue, form])
+    : null
+  useEffect(() => {
+    if (loGuardadoEnElFormulario) form.reset(JSON.parse(loGuardadoEnElFormulario))
+  }, [loGuardadoEnElFormulario, form])
 
   // hz:f32fb920:D5: el botón «Guardar» se apaga con el estado de la mutación, que llega un render después del toque; dos clics en
   // el mismo instante mandaban dos PUT iguales. Este candado se cierra en el mismo toque (la validación del formulario es asíncrona).

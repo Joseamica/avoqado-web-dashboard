@@ -2,7 +2,7 @@ import api from '@/api'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Landmark, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +32,7 @@ export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: Cort
   const { t } = useTranslation('venue')
   const { can } = useAccess()
   const { toast } = useToast()
+  const queryClient = useQueryClient()
   const [enabled, setEnabled] = useState(storedSetting)
 
   // Por cada lectura del servidor, no sólo cuando cambia el valor: si otro administrador lo cambió, aquí se ve lo guardado (r6 #10).
@@ -49,13 +50,14 @@ export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: Cort
       return next
     },
     onSuccess: next => {
-      setEnabled(next)
       toast({
         title: t(next ? 'edit.corteQueCuadra.enabledTitle' : 'edit.corteQueCuadra.disabledTitle'),
         description: t('edit.corteQueCuadra.saved'),
       })
-      // 🔴 Sin volver a leer la sucursal (Codex r6 #7): esa lectura reinicia el formulario de Ajustes y borraría el nombre o la
-      // dirección que el dueño lleva escrito sin guardar. El switch ya dice lo guardado; la próxima lectura lo confirma.
+      // 🔴 Lo que dice el switch lo decide la lectura del servidor, nunca esta respuesta (Codex r7 #6: una respuesta atrasada lo
+      // volvía a prender después de que otro administrador lo apagó). Releer ya no borra lo escrito en Ajustes: el formulario sólo
+      // se reinicia si cambió uno de sus campos (r7 #5).
+      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any, variables) => {
       // El switch vuelve a donde estaba: nunca puede quedarse pintado como

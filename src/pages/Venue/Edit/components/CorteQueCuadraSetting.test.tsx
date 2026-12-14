@@ -49,8 +49,29 @@ describe('CorteQueCuadraSetting', () => {
       }),
     )
     expect(toggle).toBeChecked()
-    // 🔴 Codex r6 #7: no vuelve a leer la sucursal (reiniciaría el formulario y borraría lo que el dueño lleva escrito).
-    expect(invalidateSpy).not.toHaveBeenCalled()
+    // Codex r7 #6: lo guardado lo confirma una lectura del servidor (el formulario ya no se reinicia por el switch, r7 #5).
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['get-venue-data', 'venue-1'] }))
+  })
+
+  it('P1 r7 #6: una respuesta atrasada no vuelve a prender el switch que una lectura más nueva ya mostró apagado', async () => {
+    let contestar: (v: unknown) => void = () => {}
+    mockPut.mockReturnValueOnce(new Promise(r => (contestar = r)))
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const pintar = (syncedAt: number) => (
+      <QueryClientProvider client={queryClient}>
+        <CorteQueCuadraSetting venueId="venue-1" storedSetting={false} syncedAt={syncedAt} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(pintar(1))
+    const toggle = screen.getByRole('switch', { name: 'edit.corteQueCuadra.switchLabel' })
+    fireEvent.click(toggle)
+    expect(toggle).toBeChecked()
+    // Otro administrador lo apagó y llegó una lectura nueva antes que la respuesta de este guardado.
+    rerender(pintar(2))
+    expect(toggle).not.toBeChecked()
+    contestar({ data: {} })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(toggle).not.toBeChecked()
   })
 
   it('🔴 r6 #10: una lectura nueva del servidor vuelve a pintar lo guardado aunque el valor no haya cambiado en caché', async () => {
