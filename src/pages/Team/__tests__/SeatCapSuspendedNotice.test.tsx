@@ -7,7 +7,7 @@ import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tans
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatStatus } from '@/services/features.service'
-import { SeatCapSuspendedNotice } from '../components/SeatCapSuspendedNotice'
+import { RELECTURA_TRAS_LA_DUDA_MS, SeatCapSuspendedNotice } from '../components/SeatCapSuspendedNotice'
 
 const m = vi.hoisted(() => ({
   reactivar: vi.fn(),
@@ -364,6 +364,21 @@ describe('SeatCapSuspendedNotice', () => {
     pintar(estado(null, 1))
     await volver()
     expect(m.toast).toHaveBeenCalledWith({ title: 'No supimos si volvieron. Revisa la lista en un momento.', variant: 'destructive' })
+  })
+
+  it('🔴 tras un resultado que no se supo, vuelve a leer la lista una vez más a los 10 s (Codex c16 #1)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      m.reactivar.mockRejectedValue({ response: { status: 504 } })
+      const leer = vi.fn().mockResolvedValue(estado(null, 1))
+      pintarComoEquipo(estado(null, 1), leer)
+      await volver()
+      await waitFor(() => expect(leer).toHaveBeenCalledTimes(1)) // la relectura de enseguida
+      await act(async () => vi.advanceTimersByTime(RELECTURA_TRAS_LA_DUDA_MS))
+      await waitFor(() => expect(leer).toHaveBeenCalledTimes(2))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('🔴 al volver a «Miembros» con la petición en camino, el botón sigue apagado (Codex c8 #2)', async () => {

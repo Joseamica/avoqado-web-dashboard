@@ -188,8 +188,19 @@ describe('Equipo: cancelar una invitación que otra persona ya procesó', () => 
     )
     await screen.findByText('real@example.com')
     await waitFor(() => expect(m.leerCupo).toHaveBeenCalledTimes(1))
+    const vecesAntes = new Map(
+      cliente
+        .getQueryCache()
+        .findAll({ queryKey: ['team-members'] })
+        .map(q => [q, q.state.dataUpdateCount]),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
     await waitFor(() => expect(m.cancelInvitation).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(m.leerCupo).toHaveBeenCalledTimes(2))
+    // «Miembros» queda para releerse al abrirla (Codex c16 #2).
+    expect(vecesAntes.size).toBeGreaterThan(0)
+    await waitFor(() =>
+      expect([...vecesAntes].every(([q, antes]) => q.state.isInvalidated || q.state.dataUpdateCount > (antes ?? 0))).toBe(true),
+    )
   })
 })

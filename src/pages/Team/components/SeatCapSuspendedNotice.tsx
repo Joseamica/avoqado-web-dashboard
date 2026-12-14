@@ -38,6 +38,9 @@ const nombreDe = (p: SeatCapSuspendedPerson) => `${p.firstName} ${p.lastName}`.t
  * que llega tarde no pisa una lectura más nueva ni al revés, sin adivinar en el panel (Codex c12). Sin hora (un SERVIDOR
  * anterior), la que llega.
  */
+/** Tras un resultado que no se supo, cuándo se vuelve a leer la lista otra vez. */
+export const RELECTURA_TRAS_LA_DUDA_MS = 10_000
+
 const laMasNueva = (antes: SeatStatus | undefined, nueva: SeatStatus): SeatStatus =>
   antes?.readAt && nueva.readAt && Date.parse(antes.readAt) > Date.parse(nueva.readAt) ? antes : nueva
 
@@ -124,6 +127,13 @@ export function SeatCapSuspendedNotice({
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       const sinRespuesta = !error?.response || [502, 503, 504].includes(error.response.status)
+      // El SERVIDOR pudo guardar después de esa lectura: se lee una vez más (Codex c16 #1).
+      // ponytail: una sola relectura; si tarda más, la guía dice recargar la página.
+      if (sinRespuesta)
+        setTimeout(() => {
+          queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+          queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
+        }, RELECTURA_TRAS_LA_DUDA_MS)
       toast({
         title: sinRespuesta ? t('suspendedByCap.unknownToast') : error.response.data?.message || t('suspendedByCap.errorToast'),
         variant: 'destructive',
