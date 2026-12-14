@@ -137,7 +137,7 @@ export function usePurchaseOrderTour() {
             }),
             description: t('tourPurchaseOrder.step3.description', {
               defaultValue:
-                'Cada renglón es un <b>ingrediente</b> (raw material) que le estás pidiendo al proveedor. Debe existir previamente en tu catálogo de Ingredientes — si no, créalo primero.<br/><br/>Pon la <b>cantidad</b> y el <b>precio unitario</b>. El subtotal se calcula solo.',
+                'Cada renglón es un <b>insumo</b> o un <b>producto de reventa</b> que le estás pidiendo al proveedor. Debe existir antes en tu catálogo; si no, créalo primero.<br/><br/>Pon la <b>cantidad</b> y el <b>precio unitario</b>. El subtotal se calcula solo.',
             }),
             side: 'top',
             align: 'start',

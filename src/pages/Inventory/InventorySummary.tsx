@@ -495,7 +495,7 @@ export default function InventorySummary() {
     () => [
       {
         accessorKey: 'name',
-        header: 'Producto o insumo',
+        header: 'Producto',
         cell: ({ row }) => {
           const item = row.original
           const stock = Number(item.availableQuantity || 0)

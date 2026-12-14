@@ -146,7 +146,7 @@
     "totalEstimado": "Total estimado",
     "ivaPendiente": "IVA…",
     "articuloInactivo": "Este insumo ya no está activo: cámbialo o quítalo",
-    "productoInactivo": "Este producto o insumo ya no está activo: cámbialo o quítalo",
+    "productoInactivo": "Este producto ya no está activo: cámbialo o quítalo",
     "catalogoNoLeido": "No se pudo leer el catálogo",
     "reintentarCatalogo": "Reintentar",
     "ivaCompra": {
@@ -255,7 +255,7 @@
     "commissionRate": "Comisión (%)",
     "receiveItemTitle": "Recibir renglón",
     "receiveItemDescription": "Ingresa la cantidad recibida. Los cambios se guardarán al hacer click en \"Guardar\" en la parte superior.",
-    "itemLabel": "Producto",
+    "itemLabel": "Producto o insumo",
     "quantityReceivedLabel": "Cantidad recibida",
     "quantityOrderedLabel": "Cantidad ordenada:",
     "cannotExceedOrdered": "La cantidad no puede exceder la cantidad ordenada en el pedido de compra",
@@ -330,11 +330,11 @@
     "barcodeFormat": "Formato de Código de Barras",
     "labelDetails": "Detalles de la Etiqueta",
     "details": {
-      "itemName": "Nombre del producto",
+      "itemName": "Nombre del producto o insumo",
       "price": "Precio",
       "unitAbbr": "Abreviatura de Unidad"
     },
-    "selectItems": "Seleccionar productos",
+    "selectItems": "Seleccionar renglones",
     "selectionMode": {
       "category": "Seleccionar por Categoría",
       "order": "Seleccionar desde el Pedido"
@@ -414,7 +414,7 @@
     },
     "step3": {
       "title": "Agrega los productos e insumos",
-      "description": "Cada renglón es un <b>ingrediente</b> (raw material) que le estás pidiendo al proveedor. Debe existir previamente en tu catálogo de Ingredientes — si no, créalo primero.<br/><br/>Pon la <b>cantidad</b> y el <b>precio unitario</b>. El subtotal se calcula solo."
+      "description": "Cada renglón es un <b>insumo</b> o un <b>producto de reventa</b> que le estás pidiendo al proveedor. Debe existir antes en tu catálogo; si no, créalo primero.<br/><br/>Pon la <b>cantidad</b> y el <b>precio unitario</b>. El subtotal se calcula solo."
     },
     "step4": {
       "title": "Botón \"Agregar producto o insumo\"",

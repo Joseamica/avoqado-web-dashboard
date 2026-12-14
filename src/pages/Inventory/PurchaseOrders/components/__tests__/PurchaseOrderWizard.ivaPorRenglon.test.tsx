@@ -502,7 +502,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
       mode: 'create',
       duplicateFrom: duplicado({ productId: 'playera', product: { id: 'playera', name: 'Playera', unit: 'UNIT' }, unit: 'UNIT' }),
     })
-    expect(await within(filas()[0]).findByText('Este producto o insumo ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
+    expect(await within(filas()[0]).findByText('Este producto ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
     expect(screen.queryByText('Este insumo ya no está activo: cámbialo o quítalo')).not.toBeInTheDocument()
     expect(crear()).toBeDisabled()
   })
