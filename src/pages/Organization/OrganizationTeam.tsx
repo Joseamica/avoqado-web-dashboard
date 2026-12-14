@@ -783,7 +783,12 @@ const OrganizationTeam: React.FC = () => {
 
               <GlassCard className="p-0 overflow-hidden divide-y divide-border/50">
                 {selectedMemberVenues.map(venue => {
-                  const delServidor = venue.puedeCambiarPuesto !== undefined
+                  // Sólo si llegan los cuatro campos; con uno suelto, la regla de siempre (Codex d4-r1 #5).
+                  const delServidor =
+                    venue.puedeCambiarPuesto !== undefined &&
+                    venue.puedeDesactivar !== undefined &&
+                    venue.puedeActivar !== undefined &&
+                    Array.isArray(venue.puestosAsignables)
                   const puedePuesto = !!venue.staffVenueId && (delServidor ? !!venue.puedeCambiarPuesto : canEditMember(venue.role))
                   const puedeEstado =
                     !!venue.staffVenueId &&

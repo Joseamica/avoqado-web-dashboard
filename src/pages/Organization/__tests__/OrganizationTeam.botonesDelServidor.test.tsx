@@ -127,6 +127,12 @@ describe('Organización › Equipo › los botones los dice el SERVIDOR', () => 
     expect(screen.getByRole('button', { name: 'Activar' })).toBeInTheDocument()
   })
 
+  it('con los campos a medias (sin la lista de puestos) usa la regla de siempre y no un selector vacío (Codex d4-r1 #5)', async () => {
+    m.sucursal = { puedeCambiarPuesto: true }
+    await abrirFicha()
+    expect(opcionesDelPuesto().length).toBeGreaterThan(0)
+  })
+
   it('sin los campos (SERVIDOR anterior) conserva la regla de siempre: DUEÑO en la activa ve «Desactivar»', async () => {
     await abrirFicha()
     expect(screen.getByRole('button', { name: 'Desactivar' })).toBeInTheDocument()

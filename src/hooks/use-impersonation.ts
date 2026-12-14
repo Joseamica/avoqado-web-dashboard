@@ -152,6 +152,8 @@ export function useImpersonation(): UseImpersonationReturn {
     // nueva, y la identidad nueva puede no tener ese permiso (Codex D19 #3). `resetQueries` vacía también el reporte que está
     // abierto (le avisa a la pantalla, que vuelve a «cargando») y lo vuelve a pedir; `removeQueries` lo dejaba en pantalla.
     queryClient.resetQueries({ queryKey: salesByCategoryKeys.all })
+    // El equipo de la org trae qué botones le acepta el guardado a quien mira (hz:720bed89:D4, Codex d4-r1 #2).
+    queryClient.resetQueries({ queryKey: ['organization', 'team'] })
   }, [queryClient, venueId])
 
   const startMutation = useMutation({
