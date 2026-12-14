@@ -371,6 +371,7 @@
   },
   "team": {
     "title": "Team",
+    "deactivateVenueDesc": "Deactivate {{name}} at «{{venue}}»? They will lose access to that venue; their sales, tips and commissions history is kept.",
     "invite": "Add to team",
     "subtitle": "{{count}} team members across all venues",
     "searchPlaceholder": "Search team members...",
