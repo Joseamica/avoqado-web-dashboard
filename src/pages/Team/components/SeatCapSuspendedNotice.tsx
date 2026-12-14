@@ -213,7 +213,12 @@ export function SeatCapSuspendedNotice({
                   {t('suspendedByCap.upgradeCta')}
                 </Button>
               )}
-              <Button data-tour="team-seatcap-dismiss" className="cursor-pointer" onClick={() => void conCandado(async () => cerrar())}>
+              <Button
+                data-tour="team-seatcap-dismiss"
+                autoFocus
+                className="cursor-pointer"
+                onClick={() => void conCandado(async () => cerrar())}
+              >
                 {t('suspendedByCap.dismiss')}
               </Button>
             </AlertDialogFooter>
