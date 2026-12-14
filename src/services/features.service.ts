@@ -390,6 +390,31 @@ export interface SeatStatus {
   current: number
   allowed: boolean
   exempt: boolean
+  /**
+   * Quienes el tope apagó y la dueña puede volver a activar (hz:4f44541a:D13). Opcional: un SERVIDOR anterior no lo manda.
+   * `people` trae hasta 20, las apagadas al último primero; `total` es el número real.
+   */
+  suspendedByCap?: { total: number; people: SeatCapSuspendedPerson[] }
+}
+
+export interface SeatCapSuspendedPerson {
+  id: string
+  firstName: string
+  lastName: string
+  role: string
+  since: string | null
+}
+
+/**
+ * «Volver a activarlas»: el SERVIDOR prende sólo a las personas de la lista que caben en el plan y no tienen un puesto mayor
+ * al de quien toca. Devuelve a quiénes prendió.
+ */
+export const reactivateSeatCapSuspended = async (
+  venueId: string,
+  staffVenueIds: string[],
+): Promise<{ restored: string[]; cap: number | null; remaining: number }> => {
+  const response = await api.post(`/api/v1/dashboard/venues/${venueId}/team/seat-cap/reactivate`, { staffVenueIds })
+  return response.data.data
 }
 
 /**

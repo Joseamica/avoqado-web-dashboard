@@ -60,6 +60,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import EditTeamMemberForm from './components/EditTeamMemberForm'
 import InviteTeamMemberDialog from './components/InviteTeamMemberDialog'
+import { SeatCapSuspendedNotice } from './components/SeatCapSuspendedNotice'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
@@ -986,6 +987,8 @@ function TeamsContent() {
         </div>
 
         <TabsContent value="members" data-tour="team-members-table" className="space-y-4">
+          {/* Quien el plan Gratis apagó: volver a un plan de pago ya no los prende solos (hz:4f44541a:D13). */}
+          <SeatCapSuspendedNotice venueId={venueId} seatStatus={seatStatus} onUpgrade={goToUpgrade} onRestored={refrescarConteosDePuesto} />
           {/* Chips por puesto: «Todos · N» y uno por puesto con su gente vigente. Sin puestos no hay nada que filtrar. */}
           {hasPositions && (
             <div className="flex flex-wrap gap-2">

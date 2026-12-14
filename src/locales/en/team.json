@@ -136,6 +136,23 @@
     "desc": "The Free plan allows 2 users. Upgrade to Pro to add unlimited users.",
     "cta": "Upgrade to Pro"
   },
+  "suspendedByCap": {
+    "title_one": "{{count}} person is turned off by your plan's limit",
+    "title_other": "{{count}} people are turned off by your plan's limit",
+    "desc": "They were turned off when your plan went down to Free. They weren't deleted: they keep their PIN and history.",
+    "more": "and {{count}} more",
+    "fits": "You have room now: turn them back on with one tap.",
+    "fitsSome": "Your plan has room for {{count}}: the most recently turned off come back. For the rest, upgrade your plan.",
+    "full": "Your plan is full. To turn them back on, upgrade your plan.",
+    "cta": "Turn them back on",
+    "ctaSome": "Turn {{count}} back on",
+    "upgradeCta": "Upgrade your plan",
+    "doneToast_one": "{{count}} person is back",
+    "doneToast_other": "{{count}} people are back",
+    "partialToast": "{{restored}} of {{asked}} are back. The rest no longer fit in your plan or have a higher role than yours.",
+    "noneToast": "Nobody came back: your plan is full or those people have a higher role than yours.",
+    "errorToast": "Could not turn them back on. Please try again."
+  },
   "tabs": {
     "members": "Members",
     "invitations": "Pending Invitations",

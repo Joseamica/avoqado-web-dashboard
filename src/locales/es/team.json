@@ -136,6 +136,23 @@
     "desc": "El plan Gratis permite 2 usuarios. Mejora a Pro para agregar usuarios ilimitados.",
     "cta": "Mejora a Pro"
   },
+  "suspendedByCap": {
+    "title_one": "{{count}} persona está apagada por el límite de tu plan",
+    "title_other": "{{count}} personas están apagadas por el límite de tu plan",
+    "desc": "Se apagaron cuando tu plan bajó a Gratis. No se borraron: conservan su PIN y su historial.",
+    "more": "y {{count}} más",
+    "fits": "Ya tienes lugar: vuelve a activarlas con un toque.",
+    "fitsSome": "Tu plan tiene lugar para {{count}}: volverán las que se apagaron al último. Para las demás, mejora tu plan.",
+    "full": "Tu plan ya está lleno. Para volver a activarlas, mejora tu plan.",
+    "cta": "Volver a activarlas",
+    "ctaSome": "Volver a activar a {{count}}",
+    "upgradeCta": "Mejora tu plan",
+    "doneToast_one": "Volvió {{count}} persona",
+    "doneToast_other": "Volvieron {{count}} personas",
+    "partialToast": "Volvieron {{restored}} de {{asked}}. Las demás ya no caben en tu plan o tienen un puesto mayor al tuyo.",
+    "noneToast": "No volvió nadie: tu plan ya está lleno o esas personas tienen un puesto mayor al tuyo.",
+    "errorToast": "No se pudieron volver a activar. Intenta de nuevo."
+  },
   "tabs": {
     "members": "Miembros",
     "invitations": "Invitaciones Pendientes",
