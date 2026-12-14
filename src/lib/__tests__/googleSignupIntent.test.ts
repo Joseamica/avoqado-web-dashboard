@@ -111,6 +111,12 @@ describe('rutaDeRegresoDeGoogle', () => {
     '/login',
     '/signup',
     '/auth/google/callback?code=x',
+    '/LOGIN',
+    '/./login',
+    '/venues/../auth/google/callback?code=x',
+    '/%6Cogin',
+    '/%2e/signup',
+    '/%E0%A4%A',
     '/' + 'a'.repeat(2048),
   ])('rechaza lo que no es una pantalla del panel o vuelve a la entrada: %s', ruta => {
     expect(rutaDeRegresoDeGoogle(ruta)).toBeNull()

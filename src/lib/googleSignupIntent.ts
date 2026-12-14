@@ -130,6 +130,15 @@ export const GOOGLE_RETURN_KEY = 'avoqado_google_purchase_return'
 export function rutaDeRegresoDeGoogle(value: string | null): string | null {
   if (!value || value.length > 2048 || !value.startsWith('/') || value.startsWith('//')) return null
   for (const c of value) if (c === '\\' || c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) return null
-  if (/^\/(?:login|signup|auth)(?:[/?#]|$)/i.test(value)) return null
+  // La ruta como la verá el enrutador (`/./login`, `/x/../auth`, `%6Cogin`), no el texto tal cual (Codex r1 #2).
+  let ruta: string
+  try {
+    const url = new URL(value, 'https://panel.invalid')
+    if (url.origin !== 'https://panel.invalid') return null
+    ruta = decodeURIComponent(url.pathname)
+  } catch {
+    return null
+  }
+  if (/^\/(?:login|signup|auth)(?:\/|$)/i.test(ruta)) return null
   return value
 }
