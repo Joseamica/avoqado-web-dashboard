@@ -153,7 +153,7 @@ export function usePurchaseOrderTour() {
             }),
             description: t('tourPurchaseOrder.step4.description', {
               defaultValue:
-                'Si necesitas varios ingredientes en la misma orden, úsalo tantas veces como haga falta. Es normal tener 5-15 renglones en una orden semanal.',
+                'Si necesitas varios productos o insumos en la misma orden, úsalo tantas veces como haga falta. Es normal tener 5-15 renglones en una orden semanal.',
             }),
             side: 'left',
             align: 'start',
