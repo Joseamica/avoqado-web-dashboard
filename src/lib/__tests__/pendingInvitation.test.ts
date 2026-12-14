@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { stashInviteToken, consumeInviteToken, clearInviteToken, resolvePostLoginRedirect } from '../pendingInvitation'
+import {
+  stashInviteToken,
+  consumeInviteToken,
+  clearInviteToken,
+  resolvePostLoginRedirect,
+  peekInviteToken,
+  prepareInviteTokenForGoogle,
+} from '../pendingInvitation'
 import type { PendingInvitation } from '@/services/auth.service'
 
 /**
@@ -84,5 +91,32 @@ describe('resolvePostLoginRedirect', () => {
 
   it('takes the first invitation when several are pending', () => {
     expect(resolvePostLoginRedirect({ pendingInvitations: [invitation('tok-a'), invitation('tok-b')] })).toBe('/invite/tok-a')
+  })
+})
+
+// hz:77148fd2:D2: la vuelta de Google le dice al SERVIDOR qué invitación abrió; un intento viejo no puede viajar.
+describe('prepareInviteTokenForGoogle', () => {
+  it('🔴 un login normal con Google borra el código que dejó un intento abandonado', () => {
+    stashInviteToken('tok-viejo')
+    expect(prepareInviteTokenForGoogle()).toBe(true)
+    expect(peekInviteToken()).toBeNull()
+  })
+
+  it('desde la invitación, guarda su código y peek no lo consume', () => {
+    expect(prepareInviteTokenForGoogle('tok-a')).toBe(true)
+    expect(peekInviteToken()).toBe('tok-a')
+    expect(consumeInviteToken()).toBe('tok-a')
+  })
+
+  it('🔴 si el navegador no deja guardarlo, lo dice (no se va a Google sin su código)', () => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = () => {
+      throw new Error('QuotaExceededError')
+    }
+    try {
+      expect(prepareInviteTokenForGoogle('tok-a')).toBe(false)
+    } finally {
+      Storage.prototype.setItem = original
+    }
   })
 })

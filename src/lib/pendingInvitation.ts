@@ -11,13 +11,17 @@ import type { PendingInvitation } from '@/services/auth.service'
  */
 const INVITE_TOKEN_KEY = 'avoqado_pending_invite_token'
 
-/** Park the invitation token right before sending the user off to Google. */
-export function stashInviteToken(token: string): void {
+/**
+ * Park the invitation token right before sending the user off to Google. Returns false if the browser refused to
+ * store it: then the callback could not tell the server WHICH invitation she opened, and the server could accept
+ * another live one of her email (hz:77148fd2:D2), so the caller must not go to Google.
+ */
+export function stashInviteToken(token: string): boolean {
   try {
     sessionStorage.setItem(INVITE_TOKEN_KEY, token)
+    return sessionStorage.getItem(INVITE_TOKEN_KEY) === token
   } catch {
-    // Private mode / storage disabled. Not fatal: the backend still reports pending invitations
-    // for users with no active venues, which covers the most common case on its own.
+    return false
   }
 }
 
@@ -32,6 +36,17 @@ export function peekInviteToken(): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Every Google sign-in starts here (AuthContext). With the token of the invitation she opened, park it; without one,
+ * clear any token left by an abandoned attempt so it never travels in a normal sign-in (hz:77148fd2:D2, Codex r1).
+ * Returns false only when a token had to be parked and the browser refused: the caller must not go to Google.
+ */
+export function prepareInviteTokenForGoogle(invitationToken?: string): boolean {
+  if (invitationToken) return stashInviteToken(invitationToken)
+  clearInviteToken()
+  return true
 }
 
 /** Read and consume the parked token. Consuming is deliberate — it must not survive one round trip. */

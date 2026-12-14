@@ -11,7 +11,7 @@ import { LoadingScreen } from '@/components/spinner'
 import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { identifyUser, resetUser } from '@/lib/posthog'
-import { resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { clearInviteToken, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
 
@@ -41,7 +41,8 @@ interface AuthContextType {
   isLoading: boolean
   login: (data: LoginData) => void
   signup: (data: SignupData) => Promise<void>
-  loginWithGoogle: () => Promise<void>
+  /** `invitationToken`: sólo desde /invite/:token. Cualquier otro inicio con Google borra el que quedara guardado. */
+  loginWithGoogle: (invitationToken?: string) => Promise<void>
   loginWithOneTap: (credential: string) => Promise<void>
   // `allDevices` cierra también las sesiones de los otros aparatos (ver authService.logout)
   logout: (returnTo?: string, options?: { allDevices?: boolean }) => void
@@ -952,8 +953,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   })
 
   // Google OAuth login
-  const loginWithGoogle = useCallback(async (): Promise<void> => {
+  const loginWithGoogle = useCallback(async (invitationToken?: string): Promise<void> => {
+    const sinGuardarInvitacion = t('toast.google_invite_storage_error', {
+      defaultValue: 'Tu navegador no deja guardar la invitación para entrar con Google. Acéptala llenando el formulario.',
+    })
     try {
+      // La invitación que abrió viaja a la vuelta de Google para que el SERVIDOR acepte ÉSA y no otra viva de su
+      // correo; un intento viejo abandonado no puede viajar en un login normal (hz:77148fd2:D2).
+      if (!prepareInviteTokenForGoogle(invitationToken)) throw new Error(sinGuardarInvitacion)
       const returnTo = new URLSearchParams(location.search).get('returnTo')
       const purchaseReturn = purchaseOrderReturnPath(returnTo)
       if (purchaseReturn) sessionStorage.setItem(GOOGLE_PURCHASE_RETURN_KEY, purchaseReturn)
@@ -968,10 +975,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (error: any) {
       sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
       sessionStorage.removeItem('avoqado_support_google_intent')
+      clearInviteToken()
       toast({
         title: t('toast.auth_error_title'),
         variant: 'destructive',
-        description: error.response?.data?.message || t('toast.google_login_error_desc'),
+        description:
+          error?.message === sinGuardarInvitacion
+            ? sinGuardarInvitacion
+            : error.response?.data?.message || t('toast.google_login_error_desc'),
       })
       throw error
     }
