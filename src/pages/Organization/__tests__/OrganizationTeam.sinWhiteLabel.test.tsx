@@ -8,15 +8,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OrganizationTeam from '../OrganizationTeam'
 
-type Sucursal = { venueId: string; venueName: string; venueSlug: string; role: string; staffVenueId: string; active: boolean }
-const CENTRO = (activa: boolean): Sucursal => ({
-  venueId: 'v1',
-  venueName: 'Sucursal Centro',
-  venueSlug: 'centro',
-  role: 'WAITER',
-  staffVenueId: 'sv-s1',
-  active: activa,
-})
 const m = vi.hoisted(() => ({
   getTeam: vi.fn(),
   enlaceOrg: vi.fn(),
@@ -120,39 +111,6 @@ describe('Organización › Equipo sin white-label', () => {
     await abrirFicha()
     await screen.findByRole('button', { name: 'Desactivar' })
     expect(m.getTeam).not.toHaveBeenCalled()
-  })
-
-  // Codex r1 #1: el DUEÑO de Centro (sin ficha en Sur) no ve botones en Sur: el guardado ahí le daría 403.
-  it('en una sucursal donde quien mira no tiene ficha, sólo la etiqueta', async () => {
-    m.sucursales = [
-      { ...CENTRO(true) },
-      { venueId: 'v2', venueName: 'Sucursal Sur', venueSlug: 'sur', role: 'WAITER', staffVenueId: 'sv-s2', active: true },
-    ]
-    await abrirFicha()
-    await screen.findByRole('button', { name: 'Desactivar' })
-    expect(screen.getAllByRole('button', { name: 'Desactivar' })).toHaveLength(1)
-    expect(screen.getAllByRole('combobox')).toHaveLength(1)
-  })
-
-  // Codex r1 #4: el dueño de la ORGANIZACIÓN cuenta como DUEÑO en todas sus sucursales, aunque su ficha ahí sea menor o no exista.
-  it('el dueño de la organización ve los botones en cada sucursal', async () => {
-    m.auth.allVenues = [{ id: 'v1', name: 'Sucursal Centro', organizationId: 'org-1', role: 'MANAGER' }]
-    m.auth.user = { role: 'MANAGER', organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
-    m.sucursales = [
-      { ...CENTRO(true) },
-      { venueId: 'v2', venueName: 'Sucursal Sur', venueSlug: 'sur', role: 'WAITER', staffVenueId: 'sv-s2', active: true },
-    ]
-    await abrirFicha()
-    await screen.findAllByRole('button', { name: 'Desactivar' })
-    expect(screen.getAllByRole('button', { name: 'Desactivar' })).toHaveLength(2)
-  })
-
-  // Codex r1 #5: a un DUEÑO no se le ofrece «Desactivar» (el SERVIDOR lo rechaza), como en «Equipo» de la sucursal.
-  it('a otro DUEÑO no se le ofrece «Desactivar»', async () => {
-    m.sucursales = [{ ...CENTRO(true), role: 'OWNER' }]
-    await abrirFicha()
-    await screen.findByRole('combobox')
-    expect(screen.queryByRole('button', { name: 'Desactivar' })).not.toBeInTheDocument()
   })
 
   // hz:720bed89:D1: «Enviar enlace de contraseña» y la actividad usaban rutas de white-label (403 sin el módulo). El dueño de

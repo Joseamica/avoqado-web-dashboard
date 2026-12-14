@@ -54,7 +54,7 @@ import { useRoleConfig } from '@/hooks/use-role-config'
 import { getRoleBadgeColor } from '@/utils/role-permissions'
 import { useToast } from '@/hooks/use-toast'
 import { StaffRole } from '@/types'
-import { canDeactivateTeamMember, canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
+import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { cn, includesNormalized } from '@/lib/utils'
 import { correoParaMostrar, esCorreoDeRelleno } from '@/utils/correoDeRelleno'
@@ -99,7 +99,7 @@ interface TeamRow {
 const OrganizationTeam: React.FC = () => {
   const { t } = useTranslation(['organization', 'common', 'team'])
   const { orgId } = useParams<{ orgId: string }>()
-  const { allVenues, activeVenue, user } = useAuth()
+  const { allVenues, activeVenue, staffInfo, user } = useAuth()
   const { formatDate } = useVenueDateTime()
   const { getDisplayName } = useRoleConfig()
   const { toast } = useToast()
@@ -322,16 +322,21 @@ const OrganizationTeam: React.FC = () => {
 
   // ---------- Role Hierarchy ----------
 
-  // El puesto de quien mira EN cada sucursal, como lo decide el SERVIDOR al guardar: el dueño de la organización cuenta como
-  // DUEÑO en todas; si no, su ficha de ESA sucursal, y sin ficha ahí no hay botones (el guardado le daría 403). Antes se usaba el
-  // puesto de la sucursal activa para toda la ficha (Codex r1 #1 y #4, hz:279511ec:D1).
-  const miPuestoEn = useCallback(
-    (venueId: string): StaffRole | undefined => {
-      if (user?.role === StaffRole.SUPERADMIN) return StaffRole.SUPERADMIN
-      if (isOrganizationOwner(user, orgId)) return StaffRole.OWNER
-      return (allVenues.find(v => v.id === venueId) as { role?: StaffRole } | undefined)?.role
+  // Los botones de puesto y estado siguen la regla de siempre: el puesto de quien mira en la sucursal activa. Que el SERVIDOR
+  // diga qué puede hacer en cada sucursal quedó como trabajo aparte (founder, 14-dic: «C»; ver direccion.md de hz:279511ec:D1).
+  const currentUserRole = staffInfo?.role as StaffRole | undefined
+
+  const assignableRoles = useMemo(() => {
+    if (!currentUserRole) return []
+    return getModifiableRoles(currentUserRole).filter(r => r !== StaffRole.SUPERADMIN)
+  }, [currentUserRole])
+
+  const canEditMember = useCallback(
+    (memberRole: string) => {
+      if (!currentUserRole) return false
+      return canModifyRole(currentUserRole, memberRole as StaffRole)
     },
-    [user, orgId, allVenues],
+    [currentUserRole],
   )
 
   // ---------- Filter Options ----------
@@ -774,11 +779,7 @@ const OrganizationTeam: React.FC = () => {
 
               <GlassCard className="p-0 overflow-hidden divide-y divide-border/50">
                 {selectedMemberVenues.map(venue => {
-                  const miPuesto = miPuestoEn(venue.venueId)
-                  const editable = !!miPuesto && canModifyRole(miPuesto, venue.role as StaffRole)
-                  // A un DUEÑO no se le desactiva desde aquí (el SERVIDOR lo rechaza), como en «Equipo» de la sucursal (Codex r1 #5).
-                  const puedeCambiarEstado = venue.active ? canDeactivateTeamMember(miPuesto, venue.role as StaffRole) : editable
-                  const puestosQueAsigna = miPuesto ? getModifiableRoles(miPuesto).filter(r => r !== StaffRole.SUPERADMIN) : []
+                  const editable = canEditMember(venue.role)
                   return (
                     <div key={venue.venueId} className="flex items-center justify-between gap-3 px-4 py-3">
                       {/* Venue name + status dot */}
@@ -799,7 +800,7 @@ const OrganizationTeam: React.FC = () => {
                               <SelectValue>{getDisplayName(venue.role)}</SelectValue>
                             </SelectTrigger>
                             <SelectContent>
-                              {puestosQueAsigna.map(r => (
+                              {assignableRoles.map(r => (
                                 <SelectItem key={r} value={r}>
                                   {getDisplayName(r)}
                                 </SelectItem>
@@ -817,7 +818,7 @@ const OrganizationTeam: React.FC = () => {
                           </span>
                         )}
 
-                        {puedeCambiarEstado && venue.staffVenueId && (
+                        {editable && venue.staffVenueId && (
                           <Button
                             variant="outline"
                             size="sm"
