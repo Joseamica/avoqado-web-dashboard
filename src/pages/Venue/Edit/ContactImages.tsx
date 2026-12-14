@@ -35,7 +35,10 @@ const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: b
     email: puedeCambiarElCorreo ? z.string().email({ message: 'Debe ser un email válido.' }) : z.string(),
     website: z.string().nullable().optional(),
     logo: z.string().nullable().optional(),
-    heroImageUrl: z.string().url({ message: 'Debe ser una URL válida (https://…)' }).or(z.literal('')).nullable().optional(),
+    // Codex r4 #3: la portada apagada no frena el guardado del correo aunque traiga una liga vieja inválida.
+    heroImageUrl: puedeEditarDatos
+      ? z.string().url({ message: 'Debe ser una URL válida (https://…)' }).or(z.literal('')).nullable().optional()
+      : z.string().nullable().optional(),
     primaryColor: z.string().nullable().optional(),
     secondaryColor: z.string().nullable().optional(),
     latitude: z.number().nullable().optional(),

@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   acciones: null as null | { onSave: () => void; canEdit: boolean },
   permisos: [] as string[],
   telefono: '5512345678' as string | null,
+  portada: '' as string,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
@@ -26,7 +27,7 @@ vi.mock('@/api', () => ({
         email: 'sucursal@correo.mx',
         website: '',
         logo: '',
-        heroImageUrl: '',
+        heroImageUrl: h.portada,
         primaryColor: '#111111',
       },
     }),
@@ -112,6 +113,20 @@ describe('Contacto e imágenes · permisos (D31)', () => {
       expect(h.put.mock.calls[0][1]).toEqual({ email: 'admin@correo.mx' })
     } finally {
       h.telefono = '5512345678'
+    }
+  })
+
+  it('🔴 una portada vieja con liga inválida (campo apagado) no frena al ADMIN sin la casilla (Codex r4 #3)', async () => {
+    h.portada = 'portada-sin-https.png'
+    try {
+      const correo = await abrir(['venues:read', 'venues:manage'])
+      await userEvent.clear(correo)
+      await userEvent.type(correo, 'admin@correo.mx')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalled())
+      expect(h.put.mock.calls[0][1]).toEqual({ email: 'admin@correo.mx' })
+    } finally {
+      h.portada = ''
     }
   })
 

@@ -11,7 +11,7 @@
  * Access: ADMIN+ only
  */
 
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -325,9 +325,13 @@ export function TpvConfiguration() {
   const [venueLatitude, setVenueLatitude] = useState<number | null>(null)
   const [venueLongitude, setVenueLongitude] = useState<number | null>(null)
   const [venueInfoHasChanges, setVenueInfoHasChanges] = useState(false)
+  // hz:a3cf9914:D31 (Codex r4 #2): lo que esta pantalla ya guardó encima de `activeVenue` (que no se refresca solo): el segundo guardado
+  // compara contra lo último guardado, no contra lo de antes del primero.
+  const yaGuardado = useRef<Record<string, unknown>>({})
 
   useEffect(() => {
     if (activeVenue) {
+      yaGuardado.current = {}
       setVenueName(activeVenue.name || '')
       setVenueAddress(activeVenue.address || '')
       setVenueCity(activeVenue.city || '')
@@ -381,10 +385,12 @@ export function TpvConfiguration() {
         latitude: activeVenue?.latitude ?? null,
         longitude: activeVenue?.longitude ?? null,
       }
+      const base: Record<string, unknown> = { ...leido, ...yaGuardado.current }
       const cambios = Object.fromEntries(
-        (Object.keys(quiere) as (keyof typeof quiere)[]).filter(k => quiere[k] !== leido[k]).map(k => [k, quiere[k]]),
+        (Object.keys(quiere) as (keyof typeof quiere)[]).filter(k => quiere[k] !== base[k]).map(k => [k, quiere[k]]),
       )
       await api.put(`/api/v1/dashboard/venues/${venueId}`, cambios)
+      yaGuardado.current = { ...yaGuardado.current, ...cambios }
       return zonaEnviada
     },
     onSuccess: zonaEnviada => {

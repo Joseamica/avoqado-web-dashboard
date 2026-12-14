@@ -201,6 +201,22 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     expect(putApi.mock.calls[0][1]).toEqual({ name: 'Tienda Centro' })
   })
 
+  it('🔴 dos guardados seguidos: el segundo compara contra lo que guardó el primero, no contra lo de antes (Codex r4 #2)', async () => {
+    putApi.mockClear()
+    abrir()
+    const user = userEvent.setup()
+    const nombre = await screen.findByPlaceholderText('Nombre de la tienda')
+    await user.type(nombre, ' Norte')
+    await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+    await waitFor(() => expect(putApi).toHaveBeenCalledTimes(1))
+    expect(putApi.mock.calls[0][1]).toEqual({ name: 'Tienda Norte' })
+    await user.clear(nombre)
+    await user.type(nombre, 'Tienda')
+    await user.click(await screen.findByRole('button', { name: 'common:saveChanges' }))
+    await waitFor(() => expect(putApi).toHaveBeenCalledTimes(2))
+    expect(putApi.mock.calls[1][1]).toEqual({ name: 'Tienda' })
+  })
+
   it('🔴 sin venues:manage (un GERENTE con la casilla): la zona horaria va apagada; el nombre sí se edita', async () => {
     acceso.denegados = ['venues:manage']
     abrir()
