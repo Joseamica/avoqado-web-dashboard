@@ -371,6 +371,7 @@
   },
   "team": {
     "title": "Equipo",
+    "deactivateVenueDesc": "¿Desactivar a {{name}} en «{{venue}}»? Perderá acceso a esa sucursal; su historial de ventas, propinas y comisiones se conserva.",
     "invite": "Agregar al equipo",
     "subtitle": "{{count}} miembros del equipo en todas las sucursales",
     "searchPlaceholder": "Buscar miembros del equipo...",
@@ -2091,6 +2092,7 @@
       "STAFF_POSITION_UPDATED": "Puesto actualizado",
       "STAFF_RETAINED_FOR_AUDIT": "Empleado dado de baja (se conserva su historial)",
       "STAFF_ROLE_ASSIGNED": "Rol asignado",
+      "STAFF_ROLE_ASSIGN_UNCONFIRMED": "Asignación de rol sin confirmar (se agotó el tiempo; revisa si quedó)",
       "STAFF_ROLE_REMOVED": "Rol removido",
       "STAFF_SCHEDULE_UPDATED": "Horario del empleado actualizado",
       "STAFF_SESSIONS_REVOKED": "Sesiones del empleado cerradas",

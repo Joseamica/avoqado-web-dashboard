@@ -371,6 +371,7 @@
   },
   "team": {
     "title": "Team",
+    "deactivateVenueDesc": "Deactivate {{name}} at «{{venue}}»? They will lose access to that venue; their sales, tips and commissions history is kept.",
     "invite": "Add to team",
     "subtitle": "{{count}} team members across all venues",
     "searchPlaceholder": "Search team members...",
@@ -2091,6 +2092,7 @@
       "STAFF_POSITION_UPDATED": "Position updated",
       "STAFF_RETAINED_FOR_AUDIT": "Staff member removed (history kept)",
       "STAFF_ROLE_ASSIGNED": "Role assigned",
+      "STAFF_ROLE_ASSIGN_UNCONFIRMED": "Role assignment unconfirmed (timed out; check whether it was saved)",
       "STAFF_ROLE_REMOVED": "Role removed",
       "STAFF_SCHEDULE_UPDATED": "Staff schedule updated",
       "STAFF_SESSIONS_REVOKED": "Staff sessions revoked",
