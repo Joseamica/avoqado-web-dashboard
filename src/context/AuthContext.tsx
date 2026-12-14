@@ -11,7 +11,7 @@ import { LoadingScreen } from '@/components/spinner'
 import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { identifyUser, resetUser } from '@/lib/posthog'
-import { clearInviteToken, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
 
@@ -973,9 +973,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Redirect to Google OAuth
       window.location.href = authUrl
     } catch (error: any) {
-      sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
-      sessionStorage.removeItem('avoqado_support_google_intent')
-      clearInviteToken()
+      // Con el almacenamiento bloqueado esto también truena: no puede tapar el aviso de abajo (Codex r2 #2). El código de
+      // la invitación NO se borra aquí: puede ser de otro arranque más nuevo; el siguiente login normal lo borra (Codex r2 #1).
+      try {
+        sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
+        sessionStorage.removeItem('avoqado_support_google_intent')
+      } catch {
+        /* almacenamiento bloqueado */
+      }
       toast({
         title: t('toast.auth_error_title'),
         variant: 'destructive',

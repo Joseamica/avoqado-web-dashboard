@@ -119,4 +119,20 @@ describe('prepareInviteTokenForGoogle', () => {
       Storage.prototype.setItem = original
     }
   })
+
+  it('con el almacenamiento bloqueado del todo, no truena: sin código sigue, con código lo dice (Codex r2 #2)', () => {
+    const { setItem, getItem, removeItem } = Storage.prototype
+    const bloqueado = () => {
+      throw new Error('SecurityError')
+    }
+    Storage.prototype.setItem = bloqueado
+    Storage.prototype.getItem = bloqueado
+    Storage.prototype.removeItem = bloqueado
+    try {
+      expect(prepareInviteTokenForGoogle()).toBe(true)
+      expect(prepareInviteTokenForGoogle('tok-a')).toBe(false)
+    } finally {
+      Object.assign(Storage.prototype, { setItem, getItem, removeItem })
+    }
+  })
 })
