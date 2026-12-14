@@ -381,6 +381,24 @@ describe('SeatCapSuspendedNotice', () => {
     }
   })
 
+  it('🔴 la relectura de los 10 s no corta la de enseguida si sigue en camino: ésa también trae lo nuevo (Codex c17 #1)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      m.reactivar.mockRejectedValue({ response: { status: 504 } })
+      const yaVolvio = estado(null, 2, [beto])
+      const leer = vi.fn().mockReturnValueOnce(new Promise<SeatStatus>(r => setTimeout(() => r(yaVolvio), 12_000)))
+      const { qc } = pintarComoEquipo(estado(null, 1), leer)
+      await volver()
+      await waitFor(() => expect(leer).toHaveBeenCalledTimes(1))
+      await act(async () => vi.advanceTimersByTime(RELECTURA_TRAS_LA_DUDA_MS + 500))
+      expect(leer).toHaveBeenCalledTimes(1) // no la cortó para pedir otra
+      await act(async () => vi.advanceTimersByTime(2_000))
+      await waitFor(() => expect(qc.getQueryData(['seatStatus', 'v1'])).toEqual(yaVolvio))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('🔴 al volver a «Miembros» con la petición en camino, el botón sigue apagado (Codex c8 #2)', async () => {
     let soltar: (v: unknown) => void = () => {}
     m.reactivar.mockReturnValue(new Promise(r => (soltar = r)))

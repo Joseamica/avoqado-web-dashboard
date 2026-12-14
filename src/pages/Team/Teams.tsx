@@ -421,10 +421,15 @@ function TeamsContent() {
     // La invitación ocupaba un lugar del plan: la lista, el cupo y el aviso «Volver a activarlas» se vuelven a leer (Codex c3
     // #8). También si falla: un «ya se procesó» quiere decir que otra persona la canceló o la aceptó (Codex c15 #1).
     // Y «Miembros»: si la persona aceptó mientras tanto, el aviso pide revisar ahí (Codex c16 #2).
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
+    // Una lectura que empezó antes no cuenta: sin datos todavía, TanStack la reusaría; se corta y se pide otra (Codex c17 #2).
+    onSettled: async () => {
+      const claves = [
+        ['team-invitations', venueId],
+        ['seatStatus', venueId],
+        ['team-members', venueId],
+      ]
+      await Promise.all(claves.map(queryKey => queryClient.cancelQueries({ queryKey })))
+      claves.forEach(queryKey => queryClient.invalidateQueries({ queryKey }))
     },
   })
 

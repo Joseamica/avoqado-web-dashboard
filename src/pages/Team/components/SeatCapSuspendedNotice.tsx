@@ -127,12 +127,13 @@ export function SeatCapSuspendedNotice({
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       const sinRespuesta = !error?.response || [502, 503, 504].includes(error.response.status)
-      // El SERVIDOR pudo guardar después de esa lectura: se lee una vez más (Codex c16 #1).
+      // El SERVIDOR pudo guardar después de esa lectura: se lee una vez más (Codex c16 #1). Si la de enseguida sigue en camino,
+      // no se corta: ésa también trae lo nuevo (Codex c17 #1).
       // ponytail: una sola relectura; si tarda más, la guía dice recargar la página.
       if (sinRespuesta)
         setTimeout(() => {
-          queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
-          queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
+          queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] }, { cancelRefetch: false })
+          queryClient.invalidateQueries({ queryKey: ['team-members', venueId] }, { cancelRefetch: false })
         }, RELECTURA_TRAS_LA_DUDA_MS)
       toast({
         title: sinRespuesta ? t('suspendedByCap.unknownToast') : error.response.data?.message || t('suspendedByCap.errorToast'),
