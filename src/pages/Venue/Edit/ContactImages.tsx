@@ -133,7 +133,9 @@ export default function ContactImages() {
 
   useEffect(() => {
     if (venue) {
-      form.reset(valoresLeidos(venue))
+      // Codex r11 #1: la relectura trae lo guardado sin borrar lo que se escribe mientras llega (la pantalla se monta otra vez al cambiar
+      // de sucursal, así que no arrastra nada de otra).
+      form.reset(valoresLeidos(venue), { keepDirtyValues: true })
     }
   }, [venue, form])
 
@@ -172,14 +174,21 @@ export default function ContactImages() {
         toast({ title: 'Error al subir', description: 'No se pudo subir la imagen. Intenta de nuevo.', variant: 'destructive' })
       },
       () => {
-        getDownloadURL(uploadTask.snapshot.ref).then(downloadURL => {
-          setHeroUploading(false)
-          form.setValue('heroImageUrl', downloadURL, { shouldDirty: true })
-          toast({
-            title: 'Foto subida',
-            description: 'Recuerda guardar los cambios para que se aplique en book.avoqado.io.',
+        getDownloadURL(uploadTask.snapshot.ref)
+          .then(downloadURL => {
+            setHeroUploading(false)
+            form.setValue('heroImageUrl', downloadURL, { shouldDirty: true })
+            toast({
+              title: 'Foto subida',
+              description: 'Recuerda guardar los cambios para que se aplique en book.avoqado.io.',
+            })
           })
-        })
+          // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Subiendo…» (ni «Guardar» apagado).
+          .catch(error => {
+            console.error('Error getting hero URL:', error)
+            setHeroUploading(false)
+            toast({ title: 'Error al subir', description: 'No se pudo subir la imagen. Intenta de nuevo.', variant: 'destructive' })
+          })
       },
     )
   }
@@ -248,9 +257,9 @@ export default function ContactImages() {
       }
     },
     onSuccess: (_respuesta, guardado) => {
-      // Codex r10 #1: lo guardado es el nuevo punto de partida; «Cancelar» antes de la relectura regresa aquí, no a la lectura vieja. Lo que
-      // se siga escribiendo mientras tanto se queda (keepDirtyValues).
-      formRef.current.reset(guardado, { keepDirtyValues: true })
+      // Codex r10 #1: lo guardado es el nuevo punto de partida; «Cancelar» antes de la relectura regresa aquí, no a la lectura vieja.
+      // (Mientras el guardado va en camino los campos van apagados: no hay nada escrito encima que perder, Codex r11 #1.)
+      formRef.current.reset(guardado)
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
@@ -258,6 +267,9 @@ export default function ContactImages() {
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
+      // Codex r11 #3: sin respuesta no se sabe qué quedó guardado; se vuelve a leer para que «Cancelar» regrese a lo que de verdad hay
+      // (lo escrito se conserva: la relectura no borra lo que está a medias).
+      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
       toast({
         title: t('edit.toast.updateErrorTitle'),
@@ -310,18 +322,25 @@ export default function ContactImages() {
           setUploading(false)
         },
         () => {
-          getDownloadURL(uploadTask.snapshot.ref).then(downloadURL => {
-            setUploading(false)
-            setImageForCrop(null)
-            setRotation(0)
-            setZoom(1)
-            // Rumbo C: sólo cambia el formulario; se guarda con «Guardar», como la portada.
-            formRef.current.setValue('logo', downloadURL, { shouldDirty: true })
-            toast({
-              title: t('edit.toast.logoReadyTitle'),
-              description: t('edit.toast.logoReadyDesc'),
+          getDownloadURL(uploadTask.snapshot.ref)
+            .then(downloadURL => {
+              setUploading(false)
+              setImageForCrop(null)
+              setRotation(0)
+              setZoom(1)
+              // Rumbo C: sólo cambia el formulario; se guarda con «Guardar», como la portada.
+              formRef.current.setValue('logo', downloadURL, { shouldDirty: true })
+              toast({
+                title: t('edit.toast.logoReadyTitle'),
+                description: t('edit.toast.logoReadyDesc'),
+              })
             })
-          })
+            // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Subiendo…» (ni «Guardar» apagado).
+            .catch(error => {
+              console.error('Error getting logo URL:', error)
+              setUploading(false)
+              toast({ title: 'Error', description: 'No se pudo procesar la imagen', variant: 'destructive' })
+            })
         },
       )
     } catch (error) {
@@ -406,7 +425,11 @@ export default function ContactImages() {
             })}
             className="space-y-8"
           >
-            <fieldset disabled={!canEdit && !canManage} className={!canEdit && !canManage ? 'opacity-80' : undefined}>
+            {/* Codex r11 #1: mientras el guardado va en camino no se escribe (el éxito y la relectura reescriben el formulario). */}
+            <fieldset
+              disabled={(!canEdit && !canManage) || saveVenue.isPending}
+              className={!canEdit && !canManage ? 'opacity-80' : undefined}
+            >
               <div className="space-y-1 mb-6">
                 <h3 className="text-lg font-semibold">{t('edit.sections.contact')}</h3>
                 <p className="text-sm text-muted-foreground">{t('edit.subtitles.contact')}</p>

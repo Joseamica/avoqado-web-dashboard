@@ -19,13 +19,21 @@ const h = vi.hoisted(() => ({
   logo: '' as string,
   correo: 'sucursal@correo.mx' as string,
   lecturaColgada: false,
+  lecturaEnEspera: false,
+  soltarLectura: null as null | (() => void),
+  urlFalla: false,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/api', () => ({
   default: {
     // Codex r5 #3: la relectura tras guardar puede tardar; mientras, la pantalla sólo tiene lo que leyó antes.
-    get: async () => (h.lecturaColgada ? new Promise(() => undefined) : leer()),
+    get: async () =>
+      h.lecturaColgada
+        ? new Promise(() => undefined)
+        : h.lecturaEnEspera
+          ? new Promise(r => (h.soltarLectura = () => r(leer())))
+          : leer(),
     put: h.put,
   },
 }))
@@ -50,7 +58,10 @@ vi.mock('../../VenueEditLayout', () => ({
 }))
 vi.mock('@/firebase', () => ({ storage: {}, buildStoragePath: (p: string) => p }))
 vi.mock('firebase/storage', () => ({
-  getDownloadURL: async () => 'https://x/portada-nueva.png',
+  getDownloadURL: async () => {
+    if (h.urlFalla) throw new Error('sin liga')
+    return 'https://x/portada-nueva.png'
+  },
   ref: () => ({}),
   // La subida termina cuando la prueba llama a `h.subidaLista`.
   uploadBytesResumable: () => ({
@@ -97,6 +108,9 @@ async function abrir(permisos: string[]) {
 beforeEach(() => {
   h.put.mockClear()
   h.lecturaColgada = false
+  h.lecturaEnEspera = false
+  h.soltarLectura = null
+  h.urlFalla = false
 })
 
 describe('Contacto e imágenes · permisos (D31)', () => {
@@ -130,8 +144,8 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(h.put.mock.calls[1][1]).toEqual({ phone: '5512345678' })
   })
 
-  // Codex r6 #1: «Quitar» el logo mientras su subida todavía se guarda. Lo que ya salió cuenta como guardado desde que sale.
-  it('🔴 regresar un dato al de antes mientras el primer guardado sigue en camino, sí se guarda', async () => {
+  // Codex r11 #1: mientras el guardado va en camino los campos van apagados; nada de lo que se escriba lo borra el éxito ni la relectura.
+  it('🔴 mientras el guardado va en camino, los campos van apagados', async () => {
     await abrir(['venues:read', 'venues:edit-info'])
     let soltar: (v: { data: object }) => void = () => undefined
     h.put.mockImplementationOnce(() => new Promise(r => (soltar = r)))
@@ -140,12 +154,63 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await userEvent.type(tel, '5599998888')
     h.acciones!.onSave()
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(tel).toBeDisabled())
+    await act(async () => soltar({ data: {} }))
+    await waitFor(() => expect(tel).toBeEnabled())
+  })
+
+  // Codex r11 #1: lo que se escribe entre el éxito y la relectura sobrevive a la relectura.
+  it('🔴 un sitio web escrito antes de que llegue la relectura no se borra al llegar', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const tel = screen.getByLabelText('telefono')
     await userEvent.clear(tel)
-    await userEvent.type(tel, '5512345678')
+    await userEvent.type(tel, '5599998888')
+    h.lecturaEnEspera = true
+    h.put.mockImplementationOnce(async () => {
+      h.telefono = '5599998888' // la relectura trae lo guardado
+      return { data: {} }
+    })
     h.acciones!.onSave()
-    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
-    expect(h.put.mock.calls[1][1]).toEqual({ phone: '5512345678' })
-    soltar({ data: {} })
+    await waitFor(() => expect(h.soltarLectura).not.toBeNull())
+    const sitio = screen.getByPlaceholderText('edit.placeholders.website') as HTMLInputElement
+    await waitFor(() => expect(sitio).toBeEnabled())
+    await userEvent.type(sitio, 'https://mi-sucursal.mx')
+    await act(async () => h.soltarLectura!())
+    await waitFor(() => expect((screen.getByLabelText('telefono') as HTMLInputElement).value).toBe('5599998888'))
+    await new Promise(r => setTimeout(r, 50))
+    expect(sitio.value).toBe('https://mi-sucursal.mx')
+    h.telefono = '5512345678'
+  })
+
+  // Codex r11 #3: si el guardado termina sin respuesta, la pantalla vuelve a leer: «Cancelar» regresa a lo que de verdad quedó.
+  it('🔴 respuesta perdida al quitar el logo: «Cancelar» no trae de vuelta el logo que el SERVIDOR ya quitó', async () => {
+    h.logo = 'https://x/logo.png'
+    try {
+      await abrir(['venues:read', 'venues:edit-info'])
+      h.put.mockImplementationOnce(async () => {
+        h.logo = '' // el SERVIDOR sí lo guardó
+        throw new Error('Network Error') // y la respuesta no llegó
+      })
+      await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      await new Promise(r => setTimeout(r, 100))
+      await act(async () => h.acciones!.onCancel())
+      expect(screen.queryByAltText('edit.logoAlt')).toBeNull()
+    } finally {
+      h.logo = ''
+    }
+  })
+
+  // Codex r11 #2: si la imagen sube pero su liga no llega, «Guardar» y «Cancelar» no se quedan apagados.
+  it('🔴 si la liga de la portada no llega, «Guardar» y «Cancelar» vuelven a prenderse', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    h.urlFalla = true
+    const archivo = new File(['x'], 'p.png', { type: 'image/png' })
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo)
+    await waitFor(() => expect(h.acciones!.isBusy).toBe(true))
+    await act(async () => h.subidaLista!())
+    await waitFor(() => expect(h.acciones!.isBusy).toBe(false))
   })
 
   // Codex r6 #3: el alta deja el teléfono opcional; una sucursal sin teléfono guarda su sitio web.
