@@ -2,7 +2,7 @@
 // «Sin correo · entra con PIN»; sin PIN sólo «Sin correo»; un correo real se queda igual. Se finge lo que está fuera de la
 // pantalla (servicio, sesión, permisos y formularios); la tabla es la de verdad y los textos son los reales de es/*.json.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TeamMember } from '@/services/team.service'
@@ -165,7 +165,7 @@ describe('Equipo: el correo de relleno no se enseña', () => {
 })
 
 describe('Equipo: cancelar una invitación que otra persona ya procesó', () => {
-  it('🔴 si la primera lectura del cupo sigue en camino al cancelar, se corta y se pide otra (Codex c17 #2)', async () => {
+  it('🔴 si la primera lectura del cupo sigue en camino al cancelar, se deja terminar y se pide otra (Codex c17 #2)', async () => {
     m.invitaciones = [
       {
         id: 'i2',
@@ -179,7 +179,7 @@ describe('Equipo: cancelar una invitación que otra persona ya procesó', () => 
     ]
     m.leerCupo
       .mockReset()
-      .mockReturnValueOnce(new Promise(() => {}))
+      .mockReturnValueOnce(new Promise(r => setTimeout(() => r({ allowed: false, vieja: true }), 300)))
       .mockResolvedValue({ allowed: true, fresca: true })
     m.cancelInvitation.mockResolvedValue(undefined)
     const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -234,5 +234,40 @@ describe('Equipo: cancelar una invitación que otra persona ya procesó', () => 
     await waitFor(() =>
       expect([...vecesAntes].every(([q, antes]) => q.state.isInvalidated || q.state.dataUpdateCount > (antes ?? 0))).toBe(true),
     )
+  })
+
+  it('🔴 la lectura de «Miembros» que iba en camino no se tira: si la nueva falla, la lista sigue ahí (Codex c18)', async () => {
+    m.invitaciones = [
+      {
+        id: 'i2',
+        email: 'invitada@example.com',
+        role: StaffRole.WAITER,
+        status: 'PENDING',
+        expiresAt: '2099-12-31T00:00:00.000Z',
+        createdAt: '2026-11-30T00:00:00.000Z',
+        invitedBy: { name: 'Dueño' },
+      },
+    ]
+    m.cancelInvitation.mockResolvedValue(undefined)
+    const lista = await m.getTeamMembers.getMockImplementation()?.()
+    let soltar: (v: unknown) => void = () => {}
+    m.getTeamMembers
+      .mockReset()
+      .mockReturnValueOnce(new Promise(r => (soltar = r)))
+      .mockRejectedValue(new Error('sin red'))
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter initialEntries={['/venues/demo/team#invitations']}>
+          <Teams />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await screen.findByText('invitada@example.com')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(m.cancelInvitation).toHaveBeenCalledTimes(1))
+    await act(async () => soltar(lista))
+    const miembros = cliente.getQueryCache().findAll({ queryKey: ['team-members'] })
+    await waitFor(() => expect(miembros.some(q => q.state.data !== undefined)).toBe(true))
   })
 })
