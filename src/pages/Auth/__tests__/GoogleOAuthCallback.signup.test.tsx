@@ -47,13 +47,14 @@ beforeEach(() => {
 })
 
 describe('GoogleOAuthCallback — alta', () => {
-  // hz:77148fd2:D2: la INVITADA tocó «Continuar con Google» en /invite/tok-a; el servidor tiene que saber CUÁL abrió.
-  it('🔴 manda el código de la invitación que abrió y vuelve a ella', async () => {
+  // hz:77148fd2:D2: qué invitación se acepta lo decide el SERVIDOR con la que ató al intento de Google; la vuelta no manda
+  // ningún código (uno del navegador podría ser de otro intento) y sólo regresa a la invitación.
+  it('🔴 desde una invitación: la vuelta no manda su código y regresa a ella', async () => {
     datos.set('avoqado_pending_invite_token', 'tok-a')
     googleOAuthCallback.mockResolvedValue({ isNewUser: false })
     render(<GoogleOAuthCallback />)
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
-    expect(googleOAuthCallback).toHaveBeenCalledWith('c-1', 's-1', undefined, undefined, 'tok-a')
+    expect(googleOAuthCallback).toHaveBeenCalledWith('c-1', 's-1', undefined)
     expect(datos.has('avoqado_pending_invite_token')).toBe(false)
   })
 

@@ -3,11 +3,12 @@
  * el code si ese state coincide con la cookie que puso al dar la URL de Google en ESTE navegador.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { googleOAuthCallback } from '@/services/auth.service'
+import { getGoogleAuthUrl, googleOAuthCallback } from '@/services/auth.service'
 
 const mockPost = vi.fn()
+const mockGet = vi.fn()
 vi.mock('@/api', () => ({
-  default: { post: (...args: unknown[]) => mockPost(...args) },
+  default: { post: (...args: unknown[]) => mockPost(...args), get: (...args: unknown[]) => mockGet(...args) },
   publicApi: {},
 }))
 
@@ -36,8 +37,22 @@ describe('googleOAuthCallback()', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/v1/dashboard/auth/google/callback', { code: 'c-1' })
   })
 
-  it('🔴 con la invitación abierta, manda su código (el servidor acepta ÉSA y no otra; hz:77148fd2:D2)', async () => {
-    await googleOAuthCallback('c-1', 's-1', undefined, undefined, 'tok-a')
-    expect(mockPost).toHaveBeenCalledWith('/api/v1/dashboard/auth/google/callback', { code: 'c-1', state: 's-1', invitationToken: 'tok-a' })
+})
+
+// hz:77148fd2:D2: la invitación abierta viaja al pedir la URL, para que el SERVIDOR la ate a ESE intento de Google.
+describe('getGoogleAuthUrl()', () => {
+  beforeEach(() => {
+    mockGet.mockReset()
+    mockGet.mockResolvedValue({ data: { authUrl: 'https://accounts.google.test' } })
+  })
+
+  it('🔴 desde una invitación, manda su código', async () => {
+    await getGoogleAuthUrl('tok-a')
+    expect(mockGet).toHaveBeenCalledWith('/api/v1/dashboard/auth/google/url', { params: { invitationToken: 'tok-a' } })
+  })
+
+  it('un login normal no manda ningún código', async () => {
+    await getGoogleAuthUrl()
+    expect(mockGet).toHaveBeenCalledWith('/api/v1/dashboard/auth/google/url')
   })
 })

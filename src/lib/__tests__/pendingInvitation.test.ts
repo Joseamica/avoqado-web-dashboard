@@ -4,7 +4,6 @@ import {
   consumeInviteToken,
   clearInviteToken,
   resolvePostLoginRedirect,
-  peekInviteToken,
   prepareInviteTokenForGoogle,
 } from '../pendingInvitation'
 import type { PendingInvitation } from '@/services/auth.service'
@@ -94,33 +93,20 @@ describe('resolvePostLoginRedirect', () => {
   })
 })
 
-// hz:77148fd2:D2: la vuelta de Google le dice al SERVIDOR qué invitación abrió; un intento viejo no puede viajar.
+// hz:77148fd2:D2: un login normal no puede volver a una invitación de un intento abandonado.
 describe('prepareInviteTokenForGoogle', () => {
   it('🔴 un login normal con Google borra el código que dejó un intento abandonado', () => {
     stashInviteToken('tok-viejo')
-    expect(prepareInviteTokenForGoogle()).toBe(true)
-    expect(peekInviteToken()).toBeNull()
+    prepareInviteTokenForGoogle()
+    expect(consumeInviteToken()).toBeNull()
   })
 
-  it('desde la invitación, guarda su código y peek no lo consume', () => {
-    expect(prepareInviteTokenForGoogle('tok-a')).toBe(true)
-    expect(peekInviteToken()).toBe('tok-a')
+  it('desde la invitación, guarda su código para volver a ella', () => {
+    prepareInviteTokenForGoogle('tok-a')
     expect(consumeInviteToken()).toBe('tok-a')
   })
 
-  it('🔴 si el navegador no deja guardarlo, lo dice (no se va a Google sin su código)', () => {
-    const original = Storage.prototype.setItem
-    Storage.prototype.setItem = () => {
-      throw new Error('QuotaExceededError')
-    }
-    try {
-      expect(prepareInviteTokenForGoogle('tok-a')).toBe(false)
-    } finally {
-      Storage.prototype.setItem = original
-    }
-  })
-
-  it('con el almacenamiento bloqueado del todo, no truena: sin código sigue, con código lo dice (Codex r2 #2)', () => {
+  it('con el almacenamiento bloqueado no truena (la invitación la ata el servidor al intento de Google)', () => {
     const { setItem, getItem, removeItem } = Storage.prototype
     const bloqueado = () => {
       throw new Error('SecurityError')
@@ -129,8 +115,8 @@ describe('prepareInviteTokenForGoogle', () => {
     Storage.prototype.getItem = bloqueado
     Storage.prototype.removeItem = bloqueado
     try {
-      expect(prepareInviteTokenForGoogle()).toBe(true)
-      expect(prepareInviteTokenForGoogle('tok-a')).toBe(false)
+      expect(() => prepareInviteTokenForGoogle()).not.toThrow()
+      expect(() => prepareInviteTokenForGoogle('tok-a')).not.toThrow()
     } finally {
       Object.assign(Storage.prototype, { setItem, getItem, removeItem })
     }

@@ -954,13 +954,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   // Google OAuth login
   const loginWithGoogle = useCallback(async (invitationToken?: string): Promise<void> => {
-    const sinGuardarInvitacion = t('toast.google_invite_storage_error', {
-      defaultValue: 'Tu navegador no deja guardar la invitación para entrar con Google. Acéptala llenando el formulario.',
-    })
     try {
-      // La invitación que abrió viaja a la vuelta de Google para que el SERVIDOR acepte ÉSA y no otra viva de su
-      // correo; un intento viejo abandonado no puede viajar en un login normal (hz:77148fd2:D2).
-      if (!prepareInviteTokenForGoogle(invitationToken)) throw new Error(sinGuardarInvitacion)
+      // Para volver a /invite al regresar; un login normal borra el de un intento abandonado (hz:77148fd2:D2). Qué
+      // invitación se acepta lo decide el SERVIDOR con la que ató a este intento de Google (abajo), no el navegador.
+      prepareInviteTokenForGoogle(invitationToken)
       const returnTo = new URLSearchParams(location.search).get('returnTo')
       const purchaseReturn = purchaseOrderReturnPath(returnTo)
       if (purchaseReturn) sessionStorage.setItem(GOOGLE_PURCHASE_RETURN_KEY, purchaseReturn)
@@ -968,13 +965,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (returnTo === '/support/whatsapp') sessionStorage.setItem('avoqado_support_google_intent', '1')
       else sessionStorage.removeItem('avoqado_support_google_intent')
       // Get Google auth URL
-      const { authUrl } = await authService.getGoogleAuthUrl()
+      const { authUrl } = await authService.getGoogleAuthUrl(invitationToken)
 
       // Redirect to Google OAuth
       window.location.href = authUrl
     } catch (error: any) {
-      // Con el almacenamiento bloqueado esto también truena: no puede tapar el aviso de abajo (Codex r2 #2). El código de
-      // la invitación NO se borra aquí: puede ser de otro arranque más nuevo; el siguiente login normal lo borra (Codex r2 #1).
+      // Con el almacenamiento bloqueado esto también truena: no puede tapar el aviso de abajo (hz:77148fd2:D2, Codex r2 #2).
       try {
         sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
         sessionStorage.removeItem('avoqado_support_google_intent')
@@ -984,10 +980,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       toast({
         title: t('toast.auth_error_title'),
         variant: 'destructive',
-        description:
-          error?.message === sinGuardarInvitacion
-            ? sinGuardarInvitacion
-            : error.response?.data?.message || t('toast.google_login_error_desc'),
+        description: error.response?.data?.message || t('toast.google_login_error_desc'),
       })
       throw error
     }
