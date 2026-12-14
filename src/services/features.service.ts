@@ -135,7 +135,13 @@ export const downloadInvoice = async (venueId: string, invoiceId: string): Promi
 
 /** Why the owner cancels (spec §4.4). Mirrors the server's CANCELLATION_REASONS by exact name. */
 export type CancellationReason =
-  'TOO_EXPENSIVE' | 'UNUSED' | 'MISSING_FEATURES' | 'TOO_COMPLEX' | 'SWITCHED_SERVICE' | 'TEMPORARY' | 'OTHER'
+  | 'TOO_EXPENSIVE'
+  | 'UNUSED'
+  | 'MISSING_FEATURES'
+  | 'TOO_COMPLEX'
+  | 'SWITCHED_SERVICE'
+  | 'TEMPORARY'
+  | 'OTHER'
 export interface CancellationInput {
   reason?: CancellationReason
   comment?: string
@@ -397,10 +403,6 @@ export interface SeatStatus {
   suspendedByCap?: {
     total: number
     people: SeatCapSuspendedPerson[]
-    /** Exactamente a quiénes prendería «Volver a activarlas» AHORA, con el lugar del plan y el puesto de quien mira (Codex c3 #1). */
-    wouldRestore?: SeatCapSuspendedPerson[]
-    /** Cuántas de `total` puede volver a activar quien mira por su puesto, quepan o no (Codex c4 #2). */
-    withinReach?: number
   }
 }
 
@@ -412,14 +414,22 @@ export interface SeatCapSuspendedPerson {
   since: string | null
 }
 
+/** Por qué alguien de la lista no volvió: no cupo en el plan, tiene un puesto mayor, o ya no estaba apagada. */
+export type SeatCapNotRestoredReason = 'NO_ROOM' | 'OUT_OF_REACH' | 'NOT_SUSPENDED'
+
 /**
  * «Volver a activarlas»: el SERVIDOR prende sólo a las personas de la lista que caben en el plan y no tienen un puesto mayor
- * al de quien toca. Devuelve a quiénes prendió.
+ * al de quien toca. Devuelve a quiénes prendió y, de las demás, por qué no (lo vio al escribir, con sus candados).
  */
 export const reactivateSeatCapSuspended = async (
   venueId: string,
   staffVenueIds: string[],
-): Promise<{ restored: string[]; cap: number | null; remaining: number }> => {
+): Promise<{
+  restored: string[]
+  notRestored?: { id: string; reason: SeatCapNotRestoredReason }[]
+  cap: number | null
+  remaining: number
+}> => {
   const response = await api.post(`/api/v1/dashboard/venues/${venueId}/team/seat-cap/reactivate`, { staffVenueIds })
   return response.data.data
 }
