@@ -1313,59 +1313,62 @@ export default function BasicInfo() {
                 </div>
               </fieldset>
             )}
-            <fieldset disabled={!canManage} className={!canManage ? 'opacity-80' : undefined}>
-              {/* Danger Zone Section */}
-              <div className="pt-8 mt-8 border-t">
-                <div className="space-y-4">
-                  <div>
-                    <h3 className="text-lg font-semibold text-destructive">{t('edit.dangerZone.title')}</h3>
-                    <p className="text-sm text-muted-foreground mt-1">{t('edit.dangerZone.description')}</p>
-                  </div>
+            {/* Codex r9 #5: la ficha corta no trae el estado de la sucursal; sin él la zona no sabe qué ofrecer. */}
+            {veAjustes && (
+              <fieldset disabled={!canManage} className={!canManage ? 'opacity-80' : undefined}>
+                {/* Danger Zone Section */}
+                <div className="pt-8 mt-8 border-t">
+                  <div className="space-y-4">
+                    <div>
+                      <h3 className="text-lg font-semibold text-destructive">{t('edit.dangerZone.title')}</h3>
+                      <p className="text-sm text-muted-foreground mt-1">{t('edit.dangerZone.description')}</p>
+                    </div>
 
-                  {/* Show Delete for demo venues (TRIAL, LIVE_DEMO), Suspend for production venues */}
-                  {isDemoVenueStatus(venue?.status) ? (
-                    // DELETE option for demo venues
-                    <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="space-y-1">
-                          <p className="font-medium text-sm">{t('edit.dangerZone.deleteButton')}</p>
-                          <p className="text-xs text-muted-foreground">{t('edit.dangerZone.deleteDescription')}</p>
+                    {/* Show Delete for demo venues (TRIAL, LIVE_DEMO), Suspend for production venues */}
+                    {isDemoVenueStatus(venue?.status) ? (
+                      // DELETE option for demo venues
+                      <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="space-y-1">
+                            <p className="font-medium text-sm">{t('edit.dangerZone.deleteButton')}</p>
+                            <p className="text-xs text-muted-foreground">{t('edit.dangerZone.deleteDescription')}</p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => setShowDeleteDialog(true)}
+                            disabled={!canManage}
+                          >
+                            {t('edit.dangerZone.delete')}
+                          </Button>
                         </div>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => setShowDeleteDialog(true)}
-                          disabled={!canManage}
-                        >
-                          {t('edit.dangerZone.delete')}
-                        </Button>
                       </div>
-                    </div>
-                  ) : (
-                    // SUSPEND option for production venues
-                    <div className="rounded-lg border border-amber-500/50 bg-amber-500/5 p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="space-y-1">
-                          <p className="font-medium text-sm">{t('edit.dangerZone.suspendButton')}</p>
-                          <p className="text-xs text-muted-foreground">{t('edit.dangerZone.suspendDescription')}</p>
+                    ) : (
+                      // SUSPEND option for production venues
+                      <div className="rounded-lg border border-amber-500/50 bg-amber-500/5 p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="space-y-1">
+                            <p className="font-medium text-sm">{t('edit.dangerZone.suspendButton')}</p>
+                            <p className="text-xs text-muted-foreground">{t('edit.dangerZone.suspendDescription')}</p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950"
+                            onClick={() => setShowSuspendDialog(true)}
+                            disabled={!canManage}
+                          >
+                            {t('edit.dangerZone.suspend')}
+                          </Button>
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950"
-                          onClick={() => setShowSuspendDialog(true)}
-                          disabled={!canManage}
-                        >
-                          {t('edit.dangerZone.suspend')}
-                        </Button>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
-            </fieldset>
+              </fieldset>
+            )}
           </Form>
         </div>
       </div>

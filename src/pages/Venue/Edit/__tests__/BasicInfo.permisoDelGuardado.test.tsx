@@ -144,6 +144,16 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     expect(screen.getByText('edit.operations.title')).toBeTruthy()
   })
 
+  // Codex r9 #5: la ficha corta no trae el estado de la sucursal; la «Zona de peligro» lo necesita para saber si ofrece suspender o
+  // eliminar, y el GERENTE de todos modos no puede usarla.
+  it('🔴 con la casilla y sin «Ver configuración del venue», la «Zona de peligro» no sale', async () => {
+    await abrir(['venues:edit-info'])
+    expect(screen.queryByText('edit.dangerZone.title')).toBeNull()
+    cleanup()
+    await abrir(['venues:read', 'venues:edit-info'])
+    expect(screen.getByText('edit.dangerZone.title')).toBeTruthy()
+  })
+
   it('🔴 un GERENTE con la casilla guarda sólo el nombre que cambió (el SERVIDOR revisa lo que cambia)', async () => {
     h.put.mockClear()
     const nombre = await abrir(['venues:read', 'venues:edit-info'])
