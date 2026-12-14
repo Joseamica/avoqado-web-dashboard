@@ -875,6 +875,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const statusRes = await import('@/services/impersonation.service').then(m => m.default.getStatus())
         if (statusRes.isImpersonating) {
           await import('@/services/impersonation.service').then(m => m.default.stop())
+          // Cambió quien mira: el equipo de la org trae sus botones (hz:720bed89:D4, Codex d4-r2 #3).
+          queryClient.resetQueries({ queryKey: ['organization', 'team'] })
         }
       } catch {
         // If /status or /stop fail, continue with the switch — backend will
