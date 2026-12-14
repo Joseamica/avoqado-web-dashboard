@@ -230,7 +230,7 @@ describe('SeatCapSuspendedNotice', () => {
     expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled()
   })
 
-  it('🔴 sin cupo en la respuesta y con la relectura fallida, quien ya volvió sale del aviso y no se manda otra vez (Codex c11 #2)', async () => {
+  it('🔴 sin cupo en la respuesta, el botón espera la relectura y manda sólo a quien sigue apagada (Codex c11 #2)', async () => {
     m.access = { role: 'MANAGER', permisos: ['teams:update'] }
     m.reactivar.mockResolvedValue({
       restored: ['sv-ana'],
@@ -238,25 +238,39 @@ describe('SeatCapSuspendedNotice', () => {
       cap: null,
       remaining: 0,
     })
-    const leer = vi.fn().mockRejectedValue(new Error('sin red'))
-    const { qc } = pintarComoEquipo(estado(null, 1), leer)
+    let releer: (v: SeatStatus) => void = () => {}
+    const leer = vi.fn().mockReturnValue(new Promise<SeatStatus>(r => (releer = r)))
+    pintarComoEquipo(estado(null, 1), leer)
     await volver()
     await act(async () => new Promise(r => setTimeout(r, 600))) // pasa el candado del doble clic
     act(() => fireEvent.click(screen.getByRole('button', { name: 'Entendido' })))
-    await waitFor(() => expect(leer).toHaveBeenCalled())
-    await waitFor(() => expect(screen.getByText('1 persona está apagada por el límite de tu plan')).toBeInTheDocument())
-    expect(screen.getByText('Beto Ruiz')).toBeInTheDocument()
-    expect(qc.getQueryData<SeatStatus>(['seatStatus', 'v1'])?.current).toBe(2)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).toBeDisabled())
+    await act(async () => releer(estado(null, 2, [beto])))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled())
     await act(async () => new Promise(r => setTimeout(r, 600))) // pasa el candado de «Entendido»
     await volver()
     expect(m.reactivar).toHaveBeenCalledTimes(2)
     expect(m.reactivar).toHaveBeenLastCalledWith('v1', ['sv-beto'])
   })
 
-  it('🔴 una respuesta tardía no pisa una lectura del cupo que llegó mientras se mandaba: no sale «Mejora tu plan» con lugar (Codex c11 #3)', async () => {
+  it('🔴 sin respuesta (504) el botón espera la relectura y se prende cuando llega (Codex c12 #4)', async () => {
+    m.reactivar.mockRejectedValue({ response: { status: 504 } })
+    let releer: (v: SeatStatus) => void = () => {}
+    const leer = vi.fn().mockReturnValue(new Promise<SeatStatus>(r => (releer = r)))
+    pintarComoEquipo(estado(null, 1), leer)
+    await volver()
+    await waitFor(() =>
+      expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No supimos si volvieron. Revisa la lista en un momento.' })),
+    )
+    expect(screen.getByRole('button', { name: 'Volver a activarlas' })).toBeDisabled()
+    await act(async () => releer(estado(null, 1, [beto])))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Volver a activarlas' })).not.toBeDisabled())
+  })
+
+  it('🔴 una respuesta tardía no pisa una lectura que el SERVIDOR empezó después: no sale «Mejora tu plan» con lugar (Codex c11 #3)', async () => {
     let contestar: (v: unknown) => void = () => {}
     m.reactivar.mockReturnValue(new Promise(r => (contestar = r)))
-    const conLugar = estado(2, 1, [beto]) // Ana ya volvió y otra persona canceló una invitación: queda un lugar
+    const conLugar = { ...estado(2, 1, [beto]), readAt: '2026-12-14T18:00:05.000Z' } // después: otra persona canceló una invitación
     const leer = vi
       .fn()
       .mockResolvedValueOnce(conLugar)
@@ -264,19 +278,57 @@ describe('SeatCapSuspendedNotice', () => {
     const { qc } = pintarComoEquipo(estado(2, 1), leer)
     await volver()
     await act(async () => qc.refetchQueries({ queryKey: ['seatStatus', 'v1'] })) // Equipo la lee con el envío en camino
-    // La respuesta llega tarde, con el cupo que el SERVIDOR leyó antes de que se cancelara la invitación.
+    const lleno = { ...estado(2, 2, [beto]), readAt: '2026-12-14T18:00:03.000Z' } // la respuesta leyó antes
     await act(async () =>
-      contestar({
-        restored: ['sv-ana'],
-        notRestored: [{ id: 'sv-beto', reason: 'NO_ROOM' }],
-        cap: 2,
-        remaining: 0,
-        seatStatus: estado(2, 2, [beto]),
-      }),
+      contestar({ restored: ['sv-ana'], notRestored: [{ id: 'sv-beto', reason: 'NO_ROOM' }], cap: 2, remaining: 0, seatStatus: lleno }),
     )
     await waitFor(() => expect(screen.getByRole('button', { name: 'Entendido' })).toBeInTheDocument())
     expect(qc.getQueryData(['seatStatus', 'v1'])).toEqual(conLugar)
     expect(screen.queryByText('Mejora tu plan')).toBeNull()
+  })
+
+  it('🔴 y al revés: una lectura de antes de guardar no gana a la respuesta: con el plan lleno sale «Mejora tu plan» (Codex c12 #2 y #3)', async () => {
+    let contestar: (v: unknown) => void = () => {}
+    m.reactivar.mockReturnValue(new Promise(r => (contestar = r)))
+    const deAntes = { ...estado(3, 1), readAt: '2026-12-14T18:00:01.000Z' } // dos lugares, antes de guardar
+    const leer = vi
+      .fn()
+      .mockResolvedValueOnce(deAntes)
+      .mockReturnValue(new Promise<SeatStatus>(() => {}))
+    const { qc } = pintarComoEquipo(estado(3, 1), leer)
+    await volver()
+    await act(async () => qc.refetchQueries({ queryKey: ['seatStatus', 'v1'] }))
+    const lleno = { ...estado(3, 3, [beto]), readAt: '2026-12-14T18:00:04.000Z' } // Ana volvió y alguien ocupó el otro lugar
+    await act(async () =>
+      contestar({ restored: ['sv-ana'], notRestored: [{ id: 'sv-beto', reason: 'NO_ROOM' }], cap: 3, remaining: 0, seatStatus: lleno }),
+    )
+    await act(async () => new Promise(r => setTimeout(r, 600)))
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Entendido' })))
+    await waitFor(() => expect(screen.getByText('Mejora tu plan')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Volver a activarlas' })).toBeNull()
+    expect(qc.getQueryData<SeatStatus>(['seatStatus', 'v1'])?.allowed).toBe(false) // Equipo cierra «Agregar al equipo»
+  })
+
+  it('🔴 con más de 20 apagadas, una lectura de antes de guardar no esconde a la 21: el siguiente toque la manda (Codex c12 #1)', async () => {
+    const veinte = Array.from({ length: 20 }, (_, n) => persona(`sv-${n + 1}`, `P${n + 1}`))
+    const la21 = persona('sv-21', 'P21')
+    let contestar: (v: unknown) => void = () => {}
+    m.reactivar.mockReturnValue(new Promise(r => (contestar = r)))
+    const deAntes = { ...estado(null, 1, veinte, 21), readAt: '2026-12-14T18:00:01.000Z' }
+    const leer = vi
+      .fn()
+      .mockResolvedValueOnce(deAntes)
+      .mockReturnValue(new Promise<SeatStatus>(() => {}))
+    const { qc } = pintarComoEquipo(estado(null, 1, veinte, 21), leer)
+    await volver()
+    await act(async () => qc.refetchQueries({ queryKey: ['seatStatus', 'v1'] }))
+    const despues = { ...estado(null, 21, [la21], 1), readAt: '2026-12-14T18:00:04.000Z' }
+    await act(async () => contestar({ restored: veinte.map(p => p.id), notRestored: [], cap: null, remaining: 0, seatStatus: despues }))
+    await waitFor(() => expect(screen.getByText('P21 Ruiz')).toBeInTheDocument())
+    await act(async () => new Promise(r => setTimeout(r, 600)))
+    await volver()
+    expect(m.reactivar).toHaveBeenCalledTimes(2)
+    expect(m.reactivar).toHaveBeenLastCalledWith('v1', ['sv-21'])
   })
 
   it('con un SERVIDOR que todavía no manda el cupo, vuelve a leerlo', async () => {

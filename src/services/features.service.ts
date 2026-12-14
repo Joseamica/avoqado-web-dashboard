@@ -404,6 +404,8 @@ export interface SeatStatus {
     total: number
     people: SeatCapSuspendedPerson[]
   }
+  /** Cuándo empezó el SERVIDOR esta lectura: de dos, manda la más nueva (Codex c12). Opcional: un SERVIDOR anterior no la manda. */
+  readAt?: string
 }
 
 export interface SeatCapSuspendedPerson {
@@ -465,7 +467,8 @@ export interface DowngradePreview {
 
 /** Get the venue's seat-cap status (drives the invite paywall). */
 export const getVenueSeatStatus = async (venueId: string): Promise<SeatStatus> => {
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/seat-status`)
+  // Con tope: el aviso de Equipo espera esta lectura tras un «Volver a activarlas» sin confirmar, y no puede esperarla para siempre.
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/seat-status`, { timeout: 15_000 })
   return response.data.data
 }
 

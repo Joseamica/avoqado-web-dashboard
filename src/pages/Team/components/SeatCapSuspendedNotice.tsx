@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Sparkles, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -33,18 +33,13 @@ const PERMISOS_DE_SUSCRIPCIONES = ['billing:read', 'billing:subscriptions:read',
 
 const nombreDe = (p: SeatCapSuspendedPerson) => `${p.firstName} ${p.lastName}`.trim()
 
-/** El cupo de antes sin quienes el SERVIDOR dijo que volvieron: ya cuentan como activas y salen de la lista de apagadas. */
-const sinLasQueVolvieron = (antes: SeatStatus | undefined, volvieron: string[]): SeatStatus | undefined => {
-  if (!antes?.suspendedByCap) return antes
-  const ya = new Set(volvieron)
-  const people = antes.suspendedByCap.people.filter(p => !ya.has(p.id))
-  const salieron = antes.suspendedByCap.people.length - people.length
-  return {
-    ...antes,
-    current: antes.current + salieron,
-    suspendedByCap: { total: Math.max(0, antes.suspendedByCap.total - salieron), people },
-  }
-}
+/**
+ * De dos lecturas del cupo, la que el SERVIDOR empezó después (`readAt`, su reloj): ésa vio lo último guardado. Así una respuesta
+ * que llega tarde no pisa una lectura más nueva ni al revés, sin adivinar en el panel (Codex c12). Sin hora (un SERVIDOR
+ * anterior), la que llega.
+ */
+const laMasNueva = (antes: SeatStatus | undefined, nueva: SeatStatus): SeatStatus =>
+  antes?.readAt && nueva.readAt && Date.parse(antes.readAt) > Date.parse(nueva.readAt) ? antes : nueva
 
 /** Lo que pasó al tocar, con nombres: quiénes volvieron y, de las demás, por qué no. */
 type Resultado = { volvieron: string[] } & Record<SeatCapNotRestoredReason, string[]>
@@ -81,6 +76,11 @@ export function SeatCapSuspendedNotice({
   // sigue apagado.
   const claveDelEnvio = ['seatCapReactivate', venueId]
   const mandando = useIsMutating({ mutationKey: claveDelEnvio }) > 0
+  // Si no se supo cómo quedó (la respuesta no trajo el cupo, o no hubo respuesta), el botón espera a que la lista se vuelva a
+  // leer para no mandar otra vez a quien ya volvió (Codex c11 #2, c12 #4). La lectura tiene tope (features.service): nunca
+  // se queda apagado para siempre (Codex c11 #1).
+  const [porConfirmar, setPorConfirmar] = useState(false)
+  const leyendoCupo = useIsFetching({ queryKey: ['seatStatus', venueId] }) > 0
   // El segundo clic de un doble clic no manda otra vez ni cae en lo que aparece después («Entendido»).
   const conCandado = useCandado(RATO_DEL_DOBLE_CLIC_MS)
 
@@ -94,9 +94,7 @@ export function SeatCapSuspendedNotice({
         venueId,
         personas.map(p => p.id),
       ),
-    // Cuándo salió el envío: una lectura del cupo que llegue después puede ser más nueva que la que trae la respuesta.
-    onMutate: () => ({ salio: Date.now() }),
-    onSuccess: async ({ restored, notRestored = [], seatStatus: cupoNuevo }, personas, envio) => {
+    onSuccess: async ({ restored, notRestored = [], seatStatus: cupoNuevo }, personas) => {
       const nombres = new Map(personas.map(p => [p.id, nombreDe(p)]))
       if (notRestored.length === 0 && restored.length > 0) {
         setVentana(null)
@@ -113,16 +111,12 @@ export function SeatCapSuspendedNotice({
           },
         })
       }
-      // El aviso de atrás se pinta al instante con lo que contestó el SERVIDOR: su cupo, o, si no lo mandó (uno anterior, o su
-      // lectura falló), el de antes sin quienes ya volvieron, para no mandarlas otra vez aunque la relectura falle (Codex c11 #2).
-      // Si mientras tanto llegó otra lectura del cupo, puede ser más nueva que la de la respuesta: se queda ésa, también sin
-      // quienes ya volvieron (Codex c11 #3). Una lectura que siga en camino se cancela para que no lo pise, y enseguida se vuelve
-      // a leer en segundo plano sin apagar el botón (Codex c10 #1, c11 #1).
+      // El aviso de atrás se pinta con el cupo que contestó el SERVIDOR, salvo que ya haya una lectura que él empezó después (una
+      // que siga en camino se cancela y se pide otra). Si no lo mandó (uno anterior, o su lectura falló), sólo se vuelve a leer y
+      // el botón espera esa lectura. Nada se calcula en el panel (Codex c12).
       await queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
-      const llegoOtraLectura = (queryClient.getQueryState(['seatStatus', venueId])?.dataUpdatedAt ?? 0) > (envio?.salio ?? Infinity)
-      queryClient.setQueryData<SeatStatus>(['seatStatus', venueId], antes =>
-        cupoNuevo && !llegoOtraLectura ? cupoNuevo : sinLasQueVolvieron(antes, restored),
-      )
+      if (cupoNuevo) queryClient.setQueryData<SeatStatus>(['seatStatus', venueId], antes => laMasNueva(antes, cupoNuevo))
+      setPorConfirmar(!cupoNuevo)
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       onRestored()
@@ -134,6 +128,7 @@ export function SeatCapSuspendedNotice({
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       const sinRespuesta = !error?.response || [502, 503, 504].includes(error.response.status)
+      setPorConfirmar(sinRespuesta)
       toast({
         title: sinRespuesta ? t('suspendedByCap.unknownToast') : error.response.data?.message || t('suspendedByCap.errorToast'),
         variant: 'destructive',
@@ -202,8 +197,8 @@ export function SeatCapSuspendedNotice({
               <Button
                 data-tour="team-seatcap-reactivate"
                 className="cursor-pointer"
-                disabled={mandando || !!ventana?.abierta}
-                aria-busy={mandando}
+                disabled={mandando || (porConfirmar && leyendoCupo) || !!ventana?.abierta}
+                aria-busy={mandando || (porConfirmar && leyendoCupo)}
                 onClick={() =>
                   void conCandado(() => {
                     setVentana({ abierta: true, resultado: null })
