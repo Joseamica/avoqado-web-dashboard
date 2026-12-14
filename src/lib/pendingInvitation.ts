@@ -21,6 +21,19 @@ export function stashInviteToken(token: string): void {
   }
 }
 
+/**
+ * Read the parked token WITHOUT consuming it: the Google callback sends it to the server so that, if this sign-in
+ * accepts an invitation, it is THIS one and never another live invitation of the same email (hz:77148fd2:D2).
+ * `resolvePostLoginRedirect` consumes it afterwards.
+ */
+export function peekInviteToken(): string | null {
+  try {
+    return sessionStorage.getItem(INVITE_TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
 /** Read and consume the parked token. Consuming is deliberate — it must not survive one round trip. */
 export function consumeInviteToken(): string | null {
   try {

@@ -47,6 +47,24 @@ beforeEach(() => {
 })
 
 describe('GoogleOAuthCallback — alta', () => {
+  // hz:77148fd2:D2: la INVITADA tocó «Continuar con Google» en /invite/tok-a; el servidor tiene que saber CUÁL abrió.
+  it('🔴 manda el código de la invitación que abrió y vuelve a ella', async () => {
+    datos.set('avoqado_pending_invite_token', 'tok-a')
+    googleOAuthCallback.mockResolvedValue({ isNewUser: false })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
+    expect(googleOAuthCallback).toHaveBeenCalledWith('c-1', 's-1', undefined, undefined, 'tok-a')
+    expect(datos.has('avoqado_pending_invite_token')).toBe(false)
+  })
+
+  it('si la invitación abierta ya no es válida, la borra y no se queda para el siguiente login', async () => {
+    datos.set('avoqado_pending_invite_token', 'tok-a')
+    googleOAuthCallback.mockRejectedValue({ response: { status: 403, data: { code: 'INVITACION_NO_VALIDA', message: 'Esta invitación ya no es válida' } } })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }))
+    expect(datos.has('avoqado_pending_invite_token')).toBe(false)
+  })
+
   it('returns a manager to the purchase order opened from the email', async () => {
     const path = '/venues/tienda-qa/inventory/purchase-orders/c123456789012345678901234'
     datos.set('avoqado_google_purchase_return', path)

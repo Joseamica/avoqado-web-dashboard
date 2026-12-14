@@ -101,12 +101,19 @@ export const getGoogleAuthUrl = async (): Promise<{ authUrl: string }> => {
  * `state` es el que Google devolvió en la URL: el servidor sólo canjea el code si coincide con la cookie
  * que puso en ESTE navegador al dar la URL de Google (login CSRF, 27-sep).
  */
-export const googleOAuthCallback = async (code: string, state: string | null, signup?: GoogleSignupIntent, purpose?: 'support-whatsapp'): Promise<AuthResponse> => {
+export const googleOAuthCallback = async (
+  code: string,
+  state: string | null,
+  signup?: GoogleSignupIntent,
+  purpose?: 'support-whatsapp',
+  invitationToken?: string,
+): Promise<AuthResponse> => {
   const response = await api.post('/api/v1/dashboard/auth/google/callback', {
     code,
     ...(state ? { state } : {}),
     ...(signup ? { signup } : {}),
     ...(purpose ? { purpose } : {}),
+    ...(invitationToken ? { invitationToken } : {}),
   })
   return response.data
 }

@@ -7,7 +7,7 @@ import { useToast } from '@/hooks/use-toast'
 import { ToastAction } from '@/components/ui/toast'
 import { salesWhatsAppLink } from '@/config/plan-catalog'
 import * as authService from '@/services/auth.service'
-import { clearInviteToken, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { clearInviteToken, peekInviteToken, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { tomarIntentoDeAltaGoogle, tomarTurnoParaCanjear, GOOGLE_PURCHASE_RETURN_KEY, purchaseOrderReturnPath } from '@/lib/googleSignupIntent'
 import { trackSignup } from '@/lib/gtag'
 
@@ -58,11 +58,17 @@ const GoogleOAuthCallback: React.FC = () => {
         return
       }
 
+      // La invitación que abrió en /invite/:token: si esta entrada acepta una, el servidor acepta ÉSA y no otra viva
+      // de su correo (hz:77148fd2:D2). Un alta no lleva invitación.
+      const invitacionAbierta = intentoDeAlta || supportIntent ? null : peekInviteToken()
+
       try {
         // El `state` que Google devolvió: el servidor lo compara con la cookie de este navegador (login CSRF).
         const result = supportIntent
           ? await authService.googleOAuthCallback(code, searchParams.get('state'), undefined, 'support-whatsapp')
-          : await authService.googleOAuthCallback(code, searchParams.get('state'), intentoDeAlta ?? undefined)
+          : invitacionAbierta
+            ? await authService.googleOAuthCallback(code, searchParams.get('state'), undefined, undefined, invitacionAbierta)
+            : await authService.googleOAuthCallback(code, searchParams.get('state'), intentoDeAlta ?? undefined)
 
         // SECURITY: Use refetchQueries to wait for auth state before navigating
         // invalidateQueries doesn't wait - causes race condition on slow networks

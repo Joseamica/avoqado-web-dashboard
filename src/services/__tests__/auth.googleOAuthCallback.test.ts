@@ -35,4 +35,9 @@ describe('googleOAuthCallback()', () => {
     await googleOAuthCallback('c-1', null)
     expect(mockPost).toHaveBeenCalledWith('/api/v1/dashboard/auth/google/callback', { code: 'c-1' })
   })
+
+  it('🔴 con la invitación abierta, manda su código (el servidor acepta ÉSA y no otra; hz:77148fd2:D2)', async () => {
+    await googleOAuthCallback('c-1', 's-1', undefined, undefined, 'tok-a')
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/dashboard/auth/google/callback', { code: 'c-1', state: 's-1', invitationToken: 'tok-a' })
+  })
 })
