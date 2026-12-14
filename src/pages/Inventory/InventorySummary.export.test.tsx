@@ -122,9 +122,9 @@ describe('Exportar en Resumen de Existencias', () => {
     expect(nombre).toBe('existencias-iq-hoy')
     expect(hoja.name).toBe('Existencias')
     expect(hoja.rows).toHaveLength(61)
-    expect(hoja.rows[0]).toEqual({ Producto: 'Vestido 1', Tipo: 'Producto', SKU: 'VES-1', Disponible: 1, Unidad: '', Mínimo: '', Precio: 5550 })
-    expect(hoja.rows[60]).toMatchObject({ Producto: 'Leche', Tipo: 'Ingrediente', Disponible: 3, Unidad: 'LITER', Mínimo: 1 })
-    await waitFor(() => expect(toasts()).toEqual([{ title: 'Excel descargado', description: 'Productos: 61' }]))
+    expect(hoja.rows[0]).toEqual({ 'Producto o insumo': 'Vestido 1', Tipo: 'Producto', SKU: 'VES-1', Disponible: 1, Unidad: '', Mínimo: '', Precio: 5550 })
+    expect(hoja.rows[60]).toMatchObject({ 'Producto o insumo': 'Leche', Tipo: 'Ingrediente', Disponible: 3, Unidad: 'LITER', Mínimo: 1 })
+    await waitFor(() => expect(toasts()).toEqual([{ title: 'Excel descargado', description: 'Renglones exportados: 61' }]))
   })
 
   it('respeta la búsqueda: sale lo mismo que se ve en pantalla', async () => {
@@ -151,7 +151,7 @@ describe('Exportar en Resumen de Existencias', () => {
     await waitFor(() => expect(mocks.exportSheets).toHaveBeenCalledTimes(1))
     const [[hoja], nombre] = mocks.exportSheets.mock.calls[0]
     expect(nombre).toBe('existencias-receta-iq-hoy')
-    expect(hoja.rows).toEqual([{ Producto: 'Latte', SKU: 'LAT', 'Disponible (teórico)': 4, Precio: 65 }])
+    expect(hoja.rows).toEqual([{ 'Producto o insumo': 'Latte', SKU: 'LAT', 'Disponible (teórico)': 4, Precio: 65 }])
   })
 
   it('sin productos lo dice y no descarga un archivo vacío', async () => {

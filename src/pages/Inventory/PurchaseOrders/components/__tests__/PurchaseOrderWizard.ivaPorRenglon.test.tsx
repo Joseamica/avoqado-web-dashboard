@@ -172,7 +172,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     await waitFor(() => expect(rawMaterialsApi.getAll).toHaveBeenCalled())
     await elegirArticulo(user, 0, /Tortilla/)
     capturar(0, '1', '100')
-    await user.click(screen.getByRole('button', { name: 'Agregar producto' }))
+    await user.click(screen.getByRole('button', { name: 'Agregar producto o insumo' }))
     await elegirArticulo(user, 1, /Detergente/)
     capturar(1, '1', '100')
 
@@ -245,7 +245,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
     expect(importeDe('IVA estimado').getByText('$32.00')).toBeInTheDocument()
     expect(importeDe('Total estimado').getByText('$232.00')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Agregar producto' }))
+    await user.click(screen.getByRole('button', { name: 'Agregar producto o insumo' }))
     await elegirArticulo(user, 2, /Jabón/)
     capturar(2, '1', '50')
     expect(within(filas()[2]).getByText('Tasa 0 %')).toBeInTheDocument()
@@ -502,7 +502,7 @@ describe('Orden de compra: IVA por renglón (D8)', () => {
       mode: 'create',
       duplicateFrom: duplicado({ productId: 'playera', product: { id: 'playera', name: 'Playera', unit: 'UNIT' }, unit: 'UNIT' }),
     })
-    expect(await within(filas()[0]).findByText('Este producto ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
+    expect(await within(filas()[0]).findByText('Este producto o insumo ya no está activo: cámbialo o quítalo')).toBeInTheDocument()
     expect(screen.queryByText('Este insumo ya no está activo: cámbialo o quítalo')).not.toBeInTheDocument()
     expect(crear()).toBeDisabled()
   })

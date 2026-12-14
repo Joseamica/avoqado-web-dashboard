@@ -744,7 +744,7 @@
   },
   "venueSuspended": {
     "title": "Sucursal suspendida",
-    "adminTitle": "Suspendido por Administrador",
+    "adminTitle": "Sucursal suspendida por el administrador",
     "closedTitle": "Sucursal cerrada",
     "description": "Esta sucursal ha sido suspendida temporalmente.",
     "adminDescription": "Esta sucursal ha sido suspendida por el administrador de la plataforma.",

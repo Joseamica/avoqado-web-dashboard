@@ -225,12 +225,12 @@
       "resubmitButton": "Reenviar Documentos"
     },
     "notFound": "Sucursal no encontrada",
-    "notFoundDesc": "La sucursal que buscas no existe o ha sido eliminado.",
+    "notFoundDesc": "La sucursal que buscas no existe o ha sido eliminada.",
     "noLogo": "Sin logo"
   },
   "venueSuspended": {
     "title": "Sucursal suspendida",
-    "adminTitle": "Suspendido por Administrador",
+    "adminTitle": "Sucursal suspendida por el administrador",
     "closedTitle": "Sucursal cerrada",
     "description": "Esta sucursal ha sido suspendida temporalmente.",
     "adminDescription": "Esta sucursal ha sido suspendida por el administrador de la plataforma.",

@@ -9,7 +9,7 @@ import en from '@/locales/en/purchaseOrders.json'
 import es from '@/locales/es/purchaseOrders.json'
 
 const ES =
-  'El IVA sale de cada producto (16 %, Tasa 0 % o Exento) y es estimado: el real es el de la factura del proveedor. El total es lo que vas a pagar.'
+  'El IVA sale de cada renglón (16 %, Tasa 0 % o Exento) y es estimado: el real es el de la factura del proveedor. El total es lo que vas a pagar.'
 
 it('el paso del IVA dice de dónde sale el IVA, en es, en y en el texto por omisión del recorrido', () => {
   expect(es.tourPurchaseOrder.step5.description).toBe(ES)

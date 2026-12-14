@@ -323,7 +323,7 @@
       "SHOPIFY_APP_PROPIA_SIN_INVITACION": "Conectar con la app de tu tienda todavía es por invitación. Escríbenos y la activamos para tu negocio.",
       "SHOPIFY_APP_SECRET_INVALIDO": "Shopify no reconoce ese Client Secret. Cópialo otra vez desde tu app y pégalo completo.",
       "SHOPIFY_APP_CLIENT_ID_INVALIDO": "Shopify no encuentra una app con ese Client ID. Cópialo otra vez desde tu app.",
-      "SHOPIFY_APP_OTRA_ORGANIZACION": "Esa app no es del mismo negocio de Shopify que tu tienda. Créala con la cuenta dueña de la tienda.",
+      "SHOPIFY_APP_OTRA_ORGANIZACION": "La app y tu tienda deben pertenecer a la misma organización de Shopify. Créala con la cuenta dueña de la tienda.",
       "SHOPIFY_TIENDA_NO_EXISTE": "Shopify no encuentra esa tienda. Revisa el dominio: termina en .myshopify.com.",
       "SHOPIFY_APP_RECHAZADA": "Shopify rechazó las llaves de tu app. Revisa que la app esté instalada en tu tienda y vuelve a intentar.",
       "SHOPIFY_APP_FALTAN_PERMISOS": "A tu app le faltan permisos. Agrega los 7 de la lista, publica una versión, apruébala en tu tienda y vuelve a conectar.",

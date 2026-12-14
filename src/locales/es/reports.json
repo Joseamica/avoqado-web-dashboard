@@ -357,7 +357,7 @@
     "subtitle": "El IVA que causaste por lo que cobraste este mes (por RFC, suma todas tus sucursales)",
     "preliminarBanner": "PRELIMINAR: ya descuenta tu IVA acreditable de gastos PAGADOS (Buzón de CFDIs). No incluye el IVA que clientes te hayan retenido en ventas. No lo uses como pago final sin tu contador.",
     "zeroBody": "Sin ventas cobradas este periodo. RECUERDA: aunque no tengas actividad, normalmente debes presentar tu declaración de IVA en ceros.",
-    "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo los suma todos (es por contribuyente).",
+    "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo incluye todas las sucursales de ese RFC (es por contribuyente).",
     "cardTitle": "IVA en flujo de efectivo",
     "ivaTrasladado": "IVA trasladado cobrado (causado del periodo)",
     "baseGravable": "Base gravable",
@@ -1514,7 +1514,7 @@
     },
     "rfcVariasOrgs": {
       "title": "Este RFC está en varios negocios",
-      "body": "El ISR de una sociedad usa un solo coeficiente de utilidad y este RFC está en más de un negocio de Avoqado. Escríbenos a soporte para dejarlo en una sola."
+      "body": "El ISR de una sociedad usa un solo coeficiente de utilidad y este RFC está en más de un negocio de Avoqado. Escríbenos a soporte para dejar ese RFC en un solo negocio."
     },
     "coeficiente": {
       "title": "Coeficiente de utilidad (sociedad)",

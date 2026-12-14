@@ -270,7 +270,7 @@
     "yearToDate": "Año a la fecha",
     "allTime": "Todo el tiempo",
     "totalRevenue": "Ingresos Totales",
-    "totalOrders": "Ventas totales",
+    "totalOrders": "Total de cuentas",
     "totalPayments": "Pagos Totales",
     "totalStaff": "Personal Total",
     "averageTicketSize": "Ticket Promedio",
@@ -278,7 +278,7 @@
     "venuePerformanceDesc": "Compara métricas entre todas tus sucursales",
     "viewAll": "Ver Todo",
     "revenue": "Ingresos",
-    "orders": "Ventas",
+    "orders": "Cuentas",
     "payments": "Pagos",
     "staff": "Personal",
     "noVenues": "No se encontraron sucursales",
@@ -312,14 +312,14 @@
     "location": "Ubicación",
     "status": "Estado",
     "revenue": "Ingresos",
-    "orders": "Ventas",
+    "orders": "Cuentas",
     "payments": "Pagos",
     "staff": "Personal",
     "growth": "Crecimiento",
     "goToVenue": "Ir a sucursal",
     "metrics": {
       "totalRevenue": "Ingresos Totales",
-      "totalOrders": "Ventas totales",
+      "totalOrders": "Total de cuentas",
       "activeVenues": "Sucursales Activas",
       "totalStaff": "Personal Total"
     },
@@ -1566,7 +1566,7 @@
       "ITEM_CATEGORY_DELETED": "Categoría de producto eliminada",
       "ITEM_CATEGORY_UPDATED": "Categoría de producto actualizada",
       "ITEM_COMPED": "Producto de cortesía",
-      "ITEM_REMOVED": "Producto eliminado",
+      "ITEM_REMOVED": "Producto quitado de la cuenta",
       "ITEM_VOIDED": "Producto cancelado",
       "IVA_POR_PRODUCTO_ACTIVADO": "IVA por producto prendido",
       "JOURNAL_ENTRY_POSTED": "Póliza registrada",
@@ -1903,7 +1903,7 @@
       "PURCHASE_ORDER_CREATED": "Orden de compra creada",
       "PURCHASE_ORDER_DELETED": "Orden de compra eliminada",
       "PURCHASE_ORDER_EMAIL_FAILED": "No se pudo enviar la orden por correo",
-      "PURCHASE_ORDER_ITEM_RECEIVED": "Producto de la orden recibido",
+      "PURCHASE_ORDER_ITEM_RECEIVED": "Renglón de la orden de compra recibido",
       "PURCHASE_ORDER_RECEIVED": "Orden de compra recibida",
       "PURCHASE_ORDER_REJECTED": "Orden de compra rechazada",
       "PURCHASE_ORDER_SENT_TO_SUPPLIER": "Orden de compra enviada al proveedor",
@@ -2298,7 +2298,7 @@
       "SUPPORT_DATA_UNLOCKED": "Datos del negocio abiertos al soporte por WhatsApp",
       "SUPPORT_WHATSAPP_LINKED": "WhatsApp ligado al soporte",
       "SUPPORT_WHATSAPP_UNLINKED": "WhatsApp desligado del soporte",
-      "VENUE_PRICING_SAVED": "Tarifa del negocio guardada"
+      "VENUE_PRICING_SAVED": "Tarifa de la sucursal guardada"
     },
     "detailValues": {
       "previousStatus": {

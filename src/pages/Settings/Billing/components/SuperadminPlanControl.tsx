@@ -55,7 +55,7 @@ export function SuperadminPlanControl({ venueId, venueName, planState }: Superad
   const queryClient = useQueryClient()
   const { formatDate } = useVenueDateTime()
 
-  const venueLabel = venueName || 'este venue'
+  const venueLabel = venueName || 'esta sucursal'
   const grandfathered = planState?.grandfathered ?? false
   const currentTierLabel = TIER_LABEL[planState?.planTier ?? 'FREE'] ?? 'Free'
 
@@ -108,7 +108,7 @@ export function SuperadminPlanControl({ venueId, venueName, planState }: Superad
         title: tier === 'FREE' ? 'Plan comp removido' : `Plan ${TIER_LABEL[tier]} asignado (comp)`,
         description:
           tier === 'FREE'
-            ? 'El venue quedó en Free (se removió el plan comp/base).'
+            ? 'La sucursal quedó en Free (se quitó el plan comp/base).'
             : 'Plan comp permanente, sin cobro ni vencimiento.',
       })
       setConfirmCompOpen(false)
@@ -147,7 +147,7 @@ export function SuperadminPlanControl({ venueId, venueName, planState }: Superad
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <Crown className="h-4 w-4 text-amber-500" />
-        <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Plan del venue · Superadmin</h4>
+        <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Plan de la sucursal · Superadmin</h4>
       </div>
 
       {/* Estado actual */}

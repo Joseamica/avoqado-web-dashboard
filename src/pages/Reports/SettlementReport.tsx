@@ -156,7 +156,7 @@ function Layer1Tab({ data }: { data: ReportData['layer1'] }) {
           <table className="w-full text-xs text-foreground">
             <thead className="bg-muted text-muted-foreground uppercase">
               <tr>
-                {['Venue', 'TPV', 'Tipo', '#', 'Bruto', 'Propinas', 'Tasa Blumon', 'Comision', 'IVA (16%)', 'Neto a MG'].map(h => (
+                {['Sucursal', 'TPV', 'Tipo', '#', 'Bruto', 'Propinas', 'Tasa Blumon', 'Comision', 'IVA (16%)', 'Neto a MG'].map(h => (
                   <th key={h} className="px-3 py-2 text-right first:text-left whitespace-nowrap">
                     {h}
                   </th>
@@ -212,7 +212,7 @@ function Layer1Tab({ data }: { data: ReportData['layer1'] }) {
             <table className="w-full text-xs text-foreground">
               <thead className="bg-muted text-muted-foreground uppercase">
                 <tr>
-                  {['Venue', 'TPV', '#', 'Bruto', 'Propinas', 'Total Comisiones', 'IVA', 'Neto a MG'].map(h => (
+                  {['Sucursal', 'TPV', '#', 'Bruto', 'Propinas', 'Total Comisiones', 'IVA', 'Neto a MG'].map(h => (
                     <th key={h} className="px-3 py-2 text-right first:text-left whitespace-nowrap">
                       {h}
                     </th>
@@ -261,7 +261,7 @@ function Layer2Tab({ data }: { data: ReportData['layer2'] }) {
             <thead className="bg-muted text-muted-foreground uppercase">
               <tr>
                 {[
-                  'Venue', 'TPV', 'Tipo', '#', 'Bruto',
+                  'Sucursal', 'TPV', 'Tipo', '#', 'Bruto',
                   'Tasa Blumon', 'Com. Blumon', 'IVA (16%)', 'Neto a MG',
                   'Tasa MG', 'Com. MG', 'A Dispersar',
                   'AVO (70%)', 'MG (30%)',
@@ -329,7 +329,7 @@ function Layer2Tab({ data }: { data: ReportData['layer2'] }) {
             <table className="w-full text-xs text-foreground">
               <thead className="bg-muted text-muted-foreground uppercase">
                 <tr>
-                  {['Venue', 'TPV', 'Referido por', '#', 'Bruto', 'Propinas', 'Com. Blumon', 'IVA', 'Com. MG', 'A Dispersar', 'AVO (70%)', 'MG (30%)'].map(h => (
+                  {['Sucursal', 'TPV', 'Referido por', '#', 'Bruto', 'Propinas', 'Com. Blumon', 'IVA', 'Com. MG', 'A Dispersar', 'AVO (70%)', 'MG (30%)'].map(h => (
                     <th key={h} className="px-3 py-2 text-right first:text-left whitespace-nowrap">
                       {h}
                     </th>

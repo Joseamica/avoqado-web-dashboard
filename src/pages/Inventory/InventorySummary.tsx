@@ -307,7 +307,7 @@ export default function InventorySummary() {
     () => [
       {
         accessorKey: 'name',
-        header: 'Producto',
+        header: 'Producto o insumo',
         cell: ({ row }) => {
           const item = row.original
           const isLowStock = estaBaja(item)
@@ -495,7 +495,7 @@ export default function InventorySummary() {
     () => [
       {
         accessorKey: 'name',
-        header: 'Producto',
+        header: 'Producto o insumo',
         cell: ({ row }) => {
           const item = row.original
           const stock = Number(item.availableQuantity || 0)

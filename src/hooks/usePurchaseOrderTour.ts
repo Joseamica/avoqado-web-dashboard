@@ -133,7 +133,7 @@ export function usePurchaseOrderTour() {
           element: '[data-tour="po-wizard-items"]',
           popover: {
             title: t('tourPurchaseOrder.step3.title', {
-              defaultValue: 'Agrega los productos',
+              defaultValue: 'Agrega los productos e insumos',
             }),
             description: t('tourPurchaseOrder.step3.description', {
               defaultValue:
@@ -149,7 +149,7 @@ export function usePurchaseOrderTour() {
           element: '[data-tour="po-wizard-add-item"]',
           popover: {
             title: t('tourPurchaseOrder.step4.title', {
-              defaultValue: 'Botón "Agregar producto"',
+              defaultValue: 'Botón "Agregar producto o insumo"',
             }),
             description: t('tourPurchaseOrder.step4.description', {
               defaultValue:
@@ -169,7 +169,7 @@ export function usePurchaseOrderTour() {
             }),
             description: t('tourPurchaseOrder.step5.description', {
               defaultValue:
-                'El IVA sale de cada producto (16 %, Tasa 0 % o Exento) y es estimado: el real es el de la factura del proveedor. El total es lo que vas a pagar.',
+                'El IVA sale de cada renglón (16 %, Tasa 0 % o Exento) y es estimado: el real es el de la factura del proveedor. El total es lo que vas a pagar.',
             }),
             side: 'top',
             align: 'end',

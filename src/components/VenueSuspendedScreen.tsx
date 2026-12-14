@@ -47,7 +47,7 @@ export function VenueSuspendedScreen({
       case 'ADMIN_SUSPENDED':
         return {
           icon: Ban,
-          title: t('venueSuspended.adminTitle', { defaultValue: 'Suspendido por Administrador' }),
+          title: t('venueSuspended.adminTitle', { defaultValue: 'Sucursal suspendida por el administrador' }),
           description: t('venueSuspended.adminDescription', {
             defaultValue: 'Esta sucursal ha sido suspendida por el administrador de la plataforma.',
           }),

@@ -131,7 +131,7 @@ const purchaseOrderSchema = z.object({
     })
     .optional(),
   notes: z.string().optional(),
-  items: z.array(orderItemSchema).min(1, 'Agrega al menos un producto'),
+  items: z.array(orderItemSchema).min(1, 'Agrega al menos un renglón'),
 })
 
 type PurchaseOrderFormValues = z.infer<typeof purchaseOrderSchema>

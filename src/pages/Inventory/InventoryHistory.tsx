@@ -701,7 +701,7 @@ export default function InventoryHistory() {
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
-                    placeholder="Filtrar por producto, SKU o GTIN"
+                    placeholder="Filtrar por producto, insumo, SKU o GTIN"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     onKeyDown={e => {
