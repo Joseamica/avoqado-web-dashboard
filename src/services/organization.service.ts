@@ -73,6 +73,12 @@ export interface OrganizationTeamMember {
     // La asignación (StaffVenue.id) y si está activa ahí. Opcionales: un SERVIDOR anterior no los manda (hz:279511ec:D1).
     staffVenueId?: string
     active?: boolean
+    // Lo que QUIEN MIRA puede hacer con esta persona en esa sucursal, calculado por el SERVIDOR con las reglas del guardado
+    // (hz:720bed89:D4). Opcionales: un SERVIDOR anterior no los manda y la pantalla usa su regla de siempre.
+    puedeCambiarPuesto?: boolean
+    puedeDesactivar?: boolean
+    puedeActivar?: boolean
+    puestosAsignables?: string[]
   }>
   createdAt: string
 }
@@ -225,10 +231,7 @@ export async function getOrganization(orgId: string): Promise<OrganizationInfo> 
 /**
  * Get organization overview with aggregated metrics from all venues
  */
-export async function getOrganizationOverview(
-  orgId: string,
-  filter?: DateRangeFilter
-): Promise<OrganizationOverview> {
+export async function getOrganizationOverview(orgId: string, filter?: DateRangeFilter): Promise<OrganizationOverview> {
   const params = new URLSearchParams()
   if (filter?.timeRange) params.append('timeRange', filter.timeRange)
   if (filter?.from) params.append('from', filter.from)
@@ -244,10 +247,7 @@ export async function getOrganizationOverview(
 /**
  * Get all venues with detailed metrics
  */
-export async function getOrganizationVenues(
-  orgId: string,
-  filter?: DateRangeFilter
-): Promise<OrganizationVenue[]> {
+export async function getOrganizationVenues(orgId: string, filter?: DateRangeFilter): Promise<OrganizationVenue[]> {
   const params = new URLSearchParams()
   if (filter?.timeRange) params.append('timeRange', filter.timeRange)
   if (filter?.from) params.append('from', filter.from)
@@ -315,7 +315,7 @@ export async function updateOrganization(
     taxId?: string | null
     billingEmail?: string | null
     billingAddress?: Record<string, unknown> | null
-  }
+  },
 ): Promise<OrganizationInfo> {
   const response = await api.put(`/api/v1/organizations/${orgId}`, data)
   return response.data
@@ -328,10 +328,7 @@ export async function updateOrganization(
 /**
  * Get enhanced organization overview with comparisons and rankings
  */
-export async function getEnhancedOverview(
-  orgId: string,
-  filter?: DateRangeFilter
-): Promise<EnhancedOrganizationOverview> {
+export async function getEnhancedOverview(orgId: string, filter?: DateRangeFilter): Promise<EnhancedOrganizationOverview> {
   const params = new URLSearchParams()
   if (filter?.timeRange) params.append('timeRange', filter.timeRange)
   if (filter?.from) params.append('from', filter.from)
@@ -347,10 +344,7 @@ export async function getEnhancedOverview(
 /**
  * Get revenue trends with time series data
  */
-export async function getRevenueTrends(
-  orgId: string,
-  filter?: DateRangeFilter
-): Promise<RevenueTrendsResponse> {
+export async function getRevenueTrends(orgId: string, filter?: DateRangeFilter): Promise<RevenueTrendsResponse> {
   const params = new URLSearchParams()
   if (filter?.timeRange) params.append('timeRange', filter.timeRange)
   if (filter?.from) params.append('from', filter.from)
@@ -366,11 +360,7 @@ export async function getRevenueTrends(
 /**
  * Get top selling items across organization
  */
-export async function getTopItems(
-  orgId: string,
-  filter?: DateRangeFilter,
-  limit: number = 10
-): Promise<TopItem[]> {
+export async function getTopItems(orgId: string, filter?: DateRangeFilter, limit: number = 10): Promise<TopItem[]> {
   const params = new URLSearchParams()
   if (filter?.timeRange) params.append('timeRange', filter.timeRange)
   if (filter?.from) params.append('from', filter.from)
@@ -387,10 +377,7 @@ export async function getTopItems(
 /**
  * Get venue benchmarks comparing against organization averages
  */
-export async function getVenueBenchmarks(
-  orgId: string,
-  filter?: DateRangeFilter
-): Promise<VenueBenchmarksResponse> {
+export async function getVenueBenchmarks(orgId: string, filter?: DateRangeFilter): Promise<VenueBenchmarksResponse> {
   const params = new URLSearchParams()
   if (filter?.timeRange) params.append('timeRange', filter.timeRange)
   if (filter?.from) params.append('from', filter.from)
