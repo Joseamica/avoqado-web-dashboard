@@ -9,7 +9,7 @@ import { SeatCapSuspendedNotice } from '../components/SeatCapSuspendedNotice'
 const m = vi.hoisted(() => ({
   reactivar: vi.fn(),
   toast: vi.fn(),
-  access: { role: 'OWNER', permisos: ['teams:update', 'billing:read'] },
+  access: { role: 'OWNER', permisos: ['teams:update', 'billing:read', 'billing:subscriptions:read'] },
 }))
 
 vi.mock('react-i18next', async () => {
@@ -38,9 +38,25 @@ const persona = (id: string, firstName: string, role = 'WAITER') => ({
 })
 const ana = persona('sv-ana', 'Ana')
 const beto = persona('sv-beto', 'Beto')
-/** `wouldRestore` es lo que el SERVIDOR calcula con el lugar y el puesto de quien mira; por omisión, vuelven todas. */
-const estado = (cap: number | null, current: number, people = [ana, beto], wouldRestore = people, total = people.length) =>
-  ({ cap, current, allowed: cap === null || current < cap, exempt: false, suspendedByCap: { total, people, wouldRestore } }) as SeatStatus
+/**
+ * `wouldRestore` y `withinReach` son lo que el SERVIDOR calcula con el lugar y el puesto de quien mira; por omisión, vuelven
+ * todas y todas están a su alcance.
+ */
+const estado = (
+  cap: number | null,
+  current: number,
+  people = [ana, beto],
+  wouldRestore: typeof people | undefined = people,
+  total = people.length,
+  withinReach: number | undefined = total,
+) =>
+  ({
+    cap,
+    current,
+    allowed: cap === null || current < cap,
+    exempt: false,
+    suspendedByCap: { total, people, wouldRestore, withinReach },
+  }) as SeatStatus
 
 function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
@@ -55,7 +71,7 @@ function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
 beforeEach(() => {
   m.reactivar.mockReset()
   m.toast.mockReset()
-  m.access = { role: 'OWNER', permisos: ['teams:update', 'billing:read'] }
+  m.access = { role: 'OWNER', permisos: ['teams:update', 'billing:read', 'billing:subscriptions:read'] }
 })
 
 describe('SeatCapSuspendedNotice', () => {
@@ -106,9 +122,10 @@ describe('SeatCapSuspendedNotice', () => {
     const admin = persona('sv-admin', 'Alma', 'ADMIN')
     const mesera = persona('sv-mesera', 'Mía')
     m.reactivar.mockResolvedValue({ restored: ['sv-mesera'], cap: 2, remaining: 1 })
-    pintar(estado(2, 1, [admin, mesera], [mesera]))
+    pintar(estado(2, 1, [admin, mesera], [mesera], 2, 1))
 
     expect(screen.getByText('Volverán: Mía Ruiz.')).toBeInTheDocument()
+    expect(screen.getByText(/1 más se queda apagada: tiene un puesto mayor al tuyo/)).toBeInTheDocument()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Volver a activar a 1' })))
     expect(m.reactivar).toHaveBeenCalledWith('v1', ['sv-mesera'])
   })
@@ -130,6 +147,28 @@ describe('SeatCapSuspendedNotice', () => {
 
   it('🔴 con el plan lleno, un gerente sin Facturación no ve un botón que lo rebotaría: le dice a quién pedirlo (Codex c3 #8)', () => {
     m.access = { role: 'MANAGER', permisos: ['teams:update'] }
+    pintar(estado(2, 2, [ana, beto], []))
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText(/pídele a quien administra el plan que lo mejore/)).toBeInTheDocument()
+  })
+
+  it('🔴 21 apagadas y lugar de sobra: vuelven 20 y la otra «en otro toque», no «tiene un puesto mayor» (Codex c4 #2)', () => {
+    const veinte = Array.from({ length: 20 }, (_, i) => persona(`sv-${i}`, `P${i}`))
+    pintar(estado(null, 1, veinte, veinte, 21, 21))
+    expect(screen.getByText(/vuelve a tocar el botón para activar a 1 más/)).toBeInTheDocument()
+    expect(screen.queryByText(/puesto mayor/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Volver a activar a 20' })).toBeInTheDocument()
+  })
+
+  it('🔴 con un SERVIDOR que todavía no dice a quiénes (sin `wouldRestore`): nombra sin inventar la razón (Codex c4 #2)', () => {
+    pintar({ cap: null, current: 1, allowed: true, exempt: false, suspendedByCap: { total: 2, people: [ana, beto] } } as SeatStatus)
+    expect(screen.getByText('Ana Ruiz, Beto Ruiz')).toBeInTheDocument()
+    expect(screen.queryByText(/puesto mayor/)).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('🔴 con el plan lleno, quien ve Facturación pero no Suscripciones no ve «Mejora tu plan» (Codex c4 #3)', () => {
+    m.access = { role: 'ADMIN', permisos: ['teams:update', 'billing:read'] }
     pintar(estado(2, 2, [ana, beto], []))
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getByText(/pídele a quien administra el plan que lo mejore/)).toBeInTheDocument()

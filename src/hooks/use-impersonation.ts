@@ -152,6 +152,9 @@ export function useImpersonation(): UseImpersonationReturn {
     // nueva, y la identidad nueva puede no tener ese permiso (Codex D19 #3). `resetQueries` vacía también el reporte que está
     // abierto (le avisa a la pantalla, que vuelve a «cargando») y lo vuelve a pedir; `removeQueries` lo dejaba en pantalla.
     queryClient.resetQueries({ queryKey: salesByCategoryKeys.all })
+    // El cupo de Equipo dice a quiénes volvería a activar QUIEN MIRA, con su puesto (hz:4f44541a:D13, Codex c4 #4): con la
+    // identidad nueva no puede quedar la lista de la anterior.
+    queryClient.resetQueries({ queryKey: ['seatStatus'] })
   }, [queryClient, venueId])
 
   const startMutation = useMutation({

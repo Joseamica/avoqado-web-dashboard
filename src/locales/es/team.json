@@ -143,6 +143,8 @@
     "returning": "Volverán: {{names}}.",
     "othersFull_one": "{{count}} más se queda apagada: ya no cabe en tu plan.",
     "othersFull_other": "{{count}} más se quedan apagadas: ya no caben en tu plan.",
+    "othersNext_one": "Después vuelve a tocar el botón para activar a 1 más.",
+    "othersNext_other": "Después vuelve a tocar el botón para activar a las otras {{count}}.",
     "othersReach_one": "{{count}} más se queda apagada: tiene un puesto mayor al tuyo.",
     "othersReach_other": "{{count}} más se quedan apagadas: tienen un puesto mayor al tuyo.",
     "more": "y {{count}} más",

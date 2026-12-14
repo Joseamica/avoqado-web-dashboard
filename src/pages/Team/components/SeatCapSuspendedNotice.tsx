@@ -12,8 +12,12 @@ import { reactivateSeatCapSuspended, type SeatCapSuspendedPerson, type SeatStatu
 /** Cuántos nombres se leen cuando nadie puede volver; los que SÍ volverían se nombran todos. */
 const NOMBRES_A_LA_VISTA = 5
 
-/** Facturación (para «Mejora tu plan») la abren ADMIN, OWNER y SUPERADMIN con `billing:read`, como su ruta. */
+/**
+ * «Mejora tu plan» lleva a Facturación › Suscripciones: la abren ADMIN, OWNER y SUPERADMIN con `billing:read` y
+ * `billing:subscriptions:read`, como sus dos rutas (venueRoutes). Sin los tres, el botón rebotaría (Codex c4 #3).
+ */
 const PUESTOS_DE_FACTURACION = ['ADMIN', 'OWNER', 'SUPERADMIN']
+const PERMISOS_DE_SUSCRIPCIONES = ['billing:read', 'billing:subscriptions:read']
 
 const nombreDe = (p: SeatCapSuspendedPerson) => `${p.firstName} ${p.lastName}`.trim()
 
@@ -66,25 +70,27 @@ export function SeatCapSuspendedNotice({
   if (!suspendidas || suspendidas.total === 0) return null
 
   const quedan = suspendidas.total - volverian.length
-  const puedeMejorar = can('billing:read') && PUESTOS_DE_FACTURACION.includes(String(role))
+  const puedeMejorar = PERMISOS_DE_SUSCRIPCIONES.every(p => can(p)) && PUESTOS_DE_FACTURACION.includes(String(role))
   const sinLugar = Number.isFinite(lugar) && volverian.length >= lugar
+  // Las que se quedan, por su razón (Codex c4 #2): fuera del alcance de quien mira, o a su alcance pero fuera de este toque
+  // (sin lugar en el plan, o la tanda de 20). Un SERVIDOR sin `withinReach` las cuenta todas como a su alcance.
+  const fueraDeAlcance = suspendidas.withinReach === undefined ? 0 : Math.max(0, suspendidas.total - suspendidas.withinReach)
+  const enEspera = Math.max(0, quedan - fueraDeAlcance)
 
   let quienes: string
-  let porQue: string | null
+  const porQue: string[] = []
   if (volverian.length > 0) {
     quienes = t('suspendedByCap.returning', { names: volverian.map(nombreDe).join(', ') })
-    porQue =
-      quedan === 0
-        ? null
-        : sinLugar
-          ? t('suspendedByCap.othersFull', { count: quedan })
-          : t('suspendedByCap.othersReach', { count: quedan })
+    if (enEspera > 0) porQue.push(t(sinLugar ? 'suspendedByCap.othersFull' : 'suspendedByCap.othersNext', { count: enEspera }))
+    if (fueraDeAlcance > 0) porQue.push(t('suspendedByCap.othersReach', { count: fueraDeAlcance }))
   } else {
     const deMas = suspendidas.total - Math.min(suspendidas.people.length, NOMBRES_A_LA_VISTA)
     quienes =
       suspendidas.people.slice(0, NOMBRES_A_LA_VISTA).map(nombreDe).join(', ') +
       (deMas > 0 ? ` ${t('suspendedByCap.more', { count: deMas })}` : '')
-    porQue = lugar === 0 ? t(puedeMejorar ? 'suspendedByCap.full' : 'suspendedByCap.fullAskOwner') : t('suspendedByCap.outOfReach')
+    if (lugar === 0) porQue.push(t(puedeMejorar ? 'suspendedByCap.full' : 'suspendedByCap.fullAskOwner'))
+    // Sólo con la respuesta del SERVIDOR se sabe que nadie está a su alcance; uno anterior no lo dice y no se inventa.
+    else if (suspendidas.wouldRestore !== undefined) porQue.push(t('suspendedByCap.outOfReach'))
   }
 
   return (
@@ -103,7 +109,7 @@ export function SeatCapSuspendedNotice({
             <p className="text-muted-foreground">{quienes}</p>
             <p className="text-muted-foreground">
               {t('suspendedByCap.desc')}
-              {porQue && ` ${porQue}`}
+              {porQue.map(texto => ` ${texto}`).join('')}
             </p>
           </div>
         </div>

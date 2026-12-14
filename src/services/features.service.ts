@@ -399,6 +399,8 @@ export interface SeatStatus {
     people: SeatCapSuspendedPerson[]
     /** Exactamente a quiénes prendería «Volver a activarlas» AHORA, con el lugar del plan y el puesto de quien mira (Codex c3 #1). */
     wouldRestore?: SeatCapSuspendedPerson[]
+    /** Cuántas de `total` puede volver a activar quien mira por su puesto, quepan o no (Codex c4 #2). */
+    withinReach?: number
   }
 }
 

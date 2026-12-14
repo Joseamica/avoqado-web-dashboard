@@ -143,6 +143,8 @@
     "returning": "Coming back: {{names}}.",
     "othersFull_one": "{{count}} more stays off: no room left in your plan.",
     "othersFull_other": "{{count}} more stay off: no room left in your plan.",
+    "othersNext_one": "Then tap the button again to bring back 1 more.",
+    "othersNext_other": "Then tap the button again to bring back the other {{count}}.",
     "othersReach_one": "{{count}} more stays off: they have a higher role than yours.",
     "othersReach_other": "{{count}} more stay off: they have a higher role than yours.",
     "more": "and {{count}} more",
