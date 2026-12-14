@@ -57,7 +57,7 @@ import { StaffRole } from '@/types'
 import { canDeactivateTeamMember, canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { cn, includesNormalized } from '@/lib/utils'
-import { correoParaMostrar } from '@/utils/correoDeRelleno'
+import { correoParaMostrar, esCorreoDeRelleno } from '@/utils/correoDeRelleno'
 
 /** Max venue badges visible in the table before showing "+N" */
 const MAX_VISIBLE_VENUES = 2
@@ -164,7 +164,7 @@ const OrganizationTeam: React.FC = () => {
   const {
     data: rawActivityLog = [],
     isError: actividadFallo,
-    isLoading: actividadCargando,
+    isPending: actividadCargando,
   } = useQuery({
     queryKey: ['team-member-activity', fuenteDeLaFicha, fuenteDeLaFicha === 'org' ? orgId : contextVenueId, selectedMemberId],
     queryFn: () =>
@@ -699,24 +699,22 @@ const OrganizationTeam: React.FC = () => {
               </div>
 
               {/* Quick Actions */}
-              {/* El SERVIDOR no le manda el enlace a quien no está activo en ninguna sucursal (404) ni a un superadmin si quien
-                  mira no lo es (403): no se ofrece (Codex D1 r1 #1). */}
-              {fuenteDeLaFicha &&
-                selectedMemberVenues.some(v => v.active) &&
-                (user?.role === StaffRole.SUPERADMIN || !selectedMemberVenues.some(v => v.role === StaffRole.SUPERADMIN)) && (
-                  <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleResetPassword}
-                      disabled={resetPasswordMutation.isPending}
-                      className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
-                    >
-                      <KeyRound className="w-3 h-3 mr-1" />
-                      {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
-                    </Button>
-                  </div>
-                )}
+              {/* Sin correo (entra sólo con PIN) o sin ninguna sucursal activa, el SERVIDOR no manda el enlace: no se ofrece
+                  (Codex D1 r1 #1 y r2 #1). */}
+              {fuenteDeLaFicha && !esCorreoDeRelleno(selectedOrgMember.email) && selectedMemberVenues.some(v => v.active) && (
+                <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetPassword}
+                    disabled={resetPasswordMutation.isPending}
+                    className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
+                  >
+                    <KeyRound className="w-3 h-3 mr-1" />
+                    {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
+                  </Button>
+                </div>
+              )}
             </GlassCard>
 
             {/* Employee Code (white-label only — used by orgs like PlayTelecom

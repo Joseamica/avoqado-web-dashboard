@@ -30,6 +30,7 @@ const m = vi.hoisted(() => ({
     user: { role: 'OWNER', organizationMemberships: [] as Array<{ organizationId: string; role: string }> } as Record<string, unknown>,
   },
   sucursales: null as null | Array<Record<string, unknown>>,
+  correo: 'ana@example.com',
 }))
 
 vi.mock('react-i18next', () => {
@@ -50,7 +51,7 @@ vi.mock('@/services/organization.service', () => ({
       id: 's1',
       firstName: 'Ana',
       lastName: 'López',
-      email: 'ana@example.com',
+      email: m.correo,
       phone: null,
       employeeCode: null,
       createdAt: '2026-01-01',
@@ -95,6 +96,7 @@ beforeEach(() => {
   m.actividadWl.mockResolvedValue([])
   m.activa = true
   m.sucursales = null
+  m.correo = 'ana@example.com'
   m.auth.allVenues = [{ id: 'v1', name: 'Sucursal Centro', organizationId: 'org-1', role: 'OWNER' }]
   m.auth.user = { role: 'OWNER', organizationMemberships: [] }
 })
@@ -190,6 +192,15 @@ describe('Organización › Equipo sin white-label', () => {
     m.activa = false
     await abrirFicha()
     await screen.findByRole('button', { name: 'Activar' })
+    expect(screen.queryByRole('button', { name: 'Enviar enlace de contraseña' })).not.toBeInTheDocument()
+  })
+
+  // Codex D1 r2 #1: quien entra sólo con PIN no tiene correo: no se le ofrece el enlace (el SERVIDOR contestaría 409).
+  it('a quien entra sólo con PIN (sin correo) no se le ofrece el enlace', async () => {
+    m.auth.user = { role: 'OWNER', organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] }
+    m.correo = 'tpv-centro-1700000000-ab12@internal.avoqado.io'
+    await abrirFicha()
+    await screen.findByRole('button', { name: 'Desactivar' })
     expect(screen.queryByRole('button', { name: 'Enviar enlace de contraseña' })).not.toBeInTheDocument()
   })
 })
