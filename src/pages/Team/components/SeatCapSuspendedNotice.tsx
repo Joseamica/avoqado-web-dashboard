@@ -94,7 +94,9 @@ export function SeatCapSuspendedNotice({
         venueId,
         personas.map(p => p.id),
       ),
-    onSuccess: async ({ restored, notRestored = [], seatStatus: cupoNuevo }, personas) => {
+    // Cuándo salió el envío: una lectura del cupo que llegue después puede ser más nueva que la que trae la respuesta.
+    onMutate: () => ({ salio: Date.now() }),
+    onSuccess: async ({ restored, notRestored = [], seatStatus: cupoNuevo }, personas, envio) => {
       const nombres = new Map(personas.map(p => [p.id, nombreDe(p)]))
       if (notRestored.length === 0 && restored.length > 0) {
         setVentana(null)
@@ -113,10 +115,14 @@ export function SeatCapSuspendedNotice({
       }
       // El aviso de atrás se pinta al instante con lo que contestó el SERVIDOR: su cupo, o, si no lo mandó (uno anterior, o su
       // lectura falló), el de antes sin quienes ya volvieron, para no mandarlas otra vez aunque la relectura falle (Codex c11 #2).
-      // Una lectura de antes que siga en camino se cancela para que no lo pise, y enseguida se vuelve a leer en segundo plano sin
-      // apagar el botón: si la respuesta llegó tarde, gana lo último (Codex c10 #1, c11 #1).
+      // Si mientras tanto llegó otra lectura del cupo, puede ser más nueva que la de la respuesta: se queda ésa, también sin
+      // quienes ya volvieron (Codex c11 #3). Una lectura que siga en camino se cancela para que no lo pise, y enseguida se vuelve
+      // a leer en segundo plano sin apagar el botón (Codex c10 #1, c11 #1).
       await queryClient.cancelQueries({ queryKey: ['seatStatus', venueId] })
-      queryClient.setQueryData<SeatStatus>(['seatStatus', venueId], antes => cupoNuevo ?? sinLasQueVolvieron(antes, restored))
+      const llegoOtraLectura = (queryClient.getQueryState(['seatStatus', venueId])?.dataUpdatedAt ?? 0) > (envio?.salio ?? Infinity)
+      queryClient.setQueryData<SeatStatus>(['seatStatus', venueId], antes =>
+        cupoNuevo && !llegoOtraLectura ? cupoNuevo : sinLasQueVolvieron(antes, restored),
+      )
       queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
       onRestored()
