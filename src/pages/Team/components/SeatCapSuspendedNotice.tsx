@@ -127,7 +127,9 @@ export function SeatCapSuspendedNotice({
         ) : (
           lugar === 0 &&
           puedeMejorar && (
-            <Button variant="outline" className="shrink-0 cursor-pointer" onClick={onUpgrade}>
+            // Mismo candado que «Volver a activar»: en un doble clic, al prenderse la última que cabía este botón aparece en el
+            // mismo sitio y el segundo toque llevaba a Suscripciones sin querer (visto en el navegador, full-testingv2).
+            <Button variant="outline" className="shrink-0 cursor-pointer" onClick={() => void conCandado(async () => onUpgrade())}>
               <Sparkles className="mr-2 h-4 w-4" />
               {t('suspendedByCap.upgradeCta')}
             </Button>

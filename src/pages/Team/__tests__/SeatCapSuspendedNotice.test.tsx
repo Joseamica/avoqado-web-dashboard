@@ -60,12 +60,13 @@ const estado = (
 
 function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-  render(
+  const arbol = (estadoNuevo: SeatStatus | undefined) => (
     <QueryClientProvider client={qc}>
-      <SeatCapSuspendedNotice venueId="v1" seatStatus={seatStatus} onUpgrade={onUpgrade} onRestored={() => {}} />
-    </QueryClientProvider>,
+      <SeatCapSuspendedNotice venueId="v1" seatStatus={estadoNuevo} onUpgrade={onUpgrade} onRestored={() => {}} />
+    </QueryClientProvider>
   )
-  return { onUpgrade }
+  const { rerender } = render(arbol(seatStatus))
+  return { onUpgrade, repintar: (estadoNuevo: SeatStatus) => rerender(arbol(estadoNuevo)) }
 }
 
 beforeEach(() => {
@@ -194,6 +195,22 @@ describe('SeatCapSuspendedNotice', () => {
     await act(async () => soltar({ restored: ['sv-ana', 'sv-beto'], cap: null, remaining: 0 }))
 
     expect(m.reactivar).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 doble clic con un lugar: el segundo toque no cae en «Mejora tu plan», que aparece en el mismo sitio (visto en el navegador)', async () => {
+    m.reactivar.mockResolvedValue({ restored: ['sv-ana'], cap: 2, remaining: 1 })
+    const { onUpgrade, repintar } = pintar(estado(2, 1, [ana, beto], [ana]))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Volver a activar a 1' })))
+
+    // El cupo se vuelve a leer: ya está lleno y en el mismo lugar sale «Mejora tu plan».
+    repintar(estado(2, 2, [beto], []))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Mejora tu plan' })))
+    expect(onUpgrade).not.toHaveBeenCalled()
+
+    // Pasado el rato del doble clic, un toque a propósito sí lleva a mejorar el plan.
+    await act(async () => new Promise(r => setTimeout(r, 600)))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Mejora tu plan' })))
+    expect(onUpgrade).toHaveBeenCalledTimes(1)
   })
 
   it('si al escribir alguien ya no cabe, lo dice en vez de «Volvieron 2»', async () => {
