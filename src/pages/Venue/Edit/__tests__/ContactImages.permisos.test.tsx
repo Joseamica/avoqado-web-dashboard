@@ -160,17 +160,21 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     }
   })
 
-  // Codex r8 #2: «Quitar» manda sólo el logo, no lo que se quedó a medio escribir en el formulario (que no pasó por su validación).
-  it('🔴 «Quitar» el logo manda sólo el logo', async () => {
+  // Rumbo C tras la parada de r9 (founder, 14-dic): el logo ya no se guarda solo. «Quitar» (o subir) sólo cambia el formulario y todo
+  // sale junto con «Guardar», como la portada: no hay un segundo guardado que se cruce con otro ni que borre lo que se escribía.
+  it('🔴 «Quitar» el logo no guarda nada solo: sale con «Guardar», junto con lo demás que cambió', async () => {
     h.logo = 'https://x/logo.png'
     try {
       await abrir(['venues:read', 'venues:edit-info'])
+      await userEvent.click(screen.getByRole('button', { name: 'remove' }))
       const tel = screen.getByLabelText('telefono')
       await userEvent.clear(tel)
-      await userEvent.type(tel, '55')
-      await userEvent.click(screen.getByRole('button', { name: 'remove' }))
-      await waitFor(() => expect(h.put).toHaveBeenCalled())
-      expect(h.put.mock.calls[0][1]).toEqual({ logo: '' })
+      await userEvent.type(tel, '5599998888')
+      await new Promise(r => setTimeout(r, 50))
+      expect(h.put).not.toHaveBeenCalled()
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      expect(h.put.mock.calls[0][1]).toEqual({ phone: '5599998888', logo: '' })
     } finally {
       h.logo = ''
     }

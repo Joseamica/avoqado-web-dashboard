@@ -597,6 +597,8 @@
       }
     },
     "toast": {
+      "logoReadyTitle": "Logo ready",
+      "logoReadyDesc": "Remember to save your changes to apply it.",
       "updateSuccess": "Venue updated successfully",
       "updateSuccessDesc": "The venue information has been saved",
       "updateError": "Update failed",

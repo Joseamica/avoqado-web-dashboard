@@ -139,7 +139,8 @@ export default function ContactImages() {
 
   // Logo upload + crop with rotation
   const [uploading, setUploading] = useState(false)
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
+  // Rumbo C (founder, 14-dic): el logo que se ve es el del formulario; «Cancelar» lo regresa y «Guardar» lo guarda.
+  const imageUrl = useWatch({ control: form.control, name: 'logo' }) || null
   // Phase 11: separate uploading flag for the hero photo so its button reflects
   // its own progress without colliding with the logo cropper's upload state.
   const [heroUploading, setHeroUploading] = useState(false)
@@ -207,10 +208,6 @@ export default function ContactImages() {
     setCrop({ x: 0, y: 0 })
   }
 
-  useEffect(() => {
-    if (venue?.logo) setImageUrl(venue.logo)
-  }, [venue])
-
   const handleFileUpload = (file: File | undefined | null) => {
     if (!file) return
     const reader = new FileReader()
@@ -226,21 +223,15 @@ export default function ContactImages() {
   }, [venue])
 
   const saveVenue = useMutation({
-    // Codex r8 #2: subir o quitar el logo manda sólo el logo ({ soloLogo }), no lo que quedó a medio escribir en el formulario.
-    mutationFn: async (variables: ContactImagesFormValues | { soloLogo: string }) => {
-      const data: ContactImagesFormValues =
-        'soloLogo' in variables ? { ...valoresLeidos(venue), ...yaGuardado.current, logo: variables.soloLogo } : variables
+    mutationFn: async (data: ContactImagesFormValues) => {
       // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de lo que esta pantalla leyó. Al recortar el logo no se reenvían
       // el teléfono ni el correo del formulario (pisarían lo que otra persona guardó mientras tanto).
       const leido = { ...valoresLeidos(venue), ...yaGuardado.current }
-      const venueData: Record<string, unknown> =
-        'soloLogo' in variables
-          ? { logo: variables.soloLogo }
-          : Object.fromEntries(
-              (Object.keys(leido) as (keyof ContactImagesFormValues)[])
-                .filter(k => data[k] !== undefined && data[k] !== null && data[k] !== leido[k])
-                .map(k => [k, data[k]]),
-            )
+      const venueData: Record<string, unknown> = Object.fromEntries(
+        (Object.keys(leido) as (keyof ContactImagesFormValues)[])
+          .filter(k => data[k] !== undefined && data[k] !== null && data[k] !== leido[k])
+          .map(k => [k, data[k]]),
+      )
       // Empty string clears the hero photo on save.
       if ('heroImageUrl' in venueData) venueData.heroImageUrl = venueData.heroImageUrl || null
       if (!canManage) delete venueData.email
@@ -282,6 +273,7 @@ export default function ContactImages() {
 
   const handleCropConfirm = async () => {
     if (!imageForCrop || !croppedAreaPixels || !venueId) return
+    setUploading(true) // Codex r9 #1: apagado desde el primer toque, no hasta que empieza la subida
     try {
       const croppedImage = await getCroppedImgWithRotation(imageForCrop, croppedAreaPixels, rotation)
 
@@ -307,7 +299,6 @@ export default function ContactImages() {
       const fileName = `cropped_${Date.now()}.jpg`
       const storageRef = ref(storage, buildStoragePath(`venues/${venueSlug}/logos/${fileName}`))
       const uploadTask = uploadBytesResumable(storageRef, blob)
-      setUploading(true)
       uploadTask.on(
         'state_changed',
         () => {},
@@ -317,18 +308,15 @@ export default function ContactImages() {
         },
         () => {
           getDownloadURL(uploadTask.snapshot.ref).then(downloadURL => {
-            setImageUrl(downloadURL)
             setUploading(false)
             setImageForCrop(null)
             setRotation(0)
             setZoom(1)
+            // Rumbo C: sólo cambia el formulario; se guarda con «Guardar», como la portada.
             formRef.current.setValue('logo', downloadURL, { shouldDirty: true })
-
-            saveVenueRef.current.mutate({ soloLogo: downloadURL })
-
             toast({
-              title: t('edit.toast.logoUploadedTitle', { defaultValue: 'Logo actualizado' }),
-              description: t('edit.toast.logoUploadedDesc', { defaultValue: 'El logo se ha actualizado correctamente.' }),
+              title: t('edit.toast.logoReadyTitle'),
+              description: t('edit.toast.logoReadyDesc'),
             })
           })
         },
@@ -344,28 +332,10 @@ export default function ContactImages() {
     }
   }
 
-  // Codex r8 #1: «Quitar», «Confirmar» y el selector del logo se apagan mientras hay un guardado en camino: dos guardados del logo
-  // nunca se cruzan (el SERVIDOR los aplicaría en el orden en que lleguen).
+  // Rumbo C (founder, 14-dic, tras la parada de r9): quitar el logo sólo cambia el formulario; se guarda con «Guardar». «Quitar»,
+  // «Confirmar» y el selector siguen apagados mientras un guardado va en camino: la relectura que trae reinicia el formulario.
   const handleFileRemove = () => {
-    setImageUrl(null)
     formRef.current.setValue('logo', '', { shouldDirty: true })
-
-    saveVenueRef.current.mutate({ soloLogo: '' }, {
-      onSuccess: () => {
-        toast({
-          title: t('edit.toast.logoRemovedTitle', { defaultValue: 'Logo eliminado' }),
-          description: t('edit.toast.logoRemovedDesc', { defaultValue: 'El logo se ha eliminado correctamente.' }),
-        })
-      },
-      onError: error => {
-        console.error('Error saving logo removal:', error)
-        toast({
-          title: t('edit.toast.logoErrorTitle', { defaultValue: 'Error con el logo' }),
-          description: t('edit.toast.logoErrorDesc', { defaultValue: 'No se pudo procesar la imagen del logo.' }),
-          variant: 'destructive',
-        })
-      },
-    })
   }
 
   const handleSave = useCallback(() => {

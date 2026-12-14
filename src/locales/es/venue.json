@@ -597,6 +597,8 @@
       }
     },
     "toast": {
+      "logoReadyTitle": "Logo listo",
+      "logoReadyDesc": "Recuerda guardar los cambios para que se aplique.",
       "updateSuccess": "Local actualizado exitosamente",
       "updateSuccessDesc": "La información del local ha sido guardada",
       "updateError": "Error al actualizar",
