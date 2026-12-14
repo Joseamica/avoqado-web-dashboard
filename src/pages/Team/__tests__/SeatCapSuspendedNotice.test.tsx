@@ -455,6 +455,17 @@ describe('SeatCapSuspendedNotice', () => {
     expect(m.reactivar).toHaveBeenCalledTimes(1)
   })
 
+  it('🔴 doble clic con un 503 rápido: el segundo clic no manda otra vez (Codex c14 #2)', async () => {
+    m.reactivar.mockRejectedValue({ response: { status: 503 } })
+    pintar(estado(null, 1))
+    await volver() // el primero ya recibió el 503
+    await volver() // el segundo clic del doble clic
+    expect(m.reactivar).toHaveBeenCalledTimes(1)
+    await act(async () => new Promise(r => setTimeout(r, 600))) // pasado el doble clic, sí se puede volver a tocar
+    await volver()
+    expect(m.reactivar).toHaveBeenCalledTimes(2)
+  })
+
   it('si el SERVIDOR lo rechaza, lo dice y se puede volver a tocar', async () => {
     m.reactivar.mockRejectedValue(Object.assign(new Error('500'), { response: { status: 500, data: {} } }))
     pintar(estado(null, 1))

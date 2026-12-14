@@ -195,10 +195,12 @@ export function SeatCapSuspendedNotice({
                 disabled={mandando || !!ventana?.abierta}
                 aria-busy={mandando}
                 onClick={() =>
+                  // El error ya lo dice onError; tragarlo aquí deja el candado puesto también tras un 503 rápido, y el segundo
+                  // clic de un doble clic no manda otra vez (Codex c14 #2).
                   void conCandado(() => {
                     setVentana({ abierta: true, resultado: null })
-                    return reactivar.mutateAsync(suspendidas!.people)
-                  }).catch(() => undefined)
+                    return reactivar.mutateAsync(suspendidas!.people).catch(() => undefined)
+                  })
                 }
               >
                 {t('suspendedByCap.cta')}
