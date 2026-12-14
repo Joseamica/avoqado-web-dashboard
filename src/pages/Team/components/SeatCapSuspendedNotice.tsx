@@ -17,7 +17,8 @@ const NOMBRES_A_LA_VISTA = 5
  * `billing:subscriptions:read`, como sus dos rutas (venueRoutes). Sin los tres, el botón rebotaría (Codex c4 #3).
  */
 const PUESTOS_DE_FACTURACION = ['ADMIN', 'OWNER', 'SUPERADMIN']
-const PERMISOS_DE_SUSCRIPCIONES = ['billing:read', 'billing:subscriptions:read']
+// Los de la ruta de Suscripciones y el de cambiar el plan ahí (Codex c5 #6): sin éste la página abre con los controles apagados.
+const PERMISOS_DE_SUSCRIPCIONES = ['billing:read', 'billing:subscriptions:read', 'billing:subscriptions:manage']
 
 const nombreDe = (p: SeatCapSuspendedPerson) => `${p.firstName} ${p.lastName}`.trim()
 
@@ -71,17 +72,20 @@ export function SeatCapSuspendedNotice({
 
   const quedan = suspendidas.total - volverian.length
   const puedeMejorar = PERMISOS_DE_SUSCRIPCIONES.every(p => can(p)) && PUESTOS_DE_FACTURACION.includes(String(role))
-  const sinLugar = Number.isFinite(lugar) && volverian.length >= lugar
-  // Las que se quedan, por su razón (Codex c4 #2): fuera del alcance de quien mira, o a su alcance pero fuera de este toque
-  // (sin lugar en el plan, o la tanda de 20). Un SERVIDOR sin `withinReach` las cuenta todas como a su alcance.
+  // Las que se quedan, por su razón (Codex c4 #2): fuera del alcance de quien mira, o a su alcance pero fuera de este toque.
+  // De éstas, caben en otro toque sólo los lugares que este toque no gaste (Codex c5 #4); las demás ya no caben en el plan.
+  // Un SERVIDOR sin `withinReach` las cuenta todas como a su alcance.
   const fueraDeAlcance = suspendidas.withinReach === undefined ? 0 : Math.max(0, suspendidas.total - suspendidas.withinReach)
-  const enEspera = Math.max(0, quedan - fueraDeAlcance)
+  const aSuAlcance = Math.max(0, quedan - fueraDeAlcance)
+  const enEspera = Math.min(aSuAlcance, Math.max(0, lugar - volverian.length))
+  const sinLugar = aSuAlcance - enEspera
 
   let quienes: string
   const porQue: string[] = []
   if (volverian.length > 0) {
     quienes = t('suspendedByCap.returning', { names: volverian.map(nombreDe).join(', ') })
-    if (enEspera > 0) porQue.push(t(sinLugar ? 'suspendedByCap.othersFull' : 'suspendedByCap.othersNext', { count: enEspera }))
+    if (enEspera > 0) porQue.push(t('suspendedByCap.othersNext', { count: enEspera }))
+    if (sinLugar > 0) porQue.push(t('suspendedByCap.othersFull', { count: sinLugar }))
     if (fueraDeAlcance > 0) porQue.push(t('suspendedByCap.othersReach', { count: fueraDeAlcance }))
   } else {
     const deMas = suspendidas.total - Math.min(suspendidas.people.length, NOMBRES_A_LA_VISTA)

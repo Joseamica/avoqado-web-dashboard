@@ -9,7 +9,7 @@ import { SeatCapSuspendedNotice } from '../components/SeatCapSuspendedNotice'
 const m = vi.hoisted(() => ({
   reactivar: vi.fn(),
   toast: vi.fn(),
-  access: { role: 'OWNER', permisos: ['teams:update', 'billing:read', 'billing:subscriptions:read'] },
+  access: { role: 'OWNER', permisos: ['teams:update', 'billing:read', 'billing:subscriptions:read', 'billing:subscriptions:manage'] },
 }))
 
 vi.mock('react-i18next', async () => {
@@ -72,7 +72,7 @@ function pintar(seatStatus: SeatStatus | undefined, onUpgrade = vi.fn()) {
 beforeEach(() => {
   m.reactivar.mockReset()
   m.toast.mockReset()
-  m.access = { role: 'OWNER', permisos: ['teams:update', 'billing:read', 'billing:subscriptions:read'] }
+  m.access = { role: 'OWNER', permisos: ['teams:update', 'billing:read', 'billing:subscriptions:read', 'billing:subscriptions:manage'] }
 })
 
 describe('SeatCapSuspendedNotice', () => {
@@ -163,6 +163,14 @@ describe('SeatCapSuspendedNotice', () => {
     expect(screen.getByRole('button', { name: 'Volver a activar a 20' })).toBeInTheDocument()
   })
 
+  it('🔴 25 apagadas y 22 lugares: vuelven 20, «las otras 2» en otro toque y 3 ya no caben (Codex c5 #4)', () => {
+    const veinte = Array.from({ length: 20 }, (_, i) => persona(`sv-${i}`, `P${i}`))
+    pintar(estado(24, 2, veinte, veinte, 25, 25))
+    expect(screen.getByText(/vuelve a tocar el botón para activar a las otras 2\./)).toBeInTheDocument()
+    expect(screen.getByText(/3 más se quedan apagadas: ya no caben en tu plan/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Volver a activar a 20' })).toBeInTheDocument()
+  })
+
   it('🔴 con un SERVIDOR que todavía no dice a quiénes (sin `wouldRestore`): nombra sin inventar la razón (Codex c4 #2)', () => {
     pintar({ cap: null, current: 1, allowed: true, exempt: false, suspendedByCap: { total: 2, people: [ana, beto] } } as SeatStatus)
     expect(screen.getByText('Ana Ruiz, Beto Ruiz')).toBeInTheDocument()
@@ -172,6 +180,13 @@ describe('SeatCapSuspendedNotice', () => {
 
   it('🔴 con el plan lleno, quien ve Facturación pero no Suscripciones no ve «Mejora tu plan» (Codex c4 #3)', () => {
     m.access = { role: 'ADMIN', permisos: ['teams:update', 'billing:read'] }
+    pintar(estado(2, 2, [ana, beto], []))
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText(/pídele a quien administra el plan que lo mejore/)).toBeInTheDocument()
+  })
+
+  it('🔴 con el plan lleno, quien ve Suscripciones pero no puede cambiar el plan no ve «Mejora tu plan» (Codex c5 #6)', () => {
+    m.access = { role: 'ADMIN', permisos: ['teams:update', 'billing:read', 'billing:subscriptions:read'] }
     pintar(estado(2, 2, [ana, beto], []))
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getByText(/pídele a quien administra el plan que lo mejore/)).toBeInTheDocument()
