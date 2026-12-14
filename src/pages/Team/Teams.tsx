@@ -421,19 +421,12 @@ function TeamsContent() {
     // La invitación ocupaba un lugar del plan: la lista, el cupo y el aviso «Volver a activarlas» se vuelven a leer (Codex c3
     // #8). También si falla: un «ya se procesó» quiere decir que otra persona la canceló o la aceptó (Codex c15 #1).
     // Y «Miembros»: si la persona aceptó mientras tanto, el aviso pide revisar ahí (Codex c16 #2).
-    // Una lectura que ya iba en camino no basta (pudo leer antes de cancelar; sin datos todavía, TanStack la reusaría) ni se
-    // tira (trae datos válidos): se deja terminar y luego se pide otra (Codex c17 #2 y c18). Sin `await`: esa espera no apaga
-    // «Cancelar» de las demás invitaciones (Codex c19).
+    // Sólo se vuelven a pedir: no se corta una lectura en camino (tiraría datos buenos, Codex c18) ni se espera dentro de la
+    // mutación (apagaría «Cancelar» de las demás, Codex c19). Una lista vieja hasta la siguiente lectura se acepta (parada 8).
     onSettled: () => {
-      const claves = [
-        ['team-invitations', venueId],
-        ['seatStatus', venueId],
-        ['team-members', venueId],
-      ]
-      const enCamino = claves.flatMap(queryKey => queryClient.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' }))
-      void Promise.all(enCamino.map(q => q.promise?.catch(() => undefined))).then(() =>
-        claves.forEach(queryKey => queryClient.invalidateQueries({ queryKey })),
-      )
+      queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
   })
 

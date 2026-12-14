@@ -165,38 +165,6 @@ describe('Equipo: el correo de relleno no se enseña', () => {
 })
 
 describe('Equipo: cancelar una invitación que otra persona ya procesó', () => {
-  it('🔴 si la primera lectura del cupo sigue en camino al cancelar, se deja terminar y se pide otra (Codex c17 #2)', async () => {
-    m.invitaciones = [
-      {
-        id: 'i2',
-        email: 'real@example.com',
-        role: StaffRole.WAITER,
-        status: 'PENDING',
-        expiresAt: '2099-12-31T00:00:00.000Z',
-        createdAt: '2026-11-30T00:00:00.000Z',
-        invitedBy: { name: 'Dueño' },
-      },
-    ]
-    m.leerCupo
-      .mockReset()
-      .mockReturnValueOnce(new Promise(r => setTimeout(() => r({ allowed: false, vieja: true }), 300)))
-      .mockResolvedValue({ allowed: true, fresca: true })
-    m.cancelInvitation.mockResolvedValue(undefined)
-    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={cliente}>
-        <MemoryRouter initialEntries={['/venues/demo/team#invitations']}>
-          <Teams />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-    await screen.findByText('real@example.com')
-    await waitFor(() => expect(m.leerCupo).toHaveBeenCalledTimes(1)) // sigue en camino
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
-    await waitFor(() => expect(m.leerCupo).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(cliente.getQueryData(['seatStatus', m.venueId])).toEqual({ allowed: true, fresca: true }))
-  })
-
   it('🔴 con «ya se procesó» (409) vuelve a leer la lista y el cupo (Codex c15 #1)', async () => {
     m.invitaciones = [
       {
