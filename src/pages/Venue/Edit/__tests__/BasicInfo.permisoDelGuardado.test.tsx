@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   cp: '77500' as string,
   nombre: 'Smoke Shop' as string,
   kyc: null as null | string,
+  lecturaColgada: false,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
   toast: vi.fn(),
 }))
@@ -22,26 +23,29 @@ const h = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/api', () => ({
   default: {
-    get: async () => ({
-      data: {
-        id: 'v1',
-        name: h.nombre,
-        address: 'Centro',
-        city: 'Cancún',
-        state: 'Quintana Roo',
-        country: 'MX',
-        zipCode: h.cp,
-        type: 'RETAIL_STORE',
-        timezone: 'America/Cancun',
-        currency: 'MXN',
-        // Como las manda la ficha: texto (Codex r2 #5).
-        latitude: '21.16190000',
-        longitude: '-86.85150000',
-        kycStatus: h.kyc,
-        kycRejectionReason: h.kyc ? 'Falta el INE' : null,
-        settings: {},
-      },
-    }),
+    get: async () =>
+      h.lecturaColgada
+        ? new Promise(() => undefined)
+        : {
+            data: {
+              id: 'v1',
+              name: h.nombre,
+              address: 'Centro',
+              city: 'Cancún',
+              state: 'Quintana Roo',
+              country: 'MX',
+              zipCode: h.cp,
+              type: 'RETAIL_STORE',
+              timezone: 'America/Cancun',
+              currency: 'MXN',
+              // Como las manda la ficha: texto (Codex r2 #5).
+              latitude: '21.16190000',
+              longitude: '-86.85150000',
+              kycStatus: h.kyc,
+              kycRejectionReason: h.kyc ? 'Falta el INE' : null,
+              settings: {},
+            },
+          },
     put: h.put,
     post: async () => ({ data: {} }),
     patch: async () => ({ data: {} }),
@@ -163,6 +167,29 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     await waitFor(() => expect(h.put).toHaveBeenCalled())
     // Las coordenadas llegan como texto y no se reenvían: una pestaña vieja no regresa las de antes (Codex r2 #5).
     expect(h.put.mock.calls[0][1]).toEqual({ name: 'Sucursal Norte' })
+  })
+
+  // Codex r12 #4: tras guardar, la comparación parte de lo guardado aunque la relectura no haya llegado. Antes, regresar el nombre (o la
+  // dirección) al de antes mandaba un cuerpo vacío y decía «Local actualizado exitosamente» sin guardar nada.
+  it('🔴 regresar el nombre al de antes, mientras la relectura no llega, sí se guarda (Codex r12 #4)', async () => {
+    h.put.mockClear()
+    try {
+      const nombre = (await abrir(['venues:read', 'venues:edit-info'])) as HTMLInputElement
+      await waitFor(() => expect(nombre.value).toBe('Smoke Shop'))
+      await userEvent.clear(nombre)
+      await userEvent.type(nombre, 'Sucursal Norte')
+      h.lecturaColgada = true
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      await new Promise(r => setTimeout(r, 50))
+      await userEvent.clear(nombre)
+      await userEvent.type(nombre, 'Smoke Shop')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+      expect(h.put.mock.calls[1][1]).toEqual({ name: 'Smoke Shop' })
+    } finally {
+      h.lecturaColgada = false
+    }
   })
 
   it('🔴 sin código postal guardado, el ADMIN sin la casilla igual cambia la zona horaria (Codex r3 #4)', async () => {

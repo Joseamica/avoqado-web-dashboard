@@ -294,8 +294,12 @@ export default function BasicInfo() {
 
       // Save venue basic info only - enableShifts is handled by separate mutation
       await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      return venueData
     },
-    onSuccess: (_, data) => {
+    onSuccess: (guardado, data) => {
+      // hz:a3cf9914:D31 (Codex r12 #4): lo guardado pasa a la copia de la sucursal desde ya. Sin esto, regresar un dato al de antes
+      // antes de la relectura se comparaba con la lectura vieja, mandaba un cuerpo vacío y decía «actualizado».
+      queryClient.setQueryData(['get-venue-data', venueId], (v: Record<string, unknown> | undefined) => (v ? { ...v, ...guardado } : v))
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),

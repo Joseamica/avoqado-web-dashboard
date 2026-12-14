@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   portada: '' as string,
   logo: '' as string,
   correo: 'sucursal@correo.mx' as string,
+  sitio: '' as string,
   lecturaColgada: false,
   lecturaEnEspera: false,
   soltarLectura: null as null | (() => void),
@@ -29,11 +30,7 @@ vi.mock('@/api', () => ({
   default: {
     // Codex r5 #3: la relectura tras guardar puede tardar; mientras, la pantalla sólo tiene lo que leyó antes.
     get: async () =>
-      h.lecturaColgada
-        ? new Promise(() => undefined)
-        : h.lecturaEnEspera
-          ? new Promise(r => (h.soltarLectura = () => r(leer())))
-          : leer(),
+      h.lecturaColgada ? new Promise(() => undefined) : h.lecturaEnEspera ? new Promise(r => (h.soltarLectura = () => r(leer()))) : leer(),
     put: h.put,
   },
 }))
@@ -43,7 +40,7 @@ function leer() {
       id: 'v1',
       phone: h.telefono,
       email: h.correo,
-      website: '',
+      website: h.sitio,
       logo: h.logo,
       heroImageUrl: h.portada,
       primaryColor: '#111111',
@@ -87,7 +84,7 @@ async function abrirConContenedor(permisos: string[]) {
   )
   const correo = (await screen.findByPlaceholderText('edit.placeholders.email')) as HTMLInputElement
   await waitFor(() => expect(correo.value).toBe('sucursal@correo.mx'))
-  return r
+  return { ...r, qc }
 }
 
 async function abrir(permisos: string[]) {
@@ -111,6 +108,8 @@ beforeEach(() => {
   h.lecturaEnEspera = false
   h.soltarLectura = null
   h.urlFalla = false
+  h.sitio = ''
+  h.telefono = '5512345678'
 })
 
 describe('Contacto e imágenes · permisos (D31)', () => {
@@ -144,19 +143,54 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(h.put.mock.calls[1][1]).toEqual({ phone: '5512345678' })
   })
 
-  // Codex r11 #1: mientras el guardado va en camino los campos van apagados; nada de lo que se escriba lo borra el éxito ni la relectura.
-  it('🔴 mientras el guardado va en camino, los campos van apagados', async () => {
+  // Codex r12 #3 (rumbo D tras la parada de r12): los campos ya no se apagan mientras guarda (sin red se quedaban apagados sin tope);
+  // lo que se escribe mientras el guardado va en camino tampoco lo borra el éxito.
+  it('🔴 mientras el guardado va en camino se puede seguir escribiendo, y lo escrito no se borra al terminar', async () => {
     await abrir(['venues:read', 'venues:edit-info'])
     let soltar: (v: { data: object }) => void = () => undefined
     h.put.mockImplementationOnce(() => new Promise(r => (soltar = r)))
-    const tel = screen.getByLabelText('telefono')
+    const tel = screen.getByLabelText('telefono') as HTMLInputElement
     await userEvent.clear(tel)
     await userEvent.type(tel, '5599998888')
     h.acciones!.onSave()
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(tel).toBeDisabled())
+    const sitio = screen.getByPlaceholderText('edit.placeholders.website') as HTMLInputElement
+    expect(sitio).toBeEnabled()
+    await userEvent.type(sitio, 'https://mi-sucursal.mx')
+    h.telefono = '5599998888' // la relectura trae lo guardado
     await act(async () => soltar({ data: {} }))
-    await waitFor(() => expect(tel).toBeEnabled())
+    await new Promise(r => setTimeout(r, 50))
+    expect(sitio.value).toBe('https://mi-sucursal.mx')
+    expect(tel.value).toBe('5599998888')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(h.put.mock.calls[1][1]).toEqual({ website: 'https://mi-sucursal.mx' })
+  })
+
+  // Codex r12 #1: tras una respuesta perdida, la relectura ya no deja pegada la marca de «editado». Antes, el sitio que el GERENTE ya
+  // había guardado seguía en pantalla aunque el DUEÑO lo cambiara después, y un teléfono nuevo lo volvía a mandar y pisaba el del DUEÑO.
+  it('🔴 respuesta perdida al guardar el sitio y luego el DUEÑO lo cambia: se ve el del DUEÑO y un teléfono nuevo no lo pisa', async () => {
+    const { qc } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    const sitio = screen.getByPlaceholderText('edit.placeholders.website') as HTMLInputElement
+    await userEvent.type(sitio, 'https://gerente.mx')
+    h.put.mockImplementationOnce(async () => {
+      h.sitio = 'https://gerente.mx' // el SERVIDOR sí lo guardó
+      throw new Error('Network Error') // y la respuesta no llegó
+    })
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 100))
+    h.sitio = 'https://dueno.mx' // el DUEÑO lo cambia en otra sesión
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['get-venue-data', 'v1'] })
+    })
+    await waitFor(() => expect(sitio.value).toBe('https://dueno.mx'))
+    const tel = screen.getByLabelText('telefono')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5599998888')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(h.put.mock.calls[1][1]).toEqual({ phone: '5599998888' })
   })
 
   // Codex r11 #1: lo que se escribe entre el éxito y la relectura sobrevive a la relectura.
@@ -378,7 +412,7 @@ describe('Contacto e imágenes · permisos (D31)', () => {
 
   it('una liga de portada NUEVA inválida sí se rechaza y no se manda nada', async () => {
     await abrir(['venues:read', 'venues:edit-info'])
-    const liga = screen.getByPlaceholderText("https://cdn.tu-marca.com/hero.jpg")
+    const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg')
     await userEvent.type(liga, 'no-es-liga')
     h.acciones!.onSave()
     expect(await screen.findByText('Debe ser una URL válida (https://…)')).toBeInTheDocument()

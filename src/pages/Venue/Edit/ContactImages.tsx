@@ -54,7 +54,8 @@ const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: b
 
 type ContactImagesFormValues = z.infer<ReturnType<typeof esquemaDelFormulario>>
 
-/** Lo que el formulario lee de la sucursal; también es la base para mandar sólo lo que cambió (hz:a3cf9914:D31, Codex r1 #3). */
+/** Lo que el formulario lee de la sucursal; también es la base para mandar sólo lo que cambió (hz:a3cf9914:D31, Codex r1 #3).
+ * La base es la copia de la sucursal de esta pantalla: la trae cada lectura y toma lo guardado en cuanto un guardado sale bien. */
 const valoresLeidos = (venue: any): ContactImagesFormValues => ({
   phone: venue?.phone || '',
   email: venue?.email || '',
@@ -132,10 +133,16 @@ export default function ContactImages() {
   })
 
   useEffect(() => {
-    if (venue) {
-      // Codex r11 #1: la relectura trae lo guardado sin borrar lo que se escribe mientras llega (la pantalla se monta otra vez al cambiar
-      // de sucursal, así que no arrastra nada de otra).
-      form.reset(valoresLeidos(venue), { keepDirtyValues: true })
+    if (!venue) return
+    // Rumbo D tras la parada de r12: la lectura pone al día lo que nadie tocó y conserva lo que la persona cambió desde la base anterior.
+    // Lo que ya quedó igual a lo leído deja de contar como cambio (Codex r12 #1: la marca de «editado» se quedaba pegada). La pantalla se
+    // monta otra vez al cambiar de sucursal, así que no arrastra nada de otra.
+    const leido = valoresLeidos(venue)
+    const base = form.formState.defaultValues ?? {}
+    const escrito = form.getValues()
+    form.reset(leido)
+    for (const k of Object.keys(leido) as (keyof ContactImagesFormValues)[]) {
+      if (escrito[k] !== base[k] && escrito[k] !== leido[k]) form.setValue(k, escrito[k] as never, { shouldDirty: true })
     }
   }, [venue, form])
 
@@ -224,18 +231,11 @@ export default function ContactImages() {
     reader.readAsDataURL(file)
   }
 
-  // Codex r5 #3: lo que esta pantalla ya guardó, hasta que llegue la relectura (que lo trae y lo reemplaza). Sin esto, «Quitar» el
-  // logo recién subido se comparaba con la lectura de antes de subirlo, no mandaba nada y decía «Logo eliminado».
-  const yaGuardado = useRef<Partial<ContactImagesFormValues>>({})
-  useEffect(() => {
-    yaGuardado.current = {}
-  }, [venue])
-
   const saveVenue = useMutation({
     mutationFn: async (data: ContactImagesFormValues) => {
-      // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de lo que esta pantalla leyó. Al recortar el logo no se reenvían
-      // el teléfono ni el correo del formulario (pisarían lo que otra persona guardó mientras tanto).
-      const leido = { ...valoresLeidos(venue), ...yaGuardado.current }
+      // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de la copia de la sucursal de esta pantalla. Lo que nadie tocó no se
+      // reenvía (pisaría lo que otra persona guardó mientras tanto), como en «Información básica» (D5).
+      const leido = valoresLeidos(venue)
       const venueData: Record<string, unknown> = Object.fromEntries(
         (Object.keys(leido) as (keyof ContactImagesFormValues)[])
           .filter(k => data[k] !== undefined && data[k] !== null && data[k] !== leido[k])
@@ -245,21 +245,13 @@ export default function ContactImages() {
       if ('heroImageUrl' in venueData) venueData.heroImageUrl = venueData.heroImageUrl || null
       if (!canManage) delete venueData.email
 
-      // Codex r6 #1: cuenta como guardado desde que sale (un «Quitar» mientras la subida del logo sigue en camino sí se manda); si
-      // falla, se regresa a lo de antes.
-      const antes = { ...yaGuardado.current }
-      for (const k of Object.keys(venueData) as (keyof ContactImagesFormValues)[]) yaGuardado.current[k] = data[k] as never
-      try {
-        return await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
-      } catch (error) {
-        yaGuardado.current = antes
-        throw error
-      }
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      return venueData
     },
-    onSuccess: (_respuesta, guardado) => {
-      // Codex r10 #1: lo guardado es el nuevo punto de partida; «Cancelar» antes de la relectura regresa aquí, no a la lectura vieja.
-      // (Mientras el guardado va en camino los campos van apagados: no hay nada escrito encima que perder, Codex r11 #1.)
-      formRef.current.reset(guardado)
+    onSuccess: guardado => {
+      // Rumbo D (Codex r10 #1, r12 #1 y #4): lo guardado pasa a la copia de la sucursal desde ya, sin esperar la relectura. La siguiente
+      // comparación y «Cancelar» parten de aquí, y lo que se escribió mientras guardaba se conserva (lo hace la lectura de arriba).
+      queryClient.setQueryData(['get-venue-data', venueId], (v: Record<string, unknown> | undefined) => (v ? { ...v, ...guardado } : v))
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
@@ -268,7 +260,7 @@ export default function ContactImages() {
     },
     onError: (error: any) => {
       // Codex r11 #3: sin respuesta no se sabe qué quedó guardado; se vuelve a leer para que «Cancelar» regrese a lo que de verdad hay
-      // (lo escrito se conserva: la relectura no borra lo que está a medias).
+      // (lo escrito se conserva: la lectura de arriba no borra lo que la persona cambió).
       queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
       toast({
@@ -355,7 +347,7 @@ export default function ContactImages() {
   }
 
   // Rumbo C (founder, 14-dic, tras la parada de r9): quitar el logo sólo cambia el formulario; se guarda con «Guardar». «Quitar»,
-  // «Confirmar» y el selector siguen apagados mientras un guardado va en camino: la relectura que trae reinicia el formulario.
+  // «Confirmar» y el selector siguen apagados mientras un guardado va en camino (Codex r8 #1).
   const handleFileRemove = () => {
     formRef.current.setValue('logo', '', { shouldDirty: true })
   }
@@ -425,11 +417,8 @@ export default function ContactImages() {
             })}
             className="space-y-8"
           >
-            {/* Codex r11 #1: mientras el guardado va en camino no se escribe (el éxito y la relectura reescriben el formulario). */}
-            <fieldset
-              disabled={(!canEdit && !canManage) || saveVenue.isPending}
-              className={!canEdit && !canManage ? 'opacity-80' : undefined}
-            >
+            {/* Codex r12 #3: los campos no se apagan mientras guarda (sin red se quedaban apagados sin tope); lo escrito se conserva. */}
+            <fieldset disabled={!canEdit && !canManage} className={!canEdit && !canManage ? 'opacity-80' : undefined}>
               <div className="space-y-1 mb-6">
                 <h3 className="text-lg font-semibold">{t('edit.sections.contact')}</h3>
                 <p className="text-sm text-muted-foreground">{t('edit.subtitles.contact')}</p>
