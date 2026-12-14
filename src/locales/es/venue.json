@@ -241,7 +241,9 @@
       "readOnly": "Necesitas permiso para actualizar la configuración del local.",
       "errorTitle": "No se guardó el cambio",
       "permissionError": "No tienes permiso para cambiar esta configuración.",
-      "saveError": "Ocurrió un error al guardar la configuración."
+      "saveError": "Ocurrió un error al guardar la configuración.",
+      "unconfirmedTitle": "No pudimos confirmar el cambio",
+      "unconfirmedDescription": "Se perdió la conexión. Revisa el interruptor: ya muestra cómo quedó guardado."
     },
     "discountReasons": {
       "title": "Pedir motivo en los descuentos",

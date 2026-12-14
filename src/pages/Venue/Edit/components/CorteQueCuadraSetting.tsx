@@ -57,20 +57,29 @@ export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: Cort
       // 🔴 Lo que dice el switch lo decide la lectura del servidor, nunca esta respuesta (Codex r7 #6: una respuesta atrasada lo
       // volvía a prender después de que otro administrador lo apagó). Releer ya no borra lo escrito en Ajustes: el formulario sólo
       // se reinicia si cambió uno de sus campos (r7 #5).
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any, variables) => {
-      // El switch vuelve a donde estaba: nunca puede quedarse pintado como
-      // encendido si el server no lo guardó.
+      // El switch vuelve a donde estaba mientras llega la lectura del servidor (abajo), que dice cómo quedó de verdad.
       setEnabled(variables.previous)
-      const status = error?.response?.status
+      // Sin respuesta (red caída o respuesta perdida) no se sabe si se guardó: no se dice «no se guardó» (Codex r8 #6).
+      if (!error?.response) {
+        toast({
+          title: t('edit.corteQueCuadra.unconfirmedTitle'),
+          description: t('edit.corteQueCuadra.unconfirmedDescription'),
+          variant: 'destructive',
+        })
+        return
+      }
+      const status = error.response.status
       const fallback = status === 403 ? t('edit.corteQueCuadra.permissionError') : t('edit.corteQueCuadra.saveError')
       toast({
         title: t('edit.corteQueCuadra.errorTitle'),
-        description: error?.response?.data?.message || fallback,
+        description: error.response.data?.message || fallback,
         variant: 'destructive',
       })
     },
+    // Con éxito o con error, el switch lo decide una lectura nueva del servidor (Codex r8 #6: un error atrasado ya no pisa lo guardado).
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] }),
   })
 
   const handleCheckedChange = (next: boolean) => {

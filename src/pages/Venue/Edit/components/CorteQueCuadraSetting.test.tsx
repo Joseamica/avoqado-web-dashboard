@@ -124,6 +124,17 @@ describe('CorteQueCuadraSetting', () => {
     expect(screen.getByText('edit.corteQueCuadra.readOnly')).toBeInTheDocument()
   })
 
+  it('P1 r8 #6: sin respuesta (se perdió la conexión) no dice «no se guardó» y vuelve a leer lo guardado', async () => {
+    mockPut.mockRejectedValueOnce(new Error('Network Error'))
+    const { invalidateSpy } = renderSetting(false)
+
+    fireEvent.click(screen.getByRole('switch', { name: 'edit.corteQueCuadra.switchLabel' }))
+
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['get-venue-data', 'venue-1'] }))
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.corteQueCuadra.unconfirmedTitle' }))
+    expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.corteQueCuadra.errorTitle' }))
+  })
+
   it('revierte el switch si el PUT falla', async () => {
     mockPut.mockRejectedValueOnce({ response: { status: 500 } })
     renderSetting(false)
@@ -133,5 +144,6 @@ describe('CorteQueCuadraSetting', () => {
 
     await waitFor(() => expect(toggle).not.toBeChecked())
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.corteQueCuadra.errorTitle' }))
   })
 })

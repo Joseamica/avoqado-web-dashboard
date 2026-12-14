@@ -241,7 +241,9 @@
       "readOnly": "You need permission to update venue settings.",
       "errorTitle": "The change was not saved",
       "permissionError": "You do not have permission to change this setting.",
-      "saveError": "An error occurred while saving the setting."
+      "saveError": "An error occurred while saving the setting.",
+      "unconfirmedTitle": "We couldn't confirm the change",
+      "unconfirmedDescription": "The connection was lost. Check the switch: it now shows what was saved."
     },
     "discountReasons": {
       "title": "Require a reason for discounts",
