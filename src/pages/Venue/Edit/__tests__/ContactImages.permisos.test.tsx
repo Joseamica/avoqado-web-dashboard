@@ -87,6 +87,19 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(h.put.mock.calls[0][1]).toEqual({ email: 'nuevo@correo.mx' })
   })
 
+  it('🔴 un ADMIN al que le quitaron la casilla sigue cambiando el correo; lo demás va apagado y dice por qué (Codex r2 #4)', async () => {
+    const correo = await abrir(['venues:read', 'venues:manage'])
+    expect(correo).not.toBeDisabled()
+    expect(screen.getByLabelText('telefono')).toBeDisabled()
+    expect(screen.getByText('edit.needDataPermissionContact')).toBeInTheDocument()
+    expect(h.acciones!.canEdit).toBe(true)
+    await userEvent.clear(correo)
+    await userEvent.type(correo, 'admin@correo.mx')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    expect(h.put.mock.calls[0][1]).toEqual({ email: 'admin@correo.mx' })
+  })
+
   it('sin la casilla: sólo lectura, como antes para quien no era ADMIN', async () => {
     await abrir(['venues:read'])
     expect(h.acciones!.canEdit).toBe(false)

@@ -147,6 +147,7 @@
     "onlyDataEditable": "Puedes cambiar el nombre y la dirección. El giro, el papel de la sucursal, las ventas y la zona horaria los cambia el dueño o un administrador.",
     "needDataPermission": "Para cambiar el nombre y la dirección necesitas el permiso «Editar datos de la sucursal». Se da en Configuración › Roles y permisos.",
     "emailOnlyAdmins": "El correo lo cambia el dueño o un administrador: ahí llegan los avisos del plan.",
+    "needDataPermissionContact": "Para cambiar el teléfono, el sitio web, el logo, la portada y los colores necesitas el permiso «Editar datos de la sucursal». Se da en Configuración › Roles y permisos.",
     "notFound": "Establecimiento no encontrado",
     "notFoundDesc": "El establecimiento que buscas no existe o no tienes acceso a él.",
     "noLogo": "Sin logotipo",

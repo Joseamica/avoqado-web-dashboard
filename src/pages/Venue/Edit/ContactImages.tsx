@@ -356,9 +356,9 @@ export default function ContactImages() {
       onCancel: handleCancel,
       isDirty: form.formState.isDirty,
       isLoading: saveVenue.isPending,
-      canEdit: canEdit,
+      canEdit: canEdit || canManage,
     })
-  }, [form.formState.isDirty, saveVenue.isPending, canEdit, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, saveVenue.isPending, canEdit, canManage, handleSave, handleCancel, setActions])
 
   if (isLoading) return <ContactImagesSkeleton />
 
@@ -393,7 +393,7 @@ export default function ContactImages() {
         <Form {...form}>
           {!canEdit && (
             <div className="mb-6 rounded-md border border-border bg-muted/40 text-muted-foreground text-sm px-4 py-3">
-              {t('edit.readOnly')}
+              {canManage ? t('edit.needDataPermissionContact') : t('edit.readOnly')}
             </div>
           )}
           <form
@@ -402,7 +402,7 @@ export default function ContactImages() {
             })}
             className="space-y-8"
           >
-            <fieldset disabled={!canEdit} className={!canEdit ? 'opacity-80' : undefined}>
+            <fieldset disabled={!canEdit && !canManage} className={!canEdit && !canManage ? 'opacity-80' : undefined}>
               <div className="space-y-1 mb-6">
                 <h3 className="text-lg font-semibold">{t('edit.sections.contact')}</h3>
                 <p className="text-sm text-muted-foreground">{t('edit.subtitles.contact')}</p>
@@ -431,6 +431,9 @@ export default function ContactImages() {
                   )}
                 />
 
+                {/* hz:a3cf9914:D31 (Codex r2 #4): el correo es de venues:manage; lo demás, de «Editar datos de la sucursal». Un ADMIN al que le
+                    quitaron la casilla sigue cambiando el correo. */}
+                <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
                 <FormField
                   control={form.control}
                   name="phone"
@@ -813,6 +816,7 @@ export default function ContactImages() {
                     </div>
                   </FormItem>
                 )}
+              </fieldset>
               </div>
             </fieldset>
           </form>

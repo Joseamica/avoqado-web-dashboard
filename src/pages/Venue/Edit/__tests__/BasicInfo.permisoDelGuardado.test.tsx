@@ -2,7 +2,7 @@
 // operativos en PUT /venues/:id/settings, que pide venues:update. Cada parte de la pantalla se habilita con el permiso de SU ruta:
 // antes todo pedía venues:update y un puesto con sólo ese permiso veía «Guardar» y recibía 403.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,8 @@ import BasicInfo from '../BasicInfo'
 const h = vi.hoisted(() => ({
   acciones: null as null | { onSave: () => void; canEdit: boolean },
   permisos: [] as string[],
+  role: 'MANAGER' as string,
+  kyc: null as null | string,
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
   toast: vi.fn(),
 }))
@@ -30,6 +32,11 @@ vi.mock('@/api', () => ({
         type: 'RETAIL_STORE',
         timezone: 'America/Cancun',
         currency: 'MXN',
+        // Como las manda la ficha: texto (Codex r2 #5).
+        latitude: '21.16190000',
+        longitude: '-86.85150000',
+        kycStatus: h.kyc,
+        kycRejectionReason: h.kyc ? 'Falta el INE' : null,
         settings: {},
       },
     }),
@@ -41,7 +48,7 @@ vi.mock('@/api', () => ({
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'cancun', fullBasePath: '/venues/cancun' }),
 }))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p) }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => h.permisos.includes(p), role: h.role }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Cancun' } }) }))
 vi.mock('../../VenueEditLayout', () => ({
@@ -133,7 +140,24 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     await userEvent.type(nombre, 'Sucursal Norte')
     h.acciones!.onSave()
     await waitFor(() => expect(h.put).toHaveBeenCalled())
+    // Las coordenadas llegan como texto y no se reenvían: una pestaña vieja no regresa las de antes (Codex r2 #5).
     expect(h.put.mock.calls[0][1]).toEqual({ name: 'Sucursal Norte' })
+  })
+
+  it('🔴 «Reenviar Documentos» del aviso de KYC rechazado sólo lo ve quien entra a Documentación (Codex r2 #7)', async () => {
+    h.kyc = 'REJECTED'
+    try {
+      h.role = 'MANAGER'
+      await abrir(['venues:read', 'venues:edit-info'])
+      expect(screen.queryByText('edit.kycRejected.resubmitButton')).toBeNull()
+      cleanup()
+      h.role = 'ADMIN'
+      await abrir(['venues:read', 'venues:edit-info', 'venues:manage'])
+      expect(await screen.findByText('edit.kycRejected.resubmitButton')).toBeTruthy()
+    } finally {
+      h.kyc = null
+      h.role = 'MANAGER'
+    }
   })
 
   it('los ajustes operativos van fuera del formulario de la sucursal: un botón suyo («Agregar» un motivo) no la guarda también', async () => {

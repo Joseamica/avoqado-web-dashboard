@@ -140,13 +140,16 @@ function BasicInfoSkeleton() {
 export default function BasicInfo() {
   const { t } = useTranslation(['venue', 'common'])
   const { venueId, venueSlug: _venueSlug, fullBasePath } = useCurrentVenue()
-  const { can } = useAccess()
+  const { can, role } = useAccess()
   const canEdit = can('venues:update') // ajustes que guardan en /settings (turnos, mesas, caja…)
   // hz:f32fb920:D6: borrar, suspender y los ajustes de la sucursal (giro, papel, ventas, zona horaria) piden venues:manage, como su ruta.
   const canManage = can('venues:manage')
   // hz:a3cf9914:D31 (hz:b82ca1b7:D3): los DATOS (nombre y dirección) piden «Editar datos de la sucursal»; el SERVIDOR revisa lo que cambia.
   const canDatos = can('venues:edit-info')
   const canSave = canDatos || canManage
+  // «Documentación» (KYC) sigue siendo de ADMIN o DUEÑO, como su ruta: el aviso de rechazo con «Reenviar Documentos» sólo para ellos
+  // (Codex r2 #7: un GERENTE con la casilla lo veía y el botón lo mandaba a «acceso denegado»).
+  const veDocumentacion = role === 'ADMIN' || role === 'OWNER' || role === 'SUPERADMIN'
   const { setActions } = useVenueEditActions()
   const { activeVenue } = useAuth()
 
@@ -261,8 +264,10 @@ export default function BasicInfo() {
         type: coerceBusinessType(venue?.type),
         timezone: venue?.timezone || 'America/Mexico_City',
         currency: venue?.currency || 'MXN',
-        latitude: venue?.latitude ?? null,
-        longitude: venue?.longitude ?? null,
+        // hz:a3cf9914:D31 (Codex r2 #5): la ficha trae las coordenadas como texto y el formulario las guarda como número; comparadas tal
+        // cual siempre «cambiaban» y una pestaña vieja regresaba las de antes.
+        latitude: coerceNullableNumber(venue?.latitude) ?? null,
+        longitude: coerceNullableNumber(venue?.longitude) ?? null,
       }
       const cambiados = Object.fromEntries(
         (Object.keys(guardado) as (keyof typeof guardado)[]).filter(k => data[k] !== guardado[k]).map(k => [k, data[k]]),
@@ -774,7 +779,7 @@ export default function BasicInfo() {
 
       <div className="container mx-auto pt-6 pb-20 px-4 md:px-6 lg:px-8 grow overflow-auto">
         {/* KYC Rejection Warning - Full width */}
-        {venue.kycStatus === 'REJECTED' && (
+        {venue.kycStatus === 'REJECTED' && veDocumentacion && (
           <Alert variant="destructive" className="mb-6 max-w-3xl mx-auto">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle className="font-semibold">{t('edit.kycRejected.title')}</AlertTitle>

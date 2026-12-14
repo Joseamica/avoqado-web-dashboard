@@ -147,6 +147,7 @@
     "onlyDataEditable": "You can change the name and the address. Business type, location role, sales and time zone are changed by the owner or an admin.",
     "needDataPermission": "To change the name and the address you need the “Edit location details” permission. It is given in Settings › Roles and permissions.",
     "emailOnlyAdmins": "The email is changed by the owner or an admin: plan notices are sent there.",
+    "needDataPermissionContact": "To change the phone, website, logo, cover and colors you need the “Edit location details” permission. It is given in Settings › Roles and permissions.",
     "notFound": "Venue not found",
     "notFoundDesc": "The venue you are looking for does not exist or you don't have access to it.",
     "noLogo": "No logo uploaded",
