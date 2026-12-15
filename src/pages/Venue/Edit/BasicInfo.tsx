@@ -45,6 +45,7 @@ import { CashReconciliationSetting } from './components/CashReconciliationSettin
 import { CashRoundingSetting } from './components/CashRoundingSetting'
 import { ExchangesSetting, StoreCreditSetting } from './components/ExchangesSetting'
 import { ManagerPinOverrideSetting } from './components/ManagerPinOverrideSetting'
+import { CorteQueCuadraSetting } from './components/CorteQueCuadraSetting'
 import { DiscountReasonsSetting } from './components/DiscountReasonsSetting'
 
 const LEGACY_BUSINESS_TYPE_MAP: Record<string, BusinessType> = {
@@ -243,39 +244,47 @@ export default function BasicInfo() {
     },
   })
 
+  // hz:80ad6cb1:D1 (Codex r7 #5): una relectura reinicia el formulario sólo si cambió algo DE ÉL. «Corte que cuadra» vive fuera y se
+  // guarda solo: releer la sucursal borraba el nombre o la dirección escritos sin guardar. «Guardar» lo vacía: después de guardar se
+  // reinicia siempre, aunque el SERVIDOR conteste lo mismo que había.
+  const enElFormulario = useRef<string | null>(null)
   useEffect(() => {
-    if (leida) {
-      const venue = leida
-      form.reset({
-        name: venue.name || '',
-        address: venue.address || '',
-        city: venue.city || '',
-        state: venue.state || '',
-        country: venue.country || 'MX',
-        zipCode: venue.zipCode || '',
-        type: coerceBusinessType(venue.type),
-        operationalRole: venue.operationalRole || 'STORE',
-        salesEnabled: venue.salesEnabled ?? true,
-        timezone: venue.timezone || 'America/Mexico_City',
-        currency: venue.currency || 'MXN',
-        latitude: venue.latitude ?? null,
-        longitude: venue.longitude ?? null,
-        enableShifts: venue.settings?.enableShifts ?? true,
-        requireClockInPhoto: venue.settings?.requireClockInPhoto ?? false,
-        enforceTableOwnership: venue.settings?.enforceTableOwnership ?? false,
-        autoClockOutEnabled: venue.settings?.autoClockOutEnabled ?? false,
-        attendanceEnabled: venue.settings?.attendanceEnabled ?? true,
-        attendanceGraceMinutes: venue.settings?.attendanceGraceMinutes ?? 10,
-        attendanceLateAlertEnabled: venue.settings?.attendanceLateAlertEnabled ?? false,
-        rotatingShiftsEnabled: venue.settings?.rotatingShiftsEnabled ?? false,
-        autoClockOutTime: venue.settings?.autoClockOutTime ?? null,
-        maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
-        maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
-      })
-      const confirmar = porConfirmar.current
-      porConfirmar.current = null
-      confirmar?.(venue)
+    if (!leida) return
+    const venue = leida
+    const valores = {
+      name: venue.name || '',
+      address: venue.address || '',
+      city: venue.city || '',
+      state: venue.state || '',
+      country: venue.country || 'MX',
+      zipCode: venue.zipCode || '',
+      type: coerceBusinessType(venue.type),
+      operationalRole: venue.operationalRole || 'STORE',
+      salesEnabled: venue.salesEnabled ?? true,
+      timezone: venue.timezone || 'America/Mexico_City',
+      currency: venue.currency || 'MXN',
+      latitude: venue.latitude ?? null,
+      longitude: venue.longitude ?? null,
+      enableShifts: venue.settings?.enableShifts ?? true,
+      requireClockInPhoto: venue.settings?.requireClockInPhoto ?? false,
+      enforceTableOwnership: venue.settings?.enforceTableOwnership ?? false,
+      autoClockOutEnabled: venue.settings?.autoClockOutEnabled ?? false,
+      attendanceEnabled: venue.settings?.attendanceEnabled ?? true,
+      attendanceGraceMinutes: venue.settings?.attendanceGraceMinutes ?? 10,
+      attendanceLateAlertEnabled: venue.settings?.attendanceLateAlertEnabled ?? false,
+      rotatingShiftsEnabled: venue.settings?.rotatingShiftsEnabled ?? false,
+      autoClockOutTime: venue.settings?.autoClockOutTime ?? null,
+      maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
+      maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
     }
+    const lectura = JSON.stringify(valores)
+    if (lectura !== enElFormulario.current) {
+      enElFormulario.current = lectura
+      form.reset(valores)
+    }
+    const confirmar = porConfirmar.current
+    porConfirmar.current = null
+    confirmar?.(venue)
   }, [leida, form])
 
   // hz:f32fb920:D5: el botón «Guardar» se apaga con el estado de la mutación, que llega un render después del toque; dos clics en
@@ -337,6 +346,7 @@ export default function BasicInfo() {
           avisarError(error)
         }
       }
+      enElFormulario.current = null
       void queryClient.resetQueries({ queryKey: ['get-venue-data', venueId] })
       return seSabe ? venueData : null
     },
@@ -1348,6 +1358,16 @@ export default function BasicInfo() {
                   {venueId && (
                     <div className="mt-3">
                       <ManagerPinOverrideSetting venueId={venueId} storedSetting={venue.settings?.managerPinOverrideEnabled ?? false} />
+                    </div>
+                  )}
+                  {/* hz:80ad6cb1:D1 corte que cuadra con el banco: core, todos los planes, nace apagado. */}
+                  {venueId && (
+                    <div className="mt-3">
+                      <CorteQueCuadraSetting
+                        venueId={venueId}
+                        storedSetting={venue.settings?.corteQueCuadraEnabled ?? false}
+                        syncedAt={venueQuery.dataUpdatedAt}
+                      />
                     </div>
                   )}
                   {/* Redondeo de efectivo (27-nov): core, todos los planes, nace «Apagado»; el POS sólo lo lee. */}
