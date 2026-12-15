@@ -15,6 +15,11 @@ export type RenglonDelEnvio = {
    * si otra entrega lo movió, contesta «La orden cambió» sin escribir.
    */
   quantityReceivedBefore: number
+  /**
+   * «Pesar en báscula» (hz:8c61d087:D1): una por captura. El SERVIDOR revisa que lo recibido sea la suma de lo que entró de cada una
+   * (bruto − empaque vacío, o la nota si es menor) y las guarda.
+   */
+  pesadas?: Pesada[]
 }
 
 /**
@@ -73,4 +78,77 @@ export function desenlaceDe(resultado: { ok: boolean; data?: unknown; error?: an
   const status: number | undefined = resultado.error?.response?.status
   if (!status || status >= 500 || status === 408 || status === 429) return 'DUDA'
   return status >= 400 && status < 500 ? 'RECHAZADO' : 'DUDA'
+}
+
+/**
+ * «Pesar en báscula» (CEDIS fase 1, hz:8c61d087:D1): lo que marcó la báscula (la suma de las pesadas) y lo que pesa el cartón de
+ * todos los empaques, en la unidad del renglón. El SERVIDOR revisa que lo que se recibe sea exactamente bruto − empaque vacío.
+ */
+/** `nota`: lo que cobra el proveedor en su nota, en la unidad del renglón (opcional). Con ella entra lo menor entre la nota y el neto. */
+export type Pesada = { empaques: number; bruto: number; empaqueVacio: number; nota?: number }
+
+/** Unidades de peso (espejo de `UNIT_METADATA` del SERVIDOR con tipo WEIGHT). */
+const UNIDADES_DE_PESO = new Set(['MILLIGRAM', 'GRAM', 'KILOGRAM', 'TON', 'OUNCE', 'POUND'])
+
+/** ¿Cantidad × contenido cabe en los 3 decimales del inventario? En enteros exactos: 3 decimales de la cantidad y 6 del contenido. */
+export const cabeEnMilesimas = (cantidad: string | number, factor: string | number) =>
+  (BigInt(Math.round(Number(cantidad) * 1000)) * BigInt(Math.round(Number(factor) * 1_000_000))) % BigInt(1_000_000) === BigInt(0)
+
+/**
+ * Se pesa un insumo por peso, comprado en kilos (gramos…) o en cajas de ese insumo, como lo acepta el SERVIDOR (hz:8c61d087:D1). En
+ * cajas, lo pedido (la cantidad ORIGINAL × el contenido de la caja) tiene que caber en 3 decimales: con más, el SERVIDOR no deja pesarlo
+ * y el renglón se recibe por cajas (Codex r10).
+ */
+export const sePuedePesar = (item: {
+  rawMaterialId?: string | null
+  presentationName?: string | null
+  presentationFactor?: string | number | null
+  unit?: string | null
+  quantityOrdered: string | number
+}) => {
+  if (!item.rawMaterialId || !item.unit || !UNIDADES_DE_PESO.has(item.unit)) return false
+  if (!item.presentationName) return true
+  const factor = Number(item.presentationFactor)
+  return factor > 0 && cabeEnMilesimas(item.quantityOrdered, factor)
+}
+
+/** Lo que pesa TODO el cartón: 0 o más, a lo más 3 decimales, o `null` si está en blanco o no se puede leer. */
+export function leerCarton(texto: string): number | null {
+  const limpio = normalizarNumero(texto)
+  return limpio === null || decimalesDe(limpio) > 3 ? null : Number(limpio)
+}
+
+/**
+ * El cartón total que se sugiere en un renglón en cajas: cajas × empaque vacío, a 3 decimales (los que guarda el inventario) y sin el
+ * ruido del flotante. Es texto: lo que se pinta en el campo es exactamente lo que se guarda (Codex r11 N4). `null` sin cajas.
+ */
+export function cartonSugerido(cajas: string, vacioPorCaja: string | number): string | null {
+  if (!/^\d+$/.test(cajas.trim()) || Number(cajas) < 1) return null
+  return String(Math.round((Number(cajas) * Math.round(Number(vacioPorCaja) * 1_000_000)) / 1000) / 1000)
+}
+
+/**
+ * La cuenta de la báscula en milésimas exactas (1,149.5 + 47.34 − 100 = 1,096.84, sin el ruido del flotante). `cajas` va en blanco en un
+ * renglón en kilos. `null` si algo falta o no se puede leer; `neto` puede salir en 0 o menos (el cartón pesa más que la báscula) y quien
+ * pinta lo dice.
+ */
+export function cuentaDeLaBascula(pesadas: string[], cajas: string, carton: string): { pesada: Pesada; neto: number } | null {
+  // Todas las pesadas se leen: una en blanco se escribe o se quita, no se salta (Codex r12 #1).
+  const leidas = pesadas.map(cantidadQueLlego)
+  const vacio = leerCarton(carton)
+  if (leidas.some(p => p === null) || vacio === null || !/^\d*$/.test(cajas.trim())) return null
+  const brutoM = leidas.reduce((suma: number, p) => suma + Math.round(p! * 1000), 0)
+  const vacioM = Math.round(vacio * 1000)
+  return { pesada: { empaques: Number(cajas), bruto: brutoM / 1000, empaqueVacio: vacioM / 1000 }, neto: (brutoM - vacioM) / 1000 }
+}
+
+/**
+ * Lo que entra según la nota del proveedor (el cliente, 14-dic: «se paga lo que dice la nota»; si la báscula da menos, «se le
+ * descuenta de la nota»): lo menor entre la nota y el neto. Sin nota, el neto. `null` si la nota no se puede leer.
+ */
+export function conLaNota(neto: number, notaTexto: string): { entra: number; nota?: number } | null {
+  if (notaTexto.trim() === '') return { entra: neto }
+  const nota = cantidadQueLlego(notaTexto)
+  if (nota === null) return null
+  return { entra: Math.min(Math.round(neto * 1000), Math.round(nota * 1000)) / 1000, nota }
 }

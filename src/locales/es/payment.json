@@ -827,7 +827,7 @@
     "confirm": "Reembolsar",
     "items": {
       "heading": "Selecciona los productos a reembolsar",
-      "note": "El importe del producto incluye impuestos y descuentos, si aplica. La comisión del empleado obtenida de la venta original no será modificada.",
+      "note": "El importe del producto incluye impuestos y descuentos, si aplica. Si la venta le dio comisión al empleado, se le descuenta la parte de lo reembolsado.",
       "column": {
         "item": "Productos",
         "amount": "Importe"

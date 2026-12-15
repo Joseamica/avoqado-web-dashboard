@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import PurchaseOrderDetailPage from './PurchaseOrderDetailPage'
 import AutoReorderSettings from '../AutoReorderSettings'
 import api from '@/api'
@@ -614,6 +614,32 @@ it('Guardar manda lo que llegó ahora con un número de envío; no reenvía el r
     expect.stringMatching(/^[0-9a-f-]{36}$/),
   )
   expect(put).not.toHaveBeenCalled()
+  // La orden releída sigue sin estar «Recibida»: no se dice «Orden recibida» (Codex r6 #3).
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSavedPartial' }))
+})
+
+it('si la orden releída quedó Cancelada, sólo dice «Recepción guardada» (Codex r7)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount(conDos)
+  await screen.findByText('Azucar')
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async () => ({ data: envio.mock.calls.length ? { ...conDos, status: PurchaseOrderStatus.CANCELLED } : conDos }) as any,
+  )
+  recibirEnDialogo('Azucar')
+  guardar()
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSaved' }))
+})
+
+it('si la orden releída ya quedó «Recibida», dice «Orden recibida» (Codex r6 #3)', async () => {
+  const envio = vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+  mount(conDos)
+  await screen.findByText('Azucar')
+  // Después del envío, la orden releída ya viene «Recibida».
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockImplementation(
+    async () => ({ data: envio.mock.calls.length ? { ...conDos, status: PurchaseOrderStatus.RECEIVED } : conDos }) as any,
+  )
+  recibirEnDialogo('Azucar')
+  guardar()
   await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
 })
 
@@ -814,7 +840,7 @@ it('con lo que llegó y un «Dañado» juntos, manda primero el envío y despué
   fireEvent.click(await screen.findByText('actions.markAsDamaged'))
   guardar()
 
-  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSavedPartial' }))
   expect(orden).toEqual(['envio', 'dañado'])
   expect(purchaseOrderService.recalculateStatus).not.toHaveBeenCalled()
 })
@@ -1505,7 +1531,7 @@ it('🔴 «¿Son otras?»: pregunta sin borrar la captura; «Sí, llegaron otras
   expect(envio.mock.calls[1][4]).toBe(true)
   expect(envio.mock.calls[1][3]).not.toBe(envio.mock.calls[0][3])
   expect(envio.mock.calls[0]).toHaveLength(4)
-  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSuccess' }))
+  await waitFor(() => expect(toast).toHaveBeenCalledWith({ description: 'actions.receiveSavedPartial' }))
 })
 
 it('«Volver» cierra la ventana sin tocar la captura ni mandar nada; el siguiente «Guardar» manda lo mismo y vuelve a preguntar', async () => {
@@ -1811,6 +1837,415 @@ it('D8: una orden en cabecera no estrena columna ni desglose y se ajusta como ho
   expect(screen.getByText('details.tax (16%)')).toBeInTheDocument()
   await marcarDanado('Sal')
   expect(granTotal()).toHaveTextContent('$116.00')
+})
+
+// CEDIS fase 1 (hz:8c61d087:D1): «Pesar en báscula». Un solo campo «Cartón total»: lo que se ve es lo que se guarda.
+describe('pesar en báscula', () => {
+  const abrirBascula = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+    const ventana = within(screen.getByRole('dialog'))
+    fireEvent.click(ventana.getByRole('button', { name: 'actions.weigh.open' }))
+    const escribir = (campo: RegExp, valor: string) => fireEvent.change(ventana.getByLabelText(campo), { target: { value: valor } })
+    return {
+      ventana,
+      escribir,
+      usar: () => ventana.getByRole('button', { name: /actions\.weigh\.use/ }),
+      carton: () => ventana.getByLabelText(/actions\.weigh\.carton/),
+      guardarRenglon: () => fireEvent.click(ventana.getByRole('button', { name: 'actions.save' })),
+    }
+  }
+  const CAJAS = /actions\.weigh\.boxes/
+  const CARTON = /actions\.weigh\.carton/
+  const BASCULA = /actions\.weigh\.scale/
+  const NOTA = /actions\.weigh\.note/
+  const enviado = async (envio: ReturnType<typeof espiarEnvio>) => {
+    guardar()
+    await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+    return envio.mock.calls[0][2]
+  }
+  const espiarEnvio = () => vi.spyOn(purchaseOrderService, 'recibirEnvio').mockResolvedValue({ success: true })
+
+  // El renglón va en kilos (3 kg pedidos). Báscula 3.1 − 0.4 de cartón = 2.7 kg.
+  describe('en kilos', () => {
+    const pesar = async (nota?: string) => {
+      await screen.findAllByText('Harina')
+      const b = abrirBascula()
+      b.escribir(BASCULA, '3.1')
+      b.escribir(CARTON, '0.4')
+      if (nota !== undefined) b.escribir(NOTA, nota)
+      fireEvent.click(b.usar())
+      return b
+    }
+
+    it('🔴 llena «¿Cuántos llegaron?» con el neto y «Guardar» manda la pesada', async () => {
+      const envio = espiarEnvio()
+      mount()
+      const b = await pesar()
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toHaveValue('2.7')
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        { itemId: 'item', receivedQuantity: 2.7, quantityReceivedBefore: 0, pesadas: [{ empaques: 0, bruto: 3.1, empaqueVacio: 0.4 }] },
+      ])
+    })
+
+    it('🔴 con la nota MENOR que el neto entra la nota, y la pesada viaja con ella', async () => {
+      const envio = espiarEnvio()
+      mount()
+      const b = await pesar('2.5')
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toHaveValue('2.5')
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        {
+          itemId: 'item',
+          receivedQuantity: 2.5,
+          quantityReceivedBefore: 0,
+          pesadas: [{ empaques: 0, bruto: 3.1, empaqueVacio: 0.4, nota: 2.5 }],
+        },
+      ])
+    })
+
+    it('🔴 con la nota MAYOR que el neto entra lo pesado', async () => {
+      mount()
+      const b = await pesar('3')
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toHaveValue('2.7')
+    })
+
+    it('🔴 dos capturas pesadas del mismo renglón viajan cada una con su nota (Codex r1 #2)', async () => {
+      const envio = espiarEnvio()
+      mount()
+      ;(await pesar('1')).guardarRenglon()
+      ;(await pesar('1.5')).guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        {
+          itemId: 'item',
+          receivedQuantity: 2.5,
+          quantityReceivedBefore: 0,
+          pesadas: [
+            { empaques: 0, bruto: 3.1, empaqueVacio: 0.4, nota: 1 },
+            { empaques: 0, bruto: 3.1, empaqueVacio: 0.4, nota: 1.5 },
+          ],
+        },
+      ])
+    })
+
+    it('🔴 si lo pesado pasa de lo que falta, lo dice, no deja usarlo y no anuncia que entra (Codex r11 N5)', async () => {
+      mount()
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(BASCULA, '3.6')
+      b.escribir(CARTON, '0.4')
+      b.escribir(NOTA, '4')
+      expect(b.ventana.getByText(/^actions\.weigh\.more/)).toBeInTheDocument()
+      expect(b.ventana.queryByText(/^actions\.weigh\.enters/)).toBeNull()
+      expect(b.usar()).toBeDisabled()
+    })
+
+    it('🔴 una báscula o una nota que no se puede leer lo dice y no deja usar el peso', async () => {
+      mount()
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(BASCULA, '1,149')
+      expect(b.ventana.getByText('actions.weigh.scaleInvalid')).toBeInTheDocument()
+      b.escribir(BASCULA, '3.1')
+      b.escribir(CARTON, '0.4')
+      b.escribir(NOTA, '1,096')
+      expect(b.ventana.getByText('actions.weigh.noteInvalid')).toBeInTheDocument()
+      expect(b.usar()).toBeDisabled()
+    })
+
+    it('🔴 el cartón se escribe siempre (0 si viene a granel): en blanco o con 4 decimales no deja usar (Codex r9 #2, r10 #2)', async () => {
+      const presentaciones = vi.spyOn(inventoryService, 'getRawMaterialPresentations')
+      mount()
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(BASCULA, '2.3')
+      expect(b.ventana.getByText('actions.weigh.cartonNeeded')).toBeInTheDocument()
+      expect(b.usar()).toBeDisabled()
+      for (const malo of ['2.0001', '-1', 'abc']) {
+        b.escribir(CARTON, malo)
+        expect(b.ventana.getByText('actions.weigh.cartonNeeded')).toBeInTheDocument()
+        expect(b.usar()).toBeDisabled()
+      }
+      b.escribir(CARTON, '0')
+      expect(b.ventana.queryByText('actions.weigh.cartonNeeded')).toBeNull()
+      expect(b.usar()).toBeEnabled()
+      // En kilos no se adivina de qué empaque es (Codex r11 N3).
+      expect(presentaciones).not.toHaveBeenCalled()
+    })
+
+    it('🔴 si después cambia la cantidad a mano, la pesada ya no viaja (el SERVIDOR la rechazaría)', async () => {
+      const envio = espiarEnvio()
+      mount()
+      const b = await pesar()
+      b.escribir(/actions\.receiveHowManyNow/, '2.5')
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([{ itemId: 'item', receivedQuantity: 2.5, quantityReceivedBefore: 0 }])
+    })
+
+    it('🔴 no se mezcla una captura pesada con otra a mano (Codex r6 #6)', async () => {
+      const envio = espiarEnvio()
+      mount()
+      ;(await pesar('1')).guardarRenglon()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+      const ventana = within(screen.getByRole('dialog'))
+      fireEvent.change(ventana.getByLabelText('actions.receiveHowManyNow'), { target: { value: '0.5' } })
+      fireEvent.click(ventana.getByRole('button', { name: 'actions.save' }))
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.weigh.mixedBoxes' }))
+      fireEvent.click(ventana.getByRole('button', { name: 'common:cancel' }))
+      expect(await enviado(envio)).toEqual([
+        {
+          itemId: 'item',
+          receivedQuantity: 1,
+          quantityReceivedBefore: 0,
+          pesadas: [{ empaques: 0, bruto: 3.1, empaqueVacio: 0.4, nota: 1 }],
+        },
+      ])
+    })
+
+    it('REGRESIÓN: un renglón en presentación sin factor no ofrece pesar', async () => {
+      mount({ ...order, items: [{ ...order.items[0], presentationName: 'caja' }] } as PurchaseOrder)
+      await screen.findByText('Harina')
+      fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+      expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'actions.weigh.open' })).toBeNull()
+    })
+  })
+
+  // «Las cajas cuentan, los kilos pagan»: 3 cajas de huevo de 22 kg estimados a $748 la caja ($34 el kilo), insumo en kilos.
+  describe('en cajas', () => {
+    const enCajas = (renglon: Partial<PurchaseOrder['items'][number]> = {}) =>
+      ({
+        ...order,
+        items: [
+          {
+            ...order.items[0],
+            presentationName: 'Caja',
+            presentationFactor: '22',
+            unitPrice: '748',
+            total: '2244',
+            rawMaterial: { id: 'raw', name: 'Harina', unit: Unit.KILOGRAM },
+            ...renglon,
+          },
+        ],
+      }) as PurchaseOrder
+    const presentacion = (name: string, factorToBase: string, tareWeight: string | null, isPurchase = false) => ({
+      id: name,
+      rawMaterialId: 'raw',
+      venueId: 'venue',
+      name,
+      factorToBase,
+      tareWeight,
+      isPurchase,
+      isDefaultOut: false,
+    })
+    const BOLSA = presentacion('Bolsa', '1', '0.1', true)
+    // Dos presentaciones con cartón: se usa la del renglón («Caja», 2 kg), no la de compra («Bolsa»). Codex r4 #7.
+    const presentaciones = (caja = presentacion('Caja', '22', '2')) =>
+      vi.spyOn(inventoryService, 'getRawMaterialPresentations').mockResolvedValue([BOLSA, caja])
+    const pesarCajas = async (cajas: string, bascula: string, nota?: string) => {
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(CAJAS, cajas)
+      await waitFor(() => expect(b.carton()).toHaveValue(String(Number(cajas) * 2)))
+      b.escribir(BASCULA, bascula)
+      if (nota !== undefined) b.escribir(NOTA, nota)
+      return b
+    }
+    const PESADA = { empaques: 2, bruto: 45, empaqueVacio: 4, nota: 99 }
+
+    it('🔴 las cajas llenan «¿Cuántos llegaron?», el cartón total sale calculado, dice los kilos que entran y manda la pesada', async () => {
+      presentaciones()
+      const envio = espiarEnvio()
+      mount(enCajas())
+      // 45 kg − 2 cajas × 2 kg = 41 kg; la nota dice 43 ⇒ entran 41.
+      const b = await pesarCajas('2', '45', '43')
+      expect(b.ventana.getByText(/^actions\.weigh\.cartonFrom/)).toBeInTheDocument()
+      // Dice los kilos que entran y cuántos se descuentan de la nota; el dinero no lo calcula la pantalla (Codex r7).
+      expect(b.ventana.getByText(/^actions\.weigh\.boxesEnter/)).toBeInTheDocument()
+      expect(b.ventana.getByText(/^actions\.weigh\.noteLess/)).toBeInTheDocument()
+      fireEvent.click(b.usar())
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toHaveValue('2')
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        { itemId: 'item', receivedQuantity: 2, quantityReceivedBefore: 0, pesadas: [{ ...PESADA, nota: 43 }] },
+      ])
+    })
+
+    it('🔴 el cartón corregido es el que viaja; si cambian las cajas, se vuelve a calcular', async () => {
+      presentaciones()
+      const envio = espiarEnvio()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45', '99')
+      b.escribir(CARTON, '3.5')
+      b.escribir(CAJAS, '3')
+      expect(b.carton()).toHaveValue('6')
+      b.escribir(CAJAS, '2')
+      b.escribir(CARTON, '3.5')
+      fireEvent.click(b.usar())
+      b.guardarRenglon()
+      expect(await enviado(envio)).toEqual([
+        { itemId: 'item', receivedQuantity: 2, quantityReceivedBefore: 0, pesadas: [{ ...PESADA, empaqueVacio: 3.5 }] },
+      ])
+    })
+
+    it('🔴 la «Caja» de hoy ya no es la de la orden (otro contenido): no presta su cartón, se escribe (Codex r11 N2)', async () => {
+      presentaciones(presentacion('Caja', '30', '3'))
+      mount(enCajas())
+      await screen.findByText('Harina')
+      const b = abrirBascula()
+      b.escribir(CAJAS, '1')
+      b.escribir(BASCULA, '23')
+      b.escribir(NOTA, '22')
+      expect(await b.ventana.findByText('actions.weigh.cartonNeeded')).toBeInTheDocument()
+      expect(b.carton()).toHaveValue('')
+      expect(b.usar()).toBeDisabled()
+      b.escribir(CARTON, '2')
+      expect(b.usar()).toBeEnabled()
+    })
+
+    it('🔴 el empaque vacío cambió mientras el navegador tenía el anterior: espera al de hoy (Codex r10 #4)', async () => {
+      const lectura = presentaciones(presentacion('Caja', '22', '1'))
+      mount(enCajas())
+      await screen.findByText('Harina')
+      let b = abrirBascula()
+      b.escribir(CAJAS, '1')
+      await waitFor(() => expect(b.carton()).toHaveValue('1'))
+      fireEvent.click(b.ventana.getByRole('button', { name: 'actions.weigh.close' }))
+      fireEvent.click(b.ventana.getByRole('button', { name: 'common:cancel' }))
+      let llega: (v: unknown) => void = () => undefined
+      lectura.mockReturnValue(new Promise(r => (llega = r)) as never)
+      b = abrirBascula()
+      b.escribir(CAJAS, '1')
+      b.escribir(BASCULA, '23')
+      b.escribir(NOTA, '22')
+      expect(b.carton()).toHaveValue('')
+      expect(b.ventana.getByText(/^actions\.weigh\.cartonLoading/)).toBeInTheDocument()
+      expect(b.usar()).toBeDisabled()
+      llega([BOLSA, presentacion('Caja', '22', '2')])
+      await waitFor(() => expect(b.carton()).toHaveValue('2'))
+      expect(b.usar()).toBeEnabled()
+    })
+
+    it('🔴 más cajas de las que faltan: lo dice, no deja usarlo y no anuncia que entran (Codex r11 N5)', async () => {
+      presentaciones()
+      mount(enCajas())
+      const b = await pesarCajas('4', '90', '80')
+      expect(b.ventana.getByText(/^actions\.weigh\.boxesMore/)).toBeInTheDocument()
+      expect(b.ventana.queryByText(/^actions\.weigh\.boxesEnter/)).toBeNull()
+      expect(b.usar()).toBeDisabled()
+    })
+
+    it('🔴 una segunda pesada en blanco no se pasa por alto: se escribe o se quita (Codex r12 #1)', async () => {
+      presentaciones()
+      mount(enCajas())
+      const b = await pesarCajas('2', '25', '43')
+      expect(b.usar()).toBeEnabled()
+      fireEvent.click(b.ventana.getByRole('button', { name: 'actions.weigh.addWeighing' }))
+      expect(b.ventana.getByText('actions.weigh.scaleBlank')).toBeInTheDocument()
+      expect(b.ventana.queryByText(/^actions\.weigh\.boxesEnter/)).toBeNull()
+      expect(b.usar()).toBeDisabled()
+      fireEvent.change(b.ventana.getByLabelText(/actions\.weigh\.scale \{"n":2/), { target: { value: '20' } })
+      expect(b.usar()).toHaveTextContent('"kilos":"41"')
+      fireEvent.click(b.ventana.getByRole('button', { name: /actions\.weigh\.removeWeighing \{"n":2/ }))
+      expect(b.usar()).toHaveTextContent('"kilos":"21"')
+    })
+
+    it('🔴 la nota es obligatoria: sin ella no deja usar el peso ni anuncia kilos (Codex r5 #4, r6 #1, r11 N5)', async () => {
+      presentaciones()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45')
+      expect(b.usar()).toBeDisabled()
+      expect(b.ventana.getByText('actions.weigh.noteHintBoxes')).toBeInTheDocument()
+      expect(b.ventana.queryByText(/^actions\.weigh\.boxesEnter/)).toBeNull()
+    })
+
+    it('🔴 una captura pesada y otra a mano del mismo renglón no se mezclan (Codex r4 #8)', async () => {
+      presentaciones()
+      const envio = espiarEnvio()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45', '99')
+      fireEvent.click(b.usar())
+      b.guardarRenglon()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+      const ventana = within(screen.getByRole('dialog'))
+      fireEvent.change(ventana.getByLabelText('actions.receiveHowManyNow'), { target: { value: '1' } })
+      fireEvent.click(ventana.getByRole('button', { name: 'actions.save' }))
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'actions.weigh.mixedBoxes' }))
+      fireEvent.click(ventana.getByRole('button', { name: 'common:cancel' }))
+      expect(await enviado(envio)).toEqual([{ itemId: 'item', receivedQuantity: 2, quantityReceivedBefore: 0, pesadas: [PESADA] }])
+    })
+
+    it('🔴 «Recibir todo» no tira lo ya pesado (Codex r4 #8)', async () => {
+      presentaciones()
+      const envio = espiarEnvio()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45', '99')
+      fireEvent.click(b.usar())
+      b.guardarRenglon()
+      fireEvent.click(screen.getByRole('button', { name: 'actions.receiveAll' }))
+      // Quedó una caja sin recibir: se dice (Codex r5 #8).
+      expect(toast).toHaveBeenCalledWith({ description: expect.stringMatching(/^actions\.weigh\.receiveAllKept/) })
+      expect(await enviado(envio)).toEqual([{ itemId: 'item', receivedQuantity: 2, quantityReceivedBefore: 0, pesadas: [PESADA] }])
+    })
+
+    it('🔴 con la báscula abierta, «Guardar» espera a «Usar» o «No pesar» (Codex r5 #2)', async () => {
+      presentaciones()
+      mount(enCajas())
+      const b = await pesarCajas('2', '45', '43')
+      expect(b.ventana.getByRole('button', { name: 'actions.save' })).toBeDisabled()
+      // Y no se pregunta dos veces cuántas llegaron.
+      expect(b.ventana.queryByLabelText('actions.receiveHowManyNow')).toBeNull()
+      fireEvent.click(b.ventana.getByRole('button', { name: 'actions.weigh.close' }))
+      expect(b.ventana.getByLabelText('actions.receiveHowManyNow')).toBeInTheDocument()
+      expect(b.ventana.getByRole('button', { name: 'actions.save' })).toBeEnabled()
+    })
+
+    it.each(['falla', 'sin red'])(
+      '🔴 si el empaque vacío no llega (%s), el cartón se escribe a mano (Codex r5 #3, r7 #4, r8 #1)',
+      async caso => {
+        vi.spyOn(inventoryService, 'getRawMaterialPresentations').mockRejectedValue(new Error('red'))
+        mount(enCajas())
+        await screen.findByText('Harina')
+        if (caso === 'sin red') {
+          // Se va la red antes de abrir la báscula: la consulta queda en pausa, ni cargando ni con error.
+          onlineManager.setOnline(false)
+          onTestFinished(() => onlineManager.setOnline(true))
+        }
+        const b = abrirBascula()
+        b.escribir(CAJAS, '2')
+        b.escribir(BASCULA, '45')
+        b.escribir(NOTA, '43')
+        expect(await b.ventana.findByText('actions.weigh.cartonNeeded')).toBeInTheDocument()
+        expect(b.usar()).toBeDisabled()
+        b.escribir(CARTON, '4')
+        expect(b.usar()).toBeEnabled()
+      },
+    )
+
+    it.each([
+      [1, false],
+      [10, true],
+    ])(
+      '🔴 %i × 22.1234 kg: «Pesar» sale sólo si lo pedido cabe en 3 decimales (%s); es lo que acepta el SERVIDOR (Codex r10)',
+      async (pedidas, sale) => {
+        mount(enCajas({ quantityOrdered: pedidas, presentationFactor: '22.1234' }))
+        await screen.findByText('Harina')
+        fireEvent.click(screen.getByRole('button', { name: 'actions.receive' }))
+        const boton = within(screen.getByRole('dialog')).queryByRole('button', { name: 'actions.weigh.open' })
+        expect(Boolean(boton)).toBe(sale)
+      },
+    )
+  })
+})
+
+it('🔴 un envío pesado va a su propia ruta: un SERVIDOR anterior no lo recibe como cajas estimadas (Codex r11 N1)', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { success: true } })
+  const items = [{ itemId: 'item', receivedQuantity: 2, pesadas: [{ empaques: 2, bruto: 45, empaqueVacio: 4, nota: 43 }] }]
+  await purchaseOrderService.recibirEnvio('venue', 'po', items, 'llave-1')
+  expect(post).toHaveBeenCalledWith(
+    '/api/v1/dashboard/venues/venue/inventory/purchase-orders/po/receive-weighed-delivery',
+    { items },
+    { headers: { 'Idempotency-Key': 'llave-1' }, repetible: false },
+  )
 })
 
 // hz:5e629f81:D1 · Un renglón con lo que falta cerrado dice cuánto se pidió al principio y cuánto se cerró; uno sin cerrar, nada.

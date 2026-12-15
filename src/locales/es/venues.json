@@ -56,6 +56,7 @@
       "logo": "Logo",
       "address": "Dirección",
       "addressPlaceholder": "Busca una dirección...",
+      "addressLookupFailed": "No pudimos traer esa dirección. Escríbela a mano y revisa la ciudad y el código postal.",
       "addressNoResults": "No se encontraron direcciones",
       "addressLoading": "Buscando..."
     },
