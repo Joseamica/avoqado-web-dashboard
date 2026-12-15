@@ -248,7 +248,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
             {
               value: StaffRole.OWNER,
               label: getRoleDisplayName(StaffRole.OWNER),
-              description: t('edit.roles.ownerDesc', { defaultValue: 'Control total de la organización y todos los establecimientos' }),
+              description: t('edit.roles.ownerDesc', { defaultValue: 'Control total del negocio y todas las sucursales' }),
             },
           ]
         : []),
@@ -677,13 +677,13 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
             <p className="text-xs text-muted-foreground">
               {t('invite.soloDuenoDeLaOrg', {
                 defaultValue:
-                  'Para invitar a otro Propietario o dar acceso a todos los establecimientos, pídeselo al dueño de la organización.',
+                  'Para invitar a otro Propietario o dar acceso a todas las sucursales, pídeselo al dueño del negocio.',
               })}
             </p>
           )}
 
           {/* Todas las sucursales: sólo dueño o administrador, que es desde donde el SERVIDOR la aplica (con gerente no surtía efecto),
-              y sólo si quien invita es dueño de la organización (hz:f65dda20:D3) */}
+              y sólo si quien invita es dueño del negocio (hz:f65dda20:D3) */}
           {canInviteAsOwner && selectedRole && [StaffRole.OWNER, StaffRole.ADMIN].includes(selectedRole) && allVenues.length > 1 && (
             <div className="mt-4 p-4 rounded-xl border border-primary/20 bg-primary/5">
               <div className="flex items-start gap-3">
@@ -696,11 +696,11 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                 <div className="flex-1">
                   <label htmlFor="inviteToAllVenues" className="text-sm font-medium cursor-pointer flex items-center gap-2">
                     <Building2 className="h-4 w-4 text-primary" />
-                    {t('invite.inviteToAllVenues', { defaultValue: 'Dar acceso a todos los establecimientos' })}
+                    {t('invite.inviteToAllVenues', { defaultValue: 'Dar acceso a todas las sucursales' })}
                   </label>
                   <p className="text-xs text-muted-foreground mt-1">
                     {t('invite.inviteToAllVenuesDesc', {
-                      defaultValue: 'El miembro tendrá acceso como {{role}} a los {{count}} establecimientos de la organización.',
+                      defaultValue: 'El miembro tendrá acceso como {{role}} a las {{count}} sucursales del negocio.',
                       role: getRoleDisplayName(selectedRole),
                       count: allVenues.length,
                     })}
@@ -709,7 +709,7 @@ const InviteTeamMemberForm = forwardRef<InviteTeamMemberFormRef, InviteTeamMembe
                     <p className="text-xs text-amber-600 dark:text-amber-400 mt-1.5 flex items-center gap-1">
                       <AlertTriangle className="h-3 w-3" />
                       {t('invite.inviteToAllVenuesNote', {
-                        defaultValue: 'Si la persona ya tiene un rol más alto en algún establecimiento, se mantendrá el rol más alto.',
+                        defaultValue: 'Si la persona ya tiene un rol más alto en alguna sucursal, se mantendrá el rol más alto.',
                       })}
                     </p>
                   )}

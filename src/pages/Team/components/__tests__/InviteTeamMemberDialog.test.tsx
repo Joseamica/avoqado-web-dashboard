@@ -209,22 +209,22 @@ describe('Agregar al equipo: una sola forma', () => {
     expect(m.invitar).toHaveBeenCalledTimes(1)
   })
 
-  it('«Dar acceso a todos los establecimientos» sólo para dueño o administrador (el SERVIDOR lo aplica desde ADMIN)', async () => {
+  it('«Dar acceso a todas las sucursales» sólo para dueño o administrador (el SERVIDOR lo aplica desde ADMIN)', async () => {
     m.sucursales = [{ id: 'v1' }, { id: 'v2' }]
     montar()
     await rol('MANAGER')
-    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
+    expect(screen.queryByText('Dar acceso a todas las sucursales')).not.toBeInTheDocument()
     await rol('ADMIN')
-    expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+    expect(screen.getByText('Dar acceso a todas las sucursales')).toBeInTheDocument()
     await rol('OWNER')
-    expect(screen.getByText('Dar acceso a todos los establecimientos')).toBeInTheDocument()
+    expect(screen.getByText('Dar acceso a todas las sucursales')).toBeInTheDocument()
   })
 
   it('con una sola sucursal en la sesión, la casilla no aparece (como antes: cuenta las sucursales que ves)', async () => {
     m.sucursales = [{ id: 'v1' }]
     montar()
     await rol('ADMIN')
-    expect(screen.queryByText('Dar acceso a todos los establecimientos')).not.toBeInTheDocument()
+    expect(screen.queryByText('Dar acceso a todas las sucursales')).not.toBeInTheDocument()
   })
 
   it('un mensaje de más de 500 escrito con correo no bloquea el alta por PIN después de «Quitar el correo»', async () => {

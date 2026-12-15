@@ -88,7 +88,7 @@ export default function VenueEditLayout() {
               title={t('edit.title', { defaultValue: 'Información del local' })}
               className="text-xl font-semibold text-foreground"
               tooltip={t('info.edit', {
-                defaultValue: 'Actualiza datos del venue, documentos e integraciones.',
+                defaultValue: 'Actualiza datos de la sucursal, documentos e integraciones.',
               })}
             />
           </div>

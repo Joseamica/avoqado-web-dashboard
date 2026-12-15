@@ -3,12 +3,12 @@
  *
  * 🔴 Lo que protege:
  *  1. Sin `costIncluded` (la persona no ve el inventario, o un SERVIDOR viejo) la tabla y el CSV son los de siempre.
- *  2. Con costo: tres columnas al final, el margen es ganancia / ventas netas, lo estimado y los artículos sin costo se avisan, y un
+ *  2. Con costo: tres columnas al final, el margen es ganancia / ventas netas, lo estimado y los productos sin costo se avisan, y un
  *     grupo sin ningún costo dice «Sin costo» con «—», nunca $0 con 100 % de margen.
  *  3. Con áreas, el subtotal del área suma el costo y la ganancia de sus categorías, y es «Sin costo» sólo si ninguna tiene.
  *  4. Lo vendido sin costo no entra a la ganancia ni al margen, con la MISMA regla en renglón, subtotal y total (Codex D19 #9).
  *  5. «Margen» ordena, y lo desconocido («Sin costo», «—») va al final en los dos sentidos (Codex D19 #11).
- *  6. El CSV lleva «Costo estimado» y «Artículos sin costo» (Codex D19 #10).
+ *  6. El CSV lleva «Costo estimado» y «Productos sin costo» (Codex D19 #10).
  */
 import i18n from '@/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -107,7 +107,7 @@ async function renglon(nombre: string): Promise<string[]> {
 
 const ENCABEZADOS = {
   categoria: 'Categoría',
-  articulos: 'Artículos vendidos',
+  articulos: 'Productos vendidos',
   unidades: 'Unidades vendidas',
   brutas: 'Ventas brutas',
   descuentos: 'Descuentos',
@@ -121,7 +121,7 @@ const ENCABEZADOS = {
   ganancia: 'Ganancia',
   margen: 'Margen',
   costoEstimado: 'Costo estimado',
-  articulosSinCosto: 'Artículos sin costo',
+  articulosSinCosto: 'Productos sin costo',
   sinCosto: 'Sin costo',
 }
 const POR_VENTAS = { field: 'grossSales' as const, direction: 'desc' as const }
@@ -156,16 +156,16 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     // El pie: costo de lo que tiene costo y su ganancia; el margen contra las ventas de lo que TIENE costo (534 / 840), no contra
     // todas: la pastelería sin costo no entra, igual que en su renglón.
     const pie = [...(document.querySelector('tfoot tr') as HTMLElement).querySelectorAll('td')].map(td => td.textContent?.trim())
-    expect(pie.slice(6)).toEqual(['$306.0010 artículos sin costo', '$534.00', '63.6%'])
-    expect(screen.getByText(/10 artículos no tienen costo/)).toBeInTheDocument()
+    expect(pie.slice(6)).toEqual(['$306.0010 productos sin costo', '$534.00', '63.6%'])
+    expect(screen.getByText(/10 productos no tienen costo/)).toBeInTheDocument()
   })
 
-  it('lo estimado y los artículos sin costo se avisan debajo del costo del renglón', async () => {
+  it('lo estimado y los productos sin costo se avisan debajo del costo del renglón', async () => {
     m.respuesta = respuesta([conCosto('BIZCOCHERO', 600, 210, { estimatedCost: 60, itemsWithoutCost: 2 })], true)
     montar()
     await renglon('BIZCOCHERO')
     expect(document.querySelector('tbody [data-costo-estimado]')?.textContent).toBe('$60.00 estimado')
-    expect(document.querySelector('tbody [data-sin-costo]')?.textContent).toBe('2 artículos sin costo')
+    expect(document.querySelector('tbody [data-sin-costo]')?.textContent).toBe('2 productos sin costo')
     expect(document.querySelector('[data-aviso-costo]')?.textContent).toContain('$60.00 del costo es estimado')
   })
 
@@ -214,11 +214,11 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
     expect([pasteleria.cost, pasteleria.grossProfit]).toEqual([null, null])
   })
 
-  it('el CSV agrega Costo, Ganancia, Margen, Costo estimado y Artículos sin costo AL FINAL; sin costo, el de siempre', () => {
+  it('el CSV agrega Costo, Ganancia, Margen, Costo estimado y Productos sin costo AL FINAL; sin costo, el de siempre', () => {
     const categorias = [conCosto('BIZCOCHERO', 600, 210), conCosto('PASTELERÍA', 300, null)]
     const lineas = csvDeVentasPorCategoria(categorias, respuesta(categorias, true).totals, POR_VENTAS, ENCABEZADOS).split('\n')
     expect(lineas[0]).toBe(
-      '﻿"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas","Costo","Ganancia","Margen","Costo estimado","Artículos sin costo"',
+      '﻿"Categoría","Productos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas","Costo","Ganancia","Margen","Costo estimado","Productos sin costo"',
     )
     expect(lineas[1]).toBe('"BIZCOCHERO","10","10","600.00","0.00","66.7%","210.00","390.00","65.0%","0.00","0"')
     expect(lineas[2]).toBe('"PASTELERÍA","10","10","300.00","0.00","33.3%","Sin costo","","","","10"')
@@ -226,6 +226,6 @@ describe('Ventas por categoría — costo, ganancia y margen', { timeout: 20_000
 
     const sinCosto = [cat('BIZCOCHERO', 600)]
     const deSiempre = csvDeVentasPorCategoria(sinCosto, respuesta(sinCosto, false).totals, POR_VENTAS, ENCABEZADOS).split('\n')
-    expect(deSiempre[0]).toBe('﻿"Categoría","Artículos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas"')
+    expect(deSiempre[0]).toBe('﻿"Categoría","Productos vendidos","Unidades vendidas","Ventas brutas","Descuentos","% de ventas"')
   })
 })

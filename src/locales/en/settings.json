@@ -714,7 +714,7 @@
       "accion": "“{{accion}}” everywhere"
     },
     "permissionDescriptions": {
-      "venues_edit-info": "Name, address, contact, logo, cover and colors of the location, in «Settings › This location». Business type, time zone, currency and whether it sells stay with the owner and the admin.",
+      "venues_edit-info": "Name, address, contact, logo, cover and colors of the location, in «Settings › Venue information». Business type, time zone, currency and whether it sells stay with the owner and the admin.",
       "orders_read-all": "Without this permission, on the POS and the terminal the person sees everyone's pending checks, but only the paid ones in their name or that they charged. Whoever refunds or reprints other people's checks needs it. Reports and the web dashboard have their own permissions.",
       "tpv_command": "Enables the specific remote command options below.",
       "tpv_command_wipe": "Permanently deletes all data on the device. This action cannot be undone.",

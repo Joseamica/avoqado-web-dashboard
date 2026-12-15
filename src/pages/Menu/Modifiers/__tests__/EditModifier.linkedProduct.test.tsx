@@ -10,8 +10,8 @@ import { OFERTA_CON_LISTAS as OFERTA_CON_LISTAS_TIPADA, OFERTA_V1_CON_LISTAS, of
 // La fixture se tipa como la unión de la oferta; aquí se lee como la versión del servidor (con sus planes).
 const OFERTA_CON_LISTAS = OFERTA_CON_LISTAS_TIPADA as any
 
-// «Este extra es un platillo del menú» (encargo 27771e; founder 16-nov: como Fudo y Toast). Desde el 20-nov (founder «B» y «A»,
-// Flautas): un platillo sin inventario también se liga (sólo cuenta en «Dentro de paquete») y el plan es Pro y Premium.
+// «Este extra es un producto del menú» (encargo 27771e; founder 16-nov: como Fudo y Toast). Desde el 20-nov (founder «B» y «A»,
+// Flautas): un producto sin inventario también se liga (sólo cuenta en «Dentro de paquete») y el plan es Pro y Premium.
 // Los mocks son funciones planas (la config de vitest tiene `mockReset: true`); lo capturado vive en `state`.
 const state = vi.hoisted(() => ({
   updateCalls: [] as unknown[][],
@@ -120,7 +120,7 @@ function renderEdit(initialValues: ComponentProps<typeof EditModifier>['initialV
   )
 }
 
-describe('EditModifier — extra ligado a un platillo del menú', () => {
+describe('EditModifier — extra ligado a un producto del menú', () => {
   beforeAll(async () => {
     await i18n.changeLanguage('es')
   })
@@ -135,9 +135,9 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
     state.gateFeatures.length = 0
   })
 
-  it('un extra ya ligado enseña su platillo y cómo descuenta', () => {
+  it('un extra ya ligado enseña su producto y cómo descuenta', () => {
     renderEdit(LIGADO)
-    expect(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Este extra es un producto del menú' })).toBeChecked()
     expect(screen.getByText('Papas a la francesa')).toBeInTheDocument()
     expect(screen.getByText('Por piezas')).toBeInTheDocument()
   })
@@ -153,19 +153,19 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
     expect(state.updateCalls[0][3]).not.toHaveProperty('linkedProductId')
   })
 
-  it('quitar el platillo y apagar manda `linkedProductId: null`', async () => {
+  it('quitar el producto y apagar manda `linkedProductId: null`', async () => {
     const user = userEvent.setup()
     renderEdit(LIGADO)
-    await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+    await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
     await user.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await waitFor(() => expect(state.updateCalls).toHaveLength(1))
     expect(state.updateCalls[0][3]).toHaveProperty('linkedProductId', null)
   })
 
-  it('prender, buscar en el servidor y elegir un platillo lo manda; uno por kilo sale en gris con su razón', async () => {
+  it('prender, buscar en el servidor y elegir un producto lo manda; uno por kilo sale en gris con su razón', async () => {
     const user = userEvent.setup()
     renderEdit(BASE)
-    await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+    await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
     expect(await screen.findByText('Mostrando 4 de 4')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Queso a granel/ })).toBeDisabled()
     expect(screen.getByText(/Se vende por kilo/)).toBeInTheDocument()
@@ -180,7 +180,7 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
     await waitFor(() => expect(state.updateCalls).toHaveLength(1))
     expect(state.updateCalls[0][3]).toHaveProperty('linkedProductId', 'p-papas')
-    // El ingrediente queda apagado: un extra descuenta un ingrediente O un platillo.
+    // El ingrediente queda apagado: un extra descuenta un ingrediente O un producto.
     expect(state.updateCalls[0][3]).toHaveProperty('rawMaterialId', null)
   })
 
@@ -188,7 +188,7 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
     const user = userEvent.setup()
     const abrir = async () => {
       const r = renderEdit(BASE)
-      await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+      await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
       await screen.findByText('Mostrando 4 de 4')
       return r
     }
@@ -218,10 +218,10 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
     expect(screen.queryByText(/del plan Premium/)).toBeNull()
   })
 
-  it('founder «B» (20-nov): un platillo SIN inventario se liga y avisa que sólo cuenta en «Dentro de paquete»', async () => {
+  it('founder «B» (20-nov): un producto SIN inventario se liga y avisa que sólo cuenta en «Dentro de paquete»', async () => {
     const user = userEvent.setup()
     renderEdit(BASE)
-    await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+    await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
     await user.click(await screen.findByRole('button', { name: /Agua/ }))
     expect(screen.getByRole('status')).toHaveTextContent('no lleva inventario')
     expect(screen.getByRole('status')).toHaveTextContent('Dentro de paquete')
@@ -230,12 +230,12 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
     expect(state.updateCalls[0][3]).toHaveProperty('linkedProductId', 'p-agua')
   })
 
-  it('Codex r1 #11: guardar el extra marca vieja la copia de Ventas por artículo (la liga mueve «Dentro de paquete»)', async () => {
+  it('Codex r1 #11: guardar el extra marca vieja la copia de Ventas por producto (la liga mueve «Dentro de paquete»)', async () => {
     const invalidar = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     try {
       const user = userEvent.setup()
       renderEdit(BASE)
-      await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+      await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
       await user.click(await screen.findByRole('button', { name: /Agua/ }))
       await user.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
       await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['salesByItem'] }))
@@ -244,10 +244,10 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
     }
   })
 
-  it('un platillo CON inventario no muestra el aviso de «sólo cuenta»', async () => {
+  it('un producto CON inventario no muestra el aviso de «sólo cuenta»', async () => {
     const user = userEvent.setup()
     renderEdit(BASE)
-    await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+    await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
     await user.click(await screen.findByRole('button', { name: /Papas a la francesa/ }))
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
@@ -255,48 +255,48 @@ describe('EditModifier — extra ligado a un platillo del menú', () => {
   it('el buscador conserva el foco y busca en el servidor', async () => {
     const user = userEvent.setup()
     renderEdit(BASE)
-    await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
-    const buscador = await screen.findByLabelText('Buscar platillo…')
+    await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
+    const buscador = await screen.findByLabelText('Buscar producto…')
     await user.type(buscador, 'papa')
     await waitFor(() => expect(state.searchCalls.some(c => (c[1] as { search?: string }).search === 'papa')).toBe(true))
     expect(buscador).toHaveFocus()
     expect(buscador).toHaveValue('papa')
   })
 
-  it('prendido y sin elegir platillo: no guarda y dice qué falta', async () => {
+  it('prendido y sin elegir producto: no guarda y dice qué falta', async () => {
     const user = userEvent.setup()
     renderEdit(BASE)
-    await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+    await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
     await user.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
-    expect(await screen.findByText(/Elige el platillo o apaga/)).toBeInTheDocument()
+    expect(await screen.findByText(/Elige el producto o apaga/)).toBeInTheDocument()
     expect(state.updateCalls).toHaveLength(0)
   })
 
-  it('prender «Rastrear Inventario» apaga el platillo (son excluyentes)', async () => {
+  it('prender «Rastrear Inventario» apaga el producto (son excluyentes)', async () => {
     const user = userEvent.setup()
     renderEdit(LIGADO)
     await user.click(screen.getByRole('switch', { name: 'Rastrear Inventario' }))
-    expect(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Este extra es un producto del menú' })).not.toBeChecked()
   })
 
   it('sin el plan (Pro y Premium, el del reporte), al prenderlo sale el candado; uno ya ligado se ve y se puede quitar', async () => {
     const user = userEvent.setup()
     state.gated = true
     const { unmount } = renderEdit(BASE)
-    await user.click(screen.getByRole('switch', { name: 'Este extra es un platillo del menú' }))
+    await user.click(screen.getByRole('switch', { name: 'Este extra es un producto del menú' }))
     expect(screen.getByTestId('candado-plan')).toBeInTheDocument()
     // founder «A» (20-nov): el candado es ADVANCED_REPORTS (Pro y Premium), ya no INVENTORY_TRACKING (sólo Premium).
     expect(state.gateFeatures).toContain('ADVANCED_REPORTS')
     expect(state.gateFeatures).not.toContain('INVENTORY_TRACKING')
-    expect(screen.queryByLabelText('Buscar platillo…')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Buscar producto…')).not.toBeInTheDocument()
     unmount()
 
     renderEdit(LIGADO)
     expect(screen.getByText('Papas a la francesa')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Quitar platillo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Quitar producto' })).toBeInTheDocument()
   })
 
-  it('si al platillo ligado le apagaron el inventario, lo avisa', () => {
+  it('si al producto ligado le apagaron el inventario, lo avisa', () => {
     renderEdit({ ...LIGADO, linkedProduct: { ...LIGADO.linkedProduct, trackInventory: false, inventoryMethod: null } })
     expect(screen.getByRole('status')).toHaveTextContent('no lleva inventario')
   })

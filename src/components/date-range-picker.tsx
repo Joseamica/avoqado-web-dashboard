@@ -351,7 +351,10 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
       <PopoverContent
         ref={contentRef}
         align={align}
-        className="w-auto"
+        // En una laptop (≈600 px de alto) el selector mide ~670 px: sin tope salía cortado y sin scroll (lo reportó un negocio el 14-dic).
+        // Nunca más alto que el espacio libre; se baja por dentro y «Aplicar» queda pegado abajo.
+        collisionPadding={8}
+        className="w-auto max-h-[var(--radix-popover-content-available-height)] overflow-y-auto pb-0"
         // Prevent focus from escaping to the trigger prematurely
         onFocusCapture={e => e.stopPropagation()}
         onOpenAutoFocus={e => {
@@ -515,7 +518,7 @@ export const DateRangePicker: FC<DateRangePickerProps> & {
             </div>
           )}
         </div>
-        <div className="flex justify-end gap-2 py-2 pr-4">
+        <div className="sticky bottom-0 flex justify-end gap-2 bg-popover pt-2 pb-4 pr-4">
           <Button
             onClick={() => {
               setIsOpen(false)

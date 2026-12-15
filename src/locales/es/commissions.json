@@ -804,26 +804,26 @@
     }
   },
   "orgConfig": {
-    "title": "Configuración de Organización",
+    "title": "Configuración de negocio",
     "description": "Configuraciones por defecto que heredan todas las tiendas sin configuración propia",
     "source": {
       "venue": "Tienda",
-      "organization": "Organización"
+      "organization": "Negocio"
     },
-    "inherited": "Heredado de organización",
+    "inherited": "Heredado del negocio",
     "custom": "Configuración personalizada",
     "customize": "Personalizar",
-    "revertToOrg": "Revertir a organización",
-    "revertConfirm": "¿Eliminar la configuración personalizada? La tienda heredará la configuración de la organización.",
-    "empty": "Sin configuraciones de organización",
-    "emptyDescription": "Las configuraciones de organización se aplican como valores por defecto a todas las tiendas",
-    "createSuccess": "Configuración de organización creada",
-    "updateSuccess": "Configuración de organización actualizada",
-    "deleteSuccess": "Configuración de organización eliminada",
-    "error": "Error al guardar la configuración de organización"
+    "revertToOrg": "Usar la del negocio",
+    "revertConfirm": "¿Eliminar la configuración personalizada? La tienda heredará la configuración del negocio.",
+    "empty": "Sin configuraciones del negocio",
+    "emptyDescription": "Las configuraciones del negocio se aplican como valores por defecto a todas las tiendas",
+    "createSuccess": "Configuración del negocio creada",
+    "updateSuccess": "Configuración del negocio actualizada",
+    "deleteSuccess": "Configuración del negocio eliminada",
+    "error": "Error al guardar la configuración del negocio"
   },
   "orgPayout": {
-    "title": "Configuración de Pago de Organización",
+    "title": "Configuración de pagos del negocio",
     "description": "Reglas de pago por defecto para todas las tiendas",
     "aggregationPeriod": "Período de Agregación",
     "requireApproval": "Requiere Aprobación",
@@ -843,10 +843,10 @@
     "deleteSuccess": "Configuración de pago eliminada",
     "error": "Error al guardar configuración de pago",
     "empty": "Sin configuración de pago",
-    "emptyDescription": "Configura las reglas de pago por defecto para la organización",
+    "emptyDescription": "Configura las reglas de pago por defecto para el negocio",
     "source": {
       "venue": "Tienda",
-      "organization": "Organización"
+      "organization": "Negocio"
     }
   }
 }

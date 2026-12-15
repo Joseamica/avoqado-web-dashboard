@@ -102,10 +102,10 @@ const CONTROL_OPTION_KEYS = {
 const AVAILABLE_METRICS = [
   // Sales breakdown
   { key: 'grossSales' },      // Ventas brutas - includes modifiers
-  { key: 'items' },          // Artículos - pure item sales before tax/discounts
+  { key: 'items' },          // Productos - pure item sales before tax/discounts
   { key: 'serviceCosts' },   // Costes del servicio - tips integrated, surcharges
   // Deductions
-  { key: 'discounts' },      // Descuentos y artículos gratuitos
+  { key: 'discounts' },      // Descuentos y productos gratuitos
   { key: 'refunds' },        // Devoluciones
   // Calculated totals
   { key: 'netSales' },        // Ventas netas

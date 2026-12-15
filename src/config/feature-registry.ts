@@ -807,7 +807,7 @@ export const FEATURE_REGISTRY: Record<string, FeatureDefinition> = {
   AVOQADO_SETTINGS: {
     code: 'AVOQADO_SETTINGS',
     name: 'Ajustes',
-    description: 'Configuración del venue, roles y facturación',
+    description: 'Configuración de la sucursal, roles y facturación',
     category: 'custom',
     source: 'avoqado_core',
 
@@ -834,7 +834,7 @@ export const FEATURE_REGISTRY: Record<string, FeatureDefinition> = {
   VENUE_AUDIT_LOG: {
     code: 'VENUE_AUDIT_LOG',
     name: 'Bitácora de Actividad',
-    description: 'Registro de todas las acciones realizadas en el venue: quién hizo qué y cuándo',
+    description: 'Registro de todas las acciones realizadas en la sucursal: quién hizo qué y cuándo',
     category: 'analytics',
     source: 'avoqado_core',
 
@@ -1277,7 +1277,7 @@ export const FEATURE_REGISTRY: Record<string, FeatureDefinition> = {
   USERS_MANAGEMENT: {
     code: 'USERS_MANAGEMENT',
     name: 'Gestión de Usuarios',
-    description: 'Administración de usuarios, zonas y permisos de la organización',
+    description: 'Administración de usuarios, zonas y permisos del negocio',
     category: 'team',
     source: 'module_specific',
 
