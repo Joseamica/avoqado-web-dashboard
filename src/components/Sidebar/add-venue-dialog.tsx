@@ -45,6 +45,9 @@ export function AddVenueDialog({ onClose, navigate }: AddVenueDialogProps) {
   const { user } = useAuth()
 
   const [uploading, setUploading] = useState(false)
+  // hz:25800c00:D2: lo escrito a mano cuenta, y no se sigue mientras Google contesta la sugerencia elegida (ver `onBuscando`).
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
+  const [elegida, setElegida] = useState('')
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [fileRef, setFileRef] = useState<any>(null)
   const { mutate, isPending } = useMutation({
@@ -65,7 +68,7 @@ export function AddVenueDialog({ onClose, navigate }: AddVenueDialogProps) {
     onError: (error: any) => {
       toast({
         title: t('addDialog.toast.errorTitle'),
-        description: error.message || t('addDialog.toast.errorDesc'),
+        description: error.response?.data?.message || error.message || t('addDialog.toast.errorDesc'),
         variant: 'destructive',
       })
     },
@@ -137,7 +140,13 @@ export function AddVenueDialog({ onClose, navigate }: AddVenueDialogProps) {
 
   function onSubmit(formValues) {
     // FIXME: Add the logic to save the new venue
-    mutate({ ...formValues, userId: user?.id })
+    // Si lo escrito ya no empieza con la dirección elegida, es otra: su ciudad, CP y coordenadas no son los suyos. Agregarle «, local 3» no la cambia.
+    const otra = formValues.address.startsWith(elegida)
+      ? {}
+      : { city: '', state: '', country: '', zipCode: '', latitude: null, longitude: null }
+    // Un '' lo rechaza el SERVIDOR (ciudad, país, CP, logo): lo que quedó en blanco no se manda.
+    const conDato = Object.fromEntries(Object.entries({ ...formValues, ...otra }).filter(([, valor]) => valor !== ''))
+    mutate({ ...conDato, userId: user?.id })
   }
 
   return (
@@ -175,6 +184,7 @@ export function AddVenueDialog({ onClose, navigate }: AddVenueDialogProps) {
                       <AddressAutocomplete
                         value={field.value}
                         onAddressSelect={(place: PlaceDetails) => {
+                          setElegida(place.address)
                           form.setValue('address', place.address)
                           form.setValue('city', place.city)
                           form.setValue('state', place.state)
@@ -183,6 +193,8 @@ export function AddVenueDialog({ onClose, navigate }: AddVenueDialogProps) {
                           form.setValue('latitude', place.latitude)
                           form.setValue('longitude', place.longitude)
                         }}
+                        onTextChange={field.onChange}
+                        onBuscando={setBuscandoDireccion}
                       />
                     </FormControl>
                     <FormMessage />
@@ -268,9 +280,9 @@ export function AddVenueDialog({ onClose, navigate }: AddVenueDialogProps) {
             </div>
             <DialogFooter>
               <Button variant="outline" type="button" onClick={onClose} disabled={uploading}>
-                {t('cancel')}
+                {tCommon('cancel')}
               </Button>
-              <Button type="submit" disabled={uploading || isPending}>
+              <Button type="submit" disabled={uploading || isPending || buscandoDireccion}>
                 {isPending ? tCommon('saving') : tCommon('save')}
               </Button>
             </DialogFooter>

@@ -63,6 +63,7 @@ import { codigoDelError } from '@/features/product-variants/errors'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
 import { useVenderEnCanales } from '@/pages/Delivery/components/useVenderEnCanales'
+import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
 // Esquema de validación
 // const FormSchema = z.object({
@@ -230,6 +231,9 @@ export default function ProductId() {
         description: t('products.detail.toasts.savedDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
+      // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
+      // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
+      queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
       queryClient.invalidateQueries({ queryKey: marcasKey(venueId) }) // una marca nueva sale en el selector de los demás productos
       setIva(undefined)
       setBloqueosIva(undefined)
@@ -1109,6 +1113,7 @@ export default function ProductId() {
                       <div className="space-y-0.5">
                         <FormLabel className="text-base">{t('products.detail.allowCreditRedemption')}</FormLabel>
                         <FormDescription>{t('products.detail.allowCreditRedemptionDesc')}</FormDescription>
+                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
                       </div>
                       <FormControl>
                         <Switch checked={field.value} onCheckedChange={field.onChange} />

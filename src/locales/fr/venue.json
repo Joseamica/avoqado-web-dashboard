@@ -164,6 +164,20 @@
       "permissionError": "Vous n’avez pas l’autorisation de modifier ce réglage.",
       "saveError": "Une erreur est survenue lors de l’enregistrement."
     },
+    "corteQueCuadra": {
+      "title": "Clôture qui correspond à la banque",
+      "description": "La clôture de caisse sort en trois parties : Espèces, ce qu’Avoqado vous dépose (terminaux et en ligne, avant frais) et autres moyens de paiement, chacun avec son nom (carte saisie à la main, Uber Eats…). Une carte saisie à la main ne s’ajoute plus à celle du terminal. Visible sur les caisses Android et Windows à jour ; une clôture signée s’imprime toujours telle quelle.",
+      "switchLabel": "Activer la clôture qui correspond à la banque",
+      "enabledTitle": "Clôture correspondante activée",
+      "disabledTitle": "Clôture correspondante désactivée",
+      "saved": "Les paramètres ont été enregistrés.",
+      "readOnly": "Vous devez avoir la permission de modifier les paramètres de l'établissement.",
+      "errorTitle": "Modification non enregistrée",
+      "permissionError": "Vous n’avez pas l’autorisation de modifier ce réglage.",
+      "saveError": "Une erreur est survenue lors de l’enregistrement.",
+      "unconfirmedTitle": "Nous n’avons pas pu confirmer la modification",
+      "unconfirmedDescription": "La connexion a été perdue. Une fois rétablie, rechargez la page et vérifiez l’interrupteur."
+    },
     "documents": {
       "title": "Documentation Fiscale",
       "subtitle": "Documents officiels et fiscaux de l'établissement",

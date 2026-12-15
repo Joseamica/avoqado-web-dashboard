@@ -235,6 +235,20 @@
       "permissionError": "No tienes permiso para cambiar esta configuración.",
       "saveError": "Ocurrió un error al guardar la configuración."
     },
+    "corteQueCuadra": {
+      "title": "Corte que cuadra con el banco",
+      "description": "El corte de caja sale en tres partes: Efectivo, lo que te deposita Avoqado (terminales y en línea, antes de comisiones) y otras formas de pago, cada una con su nombre (tarjeta registrada a mano, Uber Eats…). Así una tarjeta registrada a mano ya no se suma a la de la terminal. Lo ven las cajas de Android y Windows actualizadas; un corte ya firmado sale siempre como se firmó.",
+      "switchLabel": "Activar el corte que cuadra con el banco",
+      "enabledTitle": "Corte que cuadra activado",
+      "disabledTitle": "Corte que cuadra desactivado",
+      "saved": "La configuración se guardó correctamente.",
+      "readOnly": "Necesitas permiso para actualizar la configuración del local.",
+      "errorTitle": "No se guardó el cambio",
+      "permissionError": "No tienes permiso para cambiar esta configuración.",
+      "saveError": "Ocurrió un error al guardar la configuración.",
+      "unconfirmedTitle": "No pudimos confirmar el cambio",
+      "unconfirmedDescription": "Se perdió la conexión. Cuando vuelva, recarga la página y revisa cómo quedó el interruptor."
+    },
     "discountReasons": {
       "title": "Pedir motivo en los descuentos",
       "description": "Cuando alguien ponga un descuento o un «Ajuste de precio» en el punto de venta, tendrá que elegir un motivo de esta lista y podrá escribir un comentario. Los motivos salen en Reportes → Descuentos.",

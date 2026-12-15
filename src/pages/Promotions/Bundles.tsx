@@ -213,9 +213,9 @@ export default function Bundles() {
   return (
     <FeatureGate feature="PROMOTIONS">
       <div className="p-4 bg-background text-foreground" data-tour="bundles-page">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap lg:flex-nowrap items-start justify-between gap-4">
           <PageTitleWithInfo title={t('bundles.title')} tooltip={t('bundles.subtitle')} />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
             {/* Filtro estilo Stripe — props REALES: CheckboxFilterContent exige
                 title/options/selectedValues/onApply (CheckboxFilterContent.tsx:13-24)
                 y FilterPill NO acepta data-tour (sin rest spread) → va en el div. */}

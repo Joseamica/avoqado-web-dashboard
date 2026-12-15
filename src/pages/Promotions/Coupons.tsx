@@ -275,7 +275,7 @@ export default function Coupons() {
   return (
     <FeatureGate feature="PROMOTIONS">
     <div className="p-4 bg-background text-foreground">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 mb-6">
         <div>
           <PageTitleWithInfo
             title={t('coupons.title')}
@@ -287,7 +287,7 @@ export default function Coupons() {
           <p className="text-muted-foreground">{t('coupons.subtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
           <PermissionGate permission="coupons:create">
             <Dialog open={showBulkGenerate} onOpenChange={setShowBulkGenerate}>
               <DialogTrigger asChild>

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { InvoiceInventoryDialog } from './InvoiceInventoryDialog'
 import { purchaseOrderInvoiceService, type PurchaseOrderInvoice } from '@/services/purchaseOrderInvoice.service'
@@ -90,4 +90,40 @@ it('an approved receipt keeps its IEPS choice frozen and confirms the receive pr
   expect(screen.getByRole('checkbox')).toBeChecked()
   fireEvent.click(screen.getByRole('button', { name: 'invoices.receipt.confirmReceive' }))
   await waitFor(() => expect(purchaseOrderInvoiceService.confirmInventory).toHaveBeenCalledWith('venue', 'invoice', 'a'.repeat(64), true))
+})
+
+it('a double click sends ONE confirmation (prepare and receive)', async () => {
+  for (const action of ['PREPARE', 'RECEIVE'] as const) {
+    vi.mocked(purchaseOrderInvoiceService.confirmInventory).mockClear()
+    vi.mocked(purchaseOrderInvoiceService.previewInventory).mockResolvedValue({ ...review, action })
+    mount()
+    await screen.findByText('Harina')
+    const button = screen.getByRole('button', { name: action === 'RECEIVE' ? 'invoices.receipt.confirmReceive' : 'invoices.receipt.confirmPrepare' })
+    // Mismo `act`: React no repinta entre clics, como en un doble clic real.
+    act(() => {
+      fireEvent.click(button)
+      fireEvent.click(button)
+    })
+    await waitFor(() => expect(purchaseOrderInvoiceService.confirmInventory).toHaveBeenCalledTimes(1))
+    cleanup()
+  }
+})
+
+it.each([
+  ['409', { response: { data: { message: 'Esta factura ya fue recibida.' } } }],
+  ['500', { response: { status: 500 } }],
+  ['sin red', new Error('Network Error')],
+])('after a failed confirmation (%s) the button works again', async (_name, failure) => {
+  vi.mocked(purchaseOrderInvoiceService.confirmInventory).mockRejectedValueOnce(failure)
+  mount()
+  await screen.findByText('Harina')
+  const button = screen.getByRole('button', { name: 'invoices.receipt.confirmPrepare' })
+  act(() => {
+    fireEvent.click(button)
+    fireEvent.click(button)
+  })
+  await waitFor(() => expect(purchaseOrderInvoiceService.confirmInventory).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'invoices.receipt.confirmPrepare' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'invoices.receipt.confirmPrepare' }))
+  await waitFor(() => expect(purchaseOrderInvoiceService.confirmInventory).toHaveBeenCalledTimes(2))
 })

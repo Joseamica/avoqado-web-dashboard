@@ -206,7 +206,8 @@
       "done": "Premio aplicado",
       "applied": "{{reward}} — la cuenta bajó {{amount}}",
       "failed": "No se pudo aplicar el premio",
-      "earnedOn": "Ganado el {{date}}"
+      "earnedOn": "Ganado el {{date}}",
+      "onlyAtCheckout": "Se canjea en la caja al cobrar"
     },
     "program": {
       "title": "Tu programa de sellos",
@@ -248,7 +249,8 @@
       "rewardWhat": "¿Qué se regala?",
       "rewardTargets": {
         "PRODUCT": "Un producto",
-        "CATEGORY": "1 de una categoría"
+        "CATEGORY": "1 de una categoría",
+        "COMBO": "Combo (varias partes)"
       },
       "rewardProductPlaceholder": "Busca el producto que se regala",
       "rewardCategoryPlaceholder": "Elige la categoría",
@@ -292,6 +294,22 @@
           "POS_DESKTOP": "POS Windows",
           "POS_IOS": "POS iPad o iPhone"
         }
+      },
+      "combo": {
+        "hint": "Se regalan todas las partes juntas, de 2 a 5. Cada parte es un producto o 1 de una categoría.",
+        "part": "Parte {{n}}",
+        "partType": "Tipo de la parte {{n}}",
+        "productLabel": "Buscar el producto de la parte {{n}}",
+        "categoryLabel": "Categoría de la parte {{n}}",
+        "add": "+ Agregar parte",
+        "remove": "Quitar parte",
+        "required": "Un combo lleva de 2 a 5 partes",
+        "notAvailable": "Los combos todavía no están disponibles",
+        "outdatedTitle": "Actualiza estas cajas antes de guardar un combo:",
+        "outdatedCount_one": "{{count}} caja todavía no puede canjear un combo",
+        "outdatedCount_other": "{{count}} cajas todavía no pueden canjear un combo",
+        "outdatedConsequence": "No enseñan el premio combo al cliente. Actualízalas para poder guardarlo.",
+        "archivedHint": "Una parte del combo ya no existe o ya no se vende: cámbiala para que el premio se pueda canjear."
       }
     },
     "poster": {
