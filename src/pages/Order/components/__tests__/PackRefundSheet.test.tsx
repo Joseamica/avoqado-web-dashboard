@@ -375,7 +375,7 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
     [
       'PACK_OTHER_PACK_SHORT',
       409,
-      'Esta devolución le quitaría su dinero a otro paquete de este folio. Devuelve hasta $400.00, o retira antes el otro paquete.',
+      'Esta devolución le quitaría su dinero a otro paquete de este folio. Ahora puedes devolver hasta $400.00; para devolver más, retira antes el otro paquete.',
     ],
   ])('a saldo a favor: STORE_CREDIT_REJECTED con originalCode %s → su mismo texto y repinta', async (originalCode, status, message) => {
     const aSaldo = { ...EFECTIVO, destinos: [{ destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const }] }
@@ -927,8 +927,15 @@ describe('textoDelRechazo · con el panel en inglés, los rechazos con datos', (
       'PACK_OTHER_PACK_SHORT',
       409,
       { n: '400.00' },
-      'Esta devolución le quitaría su dinero a otro paquete de este folio. Devuelve hasta $400.00, o retira antes el otro paquete.',
-      'This refund would take the money from another pack on this order. Refund up to $400.00, or remove the other pack first.',
+      'Esta devolución le quitaría su dinero a otro paquete de este folio. Ahora puedes devolver hasta $400.00; para devolver más, retira antes el otro paquete.',
+      'This refund would take the money from another pack on this order. You can refund up to $400.00 now; to refund more, remove the other pack first.',
+    ],
+    [
+      'PACK_OTHER_PACK_SHORT',
+      409,
+      { n: '0.00' },
+      'Esta devolución le quitaría su dinero a otro paquete de este folio. Ahora puedes devolver hasta $0.00; para devolver más, retira antes el otro paquete.',
+      'This refund would take the money from another pack on this order. You can refund up to $0.00 now; to refund more, remove the other pack first.',
     ],
   ])('%s: con sus datos en `details`, en inglés; sin ellos, el texto del SERVIDOR', (code, status, details, mensaje, enIngles) => {
     expect(textoDelRechazo(rechazo(status, { code, message: mensaje, details }), t)).toBe(enIngles)
@@ -937,6 +944,12 @@ describe('textoDelRechazo · con el panel en inglés, los rechazos con datos', (
       textoDelRechazo(rechazo(status, { code: 'STORE_CREDIT_REJECTED', message: mensaje, details: { ...details, originalCode: code } }), t),
     ).toBe(enIngles)
     expect(textoDelRechazo(rechazo(status, { code, message: mensaje }), t)).toBe(mensaje)
+  })
+
+  it('PACK_OTHER_PACK_SHORT en español (llave del panel), con $0.00 también', () => {
+    expect(ordersEs.pack.errors.codes.PACK_OTHER_PACK_SHORT).toBe(
+      'Esta devolución le quitaría su dinero a otro paquete de este folio. Ahora puedes devolver hasta ${{n}}; para devolver más, retira antes el otro paquete.',
+    )
   })
 
   it('en español, el texto del SERVIDOR tal cual', async () => {
