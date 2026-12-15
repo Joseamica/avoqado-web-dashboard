@@ -528,4 +528,15 @@ describe('Equipo › Asistencia sin la lectura de la sucursal', () => {
     expect(await screen.findByText('{"attendanceEnabled":false}')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+
+  it('ya leídos, no se desmontan mientras se relee (Información Básica tira la copia al terminar de guardar)', async () => {
+    m.leerSucursal.mockResolvedValue({ data: { settings: { attendanceEnabled: false } } })
+    const { cliente } = montar('/#asistencia')
+    const ajustes = await screen.findByText('{"attendanceEnabled":false}')
+    m.leerSucursal.mockReturnValue(new Promise(() => {}))
+    act(() => void cliente.resetQueries({ queryKey: ['get-venue-data', 'v1'] }))
+    await act(() => new Promise(r => setTimeout(r, 30))) // TanStack avisa en la siguiente vuelta
+    expect(cliente.getQueryData(['get-venue-data', 'v1'])).toBeUndefined()
+    expect(screen.getByText('{"attendanceEnabled":false}')).toBe(ajustes) // el mismo nodo: lo que se escribía sigue ahí
+  })
 })
