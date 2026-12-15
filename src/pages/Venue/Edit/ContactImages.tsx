@@ -373,13 +373,13 @@ export default function ContactImages() {
       onSave: handleSave,
       onCancel: handleCancel,
       isDirty: form.formState.isDirty,
-      isLoading: saveVenue.isPending,
+      isLoading: bloqueado, // «Guardando…» hasta que termina de releer (Codex r13)
       // Codex r10 #2: mientras sube una imagen no se guarda ni se cancela (lo que sube entra al formulario al terminar). Codex r13 #4:
       // tampoco mientras relee tras guardar.
       isBusy: uploading || heroUploading || releyendo,
       canEdit: canEdit || canManage,
     })
-  }, [form.formState.isDirty, saveVenue.isPending, uploading, heroUploading, releyendo, canEdit, canManage, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, bloqueado, uploading, heroUploading, releyendo, canEdit, canManage, handleSave, handleCancel, setActions])
 
   if (isLoading) return <ContactImagesSkeleton />
 

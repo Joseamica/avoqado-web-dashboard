@@ -674,11 +674,11 @@ export default function BasicInfo() {
       onSave: handleSave,
       onCancel: handleCancel,
       isDirty: form.formState.isDirty,
-      isLoading: saveVenue.isPending,
+      isLoading: bloqueado, // «Guardando…» hasta que termina de releer (Codex r13)
       isBusy: releyendo, // Codex r13: mientras relee tras guardar no se guarda ni se cancela
       canEdit: canSave, // el «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31)
     })
-  }, [form.formState.isDirty, saveVenue.isPending, releyendo, canSave, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, bloqueado, releyendo, canSave, handleSave, handleCancel, setActions])
 
   if (isLoading) return <BasicInfoSkeleton />
 
