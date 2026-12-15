@@ -74,7 +74,10 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
               {caso.evidencia.map(e => (
                 <li key={e.refundPaymentId}>
                   {[
-                    t('pack.case.evidence', { amount: pesos(e.amountCents) }),
+                    e.origen === 'POR_FUERA'
+                      ? t('pack.case.evidenceExternal', { amount: pesos(e.amountCents) })
+                      : t('pack.case.evidence', { amount: pesos(e.amountCents) }),
+                    e.origen === 'POR_FUERA' && e.quien,
                     formatTime(e.at),
                     e.terminal,
                     e.last4 && t('pack.case.card', { last4: e.last4 }),

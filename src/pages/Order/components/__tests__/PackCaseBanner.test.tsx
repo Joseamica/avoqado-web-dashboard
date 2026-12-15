@@ -6,8 +6,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import ordersEs from '@/locales/es/orders.json'
+import ordersEn from '@/locales/en/orders.json'
 import commonEs from '@/locales/es/common.json'
 import type { EstadoDelPaqueteEnElFolio, PaqueteDelFolio } from '@/services/creditPackFolio.service'
 
@@ -78,12 +79,55 @@ function montar(...lecturas: Estado[]) {
 
 describe('PackCaseBanner · «Paquete sin respaldo»', () => {
   beforeAll(async () => {
-    await i18next.init({ lng: 'es', resources: { es: { orders: ordersEs, common: commonEs } }, interpolation: { escapeValue: false } })
+    await i18next.init({
+      lng: 'es',
+      resources: { es: { orders: ordersEs, common: commonEs }, en: { orders: ordersEn, common: commonEs } },
+      interpolation: { escapeValue: false },
+    })
+  })
+  afterEach(async () => {
+    await i18next.changeLanguage('es')
   })
   beforeEach(() => {
     api.get.mockReset()
     api.post.mockReset()
     toast.mockReset()
+  })
+
+  const conEvidencia = (evidencia: NonNullable<Estado['caso']>['evidencia']) => estado({ caso: { ...caso(), evidencia } })
+  const POR_FUERA = { refundPaymentId: 'r-out', amountCents: 40000, at: '2026-12-14T18:41:00Z', terminal: null, last4: null }
+
+  it('evidencia registrada por fuera: «registrados por fuera» con quién la anotó y la hora', async () => {
+    montar(conEvidencia([{ ...POR_FUERA, origen: 'POR_FUERA', quien: 'Lupita' }]))
+    expect(await screen.findByText('$400.00 registrados por fuera · Lupita · 12:41')).toBeInTheDocument()
+    expect(screen.queryByText(/devueltos en la terminal/)).not.toBeInTheDocument()
+  })
+
+  it('evidencia registrada por fuera sin quién: sin el hueco', async () => {
+    montar(conEvidencia([{ ...POR_FUERA, origen: 'POR_FUERA', quien: null }]))
+    expect(await screen.findByText('$400.00 registrados por fuera · 12:41')).toBeInTheDocument()
+  })
+
+  it('evidencia con origen TERMINAL, o sin origen (servidor anterior), se dice como siempre', async () => {
+    montar(
+      conEvidencia([
+        { ...POR_FUERA, refundPaymentId: 'r-a', origen: 'TERMINAL', terminal: 'Terminal 2', last4: '4242' },
+        { ...POR_FUERA, refundPaymentId: 'r-b', amountCents: 25000 },
+      ]),
+    )
+    expect(await screen.findByText('$400.00 devueltos en la terminal · 12:41 · Terminal 2 · tarjeta ···4242')).toBeInTheDocument()
+    expect(screen.getByText('$250.00 devueltos en la terminal · 12:41')).toBeInTheDocument()
+  })
+
+  it('en inglés: «recorded elsewhere»', async () => {
+    await i18next.changeLanguage('en')
+    montar(conEvidencia([{ ...POR_FUERA, origen: 'POR_FUERA', quien: 'Lupita' }]))
+    expect(await screen.findByText('$400.00 recorded elsewhere · Lupita · 12:41')).toBeInTheDocument()
+  })
+
+  it('PACK_RULE_BROKEN ya no culpa a la terminal (es y en)', () => {
+    expect(ordersEs.pack.errors.codes.PACK_RULE_BROKEN).toBe('Ya salió dinero de este paquete: resuélvelo en el caso del folio.')
+    expect(ordersEn.pack.errors.codes.PACK_RULE_BROKEN).toBe("Money has already left this pack: resolve it in the order's case.")
   })
 
   it('enseña el caso, la evidencia y «Retirar el paquete» por paquete', async () => {
@@ -151,9 +195,7 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
       clasesVistas: [{ productId: 'cls-pilates', restantes: 7 }],
       movimientosVistos: 3,
     })
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Este folio ya no tiene faltante' })),
-    )
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Este folio ya no tiene faltante' })))
   })
 
   it('«Retirar el paquete» desde el caso congela el faltante al tocarlo: una relectura de fondo no cambia lo que se manda', async () => {

@@ -449,6 +449,7 @@
       "title": "Paquete sin respaldo · folio {{folio}}",
       "summary": "Salió dinero del paquete: la cuenta conserva {{kept}} y al paquete le quedan {{needs}}",
       "evidence": "{{amount}} devueltos en la terminal",
+      "evidenceExternal": "{{amount}} registrados por fuera",
       "card": "tarjeta ···{{last4}}",
       "packLeft": "{{name}} · le quedan {{left}} de {{total}}",
       "absorb": "El negocio absorbe {{amount}}",
@@ -472,7 +473,7 @@
       "codes": {
         "PACK_ALREADY_REFUNDED": "Este paquete ya se devolvió.",
         "PACK_CLASSES_CHANGED": "La clienta acaba de usar una clase: revisa el importe.",
-        "PACK_RULE_BROKEN": "La terminal ya devolvió dinero de este folio: resuélvelo en el caso del folio.",
+        "PACK_RULE_BROKEN": "Ya salió dinero de este paquete: resuélvelo en el caso del folio.",
         "PACK_CASE_CHANGED": "El faltante cambió: revisa los números.",
         "PACK_NEW_REFUND": "Mientras capturabas se registró otra devolución: revísala.",
         "PACK_EXTERNAL_CARD_ONLY": "«Ya se devolvió por fuera» es para cobros con tarjeta.",

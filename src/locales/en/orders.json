@@ -448,6 +448,7 @@
       "title": "Pack without backing · order {{folio}}",
       "summary": "Pack money went out: the order keeps {{kept}} and the pack still needs {{needs}}",
       "evidence": "{{amount}} refunded on the terminal",
+      "evidenceExternal": "{{amount}} recorded elsewhere",
       "card": "card ···{{last4}}",
       "packLeft": "{{name}} · {{left}} of {{total}} left",
       "absorb": "The business absorbs {{amount}}",
@@ -471,7 +472,7 @@
       "codes": {
         "PACK_ALREADY_REFUNDED": "This pack was already refunded.",
         "PACK_CLASSES_CHANGED": "The customer just used a class: check the amount.",
-        "PACK_RULE_BROKEN": "The terminal already refunded money from this order: resolve it in the order's case.",
+        "PACK_RULE_BROKEN": "Money has already left this pack: resolve it in the order's case.",
         "PACK_CASE_CHANGED": "The shortfall changed: check the numbers.",
         "PACK_NEW_REFUND": "Another refund was recorded while you were entering this one: check it.",
         "PACK_EXTERNAL_CARD_ONLY": "«Already refunded elsewhere» is for card payments.",

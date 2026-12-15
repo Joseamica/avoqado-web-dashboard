@@ -14,7 +14,17 @@ export type EstadoDelPaqueteEnElFolio = {
     faltanteCents: number
     conservadoVentaCents: number
     pideCents: number
-    evidencia: Array<{ refundPaymentId: string; amountCents: number; at: string; terminal: string | null; last4: string | null }>
+    evidencia: Array<{
+      refundPaymentId: string
+      amountCents: number
+      at: string
+      terminal: string | null
+      last4: string | null
+      /** Opcionales: un SERVIDOR anterior no los manda (sin `origen` se dice «en la terminal», como siempre). */
+      origen?: 'TERMINAL' | 'POR_FUERA'
+      /** Quién la anotó (sólo `POR_FUERA`). */
+      quien?: string | null
+    }>
   }
   avisos: Array<{ id: string; amountCents: number; at: string }>
   devolucionesDelFolio: Array<{ refundPaymentId: string; amountCents: number; at: string; deLaPuerta: boolean }>
