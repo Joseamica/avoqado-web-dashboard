@@ -392,6 +392,16 @@ export interface ExtraccionesPendientes {
   enProceso: number
 }
 
+/** hz:0f68e878:D1: productos del menú que se facturan con la clave genérica 01010101 (aviso de Facturación). */
+export interface ProductosSinClaveSat {
+  total: number
+  /** Con 01010101 escrita en su propia ficha: ésa gana a la de la categoría, se cambia en cada producto (hasta 5 por nombre). */
+  enSuFicha: { total: number; productos: Array<{ id: string; nombre: string }> }
+  /** Categorías con más productos que la heredan (tope 5). */
+  categorias: Array<{ id: string; nombre: string; productos: number }>
+  sugerencia: { clave: string; descripcion: string } | null
+}
+
 // ─── Issue a CFDI for an order (Flow B — "Facturar una cuenta") ──────────────
 
 /**
@@ -929,6 +939,21 @@ export const cfdiService = {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/cfdi/extracciones-pendientes`)
     const data = response.data?.data ?? response.data
     return { total: Number(data?.total) || 0, enProceso: Number(data?.enProceso) || 0 }
+  },
+
+  async getProductosSinClaveSat(venueId: string, signal?: AbortSignal): Promise<ProductosSinClaveSat> {
+    // Lectura de fondo (Codex r7 #4): si sólo el aviso falla, no prende «Servidor no disponible» ni manda a iniciar sesión.
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/cfdi/productos-sin-clave`, { signal, deFondo: true })
+    const data = response.data?.data ?? response.data
+    return {
+      total: Number(data?.total) || 0,
+      enSuFicha: {
+        total: Number(data?.enSuFicha?.total) || 0,
+        productos: Array.isArray(data?.enSuFicha?.productos) ? data.enSuFicha.productos : [],
+      },
+      categorias: Array.isArray(data?.categorias) ? data.categorias : [],
+      sugerencia: data?.sugerencia ?? null,
+    }
   },
 
   async getCfdi(venueId: string, cfdiId: string): Promise<Cfdi> {
