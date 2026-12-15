@@ -52,6 +52,7 @@ import {
   clasesDelPaquete,
   cobroParaPorFuera,
   estaVivo,
+  aDondeVaElDinero,
   llaveNuevaTras,
   nombreDelDestino,
   nombresDeCobros,
@@ -251,11 +252,13 @@ function Devolver({
     t('pack.sheet.paymentLeft', { label: nombre, left: pesos(c.quedanVentaCents) }),
   )
   const queda = quedaAlRenglon(paquete)
-  // «Devolver más» no trae sugerido: lo que le queda al renglón. Ilimitado usado o vencido: sin sugerido (el SERVIDOR manda null).
-  const base = mas ? queda : paquete.sugeridoCents
-  const inicial = (c?: CobroDelPaquete) => (base == null || !c ? '' : aTexto(Math.min(base, queda, c.quedanVentaCents)))
+  // Lo que viene escrito es el sugerido del SERVIDOR (en «Devolver más», lo que falta), sin pasar de lo que le queda al cobro ni al renglón.
+  // Sin sugerido (0, o `null` por ilimitadas o vencido), vacío: nadie devuelve de más por aceptar lo que venía.
+  const base = paquete.sugeridoCents
+  const inicial = (c?: CobroDelPaquete) => (base == null || base <= 0 || !c ? '' : aTexto(Math.min(base, queda, c.quedanVentaCents)))
+  // Con tarjeta de la terminal no hay destino escogido de entrada: el dinero NO regresa a la tarjeta desde aquí y lo escoge una persona.
   const destinoDe = (c?: CobroDelPaquete): DestinoEfectivo | null =>
-    (c?.destinos.find(d => can(d.permisoRequerido)) ?? c?.destinos[0])?.destino ?? null
+    !c || seDevuelveEnLaTerminal(c) ? null : ((c.destinos.find(d => can(d.permisoRequerido)) ?? c.destinos[0])?.destino ?? null)
 
   const [cobroId, setCobroId] = useState(cobros[0]?.paymentId ?? '')
   const [destino, setDestino] = useState(() => destinoDe(cobros[0]))
@@ -321,13 +324,20 @@ function Devolver({
     })
 
   const importe = pesos(montoCents ?? 0)
+  // Cuando el dinero no regresa por el mismo medio, el botón lo dice («… a saldo a favor …»).
+  const adonde = cobro && destino ? aDondeVaElDinero(destino, cobro) : null
+  const para = adonde ? { to: t(`pack.sheet.toWhere.${adonde}`) } : null
   const etiqueta = mutation.isPending
     ? t('pack.sheet.refunding')
     : mas
-      ? t('pack.sheet.refundOnly', { amount: importe })
+      ? para
+        ? t('pack.sheet.refundOnlyTo', { amount: importe, ...para })
+        : t('pack.sheet.refundOnly', { amount: importe })
       : clases && clases.restantes > 0
-        ? t('pack.sheet.refundAndRetire', { amount: importe, count: clases.restantes })
-        : t('pack.sheet.refundAndRetirePack', { amount: importe })
+        ? t(para ? 'pack.sheet.refundAndRetireTo' : 'pack.sheet.refundAndRetire', { amount: importe, count: clases.restantes, ...para })
+        : para
+          ? t('pack.sheet.refundAndRetirePackTo', { amount: importe, ...para })
+          : t('pack.sheet.refundAndRetirePack', { amount: importe })
 
   return (
     <>
@@ -379,7 +389,7 @@ function Devolver({
               </div>
             )}
 
-            {cobro && cobro.destinos.length > 1 && (
+            {cobro && (cobro.destinos.length > 1 || (deLaTerminal && cobro.destinos.length > 0)) && (
               <div className="space-y-2">
                 <p className="text-sm font-medium">{t('pack.sheet.to')}</p>
                 <RadioGroup value={destino ?? ''} onValueChange={v => setDestino(v as DestinoEfectivo)}>
@@ -392,7 +402,7 @@ function Devolver({
                 </RadioGroup>
               </div>
             )}
-            {cobro && cobro.destinos.length === 1 && (
+            {cobro && cobro.destinos.length === 1 && !deLaTerminal && (
               <div className="flex items-center justify-between rounded-lg border border-input px-4 py-3 text-sm">
                 <span className="text-muted-foreground">{t('pack.sheet.to')}</span>
                 <span>{nombreDelDestino(cobro.destinos[0].destino, cobro, t)}</span>
@@ -413,8 +423,11 @@ function Devolver({
                 />
                 {clases && paquete.sugeridoCents !== null && (
                   <p className="text-xs text-muted-foreground">
-                    {t('pack.sheet.suggested', { left: clases.restantes, total: clases.total })}
+                    {t('pack.sheet.suggested', { amount: pesos(paquete.sugeridoCents), left: clases.restantes, total: clases.total })}
                   </p>
+                )}
+                {mas && base != null && base > 0 && (
+                  <p className="text-xs text-muted-foreground">{t('pack.sheet.suggestedMore', { amount: pesos(base) })}</p>
                 )}
                 {topadoPorCobro ? (
                   <p className={excede ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>

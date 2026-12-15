@@ -31,6 +31,7 @@ import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
+import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
@@ -155,6 +156,13 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
       })
     },
   })
+
+  // hz:433063d4:D18: en una venta con paquete, «por importe» topa en lo que se puede devolver sin «Devolver paquete» (lo dice el folio).
+  // Sin renglón de paquete la ruta no se pregunta (orden vacía = apagado).
+  const { data: folioDelPaquete } = useEstadoDelPaquete(
+    venueId,
+    (payment?.order?.items ?? []).some((i: any) => i.creditPackId) ? (payment?.order?.id ?? '') : '',
+  )
 
   if (!payment && !isLoading && falloDeCarga(paymentQuery)) {
     return (
@@ -333,9 +341,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
             </DropdownMenuItem>
             {linkedCustomer ? (
-              <DropdownMenuItem
-                onClick={() => abrirFichaDelCliente(linkedCustomer)}
-              >
+              <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}
               </DropdownMenuItem>
             ) : (
@@ -576,6 +582,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         onOpenChange={setRefundOpen}
         onRefunded={() => setRefundOpen(false)}
         orderHref={orderIdForCustomer ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
+        topeSinPaquete={folioDelPaquete?.topeSinPaqueteCents != null ? folioDelPaquete.topeSinPaqueteCents / 100 : undefined}
       />
 
       {/* Customer create/edit form */}

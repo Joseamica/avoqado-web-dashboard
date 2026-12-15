@@ -380,7 +380,17 @@
       "used_one": "Used {{used}} of {{total}} class",
       "used_other": "Used {{used}} of {{total}} classes",
       "amount": "Amount to refund",
-      "suggested": "suggested: {{left}} of {{total}} classes unused",
+      "suggested": "suggested: {{amount}} · {{left}} of {{total}} classes unused",
+      "suggestedMore": "suggested: {{amount}}, what is left",
+      "toWhere": {
+        "storeCredit": "to store credit",
+        "cash": "in cash",
+        "transfer": "by bank transfer"
+      },
+      "refundAndRetireTo_one": "Refund {{amount}} {{to}} and remove {{count}} class",
+      "refundAndRetireTo_other": "Refund {{amount}} {{to}} and remove {{count}} classes",
+      "refundAndRetirePackTo": "Refund {{amount}} {{to}} and remove the pack",
+      "refundOnlyTo": "Refund {{amount}} {{to}}",
       "fromPayment": "From payment",
       "paymentLeft": "{{label}} · {{left}} left",
       "paymentLeftWithTip": "{{label}} · {{left}} in sales and {{tip}} in tips left",

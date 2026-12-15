@@ -84,6 +84,17 @@ export function nombresDeCobros(
   )
 }
 
+/**
+ * A dónde va el dinero cuando NO regresa por el mismo medio (se dice en el botón): `null` si regresa como entró. Efectivo a un cobro en
+ * efectivo y transferencia a una transferencia son el mismo medio.
+ */
+export function aDondeVaElDinero(destino: DestinoEfectivo, c: CobroDelPaquete): 'storeCredit' | 'cash' | 'transfer' | null {
+  if (destino === 'SALDO_A_FAVOR') return 'storeCredit'
+  if (destino === 'GAVETA' || destino === 'EFECTIVO_ESCOGIDO') return c.metodo === 'CASH' ? null : 'cash'
+  if (destino === 'TRANSFERENCIA') return c.metodo === 'BANK_TRANSFER' ? null : 'transfer'
+  return null
+}
+
 /** El destino con su nombre: el efectivo devuelto «por el mismo medio» se dice «Efectivo». */
 export const nombreDelDestino = (destino: DestinoEfectivo, c: CobroDelPaquete, t: T) =>
   destino === 'MISMO_MEDIO' && c.metodo === 'CASH' ? t('pack.destinos.MISMO_MEDIO_CASH') : t(`pack.destinos.${destino}`)

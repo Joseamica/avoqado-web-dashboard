@@ -183,7 +183,7 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
   it('sugiere $700 con 3 de 10 usadas', () => {
     montarHoja(estado())
     expect(screen.getByText('Ya usó 3 de 10 clases')).toBeInTheDocument()
-    expect(screen.getByText('sugerido: 7 de 10 clases sin usar')).toBeInTheDocument()
+    expect(screen.getByText('sugerido: $700.00 · 7 de 10 clases sin usar')).toBeInTheDocument()
     expect(screen.getByLabelText('Importe a devolver')).toHaveValue('700.00')
     expect(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' })).toBeEnabled()
   })
@@ -407,11 +407,11 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
     })
     api.get.mockResolvedValue({ data: estado({ paquetes: [usoUna] }) })
     const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [aSaldo] })] }))
-    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 a saldo a favor y retirar 7 clases' }))
     expect(await screen.findByText(message)).toBeInTheDocument()
-    expect(await screen.findByText('sugerido: 6 de 10 clases sin usar')).toBeInTheDocument()
+    expect(await screen.findByText('sugerido: $600.00 · 6 de 10 clases sin usar')).toBeInTheDocument()
     expect(api.get).toHaveBeenCalledTimes(1)
-    await user.click(screen.getByRole('button', { name: 'Devolver $600.00 y retirar 6 clases' }))
+    await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 6 clases' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
     expect(cuerpo(1)).toMatchObject({
       amountCents: 60000,
@@ -720,7 +720,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
 
   it('10 · «Devolver paquete» no ofrece el cobro al que ya no le queda venta (sólo propina)', () => {
     montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, SOLO_PROPINA] })] }))
-    expect(screen.getAllByRole('radio')).toHaveLength(1)
+    expect(screen.getAllByRole('radio', { name: /le quedan/ })).toHaveLength(1)
     expect(screen.queryByText(/···1111/)).not.toBeInTheDocument()
   })
 
@@ -854,6 +854,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     expect(screen.getByText('Este cobro ya tiene devoluciones anotadas:')).toBeInTheDocument()
     await user.keyboard('{Escape}')
     await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+    await user.click(screen.getByRole('radio', { name: /Transferencia · le quedan/ }))
     await user.click(screen.getByRole('button', { name: /^Devolver \$/ }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
     expect(cuerpo(1).devolucionesDelFolioVistas).toEqual(['x1', 'x2'])
@@ -886,6 +887,158 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
     expect(screen.getByRole('button', { name: 'Devolver paquete' })).toBeEnabled()
     expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+  })
+
+  // H2: lo que viene escrito nunca es más de lo que toca; el texto dice el importe sugerido aunque el cobro no alcance.
+  describe('el importe que viene escrito', () => {
+    const DIEZ_Y_OCHO = { total: 18, restantes: 15 }
+    const conClases = {
+      ...paquete().compra!,
+      clases: [{ productId: 'cls-pilates', nombre: 'Pilates', total: DIEZ_Y_OCHO.total, restantes: DIEZ_Y_OCHO.restantes }],
+    }
+    const grande = (p: Partial<PaqueteDelFolio> = {}) => paquete({ totalCents: 320000, compra: conClases, sugeridoCents: 266667, ...p })
+
+    it('«Devolver paquete» con un cobro que no alcanza: trae el tope del cobro y el texto dice el sugerido completo', () => {
+      montarHoja(estado({ paquetes: [grande({ cobros: [{ ...EFECTIVO, quedanVentaCents: 200000 }] })] }))
+      expect(screen.getByLabelText('Importe a devolver')).toHaveValue('2000.00')
+      expect(screen.getByText('sugerido: $2,666.67 · 15 de 18 clases sin usar')).toBeInTheDocument()
+    })
+
+    it('«Devolver más» trae el sugerido (lo que falta), no todo lo que le queda al renglón', async () => {
+      const user = montarRenglon(
+        estado({
+          paquetes: [
+            retirado({
+              totalCents: 320000,
+              devueltoCents: 200000,
+              devolverMas: true,
+              sugeridoCents: 66667,
+              cobros: [{ ...TRANSFERENCIA, quedanVentaCents: 120000 }],
+            }),
+          ],
+        }),
+      )
+      await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+      expect(screen.getByLabelText('Importe a devolver')).toHaveValue('666.67')
+      expect(screen.getByText('sugerido: $666.67, lo que falta')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Devolver $666.67' })).toBeEnabled()
+    })
+
+    it('«Devolver más» no pasa de lo que le queda al cobro ni al renglón', async () => {
+      const user = montarRenglon(
+        estado({
+          paquetes: [
+            retirado({
+              totalCents: 320000,
+              devueltoCents: 200000,
+              devolverMas: true,
+              sugeridoCents: 66667,
+              cobros: [{ ...TRANSFERENCIA, quedanVentaCents: 30000 }],
+            }),
+          ],
+        }),
+      )
+      await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+      expect(screen.getByLabelText('Importe a devolver')).toHaveValue('300.00')
+    })
+
+    it.each([
+      ['0', 0],
+      ['null', null],
+    ])('«Devolver más» con sugerido %s: el importe viene vacío y el botón apagado', async (_n, sugeridoCents) => {
+      const user = montarRenglon(
+        estado({ paquetes: [retirado({ devueltoCents: 60000, devolverMas: true, sugeridoCents, cobros: [TRANSFERENCIA] })] }),
+      )
+      await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+      expect(screen.getByLabelText('Importe a devolver')).toHaveValue('')
+      expect(screen.queryByText(/sugerido:/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Devolver $0.00' })).toBeDisabled()
+    })
+  })
+
+  // H4: con tarjeta de la terminal no hay destino escogido de entrada, y el botón dice a dónde va el dinero si no es «por el mismo medio».
+  describe('el destino en el botón', () => {
+    const DE_LA_TERMINAL = { ...TARJETA, seDevuelveEnLaTerminal: true }
+
+    it('tarjeta de la terminal: ningún destino escogido, el botón apagado; al escoger «Saldo a favor» el botón lo dice', async () => {
+      const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [DE_LA_TERMINAL] })] }))
+      const saldo = screen.getByRole('radio', { name: 'Saldo a favor' })
+      expect(saldo).not.toBeChecked()
+      expect(screen.getByRole('button', { name: 'Devolver $600.00 y retirar 7 clases' })).toBeDisabled()
+      await user.click(saldo)
+      expect(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' })).toBeEnabled()
+    })
+
+    it('efectivo por el mismo medio o por la gaveta: sin frase; tarjeta no de la terminal con saldo: «a saldo a favor»', () => {
+      const { unmount } = render(
+        <QueryClientProvider client={cliente()}>
+          <PackRefundSheet venueId="v1" orderId="o1" orderItemId="oi-pack" estado={estado()} modo="devolver" open onOpenChange={vi.fn()} />
+        </QueryClientProvider>,
+      )
+      expect(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' })).toBeInTheDocument()
+      unmount()
+      const { unmount: otra } = render(
+        <QueryClientProvider client={cliente()}>
+          <PackRefundSheet
+            venueId="v1"
+            orderId="o1"
+            orderItemId="oi-pack"
+            estado={estado({ paquetes: [paquete({ cobros: [MAQUINA] })] })}
+            modo="devolver"
+            open
+            onOpenChange={vi.fn()}
+          />
+        </QueryClientProvider>,
+      )
+      expect(screen.getByRole('button', { name: 'Devolver $200.00 y retirar 7 clases' })).toBeInTheDocument()
+      otra()
+      montarHoja(estado({ paquetes: [paquete({ cobros: [{ ...TARJETA, seDevuelveEnLaTerminal: false }] })] }))
+      expect(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' })).toBeInTheDocument()
+    })
+
+    it('transferencia devuelta en efectivo o en transferencia, y efectivo devuelto por transferencia', async () => {
+      const aEfectivo = {
+        ...TRANSFERENCIA,
+        destinos: [
+          { destino: 'MISMO_MEDIO' as const, permisoRequerido: 'payments:refund' as const },
+          { destino: 'EFECTIVO_ESCOGIDO' as const, permisoRequerido: 'payments:refund' as const },
+        ],
+      }
+      const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [aEfectivo] })] }))
+      expect(screen.getByRole('button', { name: 'Devolver $300.00 y retirar 7 clases' })).toBeInTheDocument()
+      await user.click(screen.getByRole('radio', { name: 'Efectivo' }))
+      expect(screen.getByRole('button', { name: 'Devolver $300.00 en efectivo y retirar 7 clases' })).toBeInTheDocument()
+    })
+
+    it('efectivo devuelto por transferencia dice «por transferencia»; a una transferencia, su misma transferencia no lo dice', async () => {
+      const aTransfer = {
+        ...EFECTIVO,
+        destinos: [
+          { destino: 'MISMO_MEDIO' as const, permisoRequerido: 'payments:refund' as const },
+          { destino: 'TRANSFERENCIA' as const, permisoRequerido: 'payments:refund' as const },
+        ],
+      }
+      const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [aTransfer] })] }))
+      await user.click(screen.getByRole('radio', { name: 'Transferencia' }))
+      expect(screen.getByRole('button', { name: 'Devolver $700.00 por transferencia y retirar 7 clases' })).toBeInTheDocument()
+    })
+
+    it('«Devolver más» también lo dice, y en inglés', async () => {
+      const user = montarRenglon(
+        estado({
+          paquetes: [
+            retirado({
+              devueltoCents: 60000,
+              devolverMas: true,
+              sugeridoCents: 40000,
+              cobros: [{ ...TARJETA, seDevuelveEnLaTerminal: false, quedanVentaCents: 40000 }],
+            }),
+          ],
+        }),
+      )
+      await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+      expect(screen.getByRole('button', { name: 'Devolver $400.00 a saldo a favor' })).toBeInTheDocument()
+    })
   })
 
   // Dos cobros del mismo folio con la misma tarjeta se distinguen por su hora (y su importe, si aun así se leen igual).
@@ -1026,6 +1179,12 @@ describe('Pulidos del panel con paquetes (T27a) · en inglés', () => {
   })
   afterEach(async () => {
     await i18next.changeLanguage('es')
+  })
+
+  it('4 · el botón en inglés dice a dónde va el dinero', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [{ ...TARJETA, seDevuelveEnLaTerminal: true }] })] }))
+    await user.click(screen.getByRole('radio', { name: 'Store credit' }))
+    expect(screen.getByRole('button', { name: 'Refund $600.00 to store credit and remove 7 classes' })).toBeInTheDocument()
   })
 
   it('9 · el origen de las devoluciones previas y la etiqueta del cobro salen en inglés; lo desconocido, tal cual', () => {

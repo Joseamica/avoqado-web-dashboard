@@ -70,6 +70,11 @@ interface IssueRefundSheetProps {
    * tarjeta»): el servidor responde `409 ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS` y el aviso lleva esta liga.
    */
   orderHref?: string
+  /**
+   * hz:433063d4:D18 · En el cobro de una venta con paquete: lo más que se puede devolver de la venta SIN «Devolver paquete» (pesos), del folio
+   * (`topeSinPaqueteCents`). Sin él (SERVIDOR anterior, o sin `payments:read`), el máximo es el de siempre.
+   */
+  topeSinPaquete?: number
   open: boolean
   onOpenChange: (open: boolean) => void
   onRefunded: () => void
@@ -86,6 +91,7 @@ export function IssueRefundSheet({
   remainingSaleAmount = 0,
   remainingTipAmount = 0,
   orderHref,
+  topeSinPaquete,
   open,
   onOpenChange,
   onRefunded,
@@ -98,6 +104,8 @@ export function IssueRefundSheet({
   // hz:433063d4:D18: el renglón de un paquete no se devuelve por renglones; su dinero está apartado y sale con «Devolver paquete».
   const lineas = useMemo(() => orderItems.filter(i => !i.creditPackId), [orderItems])
   const conPaquete = lineas.length !== orderItems.length
+  // «Por importe» topa en lo que se puede devolver sin tocar el dinero del paquete.
+  const maxPorImporte = conPaquete && topeSinPaquete != null ? Math.min(maxRefundable, Math.max(0, topeSinPaquete)) : maxRefundable
 
   const [tab, setTab] = useState<Tab>('amount')
   const [itemStep, setItemStep] = useState<ItemStep>('select')
@@ -230,14 +238,25 @@ export function IssueRefundSheet({
       }
       const delServidor = textoDelServidorEnIdioma(err, tGiftCards)
       const sinConfirmar = delServidor === undefined && quedoEnDuda(err)
-      const irAlPedido: string | undefined = err?.response?.data?.code === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' ? orderHref : undefined
+      const codigo = err?.response?.data?.code
+      const irAlPedido: string | undefined = codigo === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' || codigo === 'PACK_MONEY_RESERVED' ? orderHref : undefined
+      // El dinero del paquete está apartado: dice hasta cuánto sí se puede por importe y a dónde ir (nunca «por fuera» en un cobro en efectivo).
+      const textoDelDineroDelPaquete = () =>
+        topeSinPaquete != null
+          ? t('refund.errors.packMoneyReserved', {
+              max: Currency(maxPorImporte),
+              defaultValue: 'Ese importe tocaría el dinero del paquete. Por importe puedes devolver hasta {{max}}; el paquete se devuelve en la venta, con «Devolver paquete».',
+            })
+          : t('refund.errors.packMoneyReservedNoMax', {
+              defaultValue: 'Ese importe tocaría el dinero del paquete: el paquete se devuelve en la venta, con «Devolver paquete».',
+            })
       const irAlPedidoTexto = t('refund.goToOrder', { defaultValue: 'Ver la cuenta' })
       toast({
         title: sinConfirmar
           ? t('refund.errorUnknownTitle', { defaultValue: 'Reembolso sin confirmar' })
           : t('refund.error', { defaultValue: 'No se pudo emitir el reembolso' }),
         // Los rechazos de tarjetas de regalo llegan en español con su `code`: con el panel en otro idioma, su traducción.
-        description: delServidor ?? (sinConfirmar
+        description: (codigo === 'PACK_MONEY_RESERVED' ? textoDelDineroDelPaquete() : undefined) ?? delServidor ?? (sinConfirmar
           ? t('refund.errors.unknown', { defaultValue: 'No supimos si se emitió el reembolso. Si lo intentas otra vez en esta misma ventana, no se duplica. Si la cierras, revisa los reembolsos de este pago antes de hacer otro.' })
           : err?.response?.status === 403
             ? t('refund.errors.forbidden', { defaultValue: 'No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio.' })
@@ -274,7 +293,7 @@ export function IssueRefundSheet({
   const canFinalConfirm =
     !!reason &&
     (tab === 'amount'
-      ? parsedAmount > 0 && cabeEnCentavos(parsedAmount, maxRefundable)
+      ? parsedAmount > 0 && cabeEnCentavos(parsedAmount, maxPorImporte)
       : itemsCanProceedSelect)
 
   const onNextFromSelect = () => {
@@ -368,7 +387,15 @@ export function IssueRefundSheet({
         <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
           {conPaquete && (tab === 'amount' || itemStep === 'select') && (
             <p className="text-sm text-muted-foreground">
-              {t('refund.items.packNote', { defaultValue: 'Lo del paquete se devuelve con «Devolver paquete»' })}
+              {t('refund.items.packNote', { defaultValue: 'Lo del paquete se devuelve en la venta, con «Devolver paquete»' })}
+              {orderHref && (
+                <>
+                  {' '}
+                  <Link to={orderHref} className="underline underline-offset-2 hover:text-foreground">
+                    {t('refund.items.packNoteLink', { defaultValue: 'Ir a la venta' })}
+                  </Link>
+                </>
+              )}
             </p>
           )}
           {tab === 'items' && itemStep === 'select' && (
@@ -411,12 +438,12 @@ export function IssueRefundSheet({
             <AmountBody
               amountStr={amountStr}
               onAmountChange={setAmountStr}
-              maxRefundable={maxRefundable}
+              maxRefundable={maxPorImporte}
               methodLabel={methodLabel}
               reason={reason}
               onReasonChange={setReason}
               reasons={reasons}
-              overLimit={!cabeEnCentavos(parsedAmount, maxRefundable)}
+              overLimit={!cabeEnCentavos(parsedAmount, maxPorImporte)}
               paymentTipAmount={paymentTipAmount}
               includeTip={includeTip}
               onIncludeTipChange={setIncludeTip}

@@ -58,7 +58,7 @@ describe('IssueRefundSheet · renglón del paquete', () => {
 
   it('por renglones no ofrece el paquete y dice «Lo del paquete se devuelve con «Devolver paquete»»', () => {
     abrir([PAQUETE, SHAKE])
-    expect(screen.getByText('Lo del paquete se devuelve con «Devolver paquete»')).toBeInTheDocument()
+    expect(screen.getByText('Lo del paquete se devuelve en la venta, con «Devolver paquete»')).toBeInTheDocument()
     expect(screen.queryByText('Paquete 10 clases')).not.toBeInTheDocument()
     expect(screen.getByText('Shake de fresa')).toBeInTheDocument()
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
@@ -74,7 +74,7 @@ describe('IssueRefundSheet · renglón del paquete', () => {
     abrir([PAQUETE])
     expect(screen.getByRole('button', { name: 'Reembolsar productos' })).toBeDisabled()
     expect(screen.getByRole('textbox')).toBeInTheDocument()
-    expect(screen.getByText('Lo del paquete se devuelve con «Devolver paquete»')).toBeInTheDocument()
+    expect(screen.getByText('Lo del paquete se devuelve en la venta, con «Devolver paquete»')).toBeInTheDocument()
   })
 
   it('refundableItemsFromOrder conserva creditPackId', () => {
@@ -98,7 +98,7 @@ describe('IssueRefundSheet · renglón del paquete', () => {
 
   it('regresión · sin paquete: todos los renglones se ofrecen y no sale la nota', () => {
     abrir([SHAKE, OTRO_IMPORTE])
-    expect(screen.queryByText('Lo del paquete se devuelve con «Devolver paquete»')).not.toBeInTheDocument()
+    expect(screen.queryByText('Lo del paquete se devuelve en la venta, con «Devolver paquete»')).not.toBeInTheDocument()
     expect(screen.getAllByRole('checkbox')).toHaveLength(2)
   })
 })

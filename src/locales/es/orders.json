@@ -381,7 +381,17 @@
       "used_one": "Ya usó {{used}} de {{total}} clase",
       "used_other": "Ya usó {{used}} de {{total}} clases",
       "amount": "Importe a devolver",
-      "suggested": "sugerido: {{left}} de {{total}} clases sin usar",
+      "suggested": "sugerido: {{amount}} · {{left}} de {{total}} clases sin usar",
+      "suggestedMore": "sugerido: {{amount}}, lo que falta",
+      "toWhere": {
+        "storeCredit": "a saldo a favor",
+        "cash": "en efectivo",
+        "transfer": "por transferencia"
+      },
+      "refundAndRetireTo_one": "Devolver {{amount}} {{to}} y retirar {{count}} clase",
+      "refundAndRetireTo_other": "Devolver {{amount}} {{to}} y retirar {{count}} clases",
+      "refundAndRetirePackTo": "Devolver {{amount}} {{to}} y retirar el paquete",
+      "refundOnlyTo": "Devolver {{amount}} {{to}}",
       "fromPayment": "Del cobro",
       "paymentLeft": "{{label}} · le quedan {{left}}",
       "paymentLeftWithTip": "{{label}} · le quedan {{left}} de venta y {{tip}} de propina",

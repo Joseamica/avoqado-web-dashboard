@@ -797,7 +797,9 @@
     "errorUnknownTitle": "Refund not confirmed",
     "errors": {
       "unknown": "We don't know if the refund went through. Trying again in this same window won't duplicate it. If you close it, check this payment's refunds before making another one.",
-      "forbidden": "You don't have permission to issue refunds. Ask whoever manages the business."
+      "forbidden": "You don't have permission to issue refunds. Ask whoever manages the business.",
+      "packMoneyReserved": "That amount would touch the pack's money. By amount you can refund up to {{max}}; the pack is refunded on the order, with «Refund pack».",
+      "packMoneyReservedNoMax": "That amount would touch the pack's money: the pack is refunded on the order, with «Refund pack»."
     },
     "reasons": {
       "RETURNED_GOODS": "Returned goods",
@@ -837,7 +839,8 @@
       "includeTip": "Include tip in the refund",
       "includeTipOn": "The payment's tip is refunded too.",
       "includeTipOff": "Only the items are refunded; the server's tip stays untouched.",
-      "packNote": "The pack is refunded with «Refund pack»"
+      "packNote": "The pack is refunded on the order, with «Refund pack»",
+      "packNoteLink": "Go to the order"
     },
     "amount": {
       "heading": "Select the amount to refund",
