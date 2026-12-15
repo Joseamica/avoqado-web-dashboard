@@ -174,7 +174,9 @@
       "readOnly": "Vous devez avoir la permission de modifier les paramètres de l'établissement.",
       "errorTitle": "Modification non enregistrée",
       "permissionError": "Vous n’avez pas l’autorisation de modifier ce réglage.",
-      "saveError": "Une erreur est survenue lors de l’enregistrement."
+      "saveError": "Une erreur est survenue lors de l’enregistrement.",
+      "unconfirmedTitle": "Nous n’avons pas pu confirmer la modification",
+      "unconfirmedDescription": "La connexion a été perdue. Une fois rétablie, rechargez la page et vérifiez l’interrupteur."
     },
     "documents": {
       "title": "Documentation Fiscale",

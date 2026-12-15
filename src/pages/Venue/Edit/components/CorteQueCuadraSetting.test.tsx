@@ -135,6 +135,26 @@ describe('CorteQueCuadraSetting', () => {
     expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.corteQueCuadra.errorTitle' }))
   })
 
+  it('🔴 r9 #5: un error atrasado regresa a lo ÚLTIMO que se leyó del servidor, no a como estaba antes del toque', async () => {
+    let fallar: (e: unknown) => void = () => {}
+    mockPut.mockReturnValueOnce(new Promise((_, r) => (fallar = r)))
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const pintar = (storedSetting: boolean, syncedAt: number) => (
+      <QueryClientProvider client={queryClient}>
+        <CorteQueCuadraSetting venueId="venue-1" storedSetting={storedSetting} syncedAt={syncedAt} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(pintar(false, 1))
+    const toggle = screen.getByRole('switch', { name: 'edit.corteQueCuadra.switchLabel' })
+    fireEvent.click(toggle)
+    // Una lectura ya lo confirma prendido; la respuesta del guardado se pierde y tampoco se puede volver a leer.
+    rerender(pintar(true, 2))
+    fallar(new Error('Network Error'))
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.corteQueCuadra.unconfirmedTitle' })))
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(toggle).toBeChecked()
+  })
+
   it('revierte el switch si el PUT falla', async () => {
     mockPut.mockRejectedValueOnce({ response: { status: 500 } })
     renderSetting(false)

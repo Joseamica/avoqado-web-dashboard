@@ -247,7 +247,7 @@
       "permissionError": "No tienes permiso para cambiar esta configuración.",
       "saveError": "Ocurrió un error al guardar la configuración.",
       "unconfirmedTitle": "No pudimos confirmar el cambio",
-      "unconfirmedDescription": "Se perdió la conexión. Revisa el interruptor: ya muestra cómo quedó guardado."
+      "unconfirmedDescription": "Se perdió la conexión. Cuando vuelva, recarga la página y revisa cómo quedó el interruptor."
     },
     "discountReasons": {
       "title": "Pedir motivo en los descuentos",

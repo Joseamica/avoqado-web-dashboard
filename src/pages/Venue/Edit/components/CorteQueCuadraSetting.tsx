@@ -14,11 +14,6 @@ interface CorteQueCuadraSettingProps {
   syncedAt?: number
 }
 
-interface ToggleVariables {
-  next: boolean
-  previous: boolean
-}
-
 /**
  * hz:80ad6cb1:D1 «Corte que cuadra con el banco».
  *
@@ -43,7 +38,7 @@ export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: Cort
   const canUpdate = can('venues:update')
 
   const toggle = useMutation({
-    mutationFn: async ({ next }: ToggleVariables) => {
+    mutationFn: async (next: boolean) => {
       await api.put(`/api/v1/dashboard/venues/${venueId}/settings`, {
         corteQueCuadraEnabled: next,
       })
@@ -58,9 +53,10 @@ export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: Cort
       // volvía a prender después de que otro administrador lo apagó). Releer ya no borra lo escrito en Ajustes: el formulario sólo
       // se reinicia si cambió uno de sus campos (r7 #5).
     },
-    onError: (error: any, variables) => {
-      // El switch vuelve a donde estaba mientras llega la lectura del servidor (abajo), que dice cómo quedó de verdad.
-      setEnabled(variables.previous)
+    onError: (error: any) => {
+      // El switch regresa a lo último que se leyó del servidor, no a como estaba antes del toque: una lectura pudo llegar mientras tanto
+      // y la de abajo puede fallar (Codex r9 #5).
+      setEnabled(storedSetting)
       // Sin respuesta (red caída o respuesta perdida) no se sabe si se guardó: no se dice «no se guardó» (Codex r8 #6).
       if (!error?.response) {
         toast({
@@ -85,9 +81,8 @@ export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: Cort
   const handleCheckedChange = (next: boolean) => {
     if (!canUpdate || toggle.isPending) return
 
-    const previous = enabled
     setEnabled(next)
-    toggle.mutate({ next, previous })
+    toggle.mutate(next)
   }
 
   return (
