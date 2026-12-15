@@ -187,7 +187,7 @@ const LECTURAS: [RegExp, unknown][] = [
     /inventory\/auto-reorder/,
     { config: { enabled: true, dailyCapMxn: 500, minUrgency: 'HIGH' }, hasDeliveryAddress: true, preview: { items: [] } },
   ],
-  [/raw-materials\/rm1\/presentations/, { data: [{ name: 'Caja', factorToBase: 12 }] }],
+  [/raw-materials\/rm1\/presentations/, { data: [{ name: 'Caja', factorToBase: 12, isPurchase: true, isDefaultOut: false }] }],
   [/payment-links\/settings/, { ...DEFAULT_PAYMENT_LINK_SETTINGS, merchantPolicies: 'Sin devoluciones', notifyOnPaid: false }],
   [/payment-links\/branding/, { ...DEFAULT_PAYMENT_LINK_BRANDING, buttonColor: '#123456', showLogo: false }],
   [/birthday-automation/, { data: { automation: { id: 'a1', status: 'ACTIVE', subject: 'Feliz día', contentBlocks: [], daysBefore: 3 } } }],
@@ -343,8 +343,8 @@ const CASOS: Caso[] = [
     },
     conservaLoReal: cuerpo =>
       expect(cuerpo.presentations).toEqual([
-        { name: 'Caja', factorToBase: 12 },
-        { name: 'Bolsa', factorToBase: 6 },
+        { name: 'Caja', factorToBase: 12, isPurchase: true, isDefaultOut: false },
+        { name: 'Bolsa', factorToBase: 6, isPurchase: false, isDefaultOut: false },
       ]),
   },
   {
