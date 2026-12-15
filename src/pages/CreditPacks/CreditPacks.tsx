@@ -128,7 +128,8 @@ export default function CreditPacks() {
     let result = packsData || []
     if (statusFilter.length > 0) {
       result = result.filter(p => {
-        const status = p.active ? 'active' : 'inactive'
+        // hz:3a184f5b:D5 (Codex r7 #2): prendido pero frenado por una clase ya no es «A la venta».
+        const status = !p.active ? 'inactive' : (p.clasesSinPaquetes?.length ?? 0) > 0 ? 'notSold' : 'active'
         return statusFilter.includes(status)
       })
     }
@@ -148,6 +149,7 @@ export default function CreditPacks() {
   const statusOptions = useMemo(
     () => [
       { value: 'active', label: t('status.onSale', { defaultValue: 'A la venta' }) },
+      { value: 'notSold', label: t('notSold.label') },
       { value: 'inactive', label: t('status.offSale', { defaultValue: 'No disponible' }) },
     ],
     [t],
@@ -156,6 +158,7 @@ export default function CreditPacks() {
   const statusLabels = useMemo(
     () => ({
       active: t('status.onSale', { defaultValue: 'A la venta' }),
+      notSold: t('notSold.label'),
       inactive: t('status.offSale', { defaultValue: 'No disponible' }),
     }),
     [t],

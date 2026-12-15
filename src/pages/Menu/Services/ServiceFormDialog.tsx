@@ -262,7 +262,8 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
-      queryClient.invalidateQueries({ queryKey: ['credit-packs', venueId] }) // hz:3a184f5b:D5: «No se vende» al día (Codex r6 #3)
+      // hz:3a184f5b:D5: «No se vende» al día; 'all' también cancela la lectura que arrancó antes de guardar (Codex r6 #3, r7 #1).
+      queryClient.invalidateQueries({ queryKey: ['credit-packs', venueId], refetchType: 'all' })
       toast({
         title: t('services.toasts.saved'),
         description: t('services.toasts.createdDesc'),
