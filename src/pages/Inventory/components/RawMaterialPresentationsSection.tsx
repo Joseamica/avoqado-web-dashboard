@@ -23,6 +23,8 @@ const UNIDADES_DE_PESO = new Set(['MILLIGRAM', 'GRAM', 'KILOGRAM', 'TON', 'OUNCE
 
 interface PresentationRow {
   name: string
+  /** El nombre guardado, o `undefined` si es nueva: al renombrar viaja como `previousName`. */
+  savedName?: string
   /** Clearable: vacío mientras el usuario escribe (regla de inputs numéricos). */
   factorToBase: number | undefined
   /** «Empaque vacío» (CEDIS): lo que pesa el empaque solo, en la unidad base. Vacío = sin empaque. */
@@ -71,6 +73,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       setRows(
         saved.map(p => ({
           name: p.name,
+          savedName: p.name,
           factorToBase: Number(p.factorToBase),
           tareWeight: taraGuardada(p.tareWeight),
           isPurchase: p.isPurchase,
@@ -83,6 +86,8 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
     mutationFn: (presentations: RawMaterialPresentationInput[]) => setRawMaterialPresentations(venueId, rawMaterialId, presentations),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
+      // Renombrar también cambia el nombre en las facturas pendientes.
+      queryClient.invalidateQueries({ queryKey: ['supplier-invoice-inbox', venueId] })
       toast({ title: t('presentations.saved'), variant: 'default' })
     },
     onError: (error: any) => {
@@ -131,6 +136,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
     mutation.mutate(
       rows.map(row => ({
         name: row.name.trim(),
+        ...(row.savedName && row.savedName !== row.name.trim() ? { previousName: row.savedName } : {}),
         factorToBase: row.factorToBase as number,
         // Un insumo por pieza no lleva el campo (el SERVIDOR conserva lo que hubiera); por peso, vacío = sin empaque.
         ...(porPeso ? { tareWeight: row.tareWeight ?? null } : {}),

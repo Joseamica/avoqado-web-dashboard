@@ -92,7 +92,7 @@ describe('RawMaterialPresentationsSection · empaque vacío', () => {
     expect(setPresentations.mock.calls[0][2]).toEqual([{ name: 'caja', factorToBase: 300, isPurchase: true, isDefaultOut: false }])
   })
 
-  it('renombrar una y agregar otra conserva cuál es la de compra y cuál la de salida (hz:5e629f81:D2)', async () => {
+  it('renombrar una y agregar otra conserva sus marcas y manda el nombre de antes (hz:5e629f81:D2, hz:2f62da98:D2)', async () => {
     getPresentations.mockResolvedValue([
       { ...caja(null), factorToBase: '360' },
       { ...caja(null), id: 'p2', name: 'cono', factorToBase: '30', isPurchase: false, isDefaultOut: true },
@@ -106,7 +106,7 @@ describe('RawMaterialPresentationsSection · empaque vacío', () => {
     guardar()
     await waitFor(() => expect(setPresentations).toHaveBeenCalled())
     expect(setPresentations.mock.calls[0][2]).toEqual([
-      { name: 'caja grande', factorToBase: 360, isPurchase: true, isDefaultOut: false },
+      { name: 'caja grande', previousName: 'caja', factorToBase: 360, isPurchase: true, isDefaultOut: false },
       { name: 'cono', factorToBase: 30, isPurchase: false, isDefaultOut: true },
       { name: 'medio cono', factorToBase: 15, isPurchase: false, isDefaultOut: false },
     ])

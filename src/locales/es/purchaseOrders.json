@@ -542,7 +542,6 @@
       "purchaseUnit": "Unidad o presentación del proveedor",
       "chooseUnit": "Elige la unidad o presentación",
       "presentationHint": "Para cajas, paquetes u otras presentaciones, configura su equivalencia en el insumo antes de recibir.",
-      "tooManyDecimals": "esta factura daría más de 3 decimales; ajusta su equivalencia en el insumo",
       "searchInvoices": "Buscar por proveedor, RFC, folio o UUID",
       "page": "Página {{page}} de {{pages}} · {{total}} facturas",
       "received": "Inventario recibido",

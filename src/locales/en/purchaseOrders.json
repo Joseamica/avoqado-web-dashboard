@@ -542,7 +542,6 @@
       "purchaseUnit": "Supplier unit or presentation",
       "chooseUnit": "Choose a unit or presentation",
       "presentationHint": "For boxes, packs or other presentations, configure the raw material’s conversion before receiving.",
-      "tooManyDecimals": "this invoice would give more than 3 decimals; adjust its conversion in the raw material",
       "searchInvoices": "Search supplier, tax ID, invoice number or UUID",
       "page": "Page {{page}} of {{pages}} · {{total}} invoices",
       "received": "Inventory received",
