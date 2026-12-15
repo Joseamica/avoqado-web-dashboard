@@ -200,7 +200,8 @@
       "send": "Enviar a Proveedor",
       "receive": "Recibir Orden",
       "cancel": "Cancelar Orden"
-    }
+    },
+    "closedNote": "pediste {{original}} ({{cerrado}} cerrado)"
   },
   "actions": {
     "edit": "Editar",
@@ -314,7 +315,9 @@
     "receiveRepeatedConfirm": "Sí, llegaron otras",
     "receiveUnknownTitle": "No supimos si se guardó",
     "receiveUnknown": "Así quedó la orden: revisa «Recibido». Si no aparece lo que capturaste, vuelve a capturarlo; no se suma dos veces.",
-    "receiveUnknownNoReload": "Tampoco se pudo cargar cómo quedó la orden. Cuando vuelva la conexión, recarga la página y revisa «Recibido»; si no aparece lo que capturaste, vuelve a capturarlo. No se suma dos veces."
+    "receiveUnknownNoReload": "Tampoco se pudo cargar cómo quedó la orden. Cuando vuelva la conexión, recarga la página y revisa «Recibido»; si no aparece lo que capturaste, vuelve a capturarlo. No se suma dos veces.",
+    "closeRemaining": "Cerrar lo que falta",
+    "closeRemainingSaveFirst": "Guarda primero lo que capturaste"
   },
   "items": {
     "count_one": "{{count}} renglón",
@@ -483,7 +486,8 @@
       "targetPlaceholder": "Elige…",
       "confirm": "Confirmar",
       "learnedTitle": "Renglón identificado",
-      "learnedDesc": "La próxima factura de este proveedor lo reconocerá sola."
+      "learnedDesc": "La próxima factura de este proveedor lo reconocerá sola.",
+      "toReview": "Por revisar"
     },
     "receipt": {
       "identify": "Identificar renglón y unidad",
@@ -562,5 +566,27 @@
     "cancelReason": "Borrador automático cancelado antes de enviar",
     "page_one": "Página {{page}} de {{pages}} · {{count}} orden",
     "page_other": "Página {{page}} de {{pages}} · {{count}} órdenes"
+  },
+  "closeRemaining": {
+    "title": "Cerrar lo que falta",
+    "description": "Usa esto cuando el proveedor ya no va a mandar lo que falta. La orden se queda con lo que sí llegó.",
+    "arrived": "{{nombre}} · llegaron {{recibido}} de {{pedido}} {{unidad}}",
+    "nothingArrived": "{{nombre}} · no llegó nada",
+    "discarded": "{{nombre}} · {{estado}} · no se paga",
+    "damaged": "Dañado",
+    "notProcessed": "No se tramitará",
+    "closes_one": "se cierra {{count}} {{unidad}}",
+    "closes_other": "se cierran {{count}} {{unidad}}",
+    "total": "Total de la orden: {{antes}} → {{despues}}",
+    "calculating": "Calculando…",
+    "previewError": "No se pudo calcular cómo queda la orden.",
+    "retry": "Volver a intentar",
+    "confirm": "Cerrar lo que falta",
+    "unconfirmed": "No se pudo confirmar el cierre. Vuelve a intentar.",
+    "error": "No se pudo cerrar lo que falta.",
+    "done": "Listo: la orden quedó en {{total}}.",
+    "closedColumn": "Cantidad cerrada",
+    "discardedNote": "Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total.",
+    "offline": "Sin conexión: no se envió el cierre. Vuelve a intentar."
   }
 }

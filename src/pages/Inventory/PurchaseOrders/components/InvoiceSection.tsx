@@ -31,6 +31,8 @@ import { purchaseOrderInvoiceService, type InvoiceMatchStatus, type PurchaseOrde
 interface Props {
   venueId: string
   purchaseOrderId: string
+  /** Renglones de la orden con lo pedido en 0 (hz:5e629f81:D1): una línea ligada a uno de ellos no «casa». */
+  renglonesEnCero?: ReadonlySet<string>
 }
 
 const STATUS_TONE: Record<InvoiceMatchStatus, 'ok' | 'warn'> = {
@@ -55,7 +57,7 @@ export function InvoiceSection(props: Props) {
   )
 }
 
-function InvoiceSectionBody({ venueId, purchaseOrderId }: Props) {
+function InvoiceSectionBody({ venueId, purchaseOrderId, renglonesEnCero }: Props) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const { formatCalendarDate: formatDate } = useVenueDateTime()
   const { toast } = useToast()
@@ -151,7 +153,14 @@ function InvoiceSectionBody({ venueId, purchaseOrderId }: Props) {
         ) : (
           <ul className="space-y-3">
             {invoices.map(invoice => (
-              <InvoiceRow key={invoice.id} venueId={venueId} invoice={invoice} formatDate={formatDate} t={t} />
+              <InvoiceRow
+                key={invoice.id}
+                venueId={venueId}
+                invoice={invoice}
+                formatDate={formatDate}
+                t={t}
+                renglonesEnCero={renglonesEnCero}
+              />
             ))}
           </ul>
         )}
@@ -165,11 +174,13 @@ export function InvoiceRow({
   invoice,
   formatDate,
   t,
+  renglonesEnCero,
 }: {
   venueId: string
   invoice: PurchaseOrderInvoice
   formatDate: (d: string) => string
   t: (key: string, opts?: Record<string, unknown>) => string
+  renglonesEnCero?: ReadonlySet<string>
 }) {
   const { can } = useAccess()
   const { fullBasePath } = useCurrentVenue()
@@ -247,7 +258,12 @@ export function InvoiceRow({
         {invoice.purchaseOrderId && <Link className="text-sm underline" to={`${fullBasePath}/inventory/purchase-orders/${invoice.purchaseOrderId}`}>{t('invoices.receipt.openOrder')}</Link>}
       </div>}
       {reviewing && <InvoiceInventoryDialog venueId={venueId} invoice={invoice} onClose={() => setReviewing(false)} />}
-      <InvoiceLines venueId={venueId} invoice={invoice} editable={can('inventory:update') && !invoice.inventoryPreparedAt && !invoice.inventoryReceivedAt} />
+      <InvoiceLines
+        venueId={venueId}
+        invoice={invoice}
+        editable={can('inventory:update') && !invoice.inventoryPreparedAt && !invoice.inventoryReceivedAt}
+        renglonesEnCero={renglonesEnCero}
+      />
     </li>
   )
 }

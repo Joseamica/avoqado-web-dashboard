@@ -32,6 +32,8 @@ export interface InvoiceMatchNotes {
 export interface PurchaseOrderInvoiceLine {
   id: string
   purchaseOrderItemId: string | null
+  /** Cuánto quedó pedido del renglón ligado (sólo en la bandeja): en 0 se cerró sin que llegara nada (hz:5e629f81:D1). */
+  purchaseOrderItem?: { quantityOrdered: string | number } | null
   /** Qué ES el renglón (fase 2): insumo O producto. Ambos null = pendiente de identificar. */
   rawMaterialId: string | null
   productId: string | null

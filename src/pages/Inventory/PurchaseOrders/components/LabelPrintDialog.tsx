@@ -22,6 +22,13 @@ interface LabelPrintDialogProps {
 
 type SelectionMode = 'order' | 'category'
 
+/** Todos los renglones con lo que se pidió. Llega en texto (Decimal); un renglón en 0 (lo que falta se cerró sin que llegara nada)
+ *  no lleva etiqueta (hz:5e629f81:D1). */
+const precarga = (order: PurchaseOrder): Record<string, number> =>
+  Object.fromEntries(order.items.filter(i => Number(i.quantityOrdered) > 0).map(i => [i.id, Number(i.quantityOrdered)]))
+// Qué se precarga: cambia sólo si cambian los renglones o lo pedido (no con una nota guardada, Codex r5 #3).
+const firmaDeLoPedido = (order: PurchaseOrder) => order.items.map(i => `${i.id}:${Number(i.quantityOrdered)}`).join('|')
+
 export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }: LabelPrintDialogProps) {
   const { t } = useTranslation('purchaseOrders')
   const { t: tCommon } = useTranslation('common')
@@ -44,14 +51,16 @@ export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }:
 
   // Selection state
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('order')
-  const [selectedItems, setSelectedItems] = useState<Record<string, number>>(() => {
-    // Pre-select all items with their ordered quantities
-    const initial: Record<string, number> = {}
-    purchaseOrder.items.forEach(item => {
-      initial[item.id] = item.quantityOrdered
-    })
-    return initial
-  })
+  const [selectedItems, setSelectedItems] = useState(() => precarga(purchaseOrder))
+  // El diálogo vive montado en la ficha: la selección sale de la orden VIGENTE al abrirse (pudo cerrarse lo que faltaba desde que
+  // se montó, Codex r3 #7) y otra vez si lo pedido cambia con el diálogo abierto (r4 #6; otro cambio de la orden respeta lo que se
+  // eligió a mano, r5 #3). Ajuste durante el render, como `useLlaveDeLaVentana`.
+  const firma = firmaDeLoPedido(purchaseOrder)
+  const [visto, setVisto] = useState({ open, firma })
+  if (open !== visto.open || (open && firma !== visto.firma)) {
+    setVisto({ open, firma })
+    if (open) setSelectedItems(precarga(purchaseOrder))
+  }
 
   // Calculate total labels
   const totalLabels = useMemo(() => {
@@ -114,7 +123,7 @@ export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }:
       } else {
         return {
           ...prev,
-          [itemId]: item.quantityOrdered,
+          [itemId]: Number(item.quantityOrdered),
         }
       }
     })
@@ -139,11 +148,6 @@ export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }:
       itemName: true,
       unitAbbr: true,
     })
-    const initial: Record<string, number> = {}
-    purchaseOrder.items.forEach(item => {
-      initial[item.id] = item.quantityOrdered
-    })
-    setSelectedItems(initial)
   }
 
   const handleClose = () => {

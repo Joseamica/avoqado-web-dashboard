@@ -33,7 +33,8 @@ export const datosParaDuplicar = (po: PurchaseOrder) => ({
     productId: item.product?.id,
     rawMaterial: item.rawMaterial,
     product: item.product,
-    quantityOrdered: item.quantityOrdered,
+    // Lo pedido al principio: «Cerrar lo que falta» lo bajó a lo que llegó, y la copia es para volver a pedir (hz:5e629f81:D1).
+    quantityOrdered: item.quantityOrderedOriginal ?? item.quantityOrdered,
     unit: item.unit,
     unitPrice: item.unitPrice,
     // Cantidad y precio van EN la presentación: sin ella, «2 cajas de 12» se copiaba como 2 piezas.

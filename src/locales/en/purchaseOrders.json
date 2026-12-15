@@ -200,7 +200,8 @@
       "send": "Send to Supplier",
       "receive": "Receive Order",
       "cancel": "Cancel Order"
-    }
+    },
+    "closedNote": "you ordered {{original}} ({{cerrado}} closed)"
   },
   "actions": {
     "edit": "Edit",
@@ -314,7 +315,9 @@
     "receiveRepeatedConfirm": "Yes, more arrived",
     "receiveUnknownTitle": "We couldn't confirm it was saved",
     "receiveUnknown": "Here's the order as it is now: check «Received». If what you entered isn't there, enter it again; it won't be counted twice.",
-    "receiveUnknownNoReload": "We also couldn't load the order. When you're back online, reload the page and check «Received»; if what you entered isn't there, enter it again. It won't be counted twice."
+    "receiveUnknownNoReload": "We also couldn't load the order. When you're back online, reload the page and check «Received»; if what you entered isn't there, enter it again. It won't be counted twice.",
+    "closeRemaining": "Close what is missing",
+    "closeRemainingSaveFirst": "Save what you entered first"
   },
   "items": {
     "count_one": "{{count}} item",
@@ -483,7 +486,8 @@
       "targetPlaceholder": "Pick…",
       "confirm": "Confirm",
       "learnedTitle": "Line identified",
-      "learnedDesc": "The next invoice from this supplier will recognize it on its own."
+      "learnedDesc": "The next invoice from this supplier will recognize it on its own.",
+      "toReview": "To review"
     },
     "receipt": {
       "identify": "Identify item and unit",
@@ -562,5 +566,27 @@
     "cancelReason": "Automatic draft cancelled before sending",
     "page_one": "Page {{page}} of {{pages}} · {{count}} order",
     "page_other": "Page {{page}} of {{pages}} · {{count}} orders"
+  },
+  "closeRemaining": {
+    "title": "Close what is missing",
+    "description": "Use this when the supplier won't send what is missing. The order keeps what did arrive.",
+    "arrived": "{{nombre}} · {{recibido}} of {{pedido}} {{unidad}} arrived",
+    "nothingArrived": "{{nombre}} · nothing arrived",
+    "discarded": "{{nombre}} · {{estado}} · won't be paid",
+    "damaged": "Damaged",
+    "notProcessed": "Won't be processed",
+    "closes_one": "{{count}} {{unidad}} closed",
+    "closes_other": "{{count}} {{unidad}} closed",
+    "total": "Order total: {{antes}} → {{despues}}",
+    "calculating": "Calculating…",
+    "previewError": "Couldn't calculate how the order ends up.",
+    "retry": "Try again",
+    "confirm": "Close what is missing",
+    "unconfirmed": "Couldn't confirm the closing. Try again.",
+    "error": "Couldn't close what is missing.",
+    "done": "Done: the order now totals {{total}}.",
+    "closedColumn": "Closed quantity",
+    "discardedNote": "Anything marked Damaged or Won't be processed is closed too and stops counting in the total.",
+    "offline": "No connection: the closing wasn't sent. Try again."
   }
 }
