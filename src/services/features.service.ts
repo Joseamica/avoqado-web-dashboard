@@ -135,7 +135,13 @@ export const downloadInvoice = async (venueId: string, invoiceId: string): Promi
 
 /** Why the owner cancels (spec §4.4). Mirrors the server's CANCELLATION_REASONS by exact name. */
 export type CancellationReason =
-  'TOO_EXPENSIVE' | 'UNUSED' | 'MISSING_FEATURES' | 'TOO_COMPLEX' | 'SWITCHED_SERVICE' | 'TEMPORARY' | 'OTHER'
+  | 'TOO_EXPENSIVE'
+  | 'UNUSED'
+  | 'MISSING_FEATURES'
+  | 'TOO_COMPLEX'
+  | 'SWITCHED_SERVICE'
+  | 'TEMPORARY'
+  | 'OTHER'
 export interface CancellationInput {
   reason?: CancellationReason
   comment?: string
@@ -390,6 +396,47 @@ export interface SeatStatus {
   current: number
   allowed: boolean
   exempt: boolean
+  /**
+   * Quienes el tope apagó y la dueña puede volver a activar (hz:4f44541a:D13). Opcional: un SERVIDOR anterior no lo manda.
+   * `people` trae hasta 20, las apagadas al último primero; `total` es el número real.
+   */
+  suspendedByCap?: {
+    total: number
+    people: SeatCapSuspendedPerson[]
+  }
+  /** Cuándo empezó el SERVIDOR esta lectura: de dos, manda la más nueva (Codex c12). Opcional: un SERVIDOR anterior no la manda. */
+  readAt?: string
+}
+
+export interface SeatCapSuspendedPerson {
+  id: string
+  firstName: string
+  lastName: string
+  role: string
+  since: string | null
+}
+
+/** Por qué alguien de la lista no volvió: no cupo en el plan, tiene un puesto mayor, o ya no estaba apagada. */
+export type SeatCapNotRestoredReason = 'NO_ROOM' | 'OUT_OF_REACH' | 'NOT_SUSPENDED'
+
+/**
+ * «Volver a activarlas»: el SERVIDOR prende sólo a las personas de la lista que caben en el plan y no tienen un puesto mayor
+ * al de quien toca. Devuelve a quiénes prendió y, de las demás, por qué no (lo vio al escribir, con sus candados).
+ */
+export const reactivateSeatCapSuspended = async (
+  venueId: string,
+  staffVenueIds: string[],
+): Promise<{
+  restored: string[]
+  notRestored?: { id: string; reason: SeatCapNotRestoredReason }[]
+  cap: number | null
+  remaining: number
+  /** Cómo quedó el cupo justo después de escribir (parada 4: una sola fuente). Opcional: un SERVIDOR anterior no lo manda. */
+  seatStatus?: SeatStatus
+}> => {
+  // Con tope (Codex c8 #1): un SERVIDOR colgado no deja la ventana «Volviendo a activar…» abierta para siempre.
+  const response = await api.post(`/api/v1/dashboard/venues/${venueId}/team/seat-cap/reactivate`, { staffVenueIds }, { timeout: 30_000 })
+  return response.data.data
 }
 
 /**
@@ -420,7 +467,8 @@ export interface DowngradePreview {
 
 /** Get the venue's seat-cap status (drives the invite paywall). */
 export const getVenueSeatStatus = async (venueId: string): Promise<SeatStatus> => {
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/seat-status`)
+  // Con tope: una lectura colgada no se queda como la vigente; al volver a Equipo o a la pestaña se pide otra (Codex c14 #1).
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/seat-status`, { timeout: 15_000 })
   return response.data.data
 }
 
