@@ -518,6 +518,7 @@
       "settings_manage": "Gestionar configuración general",
       "venues_read": "Ver configuración de la sucursal",
       "venues_update": "Editar configuración de la sucursal",
+      "venues_edit-info": "Editar datos de la sucursal",
       "customers_read": "Ver clientes",
       "customers_create": "Agregar clientes",
       "customers_update": "Editar información de clientes",
@@ -718,6 +719,7 @@
       "accion": "«{{accion}}» en todo"
     },
     "permissionDescriptions": {
+      "venues_edit-info": "Nombre, dirección, contacto, logo, portada y colores de la sucursal, en «Configuración › Información de la sucursal». El giro, la zona horaria, la moneda y si vende siguen siendo del dueño y del administrador.",
       "orders_read-all": "Sin este permiso, en el POS y en la terminal la persona ve las cuentas pendientes de todos, pero de las ya pagadas sólo las que están a su nombre o que ella cobró. Quien reembolsa o reimprime cuentas de otros lo necesita. Los reportes y el panel web tienen sus propios permisos.",
       "tpv_command": "Habilita las opciones de comandos remotos específicos a continuación.",
       "tpv_command_wipe": "Borra permanentemente todos los datos del dispositivo. Esta acción no se puede deshacer.",

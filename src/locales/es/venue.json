@@ -144,6 +144,10 @@
       "resubmitButton": "Reenviar Documentos"
     },
     "readOnly": "Modo solo lectura: no tienes permisos para editar la información de la sucursal.",
+    "onlyDataEditable": "Puedes cambiar el nombre y la dirección. El giro, el papel de la sucursal, las ventas y la zona horaria los cambia el dueño o un administrador.",
+    "needDataPermission": "Para cambiar el nombre y la dirección necesitas el permiso «Editar datos de la sucursal». Se da en Configuración › Roles y permisos.",
+    "emailOnlyAdmins": "El correo lo cambia el dueño o un administrador: ahí llegan los avisos del plan.",
+    "needDataPermissionContact": "Para cambiar el teléfono, el sitio web, el logo, la portada y los colores necesitas el permiso «Editar datos de la sucursal». Se da en Configuración › Roles y permisos.",
     "notFound": "Sucursal no encontrada",
     "notFoundDesc": "La sucursal que buscas no existe o no tienes acceso a ella.",
     "noLogo": "Sin logotipo",
@@ -592,7 +596,37 @@
         "errorDesc": "No se pudo actualizar la integración con POS"
       }
     },
+    "actions": {
+      "saveUrl": "Guardar esta liga",
+      "saveLogo": "Guardar logo",
+      "saveHero": "Guardar portada",
+      "saving": "Guardando…"
+    },
+    "helpers": {
+      "heroPending": "Así se verá. Todavía no se guarda."
+    },
+    "removeLogo": {
+      "title": "¿Eliminar el logo?",
+      "desc": "Se quitará el logo de tu sucursal. Para volver a ponerlo tendrás que subirlo otra vez.",
+      "confirm": "Eliminar logo"
+    },
+    "removeHero": {
+      "title": "¿Eliminar la portada?",
+      "desc": "Se quitará la portada de tu sucursal. Para volver a ponerla tendrás que subirla otra vez.",
+      "confirm": "Eliminar portada"
+    },
+    "errors": {
+      "heroUrlInvalid": "Debe ser una liga válida (https://…)"
+    },
     "toast": {
+      "logoSavedTitle": "Logo guardado",
+      "logoSavedDesc": "El logo de tu sucursal ya quedó guardado.",
+      "heroSavedTitle": "Portada guardada",
+      "heroSavedDesc": "La portada de tu sucursal ya quedó guardada.",
+      "heroRemovedTitle": "Portada quitada",
+      "heroRemovedDesc": "Se quitó la portada de tu sucursal.",
+      "imageSaveErrorTitle": "No se pudo guardar la imagen",
+      "imageSaveErrorDesc": "Revisa cómo quedó y vuelve a intentarlo.",
       "updateSuccess": "Sucursal actualizada exitosamente",
       "updateSuccessDesc": "La información de la sucursal ha sido guardada",
       "updateError": "Error al actualizar",

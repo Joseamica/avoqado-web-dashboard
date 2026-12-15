@@ -264,6 +264,7 @@
     "normalTitle": "✨ Tienes {{days}} días restantes en tu periodo de prueba",
     "description": "¿Te gusta {{feature}}? Agrega un método de pago para seguir usándolo después de que termine tu prueba.",
     "manageButton": "Gestionar Facturación",
+    "needCardPermission": "Para poner o cambiar la tarjeta del plan necesitas los permisos «Gestionar Suscripciones» y «Gestionar Métodos de Pago». Pídeselos al dueño o a tu administrador.",
     "redirecting": "Redirigiendo...",
     "dismissButton": "Descartar"
   },

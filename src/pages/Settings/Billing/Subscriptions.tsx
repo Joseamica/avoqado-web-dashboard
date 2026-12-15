@@ -85,6 +85,8 @@ export default function Subscriptions() {
   const { formatDate } = useVenueDateTime()
   const canRead = can('billing:subscriptions:read')
   const canManage = can('billing:subscriptions:manage')
+  // hz:a3cf9914:D31 (hz:abdd85a0:D1): el portal de Stripe pone la tarjeta con que se cobra el plan: pide los dos, como su ruta.
+  const canCard = canManage && can('billing:payment-methods:manage')
   const isSuperadmin = staffInfo?.role === StaffRole.SUPERADMIN
 
   const plan = useQuery({ queryKey: ['venuePlan', venueId], queryFn: () => getVenuePlan(venueId), enabled: !!venueId && canRead })
@@ -188,10 +190,7 @@ export default function Subscriptions() {
             stripeSubscriptionId?: string | null
             trialEndsAt?: string | null
             cotizacion?: CotizacionDeTuPlan | null
-          }>([
-            'venuePlan',
-            venueId,
-          ])
+          }>(['venuePlan', venueId])
           // Con una prueba regalada el acceso ya existía: «quedó» exige la suscripción ligada.
           granted = sinCobroHoy ? contratacionLigada(plan) : planDePagoConcedido(plan?.state)
           if (granted) break
@@ -370,7 +369,7 @@ export default function Subscriptions() {
     // B2 (b2-r8 #7): la compra que se aceptó al convertir la demo, con SU plan y SU periodicidad.
     if (op.kind === 'TERMINAR_ACEPTACION') return checkout({ tier: op.tier, interval: op.interval, acceptanceId: op.acceptanceId })
     // B2 (§17): la tarjeta de la prueba se pone en el portal de Stripe. Si no abre, el mensaje del SERVIDOR y no se navega.
-    if (op.kind === 'PORTAL_TARJETA') return ops.cardPortal.mutateAsync().catch(value => void fail(value))
+    if (op.kind === 'PORTAL_TARJETA') return canCard ? ops.cardPortal.mutateAsync().catch(value => void fail(value)) : undefined
     if (op.kind === 'PRUEBA_CON_TARJETA') return
     if (op.kind === 'FEATURES') return quote({ lines: op.lines, replaceSubscriptionIds: [], dropFeatureCodes: [] })
     if (op.kind === 'HYBRID_REPLACE')
@@ -498,6 +497,7 @@ export default function Subscriptions() {
               interval={billingInterval}
               onIntervalChange={setBillingInterval}
               canManage={canManage}
+              canCard={canCard}
               busy={busy}
               onCancel={() => setCancelOpen(true)}
               onReactivate={() => ops.reactivate.mutate()}
@@ -546,6 +546,7 @@ export default function Subscriptions() {
                 interval={billingInterval}
                 seatRule={seatRule}
                 canManage={canManage}
+                canCard={canCard}
                 busy={busy}
                 error={error?.message ?? null}
                 dependency={error?.issue ? dependencyFix(error.issue, selection) : null}

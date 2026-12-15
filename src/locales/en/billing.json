@@ -319,6 +319,7 @@
       "amountUnavailable": "We couldn't work out what will be charged when your trial ends. Try again in a few minutes.",
       "trialWithCard": "Your trial ends on {{date}}; {{price}} will be charged to your card ••••{{last4}} that day. You can change it or cancel.",
       "portalNote": "You'll add your card on Stripe's secure page and come back here.",
+      "cardPermission": "To add or change the plan card you need the “Manage Subscriptions” and “Manage Payment Methods” permissions. Ask the owner or your administrator.",
       "addCard": "Add my card",
       "cardAdded": "Done: when your trial ends, {{price}} will be charged to your card ••••{{last4}}.",
       "trialEnded": "Your trial ended; check your plan here.",
