@@ -749,45 +749,68 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     expect(screen.queryByRole('button', { name: 'Ya se devolvió por fuera' })).not.toBeInTheDocument()
   })
 
-  it('«Devolver más» justo después de «Devolver paquete» manda la devolución que acabo de hacer, aunque la relectura siga pendiente', async () => {
-    api.get.mockResolvedValueOnce({ data: estado() }).mockImplementation(() => new Promise(() => {}))
-    api.post.mockResolvedValueOnce({
-      data: {
-        refundPaymentId: 'r1',
-        paquete: retirado({ devueltoCents: 70000, devolverMas: true, cobros: [{ ...EFECTIVO, quedanVentaCents: 30000 }] }),
-      },
+  // Tras guardar, el folio se vuelve a leer ANTES de otra operación: nunca se manda como «visto» lo que la pantalla no enseñó.
+  const diferido = <T,>() => {
+    let ok!: (v: T) => void
+    let mal!: (e: unknown) => void
+    const promesa = new Promise<T>((a, b) => {
+      ok = a
+      mal = b
     })
-    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r2', paquete: retirado({ devueltoCents: 100000 }) } })
-    const user = userEvent.setup()
+    return { promesa, ok, mal }
+  }
+  const montarConCliente = (client = cliente()) => {
     render(
-      <QueryClientProvider client={cliente()}>
+      <QueryClientProvider client={client}>
         <ItemsSection order={orden()} venueId="v1" />
       </QueryClientProvider>,
     )
+    return { user: userEvent.setup(), client }
+  }
+  const PARTE = { refundPaymentId: 'r1', amountCents: 70000, at: '2026-12-14T18:50:00Z', deLaPuerta: true }
+  const trasLaPrimeraParte = () => retirado({ devueltoCents: 70000, devolverMas: true, cobros: [{ ...EFECTIVO, quedanVentaCents: 30000 }] })
+
+  it('«Devolver paquete» y luego «Devolver más»: mientras se relee el folio los botones están apagados con «Actualizando…»; al leerlo manda la primera devolución', async () => {
+    const relectura = diferido<{ data: Estado }>()
+    api.get.mockResolvedValueOnce({ data: estado() }).mockReturnValueOnce(relectura.promesa)
+    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: trasLaPrimeraParte() } })
+    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r2', paquete: retirado({ devueltoCents: 100000 }) } })
+    const { user } = montarConCliente()
     await user.click(await screen.findByRole('button', { name: 'Devolver paquete' }))
     await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
-    await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+    expect(await screen.findByRole('button', { name: 'Devolver más' })).toBeDisabled()
+    expect(screen.getByText('Actualizando…')).toBeInTheDocument()
+    await act(async () => relectura.ok({ data: estado({ devolucionesDelFolio: [PARTE], paquetes: [trasLaPrimeraParte()] }) }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Devolver más' })).toBeEnabled())
+    expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Devolver más' }))
     await user.click(screen.getByRole('button', { name: 'Devolver $300.00' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
-    expect(cuerpo(1).devolucionesDelFolioVistas).toEqual(['r1'])
-    // Y una tercera parte ve las dos.
     expect(cuerpo(0).devolucionesDelFolioVistas).toEqual([])
+    expect(cuerpo(1).devolucionesDelFolioVistas).toEqual(['r1'])
   })
 
-  it('«Ya se devolvió por fuera» y luego «Devolver más»: la hoja nueva ya incluye las devoluciones de esa captura', async () => {
-    api.get.mockResolvedValueOnce({
-      data: estado({ paquetes: [retirado({ devueltoCents: 60000, devolverMas: true, cobros: [TARJETA, TRANSFERENCIA] })] }),
+  it('«Ya se devolvió por fuera» con dos devoluciones: apagado mientras se relee; después la hoja enseña las previas y manda x1 y x2', async () => {
+    const relectura = diferido<{ data: Estado }>()
+    const antes = estado({ paquetes: [retirado({ devueltoCents: 60000, devolverMas: true, cobros: [TARJETA, TRANSFERENCIA] })] })
+    const previas = ['x1', 'x2'].map(id => ({
+      refundPaymentId: id,
+      amountCents: 10000,
+      quien: 'Lupita',
+      origen: 'Por fuera',
+      at: '2026-12-14T18:50:00Z',
+    }))
+    const despues = estado({
+      devolucionesDelFolio: previas.map(d => ({ refundPaymentId: d.refundPaymentId, amountCents: 10000, at: d.at, deLaPuerta: true })),
+      paquetes: [
+        retirado({ devueltoCents: 60000, devolverMas: true, cobros: [{ ...TARJETA, devolucionesPrevias: previas }, TRANSFERENCIA] }),
+      ],
     })
-    api.get.mockImplementation(() => new Promise(() => {}))
-    api.post.mockResolvedValueOnce({ data: { captureId: 'c1', refundPaymentIds: ['x1'] } })
-    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r2', paquete: retirado({ devueltoCents: 90000 }) } })
-    const user = userEvent.setup()
-    render(
-      <QueryClientProvider client={cliente()}>
-        <ItemsSection order={orden()} venueId="v1" />
-      </QueryClientProvider>,
-    )
+    api.get.mockResolvedValueOnce({ data: antes }).mockReturnValueOnce(relectura.promesa)
+    api.post.mockResolvedValueOnce({ data: { captureId: 'c1', refundPaymentIds: ['x1', 'x2'] } })
+    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r3', paquete: retirado({ devueltoCents: 90000 }) } })
+    const { user } = montarConCliente()
     await user.click(await screen.findByRole('button', { name: 'Ya se devolvió por fuera' }))
     await user.type(screen.getByLabelText('Número de la devolución'), 'abc-1')
     await user.clear(screen.getByLabelText('Paquete 10 clases'))
@@ -795,10 +818,46 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     await user.click(screen.getByRole('button', { name: 'Revisar' }))
     await user.click(screen.getByRole('button', { name: 'Sí, ya se devolvió' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ya se devolvió por fuera' })).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Devolver más' })).toBeDisabled()
+    await act(async () => relectura.ok({ data: despues }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ya se devolvió por fuera' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Ya se devolvió por fuera' }))
+    expect(screen.getByText('Este cobro ya tiene devoluciones anotadas:')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
     await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
-    await user.click(screen.getByRole('button', { name: /Devolver \$/ }))
+    await user.click(screen.getByRole('button', { name: /^Devolver \$/ }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
-    expect(cuerpo(1).devolucionesDelFolioVistas).toEqual(['x1'])
+    expect(cuerpo(1).devolucionesDelFolioVistas).toEqual(['x1', 'x2'])
+  })
+
+  it('si la relectura falla, los botones siguen apagados y la línea dice «No se pudo cargar el paquete.» con «Reintentar»', async () => {
+    api.get
+      .mockResolvedValueOnce({ data: estado() })
+      .mockRejectedValueOnce(sinRespuesta())
+      .mockResolvedValueOnce({ data: estado({ devolucionesDelFolio: [PARTE], paquetes: [trasLaPrimeraParte()] }) })
+    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: trasLaPrimeraParte() } })
+    const { user } = montarConCliente()
+    await user.click(await screen.findByRole('button', { name: 'Devolver paquete' }))
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    expect(await screen.findByText('No se pudo cargar el paquete.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Devolver más' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Devolver más' })).toBeEnabled())
+    expect(screen.queryByText('No se pudo cargar el paquete.')).not.toBeInTheDocument()
+  })
+
+  it('una relectura de fondo de otra persona (no tras guardar nosotros) no apaga nada', async () => {
+    const relectura = diferido<{ data: Estado }>()
+    api.get.mockResolvedValueOnce({ data: estado() }).mockReturnValueOnce(relectura.promesa)
+    const { client } = montarConCliente()
+    expect(await screen.findByRole('button', { name: 'Devolver paquete' })).toBeEnabled()
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    })
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: 'Devolver paquete' })).toBeEnabled()
+    expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
   })
 
   it('1 · tarjeta de otra terminal con MISMO_MEDIO: ninguna guía de terminal', () => {

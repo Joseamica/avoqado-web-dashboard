@@ -485,6 +485,7 @@
         "PACK_PURCHASE_IN_FOLIO": "This purchase was paid in order {{folio}}: refund it with «Refund pack»."
       }
     },
+    "updating": "Updating…",
     "loadFailed": "The pack couldn't be loaded.",
     "retry": "Retry"
   }

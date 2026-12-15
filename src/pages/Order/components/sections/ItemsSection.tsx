@@ -7,7 +7,7 @@ import { Package, Tags } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
-import { cobroParaPorFuera, estaVivo, pesos, useEstadoDelPaquete } from '../../paqueteDelFolio'
+import { cobroParaPorFuera, estaVivo, pesos, useEstadoDelPaquete, useFolioAlDia } from '../../paqueteDelFolio'
 import { PackRefundSheet, RetirePackDialog, type ModoDeLaHoja } from '../PackRefundSheet'
 
 interface Props {
@@ -88,6 +88,8 @@ const ItemRow = ({ item, extra }: { item: OrderItem; extra?: ReactNode }) => {
 function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId: string; orderItemId: string }) {
   const { t } = useTranslation('orders')
   const { data: estado, isError, isFetching, refetch } = useEstadoDelPaquete(venueId, orderId)
+  const { actualizando, fallo } = useFolioAlDia(venueId, orderId)
+  const apagado = actualizando || fallo
   const [hoja, setHoja] = useState<ModoDeLaHoja | null>(null)
   const [retirar, setRetirar] = useState(false)
   const paquete = estado?.paquetes.find(p => p.orderItemId === orderItemId)
@@ -127,26 +129,42 @@ function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId:
           <p>{t('pack.undelivered.body')}</p>
         </div>
       )}
+      {actualizando && <p className="text-xs text-muted-foreground">{t('pack.updating')}</p>}
+      {fallo && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          {t('pack.loadFailed')}
+          <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+            {t('pack.retry')}
+          </Button>
+        </div>
+      )}
       {vivo && !puede.devolver && <p className="text-xs text-muted-foreground">{t('pack.noPermission')}</p>}
       <div className="flex flex-wrap gap-2">
         {vivo && puede.devolver && (
-          <Button size="sm" className="rounded-full" onClick={() => setHoja('devolver')} data-tour="pack-refund-btn">
+          <Button size="sm" className="rounded-full" disabled={apagado} onClick={() => setHoja('devolver')} data-tour="pack-refund-btn">
             {t('pack.actions.refund')}
           </Button>
         )}
         {vivo && puede.retirar && (
-          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setRetirar(true)} data-tour="pack-retire-btn">
+          <Button
+            size="sm"
+            variant="outline"
+            className="rounded-full"
+            disabled={apagado}
+            onClick={() => setRetirar(true)}
+            data-tour="pack-retire-btn"
+          >
             {t('pack.actions.retire')}
           </Button>
         )}
         {devuelto && paquete.devolverMas && puede.devolver && (
-          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setHoja('devolverMas')}>
+          <Button size="sm" variant="outline" className="rounded-full" disabled={apagado} onClick={() => setHoja('devolverMas')}>
             {t('pack.actions.refundMore')}
           </Button>
         )}
         {/* Para anotar el comprobante que llega después de retirar el paquete. */}
         {devuelto && puede.devolver && paquete.cobros.some(cobroParaPorFuera) && (
-          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setHoja('porFuera')}>
+          <Button size="sm" variant="outline" className="rounded-full" disabled={apagado} onClick={() => setHoja('porFuera')}>
             {t('pack.actions.external')}
           </Button>
         )}

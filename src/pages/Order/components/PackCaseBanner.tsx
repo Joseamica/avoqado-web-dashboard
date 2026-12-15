@@ -32,6 +32,7 @@ import {
   textoDelRechazo,
   trasGuardar,
   useEstadoDelPaquete,
+  useFolioAlDia,
 } from '../paqueteDelFolio'
 import { RetirePackDialog } from './PackRefundSheet'
 
@@ -49,6 +50,8 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
   const { t } = useTranslation('orders')
   const { formatTime } = useVenueDateTime()
   const { data: estado } = useEstadoDelPaquete(venueId, orderId)
+  const { actualizando, fallo } = useFolioAlDia(venueId, orderId)
+  const apagado = actualizando || fallo
   // El faltante se congela al tocar el botón (como «absorbe»): una relectura de fondo no cambia lo que se manda.
   const [retirar, setRetirar] = useState<{ paquete: PaqueteDelFolio; faltanteVistoCents: number } | null>(null)
   const [absorber, setAbsorber] = useState<number | null>(null)
@@ -98,6 +101,7 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
                     size="sm"
                     variant="outline"
                     className="rounded-full"
+                    disabled={apagado}
                     onClick={() => setRetirar({ paquete: p, faltanteVistoCents: caso.faltanteCents })}
                   >
                     {t('pack.actions.retire')}
@@ -106,8 +110,15 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
               </div>
             )
           })}
+          {actualizando && <p className="text-sm">{t('pack.updating')}</p>}
           {puede.absorber && (
-            <Button size="sm" className="rounded-full" onClick={() => setAbsorber(caso.faltanteCents)} data-tour="pack-absorb-btn">
+            <Button
+              size="sm"
+              className="rounded-full"
+              disabled={apagado}
+              onClick={() => setAbsorber(caso.faltanteCents)}
+              data-tour="pack-absorb-btn"
+            >
               {t('pack.case.absorb', { amount: pesos(caso.faltanteCents) })}
             </Button>
           )}

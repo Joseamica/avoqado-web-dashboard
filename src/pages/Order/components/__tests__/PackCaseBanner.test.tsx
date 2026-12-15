@@ -3,7 +3,7 @@
  * simulada con el contrato del SERVIDOR (Tasks 18 y 21). Folio, nombres y montos de ejemplo, inventados.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -204,6 +204,22 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
       movimientosVistos: 3,
     })
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Este folio ya no tiene faltante' })))
+  })
+
+  it('tras guardar desde el caso, «Retirar el paquete» y «El negocio absorbe» esperan la relectura con «Actualizando…»', async () => {
+    let soltar: (v: { data: Estado }) => void = () => {}
+    api.get.mockResolvedValueOnce({ data: estado() }).mockReturnValueOnce(new Promise(r => (soltar = r)))
+    api.post.mockResolvedValue({ data: {} })
+    const user = montar(estado())
+    await user.click(await screen.findByRole('button', { name: 'Retirar el paquete' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirar el paquete' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('Actualizando…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retirar el paquete' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'El negocio absorbe $900.00' })).toBeDisabled()
+    await act(async () => soltar({ data: estado({ caso: caso(60000) }) }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'El negocio absorbe $600.00' })).toBeEnabled())
+    expect(screen.getByRole('button', { name: 'Retirar el paquete' })).toBeEnabled()
   })
 
   it('«Retirar el paquete» desde el caso congela el faltante al tocarlo: una relectura de fondo no cambia lo que se manda', async () => {

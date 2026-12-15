@@ -156,29 +156,24 @@ export async function releerPaquete(qc: QueryClient, venueId: string, orderId: s
   })
 }
 
-/**
- * La devolución que acabo de hacer entra de inmediato a la lista del folio en la caché: la hoja siguiente («Devolver más», un tercer
- * pedazo) la manda como vista y el SERVIDOR no la toma por «otra devolución» mientras llega la relectura. Sin duplicar por id.
- */
-export function anotarDevoluciones(qc: QueryClient, venueId: string, orderId: string, ids: string[], amountCents: number) {
-  qc.setQueryData<EstadoDelPaqueteEnElFolio>(paqueteDelFolioKey(venueId, orderId), old => {
-    if (!old) return old
-    const nuevas = ids.filter(id => !old.devolucionesDelFolio.some(d => d.refundPaymentId === id))
-    // ponytail: el importe de cada una es sólo informativo (la relectura trae el de verdad); sólo se manda el id.
-    return nuevas.length === 0
-      ? old
-      : {
-          ...old,
-          devolucionesDelFolio: [
-            ...old.devolucionesDelFolio,
-            ...nuevas.map(refundPaymentId => ({ refundPaymentId, amountCents, at: new Date().toISOString(), deLaPuerta: true })),
-          ],
-        }
-  })
+/** La marca de «guardé yo»: la hora de la última lectura del folio al guardar. Mientras no haya una lectura NUEVA, nadie opera sobre números viejos. */
+const guardadoKey = (venueId: string, orderId: string) => ['creditPackFolioGuardado', venueId, orderId] as const
+
+function marcarGuardado(qc: QueryClient, venueId: string, orderId: string) {
+  const leidoEn = qc.getQueryState(paqueteDelFolioKey(venueId, orderId))?.dataUpdatedAt ?? 0
+  const previa = qc.getQueryData<number>(guardadoKey(venueId, orderId))
+  // Si ya espera una lectura nueva, se conserva la marca más vieja.
+  if (previa !== undefined && leidoEn <= previa) return
+  qc.setQueryData(guardadoKey(venueId, orderId), leidoEn)
 }
 
-/** Después de guardar: el paquete, la cuenta y los cobros se vuelven a leer. */
+/**
+ * Después de guardar yo: el folio se vuelve a leer y, hasta que llegue esa lectura, los botones del paquete (renglón y caso) quedan
+ * apagados con «Actualizando…»; si la lectura falla, siguen apagados y la línea ofrece «Reintentar». Lo que cargó otra persona o el foco
+ * de la ventana no apaga nada: sólo la lectura que sigue a MI guardado. Nunca se manda como «visto» lo que la pantalla no enseñó.
+ */
 export function trasGuardar(qc: QueryClient, venueId: string, orderId: string, paymentId?: string) {
+  marcarGuardado(qc, venueId, orderId)
   void qc.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
   void qc.invalidateQueries({ queryKey: ['order', venueId, orderId] })
   void qc.invalidateQueries({ queryKey: ['payments', venueId] })
@@ -186,4 +181,18 @@ export function trasGuardar(qc: QueryClient, venueId: string, orderId: string, p
     void qc.invalidateQueries({ queryKey: ['payment', paymentId] })
     void qc.invalidateQueries({ queryKey: ['refunds', paymentId] })
   }
+}
+
+/** ¿El folio espera la lectura que sigue a mi guardado (`actualizando`) o esa lectura falló (`fallo`)? Con cualquiera, los botones se apagan. */
+export function useFolioAlDia(venueId: string, orderId: string): { actualizando: boolean; fallo: boolean } {
+  const lectura = useEstadoDelPaquete(venueId, orderId)
+  const { data: leidoAlGuardar } = useQuery({
+    queryKey: guardadoKey(venueId, orderId),
+    queryFn: () => null as number | null,
+    enabled: false,
+    staleTime: Infinity,
+  })
+  const esperando = leidoAlGuardar != null && lectura.dataUpdatedAt <= leidoAlGuardar
+  const fallo = esperando && lectura.isError && !lectura.isFetching
+  return { actualizando: esperando && !fallo, fallo }
 }

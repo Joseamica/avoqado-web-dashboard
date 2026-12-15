@@ -53,7 +53,6 @@ import {
   cobroParaPorFuera,
   estaVivo,
   etiquetaDelCobro,
-  anotarDevoluciones,
   llaveNuevaTras,
   nombreDelDestino,
   origenDeLaDevolucion,
@@ -272,13 +271,14 @@ function Devolver({
   const mutation = useMutation({
     mutationFn: (body: DevolverPaqueteBody) => devolverPaquete(venueId, orderId, paquete.orderItemId, body),
     onSuccess: (res, body) => {
-      // El renglón se pinta con el paquete de la respuesta, sin esperar la relectura.
+      // El renglón se pinta con el paquete de la respuesta (sin cambiar la hora de la lectura: los botones esperan la relectura de verdad).
       if (res?.paquete) {
-        qc.setQueryData<EstadoDelPaqueteEnElFolio>(paqueteDelFolioKey(venueId, orderId), old =>
-          old ? { ...old, paquetes: old.paquetes.map(p => (p.orderItemId === res.paquete.orderItemId ? res.paquete : p)) } : old,
+        qc.setQueryData<EstadoDelPaqueteEnElFolio>(
+          paqueteDelFolioKey(venueId, orderId),
+          old => (old ? { ...old, paquetes: old.paquetes.map(p => (p.orderItemId === res.paquete.orderItemId ? res.paquete : p)) } : old),
+          { updatedAt: qc.getQueryState(paqueteDelFolioKey(venueId, orderId))?.dataUpdatedAt },
         )
       }
-      if (res?.refundPaymentId) anotarDevoluciones(qc, venueId, orderId, [res.refundPaymentId], body.amountCents)
       trasGuardar(qc, venueId, orderId, body.paymentId)
       toast({ title: t('pack.sheet.success') })
       onDone()
@@ -475,8 +475,7 @@ function PorFuera({
 
   const mutation = useMutation({
     mutationFn: (body: DevolucionPorFueraBody) => registrarDevolucionPorFuera(venueId, orderId, body),
-    onSuccess: (res, body) => {
-      anotarDevoluciones(qc, venueId, orderId, res?.refundPaymentIds ?? [], 0)
+    onSuccess: (_res, body) => {
       trasGuardar(qc, venueId, orderId, body.paymentId)
       toast({ title: t('pack.external.success') })
       onDone()

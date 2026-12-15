@@ -486,6 +486,7 @@
         "PACK_PURCHASE_IN_FOLIO": "Esta compra se pagó en el folio {{folio}}: devuélvela con «Devolver paquete»."
       }
     },
+    "updating": "Actualizando…",
     "loadFailed": "No se pudo cargar el paquete.",
     "retry": "Reintentar"
   }
