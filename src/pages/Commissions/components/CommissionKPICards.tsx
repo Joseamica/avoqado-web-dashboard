@@ -47,7 +47,8 @@ const MetricCard: React.FC<{
 				</>
 			) : (
 				<>
-					<p className="text-2xl font-bold tracking-tight">{value}</p>
+					{/* En el celular la tarjeta es angosta: con centavos, seis cifras a 24 px se cortaban. */}
+					<p className="text-lg sm:text-2xl font-bold tracking-tight break-words">{value}</p>
 					<p className="text-sm text-muted-foreground">{label}</p>
 				</>
 			)}
