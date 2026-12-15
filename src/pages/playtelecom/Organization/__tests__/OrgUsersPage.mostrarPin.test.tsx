@@ -1,13 +1,13 @@
 // «Usuarios» de la organización: el PIN ya no viaja en la lista; se ve con «Mostrar», que se lo pide al SERVIDOR (y él lo deja en
 // la bitácora). «Mostrar» y «Nuevo PIN» son cosas distintas: ver el PIN no lo vuelve un cambio por guardar (hz:4f44541a:D2).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OrgUsersPage from '../OrgUsersPage'
 
-const m = vi.hoisted(() => ({ mostrar: vi.fn(), guardarPin: vi.fn(), toast: vi.fn(), actividad: vi.fn() }))
+const m = vi.hoisted(() => ({ mostrar: vi.fn(), guardarPin: vi.fn(), toast: vi.fn(), actividad: vi.fn(), lectura: 1 }))
 const equipo = {
   team: [
     {
@@ -17,7 +17,7 @@ const equipo = {
       email: 'ana@example.com',
       createdAt: '2026-01-01',
       accountActive: true,
-      // La primera tienda no tiene PIN; la segunda sí: «Mostrar» usa la segunda (Codex p1 #3).
+      // La primera tienda no tiene PIN; la segunda sí (Codex p1 #3).
       venues: [
         { staffVenueId: 'sv-s1-a', id: 'v0', name: 'Sucursal Norte', role: 'WAITER', active: true, pin: null },
         { staffVenueId: 'sv-s1-b', id: 'v1', name: 'Sucursal Centro', role: 'WAITER', active: true, pin: '••••' },
@@ -30,7 +30,20 @@ const equipo = {
       email: 'beto@example.com',
       createdAt: '2026-01-01',
       accountActive: true,
-      venues: [{ staffVenueId: 'sv-s2', id: 'v2', name: 'Sucursal Sur', role: 'WAITER', active: true, pin: '••••' }],
+      venues: [
+        { staffVenueId: 'sv-s2-a', id: 'v2', name: 'Sucursal Sur', role: 'WAITER', active: true, pin: '••••' },
+        { staffVenueId: 'sv-s2-b', id: 'v3', name: 'Sucursal Este', role: 'WAITER', active: true, pin: '••••' },
+        { staffVenueId: 'sv-s2-c', id: 'v4', name: 'Sucursal Vieja', role: 'WAITER', active: false, pin: '••••' },
+      ],
+    },
+    {
+      id: 's3',
+      firstName: 'Sofía',
+      lastName: 'Soporte',
+      email: 'sofia@example.com',
+      createdAt: '2026-01-01',
+      accountActive: true,
+      venues: [{ staffVenueId: 'sv-s3', id: 'v1', name: 'Sucursal Centro', role: 'SUPERADMIN', active: true, pin: '••••' }],
     },
   ],
 }
@@ -47,7 +60,7 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ staffInfo: { role: '
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => r, getColor: () => undefined }) }))
 vi.mock('@/hooks/useIsOrgWhiteLabel', () => ({ useIsOrgWhiteLabel: () => false }))
 vi.mock('@/hooks/useOrganizationConfig', () => ({
-  useOrgTeam: () => ({ data: equipo, isLoading: false }),
+  useOrgTeam: () => ({ data: equipo, isLoading: false, dataUpdatedAt: m.lectura }),
   useOrgZones: () => ({ data: [] }),
 }))
 vi.mock('@/services/organizationConfig.service', () => ({
@@ -67,15 +80,22 @@ vi.mock('../components/OrgInviteForm', async () => {
 vi.mock('../../Users/components/AuditLogTerminal', () => ({ AuditLogTerminal: () => null }))
 
 function pintar() {
-  return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const pagina = () => (
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <OrgUsersPage />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const { rerender, unmount } = render(pagina())
+  return { unmount, otraLectura: () => rerender(pagina()), client }
 }
-const ojoDeLaLista = () => screen.findByRole('button', { name: 'Mostrar PIN de Sucursal Centro' })
+const ojo = () => screen.findByRole('button', { name: 'Mostrar PIN de Sucursal Centro' })
+async function abrirFicha(nombre = 'Ana López') {
+  await userEvent.click(await screen.findByText(nombre))
+  return (await screen.findByLabelText('Nuevo PIN')) as HTMLInputElement
+}
 
 describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () => {
   beforeEach(() => {
@@ -85,31 +105,65 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     m.actividad.mockReset()
     m.actividad.mockResolvedValue([])
     m.mostrar.mockResolvedValue('4821')
+    m.lectura = 1
     m.guardarPin.mockResolvedValue({})
   })
 
-  it('la lista enseña «••••»; «Mostrar» pide el de ESA tienda y lo enseña; otra vez lo tapa', async () => {
+  it('la lista sólo dice quién tiene PIN: no hay ojo ahí, como en Square; «Mostrar» vive en la ficha', async () => {
     pintar()
-    const ojo = await ojoDeLaLista()
-    expect(screen.queryByText('4821')).not.toBeInTheDocument()
+    await screen.findByText('Ana López')
 
-    await userEvent.click(ojo)
+    expect(screen.getAllByText('••••')).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: /Mostrar PIN/ })).not.toBeInTheDocument()
+  })
+
+  it('en la ficha, «Mostrar» pide el de la tienda donde tiene PIN y lo enseña; otra vez lo tapa', async () => {
+    pintar()
+    await abrirFicha()
+
+    await userEvent.click(await ojo())
 
     expect(m.mostrar).toHaveBeenCalledWith('org-1', 's1', 'v1')
     expect(await screen.findByText('4821')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Ocultar PIN' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ocultar PIN de Sucursal Centro' }))
     expect(screen.queryByText('4821')).not.toBeInTheDocument()
+  })
+
+  it('cada tienda activa tiene su renglón: el PIN puede ser distinto en cada una, y donde falta lo dice', async () => {
+    m.mostrar.mockImplementation((_org: string, _quien: string, tienda: string) => Promise.resolve(tienda === 'v2' ? '1111' : '2222'))
+    pintar()
+    await abrirFicha('Beto Ruiz')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Mostrar PIN de Sucursal Este' }))
+
+    expect(await screen.findByText('2222')).toBeInTheDocument()
+    expect(screen.queryByText('1111')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mostrar PIN de Sucursal Sur' })).toBeEnabled()
+    // En la que ya no trabaja ese PIN no sirve: enseñarlo confundiría.
+    expect(screen.queryByRole('button', { name: 'Mostrar PIN de Sucursal Vieja' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await abrirFicha('Ana López')
+    expect(screen.getByText('Sin PIN')).toBeInTheDocument()
+  })
+
+  it('a alguien de soporte de Avoqado la dueña no le ve «Mostrar»: el SERVIDOR se lo negaría', async () => {
+    pintar()
+    await abrirFicha('Sofía Soporte')
+
+    expect(screen.getByText('PIN actual')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Mostrar PIN/ })).not.toBeInTheDocument()
   })
 
   it('dos clics juntos piden el PIN una sola vez', async () => {
     let soltar: (v: string) => void = () => {}
     m.mostrar.mockImplementation(() => new Promise<string>(r => (soltar = r)))
     pintar()
-    const ojo = await ojoDeLaLista()
+    await abrirFicha()
+    const boton = await ojo()
 
     act(() => {
-      fireEvent.click(ojo)
-      fireEvent.click(ojo)
+      fireEvent.click(boton)
+      fireEvent.click(boton)
     })
     await act(async () => soltar('4821'))
 
@@ -120,43 +174,108 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
   it('si el SERVIDOR no lo entrega, no enseña ningún número y lo dice', async () => {
     m.mostrar.mockRejectedValue(Object.assign(new Error('500'), { response: { status: 500 } }))
     pintar()
+    await abrirFicha()
 
-    await userEvent.click(await ojoDeLaLista())
+    await userEvent.click(await ojo())
 
     await waitFor(() =>
       expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo mostrar el PIN. Intenta de nuevo.' })),
     )
     expect(screen.queryByText('4821')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Mostrar PIN de Sucursal Centro' })).toBeEnabled()
+    expect(await ojo()).toBeEnabled()
   })
 
-  it('en la ficha, ver el PIN no lo vuelve un cambio: «Nuevo PIN» sigue vacío y no hay nada que guardar', async () => {
+  it('si ya no tiene PIN, dice de quién y en qué tienda, y vuelve a leer la lista', async () => {
+    m.mostrar.mockResolvedValue(null)
+    const { client } = pintar()
+    const releer = vi.spyOn(client, 'invalidateQueries')
+    await abrirFicha()
+
+    await userEvent.click(await ojo())
+
+    await waitFor(() =>
+      expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Ana López ya no tiene PIN en Sucursal Centro.' })),
+    )
+    expect(releer).toHaveBeenCalledWith({ queryKey: ['org-config', 'org-1', 'team'] })
+  })
+
+  it('ver el PIN no lo vuelve un cambio: «Nuevo PIN» sigue vacío y no hay nada que guardar', async () => {
     pintar()
-    await userEvent.click(await screen.findByText('Ana López'))
-    const nuevo = (await screen.findByLabelText('Nuevo PIN')) as HTMLInputElement
+    const nuevo = await abrirFicha()
     expect(nuevo.value).toBe('')
-    expect(screen.getByText(/PIN actual \(Sucursal Centro\)/)).toBeInTheDocument()
 
-    const ojosDeLaFicha = screen.getAllByRole('button', { name: 'Mostrar PIN de Sucursal Centro' })
-    await userEvent.click(ojosDeLaFicha[ojosDeLaFicha.length - 1])
+    await userEvent.click(await ojo())
 
-    expect(await within(document.body).findAllByText('4821')).not.toHaveLength(0)
+    expect(await screen.findByText('4821')).toBeInTheDocument()
     expect(nuevo.value).toBe('')
     expect(screen.getByRole('button', { name: /Guardar Cambios/ })).toBeDisabled()
     expect(m.guardarPin).not.toHaveBeenCalled()
   })
 
-  async function abrirFichaYMostrar() {
+  it('se tapa solo al rato: no se queda pintado en una pantalla abierta', async () => {
     pintar()
-    await userEvent.click(await screen.findByText('Ana López'))
-    const ojos = await screen.findAllByRole('button', { name: 'Mostrar PIN de Sucursal Centro' })
-    await userEvent.click(ojos[ojos.length - 1])
-    await screen.findAllByText('4821')
-  }
+    await abrirFicha()
+    const boton = await ojo()
+    vi.useFakeTimers()
+    try {
+      await act(async () => void fireEvent.click(boton))
+      expect(screen.getByText('4821')).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(29_999))
+      expect(screen.getByText('4821')).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(1))
+      expect(screen.queryByText('4821')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await ojo()).toBeEnabled()
+  })
+
+  it('cuando la lista se vuelve a leer, el número se tapa: alguien más pudo cambiarlo (Codex r2 #1)', async () => {
+    const { otraLectura } = pintar()
+    await abrirFicha()
+    await userEvent.click(await ojo())
+    await screen.findByText('4821')
+
+    m.lectura = 2
+    otraLectura()
+
+    await waitFor(() => expect(screen.queryByText('4821')).not.toBeInTheDocument())
+  })
+
+  it('si la lista se vuelve a leer mientras «Mostrar» espera, la respuesta sí se enseña', async () => {
+    let soltar: (v: string) => void = () => {}
+    m.mostrar.mockImplementation(() => new Promise<string>(r => (soltar = r)))
+    const { otraLectura } = pintar()
+    await abrirFicha()
+    await userEvent.click(await ojo())
+    m.lectura = 2
+    otraLectura()
+
+    await act(async () => soltar('4821'))
+
+    expect(await screen.findByText('4821')).toBeInTheDocument()
+  })
+
+  it('si se guarda un PIN nuevo mientras «Mostrar» espera, el anterior no se enseña', async () => {
+    let soltar: (v: string) => void = () => {}
+    m.mostrar.mockImplementation(() => new Promise<string>(r => (soltar = r)))
+    pintar()
+    const nuevo = await abrirFicha()
+    await userEvent.type(nuevo, '1234')
+    await userEvent.click(await ojo())
+    await userEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }))
+    await waitFor(() => expect(m.guardarPin).toHaveBeenCalledWith('org-1', 's1', '1234'))
+
+    await act(async () => soltar('4821'))
+
+    expect(screen.queryByText('4821')).not.toBeInTheDocument()
+  })
 
   it('al guardar un PIN nuevo, el número que se había mostrado se vuelve a tapar (Codex r1 #1)', async () => {
-    await abrirFichaYMostrar()
-    const nuevo = screen.getByLabelText('Nuevo PIN') as HTMLInputElement
+    pintar()
+    const nuevo = await abrirFicha()
+    await userEvent.click(await ojo())
+    await screen.findByText('4821')
     await userEvent.type(nuevo, '1234')
     await userEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }))
 
@@ -169,8 +288,7 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     let soltar: (v: object) => void = () => {}
     m.guardarPin.mockImplementation(() => new Promise<object>(r => (soltar = r)))
     pintar()
-    await userEvent.click(await screen.findByText('Ana López'))
-    const nuevo = (await screen.findByLabelText('Nuevo PIN')) as HTMLInputElement
+    const nuevo = await abrirFicha()
     await userEvent.type(nuevo, '1234')
     await userEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }))
     await waitFor(() => expect(m.guardarPin).toHaveBeenCalled())
@@ -185,9 +303,8 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     pintar()
     await userEvent.click(await screen.findByText('Ana López'))
     await waitFor(() => expect(m.actividad).toHaveBeenCalledTimes(1))
-    const ojos = await screen.findAllByRole('button', { name: 'Mostrar PIN de Sucursal Centro' })
 
-    await userEvent.click(ojos[ojos.length - 1])
+    await userEvent.click(await ojo())
 
     await waitFor(() => expect(m.actividad).toHaveBeenCalledTimes(2))
   })
@@ -196,7 +313,8 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     let soltar: (v: string | null) => void = () => {}
     m.mostrar.mockImplementation(() => new Promise<string | null>(r => (soltar = r)))
     const { unmount } = pintar()
-    await userEvent.click(await ojoDeLaLista())
+    await abrirFicha()
+    await userEvent.click(await ojo())
 
     unmount()
     await act(async () => soltar(null))
@@ -227,9 +345,8 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     pintar()
     await userEvent.click(await screen.findByText('Ana López'))
     await waitFor(() => expect(m.actividad).toHaveBeenCalledTimes(1))
-    const ojos = await screen.findAllByRole('button', { name: 'Mostrar PIN de Sucursal Centro' })
 
-    await userEvent.click(ojos[ojos.length - 1])
+    await userEvent.click(await ojo())
 
     await waitFor(() => expect(m.actividad).toHaveBeenCalledTimes(2))
   })

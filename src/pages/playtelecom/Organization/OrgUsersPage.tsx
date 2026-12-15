@@ -77,7 +77,7 @@ import {
   UserX,
   X,
 } from 'lucide-react'
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AuditLogTerminal, type AuditLogEntry } from '../Users/components/AuditLogTerminal'
 import OrgInviteForm, { type OrgInviteFormRef } from './components/OrgInviteForm'
@@ -93,9 +93,8 @@ interface OrgUserRow {
   avatarUrl?: string
   venueCount: number
   venueNames: string[]
-  // La tienda cuyo PIN enseña «Mostrar»: la primera donde tiene PIN (la lista ya no trae el número, hz:4f44541a:D2).
-  pinVenueId?: string
-  pinVenueName?: string
+  // La lista sólo sabe si tiene PIN; el número se pide con «Mostrar» en la ficha (hz:4f44541a:D2).
+  tienePin: boolean
   employeeCode?: string | null
 }
 
@@ -123,13 +122,22 @@ const ACTION_MESSAGE_BUILDERS: Record<string, (data: Record<string, unknown> | n
 
 // ---------- «Mostrar» el PIN ----------
 
+/** Las tiendas cuyo PIN cuenta: las activas (en las apagadas no entra a la terminal); si no tiene ninguna, todas. */
+const tiendasDelPin = (member: OrgTeamMember) => {
+  const activas = member.venues.filter(v => v.active)
+  return activas.length > 0 ? activas : member.venues
+}
+
+const PIN_A_LA_VISTA_MS = 30_000
+
 /**
- * «•••• 👁»: el número no viaja en la lista; el ojo se lo pide al SERVIDOR, que deja la vista en la bitácora
- * (hz:4f44541a:D2). El estado es de ESTA persona y tienda: quien lo usa lo monta con `key` de las dos (y de cuántas veces se
- * guardó un PIN, para que el número visto se tape al cambiarlo; Codex r1 #1), así una respuesta lenta de otra persona nunca se
- * pinta aquí. Si ya se desmontó cuando llega la respuesta, no avisa nada (Codex r1 #5).
+ * «•••• Mostrar» de UNA persona en UNA tienda, sólo en su ficha (como Square: la lista no lo enseña). El número no viaja en la lista;
+ * «Mostrar» se lo pide al SERVIDOR, que deja la vista en la bitácora (hz:4f44541a:D2). Se tapa solo: a los 30 s y cuando la lista se
+ * vuelve a leer (`lectura`), porque alguien más pudo cambiarlo. Quien lo usa lo monta con `key` de la persona, la tienda y el
+ * último guardado, así una respuesta lenta de otra persona o de antes de guardar nunca se pinta aquí (Codex r1 #1 y #5).
  */
-function MostrarPin({ orgId, staffId, venueId, venueName }: { orgId: string; staffId: string; venueId: string; venueName?: string }) {
+function MostrarPin(props: { orgId: string; staffId: string; persona: string; venueId: string; tienda: string; lectura: number }) {
+  const { orgId, staffId, persona, venueId, tienda, lectura } = props
   const { t } = useTranslation(['playtelecom', 'common'])
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -143,10 +151,14 @@ function MostrarPin({ orgId, staffId, venueId, venueName }: { orgId: string; sta
       montado.current = false
     }
   }, [])
+  useEffect(() => setPin(null), [lectura])
+  useEffect(() => {
+    if (!pin) return
+    const reloj = setTimeout(() => setPin(null), PIN_A_LA_VISTA_MS)
+    return () => clearTimeout(reloj)
+  }, [pin])
 
-  const alternar = (e: MouseEvent) => {
-    e.stopPropagation()
-    e.preventDefault()
+  const alternar = () => {
     if (pin) return setPin(null)
     void conCandado(async () => {
       setCargando(true)
@@ -160,7 +172,12 @@ function MostrarPin({ orgId, staffId, venueId, venueName }: { orgId: string; sta
         }
         if (!montado.current) return
         if (valor) setPin(valor)
-        else toast({ title: t('playtelecom:users.pinYaNoHay', { defaultValue: 'Esta persona ya no tiene PIN en esa tienda.' }) })
+        else {
+          toast({
+            title: t('playtelecom:users.pinYaNoHay', { defaultValue: '{{persona}} ya no tiene PIN en {{tienda}}.', persona, tienda }),
+          })
+          void queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
+        }
       } catch (error) {
         if (!montado.current) return
         toast({
@@ -175,25 +192,29 @@ function MostrarPin({ orgId, staffId, venueId, venueName }: { orgId: string; sta
     })
   }
 
-  const etiqueta = pin
-    ? t('playtelecom:users.pinOcultar', { defaultValue: 'Ocultar PIN' })
-    : venueName
-      ? t('playtelecom:users.pinMostrarDe', { defaultValue: 'Mostrar PIN de {{tienda}}', tienda: venueName })
-      : t('playtelecom:users.pinMostrar', { defaultValue: 'Mostrar PIN' })
   return (
-    <div className="flex items-center gap-1">
-      <span className="font-mono text-xs tracking-widest">{pin ?? '••••'}</span>
+    <div className="flex shrink-0 items-center gap-2">
+      <span className="font-mono text-sm tracking-widest">{pin ?? '••••'}</span>
       <Button
         type="button"
-        variant="ghost"
+        variant="link"
         size="sm"
-        className="h-6 w-6 p-0 cursor-pointer"
+        className="h-7 w-16 p-0 underline cursor-pointer"
         onClick={alternar}
         disabled={cargando}
-        aria-label={etiqueta}
-        title={etiqueta}
+        aria-label={
+          pin
+            ? t('playtelecom:users.pinOcultarDe', { defaultValue: 'Ocultar PIN de {{tienda}}', tienda })
+            : t('playtelecom:users.pinMostrarDe', { defaultValue: 'Mostrar PIN de {{tienda}}', tienda })
+        }
       >
-        {cargando ? <Loader2 className="h-3 w-3 animate-spin" /> : pin ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+        {cargando ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : pin ? (
+          t('playtelecom:users.pinOcultar', { defaultValue: 'Ocultar' })
+        ) : (
+          t('playtelecom:users.pinMostrar', { defaultValue: 'Mostrar' })
+        )}
       </Button>
     </div>
   )
@@ -239,14 +260,12 @@ export default function OrgUsersPage() {
 
   // PIN visibility toggle (detail modal)
   const [showPin, setShowPin] = useState(false)
-  // Cuántas veces se guardó un PIN: entra en la `key` de «Mostrar» para que el número visto se tape al cambiarlo (Codex r1 #1).
-  const [pinesGuardados, setPinesGuardados] = useState(0)
 
   // Temp password dialog
 
   // Fetch team
   const listQuery = useOrgTeam()
-  const { data: teamData, isLoading } = listQuery
+  const { data: teamData, isLoading, dataUpdatedAt: lecturaDeLaLista } = listQuery
   const teamMembers = useMemo(() => teamData?.team ?? [], [teamData?.team])
 
   // Fetch zones
@@ -330,7 +349,6 @@ export default function OrgUsersPage() {
   const updatePinMutation = useMutation({
     mutationFn: ({ staffId, pin }: { staffId: string; pin: string }) => updateOrgTeamMemberPin(orgId!, staffId, pin),
     onSuccess: (data, guardado) => {
-      setPinesGuardados(n => n + 1)
       // 🔴 El PIN sólo se escribe en las tiendas YA asignadas: sin ninguna, esto tocó CERO
       // filas y el 200 se veía idéntico al éxito. Ése fue el silencio que dejó a un operador
       // cambiando el PIN dos veces sin que llegara a la tienda de la terminal.
@@ -424,8 +442,6 @@ export default function OrgUsersPage() {
         // `!== false` y no `=== true`: un backend anterior al campo no debe volverse "inactivo".
         const cuentaViva = member.accountActive !== false
         const isActive = cuentaViva && activeVenues.length > 0
-        // «Mostrar» enseña la primera tienda donde tiene PIN (la lista sólo dice si hay, no el número).
-        const conPin = member.venues.find(v => v.pin)
 
         return {
           id: member.id,
@@ -436,8 +452,7 @@ export default function OrgUsersPage() {
           avatarUrl: member.photoUrl || undefined,
           venueCount: activeVenues.length,
           venueNames: activeVenues.map(v => v.venueName),
-          pinVenueId: conPin?.id,
-          pinVenueName: conPin?.name ?? conPin?.venueName,
+          tienePin: tiendasDelPin(member).some(v => v.pin),
           employeeCode: member.employeeCode ?? null,
         }
       }),
@@ -512,6 +527,8 @@ export default function OrgUsersPage() {
     if (!targetRole) return false
     return canModifyRole(currentUserRole, targetRole)
   }, [currentUserRole, selectedMember])
+
+  const esDeSoporte = selectedMember?.venues.some(v => v.role === StaffRole.SUPERADMIN) ?? false
 
   const _assignableRoles = useMemo(() => {
     if (!currentUserRole) return []
@@ -774,15 +791,10 @@ export default function OrgUsersPage() {
       {
         id: 'pin',
         header: 'PIN',
+        // Sólo dice si tiene: el número se ve en la ficha, con «Mostrar» (hz:4f44541a:D2).
         cell: ({ row }) =>
-          orgId && row.original.pinVenueId ? (
-            <MostrarPin
-              key={`${row.original.id}:${row.original.pinVenueId}:${pinesGuardados}`}
-              orgId={orgId}
-              staffId={row.original.id}
-              venueId={row.original.pinVenueId}
-              venueName={row.original.pinVenueName}
-            />
+          row.original.tienePin ? (
+            <span className="font-mono text-xs tracking-widest">••••</span>
           ) : (
             <span className="text-muted-foreground">—</span>
           ),
@@ -804,7 +816,7 @@ export default function OrgUsersPage() {
           ]
         : []),
     ],
-    [t, getDisplayName, getColor, isWhiteLabelOrg, orgId, pinesGuardados],
+    [t, getDisplayName, getColor, isWhiteLabelOrg],
   )
 
   // ---------- Render ----------
@@ -1179,28 +1191,34 @@ export default function OrgUsersPage() {
               <GlassCard className="p-4">
                 {/* PIN actual: sólo «Mostrar» lo trae, y queda en la bitácora (hz:4f44541a:D2). Va aparte del campo «Nuevo PIN»:
                     ver el PIN no debe volverlo un cambio por guardar (Codex p1 #6). */}
-                {(() => {
-                  const conPin = selectedMember?.venues.find(v => v.pin)
-                  return (
-                    <div className="mb-3 flex items-center gap-2 text-sm">
-                      <span className="text-muted-foreground">
-                        {t('playtelecom:users.pinActual', { defaultValue: 'PIN actual' })}
-                        {conPin && (conPin.name ?? conPin.venueName) ? ` (${conPin.name ?? conPin.venueName})` : ''}:
-                      </span>
-                      {orgId && selectedMember && conPin ? (
-                        <MostrarPin
-                          key={`${selectedMember.id}:${conPin.id}:${pinesGuardados}`}
-                          orgId={orgId}
-                          staffId={selectedMember.id}
-                          venueId={conPin.id}
-                          venueName={conPin.name ?? conPin.venueName}
-                        />
-                      ) : (
-                        <span className="text-muted-foreground">{t('playtelecom:users.sinPin', { defaultValue: 'Sin PIN' })}</span>
-                      )}
+                {orgId && selectedMember && (
+                  <div className="mb-3 text-sm">
+                    <p className="text-muted-foreground">{t('playtelecom:users.pinActual', { defaultValue: 'PIN actual' })}</p>
+                    <div className="max-h-40 overflow-y-auto">
+                      {tiendasDelPin(selectedMember).map(v => (
+                        <div key={v.id} className="flex min-h-7 items-center justify-between gap-3">
+                          <span className="truncate">{v.name ?? v.venueName}</span>
+                          {!v.pin ? (
+                            <span className="text-muted-foreground">{t('playtelecom:users.sinPin', { defaultValue: 'Sin PIN' })}</span>
+                          ) : esDeSoporte && currentUserRole !== StaffRole.SUPERADMIN ? (
+                            // El SERVIDOR no enseña el PIN de alguien de rango mayor (403): sin botón que truene.
+                            <span className="font-mono tracking-widest">••••</span>
+                          ) : (
+                            <MostrarPin
+                              key={`${selectedMember.id}:${v.id}:${updatePinMutation.submittedAt}`}
+                              orgId={orgId}
+                              staffId={selectedMember.id}
+                              persona={`${selectedMember.firstName} ${selectedMember.lastName}`.trim()}
+                              venueId={v.id}
+                              tienda={v.name ?? v.venueName}
+                              lectura={lecturaDeLaLista}
+                            />
+                          )}
+                        </div>
+                      ))}
                     </div>
-                  )
-                })()}
+                  </div>
+                )}
                 <div className="flex items-center gap-3">
                   <div className="relative max-w-[200px]">
                     <Input
@@ -1208,7 +1226,7 @@ export default function OrgUsersPage() {
                       inputMode="numeric"
                       pattern="[0-9]*"
                       aria-label={t('playtelecom:users.pinNuevo', { defaultValue: 'Nuevo PIN' })}
-                      placeholder={t('playtelecom:users.pinNuevoPlaceholder', { defaultValue: 'Nuevo PIN (vacío = no cambia)' })}
+                      placeholder={t('playtelecom:users.pinNuevo', { defaultValue: 'Nuevo PIN' })}
                       value={editPin}
                       onChange={e => {
                         setEditPin(soloDigitosDePin(e.target.value))
@@ -1231,7 +1249,7 @@ export default function OrgUsersPage() {
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {t('playtelecom:users.pinDescription', {
-                      defaultValue: 'PIN para inicio de sesion rapido en el TPV',
+                      defaultValue: 'Para entrar en la terminal. Se guarda en todas sus tiendas; si lo dejas vacío, no cambia.',
                     })}
                   </p>
                 </div>
