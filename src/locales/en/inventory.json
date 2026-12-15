@@ -100,7 +100,8 @@
       "supplierPricePerUnit": "per {{unit}}",
       "supplierPriceOtherUnit": "This price is in another unit: reordering does not use it. Enter the price per the ingredient unit.",
       "supplierPricesHint": "What each supplier charges you. Automatic reorder uses it; changing it here does not change the ingredient cost.",
-      "supplierPriceNoPermission": "Your role can't change supplier prices."
+      "supplierPriceNoPermission": "Your role can't change supplier prices.",
+      "storageLocation": "Storage location"
     },
     "validation": {
       "gtinDuplicate": "An ingredient with this GTIN code already exists in this venue",
@@ -228,7 +229,8 @@
       "notifyOnLowStock": "Sends email and in-app notifications when stock reaches the reorder point. The alert is still recorded on the dashboard even if disabled.",
       "perishable": "Check this if the ingredient has an expiration date or limited shelf life (meat, dairy, produce). Enables expiration tracking and alerts.",
       "shelfLifeDays": "The number of days this ingredient stays fresh after receiving it. This is used to automatically calculate expiration dates for each batch you receive. For example, if milk has a 7-day shelf life, a batch received today will expire in 7 days.",
-      "producedInHouse": "Bread, sauces or anything you prepare that goes inside another recipe. It shows up in «Register production». Its cost is already in the recipe of the product that sells it: you can leave it at $0."
+      "producedInHouse": "Bread, sauces or anything you prepare that goes inside another recipe. It shows up in «Register production». Its cost is already in the recipe of the product that sells it: you can leave it at $0.",
+      "storageLocation": "Where it is kept: shelf, aisle or pallet, written your own way. It shows when you dispatch a transfer and on its delivery note."
     },
     "ivaCompra": {
       "label": "Purchase VAT",
@@ -1583,7 +1585,16 @@
       "zeroSkips": {
         "receive": "If nothing arrived for an item, leave it at 0: it is not recorded.",
         "variance": "Leave at 0 what you don't want to close now: it is not recorded."
-      }
+      },
+      "presentation": "Presentation",
+      "selectPresentation": "How is it supplied?",
+      "presentationRequired": "Choose how it is supplied.",
+      "inBaseUnit": "By {{unit}}",
+      "area": "Area (optional)",
+      "areaPlaceholder": "Kitchen, bar…",
+      "pricePer": "{{price}} per {{presentation}}",
+      "noPrice": "No price",
+      "countIn": "Count in {{unit}}"
     },
     "actions": {
       "approve": "Approve",
@@ -1596,7 +1607,8 @@
       "varianceReason": "Variance type",
       "confirm": "Confirm",
       "back": "Back",
-      "available": "Available: {{quantity}}"
+      "available": "Available: {{quantity}}",
+      "remission": "Download delivery note"
     },
     "confirm": {
       "reject": "The transfer will be closed as rejected. Enter a reason.",
@@ -1621,7 +1633,11 @@
       "destinationBatch": "Destination batch",
       "unitCost": "Unit cost",
       "expiration": "Expiration",
-      "timeline": "Timeline"
+      "timeline": "Timeline",
+      "storageLocation": "Location: {{location}}",
+      "amount": "Amount",
+      "total": "Total",
+      "partialTotal": "Total of what has a price"
     },
     "timeline": {
       "requested": "Request created",
@@ -1655,7 +1671,8 @@
       "notFound": "The transfer was not found.",
       "actionSuccess": "The transfer was updated.",
       "actionError": "The transfer could not be updated.",
-      "actionUncertain": "We couldn't tell if it was saved. Tap «Confirm» again: if it already went through, it won't be recorded twice."
+      "actionUncertain": "We couldn't tell if it was saved. Tap «Confirm» again: if it already went through, it won't be recorded twice.",
+      "remissionError": "The delivery note could not be downloaded. Please try again."
     },
     "repeated": {
       "title": "Are these new ones?",
@@ -1688,7 +1705,10 @@
     "tareLabel": "Empty package ({{unit}})",
     "tarePlaceholder": "Optional",
     "tareHint": "Empty package: what the packaging alone weighs (the box's cardboard). With it you receive by weighing on the scale.",
-    "errorTare": "The empty package of \"{{name}}\" must be 0 or more"
+    "errorTare": "The empty package of \"{{name}}\" must be 0 or more",
+    "priceLabel": "Supply price",
+    "priceHint": "Supply price: what the delivery note shows for each one when you send it to another location, tax included. It does not change the cost.",
+    "errorPrice": "The supply price of \"{{name}}\" must be 0 or more, with up to 2 decimals"
   },
   "stockCounts": {
     "countedOf": "{{counted}} of {{total}} counted",

@@ -112,3 +112,48 @@ describe('RawMaterialPresentationsSection · empaque vacío', () => {
     ])
   })
 })
+
+/** «Precio de surtido» (CEDIS fase 2, hz:5e629f81:D4): lo que dice la remisión por caja o por cono. No es el costo. */
+describe('RawMaterialPresentationsSection · precio de surtido', () => {
+  const campoDePrecio = () => screen.getByRole('spinbutton', { name: es.presentations.priceLabel })
+  beforeEach(() => {
+    getPresentations.mockReset()
+    setPresentations.mockReset().mockResolvedValue([])
+  })
+
+  it('enseña el guardado, manda el nuevo y vacío lo quita', async () => {
+    getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: '600.00' }])
+    pinta('KILOGRAM')
+    await waitFor(() => expect(campoDePrecio()).toHaveValue(600))
+    getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: '845.50' }])
+    fireEvent.change(campoDePrecio(), { target: { value: '845.5' } })
+    guardar()
+    await waitFor(() => expect(setPresentations).toHaveBeenCalledTimes(1))
+    expect(setPresentations.mock.calls[0][2][0]).toMatchObject({ name: 'caja', transferPrice: 845.5 })
+
+    await waitFor(() => expect(screen.getByRole('button', { name: es.presentations.save })).toBeDisabled())
+    fireEvent.change(campoDePrecio(), { target: { value: '' } })
+    guardar()
+    await waitFor(() => expect(setPresentations).toHaveBeenCalledTimes(2))
+    expect(setPresentations.mock.calls[1][2][0].transferPrice).toBeNull()
+  })
+
+  it.each(['-1', '600.555'])('%s no deja guardar y dice por qué', async malo => {
+    getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: null }])
+    pinta('PIECE')
+    await waitFor(() => expect(campoDePrecio()).toHaveValue(null))
+    fireEvent.change(campoDePrecio(), { target: { value: malo } })
+    expect(screen.getByText('El precio de surtido de "caja" debe ser 0 o más, con hasta 2 decimales')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: es.presentations.save })).toBeDisabled()
+  })
+
+  it('con un SERVIDOR que todavía no lo guarda, ni sale ni se manda', async () => {
+    getPresentations.mockResolvedValue([caja(null)])
+    pinta('PIECE')
+    fireEvent.change(await screen.findByDisplayValue('21.9'), { target: { value: '300' } })
+    expect(screen.queryByRole('spinbutton', { name: es.presentations.priceLabel })).toBeNull()
+    guardar()
+    await waitFor(() => expect(setPresentations).toHaveBeenCalled())
+    expect(setPresentations.mock.calls[0][2][0]).not.toHaveProperty('transferPrice')
+  })
+})

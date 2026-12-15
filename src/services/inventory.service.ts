@@ -29,6 +29,8 @@ export interface RawMaterial {
   producedInHouse?: boolean
   /** D8 (hz:b269897f:D8): IVA con que la orden de compra estima este insumo. Un SERVIDOR viejo no lo manda: se lee como 16 %. */
   ivaCompra?: IvaCompra
+  /** «Ubicación en almacén» (hz:5e629f81:D4). Un SERVIDOR viejo no la manda. */
+  storageLocation?: string | null
   active: boolean
   lastCountAt?: string
   lastRestockAt?: string
@@ -58,6 +60,7 @@ export interface CreateRawMaterialDto {
   producedInHouse?: boolean
   /** Sin él, el SERVIDOR guarda 16 %. */
   ivaCompra?: IvaCompra
+  storageLocation?: string | null
 }
 
 export interface UpdateRawMaterialDto {
@@ -80,6 +83,8 @@ export interface UpdateRawMaterialDto {
   producedInHouse?: boolean
   /** Sólo si se tocó (otro dueño pudo cambiarlo con la ficha abierta). Nunca null ni vacío: el SERVIDOR contesta 400. */
   ivaCompra?: IvaCompra
+  /** Sólo si se tocó: vacía la quita. */
+  storageLocation?: string | null
 }
 
 export interface AdjustStockDto {
@@ -1175,6 +1180,8 @@ export interface RawMaterialPresentation {
   factorToBase: string | number
   /** «Empaque vacío»: lo que pesa el empaque solo, en la unidad base. Sólo insumos por peso (CEDIS, hz:8c61d087:D1). */
   tareWeight?: string | number | null
+  /** «Precio de surtido» por cada una, en pesos con IVA: sale en la remisión, no toca el costo. Un SERVIDOR viejo no lo manda. */
+  transferPrice?: string | number | null
   isPurchase: boolean
   isDefaultOut: boolean
 }
@@ -1184,6 +1191,8 @@ export interface RawMaterialPresentationInput {
   factorToBase: number
   /** `null` lo quita; sin el campo, el SERVIDOR conserva el guardado. */
   tareWeight?: number | null
+  /** Igual que el empaque vacío: `null` lo quita; sin el campo se conserva. */
+  transferPrice?: number | null
   isPurchase?: boolean
   isDefaultOut?: boolean
 }
