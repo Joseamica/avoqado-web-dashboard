@@ -1684,7 +1684,11 @@
     "errorNameRequired": "Escribe el nombre de la presentación",
     "errorDuplicate": "\"{{name}}\" está repetida",
     "errorNameChars": "\"{{name}}\" tiene caracteres no permitidos; usa sólo letras, números y . , ' / ( ) -",
-    "errorFactor": "La equivalencia de \"{{name}}\" debe ser mayor que cero"
+    "errorFactor": "La equivalencia de \"{{name}}\" debe ser mayor que cero",
+    "tareLabel": "Empaque vacío ({{unit}})",
+    "tarePlaceholder": "Opcional",
+    "tareHint": "Empaque vacío: lo que pesa el empaque solo (el cartón de la caja). Con él recibes pesando en la báscula.",
+    "errorTare": "El empaque vacío de \"{{name}}\" debe ser 0 o más"
   },
   "stockCounts": {
     "countedOf": "{{counted}} de {{total}} contados",

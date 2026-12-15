@@ -42,7 +42,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ArrowLeft, Package, Edit, Loader2, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, Package, Edit, Loader2, MoreHorizontal, Scale } from 'lucide-react'
 import { POActions } from './components/POActions'
 import { PurchaseOrderOpening } from './components/PurchaseOrderOpening'
 import { EditPurchaseOrderFees } from './components/EditPurchaseOrderFees'
@@ -63,10 +63,22 @@ import {
   subtotalesPartidos,
   type Desenlace,
   type RenglonDelEnvio,
+  type Pesada,
+  sePuedePesar,
 } from './recepcionDelPanel'
+import { PesarEnBascula } from './components/PesarEnBascula'
 import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
 import { AvisoYaPedido, useYaPedido } from './components/YaPedido'
 import { zonaValida } from '@/utils/datetime'
+
+/**
+ * Las pesadas del renglón con la de esta captura: cada captura conserva la suya (con su nota). Sólo si TODO lo capturado del renglón
+ * se pesó (o es la primera): con una captura a mano en medio, lo recibido ya no es lo que entró de las pesadas.
+ */
+function pesadasDeLaCaptura(previo: RenglonDelEnvio | undefined, nueva: Pesada | undefined): { pesadas?: Pesada[] } {
+  if (!previo) return nueva ? { pesadas: [nueva] } : {}
+  return previo.pesadas && nueva ? { pesadas: [...previo.pesadas, nueva] } : {}
+}
 
 // Sólo se usa con `porRenglon`, y el SERVIDOR sólo marca una orden por renglón si TODOS sus renglones traen IVA guardado
 // (`ordenPorRenglon`): el 16 % de respaldo no se alcanza. `PurchaseOrderItem.ivaCompra` admite null y no tiene valor de fábrica.
@@ -105,6 +117,14 @@ const CONFIRMACION_QUE_YA_NO_SIRVE = ['RESEND_KEY_EXPIRED', 'RESEND_REQUEST_CHAN
  * D54: mientras la orden no se confirma, el comprador todavía puede decidir no pedir lo que ya viene en otra. Una rechazada
  * cuenta: «Corregir y reenviar» la manda otra vez a aprobación desde esta misma pantalla (Codex r3 #10).
  */
+// La orden sigue esperando mercancía (el aviso final dice que le falta).
+const ORDEN_POR_RECIBIR: PurchaseOrderStatus[] = [
+  PurchaseOrderStatus.APPROVED,
+  PurchaseOrderStatus.SENT,
+  PurchaseOrderStatus.CONFIRMED,
+  PurchaseOrderStatus.SHIPPED,
+  PurchaseOrderStatus.PARTIAL,
+]
 const ORDEN_SIN_CONFIRMAR: PurchaseOrderStatus[] = [
   PurchaseOrderStatus.DRAFT,
   PurchaseOrderStatus.PENDING_APPROVAL,
@@ -151,7 +171,13 @@ export default function PurchaseOrderDetailPage() {
     item: any | null
     texto: string
     maximo: number
-    /** Ya salió del campo: desde ahí se marca en rojo lo que no se puede leer. */
+    /** Si el renglón se puede pesar, con lo pedido ORIGINAL (`item.quantityOrdered` aquí es lo que falta). */
+    sePesa?: boolean
+    /** «Pesar en báscula» abierto, y la pesada que llenó la cantidad (hz:8c61d087:D1). Teclear la cantidad a mano la quita. */
+    pesando?: boolean
+    pesada?: Pesada
+    /** En un renglón en cajas, los kilos que entran con esa pesada (para decirlo en la ventana). */
+    kilos?: number
   }>({ open: false, item: null, texto: '', maximo: 0 })
 
   const candado = useCandado()
@@ -336,7 +362,13 @@ export default function PurchaseOrderDetailPage() {
     const guardado = purchaseOrder?.items.find(i => i.id === itemId)
     if (!guardado) return
     const maximo = faltaPorRecibir(Number(guardado.quantityOrdered), localQuantities[itemId] ?? Number(guardado.quantityReceived || 0))
-    setReceiveItemDialog({ open: true, item: { ...guardado, quantityOrdered: maximo }, texto: String(maximo), maximo })
+    setReceiveItemDialog({
+      open: true,
+      item: { ...guardado, quantityOrdered: maximo },
+      texto: String(maximo),
+      maximo,
+      sePesa: sePuedePesar(guardado),
+    })
   }
 
   const handleSaveReceiveDialog = () => {
@@ -352,11 +384,21 @@ export default function PurchaseOrderDetailPage() {
       return
     }
     const { id: itemId, quantityReceived } = receiveItemDialog.item
+    // No se mezcla una captura pesada con otra a mano en el mismo renglón: en cajas el SERVIDOR quedaría con el peso estimado de TODAS
+    // (Codex r4 #8) y en kilos se perdería la evidencia de la báscula y la nota (Codex r6 #6). Se pide capturarlas todas igual.
+    const previa = porGuardar[itemId]
+    if (previa && Boolean(previa.pesadas) !== Boolean(receiveItemDialog.pesada)) {
+      toast({ variant: 'destructive', description: t('actions.weigh.mixedBoxes') })
+      return
+    }
     setPorGuardar(prev => ({
       ...prev,
       [itemId]: {
         itemId,
         receivedQuantity: sumar(prev[itemId]?.receivedQuantity ?? 0, cuantos),
+        // La pesada viaja sólo si TODO lo capturado del renglón se pesó: con una captura a mano en medio, el neto ya no sería lo
+        // recibido y el SERVIDOR la rechazaría.
+        ...pesadasDeLaCaptura(prev[itemId], receiveItemDialog.pesada),
         // El «Ya recibidos» de la PRIMERA captura del renglón; las siguientes suman sobre ella (hz:b269897f:D1).
         quantityReceivedBefore: prev[itemId]?.quantityReceivedBefore ?? Number(quantityReceived || 0),
       },
@@ -368,14 +410,24 @@ export default function PurchaseOrderDetailPage() {
   const handleReceiveAll = () => {
     if (!purchaseOrder?.items) return
     const todo: Record<string, RenglonDelEnvio> = {}
+    const quedanPorPesar: string[] = []
     purchaseOrder.items.forEach(item => {
       if (estadoGuardado(item.receiveStatus)) return
+      // Lo ya pesado se queda como se capturó: completarlo a mano tiraría la pesada (Codex r4 #8). Si le falta, se dice (Codex r5 #8).
+      const pesado = porGuardar[item.id]
+      if (pesado?.pesadas) {
+        todo[item.id] = pesado
+        const recibido = sumar(Number(item.quantityReceived || 0), pesado.receivedQuantity)
+        if (faltaPorRecibir(Number(item.quantityOrdered), recibido) > 0) quedanPorPesar.push(nombreDelRenglon(item))
+        return
+      }
       const visto = Number(item.quantityReceived || 0)
       const falta = faltaPorRecibir(Number(item.quantityOrdered), visto)
       if (falta > 0) todo[item.id] = { itemId: item.id, receivedQuantity: falta, quantityReceivedBefore: visto }
     })
     setPorGuardar(todo)
     setCambiosDeEstado({})
+    if (quedanPorPesar.length) toast({ description: t('actions.weigh.receiveAllKept', { items: quedanPorPesar.join(', ') }) })
   }
 
   // «Recibir ninguno»: descarta lo capturado sin guardar.
@@ -434,6 +486,11 @@ export default function PurchaseOrderDetailPage() {
         ? null
         : await Promise.race([purchaseOrderQuery.refetch(), new Promise<null>(fin => setTimeout(() => fin(null), TOPE_DE_RECARGA_MS))])
       const recargo = recarga?.status === 'success' && recarga.data?.data?.id === poId
+      // Lo que dice el aviso final sale de la orden RELEÍDA (Codex r6 #3, r7 #3): «Recibida» ⇒ «Orden recibida»; todavía por recibir ⇒
+      // «La orden todavía tiene artículos por recibir»; cualquier otra cosa (cancelada, o sin releer) ⇒ sólo «Recepción guardada».
+      const estadoReleido = recargo ? recarga?.data?.data?.status : undefined
+      const completa = estadoReleido === PurchaseOrderStatus.RECEIVED
+      const conPendientes = estadoReleido !== undefined && ORDEN_POR_RECIBIR.includes(estadoReleido)
       const porRenglon = estados.map((c, i) => ({ ...c, resultado: resultados[i] }))
       // hz:b269897f:D1 · «La orden cambió» en lo que llegó: otra persona movió la orden desde que se capturó y NO entró nada. Se borra
       // TODA la captura de esta recepción y ALMACÉN vuelve a teclear sobre la orden al día (como NetSuite y Business Central: rechazar
@@ -445,10 +502,34 @@ export default function PurchaseOrderDetailPage() {
       // Sin saber, los «Dañado» / «No se tramitará» NO salieron (sólo salen si lo que llegó entró): se quedan marcados para el siguiente
       // «Guardar» y el aviso los nombra (Codex r15 #5). Su PUT lleva lo que vio quien los marcó.
       const sinMandar = desenlace === 'DUDA' ? pedidos.map(c => c.nombre) : []
-      return { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar, repetidos }
+      return {
+        items,
+        desenlace,
+        errorDelEnvio,
+        porRenglon,
+        recargo,
+        completa,
+        conPendientes,
+        laOrdenCambio,
+        recibidos,
+        sinMandar,
+        repetidos,
+      }
     },
     onSuccess: resultado => {
-      const { items, desenlace, errorDelEnvio, porRenglon, recargo, laOrdenCambio, recibidos, sinMandar, repetidos } = resultado
+      const {
+        items,
+        desenlace,
+        errorDelEnvio,
+        porRenglon,
+        recargo,
+        completa,
+        conPendientes,
+        laOrdenCambio,
+        recibidos,
+        sinMandar,
+        repetidos,
+      } = resultado
       // Nada entró y nada se borra: la pregunta decide (los «Dañado» tampoco salieron y se quedan marcados).
       if (repetidos) {
         setRepetida(repetidos)
@@ -527,7 +608,9 @@ export default function PurchaseOrderDetailPage() {
         })
         return
       }
-      toast(recargo ? { description: t('actions.receiveSuccess') } : { description: [t('actions.receiveSuccess'), recarga].join('\n') })
+      // Si la orden releída sigue con algo por recibir, no se dice «Orden recibida» (Codex r6 #3).
+      const exito = completa ? t('actions.receiveSuccess') : conPendientes ? t('actions.receiveSavedPartial') : t('actions.receiveSaved')
+      toast(recargo ? { description: exito } : { description: [exito, recarga].join('\n') })
     },
     // Sólo llega aquí lo que truena fuera del envío: la captura se queda.
     onError: (error: Error) => {
@@ -1222,7 +1305,7 @@ export default function PurchaseOrderDetailPage() {
 
       {/* «Recibir artículo»: cuántos llegaron AHORA (se guarda con «Guardar», arriba). */}
       <Dialog open={receiveItemDialog.open} onOpenChange={open => setReceiveItemDialog(prev => ({ ...prev, open }))}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('actions.receiveItemTitle')}</DialogTitle>
             <DialogDescription>{t('actions.receiveItemDescription')}</DialogDescription>
@@ -1244,36 +1327,95 @@ export default function PurchaseOrderDetailPage() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="quantity">{t('actions.receiveHowManyNow')}</Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        id="quantity"
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={receiveItemDialog.texto}
-                        aria-invalid={ilegible}
-                        className={cn(ilegible && 'border-destructive')}
-                        onChange={e => setReceiveItemDialog(prev => ({ ...prev, texto: e.target.value }))}
-                      />
-                      <span className="text-sm text-muted-foreground min-w-[80px] uppercase">{unidad(cuantos ?? 0)}</span>
-                    </div>
+                    {/* Con la báscula abierta no se pregunta dos veces: «Usar» llena esta cantidad. */}
+                    {!receiveItemDialog.pesando && (
+                      <>
+                        <Label htmlFor="quantity">{t('actions.receiveHowManyNow')}</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            id="quantity"
+                            type="text"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            value={receiveItemDialog.texto}
+                            aria-invalid={ilegible}
+                            className={cn(ilegible && 'border-destructive')}
+                            onChange={e => setReceiveItemDialog(prev => ({ ...prev, texto: e.target.value, pesada: undefined }))}
+                          />
+                          <span className="text-sm text-muted-foreground min-w-[80px] uppercase">{unidad(cuantos ?? 0)}</span>
+                        </div>
+                      </>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       {t('actions.receiveRemainingLabel')} {receiveItemDialog.maximo} {unidad(receiveItemDialog.maximo)}
                     </p>
-                    {ilegible && <p className="text-xs text-destructive">{t('actions.receiveInvalidQuantity')}</p>}
-                    {excede && (
+                    {receiveItemDialog.pesada && !receiveItemDialog.pesando && (
+                      <p className="text-xs text-muted-foreground">
+                        {item?.presentationName && receiveItemDialog.kilos != null
+                          ? t('actions.weigh.weighedBoxes', {
+                              kilos: receiveItemDialog.kilos,
+                              unit: formatUnitWithQuantity(receiveItemDialog.kilos, item.unit, true),
+                            })
+                          : t('actions.weigh.weighed', {
+                              bruto: receiveItemDialog.pesada.bruto,
+                              vacio: receiveItemDialog.pesada.empaqueVacio,
+                            })}
+                      </p>
+                    )}
+                    {ilegible && !receiveItemDialog.pesando && (
+                      <p className="text-xs text-destructive">{t('actions.receiveInvalidQuantity')}</p>
+                    )}
+                    {excede && !receiveItemDialog.pesando && (
                       <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/20 rounded-lg">
                         <p className="text-xs text-destructive">{t('actions.cannotExceedOrdered')}</p>
                       </div>
                     )}
                   </div>
+                  {item &&
+                    venue &&
+                    receiveItemDialog.sePesa &&
+                    (receiveItemDialog.pesando ? (
+                      <PesarEnBascula
+                        venueId={venue.id}
+                        rawMaterialId={item.rawMaterialId}
+                        unidadDelInsumo={item.rawMaterial?.unit}
+                        unidadDelRenglon={item.unit}
+                        etiquetaDeUnidad={
+                          item.presentationName ? (cantidad: number) => formatUnitWithQuantity(cantidad, item.unit, true) : unidad
+                        }
+                        pendiente={receiveItemDialog.maximo}
+                        cajas={
+                          item.presentationName && Number(item.presentationFactor) > 0
+                            ? { nombre: item.presentationName, factor: Number(item.presentationFactor) }
+                            : undefined
+                        }
+                        onUsar={({ pesada, neto, kilos }) =>
+                          setReceiveItemDialog(prev => ({ ...prev, texto: String(neto), pesada, kilos, pesando: false }))
+                        }
+                        onCerrar={() => setReceiveItemDialog(prev => ({ ...prev, pesando: false }))}
+                      />
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full cursor-pointer"
+                        data-tour="po-receive-weigh-open"
+                        onClick={() => setReceiveItemDialog(prev => ({ ...prev, pesando: true }))}
+                      >
+                        <Scale className="mr-2 h-4 w-4" />
+                        {t('actions.weigh.open')}
+                      </Button>
+                    ))}
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setReceiveItemDialog({ open: false, item: null, texto: '', maximo: 0 })}>
                     {t('common:cancel')}
                   </Button>
-                  <Button onClick={handleSaveReceiveDialog} disabled={excede || cuantos === null}>
+                  {/* Con la báscula abierta, «Guardar» esperaría lo de arriba sin la pesada (Codex r5 #2): primero «Usar» o «No pesar». */}
+                  {receiveItemDialog.pesando && (
+                    <p className="mr-auto self-center text-xs text-muted-foreground">{t('actions.weigh.useFirst')}</p>
+                  )}
+                  <Button onClick={handleSaveReceiveDialog} disabled={excede || cuantos === null || receiveItemDialog.pesando}>
                     {t('actions.save')}
                   </Button>
                 </DialogFooter>
