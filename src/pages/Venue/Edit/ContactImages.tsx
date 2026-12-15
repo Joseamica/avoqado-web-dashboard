@@ -68,6 +68,13 @@ const valoresLeidos = (venue: any): ContactImagesFormValues => ({
   longitude: venue?.longitude != null && venue.longitude !== '' ? Number(venue.longitude) : null,
 })
 
+type ImagenesGuardadas = Partial<Record<'logo' | 'heroImageUrl', string>>
+/** Lo último que la ficha sabe guardado: la lectura (`defaultValues`) más el logo o la portada que guardó después (Codex r16-r17). */
+const loGuardado = (form: { formState: { defaultValues?: Partial<ContactImagesFormValues> } }, guardadas: ImagenesGuardadas) => ({
+  ...(form.formState.defaultValues ?? {}),
+  ...guardadas,
+})
+
 function ContactImagesSkeleton() {
   return (
     <div className="container mx-auto pt-6 pb-20 px-3 md:px-4 grow overflow-auto">
@@ -132,12 +139,17 @@ export default function ContactImages() {
     },
   })
 
+  // Codex r16 #1-#2 y r17: el logo y la portada que esta ficha guardó y la relectura todavía no trae. No toca la pantalla (lo que se
+  // quite o pegue mientras guarda se conserva); sólo dice qué cuenta como guardado. Lo borran la lectura y «Cancelar».
+  const imagenesGuardadas = useRef<ImagenesGuardadas>({})
+
   useEffect(() => {
     if (!venue) return
     // Como en develop, la lectura pone la ficha al día. Codex r15 #3: un logo o una portada que se subió o quitó aquí y aún no se guarda no
     // se pierde si la ficha se relee porque otra persona cambió otra cosa (subirla costó; antes el logo se guardaba solo al subirlo).
     const leido = valoresLeidos(venue)
-    const base = form.formState.defaultValues ?? {}
+    const base = loGuardado(form, imagenesGuardadas.current)
+    imagenesGuardadas.current = {}
     const ahora = form.getValues()
     form.reset(leido)
     for (const k of ['logo', 'heroImageUrl'] as const) {
@@ -236,7 +248,7 @@ export default function ContactImages() {
       // puede editar: los datos con «Editar datos de la sucursal» y el correo con venues:manage. Así un GERENTE nunca manda un dato que
       // no puede cambiar (r1 #3), y lo demás se comporta como hoy en producción.
       // Lo último que la ficha sabe guardado: la lectura, o lo que esta pantalla guardó después (Codex r16 #1).
-      const base = form.formState.defaultValues ?? {}
+      const base = loGuardado(form, imagenesGuardadas.current)
       const venueData: Record<string, unknown> = {}
       if (canEdit) {
         venueData.phone = data.phone
@@ -259,7 +271,7 @@ export default function ContactImages() {
       // Codex r16 #1 y #2: la imagen que se acaba de guardar deja de contar como pendiente desde ya (no hasta la relectura): «Quitar» la
       // manda, y si otra persona la cambia antes de la relectura, la ficha muestra la de esa persona.
       for (const k of ['logo', 'heroImageUrl'] as const) {
-        if (k in guardado) form.resetField(k, { defaultValue: (guardado[k] as string | null) || '' })
+        if (k in guardado) imagenesGuardadas.current[k] = (guardado[k] as string | null) || ''
       }
       toast({
         title: t('edit.toast.updateSuccess'),
@@ -368,6 +380,7 @@ export default function ContactImages() {
 
   const handleCancel = useCallback(() => {
     formRef.current.reset()
+    imagenesGuardadas.current = {}
   }, [])
 
   useEffect(() => {
