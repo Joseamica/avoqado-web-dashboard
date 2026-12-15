@@ -421,6 +421,19 @@ describe('configuración de terminales: la ciudad, el estado y el CP se ven y se
     expect(enviado).not.toHaveProperty('latitude')
   })
 
+  it('mientras Google contesta no se corrigen: la respuesta los pisaría', async () => {
+    let contestar = (_: unknown) => {}
+    h.geocode.mockImplementationOnce(() => new Promise(ok => (contestar = ok)))
+    await pantallas[3].abrir()
+    await userEvent.type(screen.getByPlaceholderText('Buscar direccion...'), 'x')
+    await userEvent.click(await screen.findByText('Reforma 12'))
+    expect(ciudad()).toBeDisabled()
+    expect(cp()).toBeDisabled()
+    await act(async () => contestar(lugarDeGoogle))
+    await waitFor(() => expect(ciudad()).toBeEnabled())
+    expect(ciudad()).toHaveValue('Ciudad de México')
+  })
+
   it('completar o corregir el CP de la sugerencia no le quita la ubicación (Google a veces no lo trae)', async () => {
     await elegirOtraCiudad()
     await userEvent.clear(cp())
@@ -472,6 +485,21 @@ describe('compra de terminal, «Dirección de envío»', () => {
     await userEvent.click(document.querySelector('[data-tour=tpv-wizard-next]')!)
     await act(() => new Promise(r => setTimeout(r, 30)))
     expect(domicilio()).toHaveValue('Reforma 12, 06600 CDMX')
+  })
+
+  it('la sugerencia del mismo domicilio trae el CP que faltaba, y se queda', async () => {
+    h.ficha = { ...h.auth.activeVenue, address: 'Reforma 12, 06600 CDMX', zipCode: null }
+    h.geocode.mockResolvedValueOnce(lugarDeGoogle)
+    render(compra(), { wrapper: Envuelto })
+    await alEnvio()
+    const cp = () => screen.getByPlaceholderText('purchaseWizard.step2.postalCodePlaceholder')
+    await waitFor(() => expect(domicilio()).toHaveValue('Reforma 12, 06600 CDMX'))
+    expect(cp()).toHaveValue('')
+    await userEvent.type(domicilio(), 'x')
+    await userEvent.click(await screen.findByText('Reforma 12'))
+    await waitFor(() => expect(domicilio()).toHaveValue('Reforma 12, 06600 CDMX'))
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    expect(cp()).toHaveValue('06600')
   })
 
   it('cerrar y volver a abrir empieza de cero, aunque no haya sucursal de donde precargar', async () => {
@@ -534,11 +562,14 @@ describe('compra de terminal, «Dirección de envío»', () => {
   })
 
   it('avisa mientras Google contesta, para no seguir con la calle a medias', async () => {
-    h.geocode.mockResolvedValueOnce(lugarDeGoogle)
+    let contestar = (_: unknown) => {}
+    h.geocode.mockImplementationOnce(() => new Promise(ok => (contestar = ok)))
     render(<Envio />)
     await userEvent.type(screen.getByPlaceholderText('purchaseWizard.step2.addressPlaceholder'), 'x')
     await userEvent.click(await screen.findByText('Reforma 12'))
-    expect(buscando).toHaveBeenCalledWith(true)
+    await waitFor(() => expect(buscando).toHaveBeenCalledWith(true))
+    expect(screen.getByPlaceholderText('purchaseWizard.step2.cityPlaceholder')).toBeDisabled()
+    await act(async () => contestar(lugarDeGoogle))
     await waitFor(() => expect(buscando).toHaveBeenLastCalledWith(false))
     expect(pedido()).toMatchObject({ address: 'Reforma 12, 06600 CDMX', city: 'Ciudad de México', postalCode: '06600' })
   })

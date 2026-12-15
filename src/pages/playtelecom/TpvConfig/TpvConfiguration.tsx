@@ -589,6 +589,7 @@ export function TpvConfiguration() {
                       <Input
                         id={`tienda-${campo}`}
                         value={ficha[campo]}
+                        disabled={buscandoDireccion} // la respuesta de Google los llena
                         onChange={e => {
                           cambiar({ [campo]: e.target.value })
                           if (campo !== 'zipCode') setCoordenadas(null)

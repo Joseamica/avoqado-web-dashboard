@@ -35,6 +35,7 @@ export function Step2ShippingInfo({ form, wasPreFilled, onBuscandoDireccion }: S
   // issue, address not in DB). User clicks "Llenar a mano" and we swap the
   // autocomplete for a plain Input + reveal editable city/state/zip/country.
   const [manualMode, setManualMode] = useState(false)
+  const [buscando, setBuscando] = useState(false)
 
   // Watch parsed address components so we can show a confirmation chip
   // under the autocomplete once the user picks a result from Google Maps.
@@ -158,15 +159,19 @@ export function Step2ShippingInfo({ form, wasPreFilled, onBuscandoDireccion }: S
                     <AddressAutocomplete
                       value={field.value}
                       onAddressSelect={(place: PlaceDetails) => {
+                        // `shouldDirty` en todos: elegir una sugerencia cuenta como escribir, aunque sólo traiga el CP que faltaba.
                         form.setValue('address', place.address, { shouldValidate: true, shouldDirty: true })
-                        form.setValue('city', place.city)
-                        form.setValue('state', place.state)
-                        form.setValue('postalCode', place.zipCode)
-                        form.setValue('country', place.country || 'MX')
+                        form.setValue('city', place.city, { shouldDirty: true })
+                        form.setValue('state', place.state, { shouldDirty: true })
+                        form.setValue('postalCode', place.zipCode, { shouldDirty: true })
+                        form.setValue('country', place.country || 'MX', { shouldDirty: true })
                       }}
                       // hz:25800c00:D2: sin esto, lo agregado a mano («, local 3») se veía en pantalla y no iba en el pedido.
                       onTextChange={field.onChange}
-                      onBuscando={onBuscandoDireccion}
+                      onBuscando={buscando => {
+                        setBuscando(buscando)
+                        onBuscandoDireccion(buscando)
+                      }}
                       placeholder={t('purchaseWizard.step2.addressPlaceholder')}
                     />
                   )}
@@ -217,7 +222,8 @@ export function Step2ShippingInfo({ form, wasPreFilled, onBuscandoDireccion }: S
               When hidden, these fields still live in form state but no UI is
               rendered (most users finish the flow via Maps autocomplete). */}
           {showManualFields && (
-            <>
+            // Mientras Google contesta no se corrigen: su respuesta los llena.
+            <fieldset disabled={buscando} className="min-w-0 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
@@ -278,7 +284,7 @@ export function Step2ShippingInfo({ form, wasPreFilled, onBuscandoDireccion }: S
                   )}
                 />
               </div>
-            </>
+            </fieldset>
           )}
         </CardContent>
       </Card>
