@@ -26,8 +26,8 @@
       "categoria": "{{nombre}} ({{count}})",
       "sugerencia": "For what is consumed at your business, {{clave}} «{{descripcion}}» is usually used. What you sell as merchandise (a cup, coffee beans) has its own key.",
       "sinPermiso": "Ask whoever manages the menu to set it.",
-      "enSuFicha": "{{count}} have it written on their own product page, which wins over the category; change it on each one’s page (for a variant, like a size, on its family’s page):",
-      "enSuFicha_one": "1 has it written on its own product page, which wins over the category; change it there (for a variant, like a size, on its family’s page):",
+      "enSuFicha": "{{count}} have it written on their own product page, which wins over the category; on each one’s page tap «Configure Inventory» and change it under «Tax data (CFDI)» (for a variant, like a size, on its family’s page):",
+      "enSuFicha_one": "1 has it written on its own product page, which wins over the category; on its page tap «Configure Inventory» and change it under «Tax data (CFDI)» (for a variant, like a size, on its family’s page):",
       "yOtros": "and others."
     }
   },

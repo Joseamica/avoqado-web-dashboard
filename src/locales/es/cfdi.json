@@ -26,8 +26,8 @@
       "categoria": "{{nombre}} ({{count}})",
       "sugerencia": "Para lo que se consume en tu negocio suele usarse {{clave}} «{{descripcion}}». Lo que vendes como mercancía (un vaso, café en grano) lleva su propia clave.",
       "sinPermiso": "Pídele a quien administra el menú que la ponga.",
-      "enSuFicha": "{{count}} la tienen escrita en su propia ficha y ésa gana a la de la categoría; cámbiala en la ficha de cada uno (si es una variante, como una talla, en la de su familia):",
-      "enSuFicha_one": "1 la tiene escrita en su propia ficha y ésa gana a la de la categoría; cámbiala ahí (si es una variante, como una talla, en la de su familia):",
+      "enSuFicha": "{{count}} la tienen escrita en su propia ficha y ésa gana a la de la categoría; en la ficha de cada uno toca «Configurar Inventario» y cámbiala en «Datos fiscales (CFDI)» (si es una variante, como una talla, en la ficha de su familia):",
+      "enSuFicha_one": "1 la tiene escrita en su propia ficha y ésa gana a la de la categoría; en su ficha toca «Configurar Inventario» y cámbiala en «Datos fiscales (CFDI)» (si es una variante, como una talla, en la ficha de su familia):",
       "yOtros": "y otros."
     }
   },
