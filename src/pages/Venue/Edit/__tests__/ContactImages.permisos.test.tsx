@@ -232,8 +232,9 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     }
   })
 
-  // Codex r16 #1: tras guardar la primera portada, «Quitar» antes de que llegue la relectura sí se manda (la ficha sabe que ya se guardó).
-  it('🔴 guardar la primera portada y quitarla antes de la relectura: el siguiente guardado la quita', async () => {
+  // Codex r16 #1 y r18 #1: tras guardar la primera portada, sus botones esperan a la relectura; después, «Quitar» prende «Guardar» y el
+  // siguiente guardado la quita.
+  it('🔴 guardar la primera portada: «Quitar» espera a la relectura y después sí la quita', async () => {
     await abrir(['venues:read', 'venues:edit-info'])
     const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg')
     await userEvent.type(liga, 'https://x/h.png')
@@ -244,13 +245,37 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     h.lecturaEnEspera = true
     h.acciones!.onSave()
     await waitFor(() => expect(h.soltarLectura).not.toBeNull())
-    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
-    await userEvent.type(screen.getByPlaceholderText('edit.placeholders.website'), 'https://mi-sucursal.mx')
-    h.acciones!.onSave()
-    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
-    expect(cuerpo(1)).toMatchObject({ heroImageUrl: null, website: 'https://mi-sucursal.mx' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'remove' })).toBeDisabled())
+    expect(liga).toBeDisabled()
     h.lecturaEnEspera = false
     await act(async () => h.soltarLectura!())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'remove' })).toBeEnabled())
+    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    await waitFor(() => expect(h.acciones!.isDirty).toBe(true))
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).toMatchObject({ heroImageUrl: null })
+  })
+
+  // Codex r18 #2: si la relectura trae lo mismo que la ficha leyó al abrir (el DUEÑO quitó la portada que se acababa de guardar), la portada
+  // se pone como la tiene el SERVIDOR y el siguiente guardado no la vuelve a publicar.
+  it('🔴 relectura idéntica a la primera: la portada queda como en el SERVIDOR y no se vuelve a publicar', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg') as HTMLInputElement
+    await userEvent.type(liga, 'https://x/h.png')
+    h.put.mockImplementationOnce(async () => {
+      h.portada = '' // se guardó, pero el DUEÑO la quitó antes de la relectura: la ficha vuelve a ser la de antes
+      return { data: {} }
+    })
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(liga.value).toBe(''))
+    const tel = screen.getByLabelText('telefono')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5599998888')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).not.toHaveProperty('heroImageUrl')
   })
 
   // Codex r16 #2: la portada que esta ficha ya guardó no queda «pendiente»: si el DUEÑO pone otra antes de la relectura, la ficha muestra la
@@ -300,8 +325,8 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(cuerpo(1)).toMatchObject({ logo: 'https://x/logo-del-dueno.png' })
   })
 
-  // Codex r17 #2: quitar la portada mientras «Guardando…» no lo deshace el éxito de ese guardado; el siguiente «Guardar» la quita.
-  it('🔴 quitar la portada mientras otro dato se guarda no lo deshace el 200', async () => {
+  // Codex r17 #2 y r18: mientras guarda (y relee), los controles de la portada esperan: nada que el 200 o la relectura deshagan.
+  it('🔴 mientras otro dato se guarda, «Quitar» la portada va apagado', async () => {
     h.portada = 'https://x/h.png'
     await abrir(['venues:read', 'venues:edit-info'])
     let soltar: (v: { data: object }) => void = () => undefined
@@ -309,15 +334,9 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await userEvent.type(screen.getByPlaceholderText('edit.placeholders.website'), 'https://mi-sucursal.mx')
     h.acciones!.onSave()
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
-    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
-    const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg') as HTMLInputElement
-    expect(liga.value).toBe('')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'remove' })).toBeDisabled())
     await act(async () => soltar({ data: {} }))
-    await new Promise(r => setTimeout(r, 50))
-    expect(liga.value).toBe('')
-    h.acciones!.onSave()
-    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
-    expect(cuerpo(1)).toMatchObject({ heroImageUrl: null })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'remove' })).toBeEnabled())
   })
 
   // Codex r11 #2: si la imagen sube pero su liga no llega, «Guardar» y «Cancelar» no se quedan apagados.

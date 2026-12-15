@@ -68,13 +68,6 @@ const valoresLeidos = (venue: any): ContactImagesFormValues => ({
   longitude: venue?.longitude != null && venue.longitude !== '' ? Number(venue.longitude) : null,
 })
 
-type ImagenesGuardadas = Partial<Record<'logo' | 'heroImageUrl', string>>
-/** Lo último que la ficha sabe guardado: la lectura (`defaultValues`) más el logo o la portada que guardó después (Codex r16-r17). */
-const loGuardado = (form: { formState: { defaultValues?: Partial<ContactImagesFormValues> } }, guardadas: ImagenesGuardadas) => ({
-  ...(form.formState.defaultValues ?? {}),
-  ...guardadas,
-})
-
 function ContactImagesSkeleton() {
   return (
     <div className="container mx-auto pt-6 pb-20 px-3 md:px-4 grow overflow-auto">
@@ -139,17 +132,16 @@ export default function ContactImages() {
     },
   })
 
-  // Codex r16 #1-#2 y r17: el logo y la portada que esta ficha guardó y la relectura todavía no trae. No toca la pantalla (lo que se
-  // quite o pegue mientras guarda se conserva); sólo dice qué cuenta como guardado. Lo borran la lectura y «Cancelar».
-  const imagenesGuardadas = useRef<ImagenesGuardadas>({})
+  // Parada de r18 (`direccion.md`): tras un guardado que sale bien, los controles de imagen esperan a la relectura y, al llegar, el logo y
+  // la portada quedan como los tiene el SERVIDOR. Nada que llevar en cuenta mientras la persona mueve imágenes.
+  const [imagenesEsperan, setImagenesEsperan] = useState(false)
 
   useEffect(() => {
     if (!venue) return
     // Como en develop, la lectura pone la ficha al día. Codex r15 #3: un logo o una portada que se subió o quitó aquí y aún no se guarda no
     // se pierde si la ficha se relee porque otra persona cambió otra cosa (subirla costó; antes el logo se guardaba solo al subirlo).
     const leido = valoresLeidos(venue)
-    const base = loGuardado(form, imagenesGuardadas.current)
-    imagenesGuardadas.current = {}
+    const base = form.formState.defaultValues ?? {}
     const ahora = form.getValues()
     form.reset(leido)
     for (const k of ['logo', 'heroImageUrl'] as const) {
@@ -247,8 +239,8 @@ export default function ContactImages() {
       // hz:a3cf9914:D31 (parada tras Codex r14, `direccion.md`): «Guardar» manda la ficha como en develop, pero sólo lo que la persona
       // puede editar: los datos con «Editar datos de la sucursal» y el correo con venues:manage. Así un GERENTE nunca manda un dato que
       // no puede cambiar (r1 #3), y lo demás se comporta como hoy en producción.
-      // Lo último que la ficha sabe guardado: la lectura, o lo que esta pantalla guardó después (Codex r16 #1).
-      const base = loGuardado(form, imagenesGuardadas.current)
+      // Lo que la ficha leyó del SERVIDOR (tras un guardado, los controles de imagen esperan a releer: parada de r18).
+      const base = form.formState.defaultValues ?? {}
       const venueData: Record<string, unknown> = {}
       if (canEdit) {
         venueData.phone = data.phone
@@ -267,17 +259,26 @@ export default function ContactImages() {
       await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
       return venueData
     },
-    onSuccess: guardado => {
-      // Codex r16 #1 y #2: la imagen que se acaba de guardar deja de contar como pendiente desde ya (no hasta la relectura): «Quitar» la
-      // manda, y si otra persona la cambia antes de la relectura, la ficha muestra la de esa persona.
-      for (const k of ['logo', 'heroImageUrl'] as const) {
-        if (k in guardado) imagenesGuardadas.current[k] = (guardado[k] as string | null) || ''
-      }
+    onSuccess: () => {
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
       })
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
+      // Parada de r18 (Codex r16-r18): los controles de imagen esperan a la relectura (15 s como máximo) y, si llegó, el logo y la portada se
+      // ponen como en el SERVIDOR aunque la lectura sea idéntica a la anterior (ahí el efecto de arriba no corre).
+      const clave = ['get-venue-data', venueId]
+      const desde = Date.now()
+      setImagenesEsperan(true)
+      Promise.race([queryClient.invalidateQueries({ queryKey: clave }), new Promise(r => setTimeout(r, 15_000))]).finally(() => {
+        const estado = queryClient.getQueryState(clave)
+        if (estado?.data && estado.dataUpdatedAt >= desde) {
+          const leido = valoresLeidos(estado.data)
+          for (const k of ['logo', 'heroImageUrl'] as const) {
+            if (formRef.current.getValues(k) !== leido[k]) formRef.current.setValue(k, leido[k], { shouldDirty: true })
+          }
+        }
+        setImagenesEsperan(false)
+      })
     },
     onError: (error: any) => {
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
@@ -290,6 +291,9 @@ export default function ContactImages() {
     },
   })
 
+
+  // Los controles de imagen esperan mientras guarda y, tras guardar, hasta la relectura (parada de r18).
+  const imagenesApagadas = saveVenue.isPending || imagenesEsperan
 
   // Use refs to avoid infinite loops
   const formRef = useRef(form)
@@ -380,7 +384,6 @@ export default function ContactImages() {
 
   const handleCancel = useCallback(() => {
     formRef.current.reset()
-    imagenesGuardadas.current = {}
   }, [])
 
   useEffect(() => {
@@ -538,7 +541,7 @@ export default function ContactImages() {
                               variant="outline"
                               size="sm"
                               onClick={handleHeroPickFile}
-                              disabled={heroUploading || !canEdit}
+                              disabled={heroUploading || !canEdit || imagenesApagadas}
                             >
                               {heroUploading
                                 ? t('edit.actions.uploading', { defaultValue: 'Subiendo…' })
@@ -549,7 +552,7 @@ export default function ContactImages() {
                               variant="outline"
                               size="sm"
                               onClick={handleHeroRemove}
-                              disabled={heroUploading || !canEdit}
+                              disabled={heroUploading || !canEdit || imagenesApagadas}
                             >
                               {tCommon('remove', { defaultValue: 'Quitar' })}
                             </Button>
@@ -562,7 +565,7 @@ export default function ContactImages() {
                             variant="outline"
                             size="sm"
                             onClick={handleHeroPickFile}
-                            disabled={heroUploading || !canEdit}
+                            disabled={heroUploading || !canEdit || imagenesApagadas}
                           >
                             {heroUploading
                               ? t('edit.actions.uploading', { defaultValue: 'Subiendo…' })
@@ -590,6 +593,7 @@ export default function ContactImages() {
                             className="mt-2"
                             {...field}
                             value={field.value || ''}
+                            disabled={imagenesApagadas}
                           />
                         </FormControl>
                       </details>
@@ -697,7 +701,7 @@ export default function ContactImages() {
                               alt={t('edit.logoAlt', { defaultValue: 'Logo' })}
                               className="max-w-xs max-h-48 object-cover rounded-md"
                             />
-                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={uploading || saveVenue.isPending}>
+                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={uploading || imagenesApagadas}>
                               {tCommon('remove', { defaultValue: 'Quitar' })}
                             </Button>
                           </div>
@@ -818,7 +822,7 @@ export default function ContactImages() {
                               >
                                 {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
                               </Button>
-                              <Button type="button" onClick={handleCropConfirm} disabled={uploading || saveVenue.isPending}>
+                              <Button type="button" onClick={handleCropConfirm} disabled={uploading || imagenesApagadas}>
                                 {uploading ? 'Subiendo...' : t('addDialog.upload.confirm', { defaultValue: 'Confirmar' })}
                               </Button>
                             </div>
@@ -828,7 +832,7 @@ export default function ContactImages() {
                             type="file"
                             onChange={e => handleFileUpload(e.target.files?.[0])}
                             className="block w-full p-2 text-sm border rounded-md"
-                            disabled={uploading || saveVenue.isPending}
+                            disabled={uploading || imagenesApagadas}
                           />
                         )}
                       </div>
