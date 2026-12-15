@@ -942,7 +942,8 @@ export const cfdiService = {
   },
 
   async getProductosSinClaveSat(venueId: string, signal?: AbortSignal): Promise<ProductosSinClaveSat> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/cfdi/productos-sin-clave`, { signal })
+    // Lectura de fondo (Codex r7 #4): si sólo el aviso falla, no prende «Servidor no disponible» ni manda a iniciar sesión.
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/cfdi/productos-sin-clave`, { signal, deFondo: true })
     const data = response.data?.data ?? response.data
     return {
       total: Number(data?.total) || 0,

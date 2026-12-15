@@ -40,4 +40,33 @@ describe('useProductosSinClaveSat · salir con la consulta a medias (Codex r6 #1
     await waitFor(() => expect(segunda.result.current.data?.total).toBe(0))
     expect(m.pedir).toHaveBeenCalledTimes(2)
   })
+
+  // Codex r7 #1: con el número de la visita anterior ya guardado, al volver el aviso lo pintaba («1 producto…») hasta que llegaba el
+  // nuevo, aunque la DUEÑA acababa de corregirlo. Al volver no se enseña nada hasta que llega el número de ahora.
+  it('al volver no enseña el número de la visita anterior mientras llega el nuevo', async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const envolver = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    m.pedir.mockReset()
+    m.pedir.mockResolvedValueOnce(conteo(1))
+    let contestarNueva: (v: unknown) => void = () => {}
+    m.pedir.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          contestarNueva = resolve
+        }),
+    )
+
+    const primera = renderHook(() => useProductosSinClaveSat(), { wrapper: envolver })
+    await waitFor(() => expect(primera.result.current.data?.total).toBe(1))
+    primera.unmount()
+    // La DUEÑA está en la categoría: Facturación ya olvidó el número.
+    await waitFor(() => expect(cliente.getQueryCache().find({ queryKey: ['cfdis', 'v1', 'productos-sin-clave'] })).toBeUndefined())
+
+    const segunda = renderHook(() => useProductosSinClaveSat(), { wrapper: envolver })
+    await waitFor(() => expect(m.pedir).toHaveBeenCalledTimes(2))
+    expect(segunda.result.current.data).toBeUndefined()
+
+    contestarNueva(conteo(0))
+    await waitFor(() => expect(segunda.result.current.data?.total).toBe(0))
+  })
 })

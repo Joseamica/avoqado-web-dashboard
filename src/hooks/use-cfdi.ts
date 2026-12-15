@@ -280,6 +280,9 @@ export function useProductosSinClaveSat(options?: { enabled?: boolean }) {
     enabled: !!venueId && enabled,
     retry: false,
     staleTime: 0,
+    // Al salir de Facturación se olvida el número: al volver no se pinta el de la visita anterior mientras llega el de ahora
+    // (Codex r7 #1). El aviso sólo aparece con el conteo recién pedido.
+    gcTime: 0,
     refetchOnWindowFocus: false,
   })
 }
