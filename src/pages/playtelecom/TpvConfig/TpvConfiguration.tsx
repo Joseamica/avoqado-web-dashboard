@@ -325,6 +325,8 @@ export function TpvConfiguration() {
   const [venueLatitude, setVenueLatitude] = useState<number | null>(null)
   const [venueLongitude, setVenueLongitude] = useState<number | null>(null)
   const [venueInfoHasChanges, setVenueInfoHasChanges] = useState(false)
+  // hz:25800c00:D2: lo escrito a mano cuenta, y no se sigue mientras Google contesta la sugerencia elegida (ver `onBuscando`).
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
 
   useEffect(() => {
     if (activeVenue) {
@@ -534,7 +536,9 @@ export function TpvConfiguration() {
                 <Button
                   size="sm"
                   onClick={() => saveVenueInfoMutation.mutate()}
-                  disabled={saveVenueInfoMutation.isPending || !venueName.trim() || (!canDatosDeLaTienda && !canZonaHoraria)}
+                  disabled={
+                    saveVenueInfoMutation.isPending || buscandoDireccion || !venueName.trim() || (!canDatosDeLaTienda && !canZonaHoraria)
+                  }
                 >
                   {saveVenueInfoMutation.isPending ? (
                     <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
@@ -575,6 +579,11 @@ export function TpvConfiguration() {
                   <AddressAutocomplete
                     value={venueAddress}
                     onAddressSelect={handleAddressSelect}
+                    onTextChange={texto => {
+                      setVenueAddress(texto)
+                      setVenueInfoHasChanges(true)
+                    }}
+                    onBuscando={setBuscandoDireccion}
                     placeholder="Buscar direccion..."
                     disabled={!canDatosDeLaTienda}
                   />

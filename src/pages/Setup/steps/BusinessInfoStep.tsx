@@ -49,6 +49,8 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
   }
 
   const [addressError, setAddressError] = useState('')
+  // hz:25800c00:D2: lo escrito a mano cuenta, y no se sigue mientras Google contesta la sugerencia elegida (ver `onBuscando`).
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
 
   const handleNext = () => {
     const nameErr = !businessName.trim() ? t('step2.businessNameRequired') : ''
@@ -167,6 +169,11 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
                 handleAddressSelect(place)
                 if (addressError) setAddressError('')
               }}
+              onTextChange={texto => {
+                setAddress(texto)
+                if (addressError) setAddressError('')
+              }}
+              onBuscando={setBuscandoDireccion}
               placeholder={t('step2.addressPlaceholder')}
               countries={['mx']}
               className="h-12 text-base rounded-lg"
@@ -188,7 +195,12 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
         </div>
       </div>
 
-      <Button onClick={handleNext} size="lg" className="w-full rounded-full h-12 text-base">
+      <Button
+        onClick={handleNext}
+        disabled={buscandoDireccion && !noPhysicalAddress}
+        size="lg"
+        className="w-full rounded-full h-12 text-base"
+      >
         {t('wizard.next')}
       </Button>
     </div>
