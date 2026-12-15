@@ -82,6 +82,9 @@ function coerceNullableNumber(value: unknown): number | null | undefined {
 // Codex r5 #4: dirección, ciudad, estado y código postal son opcionales, como en el alta de la sucursal (onboarding.schema.ts): una
 // sucursal que nació sin ellos se puede renombrar sin inventarlos. Facturación revisa el código postal en su propia lista.
 // Codex r7 #2: el nombre que ya estaba guardado pasa aunque sea corto (el alta acepta dos letras); la regla sólo frena uno nuevo.
+/** hz:a3cf9914:D31: los datos de la sucursal («Editar datos de la sucursal»); lo demás del guardado pide venues:manage. */
+const CAMPOS_DE_DATOS = new Set<string>(['name', 'address', 'city', 'state', 'country', 'zipCode', 'latitude', 'longitude'])
+
 const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true, nombreGuardado = '') =>
   z.object({
     // Required fields
@@ -284,12 +287,18 @@ export default function BasicInfo() {
       const cambiados = Object.fromEntries(
         (Object.keys(guardado) as (keyof typeof guardado)[]).filter(k => data[k] !== guardado[k]).map(k => [k, data[k]]),
       )
-      const venueData = {
+      const venueData: Record<string, unknown> = {
         ...cambiados,
         // hz:ddfcd1d0:D5 (Codex r11 #2 y r12 #2): cada uno sólo si ESE cambió; si no, una pestaña vieja prendería otra vez unas ventas
         // que el dueño apagó en otra sesión (también al cambiar sólo el papel).
         ...(papelCambio ? { operationalRole: data.operationalRole } : {}),
         ...(ventasCambio ? { salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled } : {}),
+      }
+
+      // hz:a3cf9914:D31 (Codex r15 #4): sólo lo que la persona puede editar AHORA. Si le quitaron un permiso con la ficha abierta, lo que
+      // dejó escrito de esa parte no viaja (le daría 403 a todo el guardado, también a lo que sí puede).
+      for (const k of Object.keys(venueData)) {
+        if (CAMPOS_DE_DATOS.has(k) ? !canDatos : !canManage) delete venueData[k]
       }
 
       // Save venue basic info only - enableShifts is handled by separate mutation

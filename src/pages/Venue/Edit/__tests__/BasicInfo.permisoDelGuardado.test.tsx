@@ -165,6 +165,21 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     expect(h.put.mock.calls[0][1]).toEqual({ name: 'Sucursal Norte' })
   })
 
+  // Codex r15 #4: si al ADMIN le quitan «Editar datos de la sucursal» con la ficha abierta, el nombre que dejó escrito ya no viaja (le daría
+  // 403 a todo el guardado, también a la zona horaria que sí puede cambiar).
+  it('🔴 si le quitan la casilla con la ficha abierta, el nombre escrito no viaja y la zona horaria sí se guarda', async () => {
+    h.put.mockClear()
+    const nombre = (await abrir(['venues:read', 'venues:edit-info', 'venues:manage'])) as HTMLInputElement
+    await waitFor(() => expect(nombre.value).toBe('Smoke Shop'))
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Otro nombre')
+    h.permisos = ['venues:read', 'venues:manage'] // el DUEÑO le quita la casilla
+    await userEvent.click(screen.getByText('zona-tijuana'))
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    expect(h.put.mock.calls[0][1]).toEqual({ timezone: 'America/Tijuana' })
+  })
+
   it('🔴 sin código postal guardado, el ADMIN sin la casilla igual cambia la zona horaria (Codex r3 #4)', async () => {
     h.put.mockClear()
     h.cp = ''

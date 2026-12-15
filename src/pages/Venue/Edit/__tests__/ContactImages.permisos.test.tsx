@@ -183,6 +183,53 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     }
   })
 
+  // Codex r15 #2: una imagen con valor viaja siempre (como en develop); sólo una vacía viaja si se quitó aquí. Antes, tras una respuesta
+  // perdida, regresar la portada a la liga anterior no la mandaba (coincidía con la primera lectura) y decía «actualizada».
+  it('🔴 respuesta perdida al cambiar la portada: regresarla a la anterior sí se guarda', async () => {
+    h.portada = 'https://x/a.png'
+    try {
+      await abrir(['venues:read', 'venues:edit-info'])
+      const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg')
+      await userEvent.clear(liga)
+      await userEvent.type(liga, 'https://x/b.png')
+      h.put.mockImplementationOnce(async () => {
+        h.portada = 'https://x/b.png' // el SERVIDOR sí la guardó
+        throw new Error('Network Error') // y la respuesta no llegó
+      })
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      await new Promise(r => setTimeout(r, 50))
+      await userEvent.clear(liga)
+      await userEvent.type(liga, 'https://x/a.png')
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+      expect(cuerpo(1)).toMatchObject({ heroImageUrl: 'https://x/a.png' })
+    } finally {
+      h.portada = ''
+    }
+  })
+
+  // Codex r15 #3: el logo que se quitó (o subió) y aún no se guarda no se pierde si la ficha se relee porque otra persona cambió otra cosa.
+  it('🔴 un logo quitado sin guardar sigue quitado aunque la ficha se relea; «Guardar» lo manda', async () => {
+    h.logo = 'https://x/logo.png'
+    try {
+      const { qc } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+      await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+      expect(screen.queryByAltText('edit.logoAlt')).toBeNull()
+      h.telefono = '5500000000' // el DUEÑO corrige el teléfono en otra sesión
+      await act(async () => {
+        await qc.invalidateQueries({ queryKey: ['get-venue-data', 'v1'] })
+      })
+      await waitFor(() => expect((screen.getByLabelText('telefono') as HTMLInputElement).value).toBe('5500000000'))
+      expect(screen.queryByAltText('edit.logoAlt')).toBeNull()
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      expect(cuerpo(0)).toMatchObject({ logo: '', phone: '5500000000' })
+    } finally {
+      h.logo = ''
+    }
+  })
+
   // Codex r11 #2: si la imagen sube pero su liga no llega, «Guardar» y «Cancelar» no se quedan apagados.
   it('🔴 si la liga de la portada no llega, «Guardar» y «Cancelar» vuelven a prenderse', async () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
@@ -347,8 +394,8 @@ describe('Contacto e imágenes · permisos (D31)', () => {
       await userEvent.type(screen.getByPlaceholderText('edit.placeholders.website'), 'https://mi-sucursal.mx')
       h.acciones!.onSave()
       await waitFor(() => expect(h.put).toHaveBeenCalled())
-      expect(cuerpo(0)).toMatchObject({ website: 'https://mi-sucursal.mx' })
-      expect(cuerpo(0)).not.toHaveProperty('heroImageUrl')
+      // La liga vieja viaja tal cual (como en develop) y el SERVIDOR la ve igual a la guardada: no la cambia.
+      expect(cuerpo(0)).toMatchObject({ website: 'https://mi-sucursal.mx', heroImageUrl: 'portada-sin-https.png' })
     } finally {
       h.portada = ''
     }

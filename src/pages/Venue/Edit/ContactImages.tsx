@@ -133,7 +133,16 @@ export default function ContactImages() {
   })
 
   useEffect(() => {
-    if (venue) form.reset(valoresLeidos(venue))
+    if (!venue) return
+    // Como en develop, la lectura pone la ficha al día. Codex r15 #3: un logo o una portada que se subió o quitó aquí y aún no se guarda no
+    // se pierde si la ficha se relee porque otra persona cambió otra cosa (subirla costó; antes el logo se guardaba solo al subirlo).
+    const leido = valoresLeidos(venue)
+    const base = form.formState.defaultValues ?? {}
+    const ahora = form.getValues()
+    form.reset(leido)
+    for (const k of ['logo', 'heroImageUrl'] as const) {
+      if (ahora[k] !== base[k] && ahora[k] !== leido[k]) form.setValue(k, ahora[k], { shouldDirty: true })
+    }
   }, [venue, form])
 
   // Logo upload + crop with rotation
@@ -231,10 +240,10 @@ export default function ContactImages() {
       if (canEdit) {
         venueData.phone = data.phone
         if (data.website !== undefined && data.website !== null) venueData.website = data.website
-        // El logo y la portada, sólo si se subieron o quitaron aquí: el SERVIDOR ya respeta el `null` (quita la imagen) y una ficha abierta
-        // hace rato no debe borrar la que otra persona acaba de subir.
-        if (data.logo !== leido.logo) venueData.logo = data.logo
-        if (data.heroImageUrl !== leido.heroImageUrl) venueData.heroImageUrl = data.heroImageUrl || null
+        // El logo y la portada con valor viajan siempre, como en develop (Codex r15 #2). Vacíos, sólo si se quitaron aquí: el SERVIDOR ya
+        // respeta el `null` (quita la imagen) y una ficha abierta hace rato no debe borrar la que otra persona acaba de subir.
+        if (data.logo || data.logo !== leido.logo) venueData.logo = data.logo
+        if (data.heroImageUrl || data.heroImageUrl !== leido.heroImageUrl) venueData.heroImageUrl = data.heroImageUrl || null
         if (data.primaryColor !== undefined && data.primaryColor !== null) venueData.primaryColor = data.primaryColor
         if (data.secondaryColor !== undefined && data.secondaryColor !== null) venueData.secondaryColor = data.secondaryColor
         if (data.latitude !== null && data.latitude !== undefined) venueData.latitude = data.latitude
