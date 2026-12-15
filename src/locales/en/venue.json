@@ -146,6 +146,7 @@
     "readOnly": "Read-only mode: you don't have permissions to edit venue information.",
     "onlyDataEditable": "You can change the name and the address. Business type, location role, sales and time zone are changed by the owner or an admin.",
     "needDataPermission": "To change the name and the address you need the “Edit location details” permission. It is given in Settings › Roles and permissions.",
+    "reloadAfterSave": "We couldn't reload the location details after saving. Try again to keep editing.",
     "emailOnlyAdmins": "The email is changed by the owner or an admin: plan notices are sent there.",
     "needDataPermissionContact": "To change the phone, website, logo, cover and colors you need the “Edit location details” permission. It is given in Settings › Roles and permissions.",
     "notFound": "Venue not found",

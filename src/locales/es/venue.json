@@ -146,6 +146,7 @@
     "readOnly": "Modo solo lectura: no tienes permisos para editar la información de la sucursal.",
     "onlyDataEditable": "Puedes cambiar el nombre y la dirección. El giro, el papel de la sucursal, las ventas y la zona horaria los cambia el dueño o un administrador.",
     "needDataPermission": "Para cambiar el nombre y la dirección necesitas el permiso «Editar datos de la sucursal». Se da en Configuración › Roles y permisos.",
+    "reloadAfterSave": "No pudimos volver a leer los datos de la sucursal después de guardar. Reintenta para seguir editando.",
     "emailOnlyAdmins": "El correo lo cambia el dueño o un administrador: ahí llegan los avisos del plan.",
     "needDataPermissionContact": "Para cambiar el teléfono, el sitio web, el logo, la portada y los colores necesitas el permiso «Editar datos de la sucursal». Se da en Configuración › Roles y permisos.",
     "notFound": "Sucursal no encontrada",

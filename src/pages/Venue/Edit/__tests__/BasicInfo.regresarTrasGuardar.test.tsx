@@ -1,0 +1,271 @@
+// hz:025bca09:D3: «Información básica» manda sólo lo que cambió respecto de lo que leyó. Entre el 200 de «Guardar» y la relectura, lo
+// leído era lo de ANTES de guardar: regresar un dato a su valor anterior no viajaba y la pantalla decía «actualizada»; y lo que se
+// escribía en ese rato lo borraba la relectura. La regla: sólo se edita sobre lo que el SERVIDOR contestó después del último «Guardar».
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, configure, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import BasicInfo from '../BasicInfo'
+
+configure({ asyncUtilTimeout: 5_000 }) // con la máquina cargada, 1 s no alcanza para abrir la ficha
+
+type Acciones = { onSave: () => void; onCancel: () => void; isDirty: boolean; isLoading: boolean }
+
+const h = vi.hoisted(() => ({
+  acciones: {} as Acciones,
+  fila: {} as Record<string, unknown>,
+  get: vi.fn(),
+  put: vi.fn(),
+  toast: vi.fn(),
+  setActions: (a: unknown) => {
+    h.acciones = a as Acciones
+  },
+}))
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
+vi.mock('@/api', () => ({ default: { get: h.get, put: h.put } }))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'cancun', fullBasePath: '/venues/cancun' }),
+}))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Cancun' } }) }))
+vi.mock('../../VenueEditLayout', () => ({ useVenueEditActions: () => ({ setActions: h.setActions }) }))
+vi.mock('@/components/address-autocomplete', () => ({ AddressAutocomplete: () => null }))
+vi.mock('@/components/timezone-combobox', () => ({ TimezoneCombobox: () => null }))
+vi.mock('../components/CashReconciliationSetting', () => ({ CashReconciliationSetting: () => null }))
+vi.mock('../components/ExchangesSetting', () => ({ ExchangesSetting: () => null, StoreCreditSetting: () => null }))
+vi.mock('../components/ManagerPinOverrideSetting', () => ({ ManagerPinOverrideSetting: () => null }))
+
+const SIN_RED = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+const nombre = () => screen.getByPlaceholderText('edit.placeholders.name') as HTMLInputElement
+const ciudad = () => screen.getByPlaceholderText('edit.placeholders.city') as HTMLInputElement
+/** Las lecturas de la ficha (los ajustes de abajo leen lo suyo). */
+const lecturas = () => h.get.mock.calls.filter(([url]) => url === '/api/v1/dashboard/venues/v1')
+const avisos = () => h.toast.mock.calls.map(([a]) => a.title)
+const ACTUALIZADA = 'edit.toast.updateSuccess'
+const ERROR = 'edit.toast.updateErrorTitle'
+const pantalla = (qc: QueryClient) => (
+  <QueryClientProvider client={qc}>
+    <MemoryRouter>
+      <BasicInfo />
+    </MemoryRouter>
+  </QueryClientProvider>
+)
+
+async function escribir(campo: HTMLInputElement, valor: string) {
+  await userEvent.clear(campo)
+  await userEvent.type(campo, valor)
+}
+
+/** Toca «Guardar» como la barra de arriba (apagado si no hay cambios o si está guardando) y devuelve lo que viajó. */
+async function tocarGuardar() {
+  expect(h.acciones.isDirty && !h.acciones.isLoading, '«Guardar» está apagado').toBe(true)
+  const antes = h.put.mock.calls.length
+  act(() => h.acciones.onSave())
+  await waitFor(() => expect(h.put).toHaveBeenCalledTimes(antes + 1))
+  return h.put.mock.calls[antes][1] as Record<string, unknown>
+}
+async function guardar() {
+  const viajo = await tocarGuardar()
+  await waitFor(() => expect(h.acciones.isLoading).toBe(false))
+  return viajo
+}
+
+async function abrir() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+  const vista = render(pantalla(qc))
+  await waitFor(() => expect(nombre().value).toBe('Smoke Shop'))
+  return { qc, vista }
+}
+
+const leer = async () => ({ data: { ...h.fila, settings: {} } })
+/** Una petición que se queda en camino hasta que la prueba la suelta. */
+function enCamino<T>() {
+  let soltar = (_: T | Promise<T>) => {}
+  const promesa = new Promise<T>(ok => (soltar = ok))
+  return { promesa, soltar: (v: T | Promise<T>) => act(async () => soltar(v)) }
+}
+
+beforeEach(() => {
+  h.fila = {
+    id: 'v1',
+    name: 'Smoke Shop',
+    address: 'Centro',
+    city: 'Cancún',
+    state: 'Quintana Roo',
+    country: 'MX',
+    zipCode: '77500',
+    type: 'RETAIL_STORE',
+    operationalRole: 'STORE',
+    salesEnabled: true,
+    timezone: 'America/Cancun',
+    currency: 'MXN',
+    latitude: '19.4326',
+    longitude: '-99.1332',
+  }
+  h.toast.mockReset()
+  h.get.mockReset().mockImplementation(leer)
+  h.put.mockReset().mockImplementation(async (_url: string, cuerpo: Record<string, unknown>) => {
+    h.fila = { ...h.fila, ...cuerpo }
+    return { data: { success: true } }
+  })
+})
+
+describe('Información básica: sólo se edita sobre lo releído después de guardar (hz:025bca09:D3)', () => {
+  it('apagada hasta releer; ahí dice «actualizada», y regresar el nombre sí viaja', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await escribir(ciudad(), 'Mérida')
+    const relectura = enCamino<Awaited<ReturnType<typeof leer>>>()
+    h.get.mockImplementationOnce(() => relectura.promesa)
+    expect(await tocarGuardar()).toEqual({ name: 'Smoke Shop Norte', city: 'Mérida' })
+    await waitFor(() => expect(lecturas()).toHaveLength(2))
+
+    expect(h.acciones.isLoading).toBe(true)
+    expect(nombre()).toBeDisabled()
+    expect(nombre().closest('form')).toHaveAttribute('inert')
+    await userEvent.type(nombre(), ' XX')
+    expect(nombre().value).toBe('Smoke Shop Norte')
+    expect(avisos()).toEqual([])
+
+    await relectura.soltar(leer())
+    await waitFor(() => expect(nombre()).toBeEnabled())
+    expect(nombre().closest('form')).not.toHaveAttribute('inert')
+    expect(avisos()).toEqual([ACTUALIZADA])
+    expect(h.acciones.isDirty).toBe(false)
+
+    await escribir(nombre(), 'Smoke Shop')
+    expect(await guardar()).toEqual({ name: 'Smoke Shop' })
+    expect(h.fila).toMatchObject({ name: 'Smoke Shop', city: 'Mérida' })
+  })
+
+  it('«Cancelar» después de guardar vuelve a lo recién guardado', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await guardar()
+    await escribir(ciudad(), 'Otra')
+    act(() => h.acciones.onCancel())
+    expect([nombre().value, ciudad().value]).toEqual(['Smoke Shop Norte', 'Cancún'])
+  })
+
+  it('si la relectura falla, dice «actualizada» pero no se edita a ciegas: «Reintentar» la abre con lo guardado', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    h.get.mockRejectedValue(SIN_RED())
+    await guardar()
+    expect(avisos()).toEqual([ACTUALIZADA])
+    expect(nombre()).toBeDisabled()
+    expect(h.acciones.isDirty).toBe(false) // «Guardar» apagado y sin «Cancelar»
+    expect(screen.getByRole('alert')).toHaveTextContent('edit.reloadAfterSave')
+
+    h.get.mockReset().mockImplementation(leer)
+    await userEvent.click(screen.getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(nombre()).toBeEnabled())
+    expect(screen.queryByText('edit.reloadAfterSave')).toBeNull()
+    await escribir(nombre(), 'Smoke Shop')
+    expect(await guardar()).toEqual({ name: 'Smoke Shop' })
+  })
+
+  it('una lectura de antes que llega a medio guardado no abre la ficha si la relectura falla', async () => {
+    const { qc } = await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const put = enCamino<unknown>()
+    h.put.mockImplementationOnce(() => put.promesa)
+    await tocarGuardar()
+    await act(() => qc.refetchQueries({ queryKey: ['get-venue-data', 'v1'] })) // volver a la ventana relee: todavía trae lo de antes
+    h.fila = { ...h.fila, name: 'Smoke Shop Norte' }
+    h.get.mockRejectedValue(SIN_RED())
+    await put.soltar({ data: { success: true } })
+    await waitFor(() => expect(h.acciones.isLoading).toBe(false))
+    expect(nombre()).toBeDisabled()
+  })
+
+  it('salir a otra pestaña y volver a media espera no la abre antes de releer, y la barra de arriba queda vacía al salir', async () => {
+    const { qc, vista } = await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const put = enCamino<unknown>()
+    h.put.mockImplementationOnce(() => put.promesa)
+    await tocarGuardar()
+    vista.unmount()
+    expect(h.acciones).toEqual({})
+
+    render(pantalla(qc))
+    await waitFor(() => expect(nombre().value).toBe('Smoke Shop'))
+    expect(nombre()).toBeDisabled()
+    h.fila = { ...h.fila, name: 'Smoke Shop Norte' }
+    await put.soltar({ data: { success: true } })
+    await waitFor(() => expect(nombre()).toBeEnabled())
+    expect(nombre().value).toBe('Smoke Shop Norte')
+  })
+})
+
+describe('Información básica: cuando «Guardar» no contesta, la relectura dice cómo quedó (hz:025bca09:D3)', () => {
+  const guardaYPierdeLaRespuesta = (error: unknown) =>
+    h.put.mockImplementationOnce(async (_url: string, cuerpo: Record<string, unknown>) => {
+      h.fila = { ...h.fila, ...cuerpo }
+      throw error
+    })
+
+  it.each([
+    ['se perdió la respuesta', SIN_RED()],
+    ['5xx', { response: { status: 502, data: {} } }],
+    ['un 403 en el reintento automático', { response: { status: 403, data: {} }, config: { _retry: true } }],
+  ])('%s, pero sí quedó: dice «actualizada» y regresar el dato viaja', async (_caso, error) => {
+    await abrir()
+    guardaYPierdeLaRespuesta(error)
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await guardar()
+    expect(avisos()).toEqual([ACTUALIZADA])
+    await waitFor(() => expect(nombre()).toBeEnabled())
+    await escribir(nombre(), 'Smoke Shop')
+    expect(await guardar()).toEqual({ name: 'Smoke Shop' })
+  })
+
+  it('no quedó: dice el error, conserva lo escrito y se puede volver a guardar', async () => {
+    await abrir()
+    h.put.mockRejectedValueOnce(SIN_RED())
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await guardar()
+    expect(avisos()).toEqual([ERROR])
+    expect(nombre()).toBeEnabled()
+    expect(nombre().value).toBe('Smoke Shop Norte')
+    expect(await guardar()).toEqual({ name: 'Smoke Shop Norte' })
+  })
+
+  it('tampoco contesta la relectura: lo escrito se queda a la vista y «Reintentar» la abre', async () => {
+    await abrir()
+    h.put.mockRejectedValueOnce(SIN_RED())
+    h.get.mockRejectedValue(SIN_RED())
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await guardar()
+    expect(avisos()).toEqual([ERROR])
+    expect(nombre()).toBeDisabled()
+    h.get.mockReset().mockImplementation(leer)
+    await userEvent.click(screen.getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(nombre()).toBeEnabled())
+    expect(nombre().value).toBe('Smoke Shop Norte')
+    expect(await guardar()).toEqual({ name: 'Smoke Shop Norte' })
+  })
+
+  it('un rechazo (4xx) no guardó nada: se prende enseguida, sin releer', async () => {
+    await abrir()
+    h.put.mockRejectedValueOnce({ response: { status: 400, data: {} } })
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await guardar()
+    expect(lecturas()).toHaveLength(1)
+    expect(nombre()).toBeEnabled()
+    expect(nombre().value).toBe('Smoke Shop Norte')
+    await escribir(nombre(), 'Smoke Shop')
+    expect(h.acciones.isDirty).toBe(false)
+  })
+
+  it('«Guardar» y su relectura tienen plazo', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await guardar()
+    expect(h.put.mock.calls[0][2]).toEqual({ timeout: 15_000 })
+    expect(lecturas()[1][1]).toEqual({ timeout: 15_000 })
+  })
+})

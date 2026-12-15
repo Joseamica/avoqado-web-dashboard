@@ -24,8 +24,9 @@ import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { isDemoVenueStatus } from '@/types/superadmin'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { ArrowLeft, AlertCircle, FileText, Loader2, Clock } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
@@ -129,6 +130,24 @@ const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true
 
 type BasicInfoFormValues = z.infer<ReturnType<typeof basicInfoFormSchema>>
 
+/** hz:025bca09:D3: lo que se espera por «Guardar» y por su relectura; sin plazo, una respuesta que nunca llega dejaba «Guardando…» para siempre. */
+const PLAZO_MS = 15_000
+
+/**
+ * hz:025bca09:D3: por sucursal, la hora de la copia que había cuando terminó el último «Guardar»: esa copia, o una anterior, ya no sirve para
+ * editar. Vive fuera del componente para que salir a otra pestaña y volver a media espera no abra la ficha antes de releer.
+ */
+const copiaVieja = new Map<string, number>()
+
+/** ¿Lo que viajó es lo que el SERVIDOR tiene? Si no viajó nada, no hay qué confirmar. (Las coordenadas se leen como texto.) */
+const quedoGuardado = (enviado: Record<string, unknown>, leida: Record<string, unknown>) => {
+  const campos = Object.entries(enviado)
+  return campos.length > 0 && campos.every(([campo, valor]) => String(leida[campo] ?? '') === String(valor ?? ''))
+}
+
+/** El aviso va arriba y la persona puede estar hasta abajo: sin esto vería los campos apagados sin saber por qué. */
+const ponerALaVista = (aviso: HTMLDivElement | null) => aviso?.scrollIntoView?.({ block: 'center' })
+
 function BasicInfoSkeleton() {
   return (
     <div className="container mx-auto pt-6 pb-20 px-3 md:px-4 grow overflow-auto">
@@ -186,12 +205,11 @@ export default function BasicInfo() {
   const [showActiveShiftBlockedDialog, setShowActiveShiftBlockedDialog] = useState(false)
   const [activeShiftStaffName, setActiveShiftStaffName] = useState<string | null>(null)
 
+  const claveDeLaFicha = ['get-venue-data', venueId]
+  const leerFicha = async (opciones?: { timeout: number }) => (await api.get(`/api/v1/dashboard/venues/${venueId}`, opciones)).data
   const venueQuery = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => {
-      const response = await api.get(`/api/v1/dashboard/venues/${venueId}`)
-      return response.data
-    },
+    queryKey: claveDeLaFicha,
+    queryFn: () => leerFicha(),
     enabled: !!venueId,
     retry: (failureCount, error: any) => {
       if (error?.response?.status === 404) return false
@@ -263,7 +281,16 @@ export default function BasicInfo() {
   // hz:f32fb920:D5: el botón «Guardar» se apaga con el estado de la mutación, que llega un render después del toque; dos clics en
   // el mismo instante mandaban dos PUT iguales. Este candado se cierra en el mismo toque (la validación del formulario es asíncrona).
   const guardando = useRef(false)
+  // hz:025bca09:D3: sólo se edita sobre lo que el SERVIDOR contestó DESPUÉS del último «Guardar». Antes, entre el 200 y la relectura se
+  // comparaba contra lo de antes (regresar un dato no viajaba y decía «actualizada») y la relectura borraba lo que se iba escribiendo.
+  // Square cierra la ficha al guardar; aquí se queda apagada hasta releer.
+  const claveDeGuardar = ['guardar-sucursal', venueId]
+  const guardandoFicha = useIsMutating({ mutationKey: claveDeGuardar }) > 0
+  const faltaReleer = venueQuery.dataUpdatedAt <= (copiaVieja.get(venueId ?? '') ?? -1)
+  const bloqueada = guardandoFicha || faltaReleer
   const saveVenue = useMutation({
+    mutationKey: claveDeGuardar,
+    networkMode: 'always', // sin red falla y lo dice; no se queda en espera para mandarse al volver
     mutationFn: async (data: BasicInfoFormValues) => {
       const papelCambio = data.operationalRole !== (venue?.operationalRole || 'STORE')
       const ventasCambio = data.salesEnabled !== (venue?.salesEnabled ?? true)
@@ -302,7 +329,22 @@ export default function BasicInfo() {
       }
 
       // Save venue basic info only - enableShifts is handled by separate mutation
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      let sinRespuesta: unknown = null
+      try {
+        await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData, { timeout: PLAZO_MS })
+      } catch (error: any) {
+        // Un 4xx al primer intento no guardó nada. Lo demás (sin respuesta, 5xx, o un 4xx tras el reintento de `api.ts`) no dice si quedó:
+        // lo contesta la relectura.
+        if (error?.response?.status < 500 && !error.config?._retry) throw error
+        sinRespuesta = error
+      }
+      // hz:025bca09:D3: el guardado termina cuando la ficha se relee. Una lectura que ya venía en camino puede traer lo de antes.
+      copiaVieja.set(venueId ?? '', queryClient.getQueryState(claveDeLaFicha)?.dataUpdatedAt ?? 0)
+      await queryClient.cancelQueries({ queryKey: claveDeLaFicha })
+      const leida = await queryClient
+        .fetchQuery({ queryKey: claveDeLaFicha, queryFn: () => leerFicha({ timeout: PLAZO_MS }), staleTime: 0, networkMode: 'always' })
+        .catch(() => null)
+      if (sinRespuesta && !(leida && quedoGuardado(venueData, leida))) throw sinRespuesta
       return venueData
     },
     onSuccess: guardado => {
@@ -310,7 +352,6 @@ export default function BasicInfo() {
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
       })
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
       // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
       // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min.
       queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
@@ -674,11 +715,13 @@ export default function BasicInfo() {
     setActions({
       onSave: handleSave,
       onCancel: handleCancel,
-      isDirty: form.formState.isDirty,
-      isLoading: saveVenue.isPending,
+      isDirty: form.formState.isDirty && !faltaReleer,
+      isLoading: guardandoFicha,
       canEdit: canSave, // el «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31)
     })
-  }, [form.formState.isDirty, saveVenue.isPending, canSave, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, faltaReleer, guardandoFicha, canSave, handleSave, handleCancel, setActions])
+  // La barra de arriba es de todas las pestañas: al salir a media espera se quedaba en «Guardando…» en las que no la usan (Codex r3 #7).
+  useEffect(() => () => setActions({}), [setActions])
 
   if (isLoading) return <BasicInfoSkeleton />
 
@@ -826,7 +869,20 @@ export default function BasicInfo() {
 
         {/* Centered form container */}
         <div className="max-w-3xl mx-auto">
-          <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
+          {faltaReleer && !guardandoFicha ? (
+            <div ref={ponerALaVista}>
+              <SummaryQueryBoundary
+                isError
+                message={t('edit.reloadAfterSave')}
+                retryLabel={t('common:retry')}
+                onRetry={() => void venueQuery.refetch()}
+              >
+                {null}
+              </SummaryQueryBoundary>
+            </div>
+          ) : (
+            <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
+          )}
           <Form {...form}>
             {(!canSave || !canManage || !canDatos) && (
               <div
@@ -836,8 +892,14 @@ export default function BasicInfo() {
                 {!canSave ? t('edit.readOnly') : !canManage ? t('edit.onlyDataEditable') : t('edit.needDataPermission')}
               </div>
             )}
-            <form onSubmit={form.handleSubmit(formValues => enviar.current(formValues))} className="space-y-8">
-              <fieldset disabled={!canSave} className={!canSave ? 'opacity-80' : undefined}>
+            {/* `inert`: las listas de Radix y el icono de la dirección se abren aunque su `fieldset` esté apagado. */}
+            <form
+              onSubmit={form.handleSubmit(formValues => enviar.current(formValues))}
+              className="space-y-8"
+              aria-busy={guardandoFicha}
+              {...(bloqueada ? { inert: '' } : {})}
+            >
+              <fieldset disabled={!canSave || bloqueada} className={!canSave ? 'opacity-80' : undefined}>
                 {/* Section Header */}
                 <div className="space-y-1 mb-6">
                   <h3 className="text-lg font-semibold">{t('edit.sections.basicInfo')}</h3>
