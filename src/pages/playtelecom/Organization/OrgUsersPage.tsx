@@ -250,10 +250,14 @@ export default function OrgUsersPage() {
       }
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
     },
-    onError: (error: any) => {
+    onError: (error: any, variables) => {
       const msg =
         error?.response?.data?.message || t('playtelecom:users.venuesUpdateError', { defaultValue: 'Error al actualizar tiendas' })
       toast({ title: msg, variant: 'destructive' })
+      // No se guardó nada (p. ej. la tienda está llena por el tope del plan): la ficha vuelve a las tiendas guardadas, en
+      // vez de seguir marcando la rechazada con «Guardar» apagado (hz:6aeee04e:D1).
+      const member = teamMembers.find(mm => mm.id === variables.staffId)
+      if (member && selectedUserId === variables.staffId) setEditVenueIds(member.venues.filter(v => v.active).map(v => v.id))
     },
   })
 

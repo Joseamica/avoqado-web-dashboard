@@ -1,4 +1,4 @@
-import { GOOGLE_PURCHASE_RETURN_KEY, purchaseOrderReturnPath } from '@/lib/googleSignupIntent'
+import { GOOGLE_RETURN_KEY, rutaDeRegresoDeGoogle } from '@/lib/googleSignupIntent'
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -961,9 +961,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // invitación se acepta lo decide el SERVIDOR con la que ató a este intento de Google (abajo), no el navegador.
       prepareInviteTokenForGoogle(invitationToken)
       const returnTo = new URLSearchParams(location.search).get('returnTo')
-      const purchaseReturn = purchaseOrderReturnPath(returnTo)
-      if (purchaseReturn) sessionStorage.setItem(GOOGLE_PURCHASE_RETURN_KEY, purchaseReturn)
-      else sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
+      // La pantalla a la que iba (una liga de un correo, una pestaña): Google sólo regresa el `code` (hz:e67a0fbc:D2).
+      const regreso = rutaDeRegresoDeGoogle(returnTo)
+      if (regreso) sessionStorage.setItem(GOOGLE_RETURN_KEY, regreso)
+      else sessionStorage.removeItem(GOOGLE_RETURN_KEY)
       if (returnTo === '/support/whatsapp') sessionStorage.setItem('avoqado_support_google_intent', '1')
       else sessionStorage.removeItem('avoqado_support_google_intent')
       // Get Google auth URL
@@ -974,7 +975,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (error: any) {
       // Con el almacenamiento bloqueado esto también truena: no puede tapar el aviso de abajo (hz:77148fd2:D2, Codex r2 #2).
       try {
-        sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
+        sessionStorage.removeItem(GOOGLE_RETURN_KEY)
         sessionStorage.removeItem('avoqado_support_google_intent')
       } catch {
         /* almacenamiento bloqueado */
