@@ -126,7 +126,10 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
     void queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, order.id] })
     void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
     void queryClient.invalidateQueries({ queryKey: ['purchase-order-invoices', venueId, order.id] })
-    void queryClient.invalidateQueries({ queryKey: ['supplier-invoice-inbox', venueId] })
+    // La bandeja «Compras desde XML» también dice si cada línea casa. Una lectura suya en camino traería lo de antes del cierre y la
+    // dejaría como fresca: se cancela antes de marcarla para releer (Codex r6 #2 y r7).
+    const bandeja = { queryKey: ['supplier-invoice-inbox', venueId] }
+    void queryClient.cancelQueries(bandeja).then(() => queryClient.invalidateQueries(bandeja))
     onClose()
   }
 

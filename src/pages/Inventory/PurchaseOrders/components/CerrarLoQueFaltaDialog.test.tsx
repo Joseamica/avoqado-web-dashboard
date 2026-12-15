@@ -292,6 +292,23 @@ it('éxito con una respuesta guardada más vieja que la ficha: la ficha se queda
   expect(client.getQueryData(llave)).toEqual(nueva)
 })
 
+// Codex r7: si la bandeja «Compras desde XML» tenía una lectura en camino al cerrar, esa respuesta tardía no debe dejarla como fresca
+// (seguiría diciendo «Casado con la orden» hasta 30 s).
+it('éxito con una lectura de la bandeja en camino: su respuesta tardía no la deja como fresca', async () => {
+  const { client, onClose } = montar(async c => (c.dryRun ? vista(c.itemIds) : cerrada))
+  const bandeja = ['supplier-invoice-inbox', 'venue', 1, '']
+  let soltar: (valor: unknown) => void = () => {}
+  const lecturaVieja = client
+    .fetchQuery({ queryKey: bandeja, queryFn: () => new Promise(r => (soltar = r)), staleTime: 30_000 })
+    .catch(() => undefined)
+  await screen.findByText('Total de la orden: $510.40 → $354.96')
+  fireEvent.click(boton())
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  soltar({ rows: [], total: 0 })
+  await lecturaVieja
+  await waitFor(() => expect(client.getQueryState(bandeja)?.isInvalidated).toBe(true))
+})
+
 // Codex r3 #4: salir con el cierre en camino o en duda perdía el número y el cuerpo con que se puede repetir.
 it.each(['en camino', 'en duda'])('con el cierre %s, la ventana no se cierra: «Cancelar» apagado y Escape no la cierra', async caso => {
   const { onClose } = montar(c =>
