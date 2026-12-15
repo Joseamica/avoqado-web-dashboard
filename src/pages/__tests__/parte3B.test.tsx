@@ -512,7 +512,16 @@ describe('Identificar un renglón de factura', () => {
     pintar(editor, { rutas: [...conFila, presentaciones] })
     fireEvent.click(await screen.findByText(/Harina fina/))
     expect(await screen.findByRole('option', { name: /Costal = 22/ })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /Caja = 22/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Caja = 22/ })).toBeEnabled()
+  })
+
+  it('una presentación que con esta cantidad da más de 3 decimales sale apagada y dice por qué (Codex r2, hz:5e629f81:D2)', async () => {
+    const caja = { id: 'p1', name: 'Caja', factorToBase: '21.904400', isPurchase: false, isDefaultOut: false }
+    pintar(editor, { rutas: [...conFila, [/presentations/, { data: [caja] }]] })
+    fireEvent.click(await screen.findByText(/Harina fina/))
+    const opcion = await screen.findByRole('option', { name: /Caja = 21\.9044/ })
+    expect(opcion).toBeDisabled()
+    expect(opcion).toHaveTextContent('invoices.receipt.tooManyDecimals')
   })
 
   it('presentaciones de un insumo: caídas o sin internet avisan y dejan reintentar', async () => {

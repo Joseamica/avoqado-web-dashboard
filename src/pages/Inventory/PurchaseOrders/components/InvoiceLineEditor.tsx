@@ -15,6 +15,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Unit } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
+import { cabeEnMilesimas } from '../recepcionDelPanel'
 
 export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venueId: string; invoiceId: string; line: PurchaseOrderInvoiceLine; onClose: () => void }) {
   const fieldId = useId()
@@ -83,7 +84,11 @@ export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venue
           <option value="">{t('invoices.receipt.chooseUnit')}</option>
           {(xmlUnit ? [xmlUnit] : []).map(value => <option key={value} value={value}>{getShortLabel(value as Unit)}</option>)}
           {/* Todas, como en la orden a mano: las que se crean en el panel no llevan la marca «de compra» (hz:5e629f81:D2). */}
-          {presentations.data?.map(p => <option key={p.id} value={`presentation:${p.name}`}>{p.name} = {Number(p.factorToBase)} {getShortLabel(target.unit as Unit)}</option>)}
+          {presentations.data?.map(p => {
+            // El SERVIDOR no prepara la compra si lo convertido no cabe en 3 decimales: se dice aquí, antes de guardarlo y aprenderlo.
+            const cabe = cabeEnMilesimas(line.cantidad, p.factorToBase)
+            return <option key={p.id} value={`presentation:${p.name}`} disabled={!cabe}>{p.name} = {Number(p.factorToBase)} {getShortLabel(target.unit as Unit)}{cabe ? '' : ` · ${t('invoices.receipt.tooManyDecimals')}`}</option>
+          })}
         </select>
         <p className="text-sm text-muted-foreground">{t(xmlUnit ? 'invoices.receipt.presentationHint' : 'invoices.receipt.explicitPresentation')}</p>
         {presentations.isLoading && <Skeleton className="h-8 w-40" />}

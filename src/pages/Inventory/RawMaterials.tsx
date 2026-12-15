@@ -40,7 +40,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { purchaseOrderService, PurchaseOrderStatus } from '@/services/purchaseOrder.service'
-import { confirmadoPorInsumo } from './confirmadoPorInsumo'
+import { aCentesimas, confirmadoPorInsumo } from './confirmadoPorInsumo'
 import { AddToAIButton } from '@/components/AddToAIButton'
 import { Currency } from '@/utils/currency'
 import { RawMaterialDialog } from './components/RawMaterialDialog'
@@ -203,7 +203,7 @@ export default function RawMaterials() {
     // Confirmed stock range filter
     if (confirmedStockRange && confirmedStockData) {
       materials = materials.filter(m => {
-        const confirmed = confirmedStockData.get(m.id) || 0
+        const confirmed = aCentesimas(confirmedStockData.get(m.id) || 0)
         const min = confirmedStockRange.min ? parseFloat(confirmedStockRange.min) : -Infinity
         const max = confirmedStockRange.max ? parseFloat(confirmedStockRange.max) : Infinity
         return confirmed >= min && confirmed <= max
@@ -672,7 +672,7 @@ export default function RawMaterials() {
           return (
             <div className="flex flex-col items-center">
               <Badge variant="secondary" className="min-w-[60px] justify-center bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
-                {confirmed.toFixed(2)} <span className="hidden xl:inline ml-1">{formatUnitWithQuantity(confirmed, material.unit)}</span>
+                {aCentesimas(confirmed).toFixed(2)} <span className="hidden xl:inline ml-1">{formatUnitWithQuantity(confirmed, material.unit)}</span>
               </Badge>
               {confirmed > 0 && (
                 <span className="text-xs text-muted-foreground mt-0.5 hidden 2xl:inline">{t('rawMaterials.inTransit')}</span>

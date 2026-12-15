@@ -1,6 +1,9 @@
 import type { PurchaseOrder } from '@/services/purchaseOrder.service'
 import { convertirUnidad } from './recipeUnits'
 
+/** El número que se ve (2 decimales): lo pintan la celda y lo compara el filtro por rango. 0.435 es 0.44, no el 0.43 del flotante. */
+export const aCentesimas = (n: number) => Math.round(Math.round(n * 1000) / 10) / 100
+
 /**
  * La columna «Confirmado» de Ingredientes: lo que falta por llegar de cada insumo en las órdenes de compra, en la unidad DEL INSUMO.
  * Con presentación, lo pedido está en cajas y `presentationFactor` dice cuánto trae cada una; sin ella, se convierte la unidad del
@@ -21,7 +24,7 @@ export function confirmadoPorInsumo(ordenes: Pick<PurchaseOrder, 'items'>[]): Ma
       : (convertirUnidad(falta, item.unit, item.rawMaterial?.unit ?? item.unit) ?? 0)
     confirmado.set(item.rawMaterialId, (confirmado.get(item.rawMaterialId) ?? 0) + enSuUnidad)
   }
-  // Una sola vez y a los 2 decimales que se pintan: el filtro por rango compara el número que se ve.
-  for (const [id, suma] of confirmado) confirmado.set(id, Math.round(suma * 100) / 100)
+  // Una sola vez, al final, y a milésimas como la existencia: 4 g que faltan siguen «En Tránsito».
+  for (const [id, suma] of confirmado) confirmado.set(id, Math.round(suma * 1000) / 1000)
   return confirmado
 }
