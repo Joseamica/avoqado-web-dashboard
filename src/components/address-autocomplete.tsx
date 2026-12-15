@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useGoogleMaps } from '@/hooks/use-google-maps'
+import { useToast } from '@/hooks/use-toast'
 import usePlacesAutocomplete, { getGeocode, getLatLng } from 'use-places-autocomplete'
 import { useTranslation } from 'react-i18next'
 
@@ -35,6 +36,12 @@ interface AddressAutocompleteProps {
    * completa delante. Opcional: quien no lo pase se comporta exactamente como antes.
    */
   onTextChange?: (texto: string) => void
+  /**
+   * hz:25800c00:D1: `true` desde que se elige una sugerencia hasta que Google contesta su ciudad, CP y coordenadas (o se rinde a los 10 s, o
+   * la persona cambia de idea). Quien lo pasa NO guarda mientras sea `true`: guardaría una dirección con la ciudad y el CP de otra. También
+   * recibe por `onTextChange` lo tecleado cuando Google Maps no carga. Quien no lo pasa se queda exactamente como estaba.
+   */
+  onBuscando?: (buscando: boolean) => void
   placeholder?: string
   countries?: string[]
   disabled?: boolean
@@ -52,12 +59,14 @@ export function AddressAutocomplete({
   value: externalValue,
   onAddressSelect,
   onTextChange,
+  onBuscando,
   placeholder,
   countries = ['mx'],
   disabled,
   className,
 }: AddressAutocompleteProps) {
   const { t } = useTranslation('venues')
+  const { toast } = useToast()
   const { isLoaded } = useGoogleMaps()
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -84,9 +93,23 @@ export function AddressAutocomplete({
     }
   }, [isLoaded, init])
 
+  // Con `onBuscando`: la sugerencia elegida que Google todavía no contesta. Mientras, el campo no se edita (medio segundo, 10 s a lo más):
+  // lo escrito en ese rato quedaba con la ciudad y el CP de antes, o lo pisaba la respuesta. «Cancelar» la deja sin efecto.
+  const enBusca = useRef<object | null>(null)
+  const [esperando, setEsperando] = useState(false)
+  const dejarDeBuscar = () => {
+    if (!enBusca.current) return
+    enBusca.current = null
+    setEsperando(false)
+    onBuscando?.(false)
+  }
+  const valorDeAfuera = useRef(externalValue)
+  valorDeAfuera.current = externalValue
+
   // Sync external value
   useEffect(() => {
     if (externalValue !== undefined) {
+      if (externalValue !== value) dejarDeBuscar()
       setValue(externalValue, false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,9 +119,19 @@ export function AddressAutocomplete({
     setValue(placeDescription, false)
     clearSuggestions()
     setOpen(false)
+    const esta = {}
+    const plazo = onBuscando ? AbortSignal.timeout(10_000) : undefined // uno solo para la dirección y su zona horaria
+    if (onBuscando) {
+      enBusca.current = esta
+      setEsperando(true)
+      onBuscando(true)
+    }
 
     try {
-      const results = await getGeocode({ address: placeDescription })
+      const geocode = getGeocode({ address: placeDescription })
+      const results = await (plazo
+        ? Promise.race([geocode, new Promise<never>((_, rendirse) => plazo.addEventListener('abort', () => rendirse(plazo.reason)))])
+        : geocode)
       const { lat, lng } = getLatLng(results[0])
       const components = results[0].address_components
 
@@ -122,6 +155,7 @@ export function AddressAutocomplete({
           const timestamp = Math.floor(Date.now() / 1000)
           const tzRes = await fetch(
             `https://maps.googleapis.com/maps/api/timezone/json?location=${lat},${lng}&timestamp=${timestamp}&key=${apiKey}`,
+            { signal: plazo },
           )
           const tzData = await tzRes.json()
           if (tzData.status === 'OK' && tzData.timeZoneId) {
@@ -132,9 +166,16 @@ export function AddressAutocomplete({
         // Silently fail — timezone can be selected manually
       }
 
+      if (onBuscando && enBusca.current !== esta) return
       onAddressSelect(place)
+      dejarDeBuscar()
     } catch (error) {
       console.error('Error getting geocode:', error)
+      if (!onBuscando || enBusca.current !== esta) return
+      // El campo vuelve a lo que de verdad se va a guardar, y se dice por qué.
+      setValue(valorDeAfuera.current ?? '', false)
+      toast({ title: t('addDialog.fields.addressLookupFailed'), variant: 'destructive' })
+      dejarDeBuscar()
     }
   }
 
@@ -156,6 +197,8 @@ export function AddressAutocomplete({
         value={externalValue ?? ''}
         onChange={e => {
           // Can't autocomplete without Google Maps, but still allow manual input
+          // hz:25800c00:D1: lo de abajo vacía ciudad, estado, país y CP, y pone coordenadas 0,0.
+          if (onBuscando && onTextChange) return onTextChange(e.target.value)
           onAddressSelect({
             address: e.target.value,
             city: '',
@@ -176,7 +219,8 @@ export function AddressAutocomplete({
   const hasSuggestions = status === 'OK' && data.length > 0
 
   return (
-    <Popover open={open && hasSuggestions} onOpenChange={setOpen}>
+    // `disabled` también cierra la lista: vive fuera del formulario y aceptaba un clic con el campo apagado.
+    <Popover open={open && hasSuggestions && !disabled && !esperando} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <div className="relative">
           <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -190,15 +234,13 @@ export function AddressAutocomplete({
             }}
             placeholder={placeholder ?? t('addDialog.fields.addressPlaceholder')}
             disabled={disabled}
+            readOnly={esperando}
+            aria-busy={esperando}
             className={cn('pl-9', className)}
           />
         </div>
       </PopoverTrigger>
-      <PopoverContent
-        className="w-[var(--radix-popover-trigger-width)] p-0 z-[60]"
-        align="start"
-        onOpenAutoFocus={e => e.preventDefault()}
-      >
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0 z-[60]" align="start" onOpenAutoFocus={e => e.preventDefault()}>
         <Command shouldFilter={false}>
           <CommandList>
             {status === 'OK' && data.length > 0 ? (

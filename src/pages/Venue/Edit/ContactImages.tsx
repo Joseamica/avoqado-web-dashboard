@@ -23,6 +23,7 @@ import { useAccess } from '@/hooks/use-access'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { consultaDeLaSucursal } from '@/lib/consultaDeLaSucursal'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { ArrowLeft, ZoomIn, ZoomOut, RotateCcw, RotateCw } from 'lucide-react'
 import { useCallback, useEffect, useState, useRef } from 'react'
@@ -158,18 +159,7 @@ export default function ContactImages() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  const venueQuery = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => {
-      const response = await api.get(`/api/v1/dashboard/venues/${venueId}`)
-      return response.data
-    },
-    enabled: !!venueId,
-    retry: (failureCount, error: any) => {
-      if (error?.response?.status === 404) return false
-      return failureCount < 2
-    },
-  })
+  const venueQuery = useQuery(consultaDeLaSucursal(venueId))
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<ContactImagesFormValues>({
