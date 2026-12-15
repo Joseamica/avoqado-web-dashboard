@@ -187,7 +187,7 @@ export default function PurchaseOrderDetailPage() {
   )
   // Renglones cerrados sin que llegara nada (hz:5e629f81:D1): sus líneas de factura no «casan» (Codex r4 #4).
   const renglonesEnCero = useMemo(
-    () => new Set((purchaseOrder?.items ?? []).filter(i => Number(i.quantityOrdered) === 0).map(i => i.id)),
+    () => new Set<string>((purchaseOrder?.items ?? []).filter(i => Number(i.quantityOrdered) === 0).map(i => i.id)),
     [purchaseOrder?.items],
   )
   const porRenglon = purchaseOrder?.ivaPorRenglon === true // D8: sólo estas órdenes enseñan la columna «IVA» y el desglose
