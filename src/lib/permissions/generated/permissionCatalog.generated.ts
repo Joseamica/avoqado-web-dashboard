@@ -21,7 +21,7 @@
  * nadie, ni siquiera armando un rol personalizado. Una copia a mano no se queda
  * desactualizada con ruido, se queda desactualizada en silencio.
  *
- * 78 categorías · 262 permisos · derivado de avoqado-server · huella f1330e8b76733136.
+ * 78 categorías · 261 permisos · derivado de avoqado-server · huella 403d5e3131186f34.
  */
 
 export const PERMISSION_CATEGORIES = {
@@ -399,7 +399,7 @@ export const PERMISSION_CATEGORIES = {
   },
   TPV_ORDERS: {
     label: 'TPV Orders (Advanced)',
-    permissions: ['tpv-orders:comp', 'tpv-orders:void', 'tpv-orders:discount'],
+    permissions: ['tpv-orders:void', 'tpv-orders:discount'],
   },
   TPV_PAYMENTS: {
     label: 'TPV Payments (Advanced)',
@@ -522,4 +522,4 @@ export const SUPER_CATEGORY_KEYS = {
 } as const satisfies Record<string, readonly PermissionCategoryKey[]>
 
 /** Huella del catálogo del servidor del que salió este archivo. */
-export const CATALOG_DIGEST = 'f1330e8b76733136'
+export const CATALOG_DIGEST = '403d5e3131186f34'
