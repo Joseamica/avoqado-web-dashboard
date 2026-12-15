@@ -1,13 +1,14 @@
-import api from '@/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Clock, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
 import { useState, useCallback, useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import {
   FilterPill,
@@ -31,6 +32,7 @@ import { getVenueSeatStatus } from '@/services/features.service'
 import { TeamMember, StaffRole } from '@/types'
 import { filterSuperadminFromTeam, getRoleBadgeColor, canViewSuperadminInfo } from '@/utils/role-permissions'
 import { Currency } from '@/utils/currency'
+import { consultaDeLaSucursal } from '@/lib/consultaDeLaSucursal'
 import { canModifyRole, canDeactivateTeamMember, puedeTocarAMiembro } from '@/lib/permissions/roleHierarchy'
 import { cn } from '@/lib/utils'
 
@@ -97,11 +99,8 @@ function TeamsContent() {
 
   // Misma llave que Ajustes → Editar negocio: comparten caché, y el invalidate de
   // AsistenciaSettings refresca las dos pantallas.
-  const { data: venueData } = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}`)).data,
-    enabled: !!venueId,
-  })
+  const sucursalQuery = useQuery(consultaDeLaSucursal(venueId))
+  const venueData = sucursalQuery.data
   const { toast } = useToast()
   const { staffInfo } = useAuth()
   const { can, role: miRol } = useAccess()
@@ -1170,7 +1169,15 @@ function TeamsContent() {
 
         <TabsContent value="asistencia" className="space-y-4">
           <p className="text-sm text-muted-foreground">{t('cards.attendanceDesc')}</p>
-          <AsistenciaSettings venueId={venueId} settings={venueData?.settings} canEdit={can('venues:update')} />
+          {/* Sin la lectura se veían (y se podían guardar) los valores de fábrica como si fueran los de la sucursal. */}
+          {venueData ? (
+            <AsistenciaSettings venueId={venueId} settings={venueData.settings} canEdit={can('venues:update')} />
+          ) : (
+            <>
+              <AvisoDeCarga query={sucursalQuery} hayDatos={false} deUnRegistro />
+              {sucursalQuery.isFetching && <Skeleton className="h-40 w-full rounded-xl" />}
+            </>
+          )}
         </TabsContent>
       </Tabs>
 

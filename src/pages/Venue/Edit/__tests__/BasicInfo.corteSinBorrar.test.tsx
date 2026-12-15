@@ -27,7 +27,11 @@ const h = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/api', () => ({
   default: {
-    get: async () => ({ data: h.venue }),
+    // Como en la red: nunca contesta en el mismo instante.
+    get: async () => {
+      await new Promise(r => setTimeout(r, 20))
+      return { data: h.venue }
+    },
     put: h.put,
     post: async () => ({ data: {} }),
     patch: async () => ({ data: {} }),
@@ -133,5 +137,16 @@ describe('Ajustes de la sucursal: el formulario y los switches que se guardan so
     await abrir()
     act(() => qc.setQueryData(['get-venue-data', 'v1'], { ...VENUE, name: 'Smoke Shop Norte' }))
     await waitFor(() => expect(screen.getByDisplayValue('Smoke Shop Norte')).toBeInTheDocument())
+  })
+
+  it('tras «Guardar» se ve lo que quedó en el servidor, aunque conteste lo mismo que había antes', async () => {
+    const nombre = await abrir()
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Smoke Shop Centro')
+    act(() => h.acciones?.onSave())
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    // El servidor no tomó el nombre: la pantalla no puede seguir enseñando el escrito como si fuera el guardado.
+    await waitFor(() => expect(screen.getByDisplayValue('Smoke Shop')).toBeInTheDocument())
+    expect(screen.queryByDisplayValue('Smoke Shop Centro')).not.toBeInTheDocument()
   })
 })

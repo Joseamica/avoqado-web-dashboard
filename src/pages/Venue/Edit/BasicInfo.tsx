@@ -24,9 +24,10 @@ import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { isDemoVenueStatus } from '@/types/superadmin'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { consultaDeLaSucursal, PLAZO_DE_LA_SUCURSAL_MS } from '@/lib/consultaDeLaSucursal'
+import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { ArrowLeft, AlertCircle, FileText, Loader2, Clock } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { useForm } from 'react-hook-form'
@@ -130,6 +131,17 @@ const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true
 
 type BasicInfoFormValues = z.infer<ReturnType<typeof basicInfoFormSchema>>
 
+/** ¿Lo que viajó es lo que el SERVIDOR tiene? Si no viajó nada, no hay qué confirmar. Las coordenadas se leen como texto, con 8 decimales. */
+const quedoGuardado = (enviado: Record<string, unknown>, leida: Record<string, unknown>) => {
+  const campos = Object.entries(enviado)
+  const igual = (valor: unknown, leido: unknown) =>
+    typeof valor === 'number' ? Number(leido).toFixed(8) === valor.toFixed(8) : String(leido ?? '') === String(valor ?? '')
+  return campos.length > 0 && campos.every(([campo, valor]) => igual(valor, leida[campo]))
+}
+
+/** El aviso va arriba y la persona puede estar hasta abajo: sin esto vería los campos apagados sin saber por qué. */
+const ponerALaVista = (aviso: HTMLDivElement | null) => aviso?.scrollIntoView?.({ block: 'center' })
+
 function BasicInfoSkeleton() {
   return (
     <div className="container mx-auto pt-6 pb-20 px-3 md:px-4 grow overflow-auto">
@@ -187,19 +199,21 @@ export default function BasicInfo() {
   const [showActiveShiftBlockedDialog, setShowActiveShiftBlockedDialog] = useState(false)
   const [activeShiftStaffName, setActiveShiftStaffName] = useState<string | null>(null)
 
-  const venueQuery = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => {
-      const response = await api.get(`/api/v1/dashboard/venues/${venueId}`)
-      return response.data
-    },
-    enabled: !!venueId,
-    retry: (failureCount, error: any) => {
-      if (error?.response?.status === 404) return false
-      return failureCount < 2
-    },
-  })
-  const { data: venue, isLoading } = venueQuery
+  const venueQuery = useQuery(consultaDeLaSucursal(venueId))
+  const { data: leida, isLoading } = venueQuery
+  // hz:025bca09:D3: sólo se edita sobre lo que el SERVIDOR contestó DESPUÉS del último «Guardar». Al terminar, `saveVenue` tira la copia que
+  // había (`resetQueries`) y la ficha se queda a la vista, apagada, hasta la lectura nueva; si no llega, el aviso de siempre va arriba con
+  // «Reintentar». Antes seguía sobre la copia vieja: regresar un dato no viajaba y decía «actualizada», y la relectura borraba lo que se iba
+  // escribiendo. Square cierra la ficha al guardar.
+  const aLaVista = useRef(leida)
+  if (leida) aLaVista.current = leida
+  const venue = leida ?? aLaVista.current
+  const claveDeGuardar = ['guardar-sucursal', venueId]
+  const guardandoFicha = useIsMutating({ mutationKey: claveDeGuardar }) > 0 // también si se salió a otra pestaña y se volvió
+  const bloqueada = guardandoFicha || !leida
+  /** Un «Guardar» que no se sabe si quedó: lo contesta la primera lectura que llegue. */
+  const porConfirmar = useRef<((leida: Record<string, unknown>) => void) | null>(null)
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
 
   const form = useForm<BasicInfoFormValues>({
     resolver: zodResolver(basicInfoFormSchema(t, canDatos, venue?.name ?? '')),
@@ -230,44 +244,58 @@ export default function BasicInfo() {
     },
   })
 
-  // hz:80ad6cb1:D1 (Codex r7 #5): el formulario se reinicia sólo si cambió algo DEL FORMULARIO. Un switch que vive fuera de él («Corte
-  // que cuadra», que se guarda solo) cambia la lectura de la sucursal y antes borraba el nombre o la dirección escritos sin guardar.
-  const loGuardadoEnElFormulario = venue
-    ? JSON.stringify({
-        name: venue.name || '',
-        address: venue.address || '',
-        city: venue.city || '',
-        state: venue.state || '',
-        country: venue.country || 'MX',
-        zipCode: venue.zipCode || '',
-        type: coerceBusinessType(venue.type),
-        operationalRole: venue.operationalRole || 'STORE',
-        salesEnabled: venue.salesEnabled ?? true,
-        timezone: venue.timezone || 'America/Mexico_City',
-        currency: venue.currency || 'MXN',
-        latitude: venue.latitude ?? null,
-        longitude: venue.longitude ?? null,
-        enableShifts: venue.settings?.enableShifts ?? true,
-        requireClockInPhoto: venue.settings?.requireClockInPhoto ?? false,
-        enforceTableOwnership: venue.settings?.enforceTableOwnership ?? false,
-        autoClockOutEnabled: venue.settings?.autoClockOutEnabled ?? false,
-        attendanceEnabled: venue.settings?.attendanceEnabled ?? true,
-        attendanceGraceMinutes: venue.settings?.attendanceGraceMinutes ?? 10,
-        attendanceLateAlertEnabled: venue.settings?.attendanceLateAlertEnabled ?? false,
-        rotatingShiftsEnabled: venue.settings?.rotatingShiftsEnabled ?? false,
-        autoClockOutTime: venue.settings?.autoClockOutTime ?? null,
-        maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
-        maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
-      })
-    : null
+  // hz:80ad6cb1:D1 (Codex r7 #5): una relectura reinicia el formulario sólo si cambió algo DE ÉL. «Corte que cuadra» vive fuera y se
+  // guarda solo: releer la sucursal borraba el nombre o la dirección escritos sin guardar. Tras un «Guardar» la lectura se tira
+  // (`leida` pasa por vacío) y ahí se reinicia siempre, aunque el SERVIDOR conteste lo mismo que había.
+  const enElFormulario = useRef<string | null>(null)
   useEffect(() => {
-    if (loGuardadoEnElFormulario) form.reset(JSON.parse(loGuardadoEnElFormulario))
-  }, [loGuardadoEnElFormulario, form])
+    if (!leida) {
+      enElFormulario.current = null
+      return
+    }
+    const venue = leida
+    const valores = {
+      name: venue.name || '',
+      address: venue.address || '',
+      city: venue.city || '',
+      state: venue.state || '',
+      country: venue.country || 'MX',
+      zipCode: venue.zipCode || '',
+      type: coerceBusinessType(venue.type),
+      operationalRole: venue.operationalRole || 'STORE',
+      salesEnabled: venue.salesEnabled ?? true,
+      timezone: venue.timezone || 'America/Mexico_City',
+      currency: venue.currency || 'MXN',
+      latitude: venue.latitude ?? null,
+      longitude: venue.longitude ?? null,
+      enableShifts: venue.settings?.enableShifts ?? true,
+      requireClockInPhoto: venue.settings?.requireClockInPhoto ?? false,
+      enforceTableOwnership: venue.settings?.enforceTableOwnership ?? false,
+      autoClockOutEnabled: venue.settings?.autoClockOutEnabled ?? false,
+      attendanceEnabled: venue.settings?.attendanceEnabled ?? true,
+      attendanceGraceMinutes: venue.settings?.attendanceGraceMinutes ?? 10,
+      attendanceLateAlertEnabled: venue.settings?.attendanceLateAlertEnabled ?? false,
+      rotatingShiftsEnabled: venue.settings?.rotatingShiftsEnabled ?? false,
+      autoClockOutTime: venue.settings?.autoClockOutTime ?? null,
+      maxShiftDurationEnabled: venue.settings?.maxShiftDurationEnabled ?? false,
+      maxShiftDurationHours: venue.settings?.maxShiftDurationHours ?? 12,
+    }
+    const lectura = JSON.stringify(valores)
+    if (lectura !== enElFormulario.current) {
+      enElFormulario.current = lectura
+      form.reset(valores)
+    }
+    const confirmar = porConfirmar.current
+    porConfirmar.current = null
+    confirmar?.(venue)
+  }, [leida, form])
 
   // hz:f32fb920:D5: el botón «Guardar» se apaga con el estado de la mutación, que llega un render después del toque; dos clics en
   // el mismo instante mandaban dos PUT iguales. Este candado se cierra en el mismo toque (la validación del formulario es asíncrona).
   const guardando = useRef(false)
   const saveVenue = useMutation({
+    mutationKey: claveDeGuardar,
+    networkMode: 'always', // sin red falla; no se queda en espera para mandarse al volver
     mutationFn: async (data: BasicInfoFormValues) => {
       const papelCambio = data.operationalRole !== (venue?.operationalRole || 'STORE')
       const ventasCambio = data.salesEnabled !== (venue?.salesEnabled ?? true)
@@ -306,59 +334,76 @@ export default function BasicInfo() {
       }
 
       // Save venue basic info only - enableShifts is handled by separate mutation
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
-      return venueData
-    },
-    onSuccess: guardado => {
-      toast({
-        title: t('edit.toast.updateSuccess'),
-        description: t('edit.toast.updateSuccessDesc'),
-      })
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
-      // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
-      // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min.
-      queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
-      queryClient.invalidateQueries({ queryKey: ['organization', 'stats'] })
-      // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
-      // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
-      // puede caer encima de algo a medio capturar (Codex r1-r5).
-      // hz:a3cf9914:D31 (Codex r16 #3): la zona que se guardó es la que viajó; si no viajó (no la cambió o ya no podía), la que ya estaba.
-      const zonaGuardada = 'timezone' in guardado ? guardado.timezone : venue?.timezone || 'America/Mexico_City'
-      if (zonaGuardada === (activeVenue?.timezone || 'America/Mexico_City')) return
-      toast({
-        title: t('edit.toast.timezoneReloadPending'),
-        duration: Infinity, // se queda hasta que la persona recargue o lo cierre: no debe pasar de largo
-        action: (
-          <ToastAction altText={t('edit.toast.reload')} onClick={() => window.location.reload()}>
-            {t('edit.toast.reload')}
-          </ToastAction>
-        ),
-      })
-    },
-    // hz:f32fb920:D5: el candado del doble clic se abre cuando el guardado termina, bien o mal.
-    onSettled: () => {
-      guardando.current = false
-    },
-    onError: (error: any, data) => {
-      // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
-      // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
-      // el papel y el tipo que ese paso cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
-      if (error?.response?.data?.code === 'VENUE_ALREADY_SOLD') {
-        form.resetField('salesEnabled')
-        if (data.operationalRole === 'CEDIS' && (venue?.operationalRole || 'STORE') !== 'CEDIS') {
-          form.resetField('operationalRole')
-          form.resetField('type')
+      let seSabe = true
+      try {
+        await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData, { timeout: PLAZO_DE_LA_SUCURSAL_MS })
+      } catch (error: any) {
+        // Un 4xx al primer intento no guardó nada. Lo demás (sin respuesta, 5xx, o un 4xx tras el reintento de `api.ts`) no dice si quedó.
+        if (error?.response?.status < 500 && !error.config?._retry) throw error
+        seSabe = false
+        porConfirmar.current = leida => {
+          if (quedoGuardado(venueData, leida)) return avisarGuardado(venueData)
+          const regresan = camposQueRegresan(error, data)
+          for (const campo of Object.keys(venueData) as (keyof BasicInfoFormValues)[])
+            if (!regresan.includes(campo)) form.setValue(campo, data[campo], { shouldDirty: true })
+          avisarError(error)
         }
       }
-      const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
-      toast({
-        title: t('edit.toast.updateErrorTitle'),
-        description: errorMessage,
-        variant: 'destructive',
-      })
-      console.error('Error updating venue:', error)
+      void queryClient.resetQueries({ queryKey: ['get-venue-data', venueId] })
+      return seSabe ? venueData : null
+    },
+    onSuccess: guardado => guardado && avisarGuardado(guardado),
+    onSettled: () => {
+      // hz:f32fb920:D5: el candado del doble clic se abre cuando el guardado termina, bien o mal.
+      guardando.current = false
+      // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
+      // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min. También si no se sabe si quedó (D3).
+      queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
+      queryClient.invalidateQueries({ queryKey: ['organization', 'stats'] })
+    },
+    onError: (error, data) => {
+      for (const campo of camposQueRegresan(error, data)) form.resetField(campo)
+      avisarError(error)
     },
   })
+  const avisarGuardado = (guardado: Record<string, unknown>) => {
+    toast({
+      title: t('edit.toast.updateSuccess'),
+      description: t('edit.toast.updateSuccessDesc'),
+    })
+    // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
+    // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
+    // puede caer encima de algo a medio capturar (Codex r1-r5).
+    // hz:a3cf9914:D31 (Codex r16 #3): la zona que se guardó es la que viajó; si no viajó (no la cambió o ya no podía), la que ya estaba.
+    const zonaGuardada = 'timezone' in guardado ? guardado.timezone : venue?.timezone || 'America/Mexico_City'
+    if (zonaGuardada === (activeVenue?.timezone || 'America/Mexico_City')) return
+    toast({
+      title: t('edit.toast.timezoneReloadPending'),
+      duration: Infinity, // se queda hasta que la persona recargue o lo cierre: no debe pasar de largo
+      action: (
+        <ToastAction altText={t('edit.toast.reload')} onClick={() => window.location.reload()}>
+          {t('edit.toast.reload')}
+        </ToastAction>
+      ),
+    })
+  }
+  // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
+  // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
+  // el papel y el tipo que ese paso cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
+  const camposQueRegresan = (error: any, data: BasicInfoFormValues): (keyof BasicInfoFormValues)[] => {
+    if (error?.response?.data?.code !== 'VENUE_ALREADY_SOLD') return []
+    const pasoACedis = data.operationalRole === 'CEDIS' && (venue?.operationalRole || 'STORE') !== 'CEDIS'
+    return pasoACedis ? ['salesEnabled', 'operationalRole', 'type'] : ['salesEnabled']
+  }
+  const avisarError = (error: any) => {
+    const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
+    toast({
+      title: t('edit.toast.updateErrorTitle'),
+      description: errorMessage,
+      variant: 'destructive',
+    })
+    console.error('Error updating venue:', error)
+  }
 
   // Check for active shift before allowing toggle to disable
   const checkActiveShift = async (): Promise<{ hasActiveShift: boolean; staffName?: string }> => {
@@ -678,16 +723,20 @@ export default function BasicInfo() {
     setActions({
       onSave: handleSave,
       onCancel: handleCancel,
-      isDirty: form.formState.isDirty,
-      isLoading: saveVenue.isPending,
-      canEdit: canSave, // el «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31)
+      isDirty: form.formState.isDirty && !!leida,
+      isLoading: guardandoFicha,
+      // El «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31). Mientras Google contesta la sugerencia
+      // elegida espera: guardaría la calle nueva con la ciudad y el CP de antes (hz:25800c00:D1).
+      canEdit: canSave && !buscandoDireccion,
     })
-  }, [form.formState.isDirty, saveVenue.isPending, canSave, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, leida, guardandoFicha, canSave, buscandoDireccion, handleSave, handleCancel, setActions])
+  // La barra de arriba es de todas las pestañas: al salir a media espera se quedaba en «Guardando…» en las que no la usan.
+  useEffect(() => () => setActions({}), [setActions])
 
-  if (isLoading) return <BasicInfoSkeleton />
+  if (isLoading && !venue) return <BasicInfoSkeleton />
 
   // Sólo un 404 dice que no existe. Si la lectura no llegó, el formulario no se ofrece: guardaría sobre datos que no se leyeron.
-  if (detalleNoCargo(venueQuery)) {
+  if (!venue && detalleNoCargo(venueQuery)) {
     return (
       <div className="container mx-auto max-w-3xl pt-6 pb-20 px-4 md:px-6 lg:px-8">
         <AvisoDeCarga query={venueQuery} hayDatos={false} />
@@ -830,7 +879,13 @@ export default function BasicInfo() {
 
         {/* Centered form container */}
         <div className="max-w-3xl mx-auto">
-          <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
+          {!leida && falloDeCarga(venueQuery) ? (
+            <div ref={ponerALaVista}>
+              <AvisoDeCarga query={venueQuery} hayDatos={false} deUnRegistro />
+            </div>
+          ) : (
+            <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
+          )}
           <Form {...form}>
             {(!canSave || !canManage || !canDatos) && (
               <div
@@ -840,8 +895,14 @@ export default function BasicInfo() {
                 {!canSave ? t('edit.readOnly') : !canManage ? t('edit.onlyDataEditable') : t('edit.needDataPermission')}
               </div>
             )}
-            <form onSubmit={form.handleSubmit(formValues => enviar.current(formValues))} className="space-y-8">
-              <fieldset disabled={!canSave} className={!canSave ? 'opacity-80' : undefined}>
+            {/* `inert`: las listas de Radix se abren aunque su `fieldset` esté apagado. */}
+            <form
+              onSubmit={form.handleSubmit(formValues => enviar.current(formValues))}
+              className="space-y-8"
+              aria-busy={bloqueada}
+              {...(bloqueada ? { inert: '' } : {})}
+            >
+              <fieldset disabled={!canSave || bloqueada} className={!canSave ? 'opacity-80' : undefined}>
                 {/* Section Header */}
                 <div className="space-y-1 mb-6">
                   <h3 className="text-lg font-semibold">{t('edit.sections.basicInfo')}</h3>
@@ -975,6 +1036,11 @@ export default function BasicInfo() {
                           <FormControl>
                             <AddressAutocomplete
                               value={field.value}
+                              // hz:25800c00:D1: lo tecleado sin elegir una sugerencia también es la dirección. La ciudad, el CP y las
+                              // coordenadas se quedan como están, igual que al corregir la ciudad a mano.
+                              onTextChange={field.onChange}
+                              onBuscando={setBuscandoDireccion}
+                              disabled={bloqueada}
                               onAddressSelect={(place: PlaceDetails) => {
                                 form.setValue('address', place.address, { shouldDirty: true })
                                 form.setValue('city', place.city, { shouldDirty: true })
@@ -1114,7 +1180,7 @@ export default function BasicInfo() {
             {/* hz:f32fb920:D6 (Codex r1 #3): estos ajustes guardan solos en /settings (venues:update) y van FUERA del formulario de la sucursal
                 (venues:manage): un botón o un Enter suyo, como «Agregar» un motivo de descuento, ya no manda también la sucursal. */}
             {veAjustes && (
-              <fieldset disabled={!canEdit} className={!canEdit ? 'mt-6 opacity-80' : 'mt-6'}>
+              <fieldset disabled={!canEdit || !leida} className={!canEdit ? 'mt-6 opacity-80' : 'mt-6'} {...(leida ? {} : { inert: '' })}>
                 <div className="pt-4">
                   <h4 className="text-sm font-medium mb-3">{t('edit.operations.title')}</h4>
                   <FormField

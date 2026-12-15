@@ -127,7 +127,7 @@ describe('Guardar la información del local (D5)', () => {
     await waitFor(() =>
       expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending', duration: Infinity })),
     )
-    expect(h.put).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1', expect.objectContaining({ timezone: 'America/Tijuana' }))
+    expect(h.put.mock.calls[0].slice(0, 2)).toEqual(['/api/v1/dashboard/venues/v1', { timezone: 'America/Tijuana' }])
     expect(recargar).not.toHaveBeenCalled()
 
     const aviso = h.toast.mock.calls.find(([a]) => a.title === 'edit.toast.timezoneReloadPending')![0]
