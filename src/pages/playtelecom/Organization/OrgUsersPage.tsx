@@ -1219,8 +1219,8 @@ export default function OrgUsersPage() {
                     </div>
                   </div>
                 )}
-                <div className="flex items-center gap-3">
-                  <div className="relative max-w-[200px]">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="relative w-[200px] shrink-0">
                     <Input
                       type={showPin ? 'text' : 'password'}
                       inputMode="numeric"
