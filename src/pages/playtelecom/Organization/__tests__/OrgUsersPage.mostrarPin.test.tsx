@@ -150,7 +150,7 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     pintar()
     await abrirFicha('Sofía Soporte')
 
-    expect(screen.getByText('PIN actual')).toBeInTheDocument()
+    expect(screen.getByText(/PIN actual/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Mostrar PIN/ })).not.toBeInTheDocument()
   })
 
@@ -269,6 +269,20 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     await act(async () => soltar('4821'))
 
     expect(screen.queryByText('4821')).not.toBeInTheDocument()
+  })
+
+  it('mientras se guarda un PIN nuevo «Mostrar» está apagado: leería el anterior (Codex r3 #2)', async () => {
+    let soltar: (v: object) => void = () => {}
+    m.guardarPin.mockImplementation(() => new Promise<object>(r => (soltar = r)))
+    pintar()
+    await userEvent.type(await abrirFicha(), '1234')
+    await userEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }))
+    await waitFor(() => expect(m.guardarPin).toHaveBeenCalled())
+
+    expect(await ojo()).toBeDisabled()
+    await act(async () => soltar({}))
+
+    await waitFor(async () => expect(await ojo()).toBeEnabled())
   })
 
   it('al guardar un PIN nuevo, el número que se había mostrado se vuelve a tapar (Codex r1 #1)', async () => {

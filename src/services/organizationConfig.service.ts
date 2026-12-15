@@ -282,7 +282,10 @@ export const updateOrgTeamMemberPin = async (
  * `null` si en esa tienda no tiene PIN.
  */
 export const revealOrgTeamMemberPin = async (orgId: string, staffId: string, venueId: string): Promise<string | null> => {
-  const response = await api.post(`/api/v1/dashboard/organizations/${orgId}/team/${staffId}/venues/${venueId}/pin/mostrar`)
+  // Con plazo: con la conexión colgada «Mostrar» se quedaba girando sin decir nada (Codex r3 #3).
+  const response = await api.post(`/api/v1/dashboard/organizations/${orgId}/team/${staffId}/venues/${venueId}/pin/mostrar`, undefined, {
+    timeout: 15_000,
+  })
   return response.data?.data?.pin ?? null
 }
 

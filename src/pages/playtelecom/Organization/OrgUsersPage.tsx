@@ -134,10 +134,19 @@ const PIN_A_LA_VISTA_MS = 30_000
  * «•••• Mostrar» de UNA persona en UNA tienda, sólo en su ficha (como Square: la lista no lo enseña). El número no viaja en la lista;
  * «Mostrar» se lo pide al SERVIDOR, que deja la vista en la bitácora (hz:4f44541a:D2). Se tapa solo: a los 30 s y cuando la lista se
  * vuelve a leer (`lectura`), porque alguien más pudo cambiarlo. Quien lo usa lo monta con `key` de la persona, la tienda y el
- * último guardado, así una respuesta lenta de otra persona o de antes de guardar nunca se pinta aquí (Codex r1 #1 y #5).
+ * último guardado, así una respuesta lenta de otra persona o de antes de guardar nunca se pinta aquí (Codex r1 #1 y #5); y mientras
+ * se guarda está apagado, porque leería el número anterior (Codex r3 #2).
  */
-function MostrarPin(props: { orgId: string; staffId: string; persona: string; venueId: string; tienda: string; lectura: number }) {
-  const { orgId, staffId, persona, venueId, tienda, lectura } = props
+function MostrarPin(props: {
+  orgId: string
+  staffId: string
+  persona: string
+  venueId: string
+  tienda: string
+  lectura: number
+  guardando: boolean
+}) {
+  const { orgId, staffId, persona, venueId, tienda, lectura, guardando } = props
   const { t } = useTranslation(['playtelecom', 'common'])
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -201,7 +210,7 @@ function MostrarPin(props: { orgId: string; staffId: string; persona: string; ve
         size="sm"
         className="h-7 w-16 p-0 underline cursor-pointer"
         onClick={alternar}
-        disabled={cargando}
+        disabled={cargando || guardando}
         aria-label={
           pin
             ? t('playtelecom:users.pinOcultarDe', { defaultValue: 'Ocultar PIN de {{tienda}}', tienda })
@@ -1193,7 +1202,12 @@ export default function OrgUsersPage() {
                     ver el PIN no debe volverlo un cambio por guardar (Codex p1 #6). */}
                 {orgId && selectedMember && (
                   <div className="mb-3 text-sm">
-                    <p className="text-muted-foreground">{t('playtelecom:users.pinActual', { defaultValue: 'PIN actual' })}</p>
+                    <p className="text-muted-foreground">
+                      {t('playtelecom:users.pinActual', { defaultValue: 'PIN actual' })}{' '}
+                      <span className="text-xs">
+                        {t('playtelecom:users.pinSeTapa', { defaultValue: '· al mostrarlo, se tapa solo a los 30 segundos' })}
+                      </span>
+                    </p>
                     <div className="max-h-40 overflow-y-auto">
                       {tiendasDelPin(selectedMember).map(v => (
                         <div key={v.id} className="flex min-h-7 items-center justify-between gap-3">
@@ -1212,6 +1226,7 @@ export default function OrgUsersPage() {
                               venueId={v.id}
                               tienda={v.name ?? v.venueName}
                               lectura={lecturaDeLaLista}
+                              guardando={updatePinMutation.isPending}
                             />
                           )}
                         </div>
