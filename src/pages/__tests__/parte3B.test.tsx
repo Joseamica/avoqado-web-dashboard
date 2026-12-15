@@ -506,6 +506,15 @@ describe('Identificar un renglón de factura', () => {
     expect(seVe('invoices.receipt.totalArticles')).toBe(false)
   })
 
+  it('ofrece también las presentaciones sin la marca «de compra», como las que crea el panel (hz:5e629f81:D2)', async () => {
+    const presentacion = (id: string, name: string, isPurchase: boolean) => ({ id, name, factorToBase: '22', isPurchase, isDefaultOut: false })
+    const presentaciones: Ruta = [/presentations/, { data: [presentacion('p1', 'Costal', true), presentacion('p2', 'Caja', false)] }]
+    pintar(editor, { rutas: [...conFila, presentaciones] })
+    fireEvent.click(await screen.findByText(/Harina fina/))
+    expect(await screen.findByRole('option', { name: /Costal = 22/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Caja = 22/ })).toBeInTheDocument()
+  })
+
   it('presentaciones de un insumo: caídas o sin internet avisan y dejan reintentar', async () => {
     red.caida = /presentations/
     pintar(editor, { rutas: conFila })
