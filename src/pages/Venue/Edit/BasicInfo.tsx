@@ -273,7 +273,11 @@ export default function BasicInfo() {
       }
 
       // Save venue basic info only - enableShifts is handled by separate mutation
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      // hz:025bca09:D3: lo guardado es desde ya el punto de partida de la comparación, de «Cancelar» y de «Guardar». Sin esto, hasta que
+      // llegaba la relectura se comparaba contra lo de antes: regresar un dato no viajaba y decía «actualizada». Se toma la fila que
+      // CONTESTA el servidor, no lo enviado: él decide algunas cosas (p. ej. un almacén no vende).
+      queryClient.setQueryData(['get-venue-data', venueId], (leida: object | undefined) => leida && { ...leida, ...respuesta.data?.data })
     },
     onSuccess: (_, data) => {
       toast({
