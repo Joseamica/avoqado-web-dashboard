@@ -77,7 +77,6 @@ export function TerminalPurchaseWizard({
   const [step2Data, setStep2Data] = useState<Step2Data | null>(null)
   const [buscandoDireccion, setBuscandoDireccion] = useState(false)
   const [step3Data, setStep3Data] = useState<Step3Data | null>(null)
-  const [wasPreFilled, setWasPreFilled] = useState<boolean | undefined>(undefined)
 
   // Clear the empty-cart error as soon as the user adds at least one item.
   useEffect(() => {
@@ -121,13 +120,32 @@ export function TerminalPurchaseWizard({
       setShowEmptyCartError(false)
       setStep2Data(null)
       setStep3Data(null)
-      setWasPreFilled(undefined)
 
+      step2Form.reset()
       step3Form.reset()
       step4Form.reset()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Only reset when dialog opens, forms are stable refs
   }, [open])
+
+  // El domicilio de la sucursal entra mientras la persona no haya escrito nada; lo que escribió se conserva al ir y volver (hz:25800c00:D2).
+  const { isDirty: yaEscribio } = step2Form.formState
+  useEffect(() => {
+    if (open && venue && currentStep === 2 && !yaEscribio) {
+      step2Form.reset({
+        contactName: venue.name || '',
+        contactEmail: venue.email || '',
+        contactPhone: venue.phone || '',
+        address: venue.address || '',
+        addressLine2: '',
+        city: venue.city || '',
+        state: venue.state || '',
+        postalCode: venue.zipCode || '',
+        country: venue.country || 'México',
+      })
+    }
+  }, [open, venue, currentStep, step2Form, yaEscribio])
+  const wasPreFilled = Boolean(venue?.name && venue.email && venue.phone && venue.address && venue.city && venue.state && venue.zipCode)
 
   // Create order mutation — POSTs to /tpv-orders and (for Stripe Card) redirects to hosted checkout.
   const createOrderMutation = useMutation({
@@ -204,34 +222,6 @@ export function TerminalPurchaseWizard({
       }
       setShowEmptyCartError(false)
       setCurrentStep(2)
-
-      // Pre-fill Step 2 form, sólo la primera vez que se llega: al regresar se conserva lo que escribió (hz:25800c00:D2).
-      if (wasPreFilled !== undefined) return
-      if (venue) {
-        // Check if venue has complete data
-        const hasCompleteData = Boolean(
-          venue.name && venue.email && venue.phone && venue.address && venue.city && venue.state && venue.zipCode,
-        )
-
-        setWasPreFilled(hasCompleteData)
-
-        // Use setTimeout to ensure form is ready
-        setTimeout(() => {
-          step2Form.reset({
-            contactName: venue.name || '',
-            contactEmail: venue.email || '',
-            contactPhone: venue.phone || '',
-            address: venue.address || '',
-            addressLine2: '',
-            city: venue.city || '',
-            state: venue.state || '',
-            postalCode: venue.zipCode || '',
-            country: venue.country || 'México',
-          })
-        }, 0)
-      } else {
-        setWasPreFilled(false)
-      }
       return
     } else if (currentStep === 2) {
       isValid = await step2Form.trigger()

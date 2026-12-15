@@ -27,6 +27,8 @@ const h = vi.hoisted(() => ({
     user: { id: 'u1', role: 'OWNER', email: 'prueba@avoqado.io' },
     activeVenue: { id: 'v1', name: 'Tienda', slug: 'tienda', address: 'Centro 1', city: 'Puebla', state: 'Puebla', zipCode: '72000' },
   },
+  /** La sucursal que lee la compra de terminal. */
+  ficha: undefined as object | undefined,
   /** `GET /auth/status`: la copia que se relee al guardar. `activeVenue` se queda con la de cuando se entró. */
   sesion: vi.fn(),
 }))
@@ -45,7 +47,7 @@ vi.mock('@/context/AuthContext', async () => {
   }
 })
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'tienda', venue: h.auth.activeVenue }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'tienda', venue: h.ficha }) }))
 vi.mock('@/firebase', () => ({ storage: {}, buildStoragePath: (p: string) => p }))
 vi.mock('@/api', () => ({ default: { get: async () => ({ data: {} }), post: h.post, put: h.put, patch: async () => ({ data: {} }) } }))
 vi.mock('@/hooks/useStoresAnalysis', () => ({ useStoresStorePerformance: () => ({ data: undefined }) }))
@@ -119,6 +121,7 @@ const nuncaContesta = () => new Promise(() => {})
 const onNext = vi.fn()
 beforeEach(() => {
   for (const f of [h.geocode, h.toast, onNext]) f.mockReset()
+  h.ficha = h.auth.activeVenue
   h.sesion.mockReset().mockResolvedValue(sesionCon(h.auth.activeVenue))
   h.post.mockClear()
   h.put.mockClear()
@@ -378,7 +381,74 @@ it('configuración de terminales: la ubicación sólo viaja con una sugerencia e
   expect(h.put.mock.lastCall![1]).toMatchObject({ latitude: 19.4, longitude: -99.1 })
 })
 
+describe('configuración de terminales: arrepentirse de una sugerencia de otra ciudad', () => {
+  const elegirOtraCiudad = async () => {
+    h.geocode.mockResolvedValueOnce(lugarDeGoogle)
+    await pantallas[3].abrir()
+    const direccion = screen.getByPlaceholderText('Buscar direccion...')
+    await userEvent.type(direccion, 'x')
+    await userEvent.click(await screen.findByText('Reforma 12'))
+    await waitFor(() => expect(direccion).toHaveValue('Reforma 12, 06600 CDMX'))
+    expect(screen.getByText(/Ciudad de México.*06600/)).toBeInTheDocument()
+    return direccion
+  }
+  const guardar = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    return h.put.mock.lastCall![1]
+  }
+
+  it('volver a poner la de la tienda regresa su ciudad y su CP: nunca la calle de una con la ciudad de la otra', async () => {
+    const direccion = await elegirOtraCiudad()
+    await userEvent.clear(direccion)
+    await userEvent.type(direccion, 'Centro 1, local 3')
+    expect(screen.getByText('Puebla, Puebla, 72000')).toBeInTheDocument()
+    expect(await guardar()).toEqual({ address: 'Centro 1, local 3' })
+  })
+
+  it('corregirle el número a la sugerencia conserva su ciudad', async () => {
+    const direccion = await elegirOtraCiudad()
+    await userEvent.clear(direccion)
+    await userEvent.type(direccion, 'Reforma 14, 06600 CDMX')
+    expect(await guardar()).toEqual({ address: 'Reforma 14, 06600 CDMX', city: 'Ciudad de México', zipCode: '06600' })
+  })
+})
+
 describe('compra de terminal, «Dirección de envío»', () => {
+  const compra = (open = true) => <TerminalPurchaseWizard open={open} onOpenChange={() => {}} onSuccess={() => {}} />
+  const alEnvio = async () => {
+    await userEvent.click(document.querySelector('[data-tour^=tpv-cart-add-]')!)
+    await userEvent.click(document.querySelector('[data-tour=tpv-wizard-next]')!)
+  }
+  const domicilio = () => screen.getByPlaceholderText('purchaseWizard.step2.addressPlaceholder')
+
+  it('si la ficha cambia mientras se mira el envío, entra el domicilio nuevo; si ya se escribió, no lo pisa', async () => {
+    const { rerender } = render(compra(), { wrapper: Envuelto })
+    await alEnvio()
+    await waitFor(() => expect(domicilio()).toHaveValue('Centro 1'))
+    h.ficha = { ...h.auth.activeVenue, address: 'Centro 2' }
+    rerender(compra())
+    await waitFor(() => expect(domicilio()).toHaveValue('Centro 2'))
+
+    await userEvent.type(domicilio(), ', local 3')
+    h.ficha = { ...h.auth.activeVenue, address: 'Centro 9' }
+    rerender(compra())
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    expect(domicilio()).toHaveValue('Centro 2, local 3')
+  })
+
+  it('cerrar y volver a abrir empieza de cero, aunque no haya sucursal de donde precargar', async () => {
+    h.ficha = undefined
+    const { rerender } = render(compra(), { wrapper: Envuelto })
+    await alEnvio()
+    await userEvent.type(domicilio(), 'Calle de otro intento')
+    rerender(compra(false))
+    rerender(compra())
+    await alEnvio()
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    expect(domicilio()).toHaveValue('')
+  })
+
   it('regresar a corregir no repone el domicilio precargado', async () => {
     render(<TerminalPurchaseWizard open onOpenChange={() => {}} onSuccess={() => {}} />, { wrapper: Envuelto })
     const regresar = () => userEvent.click(screen.getByRole('button', { name: 'back' }))
