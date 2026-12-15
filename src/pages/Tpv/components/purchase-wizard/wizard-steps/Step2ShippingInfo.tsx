@@ -158,7 +158,7 @@ export function Step2ShippingInfo({ form, wasPreFilled, onBuscandoDireccion }: S
                     <AddressAutocomplete
                       value={field.value}
                       onAddressSelect={(place: PlaceDetails) => {
-                        form.setValue('address', place.address, { shouldValidate: true })
+                        form.setValue('address', place.address, { shouldValidate: true, shouldDirty: true })
                         form.setValue('city', place.city)
                         form.setValue('state', place.state)
                         form.setValue('postalCode', place.zipCode)

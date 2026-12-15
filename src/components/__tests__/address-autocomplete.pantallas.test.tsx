@@ -381,15 +381,18 @@ it('configuración de terminales: la ubicación sólo viaja con una sugerencia e
   expect(h.put.mock.lastCall![1]).toMatchObject({ latitude: 19.4, longitude: -99.1 })
 })
 
-describe('configuración de terminales: arrepentirse de una sugerencia de otra ciudad', () => {
+describe('configuración de terminales: la ciudad, el estado y el CP se ven y se corrigen', () => {
+  const ciudad = () => screen.getByLabelText('venue:edit.labels.city')
+  const cp = () => screen.getByLabelText('venue:edit.labels.zipCode')
   const elegirOtraCiudad = async () => {
     h.geocode.mockResolvedValueOnce(lugarDeGoogle)
     await pantallas[3].abrir()
     const direccion = screen.getByPlaceholderText('Buscar direccion...')
+    expect(ciudad()).toHaveValue('Puebla')
     await userEvent.type(direccion, 'x')
     await userEvent.click(await screen.findByText('Reforma 12'))
-    await waitFor(() => expect(direccion).toHaveValue('Reforma 12, 06600 CDMX'))
-    expect(screen.getByText(/Ciudad de México.*06600/)).toBeInTheDocument()
+    await waitFor(() => expect(ciudad()).toHaveValue('Ciudad de México'))
+    expect(cp()).toHaveValue('06600')
     return direccion
   }
   const guardar = async () => {
@@ -398,19 +401,39 @@ describe('configuración de terminales: arrepentirse de una sugerencia de otra c
     return h.put.mock.lastCall![1]
   }
 
-  it('volver a poner la de la tienda regresa su ciudad y su CP: nunca la calle de una con la ciudad de la otra', async () => {
-    const direccion = await elegirOtraCiudad()
-    await userEvent.clear(direccion)
-    await userEvent.type(direccion, 'Centro 1, local 3')
-    expect(screen.getByText('Puebla, Puebla, 72000')).toBeInTheDocument()
-    expect(await guardar()).toEqual({ address: 'Centro 1, local 3' })
-  })
-
-  it('corregirle el número a la sugerencia conserva su ciudad', async () => {
+  it('corregirle el número a la sugerencia conserva su ciudad y su ubicación', async () => {
     const direccion = await elegirOtraCiudad()
     await userEvent.clear(direccion)
     await userEvent.type(direccion, 'Reforma 14, 06600 CDMX')
-    expect(await guardar()).toEqual({ address: 'Reforma 14, 06600 CDMX', city: 'Ciudad de México', zipCode: '06600' })
+    expect(await guardar()).toMatchObject({ address: 'Reforma 14, 06600 CDMX', city: 'Ciudad de México', zipCode: '06600', latitude: 19.4 })
+  })
+
+  it('arrepentirse: se guarda la ciudad que quedó a la vista, sin la ubicación de la otra', async () => {
+    const direccion = await elegirOtraCiudad()
+    await userEvent.clear(direccion)
+    await userEvent.type(direccion, 'CENTRO 1')
+    await userEvent.clear(ciudad())
+    await userEvent.type(ciudad(), 'Puebla')
+    await userEvent.clear(cp())
+    await userEvent.type(cp(), '72000')
+    const enviado = await guardar()
+    expect(enviado).toMatchObject({ address: 'CENTRO 1', city: 'Puebla', zipCode: '72000' })
+    expect(enviado).not.toHaveProperty('latitude')
+  })
+
+  it('completar o corregir el CP de la sugerencia no le quita la ubicación (Google a veces no lo trae)', async () => {
+    await elegirOtraCiudad()
+    await userEvent.clear(cp())
+    await userEvent.type(cp(), '06610')
+    expect(await guardar()).toMatchObject({ address: 'Reforma 12, 06600 CDMX', zipCode: '06610', latitude: 19.4, longitude: -99.1 })
+  })
+
+  it('ponerle el CP a una tienda que no lo tiene manda sólo el CP', async () => {
+    h.sesion.mockResolvedValue(sesionCon({ ...h.auth.activeVenue, zipCode: null }))
+    await pantallas[3].abrir()
+    await waitFor(() => expect(cp()).toHaveValue(''))
+    await userEvent.type(cp(), '72000')
+    expect(await guardar()).toEqual({ zipCode: '72000' })
   })
 })
 
@@ -435,6 +458,20 @@ describe('compra de terminal, «Dirección de envío»', () => {
     rerender(compra())
     await act(() => new Promise(r => setTimeout(r, 30)))
     expect(domicilio()).toHaveValue('Centro 2, local 3')
+  })
+
+  it('elegir la sugerencia del mismo domicilio también cuenta como escribir: regresar no la quita', async () => {
+    h.geocode.mockResolvedValueOnce(lugarDeGoogle)
+    render(compra(), { wrapper: Envuelto })
+    await alEnvio()
+    await waitFor(() => expect(domicilio()).toHaveValue('Centro 1'))
+    await userEvent.type(domicilio(), 'x{Backspace}')
+    await userEvent.click(await screen.findByText('Reforma 12'))
+    await waitFor(() => expect(domicilio()).toHaveValue('Reforma 12, 06600 CDMX'))
+    await userEvent.click(screen.getByRole('button', { name: 'back' }))
+    await userEvent.click(document.querySelector('[data-tour=tpv-wizard-next]')!)
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    expect(domicilio()).toHaveValue('Reforma 12, 06600 CDMX')
   })
 
   it('cerrar y volver a abrir empieza de cero, aunque no haya sucursal de donde precargar', async () => {

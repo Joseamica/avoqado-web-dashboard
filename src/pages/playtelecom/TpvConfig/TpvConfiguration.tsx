@@ -330,25 +330,12 @@ export function TpvConfiguration() {
   const [cambios, setCambios] = useState<Partial<DatosDeLaTienda>>({})
   const cambiar = (nuevos: Partial<DatosDeLaTienda>) => setCambios(previos => ({ ...previos, ...nuevos }))
   const hayCambios = Object.keys(cambios).length > 0
-  const [lugar, setLugar] = useState<PlaceDetails | null>(null)
+  // Las de la sugerencia elegida. Si la persona corrige la ciudad o el estado, ya no es ese lugar (el CP sí se completa: Google a veces no lo trae).
+  const [coordenadas, setCoordenadas] = useState<Pick<PlaceDetails, 'latitude' | 'longitude'> | null>(null)
   // Lo escrito a mano cuenta, y no se sigue mientras Google contesta la sugerencia elegida (ver `onBuscando`).
   const [buscandoDireccion, setBuscandoDireccion] = useState(false)
   // `activeVenue` se queda con los datos de cuando se entró; la copia que se relee es `allVenues`.
   const tienda = allVenues?.find(v => v.id === activeVenue?.id) ?? activeVenue
-  const conLugar = !!lugar && !!cambios.address?.startsWith(lugar.address)
-  // Se arrepintió de la sugerencia y volvió a poner la de la tienda: la ciudad, el CP y la zona de la sugerencia se van con ella.
-  const volvioALaSuya = !!lugar && !conLugar && !!tienda?.address && !!cambios.address?.startsWith(tienda.address)
-  // hz:a3cf9914:D31 (Codex r1 #3): elegir la dirección no cambia la zona horaria por quien no puede cambiarla.
-  const delLugar: Partial<DatosDeLaTienda> =
-    !lugar || volvioALaSuya
-      ? {}
-      : {
-          ...(lugar.city && { city: lugar.city }),
-          ...(lugar.state && { state: lugar.state }),
-          ...(lugar.zipCode && { zipCode: lugar.zipCode }),
-          ...(lugar.timezone && canZonaHoraria && { timezone: lugar.timezone }),
-        }
-  const porGuardar: Partial<DatosDeLaTienda> = { ...delLugar, ...cambios }
   const ficha: DatosDeLaTienda = {
     name: tienda?.name || '',
     address: tienda?.address || '',
@@ -356,7 +343,7 @@ export function TpvConfiguration() {
     state: tienda?.state || '',
     zipCode: tienda?.zipCode || '',
     timezone: tienda?.timezone || 'America/Mexico_City',
-    ...porGuardar,
+    ...cambios,
   }
 
   const saveVenueInfoMutation = useMutation({
@@ -364,11 +351,9 @@ export function TpvConfiguration() {
       if (!venueId) throw new Error('No venue ID')
       // hz:a3cf9914:D31: de lo que cambió, sólo lo que la persona puede editar: los datos con «Editar datos de la sucursal» y la zona horaria
       // con venues:manage (r1 #3: a un GERENTE le daba 403).
-      const { timezone, ...datos } = porGuardar
+      const { timezone, ...datos } = cambios
       const enviado = {
-        ...(canDatosDeLaTienda && datos),
-        // Las coordenadas, sólo las de la sugerencia que se quedó.
-        ...(canDatosDeLaTienda && conLugar && { latitude: lugar.latitude, longitude: lugar.longitude }),
+        ...(canDatosDeLaTienda && { ...datos, ...coordenadas }),
         ...(canZonaHoraria && timezone && { timezone }),
       }
       await api.put(`/api/v1/dashboard/venues/${venueId}`, enviado)
@@ -376,7 +361,7 @@ export function TpvConfiguration() {
     },
     onSuccess: enviado => {
       setCambios({})
-      setLugar(null)
+      setCoordenadas(null)
       // La copia de la sesión toma ya lo guardado: hasta que llegara la relectura se enseñaba lo de antes.
       const conLoGuardado = <V extends { id: string }>(v: V): V => (v.id === venueId ? { ...v, ...enviado } : v)
       queryClient.setQueryData<AuthStatusResponse>(
@@ -582,18 +567,36 @@ export function TpvConfiguration() {
                   </Label>
                   <AddressAutocomplete
                     value={ficha.address}
-                    onAddressSelect={place => {
-                      setLugar(place)
-                      cambiar({ address: place.address })
+                    onAddressSelect={({ address, city, state, zipCode, latitude, longitude, timezone }) => {
+                      setCoordenadas({ latitude, longitude })
+                      // hz:a3cf9914:D31 (Codex r1 #3): elegir la dirección no cambia la zona horaria por quien no puede cambiarla.
+                      cambiar({ address, city, state, zipCode, ...(timezone && canZonaHoraria && { timezone }) })
                     }}
                     onTextChange={address => cambiar({ address })}
                     onBuscando={setBuscandoDireccion}
                     placeholder="Buscar direccion..."
                     disabled={!canDatosDeLaTienda || saveVenueInfoMutation.isPending}
                   />
-                  {(ficha.city || ficha.state || ficha.zipCode) && (
-                    <p className="text-xs text-muted-foreground pl-1">{[ficha.city, ficha.state, ficha.zipCode].filter(Boolean).join(', ')}</p>
-                  )}
+                </div>
+
+                {/* Como en Información Básica: se ven y se corrigen, en vez de deducir de quién son por lo que se escribió en la dirección. */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {(['city', 'state', 'zipCode'] as const).map(campo => (
+                    <div key={campo} className="space-y-1.5">
+                      <Label htmlFor={`tienda-${campo}`} className="text-sm font-medium">
+                        {t(`venue:edit.labels.${campo}`)}
+                      </Label>
+                      <Input
+                        id={`tienda-${campo}`}
+                        value={ficha[campo]}
+                        onChange={e => {
+                          cambiar({ [campo]: e.target.value })
+                          if (campo !== 'zipCode') setCoordenadas(null)
+                        }}
+                        placeholder={t(`venue:edit.placeholders.${campo}`)}
+                      />
+                    </div>
+                  ))}
                 </div>
               </fieldset>
 
