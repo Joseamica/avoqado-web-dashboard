@@ -898,15 +898,18 @@ export interface OrgVenueAccessCandidate {
   currentRoleAtSource: OrgStaffRole | null
   alreadyAtDestination: boolean
   currentRoleAtDestination: OrgStaffRole | null
-  /** Backend-suggested PIN — pre-fill this. */
-  suggestedPin: string | null
+  /**
+   * ¿Conserva su PIN si no se le escribe uno? YES: sí · SEVERAL: usa uno distinto en cada sucursal, hay que escribirlo · NO: no tiene.
+   * El número nunca llega al panel (hz:c2c36bfb:D1). Un SERVIDOR anterior no lo manda.
+   */
+  keepsPin?: 'YES' | 'SEVERAL' | 'NO'
   rolesHeld: OrgStaffRole[]
 }
 
 export interface OrgVenueAccessGrant {
   staffId: string
   role: OrgAssignableStaffRole
-  /** 4-6 digits. Omit to let the backend keep / generate one. */
+  /** Sólo si se escribió uno. Sin él, el SERVIDOR deja o copia el que la persona ya usa. */
   pin?: string
 }
 
@@ -942,7 +945,8 @@ export async function grantOrgVenueAccess(
   orgId: string,
   venueId: string,
   grants: OrgVenueAccessGrant[],
+  sourceVenueId?: string,
 ): Promise<OrgVenueAccessGrantResult[]> {
-  const response = await api.post(`/api/v1/dashboard/organizations/${orgId}/venues/${venueId}/staff-access`, { grants })
+  const response = await api.post(`/api/v1/dashboard/organizations/${orgId}/venues/${venueId}/staff-access`, { grants, sourceVenueId })
   return response.data.data
 }

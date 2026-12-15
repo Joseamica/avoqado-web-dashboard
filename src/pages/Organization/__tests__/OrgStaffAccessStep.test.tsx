@@ -83,7 +83,7 @@ const sourcePerson: OrgVenueAccessCandidate = {
   currentRoleAtSource: 'CASHIER',
   alreadyAtDestination: false,
   currentRoleAtDestination: null,
-  suggestedPin: '1234',
+  keepsPin: 'YES',
   rolesHeld: ['CASHIER'],
 }
 
@@ -95,7 +95,7 @@ const otherPerson: OrgVenueAccessCandidate = {
   currentRoleAtSource: null,
   alreadyAtDestination: true,
   currentRoleAtDestination: 'MANAGER',
-  suggestedPin: null,
+  keepsPin: 'NO',
   rolesHeld: ['MANAGER'],
 }
 
@@ -138,9 +138,10 @@ describe('OrgStaffAccessStep', () => {
     )
 
     // The source-venue person is auto-added; the role defaults to their source role,
-    // the PIN is pre-filled with the suggested PIN.
+    // and they keep their PIN: the number never reaches the page (hz:c2c36bfb:D1).
     expect(screen.getByText('Isaac Promotor')).toBeInTheDocument()
-    expect(screen.getByText('summary:Isaac Promotor:role:CASHIER:1234')).toBeInTheDocument()
+    expect(screen.getByText('terminals.staffAccess.rowSummaryKeeps')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholderKeeps')).toHaveValue('')
 
     // The non-source person is NOT pre-added (only offered in the picker).
     expect(screen.queryByText('Maria Gerente')).not.toBeInTheDocument()
@@ -169,8 +170,9 @@ describe('OrgStaffAccessStep', () => {
     expect(vars).toMatchObject({
       orgId: 'org-1',
       venueId: 'venue-dest',
-      grants: [{ staffId: 'staff-1', role: 'CASHIER', pin: '1234' }],
+      sourceVenueId: 'venue-src', // de ahí sale el PIN que conserva
     })
+    expect(vars.grants).toEqual([{ staffId: 'staff-1', role: 'CASHIER' }]) // sin `pin`: lo conserva el SERVIDOR
     // onSuccess wired through → onDone called, success toast shown.
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(toastMock).toHaveBeenCalled()
@@ -237,27 +239,80 @@ describe('OrgStaffAccessStep', () => {
   })
 
   it('un PIN de 8 muestra su motivo y apaga «Dar acceso»; con uno bueno se vuelve a poder', () => {
-    mockCandidates([{ ...sourcePerson, suggestedPin: '12345678' }])
+    mockCandidates([sourcePerson])
     render(
       <OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />,
     )
     const boton = screen.getByText('terminals.staffAccess.grantAndContinue').closest('button') as HTMLButtonElement
+    const campo = screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholderKeeps')
+    fireEvent.change(campo, { target: { value: '12345678' } })
     expect(screen.getByText(PIN_DE_8_MOTIVO)).toBeInTheDocument()
     expect(boton).toBeDisabled()
 
-    const campo = screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholder')
     fireEvent.change(campo, { target: { value: '4821' } })
     expect(screen.queryByText(PIN_DE_8_MOTIVO)).not.toBeInTheDocument()
     expect(boton).toBeEnabled()
   })
 
   it('pegar «1234-567890» deja los 10 dígitos (el guion no cuenta para el tope)', async () => {
-    mockCandidates([{ ...sourcePerson, suggestedPin: null }])
+    mockCandidates([{ ...sourcePerson, keepsPin: 'NO' }])
     render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
     const campo = screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholder') as HTMLInputElement
     await userEvent.click(campo)
     await userEvent.paste('1234-567890')
     expect(campo.value).toBe('1234567890')
+  })
+
+  // hz:c2c36bfb:D1 — el PIN de otra persona no se ve al darle acceso.
+  describe('el PIN no se enseña: la persona conserva el suyo', () => {
+    const pintar = () =>
+      render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
+    const boton = () => screen.getByText('terminals.staffAccess.grantAndContinue').closest('button') as HTMLButtonElement
+
+    it('un SERVIDOR anterior que todavía mande el número: no se pinta ni se manda', () => {
+      mockCandidates([{ ...sourcePerson, keepsPin: undefined, suggestedPin: '4821' } as any])
+      const { container } = pintar()
+
+      expect(container.innerHTML).not.toContain('4821')
+      expect(screen.getByText('terminals.staffAccess.pinMissing')).toBeInTheDocument()
+      fireEvent.click(boton())
+      expect(JSON.stringify(mutateImpl.mock.calls)).not.toContain('4821')
+    })
+
+    it('si escribe uno, se manda ése y el resumen lo dice; al borrarlo vuelve a «conserva su PIN»', () => {
+      mockCandidates([sourcePerson])
+      pintar()
+      const campo = screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholderKeeps')
+
+      fireEvent.change(campo, { target: { value: '4821' } })
+      expect(screen.getByText('summary:Isaac Promotor:role:CASHIER:4821')).toBeInTheDocument()
+      fireEvent.change(campo, { target: { value: '' } })
+      expect(screen.getByText('terminals.staffAccess.rowSummaryKeeps')).toBeInTheDocument()
+      fireEvent.change(campo, { target: { value: '4821' } })
+      fireEvent.click(boton())
+
+      expect(mutateImpl.mock.calls[0][0].grants).toEqual([{ staffId: 'staff-1', role: 'CASHIER', pin: '4821' }])
+    })
+
+    it('usa uno distinto en cada sucursal: lo explica y no deja seguir hasta escribirlo', () => {
+      mockCandidates([{ ...sourcePerson, keepsPin: 'SEVERAL' }])
+      pintar()
+
+      expect(screen.getByText('terminals.staffAccess.pinSeveral')).toBeInTheDocument()
+      expect(boton()).toBeDisabled()
+      fireEvent.change(screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholder'), { target: { value: '4821' } })
+      expect(screen.queryByText('terminals.staffAccess.pinSeveral')).not.toBeInTheDocument()
+      expect(boton()).toBeEnabled()
+    })
+
+    it('sin PIN: avisa que no podrá entrar en la terminal, pero se puede dar acceso (hay quien sólo usa el panel)', () => {
+      mockCandidates([{ ...sourcePerson, keepsPin: 'NO' }])
+      pintar()
+
+      expect(screen.getByText('terminals.staffAccess.pinMissing')).toBeInTheDocument()
+      expect(screen.getByText('terminals.staffAccess.rowSummaryNoPin')).toBeInTheDocument()
+      expect(boton()).toBeEnabled()
+    })
   })
 
   // hz:4f44541a:D8 — doble clic: salían dos POST; el segundo chocaba en el SERVIDOR y a la DUEÑA le salía «No se pudo dar el
