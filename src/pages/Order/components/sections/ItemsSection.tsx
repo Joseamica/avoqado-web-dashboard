@@ -1,12 +1,19 @@
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import type { Order, OrderItem, OrderPromotionSummary } from '@/types'
 import { Currency } from '@/utils/currency'
-import { Tags } from 'lucide-react'
+import { Package, Tags } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
+import { estaVivo, pesos, useEstadoDelPaquete } from '../../paqueteDelFolio'
+import { PackRefundSheet, RetirePackDialog, type ModoDeLaHoja } from '../PackRefundSheet'
 
 interface Props {
   order: Order
+  /** Con el negocio, el renglón de un paquete trae sus botones («Devolver paquete», «Retirar el paquete»…). Sin él, sólo su etiqueta. */
+  venueId?: string
 }
 
 const initials = (name: string) =>
@@ -17,12 +24,13 @@ const initials = (name: string) =>
     .slice(0, 2)
     .toUpperCase()
 
-const ItemRow = ({ item }: { item: OrderItem }) => {
+const ItemRow = ({ item, extra }: { item: OrderItem; extra?: ReactNode }) => {
   const { t } = useTranslation('orders')
   const name = item.productName || (item as any).product?.name || t('drawer.items.customAmount')
   const sku = (item as any).productSku || (item as any).product?.sku
   const image = (item as any).product?.image
   const isCustom = !(item as any).productId
+  const isPack = !!item.creditPackId
   const total = Number(item.total ?? 0)
   const unitPrice = Number(item.unitPrice ?? 0)
   const qty = Number((item as any).quantity ?? 1)
@@ -33,14 +41,20 @@ const ItemRow = ({ item }: { item: OrderItem }) => {
         <img src={image} alt="" className="w-10 h-10 rounded-md object-cover bg-muted" />
       ) : (
         <div className="w-10 h-10 rounded-md bg-muted flex items-center justify-center text-xs font-medium text-muted-foreground">
-          {isCustom ? 'Cu' : initials(name)}
+          {isPack ? <Package className="h-4 w-4" /> : isCustom ? 'Cu' : initials(name)}
         </div>
       )}
       <div className="flex-1 min-w-0">
         <div className="flex justify-between gap-2">
-          <p className="text-sm font-medium text-foreground line-clamp-2">
+          {/* `div` y no `p`: la insignia del paquete es un `div` (un `div` dentro de un `p` no es HTML válido). */}
+          <div className="text-sm font-medium text-foreground line-clamp-2">
             <span className="font-semibold">{name}</span> × {qty}
-          </p>
+            {isPack && (
+              <Badge variant="secondary" className="ml-2 align-middle">
+                {t('pack.badge')}
+              </Badge>
+            )}
+          </div>
           <p className="text-sm font-medium text-foreground whitespace-nowrap">{Currency(total)}</p>
         </div>
         {(sku || qty > 1) && (
@@ -62,7 +76,91 @@ const ItemRow = ({ item }: { item: OrderItem }) => {
             ))}
           </ul>
         )}
+        {extra}
       </div>
+    </div>
+  )
+}
+
+/**
+ * hz:433063d4:D18 · Lo que se puede hacer con el renglón de un paquete. Los botones salen de `puede` del SERVIDOR; en `SIN_PAGAR`, ninguno.
+ */
+function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId: string; orderItemId: string }) {
+  const { t } = useTranslation('orders')
+  const { data: estado, isError, isFetching, refetch } = useEstadoDelPaquete(venueId, orderId)
+  const [hoja, setHoja] = useState<ModoDeLaHoja | null>(null)
+  const [retirar, setRetirar] = useState(false)
+  const paquete = estado?.paquetes.find(p => p.orderItemId === orderItemId)
+
+  if (!estado) {
+    return isError ? (
+      <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        {t('pack.loadFailed')}
+        <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+          {t('pack.retry')}
+        </Button>
+      </div>
+    ) : null
+  }
+  if (!paquete) return null
+  const { puede } = estado
+  const vivo = estaVivo(paquete)
+  const devuelto = paquete.estado === 'DEVUELTO'
+
+  return (
+    <div id={`pack-line-${orderItemId}`} data-testid={`pack-line-${orderItemId}`} className="mt-2 space-y-2">
+      {devuelto && (
+        <p className="text-xs text-muted-foreground">
+          {paquete.devueltoCents < paquete.totalCents
+            ? t('pack.retired', { refunded: pesos(paquete.devueltoCents), total: pesos(paquete.totalCents) })
+            : t('pack.retiredAll', { total: pesos(paquete.totalCents) })}
+        </p>
+      )}
+      {vivo && !puede.devolver && <p className="text-xs text-muted-foreground">{t('pack.noPermission')}</p>}
+      <div className="flex flex-wrap gap-2">
+        {vivo && puede.devolver && (
+          <Button size="sm" className="rounded-full" onClick={() => setHoja('devolver')} data-tour="pack-refund-btn">
+            {t('pack.actions.refund')}
+          </Button>
+        )}
+        {vivo && puede.retirar && (
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setRetirar(true)} data-tour="pack-retire-btn">
+            {t('pack.actions.retire')}
+          </Button>
+        )}
+        {devuelto && paquete.devolverMas && puede.devolver && (
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setHoja('devolverMas')}>
+            {t('pack.actions.refundMore')}
+          </Button>
+        )}
+        {/* Para anotar el comprobante que llega después de retirar el paquete. */}
+        {devuelto && puede.devolver && paquete.cobros.some(c => c.porFuera) && (
+          <Button size="sm" variant="outline" className="rounded-full" onClick={() => setHoja('porFuera')}>
+            {t('pack.actions.external')}
+          </Button>
+        )}
+      </div>
+      {hoja && (
+        <PackRefundSheet
+          venueId={venueId}
+          orderId={orderId}
+          orderItemId={orderItemId}
+          estado={estado}
+          modo={hoja}
+          open
+          onOpenChange={open => !open && setHoja(null)}
+        />
+      )}
+      {retirar && (
+        <RetirePackDialog
+          venueId={venueId}
+          orderId={orderId}
+          paquete={paquete}
+          faltanteVistoCents={null}
+          open
+          onOpenChange={open => !open && setRetirar(false)}
+        />
+      )}
     </div>
   )
 }
@@ -78,7 +176,15 @@ const ItemRow = ({ item }: { item: OrderItem }) => {
  *
  * El nombre viene del snapshot del server: es el que se COBRÓ, no el actual.
  */
-const PromotionBlock = ({ promotion, items }: { promotion: OrderPromotionSummary; items: OrderItem[] }) => {
+const PromotionBlock = ({
+  promotion,
+  items,
+  extraDe,
+}: {
+  promotion: OrderPromotionSummary
+  items: OrderItem[]
+  extraDe: (item: OrderItem) => ReactNode
+}) => {
   const { t } = useTranslation('orders')
 
   return (
@@ -103,15 +209,17 @@ const PromotionBlock = ({ promotion, items }: { promotion: OrderPromotionSummary
       )}
       <div className="pl-6">
         {items.map(item => (
-          <ItemRow key={item.id} item={item} />
+          <ItemRow key={item.id} item={item} extra={extraDe(item)} />
         ))}
       </div>
     </div>
   )
 }
 
-export function ItemsSection({ order }: Props) {
+export function ItemsSection({ order, venueId }: Props) {
   const { t } = useTranslation('orders')
+  const extraDe = (item: OrderItem) =>
+    venueId && item.creditPackId ? <PackLine venueId={venueId} orderId={order.id} orderItemId={item.id} /> : undefined
   const items = order.items ?? []
   const subtotal = Number(order.subtotal ?? 0)
   const discount = Number((order as any).discountAmount ?? 0)
@@ -143,10 +251,10 @@ export function ItemsSection({ order }: Props) {
         {items.length > 0 ? (
           <>
             {promotionBlocks.map(block => (
-              <PromotionBlock key={block.promotion.id} promotion={block.promotion} items={block.items} />
+              <PromotionBlock key={block.promotion.id} promotion={block.promotion} items={block.items} extraDe={extraDe} />
             ))}
             {looseItems.map(item => (
-              <ItemRow key={item.id} item={item} />
+              <ItemRow key={item.id} item={item} extra={extraDe(item)} />
             ))}
           </>
         ) : (

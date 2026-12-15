@@ -339,5 +339,122 @@
       "EARLYACCESS": "Early access",
       "COURTESY": "Courtesy"
     }
+  },
+  "pack": {
+    "badge": "Pack",
+    "actions": {
+      "refund": "Refund pack",
+      "retire": "Remove the pack",
+      "refundMore": "Refund more",
+      "external": "Already refunded elsewhere"
+    },
+    "noPermission": "To refund a pack you need the permission to refund pack purchases",
+    "retired": "Removed · refunded {{refunded}} of {{total}}",
+    "retiredAll": "Removed · refunded {{total}}",
+    "withLast4": "{{label}} ···{{last4}}",
+    "sheet": {
+      "title": "Refund pack · {{name}} · {{total}}",
+      "titleMore": "Refund more · {{name}} · {{total}}",
+      "description": "Choose the payment and the amount to refund.",
+      "used": "Used {{used}} of {{total}} classes",
+      "amount": "Amount to refund",
+      "suggested": "suggested: {{left}} of {{total}} classes unused",
+      "fromPayment": "From payment",
+      "paymentLeft": "{{label}} · {{left}} left",
+      "to": "Refund to",
+      "capByPayment": "Up to {{max}} can come from this payment. You can refund the rest later with «Refund more» from another payment",
+      "overLine": "This pack only has {{max}} left to refund.",
+      "refundAndRetire_one": "Refund {{amount}} and remove {{count}} class",
+      "refundAndRetire_other": "Refund {{amount}} and remove {{count}} classes",
+      "refundAndRetirePack": "Refund {{amount}} and remove the pack",
+      "refundOnly": "Refund {{amount}}",
+      "refunding": "Refunding…",
+      "terminalCard": "This pack was paid by card: refund it on the terminal with the customer's card, then tap «Remove the pack» on the order",
+      "terminalCutoff": "If the terminal no longer allows it (past the cutoff), refund it to store credit, or ask the processor's Support for the refund and record it here",
+      "afterRetire": "After the pack was removed, {{amount}} was refunded on the terminal: if it was for this pack, don't refund it again",
+      "noPayments": "The payments of this pack have nothing left to refund.",
+      "needsPermission": "You need the permission to refund cash from the drawer",
+      "success": "The pack was refunded"
+    },
+    "destinos": {
+      "GAVETA": "Cash from the drawer",
+      "EFECTIVO_ESCOGIDO": "Cash",
+      "TRANSFERENCIA": "Bank transfer",
+      "SALDO_A_FAVOR": "Store credit",
+      "MISMO_MEDIO": "Same payment method"
+    },
+    "external": {
+      "title": "Already refunded elsewhere · {{name}}",
+      "description": "Record a refund that was already made outside Avoqado.",
+      "choosePayment": "Which card payment?",
+      "previous": "This payment already has refunds recorded:",
+      "previousHint": "If one was for the pack, don't record it again: remove the pack on its line of the order.",
+      "goToFolio": "Go to the order",
+      "itIsAnother": "It's another one: continue",
+      "receiptNumber": "Refund number",
+      "receiptPlaceholder": "The number on the receipt",
+      "noNumber": "This receipt has no number",
+      "descriptionLabel": "Who made it and when?",
+      "whatWasRefunded": "What was refunded?",
+      "rest": "Everything else",
+      "tip": "Tip",
+      "upTo": "up to {{max}}",
+      "overPayment": "This payment has {{max}} left to refund.",
+      "overTip": "{{max}} of tip is left.",
+      "review": "Review",
+      "back": "Back",
+      "confirm": "Were {{amount}} already refunded to the card ···{{last4}} outside Avoqado?",
+      "confirmNoLast4": "Were {{amount}} already refunded to the card outside Avoqado?",
+      "confirmButton": "Yes, it was refunded",
+      "saving": "Recording…",
+      "success": "The refund was recorded"
+    },
+    "retire": {
+      "title": "Remove the pack?",
+      "body_one": "{{count}} class of «{{name}}» is removed and no money is refunded",
+      "body_other": "The {{count}} classes of «{{name}}» are removed and no money is refunded",
+      "bodyPack": "The classes of «{{name}}» are removed and no money is refunded",
+      "retiring": "Removing…",
+      "success": "The pack was removed",
+      "alreadyFunded": "This order has the pack's money again"
+    },
+    "case": {
+      "title": "Pack without backing · order {{folio}}",
+      "summary": "Pack money went out: the order keeps {{kept}} and the pack still needs {{needs}}",
+      "evidence": "{{amount}} refunded on the terminal",
+      "card": "card ···{{last4}}",
+      "packLeft": "{{name}} · {{left}} of {{total}} left",
+      "absorb": "The business absorbs {{amount}}",
+      "absorbTitle": "Does the business absorb {{amount}}?",
+      "absorbBody_one": "The pack keeps its {{count}} class",
+      "absorbBody_other": "The pack keeps its {{count}} classes",
+      "absorbBodyPack": "The pack keeps its classes",
+      "absorbing": "Saving…",
+      "absorbed": "The business absorbs the shortfall"
+    },
+    "notice": {
+      "text": "{{amount}} was refunded on the terminal in an order with a pack: if it was for the pack, remove it",
+      "goToPack": "Go to the pack",
+      "dismiss": "Got it"
+    },
+    "errors": {
+      "title": "It couldn't be done",
+      "unknown": "We don't know whether it was saved. If you try again in this same window it won't be duplicated; if you close it, check the order before repeating it.",
+      "forbidden": "You don't have permission for this. Ask whoever manages the business.",
+      "generic": "Something went wrong. Try again.",
+      "codes": {
+        "PACK_ALREADY_REFUNDED": "This pack was already refunded.",
+        "PACK_CLASSES_CHANGED": "The customer just used a class: check the amount.",
+        "PACK_RULE_BROKEN": "The terminal already refunded money from this order: resolve it in the order's case.",
+        "PACK_CASE_CHANGED": "The shortfall changed: check the numbers.",
+        "PACK_NEW_REFUND": "Another refund was recorded while you were entering this one: check it.",
+        "PACK_EXTERNAL_CARD_ONLY": "«Already refunded elsewhere» is for card payments.",
+        "PACK_CASE_IN_FOLIO": "This case is resolved in the business's order.",
+        "PACK_NOT_PAID": "This pack hasn't been paid yet: if they no longer want it, remove it from the order before charging.",
+        "PACK_NO_TITULAR": "This pack has no customer: add the customer to the order and try again."
+      }
+    },
+    "loadFailed": "The pack couldn't be loaded.",
+    "retry": "Retry"
   }
 }

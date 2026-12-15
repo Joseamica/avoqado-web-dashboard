@@ -1,0 +1,508 @@
+/**
+ * hz:433063d4:D18 · «Devolver paquete», «Devolver más» y «Ya se devolvió por fuera» en el folio del panel, y los botones del renglón.
+ * La API va simulada con el contrato del SERVIDOR (Tasks 18–21). Folios, nombres y montos de ejemplo, inventados.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import i18next from 'i18next'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import ordersEs from '@/locales/es/orders.json'
+import commonEs from '@/locales/es/common.json'
+import type { CobroDelPaquete, EstadoDelPaqueteEnElFolio, PaqueteDelFolio } from '@/services/creditPackFolio.service'
+import type { Order } from '@/types'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+const toast = vi.hoisted(() => vi.fn())
+const permisos = vi.hoisted(() => ({ lista: ['payments:refund', 'payments:refund-to-cash', 'creditPacks:delete'] as string[] }))
+vi.mock('@/api', () => ({ default: api }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => permisos.lista.includes(p) }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '12:41' }) }))
+vi.mock('react-i18next', async () => {
+  const { default: i18n } = await import('i18next')
+  return { useTranslation: (ns = 'common') => ({ t: i18n.getFixedT(null, ns) }) }
+})
+
+import { PackRefundSheet, type ModoDeLaHoja } from '../PackRefundSheet'
+import { ItemsSection } from '../sections/ItemsSection'
+
+type Estado = EstadoDelPaqueteEnElFolio
+
+const EFECTIVO: CobroDelPaquete = {
+  paymentId: 'pay-cash',
+  metodo: 'CASH',
+  etiqueta: 'Efectivo',
+  last4: null,
+  quedanVentaCents: 100000,
+  quedanPropinaCents: 0,
+  destinos: [{ destino: 'EFECTIVO_ESCOGIDO', permisoRequerido: 'payments:refund' }],
+  porFuera: false,
+  devolucionesPrevias: [],
+}
+const TRANSFERENCIA: CobroDelPaquete = {
+  ...EFECTIVO,
+  paymentId: 'pay-transfer',
+  metodo: 'BANK_TRANSFER',
+  etiqueta: 'Transferencia',
+  quedanVentaCents: 30000,
+  destinos: [{ destino: 'MISMO_MEDIO', permisoRequerido: 'payments:refund' }],
+}
+const TARJETA: CobroDelPaquete = {
+  ...EFECTIVO,
+  paymentId: 'pay-card',
+  metodo: 'CREDIT_CARD',
+  etiqueta: 'Tarjeta',
+  last4: '4242',
+  quedanVentaCents: 60000,
+  quedanPropinaCents: 2000,
+  destinos: [{ destino: 'SALDO_A_FAVOR', permisoRequerido: 'payments:refund' }],
+  porFuera: true,
+}
+const paquete = (p: Partial<PaqueteDelFolio> = {}): PaqueteDelFolio => ({
+  orderItemId: 'oi-pack',
+  name: 'Paquete 10 clases',
+  totalCents: 100000,
+  devueltoCents: 0,
+  estado: 'ENTREGADO',
+  devueltoFueraDespuesDelRetiroCents: 0,
+  devolverMas: false,
+  compra: {
+    id: 'cpp-1',
+    status: 'ACTIVE',
+    clases: [{ productId: 'cls-pilates', nombre: 'Pilates', total: 10, restantes: 7 }],
+    ilimitado: false,
+    vencido: false,
+    movimientos: 3,
+  },
+  sugeridoCents: 70000,
+  cobros: [EFECTIVO],
+  ...p,
+})
+const estado = (e: Partial<Estado> = {}): Estado => ({
+  puede: { devolver: true, retirar: true, absorber: true, quitarAviso: true },
+  caso: null,
+  avisos: [],
+  devolucionesDelFolio: [],
+  paquetes: [paquete()],
+  ...e,
+})
+const retirado = (p: Partial<PaqueteDelFolio> = {}) =>
+  paquete({
+    estado: 'DEVUELTO',
+    compra: {
+      ...paquete().compra!,
+      status: 'REFUNDED',
+      clases: [{ productId: 'cls-pilates', nombre: 'Pilates', total: 10, restantes: 0 }],
+    },
+    ...p,
+  })
+
+const rechazo = (status: number, data: unknown) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data } })
+const sinRespuesta = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+const cuerpo = (n = 0) => api.post.mock.calls[n][1] as Record<string, any>
+
+function cliente() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+}
+
+function montarHoja(e: Estado, modo: ModoDeLaHoja = 'devolver', onOpenChange = vi.fn()) {
+  render(
+    <QueryClientProvider client={cliente()}>
+      <PackRefundSheet venueId="v1" orderId="o1" orderItemId="oi-pack" estado={e} modo={modo} open onOpenChange={onOpenChange} />
+    </QueryClientProvider>,
+  )
+  return { user: userEvent.setup(), onOpenChange }
+}
+
+const renglonDePaquete = (id = 'oi-pack', name = 'Paquete 10 clases') =>
+  ({
+    id,
+    productId: null,
+    productName: name,
+    quantity: 1,
+    unitPrice: 1000,
+    total: 1000,
+    creditPackId: 'cp-1',
+  }) as unknown as Order['items'][number]
+const orden = (items = [renglonDePaquete()]) =>
+  ({ id: 'o1', items, subtotal: 1000, total: 1000, taxAmount: 0, tipAmount: 0 }) as unknown as Order
+
+function montarRenglon(e: Estado, items?: Order['items']) {
+  api.get.mockResolvedValue({ data: e })
+  render(
+    <QueryClientProvider client={cliente()}>
+      <ItemsSection order={orden(items)} venueId="v1" />
+    </QueryClientProvider>,
+  )
+  return userEvent.setup()
+}
+
+describe('PackRefundSheet · «Devolver paquete»', () => {
+  beforeAll(async () => {
+    await i18next.init({ lng: 'es', resources: { es: { orders: ordersEs, common: commonEs } }, interpolation: { escapeValue: false } })
+  })
+  beforeEach(() => {
+    api.get.mockReset()
+    api.post.mockReset()
+    toast.mockReset()
+    permisos.lista = ['payments:refund', 'payments:refund-to-cash', 'creditPacks:delete']
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('sugiere $700 con 3 de 10 usadas', () => {
+    montarHoja(estado())
+    expect(screen.getByText('Ya usó 3 de 10 clases')).toBeInTheDocument()
+    expect(screen.getByText('sugerido: 7 de 10 clases sin usar')).toBeInTheDocument()
+    expect(screen.getByLabelText('Importe a devolver')).toHaveValue('700.00')
+    expect(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' })).toBeEnabled()
+  })
+
+  it('la hoja deja elegir un solo cobro', async () => {
+    api.post.mockResolvedValue({ data: { refundPaymentId: 'r1', paquete: retirado() } })
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [EFECTIVO, TRANSFERENCIA] })] }))
+    const [efectivo, transferencia] = screen.getAllByRole('radio')
+    expect(efectivo).toBeChecked()
+    await user.click(transferencia)
+    expect(transferencia).toBeChecked()
+    expect(efectivo).not.toBeChecked()
+    // Topado en lo que le queda a ese cobro, con el aviso de «Devolver más».
+    expect(screen.getByLabelText('Importe a devolver')).toHaveValue('300.00')
+    expect(
+      screen.getByText(/De este cobro salen hasta \$300\.00\. Lo demás lo puedes devolver después con «Devolver más»/),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Devolver $300.00 y retirar 7 clases' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][0]).toBe('/api/v1/dashboard/venues/v1/orders/o1/credit-packs/oi-pack/refund')
+    expect(cuerpo()).toMatchObject({
+      paymentId: 'pay-transfer',
+      amountCents: 30000,
+      destino: 'MISMO_MEDIO',
+      clasesVistas: [{ productId: 'cls-pilates', restantes: 7 }],
+      movimientosVistos: 3,
+      devolucionesDelFolioVistas: [],
+    })
+    expect(cuerpo().idempotencyKey).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+  })
+
+  it('cobro con tarjeta de la terminal muestra el texto de la terminal', () => {
+    montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA] })] }))
+    expect(
+      screen.getByText(
+        'Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta y luego toca «Retirar el paquete» en el folio',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Si la terminal ya no lo deja \(pasó el corte\)/)).toBeInTheDocument()
+    expect(screen.getByText('Saldo a favor')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ya se devolvió por fuera' })).toBeInTheDocument()
+  })
+
+  it('«Ya se devolvió por fuera» enseña las previas con «Ir al folio» y «Es otra: seguir»', async () => {
+    const conPrevia = {
+      ...TARJETA,
+      devolucionesPrevias: [{ refundPaymentId: 'r-prev', amountCents: 10000, quien: 'Lupita', origen: 'POS', at: '2026-12-14T18:41:00Z' }],
+    }
+    const { user, onOpenChange } = montarHoja(estado({ paquetes: [paquete({ cobros: [conPrevia] })] }), 'porFuera')
+    expect(screen.getByText('Este cobro ya tiene devoluciones anotadas:')).toBeInTheDocument()
+    expect(screen.getByText('$100.00 · Lupita · POS · 12:41')).toBeInTheDocument()
+    expect(screen.getByText('Si una era del paquete, no la anotes otra vez: retíralo en su renglón del folio.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Número de la devolución')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Es otra: seguir' }))
+    expect(screen.getByLabelText('Número de la devolución')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Atrás' }))
+    await user.click(screen.getByRole('button', { name: 'Ir al folio' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('$600 tarjeta + $500 efectivo por importe: $50 en «Lo demás» del comprobante de la tarjeta pasa de la hoja al POST', async () => {
+    api.post.mockResolvedValue({ data: {} })
+    const efectivo500 = { ...EFECTIVO, quedanVentaCents: 50000 }
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, efectivo500] })] }), 'porFuera')
+    const delPaquete = screen.getByLabelText('Paquete 10 clases')
+    expect(delPaquete).toHaveValue('600.00')
+    await user.clear(delPaquete)
+    await user.type(delPaquete, '550')
+    await user.type(screen.getByLabelText('Lo demás'), '50')
+    await user.type(screen.getByLabelText('Número de la devolución'), 'abc-123')
+    await user.click(screen.getByRole('button', { name: 'Revisar' }))
+    expect(screen.getByText('¿Ya se le devolvieron $600.00 de la tarjeta ···4242 por fuera de Avoqado?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Sí, ya se devolvió' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][0]).toBe('/api/v1/dashboard/venues/v1/orders/o1/credit-packs/external-refund')
+    expect(cuerpo()).toMatchObject({
+      paymentId: 'pay-card',
+      receiptNumber: 'abc-123',
+      description: null,
+      paquetes: [
+        { orderItemId: 'oi-pack', amountCents: 55000, clasesVistas: [{ productId: 'cls-pilates', restantes: 7 }], movimientosVistos: 3 },
+      ],
+      loDemasCents: 5000,
+      propinaCents: 0,
+      devolucionesDelFolioVistas: [],
+    })
+  })
+
+  it('«Ya se devolvió por fuera» sin número pide la descripción; «Lo demás» no pasa de lo que le queda al cobro', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA] })] }), 'porFuera')
+    await user.type(screen.getByLabelText('Lo demás'), '50')
+    expect(screen.getByText('De este cobro quedan $600.00 por devolver.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Revisar' })).toBeDisabled()
+    await user.clear(screen.getByLabelText('Lo demás'))
+    await user.click(screen.getByRole('checkbox', { name: 'Este comprobante no trae número' }))
+    expect(screen.getByRole('button', { name: 'Revisar' })).toBeDisabled()
+    await user.type(screen.getByLabelText('¿Quién la hizo y cuándo?'), 'El banco, ayer')
+    expect(screen.getByRole('button', { name: 'Revisar' })).toBeEnabled()
+  })
+
+  it('doble clic manda una sola petición con la misma llave', async () => {
+    let soltar: (v: unknown) => void = () => {}
+    api.post.mockImplementationOnce(() => Promise.reject(sinRespuesta())).mockImplementationOnce(() => new Promise(r => (soltar = r)))
+    const { user } = montarHoja(estado())
+    const boton = screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' })
+    await user.click(boton)
+    await waitFor(() => expect(screen.getByText(/No supimos si se guardó/)).toBeInTheDocument())
+
+    act(() => {
+      boton.click()
+      boton.click()
+    })
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    await act(async () => soltar({ data: { refundPaymentId: 'r1', paquete: retirado() } }))
+    expect(api.post).toHaveBeenCalledTimes(2)
+    expect(cuerpo(1).idempotencyKey).toBe(cuerpo(0).idempotencyKey)
+  })
+
+  it('con la respuesta lenta (3 s) el botón dice «Devolviendo…» y no se puede volver a tocar', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    api.post.mockImplementation(() => new Promise(r => setTimeout(() => r({ data: { refundPaymentId: 'r1', paquete: retirado() } }), 3000)))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    montarHoja(estado())
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    const esperando = await screen.findByRole('button', { name: 'Devolviendo…' })
+    expect(esperando).toBeDisabled()
+    await user.click(esperando)
+    expect(api.post).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('PACK_NEW_REFUND → repinta el folio', async () => {
+    api.post.mockRejectedValueOnce(
+      rechazo(409, { code: 'PACK_NEW_REFUND', message: 'Mientras capturabas se registró otra devolución: revísala.' }),
+    )
+    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
+    const nuevo = estado({
+      devolucionesDelFolio: [{ refundPaymentId: 'r-tpv', amountCents: 40000, at: '2026-12-14T18:41:00Z', deLaPuerta: false }],
+      paquetes: [paquete({ cobros: [{ ...EFECTIVO, quedanVentaCents: 60000 }] })],
+    })
+    api.get.mockResolvedValue({ data: nuevo })
+    const { user } = montarHoja(estado())
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    expect(await screen.findByText('Mientras capturabas se registró otra devolución: revísala.')).toBeInTheDocument()
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/orders/o1/credit-packs'))
+    expect(await screen.findByText('Efectivo · le quedan $600.00')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Devolver $600.00 y retirar 7 clases' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).toMatchObject({ amountCents: 60000, devolucionesDelFolioVistas: ['r-tpv'] })
+  })
+
+  it.each([
+    ['PACK_NEW_REFUND', 409, 'Mientras capturabas se registró otra devolución: revísala.'],
+    ['PACK_CLASSES_CHANGED', 409, 'La clienta acaba de usar una clase: revisa el importe.'],
+    ['PACK_OVER_LINE', 400, 'A este paquete sólo le quedan $600.00 por devolver.'],
+  ])('a saldo a favor: STORE_CREDIT_REJECTED con originalCode %s → su mismo texto y repinta', async (originalCode, status, message) => {
+    const aSaldo = { ...EFECTIVO, destinos: [{ destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const }] }
+    api.post.mockRejectedValueOnce(rechazo(status, { code: 'STORE_CREDIT_REJECTED', message, details: { originalCode } }))
+    const usoUna = paquete({
+      cobros: [aSaldo],
+      sugeridoCents: 60000,
+      compra: { ...paquete().compra!, clases: [{ productId: 'cls-pilates', nombre: 'Pilates', total: 10, restantes: 6 }], movimientos: 4 },
+    })
+    api.get.mockResolvedValue({ data: estado({ paquetes: [usoUna] }) })
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [aSaldo] })] }))
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(await screen.findByText('sugerido: 6 de 10 clases sin usar')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('un rechazo que no es del paquete (sobre bloqueado) se dice tal cual y no repinta', async () => {
+    api.post.mockRejectedValueOnce(
+      rechazo(400, {
+        code: 'STORE_CREDIT_REJECTED',
+        message: 'La tarjeta de regalo está bloqueada.',
+        details: { originalCode: 'GIFT_CARD_BLOCKED' },
+      }),
+    )
+    const { user } = montarHoja(estado())
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    expect(await screen.findByText('La tarjeta de regalo está bloqueada.')).toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalled()
+  })
+})
+
+describe('El renglón del paquete en el folio', () => {
+  beforeAll(async () => {
+    await i18next.init({ lng: 'es', resources: { es: { orders: ordersEs, common: commonEs } }, interpolation: { escapeValue: false } })
+  })
+  beforeEach(() => {
+    api.get.mockReset()
+    api.post.mockReset()
+    toast.mockReset()
+    permisos.lista = ['payments:refund', 'payments:refund-to-cash', 'creditPacks:delete']
+  })
+
+  it('dice «Paquete» y, con permiso, «Devolver paquete» y «Retirar el paquete»', async () => {
+    montarRenglon(estado())
+    expect(screen.getByText('Paquete')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Devolver paquete' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retirar el paquete' })).toBeInTheDocument()
+  })
+
+  it('regresión · venta sin paquete: ni «Paquete» ni la lectura del paquete', () => {
+    montarRenglon(estado(), [
+      { id: 'oi-1', productId: 'p1', productName: 'Shake', quantity: 1, unitPrice: 100, total: 100 } as unknown as Order['items'][number],
+    ])
+    expect(screen.getByText('Shake')).toBeInTheDocument()
+    expect(screen.queryByText('Paquete')).not.toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('sin permiso, el texto del permiso', async () => {
+    montarRenglon(estado({ puede: { devolver: false, retirar: false, absorber: false, quitarAviso: false } }))
+    expect(await screen.findByText('Para devolver un paquete hace falta el permiso de reembolsar compras de paquetes')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Devolver paquete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retirar el paquete' })).not.toBeInTheDocument()
+  })
+
+  it('con creditPacks:delete sin payments:refund → ve «Retirar el paquete» y no «Devolver paquete»', async () => {
+    montarRenglon(estado({ puede: { devolver: false, retirar: true, absorber: true, quitarAviso: false } }))
+    expect(await screen.findByRole('button', { name: 'Retirar el paquete' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Devolver paquete' })).not.toBeInTheDocument()
+  })
+
+  it('SIN_PAGAR → sin botones', async () => {
+    montarRenglon(estado({ paquetes: [paquete({ estado: 'SIN_PAGAR', compra: null })] }))
+    expect(within(await screen.findByTestId('pack-line-oi-pack')).queryAllByRole('button')).toHaveLength(0)
+  })
+
+  it('«Retirar el paquete» confirma «Se retiran las 7 clases…» y manda las clases que vio, sin faltante', async () => {
+    api.post.mockResolvedValue({ data: {} })
+    const user = montarRenglon(estado())
+    await user.click(await screen.findByRole('button', { name: 'Retirar el paquete' }))
+    expect(screen.getByText('Se retiran las 7 clases de «Paquete 10 clases» y no se devuelve dinero')).toBeInTheDocument()
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirar el paquete' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][0]).toBe('/api/v1/dashboard/venues/v1/orders/o1/credit-packs/oi-pack/retire')
+    expect(cuerpo()).toMatchObject({
+      clasesVistas: [{ productId: 'cls-pilates', restantes: 7 }],
+      movimientosVistos: 3,
+      faltanteVistoCents: null,
+    })
+  })
+
+  it('tras devolver, pinta el renglón con el paquete de la respuesta', async () => {
+    api.post.mockResolvedValue({ data: { refundPaymentId: 'r1', paquete: retirado({ devueltoCents: 70000 }) } })
+    const user = montarRenglon(estado())
+    await user.click(await screen.findByRole('button', { name: 'Devolver paquete' }))
+    api.get.mockImplementation(() => new Promise(() => {})) // la relectura no contesta: lo pinta la respuesta
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    expect(await screen.findByText('Retirado · devuelto $700.00 de $1,000.00')).toBeInTheDocument()
+  })
+
+  it('único paquete ya retirado, pagado con tarjeta → «Ya se devolvió por fuera» sigue a la vista y abre su captura', async () => {
+    const user = montarRenglon(estado({ paquetes: [retirado({ cobros: [TARJETA] })] }))
+    await user.click(await screen.findByRole('button', { name: 'Ya se devolvió por fuera' }))
+    expect(screen.getByLabelText('Número de la devolución')).toBeInTheDocument()
+  })
+
+  it('con payments:read sin permiso de devolver → no ve «Ya se devolvió por fuera»', async () => {
+    montarRenglon(
+      estado({
+        puede: { devolver: false, retirar: true, absorber: true, quitarAviso: false },
+        paquetes: [retirado({ cobros: [TARJETA] })],
+      }),
+    )
+    expect(await screen.findByText('Retirado · devuelto $0.00 de $1,000.00')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ya se devolvió por fuera' })).not.toBeInTheDocument()
+  })
+
+  it('devuelto $600 de $1,000 → «Retirado · devuelto $600 de $1,000» y «Devolver más», que abre la hoja sin clases y sólo con los cobros que tienen saldo', async () => {
+    const user = montarRenglon(
+      estado({
+        paquetes: [
+          retirado({
+            devueltoCents: 60000,
+            devolverMas: true,
+            cobros: [
+              { ...EFECTIVO, quedanVentaCents: 0 },
+              { ...TRANSFERENCIA, quedanVentaCents: 40000 },
+            ],
+          }),
+        ],
+      }),
+    )
+    expect(await screen.findByText('Retirado · devuelto $600.00 de $1,000.00')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Devolver más' }))
+    const hoja = screen.getByRole('dialog')
+    expect(within(hoja).queryByText(/Ya usó/)).not.toBeInTheDocument()
+    expect(within(hoja).getAllByRole('radio')).toHaveLength(1)
+    expect(within(hoja).getByText('Transferencia · le quedan $400.00')).toBeInTheDocument()
+    expect(within(hoja).getByRole('button', { name: 'Devolver $400.00' })).toBeEnabled()
+  })
+
+  it('devolverMas false → sin «Devolver más»', async () => {
+    montarRenglon(estado({ paquetes: [retirado({ devueltoCents: 60000, devolverMas: false, cobros: [TRANSFERENCIA] })] }))
+    expect(await screen.findByText('Retirado · devuelto $600.00 de $1,000.00')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Devolver más' })).not.toBeInTheDocument()
+  })
+
+  it('«Devolver más» con una devolución de la terminal después del retiro → enseña el aviso de no devolverlos otra vez', async () => {
+    const user = montarRenglon(
+      estado({
+        paquetes: [
+          retirado({ devueltoCents: 60000, devolverMas: true, devueltoFueraDespuesDelRetiroCents: 40000, cobros: [TRANSFERENCIA] }),
+        ],
+      }),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+    expect(
+      screen.getByText(
+        'Después de retirar el paquete se devolvieron $400.00 en la terminal: si eran de este paquete, no los devuelvas otra vez',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('dos paquetes retirados en momentos distintos y una devolución de la terminal entre los dos → el aviso sale sólo en el primero', async () => {
+    const a = retirado({
+      orderItemId: 'oi-a',
+      name: 'Paquete A',
+      devueltoCents: 60000,
+      devolverMas: true,
+      devueltoFueraDespuesDelRetiroCents: 40000,
+      cobros: [TRANSFERENCIA],
+    })
+    const b = retirado({
+      orderItemId: 'oi-b',
+      name: 'Paquete B',
+      devueltoCents: 60000,
+      devolverMas: true,
+      devueltoFueraDespuesDelRetiroCents: 0,
+      cobros: [TRANSFERENCIA],
+    })
+    const user = montarRenglon(estado({ paquetes: [a, b] }), [renglonDePaquete('oi-a', 'Paquete A'), renglonDePaquete('oi-b', 'Paquete B')])
+    const aviso = /Después de retirar el paquete se devolvieron/
+
+    await user.click(within(await screen.findByTestId('pack-line-oi-a')).getByRole('button', { name: 'Devolver más' }))
+    expect(within(screen.getByRole('dialog')).getByText(aviso)).toBeInTheDocument()
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(within(screen.getByTestId('pack-line-oi-b')).getByRole('button', { name: 'Devolver más' }))
+    expect(within(screen.getByRole('dialog')).queryByText(aviso)).not.toBeInTheDocument()
+  })
+})

@@ -833,7 +833,8 @@
       "includeTipOn": "Se reembolsa también la propina del cobro.",
       "includeTipOff": "Solo se reembolsan los artículos; la propina del mesero queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
-      "tipIncluded": "Incluye {{amount}} de propina"
+      "tipIncluded": "Incluye {{amount}} de propina",
+      "packNote": "Lo del paquete se devuelve con «Devolver paquete»"
     },
     "confirmHeading": "Selecciona el motivo del reembolso",
     "amount": {

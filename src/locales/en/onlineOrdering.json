@@ -442,7 +442,8 @@
     "loadMoreFailed": "We couldn't load more folios. Try again.",
     "paidAt": "Paid at {{time}}",
     "reloadInboxFirst": "Reload the Inbox first",
-    "readyChip": "Ready"
+    "readyChip": "Ready",
+    "packBadge": "Pack"
   },
   "alLlegar": {
     "title": "Prepared on arrival",

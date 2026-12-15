@@ -1,0 +1,188 @@
+/**
+ * hz:433063d4:D18 · El caso de la cuenta («Paquete sin respaldo») y el aviso de la terminal, arriba del folio del panel. La API va
+ * simulada con el contrato del SERVIDOR (Tasks 18 y 21). Folio, nombres y montos de ejemplo, inventados.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import i18next from 'i18next'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import ordersEs from '@/locales/es/orders.json'
+import commonEs from '@/locales/es/common.json'
+import type { EstadoDelPaqueteEnElFolio, PaqueteDelFolio } from '@/services/creditPackFolio.service'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/api', () => ({ default: api }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '12:41' }) }))
+vi.mock('react-i18next', async () => {
+  const { default: i18n } = await import('i18next')
+  return { useTranslation: (ns = 'common') => ({ t: i18n.getFixedT(null, ns) }) }
+})
+
+import { PackCaseBanner } from '../PackCaseBanner'
+
+type Estado = EstadoDelPaqueteEnElFolio
+const paquete = (p: Partial<PaqueteDelFolio> = {}): PaqueteDelFolio => ({
+  orderItemId: 'oi-pack',
+  name: 'Paquete 10 clases',
+  totalCents: 100000,
+  devueltoCents: 0,
+  estado: 'ENTREGADO',
+  devueltoFueraDespuesDelRetiroCents: 0,
+  devolverMas: false,
+  compra: {
+    id: 'cpp-1',
+    status: 'ACTIVE',
+    clases: [{ productId: 'cls-pilates', nombre: 'Pilates', total: 10, restantes: 7 }],
+    ilimitado: false,
+    vencido: false,
+    movimientos: 3,
+  },
+  sugeridoCents: 70000,
+  cobros: [],
+  ...p,
+})
+const caso = (faltanteCents = 90000): NonNullable<Estado['caso']> => ({
+  faltanteCents,
+  conservadoVentaCents: 100000 - faltanteCents,
+  pideCents: 100000,
+  evidencia: [{ refundPaymentId: 'r-tpv', amountCents: 100000, at: '2026-12-14T18:41:00Z', terminal: 'Terminal 2', last4: '4242' }],
+})
+const estado = (e: Partial<Estado> = {}): Estado => ({
+  puede: { devolver: true, retirar: true, absorber: true, quitarAviso: true },
+  caso: caso(),
+  avisos: [],
+  devolucionesDelFolio: [],
+  paquetes: [paquete()],
+  ...e,
+})
+const rechazo = (status: number, data: unknown) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data } })
+const cuerpo = (n = 0) => api.post.mock.calls[n][1] as Record<string, unknown>
+
+function montar(...lecturas: Estado[]) {
+  lecturas.slice(0, -1).forEach(e => api.get.mockResolvedValueOnce({ data: e }))
+  api.get.mockResolvedValue({ data: lecturas[lecturas.length - 1] })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <PackCaseBanner venueId="v1" orderId="o1" folio="W7K3P" />
+    </QueryClientProvider>,
+  )
+  return userEvent.setup()
+}
+
+describe('PackCaseBanner · «Paquete sin respaldo»', () => {
+  beforeAll(async () => {
+    await i18next.init({ lng: 'es', resources: { es: { orders: ordersEs, common: commonEs } }, interpolation: { escapeValue: false } })
+  })
+  beforeEach(() => {
+    api.get.mockReset()
+    api.post.mockReset()
+    toast.mockReset()
+  })
+
+  it('enseña el caso, la evidencia y «Retirar el paquete» por paquete', async () => {
+    const otro = paquete({
+      orderItemId: 'oi-b',
+      name: 'Paquete B',
+      compra: { ...paquete().compra!, clases: [{ productId: 'cls-yoga', nombre: 'Yoga', total: 5, restantes: 5 }] },
+    })
+    montar(estado({ paquetes: [paquete(), otro] }))
+    expect(await screen.findByText('Paquete sin respaldo · folio W7K3P')).toBeInTheDocument()
+    expect(screen.getByText('Salió dinero del paquete: la cuenta conserva $100.00 y al paquete le quedan $1,000.00')).toBeInTheDocument()
+    expect(screen.getByText('$1,000.00 devueltos en la terminal · 12:41 · Terminal 2 · tarjeta ···4242')).toBeInTheDocument()
+    expect(screen.getByText('Paquete 10 clases · le quedan 7 de 10')).toBeInTheDocument()
+    expect(screen.getByText('Paquete B · le quedan 5 de 5')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Retirar el paquete' })).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'El negocio absorbe $900.00' })).toBeInTheDocument()
+  })
+
+  it('sin caso ni avisos no pinta nada', async () => {
+    montar(estado({ caso: null }))
+    await waitFor(() => expect(api.get).toHaveBeenCalled())
+    expect(screen.queryByText(/Paquete sin respaldo/)).not.toBeInTheDocument()
+  })
+
+  it('«El negocio absorbe $900» pide confirmar «El paquete se queda con sus 7 clases» y manda el faltante que vio', async () => {
+    api.post.mockResolvedValue({ data: {} })
+    const user = montar(estado())
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    const confirmar = screen.getByRole('alertdialog')
+    expect(within(confirmar).getByText('El paquete se queda con sus 7 clases')).toBeInTheDocument()
+    await user.click(within(confirmar).getByRole('button', { name: 'El negocio absorbe $900.00' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][0]).toBe('/api/v1/dashboard/venues/v1/orders/o1/credit-packs/absorb')
+    expect(cuerpo()).toMatchObject({ faltanteVistoCents: 90000 })
+    expect(String(cuerpo().idempotencyKey)).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
+  })
+
+  it('sin puede.absorber → sin «El negocio absorbe»', async () => {
+    montar(estado({ puede: { devolver: true, retirar: true, absorber: false, quitarAviso: true } }))
+    expect(await screen.findByText('Paquete sin respaldo · folio W7K3P')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /El negocio absorbe/ })).not.toBeInTheDocument()
+  })
+
+  it('PACK_CASE_CHANGED vuelve a pintar el faltante', async () => {
+    api.post.mockRejectedValueOnce(rechazo(409, { code: 'PACK_CASE_CHANGED', message: 'El faltante cambió: revisa los números.' }))
+    const user = montar(estado(), estado({ caso: caso(95000) }))
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'El negocio absorbe $900.00' }))
+    expect(await screen.findByRole('button', { name: 'El negocio absorbe $950.00' })).toBeInTheDocument()
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'El faltante cambió: revisa los números.', variant: 'destructive' }),
+    )
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('«Retirar el paquete» desde el caso manda el faltante que vio; si ya volvió el dinero, lo dice', async () => {
+    api.post.mockResolvedValue({ data: { resultado: 'YA_TIENE_DINERO' } })
+    const user = montar(estado())
+    await user.click(await screen.findByRole('button', { name: 'Retirar el paquete' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirar el paquete' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][0]).toBe('/api/v1/dashboard/venues/v1/orders/o1/credit-packs/oi-pack/retire')
+    expect(cuerpo()).toMatchObject({
+      faltanteVistoCents: 90000,
+      clasesVistas: [{ productId: 'cls-pilates', restantes: 7 }],
+      movimientosVistos: 3,
+    })
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Este folio ya volvió a tener el dinero del paquete' })),
+    )
+  })
+
+  it('el aviso de la terminal: su texto, «Ir al paquete» y «Entendido», que lo quita', async () => {
+    const scroll = vi.fn()
+    const renglon = document.createElement('div')
+    renglon.id = 'pack-line-oi-pack'
+    renglon.scrollIntoView = scroll
+    document.body.appendChild(renglon)
+    api.post.mockResolvedValue({ data: {} })
+    const conAviso = estado({ caso: null, avisos: [{ id: 'n-1', amountCents: 10000, at: '2026-12-14T18:41:00Z' }] })
+    const user = montar(conAviso, estado({ caso: null }))
+    expect(
+      await screen.findByText('Se devolvieron $100.00 en la terminal en un folio con paquete: si fue del paquete, retíralo'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ir al paquete' }))
+    expect(scroll).toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Entendido' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/orders/o1/credit-packs/notices/n-1/dismiss', {}))
+    await waitFor(() => expect(screen.queryByText(/Se devolvieron \$100\.00 en la terminal/)).not.toBeInTheDocument())
+    renglon.remove()
+  })
+
+  it('sin puede.quitarAviso → el aviso sin «Entendido»', async () => {
+    montar(
+      estado({
+        caso: null,
+        puede: { devolver: false, retirar: true, absorber: false, quitarAviso: false },
+        avisos: [{ id: 'n-1', amountCents: 10000, at: '2026-12-14T18:41:00Z' }],
+      }),
+    )
+    expect(await screen.findByRole('button', { name: 'Ir al paquete' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Entendido' })).not.toBeInTheDocument()
+  })
+})

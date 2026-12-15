@@ -487,6 +487,8 @@ export interface OrderItem {
   orderPromotionId?: string | null
   /** Descuento de la línea, en pesos. En una línea de combo es su parte del regalo. */
   discountAmount?: number
+  /** Renglón de un paquete de clases vendido en la tienda (`productId` null); su dinero sólo sale con «Devolver paquete». */
+  creditPackId?: string | null
 }
 
 /**

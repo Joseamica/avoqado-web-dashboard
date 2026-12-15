@@ -95,6 +95,9 @@ export function IssueRefundSheet({
   const { t: tGiftCards } = useTranslation('giftCards')
   const { toast } = useToast()
   const queryClient = useQueryClient()
+  // hz:433063d4:D18: el renglón de un paquete no se devuelve por renglones; su dinero está apartado y sale con «Devolver paquete».
+  const lineas = useMemo(() => orderItems.filter(i => !i.creditPackId), [orderItems])
+  const conPaquete = lineas.length !== orderItems.length
 
   const [tab, setTab] = useState<Tab>('amount')
   const [itemStep, setItemStep] = useState<ItemStep>('select')
@@ -114,7 +117,7 @@ export function IssueRefundSheet({
 
   useEffect(() => {
     if (open) {
-      setTab(orderItems.length > 0 ? 'items' : 'amount')
+      setTab(lineas.length > 0 ? 'items' : 'amount')
       setItemStep('select')
       setSelectedItemIds(new Set())
       setRefundQtyByItem({})
@@ -124,7 +127,7 @@ export function IssueRefundSheet({
       setIncludeTip(true)
       setItemsTipManual(null)
     }
-  }, [open, orderItems.length])
+  }, [open, lineas.length])
 
   // Amount tab parsing
   const parsedAmount = useMemo(() => {
@@ -134,8 +137,8 @@ export function IssueRefundSheet({
 
   // Items tab computed
   const selectedItems = useMemo(
-    () => orderItems.filter(i => selectedItemIds.has(i.id)),
-    [orderItems, selectedItemIds],
+    () => lineas.filter(i => selectedItemIds.has(i.id)),
+    [lineas, selectedItemIds],
   )
   const remainingQty = (item: RefundableItem) =>
     Math.max(0, item.quantity - (item.priorRefundedQty ?? 0))
@@ -293,7 +296,7 @@ export function IssueRefundSheet({
     })
   }
   const changeQty = (id: string, delta: number) => {
-    const item = orderItems.find(i => i.id === id)
+    const item = lineas.find(i => i.id === id)
     if (!item) return
     const remaining = Math.max(1, item.quantity - (item.priorRefundedQty ?? 0))
     setRefundQtyByItem(prev => {
@@ -349,7 +352,7 @@ export function IssueRefundSheet({
           <div className="grid grid-cols-2 border-b border-border/60">
             <TabButton
               active={tab === 'items'}
-              disabled={orderItems.length === 0}
+              disabled={lineas.length === 0}
               onClick={() => setTab('items')}
               label={t('refund.tabs.items', { defaultValue: 'Reembolsar artículos' })}
             />
@@ -363,9 +366,14 @@ export function IssueRefundSheet({
 
         {/* Body */}
         <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
+          {conPaquete && (tab === 'amount' || itemStep === 'select') && (
+            <p className="text-sm text-muted-foreground">
+              {t('refund.items.packNote', { defaultValue: 'Lo del paquete se devuelve con «Devolver paquete»' })}
+            </p>
+          )}
           {tab === 'items' && itemStep === 'select' && (
             <ItemsSelectBody
-              items={orderItems}
+              items={lineas}
               selectedIds={selectedItemIds}
               refundQty={refundQtyByItem}
               onToggle={toggleItem}

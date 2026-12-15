@@ -835,7 +835,8 @@
       "tipUntouched": "Server's tip untouched",
       "includeTip": "Include tip in the refund",
       "includeTipOn": "The payment's tip is refunded too.",
-      "includeTipOff": "Only the items are refunded; the server's tip stays untouched."
+      "includeTipOff": "Only the items are refunded; the server's tip stays untouched.",
+      "packNote": "The pack is refunded with «Refund pack»"
     },
     "amount": {
       "heading": "Select the amount to refund",

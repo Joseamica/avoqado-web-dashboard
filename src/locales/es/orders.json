@@ -340,5 +340,122 @@
       "EARLYACCESS": "Acceso anticipado",
       "COURTESY": "Cortesía"
     }
+  },
+  "pack": {
+    "badge": "Paquete",
+    "actions": {
+      "refund": "Devolver paquete",
+      "retire": "Retirar el paquete",
+      "refundMore": "Devolver más",
+      "external": "Ya se devolvió por fuera"
+    },
+    "noPermission": "Para devolver un paquete hace falta el permiso de reembolsar compras de paquetes",
+    "retired": "Retirado · devuelto {{refunded}} de {{total}}",
+    "retiredAll": "Retirado · devuelto {{total}}",
+    "withLast4": "{{label}} ···{{last4}}",
+    "sheet": {
+      "title": "Devolver paquete · {{name}} · {{total}}",
+      "titleMore": "Devolver más · {{name}} · {{total}}",
+      "description": "Elige el cobro y el importe que se devuelve.",
+      "used": "Ya usó {{used}} de {{total}} clases",
+      "amount": "Importe a devolver",
+      "suggested": "sugerido: {{left}} de {{total}} clases sin usar",
+      "fromPayment": "Del cobro",
+      "paymentLeft": "{{label}} · le quedan {{left}}",
+      "to": "Se devuelve a",
+      "capByPayment": "De este cobro salen hasta {{max}}. Lo demás lo puedes devolver después con «Devolver más» desde otro cobro",
+      "overLine": "A este paquete sólo le quedan {{max}} por devolver.",
+      "refundAndRetire_one": "Devolver {{amount}} y retirar {{count}} clase",
+      "refundAndRetire_other": "Devolver {{amount}} y retirar {{count}} clases",
+      "refundAndRetirePack": "Devolver {{amount}} y retirar el paquete",
+      "refundOnly": "Devolver {{amount}}",
+      "refunding": "Devolviendo…",
+      "terminalCard": "Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta y luego toca «Retirar el paquete» en el folio",
+      "terminalCutoff": "Si la terminal ya no lo deja (pasó el corte), devuélvelo a saldo a favor, o pide la devolución a Soporte del procesador y regístrala aquí",
+      "afterRetire": "Después de retirar el paquete se devolvieron {{amount}} en la terminal: si eran de este paquete, no los devuelvas otra vez",
+      "noPayments": "A los cobros de este paquete ya no les queda nada por devolver.",
+      "needsPermission": "Te falta el permiso para devolver efectivo de la caja",
+      "success": "Se devolvió el paquete"
+    },
+    "destinos": {
+      "GAVETA": "Efectivo de la caja",
+      "EFECTIVO_ESCOGIDO": "Efectivo",
+      "TRANSFERENCIA": "Transferencia",
+      "SALDO_A_FAVOR": "Saldo a favor",
+      "MISMO_MEDIO": "Por el mismo medio"
+    },
+    "external": {
+      "title": "Ya se devolvió por fuera · {{name}}",
+      "description": "Registra una devolución que ya salió por fuera de Avoqado.",
+      "choosePayment": "¿De qué cobro con tarjeta?",
+      "previous": "Este cobro ya tiene devoluciones anotadas:",
+      "previousHint": "Si una era del paquete, no la anotes otra vez: retíralo en su renglón del folio.",
+      "goToFolio": "Ir al folio",
+      "itIsAnother": "Es otra: seguir",
+      "receiptNumber": "Número de la devolución",
+      "receiptPlaceholder": "El folio o número que trae el comprobante",
+      "noNumber": "Este comprobante no trae número",
+      "descriptionLabel": "¿Quién la hizo y cuándo?",
+      "whatWasRefunded": "¿Qué se devolvió?",
+      "rest": "Lo demás",
+      "tip": "Propina",
+      "upTo": "hasta {{max}}",
+      "overPayment": "De este cobro quedan {{max}} por devolver.",
+      "overTip": "De la propina quedan {{max}}.",
+      "review": "Revisar",
+      "back": "Atrás",
+      "confirm": "¿Ya se le devolvieron {{amount}} de la tarjeta ···{{last4}} por fuera de Avoqado?",
+      "confirmNoLast4": "¿Ya se le devolvieron {{amount}} de la tarjeta por fuera de Avoqado?",
+      "confirmButton": "Sí, ya se devolvió",
+      "saving": "Registrando…",
+      "success": "Se registró la devolución"
+    },
+    "retire": {
+      "title": "¿Retirar el paquete?",
+      "body_one": "Se retira la {{count}} clase de «{{name}}» y no se devuelve dinero",
+      "body_other": "Se retiran las {{count}} clases de «{{name}}» y no se devuelve dinero",
+      "bodyPack": "Se retiran las clases de «{{name}}» y no se devuelve dinero",
+      "retiring": "Retirando…",
+      "success": "Se retiró el paquete",
+      "alreadyFunded": "Este folio ya volvió a tener el dinero del paquete"
+    },
+    "case": {
+      "title": "Paquete sin respaldo · folio {{folio}}",
+      "summary": "Salió dinero del paquete: la cuenta conserva {{kept}} y al paquete le quedan {{needs}}",
+      "evidence": "{{amount}} devueltos en la terminal",
+      "card": "tarjeta ···{{last4}}",
+      "packLeft": "{{name}} · le quedan {{left}} de {{total}}",
+      "absorb": "El negocio absorbe {{amount}}",
+      "absorbTitle": "¿El negocio absorbe {{amount}}?",
+      "absorbBody_one": "El paquete se queda con su {{count}} clase",
+      "absorbBody_other": "El paquete se queda con sus {{count}} clases",
+      "absorbBodyPack": "El paquete se queda con sus clases",
+      "absorbing": "Guardando…",
+      "absorbed": "El negocio absorbe el faltante"
+    },
+    "notice": {
+      "text": "Se devolvieron {{amount}} en la terminal en un folio con paquete: si fue del paquete, retíralo",
+      "goToPack": "Ir al paquete",
+      "dismiss": "Entendido"
+    },
+    "errors": {
+      "title": "No se pudo",
+      "unknown": "No supimos si se guardó. Si lo intentas otra vez en esta misma ventana, no se duplica; si la cierras, revisa el folio antes de repetirlo.",
+      "forbidden": "No tienes permiso para esto. Pídeselo a quien administra el negocio.",
+      "generic": "Algo salió mal. Inténtalo otra vez.",
+      "codes": {
+        "PACK_ALREADY_REFUNDED": "Este paquete ya se devolvió.",
+        "PACK_CLASSES_CHANGED": "La clienta acaba de usar una clase: revisa el importe.",
+        "PACK_RULE_BROKEN": "La terminal ya devolvió dinero de este folio: resuélvelo en el caso del folio.",
+        "PACK_CASE_CHANGED": "El faltante cambió: revisa los números.",
+        "PACK_NEW_REFUND": "Mientras capturabas se registró otra devolución: revísala.",
+        "PACK_EXTERNAL_CARD_ONLY": "«Ya se devolvió por fuera» es para cobros con tarjeta.",
+        "PACK_CASE_IN_FOLIO": "Este caso se resuelve en el folio del negocio.",
+        "PACK_NOT_PAID": "Este paquete todavía no se paga: si ya no lo quiere, quítalo del folio antes de cobrar.",
+        "PACK_NO_TITULAR": "Este paquete no tiene clienta: agrega la clienta al folio y vuelve a intentar."
+      }
+    },
+    "loadFailed": "No se pudo cargar el paquete.",
+    "retry": "Reintentar"
   }
 }
