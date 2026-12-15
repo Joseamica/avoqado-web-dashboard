@@ -22,7 +22,16 @@ import { useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { absorberFaltante, quitarAvisoDelPaquete, type PaqueteDelFolio } from '@/services/creditPackFolio.service'
 import { useVenueDateTime } from '@/utils/datetime'
 
-import { clasesDelPaquete, estaVivo, pesos, pideRepintar, textoDelRechazo, trasGuardar, useEstadoDelPaquete } from '../paqueteDelFolio'
+import {
+  clasesDelPaquete,
+  estaVivo,
+  llaveNuevaTras,
+  pesos,
+  pideRepintar,
+  textoDelRechazo,
+  trasGuardar,
+  useEstadoDelPaquete,
+} from '../paqueteDelFolio'
 import { RetirePackDialog } from './PackRefundSheet'
 
 interface Props {
@@ -141,7 +150,7 @@ function AbsorberDialog({
   const { t: tCommon } = useTranslation('common')
   const { toast } = useToast()
   const qc = useQueryClient()
-  const { llave } = useLlaveDeLaVentana(true)
+  const { llave, estrenar } = useLlaveDeLaVentana(true)
   const conCandado = useCandado()
   const conteos = vivos.map(clasesDelPaquete)
   const clases = conteos.every(Boolean) ? conteos.reduce((s, c) => s + (c?.restantes ?? 0), 0) : null
@@ -158,6 +167,7 @@ function AbsorberDialog({
     conCandado(async () => {
       await mutation.mutateAsync().catch(err => {
         toast({ title: t('pack.errors.title'), description: textoDelRechazo(err, t), variant: 'destructive' })
+        if (llaveNuevaTras(err)) estrenar()
         // El faltante cambió (otro gerente, un cobro tardío): se cierra y el caso se repinta con los números de ahora.
         if (pideRepintar(err)) {
           trasGuardar(qc, venueId, orderId)

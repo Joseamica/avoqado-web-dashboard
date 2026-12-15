@@ -51,6 +51,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import {
   clasesDelPaquete,
   estaVivo,
+  llaveNuevaTras,
   pesos,
   pideRepintar,
   quedaAlRenglon,
@@ -100,6 +101,7 @@ export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: m
 
   const alRechazar = async (err: unknown) => {
     setError(textoDelRechazo(err, t))
+    if (llaveNuevaTras(err)) estrenar()
     if (!pideRepintar(err)) return
     try {
       setFoto(await releerPaquete(queryClient, venueId, orderId))
@@ -702,6 +704,7 @@ export function RetirePackDialog({ venueId, orderId, paquete: inicial, faltanteV
     conCandado(async () => {
       await mutation.mutateAsync().catch(async err => {
         toast({ title: t('pack.errors.title'), description: textoDelRechazo(err, t), variant: 'destructive' })
+        if (llaveNuevaTras(err)) estrenar()
         if (!pideRepintar(err)) return
         try {
           const ahora = (await releerPaquete(qc, venueId, orderId)).paquetes.find(p => p.orderItemId === paquete.orderItemId)

@@ -47,10 +47,35 @@ const REPINTAN = new Set([
 ])
 export const pideRepintar = (err: unknown) => REPINTAN.has(codigoDelPaquete(err) ?? '')
 
+/**
+ * Un rechazo definitivo (un 4xx, también envuelto en STORE_CREDIT_REJECTED) no escribió nada: el siguiente intento lleva llave NUEVA, porque
+ * una llave queda atada a su cuerpo (como en Stripe). Sólo cuando no se sabe cómo terminó (sin respuesta, tiempo agotado, 5xx o «en curso»)
+ * se reusa la misma, para que el SERVIDOR devuelva lo que ya hizo y no lo haga dos veces.
+ */
+export const llaveNuevaTras = (err: unknown) => !quedoEnDuda(err)
+
+/** Los rechazos con datos: el SERVIDOR los manda en `details` con el nombre de su hueco en la tabla de errores (`n`, `quién`, `hh:mm`, `folio`). */
+const DATOS_DEL_TEXTO: Record<string, Record<string, string>> = {
+  PACK_OVER_LINE: { n: 'n' },
+  PACK_EXTERNAL_DUPLICATE: { quién: 'quien', 'hh:mm': 'hora' },
+  PACK_PURCHASE_IN_FOLIO: { folio: 'folio' },
+}
+
+/** El texto de un rechazo traducido por su código, con sus datos si los lleva; `undefined` si falta la traducción o algún dato. */
+function porCodigo(code: string, err: unknown, t: T): string | undefined {
+  if (!i18next.exists(`orders:pack.errors.codes.${code}`)) return undefined
+  const huecos = DATOS_DEL_TEXTO[code]
+  if (!huecos) return t(`pack.errors.codes.${code}`)
+  const details = (err as { response?: { data?: { details?: Record<string, unknown> } } } | null)?.response?.data?.details
+  const datos = Object.fromEntries(Object.entries(huecos).map(([delServidor, delTexto]) => [delTexto, details?.[delServidor]]))
+  return Object.values(datos).every(v => typeof v === 'string' || typeof v === 'number') ? t(`pack.errors.codes.${code}`, datos) : undefined
+}
+
 /** El texto de un rechazo: el del SERVIDOR (con el panel en otro idioma, su traducción por código si la hay); si no, duda, permiso o genérico. */
 export function textoDelRechazo(err: unknown, t: T): string {
   const code = codigoDelPaquete(err)
-  if (code && !esIdiomaEspanol() && i18next.exists(`orders:pack.errors.codes.${code}`)) return t(`pack.errors.codes.${code}`)
+  const traducido = code && !esIdiomaEspanol() ? porCodigo(code, err, t) : undefined
+  if (traducido) return traducido
   const delServidor = textoDelServidorConCodigo(err)
   if (delServidor) return delServidor
   if (quedoEnDuda(err)) return t('pack.errors.unknown')

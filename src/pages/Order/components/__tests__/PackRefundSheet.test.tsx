@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import ordersEs from '@/locales/es/orders.json'
+import ordersEn from '@/locales/en/orders.json'
 import commonEs from '@/locales/es/common.json'
 import type { CobroDelPaquete, EstadoDelPaqueteEnElFolio, PaqueteDelFolio } from '@/services/creditPackFolio.service'
 import type { Order } from '@/types'
@@ -24,6 +25,7 @@ vi.mock('react-i18next', async () => {
   return { useTranslation: (ns = 'common') => ({ t: i18n.getFixedT(null, ns) }) }
 })
 
+import { textoDelRechazo } from '../../paqueteDelFolio'
 import { PackRefundSheet, type ModoDeLaHoja } from '../PackRefundSheet'
 import { ItemsSection } from '../sections/ItemsSection'
 
@@ -308,6 +310,36 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
     await user.click(screen.getByRole('button', { name: 'Devolver $600.00 y retirar 7 clases' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
     expect(cuerpo(1)).toMatchObject({ amountCents: 60000, devolucionesDelFolioVistas: ['r-tpv'] })
+    // El primer intento no escribió nada: el siguiente es otra operación, con su propia llave (atada a su cuerpo).
+    expect(cuerpo(1).idempotencyKey).not.toBe(cuerpo(0).idempotencyKey)
+  })
+
+  it.each([
+    ['tiempo agotado', Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' })],
+    ['un 502', rechazo(502, { message: 'Bad Gateway' })],
+  ])('en duda (%s) el reintento manda la MISMA llave', async (_caso, err) => {
+    api.post.mockRejectedValueOnce(err).mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
+    const { user } = montarHoja(estado())
+    const boton = screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' })
+    await user.click(boton)
+    expect(await screen.findByText(/No supimos si se guardó/)).toBeInTheDocument()
+    await user.click(boton)
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1).idempotencyKey).toBe(cuerpo(0).idempotencyKey)
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('un 403 definitivo (sin el permiso) no escribió nada: el siguiente intento lleva llave nueva', async () => {
+    api.post
+      .mockRejectedValueOnce(rechazo(403, { code: 'REFUND_NEEDS_REFUND_TO_CASH', message: 'Te falta el permiso para devolver efectivo.' }))
+      .mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
+    const { user } = montarHoja(estado())
+    const boton = screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' })
+    await user.click(boton)
+    expect(await screen.findByText('Te falta el permiso para devolver efectivo.')).toBeInTheDocument()
+    await user.click(boton)
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1).idempotencyKey).not.toBe(cuerpo(0).idempotencyKey)
   })
 
   it.each([
@@ -317,6 +349,7 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
   ])('a saldo a favor: STORE_CREDIT_REJECTED con originalCode %s → su mismo texto y repinta', async (originalCode, status, message) => {
     const aSaldo = { ...EFECTIVO, destinos: [{ destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const }] }
     api.post.mockRejectedValueOnce(rechazo(status, { code: 'STORE_CREDIT_REJECTED', message, details: { originalCode } }))
+    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
     const usoUna = paquete({
       cobros: [aSaldo],
       sugeridoCents: 60000,
@@ -328,6 +361,14 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
     expect(await screen.findByText(message)).toBeInTheDocument()
     expect(await screen.findByText('sugerido: 6 de 10 clases sin usar')).toBeInTheDocument()
     expect(api.get).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'Devolver $600.00 y retirar 6 clases' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).toMatchObject({
+      amountCents: 60000,
+      clasesVistas: [{ productId: 'cls-pilates', restantes: 6 }],
+      movimientosVistos: 4,
+    })
+    expect(cuerpo(1).idempotencyKey).not.toBe(cuerpo(0).idempotencyKey)
   })
 
   it('un rechazo que no es del paquete (sobre bloqueado) se dice tal cual y no repinta', async () => {
@@ -504,5 +545,59 @@ describe('El renglón del paquete en el folio', () => {
 
     await user.click(within(screen.getByTestId('pack-line-oi-b')).getByRole('button', { name: 'Devolver más' }))
     expect(within(screen.getByRole('dialog')).queryByText(aviso)).not.toBeInTheDocument()
+  })
+})
+
+describe('textoDelRechazo · con el panel en inglés, los rechazos con datos', () => {
+  beforeAll(async () => {
+    await i18next.init({
+      lng: 'en',
+      resources: { es: { orders: ordersEs, common: commonEs }, en: { orders: ordersEn } },
+      interpolation: { escapeValue: false },
+    })
+  })
+  afterEach(async () => {
+    await i18next.changeLanguage('es')
+  })
+  beforeEach(async () => {
+    await i18next.changeLanguage('en')
+  })
+  const t = (k: string, o?: Record<string, unknown>) => i18next.getFixedT(null, 'orders')(k, o)
+
+  it.each([
+    [
+      'PACK_OVER_LINE',
+      400,
+      { n: '600.00' },
+      'A este paquete sólo le quedan $600.00 por devolver.',
+      'This pack only has $600.00 left to refund.',
+    ],
+    [
+      'PACK_EXTERNAL_DUPLICATE',
+      409,
+      { quién: 'Ana', 'hh:mm': '12:41' },
+      'Esta devolución ya se registró · Ana · 12:41',
+      'This refund was already recorded · Ana · 12:41',
+    ],
+    [
+      'PACK_PURCHASE_IN_FOLIO',
+      400,
+      { folio: 'W7K3P' },
+      'Esta compra se pagó en el folio W7K3P: devuélvela con «Devolver paquete».',
+      'This purchase was paid in order W7K3P: refund it with «Refund pack».',
+    ],
+  ])('%s: con sus datos en `details`, en inglés; sin ellos, el texto del SERVIDOR', (code, status, details, mensaje, enIngles) => {
+    expect(textoDelRechazo(rechazo(status, { code, message: mensaje, details }), t)).toBe(enIngles)
+    // Envuelto a saldo a favor: los datos viajan junto a `originalCode`.
+    expect(
+      textoDelRechazo(rechazo(status, { code: 'STORE_CREDIT_REJECTED', message: mensaje, details: { ...details, originalCode: code } }), t),
+    ).toBe(enIngles)
+    expect(textoDelRechazo(rechazo(status, { code, message: mensaje }), t)).toBe(mensaje)
+  })
+
+  it('en español, el texto del SERVIDOR tal cual', async () => {
+    await i18next.changeLanguage('es')
+    const mensaje = 'A este paquete sólo le quedan $600.00 por devolver.'
+    expect(textoDelRechazo(rechazo(400, { code: 'PACK_OVER_LINE', message: mensaje, details: { n: '600.00' } }), t)).toBe(mensaje)
   })
 })
