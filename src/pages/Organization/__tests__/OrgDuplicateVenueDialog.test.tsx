@@ -157,6 +157,15 @@ describe.each([
     expect(screen.queryByRole('button', { name: 'Duplicar tienda' })).toBeNull()
   })
 
+  it('🔴 si el tope del plan copió gente apagada, el aviso dice cuántas (hz:fcd47470:D1)', async () => {
+    const user = userEvent.setup()
+    duplicar.mockResolvedValue({ venueId: NUEVA.id, slug: NUEVA.slug, name: NUEVA.name, seatCapSuspended: 2 })
+    pintar(pantalla)
+    await abrirYLlenar(user)
+    await user.click(crear())
+    expect(await screen.findByText(/^2 personas quedaron apagadas porque no caben en tu plan/)).toBeInTheDocument()
+  })
+
   it('🔴 al crear: cierra, la tienda aparece en ESTA lista sin recargar y salen los dos pendientes', async () => {
     const user = userEvent.setup()
     duplicar.mockResolvedValue({ venueId: NUEVA.id, slug: NUEVA.slug, name: NUEVA.name })
@@ -166,6 +175,7 @@ describe.each([
     await user.click(crear())
 
     expect(await screen.findByText('BAE LOMAS 4 (4120) ya está activa')).toBeInTheDocument()
+    expect(screen.queryByText(/apagada/)).toBeNull() // un servidor anterior no manda el dato, o cupieron todos
     expect(screen.queryByRole('dialog')).toBeNull()
     // la lista, no el aviso: el nombre solo, en su tarjeta o renglón
     expect(await screen.findByText(NUEVA.name)).toBeInTheDocument()
