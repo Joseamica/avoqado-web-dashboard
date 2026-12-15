@@ -332,9 +332,7 @@ export function useIssueCfdi() {
       toast({
         title: t('issueDialog.toast.success'),
         // Con punto: sin él, la frase quedaba pegada al UUID («…DC6F8851166C La factura salió…»).
-        description: cfdi
-          ? [t('issueDialog.toast.successDetail', { folio, uuid: cfdi.uuid }), extras.join(' ')].filter(Boolean).join('. ')
-          : undefined,
+        description: cfdi ? [t('issueDialog.toast.successDetail', { folio, uuid: cfdi.uuid }), extras.join(' ')].filter(Boolean).join('. ') : undefined,
         ...(extras.length ? { duration: DURACION_AVISO_LARGO_MS } : {}),
       })
     },
@@ -737,12 +735,12 @@ export function useCancelCfdi() {
       // Ronda 1 (I1): `enDuda` del servidor manda; `ENVIANDO` no afirma que el SAT la tiene (texto neutro).
       const enDuda = res?.enDuda || res?.estado === 'CANCELACION_EN_DUDA'
       const descripcion = enDuda
-        ? t('cancelacion.enDuda')
-        : res?.estado === 'EN_TRAMITE'
-          ? t('cancelacion.enTramite')
-          : res?.estado === 'ENVIANDO'
-            ? t('cancelacion.enviando')
-            : undefined
+          ? t('cancelacion.enDuda')
+          : res?.estado === 'EN_TRAMITE'
+            ? t('cancelacion.enTramite')
+            : res?.estado === 'ENVIANDO'
+              ? t('cancelacion.enviando')
+              : undefined
       // C2-pulido (m1 de la revisión): el «en duda» trae una instrucción (consulta su estado): dura lo que los demás avisos de espera.
       toast({
         title: t('toast.cancelRequested'),
