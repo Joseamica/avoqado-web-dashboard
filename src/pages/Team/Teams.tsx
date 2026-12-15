@@ -60,6 +60,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import EditTeamMemberForm from './components/EditTeamMemberForm'
 import InviteTeamMemberDialog from './components/InviteTeamMemberDialog'
+import { SeatCapSuspendedNotice } from './components/SeatCapSuspendedNotice'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
@@ -409,7 +410,6 @@ function TeamsContent() {
         title: t('toasts.invitationCancelled'),
         description: t('toasts.invitationCancelledDesc'),
       })
-      queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
     },
     onError: (error: any) => {
       toast({
@@ -417,6 +417,16 @@ function TeamsContent() {
         description: error.response?.data?.message || t('toasts.invitationCancelError'),
         variant: 'destructive',
       })
+    },
+    // La invitación ocupaba un lugar del plan: la lista, el cupo y el aviso «Volver a activarlas» se vuelven a leer (Codex c3
+    // #8). También si falla: un «ya se procesó» quiere decir que otra persona la canceló o la aceptó (Codex c15 #1).
+    // Y «Miembros»: si la persona aceptó mientras tanto, el aviso pide revisar ahí (Codex c16 #2).
+    // Sólo se vuelven a pedir: no se corta una lectura en camino (tiraría datos buenos, Codex c18) ni se espera dentro de la
+    // mutación (apagaría «Cancelar» de las demás, Codex c19). Una lista vieja hasta la siguiente lectura se acepta (parada 8).
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['team-invitations', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['seatStatus', venueId] })
+      queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
   })
 
@@ -986,6 +996,8 @@ function TeamsContent() {
         </div>
 
         <TabsContent value="members" data-tour="team-members-table" className="space-y-4">
+          {/* Quien el plan Gratis apagó: volver a un plan de pago ya no los prende solos (hz:4f44541a:D13). */}
+          <SeatCapSuspendedNotice venueId={venueId} seatStatus={seatStatus} onUpgrade={goToUpgrade} onRestored={refrescarConteosDePuesto} />
           {/* Chips por puesto: «Todos · N» y uno por puesto con su gente vigente. Sin puestos no hay nada que filtrar. */}
           {hasPositions && (
             <div className="flex flex-wrap gap-2">
