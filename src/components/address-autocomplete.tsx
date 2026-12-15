@@ -93,12 +93,14 @@ export function AddressAutocomplete({
     }
   }, [isLoaded, init])
 
-  // Con `onBuscando`: la sugerencia elegida que Google todavía no contesta, y lo que se le agregó mientras («, local 3»). Elegir otra,
-  // «Cancelar» o escribir otra cosa la dejan sin efecto: su respuesta pisaría lo que la persona acaba de hacer.
-  const enBusca = useRef<{ elegida: string; completada?: string } | null>(null)
+  // Con `onBuscando`: la sugerencia elegida que Google todavía no contesta. Mientras, el campo no se edita (medio segundo, 10 s a lo más):
+  // lo escrito en ese rato quedaba con la ciudad y el CP de antes, o lo pisaba la respuesta. «Cancelar» la deja sin efecto.
+  const enBusca = useRef<object | null>(null)
+  const [esperando, setEsperando] = useState(false)
   const dejarDeBuscar = () => {
     if (!enBusca.current) return
     enBusca.current = null
+    setEsperando(false)
     onBuscando?.(false)
   }
   const valorDeAfuera = useRef(externalValue)
@@ -117,10 +119,11 @@ export function AddressAutocomplete({
     setValue(placeDescription, false)
     clearSuggestions()
     setOpen(false)
-    const esta: NonNullable<typeof enBusca.current> = { elegida: placeDescription }
+    const esta = {}
     const plazo = onBuscando ? AbortSignal.timeout(10_000) : undefined // uno solo para la dirección y su zona horaria
     if (onBuscando) {
       enBusca.current = esta
+      setEsperando(true)
       onBuscando(true)
     }
 
@@ -164,7 +167,7 @@ export function AddressAutocomplete({
       }
 
       if (onBuscando && enBusca.current !== esta) return
-      onAddressSelect({ ...place, address: esta.completada ?? place.address })
+      onAddressSelect(place)
       dejarDeBuscar()
     } catch (error) {
       console.error('Error getting geocode:', error)
@@ -177,13 +180,6 @@ export function AddressAutocomplete({
   }
 
   const handleInputChange = (inputValue: string) => {
-    if (enBusca.current && inputValue.startsWith(enBusca.current.elegida)) {
-      // Todavía no sale de aquí: si Google falla, se guardaría la calle de la sugerencia con la ciudad y el CP de antes.
-      enBusca.current.completada = inputValue
-      setValue(inputValue, false)
-      return
-    }
-    dejarDeBuscar()
     setValue(inputValue)
     onTextChange?.(inputValue)
     if (inputValue.length > 0) {
@@ -224,7 +220,7 @@ export function AddressAutocomplete({
 
   return (
     // `disabled` también cierra la lista: vive fuera del formulario y aceptaba un clic con el campo apagado.
-    <Popover open={open && hasSuggestions && !disabled} onOpenChange={setOpen}>
+    <Popover open={open && hasSuggestions && !disabled && !esperando} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <div className="relative">
           <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -238,6 +234,8 @@ export function AddressAutocomplete({
             }}
             placeholder={placeholder ?? t('addDialog.fields.addressPlaceholder')}
             disabled={disabled}
+            readOnly={esperando}
+            aria-busy={esperando}
             className={cn('pl-9', className)}
           />
         </div>

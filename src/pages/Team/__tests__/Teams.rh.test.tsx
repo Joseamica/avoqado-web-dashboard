@@ -20,6 +20,7 @@ const m = vi.hoisted(() => ({
   marcaBlanca: false,
   // El `enabled` con que Teams llamó a usePositions en cada pintada (false = no hay petición de puestos).
   puestosEnabled: [] as boolean[],
+  leerSucursal: vi.fn(),
 }))
 
 // Textos reales de es/*.json (el espacio de nombres por omisión es `common`). Un traductor estable por espacio: Teams los usa en
@@ -49,7 +50,7 @@ vi.mock('react-i18next', async () => {
     },
   }
 })
-vi.mock('@/api', () => ({ default: { get: async () => ({ data: {} }) } }))
+vi.mock('@/api', () => ({ default: { get: (...a: unknown[]) => m.leerSucursal(...a) } }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: m.venueId, fullBasePath: '/venues/demo', isWhiteLabelMode: m.modoMarcaBlanca }),
 }))
@@ -76,7 +77,9 @@ vi.mock('@/services/team.service', () => ({
     updateTeamMember: (...a: unknown[]) => m.updateTeamMember(...a),
   },
 }))
-vi.mock('../AsistenciaSettings', () => ({ default: () => null }))
+vi.mock('../AsistenciaSettings', () => ({
+  default: ({ settings }: { settings?: unknown }) => <output>{JSON.stringify(settings ?? 'de fábrica')}</output>,
+}))
 vi.mock('../components/EditTeamMemberForm', () => ({ default: () => null }))
 vi.mock('../components/InviteTeamMemberForm', async () => {
   const { forwardRef } = await import('react')
@@ -162,6 +165,7 @@ afterEach(() => {
 
 beforeEach(() => {
   m.rol = 'OWNER'
+  m.leerSucursal.mockReset().mockResolvedValue({ data: {} })
   m.venueId = 'v1'
   m.modoMarcaBlanca = false
   m.marcaBlanca = false
@@ -507,5 +511,21 @@ describe('Personas: la pestaña sale del hash de la URL', () => {
     montar('/venues/demo/team#otra')
     await screen.findByText('Ana López')
     expect(screen.queryByText(textoAsistencia)).not.toBeInTheDocument()
+  })
+})
+
+// hz:025bca09:D3 (Codex r8 #2): sin la lectura de la sucursal, Asistencia enseñaba los valores de fábrica como si fueran los guardados, y
+// tocar uno lo guardaba encima del de verdad.
+describe('Equipo › Asistencia sin la lectura de la sucursal', () => {
+  it('no enseña los ajustes hasta leerlos; si falla, sale el aviso con «Reintentar»', async () => {
+    m.leerSucursal.mockRejectedValue(Object.assign(new Error('timeout of 15000ms exceeded'), { code: 'ECONNABORTED' }))
+    montar('/#asistencia')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar esta información')
+    expect(screen.queryByRole('status')).toBeNull()
+
+    m.leerSucursal.mockResolvedValue({ data: { settings: { attendanceEnabled: false } } })
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText('{"attendanceEnabled":false}')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

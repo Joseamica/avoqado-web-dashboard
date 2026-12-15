@@ -134,43 +134,22 @@ describe('AddressAutocomplete con «Información Básica» (hz:25800c00:D1)', ()
     await google.falla()
     expect(estaBuscando()).toBe(false)
     expect([campo().value, seGuardaria()]).toEqual(['Centrox', 'Centrox'])
+    expect(campo()).not.toHaveAttribute('readonly')
     expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'addDialog.fields.addressLookupFailed' }))
     expect(elegida).not.toHaveBeenCalled()
   })
 
-  it('lo que se le agrega mientras contesta («, local 3») se queda, con la ciudad y el CP de la sugerencia', async () => {
+  it('mientras Google contesta el campo espera: nada de lo tecleado queda con la ciudad y el CP de antes; después se puede agregar', async () => {
     render(<Campo />)
     const google = await elegir()
+    expect(campo()).toHaveAttribute('readonly')
     await userEvent.type(campo(), ', local 3')
-    expect(estaBuscando()).toBe(true)
+    expect([campo().value, seGuardaria()]).toEqual(['Reforma 12, CDMX', 'Centrox'])
     await google.contesta('Reforma 12, 44100 Guadalajara')
-    await waitFor(() => expect(estaBuscando()).toBe(false))
-    expect(elegida).toHaveBeenCalledWith(
-      expect.objectContaining({ address: 'Reforma 12, CDMX, local 3', city: 'Guadalajara', zipCode: '44100' }),
-    )
-    expect(campo().value).toBe('Reforma 12, CDMX, local 3')
-  })
-
-  it('si se le agregó algo y Google falla, tampoco queda la calle nueva con el CP de antes', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    render(<Campo />)
-    const google = await elegir()
+    await waitFor(() => expect(campo()).not.toHaveAttribute('readonly'))
     await userEvent.type(campo(), ', local 3')
-    expect(seGuardaria()).toBe('Centrox')
-    await google.falla()
-    expect([campo().value, seGuardaria()]).toEqual(['Centrox', 'Centrox'])
-    expect(h.toast).toHaveBeenCalledTimes(1)
-  })
-
-  it('escribir otra dirección mientras contesta la deja sin efecto', async () => {
-    render(<Campo />)
-    const google = await elegir()
-    await userEvent.clear(campo())
-    await userEvent.type(campo(), 'Juárez 5')
-    expect(estaBuscando()).toBe(false)
-    await google.contesta('Reforma 12, 44100 Guadalajara')
-    expect(elegida).not.toHaveBeenCalled()
-    expect([campo().value, seGuardaria()]).toEqual(['Juárez 5', 'Juárez 5'])
+    expect(seGuardaria()).toBe('Reforma 12, 44100 Guadalajara, local 3')
+    expect(elegida).toHaveBeenCalledTimes(1)
   })
 
   it('«Cancelar» no la revive cuando contesta', async () => {
@@ -182,14 +161,15 @@ describe('AddressAutocomplete con «Información Básica» (hz:25800c00:D1)', ()
     expect([campo().value, seGuardaria()]).toEqual(['Centro', 'Centro'])
   })
 
-  it('la respuesta de la primera sugerencia no pisa ni libera la segunda', async () => {
+  it('la respuesta de una sugerencia cancelada no pisa ni libera la siguiente', async () => {
     render(<Campo />)
     const primera = await elegir()
-    await userEvent.clear(campo())
+    await userEvent.click(screen.getByText('cancelar'))
     const segunda = await elegir()
     await primera.contesta('Reforma 12, VIEJA')
     expect(elegida).not.toHaveBeenCalled()
     expect(estaBuscando()).toBe(true)
+    expect(campo()).toHaveAttribute('readonly')
     await segunda.contesta('Reforma 12, NUEVA')
     await waitFor(() => expect(campo().value).toBe('Reforma 12, NUEVA'))
     expect(estaBuscando()).toBe(false)
