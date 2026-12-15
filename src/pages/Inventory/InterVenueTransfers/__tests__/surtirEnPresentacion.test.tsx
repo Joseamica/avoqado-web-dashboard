@@ -5,7 +5,7 @@
  * pantalla queda como estaba.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -116,7 +116,7 @@ function pintar(pantalla: ReactNode) {
 }
 
 beforeEach(() => {
-  red.venue = { ...red.venue, id: 'cedis' }
+  red.venue = { ...red.venue, id: 'cedis', timezone: 'America/Mexico_City' }
   red.lecturas = []
   red.envios = []
   red.fallo = null
@@ -177,7 +177,11 @@ describe('Nuevo traslado en caja o cono', () => {
     fireEvent.change(screen.getByLabelText(`${f.quantity} (cono)`), { target: { value: '2' } })
     fireEvent.change(screen.getAllByLabelText(f.area)[1], { target: { value: 'Cocina' } })
     expect(screen.getByText(f.noPrice)).toBeInTheDocument()
-    enviar()
+    // Dos clics en el mismo instante: un solo traslado.
+    act(() => {
+      enviar()
+      enviar()
+    })
 
     await waitFor(() => expect(red.envios).toHaveLength(1))
     expect(JSON.parse(JSON.stringify(red.envios[0].cuerpo.items))).toEqual([
@@ -188,6 +192,7 @@ describe('Nuevo traslado en caja o cono', () => {
         presentationName: 'caja',
         presentationQuantity: 3,
         presentationFactor: 21.96,
+        presentationPrice: 600,
       },
       {
         sourceRawMaterialId: 'huevo-c',
@@ -196,6 +201,7 @@ describe('Nuevo traslado en caja o cono', () => {
         presentationName: 'cono',
         presentationQuantity: 2,
         presentationFactor: 1.83,
+        presentationPrice: null,
       },
     ])
     await waitFor(() => expect(creado).toHaveBeenCalled())
@@ -326,7 +332,10 @@ describe('Despachar y recibir lo que se contó en cajas', () => {
     const ventana = await abrir(a.dispatch)
     fireEvent.click(ventana.getByRole('button', { name: 'Contar en kg' }))
     expect(ventana.getByLabelText(`${f.quantity} (kg)`)).toHaveValue(65.88)
-    fireEvent.click(ventana.getByRole('button', { name: a.confirm }))
+    act(() => {
+      fireEvent.click(ventana.getByRole('button', { name: a.confirm }))
+      fireEvent.click(ventana.getByRole('button', { name: a.confirm }))
+    })
     await waitFor(() => expect(red.envios).toHaveLength(1))
     expect(JSON.parse(JSON.stringify(red.envios[0].cuerpo.items))).toEqual([{ itemId: 'i1', quantity: 65.88 }])
   })
@@ -354,6 +363,23 @@ describe('Despachar y recibir lo que se contó en cajas', () => {
       { itemId: 'i1', presentationQuantity: 2 },
       { itemId: 'i2', quantity: 20 },
     ])
+  })
+
+  // Codex r2 #1 y #5: lo que se enseña es lo que se va a registrar, y un renglón de cajas recibido en kilos dice su unidad.
+  it('la última pieza dice los kilos que de verdad faltan, y lo recibido en kilos lleva «kg»', async () => {
+    red.venue = { ...red.venue, id: 'tienda' }
+    const pieza = { ...salio, presentationName: 'pieza', presentationFactor: '1.000400' }
+    red.respuestas = {
+      '/t1': traslado('PARTIALLY_RECEIVED', [
+        renglon({ ...pieza, quantityDispatched: '2.001', quantityReceived: '1.000', presentationQuantityReceived: '1', presentationQuantityPending: '1' }),
+        renglon({ ...salio, id: 'i2', quantityReceived: '50.500', presentationQuantityReceived: null, presentationQuantityPending: null }),
+      ]),
+    }
+    const ventana = await abrir(a.receive)
+    expect(ventana.getByText('= 1.001 kg')).toBeInTheDocument()
+    expect(ventana.getByText('Pendiente: 1 pieza')).toBeInTheDocument()
+    expect(ventana.getByText('Pendiente: 15.38 kg')).toBeInTheDocument()
+    expect(screen.getByText('50.5 kg')).toBeInTheDocument()
   })
 
   it('el detalle dice cajas, kilos, importe y total; con un renglón sin precio el total se dice parcial', async () => {
@@ -417,6 +443,15 @@ describe('Surtido por área', () => {
     expect(screen.getAllByText(f.noPrice)).toHaveLength(2)
     expect(screen.getByText(es.interVenueTransfers.detail.partialTotal)).toBeInTheDocument()
 
+    fireEvent.click(screen.getByRole('button', { name: 'fechas' }))
+    await waitFor(() => expect(red.lecturas.at(-1)).toMatch(/supplied-by-area\?from=2026-12-01&to=2026-12-10$/))
+  })
+
+  // Codex r2 #10: con esa zona los días salían nulos y el SERVIDOR contestaba los últimos 30.
+  it('con una zona guardada que no existe pide igual los días elegidos', async () => {
+    red.venue = { ...red.venue, timezone: 'GMT-6' }
+    red.respuestas = { '/supplied-by-area': { totalAmount: null, missingPrice: false, areas: [] } }
+    pintar(<SurtidoPorArea />)
     fireEvent.click(screen.getByRole('button', { name: 'fechas' }))
     await waitFor(() => expect(red.lecturas.at(-1)).toMatch(/supplied-by-area\?from=2026-12-01&to=2026-12-10$/))
   })

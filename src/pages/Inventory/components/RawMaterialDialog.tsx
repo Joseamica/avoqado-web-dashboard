@@ -1275,6 +1275,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             rawMaterialId={rawMaterial.id}
             baseUnit={selectedUnit}
             canEdit={can('inventory:update')}
+            conPrecio={rawMaterial.storageLocation !== undefined}
           />
         )}
 

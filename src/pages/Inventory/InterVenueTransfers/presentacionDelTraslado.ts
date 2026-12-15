@@ -40,12 +40,13 @@ export function renglonDelAlta(
     notes: item.notes || undefined,
   }
   if (!item.presentationName || item.presentationName === EN_LA_UNIDAD) return { ...comun, quantity: item.quantity }
-  const factor = presentaciones?.find(p => p.name === item.presentationName)?.factorToBase
+  // Lo que la persona está viendo va de testigo: si la equivalencia o el precio ya cambiaron, el SERVIDOR avisa y no crea el traslado.
+  const vista = presentaciones?.find(p => p.name === item.presentationName)
   return {
     ...comun,
     presentationName: item.presentationName,
     presentationQuantity: item.quantity,
-    ...(factor === undefined ? {} : { presentationFactor: Number(factor) }),
+    ...(vista && { presentationFactor: Number(vista.factorToBase), presentationPrice: vista.transferPrice == null ? null : Number(vista.transferPrice) }),
   }
 }
 

@@ -333,7 +333,7 @@ const CASOS: Caso[] = [
   },
   {
     nombre: 'Presentaciones del insumo',
-    ui: () => <RawMaterialPresentationsSection venueId="v1" rawMaterialId="rm1" baseUnit="PIECE" canEdit />,
+    ui: () => <RawMaterialPresentationsSection venueId="v1" rawMaterialId="rm1" baseUnit="PIECE" canEdit conPrecio={false} />,
     lectura: /raw-materials\/rm1\/presentations/,
     guardar: () => {
       toca(boton('presentations.add'))

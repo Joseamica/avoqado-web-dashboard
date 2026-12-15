@@ -40,6 +40,8 @@ interface Props {
   /** Unidad base del insumo (KILOGRAM, PIECE…) — todo se contabiliza aquí. */
   baseUnit: string
   canEdit: boolean
+  /** El SERVIDOR ya guarda el precio de surtido. Si todavía no, el campo no sale, para no tirar lo que se escriba. */
+  conPrecio: boolean
 }
 
 /**
@@ -53,7 +55,7 @@ interface Props {
 /** El empaque vacío o el precio guardado (la base los manda como texto decimal), o `undefined` si no tiene. */
 const numeroGuardado = (v: string | number | null | undefined) => (v == null ? undefined : Number(v))
 
-export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUnit, canEdit }: Props) {
+export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUnit, canEdit, conPrecio }: Props) {
   const { t } = useTranslation('inventory')
   const queryClient = useQueryClient()
   const { toast } = useToast()
@@ -99,8 +101,6 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
 
   const unitLabel = useMemo(() => t(`units.${baseUnit}`, { defaultValue: baseUnit }), [baseUnit, t])
   const porPeso = UNIDADES_DE_PESO.has(baseUnit)
-  // Un SERVIDOR que todavía no guarda el precio no lo manda: el campo no sale, para no tirar lo que se escriba.
-  const conPrecio = (saved ?? []).every(p => p.transferPrice !== undefined)
 
   const isDirty = useMemo(() => {
     const current = rows.map(r => `${r.name.trim()}:${r.factorToBase ?? ''}:${r.tareWeight ?? ''}:${r.transferPrice ?? ''}`).join('|')

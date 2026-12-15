@@ -39,6 +39,7 @@ describe('surtir en presentación', () => {
       presentationName: 'caja',
       presentationQuantity: 3,
       presentationFactor: 21.96,
+      presentationPrice: 600,
     })
   })
 

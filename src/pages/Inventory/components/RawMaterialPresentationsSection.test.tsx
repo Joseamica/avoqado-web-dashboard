@@ -35,11 +35,11 @@ const caja = (tareWeight: string | null) => ({
   isDefaultOut: false,
 })
 
-function pinta(baseUnit: string) {
+function pinta(baseUnit: string, conPrecio = false) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <RawMaterialPresentationsSection venueId="v1" rawMaterialId="rm1" baseUnit={baseUnit} canEdit />
+      <RawMaterialPresentationsSection venueId="v1" rawMaterialId="rm1" baseUnit={baseUnit} canEdit conPrecio={conPrecio} />
     </QueryClientProvider>,
   )
 }
@@ -123,7 +123,7 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
 
   it('enseña el guardado, manda el nuevo y vacío lo quita', async () => {
     getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: '600.00' }])
-    pinta('KILOGRAM')
+    pinta('KILOGRAM', true)
     await waitFor(() => expect(campoDePrecio()).toHaveValue(600))
     getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: '845.50' }])
     fireEvent.change(campoDePrecio(), { target: { value: '845.5' } })
@@ -140,11 +140,19 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
 
   it.each(['-1', '600.555'])('%s no deja guardar y dice por qué', async malo => {
     getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: null }])
-    pinta('PIECE')
+    pinta('PIECE', true)
     await waitFor(() => expect(campoDePrecio()).toHaveValue(null))
     fireEvent.change(campoDePrecio(), { target: { value: malo } })
     expect(screen.getByText('El precio de surtido de "caja" debe ser 0 o más, con hasta 2 decimales')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: es.presentations.save })).toBeDisabled()
+  })
+
+  // Codex r2 #6: con la lista vacía nada decía si el SERVIDOR lo guarda; ahora lo dice el insumo.
+  it('la PRIMERA presentación ya se puede crear con su precio', async () => {
+    getPresentations.mockResolvedValue([])
+    pinta('PIECE', true)
+    fireEvent.click(await screen.findByRole('button', { name: es.presentations.add }))
+    expect(campoDePrecio()).toHaveValue(null)
   })
 
   it('con un SERVIDOR que todavía no lo guarda, ni sale ni se manda', async () => {

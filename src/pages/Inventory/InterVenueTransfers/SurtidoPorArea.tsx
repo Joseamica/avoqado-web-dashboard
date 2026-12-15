@@ -13,7 +13,7 @@ import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { motivoDelError } from '@/lib/motivoDelError'
 import { interVenueTransferService } from '@/services/interVenueTransfer.service'
-import { getLast30Days } from '@/utils/datetime'
+import { getLast30Days, zonaValida } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 
 /**
@@ -24,7 +24,7 @@ export function SurtidoPorArea() {
   const { t, i18n } = useTranslation('inventory')
   const { getShortLabel } = useUnitTranslation()
   const { venue, venueId } = useCurrentVenue()
-  const zona = venue?.timezone ?? 'America/Mexico_City'
+  const zona = zonaValida(venue?.timezone)
   const [rango, setRango] = useState(() => getLast30Days(zona))
   const from = fechaDelNegocio(rango.from, zona).toISODate()!
   const to = fechaDelNegocio(rango.to, zona).toISODate()!

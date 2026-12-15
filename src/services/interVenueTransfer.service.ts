@@ -156,8 +156,8 @@ export interface CreateInterVenueTransferInput {
       notes?: string
     } & (
       | { quantity: number }
-      /** `presentationFactor`: la equivalencia que vio quien capturó; si ya cambió, el SERVIDOR contesta 409 `PRESENTATION_CHANGED`. */
-      | { presentationName: string; presentationQuantity: number; presentationFactor?: number }
+      /** Equivalencia y precio que vio quien capturó (`null` = sin precio): si algo ya cambió, el SERVIDOR contesta 409 `PRESENTATION_CHANGED`. */
+      | { presentationName: string; presentationQuantity: number; presentationFactor?: number; presentationPrice?: number | null }
     )
   >
 }

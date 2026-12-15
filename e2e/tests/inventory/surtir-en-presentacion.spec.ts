@@ -117,7 +117,7 @@ test('arma 3 cajas para un área, salen 2, y el detalle y la lista cambian sin r
 
   await expect(page.getByText('TR-E2E-0001').first()).toBeVisible()
   expect(envios[0].cuerpo.items[0]).toMatchObject({
-    presentationName: 'caja', presentationQuantity: 3, presentationFactor: 21.96, destinationArea: 'Cocina',
+    presentationName: 'caja', presentationQuantity: 3, presentationFactor: 21.96, presentationPrice: 600, destinationArea: 'Cocina',
   })
   expect(envios[0].cuerpo.items[0]).not.toHaveProperty('quantity')
   await expect(page.getByRole('button', { name: 'Descargar remisión' })).toHaveCount(0)

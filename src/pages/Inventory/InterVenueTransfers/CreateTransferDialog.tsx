@@ -19,6 +19,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { useUnaALaVez } from '@/pages/Organization/CelularesDePromotores/ayudantes'
 import { getRawMaterialPresentations, rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import {
   interVenueTransferService,
@@ -143,7 +144,8 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
     queryFn: () => interVenueTransferService.destinationAreas(venueId!, destinationVenueId!),
     enabled: open && !!venueId && !!destinationVenueId,
   })
-  // Un SERVIDOR sin la ruta contesta 400 o 404: tampoco sabría guardar el área. Cualquier otro fallo sólo quita las sugerencias.
+  // Un SERVIDOR sin la ruta contesta 400 o 404: tampoco sabría guardar el área, y mientras no contesta no se ofrece. Cualquier otro fallo
+  // sólo quita las sugerencias.
   const sinArea = [400, 404].includes((areasQuery.error as { response?: { status?: number } } | null)?.response?.status ?? 0)
 
   const pesos = useMemo(
@@ -192,6 +194,8 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
     },
   })
 
+  // Dos clics seguidos hacían dos traslados: `disabled` llega un instante tarde (hz:5e629f81:D4, visto en el navegador).
+  const unaALaVez = useUnaALaVez()
   const submit = form.handleSubmit(values => {
     let compatible = true
     values.items.forEach((item, index) => {
@@ -209,7 +213,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
         compatible = false
       }
     })
-    if (compatible) createMutation.mutate(values)
+    if (compatible) void unaALaVez(() => createMutation.mutateAsync(values))
   })
 
   const counterpartLabel = mode === 'PULL' ? t('interVenueTransfers.form.sourceVenue') : t('interVenueTransfers.form.destinationVenue')
@@ -445,7 +449,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                         </p>
                       )}
                     </div>
-                    {!sinArea && (
+                    {!sinArea && !areasQuery.isLoading && (
                       <div className="space-y-2">
                         <Label htmlFor={`transfer-area-${index}`}>{t('interVenueTransfers.form.area')}</Label>
                         <Input

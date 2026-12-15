@@ -1608,7 +1608,7 @@
       "varianceReason": "Variance type",
       "confirm": "Confirm",
       "back": "Back",
-      "available": "Available: {{quantity}}",
+      "available": "Pending: {{quantity}}",
       "remission": "Download delivery note"
     },
     "confirm": {

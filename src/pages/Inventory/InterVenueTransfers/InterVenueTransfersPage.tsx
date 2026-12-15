@@ -137,11 +137,14 @@ export default function InterVenueTransfersPage() {
         </div>
 
         <Tabs value={tab} onValueChange={setTab}>
+          {/* En un celular las tres pestañas no caben: se deslizan ellas, no la pantalla entera. */}
+          <div className="overflow-x-auto">
           <TabsList className="rounded-full" data-tour="inter-venue-transfer-tabs">
             <TabsTrigger value="transfers" className="rounded-full">{t('interVenueTransfers.tabs.transfers')}</TabsTrigger>
             <TabsTrigger value="consolidated" className="rounded-full">{t('interVenueTransfers.tabs.consolidated')}</TabsTrigger>
             <TabsTrigger value="supplied" className="rounded-full">{t('interVenueTransfers.tabs.supplied')}</TabsTrigger>
           </TabsList>
+          </div>
 
           {tab !== 'supplied' && <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
             <div className="relative min-w-64 flex-1">

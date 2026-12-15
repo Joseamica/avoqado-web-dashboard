@@ -1608,7 +1608,7 @@
       "varianceReason": "Tipo de diferencia",
       "confirm": "Confirmar",
       "back": "Volver",
-      "available": "Disponible: {{quantity}}",
+      "available": "Pendiente: {{quantity}}",
       "remission": "Descargar remisión"
     },
     "confirm": {

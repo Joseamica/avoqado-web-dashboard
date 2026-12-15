@@ -13,6 +13,7 @@ import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { esFolioDeOtraOperacion, llaveNueva } from '@/lib/llaveDeEnvio'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useUnaALaVez } from '@/pages/Organization/CelularesDePromotores/ayudantes'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -257,12 +258,12 @@ function OperationDialog({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="font-medium">{item.sourceRawMaterial.name}</p>
-                    <p className="text-sm text-muted-foreground">{item.sourceRawMaterial.sku} · {item.unit}</p>
+                    <p className="text-sm text-muted-foreground">{item.sourceRawMaterial.sku}</p>
                     {kind === 'dispatch' && item.sourceRawMaterial.storageLocation && (
                       <p className="text-sm text-muted-foreground">{t('interVenueTransfers.detail.storageLocation', { location: item.sourceRawMaterial.storageLocation })}</p>
                     )}
                   </div>
-                  <span className="text-sm text-muted-foreground">{t('interVenueTransfers.actions.available', { quantity: available })}</span>
+                  <span className="text-sm text-muted-foreground">{t('interVenueTransfers.actions.available', { quantity: `${available} ${enPresentacion ? item.presentationName : unidad}` })}</span>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="space-y-2">
@@ -286,7 +287,7 @@ function OperationDialog({
                     </div>
                     <Input id={`${kind}-quantity-${index}`} type="number" min={kind === 'dispatch' ? '0.001' : '0'} max={available} step="0.001" {...form.register(`items.${index}.quantity`)} />
                     {enPresentacion && cantidad > 0 && (
-                      <p className="text-xs text-muted-foreground">= {enLaUnidad(cantidad, Number(item.presentationFactor))} {unidad}</p>
+                      <p className="text-xs text-muted-foreground">= {cantidad === presentaciones ? enUnidad : enLaUnidad(cantidad, Number(item.presentationFactor))} {unidad}</p>
                     )}
                     {form.formState.errors.items?.[index]?.quantity && <p className="text-sm text-destructive">{form.formState.errors.items[index]?.quantity?.message}</p>}
                   </div>
@@ -446,6 +447,10 @@ export default function InterVenueTransferDetailPage() {
     },
   })
 
+  // `disabled` llega un instante tarde: dos clics seguidos mandaban dos (hz:5e629f81:D4, visto en el navegador).
+  const unaALaVez = useUnaALaVez()
+  const mandar = (accion: Parameters<typeof actionMutation.mutateAsync>[0]) => void unaALaVez(() => actionMutation.mutateAsync(accion))
+
   const remissionMutation = useMutation({
     networkMode: 'always',
     mutationFn: () => interVenueTransferService.remission(venueId!, transferId!),
@@ -496,7 +501,7 @@ export default function InterVenueTransferDetailPage() {
   const totalParcial = transfer.items.some(item => item.amount == null)
   const celdaDeCantidad = (item: InterVenueTransferItem, cuantas: string | null | undefined, base: string) => {
     const presentaciones = presentacionesQueCuadran(item, cuantas, base)
-    if (presentaciones === null) return base
+    if (presentaciones === null) return item.presentationName && Number(base) > 0 ? `${Number(base)} ${getShortLabel(item.unit)}` : base
     return (
       <>
         <p>{presentaciones} {item.presentationName}</p>
@@ -533,7 +538,7 @@ export default function InterVenueTransferDetailPage() {
             )}
             {isSource && transfer.status === 'REQUESTED' && (
               <PermissionGate permission="inventory-transfers:approve">
-                <Button onClick={() => actionMutation.mutate({ kind: 'approve' })} disabled={actionMutation.isPending}>
+                <Button onClick={() => mandar({ kind: 'approve' })} disabled={actionMutation.isPending}>
                   <Check className="mr-2 h-4 w-4" />{t('interVenueTransfers.actions.approve')}
                 </Button>
                 <Button variant="destructive" onClick={() => setDecision('reject')} disabled={actionMutation.isPending}>
@@ -587,13 +592,13 @@ export default function InterVenueTransferDetailPage() {
                   <TableRow key={item.id}>
                     <TableCell>
                       <p className="font-medium">{item.sourceRawMaterial.name}</p>
-                      <p className="text-xs text-muted-foreground">{item.sourceRawMaterial.sku} → {item.destinationRawMaterial.sku} · {item.unit}</p>
+                      <p className="text-xs text-muted-foreground">{item.sourceRawMaterial.sku} → {item.destinationRawMaterial.sku} · {getShortLabel(item.unit)}</p>
                       {item.dispatchShortfallReason && <p className="mt-1 text-xs text-muted-foreground">{item.dispatchShortfallReason}</p>}
                     </TableCell>
                     <TableCell>{celdaDeCantidad(item, item.presentationQuantityRequested, item.quantityRequested)}</TableCell>
                     <TableCell>{celdaDeCantidad(item, item.presentationQuantityDispatched, item.quantityDispatched)}</TableCell>
                     <TableCell>{celdaDeCantidad(item, item.presentationQuantityReceived, item.quantityReceived)}</TableCell>
-                    <TableCell>{item.quantityVarianceResolved}</TableCell>
+                    <TableCell>{celdaDeCantidad(item, null, item.quantityVarianceResolved)}</TableCell>
                     {conImporte && (
                       <TableCell className="text-right">
                         {item.amount == null ? t('interVenueTransfers.form.noPrice') : (
@@ -673,7 +678,7 @@ export default function InterVenueTransferDetailPage() {
             open
             pending={actionMutation.isPending}
             onClose={() => setDecision(null)}
-            onSubmit={reason => actionMutation.mutate({ kind: decision, reason })}
+            onSubmit={reason => mandar({ kind: decision, reason })}
           />
         )}
         {operation && (
@@ -683,7 +688,7 @@ export default function InterVenueTransferDetailPage() {
             open
             pending={actionMutation.isPending}
             onClose={() => abrirVentana(null)}
-            onSubmit={envio => actionMutation.mutate({ kind: operation, ...envio, ventana: ventanaRef.current })}
+            onSubmit={envio => mandar({ kind: operation, ...envio, ventana: ventanaRef.current })}
           />
         )}
         <AlertDialog open={!!repetida} onOpenChange={abierta => !abierta && setRepetida(null)}>
@@ -716,7 +721,7 @@ export default function InterVenueTransferDetailPage() {
                   if (!repetida) return
                   const envio = repetida.envio
                   setRepetida(null)
-                  actionMutation.mutate({ kind: 'receive', ...envio, confirmarRepetida: true })
+                  mandar({ kind: 'receive', ...envio, confirmarRepetida: true })
                 }}
               >
                 {t('interVenueTransfers.repeated.confirm')}
