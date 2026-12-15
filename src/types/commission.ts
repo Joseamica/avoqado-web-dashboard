@@ -224,6 +224,8 @@ export interface PaymentCommission {
   status: string
   calculatedAt: string
   configName: string
+  /** Cada comisión del cobro; los demás campos son la suma. Falta con un SERVIDOR anterior a hz:b315a89d:D2. */
+  breakdown?: Omit<PaymentCommission, 'breakdown'>[]
 }
 
 // ============================================
