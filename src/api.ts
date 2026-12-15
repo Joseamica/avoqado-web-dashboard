@@ -7,6 +7,15 @@ let isServerReachable = true
 const listeners: Set<() => void> = new Set()
 
 const notifyListeners = () => listeners.forEach(fn => fn())
+// Guardados que el servidor ya aceptó (cualquier POST/PUT/PATCH/DELETE con respuesta 2xx). Para lo que se calcula de otros datos y
+// tiene que contarse otra vez cuando termina un guardado, venga de donde venga (hz:0f68e878:D1, Codex r8 #1 y r9 #1).
+const alGuardar: Set<() => void> = new Set()
+export const subscribeToGuardados = (listener: () => void) => {
+  alGuardar.add(listener)
+  return () => {
+    alGuardar.delete(listener)
+  }
+}
 
 window.addEventListener('online', () => {
   isOnline = true
@@ -152,6 +161,7 @@ api.interceptors.response.use(
       isServerReachable = true
       notifyListeners()
     }
+    if (!['get', 'head', 'options'].includes((response.config?.method ?? 'get').toLowerCase())) alGuardar.forEach(fn => fn())
     return response
   },
   async error => {

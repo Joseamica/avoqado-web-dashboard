@@ -24,11 +24,18 @@ import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueDateTime } from '@/utils/datetime'
 import { Currency } from '@/utils/currency'
-import { useCfdis, useConsultarCancelacion, useDownloadCfdiFile, useExtraccionesPendientes } from '@/hooks/use-cfdi'
+import {
+  useCfdis,
+  useConsultarCancelacion,
+  useDownloadCfdiFile,
+  useExtraccionesPendientes,
+  useProductosSinClaveSat,
+} from '@/hooks/use-cfdi'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import type { Cfdi, CfdiFlow } from '@/services/cfdi.service'
 import { CancelCfdiDialog } from './components/CancelCfdiDialog'
 import { ExtraccionesPendientesAviso } from './components/ExtraccionesPendientesAviso'
+import { ProductosSinClaveAviso } from './components/ProductosSinClaveAviso'
 import { FaltaParaFacturarDialog } from './components/FaltaParaFacturarDialog'
 import { useFaltaParaFacturar } from './components/faltaParaFacturar'
 import { GlobalComplementariaDialog } from './components/GlobalComplementariaDialog'
@@ -216,6 +223,8 @@ export default function CfdiList() {
   const { data, isLoading } = listQuery
   // C3 (ola final, I-1): ventas sacadas de la global sin factura del cliente. Aviso accesorio: si no responde, no aparece.
   const { data: extraccionesPendientes } = useExtraccionesPendientes({ enabled: hasCfdi })
+  // hz:0f68e878:D1: si al volver de Menú la consulta falla, no se queda el número viejo en pantalla (Codex r5 #3).
+  const { data: productosSinClave, isError: productosSinClaveFallo } = useProductosSinClaveSat({ enabled: hasCfdi })
   const download = useDownloadCfdiFile()
   // C2 · T10 ronda 1 (I-1): «Consultar estado» manda `soloConsultar`: el servidor SÓLO consulta (nunca anota ni envía un intento nuevo).
   const { mutate: consultarCancelacion, isPending: consultando } = useConsultarCancelacion()
@@ -474,6 +483,13 @@ export default function CfdiList() {
 
         {hasCfdi && extraccionesPendientes && (
           <ExtraccionesPendientesAviso total={extraccionesPendientes.total} enProceso={extraccionesPendientes.enProceso} />
+        )}
+        {hasCfdi && !productosSinClaveFallo && productosSinClave && productosSinClave.total > 0 && (
+          <ProductosSinClaveAviso
+            datos={productosSinClave}
+            puedeEditarMenu={can('menu:read') && can('menu:update')}
+            basePath={fullBasePath}
+          />
         )}
 
         <DataTable
