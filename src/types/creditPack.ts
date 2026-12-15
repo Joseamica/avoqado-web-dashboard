@@ -4,7 +4,8 @@ export type CreditTransactionType = 'PURCHASE' | 'REDEEM' | 'EXPIRE' | 'REFUND' 
 export interface CreditPackItem {
 	id: string
 	productId: string
-	product: { id: string; name: string; type: string; price: number; imageUrl?: string; duration?: number }
+	/** hz:3a184f5b:D5: `allowCreditRedemption`, `deletedAt` y `active` llegan en la lista del panel (no en otras respuestas). */
+	product: { id: string; name: string; type: string; price: number; imageUrl?: string; duration?: number; allowCreditRedemption?: boolean; deletedAt?: string | null; active?: boolean }
 	/** Un renglón Ilimitado trae 99,999 por dentro: nunca se enseña (D679). */
 	quantity: number
 	unlimited?: boolean
@@ -30,6 +31,8 @@ export interface CreditPack {
 	/** Etiqueta destacada que sale arriba del paquete en la página de reservas. */
 	badgeText?: string | null
 	badgeIcon?: CreditPackBadgeIcon | null
+	/** hz:3a184f5b:D5: clases que hoy impiden venderlo (inactivas, borradas o sin «Acepta paquetes»). Vacío o ausente = se vende. */
+	clasesSinPaquetes?: string[]
 	createdAt: string
 	updatedAt: string
 }

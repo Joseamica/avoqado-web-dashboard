@@ -22,6 +22,7 @@ import { productWizardApi, type ProductType } from '@/services/inventory.service
 import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
 import { includesNormalized } from '@/lib/utils'
+import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
 interface ServiceFormData {
   name: string
@@ -261,6 +262,9 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
+      // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
+      // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
+      queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
       toast({
         title: t('services.toasts.saved'),
         description: t('services.toasts.createdDesc'),
@@ -590,6 +594,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                       <div className="space-y-0.5">
                         <p className="text-sm font-medium">{t('products.detail.allowCreditRedemption')}</p>
                         <p className="text-xs text-muted-foreground">{t('products.detail.allowCreditRedemptionDesc')}</p>
+                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
                       </div>
                       <Switch checked={field.value} onCheckedChange={field.onChange} />
                     </div>
