@@ -918,7 +918,7 @@ function TeamsContent() {
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 mb-6">
         <div>
           <PageTitleWithInfo
             title={t('header.title')}
