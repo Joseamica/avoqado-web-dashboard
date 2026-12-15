@@ -4,6 +4,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import api from '@/api'
 import { useProductosSinClaveSat } from '../use-cfdi'
 
 const m = vi.hoisted(() => ({ pedir: vi.fn() }))
@@ -70,28 +71,47 @@ describe('useProductosSinClaveSat · salir con la consulta a medias (Codex r6 #1
     await waitFor(() => expect(segunda.result.current.data?.total).toBe(0))
   })
 
-  // Codex r8 #1: la DUEÑA toca «Guardar» en la categoría y, con «Guardando...» todavía en pantalla, toca la flecha. Facturación pedía
-  // el conteo antes de que el guardado llegara y se quedaba con «1 producto» aunque ya eran cero. Mientras haya un guardado en curso,
-  // el aviso espera y pide el conteo cuando termina.
-  it('con un guardado en curso espera a que termine y entonces pide el conteo', async () => {
+  // Codex r8 #1 y r9 #1: la DUEÑA toca «Guardar» (en la categoría o en el producto) y regresa con «Guardando...» todavía en pantalla.
+  // Facturación cuenta antes de que llegue el guardado («1 producto»). Cuando el guardado termina, el aviso vuelve a contar solo.
+  it('cuando termina un guardado con el aviso en pantalla, vuelve a contar', async () => {
     const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const envolver = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
     m.pedir.mockReset()
-    m.pedir.mockResolvedValue(conteo(0))
+    m.pedir.mockResolvedValueOnce(conteo(1)).mockResolvedValueOnce(conteo(0))
 
-    let terminarGuardado: (v: unknown) => void = () => {}
-    const guardado = cliente
+    const { result } = renderHook(() => useProductosSinClaveSat(), { wrapper: envolver })
+    await waitFor(() => expect(result.current.data?.total).toBe(1))
+
+    // Llega la respuesta del guardado de la clave (pasa por el cliente `api`, como todos los guardados del panel).
+    await api.put(
+      '/api/v1/dashboard/venues/v1/products/p1',
+      {},
+      { adapter: async config => ({ data: {}, status: 200, statusText: 'OK', headers: {}, config }) },
+    )
+    await waitFor(() => expect(result.current.data?.total).toBe(0))
+    expect(m.pedir).toHaveBeenCalledTimes(2)
+
+    // Una lectura no es un guardado: no vuelve a contar.
+    await api.get('/api/v1/dashboard/venues/v1/otra', {
+      adapter: async config => ({ data: {}, status: 200, statusText: 'OK', headers: {}, config }),
+    })
+    await new Promise(r => setTimeout(r, 30))
+    expect(m.pedir).toHaveBeenCalledTimes(2)
+  })
+
+  // Codex r9 #2: el arreglo de la r8 esperaba a que no hubiera NINGÚN envío en curso; uno que se quedaba colgado (la campana marcando
+  // avisos como leídos) dejaba el aviso sin salir para siempre. Un envío en curso ya no detiene el conteo.
+  it('un envío colgado de otra pantalla no detiene el aviso', async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const envolver = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    m.pedir.mockReset()
+    m.pedir.mockResolvedValue(conteo(1))
+    void cliente
       .getMutationCache()
-      .build(cliente, { mutationFn: () => new Promise(resolve => (terminarGuardado = resolve)) })
+      .build(cliente, { mutationFn: () => new Promise(() => {}) })
       .execute(undefined)
 
     const { result } = renderHook(() => useProductosSinClaveSat(), { wrapper: envolver })
-    await new Promise(r => setTimeout(r, 50))
-    expect(m.pedir).not.toHaveBeenCalled()
-
-    terminarGuardado({})
-    await guardado
-    await waitFor(() => expect(result.current.data?.total).toBe(0))
-    expect(m.pedir).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(result.current.data?.total).toBe(1))
   })
 })

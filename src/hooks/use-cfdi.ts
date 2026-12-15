@@ -11,7 +11,6 @@ import { useEffect, useRef, useState } from 'react'
 import {
   hashKey,
   useInfiniteQuery,
-  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -25,6 +24,7 @@ import { apiErrorDescription, textoDelServidor } from '@/utils/apiError'
 import { triggerDownload } from '@/utils/export'
 import { conDudaConocida, olvidarCancelacionEnDuda, recordarCancelacionEnDuda } from '@/pages/Cfdi/cfdiListFilters'
 import { DURACION_AVISO_LARGO_MS } from '@/pages/Cfdi/components/issueCfdiErrors'
+import { subscribeToGuardados } from '@/api'
 import { useCurrentVenue } from './use-current-venue'
 import { useToast } from './use-toast'
 import cfdiService, {
@@ -272,16 +272,24 @@ export function useExtraccionesPendientes(options?: { enabled?: boolean }) {
 export function useProductosSinClaveSat(options?: { enabled?: boolean }) {
   const { venueId } = useCurrentVenue()
   const enabled = options?.enabled ?? true
-  // Con un guardado en curso (la DUEÑA tocó la flecha con «Guardando...» en la categoría o el producto) se espera a que termine: si
-  // se contaba antes, el aviso se quedaba con el número de antes de guardar (Codex r8 #1). Al terminar se cuenta solo.
-  const guardando = useIsMutating() > 0
+  const queryClient = useQueryClient()
+  // La DUEÑA guarda la clave y regresa con «Guardando...» todavía en pantalla: el conteo de Facturación salía antes que el guardado y
+  // se quedaba con el número de antes (Codex r8 #1, r9 #1). Cuando termina cualquier guardado, el aviso que está en pantalla vuelve a
+  // contar. Sin el aviso montado no hay nada que contar (`gcTime: 0`).
+  useEffect(
+    () =>
+      subscribeToGuardados(() => {
+        void queryClient.invalidateQueries({ queryKey: ['cfdis', venueId, 'productos-sin-clave'] })
+      }),
+    [queryClient, venueId],
+  )
 
   return useQuery({
     queryKey: ['cfdis', venueId, 'productos-sin-clave'],
     // La señal deja que TanStack CANCELE la consulta al salir de Facturación: si no, al volver reusaba la que seguía en curso y el
     // aviso enseñaba el número de antes de guardar la clave (Codex r6 #1).
     queryFn: ({ signal }) => cfdiService.getProductosSinClaveSat(venueId!, signal),
-    enabled: !!venueId && enabled && !guardando,
+    enabled: !!venueId && enabled,
     retry: false,
     staleTime: 0,
     // Al salir de Facturación se olvida el número: al volver no se pinta el de la visita anterior mientras llega el de ahora
