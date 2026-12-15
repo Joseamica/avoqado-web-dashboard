@@ -442,8 +442,8 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(cuerpo(0)).toEqual({ heroImageUrl: 'https://x/h.png' })
   })
 
-  // Codex r20 #1: sin respuesta se le pregunta al SERVIDOR; si ya la tiene, quedó guardada (y la vista previa no dice «Todavía no se guarda»).
-  it('🔴 respuesta perdida al guardar la portada que SÍ quedó: sale «Portada guardada» y la vista previa se va', async () => {
+  // Codex r20 #1 y r21 #1: sin respuesta no se adivina; sale el error, la vista previa se cierra y se ve lo que tiene el SERVIDOR al releer.
+  it('🔴 respuesta perdida al guardar la portada que SÍ quedó: sale el error, la vista previa se cierra y se ve la que quedó', async () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
     await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
     h.put.mockImplementationOnce(async () => {
@@ -452,13 +452,13 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     })
     await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
     await act(async () => h.subidaLista!())
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.heroSavedTitle' })))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
     await waitFor(() => expect(screen.queryByText('edit.helpers.heroPending')).toBeNull())
-    expect(container.querySelector('img[src="https://x/imagen-nueva.png"]')).not.toBeNull()
-    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
+    await waitFor(() => expect(container.querySelector('img[src="https://x/imagen-nueva.png"]')).not.toBeNull())
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.heroSavedTitle' }))
   })
 
-  it('🔴 respuesta perdida y la portada NO quedó: sale el error y la vista previa se queda para volver a intentar', async () => {
+  it('🔴 respuesta perdida y la portada NO quedó: sale el error, la vista previa se cierra y se puede volver a subir', async () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
     await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
     h.put.mockImplementationOnce(async () => {
@@ -467,8 +467,9 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
     await act(async () => h.subidaLista!())
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
-    expect(screen.getByText('edit.helpers.heroPending')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'edit.actions.saveHero' })).toBeEnabled())
+    await waitFor(() => expect(screen.queryByText('edit.helpers.heroPending')).toBeNull())
+    expect(screen.getByRole('button', { name: 'edit.actions.uploadPhoto' })).toBeEnabled()
+    expect(container.querySelector('img[src="https://x/imagen-nueva.png"]')).toBeNull()
   })
 
   // Codex r20 #2: sin red no se queda esperando para mandarse al volver: falla y lo dice.
@@ -518,6 +519,39 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     h.acciones!.onSave()
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
     expect(cuerpo(1)).toMatchObject({ phone: '5599998888', website: 'https://dueno.mx' })
+  })
+
+  // Codex r21 #3: guardar el sitio mientras una imagen sigue en camino no regresa el sitio viejo ni lo deja como guardado.
+  it('🔴 guardar el sitio con una imagen en camino: al terminar todo, la ficha tiene el sitio nuevo y el siguiente «Guardar» lo conserva', async () => {
+    h.logo = 'https://x/logo.png'
+    await abrir(['venues:read', 'venues:edit-info'])
+    let soltarLogo: (v: { data: object }) => void = () => undefined
+    h.put.mockImplementationOnce(
+      () =>
+        new Promise(r => {
+          soltarLogo = v => {
+            h.logo = ''
+            r(v)
+          }
+        }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.removeLogo.confirm' }))
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    const sitio = screen.getByPlaceholderText('edit.placeholders.website') as HTMLInputElement
+    await userEvent.type(sitio, 'https://nuevo.mx')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    await act(async () => soltarLogo({ data: {} }))
+    await waitFor(() => expect(screen.queryByAltText('edit.logoAlt')).toBeNull())
+    await waitFor(() => expect(h.acciones!.isDirty).toBe(false))
+    expect(sitio.value).toBe('https://nuevo.mx')
+    const tel = screen.getByLabelText('telefono')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5599998888')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(3))
+    expect(cuerpo(2)).toMatchObject({ phone: '5599998888', website: 'https://nuevo.mx' })
   })
 
   // Codex r20 #4: si le quitan el permiso con la ventana abierta, el botón de confirmar se apaga.

@@ -21,7 +21,7 @@ import { Slider } from '@/components/ui/slider'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { ArrowLeft, ZoomIn, ZoomOut, RotateCcw, RotateCw } from 'lucide-react'
@@ -74,7 +74,8 @@ const redondearCoordenada = (texto: string) => Number(parseFloat(texto).toFixed(
 /**
  * Parada tras Codex r19 (`direccion.md`, regla del mercado): cada imagen se guarda sola, con su propio botón, como la marca en Square
  * (ventana y botón propios) y como el logo en develop; «Guardar» ya no la manda. Manda sólo su campo; mientras va, su botón está apagado
- * y un segundo toque no sale. Al contestar, la pantalla la muestra y relee para quedar como el SERVIDOR, también si la respuesta se perdió.
+ * y un segundo toque no sale. Lo que se ve es lo del SERVIDOR: la imagen recién guardada hasta que llega la relectura, y nada más
+ * (Codex r21: adivinar qué quedó tras un error, o retocar la copia de la sucursal, abría otros bordes). Sin red, falla y lo dice.
  */
 function useGuardarImagen(
   venueId: string | undefined,
@@ -83,26 +84,18 @@ function useGuardarImagen(
 ) {
   const queryClient = useQueryClient()
   const enCamino = useRef(false)
+  const [guardada, setGuardada] = useState<{ valor: string | null; desde: number } | null>(null)
   const clave = ['get-venue-data', venueId]
   const mutacion = useMutation({
-    // Codex r20 #2: sin red no se queda esperando callado para mandarse al volver; falla y lo dice.
-    networkMode: 'always',
+    networkMode: 'always', // Codex r20 #2: sin red no queda en espera para mandarse al volver
     mutationFn: async (valor: string | null) => {
-      // Una lectura vieja que siga en camino no regresa la imagen anterior después de guardar la nueva (onSettled relee).
+      // Una lectura vieja que siga en camino no regresa la imagen anterior (onSettled relee).
       await queryClient.cancelQueries({ queryKey: clave })
-      try {
-        await api.put(`/api/v1/dashboard/venues/${venueId}`, { [campo]: valor })
-      } catch (error: any) {
-        // Codex r20 #1: sin respuesta (no un rechazo), se pregunta al SERVIDOR; si ya la tiene, quedó guardada.
-        if (error?.response || !onlineManager.isOnline()) throw error
-        await queryClient.refetchQueries({ queryKey: clave })
-        const leida = queryClient.getQueryData<Record<string, unknown>>(clave)
-        if (!leida || (leida[campo] || null) !== valor) throw error
-      }
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, { [campo]: valor })
       return valor
     },
     onSuccess: valor => {
-      queryClient.setQueryData(clave, (v: any) => (v ? { ...v, [campo]: valor } : v))
+      setGuardada({ valor, desde: Date.now() })
       if (valor) avisos.guardada()
       else avisos.quitada()
     },
@@ -112,12 +105,15 @@ function useGuardarImagen(
       queryClient.invalidateQueries({ queryKey: clave })
     },
   })
-  const guardar = (valor: string | null, alTerminar?: (ok: boolean) => void) => {
+  const guardar = (valor: string | null, alTerminar?: () => void) => {
     if (enCamino.current) return // doble toque: el botón todavía no se apaga en el mismo instante
     enCamino.current = true
-    mutacion.mutate(valor, { onSuccess: () => alTerminar?.(true), onError: () => alTerminar?.(false) })
+    mutacion.mutate(valor, { onSettled: () => alTerminar?.() })
   }
-  return { guardar, ocupado: mutacion.isPending }
+  /** La que se ve: la recién guardada, hasta que llega una lectura del SERVIDOR posterior al guardado. */
+  const visible = (delServidor: string | null, leidaEn: number) =>
+    guardada && leidaEn < guardada.desde ? guardada.valor : delServidor
+  return { guardar, visible, ocupado: mutacion.isPending }
 }
 
 function ContactImagesSkeleton() {
@@ -198,14 +194,14 @@ export default function ContactImages() {
   const errorDeImagen = (error: any) =>
     toast({
       title: t('edit.toast.imageSaveErrorTitle', { defaultValue: 'No se pudo guardar la imagen' }),
-      description: error?.response?.data?.message || t('edit.toast.imageSaveErrorDesc', { defaultValue: 'Revisa tu conexión e intenta de nuevo.' }),
+      description: error?.response?.data?.message || t('edit.toast.imageSaveErrorDesc', { defaultValue: 'Revisa cómo quedó y vuelve a intentarlo.' }),
       variant: 'destructive',
     })
   const guardarLogo = useGuardarImagen(venueId, 'logo', {
     guardada: () =>
       toast({
         title: t('edit.toast.logoSavedTitle', { defaultValue: 'Logo guardado' }),
-        description: t('edit.toast.logoSavedDesc', { defaultValue: 'Ya sale en tus tickets.' }),
+        description: t('edit.toast.logoSavedDesc', { defaultValue: 'El logo de tu sucursal ya quedó guardado.' }),
       }),
     quitada: () =>
       toast({
@@ -231,8 +227,8 @@ export default function ContactImages() {
   // Logo upload + crop with rotation
   const [uploading, setUploading] = useState(false)
   // El logo y la portada que se ven son los de la sucursal: se guardan solos (parada tras Codex r19).
-  const imageUrl: string | null = venue?.logo || null
-  const portada: string = venue?.heroImageUrl || ''
+  const imageUrl: string | null = guardarLogo.visible(venue?.logo || null, venueQuery.dataUpdatedAt) || null
+  const portada: string = guardarPortada.visible(venue?.heroImageUrl || null, venueQuery.dataUpdatedAt) || ''
   const [portadaPendiente, setPortadaPendiente] = useState<{ archivo: File; vista: string } | null>(null)
   // Quitar no se deshace (el SERVIDOR borra el archivo viejo): se confirma en una ventana que dice qué se quita.
   const [porQuitar, setPorQuitar] = useState<'logo' | 'portada' | null>(null)
@@ -278,11 +274,11 @@ export default function ContactImages() {
       },
       () => {
         getDownloadURL(uploadTask.snapshot.ref)
-          // Si no se guarda, la vista previa se queda para volver a intentar.
+          // Salga como salga, la vista previa se cierra y queda la que tiene el SERVIDOR al releer (Codex r20 #1 y r21 #1).
           .then(downloadURL =>
-            guardarPortada.guardar(downloadURL, ok => {
+            guardarPortada.guardar(downloadURL, () => {
               setHeroUploading(false)
-              if (ok) setPortadaPendiente(null)
+              setPortadaPendiente(null)
             }),
           )
           // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Guardando…».
@@ -302,7 +298,7 @@ export default function ContactImages() {
       return
     }
     setLigaInvalida(false)
-    guardarPortada.guardar(liga, ok => ok && setLigaPegada(''))
+    guardarPortada.guardar(liga, () => setLigaPegada(''))
   }
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
@@ -429,10 +425,9 @@ export default function ContactImages() {
         () => {
           getDownloadURL(uploadTask.snapshot.ref)
             .then(downloadURL =>
-              // Se guarda en cuanto se confirma el recorte; si falla, el recorte sigue abierto para volver a intentar.
-              guardarLogo.guardar(downloadURL, ok => {
+              // Se guarda en cuanto se confirma el recorte; salga como salga, se cierra y queda lo del SERVIDOR al releer.
+              guardarLogo.guardar(downloadURL, () => {
                 setUploading(false)
-                if (!ok) return
                 setImageForCrop(null)
                 setRotation(0)
                 setZoom(1)
@@ -800,7 +795,7 @@ export default function ContactImages() {
                               className="max-w-xs max-h-48 object-cover rounded-md"
                             />
                             <Button type="button" variant="outline" onClick={handleFileRemove} disabled={logoOcupado}>
-                              {tCommon('remove', { defaultValue: 'Quitar' })}
+                              {logoOcupado ? t('edit.actions.saving', { defaultValue: 'Guardando…' }) : tCommon('remove', { defaultValue: 'Quitar' })}
                             </Button>
                           </div>
                         ) : imageForCrop ? (
@@ -965,13 +960,13 @@ export default function ContactImages() {
             <AlertDialogHeader>
               <AlertDialogTitle>
                 {porQuitar === 'logo'
-                  ? t('edit.removeLogo.title', { defaultValue: '¿Quitar el logo?' })
-                  : t('edit.removeHero.title', { defaultValue: '¿Quitar la portada?' })}
+                  ? t('edit.removeLogo.title', { defaultValue: '¿Eliminar el logo?' })
+                  : t('edit.removeHero.title', { defaultValue: '¿Eliminar la portada?' })}
               </AlertDialogTitle>
               <AlertDialogDescription>
                 {porQuitar === 'logo'
                   ? t('edit.removeLogo.desc', {
-                      defaultValue: 'Dejará de salir en tus tickets. Para volver a ponerlo tendrás que subirlo otra vez.',
+                      defaultValue: 'Se quitará el logo de tu sucursal. Para volver a ponerlo tendrás que subirlo otra vez.',
                     })
                   : t('edit.removeHero.desc', {
                       defaultValue: 'Tu página de reservas dejará de mostrarla. Para volver a ponerla tendrás que subirla otra vez.',
@@ -982,8 +977,8 @@ export default function ContactImages() {
               <AlertDialogCancel>{t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}</AlertDialogCancel>
               <AlertDialogAction onClick={confirmarQuitar} disabled={!canEdit}>
                 {porQuitar === 'logo'
-                  ? t('edit.removeLogo.confirm', { defaultValue: 'Quitar logo' })
-                  : t('edit.removeHero.confirm', { defaultValue: 'Quitar portada' })}
+                  ? t('edit.removeLogo.confirm', { defaultValue: 'Eliminar logo' })
+                  : t('edit.removeHero.confirm', { defaultValue: 'Eliminar portada' })}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

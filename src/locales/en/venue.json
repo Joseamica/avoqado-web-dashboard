@@ -606,27 +606,27 @@
       "heroPending": "This is how it will look. It isn't saved yet."
     },
     "removeLogo": {
-      "title": "Remove the logo?",
-      "desc": "It will no longer show on your receipts. To put it back you'll have to upload it again.",
-      "confirm": "Remove logo"
+      "title": "Delete the logo?",
+      "desc": "Your venue's logo will be removed. To put it back you'll have to upload it again.",
+      "confirm": "Delete logo"
     },
     "removeHero": {
-      "title": "Remove the cover photo?",
+      "title": "Delete the cover photo?",
       "desc": "Your booking page will stop showing it. To put it back you'll have to upload it again.",
-      "confirm": "Remove cover photo"
+      "confirm": "Delete cover photo"
     },
     "errors": {
       "heroUrlInvalid": "Must be a valid link (https://…)"
     },
     "toast": {
       "logoSavedTitle": "Logo saved",
-      "logoSavedDesc": "It now shows on your receipts.",
+      "logoSavedDesc": "Your venue's logo is saved.",
       "heroSavedTitle": "Cover photo saved",
       "heroSavedDesc": "It now shows on your booking page.",
       "heroRemovedTitle": "Cover photo removed",
       "heroRemovedDesc": "Your booking page no longer shows it.",
       "imageSaveErrorTitle": "Couldn't save the image",
-      "imageSaveErrorDesc": "Check your connection and try again.",
+      "imageSaveErrorDesc": "Check how it looks and try again.",
       "updateSuccess": "Venue updated successfully",
       "updateSuccessDesc": "The venue information has been saved",
       "updateError": "Update failed",
