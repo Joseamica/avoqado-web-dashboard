@@ -443,7 +443,7 @@
       "bodyPack": "Se retiran las clases de «{{name}}» y no se devuelve dinero",
       "retiring": "Retirando…",
       "success": "Se retiró el paquete",
-      "alreadyFunded": "Este folio ya volvió a tener el dinero del paquete"
+      "alreadyFunded": "Este folio ya no tiene faltante"
     },
     "case": {
       "title": "Paquete sin respaldo · folio {{folio}}",

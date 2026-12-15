@@ -79,7 +79,7 @@ export interface RetirarPaqueteBody {
   movimientosVistos: number
   faltanteVistoCents: number | null
 }
-/** «Retirar» y «absorber» desde el caso releen: si la cuenta ya volvió a tener el dinero, cierran el caso y lo dicen. */
+/** «Retirar» y «absorber» desde el caso releen: si la cuenta ya no tiene faltante, cierran el caso y lo dicen. */
 export type ResultadoDelCaso = { resultado?: 'YA_TIENE_DINERO' | string } | undefined
 
 const base = (venueId: string, orderId: string) => `/api/v1/dashboard/venues/${venueId}/orders/${orderId}/credit-packs`

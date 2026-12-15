@@ -70,9 +70,9 @@ describe('IssueRefundSheet · renglón del paquete', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
   })
 
-  it('un folio sólo con el paquete: la pestaña de artículos no se puede usar y abre en «por importe», con la misma nota', () => {
+  it('un folio sólo con el paquete: la pestaña de productos no se puede usar y abre en «por importe», con la misma nota', () => {
     abrir([PAQUETE])
-    expect(screen.getByRole('button', { name: 'Reembolsar artículos' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reembolsar productos' })).toBeDisabled()
     expect(screen.getByRole('textbox')).toBeInTheDocument()
     expect(screen.getByText('Lo del paquete se devuelve con «Devolver paquete»')).toBeInTheDocument()
   })

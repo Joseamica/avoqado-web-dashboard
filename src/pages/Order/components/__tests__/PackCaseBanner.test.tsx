@@ -139,7 +139,7 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
-  it('«Retirar el paquete» desde el caso manda el faltante que vio; si ya volvió el dinero, lo dice', async () => {
+  it('«Retirar el paquete» desde el caso manda el faltante que vio; si el folio ya no tiene faltante, lo dice', async () => {
     api.post.mockResolvedValue({ data: { resultado: 'YA_TIENE_DINERO' } })
     const user = montar(estado())
     await user.click(await screen.findByRole('button', { name: 'Retirar el paquete' }))
@@ -152,7 +152,7 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
       movimientosVistos: 3,
     })
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Este folio ya volvió a tener el dinero del paquete' })),
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Este folio ya no tiene faltante' })),
     )
   })
 

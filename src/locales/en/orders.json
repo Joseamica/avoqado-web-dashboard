@@ -442,7 +442,7 @@
       "bodyPack": "The classes of «{{name}}» are removed and no money is refunded",
       "retiring": "Removing…",
       "success": "The pack was removed",
-      "alreadyFunded": "This order has the pack's money again"
+      "alreadyFunded": "This order no longer has a shortfall"
     },
     "case": {
       "title": "Pack without backing · order {{folio}}",
