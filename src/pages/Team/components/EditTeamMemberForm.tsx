@@ -149,6 +149,30 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
     },
   })
 
+  // Rol/estado/PIN y conjunto de permisos en un solo guardado, con su propio «Guardando…» (Codex r2 #4: sin él salían dos envíos).
+  const guardarJuntosMutation = useMutation({
+    mutationFn: async ({ datos, conjunto }: { datos: UpdateTeamMemberRequest; conjunto: string | null }) => {
+      await teamService.updateTeamMember(venueId, teamMember.id, datos)
+      try {
+        await permissionSetService.assignToStaff(venueId, teamMember.id, conjunto)
+      } catch (error) {
+        // Lo primero ya quedó guardado: se dice qué faltó y la lista se refresca (Codex r2 #5).
+        throw Object.assign(error as object, { primeroGuardado: true })
+      }
+    },
+    onSuccess: () => {
+      toast({
+        title: t('edit.memberUpdated'),
+        description: t('edit.memberUpdatedDesc', { firstName: teamMember.firstName, lastName: teamMember.lastName }),
+      })
+      onSuccess()
+    },
+    onError: (error: any) => {
+      mostrarErrorDelGuardado(error)
+      if (error?.primeroGuardado) onSuccess()
+    },
+  })
+
   const onSubmit = async (data: EditTeamMemberFormData) => {
     const updateData: UpdateTeamMemberRequest = {}
     const permissionSetChanged = selectedPermissionSetId !== teamMember.permissionSetId
@@ -177,20 +201,9 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
     }
 
     // Primero rol, estado y PIN, que el SERVIDOR puede rechazar (plan lleno, último administrador, PIN repetido): si lo rechaza, el
-    // conjunto de permisos no se guarda a medias (hz:4f44541a:D15, Codex r1 #4). Su éxito cierra la ventana: el conjunto va antes.
+    // conjunto de permisos no se guarda a medias (hz:4f44541a:D15, Codex r1 #4).
     if (permissionSetChanged && hasRoleChanges) {
-      try {
-        await teamService.updateTeamMember(venueId, teamMember.id, updateData)
-      } catch (error) {
-        mostrarErrorDelGuardado(error)
-        return
-      }
-      await assignPermissionSetMutation.mutateAsync(selectedPermissionSetId)
-      toast({
-        title: t('edit.memberUpdated'),
-        description: t('edit.memberUpdatedDesc', { firstName: teamMember.firstName, lastName: teamMember.lastName }),
-      })
-      onSuccess()
+      guardarJuntosMutation.mutate({ datos: updateData, conjunto: selectedPermissionSetId })
       return
     }
 
@@ -364,11 +377,12 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
           disabled={
             (!isDirty && selectedPermissionSetId === teamMember.permissionSetId) ||
             updateMutation.isPending ||
-            assignPermissionSetMutation.isPending
+            assignPermissionSetMutation.isPending ||
+            guardarJuntosMutation.isPending
           }
           className="min-w-[120px]"
         >
-          {updateMutation.isPending || assignPermissionSetMutation.isPending ? (
+          {updateMutation.isPending || assignPermissionSetMutation.isPending || guardarJuntosMutation.isPending ? (
             <>
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2" />
               {t('edit.saving')}

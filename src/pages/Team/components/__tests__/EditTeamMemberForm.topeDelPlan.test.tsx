@@ -87,6 +87,36 @@ describe('Editar miembro: prender con el plan lleno', () => {
     expect(m.asignar).not.toHaveBeenCalled()
   })
 
+  it('doble clic en «Guardar» con estado y conjunto cambiados: un solo envío', async () => {
+    let soltar!: (v: unknown) => void
+    m.actualizar.mockReturnValue(new Promise(r => (soltar = r)))
+    montar()
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'ps-1' }).length).toBeGreaterThan(0))
+    await userEvent.selectOptions(screen.getAllByRole('combobox')[1], 'ps-1')
+    await userEvent.click(screen.getByRole('switch'))
+    const boton = screen.getByRole('button', { name: /edit.saveChanges/ })
+    await userEvent.dblClick(boton)
+    await waitFor(() => expect(boton).toBeDisabled())
+    soltar({ data: { role: 'WAITER', active: true } })
+    await waitFor(() => expect(m.asignar).toHaveBeenCalledTimes(1))
+    expect(m.actualizar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si el conjunto falla después de prenderla: dice el error y refresca la lista (no oculta que ya quedó activa)', async () => {
+    m.actualizar.mockResolvedValue({ data: { role: 'WAITER', active: true } })
+    m.asignar.mockRejectedValue({ response: { status: 404, data: { message: 'Conjunto de permisos no encontrado' } } })
+    const onSuccess = montar()
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'ps-1' }).length).toBeGreaterThan(0))
+    await userEvent.selectOptions(screen.getAllByRole('combobox')[1], 'ps-1')
+    await userEvent.click(screen.getByRole('switch'))
+    await guardar()
+
+    await waitFor(() =>
+      expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Conjunto de permisos no encontrado' })),
+    )
+    expect(onSuccess).toHaveBeenCalled()
+  })
+
   // Lo que no cambia.
   it('con lugar: guarda estado y conjunto, y cierra', async () => {
     m.actualizar.mockResolvedValue({ data: { role: 'WAITER', active: true } })
