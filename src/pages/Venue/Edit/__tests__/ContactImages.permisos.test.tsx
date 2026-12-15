@@ -632,6 +632,53 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await waitFor(() => expect(h.acciones!.isDirty).toBe(false))
   })
 
+  // Codex r24 #1: si se pierde la respuesta de la liga, la foto elegida aparte (que nunca se mandó) se queda.
+  it('🔴 con una foto en vista previa, si se pierde la respuesta de la liga, la foto se queda', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
+    expect(await screen.findByText('edit.helpers.heroPending')).toBeInTheDocument()
+    const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg') as HTMLInputElement
+    await userEvent.type(liga, 'https://x/liga.png')
+    h.put.mockImplementationOnce(async () => {
+      throw new Error('Network Error')
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.saveUrl' }))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    expect(screen.getByText('edit.helpers.heroPending')).toBeInTheDocument()
+    await waitFor(() => expect(liga.value).toBe(''))
+  })
+
+  // Codex r24 #2: el aviso de liga inválida se va cuando la portada se guarda por archivo y el campo se vacía.
+  it('🔴 liga inválida y luego guardar la portada por archivo: el aviso de liga inválida se va', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.type(screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg'), 'no-es-liga')
+    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.saveUrl' }))
+    expect(await screen.findByText('edit.errors.heroUrlInvalid')).toBeInTheDocument()
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
+    await act(async () => h.subidaLista!())
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByText('edit.errors.heroUrlInvalid')).toBeNull())
+  })
+
+  // Codex r24 #3: tras «Cancelar» el recorte, otro archivo se sube aunque se parezca al anterior.
+  it('🔴 logo rechazado, «Cancelar» y otro archivo: se sube el nuevo (no se reusa el anterior)', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    const elegir = () => userEvent.upload(container.querySelector('input[type="file"]:not([accept])') as HTMLInputElement, archivo('logo.png'))
+    await elegir()
+    h.put.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('Service Unavailable'), { response: { status: 503, data: {} } })
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveLogo' }))
+    await waitFor(() => expect(h.subidaLista).not.toBeNull())
+    await act(async () => h.subidaLista!())
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    await userEvent.click(await screen.findByRole('button', { name: 'addDialog.upload.cancel' }))
+    await elegir()
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveLogo' }))
+    await waitFor(() => expect(h.subidas).toBe(2))
+  })
+
   // Codex r20 #4: si le quitan el permiso con la ventana abierta, el botón de confirmar se apaga.
   it('🔴 sin el permiso, con la ventana de «Quitar» abierta, confirmar va apagado y no manda nada', async () => {
     h.logo = 'https://x/logo.png'

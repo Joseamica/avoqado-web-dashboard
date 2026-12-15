@@ -77,6 +77,8 @@ const redondearCoordenada = (texto: string) => Number(parseFloat(texto).toFixed(
  * y un segundo toque no sale. Lo que se ve es lo del SERVIDOR: la imagen recién guardada hasta que llega la relectura, y nada más
  * (Codex r21: adivinar qué quedó tras un error, o retocar la copia de la sucursal, abría otros bordes). Sin red, falla y lo dice.
  */
+type ResultadoDeImagen = 'ok' | 'rechazado' | 'sin-respuesta'
+
 function useGuardarImagen(
   venueId: string | undefined,
   campo: 'logo' | 'heroImageUrl',
@@ -105,13 +107,14 @@ function useGuardarImagen(
       queryClient.invalidateQueries({ queryKey: clave })
     },
   })
-  /** `alTerminar(rechazado)`: `true` si el SERVIDOR contestó con un error (no se guardó y se puede reintentar con lo mismo). */
-  const guardar = (valor: string | null, alTerminar?: (rechazado: boolean) => void) => {
+  /** `alTerminar`: «rechazado» si el SERVIDOR contestó con un error (no se guardó; se puede reintentar con lo mismo); «sin-respuesta» si no se
+   * sabe (la pantalla relee lo que quedó). */
+  const guardar = (valor: string | null, alTerminar?: (resultado: ResultadoDeImagen) => void) => {
     if (enCamino.current) return // doble toque: el botón todavía no se apaga en el mismo instante
     enCamino.current = true
     mutacion.mutate(valor, {
-      onSuccess: () => alTerminar?.(false),
-      onError: (error: any) => alTerminar?.(!!error?.response),
+      onSuccess: () => alTerminar?.('ok'),
+      onError: (error: any) => alTerminar?.(error?.response ? 'rechazado' : 'sin-respuesta'),
     })
   }
   /** La que se ve: la recién guardada, hasta que llega una lectura del SERVIDOR posterior al guardado. */
@@ -269,11 +272,23 @@ export default function ContactImages() {
   }
   // Al guardarse la portada (por archivo o por liga), se van la vista previa y la liga pegada (Codex r23 #1); si el SERVIDOR la rechazó, se
   // quedan para reintentar (Codex r22 #1).
-  const terminarPortada = (rechazado: boolean) => {
-    setHeroUploading(false)
-    if (rechazado) return
-    setPortadaPendiente(null)
+  const limpiarLiga = () => {
     setLigaPegada('')
+    setLigaInvalida(false) // Codex r24 #2: el aviso se va con el texto
+  }
+  // Guardar el archivo: si no lo rechazó el SERVIDOR, se cierra la vista previa (sin respuesta, queda lo que relee).
+  const terminarPortada = (resultado: ResultadoDeImagen) => {
+    setHeroUploading(false)
+    if (resultado === 'rechazado') return
+    setPortadaPendiente(null)
+    limpiarLiga()
+  }
+  // Guardar la liga: si quedó, también se va la vista previa de un archivo elegido antes (Codex r23 #1); si no se sabe, la liga se limpia y el
+  // archivo, que nunca se mandó, se queda (Codex r24 #1).
+  const terminarLiga = (resultado: ResultadoDeImagen) => {
+    if (resultado === 'rechazado') return
+    limpiarLiga()
+    if (resultado === 'ok') setPortadaPendiente(null)
   }
   const handleGuardarPortada = () => {
     if (!portadaPendiente || !venueId) return
@@ -320,7 +335,7 @@ export default function ContactImages() {
       return
     }
     setLigaInvalida(false)
-    guardarPortada.guardar(liga, terminarPortada)
+    guardarPortada.guardar(liga, terminarLiga)
   }
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
@@ -344,8 +359,11 @@ export default function ContactImages() {
     setCrop({ x: 0, y: 0 })
   }
 
+  // El logo recortado que Firebase ya recibió, para reintentar sin volver a subirlo si el recorte no cambió (Codex r23 #2).
+  const logoSubido = useRef<{ url: string; clave: string } | null>(null)
   const handleFileUpload = (file: File | undefined | null) => {
     if (!file) return
+    logoSubido.current = null // otro archivo: se sube el suyo (Codex r24 #3)
     const reader = new FileReader()
     reader.onload = () => setImageForCrop(reader.result as string)
     reader.readAsDataURL(file)
@@ -401,11 +419,9 @@ export default function ContactImages() {
   formRef.current = form
   saveVenueRef.current = saveVenue
 
-  // El logo recortado que Firebase ya recibió, para reintentar sin volver a subirlo si el recorte no cambió (Codex r23 #2).
-  const logoSubido = useRef<{ url: string; clave: string } | null>(null)
-  const terminarLogo = (rechazado: boolean) => {
+  const terminarLogo = (resultado: ResultadoDeImagen) => {
     setUploading(false)
-    if (rechazado) return // el recorte se queda para reintentar
+    if (resultado === 'rechazado') return // el recorte se queda para reintentar
     logoSubido.current = null
     setImageForCrop(null)
     setRotation(0)
@@ -933,6 +949,7 @@ export default function ContactImages() {
                                 variant="outline"
                                 type="button"
                                 onClick={() => {
+                                  logoSubido.current = null
                                   setImageForCrop(null)
                                   setRotation(0)
                                   setZoom(1)
