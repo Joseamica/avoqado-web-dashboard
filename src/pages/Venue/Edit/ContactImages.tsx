@@ -11,7 +11,7 @@ import { Slider } from '@/components/ui/slider'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { ArrowLeft, ZoomIn, ZoomOut, RotateCcw, RotateCw } from 'lucide-react'
@@ -22,6 +22,7 @@ import { z } from 'zod'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTranslation } from 'react-i18next'
 import { useVenueEditActions } from '../VenueEditLayout'
+import { useReleerLaSucursal } from './useReleerLaSucursal'
 import Cropper from 'react-easy-crop'
 import { storage, buildStoragePath } from '@/firebase'
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage'
@@ -55,7 +56,7 @@ const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: b
 type ContactImagesFormValues = z.infer<ReturnType<typeof esquemaDelFormulario>>
 
 /** Lo que el formulario lee de la sucursal; también es la base para mandar sólo lo que cambió (hz:a3cf9914:D31, Codex r1 #3).
- * La base es la copia de la sucursal de esta pantalla: la trae cada lectura y toma lo guardado en cuanto un guardado sale bien. */
+ * La base es siempre la última lectura del SERVIDOR: tras cada guardado la ficha espera apagada a que llegue (r13). */
 const valoresLeidos = (venue: any): ContactImagesFormValues => ({
   phone: venue?.phone || '',
   email: venue?.email || '',
@@ -64,8 +65,9 @@ const valoresLeidos = (venue: any): ContactImagesFormValues => ({
   heroImageUrl: venue?.heroImageUrl || '',
   primaryColor: venue?.primaryColor || '',
   secondaryColor: venue?.secondaryColor || '',
-  latitude: venue?.latitude ? Number(venue.latitude) : null,
-  longitude: venue?.longitude ? Number(venue.longitude) : null,
+  // Codex r13 #2: una coordenada 0 es una coordenada, no «vacía».
+  latitude: venue?.latitude != null && venue.latitude !== '' ? Number(venue.latitude) : null,
+  longitude: venue?.longitude != null && venue.longitude !== '' ? Number(venue.longitude) : null,
 })
 
 function ContactImagesSkeleton() {
@@ -101,7 +103,7 @@ export default function ContactImages() {
 
   const { toast } = useToast()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
+  const { releyendo, releer } = useReleerLaSucursal(venueId)
 
   const venueQuery = useQuery({
     queryKey: ['get-venue-data', venueId],
@@ -245,23 +247,23 @@ export default function ContactImages() {
       if ('heroImageUrl' in venueData) venueData.heroImageUrl = venueData.heroImageUrl || null
       if (!canManage) delete venueData.email
 
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
-      return venueData
+      // Codex r12 #3: un guardado sin respuesta no deja la ficha apagada para siempre.
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData, { timeout: 30_000 })
     },
-    onSuccess: guardado => {
-      // Rumbo D (Codex r10 #1, r12 #1 y #4): lo guardado pasa a la copia de la sucursal desde ya, sin esperar la relectura. La siguiente
-      // comparación y «Cancelar» parten de aquí, y lo que se escribió mientras guardaba se conserva (lo hace la lectura de arriba).
-      queryClient.setQueryData(['get-venue-data', venueId], (v: Record<string, unknown> | undefined) => (v ? { ...v, ...guardado } : v))
+    // Codex r12 #3: sin red falla al momento en vez de quedarse en pausa con «Guardando…».
+    networkMode: 'always',
+    onSuccess: () => {
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
       })
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
+      // Codex r10 #1 y r13: la ficha sigue apagada hasta que llega la relectura; la siguiente comparación y «Cancelar» parten de ahí.
+      releer()
     },
     onError: (error: any) => {
-      // Codex r11 #3: sin respuesta no se sabe qué quedó guardado; se vuelve a leer para que «Cancelar» regrese a lo que de verdad hay
-      // (lo escrito se conserva: la lectura de arriba no borra lo que la persona cambió).
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
+      // Codex r11 #3 y r13 #4: sin respuesta no se sabe qué quedó guardado; se vuelve a leer y, mientras, «Cancelar» va apagado: al
+      // terminar regresa a lo que de verdad hay (lo escrito se conserva: la lectura de arriba no borra lo que la persona cambió).
+      releer()
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
       toast({
         title: t('edit.toast.updateErrorTitle'),
@@ -271,6 +273,9 @@ export default function ContactImages() {
       console.error('Error updating venue:', error)
     },
   })
+
+  // Desde «Guardar» hasta que llega la relectura no se edita (Codex r13).
+  const bloqueado = saveVenue.isPending || releyendo
 
   // Use refs to avoid infinite loops
   const formRef = useRef(form)
@@ -347,7 +352,7 @@ export default function ContactImages() {
   }
 
   // Rumbo C (founder, 14-dic, tras la parada de r9): quitar el logo sólo cambia el formulario; se guarda con «Guardar». «Quitar»,
-  // «Confirmar» y el selector siguen apagados mientras un guardado va en camino (Codex r8 #1).
+  // «Confirmar» y el selector siguen apagados desde «Guardar» hasta que llega la relectura (Codex r8 #1 y r13).
   const handleFileRemove = () => {
     formRef.current.setValue('logo', '', { shouldDirty: true })
   }
@@ -369,11 +374,12 @@ export default function ContactImages() {
       onCancel: handleCancel,
       isDirty: form.formState.isDirty,
       isLoading: saveVenue.isPending,
-      // Codex r10 #2: mientras sube una imagen no se guarda ni se cancela (lo que sube entra al formulario al terminar).
-      isBusy: uploading || heroUploading,
+      // Codex r10 #2: mientras sube una imagen no se guarda ni se cancela (lo que sube entra al formulario al terminar). Codex r13 #4:
+      // tampoco mientras relee tras guardar.
+      isBusy: uploading || heroUploading || releyendo,
       canEdit: canEdit || canManage,
     })
-  }, [form.formState.isDirty, saveVenue.isPending, uploading, heroUploading, canEdit, canManage, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, saveVenue.isPending, uploading, heroUploading, releyendo, canEdit, canManage, handleSave, handleCancel, setActions])
 
   if (isLoading) return <ContactImagesSkeleton />
 
@@ -417,8 +423,12 @@ export default function ContactImages() {
             })}
             className="space-y-8"
           >
-            {/* Codex r12 #3: los campos no se apagan mientras guarda (sin red se quedaban apagados sin tope); lo escrito se conserva. */}
-            <fieldset disabled={!canEdit && !canManage} className={!canEdit && !canManage ? 'opacity-80' : undefined}>
+            {/* Codex r13: desde «Guardar» hasta que llega la relectura no se escribe (la respuesta y la relectura reescriben la ficha); sin
+                red o sin respuesta se suelta sola (useReleerLaSucursal y el tope del guardado). */}
+            <fieldset
+              disabled={(!canEdit && !canManage) || bloqueado}
+              className={!canEdit && !canManage ? 'opacity-80' : undefined}
+            >
               <div className="space-y-1 mb-6">
                 <h3 className="text-lg font-semibold">{t('edit.sections.contact')}</h3>
                 <p className="text-sm text-muted-foreground">{t('edit.subtitles.contact')}</p>
@@ -678,7 +688,7 @@ export default function ContactImages() {
                               alt={t('edit.logoAlt', { defaultValue: 'Logo' })}
                               className="max-w-xs max-h-48 object-cover rounded-md"
                             />
-                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={uploading || saveVenue.isPending}>
+                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={uploading || bloqueado}>
                               {tCommon('remove', { defaultValue: 'Quitar' })}
                             </Button>
                           </div>
@@ -799,7 +809,7 @@ export default function ContactImages() {
                               >
                                 {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
                               </Button>
-                              <Button type="button" onClick={handleCropConfirm} disabled={uploading || saveVenue.isPending}>
+                              <Button type="button" onClick={handleCropConfirm} disabled={uploading || bloqueado}>
                                 {uploading ? 'Subiendo...' : t('addDialog.upload.confirm', { defaultValue: 'Confirmar' })}
                               </Button>
                             </div>
@@ -809,7 +819,7 @@ export default function ContactImages() {
                             type="file"
                             onChange={e => handleFileUpload(e.target.files?.[0])}
                             className="block w-full p-2 text-sm border rounded-md"
-                            disabled={uploading || saveVenue.isPending}
+                            disabled={uploading || bloqueado}
                           />
                         )}
                       </div>

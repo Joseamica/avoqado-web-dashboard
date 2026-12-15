@@ -126,7 +126,11 @@ describe('Guardar la información del local (D5)', () => {
     await waitFor(() =>
       expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending', duration: Infinity })),
     )
-    expect(h.put).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1', expect.objectContaining({ timezone: 'America/Tijuana' }))
+    expect(h.put).toHaveBeenCalledWith(
+      '/api/v1/dashboard/venues/v1',
+      expect.objectContaining({ timezone: 'America/Tijuana' }),
+      expect.objectContaining({ timeout: 30_000 }), // D31 (Codex r12 #3): el guardado tiene tope
+    )
     expect(recargar).not.toHaveBeenCalled()
 
     const aviso = h.toast.mock.calls.find(([a]) => a.title === 'edit.toast.timezoneReloadPending')![0]

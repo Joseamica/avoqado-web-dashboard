@@ -3,7 +3,7 @@
  * portada y colores son «Editar datos de la sucursal»; el correo es de ADMIN o DUEÑO (ahí llegan los avisos del plan). Y manda sólo lo
  * que cambió: no reenvía lo que otra persona pudo guardar mientras tanto.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -126,16 +126,24 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(h.put.mock.calls[0][1]).toEqual({ phone: '5599998888' })
   })
 
-  // Codex r5 #3: lo que esta pantalla ya guardó cuenta como «lo guardado» aunque la relectura no haya llegado. Antes, «Quitar» el logo
-  // recién subido (o regresar un dato al de antes) se comparaba con la lectura vieja, no mandaba nada y decía «Logo eliminado».
-  it('🔴 regresar un dato al de antes, mientras la relectura no llega, sí se guarda', async () => {
+  // Codex r5 #3 y r12 #4: tras guardar, la comparación parte de lo que el SERVIDOR tiene. Antes, regresar un dato al de antes se
+  // comparaba con la lectura vieja, no mandaba nada y decía «actualizado». Ahora la ficha se apaga hasta releer (r13).
+  it('🔴 regresar un dato al de antes después de guardar sí se guarda', async () => {
     await abrir(['venues:read', 'venues:edit-info'])
-    const tel = screen.getByLabelText('telefono')
+    const tel = screen.getByLabelText('telefono') as HTMLInputElement
     await userEvent.clear(tel)
     await userEvent.type(tel, '5599998888')
-    h.lecturaColgada = true
+    h.lecturaEnEspera = true
+    h.put.mockImplementationOnce(async () => {
+      h.telefono = '5599998888' // el SERVIDOR lo guardó
+      return { data: {} }
+    })
     h.acciones!.onSave()
-    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.soltarLectura).not.toBeNull())
+    expect(tel).toBeDisabled()
+    h.lecturaEnEspera = false
+    await act(async () => h.soltarLectura!())
+    await waitFor(() => expect(tel).toBeEnabled())
     await userEvent.clear(tel)
     await userEvent.type(tel, '5512345678')
     h.acciones!.onSave()
@@ -143,9 +151,9 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(h.put.mock.calls[1][1]).toEqual({ phone: '5512345678' })
   })
 
-  // Codex r12 #3 (rumbo D tras la parada de r12): los campos ya no se apagan mientras guarda (sin red se quedaban apagados sin tope);
-  // lo que se escribe mientras el guardado va en camino tampoco lo borra el éxito.
-  it('🔴 mientras el guardado va en camino se puede seguir escribiendo, y lo escrito no se borra al terminar', async () => {
+  // Codex r13 #1 y #3 (ajuste del rumbo D): desde «Guardar» hasta que termina de releer, la ficha va apagada: nada de lo que se
+  // escriba o se regrese a medio guardado lo pisa la respuesta ni la relectura. Al terminar se prende con lo guardado.
+  it('🔴 desde «Guardar» hasta que termina de releer la ficha va apagada; luego se prende con lo guardado', async () => {
     await abrir(['venues:read', 'venues:edit-info'])
     let soltar: (v: { data: object }) => void = () => undefined
     h.put.mockImplementationOnce(() => new Promise(r => (soltar = r)))
@@ -155,16 +163,39 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     h.acciones!.onSave()
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
     const sitio = screen.getByPlaceholderText('edit.placeholders.website') as HTMLInputElement
-    expect(sitio).toBeEnabled()
-    await userEvent.type(sitio, 'https://mi-sucursal.mx')
+    await waitFor(() => expect(sitio).toBeDisabled())
+    h.lecturaEnEspera = true
     h.telefono = '5599998888' // la relectura trae lo guardado
     await act(async () => soltar({ data: {} }))
-    await new Promise(r => setTimeout(r, 50))
-    expect(sitio.value).toBe('https://mi-sucursal.mx')
+    await waitFor(() => expect(h.soltarLectura).not.toBeNull())
+    expect(sitio).toBeDisabled()
+    expect(h.acciones!.isBusy).toBe(true)
+    h.lecturaEnEspera = false
+    await act(async () => h.soltarLectura!())
+    await waitFor(() => expect(sitio).toBeEnabled())
+    expect(h.acciones!.isBusy).toBe(false)
     expect(tel.value).toBe('5599998888')
-    h.acciones!.onSave()
-    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
-    expect(h.put.mock.calls[1][1]).toEqual({ website: 'https://mi-sucursal.mx' })
+  })
+
+  // Codex r12 #3: sin red, el guardado falla al momento (no queda «Guardando…» en pausa) y la ficha se libera sin esperar la relectura.
+  it('🔴 sin red: el guardado falla al momento y la ficha no se queda apagada', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const tel = screen.getByLabelText('telefono') as HTMLInputElement
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5599998888')
+    h.put.mockImplementationOnce(async () => {
+      throw new Error('Network Error')
+    })
+    onlineManager.setOnline(false)
+    try {
+      h.acciones!.onSave()
+      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(tel).toBeEnabled())
+      expect(h.acciones!.isBusy).toBe(false)
+      expect(tel.value).toBe('5599998888')
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   // Codex r12 #1: tras una respuesta perdida, la relectura ya no deja pegada la marca de «editado». Antes, el sitio que el GERENTE ya
@@ -193,42 +224,24 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(h.put.mock.calls[1][1]).toEqual({ phone: '5599998888' })
   })
 
-  // Codex r11 #1: lo que se escribe entre el éxito y la relectura sobrevive a la relectura.
-  it('🔴 un sitio web escrito antes de que llegue la relectura no se borra al llegar', async () => {
-    await abrir(['venues:read', 'venues:edit-info'])
-    const tel = screen.getByLabelText('telefono')
-    await userEvent.clear(tel)
-    await userEvent.type(tel, '5599998888')
-    h.lecturaEnEspera = true
-    h.put.mockImplementationOnce(async () => {
-      h.telefono = '5599998888' // la relectura trae lo guardado
-      return { data: {} }
-    })
-    h.acciones!.onSave()
-    await waitFor(() => expect(h.soltarLectura).not.toBeNull())
-    const sitio = screen.getByPlaceholderText('edit.placeholders.website') as HTMLInputElement
-    await waitFor(() => expect(sitio).toBeEnabled())
-    await userEvent.type(sitio, 'https://mi-sucursal.mx')
-    await act(async () => h.soltarLectura!())
-    await waitFor(() => expect((screen.getByLabelText('telefono') as HTMLInputElement).value).toBe('5599998888'))
-    await new Promise(r => setTimeout(r, 50))
-    expect(sitio.value).toBe('https://mi-sucursal.mx')
-    h.telefono = '5512345678'
-  })
-
-  // Codex r11 #3: si el guardado termina sin respuesta, la pantalla vuelve a leer: «Cancelar» regresa a lo que de verdad quedó.
-  it('🔴 respuesta perdida al quitar el logo: «Cancelar» no trae de vuelta el logo que el SERVIDOR ya quitó', async () => {
+  // Codex r11 #3 y r13 #4: si el guardado termina sin respuesta, la pantalla vuelve a leer y, mientras lee, «Cancelar» va apagado:
+  // al terminar, «Cancelar» regresa a lo que de verdad quedó (el logo que el SERVIDOR ya quitó no vuelve).
+  it('🔴 respuesta perdida al quitar el logo: «Cancelar» espera a la relectura y no trae de vuelta el logo quitado', async () => {
     h.logo = 'https://x/logo.png'
     try {
       await abrir(['venues:read', 'venues:edit-info'])
+      h.lecturaEnEspera = true
       h.put.mockImplementationOnce(async () => {
         h.logo = '' // el SERVIDOR sí lo guardó
         throw new Error('Network Error') // y la respuesta no llegó
       })
       await userEvent.click(screen.getByRole('button', { name: 'remove' }))
       h.acciones!.onSave()
-      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
-      await new Promise(r => setTimeout(r, 100))
+      await waitFor(() => expect(h.soltarLectura).not.toBeNull())
+      expect(h.acciones!.isBusy).toBe(true)
+      h.lecturaEnEspera = false
+      await act(async () => h.soltarLectura!())
+      await waitFor(() => expect(h.acciones!.isBusy).toBe(false))
       await act(async () => h.acciones!.onCancel())
       expect(screen.queryByAltText('edit.logoAlt')).toBeNull()
     } finally {
@@ -304,15 +317,23 @@ describe('Contacto e imágenes · permisos (D31)', () => {
   })
 
   // Codex r10 #1: tras guardar, «Cancelar» regresa a lo que se acaba de guardar (no a la lectura de antes, que traería de vuelta el logo
-  // quitado y lo reenviaría con el siguiente guardado).
-  it('🔴 quitar el logo, guardar y «Cancelar» antes de la relectura: el logo no vuelve ni se reenvía', async () => {
+  // quitado y lo reenviaría con el siguiente guardado). Mientras relee, «Cancelar» va apagado (r13).
+  it('🔴 quitar el logo, guardar y «Cancelar»: el logo no vuelve ni se reenvía', async () => {
     h.logo = 'https://x/logo.png'
     try {
       await abrir(['venues:read', 'venues:edit-info'])
-      h.lecturaColgada = true
+      h.lecturaEnEspera = true
+      h.put.mockImplementationOnce(async () => {
+        h.logo = ''
+        return { data: {} }
+      })
       await userEvent.click(screen.getByRole('button', { name: 'remove' }))
       h.acciones!.onSave()
-      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(h.soltarLectura).not.toBeNull())
+      expect(h.acciones!.isBusy).toBe(true)
+      h.lecturaEnEspera = false
+      await act(async () => h.soltarLectura!())
+      await waitFor(() => expect(h.acciones!.isBusy).toBe(false))
       await act(async () => h.acciones!.onCancel())
       expect(screen.queryByAltText('edit.logoAlt')).toBeNull()
       const tel = screen.getByLabelText('telefono')
