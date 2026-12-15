@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ContactImages from '../ContactImages'
 
 const h = vi.hoisted(() => ({
-  acciones: null as null | { onSave: () => void; onCancel: () => void; canEdit: boolean; isBusy?: boolean },
+  acciones: null as null | { onSave: () => void; onCancel: () => void; canEdit: boolean; isBusy?: boolean; isDirty?: boolean },
   subidaLista: null as null | (() => void),
   permisos: [] as string[],
   telefono: '5512345678' as string | null,
