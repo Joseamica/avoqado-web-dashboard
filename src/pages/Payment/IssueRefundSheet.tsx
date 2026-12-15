@@ -501,7 +501,7 @@ function ItemsSelectBody({
         <p className="text-sm text-muted-foreground mt-1">
           {t('refund.items.note', {
             defaultValue:
-              'El importe del producto incluye impuestos y descuentos, si aplica. La comisión del empleado obtenida de la venta original no será modificada.',
+              'El importe del producto incluye impuestos y descuentos, si aplica. Si la venta le dio comisión al empleado, se le descuenta la parte de lo reembolsado.',
           })}
         </p>
       </div>

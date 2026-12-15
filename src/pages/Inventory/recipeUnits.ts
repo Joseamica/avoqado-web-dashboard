@@ -20,7 +20,8 @@ const VOLUMEN: Record<string, number> = {
 }
 const CONTEO: Record<string, number> = { UNIT: 1, PIECE: 1, DOZEN: 12, CASE: 24, BOX: 1, BAG: 1, BOTTLE: 1, CAN: 1, JAR: 1 }
 const LONGITUD: Record<string, number> = { MILLIMETER: 0.001, CENTIMETER: 0.01, METER: 1, INCH: 0.0254, FOOT: 0.3048 }
-const TIPOS = [PESO, VOLUMEN, CONTEO, LONGITUD]
+const TIEMPO: Record<string, number> = { MINUTE: 1, HOUR: 60, DAY: 1440 }
+const TIPOS = [PESO, VOLUMEN, CONTEO, LONGITUD, TIEMPO]
 
 /** `cantidad` en `deUnidad`, expresada en `aUnidad`; `null` si son de tipos distintos o desconocidas (el SERVIDOR
  * rechaza esa receta con INCOMPATIBLE_LINE_UNIT). */

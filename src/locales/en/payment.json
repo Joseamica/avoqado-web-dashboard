@@ -822,7 +822,7 @@
     },
     "items": {
       "heading": "Select the items to refund",
-      "note": "The item amount includes taxes and discounts, if any. The employee's commission from the original sale won't change.",
+      "note": "The item amount includes taxes and discounts, if any. If the sale earned the employee a commission, the refunded part is deducted from it.",
       "column": {
         "item": "Items",
         "amount": "Amount"

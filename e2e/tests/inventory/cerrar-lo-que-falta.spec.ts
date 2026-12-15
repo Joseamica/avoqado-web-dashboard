@@ -175,7 +175,7 @@ test('cerrar lo que falta: la ficha dice «Recibida» y «pediste 10 (1 cerrado)
   await expect(ventana.getByText('Harina · llegaron 9 de 10 kg · se cierra 1 kg · −$34.00')).toBeVisible()
   await ventana.getByRole('button', { name: 'Cerrar lo que falta' }).click()
 
-  await expect(page.getByText('Listo: la orden quedó en $354.96.')).toBeVisible()
+  await expect(page.getByText('Listo: la orden quedó en $354.96.', { exact: true })).toBeVisible()
   await expect(ventana).toBeHidden()
   // 🔴 la prueba es la ficha, no el aviso: sin recargar ya dice lo que guardó el SERVIDOR.
   await expect(page.getByText('Recibida', { exact: true })).toBeVisible()

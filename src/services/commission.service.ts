@@ -271,11 +271,15 @@ export const commissionService = {
 		return response.data.data
 	},
 
-	// Get commissions for multiple payments in a single request
+	// Get commissions for multiple payments. The server only answers the first 100 ids of each request, so ask in groups of 100.
 	async getCommissionsByPaymentIds(venueId: string, paymentIds: string[]): Promise<Record<string, PaymentCommission>> {
 		if (paymentIds.length === 0) return {}
-		const response = await api.post(`${BASE_URL}/venues/${venueId}/payments/commissions/batch`, { paymentIds })
-		return response.data.data
+		const lotes: string[][] = []
+		for (let i = 0; i < paymentIds.length; i += 100) lotes.push(paymentIds.slice(i, i + 100))
+		const respuestas = await Promise.all(
+			lotes.map(lote => api.post(`${BASE_URL}/venues/${venueId}/payments/commissions/batch`, { paymentIds: lote })),
+		)
+		return Object.assign({}, ...respuestas.map(r => r.data.data))
 	},
 
 	// ============================================

@@ -1173,6 +1173,8 @@ export interface RawMaterialPresentation {
   venueId: string
   name: string
   factorToBase: string | number
+  /** «Empaque vacío»: lo que pesa el empaque solo, en la unidad base. Sólo insumos por peso (CEDIS, hz:8c61d087:D1). */
+  tareWeight?: string | number | null
   isPurchase: boolean
   isDefaultOut: boolean
 }
@@ -1180,6 +1182,8 @@ export interface RawMaterialPresentation {
 export interface RawMaterialPresentationInput {
   name: string
   factorToBase: number
+  /** `null` lo quita; sin el campo, el SERVIDOR conserva el guardado. */
+  tareWeight?: number | null
   isPurchase?: boolean
   isDefaultOut?: boolean
 }
