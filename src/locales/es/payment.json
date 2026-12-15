@@ -799,6 +799,11 @@
       "packMoneyReserved": "Ese importe tocaría el dinero del paquete. Por importe puedes devolver hasta {{max}}; el paquete se devuelve en la venta, con «Devolver paquete».",
       "packMoneyReservedNoMax": "Ese importe tocaría el dinero del paquete: el paquete se devuelve en la venta, con «Devolver paquete»."
     },
+    "packCap": {
+      "loading": "Leyendo cuánto se puede devolver sin tocar el paquete…",
+      "failed": "No se pudo leer cuánto se puede devolver sin tocar el paquete.",
+      "retry": "Reintentar"
+    },
     "reasons": {
       "RETURNED_GOODS": "Productos devueltos",
       "ACCIDENTAL_CHARGE": "Cargo accidental",

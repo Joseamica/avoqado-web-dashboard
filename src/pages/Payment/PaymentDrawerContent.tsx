@@ -159,10 +159,11 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
 
   // hz:433063d4:D18: en una venta con paquete, «por importe» topa en lo que se puede devolver sin «Devolver paquete» (lo dice el folio).
   // Sin renglón de paquete la ruta no se pregunta (orden vacía = apagado).
-  const { data: folioDelPaquete } = useEstadoDelPaquete(
-    venueId,
-    (payment?.order?.items ?? []).some((i: any) => i.creditPackId) ? (payment?.order?.id ?? '') : '',
-  )
+  const hayPaquete = (payment?.order?.items ?? []).some((i: any) => i.creditPackId)
+  const folioQuery = useEstadoDelPaquete(venueId, hayPaquete ? (payment?.order?.id ?? '') : '')
+  const folioDelPaquete = folioQuery.data
+  // Mientras el tope del paquete se lee (o si no se pudo), «por importe» no enseña un máximo que no es.
+  const topeSinLeer: 'cargando' | 'fallo' | undefined = !hayPaquete || folioDelPaquete ? undefined : folioQuery.isError ? 'fallo' : 'cargando'
 
   if (!payment && !isLoading && falloDeCarga(paymentQuery)) {
     return (
@@ -583,6 +584,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         onRefunded={() => setRefundOpen(false)}
         orderHref={orderIdForCustomer ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
         topeSinPaquete={folioDelPaquete?.topeSinPaqueteCents != null ? folioDelPaquete.topeSinPaqueteCents / 100 : undefined}
+        orderId={orderIdForCustomer}
+        topeSinLeer={topeSinLeer}
+        onReintentarTope={() => void folioQuery.refetch()}
       />
 
       {/* Customer create/edit form */}

@@ -801,6 +801,11 @@
       "packMoneyReserved": "That amount would touch the pack's money. By amount you can refund up to {{max}}; the pack is refunded on the order, with «Refund pack».",
       "packMoneyReservedNoMax": "That amount would touch the pack's money: the pack is refunded on the order, with «Refund pack»."
     },
+    "packCap": {
+      "loading": "Reading how much can be refunded without touching the pack…",
+      "failed": "Couldn't read how much can be refunded without touching the pack.",
+      "retry": "Retry"
+    },
     "reasons": {
       "RETURNED_GOODS": "Returned goods",
       "ACCIDENTAL_CHARGE": "Accidental charge",
