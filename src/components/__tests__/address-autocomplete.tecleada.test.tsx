@@ -1,5 +1,5 @@
 // hz:25800c00:D1: lo que la persona teclea en «Dirección» sale siempre de este campo, elija o no una sugerencia de Google.
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +20,15 @@ vi.mock('use-places-autocomplete', async () => {
         setValue: (v: string) => setVal(v),
         suggestions: {
           status: value ? 'OK' : '',
-          data: value ? [{ place_id: 'p1', description: 'Reforma 12, CDMX', structured_formatting: { main_text: 'Reforma 12', secondary_text: 'CDMX' } }] : [],
+          data: value
+            ? [
+                {
+                  place_id: 'p1',
+                  description: 'Reforma 12, CDMX',
+                  structured_formatting: { main_text: 'Reforma 12', secondary_text: 'CDMX' },
+                },
+              ]
+            : [],
         },
         clearSuggestions: () => {},
         init: () => {},
@@ -34,27 +42,30 @@ vi.mock('use-places-autocomplete', async () => {
 const elegida = vi.fn<(p: PlaceDetails) => void>()
 const tecleada = vi.fn<(t: string) => void>()
 const buscando = vi.fn<(b: boolean) => void>()
-function Campo({ conTexto = true, disabled }: { conTexto?: boolean; disabled?: boolean }) {
+function Campo({ conTexto = true, espera = true, disabled }: { conTexto?: boolean; espera?: boolean; disabled?: boolean }) {
   const [direccion, setDireccion] = useState('Centro')
   return (
-    <AddressAutocomplete
-      value={direccion}
-      placeholder="dirección"
-      disabled={disabled}
-      onBuscando={buscando}
-      onAddressSelect={p => {
-        elegida(p)
-        setDireccion(p.address)
-      }}
-      onTextChange={
-        conTexto
-          ? t => {
-              tecleada(t)
-              setDireccion(t)
-            }
-          : undefined
-      }
-    />
+    <>
+      <button onClick={() => setDireccion('Centro')}>cancelar</button>
+      <AddressAutocomplete
+        value={direccion}
+        placeholder="dirección"
+        disabled={disabled}
+        onBuscando={espera ? buscando : undefined}
+        onAddressSelect={p => {
+          elegida(p)
+          setDireccion(p.address)
+        }}
+        onTextChange={
+          conTexto
+            ? t => {
+                tecleada(t)
+                setDireccion(t)
+              }
+            : undefined
+        }
+      />
+    </>
   )
 }
 const campo = () => screen.getByPlaceholderText('dirección') as HTMLInputElement
@@ -95,8 +106,76 @@ describe('AddressAutocomplete: lo tecleado (hz:25800c00:D1)', () => {
     render(<Campo />)
     await userEvent.type(campo(), 'x')
     await userEvent.click(await screen.findByText('Reforma 12'))
-    await waitFor(() => expect(buscando.mock.calls).toEqual([[true], [false]]))
+    await waitFor(() => expect(buscando.mock.lastCall).toEqual([false]))
+    expect(buscando).toHaveBeenCalledWith(true)
     vi.unstubAllGlobals()
+  })
+
+  describe('con Google tardando en contestar la sugerencia elegida', () => {
+    const lugar = (direccion: string) => [{ formatted_address: direccion, address_components: [] }]
+    async function elegir() {
+      let contestar = (_: unknown) => {}
+      h.geocode.mockImplementationOnce(() => new Promise(ok => (contestar = ok)))
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('sin red')))
+      await userEvent.type(campo(), 'x')
+      await userEvent.click(await screen.findByText('Reforma 12'))
+      expect(buscando.mock.lastCall).toEqual([true])
+      return (direccion: string) => act(async () => contestar(lugar(direccion)))
+    }
+
+    it('lo que se teclea después no se borra cuando contesta', async () => {
+      render(<Campo />)
+      const contesta = await elegir()
+      await userEvent.type(campo(), ', local 3')
+      expect(buscando.mock.lastCall).toEqual([false])
+      await contesta('Reforma 12, 06600 CDMX')
+      expect(campo().value).toBe('Reforma 12, CDMX, local 3')
+      expect(elegida).not.toHaveBeenCalled()
+    })
+
+    it('«Cancelar» no la revive cuando contesta', async () => {
+      render(<Campo />)
+      const contesta = await elegir()
+      await userEvent.click(screen.getByText('cancelar'))
+      expect(buscando.mock.lastCall).toEqual([false])
+      await contesta('Reforma 12, 06600 CDMX')
+      expect(campo().value).toBe('Centro')
+    })
+
+    it('la respuesta de la primera sugerencia no pisa ni libera la segunda', async () => {
+      render(<Campo />)
+      const primera = await elegir()
+      const segunda = await elegir()
+      await primera('Reforma 12, VIEJA')
+      expect(elegida).not.toHaveBeenCalled()
+      expect(buscando.mock.lastCall).toEqual([true])
+      await segunda('Reforma 12, NUEVA')
+      await waitFor(() => expect(campo().value).toBe('Reforma 12, NUEVA'))
+      expect(buscando.mock.lastCall).toEqual([false])
+    })
+
+    it('si nunca contesta, a los 10 segundos deja de esperar', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      render(<Campo />)
+      await userEvent.type(campo(), 'x')
+      vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true })
+      await userEvent.click(await screen.findByText('Reforma 12'))
+      await act(() => vi.advanceTimersByTimeAsync(10_500))
+      vi.useRealTimers()
+      expect(buscando.mock.lastCall).toEqual([false])
+    })
+  })
+
+  it('quien no espera a Google («Activa tus cobros», «Duplicar sucursal») se queda como estaba', async () => {
+    const { unmount } = render(<Campo espera={false} />)
+    await userEvent.type(campo(), 'x')
+    await userEvent.click(await screen.findByText('Reforma 12'))
+    expect(tecleada).toHaveBeenLastCalledWith('Centrox') // la sugerencia entra completa, cuando Google contesta
+    unmount()
+    h.cargado = false
+    render(<Campo espera={false} />)
+    await userEvent.type(campo(), '5')
+    expect(elegida).toHaveBeenCalledWith(expect.objectContaining({ address: 'Centro5', city: '' }))
   })
 
   it('apagado, la lista de sugerencias se cierra', async () => {

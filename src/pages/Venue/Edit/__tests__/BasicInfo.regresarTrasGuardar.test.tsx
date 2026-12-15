@@ -60,7 +60,15 @@ vi.mock('@/components/address-autocomplete', () => ({
       <button
         type="button"
         onClick={() => {
-          onAddressSelect({ address: 'Reforma 12', city: 'CDMX', state: 'CDMX', country: 'MX', zipCode: '06600', latitude: 19.123456789, longitude: -99.5 })
+          onAddressSelect({
+            address: 'Reforma 12',
+            city: 'CDMX',
+            state: 'CDMX',
+            country: 'MX',
+            zipCode: '06600',
+            latitude: 19.123456789,
+            longitude: -99.5,
+          })
           onBuscando?.(false)
         }}
       >
@@ -82,7 +90,6 @@ const lecturas = () => h.get.mock.calls.filter(([url]) => url === '/api/v1/dashb
 const avisos = () => h.toast.mock.calls.map(([a]) => a.title)
 const ACTUALIZADA = 'edit.toast.updateSuccess'
 const ERROR = 'edit.toast.updateErrorTitle'
-const NO_SE_SABE = 'edit.toast.unconfirmedTitle'
 const pantalla = (qc: QueryClient) => (
   <QueryClientProvider client={qc}>
     <MemoryRouter>
@@ -150,27 +157,27 @@ beforeEach(() => {
   })
 })
 
+const reintentar = () => screen.getByRole('button', { name: 'retry' })
+
 describe('Información básica: sólo se edita sobre lo releído después de guardar (hz:025bca09:D3)', () => {
-  it('apagada hasta releer; ahí dice «actualizada», y regresar el nombre sí viaja', async () => {
+  it('apagada hasta releer, con lo escrito a la vista; después, regresar el nombre sí viaja', async () => {
     await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
     await escribir(ciudad(), 'Mérida')
     const relectura = enCamino<Awaited<ReturnType<typeof leer>>>()
     h.get.mockImplementationOnce(() => relectura.promesa)
-    expect(await tocarGuardar()).toEqual({ name: 'Smoke Shop Norte', city: 'Mérida' })
-    await waitFor(() => expect(lecturas()).toHaveLength(2))
+    expect(await guardar()).toEqual({ name: 'Smoke Shop Norte', city: 'Mérida' })
+    expect(avisos()).toEqual([ACTUALIZADA])
 
-    expect(h.acciones.isLoading).toBe(true)
     expect(nombre()).toBeDisabled()
     expect(nombre().closest('form')).toHaveAttribute('inert')
+    expect(h.acciones.isDirty).toBe(false) // «Guardar» apagado y sin «Cancelar»
     await userEvent.type(nombre(), ' XX')
     expect(nombre().value).toBe('Smoke Shop Norte')
-    expect(avisos()).toEqual([])
 
     await relectura.soltar(leer())
     await waitFor(() => expect(nombre()).toBeEnabled())
     expect(nombre().closest('form')).not.toHaveAttribute('inert')
-    expect(avisos()).toEqual([ACTUALIZADA])
     expect(h.acciones.isDirty).toBe(false)
 
     await escribir(nombre(), 'Smoke Shop')
@@ -178,56 +185,59 @@ describe('Información básica: sólo se edita sobre lo releído después de gua
     expect(h.fila).toMatchObject({ name: 'Smoke Shop', city: 'Mérida' })
   })
 
+  it('mientras viaja «Guardar» también está apagada', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    h.put.mockReturnValueOnce(new Promise(() => {}))
+    await tocarGuardar()
+    expect(h.acciones.isLoading).toBe(true)
+    expect(nombre()).toBeDisabled()
+  })
+
   it('«Cancelar» después de guardar vuelve a lo recién guardado', async () => {
     await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
     await guardar()
+    await waitFor(() => expect(nombre()).toBeEnabled())
     await escribir(ciudad(), 'Otra')
     act(() => h.acciones.onCancel())
     expect([nombre().value, ciudad().value]).toEqual(['Smoke Shop Norte', 'Cancún'])
   })
 
-  it('si la relectura falla, dice «actualizada» pero no se edita a ciegas: «Reintentar» la abre con lo guardado', async () => {
+  it('si la relectura falla no se edita a ciegas: sale el aviso, y dos toques en «Reintentar» tampoco la abren con lo de antes', async () => {
     await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
     h.get.mockRejectedValue(SIN_RED())
     await guardar()
     expect(avisos()).toEqual([ACTUALIZADA])
-    expect(nombre()).toBeDisabled()
-    expect(h.acciones.isDirty).toBe(false) // «Guardar» apagado y sin «Cancelar»
-    expect(screen.getByRole('alert')).toHaveTextContent('edit.reloadAfterSave')
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('loadFailure.empty'))
+    expect(screen.queryByPlaceholderText('edit.placeholders.name')).toBeNull()
 
+    await userEvent.dblClick(reintentar())
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
     h.get.mockReset().mockImplementation(leer)
-    await userEvent.click(screen.getByRole('button', { name: 'common:retry' }))
+    await userEvent.click(reintentar())
     await waitFor(() => expect(nombre()).toBeEnabled())
-    expect(screen.queryByText('edit.reloadAfterSave')).toBeNull()
+    expect(nombre().value).toBe('Smoke Shop Norte')
     await escribir(nombre(), 'Smoke Shop')
     expect(await guardar()).toEqual({ name: 'Smoke Shop' })
   })
 
-  it('si al reintentar ya no hay acceso, dice el motivo y no ofrece «Reintentar»', async () => {
+  it('si al releer ya no hay acceso, dice el motivo y no ofrece «Reintentar»', async () => {
     await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
     h.get.mockRejectedValue({ response: { status: 403, data: {} } })
     await guardar()
-    await userEvent.click(screen.getByRole('button', { name: 'common:retry' }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('loadFailure.forbidden'))
-    expect(screen.queryByRole('button', { name: 'common:retry' })).toBeNull()
-    expect(nombre()).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'retry' })).toBeNull()
   })
 
-  it('un ajuste de abajo que relee a media espera no deja «Guardando…» colgado', async () => {
-    const { qc } = await abrir()
+  it('si al releer la sucursal ya no existe, lo dice', async () => {
+    await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
-    const propia = enCamino<Awaited<ReturnType<typeof leer>>>()
-    h.get.mockImplementationOnce(() => propia.promesa).mockReturnValue(new Promise(() => {}))
-    await tocarGuardar()
-    await waitFor(() => expect(lecturas()).toHaveLength(2))
-    act(() => void qc.invalidateQueries({ queryKey: ['get-venue-data', 'v1'] })) // la del ajuste, que nunca contesta
-    await propia.soltar(leer())
-    await waitFor(() => expect(nombre()).toBeEnabled())
-    expect(avisos()).toEqual([ACTUALIZADA])
-    expect(nombre().value).toBe('Smoke Shop Norte')
+    h.get.mockRejectedValue({ response: { status: 404, data: {} } })
+    await guardar()
+    expect(await screen.findByText('edit.notFound')).toBeInTheDocument()
   })
 
   it('si el reloj del equipo se atrasa, igual relee y se abre', async () => {
@@ -240,18 +250,17 @@ describe('Información básica: sólo se edita sobre lo releído después de gua
     reloj.mockRestore()
   })
 
-  it('una lectura de antes que llega a medio guardado no abre la ficha si la relectura falla', async () => {
+  it('una lectura que empezó antes de guardar y llega después no abre la ficha con lo de antes', async () => {
     const { qc } = await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
-    const put = enCamino<unknown>()
-    h.put.mockImplementationOnce(() => put.promesa)
-    await tocarGuardar()
-    await act(() => qc.refetchQueries({ queryKey: ['get-venue-data', 'v1'] })) // volver a la ventana relee: todavía trae lo de antes
-    h.fila = { ...h.fila, name: 'Smoke Shop Norte' }
-    h.get.mockRejectedValue(SIN_RED())
-    await put.soltar({ data: { success: true } })
-    await waitFor(() => expect(h.acciones.isLoading).toBe(false))
+    const deAntes = enCamino<Awaited<ReturnType<typeof leer>>>()
+    const vieja = await leer()
+    h.get.mockImplementationOnce(() => deAntes.promesa).mockReturnValue(new Promise(() => {}))
+    act(() => void qc.refetchQueries({ queryKey: ['get-venue-data', 'v1'] })) // volver a la ventana
+    await guardar()
+    await deAntes.soltar(vieja)
     expect(nombre()).toBeDisabled()
+    expect(nombre().value).toBe('Smoke Shop Norte')
   })
 
   it('salir a otra pestaña y volver a media espera no la abre antes de releer, y la barra de arriba queda vacía al salir', async () => {
@@ -289,8 +298,8 @@ describe('Información básica: cuando «Guardar» no contesta, la relectura dic
     guardaYPierdeLaRespuesta(error)
     await escribir(nombre(), 'Smoke Shop Norte')
     await guardar()
-    expect(avisos()).toEqual([ACTUALIZADA])
-    await waitFor(() => expect(nombre()).toBeEnabled())
+    await waitFor(() => expect(avisos()).toEqual([ACTUALIZADA]))
+    expect(nombre()).toBeEnabled()
     await escribir(nombre(), 'Smoke Shop')
     expect(await guardar()).toEqual({ name: 'Smoke Shop' })
   })
@@ -300,27 +309,46 @@ describe('Información básica: cuando «Guardar» no contesta, la relectura dic
     h.put.mockRejectedValueOnce(SIN_RED())
     await escribir(nombre(), 'Smoke Shop Norte')
     await guardar()
-    expect(avisos()).toEqual([ERROR])
+    await waitFor(() => expect(avisos()).toEqual([ERROR]))
     expect(nombre()).toBeEnabled()
     expect(nombre().value).toBe('Smoke Shop Norte')
     expect(await guardar()).toEqual({ name: 'Smoke Shop Norte' })
   })
 
-  it('tampoco contesta la relectura: dice que no se sabe, lo escrito se queda a la vista y «Reintentar» la abre', async () => {
+  it('no quedó y mientras tanto otra persona cambió la ciudad: se ve la ciudad nueva y lo escrito no se pierde', async () => {
+    await abrir()
+    h.put.mockImplementationOnce(async () => {
+      h.fila = { ...h.fila, city: 'Tulum' }
+      throw SIN_RED()
+    })
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await guardar()
+    await waitFor(() => expect(avisos()).toEqual([ERROR]))
+    expect([nombre().value, ciudad().value]).toEqual(['Smoke Shop Norte', 'Tulum'])
+    expect(await guardar()).toEqual({ name: 'Smoke Shop Norte' })
+  })
+
+  it.each([
+    ['sí quedó', true, ACTUALIZADA],
+    ['no quedó', false, ERROR],
+  ])('tampoco contesta la relectura: no dice nada que no sepa; al «Reintentar» dice que %s', async (_caso, queda, aviso) => {
     const { qc } = await abrir()
     const invalida = vi.spyOn(qc, 'invalidateQueries')
-    h.put.mockRejectedValueOnce(SIN_RED())
+    if (queda) guardaYPierdeLaRespuesta(SIN_RED())
+    else h.put.mockRejectedValueOnce(SIN_RED())
     h.get.mockRejectedValue(SIN_RED())
     await escribir(nombre(), 'Smoke Shop Norte')
     await guardar()
-    expect(avisos()).toEqual([NO_SE_SABE])
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('loadFailure.empty'))
+    expect(avisos()).toEqual([])
     expect(invalida).toHaveBeenCalledWith({ queryKey: ['organization', 'venues'] })
-    expect(nombre()).toBeDisabled()
+
     h.get.mockReset().mockImplementation(leer)
-    await userEvent.click(screen.getByRole('button', { name: 'common:retry' }))
+    await userEvent.click(reintentar())
     await waitFor(() => expect(nombre()).toBeEnabled())
+    expect(avisos()).toEqual([aviso])
     expect(nombre().value).toBe('Smoke Shop Norte')
-    expect(await guardar()).toEqual({ name: 'Smoke Shop Norte' })
+    expect(h.acciones.isDirty).toBe(!queda)
   })
 
   it('un rechazo (4xx) no guardó nada: se prende enseguida, sin releer', async () => {
@@ -328,6 +356,7 @@ describe('Información básica: cuando «Guardar» no contesta, la relectura dic
     h.put.mockRejectedValueOnce({ response: { status: 400, data: {} } })
     await escribir(nombre(), 'Smoke Shop Norte')
     await guardar()
+    expect(avisos()).toEqual([ERROR])
     expect(lecturas()).toHaveLength(1)
     expect(nombre()).toBeEnabled()
     expect(nombre().value).toBe('Smoke Shop Norte')
@@ -343,15 +372,17 @@ describe('Información básica: cuando «Guardar» no contesta, la relectura dic
     })
     await userEvent.click(screen.getByRole('button', { name: 'google-contesta' }))
     await guardar()
-    expect(avisos()).toEqual([ACTUALIZADA])
+    await waitFor(() => expect(avisos()).toEqual([ACTUALIZADA]))
   })
 
-  it('«Guardar» y su relectura tienen plazo', async () => {
+  it('«Guardar» y las lecturas tienen plazo, y una lectura que lo agota no se repite sola', async () => {
     await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
+    h.get.mockRejectedValue(Object.assign(new Error('timeout of 15000ms exceeded'), { code: 'ECONNABORTED' }))
     await guardar()
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
     expect(h.put.mock.calls[0][2]).toEqual({ timeout: 15_000 })
-    expect(lecturas()[1][1]).toEqual({ timeout: 15_000 })
+    expect(lecturas().map(l => l[1])).toEqual([{ timeout: 15_000 }, { timeout: 15_000 }])
   })
 })
 

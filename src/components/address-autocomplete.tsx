@@ -35,7 +35,11 @@ interface AddressAutocompleteProps {
    * completa delante. Opcional: quien no lo pase se comporta exactamente como antes.
    */
   onTextChange?: (texto: string) => void
-  /** `true` desde que se elige una sugerencia hasta que Google contesta su ciudad, CP y coordenadas (o falla). */
+  /**
+   * hz:25800c00:D1: `true` desde que se elige una sugerencia hasta que Google contesta su ciudad, CP y coordenadas, falla, o la persona
+   * cambia de idea (teclea, cancela o elige otra). Quien lo pasa recibe por `onTextChange` también el texto de la sugerencia elegida, y lo
+   * tecleado cuando Google Maps no carga; y NO guarda mientras sea `true`. Quien no lo pasa se queda exactamente como estaba.
+   */
   onBuscando?: (buscando: boolean) => void
   placeholder?: string
   countries?: string[]
@@ -87,9 +91,18 @@ export function AddressAutocomplete({
     }
   }, [isLoaded, init])
 
+  // La última búsqueda de una sugerencia elegida: teclear, cancelar o elegir otra la deja sin efecto, o pisaría lo que la persona acaba de
+  // escribir. «Google no contesta» también cuenta.
+  const busqueda = useRef(0)
+  const dejarDeBuscar = () => {
+    busqueda.current++
+    onBuscando?.(false)
+  }
+
   // Sync external value
   useEffect(() => {
     if (externalValue !== undefined) {
+      if (externalValue !== value) dejarDeBuscar() // lo cambiaron desde afuera: «Cancelar» o una lectura nueva
       setValue(externalValue, false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,14 +110,17 @@ export function AddressAutocomplete({
 
   const handleSelect = async (placeDescription: string) => {
     setValue(placeDescription, false)
-    // hz:25800c00:D1: mientras Google contesta, quien lee el texto tiene la sugerencia elegida y no lo que se iba tecleando.
-    onTextChange?.(placeDescription)
+    if (onBuscando) onTextChange?.(placeDescription)
     clearSuggestions()
     setOpen(false)
+    const estaBusqueda = ++busqueda.current
     onBuscando?.(true)
 
     try {
-      const results = await getGeocode({ address: placeDescription })
+      const results = await Promise.race([
+        getGeocode({ address: placeDescription }),
+        new Promise<never>((_, rendirse) => setTimeout(() => rendirse(new Error('Google no contestó')), 10_000)),
+      ])
       const { lat, lng } = getLatLng(results[0])
       const components = results[0].address_components
 
@@ -139,15 +155,17 @@ export function AddressAutocomplete({
         // Silently fail — timezone can be selected manually
       }
 
+      if (estaBusqueda !== busqueda.current) return
       onAddressSelect(place)
     } catch (error) {
       console.error('Error getting geocode:', error)
     } finally {
-      onBuscando?.(false)
+      if (estaBusqueda === busqueda.current) onBuscando?.(false)
     }
   }
 
   const handleInputChange = (inputValue: string) => {
+    dejarDeBuscar()
     setValue(inputValue)
     onTextChange?.(inputValue)
     if (inputValue.length > 0) {
@@ -165,8 +183,8 @@ export function AddressAutocomplete({
         value={externalValue ?? ''}
         onChange={e => {
           // Can't autocomplete without Google Maps, but still allow manual input
-          // hz:25800c00:D1: quien pide el texto recibe sólo el texto: esto vaciaba ciudad, estado, país y CP, y ponía coordenadas 0,0.
-          if (onTextChange) return onTextChange(e.target.value)
+          // hz:25800c00:D1: lo de abajo vacía ciudad, estado, país y CP, y pone coordenadas 0,0.
+          if (onBuscando && onTextChange) return onTextChange(e.target.value)
           onAddressSelect({
             address: e.target.value,
             city: '',
@@ -187,7 +205,7 @@ export function AddressAutocomplete({
   const hasSuggestions = status === 'OK' && data.length > 0
 
   return (
-    // `disabled` también cierra la lista: vive fuera del formulario y aceptaba un clic con el campo apagado (hz:025bca09:D3, Codex r4 #3).
+    // `disabled` también cierra la lista: vive fuera del formulario y aceptaba un clic con el campo apagado.
     <Popover open={open && hasSuggestions && !disabled} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <div className="relative">
