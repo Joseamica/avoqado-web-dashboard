@@ -2,7 +2,7 @@
  * hz:433063d4:D18 · Lo que comparten el renglón del paquete, su hoja y el caso del folio: la lectura del folio, las cuentas del paquete y
  * qué hacer con un rechazo del SERVIDOR. Sin componentes (así la hoja y el caso no se importan entre sí).
  */
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import i18next from 'i18next'
 
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
@@ -186,11 +186,17 @@ const CADA_CUANTO_SE_RELEE_MS = 20_000
 
 /** `sondear`: sólo UN lector por cuenta lo pide (el caso del folio); así una devolución de la terminal aparece sin recargar. */
 export function useEstadoDelPaquete(venueId: string, orderId: string, opciones?: { sondear?: boolean }) {
+  const porDefecto = useQueryClient().getDefaultOptions().queries?.retry ?? 3
   return useQuery({
     queryKey: paqueteDelFolioKey(venueId, orderId),
     queryFn: () => getPaqueteDelFolio(venueId, orderId),
     enabled: !!venueId && !!orderId,
     refetchInterval: opciones?.sondear ? CADA_CUANTO_SE_RELEE_MS : false,
+    // Un 403 (sin orders:read) no se arregla reintentando; lo demás, los reintentos de siempre.
+    retry: (intentos, err) => {
+      if ((err as { response?: { status?: number } } | null)?.response?.status === 403) return false
+      return typeof porDefecto === 'function' ? porDefecto(intentos, err) : typeof porDefecto === 'number' ? intentos < porDefecto : porDefecto
+    },
   })
 }
 

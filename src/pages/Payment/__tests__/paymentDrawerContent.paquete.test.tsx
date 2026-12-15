@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({
   sheetProps: null as any,
   folio: vi.fn(),
+  pago: vi.fn(),
+  reembolsos: vi.fn(),
   items: [] as any[],
 }))
 
@@ -32,6 +34,7 @@ vi.mock('@/api', () => ({
     get: async (url: string) => {
       if (url.endsWith('/orders/o1/credit-packs')) return m.folio()
       if (url.endsWith('/payments/p1')) {
+        await m.pago() // una prueba lo deja pendiente o lo rechaza; sin nada, sigue
         return {
           data: {
             id: 'p1',
@@ -44,7 +47,10 @@ vi.mock('@/api', () => ({
           },
         }
       }
-      if (url.endsWith('/payments/p1/refunds')) return { data: { success: true, data: [] } }
+      if (url.endsWith('/payments/p1/refunds')) {
+        await m.reembolsos()
+        return { data: { success: true, data: [] } }
+      }
       if (url.endsWith('/payments/p1/receipts')) return { data: [] }
       throw new Error(`GET inesperado: ${url}`)
     },
@@ -80,6 +86,8 @@ describe('PaymentDrawerContent → IssueRefundSheet · el tope del paquete', () 
   beforeEach(() => {
     m.sheetProps = null
     m.folio.mockReset()
+    m.pago.mockReset()
+    m.reembolsos.mockReset()
   })
 
   it('una venta sin paquete no pregunta por el folio y la hoja no recibe nada del tope', async () => {
@@ -139,6 +147,50 @@ describe('PaymentDrawerContent → IssueRefundSheet · el tope del paquete', () 
     await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('cargando'))
     soltar(new Error('Network Error'))
     await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('fallo'))
+  })
+
+  // Codex r8: el máximo también usa los saldos del pago y de sus reembolsos.
+  const FOLIO_85 = { data: { puede: {}, caso: null, avisos: [], devolucionesDelFolio: [], paquetes: [], topeSinPaqueteCents: 8500 } }
+
+  it('mientras el pago o sus reembolsos se releen, «cargando»; si uno falla, «fallo», y «Reintentar» relee el que falló', async () => {
+    m.items = [PAQUETE]
+    m.folio.mockResolvedValue(FOLIO_85)
+    const client = montar()
+    await waitFor(() => expect(m.sheetProps.topeSinPaquete).toBe(85))
+    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBeUndefined())
+    let fallar: (e: unknown) => void = () => {}
+    m.reembolsos.mockReturnValueOnce(new Promise((_r, rechazar) => (fallar = rechazar)))
+    void client.invalidateQueries({ queryKey: ['refunds', 'p1'] })
+    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('cargando'))
+    fallar(new Error('Network Error'))
+    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('fallo'))
+    m.reembolsos.mockClear()
+    m.sheetProps.onReintentarTope()
+    await waitFor(() => expect(m.reembolsos).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBeUndefined())
+  })
+
+  it('una venta sin paquete sigue como siempre: un pago que se relee no dice nada', async () => {
+    m.items = [SHAKE]
+    const client = montar()
+    await waitFor(() => expect(m.sheetProps?.orderItems?.length).toBe(1))
+    let soltar: (v: unknown) => void = () => {}
+    m.pago.mockReturnValueOnce(new Promise(r => (soltar = r)))
+    void client.invalidateQueries({ queryKey: ['payment', 'p1'] })
+    await waitFor(() => expect(m.pago).toHaveBeenCalled())
+    expect(m.sheetProps.topeSinLeer).toBeUndefined()
+    soltar(undefined)
+  })
+
+  it('con un 403 en la relectura del folio no se pasa el tope viejo que se guardó', async () => {
+    m.items = [PAQUETE]
+    m.folio.mockResolvedValueOnce(FOLIO_85)
+    const client = montar()
+    await waitFor(() => expect(m.sheetProps.topeSinPaquete).toBe(85))
+    m.folio.mockRejectedValue(Object.assign(new Error('403'), { response: { status: 403 } }))
+    void client.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    await waitFor(() => expect(m.sheetProps.topeSinPaquete).toBeUndefined())
+    expect(m.sheetProps.topeSinLeer).toBeUndefined()
   })
 
   it('el servidor sin `topeSinPaqueteCents` (sin payments:read o anterior): sin tope y sin «sin leer»', async () => {

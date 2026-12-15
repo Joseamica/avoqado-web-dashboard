@@ -166,13 +166,15 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   // Una relectura (tras un aviso) también cuenta como «leyendo», y si falla, «fallo»: nunca el tope viejo. Un 403 (sin orders:read) es «no hay
   // tope conocido»: el máximo de siempre (el servidor lo guarda), sin error.
   const folioSinPermiso = (folioQuery.error as { response?: { status?: number } } | null)?.response?.status === 403
-  const topeSinLeer: 'cargando' | 'fallo' | undefined = !hayPaquete || folioSinPermiso
+  // El máximo se arma con el folio Y con los saldos del pago y de sus reembolsos: los tres cuentan (sólo en una venta con paquete).
+  const lecturas = [paymentQuery, refundsQuery, ...(folioSinPermiso ? [] : [folioQuery])]
+  const topeSinLeer: 'cargando' | 'fallo' | undefined = !hayPaquete
     ? undefined
-    : folioQuery.isFetching
+    : lecturas.some(q => q.isFetching)
       ? 'cargando'
-      : folioQuery.isError
+      : lecturas.some(q => q.isError)
         ? 'fallo'
-        : folioDelPaquete
+        : folioSinPermiso || folioDelPaquete
           ? undefined
           : 'cargando'
 
@@ -594,10 +596,15 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         onOpenChange={setRefundOpen}
         onRefunded={() => setRefundOpen(false)}
         orderHref={orderIdForCustomer ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
-        topeSinPaquete={folioDelPaquete?.topeSinPaqueteCents != null ? folioDelPaquete.topeSinPaqueteCents / 100 : undefined}
+        topeSinPaquete={
+          !folioSinPermiso && folioDelPaquete?.topeSinPaqueteCents != null ? folioDelPaquete.topeSinPaqueteCents / 100 : undefined
+        }
         orderId={orderIdForCustomer}
         topeSinLeer={topeSinLeer}
-        onReintentarTope={() => void folioQuery.refetch()}
+        onReintentarTope={() => {
+          // Se vuelve a leer lo que falló.
+          for (const q of lecturas) if (q.isError) void q.refetch()
+        }}
       />
 
       {/* Customer create/edit form */}

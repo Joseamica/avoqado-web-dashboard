@@ -1,6 +1,7 @@
 /**
  * hz:433063d4:D18 · «Reembolsos por importe» en el cobro de una venta con paquete: el máximo es lo que se puede devolver SIN «Devolver paquete»
- * (`topeSinPaqueteCents` del folio), con su línea y la liga a la venta; y si aun así llega `PACK_MONEY_RESERVED`, el texto dice hasta cuánto.
+ * (`topeSinPaqueteCents` del folio), con su línea y la liga a la venta; y si aun así llega `PACK_MONEY_RESERVED`, el aviso es inmediato y SIN cifra
+ * (con la liga) y se vuelve a leer el folio, el pago y sus reembolsos.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -214,6 +215,20 @@ describe('IssueRefundSheet · tope sin paquete', () => {
     await user.type(screen.getByRole('textbox'), '50')
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
     expect(screen.getByRole('button', { name: 'Reembolsar' })).toBeDisabled()
+  })
+
+  it('con el máximo escondido (se está leyendo) no sale «El importe excede el máximo reembolsable»', async () => {
+    const user = abrir({ topeSinLeer: 'cargando', maxRefundable: 100 })
+    await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
+    await user.type(screen.getByRole('textbox'), '5000')
+    expect(screen.queryByText('El importe excede el máximo reembolsable')).not.toBeInTheDocument()
+  })
+
+  it('con el máximo a la vista sí sale el aviso de que se pasó', async () => {
+    const user = abrir({ maxRefundable: 100 })
+    await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
+    await user.type(screen.getByRole('textbox'), '5000')
+    expect(screen.getByText('El importe excede el máximo reembolsable')).toBeInTheDocument()
   })
 
   it('si no se pudo leer: lo dice y «Reintentar» lo vuelve a pedir', async () => {

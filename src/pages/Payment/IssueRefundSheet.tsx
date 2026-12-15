@@ -962,7 +962,7 @@ function AmountBody({
         </label>
       )}
 
-      {overLimit && (
+      {overLimit && !sinMaximo && (
         <p className="text-sm text-destructive">
           {t('refund.amount.exceeds', { defaultValue: 'El importe excede el máximo reembolsable' })}
         </p>
