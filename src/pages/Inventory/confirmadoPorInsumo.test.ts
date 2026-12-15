@@ -44,4 +44,14 @@ describe('«Confirmado» de Ingredientes, en la unidad del insumo (hz:5e629f81:D
   it('la mercancía de reventa no entra: esta pantalla es de insumos', () => {
     expect(confirmadoPorInsumo([{ items: [renglon({ rawMaterialId: null, productId: 'p1' })] }] as any).size).toBe(0)
   })
+
+  // Codex r1 #3: redondear en cada suma daba 24.68; y el filtro por rango compara el número que se ve (2 decimales).
+  it('redondea una sola vez, al total que se ve: 20 cajas de 1.2344 kg en 20 renglones son 24.69', () => {
+    expect(de(...Array.from({ length: 20 }, () => renglon({ quantityOrdered: '1', presentationFactor: '1.2344' })))).toBe(24.69)
+    expect(de(renglon({ quantityOrdered: '1', presentationFactor: '21.904' }))).toBe(21.9)
+  })
+
+  it('horas de un insumo en minutos se convierten, como en el SERVIDOR (Codex r1 #2)', () => {
+    expect(de(renglon({ quantityOrdered: '2', unit: 'HOUR', rawMaterial: { id: 'huevo', name: 'Renta', unit: 'MINUTE' } }))).toBe(120)
+  })
 })

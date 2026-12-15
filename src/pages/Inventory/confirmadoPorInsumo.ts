@@ -19,9 +19,9 @@ export function confirmadoPorInsumo(ordenes: Pick<PurchaseOrder, 'items'>[]): Ma
     const enSuUnidad = item.presentationFactor
       ? falta * Number(item.presentationFactor)
       : (convertirUnidad(falta, item.unit, item.rawMaterial?.unit ?? item.unit) ?? 0)
-    // A milésimas, como la existencia: sin el ruido del flotante, el filtro por rango incluye su propio tope.
-    const suma = (confirmado.get(item.rawMaterialId) ?? 0) + enSuUnidad
-    confirmado.set(item.rawMaterialId, Math.round(suma * 1000) / 1000)
+    confirmado.set(item.rawMaterialId, (confirmado.get(item.rawMaterialId) ?? 0) + enSuUnidad)
   }
+  // Una sola vez y a los 2 decimales que se pintan: el filtro por rango compara el número que se ve.
+  for (const [id, suma] of confirmado) confirmado.set(id, Math.round(suma * 100) / 100)
   return confirmado
 }
