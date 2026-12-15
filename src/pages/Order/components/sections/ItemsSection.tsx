@@ -118,6 +118,15 @@ function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId:
               : t('pack.retiredAll', { total: pesos(paquete.totalCents) })}
         </p>
       )}
+      {paquete.estado === 'RETENIDO' && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100"
+        >
+          <p className="font-semibold">{t('pack.undelivered.title')}</p>
+          <p>{t('pack.undelivered.body')}</p>
+        </div>
+      )}
       {vivo && !puede.devolver && <p className="text-xs text-muted-foreground">{t('pack.noPermission')}</p>}
       <div className="flex flex-wrap gap-2">
         {vivo && puede.devolver && (

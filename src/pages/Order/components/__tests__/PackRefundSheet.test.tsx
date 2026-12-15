@@ -728,6 +728,37 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     expect(screen.queryByText(new RegExp(OTRA_TERMINAL))).not.toBeInTheDocument()
   })
 
+  const sinEntregar = () => paquete({ estado: 'RETENIDO', compra: null, sugeridoCents: 100000 })
+  const TITULO_SIN_ENTREGAR = 'Clases sin entregar'
+
+  it('RETENIDO · el renglón avisa «Clases sin entregar» con qué hacer', async () => {
+    montarRenglon(estado({ paquetes: [sinEntregar()] }))
+    expect(await screen.findByText(TITULO_SIN_ENTREGAR)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Este paquete ya se pagó, pero algo del folio no cuadra (un descuento, dinero devuelto o la clienta). Se vuelve a revisar solo cada noche. Si ya no se va a entregar, usa «Devolver paquete» o «Retirar el paquete».',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Devolver paquete' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['ENTREGADO', paquete()],
+    ['DEVUELTO', retirado()],
+    ['SIN_PAGAR', paquete({ estado: 'SIN_PAGAR', compra: null })],
+  ])('%s · no enseña «Clases sin entregar»', async (_n, p) => {
+    montarRenglon(estado({ paquetes: [p] }))
+    expect(await screen.findByTestId('pack-line-oi-pack')).toBeInTheDocument()
+    expect(screen.queryByText(TITULO_SIN_ENTREGAR)).not.toBeInTheDocument()
+  })
+
+  it('RETENIDO · la hoja no habla de clases usadas y el botón dice «Devolver $1,000.00 y retirar el paquete»', () => {
+    montarHoja(estado({ paquetes: [sinEntregar()] }))
+    expect(screen.queryByText(/Ya usó/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Importe a devolver')).toHaveValue('1000.00')
+    expect(screen.getByRole('button', { name: 'Devolver $1,000.00 y retirar el paquete' })).toBeEnabled()
+  })
+
   it('8 · retirado sin devolver dinero dice sólo «Retirado»', async () => {
     montarRenglon(estado({ paquetes: [retirado({ devueltoCents: 0 })] }))
     expect(await screen.findByText('Retirado')).toBeInTheDocument()
@@ -798,6 +829,12 @@ describe('Pulidos del panel con paquetes (T27a) · en inglés', () => {
   it('8 · retirado sin dinero dice «Removed» a secas', async () => {
     montarRenglon(estado({ paquetes: [retirado({ devueltoCents: 0 })] }))
     expect(await screen.findByText('Removed')).toBeInTheDocument()
+  })
+
+  it('RETENIDO · «Classes not delivered» en inglés', async () => {
+    montarRenglon(estado({ paquetes: [paquete({ estado: 'RETENIDO', compra: null, sugeridoCents: 100000 })] }))
+    expect(await screen.findByText('Classes not delivered')).toBeInTheDocument()
+    expect(screen.getByText(/This pack is already paid, but something on the order doesn't add up/)).toBeInTheDocument()
   })
 
   it('5 · sin payments:read, el permiso con su nombre en inglés', () => {

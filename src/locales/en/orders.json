@@ -349,6 +349,10 @@
       "external": "Already refunded elsewhere"
     },
     "noPermission": "To refund a pack you need the permission to refund pack purchases",
+    "undelivered": {
+      "title": "Classes not delivered",
+      "body": "This pack is already paid, but something on the order doesn't add up (a discount, money refunded, or the customer). It is checked again automatically every night. If it will no longer be delivered, use «Refund pack» or «Remove the pack»."
+    },
     "retiredNoMoney": "Removed",
     "retired": "Removed · refunded {{refunded}} of {{total}}",
     "retiredAll": "Removed · refunded {{total}}",
