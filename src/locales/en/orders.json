@@ -479,6 +479,7 @@
         "PACK_NOT_PAID": "This pack hasn't been paid yet: if they no longer want it, remove it from the order before charging.",
         "PACK_NO_TITULAR": "This pack has no customer: add the customer to the order and try again.",
         "PACK_OVER_LINE": "This pack only has ${{n}} left to refund.",
+        "PACK_OTHER_PACK_SHORT": "This refund would take the money from another pack on this order. Refund up to ${{n}}, or remove the other pack first.",
         "PACK_EXTERNAL_DUPLICATE": "This refund was already recorded · {{quien}} · {{hora}}",
         "PACK_PURCHASE_IN_FOLIO": "This purchase was paid in order {{folio}}: refund it with «Refund pack»."
       }

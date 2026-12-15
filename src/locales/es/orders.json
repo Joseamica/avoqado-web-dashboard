@@ -480,6 +480,7 @@
         "PACK_NOT_PAID": "Este paquete todavía no se paga: si ya no lo quiere, quítalo del folio antes de cobrar.",
         "PACK_NO_TITULAR": "Este paquete no tiene clienta: agrega la clienta al folio y vuelve a intentar.",
         "PACK_OVER_LINE": "A este paquete sólo le quedan ${{n}} por devolver.",
+        "PACK_OTHER_PACK_SHORT": "Esta devolución le quitaría su dinero a otro paquete de este folio. Devuelve hasta ${{n}}, o retira antes el otro paquete.",
         "PACK_EXTERNAL_DUPLICATE": "Esta devolución ya se registró · {{quien}} · {{hora}}",
         "PACK_PURCHASE_IN_FOLIO": "Esta compra se pagó en el folio {{folio}}: devuélvela con «Devolver paquete»."
       }

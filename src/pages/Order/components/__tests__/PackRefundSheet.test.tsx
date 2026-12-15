@@ -372,6 +372,11 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
     ['PACK_NEW_REFUND', 409, 'Mientras capturabas se registró otra devolución: revísala.'],
     ['PACK_CLASSES_CHANGED', 409, 'La clienta acaba de usar una clase: revisa el importe.'],
     ['PACK_OVER_LINE', 400, 'A este paquete sólo le quedan $600.00 por devolver.'],
+    [
+      'PACK_OTHER_PACK_SHORT',
+      409,
+      'Esta devolución le quitaría su dinero a otro paquete de este folio. Devuelve hasta $400.00, o retira antes el otro paquete.',
+    ],
   ])('a saldo a favor: STORE_CREDIT_REJECTED con originalCode %s → su mismo texto y repinta', async (originalCode, status, message) => {
     const aSaldo = { ...EFECTIVO, destinos: [{ destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const }] }
     api.post.mockRejectedValueOnce(rechazo(status, { code: 'STORE_CREDIT_REJECTED', message, details: { originalCode } }))
@@ -717,6 +722,33 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     })
   })
 
+  it('10 · en «Devolver paquete», una tarjeta que sólo conserva propina se llega por «Ya se devolvió por fuera» (el paquete se pagó con efectivo)', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [EFECTIVO, SOLO_PROPINA] })] }))
+    expect(screen.getAllByRole('radio')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Ya se devolvió por fuera' }))
+    expect(screen.getByLabelText('Número de la devolución')).toBeInTheDocument()
+  })
+
+  it('10 · si ningún cobro tiene venta por devolver, el aviso de «nada por devolver» trae «Ya se devolvió por fuera» para la propina', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [SOLO_PROPINA] })] }))
+    expect(screen.getByText('A los cobros de este paquete ya no les queda nada por devolver.')).toBeInTheDocument()
+    expect(screen.queryAllByRole('radio')).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Ya se devolvió por fuera' }))
+    expect(screen.getByLabelText('Número de la devolución')).toBeInTheDocument()
+  })
+
+  it('10 · con una tarjeta con venta y otra sólo con propina, el botón abre el selector de cobros', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, SOLO_PROPINA] })] }))
+    await user.click(screen.getByRole('button', { name: 'Ya se devolvió por fuera' }))
+    expect(screen.getByText('¿De qué cobro con tarjeta?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Tarjeta ···1111/ })).toBeInTheDocument()
+  })
+
+  it('10 · sin tarjeta con propina pendiente no hay botón de «por fuera» en un cobro en efectivo', () => {
+    montarHoja(estado({ paquetes: [paquete({ cobros: [EFECTIVO] })] }))
+    expect(screen.queryByRole('button', { name: 'Ya se devolvió por fuera' })).not.toBeInTheDocument()
+  })
+
   it('1 · tarjeta de otra terminal con MISMO_MEDIO: ninguna guía de terminal', () => {
     const cobro = {
       ...TARJETA,
@@ -890,6 +922,13 @@ describe('textoDelRechazo · con el panel en inglés, los rechazos con datos', (
       { folio: 'W7K3P' },
       'Esta compra se pagó en el folio W7K3P: devuélvela con «Devolver paquete».',
       'This purchase was paid in order W7K3P: refund it with «Refund pack».',
+    ],
+    [
+      'PACK_OTHER_PACK_SHORT',
+      409,
+      { n: '400.00' },
+      'Esta devolución le quitaría su dinero a otro paquete de este folio. Devuelve hasta $400.00, o retira antes el otro paquete.',
+      'This refund would take the money from another pack on this order. Refund up to $400.00, or remove the other pack first.',
     ],
   ])('%s: con sus datos en `details`, en inglés; sin ellos, el texto del SERVIDOR', (code, status, details, mensaje, enIngles) => {
     expect(textoDelRechazo(rechazo(status, { code, message: mensaje, details }), t)).toBe(enIngles)

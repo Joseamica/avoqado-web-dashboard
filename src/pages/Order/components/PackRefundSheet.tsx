@@ -228,7 +228,7 @@ function Devolver({
   onDone,
   onCancel,
   onPorFuera,
-}: ComunProps & { mas: boolean; onPorFuera: (paymentId: string) => void }) {
+}: ComunProps & { mas: boolean; onPorFuera: (paymentId: string | null) => void }) {
   const { t } = useTranslation('orders')
   const { can } = useAccess()
   const { toast } = useToast()
@@ -263,6 +263,8 @@ function Devolver({
   const deLaTerminal = !!cobro && seDevuelveEnLaTerminal(cobro)
   // Una tarjeta de OTRA terminal (o de otro lado) no se devuelve aquí: se devuelve donde se cobró y se registra.
   const deOtraTerminal = !!cobro && cobro.porFuera && !deLaTerminal && !cobro.destinos.some(d => d.destino === 'MISMO_MEDIO')
+  // Tarjetas sin venta por devolver pero con propina: el selector de «por fuera» sí las ofrece.
+  const hayPropinaPorFuera = paquete.cobros.some(c => c.quedanVentaCents === 0 && cobroParaPorFuera(c))
   const sinVerLosCobros = paquete.cobros.length === 0 && !can('payments:read')
   const clases = mas ? null : clasesDelPaquete(paquete)
 
@@ -407,13 +409,18 @@ function Devolver({
                 )}
               </div>
             )}
-
-            {cobro?.porFuera && (
-              <Button variant="outline" className="rounded-full" onClick={() => onPorFuera(cobro.paymentId)}>
-                {t('pack.actions.external')}
-              </Button>
-            )}
           </>
+        )}
+
+        {/* Una tarjeta que ya no tiene venta pero sí propina no sale arriba (aquí sólo se devuelve venta): su devolución se anota por fuera. */}
+        {(cobro?.porFuera || hayPropinaPorFuera) && (
+          <Button
+            variant="outline"
+            className="rounded-full"
+            onClick={() => onPorFuera(hayPropinaPorFuera || !cobro ? null : cobro.paymentId)}
+          >
+            {t('pack.actions.external')}
+          </Button>
         )}
       </div>
       <Pie onCancel={onCancel}>

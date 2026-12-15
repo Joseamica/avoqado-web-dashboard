@@ -71,6 +71,7 @@ const REPINTAN = new Set([
   'PACK_NEW_REFUND',
   'PACK_CLASSES_CHANGED',
   'PACK_OVER_LINE',
+  'PACK_OTHER_PACK_SHORT',
   'PACK_ALREADY_REFUNDED',
   'PACK_RULE_BROKEN',
   'PACK_CASE_CHANGED',
@@ -109,6 +110,7 @@ export function releerSiQuedoEnDuda(qc: QueryClient, venueId: string, orderId: s
 /** Los rechazos con datos: el SERVIDOR los manda en `details` con el nombre de su hueco en la tabla de errores (`n`, `quién`, `hh:mm`, `folio`). */
 const DATOS_DEL_TEXTO: Record<string, Record<string, string>> = {
   PACK_OVER_LINE: { n: 'n' },
+  PACK_OTHER_PACK_SHORT: { n: 'n' },
   PACK_EXTERNAL_DUPLICATE: { quién: 'quien', 'hh:mm': 'hora' },
   PACK_PURCHASE_IN_FOLIO: { folio: 'folio' },
 }
