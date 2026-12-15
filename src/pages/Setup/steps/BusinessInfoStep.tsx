@@ -38,7 +38,9 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
   const [phoneError, setPhoneError] = useState('')
   const [emailError, setEmailError] = useState('')
 
+  const [elegida, setElegida] = useState(address)
   const handleAddressSelect = (place: PlaceDetails) => {
+    setElegida(place.address)
     setAddress(place.address)
     setCity(place.city)
     setState(place.state)
@@ -71,18 +73,20 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
     setAddressError(addrErr)
     setEmailError(emailErr)
     if (nameErr || phoneErr || addrErr || emailErr) return
+    // Si lo escrito ya no empieza con la dirección elegida, es otra: su ciudad, CP y coordenadas no son los suyos. Agregarle «, local 3» no la cambia.
+    const esLaElegida = address.startsWith(elegida)
     onNext({
       businessName: businessName.trim(),
       phone,
       email: trimmedEmail,
       // El SERVIDOR usa la dirección aunque venga la casilla: lo que quedó escrito ya no se ve en pantalla.
       address: noPhysicalAddress ? '' : address,
-      city,
-      state,
+      city: esLaElegida ? city : '',
+      state: esLaElegida ? state : '',
       country,
-      zipCode,
-      latitude,
-      longitude,
+      zipCode: esLaElegida ? zipCode : '',
+      latitude: esLaElegida ? latitude : 0,
+      longitude: esLaElegida ? longitude : 0,
       noPhysicalAddress,
     })
   }
@@ -170,15 +174,8 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
                 handleAddressSelect(place)
                 if (addressError) setAddressError('')
               }}
-              onTextChange={(texto, esOtra) => {
+              onTextChange={texto => {
                 setAddress(texto)
-                if (esOtra) {
-                  setCity('')
-                  setState('')
-                  setZipCode('')
-                  setLatitude(0)
-                  setLongitude(0)
-                }
                 if (addressError) setAddressError('')
               }}
               onBuscando={setBuscandoDireccion}

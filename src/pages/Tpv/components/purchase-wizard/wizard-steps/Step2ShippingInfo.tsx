@@ -24,9 +24,11 @@ export interface Step2Data {
 interface Step2ShippingInfoProps {
   form: UseFormReturn<Step2Data>
   wasPreFilled?: boolean
+  /** Google todavía no contesta la dirección elegida: no se puede seguir (ver `onBuscando`). */
+  onBuscandoDireccion: (buscando: boolean) => void
 }
 
-export function Step2ShippingInfo({ form, wasPreFilled }: Step2ShippingInfoProps) {
+export function Step2ShippingInfo({ form, wasPreFilled, onBuscandoDireccion }: Step2ShippingInfoProps) {
   const { t } = useTranslation('tpv')
 
   // Manual mode: escape hatch when Google Maps fails (expired key, network
@@ -162,6 +164,9 @@ export function Step2ShippingInfo({ form, wasPreFilled }: Step2ShippingInfoProps
                         form.setValue('postalCode', place.zipCode)
                         form.setValue('country', place.country || 'MX')
                       }}
+                      // hz:25800c00:D2: sin esto, lo agregado a mano («, local 3») se veía en pantalla y no iba en el pedido.
+                      onTextChange={field.onChange}
+                      onBuscando={onBuscandoDireccion}
                       placeholder={t('purchaseWizard.step2.addressPlaceholder')}
                     />
                   )}

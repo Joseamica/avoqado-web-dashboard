@@ -34,11 +34,8 @@ interface AddressAutocompleteProps {
    * simplemente escribir y darle a Guardar sin tocar la lista— dejaba el formulario creyendo que
    * el campo estaba vacío, y el usuario leía «escribe la dirección completa» con la dirección
    * completa delante. Opcional: quien no lo pase se comporta exactamente como antes.
-   *
-   * `esOtra` (hz:25800c00:D2): lo escrito ya no empieza con la dirección elegida, así que su ciudad, CP y coordenadas tampoco son los suyos.
-   * Agregarle «, local 3» a la elegida no es otra. Le sirve a quien no enseña esos datos; quien los enseña lo puede ignorar.
    */
-  onTextChange?: (texto: string, esOtra: boolean) => void
+  onTextChange?: (texto: string) => void
   /**
    * hz:25800c00:D1: `true` desde que se elige una sugerencia hasta que Google contesta su ciudad, CP y coordenadas (o se rinde a los 10 s, o
    * la persona cambia de idea). Quien lo pasa NO guarda mientras sea `true`: guardaría una dirección con la ciudad y el CP de otra. También
@@ -112,8 +109,6 @@ export function AddressAutocomplete({
   useEffect(() => () => alQuitarse.current(), [])
   const valorDeAfuera = useRef(externalValue)
   valorDeAfuera.current = externalValue
-  const elegida = useRef(externalValue ?? '')
-  const avisarTexto = (texto: string) => onTextChange?.(texto, !texto.startsWith(elegida.current))
 
   // Sync external value
   useEffect(() => {
@@ -176,7 +171,6 @@ export function AddressAutocomplete({
       }
 
       if (onBuscando && enBusca.current !== esta) return
-      elegida.current = place.address
       onAddressSelect(place)
       dejarDeBuscar()
     } catch (error) {
@@ -191,7 +185,7 @@ export function AddressAutocomplete({
 
   const handleInputChange = (inputValue: string) => {
     setValue(inputValue)
-    avisarTexto(inputValue)
+    onTextChange?.(inputValue)
     if (inputValue.length > 0) {
       setOpen(true)
     } else {
@@ -204,7 +198,7 @@ export function AddressAutocomplete({
   const conGoogle = isLoaded && ready
   const escribirSinGoogle = (texto: string) => {
     // hz:25800c00:D1: lo de abajo vacía ciudad, estado, país y CP, y pone coordenadas 0,0.
-    if (onBuscando && onTextChange) return avisarTexto(texto)
+    if (onBuscando && onTextChange) return onTextChange(texto)
     onAddressSelect({ address: texto, city: '', state: '', country: '', zipCode: '', latitude: 0, longitude: 0 })
   }
 

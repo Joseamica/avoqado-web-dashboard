@@ -75,6 +75,7 @@ export function TerminalPurchaseWizard({
   const [cart, setCart] = useState<CartLine[]>([])
   const [showEmptyCartError, setShowEmptyCartError] = useState(false)
   const [step2Data, setStep2Data] = useState<Step2Data | null>(null)
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
   const [step3Data, setStep3Data] = useState<Step3Data | null>(null)
   const [wasPreFilled, setWasPreFilled] = useState<boolean | undefined>(undefined)
 
@@ -327,7 +328,7 @@ export function TerminalPurchaseWizard({
               {tCommon('back')}
             </Button>
           )}
-          <Button onClick={handleNext} disabled={isLoading} data-tour="tpv-wizard-next">
+          <Button onClick={handleNext} disabled={isLoading || buscandoDireccion} data-tour="tpv-wizard-next">
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {currentStep < TOTAL_STEPS ? (
               <>
@@ -364,7 +365,7 @@ export function TerminalPurchaseWizard({
 
           {currentStep === 2 && (
             <Form {...step2Form}>
-              <Step2ShippingInfo form={step2Form} wasPreFilled={wasPreFilled} />
+              <Step2ShippingInfo form={step2Form} wasPreFilled={wasPreFilled} onBuscandoDireccion={setBuscandoDireccion} />
             </Form>
           )}
 

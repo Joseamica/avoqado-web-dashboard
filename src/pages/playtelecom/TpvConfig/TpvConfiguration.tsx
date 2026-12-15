@@ -11,7 +11,7 @@
  * Access: ADMIN+ only
  */
 
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -90,7 +90,7 @@ function settingsToState(settings: VenueTpvSettings): ModuleToggleState {
 
 export function TpvConfiguration() {
   const { t } = useTranslation(['playtelecom', 'common', 'tpv'])
-  const { activeVenue } = useAuth()
+  const { activeVenue, allVenues } = useAuth()
   const { can } = useAccess()
   const venueId = activeVenue?.id
   const queryClient = useQueryClient()
@@ -322,25 +322,30 @@ export function TpvConfiguration() {
   const [venueState, setVenueState] = useState('')
   const [venueZipCode, setVenueZipCode] = useState('')
   const [venueTimezone, setVenueTimezone] = useState('America/Mexico_City')
-  const [venueLatitude, setVenueLatitude] = useState<number | null>(null)
-  const [venueLongitude, setVenueLongitude] = useState<number | null>(null)
+  const [lugar, setLugar] = useState<PlaceDetails | null>(null)
   const [venueInfoHasChanges, setVenueInfoHasChanges] = useState(false)
   // hz:25800c00:D2: lo escrito a mano cuenta, y no se sigue mientras Google contesta la sugerencia elegida (ver `onBuscando`).
   const [buscandoDireccion, setBuscandoDireccion] = useState(false)
 
+  // hz:25800c00:D2: `activeVenue` se queda con los datos de cuando se entró. Tras guardar, la copia fresca llega en `allVenues`: sin ella, al
+  // volver a esta pantalla salía la dirección vieja y el siguiente guardado la volvía a escribir.
+  const tienda = allVenues?.find(v => v.id === activeVenue?.id) ?? activeVenue
+  const tiendaEnPantalla = useRef<string>()
   useEffect(() => {
-    if (activeVenue) {
-      setVenueName(activeVenue.name || '')
-      setVenueAddress(activeVenue.address || '')
-      setVenueCity(activeVenue.city || '')
-      setVenueState(activeVenue.state || '')
-      setVenueZipCode(activeVenue.zipCode || '')
-      setVenueTimezone(activeVenue.timezone || 'America/Mexico_City')
-      setVenueLatitude(activeVenue.latitude ?? null)
-      setVenueLongitude(activeVenue.longitude ?? null)
-      setVenueInfoHasChanges(false)
-    }
-  }, [activeVenue])
+    if (!tienda) return
+    if (venueInfoHasChanges && tiendaEnPantalla.current === tienda.id) return // una relectura no pisa lo que se está escribiendo
+    tiendaEnPantalla.current = tienda.id
+    setVenueName(tienda.name || '')
+    setVenueAddress(tienda.address || '')
+    setVenueCity(tienda.city || '')
+    setVenueState(tienda.state || '')
+    setVenueZipCode(tienda.zipCode || '')
+    setVenueTimezone(tienda.timezone || 'America/Mexico_City')
+    setLugar(null)
+    setVenueInfoHasChanges(false)
+    // Sólo cuando llega otra copia: con `venueInfoHasChanges` aquí, al guardar regresaría por un momento la de antes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tienda])
 
   const handleAddressSelect = useCallback(
     (place: PlaceDetails) => {
@@ -348,8 +353,7 @@ export function TpvConfiguration() {
       if (place.city) setVenueCity(place.city)
       if (place.state) setVenueState(place.state)
       if (place.zipCode) setVenueZipCode(place.zipCode)
-      if (place.latitude) setVenueLatitude(place.latitude)
-      if (place.longitude) setVenueLongitude(place.longitude)
+      setLugar(place)
       // hz:a3cf9914:D31 (Codex r1 #3): elegir la dirección no cambia la zona horaria por quien no puede cambiarla.
       if (place.timezone && canZonaHoraria) setVenueTimezone(place.timezone)
       setVenueInfoHasChanges(true)
@@ -372,8 +376,8 @@ export function TpvConfiguration() {
               city: venueCity,
               state: venueState,
               zipCode: venueZipCode,
-              latitude: venueLatitude,
-              longitude: venueLongitude,
+              // La sesión no trae las coordenadas de la tienda: mandarlas siempre era mandar `null` y borrarlas (las usa la asistencia).
+              ...(lugar && venueAddress.startsWith(lugar.address) ? { latitude: lugar.latitude, longitude: lugar.longitude } : {}),
             }
           : {}),
         ...(canZonaHoraria ? { timezone: zonaEnviada } : {}),
@@ -384,7 +388,7 @@ export function TpvConfiguration() {
     onSuccess: zonaEnviada => {
       setVenueInfoHasChanges(false)
       // ['auth-status'] no lo leía nadie: así la lista de sucursales toma el nombre nuevo.
-      const releida = queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
       toast({ title: t('playtelecom:tpvConfig.venueInfoSaved', { defaultValue: 'Informacion de la tienda guardada' }) })
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la que se guardó no es la que usa el panel, hay
       // que recargar (D5). Se ofrece y no se hace sola, igual que en «Información del local»: una recarga al terminar el
@@ -402,8 +406,6 @@ export function TpvConfiguration() {
           ),
         })
       }
-      // Sigue «guardando» hasta releer: al llegar, la relectura repone los campos y se llevaría lo que se tecleara en ese rato.
-      return releida
     },
     onError: (error: any) => {
       const msg =

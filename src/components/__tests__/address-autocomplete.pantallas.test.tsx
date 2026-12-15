@@ -1,16 +1,20 @@
 // hz:25800c00:D2: en las pantallas que piden una dirección, lo tecleado a mano cuenta como escrito, y mientras Google contesta la sugerencia
 // elegida no se puede seguir (viajaría el pedazo tecleado). Campo real; sólo se finge Google.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
+import { useForm } from 'react-hook-form'
 import { MemoryRouter } from 'react-router-dom'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Dialog } from '@/components/ui/dialog'
+import { Form } from '@/components/ui/form'
 import { AddVenueDialog } from '@/components/Sidebar/add-venue-dialog'
 import { BusinessInfoStep } from '@/pages/Setup/steps/BusinessInfoStep'
 import { IdentityStep } from '@/pages/Setup/steps/IdentityStep'
 import { TpvConfiguration } from '@/pages/playtelecom/TpvConfig/TpvConfiguration'
+import { Step2ShippingInfo, type Step2Data } from '@/pages/Tpv/components/purchase-wizard/wizard-steps/Step2ShippingInfo'
+import { AUTH_STATUS_QUERY_KEY } from '@/services/auth.service'
 
 const h = vi.hoisted(() => ({
   geocode: vi.fn(),
@@ -21,7 +25,10 @@ const h = vi.hoisted(() => ({
   auth: {
     user: { id: 'u1', role: 'OWNER', email: 'prueba@avoqado.io' },
     activeVenue: { id: 'v1', name: 'Tienda', slug: 'tienda', address: 'Centro 1', city: 'Puebla', state: 'Puebla', zipCode: '72000' },
+    /** La copia fresca: se relee al guardar. `activeVenue` se queda con la de cuando se entró. */
+    allVenues: [] as object[],
   },
+  sesion: vi.fn(async () => ({})),
 }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
@@ -100,12 +107,23 @@ const lugarDeGoogle = [
 const onNext = vi.fn()
 beforeEach(() => {
   for (const f of [h.geocode, h.toast, onNext]) f.mockReset()
+  h.auth.allVenues = []
+  h.sesion.mockReset().mockResolvedValue({})
   h.post.mockClear()
   h.put.mockClear()
 })
 
+const Sesion = () => {
+  useQuery({ queryKey: AUTH_STATUS_QUERY_KEY, queryFn: h.sesion })
+  return null
+}
+let qc: QueryClient
+beforeEach(() => {
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+})
 const Envuelto = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+  <QueryClientProvider client={qc}>
+    <Sesion />
     <MemoryRouter initialEntries={['/wl/venues/tienda/tpv-config']}>{children}</MemoryRouter>
   </QueryClientProvider>
 )
@@ -236,6 +254,15 @@ describe.each(pantallas.slice(0, 3))('ciudad y CP de la dirección elegida · $n
     expect(d.city || '').toBe('')
     expect(d.zipCode || '').toBe('')
   })
+
+  it('cambiarla por error y volver a dejarla igual no los pierde', async () => {
+    const d = await elegirYEscribir(async c => {
+      await userEvent.type(c, '{Backspace}')
+      expect(c).toHaveValue('Reforma 12, 06600 CDM')
+      await userEvent.type(c, 'X')
+    })
+    expect(d).toMatchObject({ address: 'Reforma 12, 06600 CDMX', city: 'Ciudad de México', zipCode: '06600' })
+  })
 })
 
 it('alta: «no tengo local físico» a media búsqueda deja seguir y no manda el pedazo tecleado', async () => {
@@ -273,7 +300,76 @@ it('configuración de terminales: mientras guarda no se edita (se perdía lo cor
   await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
   await waitFor(() => expect(direccion).toBeDisabled())
   expect(screen.getByPlaceholderText('Nombre de la tienda')).toBeDisabled()
+  h.sesion.mockImplementation(() => new Promise(() => {})) // la relectura nunca contesta: no puede dejar la ficha apagada
   await act(async () => responder({ data: {} }))
   await waitFor(() => expect(direccion).toBeEnabled())
   expect(direccion).toHaveValue('Centro 1, local 3')
+})
+
+it('configuración de terminales: al volver enseña lo guardado, no la copia de cuando se entró', async () => {
+  h.auth.allVenues = [{ ...h.auth.activeVenue, address: 'Centro 1, local 3' }]
+  await pantallas[3].abrir()
+  expect(screen.getByPlaceholderText('Buscar direccion...')).toHaveValue('Centro 1, local 3')
+})
+
+it('configuración de terminales: una relectura no pisa lo que se está escribiendo', async () => {
+  h.auth.allVenues = [{ ...h.auth.activeVenue }]
+  const { rerender } = render(<TpvConfiguration />, { wrapper: Envuelto })
+  await userEvent.type(screen.getByPlaceholderText('Buscar direccion...'), ', local 3')
+  h.auth.allVenues = [{ ...h.auth.activeVenue, phone: '5512345678' }]
+  rerender(<TpvConfiguration />)
+  expect(screen.getByPlaceholderText('Buscar direccion...')).toHaveValue('Centro 1, local 3')
+  expect(screen.getByRole('button', { name: 'common:saveChanges' })).toBeEnabled()
+})
+
+it('configuración de terminales: la ubicación sólo viaja con una sugerencia elegida (la sesión no la trae: iba null y la borraba)', async () => {
+  await pantallas[3].abrir()
+  const direccion = screen.getByPlaceholderText('Buscar direccion...')
+  const guardar = () => userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+  await userEvent.type(direccion, ', local 3')
+  await guardar()
+  await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+  expect(h.put.mock.lastCall![1]).not.toHaveProperty('latitude')
+  expect(h.put.mock.lastCall![1]).not.toHaveProperty('longitude')
+
+  h.geocode.mockResolvedValueOnce(lugarDeGoogle)
+  await waitFor(() => expect(direccion).toBeEnabled())
+  await userEvent.type(direccion, 'x')
+  await userEvent.click(await screen.findByText('Reforma 12'))
+  await waitFor(() => expect(direccion).toHaveValue('Reforma 12, 06600 CDMX'))
+  await guardar()
+  await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+  expect(h.put.mock.lastCall![1]).toMatchObject({ latitude: 19.4, longitude: -99.1 })
+})
+
+describe('compra de terminal, «Dirección de envío»', () => {
+  const buscando = vi.fn()
+  let pedido: () => Step2Data
+  function Envio() {
+    const form = useForm<Step2Data>({
+      defaultValues: { address: 'Centro 1', city: 'Puebla', state: 'Puebla', postalCode: '72000', country: 'MX' },
+    })
+    pedido = form.getValues
+    return (
+      <Form {...form}>
+        <Step2ShippingInfo form={form} onBuscandoDireccion={buscando} />
+      </Form>
+    )
+  }
+
+  it('lo que se agrega al domicilio precargado va en el pedido', async () => {
+    render(<Envio />)
+    await userEvent.type(screen.getByPlaceholderText('purchaseWizard.step2.addressPlaceholder'), ', local 3')
+    expect(pedido()).toMatchObject({ address: 'Centro 1, local 3', city: 'Puebla', postalCode: '72000' })
+  })
+
+  it('avisa mientras Google contesta, para no seguir con la calle a medias', async () => {
+    h.geocode.mockResolvedValueOnce(lugarDeGoogle)
+    render(<Envio />)
+    await userEvent.type(screen.getByPlaceholderText('purchaseWizard.step2.addressPlaceholder'), 'x')
+    await userEvent.click(await screen.findByText('Reforma 12'))
+    expect(buscando).toHaveBeenCalledWith(true)
+    await waitFor(() => expect(buscando).toHaveBeenLastCalledWith(false))
+    expect(pedido()).toMatchObject({ address: 'Reforma 12, 06600 CDMX', city: 'Ciudad de México', postalCode: '06600' })
+  })
 })
