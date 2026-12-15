@@ -117,6 +117,23 @@ const basicInfoFormSchema = (t: (key: string) => string) =>
 
 type BasicInfoFormValues = z.infer<ReturnType<typeof basicInfoFormSchema>>
 
+// Lo que manda «Guardar». Lo demás del formulario son los ajustes de abajo, que guardan solos en /settings.
+const CAMPOS_DE_LA_SUCURSAL = [
+  'name',
+  'address',
+  'city',
+  'state',
+  'country',
+  'zipCode',
+  'type',
+  'timezone',
+  'currency',
+  'latitude',
+  'longitude',
+  'operationalRole',
+  'salesEnabled',
+] as const satisfies readonly (keyof BasicInfoFormValues)[]
+
 function BasicInfoSkeleton() {
   return (
     <div className="container mx-auto pt-6 pb-20 px-3 md:px-4 grow overflow-auto">
@@ -242,42 +259,33 @@ export default function BasicInfo() {
   // hz:f32fb920:D5: el botón «Guardar» se apaga con el estado de la mutación, que llega un render después del toque; dos clics en
   // el mismo instante mandaban dos PUT iguales. Este candado se cierra en el mismo toque (la validación del formulario es asíncrona).
   const guardando = useRef(false)
+  const venueIdActual = useRef(venueId)
+  venueIdActual.current = venueId
   const saveVenue = useMutation({
     mutationFn: async (data: BasicInfoFormValues) => {
-      const papelCambio = data.operationalRole !== (venue?.operationalRole || 'STORE')
-      const ventasCambio = data.salesEnabled !== (venue?.salesEnabled ?? true)
-      // hz:f32fb920:D5: cada dato sólo si ESE cambió respecto de lo que esta pantalla leyó. Una pestaña abierta antes de que otra
-      // guardara no pisa nombre, dirección ni tipo con lo viejo al guardar otra cosa (igual que las ventas y el papel).
-      const guardado = {
-        name: venue?.name || '',
-        address: venue?.address || '',
-        city: venue?.city || '',
-        state: venue?.state || '',
-        country: venue?.country || 'MX',
-        zipCode: venue?.zipCode || '',
-        type: coerceBusinessType(venue?.type),
-        timezone: venue?.timezone || 'America/Mexico_City',
-        currency: venue?.currency || 'MXN',
-        latitude: venue?.latitude ?? null,
-        longitude: venue?.longitude ?? null,
-      }
-      const cambiados = Object.fromEntries(
-        (Object.keys(guardado) as (keyof typeof guardado)[]).filter(k => data[k] !== guardado[k]).map(k => [k, data[k]]),
-      )
-      const venueData = {
-        ...cambiados,
-        // hz:ddfcd1d0:D5 (Codex r11 #2 y r12 #2): cada uno sólo si ESE cambió; si no, una pestaña vieja prendería otra vez unas ventas
-        // que el dueño apagó en otra sesión (también al cambiar sólo el papel).
-        ...(papelCambio ? { operationalRole: data.operationalRole } : {}),
-        ...(ventasCambio ? { salesEnabled: data.operationalRole === 'CEDIS' ? false : data.salesEnabled } : {}),
-      }
+      // hz:f32fb920:D5: cada dato sólo si ESE cambió respecto de lo último que esta pantalla sabe del servidor (los valores de partida del
+      // formulario). Una pestaña abierta antes de que otra guardara no pisa nombre, dirección ni tipo con lo viejo al guardar otra cosa, ni
+      // prende otra vez unas ventas que el dueño apagó en otra sesión (hz:ddfcd1d0:D5, Codex r11 #2 y r12 #2).
+      const partida = form.formState.defaultValues as BasicInfoFormValues
+      const cambiados = CAMPOS_DE_LA_SUCURSAL.filter(k => data[k] !== partida[k])
+      const venueData: Record<string, unknown> = Object.fromEntries(cambiados.map(k => [k, data[k]]))
+      if ('salesEnabled' in venueData && data.operationalRole === 'CEDIS') venueData.salesEnabled = false
 
       // Save venue basic info only - enableShifts is handled by separate mutation
       const respuesta = await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
-      // hz:025bca09:D3: lo guardado es desde ya el punto de partida de la comparación, de «Cancelar» y de «Guardar». Sin esto, hasta que
-      // llegaba la relectura se comparaba contra lo de antes: regresar un dato no viajaba y decía «actualizada». Se toma la fila que
-      // CONTESTA el servidor, no lo enviado: él decide algunas cosas (p. ej. un almacén no vende).
-      queryClient.setQueryData(['get-venue-data', venueId], (leida: object | undefined) => leida && { ...leida, ...respuesta.data?.data })
+
+      // hz:025bca09:D3: lo guardado es desde ya el punto de partida, sin esperar la relectura. Antes, en ese rato se comparaba contra lo de
+      // antes de guardar: regresar un dato no viajaba y decía «actualizada», y «Cancelar» volvía a lo viejo. Sólo los campos que viajaron, y
+      // con lo que CONTESTA el servidor (él decide algunos: un almacén no vende). Lo que la persona escribió mientras guardaba se queda.
+      if (venueIdActual.current !== venueId) return // ya está viendo otra sucursal
+      const fila = { ...venueData, ...respuesta.data?.data }
+      const enPantalla = form.getValues()
+      const sabia = form.formState.defaultValues as BasicInfoFormValues // pudo llegar otra lectura mientras guardaba
+      form.reset({
+        ...enPantalla, // los ajustes de abajo ya se guardaron solos: como se ven
+        ...Object.fromEntries(CAMPOS_DE_LA_SUCURSAL.map(k => [k, k in venueData ? fila[k] : sabia[k]])),
+      })
+      for (const k of CAMPOS_DE_LA_SUCURSAL) if (enPantalla[k] !== data[k]) form.setValue(k, enPantalla[k], { shouldDirty: true })
     },
     onSuccess: (_, data) => {
       toast({

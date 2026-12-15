@@ -12,6 +12,7 @@ type Acciones = { onSave: () => void; onCancel: () => void; isDirty: boolean; is
 
 const h = vi.hoisted(() => ({
   acciones: null as null | Acciones,
+  venueId: 'v1',
   fila: {} as Record<string, unknown>,
   get: vi.fn(),
   put: vi.fn(),
@@ -21,7 +22,7 @@ const h = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/api', () => ({ default: { get: h.get, put: h.put } }))
 vi.mock('@/hooks/use-current-venue', () => ({
-  useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'cancun', fullBasePath: '/venues/cancun' }),
+  useCurrentVenue: () => ({ venueId: h.venueId, venueSlug: 'cancun', fullBasePath: '/venues/cancun' }),
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
@@ -51,16 +52,33 @@ async function guardar() {
   return h.put.mock.calls[antes][1] as Record<string, unknown>
 }
 
+let qc: QueryClient
+const arbol = () => (
+  <QueryClientProvider client={qc}>
+    <MemoryRouter>
+      <BasicInfo />
+    </MemoryRouter>
+  </QueryClientProvider>
+)
 async function abrir() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
-  render(
-    <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <BasicInfo />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
+  qc = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+  const vista = render(arbol())
   await waitFor(() => expect(nombre().value).toBe('Smoke Shop'))
+  return vista
+}
+
+/** Toca «Guardar» y deja la respuesta en camino: el SERVIDOR ya guardó; `contesta()` la entrega. */
+async function guardarSinRespuesta() {
+  const normal = h.put.getMockImplementation()!
+  let contesta!: () => Promise<void>
+  h.put.mockImplementationOnce((...a: unknown[]) => {
+    const lista = normal(...a)
+    return new Promise(ok => (contesta = () => act(async () => ok(await lista))))
+  })
+  const antes = h.put.mock.calls.length
+  act(() => h.acciones!.onSave())
+  await waitFor(() => expect(h.put).toHaveBeenCalledTimes(antes + 1))
+  return contesta
 }
 
 beforeEach(() => {
@@ -80,6 +98,7 @@ beforeEach(() => {
     latitude: null,
     longitude: null,
   }
+  h.venueId = 'v1'
   h.toast.mockReset()
   h.get.mockReset()
   // La primera lectura contesta; la relectura que sigue a «Guardar» se queda en camino.
@@ -139,6 +158,77 @@ describe('Información básica: regresar un dato justo después de guardar (hz:0
     await escribir(nombre(), 'Smoke Shop Norte')
     await guardar()
     await waitFor(() => expect(nombre().value).toBe('Como lo guardó el servidor'))
+  })
+
+  it('lo escrito en otro campo mientras decía «Guardando…» se queda, y se puede guardar (Codex r1 #2)', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const contesta = await guardarSinRespuesta()
+    await escribir(ciudad(), 'Mérida')
+    await contesta()
+    await waitFor(() => expect(h.acciones!.isLoading).toBe(false))
+    expect(nombre().value).toBe('Smoke Shop Norte')
+    expect(ciudad().value).toBe('Mérida')
+    expect(await guardar()).toEqual({ city: 'Mérida' })
+  })
+
+  it('regresar el mismo dato mientras decía «Guardando…» tampoco se pierde', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const contesta = await guardarSinRespuesta()
+    await escribir(nombre(), 'Smoke Shop')
+    await contesta()
+    await waitFor(() => expect(h.acciones!.isLoading).toBe(false))
+    expect(await guardar()).toEqual({ name: 'Smoke Shop' })
+  })
+
+  it('un ajuste que se prendió mientras tanto sigue prendido, y no deja «Guardar» encendido sin nada que mandar (Codex r1 #3)', async () => {
+    const interruptor = () => screen.getByText('edit.operations.tableOwnershipTitle').closest('div.flex')!.querySelector('[role=switch]')!
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const contesta = await guardarSinRespuesta()
+    await userEvent.click(interruptor())
+    await waitFor(() => expect(interruptor().getAttribute('aria-checked')).toBe('true'))
+    await contesta()
+    await waitFor(() => expect(h.acciones!.isLoading).toBe(false))
+    expect(interruptor().getAttribute('aria-checked')).toBe('true')
+    expect(h.acciones!.isDirty).toBe(false)
+  })
+
+  it('no toca la copia que leen las otras pantallas (Contacto e imágenes, Asistencia, marca): ésa la pone al día la relectura (Codex r1 #1)', async () => {
+    await abrir()
+    const antes = qc.getQueryData(['get-venue-data', 'v1'])
+    await escribir(nombre(), 'Smoke Shop Norte')
+    await guardar()
+    expect(qc.getQueryData(['get-venue-data', 'v1'])).toBe(antes)
+  })
+
+  it('si mientras guarda llega otra lectura con un dato que cambió otra persona, ese dato no queda como pendiente de mandar', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const contesta = await guardarSinRespuesta()
+    act(() => void qc.setQueryData(['get-venue-data', 'v1'], { ...h.fila, city: 'Tulum', settings: {} }))
+    await waitFor(() => expect(ciudad().value).toBe('Tulum'))
+    await contesta()
+    await waitFor(() => expect(h.acciones!.isLoading).toBe(false))
+    expect(ciudad().value).toBe('Tulum')
+    expect(h.acciones!.isDirty).toBe(false)
+  })
+
+  it('si la respuesta llega cuando ya se ve otra sucursal, no le pone los datos de la primera', async () => {
+    const vista = await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const contesta = await guardarSinRespuesta()
+    h.get
+      .mockReset()
+      .mockResolvedValueOnce({ data: { ...h.fila, id: 'v2', name: 'Otra', settings: {} } })
+      .mockReturnValue(new Promise(() => {}))
+    h.venueId = 'v2'
+    vista.rerender(arbol())
+    await waitFor(() => expect(nombre().value).toBe('Otra'))
+    await contesta()
+    expect(nombre().value).toBe('Otra')
+    expect(h.acciones!.isDirty).toBe(false)
   })
 
   it('un guardado que falla no cambia la base: lo escrito se queda y vuelve a viajar', async () => {
