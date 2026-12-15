@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Clock, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -100,7 +100,13 @@ function TeamsContent() {
   // Misma llave que Ajustes → Editar negocio: comparten caché, y el invalidate de
   // AsistenciaSettings refresca las dos pantallas.
   const sucursalQuery = useQuery(consultaDeLaSucursal(venueId))
-  const venueData = sucursalQuery.data
+  // Un «Guardar» de Información Básica que termina después de llegar aquí tira la copia compartida. Ya leída, aquí se queda a la vista, y lo
+  // que no cambió conserva su referencia, como hace TanStack en una relectura normal: si no, los ajustes pisarían lo que se esté
+  // escribiendo en ellos (hz:025bca09:D3, Codex r9 y r10).
+  const ultimaLeida = useRef<{ venueId: string; datos: any } | null>(null)
+  const anterior = ultimaLeida.current?.venueId === venueId ? ultimaLeida.current.datos : undefined
+  const venueData = sucursalQuery.data ? replaceEqualDeep(anterior, sucursalQuery.data) : anterior
+  if (venueData) ultimaLeida.current = { venueId, datos: venueData }
   const { toast } = useToast()
   const { staffInfo } = useAuth()
   const { can, role: miRol } = useAccess()

@@ -90,10 +90,14 @@ export type Pesada = { empaques: number; bruto: number; empaqueVacio: number; no
 /** Unidades de peso (espejo de `UNIT_METADATA` del SERVIDOR con tipo WEIGHT). */
 const UNIDADES_DE_PESO = new Set(['MILLIGRAM', 'GRAM', 'KILOGRAM', 'TON', 'OUNCE', 'POUND'])
 
+/** ¿Cantidad × contenido cabe en los 3 decimales del inventario? En enteros exactos: 3 decimales de la cantidad y 6 del contenido. */
+export const cabeEnMilesimas = (cantidad: string | number, factor: string | number) =>
+  (BigInt(Math.round(Number(cantidad) * 1000)) * BigInt(Math.round(Number(factor) * 1_000_000))) % BigInt(1_000_000) === BigInt(0)
+
 /**
  * Se pesa un insumo por peso, comprado en kilos (gramos…) o en cajas de ese insumo, como lo acepta el SERVIDOR (hz:8c61d087:D1). En
  * cajas, lo pedido (la cantidad ORIGINAL × el contenido de la caja) tiene que caber en 3 decimales: con más, el SERVIDOR no deja pesarlo
- * y el renglón se recibe por cajas (Codex r10). En enteros exactos: 3 decimales de la cantidad y 6 del contenido.
+ * y el renglón se recibe por cajas (Codex r10).
  */
 export const sePuedePesar = (item: {
   rawMaterialId?: string | null
@@ -105,9 +109,7 @@ export const sePuedePesar = (item: {
   if (!item.rawMaterialId || !item.unit || !UNIDADES_DE_PESO.has(item.unit)) return false
   if (!item.presentationName) return true
   const factor = Number(item.presentationFactor)
-  if (!(factor > 0)) return false
-  const pedido = BigInt(Math.round(Number(item.quantityOrdered) * 1000)) * BigInt(Math.round(factor * 1_000_000))
-  return pedido % BigInt(1_000_000) === BigInt(0)
+  return factor > 0 && cabeEnMilesimas(item.quantityOrdered, factor)
 }
 
 /** Lo que pesa TODO el cartón: 0 o más, a lo más 3 decimales, o `null` si está en blanco o no se puede leer. */

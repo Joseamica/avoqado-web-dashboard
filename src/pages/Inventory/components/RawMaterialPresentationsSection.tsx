@@ -27,6 +27,9 @@ interface PresentationRow {
   factorToBase: number | undefined
   /** «Empaque vacío» (CEDIS): lo que pesa el empaque solo, en la unidad base. Vacío = sin empaque. */
   tareWeight: number | undefined
+  /** Las marcas que se leyeron (hoy sólo las pone el MCP). Se regresan al guardar: el SERVIDOR reemplaza todo y sin ellas las borra. */
+  isPurchase?: boolean
+  isDefaultOut?: boolean
 }
 
 interface Props {
@@ -64,7 +67,16 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
   const lecturaLista = saved !== undefined
 
   useEffect(() => {
-    if (saved) setRows(saved.map(p => ({ name: p.name, factorToBase: Number(p.factorToBase), tareWeight: taraGuardada(p.tareWeight) })))
+    if (saved)
+      setRows(
+        saved.map(p => ({
+          name: p.name,
+          factorToBase: Number(p.factorToBase),
+          tareWeight: taraGuardada(p.tareWeight),
+          isPurchase: p.isPurchase,
+          isDefaultOut: p.isDefaultOut,
+        })),
+      )
   }, [saved])
 
   const mutation = useMutation({
@@ -122,6 +134,8 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
         factorToBase: row.factorToBase as number,
         // Un insumo por pieza no lleva el campo (el SERVIDOR conserva lo que hubiera); por peso, vacío = sin empaque.
         ...(porPeso ? { tareWeight: row.tareWeight ?? null } : {}),
+        isPurchase: row.isPurchase ?? false,
+        isDefaultOut: row.isDefaultOut ?? false,
       })),
     )
   }
