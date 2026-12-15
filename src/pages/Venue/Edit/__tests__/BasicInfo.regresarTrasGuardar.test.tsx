@@ -10,7 +10,7 @@ import BasicInfo from '../BasicInfo'
 
 configure({ asyncUtilTimeout: 5_000 }) // con la máquina cargada, 1 s no alcanza para abrir la ficha
 
-type Acciones = { onSave: () => void; onCancel: () => void; isDirty: boolean; isLoading: boolean }
+type Acciones = { onSave: () => void; onCancel: () => void; isDirty: boolean; isLoading: boolean; canEdit: boolean }
 
 const h = vi.hoisted(() => ({
   acciones: {} as Acciones,
@@ -32,7 +32,43 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) })
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Cancun' } }) }))
 vi.mock('../../VenueEditLayout', () => ({ useVenueEditActions: () => ({ setActions: h.setActions }) }))
-vi.mock('@/components/address-autocomplete', () => ({ AddressAutocomplete: () => null }))
+vi.mock('@/components/address-autocomplete', () => ({
+  AddressAutocomplete: ({
+    value,
+    disabled,
+    onTextChange,
+    onAddressSelect,
+    onBuscando,
+  }: {
+    value?: string
+    disabled?: boolean
+    onTextChange?: (t: string) => void
+    onAddressSelect: (p: unknown) => void
+    onBuscando?: (b: boolean) => void
+  }) => (
+    <>
+      <input aria-label="direccion" data-apagada={disabled} value={value} onChange={e => onTextChange?.(e.target.value)} />
+      <button
+        type="button"
+        onClick={() => {
+          onTextChange?.('Reforma 12')
+          onBuscando?.(true)
+        }}
+      >
+        elegir
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onAddressSelect({ address: 'Reforma 12', city: 'CDMX', state: 'CDMX', country: 'MX', zipCode: '06600', latitude: 19.123456789, longitude: -99.5 })
+          onBuscando?.(false)
+        }}
+      >
+        google-contesta
+      </button>
+    </>
+  ),
+}))
 vi.mock('@/components/timezone-combobox', () => ({ TimezoneCombobox: () => null }))
 vi.mock('../components/CashReconciliationSetting', () => ({ CashReconciliationSetting: () => null }))
 vi.mock('../components/ExchangesSetting', () => ({ ExchangesSetting: () => null, StoreCreditSetting: () => null }))
@@ -46,6 +82,7 @@ const lecturas = () => h.get.mock.calls.filter(([url]) => url === '/api/v1/dashb
 const avisos = () => h.toast.mock.calls.map(([a]) => a.title)
 const ACTUALIZADA = 'edit.toast.updateSuccess'
 const ERROR = 'edit.toast.updateErrorTitle'
+const NO_SE_SABE = 'edit.toast.unconfirmedTitle'
 const pantalla = (qc: QueryClient) => (
   <QueryClientProvider client={qc}>
     <MemoryRouter>
@@ -168,6 +205,41 @@ describe('Información básica: sólo se edita sobre lo releído después de gua
     expect(await guardar()).toEqual({ name: 'Smoke Shop' })
   })
 
+  it('si al reintentar ya no hay acceso, dice el motivo y no ofrece «Reintentar»', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    h.get.mockRejectedValue({ response: { status: 403, data: {} } })
+    await guardar()
+    await userEvent.click(screen.getByRole('button', { name: 'common:retry' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('loadFailure.forbidden'))
+    expect(screen.queryByRole('button', { name: 'common:retry' })).toBeNull()
+    expect(nombre()).toBeDisabled()
+  })
+
+  it('un ajuste de abajo que relee a media espera no deja «Guardando…» colgado', async () => {
+    const { qc } = await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const propia = enCamino<Awaited<ReturnType<typeof leer>>>()
+    h.get.mockImplementationOnce(() => propia.promesa).mockReturnValue(new Promise(() => {}))
+    await tocarGuardar()
+    await waitFor(() => expect(lecturas()).toHaveLength(2))
+    act(() => void qc.invalidateQueries({ queryKey: ['get-venue-data', 'v1'] })) // la del ajuste, que nunca contesta
+    await propia.soltar(leer())
+    await waitFor(() => expect(nombre()).toBeEnabled())
+    expect(avisos()).toEqual([ACTUALIZADA])
+    expect(nombre().value).toBe('Smoke Shop Norte')
+  })
+
+  it('si el reloj del equipo se atrasa, igual relee y se abre', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 3_600_000)
+    await guardar()
+    await waitFor(() => expect(nombre()).toBeEnabled())
+    expect(lecturas()).toHaveLength(2)
+    reloj.mockRestore()
+  })
+
   it('una lectura de antes que llega a medio guardado no abre la ficha si la relectura falla', async () => {
     const { qc } = await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
@@ -234,13 +306,15 @@ describe('Información básica: cuando «Guardar» no contesta, la relectura dic
     expect(await guardar()).toEqual({ name: 'Smoke Shop Norte' })
   })
 
-  it('tampoco contesta la relectura: lo escrito se queda a la vista y «Reintentar» la abre', async () => {
-    await abrir()
+  it('tampoco contesta la relectura: dice que no se sabe, lo escrito se queda a la vista y «Reintentar» la abre', async () => {
+    const { qc } = await abrir()
+    const invalida = vi.spyOn(qc, 'invalidateQueries')
     h.put.mockRejectedValueOnce(SIN_RED())
     h.get.mockRejectedValue(SIN_RED())
     await escribir(nombre(), 'Smoke Shop Norte')
     await guardar()
-    expect(avisos()).toEqual([ERROR])
+    expect(avisos()).toEqual([NO_SE_SABE])
+    expect(invalida).toHaveBeenCalledWith({ queryKey: ['organization', 'venues'] })
     expect(nombre()).toBeDisabled()
     h.get.mockReset().mockImplementation(leer)
     await userEvent.click(screen.getByRole('button', { name: 'common:retry' }))
@@ -261,11 +335,57 @@ describe('Información básica: cuando «Guardar» no contesta, la relectura dic
     expect(h.acciones.isDirty).toBe(false)
   })
 
+  it('una dirección con más de 8 decimales también cuenta como guardada', async () => {
+    await abrir()
+    h.put.mockImplementationOnce(async (_url: string, cuerpo: Record<string, unknown>) => {
+      h.fila = { ...h.fila, ...cuerpo, latitude: '19.12345679', longitude: '-99.5' }
+      throw SIN_RED()
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'google-contesta' }))
+    await guardar()
+    expect(avisos()).toEqual([ACTUALIZADA])
+  })
+
   it('«Guardar» y su relectura tienen plazo', async () => {
     await abrir()
     await escribir(nombre(), 'Smoke Shop Norte')
     await guardar()
     expect(h.put.mock.calls[0][2]).toEqual({ timeout: 15_000 })
     expect(lecturas()[1][1]).toEqual({ timeout: 15_000 })
+  })
+})
+
+describe('Información básica: la dirección escrita a mano se guarda (hz:25800c00:D1)', () => {
+  const direccion = () => screen.getByLabelText('direccion') as HTMLInputElement
+
+  it('sin elegir una sugerencia: prende «Guardar», viaja sola y queda', async () => {
+    await abrir()
+    await userEvent.type(direccion(), ', local 3')
+    expect(await guardar()).toEqual({ address: 'Centro, local 3' })
+    expect(h.fila).toMatchObject({ address: 'Centro, local 3', city: 'Cancún', latitude: '19.4326' })
+  })
+
+  it('al elegir una sugerencia, «Guardar» espera a que Google conteste la ciudad y el CP', async () => {
+    await abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'elegir' }))
+    expect(h.acciones.canEdit).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'google-contesta' }))
+    expect(h.acciones.canEdit).toBe(true)
+    expect(await guardar()).toMatchObject({ address: 'Reforma 12', city: 'CDMX', zipCode: '06600' })
+  })
+
+  it('mientras guarda, la dirección también queda apagada (su lista vive fuera del formulario)', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    h.put.mockReturnValueOnce(new Promise(() => {}))
+    await tocarGuardar()
+    expect(direccion().dataset.apagada).toBe('true')
+  })
+
+  it('«Cancelar» regresa la dirección guardada', async () => {
+    await abrir()
+    await userEvent.type(direccion(), ', local 3')
+    act(() => h.acciones.onCancel())
+    expect(direccion().value).toBe('Centro')
   })
 })

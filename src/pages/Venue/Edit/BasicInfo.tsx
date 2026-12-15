@@ -27,7 +27,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
-import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { detalleNoCargo, reintentarSirve } from '@/lib/falloDeCarga'
 import { ArrowLeft, AlertCircle, FileText, Loader2, Clock } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { useForm } from 'react-hook-form'
@@ -134,15 +134,18 @@ type BasicInfoFormValues = z.infer<ReturnType<typeof basicInfoFormSchema>>
 const PLAZO_MS = 15_000
 
 /**
- * hz:025bca09:D3: por sucursal, la hora de la copia que había cuando terminó el último «Guardar»: esa copia, o una anterior, ya no sirve para
- * editar. Vive fuera del componente para que salir a otra pestaña y volver a media espera no abra la ficha antes de releer.
+ * hz:025bca09:D3: por sucursal, el último «Guardar» que todavía no se relee: la copia que hay no sirve para editar. Lo borra sólo una lectura
+ * que EMPEZÓ después (`leerFicha`), sin mirar el reloj. Vive fuera del componente para que salir a otra pestaña y volver a media espera no
+ * abra la ficha antes de tiempo.
  */
-const copiaVieja = new Map<string, number>()
+const porReleer = new Map<string, object>()
 
-/** ¿Lo que viajó es lo que el SERVIDOR tiene? Si no viajó nada, no hay qué confirmar. (Las coordenadas se leen como texto.) */
+/** ¿Lo que viajó es lo que el SERVIDOR tiene? Si no viajó nada, no hay qué confirmar. Las coordenadas se leen como texto, con 8 decimales. */
 const quedoGuardado = (enviado: Record<string, unknown>, leida: Record<string, unknown>) => {
   const campos = Object.entries(enviado)
-  return campos.length > 0 && campos.every(([campo, valor]) => String(leida[campo] ?? '') === String(valor ?? ''))
+  const igual = (valor: unknown, leido: unknown) =>
+    typeof valor === 'number' ? Number(leido).toFixed(8) === valor.toFixed(8) : String(leido ?? '') === String(valor ?? '')
+  return campos.length > 0 && campos.every(([campo, valor]) => igual(valor, leida[campo]))
 }
 
 /** El aviso va arriba y la persona puede estar hasta abajo: sin esto vería los campos apagados sin saber por qué. */
@@ -206,10 +209,15 @@ export default function BasicInfo() {
   const [activeShiftStaffName, setActiveShiftStaffName] = useState<string | null>(null)
 
   const claveDeLaFicha = ['get-venue-data', venueId]
-  const leerFicha = async (opciones?: { timeout: number }) => (await api.get(`/api/v1/dashboard/venues/${venueId}`, opciones)).data
+  const leerFicha = async () => {
+    const guardadoAlEmpezar = porReleer.get(venueId ?? '')
+    const { data } = await api.get(`/api/v1/dashboard/venues/${venueId}`, { timeout: PLAZO_MS })
+    if (porReleer.get(venueId ?? '') === guardadoAlEmpezar) porReleer.delete(venueId ?? '')
+    return data
+  }
   const venueQuery = useQuery({
     queryKey: claveDeLaFicha,
-    queryFn: () => leerFicha(),
+    queryFn: leerFicha,
     enabled: !!venueId,
     retry: (failureCount, error: any) => {
       if (error?.response?.status === 404) return false
@@ -286,8 +294,9 @@ export default function BasicInfo() {
   // Square cierra la ficha al guardar; aquí se queda apagada hasta releer.
   const claveDeGuardar = ['guardar-sucursal', venueId]
   const guardandoFicha = useIsMutating({ mutationKey: claveDeGuardar }) > 0
-  const faltaReleer = venueQuery.dataUpdatedAt <= (copiaVieja.get(venueId ?? '') ?? -1)
+  const faltaReleer = porReleer.has(venueId ?? '')
   const bloqueada = guardandoFicha || faltaReleer
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
   const saveVenue = useMutation({
     mutationKey: claveDeGuardar,
     networkMode: 'always', // sin red falla y lo dice; no se queda en espera para mandarse al volver
@@ -338,12 +347,12 @@ export default function BasicInfo() {
         if (error?.response?.status < 500 && !error.config?._retry) throw error
         sinRespuesta = error
       }
-      // hz:025bca09:D3: el guardado termina cuando la ficha se relee. Una lectura que ya venía en camino puede traer lo de antes.
-      copiaVieja.set(venueId ?? '', queryClient.getQueryState(claveDeLaFicha)?.dataUpdatedAt ?? 0)
+      // hz:025bca09:D3: el guardado termina cuando la ficha se relee. Una lectura que ya venía en camino puede traer lo de antes. Ésta es propia
+      // y no `fetchQuery`: un ajuste de abajo que relee la reemplazaría por otra, y el guardado se quedaría esperando la ajena (Codex r4 #1).
+      porReleer.set(venueId ?? '', {})
       await queryClient.cancelQueries({ queryKey: claveDeLaFicha })
-      const leida = await queryClient
-        .fetchQuery({ queryKey: claveDeLaFicha, queryFn: () => leerFicha({ timeout: PLAZO_MS }), staleTime: 0, networkMode: 'always' })
-        .catch(() => null)
+      const leida = await leerFicha().catch(() => null)
+      if (leida) queryClient.setQueryData(claveDeLaFicha, leida)
       if (sinRespuesta && !(leida && quedoGuardado(venueData, leida))) throw sinRespuesta
       return venueData
     },
@@ -352,10 +361,6 @@ export default function BasicInfo() {
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
       })
-      // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
-      // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min.
-      queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
-      queryClient.invalidateQueries({ queryKey: ['organization', 'stats'] })
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
       // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
       // puede caer encima de algo a medio capturar (Codex r1-r5).
@@ -375,6 +380,10 @@ export default function BasicInfo() {
     // hz:f32fb920:D5: el candado del doble clic se abre cuando el guardado termina, bien o mal.
     onSettled: () => {
       guardando.current = false
+      // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
+      // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min. También si no se supo cómo quedó (D3, Codex r4 #6).
+      queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
+      queryClient.invalidateQueries({ queryKey: ['organization', 'stats'] })
     },
     onError: (error: any, data) => {
       // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
@@ -387,10 +396,12 @@ export default function BasicInfo() {
           form.resetField('type')
         }
       }
+      // hz:025bca09:D3 (Codex r4 #6): ni «Guardar» ni la relectura contestaron. Pudo haberse guardado: no se dice «Error al actualizar».
+      const noSeSabe = porReleer.has(venueId ?? '')
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
       toast({
-        title: t('edit.toast.updateErrorTitle'),
-        description: errorMessage,
+        title: noSeSabe ? t('edit.toast.unconfirmedTitle') : t('edit.toast.updateErrorTitle'),
+        description: noSeSabe ? t('edit.toast.unconfirmedDesc') : errorMessage,
         variant: 'destructive',
       })
       console.error('Error updating venue:', error)
@@ -717,9 +728,11 @@ export default function BasicInfo() {
       onCancel: handleCancel,
       isDirty: form.formState.isDirty && !faltaReleer,
       isLoading: guardandoFicha,
-      canEdit: canSave, // el «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31)
+      // El «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31). Mientras Google contesta la sugerencia
+      // elegida espera: guardaría la calle nueva con la ciudad y el CP de antes (D1).
+      canEdit: canSave && !buscandoDireccion,
     })
-  }, [form.formState.isDirty, faltaReleer, guardandoFicha, canSave, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, faltaReleer, guardandoFicha, canSave, buscandoDireccion, handleSave, handleCancel, setActions])
   // La barra de arriba es de todas las pestañas: al salir a media espera se quedaba en «Guardando…» en las que no la usan (Codex r3 #7).
   useEffect(() => () => setActions({}), [setActions])
 
@@ -869,12 +882,13 @@ export default function BasicInfo() {
 
         {/* Centered form container */}
         <div className="max-w-3xl mx-auto">
-          {faltaReleer && !guardandoFicha ? (
+          {/* Un 403 o un 404 al releer se dicen con su motivo (`AvisoDeCarga`): ahí reintentar no sirve. */}
+          {faltaReleer && !guardandoFicha && reintentarSirve(venueQuery.error) ? (
             <div ref={ponerALaVista}>
               <SummaryQueryBoundary
                 isError
                 message={t('edit.reloadAfterSave')}
-                retryLabel={t('common:retry')}
+                retryLabel={venueQuery.isFetching ? t('common:loading') : t('common:retry')}
                 onRetry={() => void venueQuery.refetch()}
               >
                 {null}
@@ -1033,6 +1047,11 @@ export default function BasicInfo() {
                           <FormControl>
                             <AddressAutocomplete
                               value={field.value}
+                              // hz:25800c00:D1: lo tecleado sin elegir una sugerencia también es la dirección. La ciudad, el CP y las
+                              // coordenadas se quedan como están, igual que al corregir la ciudad a mano.
+                              onTextChange={field.onChange}
+                              onBuscando={setBuscandoDireccion}
+                              disabled={bloqueada}
                               onAddressSelect={(place: PlaceDetails) => {
                                 form.setValue('address', place.address, { shouldDirty: true })
                                 form.setValue('city', place.city, { shouldDirty: true })

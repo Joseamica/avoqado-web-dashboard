@@ -632,6 +632,8 @@
       "updateSuccessDesc": "La información de la sucursal ha sido guardada",
       "updateError": "Error al actualizar",
       "updateErrorTitle": "Error al actualizar",
+      "unconfirmedTitle": "No sabemos si se guardó",
+      "unconfirmedDesc": "El servidor no contestó. Toca «Reintentar» arriba para ver cómo quedó.",
       "updateErrorDesc": "No se pudo actualizar la información de la sucursal. Intenta nuevamente.",
       "deleteSuccess": "Sucursal eliminada exitosamente",
       "deleteSuccessDesc": "La sucursal ha sido eliminada",

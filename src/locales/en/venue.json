@@ -632,6 +632,8 @@
       "updateSuccessDesc": "The venue information has been saved",
       "updateError": "Update failed",
       "updateErrorTitle": "Update failed",
+      "unconfirmedTitle": "We don't know if it was saved",
+      "unconfirmedDesc": "The server didn't respond. Tap “Retry” above to see how it ended up.",
       "updateErrorDesc": "Failed to update venue information. Please try again.",
       "deleteSuccess": "Venue deleted successfully",
       "deleteSuccessDesc": "The venue has been deleted",

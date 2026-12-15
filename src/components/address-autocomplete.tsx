@@ -35,6 +35,8 @@ interface AddressAutocompleteProps {
    * completa delante. Opcional: quien no lo pase se comporta exactamente como antes.
    */
   onTextChange?: (texto: string) => void
+  /** `true` desde que se elige una sugerencia hasta que Google contesta su ciudad, CP y coordenadas (o falla). */
+  onBuscando?: (buscando: boolean) => void
   placeholder?: string
   countries?: string[]
   disabled?: boolean
@@ -52,6 +54,7 @@ export function AddressAutocomplete({
   value: externalValue,
   onAddressSelect,
   onTextChange,
+  onBuscando,
   placeholder,
   countries = ['mx'],
   disabled,
@@ -94,8 +97,11 @@ export function AddressAutocomplete({
 
   const handleSelect = async (placeDescription: string) => {
     setValue(placeDescription, false)
+    // hz:25800c00:D1: mientras Google contesta, quien lee el texto tiene la sugerencia elegida y no lo que se iba tecleando.
+    onTextChange?.(placeDescription)
     clearSuggestions()
     setOpen(false)
+    onBuscando?.(true)
 
     try {
       const results = await getGeocode({ address: placeDescription })
@@ -122,6 +128,7 @@ export function AddressAutocomplete({
           const timestamp = Math.floor(Date.now() / 1000)
           const tzRes = await fetch(
             `https://maps.googleapis.com/maps/api/timezone/json?location=${lat},${lng}&timestamp=${timestamp}&key=${apiKey}`,
+            { signal: AbortSignal.timeout(5_000) }, // la zona es opcional: si tarda, se elige a mano
           )
           const tzData = await tzRes.json()
           if (tzData.status === 'OK' && tzData.timeZoneId) {
@@ -135,6 +142,8 @@ export function AddressAutocomplete({
       onAddressSelect(place)
     } catch (error) {
       console.error('Error getting geocode:', error)
+    } finally {
+      onBuscando?.(false)
     }
   }
 
@@ -156,6 +165,8 @@ export function AddressAutocomplete({
         value={externalValue ?? ''}
         onChange={e => {
           // Can't autocomplete without Google Maps, but still allow manual input
+          // hz:25800c00:D1: quien pide el texto recibe sólo el texto: esto vaciaba ciudad, estado, país y CP, y ponía coordenadas 0,0.
+          if (onTextChange) return onTextChange(e.target.value)
           onAddressSelect({
             address: e.target.value,
             city: '',
@@ -176,7 +187,8 @@ export function AddressAutocomplete({
   const hasSuggestions = status === 'OK' && data.length > 0
 
   return (
-    <Popover open={open && hasSuggestions} onOpenChange={setOpen}>
+    // `disabled` también cierra la lista: vive fuera del formulario y aceptaba un clic con el campo apagado (hz:025bca09:D3, Codex r4 #3).
+    <Popover open={open && hasSuggestions && !disabled} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <div className="relative">
           <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
