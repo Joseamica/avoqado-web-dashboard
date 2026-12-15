@@ -235,15 +235,16 @@ export default function ContactImages() {
       // hz:a3cf9914:D31 (parada tras Codex r14, `direccion.md`): «Guardar» manda la ficha como en develop, pero sólo lo que la persona
       // puede editar: los datos con «Editar datos de la sucursal» y el correo con venues:manage. Así un GERENTE nunca manda un dato que
       // no puede cambiar (r1 #3), y lo demás se comporta como hoy en producción.
-      const leido = valoresLeidos(venue)
+      // Lo último que la ficha sabe guardado: la lectura, o lo que esta pantalla guardó después (Codex r16 #1).
+      const base = form.formState.defaultValues ?? {}
       const venueData: Record<string, unknown> = {}
       if (canEdit) {
         venueData.phone = data.phone
         if (data.website !== undefined && data.website !== null) venueData.website = data.website
         // El logo y la portada con valor viajan siempre, como en develop (Codex r15 #2). Vacíos, sólo si se quitaron aquí: el SERVIDOR ya
         // respeta el `null` (quita la imagen) y una ficha abierta hace rato no debe borrar la que otra persona acaba de subir.
-        if (data.logo || data.logo !== leido.logo) venueData.logo = data.logo
-        if (data.heroImageUrl || data.heroImageUrl !== leido.heroImageUrl) venueData.heroImageUrl = data.heroImageUrl || null
+        if (data.logo || data.logo !== base.logo) venueData.logo = data.logo
+        if (data.heroImageUrl || data.heroImageUrl !== base.heroImageUrl) venueData.heroImageUrl = data.heroImageUrl || null
         if (data.primaryColor !== undefined && data.primaryColor !== null) venueData.primaryColor = data.primaryColor
         if (data.secondaryColor !== undefined && data.secondaryColor !== null) venueData.secondaryColor = data.secondaryColor
         if (data.latitude !== null && data.latitude !== undefined) venueData.latitude = data.latitude
@@ -251,9 +252,15 @@ export default function ContactImages() {
       }
       if (canManage) venueData.email = data.email
 
-      return await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      return venueData
     },
-    onSuccess: () => {
+    onSuccess: guardado => {
+      // Codex r16 #1 y #2: la imagen que se acaba de guardar deja de contar como pendiente desde ya (no hasta la relectura): «Quitar» la
+      // manda, y si otra persona la cambia antes de la relectura, la ficha muestra la de esa persona.
+      for (const k of ['logo', 'heroImageUrl'] as const) {
+        if (k in guardado) form.resetField(k, { defaultValue: (guardado[k] as string | null) || '' })
+      }
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),

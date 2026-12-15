@@ -303,8 +303,9 @@ export default function BasicInfo() {
 
       // Save venue basic info only - enableShifts is handled by separate mutation
       await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
+      return venueData
     },
-    onSuccess: (_, data) => {
+    onSuccess: guardado => {
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
@@ -317,7 +318,9 @@ export default function BasicInfo() {
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la guardada no es la que usa el panel, hay que
       // recargar para que todas tomen la nueva (D5). Se ofrece y no se hace sola: una recarga al terminar el guardado
       // puede caer encima de algo a medio capturar (Codex r1-r5).
-      if (data.timezone === (activeVenue?.timezone || 'America/Mexico_City')) return
+      // hz:a3cf9914:D31 (Codex r16 #3): la zona que se guardó es la que viajó; si no viajó (no la cambió o ya no podía), la que ya estaba.
+      const zonaGuardada = 'timezone' in guardado ? guardado.timezone : venue?.timezone || 'America/Mexico_City'
+      if (zonaGuardada === (activeVenue?.timezone || 'America/Mexico_City')) return
       toast({
         title: t('edit.toast.timezoneReloadPending'),
         duration: Infinity, // se queda hasta que la persona recargue o lo cierre: no debe pasar de largo

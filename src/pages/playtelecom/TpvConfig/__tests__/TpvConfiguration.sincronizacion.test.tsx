@@ -214,6 +214,21 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     expect(putApi.mock.calls[0][1]).toHaveProperty('timezone')
   })
 
+  // Codex r16 #3: si la zona no viajó (le quitaron venues:manage con la ficha abierta), no sale «Guardaste otra zona horaria».
+  it('🔴 la zona que ya no puede cambiar no viaja ni dispara el aviso de recargar', async () => {
+    putApi.mockClear()
+    abrir()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'zona-tijuana' }))
+    acceso.denegados = ['venues:manage']
+    await user.type(screen.getByPlaceholderText('Nombre de la tienda'), ' Sur')
+    await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+    await waitFor(() => expect(putApi).toHaveBeenCalled())
+    expect(putApi.mock.calls[0][1]).not.toHaveProperty('timezone')
+    await waitFor(() => expect(toast).toHaveBeenCalled())
+    expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ duration: Infinity }))
+  })
+
   it('🔴 sin venues:manage (un GERENTE con la casilla): la zona horaria va apagada; el nombre sí se edita', async () => {
     acceso.denegados = ['venues:manage']
     abrir()

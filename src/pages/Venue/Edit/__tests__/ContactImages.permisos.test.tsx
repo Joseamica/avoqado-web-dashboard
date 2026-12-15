@@ -110,6 +110,8 @@ beforeEach(() => {
   h.urlFalla = false
   h.sitio = ''
   h.telefono = '5512345678'
+  h.portada = ''
+  h.logo = ''
 })
 
 const cuerpo = (n: number) => h.put.mock.calls[n][1] as Record<string, unknown>
@@ -228,6 +230,50 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     } finally {
       h.logo = ''
     }
+  })
+
+  // Codex r16 #1: tras guardar la primera portada, «Quitar» antes de que llegue la relectura sí se manda (la ficha sabe que ya se guardó).
+  it('🔴 guardar la primera portada y quitarla antes de la relectura: el siguiente guardado la quita', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg')
+    await userEvent.type(liga, 'https://x/h.png')
+    h.put.mockImplementationOnce(async () => {
+      h.portada = 'https://x/h.png'
+      return { data: {} }
+    })
+    h.lecturaEnEspera = true
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.soltarLectura).not.toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    await userEvent.type(screen.getByPlaceholderText('edit.placeholders.website'), 'https://mi-sucursal.mx')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).toMatchObject({ heroImageUrl: null, website: 'https://mi-sucursal.mx' })
+    h.lecturaEnEspera = false
+    await act(async () => h.soltarLectura!())
+  })
+
+  // Codex r16 #2: la portada que esta ficha ya guardó no queda «pendiente»: si el DUEÑO pone otra antes de la relectura, la ficha muestra la
+  // del DUEÑO y el siguiente guardado no regresa la suya.
+  it('🔴 la portada guardada aquí no pisa la que el DUEÑO puso después', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg') as HTMLInputElement
+    await userEvent.type(liga, 'https://x/h1.png')
+    h.put.mockImplementationOnce(async () => {
+      h.portada = 'https://x/h1.png'
+      return { data: {} }
+    })
+    h.lecturaEnEspera = true
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.soltarLectura).not.toBeNull())
+    h.portada = 'https://x/h2-del-dueno.png' // el DUEÑO la cambia antes de que llegue la relectura
+    h.lecturaEnEspera = false
+    await act(async () => h.soltarLectura!())
+    await waitFor(() => expect(liga.value).toBe('https://x/h2-del-dueno.png'))
+    await userEvent.type(screen.getByPlaceholderText('edit.placeholders.website'), 'https://mi-sucursal.mx')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).toMatchObject({ heroImageUrl: 'https://x/h2-del-dueno.png' })
   })
 
   // Codex r11 #2: si la imagen sube pero su liga no llega, «Guardar» y «Cancelar» no se quedan apagados.

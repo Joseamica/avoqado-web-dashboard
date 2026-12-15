@@ -376,7 +376,8 @@ export function TpvConfiguration() {
           : {}),
         ...(canZonaHoraria ? { timezone: zonaEnviada } : {}),
       })
-      return zonaEnviada
+      // Codex r16 #3: si la zona no viajó, no hay zona nueva que avisar.
+      return canZonaHoraria ? zonaEnviada : null
     },
     onSuccess: zonaEnviada => {
       setVenueInfoHasChanges(false)
@@ -386,7 +387,7 @@ export function TpvConfiguration() {
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la que se guardó no es la que usa el panel, hay
       // que recargar (D5). Se ofrece y no se hace sola, igual que en «Información del local»: una recarga al terminar el
       // guardado puede caer encima de algo a medio capturar.
-      if (zonaEnviada !== (activeVenue?.timezone || 'America/Mexico_City')) {
+      if (zonaEnviada && zonaEnviada !== (activeVenue?.timezone || 'America/Mexico_City')) {
         toast({
           title: t('playtelecom:tpvConfig.timezoneReloadPending', {
             defaultValue: 'Guardaste otra zona horaria. Recarga la página para que todo el panel la use.',

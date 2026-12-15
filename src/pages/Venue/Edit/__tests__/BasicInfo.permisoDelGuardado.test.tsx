@@ -180,6 +180,23 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     expect(h.put.mock.calls[0][1]).toEqual({ timezone: 'America/Tijuana' })
   })
 
+  // Codex r16 #3: si la zona no se mandó (le quitaron venues:manage con la ficha abierta), no sale «Guardaste otra zona horaria».
+  it('🔴 la zona que ya no puede cambiar no viaja ni dispara el aviso de recargar', async () => {
+    h.put.mockClear()
+    h.toast.mockClear()
+    const nombre = (await abrir(['venues:read', 'venues:edit-info', 'venues:manage'])) as HTMLInputElement
+    await waitFor(() => expect(nombre.value).toBe('Smoke Shop'))
+    await userEvent.click(screen.getByText('zona-tijuana'))
+    h.permisos = ['venues:read', 'venues:edit-info'] // el DUEÑO le quita venues:manage
+    await userEvent.clear(nombre)
+    await userEvent.type(nombre, 'Otro nombre')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    expect(h.put.mock.calls[0][1]).toEqual({ name: 'Otro nombre' })
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.updateSuccess' })))
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.timezoneReloadPending' }))
+  })
+
   it('🔴 sin código postal guardado, el ADMIN sin la casilla igual cambia la zona horaria (Codex r3 #4)', async () => {
     h.put.mockClear()
     h.cp = ''
