@@ -17,7 +17,14 @@ const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/api', () => ({ default: api }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '12:41' }) }))
+const dia = (d: string | Date) => (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10)
+vi.mock('@/utils/datetime', () => ({
+  useVenueDateTime: () => ({
+    formatTime: () => '12:41',
+    formatDate: (d: string) => `el-${dia(d)}`,
+    formatDateISO: (d: string | Date) => dia(d),
+  }),
+}))
 vi.mock('react-i18next', async () => {
   const { default: i18n } = await import('i18next')
   return { useTranslation: (ns = 'common') => ({ t: i18n.getFixedT(null, ns) }) }
@@ -309,8 +316,41 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     ).toBeInTheDocument()
   })
 
+  // Codex r6: la confirmación es del caso que se vio. Un caso que se cerró y se reabrió con el MISMO faltante es otro caso (otra evidencia).
+  it('si el caso se reabre con el mismo faltante pero con otra devolución, la confirmación vieja se cierra', async () => {
+    const otraEvidencia = estado({ caso: { ...caso(), evidencia: [{ ...caso().evidencia[0], refundPaymentId: 'r-nueva' }] } })
+    const user = montar(estado(), otraEvidencia)
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    await cliente.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('mientras su propia petición va en camino, la confirmación no se cierra aunque el caso cambie', async () => {
+    let soltar: (v: { data: unknown }) => void = () => {}
+    api.post.mockReturnValue(new Promise(r => (soltar = r)))
+    const user = montar(estado(), estado({ caso: caso(95000) }))
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'El negocio absorbe $900.00' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    await cliente.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    await screen.findByText('El negocio absorbe $950.00')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    await act(async () => soltar({ data: {} }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  })
+
+  it('con dos paquetes, «El negocio absorbe» pregunta en plural', async () => {
+    const otro = paquete({ orderItemId: 'oi-b', name: 'Paquete B' })
+    const user = montar(estado({ paquetes: [paquete(), otro] }))
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    expect(within(screen.getByRole('alertdialog')).getByText('Los paquetes se quedan con sus 14 clases')).toBeInTheDocument()
+  })
+
   describe('lo que absorbió el negocio', () => {
-    const absorcion = { cents: 50000, quien: 'Ana', at: '2026-12-14T18:41:00Z' }
+    const hoy = new Date().toISOString()
+    const absorcion = { cents: 50000, quien: 'Ana', at: hoy }
 
     it('tras absorber, el folio dice cuánto, quién y a qué hora, aunque ya no haya caso', async () => {
       montar(estado({ caso: null, absorcion }))
@@ -321,6 +361,17 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
       await i18next.changeLanguage('en')
       montar(estado({ caso: null, absorcion: { ...absorcion, quien: null } }))
       expect(await screen.findByText('The business absorbed $500.00 · 12:41')).toBeInTheDocument()
+    })
+
+    it('de otro día, también dice la fecha', async () => {
+      montar(estado({ caso: null, absorcion: { ...absorcion, at: '2026-12-01T18:41:00Z' } }))
+      expect(await screen.findByText('El negocio absorbió $500.00 · Ana · el-2026-12-01 · 12:41')).toBeInTheDocument()
+    })
+
+    it('con 0 centavos no pinta nada', async () => {
+      montar(estado({ caso: null, absorcion: { ...absorcion, cents: 0 } }))
+      await waitFor(() => expect(api.get).toHaveBeenCalled())
+      expect(screen.queryByText(/absorbió/)).not.toBeInTheDocument()
     })
 
     it('sin absorción (o nula) no pinta nada', async () => {

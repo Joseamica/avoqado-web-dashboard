@@ -16,7 +16,9 @@ import esPacks from '@/locales/es/creditPacks.json'
 import type { CreditPackPurchase } from '@/types/creditPack'
 
 const paquetes = vi.hoisted(() => ({ getPurchases: vi.fn() }))
+const permisos = vi.hoisted(() => ({ lista: new Set<string>(['orders:read']) }))
 vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => permisos.lista.has(p) }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/tienda' }) }))
 vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
@@ -70,6 +72,7 @@ function pintar(lng: 'es' | 'en') {
 }
 
 beforeEach(() => {
+  permisos.lista = new Set(['orders:read'])
   paquetes.getPurchases.mockResolvedValue({
     data: [
       compra({ id: 'folio', origen: { folio: 'W7K3P', orderId: 'ord0' } }),
@@ -145,7 +148,7 @@ describe('La compra dice de dónde vino', () => {
   it('H5 · un paquete que se retiró (origen RETIRAR) dice «Retirado por …», sin importe; si se devolvió, como siempre (es y en)', async () => {
     const retirada = (over: Record<string, unknown>) => ({
       ...DEVUELTA,
-      devolucion: { ...DEVUELTA.devolucion!, origen: 'RETIRAR', ...over },
+      devolucion: { ...DEVUELTA.devolucion!, devueltoCents: 0, origen: 'RETIRAR', ...over },
     })
     paquetes.getPurchases.mockResolvedValue({
       data: [
@@ -191,6 +194,35 @@ describe('La compra dice de dónde vino', () => {
     await user.click(within(filaStripe).getAllByRole('button').slice(-1)[0])
     expect(await screen.findByRole('menuitem', { name: 'Reembolsar' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Devolver desde la venta' })).not.toBeInTheDocument()
+  })
+
+  it('H5 · si se retiró pero también salió dinero (devueltoCents > 0), dice «Devuelto» con su importe', async () => {
+    paquetes.getPurchases.mockResolvedValue({
+      data: [{ ...DEVUELTA, devolucion: { ...DEVUELTA.devolucion!, origen: 'RETIRAR', devueltoCents: 50000 } }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    })
+    pintar('es')
+    expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: $500.00, 10 clases')).toBeInTheDocument()
+    expect(screen.queryByText(/Retirado/)).not.toBeInTheDocument()
+  })
+
+  it('H6 · sin orders:read la compra de folio no lleva liga: el texto va sin ser un enlace', async () => {
+    permisos.lista = new Set()
+    paquetes.getPurchases.mockResolvedValue({
+      data: [compra({ id: 'folio', origen: { folio: 'W7K3P', orderId: 'ord0' } })],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    })
+    const user = userEvent.setup()
+    pintar('es')
+    await screen.findByText(/Ana/)
+    await user.click(
+      within(screen.getAllByRole('row').find(f => f.textContent?.includes('Ana'))!)
+        .getAllByRole('button')
+        .slice(-1)[0],
+    )
+    const item = await screen.findByRole('menuitem', { name: 'Devolver desde la venta' })
+    expect(item).not.toHaveAttribute('href')
+    expect(item).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('una devolución de mostrador (sin origen) se pinta, pero no dice «Tienda»', async () => {

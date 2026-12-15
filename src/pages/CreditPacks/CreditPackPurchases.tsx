@@ -37,6 +37,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Link } from 'react-router-dom'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -51,6 +52,7 @@ import { PurchaseOrigin } from './PurchaseOrigin'
 
 export default function CreditPackPurchasesTab() {
   const { venueId, fullBasePath } = useCurrentVenue()
+  const { can } = useAccess()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { t, i18n } = useTranslation('creditPacks')
@@ -325,7 +327,13 @@ export default function CreditPackPurchasesTab() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" sideOffset={5} className="w-48">
-                    {row.original.origen ? (
+                    {row.original.origen && !can('orders:read') ? (
+                      // Sin permiso de ver ventas no hay liga a su venta: el texto va sin enlace.
+                      <DropdownMenuItem disabled>
+                        <Undo2 className="h-4 w-4 mr-2" />
+                        {t('actions.refundFromOrder')}
+                      </DropdownMenuItem>
+                    ) : row.original.origen ? (
                       // Una compra que viene de un folio se devuelve en su venta («Devolver paquete»): aquí no hay «Reembolsar».
                       <DropdownMenuItem asChild className="cursor-pointer">
                         <Link to={`${fullBasePath}/orders/${row.original.origen.orderId}`}>
@@ -347,7 +355,7 @@ export default function CreditPackPurchasesTab() {
         },
       },
     ],
-    [t, tCommon, formatDate, formatPrice, getStatusBadgeVariant, expandedRows, toggleRow, fullBasePath],
+    [t, tCommon, formatDate, formatPrice, getStatusBadgeVariant, expandedRows, toggleRow, fullBasePath, can],
   )
 
   return (

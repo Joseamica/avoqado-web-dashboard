@@ -381,7 +381,9 @@
       "used_other": "Used {{used}} of {{total}} classes",
       "amount": "Amount to refund",
       "suggested": "suggested: {{amount}} · {{left}} of {{total}} classes unused",
-      "suggestedMore": "suggested: {{amount}}, what is left",
+      "suggestedMore": "suggested: {{amount}}, what's left to refund of the suggestion",
+      "suggestedAmount": "suggested: {{amount}}",
+      "pickDestination": "Choose where it goes back to",
       "toWhere": {
         "storeCredit": "to store credit",
         "cash": "in cash",
@@ -469,6 +471,9 @@
       "absorbBody_one": "The pack keeps its {{count}} class",
       "absorbBody_other": "The pack keeps its {{count}} classes",
       "absorbBodyPack": "The pack keeps its classes",
+      "absorbBodyMany_one": "The packs keep their {{count}} class",
+      "absorbBodyMany_other": "The packs keep their {{count}} classes",
+      "absorbBodyPackMany": "The packs keep their classes",
       "absorbing": "Saving…",
       "absorbed": "The business absorbs the shortfall"
     },

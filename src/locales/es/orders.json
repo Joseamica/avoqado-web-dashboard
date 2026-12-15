@@ -383,6 +383,8 @@
       "amount": "Importe a devolver",
       "suggested": "sugerido: {{amount}} · {{left}} de {{total}} clases sin usar",
       "suggestedMore": "sugerido: {{amount}}, lo que falta",
+      "suggestedAmount": "sugerido: {{amount}}",
+      "pickDestination": "Elige a dónde se devuelve",
       "toWhere": {
         "storeCredit": "a saldo a favor",
         "cash": "en efectivo",
@@ -470,6 +472,9 @@
       "absorbBody_one": "El paquete se queda con su {{count}} clase",
       "absorbBody_other": "El paquete se queda con sus {{count}} clases",
       "absorbBodyPack": "El paquete se queda con sus clases",
+      "absorbBodyMany_one": "Los paquetes se quedan con su {{count}} clase",
+      "absorbBodyMany_other": "Los paquetes se quedan con sus {{count}} clases",
+      "absorbBodyPackMany": "Los paquetes se quedan con sus clases",
       "absorbing": "Guardando…",
       "absorbed": "El negocio absorbe el faltante"
     },

@@ -1041,6 +1041,97 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     })
   })
 
+  // Codex r6 #4: tras un rechazo que repinta, la hoja conserva el cobro y el destino que la persona escogió (si siguen ofrecidos).
+  describe('al repintar tras un rechazo', () => {
+    const CON_SALDO = {
+      ...TARJETA,
+      seDevuelveEnLaTerminal: false,
+      destinos: [
+        { destino: 'MISMO_MEDIO' as const, permisoRequerido: 'payments:refund' as const },
+        { destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const },
+      ],
+    }
+    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'La clienta acaba de usar una clase: revisa el importe.' })
+
+    it('la tarjeta con «Saldo a favor» que escogió sigue escogida (y no el primer cobro con su destino de fábrica)', async () => {
+      api.post.mockRejectedValueOnce(cambio()).mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
+      api.get.mockResolvedValue({ data: estado({ paquetes: [paquete({ cobros: [EFECTIVO, CON_SALDO] })] }) })
+      const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [EFECTIVO, CON_SALDO] })] }))
+      await user.click(screen.getByRole('radio', { name: /Tarjeta ···4242/ }))
+      await user.click(screen.getByRole('radio', { name: 'Saldo a favor' }))
+      await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
+      expect(await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')).toBeInTheDocument()
+      await waitFor(() => expect(api.get).toHaveBeenCalled())
+      expect(await screen.findByRole('radio', { name: /Tarjeta ···4242/ })).toBeChecked()
+      expect(screen.getByRole('radio', { name: 'Saldo a favor' })).toBeChecked()
+      await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
+      await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+      expect(cuerpo(1)).toMatchObject({ paymentId: 'pay-card', destino: 'SALDO_A_FAVOR' })
+    })
+
+    it('si el destino que escogió ya no se ofrece, queda ninguno escogido y el botón apagado', async () => {
+      api.post.mockRejectedValueOnce(cambio())
+      const sinSaldo = { ...CON_SALDO, destinos: [CON_SALDO.destinos[0]] }
+      api.get.mockResolvedValue({
+        data: estado({
+          paquetes: [
+            paquete({
+              cobros: [
+                {
+                  ...sinSaldo,
+                  destinos: [...sinSaldo.destinos, { destino: 'TRANSFERENCIA' as const, permisoRequerido: 'payments:refund' as const }],
+                },
+              ],
+            }),
+          ],
+        }),
+      })
+      const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [CON_SALDO] })] }))
+      await user.click(screen.getByRole('radio', { name: 'Saldo a favor' }))
+      await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
+      await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')
+      await waitFor(() => expect(screen.getByRole('radio', { name: 'Transferencia' })).toBeInTheDocument())
+      expect(screen.getByRole('radio', { name: 'Transferencia' })).not.toBeChecked()
+      expect(screen.getByRole('radio', { name: 'Por el mismo medio' })).not.toBeChecked()
+      expect(screen.getByRole('button', { name: /^Devolver \$600\.00/ })).toBeDisabled()
+    })
+  })
+
+  it('tarjeta de la terminal con un solo destino sin escoger: dice «Elige a dónde se devuelve»', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [{ ...TARJETA, seDevuelveEnLaTerminal: true }] })] }))
+    expect(screen.getByText('Elige a dónde se devuelve')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Saldo a favor' }))
+    expect(screen.queryByText('Elige a dónde se devuelve')).not.toBeInTheDocument()
+  })
+
+  it('el importe sugerido también se dice en un paquete sin entregar y en uno ilimitado sin usar', () => {
+    const { unmount } = render(
+      <QueryClientProvider client={cliente()}>
+        <PackRefundSheet
+          venueId="v1"
+          orderId="o1"
+          orderItemId="oi-pack"
+          estado={estado({ paquetes: [paquete({ estado: 'RETENIDO', compra: null, sugeridoCents: 100000 })] })}
+          modo="devolver"
+          open
+          onOpenChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('sugerido: $1,000.00')).toBeInTheDocument()
+    unmount()
+    const ilimitado = paquete({
+      compra: {
+        ...paquete().compra!,
+        ilimitado: true,
+        clases: [{ productId: 'cls-pilates', nombre: 'Pilates', total: null, restantes: null }],
+      },
+      sugeridoCents: 100000,
+    })
+    montarHoja(estado({ paquetes: [ilimitado] }))
+    expect(screen.getByText('sugerido: $1,000.00')).toBeInTheDocument()
+  })
+
   // Dos cobros del mismo folio con la misma tarjeta se distinguen por su hora (y su importe, si aun así se leen igual).
   describe('cobros con la misma tarjeta', () => {
     const A = {

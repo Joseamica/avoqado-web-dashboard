@@ -7,7 +7,7 @@
  * nunca manda algo que la pantalla no enseñó. La llave nace al abrir y se reusa en el reintento (D1, `llaveDeEnvio`). El SERVIDOR
  * vuelve a decidir todo: los topes de aquí sólo evitan mandar lo que de seguro rechaza.
  */
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState, type MutableRefObject } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -68,6 +68,7 @@ import {
 } from '../paqueteDelFolio'
 
 export type ModoDeLaHoja = 'devolver' | 'devolverMas' | 'porFuera'
+type Eleccion = { cobroId: string; destino: DestinoEfectivo | null }
 
 const aTexto = (cents: number) => (cents / 100).toFixed(2)
 const aCentavos = (texto: string): number | null => {
@@ -100,6 +101,8 @@ export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: m
   const [version, setVersion] = useState(0)
   const [modo, setModo] = useState(modoInicial)
   const [cobroPorFuera, setCobroPorFuera] = useState<string | null>(null)
+  // Lo que la persona escogió en «Devolver»: si el folio se repinta tras un rechazo, la hoja vuelve a armarse con esto (si sigue ofrecido).
+  const eleccion = useRef<Eleccion | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { llave, estrenar } = useLlaveDeLaVentana(open)
   const conCandado = useCandado()
@@ -179,6 +182,7 @@ export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: m
               {...comun}
               paquete={paquete}
               mas={modo === 'devolverMas'}
+              eleccion={eleccion}
               onCancel={() => onOpenChange(false)}
               onPorFuera={paymentId => {
                 // Otra operación: su propia llave.
@@ -239,7 +243,8 @@ function Devolver({
   onCancel,
   creadoEn,
   onPorFuera,
-}: ComunProps & { mas: boolean; onPorFuera: (paymentId: string | null) => void }) {
+  eleccion,
+}: ComunProps & { mas: boolean; onPorFuera: (paymentId: string | null) => void; eleccion: MutableRefObject<Eleccion | null> }) {
   const { t } = useTranslation('orders')
   const { can } = useAccess()
   const { toast } = useToast()
@@ -260,9 +265,21 @@ function Devolver({
   const destinoDe = (c?: CobroDelPaquete): DestinoEfectivo | null =>
     !c || seDevuelveEnLaTerminal(c) ? null : ((c.destinos.find(d => can(d.permisoRequerido)) ?? c.destinos[0])?.destino ?? null)
 
-  const [cobroId, setCobroId] = useState(cobros[0]?.paymentId ?? '')
-  const [destino, setDestino] = useState(() => destinoDe(cobros[0]))
-  const [monto, setMonto] = useState(() => inicial(cobros[0]))
+  // Tras repintar por un rechazo: el cobro que escogió, si sigue ofrecido, y su destino sólo si sigue ofrecido (si no, ninguno).
+  const previa = eleccion.current
+  const cobroInicial = cobros.find(c => c.paymentId === previa?.cobroId) ?? cobros[0]
+  const destinoInicial = (c?: CobroDelPaquete): DestinoEfectivo | null =>
+    !previa
+      ? destinoDe(c)
+      : c && c.paymentId === previa.cobroId && c.destinos.some(d => d.destino === previa.destino)
+        ? previa.destino
+        : null
+  const [cobroId, setCobroId] = useState(cobroInicial?.paymentId ?? '')
+  const [destino, setDestino] = useState(() => destinoInicial(cobroInicial))
+  const [monto, setMonto] = useState(() => inicial(cobroInicial))
+  useEffect(() => {
+    eleccion.current = { cobroId, destino }
+  }, [cobroId, destino, eleccion])
   const cobro = cobros.find(c => c.paymentId === cobroId)
   const elegirCobro = (id: string) => {
     const c = cobros.find(x => x.paymentId === id)
@@ -409,6 +426,9 @@ function Devolver({
               </div>
             )}
             {sinPermiso && <p className="text-sm text-destructive">{t('pack.sheet.needsPermission')}</p>}
+            {cobro && destino === null && cobro.destinos.length > 0 && (
+              <p className="text-xs text-muted-foreground">{t('pack.sheet.pickDestination')}</p>
+            )}
 
             {cobro && cobro.destinos.length > 0 && (
               <div className="space-y-1.5">
@@ -425,6 +445,9 @@ function Devolver({
                   <p className="text-xs text-muted-foreground">
                     {t('pack.sheet.suggested', { amount: pesos(paquete.sugeridoCents), left: clases.restantes, total: clases.total })}
                   </p>
+                )}
+                {!mas && !clases && base != null && base > 0 && (
+                  <p className="text-xs text-muted-foreground">{t('pack.sheet.suggestedAmount', { amount: pesos(base) })}</p>
                 )}
                 {mas && base != null && base > 0 && (
                   <p className="text-xs text-muted-foreground">{t('pack.sheet.suggestedMore', { amount: pesos(base) })}</p>
@@ -742,10 +765,12 @@ interface RetireProps {
   faltanteVistoCents: number | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Avisa si su petición va en camino (quien lo abrió no lo cierra mientras tanto). */
+  onPendiente?: (pendiente: boolean) => void
 }
 
 /** «Retirar el paquete»: deja la compra devuelta y sus saldos en 0, sin mover dinero. Confirma con las clases que se retiran. */
-export function RetirePackDialog({ venueId, orderId, paquete: inicial, faltanteVistoCents, open, onOpenChange }: RetireProps) {
+export function RetirePackDialog({ venueId, orderId, paquete: inicial, faltanteVistoCents, open, onOpenChange, onPendiente }: RetireProps) {
   const { t } = useTranslation('orders')
   const { t: tCommon } = useTranslation('common')
   const { toast } = useToast()
@@ -770,6 +795,11 @@ export function RetirePackDialog({ venueId, orderId, paquete: inicial, faltanteV
       onOpenChange(false)
     },
   })
+
+  useEffect(() => {
+    onPendiente?.(mutation.isPending)
+    return () => onPendiente?.(false)
+  }, [mutation.isPending, onPendiente])
 
   const retirar = () =>
     conCandado(async () => {

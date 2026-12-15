@@ -48,7 +48,7 @@ const caja =
 
 export function PackCaseBanner({ venueId, orderId, folio }: Props) {
   const { t } = useTranslation('orders')
-  const { formatTime } = useVenueDateTime()
+  const { formatTime, formatDate, formatDateISO } = useVenueDateTime()
   // Con la cuenta abierta, el caso aparece solo (una devolución de la terminal): sólo este lector pregunta cada 20 s.
   const { data: estado } = useEstadoDelPaquete(venueId, orderId, { sondear: true })
   const qc = useQueryClient()
@@ -63,17 +63,27 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
   const { actualizando, fallo } = useFolioAlDia(venueId, orderId)
   const apagado = actualizando || fallo
   // El faltante se congela al tocar el botón (como «absorbe»): una relectura de fondo no cambia lo que se manda.
-  const [retirar, setRetirar] = useState<{ paquete: PaqueteDelFolio; faltanteVistoCents: number } | null>(null)
-  const [absorber, setAbsorber] = useState<number | null>(null)
+  // Cada confirmación recuerda el caso que se vio: su faltante y las devoluciones que lo abrieron (un caso que se cerró y se reabrió con el mismo
+  // faltante es otro).
+  const [retirar, setRetirar] = useState<{ paquete: PaqueteDelFolio; faltanteVistoCents: number; evidencia: string } | null>(null)
+  const [absorber, setAbsorber] = useState<{ faltanteCents: number; evidencia: string } | null>(null)
+  // Mientras su propia petición va en camino, la confirmación no se cierra: el cambio que llegue (su propio guardado) lo atiende la relectura.
+  const [enVuelo, setEnVuelo] = useState(false)
 
   // Una confirmación abierta es del caso que se vio: si el caso se cierra, cambia su faltante o ese paquete ya no está vivo, se cierra y
   // se olvida (nunca reaparece sola ni manda lo viejo).
   const faltanteDeAhora = estado?.caso?.faltanteCents
+  const evidenciaDeAhora = (estado?.caso?.evidencia ?? [])
+    .map(e => e.refundPaymentId)
+    .sort()
+    .join('|')
   const retirarSigueVivo = !retirar || !!estado?.paquetes.some(p => p.orderItemId === retirar.paquete.orderItemId && estaVivo(p))
   useEffect(() => {
-    if (retirar && (retirar.faltanteVistoCents !== faltanteDeAhora || !retirarSigueVivo)) setRetirar(null)
-    if (absorber !== null && absorber !== faltanteDeAhora) setAbsorber(null)
-  }, [faltanteDeAhora, retirar, retirarSigueVivo, absorber])
+    if (enVuelo) return
+    if (retirar && (retirar.faltanteVistoCents !== faltanteDeAhora || retirar.evidencia !== evidenciaDeAhora || !retirarSigueVivo))
+      setRetirar(null)
+    if (absorber && (absorber.faltanteCents !== faltanteDeAhora || absorber.evidencia !== evidenciaDeAhora)) setAbsorber(null)
+  }, [faltanteDeAhora, evidenciaDeAhora, retirar, retirarSigueVivo, absorber, enVuelo])
 
   if (!estado || (!estado.caso && estado.avisos.length === 0 && !estado.absorcion)) return null
   const { caso, puede } = estado
@@ -126,7 +136,7 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
                     variant="outline"
                     className="rounded-full"
                     disabled={apagado}
-                    onClick={() => setRetirar({ paquete: p, faltanteVistoCents: caso.faltanteCents })}
+                    onClick={() => setRetirar({ paquete: p, faltanteVistoCents: caso.faltanteCents, evidencia: evidenciaDeAhora })}
                   >
                     {t('pack.actions.retire')}
                   </Button>
@@ -140,7 +150,7 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
               size="sm"
               className="rounded-full"
               disabled={apagado}
-              onClick={() => setAbsorber(caso.faltanteCents)}
+              onClick={() => setAbsorber({ faltanteCents: caso.faltanteCents, evidencia: evidenciaDeAhora })}
               data-tour="pack-absorb-btn"
             >
               {t('pack.case.absorb', { amount: pesos(caso.faltanteCents) })}
@@ -163,7 +173,13 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
 
       {estado.absorcion && estado.absorcion.cents > 0 && (
         <p className="text-sm text-muted-foreground">
-          {[t('pack.case.absorbedLine', { amount: pesos(estado.absorcion.cents) }), estado.absorcion.quien, formatTime(estado.absorcion.at)]
+          {[
+            t('pack.case.absorbedLine', { amount: pesos(estado.absorcion.cents) }),
+            estado.absorcion.quien,
+            // De otro día que hoy (en la zona del negocio), también la fecha.
+            formatDateISO(estado.absorcion.at) !== formatDateISO(new Date()) && formatDate(estado.absorcion.at),
+            formatTime(estado.absorcion.at),
+          ]
             .filter(Boolean)
             .join(' · ')}
         </p>
@@ -177,10 +193,18 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
           faltanteVistoCents={retirar.faltanteVistoCents}
           open
           onOpenChange={open => !open && setRetirar(null)}
+          onPendiente={setEnVuelo}
         />
       )}
       {absorber !== null && (
-        <AbsorberDialog venueId={venueId} orderId={orderId} faltanteVistoCents={absorber} vivos={vivos} onClose={() => setAbsorber(null)} />
+        <AbsorberDialog
+          venueId={venueId}
+          orderId={orderId}
+          faltanteVistoCents={absorber.faltanteCents}
+          vivos={vivos}
+          onClose={() => setAbsorber(null)}
+          onPendiente={setEnVuelo}
+        />
       )}
     </div>
   )
@@ -192,12 +216,14 @@ function AbsorberDialog({
   faltanteVistoCents,
   vivos,
   onClose,
+  onPendiente,
 }: {
   venueId: string
   orderId: string
   faltanteVistoCents: number
   vivos: PaqueteDelFolio[]
   onClose: () => void
+  onPendiente?: (pendiente: boolean) => void
 }) {
   const { t } = useTranslation('orders')
   const { t: tCommon } = useTranslation('common')
@@ -216,6 +242,10 @@ function AbsorberDialog({
       onClose()
     },
   })
+  useEffect(() => {
+    onPendiente?.(mutation.isPending)
+    return () => onPendiente?.(false)
+  }, [mutation.isPending, onPendiente])
   const absorber = () =>
     conCandado(async () => {
       await mutation.mutateAsync().catch(err => {
@@ -237,7 +267,13 @@ function AbsorberDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{t('pack.case.absorbTitle', { amount: importe })}</AlertDialogTitle>
           <AlertDialogDescription>
-            {clases ? t('pack.case.absorbBody', { count: clases }) : t('pack.case.absorbBodyPack')}
+            {vivos.length > 1
+              ? clases
+                ? t('pack.case.absorbBodyMany', { count: clases })
+                : t('pack.case.absorbBodyPackMany')
+              : clases
+                ? t('pack.case.absorbBody', { count: clases })
+                : t('pack.case.absorbBodyPack')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -30,9 +30,10 @@ export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase
     const sinNombre = !devolucion.quien.trim()
     const conClases = devolucion.clasesRetiradas > 0
     const datos = sinNombre ? common : { ...common, who: devolucion.quien }
-    // «Retirado» (sin devolver dinero por la puerta) no lleva importe; lo demás, «Devuelto».
-    const verbo = devolucion.origen === 'RETIRAR' ? 'retired' : 'returned'
-    const sinImporte = devolucion.origen === 'RETIRAR' ? '' : sinMonto ? 'NoAmount' : ''
+    // «Retirado» (sin dinero devuelto: 0 o sin el dato) no lleva importe; si salió dinero, «Devuelto».
+    const soloRetiro = devolucion.origen === 'RETIRAR' && !((devolucion.devueltoCents ?? 0) > 0)
+    const verbo = soloRetiro ? 'retired' : 'returned'
+    const sinImporte = soloRetiro ? '' : sinMonto ? 'NoAmount' : ''
     returned = t(`origin.${verbo}${sinNombre ? 'NoWho' : ''}${sinImporte}${conClases ? '' : 'NoClasses'}`, {
       ...datos,
       count: devolucion.clasesRetiradas,
