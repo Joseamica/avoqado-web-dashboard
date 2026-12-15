@@ -110,12 +110,13 @@ function cliente() {
 }
 
 function montarHoja(e: Estado, modo: ModoDeLaHoja = 'devolver', onOpenChange = vi.fn()) {
+  const client = cliente()
   render(
-    <QueryClientProvider client={cliente()}>
+    <QueryClientProvider client={client}>
       <PackRefundSheet venueId="v1" orderId="o1" orderItemId="oi-pack" estado={e} modo={modo} open onOpenChange={onOpenChange} />
     </QueryClientProvider>,
   )
-  return { user: userEvent.setup(), onOpenChange }
+  return { user: userEvent.setup(), onOpenChange, client }
 }
 
 const renglonDePaquete = (id = 'oi-pack', name = 'Paquete 10 clases') =>
@@ -315,18 +316,36 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
   })
 
   it.each([
-    ['tiempo agotado', Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' })],
-    ['un 502', rechazo(502, { message: 'Bad Gateway' })],
-  ])('en duda (%s) el reintento manda la MISMA llave', async (_caso, err) => {
+    ['tiempo agotado', Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' }), /No supimos si se guardó/],
+    ['un 502', rechazo(502, { message: 'Bad Gateway' }), /No supimos si se guardó/],
+    // Sale del candado de la venta antes de reconocer la llave: pudo llegar con la devolución ya escrita (rechazoDeSaldo.ts del SERVIDOR).
+    [
+      'REFUND_AUTHORITY_UNAVAILABLE',
+      rechazo(409, { code: 'REFUND_AUTHORITY_UNAVAILABLE', message: 'La venta está ocupada: vuelve a intentarlo.' }),
+      /La venta está ocupada/,
+    ],
+  ])('en duda (%s) el reintento manda la MISMA llave y el folio se vuelve a leer', async (_caso, err, texto) => {
     api.post.mockRejectedValueOnce(err).mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
-    const { user } = montarHoja(estado())
+    const { user, client } = montarHoja(estado())
+    const releer = vi.spyOn(client, 'invalidateQueries')
     const boton = screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' })
     await user.click(boton)
-    expect(await screen.findByText(/No supimos si se guardó/)).toBeInTheDocument()
+    expect(await screen.findByText(texto)).toBeInTheDocument()
+    expect(releer).toHaveBeenCalledWith({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    expect(releer).toHaveBeenCalledWith({ queryKey: ['order', 'v1', 'o1'] })
+    // La hoja abierta sigue con su foto: el mismo botón, sin repintar.
     await user.click(boton)
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
     expect(cuerpo(1).idempotencyKey).toBe(cuerpo(0).idempotencyKey)
-    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('un rechazo definitivo no vuelve a leer el folio por duda', async () => {
+    api.post.mockRejectedValueOnce(rechazo(403, { code: 'REFUND_NEEDS_REFUND_TO_CASH', message: 'Te falta el permiso.' }))
+    const { user, client } = montarHoja(estado())
+    const releer = vi.spyOn(client, 'invalidateQueries')
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    expect(await screen.findByText('Te falta el permiso.')).toBeInTheDocument()
+    expect(releer).not.toHaveBeenCalled()
   })
 
   it('un 403 definitivo (sin el permiso) no escribió nada: el siguiente intento lleva llave nueva', async () => {
@@ -453,6 +472,20 @@ describe('El renglón del paquete en el folio', () => {
     api.get.mockImplementation(() => new Promise(() => {})) // la relectura no contesta: lo pinta la respuesta
     await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
     expect(await screen.findByText('Retirado · devuelto $700.00 de $1,000.00')).toBeInTheDocument()
+  })
+
+  it('en duda, al cerrar la hoja el renglón ya no se queda con lo viejo: se volvió a leer el folio', async () => {
+    api.post.mockRejectedValueOnce(Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' }))
+    const user = montarRenglon(estado())
+    await user.click(await screen.findByRole('button', { name: 'Devolver paquete' }))
+    // La devolución sí entró: la relectura ya la trae.
+    api.get.mockResolvedValue({ data: estado({ paquetes: [retirado({ devueltoCents: 70000 })] }) })
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    expect(await screen.findByText(/No supimos si se guardó/)).toBeInTheDocument()
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
+    expect(await screen.findByText('Retirado · devuelto $700.00 de $1,000.00')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Devolver paquete' })).not.toBeInTheDocument()
   })
 
   it('único paquete ya retirado, pagado con tarjeta → «Ya se devolvió por fuera» sigue a la vista y abre su captura', async () => {

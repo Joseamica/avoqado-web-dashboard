@@ -56,6 +56,7 @@ import {
   pideRepintar,
   quedaAlRenglon,
   releerPaquete,
+  releerSiQuedoEnDuda,
   textoDelRechazo,
   trasGuardar,
 } from '../paqueteDelFolio'
@@ -102,6 +103,7 @@ export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: m
   const alRechazar = async (err: unknown) => {
     setError(textoDelRechazo(err, t))
     if (llaveNuevaTras(err)) estrenar()
+    releerSiQuedoEnDuda(queryClient, venueId, orderId, err)
     if (!pideRepintar(err)) return
     try {
       setFoto(await releerPaquete(queryClient, venueId, orderId))
@@ -705,6 +707,7 @@ export function RetirePackDialog({ venueId, orderId, paquete: inicial, faltanteV
       await mutation.mutateAsync().catch(async err => {
         toast({ title: t('pack.errors.title'), description: textoDelRechazo(err, t), variant: 'destructive' })
         if (llaveNuevaTras(err)) estrenar()
+        releerSiQuedoEnDuda(qc, venueId, orderId, err)
         if (!pideRepintar(err)) return
         try {
           const ahora = (await releerPaquete(qc, venueId, orderId)).paquetes.find(p => p.orderItemId === paquete.orderItemId)

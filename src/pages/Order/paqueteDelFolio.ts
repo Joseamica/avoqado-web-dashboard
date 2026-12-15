@@ -48,11 +48,30 @@ const REPINTAN = new Set([
 export const pideRepintar = (err: unknown) => REPINTAN.has(codigoDelPaquete(err) ?? '')
 
 /**
- * Un rechazo definitivo (un 4xx, también envuelto en STORE_CREDIT_REJECTED) no escribió nada: el siguiente intento lleva llave NUEVA, porque
- * una llave queda atada a su cuerpo (como en Stripe). Sólo cuando no se sabe cómo terminó (sin respuesta, tiempo agotado, 5xx o «en curso»)
- * se reusa la misma, para que el SERVIDOR devuelva lo que ya hizo y no lo haga dos veces.
+ * Salen del candado de la venta ANTES de reconocer la llave: pueden llegar aunque la operación con esa llave YA se haya escrito
+ * (`rechazoDeSaldo.ts` del SERVIDOR, que por eso no los disfraza). Cuentan como duda.
  */
-export const llaveNuevaTras = (err: unknown) => !quedoEnDuda(err)
+const PUEDEN_YA_ESTAR_ESCRITOS = new Set(['REFUND_AUTHORITY_UNAVAILABLE', 'REFUND_AUTHORITY_CHANGED', 'ORDER_LOCK_SCOPE_TOO_LARGE'])
+
+/** No se sabe cómo terminó: sin respuesta, tiempo agotado, 5xx, «en curso», o un rechazo que pudo llegar con lo ya escrito. */
+export const quedoEnDudaElPaquete = (err: unknown) => quedoEnDuda(err) || PUEDEN_YA_ESTAR_ESCRITOS.has(codigoDelPaquete(err) ?? '')
+
+/**
+ * Un rechazo definitivo (un 4xx, también envuelto en STORE_CREDIT_REJECTED) no escribió nada: el siguiente intento lleva llave NUEVA, porque
+ * una llave queda atada a su cuerpo (como en Stripe). Sólo en duda se reusa la misma, para que el SERVIDOR devuelva lo que ya hizo y no lo
+ * haga dos veces.
+ */
+export const llaveNuevaTras = (err: unknown) => !quedoEnDudaElPaquete(err)
+
+/**
+ * En duda, lo que pinta el folio puede ser viejo (la devolución pudo entrar): se vuelve a leer el paquete y la cuenta. La foto de una hoja
+ * abierta es aparte: su reintento con la misma llave no cambia.
+ */
+export function releerSiQuedoEnDuda(qc: QueryClient, venueId: string, orderId: string, err: unknown) {
+  if (!quedoEnDudaElPaquete(err)) return
+  void qc.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
+  void qc.invalidateQueries({ queryKey: ['order', venueId, orderId] })
+}
 
 /** Los rechazos con datos: el SERVIDOR los manda en `details` con el nombre de su hueco en la tabla de errores (`n`, `quién`, `hh:mm`, `folio`). */
 const DATOS_DEL_TEXTO: Record<string, Record<string, string>> = {

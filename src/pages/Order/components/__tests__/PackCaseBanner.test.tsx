@@ -63,11 +63,13 @@ const rechazo = (status: number, data: unknown) =>
   Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data } })
 const cuerpo = (n = 0) => api.post.mock.calls[n][1] as Record<string, unknown>
 
+let cliente: QueryClient
 function montar(...lecturas: Estado[]) {
   lecturas.slice(0, -1).forEach(e => api.get.mockResolvedValueOnce({ data: e }))
   api.get.mockResolvedValue({ data: lecturas[lecturas.length - 1] })
+  cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+    <QueryClientProvider client={cliente}>
       <PackCaseBanner venueId="v1" orderId="o1" folio="W7K3P" />
     </QueryClientProvider>,
   )
@@ -152,6 +154,29 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Este folio ya volvió a tener el dinero del paquete' })),
     )
+  })
+
+  it('«Retirar el paquete» desde el caso congela el faltante al tocarlo: una relectura de fondo no cambia lo que se manda', async () => {
+    api.post.mockResolvedValue({ data: {} })
+    const user = montar(estado(), estado({ caso: caso(95000) }))
+    await user.click(await screen.findByRole('button', { name: 'Retirar el paquete' }))
+    await cliente.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    expect(await screen.findByText('El negocio absorbe $950.00')).toBeInTheDocument()
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirar el paquete' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(cuerpo()).toMatchObject({ faltanteVistoCents: 90000 })
+  })
+
+  it('«El negocio absorbe» en duda: el folio se vuelve a leer y el reintento lleva la MISMA llave', async () => {
+    api.post.mockRejectedValueOnce(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })).mockResolvedValueOnce({ data: {} })
+    const user = montar(estado())
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    const confirmar = () => within(screen.getByRole('alertdialog')).getByRole('button', { name: 'El negocio absorbe $900.00' })
+    await user.click(confirmar())
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+    await user.click(confirmar())
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1).idempotencyKey).toBe(cuerpo(0).idempotencyKey)
   })
 
   it('el aviso de la terminal: su texto, «Ir al paquete» y «Entendido», que lo quita', async () => {

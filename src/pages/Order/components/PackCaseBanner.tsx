@@ -28,6 +28,7 @@ import {
   llaveNuevaTras,
   pesos,
   pideRepintar,
+  releerSiQuedoEnDuda,
   textoDelRechazo,
   trasGuardar,
   useEstadoDelPaquete,
@@ -48,7 +49,8 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
   const { t } = useTranslation('orders')
   const { formatTime } = useVenueDateTime()
   const { data: estado } = useEstadoDelPaquete(venueId, orderId)
-  const [retirar, setRetirar] = useState<PaqueteDelFolio | null>(null)
+  // El faltante se congela al tocar el botón (como «absorbe»): una relectura de fondo no cambia lo que se manda.
+  const [retirar, setRetirar] = useState<{ paquete: PaqueteDelFolio; faltanteVistoCents: number } | null>(null)
   const [absorber, setAbsorber] = useState<number | null>(null)
 
   if (!estado || (!estado.caso && estado.avisos.length === 0)) return null
@@ -89,7 +91,12 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
               <div key={p.orderItemId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span>{clases ? t('pack.case.packLeft', { name: p.name, left: clases.restantes, total: clases.total }) : p.name}</span>
                 {puede.retirar && (
-                  <Button size="sm" variant="outline" className="rounded-full" onClick={() => setRetirar(p)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full"
+                    onClick={() => setRetirar({ paquete: p, faltanteVistoCents: caso.faltanteCents })}
+                  >
                     {t('pack.actions.retire')}
                   </Button>
                 )}
@@ -120,8 +127,8 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
         <RetirePackDialog
           venueId={venueId}
           orderId={orderId}
-          paquete={retirar}
-          faltanteVistoCents={caso?.faltanteCents ?? null}
+          paquete={retirar.paquete}
+          faltanteVistoCents={retirar.faltanteVistoCents}
           open
           onOpenChange={open => !open && setRetirar(null)}
         />
@@ -168,6 +175,7 @@ function AbsorberDialog({
       await mutation.mutateAsync().catch(err => {
         toast({ title: t('pack.errors.title'), description: textoDelRechazo(err, t), variant: 'destructive' })
         if (llaveNuevaTras(err)) estrenar()
+        releerSiQuedoEnDuda(qc, venueId, orderId, err)
         // El faltante cambió (otro gerente, un cobro tardío): se cierra y el caso se repinta con los números de ahora.
         if (pideRepintar(err)) {
           trasGuardar(qc, venueId, orderId)
