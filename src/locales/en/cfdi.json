@@ -18,6 +18,17 @@
       "aviso_one": "1 sale was taken out of your global invoice but the customer's invoice didn't go through. Review it and invoice it again.",
       "enProceso": "Also, {{count}} are being processed.",
       "enProceso_one": "Also, 1 is being processed."
+    },
+    "productosSinClave": {
+      "aviso": "{{count}} products on your menu go out with the generic SAT key «01010101 · No existe en el catálogo» on a customer’s invoice. If what you sell is in the SAT catalog, set their key. The global invoice always uses the generic key.",
+      "aviso_one": "1 product on your menu goes out with the generic SAT key «01010101 · No existe en el catálogo» on a customer’s invoice. If what you sell is in the SAT catalog, set its key. The global invoice always uses the generic key.",
+      "categorias": "With one key on their category:",
+      "categoria": "{{nombre}} ({{count}})",
+      "sugerencia": "For what is consumed at your business, {{clave}} «{{descripcion}}» is usually used. What you sell as merchandise (a cup, coffee beans) has its own key.",
+      "sinPermiso": "Ask whoever manages the menu to set it.",
+      "enSuFicha": "{{count}} have it written on their own product page, which wins over the category; change it on each one’s page (for a variant, like a size, on its family’s page):",
+      "enSuFicha_one": "1 has it written on its own product page, which wins over the category; change it there (for a variant, like a size, on its family’s page):",
+      "yOtros": "and others."
     }
   },
   "columns": {
