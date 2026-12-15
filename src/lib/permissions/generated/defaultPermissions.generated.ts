@@ -20,8 +20,8 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella d618867ed345f733.
- * ADMIN 122 · CASHIER 45 · HOST 19 · KITCHEN 10 · MANAGER 146 · OWNER 126 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
+ * 9 roles · huella 5c449b765cd6c670.
+ * ADMIN 122 · CASHIER 45 · HOST 19 · KITCHEN 10 · MANAGER 147 · OWNER 126 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
@@ -345,6 +345,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'features:read',
     'features:write',
     'role-config:read',
+    'orders:comp',
     'tpv-orders:comp',
     'tpv-orders:void',
     'tpv-orders:discount',
@@ -579,4 +580,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = 'd618867ed345f733'
+export const DEFAULT_PERMISSIONS_DIGEST = '5c449b765cd6c670'
