@@ -357,6 +357,7 @@
     "retired": "Removed · refunded {{refunded}} of {{total}}",
     "retiredAll": "Removed · refunded {{total}}",
     "withLast4": "{{label}} ···{{last4}}",
+    "paymentTotal": "payment of {{total}}",
     "labels": {
       "cash": "Cash",
       "card": "Card",

@@ -85,7 +85,17 @@ const ItemRow = ({ item, extra }: { item: OrderItem; extra?: ReactNode }) => {
 /**
  * hz:433063d4:D18 · Lo que se puede hacer con el renglón de un paquete. Los botones salen de `puede` del SERVIDOR; en `SIN_PAGAR`, ninguno.
  */
-function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId: string; orderItemId: string }) {
+function PackLine({
+  venueId,
+  orderId,
+  orderItemId,
+  creadoEn,
+}: {
+  venueId: string
+  orderId: string
+  orderItemId: string
+  creadoEn?: string
+}) {
   const { t } = useTranslation('orders')
   const { data: estado, isError, isFetching, refetch } = useEstadoDelPaquete(venueId, orderId)
   const { actualizando, fallo } = useFolioAlDia(venueId, orderId)
@@ -176,6 +186,7 @@ function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId:
           orderItemId={orderItemId}
           estado={estado}
           modo={hoja}
+          creadoEn={creadoEn}
           open
           onOpenChange={open => !open && setHoja(null)}
         />
@@ -248,7 +259,9 @@ const PromotionBlock = ({
 export function ItemsSection({ order, venueId }: Props) {
   const { t } = useTranslation('orders')
   const extraDe = (item: OrderItem) =>
-    venueId && item.creditPackId ? <PackLine venueId={venueId} orderId={order.id} orderItemId={item.id} /> : undefined
+    venueId && item.creditPackId ? (
+      <PackLine venueId={venueId} orderId={order.id} orderItemId={item.id} creadoEn={order.createdAt} />
+    ) : undefined
   const items = order.items ?? []
   const subtotal = Number(order.subtotal ?? 0)
   const discount = Number((order as any).discountAmount ?? 0)

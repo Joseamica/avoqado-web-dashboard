@@ -52,6 +52,38 @@ export const seDevuelveEnLaTerminal = (c: CobroDelPaquete) =>
 /** Un cobro con tarjeta al que todavía le queda algo (venta o sólo propina) por registrar como «Ya se devolvió por fuera». */
 export const cobroParaPorFuera = (c: CobroDelPaquete) => c.porFuera && c.quedanVentaCents + c.quedanPropinaCents > 0
 
+type Formatos = { formatTime: (d: string) => string; formatDate: (d: string) => string; formatDateISO: (d: string) => string }
+
+/**
+ * El nombre de cada cobro en un selector: «Tarjeta ···4242 · 12:41» (con la fecha si no es el día del folio, en la zona del negocio) y, si
+ * con eso dos siguen leyéndose igual, «· cobro de $135.00». Sin `at` (SERVIDOR anterior), como siempre. `conLoQueQueda` arma el texto
+ * completo del renglón con el nombre.
+ */
+export function nombresDeCobros(
+  cobros: CobroDelPaquete[],
+  t: T,
+  f: Formatos,
+  diaDelFolio: string | undefined,
+  conLoQueQueda: (c: CobroDelPaquete, nombre: string) => string,
+): Map<string, string> {
+  const nombre = (c: CobroDelPaquete, conTotal: boolean) => {
+    const partes = [c.last4 ? t('pack.withLast4', { label: etiquetaDelCobro(c, t), last4: c.last4 }) : etiquetaDelCobro(c, t)]
+    if (c.at) {
+      if (diaDelFolio && f.formatDateISO(c.at) !== f.formatDateISO(diaDelFolio)) partes.push(f.formatDate(c.at))
+      partes.push(f.formatTime(c.at))
+    }
+    if (conTotal && c.totalCents != null) partes.push(t('pack.paymentTotal', { total: pesos(c.totalCents) }))
+    return partes.join(' · ')
+  }
+  const sinTotal = cobros.map(c => conLoQueQueda(c, nombre(c, false)))
+  return new Map(
+    cobros.map((c, i) => [
+      c.paymentId,
+      sinTotal.indexOf(sinTotal[i]) !== i || sinTotal.lastIndexOf(sinTotal[i]) !== i ? conLoQueQueda(c, nombre(c, true)) : sinTotal[i],
+    ]),
+  )
+}
+
 /** El destino con su nombre: el efectivo devuelto «por el mismo medio» se dice «Efectivo». */
 export const nombreDelDestino = (destino: DestinoEfectivo, c: CobroDelPaquete, t: T) =>
   destino === 'MISMO_MEDIO' && c.metodo === 'CASH' ? t('pack.destinos.MISMO_MEDIO_CASH') : t(`pack.destinos.${destino}`)
@@ -138,11 +170,16 @@ export function textoDelRechazo(err: unknown, t: T): string {
 
 // ── Lectura del folio ────────────────────────────────────────────────────
 
-export function useEstadoDelPaquete(venueId: string, orderId: string) {
+/** Cada cuánto se vuelve a leer el folio con la cuenta abierta (TanStack lo pausa con la pestaña oculta). */
+const CADA_CUANTO_SE_RELEE_MS = 20_000
+
+/** `sondear`: sólo UN lector por cuenta lo pide (el caso del folio); así una devolución de la terminal aparece sin recargar. */
+export function useEstadoDelPaquete(venueId: string, orderId: string, opciones?: { sondear?: boolean }) {
   return useQuery({
     queryKey: paqueteDelFolioKey(venueId, orderId),
     queryFn: () => getPaqueteDelFolio(venueId, orderId),
     enabled: !!venueId && !!orderId,
+    refetchInterval: opciones?.sondear ? CADA_CUANTO_SE_RELEE_MS : false,
   })
 }
 

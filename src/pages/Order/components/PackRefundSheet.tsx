@@ -52,9 +52,9 @@ import {
   clasesDelPaquete,
   cobroParaPorFuera,
   estaVivo,
-  etiquetaDelCobro,
   llaveNuevaTras,
   nombreDelDestino,
+  nombresDeCobros,
   origenDeLaDevolucion,
   pesos,
   pideRepintar,
@@ -66,7 +66,6 @@ import {
   trasGuardar,
 } from '../paqueteDelFolio'
 
-type T = (k: string, o?: any) => string
 export type ModoDeLaHoja = 'devolver' | 'devolverMas' | 'porFuera'
 
 const aTexto = (cents: number) => (cents / 100).toFixed(2)
@@ -77,9 +76,6 @@ const aCentavos = (texto: string): number | null => {
 /** Un importe opcional: vacío es 0; mal escrito, `null`. */
 const opcional = (texto: string) => (texto.trim() === '' ? 0 : aCentavos(texto))
 const clasesVistas = (p: PaqueteDelFolio) => (p.compra?.clases ?? []).map(c => ({ productId: c.productId, restantes: c.restantes }))
-
-const conTarjeta = (c: CobroDelPaquete, t: T) =>
-  c.last4 ? t('pack.withLast4', { label: etiquetaDelCobro(c, t), last4: c.last4 }) : etiquetaDelCobro(c, t)
 
 // ── La hoja ──────────────────────────────────────────────────────────────
 
@@ -92,9 +88,11 @@ interface SheetProps {
   modo: ModoDeLaHoja
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Cuándo se abrió el folio: un cobro de otro día dice también su fecha. */
+  creadoEn?: string
 }
 
-export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: modoInicial, open, onOpenChange }: SheetProps) {
+export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: modoInicial, open, onOpenChange, creadoEn }: SheetProps) {
   const { t } = useTranslation('orders')
   const queryClient = useQueryClient()
   const [foto, setFoto] = useState(estado)
@@ -126,7 +124,17 @@ export function PackRefundSheet({ venueId, orderId, orderItemId, estado, modo: m
     onOpenChange(false)
     document.getElementById(`pack-line-${orderItemId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
-  const comun = { venueId, orderId, foto, llave, conCandado, onRechazo: alRechazar, limpiarError: () => setError(null), onDone: terminar }
+  const comun = {
+    venueId,
+    orderId,
+    foto,
+    llave,
+    conCandado,
+    onRechazo: alRechazar,
+    limpiarError: () => setError(null),
+    onDone: terminar,
+    creadoEn,
+  }
 
   const titulo = !paquete
     ? ''
@@ -196,6 +204,7 @@ interface ComunProps {
   limpiarError: () => void
   onDone: () => void
   onCancel: () => void
+  creadoEn?: string
 }
 
 function Pie({ children, onCancel }: { children?: React.ReactNode; onCancel: () => void }) {
@@ -227,6 +236,7 @@ function Devolver({
   limpiarError,
   onDone,
   onCancel,
+  creadoEn,
   onPorFuera,
 }: ComunProps & { mas: boolean; onPorFuera: (paymentId: string | null) => void }) {
   const { t } = useTranslation('orders')
@@ -234,8 +244,12 @@ function Devolver({
   const { toast } = useToast()
   const qc = useQueryClient()
   const idMonto = useId()
+  const formatos = useVenueDateTime()
 
   const cobros = paquete.cobros.filter(c => c.quedanVentaCents > 0)
+  const nombres = nombresDeCobros(cobros, t, formatos, creadoEn, (c, nombre) =>
+    t('pack.sheet.paymentLeft', { label: nombre, left: pesos(c.quedanVentaCents) }),
+  )
   const queda = quedaAlRenglon(paquete)
   // «Devolver más» no trae sugerido: lo que le queda al renglón. Ilimitado usado o vencido: sin sugerido (el SERVIDOR manda null).
   const base = mas ? queda : paquete.sugeridoCents
@@ -339,7 +353,7 @@ function Devolver({
               <p className="text-sm font-medium">{t('pack.sheet.fromPayment')}</p>
               <RadioGroup value={cobroId} onValueChange={elegirCobro} data-tour="pack-refund-payment">
                 {cobros.map(c => {
-                  const texto = t('pack.sheet.paymentLeft', { label: conTarjeta(c, t), left: pesos(c.quedanVentaCents) })
+                  const texto = nombres.get(c.paymentId) ?? ''
                   return (
                     <label
                       key={c.paymentId}
@@ -452,17 +466,24 @@ function PorFuera({
   onDone,
   onIrAlFolio,
   onCancel,
+  creadoEn,
 }: ComunProps & { cobroId: string | null; onElegirCobro: (paymentId: string) => void; onIrAlFolio: () => void }) {
   const { t } = useTranslation('orders')
   const { t: tCommon } = useTranslation('common')
   const { toast } = useToast()
-  const { formatTime } = useVenueDateTime()
+  const formatos = useVenueDateTime()
+  const { formatTime } = formatos
   const { can } = useAccess()
   const qc = useQueryClient()
   const ids = { numero: useId(), sinNumero: useId(), descripcion: useId(), loDemas: useId(), propina: useId(), paquete: useId() }
 
   // Sólo cobros con tarjeta (la terminal de Avoqado, otra terminal o en línea): lo demás lo devuelve Avoqado.
   const tarjetas = paquete.cobros.filter(cobroParaPorFuera)
+  const nombresDeLasTarjetas = nombresDeCobros(tarjetas, t, formatos, creadoEn, (c, nombre) =>
+    c.quedanPropinaCents > 0
+      ? t('pack.sheet.paymentLeftWithTip', { label: nombre, left: pesos(c.quedanVentaCents), tip: pesos(c.quedanPropinaCents) })
+      : t('pack.sheet.paymentLeft', { label: nombre, left: pesos(c.quedanVentaCents) }),
+  )
   const cobro = tarjetas.find(c => c.paymentId === (cobroId ?? (tarjetas.length === 1 ? tarjetas[0].paymentId : null)))
 
   const [paso, setPaso] = useState<'previas' | 'captura' | 'confirmar' | null>(null)
@@ -489,13 +510,7 @@ function PorFuera({
           <p className="text-sm font-medium">{t('pack.external.choosePayment')}</p>
           {tarjetas.map(c => (
             <Button key={c.paymentId} variant="outline" className="w-full justify-start" onClick={() => onElegirCobro(c.paymentId)}>
-              {c.quedanPropinaCents > 0
-                ? t('pack.sheet.paymentLeftWithTip', {
-                    label: conTarjeta(c, t),
-                    left: pesos(c.quedanVentaCents),
-                    tip: pesos(c.quedanPropinaCents),
-                  })
-                : t('pack.sheet.paymentLeft', { label: conTarjeta(c, t), left: pesos(c.quedanVentaCents) })}
+              {nombresDeLasTarjetas.get(c.paymentId)}
             </Button>
           ))}
           {tarjetas.length === 0 && (

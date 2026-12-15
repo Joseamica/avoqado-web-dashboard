@@ -222,6 +222,54 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     expect(screen.getByRole('button', { name: 'Retirar el paquete' })).toBeEnabled()
   })
 
+  describe('con la cuenta abierta se vuelve a leer sola cada 20 s', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('una devolución de la terminal abre «Paquete sin respaldo» sin recargar la página', async () => {
+      api.get.mockResolvedValueOnce({ data: estado({ caso: null }) })
+      montar(estado())
+      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1))
+      expect(screen.queryByText('Paquete sin respaldo · folio W7K3P')).not.toBeInTheDocument()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      expect(await screen.findByText('Paquete sin respaldo · folio W7K3P')).toBeInTheDocument()
+      expect(api.get).toHaveBeenCalledTimes(2)
+    })
+
+    it('una lectura de fondo que falla no esconde el caso ni apaga sus botones, y no pinta error', async () => {
+      api.get.mockResolvedValueOnce({ data: estado() }).mockRejectedValueOnce(new Error('Network Error'))
+      montar(estado())
+      expect(await screen.findByText('Paquete sin respaldo · folio W7K3P')).toBeInTheDocument()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      expect(screen.getByText('Paquete sin respaldo · folio W7K3P')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retirar el paquete' })).toBeEnabled()
+      expect(screen.queryByText(/No se pudo cargar/)).not.toBeInTheDocument()
+    })
+
+    it('si la lectura trae devoluciones que la cuenta no tenía, la cuenta también se vuelve a leer', async () => {
+      api.get.mockResolvedValueOnce({ data: estado() }).mockResolvedValueOnce({
+        data: estado({
+          devolucionesDelFolio: [{ refundPaymentId: 'r-new', amountCents: 5000, at: '2026-12-14T19:00:00Z', deLaPuerta: false }],
+        }),
+      })
+      montar(estado())
+      await screen.findByText('Paquete sin respaldo · folio W7K3P')
+      const invalidar = vi.spyOn(cliente, 'invalidateQueries')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['order', 'v1', 'o1'] }))
+    })
+  })
+
   it('«Retirar el paquete» desde el caso congela el faltante al tocarlo: una relectura de fondo no cambia lo que se manda', async () => {
     api.post.mockResolvedValue({ data: {} })
     const user = montar(estado(), estado({ caso: caso(95000) }))

@@ -19,7 +19,17 @@ const permisos = vi.hoisted(() => ({ lista: ['payments:refund', 'payments:refund
 vi.mock('@/api', () => ({ default: api }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => permisos.lista.includes(p) }) }))
-vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatTime: () => '12:41' }) }))
+const fechas = vi.hoisted(() => ({
+  hora: (_d: string): string => '12:41',
+  fecha: (d: string) => `el-${String(d).slice(0, 10)}`,
+}))
+vi.mock('@/utils/datetime', () => ({
+  useVenueDateTime: () => ({
+    formatTime: (d: string) => fechas.hora(d),
+    formatDate: (d: string) => fechas.fecha(d),
+    formatDateISO: (d: string) => String(d).slice(0, 10),
+  }),
+}))
 vi.mock('react-i18next', async () => {
   const { default: i18n } = await import('i18next')
   return { useTranslation: (ns = 'common') => ({ t: i18n.getFixedT(null, ns) }) }
@@ -116,11 +126,20 @@ function cliente() {
   return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
 }
 
-function montarHoja(e: Estado, modo: ModoDeLaHoja = 'devolver', onOpenChange = vi.fn()) {
+function montarHoja(e: Estado, modo: ModoDeLaHoja = 'devolver', onOpenChange = vi.fn(), creadoEn?: string) {
   const client = cliente()
   render(
     <QueryClientProvider client={client}>
-      <PackRefundSheet venueId="v1" orderId="o1" orderItemId="oi-pack" estado={e} modo={modo} open onOpenChange={onOpenChange} />
+      <PackRefundSheet
+        venueId="v1"
+        orderId="o1"
+        orderItemId="oi-pack"
+        estado={e}
+        modo={modo}
+        open
+        onOpenChange={onOpenChange}
+        creadoEn={creadoEn}
+      />
     </QueryClientProvider>,
   )
   return { user: userEvent.setup(), onOpenChange, client }
@@ -796,13 +815,18 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     const antes = estado({ paquetes: [retirado({ devueltoCents: 60000, devolverMas: true, cobros: [TARJETA, TRANSFERENCIA] })] })
     const previas = ['x1', 'x2'].map(id => ({
       refundPaymentId: id,
-      amountCents: 10000,
+      amountCents: id === 'x1' ? 10000 : 7000,
       quien: 'Lupita',
       origen: 'Por fuera',
       at: '2026-12-14T18:50:00Z',
     }))
     const despues = estado({
-      devolucionesDelFolio: previas.map(d => ({ refundPaymentId: d.refundPaymentId, amountCents: 10000, at: d.at, deLaPuerta: true })),
+      devolucionesDelFolio: previas.map(d => ({
+        refundPaymentId: d.refundPaymentId,
+        amountCents: d.amountCents,
+        at: d.at,
+        deLaPuerta: true,
+      })),
       paquetes: [
         retirado({ devueltoCents: 60000, devolverMas: true, cobros: [{ ...TARJETA, devolucionesPrevias: previas }, TRANSFERENCIA] }),
       ],
@@ -815,9 +839,13 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     await user.type(screen.getByLabelText('Número de la devolución'), 'abc-1')
     await user.clear(screen.getByLabelText('Paquete 10 clases'))
     await user.type(screen.getByLabelText('Paquete 10 clases'), '100')
+    // Como la respuesta real: una devolución por el paquete y otra por lo demás con la propina (dos ids).
+    await user.type(screen.getByLabelText('Lo demás'), '50')
+    await user.type(screen.getByLabelText('Propina'), '20')
     await user.click(screen.getByRole('button', { name: 'Revisar' }))
     await user.click(screen.getByRole('button', { name: 'Sí, ya se devolvió' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(cuerpo(0)).toMatchObject({ paquetes: [{ orderItemId: 'oi-pack', amountCents: 10000 }], loDemasCents: 5000, propinaCents: 2000 })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ya se devolvió por fuera' })).toBeDisabled())
     expect(screen.getByRole('button', { name: 'Devolver más' })).toBeDisabled()
     await act(async () => relectura.ok({ data: despues }))
@@ -858,6 +886,73 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
     expect(screen.getByRole('button', { name: 'Devolver paquete' })).toBeEnabled()
     expect(screen.queryByText('Actualizando…')).not.toBeInTheDocument()
+  })
+
+  // Dos cobros del mismo folio con la misma tarjeta se distinguen por su hora (y su importe, si aun así se leen igual).
+  describe('cobros con la misma tarjeta', () => {
+    const A = {
+      ...TARJETA,
+      paymentId: 'pay-a',
+      at: '2026-12-14T18:41:00Z',
+      totalCents: 13500,
+      quedanVentaCents: 12000,
+      quedanPropinaCents: 1500,
+    }
+    const B = {
+      ...TARJETA,
+      paymentId: 'pay-b',
+      at: '2026-12-14T19:05:00Z',
+      totalCents: 13500,
+      quedanVentaCents: 12000,
+      quedanPropinaCents: 1500,
+    }
+    beforeEach(() => {
+      fechas.hora = d => String(d).slice(11, 16)
+    })
+    afterEach(() => {
+      fechas.hora = () => '12:41'
+    })
+
+    it('en «Devolver paquete» se leen por su hora', () => {
+      montarHoja(estado({ paquetes: [paquete({ cobros: [A, { ...B, quedanVentaCents: 9000 }] })] }))
+      expect(screen.getByRole('radio', { name: 'Tarjeta ···4242 · 18:41 · le quedan $120.00' })).toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: 'Tarjeta ···4242 · 19:05 · le quedan $90.00' })).toBeInTheDocument()
+    })
+
+    it('si aun con la hora se leen igual, suma «cobro de $135.00»', () => {
+      montarHoja(estado({ paquetes: [paquete({ cobros: [A, { ...B, at: A.at }] })] }))
+      expect(screen.getAllByRole('radio', { name: 'Tarjeta ···4242 · 18:41 · cobro de $135.00 · le quedan $120.00' })).toHaveLength(2)
+    })
+
+    it('«¿De qué cobro con tarjeta?» los distingue por hora y dice la propina que queda', () => {
+      montarHoja(estado({ paquetes: [paquete({ cobros: [A, B] })] }), 'porFuera')
+      expect(
+        screen.getByRole('button', { name: 'Tarjeta ···4242 · 18:41 · le quedan $120.00 de venta y $15.00 de propina' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Tarjeta ···4242 · 19:05 · le quedan $120.00 de venta y $15.00 de propina' }),
+      ).toBeInTheDocument()
+    })
+
+    it('un solo cobro: con su hora, sin importe', () => {
+      montarHoja(estado({ paquetes: [paquete({ cobros: [A] })] }))
+      expect(screen.getByRole('radio', { name: 'Tarjeta ···4242 · 18:41 · le quedan $120.00' })).toBeInTheDocument()
+    })
+
+    it('si el cobro es de otro día que el folio, dice también la fecha', () => {
+      montarHoja(
+        estado({ paquetes: [paquete({ cobros: [{ ...A, at: '2026-12-15T18:41:00Z' }] })] }),
+        'devolver',
+        vi.fn(),
+        '2026-12-14T17:00:00Z',
+      )
+      expect(screen.getByRole('radio', { name: 'Tarjeta ···4242 · el-2026-12-15 · 18:41 · le quedan $120.00' })).toBeInTheDocument()
+    })
+
+    it('sin `at` (servidor anterior), como siempre', () => {
+      montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, { ...TARJETA, paymentId: 'pay-card-2' }] })] }))
+      expect(screen.getAllByRole('radio', { name: 'Tarjeta ···4242 · le quedan $600.00' })).toHaveLength(2)
+    })
   })
 
   it('1 · tarjeta de otra terminal con MISMO_MEDIO: ninguna guía de terminal', () => {

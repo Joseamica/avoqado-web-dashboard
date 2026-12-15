@@ -56,6 +56,9 @@ export type EstadoDelPaqueteEnElFolio = {
       porFuera: boolean
       /** `true` sólo si es una tarjeta cobrada en una terminal de Avoqado. Opcional: un SERVIDOR anterior no lo manda (el panel lo infiere). */
       seDevuelveEnLaTerminal?: boolean
+      /** Opcionales (un SERVIDOR anterior no los manda): cuándo se cobró y de cuánto fue el cobro, para distinguir dos cobros con la misma tarjeta. */
+      at?: string
+      totalCents?: number
       devolucionesPrevias: Array<{ refundPaymentId: string; amountCents: number; quien: string | null; origen: string; at: string }>
     }>
   }>

@@ -3,7 +3,7 @@
  * Salió dinero del paquete (la terminal devolvió por importe) y la cuenta ya no conserva lo del paquete: el gerente retira el paquete o el
  * negocio absorbe el faltante. Los dos botones releen bajo el candado en el SERVIDOR; si el faltante cambió, aquí se repintan los números.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
@@ -49,7 +49,17 @@ const caja =
 export function PackCaseBanner({ venueId, orderId, folio }: Props) {
   const { t } = useTranslation('orders')
   const { formatTime } = useVenueDateTime()
-  const { data: estado } = useEstadoDelPaquete(venueId, orderId)
+  // Con la cuenta abierta, el caso aparece solo (una devolución de la terminal): sólo este lector pregunta cada 20 s.
+  const { data: estado } = useEstadoDelPaquete(venueId, orderId, { sondear: true })
+  const qc = useQueryClient()
+  const cuantasDevoluciones = estado?.devolucionesDelFolio.length
+  const vistas = useRef(cuantasDevoluciones)
+  useEffect(() => {
+    // Devoluciones que la cuenta no tenía: también se vuelve a leer la cuenta (sus pagos y su saldo).
+    if (cuantasDevoluciones !== undefined && vistas.current !== undefined && cuantasDevoluciones > vistas.current)
+      void qc.invalidateQueries({ queryKey: ['order', venueId, orderId] })
+    vistas.current = cuantasDevoluciones
+  }, [cuantasDevoluciones, qc, venueId, orderId])
   const { actualizando, fallo } = useFolioAlDia(venueId, orderId)
   const apagado = actualizando || fallo
   // El faltante se congela al tocar el botón (como «absorbe»): una relectura de fondo no cambia lo que se manda.

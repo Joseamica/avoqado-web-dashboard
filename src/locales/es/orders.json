@@ -358,6 +358,7 @@
     "retired": "Retirado · devuelto {{refunded}} de {{total}}",
     "retiredAll": "Retirado · devuelto {{total}}",
     "withLast4": "{{label}} ···{{last4}}",
+    "paymentTotal": "cobro de {{total}}",
     "labels": {
       "cash": "Efectivo",
       "card": "Tarjeta",
