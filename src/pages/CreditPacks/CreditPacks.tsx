@@ -265,11 +265,14 @@ export default function CreditPacks() {
             {/* hz:3a184f5b:D5: prendido pero con una clase que no acepta paquetes: el SERVIDOR no lo vende. Se ve y se explica. */}
             {row.original.active && (row.original.clasesSinPaquetes?.length ?? 0) > 0 && (
               <Tooltip>
+                {/* El span recibe la referencia que Badge no reenvía: sin él el cuadro sale fuera de la pantalla (Codex D5 r5 #2). */}
                 <TooltipTrigger asChild>
-                  <Badge variant="outline" className="mt-1 gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
-                    <AlertTriangle className="h-3 w-3" />
-                    {t('notSold.label')}
-                  </Badge>
+                  <span className="inline-flex">
+                    <Badge variant="outline" className="mt-1 gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
+                      <AlertTriangle className="h-3 w-3" />
+                      {t('notSold.label')}
+                    </Badge>
+                  </span>
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
                   {t('notSold.detail', { clases: row.original.clasesSinPaquetes!.map(n => `«${n}»`).join(', ') })}
@@ -279,11 +282,14 @@ export default function CreditPacks() {
             {/* Codex D5 r3 #2: si sólo frena una clase no «Disponible», en línea no se vende pero en la caja sí. */}
             {row.original.active && !(row.original.clasesSinPaquetes?.length ?? 0) && soloEnCaja(row.original).length > 0 && (
               <Tooltip>
+                {/* El span recibe la referencia que Badge no reenvía: sin él el cuadro sale fuera de la pantalla (Codex D5 r5 #2). */}
                 <TooltipTrigger asChild>
-                  <Badge variant="outline" className="mt-1 gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
-                    <AlertTriangle className="h-3 w-3" />
-                    {t('notSold.onlyCounterLabel')}
-                  </Badge>
+                  <span className="inline-flex">
+                    <Badge variant="outline" className="mt-1 gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
+                      <AlertTriangle className="h-3 w-3" />
+                      {t('notSold.onlyCounterLabel')}
+                    </Badge>
+                  </span>
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
                   {t('notSold.onlyCounterDetail', { clases: soloEnCaja(row.original).map(n => `«${n}»`).join(', ') })}

@@ -231,6 +231,8 @@ export default function ProductId() {
         description: t('products.detail.toasts.savedDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
+      // Lo guardado manda en el aviso de paquetes mientras llega la lectura nueva (Codex D5 r5 #3).
+      form.resetField('allowCreditRedemption', { defaultValue: formValues.allowCreditRedemption })
       queryClient.invalidateQueries({ queryKey: marcasKey(venueId) }) // una marca nueva sale en el selector de los demás productos
       setIva(undefined)
       setBloqueosIva(undefined)
