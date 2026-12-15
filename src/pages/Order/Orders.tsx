@@ -1131,7 +1131,7 @@ export default function Orders() {
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
-      <div className="flex flex-row items-start justify-between gap-4 mb-6">
+      <div className="flex flex-wrap lg:flex-nowrap items-start justify-between gap-4 mb-6">
         <PageTitleWithInfo
           title={t('title')}
           className="text-xl font-semibold"
@@ -1139,7 +1139,7 @@ export default function Orders() {
             defaultValue: 'Consulta y filtra las ventas de la sucursal, con acceso al detalle y exportación.',
           })}
         />
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
           <Button variant="outline" size="sm" className="h-9 gap-2" onClick={() => navigate('../reports/pay-later-aging')}>
             <Clock className="h-4 w-4" />
             {t('payLater.button', { defaultValue: 'Cuentas por cobrar' })}

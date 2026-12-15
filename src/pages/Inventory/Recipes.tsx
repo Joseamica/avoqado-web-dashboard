@@ -843,7 +843,7 @@ export default function Recipes() {
     <div className="p-4 bg-background text-foreground">
       {/* Header */}
       <div className="flex flex-col gap-3 mb-3">
-        <div className="flex flex-row items-center justify-between">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
           <div>
             <PageTitleWithInfo
               title={t('recipes.title')}
@@ -854,7 +854,7 @@ export default function Recipes() {
             />
             <p className="text-sm text-muted-foreground">{t('recipes.subtitle')}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
             {activeTab === 'recipes' && (
               <PermissionGate permission="inventory:create">
                 <Button size="sm" onClick={() => setWizardOpen(true)}>
