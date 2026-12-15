@@ -113,6 +113,13 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
 
   const alCerrar = (cerrada: PurchaseOrder) => {
     toast({ description: t('closeRemaining.done', { total: formatPrice(cerrada.total) }) })
+    // La ficha y las etiquetas toman la orden cerrada YA: con red lenta la relectura tarda y «Imprimir etiquetas» precargaba lo pedido
+    // de antes (Codex r5 #2). Se conserva lo que sólo trae la lectura de la ficha (la revisión del reorden).
+    if (cerrada?.id === order.id) {
+      queryClient.setQueryData<{ data?: PurchaseOrder }>(['purchase-order', venueId, order.id], antes =>
+        antes?.data ? { ...antes, data: { ...antes.data, ...cerrada } } : antes,
+      )
+    }
     void queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, order.id] })
     void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
     void queryClient.invalidateQueries({ queryKey: ['purchase-order-invoices', venueId, order.id] })
@@ -168,7 +175,12 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
       return nuevo
     })
 
-  const menos = (r: Renglon) => `−${formatPrice(r.importeAntes - r.importeDespues)}`
+  // El importe no se parte entre dos renglones (con «−» al final de uno y la cifra en el otro).
+  const conImporte = (texto: string, r: Renglon) => (
+    <>
+      {texto} · <span className="whitespace-nowrap">−{formatPrice(r.importeAntes - r.importeDespues)}</span>
+    </>
+  )
   const linea = (item: PurchaseOrderItem, r?: Renglon) => {
     const nombre = r?.nombre ?? nombreDelRenglon(item)
     const pedido = r?.pedido ?? Number(item.quantityOrdered)
@@ -176,16 +188,16 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
     const unidad = r?.unidad ?? (item.presentationName || formatUnitWithQuantity(pedido, item.unit, true))
     const base =
       recibido > 0 ? t('closeRemaining.arrived', { nombre, recibido, pedido, unidad }) : t('closeRemaining.nothingArrived', { nombre })
-    return r ? [base, t('closeRemaining.closes', { count: r.cerrado, unidad }), menos(r)].join(' · ') : base
+    return r ? conImporte(`${base} · ${t('closeRemaining.closes', { count: r.cerrado, unidad })}`, r) : base
   }
   const lineaDescartada = (r: Renglon) =>
-    [
+    conImporte(
       t('closeRemaining.discarded', {
         nombre: r.nombre,
         estado: t(r.receiveStatus === PurchaseOrderItemStatus.DAMAGED ? 'closeRemaining.damaged' : 'closeRemaining.notProcessed'),
       }),
-      menos(r),
-    ].join(' · ')
+      r,
+    )
 
   // Con el cierre en camino o en duda no se sale: el número y el cuerpo para repetirlo viven en esta ventana (Codex r3 #4).
   const salir = () => {

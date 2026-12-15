@@ -4,10 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  type PurchaseOrderInvoice,
-  type PurchaseOrderInvoiceLine,
-} from '@/services/purchaseOrderInvoice.service'
+import { type PurchaseOrderInvoice, type PurchaseOrderInvoiceLine } from '@/services/purchaseOrderInvoice.service'
 import { Currency } from '@/utils/currency'
 import { InvoiceLineEditor } from './InvoiceLineEditor'
 
@@ -46,7 +43,9 @@ export function InvoiceLines({ venueId, invoice, editable, renglonesEnCero }: Pr
         )}
       </Button>
 
-      {open && (invoice._count?.lines ?? lines.length) > 200 && <p className="text-sm text-muted-foreground">{t('invoices.receipt.tooManyLines', { total: invoice._count?.lines })}</p>}
+      {open && (invoice._count?.lines ?? lines.length) > 200 && (
+        <p className="text-sm text-muted-foreground">{t('invoices.receipt.tooManyLines', { total: invoice._count?.lines })}</p>
+      )}
       {open && (
         <ul className="space-y-2">
           {lines.map(line => (
@@ -56,7 +55,11 @@ export function InvoiceLines({ venueId, invoice, editable, renglonesEnCero }: Pr
               invoice={invoice}
               line={line}
               editable={editable}
-              enCero={!!line.purchaseOrderItemId && !!renglonesEnCero?.has(line.purchaseOrderItemId)}
+              enCero={
+                !!line.purchaseOrderItemId &&
+                (!!renglonesEnCero?.has(line.purchaseOrderItemId) ||
+                  (line.purchaseOrderItem != null && Number(line.purchaseOrderItem.quantityOrdered) === 0))
+              }
               t={t}
             />
           ))}
@@ -119,7 +122,11 @@ function LineRow({
         )}
       </div>
 
-      {!matched && editable && <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-tour="invoice-identify-line">{t('invoices.receipt.identify')}</Button>}
+      {!matched && editable && (
+        <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-tour="invoice-identify-line">
+          {t('invoices.receipt.identify')}
+        </Button>
+      )}
       {editing && <InvoiceLineEditor venueId={venueId} invoiceId={invoice.id} line={line} onClose={() => setEditing(false)} />}
     </li>
   )

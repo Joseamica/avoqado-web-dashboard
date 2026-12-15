@@ -125,8 +125,11 @@ function montar(responder: (cuerpo: Cuerpo) => Promise<unknown>, order: Purchase
   )
   const previas = () => espia.mock.calls.map(c => c[2]).filter(c => c.dryRun)
   const cierres = () => espia.mock.calls.map(c => c[2]).filter(c => !c.dryRun)
-  return { espia, invalidar, onClose, previas, cierres }
+  return { espia, invalidar, onClose, previas, cierres, client }
 }
+// El importe va en su propio elemento (no se parte entre renglones): se busca el elemento más chico con todo el texto.
+const enUnRenglon = (texto: string) => (_: string, el: Element | null) =>
+  el?.textContent === texto && !Array.from(el.children).some(hijo => hijo.textContent === texto)
 const casilla = (nombre: string) => screen.getByRole('checkbox', { name: nombre })
 const boton = () => screen.getByRole('button', { name: 'Cerrar lo que falta' })
 // Sin «corrígelo antes»: la ficha no tiene cómo deshacer un descarte ya guardado (Codex r4 #5).
@@ -143,9 +146,9 @@ it('pinta lo de la vista previa: cada renglón, lo que se cierra y el total de l
     screen.getByText('Usa esto cuando el proveedor ya no va a mandar lo que falta. La orden se queda con lo que sí llegó.'),
   ).toBeVisible()
   expect(await screen.findByText('Total de la orden: $510.40 → $354.96')).toBeVisible()
-  expect(screen.getByText('Harina · llegaron 9 de 10 kg · se cierra 1 kg · −$34.00')).toBeVisible()
-  expect(screen.getByText('Azúcar · no llegó nada · se cierran 5 kg · −$100.00')).toBeVisible()
-  expect(screen.getByText('Leche · Dañado · no se paga · −$100.00')).toBeVisible()
+  expect(screen.getByText(enUnRenglon('Harina · llegaron 9 de 10 kg · se cierra 1 kg · −$34.00'))).toBeVisible()
+  expect(screen.getByText(enUnRenglon('Azúcar · no llegó nada · se cierran 5 kg · −$100.00'))).toBeVisible()
+  expect(screen.getByText(enUnRenglon('Leche · Dañado · no se paga · −$100.00'))).toBeVisible()
   expect(screen.queryByText(/Huevo/)).toBeNull() // ya llegó todo: no hay nada que cerrar
   // Lo ya descartado no se elige: va siempre, sin casilla, y la ventana lo dice (Codex r3 #2).
   expect(screen.queryByRole('checkbox', { name: 'Leche' })).toBeNull()
@@ -179,7 +182,7 @@ it('desmarcar espera 300 ms sin cambios, pide otra vista previa, y la respuesta 
   expect(previas()[1].itemIds).toEqual(['a-harina'])
   // Desmarcado: sin la línea de dinero. Lo descartado sigue con la suya.
   expect(screen.getByText('Azúcar · no llegó nada')).toBeVisible()
-  expect(screen.getByText('Leche · Dañado · no se paga · −$100.00')).toBeVisible()
+  expect(screen.getByText(enUnRenglon('Leche · Dañado · no se paga · −$100.00'))).toBeVisible()
 
   await act(async () => responderLaVieja(vista(['a-harina', 'b-azucar'], 999.99)))
   expect(screen.getByText('Total de la orden: $510.40 → $254.96')).toBeVisible()
@@ -257,6 +260,20 @@ it('éxito: avisa el total nuevo, pone al día la orden, la lista y sus facturas
   }
 })
 
+// Codex r5 #2: entre el «Listo» y la relectura (red lenta), la ficha y las etiquetas seguían con lo pedido de antes. La orden que
+// devuelve el cierre entra a la ficha en ese momento, sin perder lo que sólo trae la lectura de la ficha (la revisión del reorden).
+it('éxito: la ficha toma la orden cerrada al momento, sin esperar la relectura y sin perder lo que trae la ficha', async () => {
+  const { client, onClose } = montar(async c => (c.dryRun ? vista(c.itemIds) : cerrada))
+  const llave = ['purchase-order', 'venue', 'po']
+  client.setQueryData(llave, { success: true, data: { ...orden, total: '510.40', autoReorderReview: { state: 'SENT' } } })
+  await screen.findByText('Total de la orden: $510.40 → $354.96')
+  fireEvent.click(boton())
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(client.getQueryData(llave)).toMatchObject({
+    data: { status: PurchaseOrderStatus.RECEIVED, total: '354.96', autoReorderReview: { state: 'SENT' } },
+  })
+})
+
 // Codex r3 #4: salir con el cierre en camino o en duda perdía el número y el cuerpo con que se puede repetir.
 it.each(['en camino', 'en duda'])('con el cierre %s, la ventana no se cierra: «Cancelar» apagado y Escape no la cierra', async caso => {
   const { onClose } = montar(c =>
@@ -315,7 +332,7 @@ it('un renglón que el SERVIDOR ya tiene como descartado sale fijo con su import
     return v
   }, sinLeche)
   fireEvent.click(casilla('Azúcar'))
-  expect(await screen.findByText('Azúcar · Dañado · no se paga · −$100.00')).toBeVisible()
+  expect(await screen.findByText(enUnRenglon('Azúcar · Dañado · no se paga · −$100.00'))).toBeVisible()
   expect(screen.queryByRole('checkbox', { name: 'Azúcar' })).toBeNull()
   expect(screen.getByText(NOTA_DESCARTADOS)).toBeVisible()
   expect(screen.queryByText(/Leche/)).toBeNull()

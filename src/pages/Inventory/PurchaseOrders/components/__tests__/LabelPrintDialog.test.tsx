@@ -84,3 +84,32 @@ it('si la orden cambia con el diálogo abierto, la selección se rearma con la n
   rerender(montar(orden('9', '0', 'v2')))
   expect(screen.getByText('labels.totalLabels', { exact: false }).textContent).toBe('labels.totalLabels: 9')
 })
+
+// Codex r5 #3: la orden cambia sin tocar lo pedido (alguien guardó una nota) → la selección hecha a mano se respeta; sólo se rearma si
+// cambian las cantidades pedidas.
+it('una orden que cambia sin tocar lo pedido conserva la selección hecha a mano', () => {
+  const orden = (harina: string, azucar: string, updatedAt: string) =>
+    ({
+      id: 'po',
+      orderNumber: 'OC-1',
+      updatedAt,
+      items: [
+        { id: 'r1', quantityOrdered: harina, rawMaterial: { id: 'm1', name: 'Harina' } },
+        { id: 'r2', quantityOrdered: azucar, rawMaterial: { id: 'm2', name: 'Azúcar' } },
+      ],
+    }) as unknown as PurchaseOrder
+  const client = new QueryClient()
+  const montar = (order: PurchaseOrder) => (
+    <QueryClientProvider client={client}>
+      <LabelPrintDialog open onOpenChange={() => {}} purchaseOrder={order} venueId="venue" />
+    </QueryClientProvider>
+  )
+  const total = () => screen.getByText('labels.totalLabels', { exact: false }).textContent
+  const { rerender } = render(montar(orden('10', '5', 'v1')))
+  fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '2' } })
+  expect(total()).toBe('labels.totalLabels: 7')
+  rerender(montar(orden('10', '5', 'v2')))
+  expect(total()).toBe('labels.totalLabels: 7')
+  rerender(montar(orden('9', '0', 'v3')))
+  expect(total()).toBe('labels.totalLabels: 9')
+})

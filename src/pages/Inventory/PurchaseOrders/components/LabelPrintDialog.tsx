@@ -26,6 +26,8 @@ type SelectionMode = 'order' | 'category'
  *  no lleva etiqueta (hz:5e629f81:D1). */
 const precarga = (order: PurchaseOrder): Record<string, number> =>
   Object.fromEntries(order.items.filter(i => Number(i.quantityOrdered) > 0).map(i => [i.id, Number(i.quantityOrdered)]))
+// Qué se precarga: cambia sólo si cambian los renglones o lo pedido (no con una nota guardada, Codex r5 #3).
+const firmaDeLoPedido = (order: PurchaseOrder) => order.items.map(i => `${i.id}:${Number(i.quantityOrdered)}`).join('|')
 
 export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }: LabelPrintDialogProps) {
   const { t } = useTranslation('purchaseOrders')
@@ -51,11 +53,12 @@ export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }:
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('order')
   const [selectedItems, setSelectedItems] = useState(() => precarga(purchaseOrder))
   // El diálogo vive montado en la ficha: la selección sale de la orden VIGENTE al abrirse (pudo cerrarse lo que faltaba desde que
-  // se montó, Codex r3 #7) y otra vez si la orden cambia con el diálogo abierto (r4 #6). Ajuste durante el render, como
-  // `useLlaveDeLaVentana`.
-  const [visto, setVisto] = useState({ open, version: purchaseOrder.updatedAt })
-  if (open !== visto.open || (open && purchaseOrder.updatedAt !== visto.version)) {
-    setVisto({ open, version: purchaseOrder.updatedAt })
+  // se montó, Codex r3 #7) y otra vez si lo pedido cambia con el diálogo abierto (r4 #6; otro cambio de la orden respeta lo que se
+  // eligió a mano, r5 #3). Ajuste durante el render, como `useLlaveDeLaVentana`.
+  const firma = firmaDeLoPedido(purchaseOrder)
+  const [visto, setVisto] = useState({ open, firma })
+  if (open !== visto.open || (open && firma !== visto.firma)) {
+    setVisto({ open, firma })
     if (open) setSelectedItems(precarga(purchaseOrder))
   }
 
