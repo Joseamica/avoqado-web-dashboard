@@ -115,6 +115,32 @@ describe('La compra dice de dónde vino', () => {
     expect(screen.queryByText(/Returned by/)).not.toBeInTheDocument()
   })
 
+  it('sin permiso de ver pagos el servidor omite devueltoCents: la frase va sin el importe (es y en, con y sin quién, con y sin clases)', async () => {
+    const sinMonto = (over: Record<string, unknown>) => {
+      const { devueltoCents: _omitido, ...resto } = DEVUELTA.devolucion!
+      return { ...DEVUELTA, devolucion: { ...resto, ...over } }
+    }
+    paquetes.getPurchases.mockResolvedValue({
+      data: [
+        sinMonto({}),
+        { ...sinMonto({ quien: '' }), id: 'b' },
+        { ...sinMonto({ clasesRetiradas: 0 }), id: 'c' },
+        { ...sinMonto({ quien: '', clasesRetiradas: 0 }), id: 'd' },
+      ],
+      meta: { page: 1, limit: 20, total: 4, totalPages: 1 },
+    })
+    const { unmount } = pintar('es')
+    expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: 10 clases')).toBeInTheDocument()
+    expect(screen.getByText('Devuelto el el-2026-12-14: 10 clases')).toBeInTheDocument()
+    expect(screen.getByText('Devuelto por Lupita Prueba el el-2026-12-14')).toBeInTheDocument()
+    expect(screen.getByText('Devuelto el el-2026-12-14')).toBeInTheDocument()
+    expect(screen.queryByText(/NaN|undefined|Devuelto.*\$/)).not.toBeInTheDocument()
+    unmount()
+    pintar('en')
+    expect(await screen.findByText('Returned by Lupita Prueba on el-2026-12-14, 10 classes')).toBeInTheDocument()
+    expect(screen.getByText('Returned on el-2026-12-14')).toBeInTheDocument()
+  })
+
   it('una devolución de mostrador (sin origen) se pinta, pero no dice «Tienda»', async () => {
     paquetes.getPurchases.mockResolvedValue({
       data: [{ ...DEVUELTA, origen: undefined }],

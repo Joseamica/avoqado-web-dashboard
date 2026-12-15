@@ -21,14 +21,19 @@ export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase
 
   let returned: string | null = null
   if (devolucion) {
-    const common = { date: formatDate(devolucion.at), amount: Currency(devolucion.devueltoCents, true, i18n.language) }
+    // Sin `devueltoCents` (quien lo ve no puede ver pagos) la frase va sin el importe.
+    const sinMonto = devolucion.devueltoCents === undefined
+    const common = {
+      date: formatDate(devolucion.at),
+      ...(sinMonto ? {} : { amount: Currency(devolucion.devueltoCents!, true, i18n.language) }),
+    }
     const sinNombre = !devolucion.quien.trim()
-    const base = sinNombre ? 'origin.returnedNoWho' : 'origin.returned'
+    const conClases = devolucion.clasesRetiradas > 0
     const datos = sinNombre ? common : { ...common, who: devolucion.quien }
-    returned =
-      devolucion.clasesRetiradas > 0
-        ? t(base, { ...datos, count: devolucion.clasesRetiradas })
-        : t(sinNombre ? 'origin.returnedNoWhoNoClasses' : 'origin.returnedNoClasses', datos)
+    returned = t(`origin.returned${sinNombre ? 'NoWho' : ''}${sinMonto ? 'NoAmount' : ''}${conClases ? '' : 'NoClasses'}`, {
+      ...datos,
+      count: devolucion.clasesRetiradas,
+    })
   }
 
   return (

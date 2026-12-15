@@ -109,7 +109,14 @@ export async function devolverPaquete(
   return (await api.post(`${base(venueId, orderId)}/${orderItemId}/refund`, body)).data
 }
 
-export async function registrarDevolucionPorFuera(venueId: string, orderId: string, body: DevolucionPorFueraBody): Promise<unknown> {
+/** Las devoluciones que dejó la captura (`refundPaymentIds`); un SERVIDOR anterior pudo no mandarlas. */
+export type CapturaPorFuera = { captureId?: string; refundPaymentIds?: string[] }
+
+export async function registrarDevolucionPorFuera(
+  venueId: string,
+  orderId: string,
+  body: DevolucionPorFueraBody,
+): Promise<CapturaPorFuera> {
   return (await api.post(`${base(venueId, orderId)}/external-refund`, body)).data
 }
 

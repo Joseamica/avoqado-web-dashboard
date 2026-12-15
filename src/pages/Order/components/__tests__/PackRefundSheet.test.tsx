@@ -749,6 +749,58 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     expect(screen.queryByRole('button', { name: 'Ya se devolvió por fuera' })).not.toBeInTheDocument()
   })
 
+  it('«Devolver más» justo después de «Devolver paquete» manda la devolución que acabo de hacer, aunque la relectura siga pendiente', async () => {
+    api.get.mockResolvedValueOnce({ data: estado() }).mockImplementation(() => new Promise(() => {}))
+    api.post.mockResolvedValueOnce({
+      data: {
+        refundPaymentId: 'r1',
+        paquete: retirado({ devueltoCents: 70000, devolverMas: true, cobros: [{ ...EFECTIVO, quedanVentaCents: 30000 }] }),
+      },
+    })
+    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r2', paquete: retirado({ devueltoCents: 100000 }) } })
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={cliente()}>
+        <ItemsSection order={orden()} venueId="v1" />
+      </QueryClientProvider>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Devolver paquete' }))
+    await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+    await user.click(screen.getByRole('button', { name: 'Devolver $300.00' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1).devolucionesDelFolioVistas).toEqual(['r1'])
+    // Y una tercera parte ve las dos.
+    expect(cuerpo(0).devolucionesDelFolioVistas).toEqual([])
+  })
+
+  it('«Ya se devolvió por fuera» y luego «Devolver más»: la hoja nueva ya incluye las devoluciones de esa captura', async () => {
+    api.get.mockResolvedValueOnce({
+      data: estado({ paquetes: [retirado({ devueltoCents: 60000, devolverMas: true, cobros: [TARJETA, TRANSFERENCIA] })] }),
+    })
+    api.get.mockImplementation(() => new Promise(() => {}))
+    api.post.mockResolvedValueOnce({ data: { captureId: 'c1', refundPaymentIds: ['x1'] } })
+    api.post.mockResolvedValueOnce({ data: { refundPaymentId: 'r2', paquete: retirado({ devueltoCents: 90000 }) } })
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={cliente()}>
+        <ItemsSection order={orden()} venueId="v1" />
+      </QueryClientProvider>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Ya se devolvió por fuera' }))
+    await user.type(screen.getByLabelText('Número de la devolución'), 'abc-1')
+    await user.clear(screen.getByLabelText('Paquete 10 clases'))
+    await user.type(screen.getByLabelText('Paquete 10 clases'), '100')
+    await user.click(screen.getByRole('button', { name: 'Revisar' }))
+    await user.click(screen.getByRole('button', { name: 'Sí, ya se devolvió' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+    await user.click(screen.getByRole('button', { name: /Devolver \$/ }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1).devolucionesDelFolioVistas).toEqual(['x1'])
+  })
+
   it('1 · tarjeta de otra terminal con MISMO_MEDIO: ninguna guía de terminal', () => {
     const cobro = {
       ...TARJETA,

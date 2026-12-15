@@ -53,6 +53,7 @@ import {
   cobroParaPorFuera,
   estaVivo,
   etiquetaDelCobro,
+  anotarDevoluciones,
   llaveNuevaTras,
   nombreDelDestino,
   origenDeLaDevolucion,
@@ -277,6 +278,7 @@ function Devolver({
           old ? { ...old, paquetes: old.paquetes.map(p => (p.orderItemId === res.paquete.orderItemId ? res.paquete : p)) } : old,
         )
       }
+      if (res?.refundPaymentId) anotarDevoluciones(qc, venueId, orderId, [res.refundPaymentId], body.amountCents)
       trasGuardar(qc, venueId, orderId, body.paymentId)
       toast({ title: t('pack.sheet.success') })
       onDone()
@@ -473,7 +475,8 @@ function PorFuera({
 
   const mutation = useMutation({
     mutationFn: (body: DevolucionPorFueraBody) => registrarDevolucionPorFuera(venueId, orderId, body),
-    onSuccess: (_res, body) => {
+    onSuccess: (res, body) => {
+      anotarDevoluciones(qc, venueId, orderId, res?.refundPaymentIds ?? [], 0)
       trasGuardar(qc, venueId, orderId, body.paymentId)
       toast({ title: t('pack.external.success') })
       onDone()

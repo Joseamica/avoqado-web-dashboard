@@ -156,6 +156,27 @@ export async function releerPaquete(qc: QueryClient, venueId: string, orderId: s
   })
 }
 
+/**
+ * La devolución que acabo de hacer entra de inmediato a la lista del folio en la caché: la hoja siguiente («Devolver más», un tercer
+ * pedazo) la manda como vista y el SERVIDOR no la toma por «otra devolución» mientras llega la relectura. Sin duplicar por id.
+ */
+export function anotarDevoluciones(qc: QueryClient, venueId: string, orderId: string, ids: string[], amountCents: number) {
+  qc.setQueryData<EstadoDelPaqueteEnElFolio>(paqueteDelFolioKey(venueId, orderId), old => {
+    if (!old) return old
+    const nuevas = ids.filter(id => !old.devolucionesDelFolio.some(d => d.refundPaymentId === id))
+    // ponytail: el importe de cada una es sólo informativo (la relectura trae el de verdad); sólo se manda el id.
+    return nuevas.length === 0
+      ? old
+      : {
+          ...old,
+          devolucionesDelFolio: [
+            ...old.devolucionesDelFolio,
+            ...nuevas.map(refundPaymentId => ({ refundPaymentId, amountCents, at: new Date().toISOString(), deLaPuerta: true })),
+          ],
+        }
+  })
+}
+
 /** Después de guardar: el paquete, la cuenta y los cobros se vuelven a leer. */
 export function trasGuardar(qc: QueryClient, venueId: string, orderId: string, paymentId?: string) {
   void qc.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })

@@ -196,6 +196,12 @@
     "returnedNoClasses": "Returned by {{who}} on {{date}}: {{amount}}",
     "returnedNoWho_one": "Returned on {{date}}: {{amount}}, {{count}} class",
     "returnedNoWho_other": "Returned on {{date}}: {{amount}}, {{count}} classes",
-    "returnedNoWhoNoClasses": "Returned on {{date}}: {{amount}}"
+    "returnedNoWhoNoClasses": "Returned on {{date}}: {{amount}}",
+    "returnedNoAmount_one": "Returned by {{who}} on {{date}}, {{count}} class",
+    "returnedNoAmount_other": "Returned by {{who}} on {{date}}, {{count}} classes",
+    "returnedNoAmountNoClasses": "Returned by {{who}} on {{date}}",
+    "returnedNoWhoNoAmount_one": "Returned on {{date}}, {{count}} class",
+    "returnedNoWhoNoAmount_other": "Returned on {{date}}, {{count}} classes",
+    "returnedNoWhoNoAmountNoClasses": "Returned on {{date}}"
   }
 }
