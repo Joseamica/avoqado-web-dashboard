@@ -176,7 +176,6 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
         <p className="text-sm text-muted-foreground">
           {[
             t('pack.case.absorbedLine', { amount: pesos(estado.absorcion.cents) }),
-            estado.absorcion.quien,
             // De otro día que hoy (en la zona del negocio), también la fecha.
             formatDateISO(estado.absorcion.at) !== formatDateISO(new Date()) && formatDate(estado.absorcion.at),
             formatTime(estado.absorcion.at),

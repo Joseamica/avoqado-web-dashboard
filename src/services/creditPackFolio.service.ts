@@ -30,8 +30,8 @@ export type EstadoDelPaqueteEnElFolio = {
   devolucionesDelFolio: Array<{ refundPaymentId: string; amountCents: number; at: string; deLaPuerta: boolean }>
   /** Sólo con `payments:read`: lo más que se puede devolver de la venta sin «Devolver paquete». */
   topeSinPaqueteCents?: number
-  /** Sólo con `payments:read`: lo que el negocio absorbió del faltante (quién y cuándo). */
-  absorcion?: { cents: number; quien: string | null; at: string } | null
+  /** Sólo con `payments:read`: lo que el negocio absorbió del faltante y cuándo. */
+  absorcion?: { cents: number; at: string } | null
   paquetes: Array<{
     orderItemId: string
     name: string

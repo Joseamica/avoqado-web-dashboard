@@ -204,6 +204,7 @@
     "retiredNoWho_one": "Removed on {{date}}, {{count}} class",
     "retiredNoWho_other": "Removed on {{date}}, {{count}} classes",
     "retiredNoWhoNoClasses": "Removed on {{date}}",
+    "retiredMoney": "{{amount}} refunded",
     "returnedNoAmount_one": "Returned by {{who}} on {{date}}, {{count}} class",
     "returnedNoAmount_other": "Returned by {{who}} on {{date}}, {{count}} classes",
     "returnedNoAmountNoClasses": "Returned by {{who}} on {{date}}",

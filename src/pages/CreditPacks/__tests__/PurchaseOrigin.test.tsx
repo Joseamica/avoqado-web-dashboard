@@ -196,14 +196,17 @@ describe('La compra dice de dónde vino', () => {
     expect(screen.queryByRole('menuitem', { name: 'Devolver desde la venta' })).not.toBeInTheDocument()
   })
 
-  it('H5 · si se retiró pero también salió dinero (devueltoCents > 0), dice «Devuelto» con su importe', async () => {
+  it('H5 · un paquete retirado dice siempre «Retirado por …»; si además salió dinero, se suma aparte y sin atribuirlo (es y en)', async () => {
     paquetes.getPurchases.mockResolvedValue({
       data: [{ ...DEVUELTA, devolucion: { ...DEVUELTA.devolucion!, origen: 'RETIRAR', devueltoCents: 50000 } }],
       meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
     })
-    pintar('es')
-    expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: $500.00, 10 clases')).toBeInTheDocument()
-    expect(screen.queryByText(/Retirado/)).not.toBeInTheDocument()
+    const { unmount } = pintar('es')
+    expect(await screen.findByText('Retirado por Lupita Prueba el el-2026-12-14: 10 clases · Se devolvieron $500.00')).toBeInTheDocument()
+    expect(screen.queryByText(/Devuelto por/)).not.toBeInTheDocument()
+    unmount()
+    pintar('en')
+    expect(await screen.findByText(/^Removed by Lupita Prueba on el-2026-12-14, 10 classes · .*500\.00 refunded$/)).toBeInTheDocument()
   })
 
   it('H6 · sin orders:read la compra de folio no lleva liga: el texto va sin ser un enlace', async () => {

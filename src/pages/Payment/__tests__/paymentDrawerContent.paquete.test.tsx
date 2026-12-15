@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   pago: vi.fn(),
   reembolsos: vi.fn(),
   items: [] as any[],
+  sinOrdersRead: false,
 }))
 
 vi.mock('react-i18next', () => ({
@@ -19,6 +20,9 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Estudio' }, fullBasePath: '/venues/e' }),
+}))
+vi.mock('@/hooks/use-access', () => ({
+  useAccess: () => ({ can: (p: string) => !(p === 'orders:read' && m.sinOrdersRead), isLoading: false }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('../IssueRefundSheet', () => ({
@@ -88,6 +92,7 @@ describe('PaymentDrawerContent → IssueRefundSheet · el tope del paquete', () 
     m.folio.mockReset()
     m.pago.mockReset()
     m.reembolsos.mockReset()
+    m.sinOrdersRead = false
   })
 
   it('una venta sin paquete no pregunta por el folio y la hoja no recibe nada del tope', async () => {
@@ -123,6 +128,18 @@ describe('PaymentDrawerContent → IssueRefundSheet · el tope del paquete', () 
     await waitFor(() => expect(m.sheetProps.topeSinPaquete).toBe(0))
     expect(m.sheetProps.topeSinLeer).toBeUndefined()
     expect(m.folio).toHaveBeenCalledTimes(2)
+  })
+
+  it('la liga a la venta (orderHref) sólo se pasa con orders:read: sin él, la hoja no recibe ninguna', async () => {
+    m.items = [PAQUETE, SHAKE]
+    m.folio.mockResolvedValue(FOLIO_85)
+    montar()
+    await waitFor(() => expect(m.sheetProps.orderHref).toBe('/venues/e/orders/o1'))
+    m.sinOrdersRead = true
+    m.sheetProps = null
+    montar()
+    await waitFor(() => expect(m.sheetProps?.orderItems?.length).toBe(2))
+    expect(m.sheetProps.orderHref).toBeUndefined()
   })
 
   it('un 403 al leer el folio (sin orders:read) es «no hay tope conocido»: el máximo de siempre, sin error', async () => {

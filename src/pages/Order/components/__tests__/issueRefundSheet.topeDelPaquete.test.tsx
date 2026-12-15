@@ -114,6 +114,13 @@ describe('IssueRefundSheet · tope sin paquete', () => {
     expect(screen.getByRole('link', { name: 'Ir a la venta' })).toHaveAttribute('href', '/venues/t/orders/o1')
   })
 
+  it('sin la liga a la venta (sin orders:read) el texto se queda y no hay enlace; el aviso de rechazo va sin acción', async () => {
+    const user = abrir({ topeSinPaquete: 85 })
+    await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
+    expect(screen.getByText('Lo del paquete se devuelve en la venta, con «Devolver paquete»')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
   it('el tope nunca sube lo que le queda al cobro', async () => {
     const user = abrir({ topeSinPaquete: 5000 })
     await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))

@@ -595,7 +595,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         open={refundOpen}
         onOpenChange={setRefundOpen}
         onRefunded={() => setRefundOpen(false)}
-        orderHref={orderIdForCustomer ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
+        // La liga lleva a una venta: sin orders:read no se ofrece (los textos se quedan).
+        orderHref={orderIdForCustomer && can('orders:read') ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
         topeSinPaquete={
           !folioSinPermiso && folioDelPaquete?.topeSinPaqueteCents != null ? folioDelPaquete.topeSinPaqueteCents / 100 : undefined
         }

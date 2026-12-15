@@ -364,22 +364,28 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
 
   describe('lo que absorbió el negocio', () => {
     const hoy = new Date().toISOString()
-    const absorcion = { cents: 50000, quien: 'Ana', at: hoy }
+    const absorcion = { cents: 50000, at: hoy }
 
-    it('tras absorber, el folio dice cuánto, quién y a qué hora, aunque ya no haya caso', async () => {
+    it('tras absorber, el folio dice cuánto y a qué hora (sin quién), aunque ya no haya caso', async () => {
       montar(estado({ caso: null, absorcion }))
-      expect(await screen.findByText('El negocio absorbió $500.00 · Ana · 12:41')).toBeInTheDocument()
+      expect(await screen.findByText('El negocio absorbió $500.00 · 12:41')).toBeInTheDocument()
     })
 
-    it('sin quién, sin el hueco; en inglés también', async () => {
+    it('aunque un servidor anterior todavía mande «quién», la línea no lo atribuye', async () => {
+      montar(estado({ caso: null, absorcion: { ...absorcion, quien: 'Ana' } as never }))
+      expect(await screen.findByText('El negocio absorbió $500.00 · 12:41')).toBeInTheDocument()
+      expect(screen.queryByText(/Ana/)).not.toBeInTheDocument()
+    })
+
+    it('en inglés también', async () => {
       await i18next.changeLanguage('en')
-      montar(estado({ caso: null, absorcion: { ...absorcion, quien: null } }))
+      montar(estado({ caso: null, absorcion }))
       expect(await screen.findByText('The business absorbed $500.00 · 12:41')).toBeInTheDocument()
     })
 
     it('de otro día, también dice la fecha', async () => {
       montar(estado({ caso: null, absorcion: { ...absorcion, at: '2026-12-01T18:41:00Z' } }))
-      expect(await screen.findByText('El negocio absorbió $500.00 · Ana · el-2026-12-01 · 12:41')).toBeInTheDocument()
+      expect(await screen.findByText('El negocio absorbió $500.00 · el-2026-12-01 · 12:41')).toBeInTheDocument()
     })
 
     it('con 0 centavos no pinta nada', async () => {
