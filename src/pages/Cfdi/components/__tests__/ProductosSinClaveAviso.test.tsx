@@ -100,7 +100,7 @@ describe('ProductosSinClaveAviso', () => {
     })
     const ficha = screen.getByTestId('aviso-productos-sin-clave-en-ficha')
     expect(ficha).toHaveTextContent(
-      '7 la tienen escrita en su propia ficha y ésa gana a la de la categoría; en la ficha de cada uno toca «Configurar Inventario» y cámbiala en «Datos fiscales (CFDI)» (si es una variante, como una talla, en la ficha de su familia): Agua, Vaso y otros.',
+      '7 la tienen escrita en su propia ficha y ésa gana a la de la categoría; cámbiala en «Configurar Inventario» › «Datos fiscales (CFDI)» de cada uno o, si es una variante (una talla, un color), con «Abrir» y el nombre de su familia: Agua, Vaso y otros.',
     )
     expect(screen.getByRole('link', { name: 'Agua' })).toHaveAttribute('href', '/venues/mi-cafe/menumaker/products/cp1')
     // 9 = 7 en su ficha + 2 en «Café»: la línea de categorías no dice «y otros».
