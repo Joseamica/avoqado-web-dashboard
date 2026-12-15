@@ -86,6 +86,17 @@ configure({ asyncUtilTimeout: 5_000 })
 vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('sin red'))) // la zona horaria es opcional
 afterAll(() => vi.unstubAllGlobals())
 
+/** Lo que contesta Google a la sugerencia elegida. */
+const lugarDeGoogle = [
+  {
+    formatted_address: 'Reforma 12, 06600 CDMX',
+    address_components: [
+      { types: ['locality'], long_name: 'Ciudad de México', short_name: 'CDMX' },
+      { types: ['postal_code'], long_name: '06600', short_name: '06600' },
+    ],
+  },
+]
+
 const onNext = vi.fn()
 beforeEach(() => {
   for (const f of [h.geocode, h.toast, onNext]) f.mockReset()
@@ -128,7 +139,7 @@ const pantallas: Pantalla[] = [
     seguir: 'wizard.next',
     salio: () => {
       const d = onNext.mock.lastCall?.[0]
-      return d && { address: d.legalAddress, city: d.legalCity }
+      return d && { address: d.legalAddress, city: d.legalCity, zipCode: d.legalZipCode }
     },
   },
   {
@@ -181,14 +192,7 @@ describe.each(pantallas)('dirección escrita a mano · $nombre', ({ abrir, campo
     await userEvent.click(await screen.findByText('Reforma 12'))
     expect(boton()).toBeDisabled()
 
-    await act(async () =>
-      contestar([
-        {
-          formatted_address: 'Reforma 12, 06600 CDMX',
-          address_components: [{ types: ['locality'], long_name: 'Ciudad de México', short_name: 'CDMX' }],
-        },
-      ]),
-    )
+    await act(async () => contestar(lugarDeGoogle))
     await waitFor(() => expect(boton()).toBeEnabled())
     await userEvent.click(boton())
     await waitFor(() => expect(salio()).toMatchObject({ address: 'Reforma 12, 06600 CDMX', city: 'Ciudad de México' }))
@@ -204,13 +208,44 @@ it('alta: el error de «obligatoria» se quita al escribir, y sin dirección sig
   expect(screen.queryByText('step2.addressRequired')).not.toBeInTheDocument()
 })
 
-it('alta: «no tengo local físico» a media búsqueda no deja «Siguiente» apagado', async () => {
+// En estas tres la ciudad y el CP no se ven: si se quedan los de otra dirección, nadie se entera.
+describe.each(pantallas.slice(0, 3))('ciudad y CP de la dirección elegida · $nombre', ({ abrir, campo, seguir, salio }) => {
+  const elegirYEscribir = async (cambio: (campo: HTMLElement) => Promise<void>) => {
+    h.geocode.mockResolvedValueOnce(lugarDeGoogle)
+    await abrir()
+    await userEvent.type(screen.getByPlaceholderText(campo), 'Refor')
+    await userEvent.click(await screen.findByText('Reforma 12'))
+    await waitFor(() => expect(screen.getByPlaceholderText(campo)).toHaveValue('Reforma 12, 06600 CDMX'))
+    await cambio(screen.getByPlaceholderText(campo))
+    await userEvent.click(screen.getByRole('button', { name: seguir }))
+    await waitFor(() => expect(salio()).toBeTruthy())
+    return salio()!
+  }
+
+  it('agregarle «local 3» los conserva', async () => {
+    const d = await elegirYEscribir(c => userEvent.type(c, ', local 3'))
+    expect(d).toMatchObject({ address: 'Reforma 12, 06600 CDMX, local 3', city: 'Ciudad de México', zipCode: '06600' })
+  })
+
+  it('escribir otra encima los quita: nunca la calle nueva con el CP de antes', async () => {
+    const d = await elegirYEscribir(async c => {
+      await userEvent.clear(c)
+      await userEvent.type(c, 'Calle 5')
+    })
+    expect(d.address).toBe('Calle 5')
+    expect(d.city || '').toBe('')
+    expect(d.zipCode || '').toBe('')
+  })
+})
+
+it('alta: «no tengo local físico» a media búsqueda deja seguir y no manda el pedazo tecleado', async () => {
   h.geocode.mockImplementationOnce(() => new Promise(() => {}))
   await pantallas[0].abrir()
   await userEvent.type(screen.getByPlaceholderText('step2.addressPlaceholder'), 'Refor')
   await userEvent.click(await screen.findByText('Reforma 12'))
   await userEvent.click(screen.getByRole('checkbox'))
-  expect(screen.getByRole('button', { name: 'wizard.next' })).toBeEnabled()
+  await userEvent.click(screen.getByRole('button', { name: 'wizard.next' }))
+  expect(onNext).toHaveBeenCalledWith(expect.objectContaining({ noPhysicalAddress: true, address: '' }))
 })
 
 it('«Agregar sucursal»: lo que quedó en blanco no viaja como texto vacío (el SERVIDOR lo rechaza con 400)', async () => {
@@ -227,4 +262,18 @@ it('configuración de terminales: escribir «local 3» no borra la ciudad, el es
   await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
   await waitFor(() => expect(h.put).toHaveBeenCalled())
   expect(h.put.mock.lastCall![1]).toMatchObject({ address: 'Centro 1, local 3', city: 'Puebla', state: 'Puebla', zipCode: '72000' })
+})
+
+it('configuración de terminales: mientras guarda no se edita (se perdía lo corregido con «guardada» en pantalla)', async () => {
+  let responder = (_: { data: object }) => {}
+  h.put.mockImplementationOnce(() => new Promise(ok => (responder = ok)))
+  await pantallas[3].abrir()
+  const direccion = screen.getByPlaceholderText('Buscar direccion...')
+  await userEvent.type(direccion, ', local 3')
+  await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+  await waitFor(() => expect(direccion).toBeDisabled())
+  expect(screen.getByPlaceholderText('Nombre de la tienda')).toBeDisabled()
+  await act(async () => responder({ data: {} }))
+  await waitFor(() => expect(direccion).toBeEnabled())
+  expect(direccion).toHaveValue('Centro 1, local 3')
 })

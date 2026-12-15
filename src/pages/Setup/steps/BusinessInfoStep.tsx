@@ -75,7 +75,8 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
       businessName: businessName.trim(),
       phone,
       email: trimmedEmail,
-      address,
+      // El SERVIDOR usa la dirección aunque venga la casilla: lo que quedó escrito ya no se ve en pantalla.
+      address: noPhysicalAddress ? '' : address,
       city,
       state,
       country,
@@ -169,8 +170,15 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
                 handleAddressSelect(place)
                 if (addressError) setAddressError('')
               }}
-              onTextChange={texto => {
+              onTextChange={(texto, esOtra) => {
                 setAddress(texto)
+                if (esOtra) {
+                  setCity('')
+                  setState('')
+                  setZipCode('')
+                  setLatitude(0)
+                  setLongitude(0)
+                }
                 if (addressError) setAddressError('')
               }}
               onBuscando={setBuscandoDireccion}
@@ -197,7 +205,7 @@ export function BusinessInfoStep({ data, onNext }: StepProps) {
 
       <Button
         onClick={handleNext}
-        disabled={buscandoDireccion && !noPhysicalAddress}
+        disabled={buscandoDireccion}
         size="lg"
         className="w-full rounded-full h-12 text-base"
       >

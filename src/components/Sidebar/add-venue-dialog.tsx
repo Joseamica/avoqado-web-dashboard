@@ -187,7 +187,15 @@ export function AddVenueDialog({ onClose, navigate }: AddVenueDialogProps) {
                           form.setValue('latitude', place.latitude)
                           form.setValue('longitude', place.longitude)
                         }}
-                        onTextChange={field.onChange}
+                        onTextChange={(texto, esOtra) => {
+                          field.onChange(texto)
+                          if (!esOtra) return
+                          form.setValue('city', '')
+                          form.setValue('state', '')
+                          form.setValue('zipCode', '')
+                          form.setValue('latitude', null)
+                          form.setValue('longitude', null)
+                        }}
                         onBuscando={setBuscandoDireccion}
                       />
                     </FormControl>

@@ -384,7 +384,7 @@ export function TpvConfiguration() {
     onSuccess: zonaEnviada => {
       setVenueInfoHasChanges(false)
       // ['auth-status'] no lo leía nadie: así la lista de sucursales toma el nombre nuevo.
-      queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
+      const releida = queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
       toast({ title: t('playtelecom:tpvConfig.venueInfoSaved', { defaultValue: 'Informacion de la tienda guardada' }) })
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la que se guardó no es la que usa el panel, hay
       // que recargar (D5). Se ofrece y no se hace sola, igual que en «Información del local»: una recarga al terminar el
@@ -402,6 +402,8 @@ export function TpvConfiguration() {
           ),
         })
       }
+      // Sigue «guardando» hasta releer: al llegar, la relectura repone los campos y se llevaría lo que se tecleara en ese rato.
+      return releida
     },
     onError: (error: any) => {
       const msg =
@@ -556,7 +558,7 @@ export function TpvConfiguration() {
               </p>
             )}
             <div className="space-y-4">
-              <fieldset disabled={!canDatosDeLaTienda} className="min-w-0 space-y-4">
+              <fieldset disabled={!canDatosDeLaTienda || saveVenueInfoMutation.isPending} className="min-w-0 space-y-4">
                 {/* Name */}
                 <div className="space-y-1.5">
                   <Label className="text-sm font-medium">{t('playtelecom:tpvConfig.venueInfo.name', { defaultValue: 'Nombre' })}</Label>
@@ -585,7 +587,7 @@ export function TpvConfiguration() {
                     }}
                     onBuscando={setBuscandoDireccion}
                     placeholder="Buscar direccion..."
-                    disabled={!canDatosDeLaTienda}
+                    disabled={!canDatosDeLaTienda || saveVenueInfoMutation.isPending}
                   />
                   {(venueCity || venueState || venueZipCode) && (
                     <p className="text-xs text-muted-foreground pl-1">{[venueCity, venueState, venueZipCode].filter(Boolean).join(', ')}</p>
@@ -601,7 +603,7 @@ export function TpvConfiguration() {
                 </Label>
                 <TimezoneCombobox
                   value={venueTimezone}
-                  disabled={!canZonaHoraria}
+                  disabled={!canZonaHoraria || saveVenueInfoMutation.isPending}
                   onValueChange={tz => {
                     setVenueTimezone(tz)
                     setVenueInfoHasChanges(true)

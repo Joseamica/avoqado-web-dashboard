@@ -159,7 +159,14 @@ export function IdentityStep({ data, onNext }: StepProps) {
           <AddressAutocomplete
             value={legalAddress}
             onAddressSelect={handleAddressSelect}
-            onTextChange={setLegalAddress}
+            onTextChange={(texto, esOtra) => {
+              setLegalAddress(texto)
+              if (esOtra) {
+                setLegalCity('')
+                setLegalState('')
+                setLegalZipCode('')
+              }
+            }}
             onBuscando={setBuscandoDireccion}
             placeholder={t('step5.legalAddressPlaceholder')}
             countries={['mx']}

@@ -42,13 +42,13 @@ vi.mock('use-places-autocomplete', async () => {
 })
 
 const elegida = vi.fn<(p: PlaceDetails) => void>()
-const tecleada = vi.fn<(t: string) => void>()
+const tecleada = vi.fn<(t: string, esOtra?: boolean) => void>()
 const buscando = vi.fn<(b: boolean) => void>()
 /** `espera`: como «Información Básica». Sin ella, como «Activa tus cobros». */
 function Campo({ conTexto = true, espera = true, disabled }: { conTexto?: boolean; espera?: boolean; disabled?: boolean }) {
   const [direccion, setDireccion] = useState('Centro')
-  const alTeclear = (t: string) => {
-    tecleada(t)
+  const alTeclear = (t: string, esOtra?: boolean) => {
+    tecleada(t, esOtra)
     setDireccion(t)
   }
   return (
@@ -257,5 +257,39 @@ describe('AddressAutocomplete con las demás pantallas: igual que antes', () => 
     render(<Campo espera={false} conTexto={conTexto} />)
     await userEvent.type(campo(), '5')
     expect(elegida).toHaveBeenCalledWith(expect.objectContaining({ address: 'Centro5', city: '' }))
+  })
+})
+
+describe('AddressAutocomplete: lo que sale de él (hz:25800c00:D2)', () => {
+  it('si Google Maps termina de cargar a media escritura, no se pierde el cursor ni lo que sigue', async () => {
+    h.cargado = false
+    const { rerender } = render(<Campo />)
+    await userEvent.type(campo(), ', lo')
+    const antes = campo()
+    h.cargado = true
+    rerender(<Campo />)
+    expect(campo()).toBe(antes)
+    await userEvent.keyboard('cal 3')
+    expect(seGuardaria()).toBe('Centro, local 3')
+  })
+
+  it('si el campo se quita a media búsqueda, la respuesta ya no entra y quien lo usa deja de esperar', async () => {
+    const { unmount } = render(<Campo />)
+    const google = await elegir()
+    unmount()
+    expect(estaBuscando()).toBe(false)
+    await google.contesta('Reforma 12, 44100 Guadalajara')
+    expect(elegida).not.toHaveBeenCalled()
+  })
+
+  it('dice si lo escrito ya es otra dirección: agregarle algo a la elegida no, cambiarla sí', async () => {
+    render(<Campo />)
+    const google = await elegir()
+    await google.contesta('Reforma 12, 44100 Guadalajara')
+    await userEvent.type(campo(), ', local 3')
+    expect(tecleada).toHaveBeenLastCalledWith('Reforma 12, 44100 Guadalajara, local 3', false)
+    await userEvent.clear(campo())
+    await userEvent.type(campo(), 'Calle 5')
+    expect(tecleada).toHaveBeenLastCalledWith('Calle 5', true)
   })
 })
