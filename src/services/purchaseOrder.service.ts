@@ -164,6 +164,8 @@ export interface PurchaseOrderItem {
   unit: Unit
   /** Unidad de compra congelada ("caja"); null = se compró en unidad base. */
   presentationName?: string | null
+  /** Unidades base (kilos…) por cada presentación, congeladas al comprar: en una caja de peso variable, el estimado. */
+  presentationFactor?: string | number | null
   unitPrice: string // Decimal as string
   total: string // Decimal as string
   receiveStatus: PurchaseOrderItemStatus
@@ -630,13 +632,22 @@ export const purchaseOrderService = {
   recibirEnvio: async (
     venueId: string,
     poId: string,
-    items: { itemId: string; receivedQuantity: number; quantityReceivedBefore?: number }[],
+    items: {
+      itemId: string
+      receivedQuantity: number
+      quantityReceivedBefore?: number
+      /** «Pesar en báscula» (hz:8c61d087:D1): una por captura, con la nota del proveedor si se tecleó. */
+      pesadas?: { empaques: number; bruto: number; empaqueVacio: number; nota?: number }[]
+    }[],
     llave: string,
     /** «Sí, llegaron otras» tras el 409 `RECEIVE_LOOKS_REPEATED` (hz:b269897f:D1): la misma cantidad otra vez, a propósito. */
     confirmarRepetida = false,
   ) => {
+    // Un envío pesado va a su propia ruta: un SERVIDOR anterior tiraría las pesadas y contestaría «éxito» con las cajas al peso
+    // estimado (Codex r11 N1, hz:8c61d087:D1). Ahí contesta 404 y no entra nada.
+    const ruta = items.some(i => i.pesadas) ? 'receive-weighed-delivery' : 'receive-delivery'
     const { data } = await api.post(
-      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/receive-delivery`,
+      `/api/v1/dashboard/venues/${venueId}/inventory/purchase-orders/${poId}/${ruta}`,
       confirmarRepetida ? { items, confirmarRepetida: true } : { items },
       { headers: { 'Idempotency-Key': llave }, repetible: false },
     )
