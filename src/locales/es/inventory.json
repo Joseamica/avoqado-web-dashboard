@@ -1522,7 +1522,8 @@
     "empty": "No hay traslados que coincidan con los filtros.",
     "tabs": {
       "transfers": "Traslados",
-      "consolidated": "Inventario consolidado"
+      "consolidated": "Inventario consolidado",
+      "supplied": "Surtido por área"
     },
     "filters": {
       "search": "Buscar por folio o referencia",
@@ -1681,6 +1682,13 @@
       "hint": "Si son las mismas, toca «Volver» y pon esas cantidades en 0: ya están en «Recibido». Lo demás sí se registra al confirmar.",
       "back": "Volver",
       "confirm": "Sí, llegaron otras"
+    },
+    "supplied": {
+      "hint": "Lo que salió de esta sucursal en esos días.",
+      "areaAndMaterial": "Área e insumo",
+      "noArea": "Sin área",
+      "partOfIt": "Una parte salió sin precio",
+      "empty": "En esos días no salió ningún traslado de esta sucursal."
     }
   },
   "presentations": {

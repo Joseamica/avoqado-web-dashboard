@@ -25,6 +25,7 @@ import {
   type InterVenueTransferDetail,
   type InterVenueTransferMode,
 } from '@/services/interVenueTransfer.service'
+import { getIntlLocale } from '@/utils/i18n-locale'
 
 import { EN_LA_UNIDAD, enLaUnidad, paraSurtir, renglonDelAlta } from './presentacionDelTraslado'
 
@@ -146,7 +147,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
   const sinArea = [400, 404].includes((areasQuery.error as { response?: { status?: number } } | null)?.response?.status ?? 0)
 
   const pesos = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { style: 'currency', currency: venue?.currency || 'MXN' }),
+    () => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: venue?.currency || 'MXN' }),
     [i18n.language, venue?.currency],
   )
 

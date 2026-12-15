@@ -36,6 +36,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { useVenueDateTime } from '@/utils/datetime'
+import { getIntlLocale } from '@/utils/i18n-locale'
 import { descargarBlob } from '@/services/exportRuns.service'
 import {
   interVenueTransferService,
@@ -467,7 +468,7 @@ export default function InterVenueTransferDetailPage() {
   }, [transfer])
 
   const currency = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { style: 'currency', currency: venue?.currency || 'MXN' }),
+    () => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: venue?.currency || 'MXN' }),
     [i18n.language, venue?.currency],
   )
 

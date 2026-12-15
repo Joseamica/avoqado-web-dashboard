@@ -28,7 +28,7 @@ const t = (key: string, opts?: Record<string, unknown>) => {
 }
 vi.mock('react-i18next', async original => ({
   ...(await original<typeof import('react-i18next')>()),
-  useTranslation: () => ({ t, i18n: { language: 'es-MX' } }),
+  useTranslation: () => ({ t, i18n: { language: 'es' } }),
 }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: red.avisos }), toast: red.avisos }))
@@ -41,8 +41,8 @@ vi.mock('@/api', () => {
     return { data: r instanceof Blob ? r : { success: true, data: r } }
   }
   const cliente = {
-    get: async (url: string) => {
-      red.lecturas.push(url)
+    get: async (url: string, config?: { params?: Record<string, unknown> }) => {
+      red.lecturas.push(config?.params ? `${url}?${new URLSearchParams(config.params as Record<string, string>)}` : url)
       return contestar(url)
     },
     post: async (url: string, cuerpo: unknown) => {
@@ -59,6 +59,14 @@ vi.mock('@/api', () => {
     subscribeToConnection: () => () => {},
   }
 })
+vi.mock('@/components/date-range-picker', () => ({
+  DateRangePicker: ({ onUpdate }: { onUpdate: (v: { range: { from: Date; to: Date } }) => void }) => (
+    // Los instantes que entrega el selector de verdad: el 1 y el 10 de diciembre enteros, en la hora del negocio.
+    <button onClick={() => onUpdate({ range: { from: new Date('2026-12-01T06:00:00Z'), to: new Date('2026-12-11T05:59:59.999Z') } })}>
+      fechas
+    </button>
+  ),
+}))
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
     allVenues: [
@@ -84,6 +92,7 @@ vi.mock('react-router-dom', async original => ({
 import { CreateTransferDialog } from '../CreateTransferDialog'
 import InterVenueTransferDetailPage from '../InterVenueTransferDetailPage'
 import { EN_LA_UNIDAD } from '../presentacionDelTraslado'
+import { SurtidoPorArea } from '../SurtidoPorArea'
 
 const f = es.interVenueTransfers.form
 const a = es.interVenueTransfers.actions
@@ -223,7 +232,7 @@ describe('Nuevo traslado en caja o cono', () => {
     red.respuestas['/raw-materials/huevo-c/presentations'] = [presentacion('caja', '21.96', undefined)]
     delete red.respuestas['/destination-areas']
     await abrir()
-    await waitFor(() => expect(red.lecturas.some(u => u.endsWith('/destination-areas'))).toBe(true))
+    await waitFor(() => expect(red.lecturas.some(u => u.includes('/destination-areas'))).toBe(true))
     await waitFor(() => expect(screen.queryByLabelText(f.area)).toBeNull())
     expect(conOpcion('caja')).toHaveLength(0)
     enviar()
@@ -380,5 +389,47 @@ describe('Despachar y recibir lo que se contó en cajas', () => {
     pintar(<InterVenueTransferDetailPage />)
     await screen.findByText('TR-0001')
     expect(screen.queryByRole('button', { name: a.remission })).toBeNull()
+  })
+})
+
+describe('Surtido por área', () => {
+  const huevo = { rawMaterialId: 'huevo-c', name: 'Huevo', unit: 'KILOGRAM', quantity: '63.92', amount: '1746.45', missingPrice: true }
+  const sal = { rawMaterialId: 'sal', name: 'Sal', unit: 'KILOGRAM', quantity: '4', amount: null, missingPrice: true }
+  const areas = [
+    {
+      destinationVenueId: 'tienda',
+      destinationVenueName: 'Tienda Centro',
+      area: 'Pastelería',
+      amount: '1746.45',
+      missingPrice: true,
+      items: [huevo],
+    },
+    { destinationVenueId: 'tienda', destinationVenueName: 'Tienda Centro', area: null, amount: null, missingPrice: true, items: [sal] },
+  ]
+
+  it('enseña cada área con lo suyo, dice qué salió sin precio y pide los días del negocio', async () => {
+    red.respuestas = { '/supplied-by-area': { totalAmount: '1746.45', missingPrice: true, areas } }
+    pintar(<SurtidoPorArea />)
+    expect(await screen.findByText('Tienda Centro · Pastelería')).toBeInTheDocument()
+    expect(screen.getByText(`Tienda Centro · ${es.interVenueTransfers.supplied.noArea}`)).toBeInTheDocument()
+    expect(screen.getByText('63.92 kg')).toBeInTheDocument()
+    expect(screen.getByText(es.interVenueTransfers.supplied.partOfIt)).toBeInTheDocument()
+    expect(screen.getAllByText(f.noPrice)).toHaveLength(2)
+    expect(screen.getByText(es.interVenueTransfers.detail.partialTotal)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'fechas' }))
+    await waitFor(() => expect(red.lecturas.at(-1)).toMatch(/supplied-by-area\?from=2026-12-01&to=2026-12-10$/))
+  })
+
+  it('sin salidas lo dice; si no se pudo leer, no se ve como si no hubiera', async () => {
+    red.respuestas = { '/supplied-by-area': { totalAmount: null, missingPrice: false, areas: [] } }
+    pintar(<SurtidoPorArea />)
+    expect(await screen.findByText(es.interVenueTransfers.supplied.empty)).toBeInTheDocument()
+    expect(screen.queryByText(es.interVenueTransfers.detail.total)).toBeNull()
+    cleanup()
+    red.respuestas = { '/supplied-by-area': { status: 500 } }
+    pintar(<SurtidoPorArea />)
+    expect(await screen.findByText(es.interVenueTransfers.messages.loadError)).toBeInTheDocument()
+    expect(screen.queryByText(es.interVenueTransfers.supplied.empty)).toBeNull()
   })
 })

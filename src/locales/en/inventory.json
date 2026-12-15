@@ -1522,7 +1522,8 @@
     "empty": "No transfers match the selected filters.",
     "tabs": {
       "transfers": "Transfers",
-      "consolidated": "Consolidated inventory"
+      "consolidated": "Consolidated inventory",
+      "supplied": "Supplied by area"
     },
     "filters": {
       "search": "Search by number or reference",
@@ -1681,6 +1682,13 @@
       "hint": "If they are the same ones, go back and set those quantities to 0: they are already in \"Received\". The rest is still recorded when you confirm.",
       "back": "Go back",
       "confirm": "Yes, more arrived"
+    },
+    "supplied": {
+      "hint": "What left this location on those days.",
+      "areaAndMaterial": "Area and material",
+      "noArea": "No area",
+      "partOfIt": "Part of it left without a price",
+      "empty": "No transfer left this location on those days."
     }
   },
   "presentations": {
