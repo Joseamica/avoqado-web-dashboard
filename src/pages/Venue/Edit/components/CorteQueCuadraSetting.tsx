@@ -38,6 +38,7 @@ export function CorteQueCuadraSetting({ venueId, storedSetting, syncedAt }: Cort
   const canUpdate = can('venues:update')
 
   const toggle = useMutation({
+    networkMode: 'always', // sin red falla y lo dice; no se queda girando para aplicarse solo al volver
     mutationFn: async (next: boolean) => {
       await api.put(`/api/v1/dashboard/venues/${venueId}/settings`, {
         corteQueCuadraEnabled: next,

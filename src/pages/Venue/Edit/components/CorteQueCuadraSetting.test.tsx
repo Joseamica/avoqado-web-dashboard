@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -165,5 +165,22 @@ describe('CorteQueCuadraSetting', () => {
     await waitFor(() => expect(toggle).not.toBeChecked())
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.corteQueCuadra.errorTitle' }))
+  })
+
+  it('sin internet lo dice y no se queda en espera para aplicarse solo al volver la red', async () => {
+    mockPut.mockRejectedValue({ message: 'Network Error' })
+    onlineManager.setOnline(false)
+    try {
+      renderSetting(false)
+      fireEvent.click(screen.getByRole('switch', { name: 'edit.corteQueCuadra.switchLabel' }))
+      await waitFor(() =>
+        expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.corteQueCuadra.unconfirmedTitle' })),
+      )
+      mockPut.mockClear()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+    await new Promise(r => setTimeout(r, 50))
+    expect(mockPut).not.toHaveBeenCalled()
   })
 })
