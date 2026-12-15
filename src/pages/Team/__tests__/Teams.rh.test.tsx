@@ -21,6 +21,7 @@ const m = vi.hoisted(() => ({
   // El `enabled` con que Teams llamó a usePositions en cada pintada (false = no hay petición de puestos).
   puestosEnabled: [] as boolean[],
   leerSucursal: vi.fn(),
+  ajustesVistos: [] as unknown[],
 }))
 
 // Textos reales de es/*.json (el espacio de nombres por omisión es `common`). Un traductor estable por espacio: Teams los usa en
@@ -78,7 +79,10 @@ vi.mock('@/services/team.service', () => ({
   },
 }))
 vi.mock('../AsistenciaSettings', () => ({
-  default: ({ settings }: { settings?: unknown }) => <output>{JSON.stringify(settings ?? 'de fábrica')}</output>,
+  default: ({ settings }: { settings?: unknown }) => {
+    m.ajustesVistos.push(settings)
+    return <output>{JSON.stringify(settings ?? 'de fábrica')}</output>
+  },
 }))
 vi.mock('../components/EditTeamMemberForm', () => ({ default: () => null }))
 vi.mock('../components/InviteTeamMemberForm', async () => {
@@ -538,5 +542,23 @@ describe('Equipo › Asistencia sin la lectura de la sucursal', () => {
     await act(() => new Promise(r => setTimeout(r, 30))) // TanStack avisa en la siguiente vuelta
     expect(cliente.getQueryData(['get-venue-data', 'v1'])).toBeUndefined()
     expect(screen.getByText('{"attendanceEnabled":false}')).toBe(ajustes) // el mismo nodo: lo que se escribía sigue ahí
+  })
+
+  it('la relectura con los mismos ajustes no los da por cambiados (pisaría la tolerancia que se está escribiendo); con otros, sí', async () => {
+    const leida = (name: string, minutos: number) => ({ data: { name, settings: { attendanceGraceMinutes: minutos } } })
+    m.leerSucursal.mockResolvedValue(leida('Antes', 10))
+    const { cliente } = montar('/#asistencia')
+    await screen.findByText('{"attendanceGraceMinutes":10}')
+    const primeros = m.ajustesVistos.at(-1)
+
+    m.leerSucursal.mockResolvedValue(leida('Nombre nuevo', 10))
+    await act(() => cliente.resetQueries({ queryKey: ['get-venue-data', 'v1'] }))
+    await waitFor(() => expect(cliente.getQueryData(['get-venue-data', 'v1'])).toMatchObject({ name: 'Nombre nuevo' }))
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    expect(m.ajustesVistos.at(-1)).toBe(primeros)
+
+    m.leerSucursal.mockResolvedValue(leida('Nombre nuevo', 25))
+    await act(() => cliente.resetQueries({ queryKey: ['get-venue-data', 'v1'] }))
+    expect(await screen.findByText('{"attendanceGraceMinutes":25}')).toBeInTheDocument()
   })
 })
