@@ -34,6 +34,18 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     expect(llaves(es)).toEqual(llaves(en))
   })
 
+  it('lo que el negocio absorbe de un paquete y el aviso de la terminal se leen en español y en inglés', () => {
+    const [b, e] = [es, en].map(x => (x as unknown as Bitacora).activityLog)
+    expect(b.actions.CREDIT_PACK_SHORTFALL_ABSORBED).toBe('El negocio absorbió el faltante de un paquete')
+    expect(b.actions.CREDIT_PACK_NOTICE_DISMISSED).toBe('Aviso de devolución con paquete, marcado como visto')
+    expect(e.actions.CREDIT_PACK_SHORTFALL_ABSORBED).toEqual(expect.stringMatching(/\S/))
+    // `data: { absorbed, shortfallSeen, absorbedTotal }` (pesos) y `{ orderId, refundPaymentId, amount }`.
+    for (const k of ['absorbed', 'shortfallSeen', 'absorbedTotal', 'refundPaymentId']) {
+      expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
+      expect(e.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
+    }
+  })
+
   it('TABLE_OPENED («Mesa abierta») y sus datos se leen en español', () => {
     const b = (es as unknown as Bitacora).activityLog
     expect(b.actions.TABLE_OPENED).toBe('Mesa abierta')
