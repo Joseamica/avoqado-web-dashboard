@@ -341,6 +341,20 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
+  it('si el caso desaparece mientras la petición de la confirmación va en camino, la confirmación no se desmonta', async () => {
+    let soltar: (v: { data: unknown }) => void = () => {}
+    api.post.mockReturnValue(new Promise(r => (soltar = r)))
+    const user = montar(estado(), estado({ caso: null }))
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'El negocio absorbe $900.00' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    await cliente.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    await waitFor(() => expect(screen.queryByText('Paquete sin respaldo · folio W7K3P')).not.toBeInTheDocument())
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    await act(async () => soltar({ data: {} }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  })
+
   it('con dos paquetes, «El negocio absorbe» pregunta en plural', async () => {
     const otro = paquete({ orderItemId: 'oi-b', name: 'Paquete B' })
     const user = montar(estado({ paquetes: [paquete(), otro] }))

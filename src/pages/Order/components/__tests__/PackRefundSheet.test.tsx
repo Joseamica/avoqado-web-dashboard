@@ -555,7 +555,7 @@ describe('El renglón del paquete en el folio', () => {
     await user.click(screen.getByRole('button', { name: 'Devolver más' }))
     const hoja = screen.getByRole('dialog')
     expect(within(hoja).queryByText(/Ya usó/)).not.toBeInTheDocument()
-    expect(within(hoja).getAllByRole('radio')).toHaveLength(1)
+    expect(within(hoja).getAllByRole('radio', { name: /le quedan/ })).toHaveLength(1)
     expect(within(hoja).getByText('Transferencia · le quedan $400.00')).toBeInTheDocument()
     expect(within(hoja).getByRole('button', { name: 'Devolver $400.00' })).toBeEnabled()
   })
@@ -743,7 +743,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
 
   it('10 · en «Devolver paquete», una tarjeta que sólo conserva propina se llega por «Ya se devolvió por fuera» (el paquete se pagó con efectivo)', async () => {
     const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [EFECTIVO, SOLO_PROPINA] })] }))
-    expect(screen.getAllByRole('radio')).toHaveLength(1)
+    expect(screen.getAllByRole('radio', { name: /le quedan/ })).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'Ya se devolvió por fuera' }))
     expect(screen.getByLabelText('Número de la devolución')).toBeInTheDocument()
   })
@@ -1094,6 +1094,62 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
       expect(screen.getByRole('radio', { name: 'Transferencia' })).not.toBeChecked()
       expect(screen.getByRole('radio', { name: 'Por el mismo medio' })).not.toBeChecked()
       expect(screen.getByRole('button', { name: /^Devolver \$600\.00/ })).toBeDisabled()
+    })
+  })
+
+  // Codex r7: tras el aviso, la hoja vuelve sin sorpresas.
+  describe('al volver tras un aviso', () => {
+    const CON_SALDO2 = {
+      ...TARJETA,
+      seDevuelveEnLaTerminal: false,
+      destinos: [{ destino: 'SALDO_A_FAVOR' as const, permisoRequerido: 'payments:refund' as const }],
+    }
+    const cambio = () => rechazo(409, { code: 'PACK_CLASSES_CHANGED', message: 'La clienta acaba de usar una clase: revisa el importe.' })
+
+    it('si el cobro que escogió ya no está, no se escoge ninguno; el único que queda se escoge a mano y se puede seguir', async () => {
+      api.post.mockRejectedValueOnce(cambio()).mockResolvedValueOnce({ data: { refundPaymentId: 'r1', paquete: retirado() } })
+      api.get.mockResolvedValue({ data: estado({ paquetes: [paquete({ cobros: [EFECTIVO] })] }) })
+      const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [EFECTIVO, CON_SALDO2] })] }))
+      await user.click(screen.getByRole('radio', { name: /Tarjeta ···4242/ }))
+      await user.click(screen.getByRole('button', { name: 'Devolver $600.00 a saldo a favor y retirar 7 clases' }))
+      await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')
+      const efectivo = await screen.findByRole('radio', { name: /^Efectivo · le quedan/ })
+      expect(screen.getAllByRole('radio').filter(r => r.getAttribute('data-state') === 'checked')).toHaveLength(0)
+      expect(screen.queryByRole('button', { name: /^Devolver \$/ })).not.toBeInTheDocument()
+      await user.click(efectivo)
+      // Un solo destino, y se pinta como opción (nunca como renglón fijo).
+      expect(screen.getByRole('radio', { name: 'Efectivo' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Devolver $700.00 y retirar 7 clases' }))
+      await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+      expect(cuerpo(1)).toMatchObject({ paymentId: 'pay-cash' })
+    })
+
+    it('el importe que tecleó a mano se conserva si todavía cabe; el sugerido es sólo para un campo que nadie tocó', async () => {
+      api.post.mockRejectedValueOnce(cambio())
+      const conTodo = estado({ paquetes: [paquete({ cobros: [CON_SALDO2] })] })
+      api.get.mockResolvedValue({ data: conTodo })
+      const { user } = montarHoja(conTodo)
+      const importe = screen.getByLabelText('Importe a devolver')
+      await user.clear(importe)
+      await user.type(importe, '123.45')
+      await user.click(screen.getByRole('button', { name: 'Devolver $123.45 a saldo a favor y retirar 7 clases' }))
+      await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')
+      await waitFor(() => expect(api.get).toHaveBeenCalled())
+      expect(await screen.findByLabelText('Importe a devolver')).toHaveValue('123.45')
+    })
+
+    it('si lo tecleado ya no cabe, el campo queda vacío (no se rearma con el sugerido)', async () => {
+      api.post.mockRejectedValueOnce(cambio())
+      const menos = estado({ paquetes: [paquete({ cobros: [{ ...CON_SALDO2, quedanVentaCents: 10000 }] })] })
+      api.get.mockResolvedValue({ data: menos })
+      const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [CON_SALDO2] })] }))
+      const importe = screen.getByLabelText('Importe a devolver')
+      await user.clear(importe)
+      await user.type(importe, '500')
+      await user.click(screen.getByRole('button', { name: 'Devolver $500.00 a saldo a favor y retirar 7 clases' }))
+      await screen.findByText('La clienta acaba de usar una clase: revisa el importe.')
+      await waitFor(() => expect(screen.getByText(/le quedan \$100\.00/)).toBeInTheDocument())
+      expect(screen.getByLabelText('Importe a devolver')).toHaveValue('')
     })
   })
 

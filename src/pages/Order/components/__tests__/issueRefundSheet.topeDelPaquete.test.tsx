@@ -150,9 +150,6 @@ describe('IssueRefundSheet · tope sin paquete', () => {
         },
       }),
     )
-  const folio = (topeSinPaqueteCents?: number) => ({
-    data: { puede: {}, caso: null, avisos: [], devolucionesDelFolio: [], paquetes: [], topeSinPaqueteCents },
-  })
 
   async function reembolsar(user: ReturnType<typeof abrir>, monto = '80') {
     await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
@@ -161,42 +158,30 @@ describe('IssueRefundSheet · tope sin paquete', () => {
     await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
   }
 
-  it('si llega PACK_MONEY_RESERVED, vuelve a leer el folio y dice hasta cuánto de esa lectura (no el tope viejo), sin hablar de «por fuera»', async () => {
+  it('si llega PACK_MONEY_RESERVED: el aviso es inmediato y sin cifra, con la liga; se relee el folio, el pago y sus reembolsos, sin pedir el folio a mano', async () => {
     rechazo()
-    get.mockResolvedValue(folio(5000))
-    // $80 cabe en el tope que la pantalla conocía ($85); entre tanto otra devolución lo bajó a $50.
     const user = abrir({ topeSinPaquete: 85, orderHref: '/venues/t/orders/o1', orderId: 'o1' })
     await reembolsar(user)
     await waitFor(() => expect(toast).toHaveBeenCalled())
     const mostrado = toast.mock.calls[0][0]
-    expect(get).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/orders/o1/credit-packs')
-    expect(mostrado.description).toBe(
-      'Ese importe tocaría el dinero del paquete. Por importe puedes devolver hasta $50.00; el paquete se devuelve en la venta, con «Devolver paquete».',
-    )
-    expect(mostrado.description).not.toMatch(/por fuera/)
+    expect(mostrado.description).toBe('Lo del paquete se devuelve en la venta, con «Devolver paquete».')
+    expect(mostrado.description).not.toMatch(/\$|por fuera/)
     expect(mostrado.action.props.children.props.to).toBe('/venues/t/orders/o1')
+    expect(get).not.toHaveBeenCalled()
+    for (const queryKey of [
+      ['creditPackFolio', 'v1', 'o1'],
+      ['payment', 'p1'],
+      ['refunds', 'p1'],
+    ])
+      expect(user.invalidar).toHaveBeenCalledWith({ queryKey })
   })
 
-  it('si la relectura falla (o no hay cuenta), el aviso va sin cifra', async () => {
-    rechazo()
-    get.mockRejectedValue(new Error('Network Error'))
-    const user = abrir({ topeSinPaquete: 85, orderId: 'o1' })
-    await reembolsar(user)
-    await waitFor(() => expect(toast).toHaveBeenCalled())
-    expect(toast.mock.calls[0][0].description).toBe(
-      'Ese importe tocaría el dinero del paquete: el paquete se devuelve en la venta, con «Devolver paquete».',
-    )
-  })
-
-  it('PACK_MONEY_RESERVED sin el tope a la mano: el mismo aviso sin la cifra', async () => {
+  it('PACK_MONEY_RESERVED sin la cuenta a la mano: el mismo aviso, sin cifra', async () => {
     rechazo()
     const user = abrir()
     await reembolsar(user, '500')
     await waitFor(() => expect(toast).toHaveBeenCalled())
-    expect(toast.mock.calls[0][0].description).toBe(
-      'Ese importe tocaría el dinero del paquete: el paquete se devuelve en la venta, con «Devolver paquete».',
-    )
-    expect(get).not.toHaveBeenCalled()
+    expect(toast.mock.calls[0][0].description).toBe('Lo del paquete se devuelve en la venta, con «Devolver paquete».')
   })
 
   it('tras reembolsar, el folio (de donde sale el tope) se vuelve a leer', async () => {

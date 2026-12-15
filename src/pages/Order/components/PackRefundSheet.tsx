@@ -68,7 +68,11 @@ import {
 } from '../paqueteDelFolio'
 
 export type ModoDeLaHoja = 'devolver' | 'devolverMas' | 'porFuera'
-type Eleccion = { cobroId: string; destino: DestinoEfectivo | null }
+type Eleccion = {
+  cobroId: string
+  destino: DestinoEfectivo | null
+  /** Lo que se tecleó a mano (`null`: nadie tocó el campo). */ montoTecleado: string | null
+}
 
 const aTexto = (cents: number) => (cents / 100).toFixed(2)
 const aCentavos = (texto: string): number | null => {
@@ -265,9 +269,10 @@ function Devolver({
   const destinoDe = (c?: CobroDelPaquete): DestinoEfectivo | null =>
     !c || seDevuelveEnLaTerminal(c) ? null : ((c.destinos.find(d => can(d.permisoRequerido)) ?? c.destinos[0])?.destino ?? null)
 
-  // Tras repintar por un rechazo: el cobro que escogió, si sigue ofrecido, y su destino sólo si sigue ofrecido (si no, ninguno).
+  // Tras repintar por un aviso: el cobro que escogió, si sigue ofrecido (si no, NINGUNO: no se escoge otro en silencio), su destino sólo si
+  // sigue ofrecido y lo que tecleó a mano si todavía cabe (si no, el campo vacío). El sugerido es sólo para un campo que nadie tocó.
   const previa = eleccion.current
-  const cobroInicial = cobros.find(c => c.paymentId === previa?.cobroId) ?? cobros[0]
+  const cobroInicial = previa ? cobros.find(c => c.paymentId === previa.cobroId) : cobros[0]
   const destinoInicial = (c?: CobroDelPaquete): DestinoEfectivo | null =>
     !previa
       ? destinoDe(c)
@@ -276,16 +281,23 @@ function Devolver({
         : null
   const [cobroId, setCobroId] = useState(cobroInicial?.paymentId ?? '')
   const [destino, setDestino] = useState(() => destinoInicial(cobroInicial))
-  const [monto, setMonto] = useState(() => inicial(cobroInicial))
+  const [tocado, setTocado] = useState(() => previa?.montoTecleado != null)
+  const [monto, setMonto] = useState(() => {
+    if (previa?.montoTecleado == null) return inicial(cobroInicial)
+    const cents = aCentavos(previa.montoTecleado)
+    return cobroInicial && cents !== null && cents > 0 && cents <= Math.min(cobroInicial.quedanVentaCents, queda)
+      ? previa.montoTecleado
+      : ''
+  })
   useEffect(() => {
-    eleccion.current = { cobroId, destino }
-  }, [cobroId, destino, eleccion])
+    eleccion.current = { cobroId, destino, montoTecleado: tocado ? monto : null }
+  }, [cobroId, destino, tocado, monto, eleccion])
   const cobro = cobros.find(c => c.paymentId === cobroId)
   const elegirCobro = (id: string) => {
     const c = cobros.find(x => x.paymentId === id)
     setCobroId(id)
     setDestino(destinoDe(c))
-    setMonto(inicial(c))
+    if (!tocado) setMonto(inicial(c))
   }
 
   const montoCents = aCentavos(monto)
@@ -406,7 +418,7 @@ function Devolver({
               </div>
             )}
 
-            {cobro && (cobro.destinos.length > 1 || (deLaTerminal && cobro.destinos.length > 0)) && (
+            {cobro && cobro.destinos.length > 0 && (
               <div className="space-y-2">
                 <p className="text-sm font-medium">{t('pack.sheet.to')}</p>
                 <RadioGroup value={destino ?? ''} onValueChange={v => setDestino(v as DestinoEfectivo)}>
@@ -417,12 +429,6 @@ function Devolver({
                     </label>
                   ))}
                 </RadioGroup>
-              </div>
-            )}
-            {cobro && cobro.destinos.length === 1 && !deLaTerminal && (
-              <div className="flex items-center justify-between rounded-lg border border-input px-4 py-3 text-sm">
-                <span className="text-muted-foreground">{t('pack.sheet.to')}</span>
-                <span>{nombreDelDestino(cobro.destinos[0].destino, cobro, t)}</span>
               </div>
             )}
             {sinPermiso && <p className="text-sm text-destructive">{t('pack.sheet.needsPermission')}</p>}
@@ -437,7 +443,10 @@ function Devolver({
                   id={idMonto}
                   inputMode="decimal"
                   value={monto}
-                  onChange={e => setMonto(e.target.value)}
+                  onChange={e => {
+                    setTocado(true)
+                    setMonto(e.target.value)
+                  }}
                   className="h-12 text-base"
                   data-tour="pack-refund-amount"
                 />

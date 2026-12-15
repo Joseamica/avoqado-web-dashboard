@@ -225,6 +225,14 @@ describe('La compra dice de dónde vino', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('«Tienda · folio …» es una liga sólo con orders:read; sin él, texto plano', async () => {
+    permisos.lista = new Set()
+    pintar('es')
+    await screen.findByText('Caro')
+    expect(screen.getAllByText('Tienda · folio W7K3P')).toHaveLength(2)
+    expect(screen.queryByRole('link', { name: 'Tienda · folio W7K3P' })).not.toBeInTheDocument()
+  })
+
   it('una devolución de mostrador (sin origen) se pinta, pero no dice «Tienda»', async () => {
     paquetes.getPurchases.mockResolvedValue({
       data: [{ ...DEVUELTA, origen: undefined }],

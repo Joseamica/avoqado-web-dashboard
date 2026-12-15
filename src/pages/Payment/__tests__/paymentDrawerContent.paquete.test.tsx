@@ -117,6 +117,30 @@ describe('PaymentDrawerContent → IssueRefundSheet · el tope del paquete', () 
     expect(m.folio).toHaveBeenCalledTimes(2)
   })
 
+  it('un 403 al leer el folio (sin orders:read) es «no hay tope conocido»: el máximo de siempre, sin error', async () => {
+    m.items = [PAQUETE]
+    m.folio.mockRejectedValue(Object.assign(new Error('403'), { response: { status: 403 } }))
+    montar()
+    await waitFor(() => expect(m.folio).toHaveBeenCalled())
+    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBeUndefined())
+    expect(m.sheetProps.topeSinPaquete).toBeUndefined()
+  })
+
+  it('una relectura (tras un aviso) dice «cargando»; si ésa falla, «fallo»: nunca el tope viejo', async () => {
+    m.items = [PAQUETE]
+    m.folio.mockResolvedValueOnce({
+      data: { puede: {}, caso: null, avisos: [], devolucionesDelFolio: [], paquetes: [], topeSinPaqueteCents: 8500 },
+    })
+    const client = montar()
+    await waitFor(() => expect(m.sheetProps.topeSinPaquete).toBe(85))
+    let soltar: (e: unknown) => void = () => {}
+    m.folio.mockReturnValueOnce(new Promise((_r, rechazar) => (soltar = rechazar)))
+    void client.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('cargando'))
+    soltar(new Error('Network Error'))
+    await waitFor(() => expect(m.sheetProps.topeSinLeer).toBe('fallo'))
+  })
+
   it('el servidor sin `topeSinPaqueteCents` (sin payments:read o anterior): sin tope y sin «sin leer»', async () => {
     m.items = [PAQUETE]
     m.folio.mockResolvedValue({ data: { puede: {}, caso: null, avisos: [], devolucionesDelFolio: [], paquetes: [] } })

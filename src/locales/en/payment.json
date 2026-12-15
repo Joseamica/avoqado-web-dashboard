@@ -798,8 +798,7 @@
     "errors": {
       "unknown": "We don't know if the refund went through. Trying again in this same window won't duplicate it. If you close it, check this payment's refunds before making another one.",
       "forbidden": "You don't have permission to issue refunds. Ask whoever manages the business.",
-      "packMoneyReserved": "That amount would touch the pack's money. By amount you can refund up to {{max}}; the pack is refunded on the order, with «Refund pack».",
-      "packMoneyReservedNoMax": "That amount would touch the pack's money: the pack is refunded on the order, with «Refund pack»."
+      "packMoneyReserved": "The pack is refunded on the order, with «Refund pack»."
     },
     "packCap": {
       "loading": "Reading how much can be refunded without touching the pack…",

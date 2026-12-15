@@ -163,7 +163,18 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const folioQuery = useEstadoDelPaquete(venueId, hayPaquete ? (payment?.order?.id ?? '') : '')
   const folioDelPaquete = folioQuery.data
   // Mientras el tope del paquete se lee (o si no se pudo), «por importe» no enseña un máximo que no es.
-  const topeSinLeer: 'cargando' | 'fallo' | undefined = !hayPaquete || folioDelPaquete ? undefined : folioQuery.isError ? 'fallo' : 'cargando'
+  // Una relectura (tras un aviso) también cuenta como «leyendo», y si falla, «fallo»: nunca el tope viejo. Un 403 (sin orders:read) es «no hay
+  // tope conocido»: el máximo de siempre (el servidor lo guarda), sin error.
+  const folioSinPermiso = (folioQuery.error as { response?: { status?: number } } | null)?.response?.status === 403
+  const topeSinLeer: 'cargando' | 'fallo' | undefined = !hayPaquete || folioSinPermiso
+    ? undefined
+    : folioQuery.isFetching
+      ? 'cargando'
+      : folioQuery.isError
+        ? 'fallo'
+        : folioDelPaquete
+          ? undefined
+          : 'cargando'
 
   if (!payment && !isLoading && falloDeCarga(paymentQuery)) {
     return (

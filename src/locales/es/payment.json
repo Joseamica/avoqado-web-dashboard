@@ -796,8 +796,7 @@
     "errors": {
       "unknown": "No supimos si se emitió el reembolso. Si lo intentas otra vez en esta misma ventana, no se duplica. Si la cierras, revisa los reembolsos de este pago antes de hacer otro.",
       "forbidden": "No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio.",
-      "packMoneyReserved": "Ese importe tocaría el dinero del paquete. Por importe puedes devolver hasta {{max}}; el paquete se devuelve en la venta, con «Devolver paquete».",
-      "packMoneyReservedNoMax": "Ese importe tocaría el dinero del paquete: el paquete se devuelve en la venta, con «Devolver paquete»."
+      "packMoneyReserved": "Lo del paquete se devuelve en la venta, con «Devolver paquete»."
     },
     "packCap": {
       "loading": "Leyendo cuánto se puede devolver sin tocar el paquete…",

@@ -85,7 +85,8 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
     if (absorber && (absorber.faltanteCents !== faltanteDeAhora || absorber.evidencia !== evidenciaDeAhora)) setAbsorber(null)
   }, [faltanteDeAhora, evidenciaDeAhora, retirar, retirarSigueVivo, absorber, enVuelo])
 
-  if (!estado || (!estado.caso && estado.avisos.length === 0 && !estado.absorcion)) return null
+  // Una confirmación con su petición en camino no se desmonta porque el caso ya no esté.
+  if (!estado || (!estado.caso && estado.avisos.length === 0 && !estado.absorcion && !enVuelo)) return null
   const { caso, puede } = estado
   const vivos = estado.paquetes.filter(estaVivo)
   const irAlPaquete = () => {

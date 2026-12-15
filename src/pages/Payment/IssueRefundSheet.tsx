@@ -26,7 +26,7 @@ import { Link } from 'react-router-dom'
 import { textoDelServidorEnIdioma } from '@/pages/GiftCards/giftCardText'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
-import { getPaqueteDelFolio, paqueteDelFolioKey } from '@/services/creditPackFolio.service'
+import { paqueteDelFolioKey } from '@/services/creditPackFolio.service'
 import { lineRefundAmount, type RefundableItem } from './refundAmount'
 import { cabeEnCentavos, propinaMarcadaPorDefecto, propinaQueCabe } from './refundTip'
 
@@ -258,49 +258,36 @@ export function IssueRefundSheet({
       const sinConfirmar = delServidor === undefined && quedoEnDuda(err)
       const codigo = err?.response?.data?.code
       const irAlPedido: string | undefined = codigo === 'ONLINE_ORDER_REFUND_VIA_ONLINE_ORDERS' || codigo === 'PACK_MONEY_RESERVED' ? orderHref : undefined
-      // El dinero del paquete está apartado: dice hasta cuánto sí se puede por importe y a dónde ir (nunca «por fuera» en un cobro en efectivo).
-      // La cifra sale sólo de una lectura NUEVA del folio; sin ella, el texto va sin cifra.
-      const textoDelDineroDelPaquete = (max: number | undefined) =>
-        max != null
-          ? t('refund.errors.packMoneyReserved', {
-              max: Currency(max),
-              defaultValue: 'Ese importe tocaría el dinero del paquete. Por importe puedes devolver hasta {{max}}; el paquete se devuelve en la venta, con «Devolver paquete».',
-            })
-          : t('refund.errors.packMoneyReservedNoMax', {
-              defaultValue: 'Ese importe tocaría el dinero del paquete: el paquete se devuelve en la venta, con «Devolver paquete».',
-            })
       const irAlPedidoTexto = t('refund.goToOrder', { defaultValue: 'Ver la cuenta' })
-      const avisar = (maxDelPaquete?: number) =>
-        toast({
-          title: sinConfirmar
-            ? t('refund.errorUnknownTitle', { defaultValue: 'Reembolso sin confirmar' })
-            : t('refund.error', { defaultValue: 'No se pudo emitir el reembolso' }),
-          // Los rechazos de tarjetas de regalo llegan en español con su `code`: con el panel en otro idioma, su traducción.
-          description: (codigo === 'PACK_MONEY_RESERVED' ? textoDelDineroDelPaquete(maxDelPaquete) : undefined) ?? delServidor ?? (sinConfirmar
-            ? t('refund.errors.unknown', { defaultValue: 'No supimos si se emitió el reembolso. Si lo intentas otra vez en esta misma ventana, no se duplica. Si la cierras, revisa los reembolsos de este pago antes de hacer otro.' })
-            : err?.response?.status === 403
-              ? t('refund.errors.forbidden', { defaultValue: 'No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio.' })
-              : err?.response?.data?.message || err?.message),
-          variant: 'destructive',
-          // El Toaster vive dentro del router (root.tsx): la liga funciona.
-          action: irAlPedido ? (
-            <ToastAction altText={irAlPedidoTexto} asChild>
-              <Link to={irAlPedido}>{irAlPedidoTexto}</Link>
-            </ToastAction>
-          ) : undefined,
-        })
-      if (codigo === 'PACK_MONEY_RESERVED' && orderId) {
-        // El tope que tenía la pantalla ya no vale: se vuelve a leer el folio (también para la pantalla) y la cifra sale de esa lectura.
-        void queryClient
-          .fetchQuery({ queryKey: paqueteDelFolioKey(venueId, orderId), queryFn: () => getPaqueteDelFolio(venueId, orderId), staleTime: 0 })
-          .then(
-            folio => (folio.topeSinPaqueteCents != null ? topeConPropina(folio.topeSinPaqueteCents / 100) : undefined),
-            () => undefined,
-          )
-          .then(avisar)
-        return
+      toast({
+        title: sinConfirmar
+          ? t('refund.errorUnknownTitle', { defaultValue: 'Reembolso sin confirmar' })
+          : t('refund.error', { defaultValue: 'No se pudo emitir el reembolso' }),
+        // Los rechazos de tarjetas de regalo llegan en español con su `code`: con el panel en otro idioma, su traducción.
+        // El dinero del paquete está apartado: el aviso es inmediato y SIN cifra (un tope calculado aquí mezclaría saldos viejos).
+        description: (codigo === 'PACK_MONEY_RESERVED'
+          ? t('refund.errors.packMoneyReserved', { defaultValue: 'Lo del paquete se devuelve en la venta, con «Devolver paquete».' })
+          : undefined) ?? delServidor ?? (sinConfirmar
+          ? t('refund.errors.unknown', { defaultValue: 'No supimos si se emitió el reembolso. Si lo intentas otra vez en esta misma ventana, no se duplica. Si la cierras, revisa los reembolsos de este pago antes de hacer otro.' })
+          : err?.response?.status === 403
+            ? t('refund.errors.forbidden', { defaultValue: 'No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio.' })
+            : err?.response?.data?.message || err?.message),
+        variant: 'destructive',
+        // El Toaster vive dentro del router (root.tsx): la liga funciona.
+        action: irAlPedido ? (
+          <ToastAction altText={irAlPedidoTexto} asChild>
+            <Link to={irAlPedido}>{irAlPedidoTexto}</Link>
+          </ToastAction>
+        ) : undefined,
+      })
+      if (codigo === 'PACK_MONEY_RESERVED') {
+        // Los números de la pantalla (el tope del folio y los saldos del pago) ya no valen: se vuelven a leer y la hoja enseña «Leyendo…»
+        // hasta tener el máximo de ahora.
+        queryClient.invalidateQueries({ queryKey: ['payment', paymentId] })
+        queryClient.invalidateQueries({ queryKey: ['refunds', paymentId] })
+        queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
+        if (orderId) queryClient.invalidateQueries({ queryKey: paqueteDelFolioKey(venueId, orderId) })
       }
-      avisar()
     },
   })
 

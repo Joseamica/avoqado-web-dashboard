@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import type { CreditPackPurchase } from '@/types/creditPack'
 import { Currency } from '@/utils/currency'
@@ -14,6 +15,7 @@ import { useVenueDateTime } from '@/utils/datetime'
  */
 export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase, 'origen' | 'devolucion'> }) {
   const { t, i18n } = useTranslation('creditPacks')
+  const { can } = useAccess()
   const { fullBasePath } = useCurrentVenue()
   const { formatDate } = useVenueDateTime()
   const { origen, devolucion } = purchase
@@ -44,9 +46,14 @@ export function PurchaseOrigin({ purchase }: { purchase: Pick<CreditPackPurchase
     <div className="space-y-0.5 text-xs text-muted-foreground">
       {origen && (
         <div>
-          <Link to={`${fullBasePath}/orders/${origen.orderId}`} className="underline underline-offset-2 hover:text-foreground">
-            {t('origin.store', { folio: origen.folio })}
-          </Link>
+          {/* La liga lleva a una venta: sin orders:read, el texto va solo. */}
+          {can('orders:read') ? (
+            <Link to={`${fullBasePath}/orders/${origen.orderId}`} className="underline underline-offset-2 hover:text-foreground">
+              {t('origin.store', { folio: origen.folio })}
+            </Link>
+          ) : (
+            t('origin.store', { folio: origen.folio })
+          )}
         </div>
       )}
       {returned && <div>{returned}</div>}
