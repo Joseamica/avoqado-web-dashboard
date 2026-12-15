@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/api'
-import { cancelVenuePlan, createPlanCheckoutSession, downgradeVenueToFree, getBillingPortalUrl } from '@/services/features.service'
+import {
+  cancelVenuePlan,
+  createPlanCheckoutSession,
+  downgradeVenueToFree,
+  getBillingPortalUrl,
+  getVenueSeatStatus,
+} from '@/services/features.service'
 
 vi.mock('@/api', () => ({ default: { post: vi.fn(), get: vi.fn() } }))
 
@@ -49,5 +55,13 @@ describe('el checkout de «Tu plan» y el portal mandan sólo lo que traen', () 
     const regreso = 'https://dashboard.example.com/venues/x/settings/billing/subscriptions?portal=tarjeta'
     await getBillingPortalUrl('v1', { flujo: 'PONER_TARJETA', returnUrl: regreso })
     expect(api.post).toHaveBeenLastCalledWith('/api/v1/dashboard/venues/v1/billing-portal', { returnUrl: regreso, flujo: 'PONER_TARJETA' })
+  })
+})
+
+describe('la lectura del cupo tiene tope (Codex c14 #1)', () => {
+  it('pide el cupo con un tope de 15 s: una lectura colgada no se queda como la vigente', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { data: { allowed: true } } } as never)
+    await getVenueSeatStatus('v1')
+    expect(api.get).toHaveBeenCalledWith('/api/v1/dashboard/venues/v1/plan/seat-status', { timeout: 15_000 })
   })
 })
