@@ -4,7 +4,7 @@
  * ficha como en develop, pero sólo lo que la persona puede editar (parada tras Codex r14). El logo y la portada se guardan solos, cada uno con
  * su botón, y «Guardar» ya no los manda (parada tras Codex r19, regla del mercado).
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   logo: '' as string,
   correo: 'sucursal@correo.mx' as string,
   sitio: '' as string,
+  latitud: null as number | null,
   lecturaColgada: false,
   lecturaEnEspera: false,
   soltarLectura: null as null | (() => void),
@@ -56,6 +57,7 @@ function leer() {
       logo: h.logo,
       heroImageUrl: h.portada,
       primaryColor: '#111111',
+      latitude: h.latitud,
     },
   }
 }
@@ -136,6 +138,8 @@ beforeEach(() => {
   h.subidaLista = null
   h.lecturas = 0
   h.correo = 'sucursal@correo.mx'
+  h.latitud = null
+  onlineManager.setOnline(true)
   h.lecturaColgada = false
   h.lecturaEnEspera = false
   h.soltarLectura = null
@@ -438,16 +442,97 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(cuerpo(0)).toEqual({ heroImageUrl: 'https://x/h.png' })
   })
 
-  it('🔴 respuesta perdida al guardar la portada: sale el error y la pantalla relee lo que de verdad quedó', async () => {
+  // Codex r20 #1: sin respuesta se le pregunta al SERVIDOR; si ya la tiene, quedó guardada (y la vista previa no dice «Todavía no se guarda»).
+  it('🔴 respuesta perdida al guardar la portada que SÍ quedó: sale «Portada guardada» y la vista previa se va', async () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
-    await userEvent.type(screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg'), 'https://x/b.png')
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
     h.put.mockImplementationOnce(async () => {
-      h.portada = 'https://x/b.png' // el SERVIDOR sí la guardó
+      h.portada = 'https://x/imagen-nueva.png' // el SERVIDOR sí la guardó
       throw new Error('Network Error') // y la respuesta no llegó
     })
-    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.saveUrl' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
+    await act(async () => h.subidaLista!())
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.heroSavedTitle' })))
+    await waitFor(() => expect(screen.queryByText('edit.helpers.heroPending')).toBeNull())
+    expect(container.querySelector('img[src="https://x/imagen-nueva.png"]')).not.toBeNull()
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
+  })
+
+  it('🔴 respuesta perdida y la portada NO quedó: sale el error y la vista previa se queda para volver a intentar', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
+    h.put.mockImplementationOnce(async () => {
+      throw new Error('Network Error')
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
+    await act(async () => h.subidaLista!())
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
-    await waitFor(() => expect(container.querySelector('img[src="https://x/b.png"]')).not.toBeNull())
+    expect(screen.getByText('edit.helpers.heroPending')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'edit.actions.saveHero' })).toBeEnabled())
+  })
+
+  // Codex r20 #2: sin red no se queda esperando para mandarse al volver: falla y lo dice.
+  it('🔴 sin red, «Quitar» el logo no se queda esperando: sale el error y el botón vuelve', async () => {
+    h.logo = 'https://x/logo.png'
+    await abrir(['venues:read', 'venues:edit-info'])
+    onlineManager.setOnline(false)
+    h.put.mockImplementationOnce(async () => {
+      throw new Error('Network Error')
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.removeLogo.confirm' }))
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'remove' })).toBeEnabled())
+    expect(screen.getByAltText('edit.logoAlt')).toBeInTheDocument()
+  })
+
+  // Codex r20 #3: tras guardar, la ficha queda como en el SERVIDOR (aunque la lectura sea idéntica) y no guarda un dato viejo como pendiente.
+  it('🔴 borrar la latitud y guardar: la ficha vuelve a lo que tiene el SERVIDOR y «Guardar» se apaga', async () => {
+    h.latitud = 19.4
+    await abrir(['venues:read', 'venues:edit-info'])
+    const latitud = screen.getByRole('spinbutton', { name: 'edit.labels.latitude' }) as HTMLInputElement
+    await waitFor(() => expect(latitud.value).toBe('19.4'))
+    await userEvent.clear(latitud)
+    await waitFor(() => expect(h.acciones!.isDirty).toBe(true))
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(latitud.value).toBe('19.4'))
+    await waitFor(() => expect(h.acciones!.isDirty).toBe(false))
+  })
+
+  it('🔴 si el DUEÑO cambia el sitio justo después de que esta ficha lo guardó, el siguiente «Guardar» no regresa el de esta ficha', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const sitio = screen.getByPlaceholderText('edit.placeholders.website') as HTMLInputElement
+    await userEvent.type(sitio, 'https://mio.mx')
+    h.put.mockImplementationOnce(async () => {
+      h.sitio = 'https://dueno.mx' // se guardó el de esta ficha y el DUEÑO lo cambió antes de la relectura
+      return { data: {} }
+    })
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(sitio.value).toBe('https://dueno.mx'))
+    const tel = screen.getByLabelText('telefono')
+    await userEvent.clear(tel)
+    await userEvent.type(tel, '5599998888')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).toMatchObject({ phone: '5599998888', website: 'https://dueno.mx' })
+  })
+
+  // Codex r20 #4: si le quitan el permiso con la ventana abierta, el botón de confirmar se apaga.
+  it('🔴 sin el permiso, con la ventana de «Quitar» abierta, confirmar va apagado y no manda nada', async () => {
+    h.logo = 'https://x/logo.png'
+    const { qc } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    const confirmar = await screen.findByRole('button', { name: 'edit.removeLogo.confirm' })
+    h.permisos = ['venues:read'] // el DUEÑO le quita la casilla y el panel vuelve a pintar (aquí, porque la ficha se relee con otro dato)
+    h.sitio = 'https://otro.mx'
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['get-venue-data', 'v1'] })
+    })
+    await waitFor(() => expect(confirmar).toBeDisabled())
+    expect(h.put).not.toHaveBeenCalled()
   })
 
   it('🔴 si la liga de la imagen no llega, sale el error, no se manda nada y se puede volver a intentar', async () => {

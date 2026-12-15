@@ -21,7 +21,7 @@ import { Slider } from '@/components/ui/slider'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { ArrowLeft, ZoomIn, ZoomOut, RotateCcw, RotateCw } from 'lucide-react'
@@ -85,10 +85,20 @@ function useGuardarImagen(
   const enCamino = useRef(false)
   const clave = ['get-venue-data', venueId]
   const mutacion = useMutation({
+    // Codex r20 #2: sin red no se queda esperando callado para mandarse al volver; falla y lo dice.
+    networkMode: 'always',
     mutationFn: async (valor: string | null) => {
       // Una lectura vieja que siga en camino no regresa la imagen anterior después de guardar la nueva (onSettled relee).
       await queryClient.cancelQueries({ queryKey: clave })
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, { [campo]: valor })
+      try {
+        await api.put(`/api/v1/dashboard/venues/${venueId}`, { [campo]: valor })
+      } catch (error: any) {
+        // Codex r20 #1: sin respuesta (no un rechazo), se pregunta al SERVIDOR; si ya la tiene, quedó guardada.
+        if (error?.response || !onlineManager.isOnline()) throw error
+        await queryClient.refetchQueries({ queryKey: clave })
+        const leida = queryClient.getQueryData<Record<string, unknown>>(clave)
+        if (!leida || (leida[campo] || null) !== valor) throw error
+      }
       return valor
     },
     onSuccess: valor => {
@@ -172,17 +182,17 @@ export default function ContactImages() {
     },
   })
 
+  // Lo último que la ficha tomó del SERVIDOR (sin imágenes).
+  const ultimaLectura = useRef<string | null>(null)
   useEffect(() => {
     if (!venue) return
-    // Como en develop, la lectura pone la ficha al día. Lo que la persona escribió aquí y aún no guarda no se pierde si la ficha se relee
-    // (tras guardar una imagen, o porque otra persona cambió otra cosa): sólo lo que no tocó toma el valor leído.
+    // Como en develop, la lectura pone la ficha al día. Una lectura que sólo trae otra imagen (se guardan aparte) no toca lo que la persona
+    // está escribiendo (Codex r20 #3: conservar lo escrito en cualquier otra lectura volvía a mandar un dato viejo).
     const leido = valoresLeidos(venue)
-    const base = form.formState.defaultValues ?? {}
-    const ahora = form.getValues()
+    const llave = JSON.stringify(leido)
+    if (llave === ultimaLectura.current) return
+    ultimaLectura.current = llave
     form.reset(leido)
-    for (const k of Object.keys(leido) as (keyof ContactImagesFormValues)[]) {
-      if (ahora[k] !== base[k] && ahora[k] !== leido[k]) form.setValue(k, ahora[k] as never, { shouldDirty: true })
-    }
   }, [venue, form])
 
   const errorDeImagen = (error: any) =>
@@ -195,7 +205,7 @@ export default function ContactImages() {
     guardada: () =>
       toast({
         title: t('edit.toast.logoSavedTitle', { defaultValue: 'Logo guardado' }),
-        description: t('edit.toast.logoSavedDesc', { defaultValue: 'Ya sale en tus tickets y en tu página de reservas.' }),
+        description: t('edit.toast.logoSavedDesc', { defaultValue: 'Ya sale en tus tickets.' }),
       }),
     quitada: () =>
       toast({
@@ -348,7 +358,17 @@ export default function ContactImages() {
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
       })
-      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
+      // Tras guardar, la ficha queda como en el SERVIDOR aunque la lectura sea idéntica (un dato que no se guarda regresa), y sólo si de verdad
+      // llegó una lectura nueva (Codex r20 #3).
+      const clave = ['get-venue-data', venueId]
+      const desde = Date.now()
+      queryClient.invalidateQueries({ queryKey: clave }).then(() => {
+        const estado = queryClient.getQueryState(clave)
+        if (!estado?.data || estado.dataUpdatedAt < desde) return
+        const leido = valoresLeidos(estado.data)
+        ultimaLectura.current = JSON.stringify(leido)
+        formRef.current.reset(leido)
+      })
     },
     onError: (error: any) => {
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
@@ -439,6 +459,7 @@ export default function ContactImages() {
 
   const handleFileRemove = () => setPorQuitar('logo')
   const confirmarQuitar = () => {
+    if (!canEdit) return setPorQuitar(null) // Codex r20 #4: le quitaron el permiso con la ventana abierta
     if (porQuitar === 'logo') guardarLogo.guardar(null)
     if (porQuitar === 'portada') guardarPortada.guardar(null)
     setPorQuitar(null)
@@ -950,7 +971,7 @@ export default function ContactImages() {
               <AlertDialogDescription>
                 {porQuitar === 'logo'
                   ? t('edit.removeLogo.desc', {
-                      defaultValue: 'Dejará de salir en tus tickets y en tu página de reservas. Para volver a ponerlo tendrás que subirlo otra vez.',
+                      defaultValue: 'Dejará de salir en tus tickets. Para volver a ponerlo tendrás que subirlo otra vez.',
                     })
                   : t('edit.removeHero.desc', {
                       defaultValue: 'Tu página de reservas dejará de mostrarla. Para volver a ponerla tendrás que subirla otra vez.',
@@ -959,7 +980,7 @@ export default function ContactImages() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}</AlertDialogCancel>
-              <AlertDialogAction onClick={confirmarQuitar}>
+              <AlertDialogAction onClick={confirmarQuitar} disabled={!canEdit}>
                 {porQuitar === 'logo'
                   ? t('edit.removeLogo.confirm', { defaultValue: 'Quitar logo' })
                   : t('edit.removeHero.confirm', { defaultValue: 'Quitar portada' })}

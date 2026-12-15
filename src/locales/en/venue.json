@@ -607,7 +607,7 @@
     },
     "removeLogo": {
       "title": "Remove the logo?",
-      "desc": "It will no longer show on your receipts or your booking page. To put it back you'll have to upload it again.",
+      "desc": "It will no longer show on your receipts. To put it back you'll have to upload it again.",
       "confirm": "Remove logo"
     },
     "removeHero": {
@@ -620,7 +620,7 @@
     },
     "toast": {
       "logoSavedTitle": "Logo saved",
-      "logoSavedDesc": "It now shows on your receipts and your booking page.",
+      "logoSavedDesc": "It now shows on your receipts.",
       "heroSavedTitle": "Cover photo saved",
       "heroSavedDesc": "It now shows on your booking page.",
       "heroRemovedTitle": "Cover photo removed",

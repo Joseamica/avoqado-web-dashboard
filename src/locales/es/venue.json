@@ -607,7 +607,7 @@
     },
     "removeLogo": {
       "title": "¿Quitar el logo?",
-      "desc": "Dejará de salir en tus tickets y en tu página de reservas. Para volver a ponerlo tendrás que subirlo otra vez.",
+      "desc": "Dejará de salir en tus tickets. Para volver a ponerlo tendrás que subirlo otra vez.",
       "confirm": "Quitar logo"
     },
     "removeHero": {
@@ -620,7 +620,7 @@
     },
     "toast": {
       "logoSavedTitle": "Logo guardado",
-      "logoSavedDesc": "Ya sale en tus tickets y en tu página de reservas.",
+      "logoSavedDesc": "Ya sale en tus tickets.",
       "heroSavedTitle": "Portada guardada",
       "heroSavedDesc": "Ya sale en tu página de reservas.",
       "heroRemovedTitle": "Portada quitada",
