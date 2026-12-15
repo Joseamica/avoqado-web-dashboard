@@ -339,6 +339,16 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'remove' })).toBeEnabled())
   })
 
+  // Codex r19 #3: la coordenada se queda en los 8 decimales que guarda el SERVIDOR (con 9 se quedaba en pantalla y «Guardar» seguía prendido).
+  it('🔴 una latitud con más de 8 decimales se redondea a los 8 que guarda el SERVIDOR', async () => {
+    await abrir(['venues:read', 'venues:edit-info'])
+    const latitud = screen.getByRole('spinbutton', { name: 'edit.labels.latitude' }) as HTMLInputElement
+    await userEvent.type(latitud, '19.123456781')
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalled())
+    expect(cuerpo(0)).toMatchObject({ latitude: 19.12345678 })
+  })
+
   // Codex r11 #2: si la imagen sube pero su liga no llega, «Guardar» y «Cancelar» no se quedan apagados.
   it('🔴 si la liga de la portada no llega, «Guardar» y «Cancelar» vuelven a prenderse', async () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])

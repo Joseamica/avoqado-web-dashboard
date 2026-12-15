@@ -68,6 +68,9 @@ const valoresLeidos = (venue: any): ContactImagesFormValues => ({
   longitude: venue?.longitude != null && venue.longitude !== '' ? Number(venue.longitude) : null,
 })
 
+/** Codex r19 #3: el SERVIDOR guarda 8 decimales (`Decimal(11,8)`); con más, la ficha se quedaba con un valor que nunca se guarda. */
+const redondearCoordenada = (texto: string) => Number(parseFloat(texto).toFixed(8))
+
 function ContactImagesSkeleton() {
   return (
     <div className="container mx-auto pt-6 pb-20 px-3 md:px-4 grow overflow-auto">
@@ -659,7 +662,7 @@ export default function ContactImages() {
                             placeholder={t('edit.placeholders.latitude', { defaultValue: '19.432608' })}
                             {...field}
                             value={field.value ?? ''}
-                            onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : null)}
+                            onChange={e => field.onChange(e.target.value ? redondearCoordenada(e.target.value) : null)}
                           />
                         </FormControl>
                         <FormMessage />
@@ -680,7 +683,7 @@ export default function ContactImages() {
                             placeholder={t('edit.placeholders.longitude', { defaultValue: '-99.133209' })}
                             {...field}
                             value={field.value ?? ''}
-                            onChange={e => field.onChange(e.target.value ? parseFloat(e.target.value) : null)}
+                            onChange={e => field.onChange(e.target.value ? redondearCoordenada(e.target.value) : null)}
                           />
                         </FormControl>
                         <FormMessage />

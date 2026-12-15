@@ -854,7 +854,8 @@ export function createVenueRoutes(): RouteObject[] {
                 // el que se edita en Clientes.
                 {
                   path: 'privacy',
-                  element: <PermissionProtectedRoute permission="marketing:manage" />,
+                  // hz:a3cf9914:D31 (Codex r19 #4): la página lee el aviso con marketing:read y lo edita con marketing:manage.
+                  element: <PermissionProtectedRoute permissions={['marketing:read', 'marketing:manage']} requireAll />,
                   children: [{ index: true, element: <VenuePrivacyNotice /> }],
                 },
                 // Datos fiscales del venue como receptor de las facturas de Avoqado — más

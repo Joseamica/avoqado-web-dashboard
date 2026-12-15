@@ -157,8 +157,9 @@ export default function VenueEditLayout() {
                   } satisfies NavTabItem,
                 ]
               : []),
-            // El aviso de privacidad del negocio: mismo permiso con el que se edita en Clientes (la ruta también lo exige).
-            ...(can('marketing:manage')
+            // El aviso de privacidad del negocio: mismo permiso con el que se edita en Clientes (la ruta también lo exige). D31 (Codex r19 #4):
+            // también el de leerlo, que es con el que la página lo carga.
+            ...(can('marketing:manage') && can('marketing:read')
               ? [
                   {
                     to: `${fullBasePath}/settings/local/privacy`,
