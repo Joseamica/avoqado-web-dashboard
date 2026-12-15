@@ -43,13 +43,14 @@ describe('PaquetesQueDejanDeVenderse', () => {
       paquete('Sólo Spinning', true, ['spinning']),
       paquete('Viejo de Yoga', false, ['yoga']),
       paquete('Yoga y Box', true, ['yoga', 'box'], ['box']), // ya no se vende por Box (Codex D5 r2 #6)
+      paquete('Yoga ya apagada', true, ['zumba', 'yoga'], ['yoga']), // Yoga ya guardada apagada (Codex D5 r3 #3)
     ])
   })
 
   it('apagado: nombra sólo los paquetes a la venta que la incluyen', async () => {
     pintar(false)
     expect(await screen.findByText(/notSold\.whenOff:1:«Yoga y Spinning»/)).toBeInTheDocument()
-    expect(screen.queryByText(/Sólo Spinning|Viejo de Yoga|Yoga y Box/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Sólo Spinning|Viejo de Yoga|Yoga y Box|Yoga ya apagada/)).not.toBeInTheDocument()
   })
 
   it('prendido: no consulta ni dice nada', () => {
@@ -62,5 +63,17 @@ describe('PaquetesQueDejanDeVenderse', () => {
     expect(es.notSold.whenOff_one).toContain('{{paquetes}}')
     expect(es.notSold.whenOff_other).toContain('{{count}}')
     expect(es.notSold.detail).toContain('{{clases}}')
+  })
+})
+
+describe('soloEnCaja', () => {
+  it('nombra las clases no «Disponible» que sí aceptan paquetes; la que ya no acepta, no', async () => {
+    const { soloEnCaja } = await import('../paqueteVendible')
+    const items = [
+      { productId: 'a', product: { name: 'Yoga', active: false, allowCreditRedemption: true, deletedAt: null } },
+      { productId: 'b', product: { name: 'Box', active: false, allowCreditRedemption: false, deletedAt: null } },
+      { productId: 'c', product: { name: 'Spinning', active: true, allowCreditRedemption: true, deletedAt: null } },
+    ]
+    expect(soloEnCaja({ items } as never)).toEqual(['Yoga'])
   })
 })

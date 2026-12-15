@@ -42,6 +42,7 @@ import { includesNormalized } from '@/lib/utils'
 import CreditPackFormModal from './CreditPackForm'
 import CreditPackPurchasesTab from './CreditPackPurchases'
 import CreditPackTransactionsTab from './CreditPackTransactions'
+import { soloEnCaja } from './paqueteVendible'
 
 // ─── Hash-based tabs ───────────────────────────────────────
 const VALID_TABS = ['packs', 'purchases', 'transactions'] as const
@@ -272,6 +273,20 @@ export default function CreditPacks() {
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
                   {t('notSold.detail', { clases: row.original.clasesSinPaquetes!.map(n => `«${n}»`).join(', ') })}
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {/* Codex D5 r3 #2: si sólo frena una clase no «Disponible», en línea no se vende pero en la caja sí. */}
+            {row.original.active && !(row.original.clasesSinPaquetes?.length ?? 0) && soloEnCaja(row.original).length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Badge variant="outline" className="mt-1 gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
+                    <AlertTriangle className="h-3 w-3" />
+                    {t('notSold.onlyCounterLabel')}
+                  </Badge>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">
+                  {t('notSold.onlyCounterDetail', { clases: soloEnCaja(row.original).map(n => `«${n}»`).join(', ') })}
                 </TooltipContent>
               </Tooltip>
             )}
