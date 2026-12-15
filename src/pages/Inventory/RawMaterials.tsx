@@ -40,6 +40,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { purchaseOrderService, PurchaseOrderStatus } from '@/services/purchaseOrder.service'
+import { confirmadoPorInsumo } from './confirmadoPorInsumo'
 import { AddToAIButton } from '@/components/AddToAIButton'
 import { Currency } from '@/utils/currency'
 import { RawMaterialDialog } from './components/RawMaterialDialog'
@@ -152,26 +153,8 @@ export default function RawMaterials() {
         ],
       })
 
-      // Calculate confirmed stock per raw material
-      const confirmedStockMap = new Map<string, number>()
-
       // response.data is the array of PurchaseOrders (not response.data.data)
-      if (response.data) {
-        for (const po of response.data) {
-          for (const item of po.items) {
-            // Esta pantalla es de INSUMOS. Un renglón de mercancía de reventa no
-            // tiene rawMaterialId, y acumularlo metería todos esos renglones bajo la
-            // clave `undefined`, contaminando el "confirmado" que se muestra aquí.
-            if (!item.rawMaterialId) continue
-            const currentConfirmed = confirmedStockMap.get(item.rawMaterialId) || 0
-            // Prisma Decimals are serialized as strings, convert to numbers
-            const pendingQuantity = Number(item.quantityOrdered) - Number(item.quantityReceived)
-            confirmedStockMap.set(item.rawMaterialId, currentConfirmed + pendingQuantity)
-          }
-        }
-      }
-
-      return confirmedStockMap
+      return confirmadoPorInsumo(response.data ?? [])
     },
     enabled: !!venueId,
   })

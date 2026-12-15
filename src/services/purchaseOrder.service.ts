@@ -164,6 +164,8 @@ export interface PurchaseOrderItem {
   unit: Unit
   /** Unidad de compra congelada ("caja"); null = se compró en unidad base. */
   presentationName?: string | null
+  /** Unidades base (kilos…) por cada presentación, congeladas al comprar: en una caja de peso variable, el estimado. */
+  presentationFactor?: string | number | null
   unitPrice: string // Decimal as string
   total: string // Decimal as string
   receiveStatus: PurchaseOrderItemStatus
