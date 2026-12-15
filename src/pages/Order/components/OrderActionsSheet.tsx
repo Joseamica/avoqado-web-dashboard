@@ -57,13 +57,13 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
       return api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, { recipientEmail })
     },
     onSuccess: () => {
-      toast({ title: t('drawer.toast.receiptSent', { defaultValue: 'Recibo enviado' }) })
+      toast({ title: t('drawer.toast.receiptSent', { defaultValue: 'Ticket enviado' }) })
       onOpenChange(false)
       reset()
     },
     onError: () => {
       toast({
-        title: t('drawer.toast.receiptError', { defaultValue: 'No se pudo enviar el recibo' }),
+        title: t('drawer.toast.receiptError', { defaultValue: 'No se pudo enviar el ticket' }),
         variant: 'destructive',
       })
     },

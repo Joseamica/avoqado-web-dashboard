@@ -41,7 +41,7 @@ function mount(over: Partial<React.ComponentProps<typeof IssueRefundSheet>> = {}
 
 // El botón del pie es el último: la pestaña de arriba se llama igual.
 const next = () => {
-  const botones = screen.getAllByRole('button', { name: 'Reembolsar artículos' })
+  const botones = screen.getAllByRole('button', { name: 'Reembolsar productos' })
   return botones[botones.length - 1]
 }
 
@@ -50,13 +50,13 @@ async function toConfirm(user: ReturnType<typeof userEvent.setup>, names: string
   await user.click(next())
 }
 
-describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () => {
+describe('IssueRefundSheet: casilla propina en el reembolso por productos', () => {
   beforeEach(() => {
     post.mockReset()
     post.mockResolvedValue({ data: {} })
   })
 
-  it('todos los artículos ⇒ marcada, total con propina, manda tipRefundCents', async () => {
+  it('todos los productos ⇒ marcada, total con propina, manda tipRefundCents', async () => {
     const user = userEvent.setup()
     mount()
     await toConfirm(user, ['Café', 'Pan'])
@@ -64,7 +64,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () 
     expect(box).toBeChecked()
     expect(screen.getByText('Reembolso de $159.50')).toBeInTheDocument()
     expect(screen.getByText('Incluye $14.50 de propina')).toBeInTheDocument()
-    expect(screen.getByText('Se devuelve también la propina del cobro.')).toBeInTheDocument()
+    expect(screen.getByText('Se reembolsa también la propina del cobro.')).toBeInTheDocument()
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
     await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
     await waitFor(() => expect(post).toHaveBeenCalled())
@@ -87,7 +87,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () 
     expect(screen.getByRole('checkbox')).not.toBeChecked()
     expect(screen.getByText('Reembolso de $80.00')).toBeInTheDocument()
     expect(screen.getByText('Sin tocar la propina del mesero')).toBeInTheDocument()
-    expect(screen.getByText('Solo se reembolsan los artículos; la propina del mesero queda intacta.')).toBeInTheDocument()
+    expect(screen.getByText('Solo se reembolsan los productos; la propina del mesero queda intacta.')).toBeInTheDocument()
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
     await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
     await waitFor(() => expect(post).toHaveBeenCalled())
@@ -100,7 +100,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () 
     await toConfirm(user, ['Café'])
     await user.click(screen.getByRole('checkbox'))
     expect(screen.getByText('Reembolso de $94.50')).toBeInTheDocument()
-    // vuelve, suma el otro artículo (ahora cubre todo): sigue marcada por su elección
+    // vuelve, suma el otro producto (ahora cubre todo): sigue marcada por su elección
     await user.click(screen.getAllByRole('button')[0])
     await user.click(screen.getByText('Pan'))
     await user.click(next())
@@ -135,7 +135,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () 
     expect(screen.getByText('Reembolso de $145.00')).toBeInTheDocument()
   })
 
-  it('un artículo que pasa de la venta que queda no deja avanzar', async () => {
+  it('un producto que pasa de la venta que queda no deja avanzar', async () => {
     const user = userEvent.setup()
     mount({ remainingSaleAmount: 70 })
     await user.click(screen.getByText('Café'))
@@ -165,7 +165,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () 
     expect(screen.getByRole('button', { name: 'Reembolsar' })).toBeDisabled()
   })
 
-  it('B3 (artículos): $0.33 de artículo cabe en la venta restante de $1.00 − $0.67', async () => {
+  it('B3 (productos): $0.33 de producto cabe en la venta restante de $1.00 − $0.67', async () => {
     const user = userEvent.setup()
     const centavos = [{ id: 'c', productId: 'pc', productName: 'Chicle', quantity: 1, unitPrice: 0.33, total: 0.33 }]
     mount({ orderItems: centavos, paymentTipAmount: 0, remainingTipAmount: 0, maxRefundable: 1 - 0.67, remainingSaleAmount: 1 - 0.67 })
@@ -173,7 +173,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () 
     expect(next()).toBeEnabled()
   })
 
-  it('B4 (artículos): si el total restante no alcanza para venta + propina, la propina se topa y el total NO pasa del tope', async () => {
+  it('B4 (productos): si el total restante no alcanza para venta + propina, la propina se topa y el total NO pasa del tope', async () => {
     const user = userEvent.setup()
     // Acumulado histórico sin filas: quedan $150 del total aunque venta ($145) + propina ($14.50) sumen $159.50.
     mount({ maxRefundable: 150, remainingSaleAmount: 145, remainingTipAmount: 14.5 })
@@ -187,7 +187,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () 
     expect(post.mock.calls[0][1].tipRefundCents).toBe(500)
   })
 
-  it('B4 (artículos): si los artículos ya agotan el total restante, no queda propina que ofrecer (sin casilla, sin tipRefundCents)', async () => {
+  it('B4 (productos): si los productos ya agotan el total restante, no queda propina que ofrecer (sin casilla, sin tipRefundCents)', async () => {
     const user = userEvent.setup()
     mount({ maxRefundable: 145, remainingSaleAmount: 145, remainingTipAmount: 14.5 })
     await toConfirm(user, ['Café', 'Pan'])
@@ -202,7 +202,7 @@ describe('IssueRefundSheet: casilla propina en el reembolso por artículos', () 
 
 // Decisión A (9-oct, IVA C2): con `chargedTotal` la hoja enseña, compara y suma lo COBRADO del renglón, no el bruto.
 // Café $80 −10 % = $72 y Pan $65 −10 % = $58.50: el cobro fue $130.50 de venta + $14.50 de propina.
-describe('IssueRefundSheet: lo que se devuelve por artículo es lo COBRADO (chargedTotal)', () => {
+describe('IssueRefundSheet: lo que se devuelve por producto es lo COBRADO (chargedTotal)', () => {
   const conDescuento = [
     { id: 'a', productId: 'pa', productName: 'Café', quantity: 1, unitPrice: 80, total: 80, chargedTotal: 72 },
     { id: 'b', productId: 'pb', productName: 'Pan', quantity: 1, unitPrice: 65, total: 65, chargedTotal: 58.5 },
@@ -258,7 +258,7 @@ describe('IssueRefundSheet: lo que se devuelve por artículo es lo COBRADO (char
     mount({ ...cobro, orderItems: [{ ...conDescuento[0], trackInventory: true }, conDescuento[1]] })
     await user.click(screen.getByText('Café'))
     await user.click(next())
-    expect(screen.getByText('Seleccionar artículos para reabastecer')).toBeInTheDocument()
+    expect(screen.getByText('Seleccionar productos para reabastecer')).toBeInTheDocument()
     expect(screen.getByText('$72.00')).toBeInTheDocument()
     expect(screen.queryByText('$80.00')).toBeNull()
   })

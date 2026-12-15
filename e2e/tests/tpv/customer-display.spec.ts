@@ -579,7 +579,7 @@ test.describe('Pantalla del cliente — escribir y ver el cambio', () => {
     await preparar(page, { pasos: '5xx-y-no-relee' })
     await abrirDetalle(page)
     const pasos = pasosDelCobro(page)
-    await pasos.getByRole('switch', { name: 'Ofrecer recibo' }).click()
+    await pasos.getByRole('switch', { name: 'Ofrecer ticket' }).click()
     // Con 3 reintentos tardaría ~7 s (> 5 s de espera de la aserción); con `retry: 1`, ~1 s.
     await expect(pasos.getByText('No pudimos cargar los pasos del cobro.')).toBeVisible()
     await expect(pasos.getByRole('switch')).toHaveCount(0)

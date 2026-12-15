@@ -12,7 +12,7 @@
 
   "connectedInfo": {
     "account": "Cuenta Conectada",
-    "businessLocation": "Ubicación del Negocio",
+    "businessLocation": "Ubicación del negocio",
     "lastSync": "Última Sincronización",
     "never": "Nunca",
     "reviewsCount": "{{count}} reseñas sincronizadas",
@@ -49,7 +49,7 @@
     },
     "step4": {
       "title": "4. Selecciona tu ubicación comercial",
-      "description": "Si administras múltiples ubicaciones, elige la de este local"
+      "description": "Si administras múltiples ubicaciones, elige la de esta sucursal"
     }
   },
 
@@ -99,7 +99,7 @@
 
   "reviewRedirect": {
     "title": "Link de reseñas de Google",
-    "description": "Cuando un cliente califica con 5 estrellas en el recibo, lo enviamos a dejar su reseña en Google. Pega el link de tu perfil de Google (Perfil de Empresa → \"Obtener más reseñas\") o solo tu Place ID.",
+    "description": "Cuando un cliente califica con 5 estrellas en el ticket digital, lo enviamos a dejar su reseña en Google. Pega el link de tu perfil de Google (Perfil de Empresa → \"Obtener más reseñas\") o solo tu Place ID.",
     "inputLabel": "Link de Google o Place ID",
     "placeholder": "https://g.page/r/XXXX/review  o  ChIJ...",
     "save": "Guardar",

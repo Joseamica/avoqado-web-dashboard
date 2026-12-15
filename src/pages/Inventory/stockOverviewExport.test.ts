@@ -28,7 +28,7 @@ const fila = (over: Partial<StockOverviewRow>): StockOverviewRow => ({
 describe('physicalRowsToExport', () => {
   it('lleva lo que se ve en la tabla, con números que Excel puede sumar', () => {
     expect(physicalRowsToExport([fila({ minStock: 1 })], t, unit => unit)).toEqual([
-      { Artículo: 'Vestido Charlotte · S', Tipo: 'Producto', SKU: 'VESTIDO-REICH-S', Disponible: 2, Unidad: '', Mínimo: 1, Precio: 5550 },
+      { 'Producto o insumo': 'Vestido Charlotte · S', Tipo: 'Producto', SKU: 'VESTIDO-REICH-S', Disponible: 2, Unidad: '', Mínimo: 1, Precio: 5550 },
     ])
   })
 
@@ -41,7 +41,7 @@ describe('physicalRowsToExport', () => {
   it('un ingrediente lleva su unidad, y lo que no aplica queda vacío en vez de inventarse un 0', () => {
     const ingrediente = fila({ kind: 'ingredient', name: 'Leche', sku: null, unitLabel: 'LITER', stock: 3.5, minStock: null, price: null })
     expect(physicalRowsToExport([ingrediente], t, unit => (unit === 'LITER' ? 'L' : unit))).toEqual([
-      { Artículo: 'Leche', Tipo: 'Ingrediente', SKU: '', Disponible: 3.5, Unidad: 'L', Mínimo: '', Precio: '' },
+      { 'Producto o insumo': 'Leche', Tipo: 'Ingrediente', SKU: '', Disponible: 3.5, Unidad: 'L', Mínimo: '', Precio: '' },
     ])
   })
 
@@ -53,12 +53,12 @@ describe('physicalRowsToExport', () => {
 describe('recipeRowsToExport', () => {
   it('lleva lo que se ve en la pestaña de recetas', () => {
     const receta = { id: 'r1', name: 'Latte', sku: 'LAT', price: '65.50', trackInventory: true, inventoryMethod: 'RECIPE', availableQuantity: '12' } as InventoryProduct
-    expect(recipeRowsToExport([receta], t)).toEqual([{ Artículo: 'Latte', SKU: 'LAT', 'Disponible (teórico)': 12, Precio: 65.5 }])
+    expect(recipeRowsToExport([receta], t)).toEqual([{ 'Producto o insumo': 'Latte', SKU: 'LAT', 'Disponible (teórico)': 12, Precio: 65.5 }])
   })
 
   it('sin SKU ni cantidad no truena', () => {
     const receta = { id: 'r1', name: 'Latte', price: 65, trackInventory: true, availableQuantity: null } as InventoryProduct
-    expect(recipeRowsToExport([receta], t)).toEqual([{ Artículo: 'Latte', SKU: '', 'Disponible (teórico)': 0, Precio: 65 }])
+    expect(recipeRowsToExport([receta], t)).toEqual([{ 'Producto o insumo': 'Latte', SKU: '', 'Disponible (teórico)': 0, Precio: 65 }])
   })
 })
 

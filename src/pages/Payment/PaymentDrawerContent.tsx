@@ -115,7 +115,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
 
   const linkCustomerMutation = useMutation({
     mutationFn: async (customerId: string | null) => {
-      if (!orderIdForCustomer) throw new Error('Este pago no está asociado a una orden')
+      if (!orderIdForCustomer) throw new Error('Este pago no está asociado a una venta')
       const res = await api.put(`/api/v1/dashboard/venues/${venueId}/orders/${orderIdForCustomer}`, { customerId })
       return res.data
     },
@@ -142,7 +142,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     },
     onSuccess: () => {
       toast({
-        title: t('detail.toast.receiptSentTitle', { defaultValue: 'Recibo enviado' }),
+        title: t('detail.toast.receiptSentTitle', { defaultValue: 'Ticket enviado' }),
         description: t('detail.toast.receiptSentDesc', { email, defaultValue: `Enviado a ${email}` }),
       })
       setEmail('')
@@ -150,7 +150,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     },
     onError: () => {
       toast({
-        title: t('detail.toast.receiptErrorTitle', { defaultValue: 'No se pudo enviar el recibo' }),
+        title: t('detail.toast.receiptErrorTitle', { defaultValue: 'No se pudo enviar el ticket' }),
         variant: 'destructive',
       })
     },
@@ -282,7 +282,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           <PopoverTrigger asChild>
             <Button variant="secondary" className="rounded-full px-6 flex-1 h-10 gap-2">
               <Send className="h-4 w-4" />
-              {t('detail.actions.sendReceipt', { defaultValue: 'Enviar recibo' })}
+              {t('detail.actions.sendReceipt', { defaultValue: 'Enviar ticket' })}
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-80" align="start">
@@ -344,7 +344,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   if (!canAttachCustomer) {
                     toast({
                       title: t('customer.noOrder', {
-                        defaultValue: 'Este pago no tiene orden asociada — no se puede agregar cliente',
+                        defaultValue: 'Este pago no tiene venta asociada — no se puede agregar cliente',
                       }),
                     })
                     return
@@ -402,7 +402,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               label={t('detail.fields.merchantAccount', { defaultValue: 'Cuenta comercial' })}
               value={merchantAccountBank ? `${merchantAccountLabel} · ${merchantAccountBank}` : merchantAccountLabel}
             />
-            <InfoLine label={t('detail.fields.method', { defaultValue: 'Método de pago' })} value={methodDisplay} />
+            <InfoLine label={t('detail.fields.method', { defaultValue: 'Forma de pago' })} value={methodDisplay} />
             <InfoLine label={t('detail.fields.device', { defaultValue: 'Dispositivo' })} value={deviceName} />
             <InfoLine label={t('detail.fields.orderSource', { defaultValue: 'Fuente del pedido' })} value={sourceLabel} />
             <InfoLine label={t('detail.fields.attributedTo', { defaultValue: 'Venta atribuida a' })} value={staffName} />
@@ -530,7 +530,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   rel="noopener noreferrer"
                   className="inline-block underline underline-offset-2 text-sm text-foreground hover:text-primary pt-2"
                 >
-                  {t('detail.receiptNumber', { defaultValue: 'Recibo n.º' })} {receiptLabel}
+                  {t('detail.receiptNumber', { defaultValue: 'Ticket n.º' })} {receiptLabel}
                 </a>
               )}
             </div>

@@ -284,13 +284,13 @@ describe('Programa de sellos · qué da sello y qué se regala', () => {
 
   it('muestra el aviso a un negocio sin producto elegido', async () => {
     await pintar(configBase)
-    expect(screen.getByText('Elige qué se regala: hoy se descuenta el artículo más caro de la cuenta')).toBeInTheDocument()
+    expect(screen.getByText('Elige qué se regala: hoy se descuenta el producto más caro de la cuenta')).toBeInTheDocument()
   })
 
   it('el aviso se va cuando ya hay qué regalar', async () => {
     await pintar({ ...configBase, stampRewardProductId: CAFE.id })
     expect(await screen.findByText(CAFE.name)).toBeInTheDocument()
-    expect(screen.queryByText(/hoy se descuenta el artículo más caro/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/hoy se descuenta el producto más caro/)).not.toBeInTheDocument()
     expect(screen.getByText(/Se regala exactamente lo que elijas/)).toBeInTheDocument()
   })
 
@@ -520,7 +520,7 @@ describe('cajas que todavía no aplican la regla (D1b)', () => {
     expect(within(aviso).getByText('POS Android · versión 2.25.60')).toBeInTheDocument()
     expect(within(aviso).getByText('iPad de recepción')).toBeInTheDocument()
     expect(within(aviso).getByText('POS iPad o iPhone · versión 1.15.12')).toBeInTheDocument()
-    expect(within(aviso).getByText(/regalan el artículo más caro de la cuenta/)).toBeInTheDocument()
+    expect(within(aviso).getByText(/regalan el producto más caro de la cuenta/)).toBeInTheDocument()
     expect(within(aviso).getByText(/Actualiza las de Android y Windows a la 2\.25\.70/)).toBeInTheDocument()
     expect(within(aviso).getByText(/En iPad o iPhone todavía no hay una versión/)).toBeInTheDocument()
   })

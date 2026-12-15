@@ -4,10 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  type PurchaseOrderInvoice,
-  type PurchaseOrderInvoiceLine,
-} from '@/services/purchaseOrderInvoice.service'
+import { type PurchaseOrderInvoice, type PurchaseOrderInvoiceLine } from '@/services/purchaseOrderInvoice.service'
 import { Currency } from '@/utils/currency'
 import { InvoiceLineEditor } from './InvoiceLineEditor'
 
@@ -22,9 +19,11 @@ interface Props {
   invoice: PurchaseOrderInvoice
   /** Con permiso de edición: permite identificar renglones pendientes. */
   editable: boolean
+  /** Renglones de la orden con lo pedido en 0 (se cerró lo que faltaba sin que llegara nada, hz:5e629f81:D1). */
+  renglonesEnCero?: ReadonlySet<string>
 }
 
-export function InvoiceLines({ venueId, invoice, editable }: Props) {
+export function InvoiceLines({ venueId, invoice, editable, renglonesEnCero }: Props) {
   const { t } = useTranslation(['purchaseOrders', 'common'])
   const [open, setOpen] = useState(false)
   const lines = invoice.lines ?? []
@@ -44,11 +43,25 @@ export function InvoiceLines({ venueId, invoice, editable }: Props) {
         )}
       </Button>
 
-      {open && (invoice._count?.lines ?? lines.length) > 200 && <p className="text-sm text-muted-foreground">{t('invoices.receipt.tooManyLines', { total: invoice._count?.lines })}</p>}
+      {open && (invoice._count?.lines ?? lines.length) > 200 && (
+        <p className="text-sm text-muted-foreground">{t('invoices.receipt.tooManyLines', { total: invoice._count?.lines })}</p>
+      )}
       {open && (
         <ul className="space-y-2">
           {lines.map(line => (
-            <LineRow key={line.id} venueId={venueId} invoice={invoice} line={line} editable={editable} t={t} />
+            <LineRow
+              key={line.id}
+              venueId={venueId}
+              invoice={invoice}
+              line={line}
+              editable={editable}
+              enCero={
+                !!line.purchaseOrderItemId &&
+                (!!renglonesEnCero?.has(line.purchaseOrderItemId) ||
+                  (line.purchaseOrderItem != null && Number(line.purchaseOrderItem.quantityOrdered) === 0))
+              }
+              t={t}
+            />
           ))}
         </ul>
       )}
@@ -61,12 +74,15 @@ function LineRow({
   invoice,
   line,
   editable,
+  enCero,
   t,
 }: {
   venueId: string
   invoice: PurchaseOrderInvoice
   line: PurchaseOrderInvoiceLine
   editable: boolean
+  /** Ligada a un renglón cerrado en 0: la factura cobra algo que no llegó; la liga se queda como evidencia (Codex r4 #4). */
+  enCero: boolean
   t: (k: string, o?: Record<string, unknown>) => string
 }) {
   const [editing, setEditing] = useState(false)
@@ -85,7 +101,11 @@ function LineRow({
             {Number(line.cantidad)} × {Currency(line.valorUnitarioCents / 100)} = {Currency(line.importeCents / 100)}
           </p>
         </div>
-        {matched ? (
+        {enCero ? (
+          <Badge variant="outline" className="rounded-full">
+            {t('invoices.lines.toReview')}
+          </Badge>
+        ) : matched ? (
           <Badge variant="secondary" className="rounded-full gap-1">
             <Check className="h-3 w-3" />
             {t('invoices.lines.matched')}
@@ -102,7 +122,11 @@ function LineRow({
         )}
       </div>
 
-      {!matched && editable && <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-tour="invoice-identify-line">{t('invoices.receipt.identify')}</Button>}
+      {!matched && editable && (
+        <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-tour="invoice-identify-line">
+          {t('invoices.receipt.identify')}
+        </Button>
+      )}
       {editing && <InvoiceLineEditor venueId={venueId} invoiceId={invoice.id} line={line} onClose={() => setEditing(false)} />}
     </li>
   )

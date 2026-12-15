@@ -2,9 +2,9 @@
   "productTypes": {
     "recommended": "Recomendado",
     "recommendedHint": "Recomendado para tu giro de negocio",
-    "title": "¿Qué tipo de artículo quieres crear?",
+    "title": "¿Qué tipo de producto quieres crear?",
     "description": "Selecciona el tipo que mejor describe lo que quieres vender.",
-    "label": "Tipo de artículo"
+    "label": "Tipo de producto"
   },
   "title": "Gestión de Inventario",
   "subtitle": "Administra materias primas, recetas y niveles de stock",
@@ -103,8 +103,8 @@
       "supplierPriceNoPermission": "Tu puesto no puede cambiar el precio de los proveedores."
     },
     "validation": {
-      "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en este establecimiento",
-      "skuDuplicate": "Ya existe un ingrediente con este SKU en este establecimiento",
+      "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en esta sucursal",
+      "skuDuplicate": "Ya existe un ingrediente con este SKU en esta sucursal",
       "supplierPriceRequired": "Escribe el precio de este proveedor.",
       "supplierPricePositive": "Escribe un precio mayor a $0"
     },
@@ -223,7 +223,7 @@
       "unitChooseCarefully": "Elige bien la unidad: después ya no se puede cambiar.",
       "minimumStock": "La cantidad mínima absoluta que quieres tener en stock. El sistema genera alertas cuando el stock cae por debajo de este nivel.",
       "reorderPoint": "El nivel de stock que activa una orden de compra. Debe ser mayor que el stock mínimo para considerar el tiempo de entrega. Ejemplo: Si el mínimo es 5kg y la entrega toma 3 días, configura el punto de reorden en 10kg.",
-      "maximumStock": "Capacidad máxima de almacenamiento para este ingrediente. Ayuda a prevenir exceso de pedidos y desperdicio. Opcional pero recomendado para items perecederos.",
+      "maximumStock": "Capacidad máxima de almacenamiento para este ingrediente. Ayuda a prevenir exceso de pedidos y desperdicio. Opcional pero recomendado para insumos perecederos.",
       "costPerUnit": "El costo por la unidad de medida que seleccionaste. Por ejemplo, si seleccionaste 'kg', ingresa el costo por kilogramo. Si 'litros', ingresa el costo por litro.",
       "notifyOnLowStock": "Envía notificación por correo y en la app cuando el stock llegue al punto de reorden. La alerta se sigue registrando en el dashboard aunque esté desactivado.",
       "perishable": "Marca esto si el ingrediente tiene fecha de vencimiento o vida útil limitada (carne, lácteos, frutas/verduras). Activa el seguimiento de vencimiento y alertas.",
@@ -334,7 +334,7 @@
       "viewMovements": "Ver Movimientos"
     },
     "stats": {
-      "totalProducts": "Total de Productos",
+      "totalProducts": "Total de productos",
       "lowStock": "Stock Bajo",
       "outOfStock": "Sin Stock",
       "totalValue": "Valor Total de Inventario"
@@ -537,7 +537,7 @@
       "CANCELLED": "Cancelada"
     },
     "items": {
-      "title": "Artículos de la Orden",
+      "title": "Productos de la orden",
       "rawMaterial": "Ingrediente",
       "quantityOrdered": "Cant. Ordenada",
       "quantityReceived": "Cant. Recibida",
@@ -605,7 +605,7 @@
       "title": "Reporte de Rentabilidad",
       "description": "Análisis de rentabilidad por producto",
       "needsReview": "Necesita Revisión",
-      "totalProducts": "Total de Productos",
+      "totalProducts": "Total de productos",
       "avgFoodCost": "Costo de Alimentos Prom %"
     },
     "ingredientUsage": {
@@ -630,7 +630,7 @@
     "valuation": {
       "title": "Valuación de Inventario",
       "description": "Valor actual del stock",
-      "totalItems": "Total de Artículos",
+      "totalItems": "Total de productos",
       "totalValue": "Valor Total",
       "byCategory": "Por Categoría"
     },
@@ -679,7 +679,7 @@
       "printStation": {
         "label": "Imprime en",
         "inheritOption": "Hereda de categoría",
-        "help": "Elige la estación donde saldrá la comanda/ticket de este artículo. Opcional."
+        "help": "Elige la estación donde saldrá la comanda/ticket de este producto. Opcional."
       },
       "modifierGroups": "Grupos Modificadores",
       "selectModifierGroups": "Selecciona grupos modificadores (opcional)",
@@ -718,8 +718,8 @@
     "step2": {
       "title": "Configuración de Inventario",
       "recommendation": "Recomendación",
-      "recommendationEnabled": "Tu venue tiene la gestión de inventario habilitada. ¿Deseas rastrear el inventario para este producto?",
-      "recommendationDisabled": "La gestión de inventario no está habilitada para tu venue. Contacta a soporte para habilitar esta funcionalidad.",
+      "recommendationEnabled": "Tu sucursal tiene la gestión de inventario habilitada. ¿Deseas rastrear el inventario para este producto?",
+      "recommendationDisabled": "La gestión de inventario no está habilitada para tu sucursal. Contacta a soporte para habilitar esta funcionalidad.",
       "recommendationQuantityOnly": "Puedes contar las piezas de este producto. Las recetas son parte del plan {{plan}}.",
       "recommendationError": "No pudimos revisar tu plan. Cierra esta ventana y vuelve a abrirla.",
       "quantityNotAllowedNow": "Ya no puedes contar las piezas de este producto: cambió tu acceso o tu plan. Apaga «Inventario» para guardarlo sin piezas, o pídele el permiso a tu administrador.",
@@ -737,8 +737,8 @@
         "quantity": {
           "title": "Seguimiento de Cantidad",
           "when": "Usar cuando:",
-          "example1": "Vendes productos terminados (artículos de retail, productos pre-empacados)",
-          "example2": "Compras y vendes exactamente el mismo artículo",
+          "example1": "Vendes productos terminados (de retail, pre-empacados)",
+          "example2": "Compras y vendes exactamente el mismo producto",
           "example3": "No hay receta o preparación involucrada",
           "note": "El stock se cuenta directamente. Cada venta deduce 1 unidad."
         },
@@ -752,7 +752,7 @@
         }
       },
       "quantityTracking": "Seguimiento de Cantidad",
-      "quantityTrackingDesc": "Para artículos de retail (joyería, ropa, etc.) - rastrea solo cantidad",
+      "quantityTrackingDesc": "Para productos de retail (joyería, ropa, etc.) - rastrea solo cantidad",
       "recipeBased": "Basado en Recetas",
       "recipeBasedDesc": "Para restaurantes - rastrea ingredientes y calcula costos",
       "premiumBadge": "Premium",
@@ -1148,7 +1148,7 @@
     "errors": {
       "voided": "Este registro de merma se anuló antes y ya no se puede enviar. Cierra la ventana y regístralo de nuevo.",
       "keyReused": "Ya existe un registro con este folio y datos distintos. Cierra la ventana y regístralo de nuevo.",
-      "retryable": "Alguien más estaba moviendo este artículo al mismo tiempo. Intenta de nuevo.",
+      "retryable": "Otra persona estaba cambiando esas existencias al mismo tiempo. Intenta de nuevo.",
       "tooLarge": "La cantidad o su costo es demasiado grande para registrarse.",
       "ambiguous": "No pudimos confirmar si la merma se registró."
     },
@@ -1287,7 +1287,7 @@
     },
     "step1": {
       "title": "La tabla",
-      "description": "Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué artículo o ingrediente<br/>• <b>Proveedor</b> · si hubo uno involucrado<br/>• <b>Coste total</b> · impacto económico del movimiento<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo."
+      "description": "Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué producto o insumo<br/>• <b>Proveedor</b> · si hubo uno involucrado<br/>• <b>Coste total</b> · impacto económico del movimiento<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo."
     },
     "step2": {
       "title": "Filtros para investigar",
@@ -1467,7 +1467,7 @@
     "dailyCap": "Tope de gasto diario (MXN)",
     "dailyCapHelp": "Máximo diario de compras del reorden, con IVA. Vacío = sin tope.",
     "minUrgency": "Urgencia mínima",
-    "minUrgencyHelp": "Solo se re-ordenan ítems con esta urgencia o mayor.",
+    "minUrgencyHelp": "Solo se reordenan insumos con esta urgencia o mayor.",
     "previewTitle": "Esto se re-ordenaría hoy",
     "previewEmpty": "Nada por debajo del punto de reorden ahora mismo.",
     "save": "Guardar",
@@ -1486,8 +1486,8 @@
     "runNowSaveFirst": "Guarda los cambios para poder ejecutar.",
     "runNowBelowMinimum_one": "{{count}} insumo no se pidió: el pedido a su proveedor queda bajo su orden mínima.",
     "runNowBelowMinimum_other": "{{count}} insumos no se pidieron: el pedido a su proveedor queda bajo su orden mínima.",
-    "runNowOverCap_one": "{{count}} artículo quedó fuera por el tope diario.",
-    "runNowOverCap_other": "{{count}} artículos quedaron fuera por el tope diario.",
+    "runNowOverCap_one": "{{count}} insumo quedó fuera por el tope diario.",
+    "runNowOverCap_other": "{{count}} insumos quedaron fuera por el tope diario.",
     "belowSupplierMinimum": "Bajo la orden mínima de {{supplier}}: faltan {{missing}}. No se pide hasta juntarla.",
     "previewDisabled": "El re-orden automático está apagado: esto es lo que se pediría al prenderlo.",
     "previewMore_one": "Y {{count}} insumo más.",
@@ -1561,7 +1561,7 @@
       "sourceVenue": "Sucursal de origen",
       "destinationVenue": "Sucursal de destino",
       "selectVenue": "Selecciona una sucursal",
-      "noCounterpart": "No tienes otra sucursal accesible dentro de esta organización.",
+      "noCounterpart": "No tienes otra sucursal accesible dentro de este negocio.",
       "sourceMaterial": "Insumo de origen",
       "destinationMaterial": "Insumo de destino",
       "selectMaterial": "Selecciona un insumo",
@@ -1754,7 +1754,7 @@
     "title": "Mermas",
     "subtitle": "Todo lo que tu equipo registró como merma: qué, cuánto, por qué y cuánto costó.",
     "info": "«Registrado» es lo que se declaró. «Sin existencia» es la parte que no se pudo descontar porque no había. El costo sale del lote que se descontó; lo que no tiene costo conocido dice «Sin valorar».",
-    "searchPlaceholder": "Buscar por artículo o SKU",
+    "searchPlaceholder": "Buscar por producto, insumo o SKU",
     "dateFilter": "Fecha",
     "dateFilterTitle": "Filtrar por fecha",
     "dateLabels": {
@@ -1773,7 +1773,7 @@
     "clearFilters": "Limpiar filtros",
     "columns": {
       "date": "Fecha",
-      "item": "Artículo",
+      "item": "Producto o insumo",
       "reason": "Motivo",
       "quantity": "Registrado",
       "cost": "Costo",
@@ -1782,7 +1782,7 @@
     },
     "deducted": "{{quantity}} descontados",
     "unrecorded": "{{quantity}} sin existencia",
-    "unknownItem": "Artículo eliminado",
+    "unknownItem": "Producto o insumo eliminado",
     "cost": {
       "partial": "Parcial: una parte no tiene costo conocido",
       "unvalued": "Sin valorar",
@@ -1819,14 +1819,14 @@
     "exporting": "Exportando…",
     "sheetName": "Existencias",
     "done": "Excel descargado",
-    "doneCount": "Artículos: {{count}}",
-    "empty": "No hay artículos para exportar",
+    "doneCount": "Renglones exportados: {{count}}",
+    "empty": "No hay productos ni insumos para exportar",
     "loadFailed": "No pudimos cargar el inventario",
     "loadFailedHint": "No se descargó ningún archivo. Recarga la página e inténtalo de nuevo.",
     "failed": "No se pudo exportar",
     "failedHint": "No se descargó ningún archivo. Inténtalo de nuevo.",
     "columns": {
-      "item": "Artículo",
+      "item": "Producto o insumo",
       "kind": "Tipo",
       "sku": "SKU",
       "available": "Disponible",

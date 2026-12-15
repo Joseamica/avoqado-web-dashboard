@@ -148,7 +148,7 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                   </div>
                   <div className="grid flex-1 text-sm leading-tight text-left">
                     <span className="font-semibold truncate">
-                      {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi Organización' })}
+                      {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi negocio' })}
                     </span>
                     <span className="text-xs truncate text-muted-foreground">
                       {/* hz:0b19f986:D9: `organization:venues` es un objeto (pintaba el error de i18next); texto con plural. */}
@@ -171,7 +171,7 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
                     <Building2 className="size-4 text-primary-foreground" />
                   </div>
                   <span className="flex-1 font-medium">
-                    {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi Organización' })}
+                    {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi negocio' })}
                   </span>
                   <span className="text-xs text-muted-foreground">{t('common:venuesSwitcher.current', { defaultValue: 'Actual' })}</span>
                 </DropdownMenuItem>

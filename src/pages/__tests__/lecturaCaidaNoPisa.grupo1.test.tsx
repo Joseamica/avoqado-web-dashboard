@@ -381,17 +381,13 @@ const CASOS: Caso[] = [
     nombre: 'Identidad de marca',
     ui: () => <EditBrandIdentityModal open onClose={() => undefined} />,
     lectura: /venues\/v1$/,
+    // «Completar» manda sólo lo que cambió (hz:a3cf9914:D31): sin cambios no viaja nada, y un logo vaciado viajaría como
+    // `null`, así que el cuerpo vacío prueba que no se pisó ni se borró nada de lo leído.
     guardar: () => {
       toca(boton('onlineBooking.brandIdentity.next'))
       toca(boton('onlineBooking.brandIdentity.complete'))
     },
-    conservaLoReal: cuerpo =>
-      expect(cuerpo).toEqual({
-        logo: 'https://x/chico.png',
-        logoFull: 'https://x/grande.png',
-        heroImageUrl: 'https://x/portada.png',
-        primaryColor: '#123456',
-      }),
+    conservaLoReal: cuerpo => expect(cuerpo).toEqual({}),
   },
   {
     nombre: 'Felicitación de cumpleaños',

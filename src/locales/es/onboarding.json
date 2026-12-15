@@ -3,7 +3,7 @@
   "steps": {
     "welcome": "Bienvenida",
     "type": "Elige Tu Camino",
-    "businessInfo": "Información del Negocio",
+    "businessInfo": "Información del negocio",
     "menuData": "Configuración del Menú",
     "teamInvites": "Invitaciones de Equipo",
     "features": "Funciones",
@@ -35,7 +35,7 @@
         "description": "Control de stock en tiempo real con deducción automática en cada venta"
       },
       "chatbot": {
-        "title": "Asistente de IA para tu Negocio",
+        "title": "Asistente de IA para tu negocio",
         "description": "Pregunta sobre tu negocio y obtén insights instantáneos con inteligencia artificial"
       },
       "posIntegrations": {
@@ -90,10 +90,10 @@
     "title": "Cuéntanos sobre tu negocio",
     "subtitle": "Esta información nos ayudará a personalizar tu experiencia",
     "form": {
-      "businessName": "Nombre del Negocio",
+      "businessName": "Nombre del negocio",
       "businessNamePlaceholder": "Ingresa el nombre de tu negocio",
-      "businessNameHelp": "Aparecerá en recibos y materiales de cara al cliente",
-      "businessType": "Tipo de Negocio",
+      "businessNameHelp": "Aparecerá en tickets y materiales de cara al cliente",
+      "businessType": "Tipo de negocio",
       "businessTypePlaceholder": "Selecciona el tipo de negocio",
       "address": "Dirección",
       "addressPlaceholder": "Calle Principal 123",
@@ -107,7 +107,7 @@
       "zipCodePlaceholder": "Ingresa el código postal",
       "phone": "Teléfono",
       "phonePlaceholder": "+52 123 456 7890",
-      "email": "Correo del Negocio",
+      "email": "Correo del negocio",
       "emailPlaceholder": "contacto@negocio.com",
       "timezone": "Zona Horaria",
       "timezoneHelp": "Utilizada para reportes y programación",
@@ -445,7 +445,7 @@
     "freePlan": "Plan Gratuito",
     "freePlanNamed": "Plan {{name}}",
     "businessInfo": "Información del negocio",
-    "venueName": "Nombre del venue:",
+    "venueName": "Nombre de la sucursal:",
     "rfc": "RFC:",
     "legalName": "Razón social:",
     "important": "Importante:",

@@ -51,12 +51,12 @@
     "downgrade": {
       "title": "Choose who stays",
       "explainTitle": "The Free plan allows {{cap}} users",
-      "explainBody": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated when your paid period ends (they aren't deleted — they reactivate if you return to Pro).",
+      "explainBody": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated when your paid period ends (they aren't deleted: if you return to a paid plan, you turn them back on in Team with one tap).",
       "counter": "{{selected}}/{{keepMax}} selected",
       "scheduledOn": "Your plan switches to Free on {{date}}",
       "rosterLabel": "Your team",
       "youOwner": "You / Owner",
-      "reassurance": "Users you don't pick aren't deleted: they're deactivated and reactivate automatically if you return to Pro.",
+      "reassurance": "Users you don't pick aren't deleted: they're deactivated. If you return to a paid plan, you turn them back on in Team with «Turn them back on».",
       "confirmCta": "Confirm and switch to Free",
       "confirming": "Saving...",
       "successToast": "Your plan will switch to Free at the end of the period. The users you chose stay.",
@@ -64,7 +64,7 @@
       "errorToast": "Could not switch your plan. Please try again.",
       "skipCta": "Skip",
       "payCta": "Continue to payment",
-      "explainBodyNow": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated as soon as the payment is confirmed (they aren't deleted — they reactivate if you return to a paid plan)."
+      "explainBodyNow": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated as soon as the payment is confirmed (they aren't deleted: if you return to a paid plan, you turn them back on in Team with one tap)."
     },
     "currentBadge": "Your current plan",
     "billing": {
@@ -319,6 +319,7 @@
       "amountUnavailable": "We couldn't work out what will be charged when your trial ends. Try again in a few minutes.",
       "trialWithCard": "Your trial ends on {{date}}; {{price}} will be charged to your card ••••{{last4}} that day. You can change it or cancel.",
       "portalNote": "You'll add your card on Stripe's secure page and come back here.",
+      "cardPermission": "To add or change the plan card you need the “Manage Subscriptions” and “Manage Payment Methods” permissions. Ask the owner or your administrator.",
       "addCard": "Add my card",
       "cardAdded": "Done: when your trial ends, {{price}} will be charged to your card ••••{{last4}}.",
       "trialEnded": "Your trial ended; check your plan here.",

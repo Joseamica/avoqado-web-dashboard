@@ -51,6 +51,9 @@ export default function VenueEditLayout() {
   // exige vía su propio <AdminProtectedRoute requiredRole={OWNER}>; esto sólo evita mostrar
   // un tab a quien de todas formas rebotaría al entrar.
   const isOwner = role === StaffRole.OWNER || role === StaffRole.SUPERADMIN
+  // hz:a3cf9914:D31: un GERENTE con «Editar datos de la sucursal» ya entra aquí; «Documentación» (KYC) sigue siendo de ADMIN o DUEÑO,
+  // como su ruta.
+  const isAdmin = isOwner || role === StaffRole.ADMIN
 
   const [actions, setActions] = useState<{
     // Legacy interface
@@ -83,7 +86,7 @@ export default function VenueEditLayout() {
               title={t('edit.title', { defaultValue: 'Información del local' })}
               className="text-xl font-semibold text-foreground"
               tooltip={t('info.edit', {
-                defaultValue: 'Actualiza datos del venue, documentos e integraciones.',
+                defaultValue: 'Actualiza datos de la sucursal, documentos e integraciones.',
               })}
             />
           </div>
@@ -144,9 +147,17 @@ export default function VenueEditLayout() {
           items={[
             { to: `${fullBasePath}/settings/local/basic-info`, label: t('edit.nav.basicInfo', { defaultValue: 'Información Básica' }) },
             { to: `${fullBasePath}/settings/local/contact-images`, label: t('edit.nav.contactImages', { defaultValue: 'Contacto e Imágenes' }) },
-            { to: `${fullBasePath}/settings/local/documents`, label: t('edit.nav.documents', { defaultValue: 'Documentación' }) },
-            // El aviso de privacidad del negocio: mismo permiso con el que se edita en Clientes (la ruta también lo exige).
-            ...(can('marketing:manage')
+            ...(isAdmin
+              ? [
+                  {
+                    to: `${fullBasePath}/settings/local/documents`,
+                    label: t('edit.nav.documents', { defaultValue: 'Documentación' }),
+                  } satisfies NavTabItem,
+                ]
+              : []),
+            // El aviso de privacidad del negocio: mismo permiso con el que se edita en Clientes (la ruta también lo exige). D31 (Codex r19 #4):
+            // también el de leerlo, que es con el que la página lo carga.
+            ...(can('marketing:manage') && can('marketing:read')
               ? [
                   {
                     to: `${fullBasePath}/settings/local/privacy`,

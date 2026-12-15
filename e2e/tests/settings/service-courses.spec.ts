@@ -22,9 +22,9 @@ test('branch customization, canonical switcher and separate organization dashboa
   await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click()
   await expect(page.getByText('Usa tiempos propios de esta sucursal')).toBeVisible()
   await expect(page.getByText('Platos fuertes', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Ir al dashboard de organización', exact: true }).click()
+  await page.getByRole('link', { name: 'Ir al panel del negocio', exact: true }).click()
   await expect(page).toHaveURL(/\/organizations\/org-test-001\/settings\/service-courses/)
-  await expect(page.getByText('Configuración de la organización', { exact: true })).toBeVisible()
+  await expect(page.getByText('Configuración del negocio', { exact: true })).toBeVisible()
   await expect(page.getByText('Principales', { exact: true })).toBeVisible()
   await expect(page.getByText('1 de 2 sucursales heredan la lista compartida.')).toBeVisible()
   await page.getByRole('link', { name: 'Volver a la sucursal', exact: true }).click()
@@ -40,7 +40,7 @@ test('branch customization, canonical switcher and separate organization dashboa
   await expect(page.getByText('Platos fuertes', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Usar lista compartida', exact: true }).click()
   await page.getByRole('button', { name: 'Volver a heredar', exact: true }).click()
-  await expect(page.getByText('Hereda los tiempos de la organización', { exact: true })).toBeVisible()
+  await expect(page.getByText('Hereda los tiempos del negocio', { exact: true })).toBeVisible()
 })
 
 test('Free keeps the feature visible and explains Pro', async ({ page }) => {

@@ -4,6 +4,7 @@ import { X, Clock, AlertTriangle, CreditCard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
+import { useAccess } from '@/hooks/use-access'
 import { getVenueFeatures, getBillingPortalUrl } from '@/services/features.service'
 import { VenueFeature, StaffRole } from '@/types'
 
@@ -22,6 +23,9 @@ export function TrialStatusBanner() {
   const [features, setFeatures] = useState<VenueFeature[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isRedirecting, setIsRedirecting] = useState(false)
+  // hz:a3cf9914:D31 (hz:abdd85a0:D1): el portal de Stripe pone la tarjeta del plan y deja cancelarlo; su ruta pide los dos permisos.
+  const { can, isLoading: cargandoAcceso } = useAccess()
+  const puedeAbrirElPortal = can('billing:subscriptions:manage') && can('billing:payment-methods:manage')
 
   // Get the ACTUAL role for this venue from allVenues (reliable source)
   // This avoids race condition where staffInfo.role might be a fallback value
@@ -109,7 +113,7 @@ export function TrialStatusBanner() {
 
   // Handle billing portal redirect
   const handleManageBilling = async () => {
-    if (!venueId) return
+    if (!venueId || !puedeAbrirElPortal) return
 
     try {
       setIsRedirecting(true)
@@ -178,6 +182,11 @@ export function TrialStatusBanner() {
                       : t('trialBanner.normalTitle', { days: daysRemaining })}
                   </h3>
                   <p className="text-sm text-muted-foreground">{t('trialBanner.description', { feature: feature.feature.name })}</p>
+                  {!cargandoAcceso && !puedeAbrirElPortal && (
+                    <p className="mt-1 text-xs text-muted-foreground" data-tour="trial-banner-card-permission">
+                      {t('trialBanner.needCardPermission')}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -186,7 +195,8 @@ export function TrialStatusBanner() {
                 {/* Manage billing button */}
                 <Button
                   onClick={handleManageBilling}
-                  disabled={isRedirecting}
+                  disabled={isRedirecting || !puedeAbrirElPortal}
+                  data-tour="trial-banner-manage-billing"
                   className={`bg-linear-to-r ${colorScheme.gradient} hover:opacity-90 text-primary-foreground font-semibold shadow-md hover:shadow-xl transition-all duration-300 group`}
                 >
                   {isRedirecting ? (

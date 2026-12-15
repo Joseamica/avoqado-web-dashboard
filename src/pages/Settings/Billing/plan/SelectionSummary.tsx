@@ -18,6 +18,8 @@ export interface SelectionSummaryProps {
   interval?: 'monthly' | 'annual'
   seatRule: 'CHOOSE' | 'AUTOMATIC'
   canManage: boolean
+  /** «Gestionar Suscripciones» y «Gestionar Métodos de Pago»: lo que pide el portal de «Poner mi tarjeta» (hz:a3cf9914:D31). */
+  canCard: boolean
   busy: boolean
   error: string | null
   onReview: () => void
@@ -58,6 +60,7 @@ export function SelectionSummary({
   interval = 'monthly',
   seatRule,
   canManage,
+  canCard,
   busy,
   error,
   onReview,
@@ -99,7 +102,9 @@ export function SelectionSummary({
   }, [error])
   const op = model.operation
   const purchase = PURCHASES.includes(op.kind)
-  const disabled = !canManage || busy || model.tooMany || IDLE.includes(op.kind)
+  // hz:a3cf9914:D31: «Poner mi tarjeta» abre el portal de Stripe, que pide también «Gestionar Métodos de Pago» (como su ruta).
+  const sinPermisoDeTarjeta = op.kind === 'PORTAL_TARJETA' && !canCard
+  const disabled = !canManage || sinPermisoDeTarjeta || busy || model.tooMany || IDLE.includes(op.kind)
   const title = model.target !== model.current ? t('plan.selection.titleChange') : t('plan.selection.title')
   // D3 full-testing WARN 4: quedarse con el plan de una prueba regalada no es «Revisar y pagar» (hoy no paga nada).
   const cta = op.kind === 'CLASSIC_CHECKOUT' && op.firstChargeAt ? t('plan.selection.keepPlan', { tier: tierName(op.tier) }) : t(ctaKey(op))
@@ -313,7 +318,13 @@ export function SelectionSummary({
             )}
           </div>
         )}
-        {!canManage && <p className="text-xs text-muted-foreground">{t('hybrid.permission')}</p>}
+        {sinPermisoDeTarjeta ? (
+          <p className="text-xs text-muted-foreground" data-tour="plan-card-permission">
+            {t('plan.selection.cardPermission')}
+          </p>
+        ) : (
+          !canManage && <p className="text-xs text-muted-foreground">{t('hybrid.permission')}</p>
+        )}
         {conBoton && (
           <Button className="w-full" disabled={disabled} onClick={onReview} data-tour="plan-review">
             {cta}

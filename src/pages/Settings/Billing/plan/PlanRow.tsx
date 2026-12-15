@@ -28,6 +28,8 @@ export interface PlanRowProps {
   interval: 'monthly' | 'annual'
   onIntervalChange: (interval: 'monthly' | 'annual') => void
   canManage: boolean
+  /** «Gestionar Suscripciones» y «Gestionar Métodos de Pago»: lo que pide el portal de Stripe (hz:a3cf9914:D31). */
+  canCard: boolean
   busy: boolean
   onCancel: () => void
   onReactivate: () => void
@@ -267,7 +269,7 @@ export function PlanRow(props: PlanRowProps) {
             <Button
               size="sm"
               variant="outline"
-              disabled={!canManage || busy}
+              disabled={!canManage || !props.canCard || busy}
               onClick={props.onUpdatePayment}
               data-tour="plan-update-payment"
             >
@@ -280,6 +282,12 @@ export function PlanRow(props: PlanRowProps) {
             </Button>
           )}
         </div>
+      )}
+      {/* hz:a3cf9914:D31: apagado se explica, con las dos casillas que pide (Codex r5 #5: también si faltan las dos). */}
+      {origin.kind === 'CLASSIC' && !props.canCard && (
+        <p className="text-xs text-muted-foreground" data-tour="plan-card-permission">
+          {t('plan.selection.cardPermission')}
+        </p>
       )}
 
       {basic && basic.kind !== 'TRIAL_ENDS_FREE' && !grandfathered && (

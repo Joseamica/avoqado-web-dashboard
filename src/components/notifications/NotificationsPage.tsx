@@ -127,7 +127,7 @@ export function NotificationsPage({ className }: NotificationsPageProps) {
             }
             className="text-2xl font-bold text-foreground flex items-center"
             tooltip={t('info.page', {
-              defaultValue: 'Centro de notificaciones del venue con filtros y acciones rapidas.',
+              defaultValue: 'Centro de notificaciones de la sucursal con filtros y acciones rápidas.',
             })}
           />
           <p className="text-muted-foreground mt-1">{t('subtitle')}</p>

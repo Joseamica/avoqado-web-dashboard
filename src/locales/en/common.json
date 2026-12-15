@@ -264,6 +264,7 @@
     "normalTitle": "✨ You have {{days}} days left in your free trial",
     "description": "Enjoying {{feature}}? Add a payment method to continue using it after your trial ends.",
     "manageButton": "Manage Billing",
+    "needCardPermission": "To add or change the plan card you need the “Manage Subscriptions” and “Manage Payment Methods” permissions. Ask the owner or your administrator.",
     "redirecting": "Redirecting...",
     "dismissButton": "Dismiss"
   },

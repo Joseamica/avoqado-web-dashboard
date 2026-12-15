@@ -1812,3 +1812,23 @@ it('D8: una orden en cabecera no estrena columna ni desglose y se ajusta como ho
   await marcarDanado('Sal')
   expect(granTotal()).toHaveTextContent('$116.00')
 })
+
+// hz:5e629f81:D1 · Un renglón con lo que falta cerrado dice cuánto se pidió al principio y cuánto se cerró; uno sin cerrar, nada.
+it('renglón con lo que falta cerrado: junto a lo pedido dice «pediste 10 (1 cerrado)»', async () => {
+  mount({
+    ...order,
+    status: PurchaseOrderStatus.RECEIVED,
+    items: [
+      renglon('a', 'Harina', {
+        quantityOrdered: 9,
+        quantityReceived: 9,
+        quantityOrderedOriginal: '10',
+        receiveStatus: PurchaseOrderItemStatus.RECEIVED,
+      }),
+      renglon('b', 'Azucar', { quantityReceived: 10, quantityOrderedOriginal: null, receiveStatus: PurchaseOrderItemStatus.RECEIVED }),
+    ],
+  } as PurchaseOrder)
+  const harina = (await screen.findByText('Harina')).closest('tr')!
+  expect(within(harina).getByText('details.closedNote {"original":10,"cerrado":1}')).toBeInTheDocument()
+  expect(within(screen.getByText('Azucar').closest('tr')!).queryByText(/details\.closedNote/)).toBeNull()
+})

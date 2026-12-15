@@ -40,11 +40,11 @@
     "stats": {
       "totalSpent": "Total Gastado",
       "visits": "Visitas",
-      "avgOrder": "Pedido Prom.",
+      "avgOrder": "Venta prom.",
       "points": "Puntos de Lealtad"
     },
     "tabs": {
-      "orders": "Pedidos",
+      "orders": "Ventas",
       "loyalty": "Historial de Lealtad",
       "credits": "Créditos",
       "notes": "Notas"
@@ -67,10 +67,10 @@
       }
     },
     "orders": {
-      "title": "Pedidos Recientes",
-      "emptyState": "Sin pedidos aún",
-      "orderNumber": "Pedido #{{number}}",
-      "viewOrder": "Ver Pedido"
+      "title": "Ventas recientes",
+      "emptyState": "Sin ventas aún",
+      "orderNumber": "Venta #{{number}}",
+      "viewOrder": "Ver venta"
     },
     "loyalty": {
       "title": "Transacciones de Lealtad",

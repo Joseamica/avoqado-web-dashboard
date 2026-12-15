@@ -37,6 +37,14 @@ describe('VenueEditLayout — pestaña «Aviso de privacidad»', () => {
     expect(screen.getByRole('link', { name: 'edit.nav.privacy' })).toHaveAttribute('href', '/venues/taqueria/settings/local/privacy')
   })
 
+  // hz:a3cf9914:D31 (Codex r19 #4): la página lee el aviso con marketing:read; sin él la pestaña no sale (antes salía y pintaba «No se pudo
+  // consultar el aviso de privacidad»).
+  it('🔴 con marketing:manage pero sin marketing:read no se ve', () => {
+    m.denied = ['marketing:read']
+    pintar()
+    expect(screen.queryByRole('link', { name: 'edit.nav.privacy' })).toBeNull()
+  })
+
   it('sin marketing:manage no se ve (la ruta tampoco lo dejaría pasar)', () => {
     m.denied = ['marketing:manage']
     pintar()

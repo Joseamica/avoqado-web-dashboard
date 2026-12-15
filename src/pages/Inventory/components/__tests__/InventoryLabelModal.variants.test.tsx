@@ -35,15 +35,15 @@ async function abrir(products: Array<Record<string, unknown>>) {
       <InventoryLabelModal open onClose={() => {}} venueId="ven1" />
     </QueryClientProvider>,
   )
-  await screen.findByPlaceholderText('Introduce el SKU, el GTIN o el nombre del artículo')
+  await screen.findByPlaceholderText('Introduce el SKU, el GTIN o el nombre del producto')
 }
 const buscar = async (texto: string, esperar: string) => {
-  fireEvent.change(screen.getByPlaceholderText('Introduce el SKU, el GTIN o el nombre del artículo'), { target: { value: texto } })
+  fireEvent.change(screen.getByPlaceholderText('Introduce el SKU, el GTIN o el nombre del producto'), { target: { value: texto } })
   await screen.findByText(esperar)
 }
 // Las sugerencias son los botones junto a la caja de búsqueda (la caja y su lista viven en el mismo contenedor).
 const sugerencias = () =>
-  within(screen.getByPlaceholderText('Introduce el SKU, el GTIN o el nombre del artículo').closest('div.relative')!.parentElement!)
+  within(screen.getByPlaceholderText('Introduce el SKU, el GTIN o el nombre del producto').closest('div.relative')!.parentElement!)
     .getAllByRole('button')
     .map(b => b.textContent)
 const renglones = () =>
@@ -85,5 +85,36 @@ describe('Etiquetas: sugerencia «toda la familia»', () => {
     ])
     await buscar('agua', 'Agua mineral')
     expect(sugerencias()).toEqual(['Agua', 'Agua mineralAM1'])
+  })
+})
+
+// hz:5e629f81:D1 · Un renglón que no llegó y se cerró queda con lo pedido en 0: no lleva etiqueta (antes salía 1).
+describe('Etiquetas: importar desde una orden de compra', () => {
+  beforeEach(() => {
+    vi.mocked(getMenuCategories).mockResolvedValue([])
+    vi.mocked(purchaseOrderService.getPurchaseOrders).mockResolvedValue({
+      data: [
+        {
+          id: 'po1',
+          orderNumber: 'OC-1',
+          orderDate: '2026-12-14T10:00:00.000Z',
+          items: [
+            { id: 'r1', quantityOrdered: '0', rawMaterial: { id: 'm1', name: 'Azúcar', sku: 'AZ' } },
+            { id: 'r2', quantityOrdered: '3', rawMaterial: { id: 'm2', name: 'Harina', sku: 'HA' } },
+          ],
+        },
+      ],
+    } as never)
+  })
+
+  it('se salta los renglones con lo pedido en 0', async () => {
+    await abrir([
+      { id: 'p1', name: 'Azúcar 1 kg', sku: 'AZ' },
+      { id: 'p2', name: 'Harina 1 kg', sku: 'HA' },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: /Seleccionar desde el pedido/ }))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+    expect(renglones()).toEqual(['Harina 1 kg'])
   })
 })

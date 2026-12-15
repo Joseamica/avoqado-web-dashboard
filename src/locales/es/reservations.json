@@ -128,7 +128,7 @@
       "emailInvalid": "Ingresa un email válido"
     },
     "sections": {
-      "service": "Servicios y artículos",
+      "service": "Servicios y productos",
       "dateTime": "Fecha y hora",
       "guest": "Información del Cliente",
       "assignment": "Asignación",
@@ -172,9 +172,9 @@
       "amount": "Monto",
       "status": "Estado",
       "waiting": "Esperando pago",
-      "refund": "Devolución",
+      "refund": "Reembolso",
       "refundInProgress": "En proceso: se termina sola",
-      "refundFailed": "No se pudo devolver"
+      "refundFailed": "No se pudo reembolsar"
     },
     "unknownOutcome": "No supimos si el cambio quedó; puede tardar unos segundos en verse. Revisa la reserva antes de repetirlo.",
     "changeClass": {
@@ -496,17 +496,18 @@
       }
     },
     "brandIdentity": {
+      "needPermission": "Para guardar la marca necesitas el permiso «Editar datos de la sucursal». Pídeselo al dueño o a un administrador.",
       "business": "Negocio",
       "moreActions": "Más acciones",
       "editIdentity": "Editar identidad de marca",
       "step1Title": "Aplica el diseño de tu marca",
       "step1Heading": "Añade el logotipo, la portada y el color de tu marca",
-      "step1Description": "El logotipo y el color principal de tu negocio aparecerán en tu página pública de reservas, en los recibos y en cualquier otro espacio en el que tus clientes interactúen con tu marca.",
+      "step1Description": "El logotipo y el color principal de tu negocio aparecerán en tu página pública de reservas, en los tickets y en cualquier otro espacio en el que tus clientes interactúen con tu marca.",
       "step2Title": "Vista previa y ajustes",
       "logoFull": "Logotipo completo",
       "logoFullHelper": "Una versión ancha del logotipo. Aparece en la barra de arriba de tu página de reservas, en lugar del nombre.",
       "logoSmall": "Logotipo pequeño",
-      "logoSmallHelper": "Una versión cuadrada en miniatura. Se usa en recibos, avatares y la cabecera del widget.",
+      "logoSmallHelper": "Una versión cuadrada en miniatura. Se usa en tickets, avatares y la cabecera del widget.",
       "color": "Color",
       "colorHelper": "Un color principal para botones, badges y enlaces.",
       "heroPhoto": "Foto de portada",

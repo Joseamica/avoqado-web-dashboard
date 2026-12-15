@@ -229,7 +229,7 @@ describe('CashRoundingSetting', () => {
     expect(opcion(/^Al más cercano/)).toBeChecked()
     for (const r of screen.getAllByRole('radio')) expect(r).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
-    expect(screen.getByText('Necesitas permiso para actualizar la configuración del local.')).toBeInTheDocument()
+    expect(screen.getByText('Necesitas permiso para actualizar la configuración de la sucursal.')).toBeInTheDocument()
     expect(h.gets).toEqual([])
   })
 

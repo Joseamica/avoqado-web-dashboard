@@ -29,7 +29,7 @@
   },
   "step2": {
     "title": "Cuéntanos sobre tu negocio",
-    "subtitle": "Esto es lo que usaremos en tus correos, recibos y mensajes a los clientes",
+    "subtitle": "Esto es lo que usaremos en tus correos, tickets y mensajes a los clientes",
     "businessNameLabel": "Nombre del negocio",
     "businessNamePlaceholder": "Ej: Tacos El Dorado",
     "businessNameRequired": "El nombre del negocio es requerido",
@@ -55,7 +55,7 @@
     "entityTypePlaceholder": "Selecciona el tipo de entidad",
     "commercialNameLabel": "Nombre comercial",
     "commercialNamePlaceholder": "Nombre con el que se conoce tu negocio",
-    "commercialNameHint": "Este es el nombre que tus clientes verán en sus recibos y estados de cuenta",
+    "commercialNameHint": "Este es el nombre que tus clientes verán en sus tickets y estados de cuenta",
     "entityTypeRequired": "Selecciona el tipo de entidad de tu negocio",
     "helpLink": "Ayúdame a averiguarlo"
   },
@@ -387,13 +387,13 @@
       "promotions": "promociones",
       "reservations": "reservas",
       "cashCut": "corte de caja",
-      "cashCount": "arqueo"
+      "cashCount": "conteo de efectivo"
     },
     "benefits": {
       "pro": {
         "1": "Cobra con tarjeta y efectivo",
         "2": "Mesas y usuarios ilimitados",
-        "3": "Corte y arqueo de caja",
+        "3": "Corte de caja y conteo de efectivo",
         "4": "Lealtad, promociones y reservas"
       },
       "premium": {
@@ -412,7 +412,7 @@
         "pro": {
           "1": "Cobra con tarjeta y efectivo",
           "2": "Usuarios y cajas ilimitados",
-          "3": "Corte y arqueo de caja",
+          "3": "Corte de caja y conteo de efectivo",
           "4": "Lealtad y promociones"
         },
         "premium": {
@@ -440,7 +440,7 @@
         "pro": {
           "1": "Cobra con tarjeta y efectivo",
           "2": "Usuarios ilimitados",
-          "3": "Corte y arqueo de caja",
+          "3": "Corte de caja y conteo de efectivo",
           "4": "Lealtad, promociones y reservas"
         },
         "premium": {

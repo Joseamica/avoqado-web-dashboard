@@ -62,6 +62,15 @@ describe('EmailVerifiedRoute', () => {
     })
   })
 
+  // hz:e67a0fbc:D2 (Codex r2 #2): el asistente elige su paso por el `#step-N`; sin él, quien entra desde la liga a un paso vuelve al último.
+  it('🔴 la liga a un paso del asistente conserva su # al pasar por «Iniciar sesión»', async () => {
+    mockedUseAuth.mockReturnValue({ user: null, isAuthenticated: false } as any)
+    renderGuard('/protected?x=1#step-2')
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/login?returnTo=%2Fprotected%3Fx%3D1%23step-2')
+    })
+  })
+
   it('redirects authenticated but unverified users to verify-email', async () => {
     mockedUseAuth.mockReturnValue({
       isAuthenticated: true,

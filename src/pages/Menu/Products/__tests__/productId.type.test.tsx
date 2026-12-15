@@ -119,10 +119,10 @@ beforeEach(() => {
 })
 
 describe('ficha de producto: el tipo (W1)', () => {
-  it('un producto REGULAR se ve como «Artículo Regular» y se guarda sin error conservando REGULAR', async () => {
+  it('un producto REGULAR se ve como «Producto regular» y se guarda sin error conservando REGULAR', async () => {
     svc.getProduct.mockResolvedValue(producto('REGULAR'))
     pintar()
-    expect(await screen.findByRole('combobox', { name: 'products.create.type' })).toHaveTextContent('Artículo Regular')
+    expect(await screen.findByRole('combobox', { name: 'products.create.type' })).toHaveTextContent('Producto regular')
     await guardarSinTocarElTipo()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
     expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ type: 'REGULAR', price: 520 })
@@ -133,10 +133,10 @@ describe('ficha de producto: el tipo (W1)', () => {
     svc.getProduct.mockResolvedValue(producto('REGULAR'))
     pintar()
     const tipo = await screen.findByRole('combobox', { name: 'products.create.type' })
-    await waitFor(() => expect(tipo).toHaveTextContent('Artículo Regular'))
+    await waitFor(() => expect(tipo).toHaveTextContent('Producto regular'))
     await userEvent.click(tipo)
     const opciones = (await screen.findAllByRole('option')).map(o => o.textContent)
-    expect(opciones).toEqual(['Artículo Regular', 'Bebidas y alimentos preparados', 'Evento', 'Producto Digital', 'Donación', 'Otro'])
+    expect(opciones).toEqual(['Producto regular', 'Bebidas y alimentos preparados', 'Evento', 'Producto digital', 'Donación', 'Otro'])
   })
 
   it.each([
@@ -153,10 +153,10 @@ describe('ficha de producto: el tipo (W1)', () => {
     await userEvent.click(tipo)
     const opciones = (await screen.findAllByRole('option')).map(o => o.textContent)
     expect(opciones).toEqual([
-      'Artículo Regular',
+      'Producto regular',
       'Bebidas y alimentos preparados',
       'Evento',
-      'Producto Digital',
+      'Producto digital',
       'Donación',
       'Otro',
       nombre,

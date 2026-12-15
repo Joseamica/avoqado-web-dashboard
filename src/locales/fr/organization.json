@@ -819,6 +819,7 @@
       "PERMISSION_SET_DELETED": "Ensemble d'autorisations supprimé",
       "PERMISSION_SET_DUPLICATED": "Ensemble d'autorisations dupliqué",
       "PERMISSION_SET_UPDATED": "Ensemble d'autorisations mis à jour",
+      "PIN_REVEALED": "PIN consulté",
       "PIN_UPDATED": "PIN mis à jour",
       "PLAN_COMP_ASSIGNED": "Forfait offert attribué",
       "PLAN_DOWNGRADE_SCHEDULED": "Rétrogradation du forfait programmée",

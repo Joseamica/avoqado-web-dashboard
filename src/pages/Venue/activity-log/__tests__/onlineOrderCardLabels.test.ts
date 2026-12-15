@@ -51,9 +51,9 @@ describe('bitácora: tarjeta en línea de pedidos en línea', () => {
   it('las etiquetas en español son las del contrato', () => {
     const { actions } = (es as unknown as Bitacora).activityLog
     expect(actions.ONLINE_ORDER_CARD_CAPTURED_OUTSIDE).toBe(
-      'Tarjeta cobrada fuera de Avoqado (antes de ser pedido, o en un pedido rechazado/vencido/cancelado): devolverla',
+      'Tarjeta cobrada fuera de Avoqado (antes de ser pedido, o en un pedido rechazado/vencido/cancelado): reembolsarla',
     )
-    expect(actions.ONLINE_ORDER_CARD_REFUND_REVERSED).toBe('La devolución falló después: devolver por otro medio')
+    expect(actions.ONLINE_ORDER_CARD_REFUND_REVERSED).toBe('El reembolso falló después: reembolsar por otro medio')
   })
 
   it('🔴 atorado, fallido, revertido, cobrado fuera y cobro doble se pintan en alerta (nunca neutro ni verde)', () => {
@@ -76,7 +76,7 @@ describe('bitácora: tarjeta en línea de pedidos en línea', () => {
       const { actions } = (bundle as unknown as Bitacora).activityLog
       for (const a of D661) expect(actions[a], a).toEqual(expect.stringMatching(/\S/))
     }
-    expect((es as unknown as Bitacora).activityLog.actions.ONLINE_ORDER_REFUNDED_TO_STORE_CREDIT).toBe('Devuelto como saldo a favor')
+    expect((es as unknown as Bitacora).activityLog.actions.ONLINE_ORDER_REFUNDED_TO_STORE_CREDIT).toBe('Reembolsado como saldo a favor')
     for (const a of ['ONLINE_ORDER_REFUNDED_TO_STORE_CREDIT', 'ONLINE_ORDER_CLOSED_AS_REFUNDED'])
       expect(actionTone(a), a).toBe(actionTone('PAYMENT_REFUNDED'))
   })

@@ -366,7 +366,7 @@
     "terminalTypes": {
       "tpvAndroid": "TPV Android",
       "tpvIOS": "TPV iOS",
-      "printerReceipt": "Impresora Recibos",
+      "printerReceipt": "Impresora de tickets",
       "printerKitchen": "Impresora Cocina",
       "kds": "KDS"
     },
@@ -430,7 +430,7 @@
     "activateMaintenance": "Activar Modo Mantenimiento",
     "updateStatus": "Actualizar Estado",
     "systemDetails": "Detalles del Sistema",
-    "venueId": "ID del Venue",
+    "venueId": "ID de la sucursal",
     "created": "Creado",
     "lastUpdate": "Última Actualización",
     "activatedOn": "Activado el",
@@ -456,7 +456,7 @@
       "serialRequired": "El número de serie es obligatorio"
     },
     "errors": {
-      "venueOrTpvUndefined": "El ID del Venue o TPV no está definido",
+      "venueOrTpvUndefined": "El ID de la sucursal o TPV no está definido",
       "updateFailed": "Error al actualizar el terminal",
       "loadError": "Error al cargar el terminal",
       "tpvIdUndefined": "El ID del TPV no está definido",
@@ -491,8 +491,8 @@
     "showTipScreenDesc": "Muestra opciones de propina al cliente antes de procesar el pago",
     "showReviewScreen": "Mostrar pantalla de reseñas",
     "showReviewScreenDesc": "Permite al cliente dejar una reseña después del pago",
-    "showReceiptScreen": "Mostrar opciones de recibo",
-    "showReceiptScreenDesc": "Muestra opciones para enviar o imprimir recibo después del pago",
+    "showReceiptScreen": "Mostrar opciones de ticket",
+    "showReceiptScreenDesc": "Muestra opciones para enviar o imprimir el ticket después del pago",
     "requirePinLogin": "Requerir PIN para login",
     "requirePinLoginDesc": "Requiere que el personal ingrese un PIN para iniciar sesión en el terminal",
     "defaultTipPercentage": "Propina pre-seleccionada",
@@ -549,7 +549,7 @@
     "selectMerchant": "Seleccionar comercio",
     "showMerchantSelection": "Mostrar selección",
     "paymentSection": "Experiencia de Pago",
-    "paymentSectionDesc": "Configura el flujo de cobro y opciones de recibo",
+    "paymentSectionDesc": "Configura el flujo de cobro y opciones de ticket",
     "allowOfflineCardPayment": "Cobrar aunque el servidor no responda",
     "allowOfflineCardPaymentDesc": "Permite cobrar con tarjeta aunque Avoqado no esté disponible. El cobro pasa por el procesador (Blumon) y se registra al volver la conexión. Úsalo solo en terminales con red inestable.",
     "allowOfflineCardPaymentVersionGate": "Requiere TPV v2.5.0 o superior. Esta terminal tiene v{{version}}.",
@@ -579,7 +579,7 @@
     "showCheckout": "Mostrar Cobrar",
     "showCheckoutDesc": "Muestra el botón de Cobrar (Checkout unificado) en la pantalla de inicio",
     "showCryptoOption": "Pago con Crypto",
-    "showCryptoOptionDesc": "Muestra la opción de pago con criptomonedas en la selección de método de pago",
+    "showCryptoOptionDesc": "Muestra la opción de pago con criptomonedas al elegir la forma de pago",
     "experimental": "Experimental",
     "cellularFailoverSection": "Conmutación a Celular",
     "cellularFailoverSectionDesc": "Cambia automáticamente a red celular cuando el Wi-Fi falla (experimental)",
@@ -752,7 +752,7 @@
         "postalCodeRequired": "El código postal es obligatorio",
         "countryRequired": "El país es obligatorio"
       },
-      "venueDataIncomplete": "El perfil de tu establecimiento no tiene información completa de dirección o contacto. Por favor, completa los detalles de envío manualmente."
+      "venueDataIncomplete": "El perfil de tu sucursal no tiene información completa de dirección o contacto. Por favor, completa los detalles de envío manualmente."
     },
     "step3": {
       "title": "Método de Pago",
@@ -795,7 +795,7 @@
       "title": "Revisar y Confirmar",
       "description": "Revisa tu orden antes de realizar el pedido",
       "orderSummary": "Resumen del Pedido",
-      "itemsTitle": "Artículos",
+      "itemsTitle": "Productos",
       "shippingTitle": "Envío",
       "paymentTitle": "Método de pago",
       "terminalSelected": "Terminal",
@@ -852,7 +852,7 @@
     "columns": {
       "orderNumber": "# Pedido",
       "date": "Fecha",
-      "items": "Items",
+      "items": "Productos",
       "total": "Total",
       "method": "Método",
       "status": "Estado"
@@ -888,7 +888,7 @@
     "detail": {
       "title": "Pedido",
       "notFound": "Pedido no encontrado",
-      "items": "Items",
+      "items": "Productos",
       "shipping": "Dirección de envío",
       "assignedTerminals": "Terminales asignados",
       "activationCode": "Código de activación",
@@ -1217,10 +1217,10 @@
       "recommended": "Recomendado"
     },
     "settings": {
-      "inherit": "Usar los ajustes de la organización",
-      "inheritDesc": "Propina, recibo, PIN y pantallas igual que las otras terminales.",
+      "inherit": "Usar los ajustes del negocio",
+      "inheritDesc": "Propina, ticket, PIN y pantallas igual que las otras terminales.",
       "customize": "Personalizar sólo esta terminal",
-      "customizeDesc": "Lo que no cambies sigue a la organización."
+      "customizeDesc": "Lo que no cambies sigue al negocio."
     },
     "submitWithCode": "Crear y generar código",
     "submitActivate": "Crear y activar",

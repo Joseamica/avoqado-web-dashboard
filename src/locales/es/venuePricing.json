@@ -1,6 +1,6 @@
 {
-  "title": "Configuración de Pagos y Precios de Venue",
-  "description": "Configura cuentas de comercio y establece tarifas de precios para tus venues",
+  "title": "Configuración de Pagos y Precios de sucursal",
+  "description": "Configura cuentas de comercio y establece tarifas de precios para tus sucursales",
   "metrics": {
     "pricingStructures": "Estructuras de Precios",
     "avgProfitMargin": "Margen de Ganancia Promedio",
@@ -34,8 +34,8 @@
     "contractReference": "Referencia de Contrato:"
   },
   "wizard": {
-    "venue": "Venue",
-    "selectVenue": "Selecciona un venue...",
+    "venue": "Sucursal",
+    "selectVenue": "Selecciona una sucursal...",
     "configComplete": "¡Configuración Completa!",
     "allConfigured": "Todas las cuentas de comercio tienen precios configurados."
   },
@@ -104,10 +104,10 @@
     "notesPlaceholder": "Notas adicionales sobre esta estructura de precios..."
   },
   "venuePricingDialog": {
-    "title": "Estructura de Precios para Venue",
-    "subtitle": "Establece las tarifas que cobras al venue (tu cliente)",
-    "infoBannerText": "Estas son las tarifas que TÚ cobras al venue. La diferencia entre las tarifas del venue y los costos del proveedor es tu margen de ganancia.",
-    "selectVenue": "Seleccionar venue...",
+    "title": "Estructura de Precios para sucursal",
+    "subtitle": "Establece las tarifas que cobras a la sucursal (tu cliente)",
+    "infoBannerText": "Estas son las tarifas que TÚ cobras a la sucursal. La diferencia entre las tarifas de la sucursal y los costos del proveedor es tu margen de ganancia.",
+    "selectVenue": "Seleccionar sucursal...",
     "primaryAccount": "Cuenta Primaria",
     "secondaryAccount": "Cuenta Secundaria",
     "tertiaryAccount": "Cuenta Terciaria",
