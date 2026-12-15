@@ -152,8 +152,12 @@ function MostrarPin({ orgId, staffId, venueId, venueName }: { orgId: string; sta
       setCargando(true)
       try {
         const valor = await revealOrgTeamMemberPin(orgId, staffId, venueId)
-        // La vista quedó en la bitácora: «Actividad» de esa persona se vuelve a leer (Codex r1 #3).
-        if (valor) void queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'activity', staffId] })
+        // La vista quedó en la bitácora: «Actividad» de esa persona se vuelve a leer (Codex r1 #3). Si su primera lectura
+        // sigue en camino, se cancela antes: si no, TanStack la reusaría y llegaría sin la vista (Codex r2 #3).
+        if (valor) {
+          const actividad = ['org-config', orgId, 'activity', staffId]
+          void queryClient.cancelQueries({ queryKey: actividad }).then(() => queryClient.invalidateQueries({ queryKey: actividad }))
+        }
         if (!montado.current) return
         if (valor) setPin(valor)
         else toast({ title: t('playtelecom:users.pinYaNoHay', { defaultValue: 'Esta persona ya no tiene PIN en esa tienda.' }) })
@@ -211,6 +215,9 @@ export default function OrgUsersPage() {
 
   // State
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
+  // La ficha abierta AHORA (no la de cuando se mandó un guardado): un «PIN actualizado» tardío no toca otra ficha (Codex r2 #2).
+  const fichaAbierta = useRef(selectedUserId)
+  fichaAbierta.current = selectedUserId
   const [roleFilter, setRoleFilter] = useState<string[]>([])
   const [statusFilter, setStatusFilter] = useState<string[]>([])
   const [storesFilter, setStoresFilter] = useState<string[]>([])
@@ -328,8 +335,9 @@ export default function OrgUsersPage() {
       } else {
         toast({ title: t('playtelecom:users.pinUpdated', { defaultValue: 'PIN actualizado' }) })
         // Ya se guardó: el siguiente «Guardar» no debe volver a mandarlo (Codex p1 #6). Sólo si el campo sigue diciendo ESE
-        // PIN: lo que se escribió mientras se guardaba, o en la ficha de otra persona, no se borra (Codex r1 #2).
-        setEditPin(actual => (actual === guardado.pin ? '' : actual))
+        // PIN y la ficha sigue siendo la de esa persona: lo que se escribió mientras se guardaba, o en otra ficha, no se
+        // borra (Codex r1 #2 y r2 #2).
+        setEditPin(actual => (fichaAbierta.current === guardado.staffId && actual === guardado.pin ? '' : actual))
       }
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
     },

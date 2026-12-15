@@ -23,6 +23,15 @@ const equipo = {
         { staffVenueId: 'sv-s1-b', id: 'v1', name: 'Sucursal Centro', role: 'WAITER', active: true, pin: '••••' },
       ],
     },
+    {
+      id: 's2',
+      firstName: 'Beto',
+      lastName: 'Ruiz',
+      email: 'beto@example.com',
+      createdAt: '2026-01-01',
+      accountActive: true,
+      venues: [{ staffVenueId: 'sv-s2', id: 'v2', name: 'Sucursal Sur', role: 'WAITER', active: true, pin: '••••' }],
+    },
   ],
 }
 
@@ -193,5 +202,35 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     await act(async () => soltar(null))
 
     expect(m.toast).not.toHaveBeenCalled()
+  })
+
+  it('un «PIN actualizado» tardío de Ana no vacía el mismo PIN escrito en la ficha de Beto (Codex r2 #2)', async () => {
+    let soltar: (v: object) => void = () => {}
+    m.guardarPin.mockImplementation(() => new Promise<object>(r => (soltar = r)))
+    pintar()
+    await userEvent.click(await screen.findByText('Ana López'))
+    await userEvent.type(await screen.findByLabelText('Nuevo PIN'), '1234')
+    await userEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }))
+    await waitFor(() => expect(m.guardarPin).toHaveBeenCalledWith('org-1', 's1', '1234'))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(await screen.findByText('Beto Ruiz'))
+    const deBeto = (await screen.findByLabelText('Nuevo PIN')) as HTMLInputElement
+    fireEvent.change(deBeto, { target: { value: '1234' } })
+
+    await act(async () => soltar({}))
+
+    expect(deBeto.value).toBe('1234')
+  })
+
+  it('«Mostrar» con la primera lectura de «Actividad» todavía en camino la vuelve a pedir (Codex r2 #3)', async () => {
+    m.actividad.mockImplementationOnce(() => new Promise(() => {}))
+    pintar()
+    await userEvent.click(await screen.findByText('Ana López'))
+    await waitFor(() => expect(m.actividad).toHaveBeenCalledTimes(1))
+    const ojos = await screen.findAllByRole('button', { name: 'Mostrar PIN de Sucursal Centro' })
+
+    await userEvent.click(ojos[ojos.length - 1])
+
+    await waitFor(() => expect(m.actividad).toHaveBeenCalledTimes(2))
   })
 })
