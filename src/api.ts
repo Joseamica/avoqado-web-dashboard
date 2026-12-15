@@ -12,7 +12,9 @@ const notifyListeners = () => listeners.forEach(fn => fn())
 const alGuardar: Set<() => void> = new Set()
 export const subscribeToGuardados = (listener: () => void) => {
   alGuardar.add(listener)
-  return () => alGuardar.delete(listener)
+  return () => {
+    alGuardar.delete(listener)
+  }
 }
 
 window.addEventListener('online', () => {
