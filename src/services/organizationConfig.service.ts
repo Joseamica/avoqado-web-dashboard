@@ -220,7 +220,10 @@ export interface OrgTeamMember {
     venueName: string
     role: string
     active: boolean
-    pin?: string
+    // Nombre de la tienda tal como lo manda el SERVIDOR (`venueName` no viene en esta lista).
+    name?: string
+    // «••••» si tiene PIN, null si no: el número ya no viaja en la lista (hz:4f44541a:D2). Se pide con «Mostrar».
+    pin?: string | null
   }>
 }
 
@@ -272,6 +275,15 @@ export const updateOrgTeamMemberPin = async (
 ): Promise<{ venuesUpdated?: number; warning?: string | null }> => {
   const response = await api.patch(`/api/v1/dashboard/organizations/${orgId}/team/${staffId}/pin`, { pin })
   return response.data?.data ?? {}
+}
+
+/**
+ * «Mostrar» el PIN de una persona en UNA tienda (hz:4f44541a:D2). El SERVIDOR lo deja en la bitácora antes de entregarlo;
+ * `null` si en esa tienda no tiene PIN.
+ */
+export const revealOrgTeamMemberPin = async (orgId: string, staffId: string, venueId: string): Promise<string | null> => {
+  const response = await api.post(`/api/v1/dashboard/organizations/${orgId}/team/${staffId}/venues/${venueId}/pin/mostrar`)
+  return response.data?.data?.pin ?? null
 }
 
 export const updateOrgTeamMemberEmployeeCode = async (
