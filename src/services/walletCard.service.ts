@@ -103,6 +103,8 @@ export interface StampRewardToClaim {
   rewardValue: number | null
   expiresAt: string | null
   createdAt: string
+  /** Un combo: sólo se canjea en la caja al cobrar. Opcional: un SERVIDOR anterior no lo manda. */
+  onlyAtCheckout?: boolean
 }
 
 export interface StampCardStatus {

@@ -206,7 +206,8 @@
       "done": "Reward applied",
       "applied": "{{reward}} — the bill went down {{amount}}",
       "failed": "Couldn't apply the reward",
-      "earnedOn": "Earned on {{date}}"
+      "earnedOn": "Earned on {{date}}",
+      "onlyAtCheckout": "Redeemed at the register when paying"
     },
     "program": {
       "title": "Your stamp program",
@@ -248,7 +249,8 @@
       "rewardWhat": "What is given away?",
       "rewardTargets": {
         "PRODUCT": "One product",
-        "CATEGORY": "1 from a category"
+        "CATEGORY": "1 from a category",
+        "COMBO": "Combo (several parts)"
       },
       "rewardProductPlaceholder": "Search for the product to give away",
       "rewardCategoryPlaceholder": "Choose the category",
@@ -292,6 +294,22 @@
           "POS_DESKTOP": "Windows POS",
           "POS_IOS": "iPad or iPhone POS"
         }
+      },
+      "combo": {
+        "hint": "All parts are given together, 2 to 5. Each part is a product or 1 of a category.",
+        "part": "Part {{n}}",
+        "partType": "Type of part {{n}}",
+        "productLabel": "Search the product for part {{n}}",
+        "categoryLabel": "Category for part {{n}}",
+        "add": "+ Add part",
+        "remove": "Remove part",
+        "required": "A combo has 2 to 5 parts",
+        "notAvailable": "Combos are not available yet",
+        "outdatedTitle": "Update these registers before saving a combo:",
+        "outdatedCount_one": "{{count}} register cannot redeem a combo yet",
+        "outdatedCount_other": "{{count}} registers cannot redeem a combo yet",
+        "outdatedConsequence": "They do not show the combo reward to the customer. Update them to be able to save it.",
+        "archivedHint": "A part of the combo no longer exists or is no longer sold: change it so the reward can be redeemed."
       }
     },
     "poster": {
