@@ -359,8 +359,8 @@
       "pendingTeamLink": "Team",
       "newBadge": "New",
       "supervisorPin": "The supervisor needs their PIN under Team.",
-      "seatCap_one": "{{count}} person was copied without access because they don't fit in your plan. Upgrade your plan or free up a seat and, under Team, choose “Turn them back on”.",
-      "seatCap_other": "{{count}} people were copied without access because they don't fit in your plan. Upgrade your plan or free up a seat and, under Team, choose “Turn them back on”.",
+      "seatCap_one": "{{count}} person was left turned off because they don't fit in your plan. Upgrade your plan or free up a seat and, under Team, choose “Turn them back on”.",
+      "seatCap_other": "{{count}} people were left turned off because they don't fit in your plan. Upgrade your plan or free up a seat and, under Team, choose “Turn them back on”.",
       "errors": {
         "VENUE_NAME_TAKEN": "There is already a store with that name or number. Change it and try again.",
         "SUPERVISOR_NOT_IN_ORG": "That supervisor is no longer in your organization. Choose another one.",

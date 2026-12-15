@@ -359,8 +359,8 @@
       "pendingTeamLink": "Equipo",
       "newBadge": "Nueva",
       "supervisorPin": "El supervisor necesita su PIN en Equipo.",
-      "seatCap_one": "{{count}} persona se copió sin acceso porque no cabe en tu plan. Mejora tu plan o libera un lugar y, en Equipo, elige «Volver a activarlas».",
-      "seatCap_other": "{{count}} personas se copiaron sin acceso porque no caben en tu plan. Mejora tu plan o libera un lugar y, en Equipo, elige «Volver a activarlas».",
+      "seatCap_one": "{{count}} persona quedó apagada porque no cabe en tu plan. Mejora tu plan o libera un lugar y, en Equipo, elige «Volver a activarlas».",
+      "seatCap_other": "{{count}} personas quedaron apagadas porque no caben en tu plan. Mejora tu plan o libera un lugar y, en Equipo, elige «Volver a activarlas».",
       "errors": {
         "VENUE_NAME_TAKEN": "Ya hay una tienda con ese nombre o número. Cámbialo e inténtalo de nuevo.",
         "SUPERVISOR_NOT_IN_ORG": "Ese supervisor ya no es de tu negocio. Elige a otro.",
