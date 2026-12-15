@@ -231,8 +231,9 @@ export default function ProductId() {
         description: t('products.detail.toasts.savedDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
-      // hz:3a184f5b:D5: «No se vende» al día; 'all' también cancela la lectura que arrancó antes de guardar (Codex r6 #3, r7 #1).
-      queryClient.invalidateQueries({ queryKey: ['credit-packs', venueId], refetchType: 'all' })
+      // hz:3a184f5b:D5: «No se vende» al día. reset descarta también una lectura que arrancó antes de guardar, aunque sea la
+      // primera y todavía no traiga datos (Codex r6 #3, r7 #1, r8 #1).
+      queryClient.resetQueries({ queryKey: ['credit-packs', venueId] })
       queryClient.invalidateQueries({ queryKey: marcasKey(venueId) }) // una marca nueva sale en el selector de los demás productos
       setIva(undefined)
       setBloqueosIva(undefined)

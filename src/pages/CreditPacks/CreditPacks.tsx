@@ -417,7 +417,7 @@ export default function CreditPacks() {
 
             {/* Status filter pill */}
             <FilterPill
-              label={getFilterDisplayLabel(statusFilter, t('list.columns.onSale', { defaultValue: 'A la venta' }), statusLabels)}
+              label={getFilterDisplayLabel(statusFilter, t('list.columns.status'), statusLabels)}
               isActive={statusFilter.length > 0}
               onClear={() => setStatusFilter([])}
             >
