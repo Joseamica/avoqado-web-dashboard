@@ -1,6 +1,6 @@
 /**
- * Prender a alguien con el plan lleno (hz:4f44541a:D15): el SERVIDOR contesta 403 SEAT_CAP_REACHED. La ficha enseña su mensaje,
- * el interruptor regresa a «apagado» (no dice que ya puede entrar) y el conjunto de permisos no se guarda a medias.
+ * Prender a alguien con el plan lleno (hz:4f44541a:D15): el SERVIDOR contesta 403 SEAT_CAP_REACHED. La ficha enseña su mensaje
+ * y el interruptor regresa a «apagado» (no dice que ya puede entrar).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -76,45 +76,18 @@ describe('Editar miembro: prender con el plan lleno', () => {
     expect(onSuccess).not.toHaveBeenCalled()
   })
 
-  it('con conjunto de permisos cambiado: si no cabe, el conjunto NO se guarda', async () => {
+  it('con conjunto cambiado y el plan lleno: el conjunto se guarda (es seguro) y la persona sigue apagada', async () => {
+    // Orden de siempre: conjunto primero, luego estado. Si el estado rebota, la persona NO entra; su conjunto nuevo la espera.
+    // El orden inverso dejaba prendida a alguien con permisos viejos si el conjunto fallaba (Codex r3 de D15).
     montar()
     await waitFor(() => expect(screen.getAllByRole('option', { name: 'ps-1' }).length).toBeGreaterThan(0))
     await userEvent.selectOptions(screen.getAllByRole('combobox')[1], 'ps-1')
     await userEvent.click(screen.getByRole('switch'))
     await guardar()
 
-    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
-    expect(m.asignar).not.toHaveBeenCalled()
-  })
-
-  it('doble clic en «Guardar» con estado y conjunto cambiados: un solo envío', async () => {
-    let soltar!: (v: unknown) => void
-    m.actualizar.mockReturnValue(new Promise(r => (soltar = r)))
-    montar()
-    await waitFor(() => expect(screen.getAllByRole('option', { name: 'ps-1' }).length).toBeGreaterThan(0))
-    await userEvent.selectOptions(screen.getAllByRole('combobox')[1], 'ps-1')
-    await userEvent.click(screen.getByRole('switch'))
-    const boton = screen.getByRole('button', { name: /edit.saveChanges/ })
-    await userEvent.dblClick(boton)
-    await waitFor(() => expect(boton).toBeDisabled())
-    soltar({ data: { role: 'WAITER', active: true } })
-    await waitFor(() => expect(m.asignar).toHaveBeenCalledTimes(1))
-    expect(m.actualizar).toHaveBeenCalledTimes(1)
-  })
-
-  it('si el conjunto falla después de prenderla: dice el error y refresca la lista (no oculta que ya quedó activa)', async () => {
-    m.actualizar.mockResolvedValue({ data: { role: 'WAITER', active: true } })
-    m.asignar.mockRejectedValue({ response: { status: 404, data: { message: 'Conjunto de permisos no encontrado' } } })
-    const onSuccess = montar()
-    await waitFor(() => expect(screen.getAllByRole('option', { name: 'ps-1' }).length).toBeGreaterThan(0))
-    await userEvent.selectOptions(screen.getAllByRole('combobox')[1], 'ps-1')
-    await userEvent.click(screen.getByRole('switch'))
-    await guardar()
-
-    await waitFor(() =>
-      expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Conjunto de permisos no encontrado' })),
-    )
-    expect(onSuccess).toHaveBeenCalled()
+    await waitFor(() => expect(m.toast).toHaveBeenCalledWith(expect.objectContaining({ description: LLENO.response.data.message })))
+    expect(m.asignar).toHaveBeenCalledWith('v1', 's1', 'ps-1')
+    expect(screen.getByRole('switch')).not.toBeChecked()
   })
 
   // Lo que no cambia.

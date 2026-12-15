@@ -107,16 +107,6 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
     setValue('active', isActive, { shouldDirty: true })
   }, [selectedRole, isActive, setValue])
 
-  const mostrarErrorDelGuardado = (error: any) => {
-    toast({
-      title: tCommon('common.error'),
-      description: error.response?.data?.message || tCommon('common.error'),
-      variant: 'destructive',
-    })
-    // Plan lleno: no se prendió. El interruptor regresa a como está guardado, para no decir «puede acceder» (hz:4f44541a:D15).
-    if (error.response?.data?.code === 'SEAT_CAP_REACHED') setIsActive(teamMember.active)
-  }
-
   const updateMutation = useMutation({
     mutationFn: (data: UpdateTeamMemberRequest) => teamService.updateTeamMember(venueId, teamMember.id, data),
     onSuccess: data => {
@@ -131,7 +121,16 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       })
       onSuccess()
     },
-    onError: (error: any) => mostrarErrorDelGuardado(error),
+    onError: (error: any) => {
+      const errorMessage = error.response?.data?.message || tCommon('common.error')
+      toast({
+        title: tCommon('common.error'),
+        description: errorMessage,
+        variant: 'destructive',
+      })
+      // Plan lleno: no se prendió. El interruptor regresa a como está guardado, para no decir «puede acceder» (hz:4f44541a:D15).
+      if (error.response?.data?.code === 'SEAT_CAP_REACHED') setIsActive(teamMember.active)
+    },
   })
 
   const assignPermissionSetMutation = useMutation({
@@ -146,30 +145,6 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
         description: errorMessage,
         variant: 'destructive',
       })
-    },
-  })
-
-  // Rol/estado/PIN y conjunto de permisos en un solo guardado, con su propio «Guardando…» (Codex r2 #4: sin él salían dos envíos).
-  const guardarJuntosMutation = useMutation({
-    mutationFn: async ({ datos, conjunto }: { datos: UpdateTeamMemberRequest; conjunto: string | null }) => {
-      await teamService.updateTeamMember(venueId, teamMember.id, datos)
-      try {
-        await permissionSetService.assignToStaff(venueId, teamMember.id, conjunto)
-      } catch (error) {
-        // Lo primero ya quedó guardado: se dice qué faltó y la lista se refresca (Codex r2 #5).
-        throw Object.assign(error as object, { primeroGuardado: true })
-      }
-    },
-    onSuccess: () => {
-      toast({
-        title: t('edit.memberUpdated'),
-        description: t('edit.memberUpdatedDesc', { firstName: teamMember.firstName, lastName: teamMember.lastName }),
-      })
-      onSuccess()
-    },
-    onError: (error: any) => {
-      mostrarErrorDelGuardado(error)
-      if (error?.primeroGuardado) onSuccess()
     },
   })
 
@@ -200,13 +175,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       return
     }
 
-    // Primero rol, estado y PIN, que el SERVIDOR puede rechazar (plan lleno, último administrador, PIN repetido): si lo rechaza, el
-    // conjunto de permisos no se guarda a medias (hz:4f44541a:D15, Codex r1 #4).
-    if (permissionSetChanged && hasRoleChanges) {
-      guardarJuntosMutation.mutate({ datos: updateData, conjunto: selectedPermissionSetId })
-      return
-    }
-
+    // Assign permission set if changed
     if (permissionSetChanged) {
       await assignPermissionSetMutation.mutateAsync(selectedPermissionSetId)
     }
@@ -377,12 +346,11 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
           disabled={
             (!isDirty && selectedPermissionSetId === teamMember.permissionSetId) ||
             updateMutation.isPending ||
-            assignPermissionSetMutation.isPending ||
-            guardarJuntosMutation.isPending
+            assignPermissionSetMutation.isPending
           }
           className="min-w-[120px]"
         >
-          {updateMutation.isPending || assignPermissionSetMutation.isPending || guardarJuntosMutation.isPending ? (
+          {updateMutation.isPending || assignPermissionSetMutation.isPending ? (
             <>
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2" />
               {t('edit.saving')}
