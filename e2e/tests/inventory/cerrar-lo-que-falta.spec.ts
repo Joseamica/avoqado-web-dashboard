@@ -1,7 +1,7 @@
 /**
  * hz:5e629f81:D1 · «Cerrar lo que falta» en la ficha de una orden de compra (respuestas fingidas: prueba el navegador, no el
  * SERVIDOR). La obligatoria de `testing-and-git.md`, «escribir y VER el resultado»: cerrar y ver, SIN recargar, que la ficha dice
- * «Recibida» y «pediste 10 (1 cerrado)», y que también se volvieron a pedir sus facturas.
+ * «Recibida» y «pediste 10 (1 cerrado)», y que su factura pasó de «Entrega parcial» a «Cuadra» (Codex r4 #7).
  */
 import { test, expect, type Route } from '@playwright/test'
 import { setupApiMocks } from '../../fixtures/api-mocks'
@@ -62,6 +62,31 @@ const ordenCerrada = {
     { ...ordenParcial.items[1], quantityOrdered: '0', quantityOrderedOriginal: '5', total: '0', receiveStatus: 'NOT_PROCESSED' },
   ],
 }
+// La factura del proveedor (CFDI) ya ligada: cobra lo que llegó ($354.96). Antes del cierre, la orden decía $510.40.
+const factura = (cerrada: boolean) => ({
+  id: 'inv-1',
+  purchaseOrderId: 'po-1',
+  supplier: { id: 'sup-1', name: 'Harinas del Centro' },
+  purchaseOrder: { id: 'po-1', orderNumber: 'OC-0042', status: cerrada ? 'RECEIVED' : 'PARTIAL' },
+  inventoryPreparedAt: null,
+  inventoryReceivedAt: null,
+  uuid: '6f2b1c9e-0000-4000-8000-000000000042',
+  serie: 'A',
+  folio: '981',
+  emisorRfc: 'HCE010101AB1',
+  emisorNombre: 'Harinas del Centro',
+  fechaEmision: '2026-12-12T12:00:00.000Z',
+  subtotalCents: 30600,
+  ivaCents: 4896,
+  totalCents: 35496,
+  xmlUrl: null,
+  matchStatus: cerrada ? 'MATCHED' : 'PARTIAL',
+  matchNotes: cerrada ? null : { accumulatedInvoicedCents: 35496, orderTotalCents: 51040 },
+  createdAt: '2026-12-12T12:00:00.000Z',
+  _count: { lines: 0 },
+  lines: [],
+})
+
 const vistaPrevia = {
   version: ordenParcial.updatedAt,
   itemIds: ['azucar', 'harina'],
@@ -125,7 +150,7 @@ test('cerrar lo que falta: la ficha dice «Recibida» y «pediste 10 (1 cerrado)
   })
   await page.route(ruta(/\/inventory\/purchase-orders\/po-1\/invoices$/), r => {
     estado.facturas++
-    return ok(r, [])
+    return ok(r, [factura(estado.cerrada)])
   })
   await page.route(ruta(/\/inventory\/purchase-orders\/po-1\/close-remaining$/), r => {
     const cuerpo = r.request().postDataJSON() as Record<string, unknown>
@@ -138,7 +163,7 @@ test('cerrar lo que falta: la ficha dice «Recibida» y «pediste 10 (1 cerrado)
   await page.goto('/venues/venue-alpha/inventory/purchase-orders/po-1')
   await expect(page.getByText('Recibida Parcialmente')).toBeVisible()
   await expect(page.getByText('Harina', { exact: true }).first()).toBeVisible()
-  await expect.poll(() => estado.facturas).toBeGreaterThan(0)
+  await expect(page.getByText('Entrega parcial', { exact: true })).toBeVisible()
   const lecturasAntes = estado.lecturas
   const facturasAntes = estado.facturas
 
@@ -156,8 +181,10 @@ test('cerrar lo que falta: la ficha dice «Recibida» y «pediste 10 (1 cerrado)
   await expect(page.getByText('Recibida', { exact: true })).toBeVisible()
   await expect(page.getByText('pediste 10 (1 cerrado)')).toBeVisible()
   await expect(page.getByText('pediste 5 (5 cerrado)')).toBeVisible()
+  await expect(page.getByText('Cuadra', { exact: true })).toBeVisible()
+  await expect(page.getByText('Entrega parcial', { exact: true })).toBeHidden()
   expect(estado.lecturas).toBeGreaterThan(lecturasAntes)
-  await expect.poll(() => estado.facturas).toBeGreaterThan(facturasAntes)
+  expect(estado.facturas).toBeGreaterThan(facturasAntes)
   expect(estado.cierres).toHaveLength(1)
   expect(estado.cierres[0]).toMatchObject({ itemIds: ['azucar', 'harina'], version: ordenParcial.updatedAt })
 })

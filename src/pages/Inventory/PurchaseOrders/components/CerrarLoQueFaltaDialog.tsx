@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
@@ -24,11 +24,8 @@ import {
 type Renglon = VistaPreviaDelCierre['renglones'][number]
 type Respuesta = { status?: number; data?: { code?: string; message?: string } }
 
-// Mismo criterio que el SERVIDOR (cerrarLoQueFalta.ts): si no coinciden, la vista previa da 409. Lo pendiente se elige; lo ya
-// descartado («Dañado», «No se tramitará») se cierra siempre (Codex r3 #2): así la cabecera dice lo mismo que la ficha.
-const esDescartado = (i: PurchaseOrderItem) =>
-  (i.receiveStatus === PurchaseOrderItemStatus.DAMAGED || i.receiveStatus === PurchaseOrderItemStatus.NOT_PROCESSED) &&
-  Number(i.quantityOrdered) > Number(i.quantityReceived)
+// Lo pendiente se elige, con el mismo criterio que el SERVIDOR (cerrarLoQueFalta.ts; si no coinciden, la vista previa da 409). Lo
+// ya descartado («Dañado», «No se tramitará») se cierra siempre (Codex r3 #2) y se pinta desde la vista previa (r4 #1).
 const esPendiente = (i: PurchaseOrderItem) =>
   (i.receiveStatus === PurchaseOrderItemStatus.PENDING || i.receiveStatus === PurchaseOrderItemStatus.RECEIVED) &&
   Number(i.quantityReceived) < Number(i.quantityOrdered)
@@ -54,7 +51,6 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
   const releerLaOrden = () => queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, order.id] })
 
   const pendientes = useMemo(() => order.items.filter(esPendiente), [order.items])
-  const descartados = useMemo(() => order.items.filter(esDescartado), [order.items])
   // Se guarda lo DESMARCADO: un renglón que deja de poderse cerrar (la orden se releyó) sale solo de lo elegido.
   const [desmarcados, setDesmarcados] = useState<Set<string>>(() => new Set())
   const elegidos = pendientes
@@ -64,8 +60,17 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
     .join(',')
   const elegidosQuietos = useDebounce(elegidos, 300)
   const [operationId, setOperationId] = useState(llaveNueva)
-  // Respuesta perdida: el cuerpo exacto que se mandó y la vista previa que se vio, congelados hasta saber qué pasó.
-  const [enDuda, setEnDuda] = useState<{ body: CerrarLoQueFaltaBody; vista: VistaPreviaDelCierre }>()
+  // El cierre que salió: su cuerpo exacto y la vista previa que se vio, congelados mientras viaja y, si la respuesta se pierde
+  // (`enDuda`), hasta saber qué pasó. Mientras exista, sólo cuenta su respuesta (Codex r4 #2); el ref lo ve al instante.
+  const [cierre, setCierre] = useState<{ body: CerrarLoQueFaltaBody; vista: VistaPreviaDelCierre; enDuda: boolean }>()
+  const hayCierre = useRef(false)
+  const fijarCierre = (nuevo: typeof cierre) => {
+    hayCierre.current = !!nuevo
+    setCierre(nuevo)
+  }
+  const enDuda = cierre?.enDuda === true
+  // Sin red el cierre ni salió del navegador: no hay nada en duda (Codex r4 #3).
+  const [sinRed, setSinRed] = useState(false)
 
   // Una respuesta vieja no pisa una nueva: cada selección (y cada número de operación) es su propia consulta.
   const previa = useQuery({
@@ -83,19 +88,22 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
         return vista
       } catch (error) {
         const response = (error as { response?: Respuesta }).response
-        if (nadaQueCerrar(response)) sinNadaQueCerrar(response)
-        else if (cambioLaOrden(response)) void releerLaOrden()
+        if (!hayCierre.current && nadaQueCerrar(response)) sinNadaQueCerrar(response)
+        else if (!hayCierre.current && cambioLaOrden(response)) void releerLaOrden()
         throw error
       }
     },
-    enabled: !!elegidosQuietos && !enDuda,
+    enabled: !!elegidosQuietos && !cierre,
     networkMode: 'always',
     retry: false,
     refetchOnWindowFocus: false,
+    // La misma clave es la misma orden y la misma selección: al soltar un cierre que no salió no se vuelve a pedir.
+    staleTime: Infinity,
     gcTime: 0,
   })
-  const calculando = !enDuda && !!elegidos && (elegidos !== elegidosQuietos || previa.isFetching)
-  const vista = enDuda?.vista ?? (calculando || !elegidos ? undefined : previa.data)
+  const calculando = !cierre && !!elegidos && (elegidos !== elegidosQuietos || previa.isFetching)
+  const vista = cierre?.vista ?? (calculando || !elegidos ? undefined : previa.data)
+  const descartados = vista?.renglones.filter(r => r.tipo === 'descartado') ?? []
 
   const cerrar = useMutation({
     networkMode: 'always',
@@ -118,33 +126,41 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
     onClose()
   }
 
-  const alFallar = (error: unknown, body: CerrarLoQueFaltaBody, vistaVista: VistaPreviaDelCierre) => {
-    if (guardadoSinConfirmar(error)) return setEnDuda({ body, vista: vistaVista })
+  const alFallar = (error: unknown, antes: NonNullable<typeof cierre>) => {
+    // Un intento anterior en duda sigue en duda pase lo que pase con éste: pudo haber entrado.
+    if ((error as { code?: string }).code === 'ERR_INTERNET_DISCONNECTED') {
+      if (!antes.enDuda) fijarCierre(undefined)
+      return setSinRed(!antes.enDuda)
+    }
+    if (guardadoSinConfirmar(error)) return fijarCierre({ ...antes, enDuda: true })
     const response = (error as { response?: Respuesta }).response
     if (nadaQueCerrar(response)) return sinNadaQueCerrar(response)
     toast({ description: mensajeDelServidor(response) ?? t('closeRemaining.error'), variant: 'destructive' })
     if (cambioLaOrden(response)) {
       // No se cerró: casillas libres, la orden al día, número nuevo (y con él, vista previa nueva).
-      setEnDuda(undefined)
+      fijarCierre(undefined)
       setOperationId(llaveNueva())
       void releerLaOrden()
-    }
+    } else if (!antes.enDuda) fijarCierre(undefined)
   }
 
   const confirmar = () => {
-    const vistaVista = enDuda?.vista ?? vista
+    const vistaVista = cierre?.vista ?? vista
     if (!vistaVista) return
-    const body = enDuda?.body ?? { itemIds: vistaVista.itemIds, version: vistaVista.version, operationId }
+    const body = cierre?.body ?? { itemIds: vistaVista.itemIds, version: vistaVista.version, operationId }
+    const este = { body, vista: vistaVista, enDuda }
+    fijarCierre(este)
+    setSinRed(false)
     void candado(() =>
       cerrar.mutateAsync(body).then(
         respuesta => alCerrar(respuesta.data as PurchaseOrder),
-        error => alFallar(error, body, vistaVista),
+        error => alFallar(error, este),
       ),
     )
   }
 
-  const bloqueado = !!enDuda || cerrar.isPending
-  const marcado = (id: string) => (enDuda ? enDuda.body.itemIds.includes(id) : !desmarcados.has(id))
+  const bloqueado = !!cierre || cerrar.isPending
+  const marcado = (id: string) => (cierre ? cierre.body.itemIds.includes(id) : !desmarcados.has(id))
   const alternar = (id: string) =>
     setDesmarcados(antes => {
       const nuevo = new Set(antes)
@@ -152,27 +168,24 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
       return nuevo
     })
 
+  const menos = (r: Renglon) => `−${formatPrice(r.importeAntes - r.importeDespues)}`
   const linea = (item: PurchaseOrderItem, r?: Renglon) => {
     const nombre = r?.nombre ?? nombreDelRenglon(item)
     const pedido = r?.pedido ?? Number(item.quantityOrdered)
     const recibido = r?.recibido ?? Number(item.quantityReceived)
     const unidad = r?.unidad ?? (item.presentationName || formatUnitWithQuantity(pedido, item.unit, true))
-    const partes = [
-      esDescartado(item)
-        ? t('closeRemaining.discarded', {
-            nombre,
-            estado: t(item.receiveStatus === PurchaseOrderItemStatus.DAMAGED ? 'closeRemaining.damaged' : 'closeRemaining.notProcessed'),
-          })
-        : recibido > 0
-          ? t('closeRemaining.arrived', { nombre, recibido, pedido, unidad })
-          : t('closeRemaining.nothingArrived', { nombre }),
-    ]
-    if (r) {
-      if (r.tipo === 'pendiente') partes.push(t('closeRemaining.closes', { count: r.cerrado, unidad }))
-      partes.push(`−${formatPrice(r.importeAntes - r.importeDespues)}`)
-    }
-    return partes.join(' · ')
+    const base =
+      recibido > 0 ? t('closeRemaining.arrived', { nombre, recibido, pedido, unidad }) : t('closeRemaining.nothingArrived', { nombre })
+    return r ? [base, t('closeRemaining.closes', { count: r.cerrado, unidad }), menos(r)].join(' · ') : base
   }
+  const lineaDescartada = (r: Renglon) =>
+    [
+      t('closeRemaining.discarded', {
+        nombre: r.nombre,
+        estado: t(r.receiveStatus === PurchaseOrderItemStatus.DAMAGED ? 'closeRemaining.damaged' : 'closeRemaining.notProcessed'),
+      }),
+      menos(r),
+    ].join(' · ')
 
   // Con el cierre en camino o en duda no se sale: el número y el cuerpo para repetirlo viven en esta ventana (Codex r3 #4).
   const salir = () => {
@@ -186,30 +199,30 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
           <DialogTitle>{t('closeRemaining.title')}</DialogTitle>
           <DialogDescription>{t('closeRemaining.description')}</DialogDescription>
         </DialogHeader>
-        {enDuda && (
+        {(enDuda || sinRed) && (
           <p role="alert" className="text-sm text-destructive">
-            {t('closeRemaining.unconfirmed')}
+            {t(enDuda ? 'closeRemaining.unconfirmed' : 'closeRemaining.offline')}
           </p>
         )}
         <div className="max-h-80 space-y-1 overflow-y-auto">
-          {pendientes.map(item => (
-            <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-md p-2 hover:bg-muted/50">
-              <Checkbox
-                className="mt-0.5"
-                aria-label={nombreDelRenglon(item)}
-                checked={marcado(item.id)}
-                disabled={bloqueado}
-                onCheckedChange={() => alternar(item.id)}
-              />
-              <span className="text-sm">{linea(item, marcado(item.id) ? vista?.renglones.find(r => r.id === item.id) : undefined)}</span>
-            </label>
-          ))}
-          {descartados.map(item => (
-            <p key={item.id} className="py-2 pl-9 pr-2 text-sm">
-              {linea(
-                item,
-                vista?.renglones.find(r => r.id === item.id),
-              )}
+          {/* Un pendiente de la ficha que el SERVIDOR ya tiene como descartado sale abajo, fijo (Codex r4 #1). */}
+          {pendientes
+            .filter(item => !descartados.some(r => r.id === item.id))
+            .map(item => (
+              <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-md p-2 hover:bg-muted/50">
+                <Checkbox
+                  className="mt-0.5"
+                  aria-label={nombreDelRenglon(item)}
+                  checked={marcado(item.id)}
+                  disabled={bloqueado}
+                  onCheckedChange={() => alternar(item.id)}
+                />
+                <span className="text-sm">{linea(item, marcado(item.id) ? vista?.renglones.find(r => r.id === item.id) : undefined)}</span>
+              </label>
+            ))}
+          {descartados.map(r => (
+            <p key={r.id} className="py-2 pl-9 pr-2 text-sm">
+              {lineaDescartada(r)}
             </p>
           ))}
         </div>
@@ -235,7 +248,7 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
           <Button
             data-tour="po-close-remaining-confirm"
             onClick={confirmar}
-            disabled={cerrar.isPending || !vista || (!enDuda && !elegidos)}
+            disabled={cerrar.isPending || !vista || (!cierre && !elegidos)}
           >
             {cerrar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t(enDuda ? 'closeRemaining.retry' : 'closeRemaining.confirm')}

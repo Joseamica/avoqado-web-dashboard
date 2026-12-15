@@ -60,3 +60,27 @@ it('al volver a abrirse, la selección sale de la orden vigente', async () => {
   await waitFor(() => expect(generar).toHaveBeenCalled())
   expect(generar.mock.calls[0][2].items).toEqual([{ itemId: 'r1', quantity: 9 }])
 })
+
+// Codex r4 #6: abierto justo después de «Listo», la ficha al día llega con el diálogo ya abierto: la selección se rearma.
+it('si la orden cambia con el diálogo abierto, la selección se rearma con la nueva', async () => {
+  const orden = (harina: string, azucar: string, updatedAt: string) =>
+    ({
+      id: 'po',
+      orderNumber: 'OC-1',
+      updatedAt,
+      items: [
+        { id: 'r1', quantityOrdered: harina, rawMaterial: { id: 'm1', name: 'Harina' } },
+        { id: 'r2', quantityOrdered: azucar, rawMaterial: { id: 'm2', name: 'Azúcar' } },
+      ],
+    }) as unknown as PurchaseOrder
+  const client = new QueryClient()
+  const montar = (order: PurchaseOrder) => (
+    <QueryClientProvider client={client}>
+      <LabelPrintDialog open onOpenChange={() => {}} purchaseOrder={order} venueId="venue" />
+    </QueryClientProvider>
+  )
+  const { rerender } = render(montar(orden('10', '5', 'v1')))
+  expect(screen.getByText('labels.totalLabels', { exact: false }).textContent).toBe('labels.totalLabels: 15')
+  rerender(montar(orden('9', '0', 'v2')))
+  expect(screen.getByText('labels.totalLabels', { exact: false }).textContent).toBe('labels.totalLabels: 9')
+})

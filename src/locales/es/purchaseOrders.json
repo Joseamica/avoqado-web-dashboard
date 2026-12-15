@@ -486,7 +486,8 @@
       "targetPlaceholder": "Elige…",
       "confirm": "Confirmar",
       "learnedTitle": "Renglón identificado",
-      "learnedDesc": "La próxima factura de este proveedor lo reconocerá sola."
+      "learnedDesc": "La próxima factura de este proveedor lo reconocerá sola.",
+      "toReview": "Por revisar"
     },
     "receipt": {
       "identify": "Identificar renglón y unidad",
@@ -585,6 +586,7 @@
     "error": "No se pudo cerrar lo que falta.",
     "done": "Listo: la orden quedó en {{total}}.",
     "closedColumn": "Cantidad cerrada",
-    "discardedNote": "Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total. Si lo vas a corregir, hazlo antes de cerrar."
+    "discardedNote": "Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total.",
+    "offline": "Sin conexión: no se envió el cierre. Vuelve a intentar."
   }
 }

@@ -50,11 +50,12 @@ export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }:
   // Selection state
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('order')
   const [selectedItems, setSelectedItems] = useState(() => precarga(purchaseOrder))
-  // El diálogo vive montado en la ficha: al abrirse, la selección sale de la orden VIGENTE (pudo cerrarse lo que faltaba desde que
-  // se montó, Codex r3 #7). Ajuste durante el render, como `useLlaveDeLaVentana`.
-  const [abiertoAntes, setAbiertoAntes] = useState(open)
-  if (open !== abiertoAntes) {
-    setAbiertoAntes(open)
+  // El diálogo vive montado en la ficha: la selección sale de la orden VIGENTE al abrirse (pudo cerrarse lo que faltaba desde que
+  // se montó, Codex r3 #7) y otra vez si la orden cambia con el diálogo abierto (r4 #6). Ajuste durante el render, como
+  // `useLlaveDeLaVentana`.
+  const [visto, setVisto] = useState({ open, version: purchaseOrder.updatedAt })
+  if (open !== visto.open || (open && purchaseOrder.updatedAt !== visto.version)) {
+    setVisto({ open, version: purchaseOrder.updatedAt })
     if (open) setSelectedItems(precarga(purchaseOrder))
   }
 

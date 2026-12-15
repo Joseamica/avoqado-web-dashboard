@@ -70,7 +70,7 @@ const orden = {
 const filas: Record<string, VistaPreviaDelCierre['renglones'][number]> = {
   'a-harina': fila('a-harina', 'Harina', 'pendiente', 10, 9, 340, 306),
   'b-azucar': fila('b-azucar', 'Azúcar', 'pendiente', 5, 0, 100, 0),
-  'c-leche': fila('c-leche', 'Leche', 'descartado', 1, 0, 100, 0),
+  'c-leche': { ...fila('c-leche', 'Leche', 'descartado', 1, 0, 100, 0), receiveStatus: PurchaseOrderItemStatus.DAMAGED },
 }
 function fila(
   id: string,
@@ -113,14 +113,14 @@ const vista = (itemIds: string[], totalDespues = 354.96, version = '2026-12-14T1
 const cerrada = { success: true, data: { ...orden, id: 'po', status: PurchaseOrderStatus.RECEIVED, total: '354.96' } }
 
 type Cuerpo = Parameters<typeof purchaseOrderService.closeRemaining>[2]
-function montar(responder: (cuerpo: Cuerpo) => Promise<unknown>) {
+function montar(responder: (cuerpo: Cuerpo) => Promise<unknown>, order: PurchaseOrder = orden) {
   const espia = vi.spyOn(purchaseOrderService, 'closeRemaining').mockImplementation((_v, _p, cuerpo) => responder(cuerpo) as never)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const invalidar = vi.spyOn(client, 'invalidateQueries')
   const onClose = vi.fn()
   render(
     <QueryClientProvider client={client}>
-      <CerrarLoQueFaltaDialog venueId="venue" order={orden} onClose={onClose} />
+      <CerrarLoQueFaltaDialog venueId="venue" order={order} onClose={onClose} />
     </QueryClientProvider>,
   )
   const previas = () => espia.mock.calls.map(c => c[2]).filter(c => c.dryRun)
@@ -129,8 +129,13 @@ function montar(responder: (cuerpo: Cuerpo) => Promise<unknown>) {
 }
 const casilla = (nombre: string) => screen.getByRole('checkbox', { name: nombre })
 const boton = () => screen.getByRole('button', { name: 'Cerrar lo que falta' })
-const NOTA_DESCARTADOS =
-  'Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total. Si lo vas a corregir, hazlo antes de cerrar.'
+// Sin «corrígelo antes»: la ficha no tiene cómo deshacer un descarte ya guardado (Codex r4 #5).
+const NOTA_DESCARTADOS = 'Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total.'
+const sinConfirmar = 'No se pudo confirmar el cierre. Vuelve a intentar.'
+const nada = () =>
+  Object.assign(new AxiosError('Bad Request'), {
+    response: { status: 400, data: { code: 'PURCHASE_ORDER_NOTHING_TO_CLOSE', message: 'Esta orden ya no tiene nada que cerrar.' } },
+  })
 
 it('pinta lo de la vista previa: cada renglón, lo que se cierra y el total de la orden', async () => {
   const { previas } = montar(async c => vista(c.itemIds))
@@ -298,3 +303,56 @@ it.each(['la vista previa', 'el cierre'])(
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['purchase-order', 'venue', 'po'] })
   },
 )
+
+// Codex r4 #1: lo descartado sale de la vista previa del SERVIDOR, que es lo que se va a cerrar, no de la ficha (pudo marcarse
+// «Dañado» en otra pestaña después de abrirla).
+it('un renglón que el SERVIDOR ya tiene como descartado sale fijo con su importe, sin casilla, aunque la ficha lo tenga pendiente', async () => {
+  const sinLeche = { ...orden, items: orden.items.filter(i => i.id !== 'c-leche') } as PurchaseOrder
+  const azucarDanada = { ...filas['b-azucar'], tipo: 'descartado' as const, receiveStatus: PurchaseOrderItemStatus.DAMAGED, cerrado: 5 }
+  montar(async c => {
+    const v = vista(c.itemIds)
+    v.data.vistaPrevia.renglones = [filas['a-harina'], azucarDanada]
+    return v
+  }, sinLeche)
+  fireEvent.click(casilla('Azúcar'))
+  expect(await screen.findByText('Azúcar · Dañado · no se paga · −$100.00')).toBeVisible()
+  expect(screen.queryByRole('checkbox', { name: 'Azúcar' })).toBeNull()
+  expect(screen.getByText(NOTA_DESCARTADOS)).toBeVisible()
+  expect(screen.queryByText(/Leche/)).toBeNull()
+})
+
+// Codex r4 #2: con un cierre en camino o en duda, sólo cuenta la respuesta del cierre.
+it.each(['en camino', 'en duda'])('una vista previa vieja que llega con el cierre %s no cierra la ventana ni avisa', async caso => {
+  let fallarLaVieja: (e: unknown) => void = () => {}
+  const { onClose, cierres } = montar(c => {
+    if (c.dryRun && c.itemIds.length === 2) return new Promise((_, reject) => (fallarLaVieja = reject))
+    if (c.dryRun) return Promise.resolve(vista(c.itemIds, 254.96))
+    return caso === 'en camino' ? new Promise(() => {}) : Promise.reject(new AxiosError('Network Error', 'ERR_NETWORK'))
+  })
+  fireEvent.click(casilla('Azúcar'))
+  await screen.findByText('Total de la orden: $510.40 → $254.96')
+  fireEvent.click(boton())
+  await waitFor(() => expect(cierres()).toHaveLength(1))
+  if (caso === 'en duda') await screen.findByText(sinConfirmar)
+  await act(async () => fallarLaVieja(nada()))
+  expect(onClose).not.toHaveBeenCalled()
+  expect(toast).not.toHaveBeenCalled()
+  expect(screen.getByText('Total de la orden: $510.40 → $254.96')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled()
+})
+
+// Codex r4 #3: sin red el cierre ni salió del navegador; no hay nada en duda y se puede salir.
+it('sin red antes de enviar: «Sin conexión: no se envió el cierre», sin duda y con «Cancelar» y las casillas libres', async () => {
+  const { onClose } = montar(async c => {
+    if (c.dryRun) return vista(c.itemIds)
+    throw new AxiosError('Offline', 'ERR_INTERNET_DISCONNECTED')
+  })
+  await screen.findByText('Total de la orden: $510.40 → $354.96')
+  fireEvent.click(boton())
+  expect(await screen.findByText('Sin conexión: no se envió el cierre. Vuelve a intentar.')).toBeVisible()
+  expect(screen.queryByText(sinConfirmar)).toBeNull()
+  expect(casilla('Harina')).toBeEnabled()
+  expect(boton()).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
