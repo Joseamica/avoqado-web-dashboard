@@ -285,6 +285,19 @@ describe('Organización › Usuarios: «Mostrar» el PIN (hz:4f44541a:D2)', () =
     await waitFor(async () => expect(await ojo()).toBeEnabled())
   })
 
+  it('el guardado colgado de Ana no apaga «Mostrar» en la ficha de Beto (Codex r4 #1)', async () => {
+    m.guardarPin.mockImplementation(() => new Promise(() => {}))
+    pintar()
+    await userEvent.type(await abrirFicha(), '1234')
+    await userEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }))
+    await waitFor(() => expect(m.guardarPin).toHaveBeenCalled())
+    await userEvent.keyboard('{Escape}')
+
+    await abrirFicha('Beto Ruiz')
+
+    expect(screen.getByRole('button', { name: 'Mostrar PIN de Sucursal Sur' })).toBeEnabled()
+  })
+
   it('al guardar un PIN nuevo, el número que se había mostrado se vuelve a tapar (Codex r1 #1)', async () => {
     pintar()
     const nuevo = await abrirFicha()

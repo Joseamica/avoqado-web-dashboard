@@ -117,7 +117,7 @@ const ACTION_MESSAGE_BUILDERS: Record<string, (data: Record<string, unknown> | n
   VENUE_ASSIGNED: (data, by) => `Asignado a ${data?.venueName || 'tienda'} por ${by}`,
   VENUE_REMOVED: (data, by) => `Removido de ${data?.venueName || 'tienda'} por ${by}`,
   PIN_UPDATED: (_data, by) => `PIN cambiado por ${by}`,
-  PIN_REVEALED: (data, by) => `PIN visto en ${data?.venueName || 'tienda'} por ${by}`,
+  PIN_REVEALED: (data, by) => `PIN consultado en ${data?.venueName || 'tienda'} por ${by}`,
 }
 
 // ---------- «Mostrar» el PIN ----------
@@ -1226,7 +1226,7 @@ export default function OrgUsersPage() {
                               venueId={v.id}
                               tienda={v.name ?? v.venueName}
                               lectura={lecturaDeLaLista}
-                              guardando={updatePinMutation.isPending}
+                              guardando={updatePinMutation.isPending && updatePinMutation.variables?.staffId === selectedMember.id}
                             />
                           )}
                         </div>
