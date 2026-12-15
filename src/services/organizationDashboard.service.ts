@@ -911,6 +911,8 @@ export interface OrgVenueAccessGrant {
   role: OrgAssignableStaffRole
   /** Sólo si se escribió uno. Sin él, el SERVIDOR deja o copia el que la persona ya usa. */
   pin?: string
+  /** La pantalla dijo «Conserva su PIN»: si al guardar ya no hay uno, el SERVIDOR lo rechaza en vez de dejarla sin PIN. */
+  keepPin?: boolean
 }
 
 export interface OrgVenueAccessGrantResult {

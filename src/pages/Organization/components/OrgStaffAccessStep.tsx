@@ -132,7 +132,11 @@ export default function OrgStaffAccessStep({ orgId, destVenueId, sourceVenueId, 
         {
           orgId,
           venueId: destVenueId,
-          grants: rows.map(r => ({ staffId: r.staffId, role: r.role, ...(r.pin ? { pin: r.pin } : {}) })),
+          grants: rows.map(r => ({
+            staffId: r.staffId,
+            role: r.role,
+            ...(r.pin ? { pin: r.pin } : candidateById.get(r.staffId)?.keepsPin === 'YES' ? { keepPin: true } : {}),
+          })),
           sourceVenueId,
         },
         {
@@ -154,9 +158,10 @@ export default function OrgStaffAccessStep({ orgId, destVenueId, sourceVenueId, 
   }
 
   const isSubmitting = grantMutation.isPending
-  // Frena «Dar acceso» un PIN escrito que no sirve (formato o de 8), o uno que falta porque la persona usa varios y no se adivina
-  // cuál. Vacío en los demás casos se vale: conserva el suyo o, si no tiene, entra sólo al panel.
-  const hayPinInvalido = rows.some(r => (r.pin ? !!motivoPinInvalido(r.pin) : candidateById.get(r.staffId)?.keepsPin === 'SEVERAL'))
+  // Vacío se vale si conserva el suyo o, si no tiene, porque entra sólo al panel. Si usa varios no se adivina cuál; y un SERVIDOR
+  // anterior (no manda `keepsPin`) la dejaría sin PIN: en los dos hay que escribirlo. También frena uno escrito que no sirve.
+  const puedeIrVacio = (staffId: string) => ['YES', 'NO'].includes(candidateById.get(staffId)?.keepsPin ?? '')
+  const hayPinInvalido = rows.some(r => (r.pin ? !!motivoPinInvalido(r.pin) : !puedeIrVacio(r.staffId)))
 
   return (
     <div className="space-y-4">

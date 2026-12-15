@@ -172,7 +172,8 @@ describe('OrgStaffAccessStep', () => {
       venueId: 'venue-dest',
       sourceVenueId: 'venue-src', // de ahí sale el PIN que conserva
     })
-    expect(vars.grants).toEqual([{ staffId: 'staff-1', role: 'CASHIER' }]) // sin `pin`: lo conserva el SERVIDOR
+    // Sin `pin`: lo conserva el SERVIDOR. `keepPin` = la pantalla lo prometió: si ya no hay uno, lo rechaza (Codex r1 #4).
+    expect(vars.grants).toEqual([{ staffId: 'staff-1', role: 'CASHIER', keepPin: true }])
     // onSuccess wired through → onDone called, success toast shown.
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(toastMock).toHaveBeenCalled()
@@ -269,14 +270,16 @@ describe('OrgStaffAccessStep', () => {
       render(<OrgStaffAccessStep orgId="org-1" destVenueId="venue-dest" sourceVenueId="venue-src" onDone={vi.fn()} onSkip={vi.fn()} />)
     const boton = () => screen.getByText('terminals.staffAccess.grantAndContinue').closest('button') as HTMLButtonElement
 
-    it('un SERVIDOR anterior que todavía mande el número: no se pinta ni se manda', () => {
+    it('un SERVIDOR anterior que todavía mande el número: no se pinta, y pide escribir uno (allá quedaría sin PIN)', () => {
       mockCandidates([{ ...sourcePerson, keepsPin: undefined, suggestedPin: '4821' } as any])
       const { container } = pintar()
 
       expect(container.innerHTML).not.toContain('4821')
       expect(screen.getByText('terminals.staffAccess.pinMissing')).toBeInTheDocument()
+      expect(boton()).toBeDisabled()
+      fireEvent.change(screen.getByPlaceholderText('terminals.staffAccess.pinPlaceholder'), { target: { value: '9077' } })
       fireEvent.click(boton())
-      expect(JSON.stringify(mutateImpl.mock.calls)).not.toContain('4821')
+      expect(mutateImpl.mock.calls[0][0].grants).toEqual([{ staffId: 'staff-1', role: 'CASHIER', pin: '9077' }])
     })
 
     it('si escribe uno, se manda ése y el resumen lo dice; al borrarlo vuelve a «conserva su PIN»', () => {

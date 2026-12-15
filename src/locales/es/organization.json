@@ -610,7 +610,7 @@
       "searchPlaceholder": "Buscar persona por nombre o correo…",
       "emptyState": "Aún no agregas a nadie. Busca a una persona arriba para darle acceso.",
       "roleLabel": "Puesto",
-      "pinLabel": "PIN (4 a 6 dígitos)",
+      "pinLabel": "PIN (4 a 10 dígitos)",
       "pinPlaceholder": "Ej. 1234",
       "pinPlaceholderKeeps": "Conserva su PIN",
       "pinSeveral": "Usa un PIN distinto en cada sucursal: escribe el que va a usar aquí.",

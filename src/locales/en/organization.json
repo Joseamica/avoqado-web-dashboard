@@ -610,7 +610,7 @@
       "searchPlaceholder": "Search a person by name or email…",
       "emptyState": "You haven't added anyone yet. Search for a person above to give them access.",
       "roleLabel": "Role",
-      "pinLabel": "PIN (4 to 6 digits)",
+      "pinLabel": "PIN (4 to 10 digits)",
       "pinPlaceholder": "e.g. 1234",
       "pinPlaceholderKeeps": "Keeps their PIN",
       "pinSeveral": "They use a different PIN at each location: type the one they will use here.",

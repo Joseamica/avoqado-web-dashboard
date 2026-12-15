@@ -47,7 +47,8 @@ export function useGrantOrgVenueAccess() {
       // terminals list (NO_STAFF_PIN blocker), team lists and candidate lists.
       queryClient.invalidateQueries({ queryKey: ['org-terminals'] })
       queryClient.invalidateQueries({ queryKey: ['org-staff-by-role'] })
-      queryClient.invalidateQueries({ queryKey: ['org-venue-access-candidates'] })
     },
+    // También si falló: el motivo suele ser que un PIN cambió, y la pantalla debe decir lo de ahora (hz:c2c36bfb:D1).
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['org-venue-access-candidates'] }),
   })
 }
