@@ -545,17 +545,18 @@ describe('Equipo › Asistencia sin la lectura de la sucursal', () => {
   })
 
   it('la relectura con los mismos ajustes no los da por cambiados (pisaría la tolerancia que se está escribiendo); con otros, sí', async () => {
+    const ultimosAjustes = () => m.ajustesVistos[m.ajustesVistos.length - 1]
     const leida = (name: string, minutos: number) => ({ data: { name, settings: { attendanceGraceMinutes: minutos } } })
     m.leerSucursal.mockResolvedValue(leida('Antes', 10))
     const { cliente } = montar('/#asistencia')
     await screen.findByText('{"attendanceGraceMinutes":10}')
-    const primeros = m.ajustesVistos.at(-1)
+    const primeros = ultimosAjustes()
 
     m.leerSucursal.mockResolvedValue(leida('Nombre nuevo', 10))
     await act(() => cliente.resetQueries({ queryKey: ['get-venue-data', 'v1'] }))
     await waitFor(() => expect(cliente.getQueryData(['get-venue-data', 'v1'])).toMatchObject({ name: 'Nombre nuevo' }))
     await act(() => new Promise(r => setTimeout(r, 30)))
-    expect(m.ajustesVistos.at(-1)).toBe(primeros)
+    expect(ultimosAjustes()).toBe(primeros)
 
     m.leerSucursal.mockResolvedValue(leida('Nombre nuevo', 25))
     await act(() => cliente.resetQueries({ queryKey: ['get-venue-data', 'v1'] }))
