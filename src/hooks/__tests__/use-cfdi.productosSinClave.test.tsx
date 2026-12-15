@@ -99,6 +99,37 @@ describe('useProductosSinClaveSat · salir con la consulta a medias (Codex r6 #1
     expect(m.pedir).toHaveBeenCalledTimes(2)
   })
 
+  // Codex r10 #1: el primer conteo sale ANTES del guardado pero su respuesta llega DESPUÉS. Sin número todavía, TanStack reusaba esa
+  // consulta en curso al invalidar y el aviso se quedaba con «1 producto» aunque ya eran cero.
+  it('si el primer conteo sigue en camino cuando termina el guardado, lo descarta y pide otro', async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const envolver = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    m.pedir.mockReset()
+    let contestarViejo: (v: unknown) => void = () => {}
+    m.pedir
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            contestarViejo = resolve
+          }),
+      )
+      .mockResolvedValueOnce(conteo(0))
+
+    const { result } = renderHook(() => useProductosSinClaveSat(), { wrapper: envolver })
+    await waitFor(() => expect(m.pedir).toHaveBeenCalledTimes(1))
+
+    await api.put(
+      '/api/v1/dashboard/venues/v1/products/p1',
+      {},
+      { adapter: async config => ({ data: {}, status: 200, statusText: 'OK', headers: {}, config }) },
+    )
+    await waitFor(() => expect(m.pedir).toHaveBeenCalledTimes(2))
+    contestarViejo(conteo(1))
+    await waitFor(() => expect(result.current.data?.total).toBe(0))
+    await new Promise(r => setTimeout(r, 30))
+    expect(result.current.data?.total).toBe(0)
+  })
+
   // Codex r9 #2: el arreglo de la r8 esperaba a que no hubiera NINGÚN envío en curso; uno que se quedaba colgado (la campana marcando
   // avisos como leídos) dejaba el aviso sin salir para siempre. Un envío en curso ya no detiene el conteo.
   it('un envío colgado de otra pantalla no detiene el aviso', async () => {

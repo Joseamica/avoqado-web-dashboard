@@ -275,11 +275,13 @@ export function useProductosSinClaveSat(options?: { enabled?: boolean }) {
   const queryClient = useQueryClient()
   // La DUEÑA guarda la clave y regresa con «Guardando...» todavía en pantalla: el conteo de Facturación salía antes que el guardado y
   // se quedaba con el número de antes (Codex r8 #1, r9 #1). Cuando termina cualquier guardado, el aviso que está en pantalla vuelve a
-  // contar. Sin el aviso montado no hay nada que contar (`gcTime: 0`).
+  // contar. Sin el aviso montado no hay nada que contar (`gcTime: 0`). Antes se cancela el conteo que siga en camino: sin número todavía,
+  // TanStack lo reusaba al invalidar y su respuesta, de antes del guardado, se quedaba en pantalla (Codex r10 #1).
   useEffect(
     () =>
       subscribeToGuardados(() => {
-        void queryClient.invalidateQueries({ queryKey: ['cfdis', venueId, 'productos-sin-clave'] })
+        const queryKey = ['cfdis', venueId, 'productos-sin-clave']
+        void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }))
       }),
     [queryClient, venueId],
   )
