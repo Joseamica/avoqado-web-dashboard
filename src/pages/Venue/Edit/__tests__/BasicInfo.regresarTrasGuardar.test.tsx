@@ -48,13 +48,7 @@ vi.mock('@/components/address-autocomplete', () => ({
   }) => (
     <>
       <input aria-label="direccion" data-apagada={disabled} value={value} onChange={e => onTextChange?.(e.target.value)} />
-      <button
-        type="button"
-        onClick={() => {
-          onTextChange?.('Reforma 12')
-          onBuscando?.(true)
-        }}
-      >
+      <button type="button" onClick={() => onBuscando?.(true)}>
         elegir
       </button>
       <button
@@ -211,16 +205,37 @@ describe('Información básica: sólo se edita sobre lo releído después de gua
     await guardar()
     expect(avisos()).toEqual([ACTUALIZADA])
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('loadFailure.empty'))
-    expect(screen.queryByPlaceholderText('edit.placeholders.name')).toBeNull()
+    expect(nombre()).toBeDisabled()
+    expect(nombre().value).toBe('Smoke Shop Norte')
 
     await userEvent.dblClick(reintentar())
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    expect(nombre()).toBeDisabled()
     h.get.mockReset().mockImplementation(leer)
     await userEvent.click(reintentar())
     await waitFor(() => expect(nombre()).toBeEnabled())
     expect(nombre().value).toBe('Smoke Shop Norte')
     await escribir(nombre(), 'Smoke Shop')
     expect(await guardar()).toEqual({ name: 'Smoke Shop' })
+  })
+
+  it('un motivo de descuento a medio escribir no se pierde si la relectura falla', async () => {
+    await abrir()
+    await escribir(nombre(), 'Smoke Shop Norte')
+    const relectura = enCamino<never>()
+    h.get.mockImplementationOnce(() => relectura.promesa).mockRejectedValue(SIN_RED())
+    const put = enCamino<unknown>()
+    h.put.mockImplementationOnce(() => put.promesa)
+    await tocarGuardar()
+    const motivo = screen.getByPlaceholderText(/discountReasons/) as HTMLInputElement
+    await userEvent.type(motivo, 'Vecino')
+    await put.soltar({ data: { success: true } })
+    await relectura.soltar(Promise.reject(SIN_RED()) as never)
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    h.get.mockReset().mockImplementation(leer)
+    await userEvent.click(reintentar())
+    await waitFor(() => expect(nombre()).toBeEnabled())
+    expect((screen.getByPlaceholderText(/discountReasons/) as HTMLInputElement).value).toBe('Vecino')
   })
 
   it('si al releer ya no hay acceso, dice el motivo y no ofrece «Reintentar»', async () => {
@@ -237,7 +252,8 @@ describe('Información básica: sólo se edita sobre lo releído después de gua
     await escribir(nombre(), 'Smoke Shop Norte')
     h.get.mockRejectedValue({ response: { status: 404, data: {} } })
     await guardar()
-    expect(await screen.findByText('edit.notFound')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('loadFailure.notFound'))
+    expect(nombre()).toBeDisabled()
   })
 
   it('si el reloj del equipo se atrasa, igual relee y se abre', async () => {
@@ -349,6 +365,22 @@ describe('Información básica: cuando «Guardar» no contesta, la relectura dic
     expect(avisos()).toEqual([aviso])
     expect(nombre().value).toBe('Smoke Shop Norte')
     expect(h.acciones.isDirty).toBe(!queda)
+  })
+
+  it('«ya ha vendido» en el reintento automático: las ventas regresan a prendidas, como en el rechazo directo', async () => {
+    await abrir()
+    const ventas = () => screen.getAllByRole('switch')[0]
+    h.put.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'VENUE_ALREADY_SOLD', message: 'Esta sucursal ya ha vendido' } },
+      config: { _retry: true },
+    })
+    await userEvent.click(ventas())
+    expect(ventas()).toHaveAttribute('aria-checked', 'false')
+    await escribir(ciudad(), 'Mérida')
+    await guardar()
+    await waitFor(() => expect(avisos()).toEqual([ERROR]))
+    expect(ventas()).toHaveAttribute('aria-checked', 'true')
+    expect(ciudad().value).toBe('Mérida')
   })
 
   it('un rechazo (4xx) no guardó nada: se prende enseguida, sin releer', async () => {

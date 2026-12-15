@@ -26,7 +26,7 @@ import { isDemoVenueStatus } from '@/types/superadmin'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { ArrowLeft, AlertCircle, FileText, Loader2, Clock } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { useForm } from 'react-hook-form'
@@ -140,6 +140,9 @@ const quedoGuardado = (enviado: Record<string, unknown>, leida: Record<string, u
   return campos.length > 0 && campos.every(([campo, valor]) => igual(valor, leida[campo]))
 }
 
+/** El aviso va arriba y la persona puede estar hasta abajo: sin esto vería los campos apagados sin saber por qué. */
+const ponerALaVista = (aviso: HTMLDivElement | null) => aviso?.scrollIntoView?.({ block: 'center' })
+
 function BasicInfoSkeleton() {
   return (
     <div className="container mx-auto pt-6 pb-20 px-3 md:px-4 grow overflow-auto">
@@ -211,7 +214,7 @@ export default function BasicInfo() {
   })
   const { data: leida, isLoading } = venueQuery
   // hz:025bca09:D3: sólo se edita sobre lo que el SERVIDOR contestó DESPUÉS del último «Guardar». Al terminar, `saveVenue` tira la copia que
-  // había (`resetQueries`) y la ficha se queda a la vista, apagada, hasta la lectura nueva; si no llega, sale el aviso de siempre con
+  // había (`resetQueries`) y la ficha se queda a la vista, apagada, hasta la lectura nueva; si no llega, el aviso de siempre va arriba con
   // «Reintentar». Antes seguía sobre la copia vieja: regresar un dato no viajaba y decía «actualizada», y la relectura borraba lo que se iba
   // escribiendo. Square cierra la ficha al guardar.
   const aLaVista = useRef(leida)
@@ -341,8 +344,9 @@ export default function BasicInfo() {
         seSabe = false
         porConfirmar.current = leida => {
           if (quedoGuardado(venueData, leida)) return avisarGuardado(venueData)
+          const regresan = camposQueRegresan(error, data)
           for (const campo of Object.keys(venueData) as (keyof BasicInfoFormValues)[])
-            form.setValue(campo, data[campo], { shouldDirty: true })
+            if (!regresan.includes(campo)) form.setValue(campo, data[campo], { shouldDirty: true })
           avisarError(error)
         }
       }
@@ -358,17 +362,8 @@ export default function BasicInfo() {
       queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
       queryClient.invalidateQueries({ queryKey: ['organization', 'stats'] })
     },
-    onError: (error: any, data) => {
-      // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
-      // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
-      // el papel y el tipo que ese paso cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
-      if (error?.response?.data?.code === 'VENUE_ALREADY_SOLD') {
-        form.resetField('salesEnabled')
-        if (data.operationalRole === 'CEDIS' && (venue?.operationalRole || 'STORE') !== 'CEDIS') {
-          form.resetField('operationalRole')
-          form.resetField('type')
-        }
-      }
+    onError: (error, data) => {
+      for (const campo of camposQueRegresan(error, data)) form.resetField(campo)
       avisarError(error)
     },
   })
@@ -392,6 +387,14 @@ export default function BasicInfo() {
         </ToastAction>
       ),
     })
+  }
+  // hz:ddfcd1d0:D5 (rumbo A y Codex r13 #6): el SERVIDOR no apagó las ventas porque la sucursal ya vendió (sólo se apaga una sin
+  // estrenar); su mensaje dice que escriba a soporte. Regresa sólo lo que puso el apagado: el interruptor y, si fue el paso «→ CEDIS»,
+  // el papel y el tipo que ese paso cambió. Lo demás que eligió la persona (p. ej. «Tipo de local») se queda en pantalla.
+  const camposQueRegresan = (error: any, data: BasicInfoFormValues): (keyof BasicInfoFormValues)[] => {
+    if (error?.response?.data?.code !== 'VENUE_ALREADY_SOLD') return []
+    const pasoACedis = data.operationalRole === 'CEDIS' && (venue?.operationalRole || 'STORE') !== 'CEDIS'
+    return pasoACedis ? ['salesEnabled', 'operationalRole', 'type'] : ['salesEnabled']
   }
   const avisarError = (error: any) => {
     const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
@@ -734,7 +737,7 @@ export default function BasicInfo() {
   if (isLoading && !venue) return <BasicInfoSkeleton />
 
   // Sólo un 404 dice que no existe. Si la lectura no llegó, el formulario no se ofrece: guardaría sobre datos que no se leyeron.
-  if (detalleNoCargo(venueQuery)) {
+  if (!venue && detalleNoCargo(venueQuery)) {
     return (
       <div className="container mx-auto max-w-3xl pt-6 pb-20 px-4 md:px-6 lg:px-8">
         <AvisoDeCarga query={venueQuery} hayDatos={false} />
@@ -742,7 +745,7 @@ export default function BasicInfo() {
     )
   }
 
-  if (!venue || (venueQuery.isError && !leida)) {
+  if (!venue) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
@@ -877,7 +880,13 @@ export default function BasicInfo() {
 
         {/* Centered form container */}
         <div className="max-w-3xl mx-auto">
-          <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
+          {!leida && falloDeCarga(venueQuery) ? (
+            <div ref={ponerALaVista}>
+              <AvisoDeCarga query={venueQuery} hayDatos={false} deUnRegistro />
+            </div>
+          ) : (
+            <AvisoDeCarga query={venueQuery} hayDatos deUnRegistro />
+          )}
           <Form {...form}>
             {(!canSave || !canManage || !canDatos) && (
               <div

@@ -161,7 +161,8 @@ export default function ContactImages() {
   const venueQuery = useQuery({
     queryKey: ['get-venue-data', venueId],
     queryFn: async () => {
-      const response = await api.get(`/api/v1/dashboard/venues/${venueId}`)
+      // Plazo: «Información Básica» tira la copia al guardar y usa esta misma lectura si ya va en camino (hz:025bca09:D3).
+      const response = await api.get(`/api/v1/dashboard/venues/${venueId}`, { timeout: 15_000 })
       return response.data
     },
     enabled: !!venueId,
