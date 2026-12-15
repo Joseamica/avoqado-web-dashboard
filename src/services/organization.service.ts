@@ -610,6 +610,8 @@ export interface DuplicatedVenue {
   venueId: string
   slug: string
   name: string
+  /** Personas que el tope de usuarios del plan copió apagadas. Un servidor anterior no lo manda. */
+  seatCapSuspended?: number
 }
 
 export async function getVenueDuplicationOptions(orgId: string): Promise<VenueDuplicationOptions> {

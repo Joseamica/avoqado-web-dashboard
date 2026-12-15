@@ -309,6 +309,7 @@ export function DuplicatedVenueNotice({
         <CheckCircle2 className="h-4 w-4 text-primary" />
         {t('venues.duplicate.success', { name: venue.name })}
       </p>
+      {!!venue.seatCapSuspended && <p className="mt-2 text-foreground">{t('venues.duplicate.seatCap', { count: venue.seatCapSuspended })}</p>}
       <p className="mt-2 text-muted-foreground">{t('venues.duplicate.supervisorPin')}</p>
       <p className="mt-2 text-muted-foreground">{t('venues.duplicate.pendingTitle')}</p>
       <ul className="mt-1 space-y-1">

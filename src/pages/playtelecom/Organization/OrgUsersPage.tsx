@@ -1178,6 +1178,9 @@ export default function OrgUsersPage() {
                         >
                           <Checkbox
                             checked={isSelected}
+                            // El renglón ya cambia la sucursal con su onClick: sin esto, el clic en la casilla la cambiaba dos veces
+                            // (marca y desmarca) y «Guardar» se prendía sin cambio (hz:fcd47470:D3). Igual que OrgInviteForm.
+                            onClick={e => e.stopPropagation()}
                             onCheckedChange={() => canEditSelectedUser && handleVenueToggle(venue.id)}
                             disabled={!canEditSelectedUser}
                             className="cursor-pointer"
