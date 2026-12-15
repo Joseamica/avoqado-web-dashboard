@@ -241,9 +241,9 @@ export default function TeamId() {
       ['Calificación Promedio', m.averageRating.toFixed(1)],
       ['Ticket Promedio', `$${avgTicket}`],
       [],
-      ['Organización'],
-      ['Organización', m.venue.organization.name],
-      ['Establecimiento', m.venue.name],
+      ['Negocio'],
+      ['Negocio', m.venue.organization.name],
+      ['Sucursal', m.venue.name],
     ]
 
     const csv = rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')

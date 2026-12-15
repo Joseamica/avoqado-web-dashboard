@@ -25,7 +25,7 @@ const SAMPLE: FiscalReadinessResponse = {
     { key: 'rfc', label: 'RFC del contribuyente', status: 'ok', detail: 'RFC TESC900101AAA configurado.' },
     { key: 'emisor', label: 'Emisor fiscal', status: 'ok', detail: 'Mi Negocio SA de CV · régimen 601 · lugar de expedición 06700.' },
     { key: 'csd', label: 'Sello digital (CSD)', status: 'ok', detail: 'CSD activo: puedes timbrar.' },
-    { key: 'cp', label: 'Código postal del local', status: 'ok', detail: 'CP 06700.' },
+    { key: 'cp', label: 'Código postal de la sucursal', status: 'ok', detail: 'CP 06700.' },
     { key: 'catalogo', label: 'Catálogo de cuentas', status: 'ok', detail: 'Catálogo sembrado.' },
     { key: 'mapeos', label: 'Configuración contable', status: 'warn', detail: '24/28 movimientos con cuenta; faltan 4. El posteo te dirá cuáles al correr.' },
     { key: 'nomina', label: 'Nómina (empleados)', status: 'ok', detail: '3 empleado(s) activos con sus datos fiscales completos.' },

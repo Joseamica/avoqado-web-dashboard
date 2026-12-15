@@ -88,7 +88,7 @@ const OrganizationLayout: React.FC<OrganizationLayoutProps> = ({ catalogOnly = f
             <p>
               {t(
                 'accessDenied.message',
-                'No tienes permisos para ver esta organización. Solo los propietarios (OWNER) pueden acceder a las páginas de organización.',
+                'No tienes permisos para ver este negocio. Solo los propietarios (OWNER) pueden acceder a las páginas de negocio.',
               )}
             </p>
           </CardContent>

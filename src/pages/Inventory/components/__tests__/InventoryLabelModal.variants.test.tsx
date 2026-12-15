@@ -35,15 +35,15 @@ async function abrir(products: Array<Record<string, unknown>>) {
       <InventoryLabelModal open onClose={() => {}} venueId="ven1" />
     </QueryClientProvider>,
   )
-  await screen.findByPlaceholderText('Introduce el SKU, el GTIN o el nombre del artículo')
+  await screen.findByPlaceholderText('Introduce el SKU, el GTIN o el nombre del producto')
 }
 const buscar = async (texto: string, esperar: string) => {
-  fireEvent.change(screen.getByPlaceholderText('Introduce el SKU, el GTIN o el nombre del artículo'), { target: { value: texto } })
+  fireEvent.change(screen.getByPlaceholderText('Introduce el SKU, el GTIN o el nombre del producto'), { target: { value: texto } })
   await screen.findByText(esperar)
 }
 // Las sugerencias son los botones junto a la caja de búsqueda (la caja y su lista viven en el mismo contenedor).
 const sugerencias = () =>
-  within(screen.getByPlaceholderText('Introduce el SKU, el GTIN o el nombre del artículo').closest('div.relative')!.parentElement!)
+  within(screen.getByPlaceholderText('Introduce el SKU, el GTIN o el nombre del producto').closest('div.relative')!.parentElement!)
     .getAllByRole('button')
     .map(b => b.textContent)
 const renglones = () =>

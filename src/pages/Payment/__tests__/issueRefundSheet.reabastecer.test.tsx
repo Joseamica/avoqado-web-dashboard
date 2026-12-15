@@ -46,7 +46,7 @@ function mount(item: RefundableItem) {
 
 // El botón del pie es el último: la pestaña de arriba se llama igual.
 const next = () => {
-  const botones = screen.getAllByRole('button', { name: 'Reembolsar artículos' })
+  const botones = screen.getAllByRole('button', { name: 'Reembolsar productos' })
   return botones[botones.length - 1]
 }
 const menos = () => screen.getByRole('button', { name: '-' })
@@ -59,7 +59,7 @@ describe('IssueRefundSheet: «Reabastecer existencias» muestra lo que regresa',
     await user.click(screen.getByText('Taza'))
     await user.click(menos())
     await user.click(next())
-    expect(screen.getByText('Seleccionar artículos para reabastecer')).toBeInTheDocument()
+    expect(screen.getByText('Seleccionar productos para reabastecer')).toBeInTheDocument()
     expect(screen.getByText('1x')).toBeInTheDocument()
     expect(screen.getByText('$100.00')).toBeInTheDocument()
     expect(screen.queryByText('2x')).not.toBeInTheDocument()

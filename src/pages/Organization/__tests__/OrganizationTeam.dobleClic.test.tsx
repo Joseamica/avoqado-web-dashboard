@@ -19,7 +19,7 @@ vi.mock('react-i18next', () => {
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({
-    allVenues: [{ id: 'v1', name: 'Sucursal Centro', organizationId: 'org-1' }],
+    allVenues: [{ id: 'v1', name: 'Sucursal Centro', organizationId: 'org-1', role: 'OWNER' }],
     activeVenue: { id: 'v1' },
     staffInfo: { role: 'OWNER' },
   }),
@@ -37,7 +37,9 @@ vi.mock('@/services/organization.service', () => ({
       phone: null,
       employeeCode: null,
       createdAt: '2026-01-01',
-      venues: [{ venueId: 'v1', venueName: 'Sucursal Centro', venueSlug: 'centro', role: 'WAITER' }],
+      venues: [
+        { venueId: 'v1', venueName: 'Sucursal Centro', venueSlug: 'centro', role: 'WAITER', staffVenueId: 'sv-s1', active: m.activa },
+      ],
     },
   ],
 }))

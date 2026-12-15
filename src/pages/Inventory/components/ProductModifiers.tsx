@@ -17,7 +17,7 @@ export function ProductModifiers() {
        <div className="flex items-center justify-between">
          <div>
             <h3 className="text-lg font-medium">Modificadores</h3>
-            <p className="text-sm text-muted-foreground">Personaliza este artículo con grupos de opciones existentes.</p>
+            <p className="text-sm text-muted-foreground">Personaliza este producto con grupos de opciones existentes.</p>
          </div>
          <Button variant="outline" size="sm">
             <Plus className="w-4 h-4 mr-2" />

@@ -148,7 +148,7 @@
     "rfcLabel": "RFC {{rfc}}",
     "error": "No se pudo cargar el catálogo de cuentas.",
     "needsFiscalSetupTitle": "Primero configura tu facturación",
-    "needsFiscalSetupBody": "El catálogo de cuentas es por RFC. Este local aún no tiene un RFC/emisor fiscal configurado. Configura la facturación (CFDI) y vuelve aquí.",
+    "needsFiscalSetupBody": "El catálogo de cuentas es por RFC. Esta sucursal aún no tiene un RFC/emisor fiscal configurado. Configura la facturación (CFDI) y vuelve aquí.",
     "goToFiscalConfig": "Ir a configuración fiscal",
     "emptyTitle": "Aún no tienes catálogo de cuentas",
     "emptyBody": "Genera un catálogo base ya mapeado al código agrupador del SAT y adaptado a tu giro. Después puedes ajustarlo.",
@@ -190,7 +190,7 @@
       "natureHint": "La naturaleza (deudora/acreedora) se asigna automáticamente según el tipo de cuenta."
     },
     "disclosureSat": "Catálogo base verificado contra el código agrupador del SAT (c_CuentasSAT / Anexo 24). Puedes editarlo y agregar cuentas.",
-    "disclosureScope": "El catálogo es por contribuyente (RFC), no por local: todos los locales del mismo RFC comparten el mismo catálogo.",
+    "disclosureScope": "El catálogo es por contribuyente (RFC), no por sucursal: todas las sucursales del mismo RFC comparten el mismo catálogo.",
     "toast": {
       "seeded": "Catálogo base generado ({{count}} cuentas)",
       "seedError": "No se pudo generar el catálogo base",
@@ -354,10 +354,10 @@
   },
   "cashBasisVat": {
     "title": "IVA en flujo de efectivo · DIOT",
-    "subtitle": "El IVA que causaste por lo que cobraste este mes (por RFC, suma todos tus locales)",
+    "subtitle": "El IVA que causaste por lo que cobraste este mes (por RFC, suma todas tus sucursales)",
     "preliminarBanner": "PRELIMINAR: ya descuenta tu IVA acreditable de gastos PAGADOS (Buzón de CFDIs). No incluye el IVA que clientes te hayan retenido en ventas. No lo uses como pago final sin tu contador.",
     "zeroBody": "Sin ventas cobradas este periodo. RECUERDA: aunque no tengas actividad, normalmente debes presentar tu declaración de IVA en ceros.",
-    "multiOrg": "Este RFC opera locales en más de una organización de Avoqado; el cálculo los suma todos (es por contribuyente).",
+    "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo incluye todas las sucursales de ese RFC (es por contribuyente).",
     "cardTitle": "IVA en flujo de efectivo",
     "ivaTrasladado": "IVA trasladado cobrado (causado del periodo)",
     "baseGravable": "Base gravable",
@@ -609,7 +609,7 @@
     },
     "rows": {
       "grossSales": "Ventas brutas",
-      "items": "Artículos",
+      "items": "Productos",
       "serviceCosts": "Cargos por servicio",
       "discounts": "Descuentos",
       "refunds": "Reembolsos",
@@ -630,8 +630,8 @@
       "cashRounding": "Redondeo de efectivo"
     },
     "tooltips": {
-      "grossSales": "Lo vendido en cuentas ya cobradas (artículos y cargos por servicio), antes de descuentos y reembolsos. Las cuentas abiertas van en «Sin cobrar»",
-      "items": "Ventas de artículos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
+      "grossSales": "Lo vendido en cuentas ya cobradas (productos y cargos por servicio), antes de descuentos y reembolsos. Las cuentas abiertas van en «Sin cobrar»",
+      "items": "Ventas de productos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
       "serviceCosts": "Cargos que se suman a la cuenta, como servicio, descorche o entrega propia. Son venta y ya están dentro de las ventas brutas; la propina va aparte",
       "discounts": "Descuentos aplicados a los pedidos, incluyendo promociones y cupones",
       "refunds": "Lo que reembolsaste a tus clientes en el periodo, también los reembolsos parciales",
@@ -794,9 +794,9 @@
         "allMetrics": "Todas las métricas",
         "options": {
           "grossSales": "Ventas brutas",
-          "grossSalesDesc": "Ventas de cuentas ya cobradas: artículos (con modificadores) y cargos por servicio",
-          "items": "Artículos",
-          "itemsDesc": "Ventas de artículos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
+          "grossSalesDesc": "Ventas de cuentas ya cobradas: productos (con modificadores) y cargos por servicio",
+          "items": "Productos",
+          "itemsDesc": "Ventas de productos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
           "serviceCosts": "Cargos por servicio",
           "serviceCostsDesc": "Cargos que se suman a la cuenta (servicio, descorche, entrega propia). Son venta; la propina no",
           "discounts": "Descuentos",
@@ -1038,8 +1038,8 @@
     }
   },
   "salesByItem": {
-    "title": "Ventas por artículo",
-    "subtitle": "Desglose de ventas por artículo del período",
+    "title": "Ventas por producto",
+    "subtitle": "Desglose de ventas por producto del período",
     "noData": "Sin datos de ventas para este período",
     "insidePromotion": "{{units}} dentro de «{{name}}»",
     "insidePromotions": "Vendido dentro de {{n}} promociones",
@@ -1052,12 +1052,12 @@
       "noData": "No hay ventas en este periodo"
     },
     "columns": {
-      "item": "Artículo",
+      "item": "Producto",
       "sku": "SKU",
       "category": "Categoría",
       "promotion": "Dentro de promoción",
       "unit": "Unidad",
-      "itemsSold": "Artículos vendidos",
+      "itemsSold": "Productos vendidos",
       "unitsSold": "Unidades vendidas",
       "insidePackages": "Dentro de paquete",
       "totalUnits": "Total",
@@ -1067,7 +1067,7 @@
     },
     "summary": {
       "title": "Resumen",
-      "itemsSold": "Artículos vendidos",
+      "itemsSold": "Productos vendidos",
       "unitsSold": "Unidades vendidas",
       "grossSales": "Ventas brutas",
       "discounts": "Descuentos",
@@ -1095,13 +1095,13 @@
       },
       "groupBy": {
         "label": "Mostrar por",
-        "description": "Agrupa artículos por diferentes criterios",
-        "longDescription": "Elige cómo segmentar los artículos en el informe. Esto afecta cómo se organizan los datos en la tabla.",
+        "description": "Agrupa productos por diferentes criterios",
+        "longDescription": "Elige cómo segmentar los productos en el informe. Esto afecta cómo se organizan los datos en la tabla.",
         "options": {
           "none": "Ninguno",
           "noneDesc": "Sin agrupar (opción predeterminada)",
           "category": "Categoría",
-          "categoryDesc": "Agrupa por categoría del artículo",
+          "categoryDesc": "Agrupa por categoría del producto",
           "channel": "Canal",
           "channelDesc": "Agrupa por canal de venta",
           "paymentMethod": "Forma de pago",
@@ -1112,7 +1112,7 @@
           "sourceDesc": "Agrupa por origen del pedido",
           "serviceOption": "Opción de servicio",
           "serviceOptionDesc": "Agrupa por tipo de servicio",
-          "itemType": "Tipo de artículo",
+          "itemType": "Tipo de producto",
           "itemTypeDesc": "Agrupa por tipo de producto",
           "brand": "Marca",
           "brandDesc": "Agrupa por la marca del producto (Sabritas, Peñafiel…)"
@@ -1120,7 +1120,7 @@
       },
       "filterBy": {
         "label": "Filtrar por",
-        "description": "Filtra artículos por criterios específicos"
+        "description": "Filtra productos por criterios específicos"
       }
     },
     "filters": {
@@ -1135,7 +1135,7 @@
     "totals": {
       "label": "Total"
     },
-    "insidePackagesHelp": "Unidades que se vendieron como extra ligado a este platillo (por ejemplo, dentro de un paquete). No suman dinero: el precio va en el producto principal. «Total» = unidades vendidas + dentro de paquete. Se usa la liga actual del extra: si la cambias, también cambian los días pasados.",
+    "insidePackagesHelp": "Unidades que se vendieron como extra ligado a este producto (por ejemplo, dentro de un paquete). No suman dinero: el precio va en el producto principal. «Total» = unidades vendidas + dentro de paquete. Se usa la liga actual del extra: si la cambias, también cambian los días pasados.",
     "roundingAdjustment": "Ajuste de redondeo",
     "noBrand": "Sin marca"
   },
@@ -1148,7 +1148,7 @@
     },
     "columns": {
       "category": "Categoría",
-      "itemsSold": "Artículos vendidos",
+      "itemsSold": "Productos vendidos",
       "unitsSold": "Unidades vendidas",
       "grossSales": "Ventas brutas",
       "discounts": "Descuentos",
@@ -1192,18 +1192,18 @@
         "grossProfit": "Ganancia",
         "margin": "Margen",
         "estimatedCost": "Costo estimado",
-        "itemsWithoutCost": "Artículos sin costo"
+        "itemsWithoutCost": "Productos sin costo"
       },
       "noCost": "Sin costo",
-      "noCostHint": "Ningún artículo de este grupo tiene costo: ponle costo a su receta o al producto para ver su ganancia.",
+      "noCostHint": "Ningún producto de este grupo tiene costo: ponle costo a su receta o al producto para ver su ganancia.",
       "estimated": "{{amount}} estimado",
       "estimatedHint": "{{amount}} del costo se calculó con el costo de hoy de la receta o del producto: esas ventas no tienen el costo de lo que descontaron del inventario (no llevan inventario, la cuenta sigue abierta o el movimiento no trae costo).",
-      "missing_one": "{{count}} artículo sin costo",
-      "missing_other": "{{count}} artículos sin costo",
-      "missingHint": "Esos artículos no tienen costo en su receta ni en el producto: sus ventas no entran a la ganancia ni al margen.",
+      "missing_one": "{{count}} producto sin costo",
+      "missing_other": "{{count}} productos sin costo",
+      "missingHint": "Esos productos no tienen costo en su receta ni en el producto: sus ventas no entran a la ganancia ni al margen.",
       "summaryEstimated": "La ganancia es aproximada: {{estimated}} del costo es estimado con el costo de hoy.",
-      "summaryMissing_one": "{{count}} artículo no tiene costo: sus ventas no entran a la ganancia ni al margen.",
-      "summaryMissing_other": "{{count}} artículos no tienen costo: sus ventas no entran a la ganancia ni al margen."
+      "summaryMissing_one": "{{count}} producto no tiene costo: sus ventas no entran a la ganancia ni al margen.",
+      "summaryMissing_other": "{{count}} productos no tienen costo: sus ventas no entran a la ganancia ni al margen."
     }
   },
   "paymentMethods": {
@@ -1309,7 +1309,7 @@
     "loadError": "No se pudo cargar el reporte de promociones",
     "exportCsv": "Exportar CSV",
     "byPeriod": "Cómo se movió en el tiempo",
-    "footnote": "Cada promoción cuenta como un renglón. Los productos que la integran aparecen por separado en Ventas por artículo, marcados con el nombre del combo: son dos vistas del mismo dinero, no se suman.",
+    "footnote": "Cada promoción cuenta como un renglón. Los productos que la integran aparecen por separado en Ventas por producto, marcados con el nombre del combo: son dos vistas del mismo dinero, no se suman.",
     "needsReview": "{{n}} venta(s) quedaron marcadas para revisión: la promoción estaba archivada o fuera de vigencia al registrarse, así que entraron a precio de lista.",
     "rowNeedsReview": "{{n}} para revisión",
     "periods": {
@@ -1461,7 +1461,7 @@
   },
   "fiscalReadiness": {
     "title": "Preparación fiscal",
-    "subtitle": "Qué le falta a este local para empezar a operar la contabilidad fiscal.",
+    "subtitle": "Qué le falta a esta sucursal para empezar a operar la contabilidad fiscal.",
     "summary": {
       "ok": "{{n}} listos",
       "warn": "{{n}} por revisar",
@@ -1481,7 +1481,7 @@
     "zeroBody": "Sin ventas cobradas este periodo: no se causa ISR. Recuerda presentar tu declaración aunque sea en ceros.",
     "excedeTope": "Tus ingresos acumulados rebasan los $3,500,000 anuales: ya no puedes tributar en RESICO; cambia a régimen general.",
     "ingresosMes": "Ingresos cobrados del mes",
-    "ingresosMesHint": "Lo que efectivamente cobraste este mes, sin IVA (todos tus locales del RFC).",
+    "ingresosMesHint": "Lo que efectivamente cobraste este mes, sin IVA (todas tus sucursales del RFC).",
     "tasaAplicada": "Tasa RESICO aplicada",
     "ingresosAcum": "Ingresos acumulados (ejercicio)",
     "deduccionesAcum": "Deducciones autorizadas",
@@ -1513,8 +1513,8 @@
       "body": "Tu RFC es de una sociedad: su pago provisional se calcula con el coeficiente de utilidad de su última declaración anual (el SAT lo precarga en tu pago provisional), y falta el de {{mes}}. Captúralo abajo; si ese mes no te tocaba pago provisional (primer año de operaciones, o enero y febrero del segundo), captura 0."
     },
     "rfcVariasOrgs": {
-      "title": "Este RFC está en varias organizaciones",
-      "body": "El ISR de una sociedad usa un solo coeficiente de utilidad y este RFC está en más de una organización de Avoqado. Escríbenos a soporte para dejarlo en una sola."
+      "title": "Este RFC está en varios negocios",
+      "body": "El ISR de una sociedad usa un solo coeficiente de utilidad y este RFC está en más de un negocio de Avoqado. Escríbenos a soporte para dejar ese RFC en un solo negocio."
     },
     "coeficiente": {
       "title": "Coeficiente de utilidad (sociedad)",

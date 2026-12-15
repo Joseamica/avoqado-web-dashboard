@@ -414,11 +414,11 @@
     },
     "step3": {
       "title": "Add the line items",
-      "description": "Each row is an <b>ingredient</b> (raw material) you're asking the supplier for. It must already exist in your Ingredients catalog — if not, create it first.<br/><br/>Enter the <b>quantity</b> and <b>unit price</b>. The subtotal calculates on its own."
+      "description": "Each row is a <b>supply</b> or a <b>resale product</b> you're asking the supplier for. It must already exist in your catalog — if not, create it first.<br/><br/>Enter the <b>quantity</b> and <b>unit price</b>. The subtotal calculates on its own."
     },
     "step4": {
       "title": "\"Add item\" button",
-      "description": "If you need multiple ingredients on the same order, use it as many times as needed. It's normal to have 5-15 lines on a weekly order."
+      "description": "If you need multiple items on the same order, use it as many times as needed. It's normal to have 5-15 lines on a weekly order."
     },
     "step5": {
       "title": "Subtotal, tax, and total",

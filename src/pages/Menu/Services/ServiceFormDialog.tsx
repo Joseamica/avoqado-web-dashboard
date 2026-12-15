@@ -625,12 +625,12 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                         onChange={e => field.onChange(e.target.value as ServiceFormData['upfrontPolicy'])}
                         className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                       >
-                        <option value="inherit">{t('services.form.upfrontPolicy.inherit', { defaultValue: 'Heredar del venue' })}</option>
+                        <option value="inherit">{t('services.form.upfrontPolicy.inherit', { defaultValue: 'Usar el de la sucursal' })}</option>
                         <option value="required">
                           {t('services.form.upfrontPolicy.required', { defaultValue: 'Pago obligatorio al reservar' })}
                         </option>
                         <option value="at_venue">
-                          {t('services.form.upfrontPolicy.at_venue', { defaultValue: 'Pago en el establecimiento' })}
+                          {t('services.form.upfrontPolicy.at_venue', { defaultValue: 'Pago en la sucursal' })}
                         </option>
                         <option value="optional">
                           {t('services.form.upfrontPolicy.optional', { defaultValue: 'Opcional (cliente elige)' })}
@@ -640,7 +640,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                   />
                   <p className="text-xs text-muted-foreground">
                     {t('services.form.upfrontPolicyHelp', {
-                      defaultValue: 'Heredar usa el default del venue (clases requieren pago, citas pagan en el local).',
+                      defaultValue: '«Usar el de la sucursal» toma lo que la sucursal tiene por default (las clases piden pago, las citas pagan en la sucursal).',
                     })}
                   </p>
                 </div>
