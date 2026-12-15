@@ -379,6 +379,7 @@
       "suggested": "sugerido: {{left}} de {{total}} clases sin usar",
       "fromPayment": "Del cobro",
       "paymentLeft": "{{label}} · le quedan {{left}}",
+      "paymentLeftWithTip": "{{label}} · le quedan {{left}} de venta y {{tip}} de propina",
       "to": "Se devuelve a",
       "capByPayment": "De este cobro salen hasta {{max}}. Lo demás lo puedes devolver después con «Devolver más» desde otro cobro",
       "overLine": "A este paquete sólo le quedan {{max}} por devolver.",

@@ -681,6 +681,13 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     expect(screen.getByRole('button', { name: /Tarjeta ···1111/ })).toBeInTheDocument()
   })
 
+  it('10 · el selector dice la propina que le queda al cobro; sin propina, sólo la venta', () => {
+    const sinPropina = { ...TARJETA, paymentId: 'pay-card-2', last4: '2222', quedanPropinaCents: 0 }
+    montarHoja(estado({ paquetes: [paquete({ cobros: [SOLO_PROPINA, sinPropina] })] }), 'porFuera')
+    expect(screen.getByRole('button', { name: 'Tarjeta ···1111 · le quedan $0.00 de venta y $50.00 de propina' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tarjeta ···2222 · le quedan $600.00' })).toBeInTheDocument()
+  })
+
   it('10 · «Ya se devolvió por fuera» se ofrece en el renglón con una tarjeta que sólo conserva propina', async () => {
     montarRenglon(estado({ paquetes: [retirado({ cobros: [SOLO_PROPINA] })] }))
     expect(await screen.findByText('Retirado')).toBeInTheDocument()
@@ -767,6 +774,12 @@ describe('Pulidos del panel con paquetes (T27a) · en inglés', () => {
     expect(screen.getByLabelText('Card ···4242 · $600.00 left')).toBeInTheDocument()
     expect(screen.getByLabelText('Cash · $1,000.00 left')).toBeInTheDocument()
     expect(screen.getByLabelText('Vales Sodexo · $300.00 left')).toBeInTheDocument()
+  })
+
+  it('10 · el selector dice la propina que queda, en inglés', () => {
+    const soloPropina = { ...TARJETA, paymentId: 'pay-card-tip', last4: '1111', quedanVentaCents: 0, quedanPropinaCents: 5000 }
+    montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, soloPropina] })] }), 'porFuera')
+    expect(screen.getByRole('button', { name: 'Card ···1111 · $0.00 in sales and $50.00 in tips left' })).toBeInTheDocument()
   })
 
   it('2 · efectivo por el mismo medio dice «Cash»', () => {

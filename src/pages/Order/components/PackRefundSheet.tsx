@@ -480,7 +480,13 @@ function PorFuera({
           <p className="text-sm font-medium">{t('pack.external.choosePayment')}</p>
           {tarjetas.map(c => (
             <Button key={c.paymentId} variant="outline" className="w-full justify-start" onClick={() => onElegirCobro(c.paymentId)}>
-              {t('pack.sheet.paymentLeft', { label: conTarjeta(c, t), left: pesos(c.quedanVentaCents) })}
+              {c.quedanPropinaCents > 0
+                ? t('pack.sheet.paymentLeftWithTip', {
+                    label: conTarjeta(c, t),
+                    left: pesos(c.quedanVentaCents),
+                    tip: pesos(c.quedanPropinaCents),
+                  })
+                : t('pack.sheet.paymentLeft', { label: conTarjeta(c, t), left: pesos(c.quedanVentaCents) })}
             </Button>
           ))}
           {tarjetas.length === 0 && (

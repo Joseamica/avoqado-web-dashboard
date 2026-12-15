@@ -378,6 +378,7 @@
       "suggested": "suggested: {{left}} of {{total}} classes unused",
       "fromPayment": "From payment",
       "paymentLeft": "{{label}} · {{left}} left",
+      "paymentLeftWithTip": "{{label}} · {{left}} in sales and {{tip}} in tips left",
       "to": "Refund to",
       "capByPayment": "Up to {{max}} can come from this payment. You can refund the rest later with «Refund more» from another payment",
       "overLine": "This pack only has {{max}} left to refund.",
