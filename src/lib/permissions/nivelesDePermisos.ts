@@ -231,6 +231,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   // Configuración del Venue
   'venues:read': 'completo',
   'venues:update': 'completo',
+  'venues:edit-info': 'completo',
   // Módulos y funciones
   'features:read': 'ampliado',
   'features:update': 'ampliado',

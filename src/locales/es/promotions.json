@@ -4,7 +4,7 @@
     "subtitle": "Gestiona descuentos automáticos y manuales",
     "create": {
       "title": "Crear Descuento",
-      "subtitle": "Configura un nuevo descuento para tu local"
+      "subtitle": "Configura un nuevo descuento para tu sucursal"
     },
     "edit": {
       "title": "Editar Descuento",
@@ -56,7 +56,7 @@
         "timeRange": "Rango Horario"
       },
       "empty": {
-        "targets": "Todos los artículos",
+        "targets": "Todos los productos",
         "noLimit": "Sin límite",
         "always": "Siempre válido",
         "allDays": "Todos los días",
@@ -68,7 +68,7 @@
       "timeRestrictions": "Restricciones de Tiempo",
       "usageStats": "Estadísticas de Uso",
       "assignedCustomers": "Clientes Asignados",
-      "noTargets": "Aplica a todos los artículos",
+      "noTargets": "Aplica a todos los productos",
       "noTimeRestrictions": "Siempre válido",
       "noUsageLimit": "Sin límite"
     },
@@ -152,7 +152,7 @@
         "ITEM": "Productos Específicos",
         "ITEM_DESC": "Aplicar solo a productos seleccionados",
         "CATEGORY": "Categorías",
-        "CATEGORY_DESC": "Aplicar a todos los artículos de las categorías seleccionadas",
+        "CATEGORY_DESC": "Aplicar a todos los productos de las categorías seleccionadas",
         "MODIFIER": "Modificadores",
         "MODIFIER_DESC": "Aplicar a modificadores específicos",
         "MODIFIER_GROUP": "Grupos de Modificadores",
@@ -182,15 +182,15 @@
       "title": "Configuración Compra Uno Lleva Uno",
       "description": "Configura los detalles de la oferta BOGO",
       "buyQuantity": "Cantidad a Comprar",
-      "buyQuantityDesc": "Número de artículos que el cliente debe comprar",
+      "buyQuantityDesc": "Número de productos que el cliente debe comprar",
       "getQuantity": "Cantidad a Recibir",
-      "getQuantityDesc": "Número de artículos que el cliente recibe",
+      "getQuantityDesc": "Número de productos que el cliente recibe",
       "buyFrom": "Comprar de Productos",
       "buyFromDesc": "Productos que califican para el requisito de 'compra'",
       "getFrom": "Recibir de Productos",
-      "getFromDesc": "Productos que califican para los artículos 'recibidos'",
-      "discountPercent": "Descuento en Artículos Recibidos",
-      "discountPercentDesc": "Porcentaje de descuento en los artículos 'recibidos' (100% = GRATIS)",
+      "getFromDesc": "Productos que califican para los productos 'recibidos'",
+      "discountPercent": "Descuento en productos recibidos",
+      "discountPercentDesc": "Porcentaje de descuento en los productos 'recibidos' (100% = GRATIS)",
       "freeLabel": "GRATIS",
       "preview": "Vista Previa",
       "previewFormat": "Compra {{buy}}, Lleva {{get}} con {{discount}}% de descuento",
@@ -286,7 +286,7 @@
         "customerGroup": "Solo clientes en este grupo pueden usar el descuento",
         "bogo": {
           "title": "Cómo Funciona BOGO",
-          "description": "El cliente compra una cantidad específica y recibe artículos adicionales con descuento",
+          "description": "El cliente compra una cantidad específica y recibe productos adicionales con descuento",
           "example": "Ejemplo:",
           "exampleText": "Compra 2 pizzas, llévate 1 pizza GRATIS (100% de descuento)"
         },
@@ -330,7 +330,7 @@
           "title": "Cálculo de Impuestos",
           "description": "Determina cuándo se aplica el descuento en relación al cálculo de impuestos.",
           "example": "Antes de Impuestos (Recomendado)",
-          "exampleText": "Artículo de $100 con 10% de descuento = $90, luego se aplica impuesto sobre $90"
+          "exampleText": "Producto de $100 con 10% de descuento = $90, luego se aplica impuesto sobre $90"
         },
         "comp": {
           "approval": "Requerir aprobación del gerente antes de aplicar esta cortesía",

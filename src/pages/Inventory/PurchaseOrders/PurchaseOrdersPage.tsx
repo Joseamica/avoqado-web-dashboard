@@ -15,8 +15,6 @@ import {
   PurchaseOrderFilters,
   getStatusBadgeColor,
   formatPrice,
-  nombreDelRenglon,
-  objetivoDelRenglon,
 } from '@/services/purchaseOrder.service'
 import { supplierService } from '@/services/supplier.service'
 import { StaffRole } from '@/types'
@@ -59,6 +57,7 @@ import { TourDiscoveryBanner } from '@/components/onboarding/TourDiscoveryBanner
 import { includesNormalized } from '@/lib/utils'
 import { leerNumero } from '@/utils/leerNumero'
 import { accionesDeLaLista, datosParaDuplicar, puedeEditarRenglones } from './duplicarOrden'
+import { csvDeLaOrden } from './csvDeLaOrden'
 import { cumpleFiltroDeFecha, diaDeLaOrden, formatoDelDia } from './fechasDeLaOrden'
 import { zonaValida } from '@/utils/datetime'
 
@@ -405,25 +404,7 @@ export default function PurchaseOrdersPage() {
     async (po: OrderListRow) => {
       const items = await loadItems(po)
       if (!items) return
-      const headers = ['Item', 'SKU', 'Quantity', 'Unit Price', 'Total']
-      const rows = items.map(item => [
-        // Sin protección, exportar una orden con mercancía de reventa tiraba
-        // TypeError y no se generaba ningún archivo.
-        nombreDelRenglon(item, 'N/A'),
-        objetivoDelRenglon(item)?.sku || 'N/A',
-        item.quantityOrdered,
-        item.unitPrice,
-        (Number(item.quantityOrdered) * Number(item.unitPrice)).toFixed(2),
-      ])
-
-      const csvContent = [
-        headers.join(','),
-        ...rows.map(row => row.join(',')),
-        '',
-        `Subtotal,,,${po.subtotal}`,
-        `Tax,,,${po.taxAmount}`,
-        `Total,,,${po.total}`,
-      ].join('\n')
+      const csvContent = csvDeLaOrden(po, items, t('closeRemaining.closedColumn'))
 
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)

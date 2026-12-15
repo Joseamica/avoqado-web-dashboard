@@ -16,7 +16,7 @@
     "columns": {
       "name": "Nombre",
       "price": "Precio",
-      "items": "Items",
+      "items": "Productos",
       "validity": "Validez",
       "status": "Estado"
     },
@@ -35,8 +35,8 @@
       "validityDays": "Días de Validez",
       "maxPerCustomer": "Máximo por Cliente",
       "displayOrder": "Orden de Display",
-      "items": "Items del Paquete",
-      "addItem": "Agregar Item",
+      "items": "Productos del paquete",
+      "addItem": "Agregar producto",
       "product": "Producto",
       "quantity": "Cantidad",
       "unlimited": "Ilimitado",
@@ -55,7 +55,7 @@
       "nameRequired": "El nombre es requerido",
       "priceRequired": "El precio es requerido",
       "pricePositive": "El precio debe ser mayor a 0",
-      "itemsRequired": "Se requiere al menos un item",
+      "itemsRequired": "Se requiere al menos un producto",
       "productRequired": "El producto es requerido",
       "quantityRequired": "La cantidad es requerida",
       "quantityPositive": "La cantidad debe ser mayor a 0",
@@ -110,7 +110,7 @@
     "redeem": "Redimir",
     "adjust": "Ajustar Balance",
     "viewPurchases": "Ver Compras",
-    "removeItem": "Eliminar Item"
+    "removeItem": "Eliminar producto"
   },
   "deactivate": {
     "title": "Desactivar Paquete",
@@ -173,7 +173,7 @@
     "days": "{{days}} días",
     "noExpiry": "Sin expiración"
   },
-  "itemsSummary": "{{count}} item(s)",
+  "itemsSummary": "{{count}} producto(s)",
   "filters": {
     "clearAll": "Limpiar filtros"
   },

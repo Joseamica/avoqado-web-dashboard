@@ -60,7 +60,7 @@ export default function CatalogItemPage() {
     return (
       <div role="alert" className="space-y-3">
         <p className="text-destructive">
-          {t('masterCatalog.item.loadError', { defaultValue: 'No se pudo cargar el artículo o sus catálogos de referencia.' })}
+          {t('masterCatalog.item.loadError', { defaultValue: 'No se pudo cargar el producto o sus catálogos de referencia.' })}
         </p>
         <BotonReintentar query={sinLeer} />
       </div>
@@ -78,7 +78,7 @@ export default function CatalogItemPage() {
       <header className="flex flex-col items-start justify-between gap-4 sm:flex-row">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {isCreate ? t('masterCatalog.item.createTitle', { defaultValue: 'Crear artículo corporativo' }) : item.data?.name}
+            {isCreate ? t('masterCatalog.item.createTitle', { defaultValue: 'Crear producto corporativo' }) : item.data?.name}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {isCreate
@@ -90,7 +90,7 @@ export default function CatalogItemPage() {
         </div>
         <Button variant="outline" asChild>
           <Link to={`/organizations/${orgId}/master-catalog/items`}>
-            {t('masterCatalog.item.back', { defaultValue: 'Volver a artículos' })}
+            {t('masterCatalog.item.back', { defaultValue: 'Volver a productos' })}
           </Link>
         </Button>
       </header>
@@ -101,7 +101,7 @@ export default function CatalogItemPage() {
           <CardHeader>
             <CardTitle>{t('masterCatalog.readOnly.title', { defaultValue: 'Modo de solo lectura' })}</CardTitle>
             <CardDescription>
-              {t('masterCatalog.readOnly.description', { defaultValue: 'Puedes consultar este artículo, pero no modificarlo.' })}
+              {t('masterCatalog.readOnly.description', { defaultValue: 'Puedes consultar este producto, pero no modificarlo.' })}
             </CardDescription>
           </CardHeader>
         </Card>

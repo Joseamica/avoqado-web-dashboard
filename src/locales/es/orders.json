@@ -10,9 +10,9 @@
     "orderNumber": "Folio",
     "customer": "Cliente",
     "type": "Tipo",
-    "products": "Artículos",
-    "productsCount_one": "{{count}} artículo",
-    "productsCount_other": "{{count}} artículos",
+    "products": "Productos",
+    "productsCount_one": "{{count}} producto",
+    "productsCount_other": "{{count}} productos",
     "table": "Mesa",
     "waiter": "Mesero",
     "status": "Estado",
@@ -20,9 +20,9 @@
     "total": "Total"
   },
   "productsDialog": {
-    "title": "Artículos de la venta {{number}}",
-    "empty": "Sin artículos",
-    "loading": "Cargando artículos…"
+    "title": "Productos de la venta {{number}}",
+    "empty": "Sin productos",
+    "loading": "Cargando productos…"
   },
   "types": {
     "DINE_IN": "Servicio de mesa",
@@ -89,7 +89,7 @@
     },
     "sections": {
       "details": "Detalles",
-      "items": "Artículos",
+      "items": "Productos",
       "payments": "Pagos",
       "activity": "Actividad"
     },
@@ -120,7 +120,7 @@
       "perUnit": "c/u",
       "customAmount": "Importe personalizado",
       "skuLabel": "SKU",
-      "noItems": "Sin artículos",
+      "noItems": "Sin productos",
       "refunded": "Reembolsado",
       "promotionNeedsReview": "Esta promoción se registró fuera de vigencia: los productos entraron a precio de lista."
     },
@@ -162,8 +162,8 @@
     },
     "activity": {
       "created": "Venta creada",
-      "itemsAdded_one": "Se ha añadido {{count}} artículo",
-      "itemsAdded_other": "Se han añadido {{count}} artículos",
+      "itemsAdded_one": "Se ha añadido {{count}} producto",
+      "itemsAdded_other": "Se han añadido {{count}} productos",
       "paymentProcessed": "Pago de {{amount}} con {{method}}",
       "refundIssued": "Reembolso emitido: {{amount}}",
       "completed": "Venta completada",
@@ -202,7 +202,7 @@
     "stats": {
       "subtotal": "Subtotal",
       "tip": "Propina",
-      "items": "Artículos",
+      "items": "Productos",
       "table": "Mesa"
     },
     "timeline": {
@@ -227,7 +227,7 @@
     "overview": {
       "subtotal": "Subtotal",
       "tips": "Propinas",
-      "items": "Artículos",
+      "items": "Productos",
       "uniqueProducts": "{{count}} productos únicos",
       "table": "Mesa",
       "noArea": "Sin área",
@@ -241,7 +241,7 @@
     "sections": {
       "orderInfo": "Información de la venta",
       "orderInfoDesc": "Detalles generales de la venta",
-      "items": "Artículos de la venta",
+      "items": "Productos de la venta",
       "itemsDesc": "Lista de productos en esta venta",
       "payments": "Pagos",
       "paymentsDesc": "Historial de pagos de esta venta",
@@ -275,7 +275,7 @@
       "productNotAvailable": "Producto no disponible",
       "each": "c/u",
       "modifiers": "{{count}} modificadores",
-      "noItems": "No hay artículos en esta venta"
+      "noItems": "No hay productos en esta venta"
     },
     "payments": {
       "base": "Base",
@@ -296,7 +296,7 @@
       "info": "Información",
       "table": "Mesa",
       "waiter": "Mesero",
-      "items": "Artículos",
+      "items": "Productos",
       "itemsCount": "{{total}} total ({{unique}} únicos)",
       "type": "Tipo",
       "payments": "Pagos"

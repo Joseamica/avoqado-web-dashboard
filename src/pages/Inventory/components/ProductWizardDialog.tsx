@@ -1847,7 +1847,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           })()}
                         </div>
                         <div>
-                          <p className="text-xs text-muted-foreground">{t('productTypes.label', { defaultValue: 'Tipo de artículo' })}</p>
+                          <p className="text-xs text-muted-foreground">{t('productTypes.label', { defaultValue: 'Tipo de producto' })}</p>
                           <p className="font-medium">
                             {isSpanish ? PRODUCT_TYPE_LABELS[effectiveProductType]?.es : PRODUCT_TYPE_LABELS[effectiveProductType]?.en}
                           </p>

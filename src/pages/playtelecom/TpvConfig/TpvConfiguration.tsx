@@ -99,6 +99,10 @@ export function TpvConfiguration() {
   const navigate = useNavigate()
 
   const canManageGoals = can('goals:org-manage')
+  // hz:a3cf9914:D31 (hz:b82ca1b7:D3): «Información de la tienda» guarda con la ruta de la sucursal, que pide el permiso de lo que cambia:
+  // nombre y dirección, «Editar datos de la sucursal»; la zona horaria, venues:manage (ADMIN o DUEÑO).
+  const canDatosDeLaTienda = can('venues:edit-info')
+  const canZonaHoraria = can('venues:manage')
   // --- Venue goals state ---
   const [goalDialogOpen, setGoalDialogOpen] = useState(false)
   const [selectedStoreForGoal, setSelectedStoreForGoal] = useState<string | null>(null)
@@ -336,32 +340,44 @@ export function TpvConfiguration() {
     }
   }, [activeVenue])
 
-  const handleAddressSelect = useCallback((place: PlaceDetails) => {
-    setVenueAddress(place.address)
-    if (place.city) setVenueCity(place.city)
-    if (place.state) setVenueState(place.state)
-    if (place.zipCode) setVenueZipCode(place.zipCode)
-    if (place.latitude) setVenueLatitude(place.latitude)
-    if (place.longitude) setVenueLongitude(place.longitude)
-    if (place.timezone) setVenueTimezone(place.timezone)
-    setVenueInfoHasChanges(true)
-  }, [])
+  const handleAddressSelect = useCallback(
+    (place: PlaceDetails) => {
+      setVenueAddress(place.address)
+      if (place.city) setVenueCity(place.city)
+      if (place.state) setVenueState(place.state)
+      if (place.zipCode) setVenueZipCode(place.zipCode)
+      if (place.latitude) setVenueLatitude(place.latitude)
+      if (place.longitude) setVenueLongitude(place.longitude)
+      // hz:a3cf9914:D31 (Codex r1 #3): elegir la dirección no cambia la zona horaria por quien no puede cambiarla.
+      if (place.timezone && canZonaHoraria) setVenueTimezone(place.timezone)
+      setVenueInfoHasChanges(true)
+    },
+    [canZonaHoraria],
+  )
 
   const saveVenueInfoMutation = useMutation({
     mutationFn: async () => {
       if (!venueId) throw new Error('No venue ID')
       const zonaEnviada = venueTimezone
+      // hz:a3cf9914:D31 (parada tras Codex r14, `direccion.md`): manda la ficha como en develop, pero sólo lo que la persona puede editar:
+      // los datos con «Editar datos de la sucursal» y la zona horaria con venues:manage. Así un GERENTE nunca manda una zona que no puede
+      // cambiar (r1 #3: le daba 403), y lo demás se comporta como hoy en producción.
       await api.put(`/api/v1/dashboard/venues/${venueId}`, {
-        name: venueName,
-        address: venueAddress,
-        city: venueCity,
-        state: venueState,
-        zipCode: venueZipCode,
-        timezone: zonaEnviada,
-        latitude: venueLatitude,
-        longitude: venueLongitude,
+        ...(canDatosDeLaTienda
+          ? {
+              name: venueName,
+              address: venueAddress,
+              city: venueCity,
+              state: venueState,
+              zipCode: venueZipCode,
+              latitude: venueLatitude,
+              longitude: venueLongitude,
+            }
+          : {}),
+        ...(canZonaHoraria ? { timezone: zonaEnviada } : {}),
       })
-      return zonaEnviada
+      // Codex r16 #3: si la zona no viajó, no hay zona nueva que avisar.
+      return canZonaHoraria ? zonaEnviada : null
     },
     onSuccess: zonaEnviada => {
       setVenueInfoHasChanges(false)
@@ -371,7 +387,7 @@ export function TpvConfiguration() {
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la que se guardó no es la que usa el panel, hay
       // que recargar (D5). Se ofrece y no se hace sola, igual que en «Información del local»: una recarga al terminar el
       // guardado puede caer encima de algo a medio capturar.
-      if (zonaEnviada !== (activeVenue?.timezone || 'America/Mexico_City')) {
+      if (zonaEnviada && zonaEnviada !== (activeVenue?.timezone || 'America/Mexico_City')) {
         toast({
           title: t('playtelecom:tpvConfig.timezoneReloadPending', {
             defaultValue: 'Guardaste otra zona horaria. Recarga la página para que todo el panel la use.',
@@ -518,7 +534,7 @@ export function TpvConfiguration() {
                 <Button
                   size="sm"
                   onClick={() => saveVenueInfoMutation.mutate()}
-                  disabled={saveVenueInfoMutation.isPending || !venueName.trim()}
+                  disabled={saveVenueInfoMutation.isPending || !venueName.trim() || (!canDatosDeLaTienda && !canZonaHoraria)}
                 >
                   {saveVenueInfoMutation.isPending ? (
                     <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
@@ -530,31 +546,43 @@ export function TpvConfiguration() {
               )}
             </div>
 
+            {!canDatosDeLaTienda && (
+              <p className="mb-3 text-xs text-muted-foreground" data-tour="tpv-config-venue-info-permission">
+                {t('venue:edit.needDataPermission')}
+              </p>
+            )}
             <div className="space-y-4">
-              {/* Name */}
-              <div className="space-y-1.5">
-                <Label className="text-sm font-medium">{t('playtelecom:tpvConfig.venueInfo.name', { defaultValue: 'Nombre' })}</Label>
-                <Input
-                  value={venueName}
-                  onChange={e => {
-                    setVenueName(e.target.value)
-                    setVenueInfoHasChanges(true)
-                  }}
-                  placeholder="Nombre de la tienda"
-                />
-              </div>
+              <fieldset disabled={!canDatosDeLaTienda} className="min-w-0 space-y-4">
+                {/* Name */}
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-medium">{t('playtelecom:tpvConfig.venueInfo.name', { defaultValue: 'Nombre' })}</Label>
+                  <Input
+                    value={venueName}
+                    onChange={e => {
+                      setVenueName(e.target.value)
+                      setVenueInfoHasChanges(true)
+                    }}
+                    placeholder="Nombre de la tienda"
+                  />
+                </div>
 
-              {/* Address */}
-              <div className="space-y-1.5">
-                <Label className="text-sm font-medium flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5" />
-                  {t('playtelecom:tpvConfig.venueInfo.address', { defaultValue: 'Direccion' })}
-                </Label>
-                <AddressAutocomplete value={venueAddress} onAddressSelect={handleAddressSelect} placeholder="Buscar direccion..." />
-                {(venueCity || venueState || venueZipCode) && (
-                  <p className="text-xs text-muted-foreground pl-1">{[venueCity, venueState, venueZipCode].filter(Boolean).join(', ')}</p>
-                )}
-              </div>
+                {/* Address */}
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-medium flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {t('playtelecom:tpvConfig.venueInfo.address', { defaultValue: 'Direccion' })}
+                  </Label>
+                  <AddressAutocomplete
+                    value={venueAddress}
+                    onAddressSelect={handleAddressSelect}
+                    placeholder="Buscar direccion..."
+                    disabled={!canDatosDeLaTienda}
+                  />
+                  {(venueCity || venueState || venueZipCode) && (
+                    <p className="text-xs text-muted-foreground pl-1">{[venueCity, venueState, venueZipCode].filter(Boolean).join(', ')}</p>
+                  )}
+                </div>
+              </fieldset>
 
               {/* Timezone */}
               <div className="space-y-1.5">
@@ -564,6 +592,7 @@ export function TpvConfiguration() {
                 </Label>
                 <TimezoneCombobox
                   value={venueTimezone}
+                  disabled={!canZonaHoraria}
                   onValueChange={tz => {
                     setVenueTimezone(tz)
                     setVenueInfoHasChanges(true)

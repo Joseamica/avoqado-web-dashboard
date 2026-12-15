@@ -269,7 +269,7 @@ export function ItemsSection({ order, venueId }: Props) {
             ))}
           </>
         ) : (
-          <p className="py-4 text-sm text-muted-foreground">{t('drawer.items.noItems', { defaultValue: 'Sin artículos' })}</p>
+          <p className="py-4 text-sm text-muted-foreground">{t('drawer.items.noItems', { defaultValue: 'Sin productos' })}</p>
         )}
         <Separator className="my-2" />
         <div className="py-2 space-y-1.5">

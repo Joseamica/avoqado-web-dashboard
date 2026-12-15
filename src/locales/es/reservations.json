@@ -128,7 +128,7 @@
       "emailInvalid": "Ingresa un email válido"
     },
     "sections": {
-      "service": "Servicios y artículos",
+      "service": "Servicios y productos",
       "dateTime": "Fecha y hora",
       "guest": "Información del Cliente",
       "assignment": "Asignación",
@@ -496,6 +496,7 @@
       }
     },
     "brandIdentity": {
+      "needPermission": "Para guardar la marca necesitas el permiso «Editar datos de la sucursal». Pídeselo al dueño o a un administrador.",
       "business": "Negocio",
       "moreActions": "Más acciones",
       "editIdentity": "Editar identidad de marca",

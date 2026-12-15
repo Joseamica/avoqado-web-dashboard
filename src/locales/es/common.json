@@ -52,11 +52,11 @@
   "errorOops": "¡Ups!",
   "errorUnexpected": "Algo inesperado sucedió. Por favor intenta de nuevo más tarde.",
   "module_not_available": "Módulo no disponible",
-  "module_not_available_desc": "Este módulo no está habilitado para tu local. Por favor contacta a soporte para activarlo.",
+  "module_not_available_desc": "Este módulo no está habilitado para tu sucursal. Por favor contacta a soporte para activarlo.",
   "back_to_home": "Volver al inicio",
   "featureTeaser": {
     "headline": "{{feature}} — Plan Pro",
-    "body": "Esta función es parte del Plan Pro. Actívala para empezar a usarla en tu local.",
+    "body": "Esta función es parte del Plan Pro. Actívala para empezar a usarla en tu sucursal.",
     "cta": "Contrata el Plan Pro"
   },
   "error.notFound.title": "Página no encontrada",
@@ -264,6 +264,7 @@
     "normalTitle": "✨ Tienes {{days}} días restantes en tu periodo de prueba",
     "description": "¿Te gusta {{feature}}? Agrega un método de pago para seguir usándolo después de que termine tu prueba.",
     "manageButton": "Gestionar Facturación",
+    "needCardPermission": "Para poner o cambiar la tarjeta del plan necesitas los permisos «Gestionar Suscripciones» y «Gestionar Métodos de Pago». Pídeselos al dueño o a tu administrador.",
     "redirecting": "Redirigiendo...",
     "dismissButton": "Descartar"
   },
@@ -309,7 +310,7 @@
     "adminSuspended": "Suspendido por Admin",
     "closed": "Cerrado",
     "otherVenues": "Otras sucursales",
-    "organizationCatalogs": "Catálogos de la organización",
+    "organizationCatalogs": "Catálogos del negocio",
     "masterCatalog": "Catálogo maestro",
     "searchPlaceholder": "Buscar sucursales...",
     "noResults": "No se encontraron sucursales.",
@@ -521,7 +522,7 @@
         "modifierGroupRequired": "Selecciona al menos un grupo de modificadores."
       },
       "submitMessage": "Crear producto {{name}}",
-      "noCategories": "No hay categorías activas disponibles en este venue.",
+      "noCategories": "No hay categorías activas disponibles en esta sucursal.",
       "createdTitle": "Producto creado"
     }
   },
@@ -570,8 +571,8 @@
     "pm": "PM"
   },
   "conversionWizard": {
-    "title": "Convertir a Establecimiento Real",
-    "subtitle": "Completa los siguientes pasos para activar tu establecimiento y comenzar a aceptar pagos reales.",
+    "title": "Convertir a sucursal real",
+    "subtitle": "Completa los siguientes pasos para activar tu sucursal y comenzar a aceptar pagos reales.",
     "step": "Paso",
     "of": "de",
     "back": "Atrás",
@@ -631,7 +632,7 @@
     },
     "success": {
       "title": "¡Conversión Exitosa!",
-      "description": "Tu establecimiento ha sido convertido. Tus documentos están siendo revisados."
+      "description": "Tu sucursal ha sido convertida. Tus documentos están siendo revisados."
     },
     "shared": {
       "selectFile": "Seleccionar archivo",

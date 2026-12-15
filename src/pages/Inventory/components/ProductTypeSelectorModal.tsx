@@ -91,7 +91,7 @@ export function ProductTypeSelectorModal({ open, onOpenChange, onSelect }: Produ
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>{t('productTypes.title', { defaultValue: '¿Qué tipo de artículo quieres crear?' })}</DialogTitle>
+          <DialogTitle>{t('productTypes.title', { defaultValue: '¿Qué tipo de producto quieres crear?' })}</DialogTitle>
           <DialogDescription>
             {t('productTypes.description', {
               defaultValue: 'Selecciona el tipo que mejor describe lo que quieres vender.',

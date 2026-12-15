@@ -514,7 +514,7 @@ describe('F2 · la primera lectura en camino no afirma nada', () => {
 // ─── F3: cargar o reintentar no desmonta los filtros ───
 describe.each([
   ['Métodos de pago', () => <PaymentMethods />, /reports\/sales-summary/],
-  ['Ventas por artículo', () => <SalesByItem />, /reports\/sales-by-item/],
+  ['Ventas por producto', () => <SalesByItem />, /reports\/sales-by-item/],
   ['Ventas por categoría', () => <SalesByCategory />, /reports\/sales-by-item/],
   ['Promociones', () => <PromotionSales />, /reports\/promotions/],
   ['Reembolsos', () => <Refunds />, /reports\/refunds/],
@@ -1748,9 +1748,9 @@ describe('r8 · Biblioteca de opciones', () => {
 describe('r8 · Catálogo maestro', () => {
   const ARTICULOS = /items/
   const ESTADO = () => document.querySelector('#catalog-status')
-  const VACIO = 'No hay artículos con este estado.'
+  const VACIO = 'No hay productos con este estado.'
 
-  it('Artículos en camino: el filtro de estado sigue, sin «no hay artículos»', async () => {
+  it('Productos en camino: el filtro de estado sigue, sin «no hay productos»', async () => {
     red.colgada = ARTICULOS
     pintar(<CatalogItemsPage />, { params: { orgId: 'o1' } })
     await unaVueltaAlLazo()
@@ -1759,22 +1759,22 @@ describe('r8 · Catálogo maestro', () => {
     esperando()
   })
 
-  it('Artículos caídos: aviso con reintento, y el filtro sigue', async () => {
+  it('Productos caídos: aviso con reintento, y el filtro sigue', async () => {
     red.caida = ARTICULOS
     pintar(<CatalogItemsPage />, { params: { orgId: 'o1' } })
-    await screen.findByText('No se pudieron cargar los artículos.')
+    await screen.findByText('No se pudieron cargar los productos.')
     expect(ESTADO()).not.toBeNull()
     expect(await reintentar()).toBeInTheDocument()
   })
 
-  it('Artículos sin internet: no se queda en espera eterna', async () => {
+  it('Productos sin internet: no se queda en espera eterna', async () => {
     onlineManager.setOnline(false)
     pintar(<CatalogItemsPage />, { params: { orgId: 'o1' } })
-    await screen.findByText('No se pudieron cargar los artículos.')
+    await screen.findByText('No se pudieron cargar los productos.')
     expect(ESTADO()).not.toBeNull()
   })
 
-  it('Artículos leídos y vacíos, y cae la recarga: el vacío sigue, con aviso', async () => {
+  it('Productos leídos y vacíos, y cae la recarga: el vacío sigue, con aviso', async () => {
     pintar(<CatalogItemsPage />, { params: { orgId: 'o1' }, rutas: [[ARTICULOS, { success: true, data: { items: [], nextCursor: null } }]] })
     await screen.findByText(VACIO)
     await recargaCaida(ARTICULOS)

@@ -74,7 +74,7 @@ const WLOrganizationLayout: React.FC = () => {
               <BreadcrumbList>
                 <BreadcrumbItem>
                   <BreadcrumbLink as={Link} to={basePath}>
-                    {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi Organización' })}
+                    {organization?.name || t('organization:myOrganization', { defaultValue: 'Mi negocio' })}
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 {pathSegments.map((segment, index) => {

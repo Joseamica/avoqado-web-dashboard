@@ -32,7 +32,7 @@ describe('traducciones de Pagos › Devolver', () => {
   it.each([
     ['refund.confirmTitle', 'Reembolso de {{amount}}', { amount: '$125.50' }, ['$125.50']],
     ['refund.items.partialRefunded', '{{refunded}} de {{total}} ya se reembolsó', { refunded: 1, total: 3 }, ['1', '3']],
-    ['refund.restock.note', 'Los artículos se reabastecerán en el lugar de compra original: {{venue}}', { venue: 'Boutique Centro' }, ['Boutique Centro']],
+    ['refund.restock.note', 'Los productos se reabastecerán en el lugar de compra original: {{venue}}', { venue: 'Boutique Centro' }, ['Boutique Centro']],
     ['refund.items.tipIncluded', 'Incluye {{amount}} de propina', { amount: '$25.50' }, ['$25.50']],
   ] as const)('%s conserva su plantilla e interpola con i18next real', async (key, plantilla, opciones, valores) => {
     expect(at(es, key)).toBe(plantilla)

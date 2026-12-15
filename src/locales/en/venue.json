@@ -144,6 +144,10 @@
       "resubmitButton": "Resubmit Documents"
     },
     "readOnly": "Read-only mode: you don't have permissions to edit venue information.",
+    "onlyDataEditable": "You can change the name and the address. Business type, location role, sales and time zone are changed by the owner or an admin.",
+    "needDataPermission": "To change the name and the address you need the “Edit location details” permission. It is given in Settings › Roles and permissions.",
+    "emailOnlyAdmins": "The email is changed by the owner or an admin: plan notices are sent there.",
+    "needDataPermissionContact": "To change the phone, website, logo, cover and colors you need the “Edit location details” permission. It is given in Settings › Roles and permissions.",
     "notFound": "Venue not found",
     "notFoundDesc": "The venue you are looking for does not exist or you don't have access to it.",
     "noLogo": "No logo uploaded",
@@ -592,7 +596,37 @@
         "errorDesc": "Failed to update POS integration"
       }
     },
+    "actions": {
+      "saveUrl": "Save this link",
+      "saveLogo": "Save logo",
+      "saveHero": "Save cover photo",
+      "saving": "Saving…"
+    },
+    "helpers": {
+      "heroPending": "This is how it will look. It isn't saved yet."
+    },
+    "removeLogo": {
+      "title": "Delete the logo?",
+      "desc": "Your venue's logo will be removed. To put it back you'll have to upload it again.",
+      "confirm": "Delete logo"
+    },
+    "removeHero": {
+      "title": "Delete the cover photo?",
+      "desc": "Your venue's cover photo will be removed. To put it back you'll have to upload it again.",
+      "confirm": "Delete cover photo"
+    },
+    "errors": {
+      "heroUrlInvalid": "Must be a valid link (https://…)"
+    },
     "toast": {
+      "logoSavedTitle": "Logo saved",
+      "logoSavedDesc": "Your venue's logo is saved.",
+      "heroSavedTitle": "Cover photo saved",
+      "heroSavedDesc": "Your venue's cover photo is saved.",
+      "heroRemovedTitle": "Cover photo removed",
+      "heroRemovedDesc": "Your venue's cover photo was removed.",
+      "imageSaveErrorTitle": "Couldn't save the image",
+      "imageSaveErrorDesc": "Check how it looks and try again.",
       "updateSuccess": "Venue updated successfully",
       "updateSuccessDesc": "The venue information has been saved",
       "updateError": "Update failed",

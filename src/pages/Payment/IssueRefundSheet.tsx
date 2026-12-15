@@ -354,7 +354,7 @@ export function IssueRefundSheet({
               active={tab === 'items'}
               disabled={lineas.length === 0}
               onClick={() => setTab('items')}
-              label={t('refund.tabs.items', { defaultValue: 'Reembolsar artículos' })}
+              label={t('refund.tabs.items', { defaultValue: 'Reembolsar productos' })}
             />
             <TabButton
               active={tab === 'amount'}
@@ -451,7 +451,7 @@ export function IssueRefundSheet({
               disabled={!itemsCanProceedSelect}
               onClick={onNextFromSelect}
             >
-              {t('refund.tabs.items', { defaultValue: 'Reembolsar artículos' })}
+              {t('refund.tabs.items', { defaultValue: 'Reembolsar productos' })}
             </Button>
           )}
 
@@ -504,19 +504,19 @@ function ItemsSelectBody({
     <>
       <div>
         <h3 className="text-lg font-semibold">
-          {t('refund.items.heading', { defaultValue: 'Selecciona los artículos a reembolsar' })}
+          {t('refund.items.heading', { defaultValue: 'Selecciona los productos a reembolsar' })}
         </h3>
         <p className="text-sm text-muted-foreground mt-1">
           {t('refund.items.note', {
             defaultValue:
-              'El importe del artículo incluye impuestos y descuentos, si aplica. La comisión del empleado obtenida de la venta original no será modificada.',
+              'El importe del producto incluye impuestos y descuentos, si aplica. La comisión del empleado obtenida de la venta original no será modificada.',
           })}
         </p>
       </div>
 
       <div className="rounded-lg border border-border/60 divide-y divide-border/60">
         <div className="flex items-center justify-between px-4 py-3 text-sm font-medium">
-          <span>{t('refund.items.column.item', { defaultValue: 'Artículos' })}</span>
+          <span>{t('refund.items.column.item', { defaultValue: 'Productos' })}</span>
           <span>{t('refund.items.column.amount', { defaultValue: 'Importe' })}</span>
         </div>
         {items.map(i => {
@@ -642,11 +642,11 @@ function RestockBody({
     <>
       <div>
         <h3 className="text-lg font-semibold">
-          {t('refund.restock.heading', { defaultValue: 'Seleccionar artículos para reabastecer' })}
+          {t('refund.restock.heading', { defaultValue: 'Seleccionar productos para reabastecer' })}
         </h3>
         <p className="text-sm text-muted-foreground mt-1">
           {t('refund.restock.note', {
-            defaultValue: `Los artículos se reabastecerán en el lugar de compra original: ${venueName ?? ''}`,
+            defaultValue: `Los productos se reabastecerán en el lugar de compra original: ${venueName ?? ''}`,
             venue: venueName ?? '',
           })}
         </p>
@@ -654,7 +654,7 @@ function RestockBody({
 
       <div className="rounded-lg border border-border/60 divide-y divide-border/60">
         <div className="flex items-center justify-between px-4 py-3 text-sm font-medium">
-          <span>{t('refund.items.column.item', { defaultValue: 'Artículos' })}</span>
+          <span>{t('refund.items.column.item', { defaultValue: 'Productos' })}</span>
           <span>{t('refund.items.column.amount', { defaultValue: 'Importe' })}</span>
         </div>
         {items.map(i => {
@@ -771,7 +771,7 @@ function ConfirmBody({
               {includeTip
                 ? t('refund.items.includeTipOn', { defaultValue: 'Se reembolsa también la propina del cobro.' })
                 : t('refund.items.includeTipOff', {
-                    defaultValue: 'Solo se reembolsan los artículos; la propina del mesero queda intacta.',
+                    defaultValue: 'Solo se reembolsan los productos; la propina del mesero queda intacta.',
                   })}
             </div>
           </div>
@@ -818,7 +818,7 @@ function AmountBody({
         <p className="text-sm text-muted-foreground mt-1">
           {t('refund.amount.note1', {
             defaultValue:
-              'Al reembolsar un importe (en lugar de un artículo específico) puede haber discrepancias en tu inventario y en tus informes de ventas de artículos.',
+              'Al reembolsar un importe (en lugar de un producto específico) puede haber discrepancias en tu inventario y en tus informes de ventas de productos.',
           })}
         </p>
       </div>

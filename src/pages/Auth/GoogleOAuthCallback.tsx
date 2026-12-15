@@ -8,7 +8,7 @@ import { ToastAction } from '@/components/ui/toast'
 import { salesWhatsAppLink } from '@/config/plan-catalog'
 import * as authService from '@/services/auth.service'
 import { clearInviteToken, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
-import { tomarIntentoDeAltaGoogle, tomarTurnoParaCanjear, GOOGLE_PURCHASE_RETURN_KEY, purchaseOrderReturnPath } from '@/lib/googleSignupIntent'
+import { tomarIntentoDeAltaGoogle, tomarTurnoParaCanjear, GOOGLE_RETURN_KEY, rutaDeRegresoDeGoogle } from '@/lib/googleSignupIntent'
 import { trackSignup } from '@/lib/gtag'
 
 const GoogleOAuthCallback: React.FC = () => {
@@ -29,9 +29,10 @@ const GoogleOAuthCallback: React.FC = () => {
       // la campaña del anuncio. Y cualquier fallo regresa al alta, no al login.
       const intentoDeAlta = tomarIntentoDeAltaGoogle()
       const supportIntent = !intentoDeAlta && sessionStorage.getItem('avoqado_support_google_intent') === '1'
-      const purchaseReturn = !intentoDeAlta ? purchaseOrderReturnPath(sessionStorage.getItem(GOOGLE_PURCHASE_RETURN_KEY)) : null
-      sessionStorage.removeItem(GOOGLE_PURCHASE_RETURN_KEY)
-      const returnTo = supportIntent ? '/support/whatsapp' : purchaseReturn
+      // La pantalla a la que iba antes de «Continuar con Google» (hz:e67a0fbc:D2); el alta nueva no la usa.
+      const regreso = !intentoDeAlta ? rutaDeRegresoDeGoogle(sessionStorage.getItem(GOOGLE_RETURN_KEY)) : null
+      sessionStorage.removeItem(GOOGLE_RETURN_KEY)
+      const returnTo = supportIntent ? '/support/whatsapp' : regreso
       const paginaDeRegreso = intentoDeAlta ? '/signup' : returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login'
 
       if (error) {
@@ -120,7 +121,7 @@ const GoogleOAuthCallback: React.FC = () => {
         const altaNueva = !!intentoDeAlta && result?.businessCreated === true
         if (altaNueva) trackSignup('google', intentoDeAlta?.launchCampaignCode)
 
-        navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : purchaseReturn ?? '/'), { replace: true })
+        navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : regreso ?? '/'), { replace: true })
       } catch (error: any) {
         clearInviteToken()
         // Este navegador no empezó este inicio de sesión (una liga ajena, o un intento viejo): se dice claro.
