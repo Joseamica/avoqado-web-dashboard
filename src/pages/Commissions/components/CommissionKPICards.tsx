@@ -81,8 +81,7 @@ export default function CommissionKPICards({ stats, isLoading, statsCaidas = fal
 		return new Intl.NumberFormat(i18n.language === 'es' ? 'es-MX' : 'en-US', {
 			style: 'currency',
 			currency: 'MXN',
-			minimumFractionDigits: 0,
-			maximumFractionDigits: 0,
+			minimumFractionDigits: 2,
 		}).format(amount)
 	}
 
