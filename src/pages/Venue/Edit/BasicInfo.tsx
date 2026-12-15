@@ -245,14 +245,11 @@ export default function BasicInfo() {
   })
 
   // hz:80ad6cb1:D1 (Codex r7 #5): una relectura reinicia el formulario sólo si cambió algo DE ÉL. «Corte que cuadra» vive fuera y se
-  // guarda solo: releer la sucursal borraba el nombre o la dirección escritos sin guardar. Tras un «Guardar» la lectura se tira
-  // (`leida` pasa por vacío) y ahí se reinicia siempre, aunque el SERVIDOR conteste lo mismo que había.
+  // guarda solo: releer la sucursal borraba el nombre o la dirección escritos sin guardar. «Guardar» lo vacía: después de guardar se
+  // reinicia siempre, aunque el SERVIDOR conteste lo mismo que había.
   const enElFormulario = useRef<string | null>(null)
   useEffect(() => {
-    if (!leida) {
-      enElFormulario.current = null
-      return
-    }
+    if (!leida) return
     const venue = leida
     const valores = {
       name: venue.name || '',
@@ -349,6 +346,7 @@ export default function BasicInfo() {
           avisarError(error)
         }
       }
+      enElFormulario.current = null
       void queryClient.resetQueries({ queryKey: ['get-venue-data', venueId] })
       return seSabe ? venueData : null
     },

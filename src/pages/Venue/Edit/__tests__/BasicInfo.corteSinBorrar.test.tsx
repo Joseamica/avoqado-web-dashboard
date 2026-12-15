@@ -27,11 +27,7 @@ const h = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/api', () => ({
   default: {
-    // Como en la red: nunca contesta en el mismo instante.
-    get: async () => {
-      await new Promise(r => setTimeout(r, 20))
-      return { data: h.venue }
-    },
+    get: async () => ({ data: { ...h.venue } }), // como la red: cada lectura es un objeto nuevo
     put: h.put,
     post: async () => ({ data: {} }),
     patch: async () => ({ data: {} }),
