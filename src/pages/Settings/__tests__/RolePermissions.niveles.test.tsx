@@ -1391,7 +1391,12 @@ describe('Roles y permisos — rumbo C: casillas y Apariencia en UNA petición (
     h.getAll.mockResolvedValue(conApariencia(['orders:read']))
     const qc = renderEditor()
     await abrirApariencia()
-    const descripcion = document.getElementById('role-description') as HTMLElement
+    // abrirApariencia sólo hace clic: el campo se pinta después, así que se espera (como escribirNombre).
+    const descripcion = await waitFor(() => {
+      const campo = document.getElementById('role-description')
+      if (!campo) throw new Error('role-description sin pintar')
+      return campo
+    }, ESPERA)
     await userEvent.type(descripcion, ' tarde')
     await lecturaNueva(
       qc,
