@@ -66,7 +66,16 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
   const [retirar, setRetirar] = useState<{ paquete: PaqueteDelFolio; faltanteVistoCents: number } | null>(null)
   const [absorber, setAbsorber] = useState<number | null>(null)
 
-  if (!estado || (!estado.caso && estado.avisos.length === 0)) return null
+  // Una confirmación abierta es del caso que se vio: si el caso se cierra, cambia su faltante o ese paquete ya no está vivo, se cierra y
+  // se olvida (nunca reaparece sola ni manda lo viejo).
+  const faltanteDeAhora = estado?.caso?.faltanteCents
+  const retirarSigueVivo = !retirar || !!estado?.paquetes.some(p => p.orderItemId === retirar.paquete.orderItemId && estaVivo(p))
+  useEffect(() => {
+    if (retirar && (retirar.faltanteVistoCents !== faltanteDeAhora || !retirarSigueVivo)) setRetirar(null)
+    if (absorber !== null && absorber !== faltanteDeAhora) setAbsorber(null)
+  }, [faltanteDeAhora, retirar, retirarSigueVivo, absorber])
+
+  if (!estado || (!estado.caso && estado.avisos.length === 0 && !estado.absorcion)) return null
   const { caso, puede } = estado
   const vivos = estado.paquetes.filter(estaVivo)
   const irAlPaquete = () => {
@@ -80,7 +89,12 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
         <div role="status" className={`${caja} space-y-3`} data-testid="pack-case">
           <div className="space-y-1">
             <p className="font-semibold">{t('pack.case.title', { folio })}</p>
-            <p className="text-sm">{t('pack.case.summary', { kept: pesos(caso.conservadoVentaCents), needs: pesos(caso.pideCents) })}</p>
+            <p className="text-sm">
+              {t(vivos.length > 1 ? 'pack.case.summaryMany' : 'pack.case.summary', {
+                kept: pesos(caso.conservadoVentaCents),
+                needs: pesos(caso.pideCents),
+              })}
+            </p>
           </div>
           {caso.evidencia.length > 0 && (
             <ul className="space-y-0.5 text-sm">
@@ -146,6 +160,14 @@ export function PackCaseBanner({ venueId, orderId, folio }: Props) {
           onIrAlPaquete={irAlPaquete}
         />
       ))}
+
+      {estado.absorcion && estado.absorcion.cents > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {[t('pack.case.absorbedLine', { amount: pesos(estado.absorcion.cents) }), estado.absorcion.quien, formatTime(estado.absorcion.at)]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
 
       {retirar && (
         <RetirePackDialog

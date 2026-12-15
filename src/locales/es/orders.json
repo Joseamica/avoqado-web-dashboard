@@ -459,6 +459,8 @@
     "case": {
       "title": "Paquete sin respaldo · folio {{folio}}",
       "summary": "Salió dinero del paquete: la cuenta conserva {{kept}} y al paquete le quedan {{needs}}",
+      "summaryMany": "Salió dinero de los paquetes: la cuenta conserva {{kept}} y a los paquetes les quedan {{needs}}",
+      "absorbedLine": "El negocio absorbió {{amount}}",
       "evidence": "{{amount}} de la venta, devueltos en la terminal",
       "evidenceExternal": "{{amount}} de la venta, registrados por fuera",
       "card": "tarjeta ···{{last4}}",

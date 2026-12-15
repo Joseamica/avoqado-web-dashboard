@@ -458,6 +458,8 @@
     "case": {
       "title": "Pack without backing · order {{folio}}",
       "summary": "Pack money went out: the order keeps {{kept}} and the pack still needs {{needs}}",
+      "summaryMany": "Pack money went out: the order keeps {{kept}} and the packs still need {{needs}}",
+      "absorbedLine": "The business absorbed {{amount}}",
       "evidence": "{{amount}} of the sale, refunded on the terminal",
       "evidenceExternal": "{{amount}} of the sale, recorded elsewhere",
       "card": "card ···{{last4}}",

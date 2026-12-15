@@ -146,7 +146,9 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     })
     montar(estado({ paquetes: [paquete(), otro] }))
     expect(await screen.findByText('Paquete sin respaldo · folio W7K3P')).toBeInTheDocument()
-    expect(screen.getByText('Salió dinero del paquete: la cuenta conserva $100.00 y al paquete le quedan $1,000.00')).toBeInTheDocument()
+    expect(
+      screen.getByText('Salió dinero de los paquetes: la cuenta conserva $100.00 y a los paquetes les quedan $1,000.00'),
+    ).toBeInTheDocument()
     expect(screen.getByText('$1,000.00 de la venta, devueltos en la terminal · 12:41 · Terminal 2 · tarjeta ···4242')).toBeInTheDocument()
     expect(screen.getByText('Paquete 10 clases · le quedan 7 de 10')).toBeInTheDocument()
     expect(screen.getByText('Paquete B · le quedan 5 de 5')).toBeInTheDocument()
@@ -270,15 +272,62 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     })
   })
 
-  it('«Retirar el paquete» desde el caso congela el faltante al tocarlo: una relectura de fondo no cambia lo que se manda', async () => {
+  // r5a #4: si el caso cambia o se cierra con una confirmación abierta, ésta se cierra y se olvida; nunca reaparece sola ni manda lo viejo.
+  it('«Retirar el paquete»: si el faltante cambia con la confirmación abierta, se cierra y no manda nada; al volver a tocarla trae el faltante de ahora', async () => {
     api.post.mockResolvedValue({ data: {} })
     const user = montar(estado(), estado({ caso: caso(95000) }))
     await user.click(await screen.findByRole('button', { name: 'Retirar el paquete' }))
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     await cliente.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
     expect(await screen.findByText('El negocio absorbe $950.00')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(api.post).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Retirar el paquete' }))
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirar el paquete' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
-    expect(cuerpo()).toMatchObject({ faltanteVistoCents: 90000 })
+    expect(cuerpo()).toMatchObject({ faltanteVistoCents: 95000 })
+  })
+
+  it('«El negocio absorbe»: si el caso se cierra con la confirmación abierta, se cierra; y no reaparece si el caso vuelve con el mismo faltante', async () => {
+    const user = montar(estado(), estado({ caso: null }), estado())
+    await user.click(await screen.findByRole('button', { name: 'El negocio absorbe $900.00' }))
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    await cliente.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(screen.queryByText(/Paquete sin respaldo/)).not.toBeInTheDocument()
+    await cliente.invalidateQueries({ queryKey: ['creditPackFolio', 'v1', 'o1'] })
+    expect(await screen.findByText('Paquete sin respaldo · folio W7K3P')).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('con dos o más paquetes vivos el caso habla de los paquetes', async () => {
+    const otro = paquete({ orderItemId: 'oi-b', name: 'Paquete B' })
+    montar(estado({ paquetes: [paquete(), otro] }))
+    expect(
+      await screen.findByText('Salió dinero de los paquetes: la cuenta conserva $100.00 y a los paquetes les quedan $1,000.00'),
+    ).toBeInTheDocument()
+  })
+
+  describe('lo que absorbió el negocio', () => {
+    const absorcion = { cents: 50000, quien: 'Ana', at: '2026-12-14T18:41:00Z' }
+
+    it('tras absorber, el folio dice cuánto, quién y a qué hora, aunque ya no haya caso', async () => {
+      montar(estado({ caso: null, absorcion }))
+      expect(await screen.findByText('El negocio absorbió $500.00 · Ana · 12:41')).toBeInTheDocument()
+    })
+
+    it('sin quién, sin el hueco; en inglés también', async () => {
+      await i18next.changeLanguage('en')
+      montar(estado({ caso: null, absorcion: { ...absorcion, quien: null } }))
+      expect(await screen.findByText('The business absorbed $500.00 · 12:41')).toBeInTheDocument()
+    })
+
+    it('sin absorción (o nula) no pinta nada', async () => {
+      montar(estado({ caso: null, absorcion: null }))
+      await waitFor(() => expect(api.get).toHaveBeenCalled())
+      expect(screen.queryByText(/absorbió/)).not.toBeInTheDocument()
+    })
   })
 
   it('«El negocio absorbe» en duda: el folio se vuelve a leer y el reintento lleva la MISMA llave', async () => {
