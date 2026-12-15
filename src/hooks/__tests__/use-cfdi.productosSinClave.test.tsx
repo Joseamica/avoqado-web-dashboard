@@ -69,4 +69,29 @@ describe('useProductosSinClaveSat · salir con la consulta a medias (Codex r6 #1
     contestarNueva(conteo(0))
     await waitFor(() => expect(segunda.result.current.data?.total).toBe(0))
   })
+
+  // Codex r8 #1: la DUEÑA toca «Guardar» en la categoría y, con «Guardando...» todavía en pantalla, toca la flecha. Facturación pedía
+  // el conteo antes de que el guardado llegara y se quedaba con «1 producto» aunque ya eran cero. Mientras haya un guardado en curso,
+  // el aviso espera y pide el conteo cuando termina.
+  it('con un guardado en curso espera a que termine y entonces pide el conteo', async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const envolver = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    m.pedir.mockReset()
+    m.pedir.mockResolvedValue(conteo(0))
+
+    let terminarGuardado: (v: unknown) => void = () => {}
+    const guardado = cliente
+      .getMutationCache()
+      .build(cliente, { mutationFn: () => new Promise(resolve => (terminarGuardado = resolve)) })
+      .execute(undefined)
+
+    const { result } = renderHook(() => useProductosSinClaveSat(), { wrapper: envolver })
+    await new Promise(r => setTimeout(r, 50))
+    expect(m.pedir).not.toHaveBeenCalled()
+
+    terminarGuardado({})
+    await guardado
+    await waitFor(() => expect(result.current.data?.total).toBe(0))
+    expect(m.pedir).toHaveBeenCalledTimes(1)
+  })
 })

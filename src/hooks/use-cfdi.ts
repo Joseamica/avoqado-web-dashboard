@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   hashKey,
   useInfiniteQuery,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -271,13 +272,16 @@ export function useExtraccionesPendientes(options?: { enabled?: boolean }) {
 export function useProductosSinClaveSat(options?: { enabled?: boolean }) {
   const { venueId } = useCurrentVenue()
   const enabled = options?.enabled ?? true
+  // Con un guardado en curso (la DUEÑA tocó la flecha con «Guardando...» en la categoría o el producto) se espera a que termine: si
+  // se contaba antes, el aviso se quedaba con el número de antes de guardar (Codex r8 #1). Al terminar se cuenta solo.
+  const guardando = useIsMutating() > 0
 
   return useQuery({
     queryKey: ['cfdis', venueId, 'productos-sin-clave'],
     // La señal deja que TanStack CANCELE la consulta al salir de Facturación: si no, al volver reusaba la que seguía en curso y el
     // aviso enseñaba el número de antes de guardar la clave (Codex r6 #1).
     queryFn: ({ signal }) => cfdiService.getProductosSinClaveSat(venueId!, signal),
-    enabled: !!venueId && enabled,
+    enabled: !!venueId && enabled && !guardando,
     retry: false,
     staleTime: 0,
     // Al salir de Facturación se olvida el número: al volver no se pinta el de la visita anterior mientras llega el de ahora
