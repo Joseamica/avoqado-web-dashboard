@@ -131,7 +131,8 @@ export function TerminalPurchaseWizard({
 
   // Pre-fill Step 2 when wizard opens (backup - main pre-fill happens in handleNext)
   useEffect(() => {
-    if (open && venue && currentStep === 2) {
+    // Con `step2Data` ya pasó por aquí: al regresar a corregir se conserva lo que escribió (hz:25800c00:D2).
+    if (open && venue && currentStep === 2 && !step2Data) {
       step2Form.reset({
         contactName: venue.name || '',
         contactEmail: venue.email || '',
@@ -144,7 +145,7 @@ export function TerminalPurchaseWizard({
         country: venue.country || 'México',
       })
     }
-  }, [open, venue, currentStep, step2Form])
+  }, [open, venue, currentStep, step2Form, step2Data])
 
   // Create order mutation — POSTs to /tpv-orders and (for Stripe Card) redirects to hosted checkout.
   const createOrderMutation = useMutation({
@@ -222,7 +223,8 @@ export function TerminalPurchaseWizard({
       setShowEmptyCartError(false)
       setCurrentStep(2)
 
-      // Pre-fill Step 2 form when user advances to it
+      // Pre-fill Step 2 form when user advances to it (la primera vez: después se conserva lo que escribió)
+      if (step2Data) return
       if (venue) {
         // Check if venue has complete data
         const hasCompleteData = Boolean(

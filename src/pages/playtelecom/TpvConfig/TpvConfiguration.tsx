@@ -15,7 +15,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { AUTH_STATUS_QUERY_KEY } from '@/services/auth.service'
+import { AUTH_STATUS_QUERY_KEY, type AuthStatusResponse } from '@/services/auth.service'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { PorFuente } from '@/components/PorFuente'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
@@ -364,11 +364,10 @@ export function TpvConfiguration() {
   const saveVenueInfoMutation = useMutation({
     mutationFn: async () => {
       if (!venueId) throw new Error('No venue ID')
-      const zonaEnviada = venueTimezone
       // hz:a3cf9914:D31 (parada tras Codex r14, `direccion.md`): manda la ficha como en develop, pero sólo lo que la persona puede editar:
       // los datos con «Editar datos de la sucursal» y la zona horaria con venues:manage. Así un GERENTE nunca manda una zona que no puede
       // cambiar (r1 #3: le daba 403), y lo demás se comporta como hoy en producción.
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, {
+      const enviado = {
         ...(canDatosDeLaTienda
           ? {
               name: venueName,
@@ -376,23 +375,37 @@ export function TpvConfiguration() {
               city: venueCity,
               state: venueState,
               zipCode: venueZipCode,
-              // La sesión no trae las coordenadas de la tienda: mandarlas siempre era mandar `null` y borrarlas (las usa la asistencia).
+              // La sesión no trae las coordenadas de la tienda: sólo viajan las de la sugerencia que se quedó.
               ...(lugar && venueAddress.startsWith(lugar.address) ? { latitude: lugar.latitude, longitude: lugar.longitude } : {}),
             }
           : {}),
-        ...(canZonaHoraria ? { timezone: zonaEnviada } : {}),
-      })
-      // Codex r16 #3: si la zona no viajó, no hay zona nueva que avisar.
-      return canZonaHoraria ? zonaEnviada : null
+        ...(canZonaHoraria ? { timezone: venueTimezone } : {}),
+      }
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, enviado)
+      return enviado
     },
-    onSuccess: zonaEnviada => {
+    onSuccess: enviado => {
       setVenueInfoHasChanges(false)
+      // hz:25800c00:D2 (Codex r3): la copia de la sesión toma ya lo guardado. Volver a esta pantalla antes de que llegue la relectura enseñaba lo
+      // de antes, y el siguiente guardado lo volvía a escribir.
+      const conLoGuardado = <V extends { id: string }>(v: V): V => (v.id === venueId ? { ...v, ...enviado } : v)
+      queryClient.setQueryData<AuthStatusResponse>(
+        AUTH_STATUS_QUERY_KEY,
+        sesion =>
+          sesion && {
+            ...sesion,
+            user: sesion.user && { ...sesion.user, venues: sesion.user.venues?.map(conLoGuardado) },
+            allVenues: sesion.allVenues?.map(conLoGuardado),
+          },
+      )
       // ['auth-status'] no lo leía nadie: así la lista de sucursales toma el nombre nuevo.
       queryClient.invalidateQueries({ queryKey: AUTH_STATUS_QUERY_KEY })
       toast({ title: t('playtelecom:tpvConfig.venueInfoSaved', { defaultValue: 'Informacion de la tienda guardada' }) })
       // Casi todas las pantallas arman su rango con la zona al abrirse: si la que se guardó no es la que usa el panel, hay
       // que recargar (D5). Se ofrece y no se hace sola, igual que en «Información del local»: una recarga al terminar el
       // guardado puede caer encima de algo a medio capturar.
+      // Codex r16 #3: si la zona no viajó, no hay zona nueva que avisar.
+      const zonaEnviada = enviado.timezone
       if (zonaEnviada && zonaEnviada !== (activeVenue?.timezone || 'America/Mexico_City')) {
         toast({
           title: t('playtelecom:tpvConfig.timezoneReloadPending', {

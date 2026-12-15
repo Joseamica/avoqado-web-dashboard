@@ -13,6 +13,7 @@ import { AddVenueDialog } from '@/components/Sidebar/add-venue-dialog'
 import { BusinessInfoStep } from '@/pages/Setup/steps/BusinessInfoStep'
 import { IdentityStep } from '@/pages/Setup/steps/IdentityStep'
 import { TpvConfiguration } from '@/pages/playtelecom/TpvConfig/TpvConfiguration'
+import { TerminalPurchaseWizard } from '@/pages/Tpv/components/purchase-wizard/TerminalPurchaseWizard'
 import { Step2ShippingInfo, type Step2Data } from '@/pages/Tpv/components/purchase-wizard/wizard-steps/Step2ShippingInfo'
 import { AUTH_STATUS_QUERY_KEY } from '@/services/auth.service'
 
@@ -36,7 +37,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/hooks/use-google-maps', () => ({ useGoogleMaps: () => ({ isLoaded: true }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => h.auth }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
-vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'tienda' }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'tienda', venue: h.auth.activeVenue }) }))
 vi.mock('@/firebase', () => ({ storage: {}, buildStoragePath: (p: string) => p }))
 vi.mock('@/api', () => ({ default: { get: async () => ({ data: {} }), post: h.post, put: h.put, patch: async () => ({ data: {} }) } }))
 vi.mock('@/hooks/useStoresAnalysis', () => ({ useStoresStorePerformance: () => ({ data: undefined }) }))
@@ -312,6 +313,27 @@ it('configuración de terminales: al volver enseña lo guardado, no la copia de 
   expect(screen.getByPlaceholderText('Buscar direccion...')).toHaveValue('Centro 1, local 3')
 })
 
+it('configuración de terminales: al confirmar el guardado, la copia de la sesión ya trae lo nuevo aunque la relectura no llegue', async () => {
+  h.sesion.mockResolvedValueOnce({
+    authenticated: true,
+    user: { venues: [{ ...h.auth.activeVenue }] },
+    allVenues: [{ ...h.auth.activeVenue }, { id: 'v2' }],
+  })
+  await pantallas[3].abrir()
+  await waitFor(() => expect(qc.getQueryData(AUTH_STATUS_QUERY_KEY)).toBeTruthy())
+  h.sesion.mockImplementation(() => new Promise(() => {}))
+  await userEvent.type(screen.getByPlaceholderText('Buscar direccion...'), ', local 3')
+  await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+  const copia = { id: 'v1', address: 'Centro 1, local 3', zipCode: '72000' }
+  await waitFor(() =>
+    expect(qc.getQueryData(AUTH_STATUS_QUERY_KEY)).toMatchObject({
+      authenticated: true,
+      user: { venues: [copia] },
+      allVenues: [copia, { id: 'v2' }],
+    }),
+  )
+})
+
 it('configuración de terminales: una relectura no pisa lo que se está escribiendo', async () => {
   h.auth.allVenues = [{ ...h.auth.activeVenue }]
   const { rerender } = render(<TpvConfiguration />, { wrapper: Envuelto })
@@ -343,6 +365,25 @@ it('configuración de terminales: la ubicación sólo viaja con una sugerencia e
 })
 
 describe('compra de terminal, «Dirección de envío»', () => {
+  it('regresar a corregir no repone el domicilio precargado', async () => {
+    const { container } = render(<TerminalPurchaseWizard open onOpenChange={() => {}} onSuccess={() => {}} />, { wrapper: Envuelto })
+    const seguir = () => userEvent.click(document.querySelector('[data-tour=tpv-wizard-next]')!)
+    const campo = () => screen.getByPlaceholderText('purchaseWizard.step2.addressPlaceholder')
+    await userEvent.click(document.querySelector('[data-tour^=tpv-cart-add-]')!)
+    await seguir()
+    await waitFor(() => expect(campo()).toHaveValue('Centro 1'))
+    await act(() => new Promise(r => setTimeout(r, 30))) // el precargado entra en la siguiente vuelta
+    await userEvent.type(screen.getByPlaceholderText('purchaseWizard.step2.contactEmailPlaceholder'), 'prueba@avoqado.io')
+    await userEvent.type(screen.getByPlaceholderText('purchaseWizard.step2.contactPhonePlaceholder'), '5512345678')
+    await userEvent.type(campo(), ', local 3')
+    await seguir()
+    await waitFor(() => expect(screen.queryByPlaceholderText('purchaseWizard.step2.addressPlaceholder')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: /back|previous|atr/i }))
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    expect(campo()).toHaveValue('Centro 1, local 3')
+    expect(container).toBeTruthy()
+  })
+
   const buscando = vi.fn()
   let pedido: () => Step2Data
   function Envio() {
