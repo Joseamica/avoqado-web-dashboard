@@ -1590,6 +1590,7 @@
       "presentation": "Presentación",
       "selectPresentation": "¿En qué se surte?",
       "presentationRequired": "Elige en qué se surte.",
+      "presentationChanged": "«{{presentation}}» cambió mientras capturabas. Elige otra vez en qué se surte.",
       "inBaseUnit": "Por {{unit}}",
       "area": "Área (opcional)",
       "areaPlaceholder": "Cocina, barra…",

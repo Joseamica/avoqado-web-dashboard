@@ -1590,6 +1590,7 @@
       "presentation": "Presentation",
       "selectPresentation": "How is it supplied?",
       "presentationRequired": "Choose how it is supplied.",
+      "presentationChanged": "“{{presentation}}” changed while you were filling this in. Choose again how it is supplied.",
       "inBaseUnit": "By {{unit}}",
       "area": "Area (optional)",
       "areaPlaceholder": "Kitchen, bar…",

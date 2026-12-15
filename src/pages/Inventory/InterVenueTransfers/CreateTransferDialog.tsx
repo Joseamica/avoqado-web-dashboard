@@ -28,7 +28,7 @@ import {
 } from '@/services/interVenueTransfer.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 
-import { EN_LA_UNIDAD, enLaUnidad, paraSurtir, renglonDelAlta } from './presentacionDelTraslado'
+import { alElegir, cambioLoElegido, EN_LA_UNIDAD, enLaUnidad, paraSurtir, renglonDelAlta } from './presentacionDelTraslado'
 
 const formSchema = z.object({
   mode: z.enum(['PULL', 'PUSH']),
@@ -43,6 +43,8 @@ const formSchema = z.object({
         quantity: z.coerce.number().positive(),
         /** Vacía = no ha elegido en qué surte; `EN_LA_UNIDAD` = kilos o piezas, a propósito (hz:5e629f81:D4). */
         presentationName: z.string().optional(),
+        presentationFactor: z.number().optional(),
+        presentationPrice: z.number().nullable().optional(),
         destinationArea: z.string().trim().max(60).optional(),
         notes: z.string().trim().max(1000).optional(),
       }),
@@ -174,7 +176,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
         destinationVenueId: destinationId,
         externalReference: values.externalReference || undefined,
         notes: values.notes || undefined,
-        items: values.items.map(item => renglonDelAlta(item, presentacionesDe(item.sourceRawMaterialId)?.data)),
+        items: values.items.map(renglonDelAlta),
       })
     },
     onSuccess: transfer => {
@@ -183,7 +185,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
       onCreated(transfer)
     },
     onError: error => {
-      // Cambió cuánto trae la caja mientras se capturaba: se vuelve a leer para que la persona vea la equivalencia de ahora.
+      // Cambió cuánto trae la caja mientras se capturaba: se vuelve a leer y el renglón pide elegirla otra vez.
       if ((error as { response?: { data?: { code?: string } } }).response?.data?.code === 'PRESENTATION_CHANGED') {
         void queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', sourceVenueId] })
       }
@@ -208,10 +210,13 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
         compatible = false
       }
       // «3» ¿cajas o kilos? Con presentaciones, siempre se elige.
-      if (!item.presentationName && paraSurtir(presentacionesDe(item.sourceRawMaterialId)?.data).length > 0) {
+      const presentaciones = presentacionesDe(item.sourceRawMaterialId)?.data
+      if (!item.presentationName && paraSurtir(presentaciones).length > 0) {
         form.setError(`items.${index}.presentationName`, { message: t('interVenueTransfers.form.presentationRequired') })
         compatible = false
       }
+      // El renglón ya lo está diciendo.
+      if (cambioLoElegido(item, presentaciones)) compatible = false
     })
     if (compatible) void unaALaVez(() => createMutation.mutateAsync(values))
   })
@@ -322,7 +327,8 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                 : destinationMaterialsQuery.data
               const consulta = presentacionesDe(watchedItems[index]?.sourceRawMaterialId)
               const presentaciones = paraSurtir(consulta?.data)
-              const elegida = presentaciones.find(p => p.name === watchedItems[index]?.presentationName)
+              const cambio = !!watchedItems[index] && cambioLoElegido(watchedItems[index], consulta?.data)
+              const elegida = cambio ? undefined : presentaciones.find(p => p.name === watchedItems[index]?.presentationName)
               const unidad = selectedSource ? getShortLabel(selectedSource.unit) : ''
               const cantidad = Number(watchedItems[index]?.quantity)
               const errores = form.formState.errors.items?.[index]
@@ -390,7 +396,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                   </Button>
                   <div className="grid gap-4 md:col-span-3 md:grid-cols-3">
                     {consulta && <AvisoDeCarga query={consulta} hayDatos={consulta.data !== undefined} />}
-                    {presentaciones.length > 0 && (
+                    {(presentaciones.length > 0 || cambio) && (
                       <div className="space-y-2">
                         <Label>{t('interVenueTransfers.form.presentation')}</Label>
                         <Controller
@@ -398,8 +404,11 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                           name={`items.${index}.presentationName`}
                           render={({ field: itemField }) => (
                             <Select
-                              value={itemField.value}
+                              value={cambio ? '' : itemField.value}
                               onValueChange={value => {
+                                const vista = alElegir(value, presentaciones)
+                                form.setValue(`items.${index}.presentationFactor`, vista.presentationFactor)
+                                form.setValue(`items.${index}.presentationPrice`, vista.presentationPrice)
                                 itemField.onChange(value)
                                 form.clearErrors(`items.${index}.presentationName`)
                               }}
@@ -419,6 +428,11 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
                           )}
                         />
                         {errores?.presentationName && <p className="text-sm text-destructive">{errores.presentationName.message}</p>}
+                        {cambio && (
+                          <p role="alert" className="text-sm text-destructive">
+                            {t('interVenueTransfers.form.presentationChanged', { presentation: watchedItems[index]?.presentationName })}
+                          </p>
+                        )}
                         {elegida && (
                           <p className="text-xs text-muted-foreground">
                             {elegida.transferPrice == null

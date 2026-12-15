@@ -287,7 +287,7 @@ function OperationDialog({
                     </div>
                     <Input id={`${kind}-quantity-${index}`} type="number" min={kind === 'dispatch' ? '0.001' : '0'} max={available} step="0.001" {...form.register(`items.${index}.quantity`)} />
                     {enPresentacion && cantidad > 0 && (
-                      <p className="text-xs text-muted-foreground">= {cantidad === presentaciones ? enUnidad : enLaUnidad(cantidad, Number(item.presentationFactor))} {unidad}</p>
+                      <p className="text-xs text-muted-foreground">= {enLaUnidad(cantidad, Number(item.presentationFactor), Number(item.presentationQuantityReceived ?? 0))} {unidad}</p>
                     )}
                     {form.formState.errors.items?.[index]?.quantity && <p className="text-sm text-destructive">{form.formState.errors.items[index]?.quantity?.message}</p>}
                   </div>

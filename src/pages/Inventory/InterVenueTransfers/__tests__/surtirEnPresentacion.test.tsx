@@ -229,9 +229,20 @@ describe('Nuevo traslado en caja o cono', () => {
     red.fallo = { status: 409, data: { code: 'PRESENTATION_CHANGED', message: 'La presentación «caja» cambió' } }
     red.respuestas['/raw-materials/huevo-c/presentations'] = [presentacion('caja', '20', '600.00')]
     enviar()
-    expect(await screen.findByText(/20 kg/)).toBeInTheDocument()
+    expect(await screen.findByText(f.presentationChanged.replace('{{presentation}}', 'caja'))).toBeInTheDocument()
     expect(red.avisos).toHaveBeenCalledWith(expect.objectContaining({ description: 'La presentación «caja» cambió' }))
     expect(creado).not.toHaveBeenCalled()
+    // Sin volver a elegirla no se manda nada; al elegirla viaja lo que ahora se ve.
+    red.fallo = null
+    red.envios = []
+    enviar()
+    await elegir(0, 'caja')
+    expect(screen.getByText('= 20 kg')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(red.envios).toHaveLength(0)
+    enviar()
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    expect(red.envios[0].cuerpo.items[0]).toMatchObject({ presentationName: 'caja', presentationQuantity: 1, presentationFactor: 20 })
   })
 
   it('con un SERVIDOR que todavía no surte en presentación, la pantalla queda como estaba', async () => {

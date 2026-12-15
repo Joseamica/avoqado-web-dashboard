@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { InterVenueTransferItem } from '@/services/interVenueTransfer.service'
 import type { RawMaterialPresentation } from '@/services/inventory.service'
 import {
+  alElegir,
+  cambioLoElegido,
   cantidadCapturada,
   EN_LA_UNIDAD,
   enLaUnidad,
@@ -31,7 +33,8 @@ describe('surtir en presentación', () => {
   const huevo = { sourceRawMaterialId: 'a', destinationRawMaterialId: 'b', quantity: 3 }
 
   it('manda las cajas con la equivalencia que se vio, nunca los kilos ya multiplicados', () => {
-    expect(renglonDelAlta({ ...huevo, presentationName: 'caja', destinationArea: ' Pastelería ' }, [presentacion({})])).toEqual({
+    const caja = { ...huevo, presentationName: 'caja', ...alElegir('caja', [presentacion({})]) }
+    expect(renglonDelAlta({ ...caja, destinationArea: ' Pastelería ' })).toEqual({
       sourceRawMaterialId: 'a',
       destinationRawMaterialId: 'b',
       destinationArea: 'Pastelería',
@@ -43,15 +46,21 @@ describe('surtir en presentación', () => {
     })
   })
 
-  it('si alguien quitó la presentación con la ventana abierta, «3 cajas» nunca se vuelve «3 kg»', () => {
-    const enviado = renglonDelAlta({ ...huevo, presentationName: 'caja' }, [])
-    expect(enviado).toMatchObject({ presentationName: 'caja', presentationQuantity: 3 })
-    expect(enviado).not.toHaveProperty('quantity')
+  // Codex r3 E: el catálogo se refresca solo al volver a la pestaña.
+  it('si la caja cambia con la ventana abierta, lo elegido no cambia solo: pide volver a elegir', () => {
+    const caja = { ...huevo, presentationName: 'caja', ...alElegir('caja', [presentacion({})]) }
+    expect(cambioLoElegido(caja, [presentacion({ transferPrice: '600.00', factorToBase: '21.960000' })])).toBe(false)
+    expect(cambioLoElegido(caja, undefined)).toBe(false)
+    for (const otra of [{ factorToBase: '20' }, { transferPrice: '700' }, { transferPrice: null }, { name: 'caja grande' }])
+      expect(cambioLoElegido(caja, [presentacion(otra)])).toBe(true)
+    expect(cambioLoElegido(caja, [])).toBe(true)
+    expect(cambioLoElegido({ ...huevo, presentationName: EN_LA_UNIDAD }, [])).toBe(false)
+    expect(renglonDelAlta(caja)).toMatchObject({ presentationFactor: 21.96, presentationPrice: 600 })
   })
 
   it('en la unidad del insumo (elegida, o sin presentaciones) manda la cantidad de siempre', () => {
     for (const presentationName of [EN_LA_UNIDAD, '', undefined]) {
-      const enviado = renglonDelAlta({ ...huevo, presentationName }, [presentacion({})])
+      const enviado = renglonDelAlta({ ...huevo, presentationName })
       expect(enviado).toMatchObject({ quantity: 3 })
       expect(enviado).not.toHaveProperty('presentationName')
     }
@@ -80,6 +89,12 @@ describe('surtir en presentación', () => {
   it('enseña la cuenta con 3 decimales, sin el ruido del flotante', () => {
     expect(enLaUnidad(3, 21.96)).toBe(65.88)
     expect(enLaUnidad(2, 1 / 3)).toBe(0.667)
+    expect(enLaUnidad(3, 0.3335)).toBe(1.001)
+  })
+
+  // Codex r3 D: lo que entra es la diferencia del acumulado, como en el SERVIDOR.
+  it('la segunda y la tercera caja dicen los kilos que de verdad van a entrar', () => {
+    expect([0, 1, 2].map(yaIban => enLaUnidad(1, 21.9605, yaIban))).toEqual([21.961, 21.96, 21.961])
   })
 
   it('en la tabla, las cajas sólo salen si cuadran con los kilos', () => {

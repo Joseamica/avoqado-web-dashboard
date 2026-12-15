@@ -138,6 +138,25 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
     expect(setPresentations.mock.calls[1][2][0].transferPrice).toBeNull()
   })
 
+  // Codex r3 F: otra persona puso el precio después de que esta ventana leyó.
+  it('lo que no se tocó no se manda: cambiar cuánto trae no borra el precio ni el empaque que otro puso', async () => {
+    getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: null }])
+    pinta('KILOGRAM', true)
+    fireEvent.change(await screen.findByDisplayValue('21.9'), { target: { value: '22' } })
+    guardar()
+    await waitFor(() => expect(setPresentations).toHaveBeenCalled())
+    expect(setPresentations.mock.calls[0][2]).toEqual([{ name: 'caja', factorToBase: 22, isPurchase: true, isDefaultOut: false }])
+  })
+
+  it('al cambiarle el nombre sí viajan su precio y su empaque: con el nombre nuevo el SERVIDOR no los conoce', async () => {
+    getPresentations.mockResolvedValue([{ ...caja('2'), transferPrice: '600.00' }])
+    pinta('KILOGRAM', true)
+    fireEvent.change(await screen.findByDisplayValue('caja'), { target: { value: 'caja grande' } })
+    guardar()
+    await waitFor(() => expect(setPresentations).toHaveBeenCalled())
+    expect(setPresentations.mock.calls[0][2][0]).toMatchObject({ name: 'caja grande', tareWeight: 2, transferPrice: 600 })
+  })
+
   it.each(['-1', '600.555'])('%s no deja guardar y dice por qué', async malo => {
     getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: null }])
     pinta('PIECE', true)
