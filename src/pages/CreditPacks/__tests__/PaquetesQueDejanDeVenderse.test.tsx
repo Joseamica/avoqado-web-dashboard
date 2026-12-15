@@ -28,11 +28,11 @@ const pintar = (acepta: boolean) =>
     </QueryClientProvider>,
   )
 
-const paquete = (name: string, active: boolean, productIds: string[]) => ({
+const paquete = (name: string, active: boolean, productIds: string[], noAceptan: string[] = []) => ({
   id: name,
   name,
   active,
-  items: productIds.map(productId => ({ productId })),
+  items: productIds.map(productId => ({ productId, product: { allowCreditRedemption: !noAceptan.includes(productId), deletedAt: null } })),
 })
 
 describe('PaquetesQueDejanDeVenderse', () => {
@@ -42,13 +42,14 @@ describe('PaquetesQueDejanDeVenderse', () => {
       paquete('Yoga y Spinning', true, ['yoga', 'spinning']),
       paquete('Sólo Spinning', true, ['spinning']),
       paquete('Viejo de Yoga', false, ['yoga']),
+      paquete('Yoga y Box', true, ['yoga', 'box'], ['box']), // ya no se vende por Box (Codex D5 r2 #6)
     ])
   })
 
   it('apagado: nombra sólo los paquetes a la venta que la incluyen', async () => {
     pintar(false)
     expect(await screen.findByText(/notSold\.whenOff:1:«Yoga y Spinning»/)).toBeInTheDocument()
-    expect(screen.queryByText(/Sólo Spinning|Viejo de Yoga/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Sólo Spinning|Viejo de Yoga|Yoga y Box/)).not.toBeInTheDocument()
   })
 
   it('prendido: no consulta ni dice nada', () => {

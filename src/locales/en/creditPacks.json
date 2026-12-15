@@ -191,7 +191,7 @@
   },
   "notSold": {
     "label": "Not on sale",
-    "detail": "{{clases}} can't be booked with packs, so this pack doesn't show at checkout or in bookings. In its settings, turn on \"Accepts credit packs\", or remove it from the pack.",
+    "detail": "{{clases}} can't be booked with packs, so this pack doesn't show at checkout or in bookings. In its settings, turn on \"Accepts credit packs\"; if you deleted it, remove it from the pack.",
     "whenOff_one": "It's in {{count}} pack on sale ({{paquetes}}): it stops selling while this is off.",
     "whenOff_other": "It's in {{count}} packs on sale ({{paquetes}}): they stop selling while this is off."
   }

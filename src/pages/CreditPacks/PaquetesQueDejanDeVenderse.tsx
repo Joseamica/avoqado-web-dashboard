@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PermissionGate } from '@/components/PermissionGate'
 import creditPackService from '@/services/creditPack.service'
+import type { CreditPack } from '@/types/creditPack'
 
 /**
  * hz:3a184f5b:D5: al apagar «Acepta paquetes de créditos» en una clase o servicio, dice qué paquetes a la venta la incluyen:
@@ -14,7 +15,12 @@ function Aviso({ venueId, productId }: { venueId: string; productId: string }) {
     queryKey: ['credit-packs', venueId],
     queryFn: () => creditPackService.getCreditPacks(venueId),
   })
-  const nombres = (data ?? []).filter(p => p.active && p.items.some(i => i.productId === productId)).map(p => `«${p.name}»`)
+  // Sólo los que HOY se venden: uno que ya frena otra clase ya dice «No se vende» en la lista (Codex D5 r2 #6).
+  const frenaOtra = (p: CreditPack) =>
+    p.items.some(i => i.productId !== productId && (i.product?.allowCreditRedemption === false || i.product?.deletedAt != null))
+  const nombres = (data ?? [])
+    .filter(p => p.active && p.items.some(i => i.productId === productId) && !frenaOtra(p))
+    .map(p => `«${p.name}»`)
   if (nombres.length === 0) return null
   return (
     <p className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400">

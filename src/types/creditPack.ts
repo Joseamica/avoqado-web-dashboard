@@ -4,7 +4,8 @@ export type CreditTransactionType = 'PURCHASE' | 'REDEEM' | 'EXPIRE' | 'REFUND' 
 export interface CreditPackItem {
 	id: string
 	productId: string
-	product: { id: string; name: string; type: string; price: number; imageUrl?: string; duration?: number }
+	/** hz:3a184f5b:D5: `allowCreditRedemption` y `deletedAt` llegan en la lista del panel (no en otras respuestas). */
+	product: { id: string; name: string; type: string; price: number; imageUrl?: string; duration?: number; allowCreditRedemption?: boolean; deletedAt?: string | null }
 	/** Un renglón Ilimitado trae 99,999 por dentro: nunca se enseña (D679). */
 	quantity: number
 	unlimited?: boolean
