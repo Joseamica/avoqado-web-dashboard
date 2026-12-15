@@ -603,6 +603,7 @@ function PorFuera({
                 id={ids.numero}
                 value={numero}
                 onChange={e => setNumero(e.target.value)}
+                maxLength={100}
                 placeholder={t('pack.external.receiptPlaceholder')}
                 className="h-12 text-base"
                 data-tour="pack-external-number"
@@ -618,7 +619,7 @@ function PorFuera({
           {sinNumero && (
             <div className="space-y-1.5">
               <Label htmlFor={ids.descripcion}>{t('pack.external.descriptionLabel')}</Label>
-              <Textarea id={ids.descripcion} value={descripcion} onChange={e => setDescripcion(e.target.value)} />
+              <Textarea id={ids.descripcion} value={descripcion} onChange={e => setDescripcion(e.target.value)} maxLength={500} />
             </div>
           )}
         </div>

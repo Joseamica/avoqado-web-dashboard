@@ -736,7 +736,7 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     expect(await screen.findByText(TITULO_SIN_ENTREGAR)).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Este paquete ya se pagó, pero algo del folio no cuadra (un descuento, dinero devuelto o la clienta). Se vuelve a revisar solo cada noche. Si ya no se va a entregar, usa «Devolver paquete» o «Retirar el paquete».',
+        'Este paquete ya se pagó, pero algo del folio no cuadra (un descuento o dinero devuelto). Se vuelve a revisar solo cada noche. Si ya no se va a entregar, usa «Devolver paquete» o «Retirar el paquete».',
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Devolver paquete' })).toBeInTheDocument()
@@ -757,6 +757,13 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     expect(screen.queryByText(/Ya usó/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Importe a devolver')).toHaveValue('1000.00')
     expect(screen.getByRole('button', { name: 'Devolver $1,000.00 y retirar el paquete' })).toBeEnabled()
+  })
+
+  it('«Ya se devolvió por fuera» limita el número a 100 letras y la descripción a 500 (lo que acepta el servidor)', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA] })] }), 'porFuera')
+    expect(screen.getByLabelText('Número de la devolución')).toHaveAttribute('maxlength', '100')
+    await user.click(screen.getByRole('checkbox', { name: 'Este comprobante no trae número' }))
+    expect(screen.getByLabelText('¿Quién la hizo y cuándo?')).toHaveAttribute('maxlength', '500')
   })
 
   it('8 · retirado sin devolver dinero dice sólo «Retirado»', async () => {
@@ -834,7 +841,9 @@ describe('Pulidos del panel con paquetes (T27a) · en inglés', () => {
   it('RETENIDO · «Classes not delivered» en inglés', async () => {
     montarRenglon(estado({ paquetes: [paquete({ estado: 'RETENIDO', compra: null, sugeridoCents: 100000 })] }))
     expect(await screen.findByText('Classes not delivered')).toBeInTheDocument()
-    expect(screen.getByText(/This pack is already paid, but something on the order doesn't add up/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/This pack is already paid, but something on the order doesn't add up \(a discount or money refunded\)/),
+    ).toBeInTheDocument()
   })
 
   it('5 · sin payments:read, el permiso con su nombre en inglés', () => {

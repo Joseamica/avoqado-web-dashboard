@@ -352,7 +352,7 @@
     "noPermission": "Para devolver un paquete hace falta el permiso de reembolsar compras de paquetes",
     "undelivered": {
       "title": "Clases sin entregar",
-      "body": "Este paquete ya se pagó, pero algo del folio no cuadra (un descuento, dinero devuelto o la clienta). Se vuelve a revisar solo cada noche. Si ya no se va a entregar, usa «Devolver paquete» o «Retirar el paquete»."
+      "body": "Este paquete ya se pagó, pero algo del folio no cuadra (un descuento o dinero devuelto). Se vuelve a revisar solo cada noche. Si ya no se va a entregar, usa «Devolver paquete» o «Retirar el paquete»."
     },
     "retiredNoMoney": "Retirado",
     "retired": "Retirado · devuelto {{refunded}} de {{total}}",
