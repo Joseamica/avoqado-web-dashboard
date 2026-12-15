@@ -50,6 +50,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import {
   clasesDelPaquete,
+  cobroParaPorFuera,
   estaVivo,
   etiquetaDelCobro,
   llaveNuevaTras,
@@ -452,8 +453,7 @@ function PorFuera({
   const ids = { numero: useId(), sinNumero: useId(), descripcion: useId(), loDemas: useId(), propina: useId(), paquete: useId() }
 
   // Sólo cobros con tarjeta (la terminal de Avoqado, otra terminal o en línea): lo demás lo devuelve Avoqado.
-  // Un cobro al que ya no le queda venta no se ofrece: sólo llevaría a «sólo le quedan $0.00».
-  const tarjetas = paquete.cobros.filter(c => c.porFuera && c.quedanVentaCents > 0)
+  const tarjetas = paquete.cobros.filter(cobroParaPorFuera)
   const cobro = tarjetas.find(c => c.paymentId === (cobroId ?? (tarjetas.length === 1 ? tarjetas[0].paymentId : null)))
 
   const [paso, setPaso] = useState<'previas' | 'captura' | 'confirmar' | null>(null)

@@ -673,18 +673,52 @@ describe('Pulidos del panel con paquetes (T27a)', () => {
     expect(screen.getByText('Ya usó 0 de 1 clase')).toBeInTheDocument()
   })
 
-  it('10 · el selector de cobros no ofrece uno al que ya no le queda venta (sólo propina)', () => {
-    const sinVenta = { ...TARJETA, paymentId: 'pay-card-tip', quedanVentaCents: 0, quedanPropinaCents: 500 }
-    montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, sinVenta] })] }), 'porFuera')
-    // Queda una sola tarjeta con saldo: va directo a su captura, sin selector.
-    expect(screen.queryByText('¿De qué cobro con tarjeta?')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Número de la devolución')).toBeInTheDocument()
+  const SOLO_PROPINA = { ...TARJETA, paymentId: 'pay-card-tip', last4: '1111', quedanVentaCents: 0, quedanPropinaCents: 5000 }
+
+  it('10 · un cobro con tarjeta que sólo conserva propina SÍ se ofrece en «Ya se devolvió por fuera» (selector)', () => {
+    montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, SOLO_PROPINA] })] }), 'porFuera')
+    expect(screen.getByText('¿De qué cobro con tarjeta?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Tarjeta ···1111/ })).toBeInTheDocument()
   })
 
-  it('10 · «Ya se devolvió por fuera» no se ofrece en el renglón si ninguna tarjeta tiene venta por devolver', async () => {
-    montarRenglon(estado({ paquetes: [retirado({ cobros: [{ ...TARJETA, quedanVentaCents: 0, quedanPropinaCents: 500 }] })] }))
+  it('10 · «Ya se devolvió por fuera» se ofrece en el renglón con una tarjeta que sólo conserva propina', async () => {
+    montarRenglon(estado({ paquetes: [retirado({ cobros: [SOLO_PROPINA] })] }))
     expect(await screen.findByText('Retirado')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Ya se devolvió por fuera' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ya se devolvió por fuera' })).toBeInTheDocument()
+  })
+
+  it('10 · «Devolver paquete» no ofrece el cobro al que ya no le queda venta (sólo propina)', () => {
+    montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, SOLO_PROPINA] })] }))
+    expect(screen.getAllByRole('radio')).toHaveLength(1)
+    expect(screen.queryByText(/···1111/)).not.toBeInTheDocument()
+  })
+
+  it('10 · con venta en $0 y propina de $50, «Lo demás» en $0 no estorba: se manda la devolución de la propina', async () => {
+    api.post.mockResolvedValue({ data: {} })
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [SOLO_PROPINA] })] }), 'porFuera')
+    await user.type(screen.getByLabelText('Número de la devolución'), 'prop-1')
+    await user.type(screen.getByLabelText('Propina'), '50')
+    await user.click(screen.getByRole('button', { name: 'Revisar' }))
+    await user.click(screen.getByRole('button', { name: 'Sí, ya se devolvió' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(cuerpo()).toMatchObject({
+      paymentId: 'pay-card-tip',
+      receiptNumber: 'prop-1',
+      paquetes: [],
+      loDemasCents: 0,
+      propinaCents: 5000,
+    })
+  })
+
+  it('1 · tarjeta de otra terminal con MISMO_MEDIO: ninguna guía de terminal', () => {
+    const cobro = {
+      ...TARJETA,
+      seDevuelveEnLaTerminal: false,
+      destinos: [{ destino: 'MISMO_MEDIO' as const, permisoRequerido: 'payments:refund' as const }],
+    }
+    montarHoja(estado({ paquetes: [paquete({ cobros: [cobro] })] }))
+    expect(screen.queryByText(new RegExp(TEXTO_TERMINAL))).not.toBeInTheDocument()
+    expect(screen.queryByText(new RegExp(OTRA_TERMINAL))).not.toBeInTheDocument()
   })
 
   it('8 · retirado sin devolver dinero dice sólo «Retirado»', async () => {

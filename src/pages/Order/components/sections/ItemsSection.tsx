@@ -7,7 +7,7 @@ import { Package, Tags } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
-import { estaVivo, pesos, useEstadoDelPaquete } from '../../paqueteDelFolio'
+import { cobroParaPorFuera, estaVivo, pesos, useEstadoDelPaquete } from '../../paqueteDelFolio'
 import { PackRefundSheet, RetirePackDialog, type ModoDeLaHoja } from '../PackRefundSheet'
 
 interface Props {
@@ -136,7 +136,7 @@ function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId:
           </Button>
         )}
         {/* Para anotar el comprobante que llega después de retirar el paquete. */}
-        {devuelto && puede.devolver && paquete.cobros.some(c => c.porFuera && c.quedanVentaCents > 0) && (
+        {devuelto && puede.devolver && paquete.cobros.some(cobroParaPorFuera) && (
           <Button size="sm" variant="outline" className="rounded-full" onClick={() => setHoja('porFuera')}>
             {t('pack.actions.external')}
           </Button>

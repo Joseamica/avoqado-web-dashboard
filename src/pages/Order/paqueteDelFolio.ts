@@ -49,6 +49,9 @@ export const origenDeLaDevolucion = (origen: string, t: T) => (ORIGENES[origen] 
 export const seDevuelveEnLaTerminal = (c: CobroDelPaquete) =>
   c.seDevuelveEnLaTerminal ?? (c.porFuera && !c.destinos.some(d => d.destino === 'MISMO_MEDIO'))
 
+/** Un cobro con tarjeta al que todavía le queda algo (venta o sólo propina) por registrar como «Ya se devolvió por fuera». */
+export const cobroParaPorFuera = (c: CobroDelPaquete) => c.porFuera && c.quedanVentaCents + c.quedanPropinaCents > 0
+
 /** El destino con su nombre: el efectivo devuelto «por el mismo medio» se dice «Efectivo». */
 export const nombreDelDestino = (destino: DestinoEfectivo, c: CobroDelPaquete, t: T) =>
   destino === 'MISMO_MEDIO' && c.metodo === 'CASH' ? t('pack.destinos.MISMO_MEDIO_CASH') : t(`pack.destinos.${destino}`)
