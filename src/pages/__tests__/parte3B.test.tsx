@@ -524,6 +524,20 @@ describe('Identificar un renglón de factura', () => {
     expect(opcion).toHaveTextContent('invoices.receipt.tooManyDecimals')
   })
 
+  it('si ya estaba elegida y dejó de caber, «Confirmar» no la vuelve a guardar (Codex r3, hz:5e629f81:D2)', async () => {
+    const caja = (factorToBase: string) => [/presentations/, { data: [{ id: 'p1', name: 'Caja', factorToBase, isPurchase: true, isDefaultOut: false }] }] as Ruta
+    const linea = { ...LINEA, purchaseUnit: 'KILOGRAM', presentationName: 'Caja', rawMaterial: { id: 'r1', name: 'Harina fina', unit: 'KILOGRAM' } }
+    const yaElegida = <InvoiceLineEditor venueId="v1" invoiceId="f1" line={linea as never} onClose={() => {}} />
+    const confirmar = () => screen.getByRole('button', { name: 'invoices.lines.confirm' })
+    pintar(yaElegida, { rutas: [...conFila, caja('21.904400')] })
+    expect(await screen.findByRole('option', { name: /Caja = 21\.9044/ })).toBeDisabled()
+    expect(confirmar()).toBeDisabled()
+    cleanup()
+    pintar(yaElegida, { rutas: [...conFila, caja('22')] })
+    await screen.findByRole('option', { name: /Caja = 22/ })
+    expect(confirmar()).toBeEnabled()
+  })
+
   it('presentaciones de un insumo: caídas o sin internet avisan y dejan reintentar', async () => {
     red.caida = /presentations/
     pintar(editor, { rutas: conFila })
