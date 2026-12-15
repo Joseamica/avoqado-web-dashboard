@@ -57,7 +57,8 @@
       "chargeAmountMismatch": "La terminal cobró otro importe",
       "lateChargeAfterRelease": "El cobro llegó después de cancelar el cambio",
       "terminalRefundAfterExchange": "La terminal devolvió a la tarjeta lo que ya respaldaba este cambio",
-      "originalChangedWhilePending": "La venta original cambió mientras se cobraba"
+      "originalChangedWhilePending": "La venta original cambió mientras se cobraba",
+      "packMoneyReserved": "El paquete del folio no conserva su dinero: revísalo en el folio"
     },
     "staff": "Lo hizo: {{name}}",
     "expectedCharge": "Importe esperado: {{amount}}",

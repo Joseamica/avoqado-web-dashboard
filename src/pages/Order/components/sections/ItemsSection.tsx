@@ -111,9 +111,11 @@ function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId:
     <div id={`pack-line-${orderItemId}`} data-testid={`pack-line-${orderItemId}`} className="mt-2 space-y-2">
       {devuelto && (
         <p className="text-xs text-muted-foreground">
-          {paquete.devueltoCents < paquete.totalCents
-            ? t('pack.retired', { refunded: pesos(paquete.devueltoCents), total: pesos(paquete.totalCents) })
-            : t('pack.retiredAll', { total: pesos(paquete.totalCents) })}
+          {paquete.devueltoCents === 0
+            ? t('pack.retiredNoMoney')
+            : paquete.devueltoCents < paquete.totalCents
+              ? t('pack.retired', { refunded: pesos(paquete.devueltoCents), total: pesos(paquete.totalCents) })
+              : t('pack.retiredAll', { total: pesos(paquete.totalCents) })}
         </p>
       )}
       {vivo && !puede.devolver && <p className="text-xs text-muted-foreground">{t('pack.noPermission')}</p>}
@@ -134,7 +136,7 @@ function PackLine({ venueId, orderId, orderItemId }: { venueId: string; orderId:
           </Button>
         )}
         {/* Para anotar el comprobante que llega después de retirar el paquete. */}
-        {devuelto && puede.devolver && paquete.cobros.some(c => c.porFuera) && (
+        {devuelto && puede.devolver && paquete.cobros.some(c => c.porFuera && c.quedanVentaCents > 0) && (
           <Button size="sm" variant="outline" className="rounded-full" onClick={() => setHoja('porFuera')}>
             {t('pack.actions.external')}
           </Button>

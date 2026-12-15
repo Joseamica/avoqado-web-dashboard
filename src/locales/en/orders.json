@@ -349,14 +349,31 @@
       "external": "Already refunded elsewhere"
     },
     "noPermission": "To refund a pack you need the permission to refund pack purchases",
+    "retiredNoMoney": "Removed",
     "retired": "Removed · refunded {{refunded}} of {{total}}",
     "retiredAll": "Removed · refunded {{total}}",
     "withLast4": "{{label}} ···{{last4}}",
+    "labels": {
+      "cash": "Cash",
+      "card": "Card",
+      "wallet": "Digital wallet",
+      "transfer": "Bank transfer",
+      "crypto": "Crypto",
+      "other": "Other"
+    },
+    "origins": {
+      "terminal": "Terminal",
+      "panel": "Dashboard",
+      "external": "Elsewhere",
+      "pos": "POS",
+      "panelOrPos": "Panel or POS"
+    },
     "sheet": {
       "title": "Refund pack · {{name}} · {{total}}",
       "titleMore": "Refund more · {{name}} · {{total}}",
       "description": "Choose the payment and the amount to refund.",
-      "used": "Used {{used}} of {{total}} classes",
+      "used_one": "Used {{used}} of {{total}} class",
+      "used_other": "Used {{used}} of {{total}} classes",
       "amount": "Amount to refund",
       "suggested": "suggested: {{left}} of {{total}} classes unused",
       "fromPayment": "From payment",
@@ -370,9 +387,12 @@
       "refundOnly": "Refund {{amount}}",
       "refunding": "Refunding…",
       "terminalCard": "This pack was paid by card: refund it on the terminal with the customer's card, then tap «Remove the pack» on the order",
+      "terminalCardRetired": "This pack was paid by card: refund it on the terminal with the customer's card",
+      "otherTerminalCard": "This card payment was not made on an Avoqado terminal: refund it where it was charged and record it with «Already refunded elsewhere»",
       "terminalCutoff": "If the terminal no longer allows it (past the cutoff), refund it to store credit, or ask the processor's Support for the refund and record it here",
-      "afterRetire": "After the pack was removed, {{amount}} was refunded on the terminal: if it was for this pack, don't refund it again",
+      "afterRetire": "After the pack was removed, {{amount}} was refunded on this order: if it was for this pack, don't refund it again",
       "noPayments": "The payments of this pack have nothing left to refund.",
+      "needsReadPayments": "You need the «View payments and transactions» permission to see this pack's payments.",
       "needsPermission": "You need the permission to refund cash from the drawer",
       "success": "The pack was refunded"
     },
@@ -381,7 +401,8 @@
       "EFECTIVO_ESCOGIDO": "Cash",
       "TRANSFERENCIA": "Bank transfer",
       "SALDO_A_FAVOR": "Store credit",
-      "MISMO_MEDIO": "Same payment method"
+      "MISMO_MEDIO": "Same payment method",
+      "MISMO_MEDIO_CASH": "Cash"
     },
     "external": {
       "title": "Already refunded elsewhere · {{name}}",
@@ -399,7 +420,7 @@
       "rest": "Everything else",
       "tip": "Tip",
       "upTo": "up to {{max}}",
-      "overPayment": "This payment has {{max}} left to refund.",
+      "overPayment": "After the packs, only {{max}} of this payment is left for «Everything else».",
       "overTip": "{{max}} of tip is left.",
       "review": "Review",
       "back": "Back",

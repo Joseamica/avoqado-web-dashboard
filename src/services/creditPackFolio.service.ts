@@ -44,6 +44,8 @@ export type EstadoDelPaqueteEnElFolio = {
       quedanPropinaCents: number
       destinos: Array<{ destino: DestinoEfectivo; permisoRequerido: PermisoDeReembolso }>
       porFuera: boolean
+      /** `true` sólo si es una tarjeta cobrada en una terminal de Avoqado. Opcional: un SERVIDOR anterior no lo manda (el panel lo infiere). */
+      seDevuelveEnLaTerminal?: boolean
       devolucionesPrevias: Array<{ refundPaymentId: string; amountCents: number; quien: string | null; origen: string; at: string }>
     }>
   }>

@@ -57,7 +57,8 @@
       "chargeAmountMismatch": "The terminal charged a different amount",
       "lateChargeAfterRelease": "The charge arrived after cancelling the exchange",
       "terminalRefundAfterExchange": "The terminal refunded to the card what this exchange already used",
-      "originalChangedWhilePending": "The original sale changed while collecting payment"
+      "originalChangedWhilePending": "The original sale changed while collecting payment",
+      "packMoneyReserved": "The order's pack no longer holds its money: check it on the order"
     },
     "staff": "Performed by: {{name}}",
     "expectedCharge": "Expected amount: {{amount}}",

@@ -11,6 +11,8 @@ import {
   codigoDelPaquete,
   getPaqueteDelFolio,
   paqueteDelFolioKey,
+  type CobroDelPaquete,
+  type DestinoEfectivo,
   type EstadoDelPaqueteEnElFolio,
   type PaqueteDelFolio,
 } from '@/services/creditPackFolio.service'
@@ -22,6 +24,34 @@ export const pesos = (cents: number) => Currency(cents / 100)
 
 export const quedaAlRenglon = (p: PaqueteDelFolio) => Math.max(0, p.totalCents - p.devueltoCents)
 export const estaVivo = (p: PaqueteDelFolio) => p.estado === 'ENTREGADO' || p.estado === 'RETENIDO'
+
+/** Lo que el SERVIDOR manda en español (`etiqueta` de un cobro, `origen` de una devolución previa) y su clave de traducción; lo demás sale tal cual. */
+const ETIQUETAS: Record<string, string> = {
+  Efectivo: 'cash',
+  Tarjeta: 'card',
+  'Cartera digital': 'wallet',
+  Transferencia: 'transfer',
+  Cripto: 'crypto',
+  Otro: 'other',
+}
+const ORIGENES: Record<string, string> = {
+  Terminal: 'terminal',
+  Panel: 'panel',
+  'Por fuera': 'external',
+  POS: 'pos',
+  'Panel o POS': 'panelOrPos',
+}
+export const etiquetaDelCobro = (c: { etiqueta: string }, t: T) =>
+  ETIQUETAS[c.etiqueta] ? t(`pack.labels.${ETIQUETAS[c.etiqueta]}`) : c.etiqueta
+export const origenDeLaDevolucion = (origen: string, t: T) => (ORIGENES[origen] ? t(`pack.origins.${ORIGENES[origen]}`) : origen)
+
+/** Una tarjeta cobrada en una terminal de Avoqado sólo vuelve a la tarjeta, con la tarjeta presente. Sin la marca del SERVIDOR (versión anterior), se infiere. */
+export const seDevuelveEnLaTerminal = (c: CobroDelPaquete) =>
+  c.seDevuelveEnLaTerminal ?? (c.porFuera && !c.destinos.some(d => d.destino === 'MISMO_MEDIO'))
+
+/** El destino con su nombre: el efectivo devuelto «por el mismo medio» se dice «Efectivo». */
+export const nombreDelDestino = (destino: DestinoEfectivo, c: CobroDelPaquete, t: T) =>
+  destino === 'MISMO_MEDIO' && c.metodo === 'CASH' ? t('pack.destinos.MISMO_MEDIO_CASH') : t(`pack.destinos.${destino}`)
 
 /** Las clases del paquete cuando todas se cuentan (con compra, no ilimitado): cuántas trae y cuántas le quedan. */
 export function clasesDelPaquete(p: PaqueteDelFolio): { total: number; restantes: number } | null {

@@ -38,9 +38,16 @@ const EFECTIVO: CobroDelPaquete = {
   last4: null,
   quedanVentaCents: 100000,
   quedanPropinaCents: 0,
-  destinos: [{ destino: 'EFECTIVO_ESCOGIDO', permisoRequerido: 'payments:refund' }],
+  destinos: [{ destino: 'MISMO_MEDIO', permisoRequerido: 'payments:refund' }],
   porFuera: false,
   devolucionesPrevias: [],
+}
+// La máquina de efectivo: el servidor la manda a la gaveta y pide el permiso de devolver efectivo de la caja.
+const MAQUINA: CobroDelPaquete = {
+  ...EFECTIVO,
+  paymentId: 'pay-machine',
+  quedanVentaCents: 20000,
+  destinos: [{ destino: 'GAVETA', permisoRequerido: 'payments:refund-to-cash' }],
 }
 const TRANSFERENCIA: CobroDelPaquete = {
   ...EFECTIVO,
@@ -250,7 +257,7 @@ describe('PackRefundSheet · «Devolver paquete»', () => {
   it('«Ya se devolvió por fuera» sin número pide la descripción; «Lo demás» no pasa de lo que le queda al cobro', async () => {
     const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA] })] }), 'porFuera')
     await user.type(screen.getByLabelText('Lo demás'), '50')
-    expect(screen.getByText('De este cobro quedan $600.00 por devolver.')).toBeInTheDocument()
+    expect(screen.getByText('Con lo de los paquetes, de este cobro sólo quedan $0.00 para «Lo demás».')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Revisar' })).toBeDisabled()
     await user.clear(screen.getByLabelText('Lo demás'))
     await user.click(screen.getByRole('checkbox', { name: 'Este comprobante no trae número' }))
@@ -501,7 +508,7 @@ describe('El renglón del paquete en el folio', () => {
         paquetes: [retirado({ cobros: [TARJETA] })],
       }),
     )
-    expect(await screen.findByText('Retirado · devuelto $0.00 de $1,000.00')).toBeInTheDocument()
+    expect(await screen.findByText('Retirado')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ya se devolvió por fuera' })).not.toBeInTheDocument()
   })
 
@@ -546,7 +553,7 @@ describe('El renglón del paquete en el folio', () => {
     await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
     expect(
       screen.getByText(
-        'Después de retirar el paquete se devolvieron $400.00 en la terminal: si eran de este paquete, no los devuelvas otra vez',
+        'Después de retirar el paquete se devolvieron $400.00 de este folio: si eran de este paquete, no los devuelvas otra vez',
       ),
     ).toBeInTheDocument()
   })
@@ -578,6 +585,178 @@ describe('El renglón del paquete en el folio', () => {
 
     await user.click(within(screen.getByTestId('pack-line-oi-b')).getByRole('button', { name: 'Devolver más' }))
     expect(within(screen.getByRole('dialog')).queryByText(aviso)).not.toBeInTheDocument()
+  })
+})
+
+describe('Pulidos del panel con paquetes (T27a)', () => {
+  beforeAll(async () => {
+    await i18next.init({ lng: 'es', resources: { es: { orders: ordersEs, common: commonEs } }, interpolation: { escapeValue: false } })
+  })
+  beforeEach(() => {
+    api.get.mockReset()
+    api.post.mockReset()
+    toast.mockReset()
+    permisos.lista = ['payments:refund', 'payments:refund-to-cash', 'creditPacks:delete', 'payments:read']
+  })
+  const TEXTO_TERMINAL = 'Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta'
+  const OTRA_TERMINAL = 'Este cobro con tarjeta no se hizo en una terminal de Avoqado'
+
+  it('1 · una tarjeta de OTRA terminal (seDevuelveEnLaTerminal false) no dice «devuélvelo en la terminal» y guía a «Ya se devolvió por fuera»', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [{ ...TARJETA, seDevuelveEnLaTerminal: false }] })] }))
+    expect(screen.queryByText(new RegExp(TEXTO_TERMINAL))).not.toBeInTheDocument()
+    expect(screen.getByText(new RegExp(OTRA_TERMINAL))).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ya se devolvió por fuera' }))
+    expect(screen.getByLabelText('Número de la devolución')).toBeInTheDocument()
+  })
+
+  it('1 · si el servidor dice que es de la terminal (true), manda esa marca aunque haya otro destino', () => {
+    const conMismoMedio = { ...TARJETA, seDevuelveEnLaTerminal: true, destinos: [...TARJETA.destinos, ...TRANSFERENCIA.destinos] }
+    montarHoja(estado({ paquetes: [paquete({ cobros: [conMismoMedio] })] }))
+    expect(screen.getByText(new RegExp(TEXTO_TERMINAL))).toBeInTheDocument()
+  })
+
+  it('2 · un cobro en efectivo devuelto por el mismo medio dice «Efectivo»; la gaveta, «Efectivo de la caja»', () => {
+    const { unmount } = render(
+      <QueryClientProvider client={cliente()}>
+        <PackRefundSheet venueId="v1" orderId="o1" orderItemId="oi-pack" estado={estado()} modo="devolver" open onOpenChange={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('Efectivo', { exact: true })).toBeInTheDocument()
+    expect(screen.queryByText('Por el mismo medio')).not.toBeInTheDocument()
+    unmount()
+    montarHoja(estado({ paquetes: [paquete({ cobros: [MAQUINA] })] }))
+    expect(screen.getByText('Efectivo de la caja')).toBeInTheDocument()
+  })
+
+  it('2 · la transferencia devuelta por el mismo medio sigue diciendo «Por el mismo medio»', () => {
+    montarHoja(estado({ paquetes: [paquete({ cobros: [TRANSFERENCIA] })] }))
+    expect(screen.getByText('Por el mismo medio')).toBeInTheDocument()
+  })
+
+  it('4 · «Devolver más» con tarjeta de la terminal no manda a «Retirar el paquete»: ya está retirado', async () => {
+    const user = montarRenglon(
+      estado({
+        paquetes: [retirado({ devueltoCents: 60000, devolverMas: true, cobros: [{ ...TARJETA, quedanVentaCents: 40000 }] })],
+      }),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Devolver más' }))
+    expect(screen.getByText(TEXTO_TERMINAL)).toBeInTheDocument()
+    expect(screen.queryByText(/luego toca «Retirar el paquete»/)).not.toBeInTheDocument()
+  })
+
+  it('5 · puede devolver pero sin payments:read: dice que falta el permiso, no «nada por devolver»', () => {
+    permisos.lista = ['payments:refund', 'creditPacks:delete']
+    montarHoja(estado({ paquetes: [paquete({ cobros: [] })] }))
+    expect(screen.getByText('Te falta el permiso «Ver pagos y transacciones» para ver los cobros de este paquete.')).toBeInTheDocument()
+    expect(screen.queryByText(/ya no les queda nada por devolver/)).not.toBeInTheDocument()
+  })
+
+  it('5 · con payments:read y todos los cobros en 0, sí dice «nada por devolver»', () => {
+    montarHoja(estado({ paquetes: [paquete({ cobros: [{ ...EFECTIVO, quedanVentaCents: 0 }] })] }))
+    expect(screen.getByText('A los cobros de este paquete ya no les queda nada por devolver.')).toBeInTheDocument()
+  })
+
+  it('6 · «Lo demás» dice su tope (lo que queda del cobro menos lo de los paquetes), no todo el saldo del cobro', async () => {
+    const { user } = montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA] })] }), 'porFuera')
+    const delPaquete = screen.getByLabelText('Paquete 10 clases')
+    await user.clear(delPaquete)
+    await user.type(delPaquete, '400')
+    await user.type(screen.getByLabelText('Lo demás'), '300')
+    expect(screen.getByText('Con lo de los paquetes, de este cobro sólo quedan $200.00 para «Lo demás».')).toBeInTheDocument()
+  })
+
+  it('7 · «Ya usó 0 de 1 clase» en singular', () => {
+    const una = paquete({
+      compra: { ...paquete().compra!, clases: [{ productId: 'cls-pilates', nombre: 'Pilates', total: 1, restantes: 1 }] },
+    })
+    montarHoja(estado({ paquetes: [una] }))
+    expect(screen.getByText('Ya usó 0 de 1 clase')).toBeInTheDocument()
+  })
+
+  it('10 · el selector de cobros no ofrece uno al que ya no le queda venta (sólo propina)', () => {
+    const sinVenta = { ...TARJETA, paymentId: 'pay-card-tip', quedanVentaCents: 0, quedanPropinaCents: 500 }
+    montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, sinVenta] })] }), 'porFuera')
+    // Queda una sola tarjeta con saldo: va directo a su captura, sin selector.
+    expect(screen.queryByText('¿De qué cobro con tarjeta?')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Número de la devolución')).toBeInTheDocument()
+  })
+
+  it('10 · «Ya se devolvió por fuera» no se ofrece en el renglón si ninguna tarjeta tiene venta por devolver', async () => {
+    montarRenglon(estado({ paquetes: [retirado({ cobros: [{ ...TARJETA, quedanVentaCents: 0, quedanPropinaCents: 500 }] })] }))
+    expect(await screen.findByText('Retirado')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ya se devolvió por fuera' })).not.toBeInTheDocument()
+  })
+
+  it('8 · retirado sin devolver dinero dice sólo «Retirado»', async () => {
+    montarRenglon(estado({ paquetes: [retirado({ devueltoCents: 0 })] }))
+    expect(await screen.findByText('Retirado')).toBeInTheDocument()
+    expect(screen.queryByText(/devuelto/)).not.toBeInTheDocument()
+  })
+})
+
+describe('Pulidos del panel con paquetes (T27a) · en inglés', () => {
+  beforeAll(async () => {
+    await i18next.init({
+      lng: 'en',
+      resources: { es: { orders: ordersEs, common: commonEs }, en: { orders: ordersEn } },
+      interpolation: { escapeValue: false },
+    })
+  })
+  beforeEach(async () => {
+    api.get.mockReset()
+    permisos.lista = ['payments:refund', 'payments:refund-to-cash', 'creditPacks:delete', 'payments:read']
+    await i18next.changeLanguage('en')
+  })
+  afterEach(async () => {
+    await i18next.changeLanguage('es')
+  })
+
+  it('9 · el origen de las devoluciones previas y la etiqueta del cobro salen en inglés; lo desconocido, tal cual', () => {
+    const previas = ['Terminal', 'Panel', 'Por fuera', 'POS', 'Panel o POS', 'Caja del fondo'].map((origen, i) => ({
+      refundPaymentId: `r${i}`,
+      amountCents: 10000,
+      quien: null,
+      origen,
+      at: '2026-12-14T18:41:00Z',
+    }))
+    montarHoja(estado({ paquetes: [paquete({ cobros: [{ ...TARJETA, devolucionesPrevias: previas }] })] }), 'porFuera')
+    expect(screen.getByText('$100.00 · Terminal · 12:41', { selector: 'li' })).toBeInTheDocument()
+    expect(screen.getByText('$100.00 · Panel or POS · 12:41')).toBeInTheDocument()
+    expect(screen.getByText('$100.00 · Elsewhere · 12:41')).toBeInTheDocument()
+    expect(screen.getByText('$100.00 · Caja del fondo · 12:41')).toBeInTheDocument()
+    expect(screen.queryByText(/Por fuera|Panel o POS/)).not.toBeInTheDocument()
+  })
+
+  it('9 · la etiqueta «Tarjeta» sale «Card», «Efectivo» «Cash» y un nombre propio del negocio, tal cual', () => {
+    const vales = { ...TRANSFERENCIA, etiqueta: 'Vales Sodexo' }
+    montarHoja(estado({ paquetes: [paquete({ cobros: [TARJETA, EFECTIVO, vales] })] }))
+    expect(screen.getByLabelText('Card ···4242 · $600.00 left')).toBeInTheDocument()
+    expect(screen.getByLabelText('Cash · $1,000.00 left')).toBeInTheDocument()
+    expect(screen.getByLabelText('Vales Sodexo · $300.00 left')).toBeInTheDocument()
+  })
+
+  it('2 · efectivo por el mismo medio dice «Cash»', () => {
+    montarHoja(estado())
+    expect(screen.getByText('Cash', { exact: true })).toBeInTheDocument()
+  })
+
+  it('7 · «Used 0 of 1 class» en singular', () => {
+    const una = paquete({
+      compra: { ...paquete().compra!, clases: [{ productId: 'cls-pilates', nombre: 'Pilates', total: 1, restantes: 1 }] },
+    })
+    montarHoja(estado({ paquetes: [una] }))
+    expect(screen.getByText('Used 0 of 1 class')).toBeInTheDocument()
+  })
+
+  it('8 · retirado sin dinero dice «Removed» a secas', async () => {
+    montarRenglon(estado({ paquetes: [retirado({ devueltoCents: 0 })] }))
+    expect(await screen.findByText('Removed')).toBeInTheDocument()
+  })
+
+  it('5 · sin payments:read, el permiso con su nombre en inglés', () => {
+    permisos.lista = ['payments:refund', 'creditPacks:delete']
+    montarHoja(estado({ paquetes: [paquete({ cobros: [] })] }))
+    expect(screen.getByText(/You need the «View payments and transactions» permission/)).toBeInTheDocument()
   })
 })
 

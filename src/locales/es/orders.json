@@ -350,14 +350,31 @@
       "external": "Ya se devolvió por fuera"
     },
     "noPermission": "Para devolver un paquete hace falta el permiso de reembolsar compras de paquetes",
+    "retiredNoMoney": "Retirado",
     "retired": "Retirado · devuelto {{refunded}} de {{total}}",
     "retiredAll": "Retirado · devuelto {{total}}",
     "withLast4": "{{label}} ···{{last4}}",
+    "labels": {
+      "cash": "Efectivo",
+      "card": "Tarjeta",
+      "wallet": "Cartera digital",
+      "transfer": "Transferencia",
+      "crypto": "Cripto",
+      "other": "Otro"
+    },
+    "origins": {
+      "terminal": "Terminal",
+      "panel": "Panel",
+      "external": "Por fuera",
+      "pos": "POS",
+      "panelOrPos": "Panel o POS"
+    },
     "sheet": {
       "title": "Devolver paquete · {{name}} · {{total}}",
       "titleMore": "Devolver más · {{name}} · {{total}}",
       "description": "Elige el cobro y el importe que se devuelve.",
-      "used": "Ya usó {{used}} de {{total}} clases",
+      "used_one": "Ya usó {{used}} de {{total}} clase",
+      "used_other": "Ya usó {{used}} de {{total}} clases",
       "amount": "Importe a devolver",
       "suggested": "sugerido: {{left}} de {{total}} clases sin usar",
       "fromPayment": "Del cobro",
@@ -371,9 +388,12 @@
       "refundOnly": "Devolver {{amount}}",
       "refunding": "Devolviendo…",
       "terminalCard": "Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta y luego toca «Retirar el paquete» en el folio",
+      "terminalCardRetired": "Este paquete se pagó con tarjeta: devuélvelo en la terminal con la tarjeta de la clienta",
+      "otherTerminalCard": "Este cobro con tarjeta no se hizo en una terminal de Avoqado: devuélvelo donde se cobró y regístralo con «Ya se devolvió por fuera»",
       "terminalCutoff": "Si la terminal ya no lo deja (pasó el corte), devuélvelo a saldo a favor, o pide la devolución a Soporte del procesador y regístrala aquí",
-      "afterRetire": "Después de retirar el paquete se devolvieron {{amount}} en la terminal: si eran de este paquete, no los devuelvas otra vez",
+      "afterRetire": "Después de retirar el paquete se devolvieron {{amount}} de este folio: si eran de este paquete, no los devuelvas otra vez",
       "noPayments": "A los cobros de este paquete ya no les queda nada por devolver.",
+      "needsReadPayments": "Te falta el permiso «Ver pagos y transacciones» para ver los cobros de este paquete.",
       "needsPermission": "Te falta el permiso para devolver efectivo de la caja",
       "success": "Se devolvió el paquete"
     },
@@ -382,7 +402,8 @@
       "EFECTIVO_ESCOGIDO": "Efectivo",
       "TRANSFERENCIA": "Transferencia",
       "SALDO_A_FAVOR": "Saldo a favor",
-      "MISMO_MEDIO": "Por el mismo medio"
+      "MISMO_MEDIO": "Por el mismo medio",
+      "MISMO_MEDIO_CASH": "Efectivo"
     },
     "external": {
       "title": "Ya se devolvió por fuera · {{name}}",
@@ -400,7 +421,7 @@
       "rest": "Lo demás",
       "tip": "Propina",
       "upTo": "hasta {{max}}",
-      "overPayment": "De este cobro quedan {{max}} por devolver.",
+      "overPayment": "Con lo de los paquetes, de este cobro sólo quedan {{max}} para «Lo demás».",
       "overTip": "De la propina quedan {{max}}.",
       "review": "Revisar",
       "back": "Atrás",

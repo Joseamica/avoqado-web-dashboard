@@ -51,12 +51,16 @@ import { useVenueDateTime } from '@/utils/datetime'
 import {
   clasesDelPaquete,
   estaVivo,
+  etiquetaDelCobro,
   llaveNuevaTras,
+  nombreDelDestino,
+  origenDeLaDevolucion,
   pesos,
   pideRepintar,
   quedaAlRenglon,
   releerPaquete,
   releerSiQuedoEnDuda,
+  seDevuelveEnLaTerminal,
   textoDelRechazo,
   trasGuardar,
 } from '../paqueteDelFolio'
@@ -73,7 +77,8 @@ const aCentavos = (texto: string): number | null => {
 const opcional = (texto: string) => (texto.trim() === '' ? 0 : aCentavos(texto))
 const clasesVistas = (p: PaqueteDelFolio) => (p.compra?.clases ?? []).map(c => ({ productId: c.productId, restantes: c.restantes }))
 
-const conTarjeta = (c: CobroDelPaquete, t: T) => (c.last4 ? t('pack.withLast4', { label: c.etiqueta, last4: c.last4 }) : c.etiqueta)
+const conTarjeta = (c: CobroDelPaquete, t: T) =>
+  c.last4 ? t('pack.withLast4', { label: etiquetaDelCobro(c, t), last4: c.last4 }) : etiquetaDelCobro(c, t)
 
 // ── La hoja ──────────────────────────────────────────────────────────────
 
@@ -254,7 +259,10 @@ function Devolver({
   const elDestino = cobro?.destinos.find(d => d.destino === destino)
   const sinPermiso = !!elDestino && !can(elDestino.permisoRequerido)
   // Una tarjeta de la terminal sólo vuelve a la tarjeta, con la tarjeta presente: el panel no la devuelve «por el mismo medio».
-  const deLaTerminal = !!cobro && cobro.porFuera && !cobro.destinos.some(d => d.destino === 'MISMO_MEDIO')
+  const deLaTerminal = !!cobro && seDevuelveEnLaTerminal(cobro)
+  // Una tarjeta de OTRA terminal (o de otro lado) no se devuelve aquí: se devuelve donde se cobró y se registra.
+  const deOtraTerminal = !!cobro && cobro.porFuera && !deLaTerminal && !cobro.destinos.some(d => d.destino === 'MISMO_MEDIO')
+  const sinVerLosCobros = paquete.cobros.length === 0 && !can('payments:read')
   const clases = mas ? null : clasesDelPaquete(paquete)
 
   const mutation = useMutation({
@@ -306,7 +314,9 @@ function Devolver({
     <>
       <div className="px-6 py-6 space-y-5 max-h-[60vh] overflow-y-auto">
         {clases && (
-          <p className="text-sm font-medium">{t('pack.sheet.used', { used: clases.total - clases.restantes, total: clases.total })}</p>
+          <p className="text-sm font-medium">
+            {t('pack.sheet.used', { count: clases.total, used: clases.total - clases.restantes, total: clases.total })}
+          </p>
         )}
         {mas && paquete.devueltoFueraDespuesDelRetiroCents > 0 && (
           <Alert>
@@ -317,7 +327,7 @@ function Devolver({
         )}
 
         {cobros.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('pack.sheet.noPayments')}</p>
+          <p className="text-sm text-muted-foreground">{t(sinVerLosCobros ? 'pack.sheet.needsReadPayments' : 'pack.sheet.noPayments')}</p>
         ) : (
           <>
             <div className="space-y-2">
@@ -340,8 +350,13 @@ function Devolver({
 
             {cobro && deLaTerminal && (
               <div className="space-y-1 rounded-lg border border-input bg-muted/30 px-4 py-3 text-sm">
-                <p>{t('pack.sheet.terminalCard')}</p>
+                <p>{t(estaVivo(paquete) ? 'pack.sheet.terminalCard' : 'pack.sheet.terminalCardRetired')}</p>
                 <p className="text-muted-foreground">{t('pack.sheet.terminalCutoff')}</p>
+              </div>
+            )}
+            {cobro && deOtraTerminal && (
+              <div className="rounded-lg border border-input bg-muted/30 px-4 py-3 text-sm">
+                <p>{t('pack.sheet.otherTerminalCard')}</p>
               </div>
             )}
 
@@ -351,8 +366,8 @@ function Devolver({
                 <RadioGroup value={destino ?? ''} onValueChange={v => setDestino(v as DestinoEfectivo)}>
                   {cobro.destinos.map(d => (
                     <label key={d.destino} className="flex items-center gap-3 cursor-pointer text-sm">
-                      <RadioGroupItem value={d.destino} aria-label={t(`pack.destinos.${d.destino}`)} />
-                      <span>{t(`pack.destinos.${d.destino}`)}</span>
+                      <RadioGroupItem value={d.destino} aria-label={nombreDelDestino(d.destino, cobro, t)} />
+                      <span>{nombreDelDestino(d.destino, cobro, t)}</span>
                     </label>
                   ))}
                 </RadioGroup>
@@ -361,7 +376,7 @@ function Devolver({
             {cobro && cobro.destinos.length === 1 && (
               <div className="flex items-center justify-between rounded-lg border border-input px-4 py-3 text-sm">
                 <span className="text-muted-foreground">{t('pack.sheet.to')}</span>
-                <span>{t(`pack.destinos.${cobro.destinos[0].destino}`)}</span>
+                <span>{nombreDelDestino(cobro.destinos[0].destino, cobro, t)}</span>
               </div>
             )}
             {sinPermiso && <p className="text-sm text-destructive">{t('pack.sheet.needsPermission')}</p>}
@@ -432,11 +447,13 @@ function PorFuera({
   const { t: tCommon } = useTranslation('common')
   const { toast } = useToast()
   const { formatTime } = useVenueDateTime()
+  const { can } = useAccess()
   const qc = useQueryClient()
   const ids = { numero: useId(), sinNumero: useId(), descripcion: useId(), loDemas: useId(), propina: useId(), paquete: useId() }
 
   // Sólo cobros con tarjeta (la terminal de Avoqado, otra terminal o en línea): lo demás lo devuelve Avoqado.
-  const tarjetas = paquete.cobros.filter(c => c.porFuera && c.quedanVentaCents + c.quedanPropinaCents > 0)
+  // Un cobro al que ya no le queda venta no se ofrece: sólo llevaría a «sólo le quedan $0.00».
+  const tarjetas = paquete.cobros.filter(c => c.porFuera && c.quedanVentaCents > 0)
   const cobro = tarjetas.find(c => c.paymentId === (cobroId ?? (tarjetas.length === 1 ? tarjetas[0].paymentId : null)))
 
   const [paso, setPaso] = useState<'previas' | 'captura' | 'confirmar' | null>(null)
@@ -466,7 +483,11 @@ function PorFuera({
               {t('pack.sheet.paymentLeft', { label: conTarjeta(c, t), left: pesos(c.quedanVentaCents) })}
             </Button>
           ))}
-          {tarjetas.length === 0 && <p className="text-sm text-muted-foreground">{t('pack.sheet.noPayments')}</p>}
+          {tarjetas.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              {t(paquete.cobros.length === 0 && !can('payments:read') ? 'pack.sheet.needsReadPayments' : 'pack.sheet.noPayments')}
+            </p>
+          )}
         </div>
         <Pie onCancel={onCancel} />
       </>
@@ -524,7 +545,9 @@ function PorFuera({
           <p className="text-sm font-medium">{t('pack.external.previous')}</p>
           <ul className="space-y-1 text-sm">
             {cobro.devolucionesPrevias.map(d => (
-              <li key={d.refundPaymentId}>{[pesos(d.amountCents), d.quien, d.origen, formatTime(d.at)].filter(Boolean).join(' · ')}</li>
+              <li key={d.refundPaymentId}>
+                {[pesos(d.amountCents), d.quien, origenDeLaDevolucion(d.origen, t), formatTime(d.at)].filter(Boolean).join(' · ')}
+              </li>
             ))}
           </ul>
           <p className="text-sm text-muted-foreground">{t('pack.external.previousHint')}</p>
@@ -624,7 +647,9 @@ function PorFuera({
               {t('pack.external.upTo', { max: pesos(Math.max(0, cobro.quedanVentaCents - sumaPaquetes)) })}
             </p>
             {pasaVenta && (
-              <p className="text-sm text-destructive">{t('pack.external.overPayment', { max: pesos(cobro.quedanVentaCents) })}</p>
+              <p className="text-sm text-destructive">
+                {t('pack.external.overPayment', { max: pesos(Math.max(0, cobro.quedanVentaCents - sumaPaquetes)) })}
+              </p>
             )}
           </div>
           {cobro.quedanPropinaCents > 0 && (
