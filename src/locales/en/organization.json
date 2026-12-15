@@ -1808,6 +1808,7 @@
       "PERMISSION_SET_DELETED": "Permission set deleted",
       "PERMISSION_SET_DUPLICATED": "Permission set duplicated",
       "PERMISSION_SET_UPDATED": "Permission set updated",
+      "PIN_REVEALED": "PIN viewed",
       "PIN_UPDATED": "PIN updated",
       "PLAN_ACCESS_RECONCILED": "Plan access restored: the business was paying without access",
       "PLAN_ACTIVATED_ONBOARDING": "Plan activated at signup",

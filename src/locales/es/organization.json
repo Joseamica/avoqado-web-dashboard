@@ -1808,6 +1808,7 @@
       "PERMISSION_SET_DELETED": "Conjunto de permisos eliminado",
       "PERMISSION_SET_DUPLICATED": "Conjunto de permisos duplicado",
       "PERMISSION_SET_UPDATED": "Conjunto de permisos actualizado",
+      "PIN_REVEALED": "PIN consultado",
       "PIN_UPDATED": "PIN actualizado",
       "PLAN_ACCESS_RECONCILED": "Acceso del plan devuelto: el negocio pagaba y no lo tenía",
       "PLAN_ACTIVATED_ONBOARDING": "Plan activado en el alta",

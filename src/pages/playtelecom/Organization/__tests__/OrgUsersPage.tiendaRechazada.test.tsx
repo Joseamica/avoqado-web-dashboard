@@ -76,7 +76,8 @@ async function darleNorte() {
   expect(screen.getByText('2 tiendas')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }))
 }
-const casillaDe = (nombre: string) => screen.getByText(nombre).parentElement!.querySelector('[role=checkbox]')!
+// La primera es la de «Tiendas Asignadas»; la otra, el renglón de su PIN (hz:4f44541a:D2).
+const casillaDe = (nombre: string) => screen.getAllByText(nombre)[0].parentElement!.querySelector('[role=checkbox]')!
 
 describe('Organización › Usuarios: la ficha no enseña una tienda que el servidor no guardó', () => {
   beforeEach(() => {
