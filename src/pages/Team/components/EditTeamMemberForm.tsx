@@ -107,6 +107,16 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
     setValue('active', isActive, { shouldDirty: true })
   }, [selectedRole, isActive, setValue])
 
+  const mostrarErrorDelGuardado = (error: any) => {
+    toast({
+      title: tCommon('common.error'),
+      description: error.response?.data?.message || tCommon('common.error'),
+      variant: 'destructive',
+    })
+    // Plan lleno: no se prendió. El interruptor regresa a como está guardado, para no decir «puede acceder» (hz:4f44541a:D15).
+    if (error.response?.data?.code === 'SEAT_CAP_REACHED') setIsActive(teamMember.active)
+  }
+
   const updateMutation = useMutation({
     mutationFn: (data: UpdateTeamMemberRequest) => teamService.updateTeamMember(venueId, teamMember.id, data),
     onSuccess: data => {
@@ -121,14 +131,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       })
       onSuccess()
     },
-    onError: (error: any) => {
-      const errorMessage = error.response?.data?.message || tCommon('common.error')
-      toast({
-        title: tCommon('common.error'),
-        description: errorMessage,
-        variant: 'destructive',
-      })
-    },
+    onError: (error: any) => mostrarErrorDelGuardado(error),
   })
 
   const assignPermissionSetMutation = useMutation({
@@ -173,7 +176,24 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       return
     }
 
-    // Assign permission set if changed
+    // Primero rol, estado y PIN, que el SERVIDOR puede rechazar (plan lleno, último administrador, PIN repetido): si lo rechaza, el
+    // conjunto de permisos no se guarda a medias (hz:4f44541a:D15, Codex r1 #4). Su éxito cierra la ventana: el conjunto va antes.
+    if (permissionSetChanged && hasRoleChanges) {
+      try {
+        await teamService.updateTeamMember(venueId, teamMember.id, updateData)
+      } catch (error) {
+        mostrarErrorDelGuardado(error)
+        return
+      }
+      await assignPermissionSetMutation.mutateAsync(selectedPermissionSetId)
+      toast({
+        title: t('edit.memberUpdated'),
+        description: t('edit.memberUpdatedDesc', { firstName: teamMember.firstName, lastName: teamMember.lastName }),
+      })
+      onSuccess()
+      return
+    }
+
     if (permissionSetChanged) {
       await assignPermissionSetMutation.mutateAsync(selectedPermissionSetId)
     }
