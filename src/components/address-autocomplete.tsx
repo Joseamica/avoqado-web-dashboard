@@ -177,8 +177,13 @@ export function AddressAutocomplete({
   }
 
   const handleInputChange = (inputValue: string) => {
-    if (enBusca.current && inputValue.startsWith(enBusca.current.elegida)) enBusca.current.completada = inputValue
-    else dejarDeBuscar()
+    if (enBusca.current && inputValue.startsWith(enBusca.current.elegida)) {
+      // Todavía no sale de aquí: si Google falla, se guardaría la calle de la sugerencia con la ciudad y el CP de antes.
+      enBusca.current.completada = inputValue
+      setValue(inputValue, false)
+      return
+    }
+    dejarDeBuscar()
     setValue(inputValue)
     onTextChange?.(inputValue)
     if (inputValue.length > 0) {

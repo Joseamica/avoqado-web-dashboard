@@ -26,6 +26,7 @@ import { isDemoVenueStatus } from '@/types/superadmin'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { consultaDeLaSucursal, PLAZO_DE_LA_SUCURSAL_MS } from '@/lib/consultaDeLaSucursal'
 import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { ArrowLeft, AlertCircle, FileText, Loader2, Clock } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
@@ -129,9 +130,6 @@ const basicInfoFormSchema = (t: (key: string) => string, puedeEditarDatos = true
 
 type BasicInfoFormValues = z.infer<ReturnType<typeof basicInfoFormSchema>>
 
-/** hz:025bca09:D3: sin plazo, una respuesta que nunca llega dejaba «Guardando…» para siempre. */
-const PLAZO_MS = 15_000
-
 /** ¿Lo que viajó es lo que el SERVIDOR tiene? Si no viajó nada, no hay qué confirmar. Las coordenadas se leen como texto, con 8 decimales. */
 const quedoGuardado = (enviado: Record<string, unknown>, leida: Record<string, unknown>) => {
   const campos = Object.entries(enviado)
@@ -200,18 +198,7 @@ export default function BasicInfo() {
   const [showActiveShiftBlockedDialog, setShowActiveShiftBlockedDialog] = useState(false)
   const [activeShiftStaffName, setActiveShiftStaffName] = useState<string | null>(null)
 
-  const venueQuery = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => {
-      const response = await api.get(`/api/v1/dashboard/venues/${venueId}`, { timeout: PLAZO_MS })
-      return response.data
-    },
-    enabled: !!venueId,
-    retry: (failureCount, error: any) => {
-      if (error?.response?.status === 404 || error?.code === 'ECONNABORTED') return false
-      return failureCount < 2
-    },
-  })
+  const venueQuery = useQuery(consultaDeLaSucursal(venueId))
   const { data: leida, isLoading } = venueQuery
   // hz:025bca09:D3: sólo se edita sobre lo que el SERVIDOR contestó DESPUÉS del último «Guardar». Al terminar, `saveVenue` tira la copia que
   // había (`resetQueries`) y la ficha se queda a la vista, apagada, hasta la lectura nueva; si no llega, el aviso de siempre va arriba con
@@ -337,7 +324,7 @@ export default function BasicInfo() {
       // Save venue basic info only - enableShifts is handled by separate mutation
       let seSabe = true
       try {
-        await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData, { timeout: PLAZO_MS })
+        await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData, { timeout: PLAZO_DE_LA_SUCURSAL_MS })
       } catch (error: any) {
         // Un 4xx al primer intento no guardó nada. Lo demás (sin respuesta, 5xx, o un 4xx tras el reintento de `api.ts`) no dice si quedó.
         if (error?.response?.status < 500 && !error.config?._retry) throw error

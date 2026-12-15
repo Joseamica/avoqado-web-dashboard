@@ -21,6 +21,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
+import { consultaDeLaSucursal } from '@/lib/consultaDeLaSucursal'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
 
@@ -63,11 +64,7 @@ export function EditBrandIdentityModal({ open, onClose }: EditBrandIdentityModal
     heroImageUrl?: string | null
     primaryColor?: string | null
   }>({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => {
-      const res = await api.get(`/api/v1/dashboard/venues/${venueId}`)
-      return res.data
-    },
+    ...consultaDeLaSucursal(venueId),
     enabled: !!venueId && open,
   })
   const { data: venue } = venueQuery

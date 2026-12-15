@@ -1,4 +1,3 @@
-import api from '@/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Clock, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
@@ -31,6 +30,7 @@ import { getVenueSeatStatus } from '@/services/features.service'
 import { TeamMember, StaffRole } from '@/types'
 import { filterSuperadminFromTeam, getRoleBadgeColor, canViewSuperadminInfo } from '@/utils/role-permissions'
 import { Currency } from '@/utils/currency'
+import { consultaDeLaSucursal } from '@/lib/consultaDeLaSucursal'
 import { canModifyRole, canDeactivateTeamMember, puedeTocarAMiembro } from '@/lib/permissions/roleHierarchy'
 import { cn } from '@/lib/utils'
 
@@ -97,11 +97,7 @@ function TeamsContent() {
 
   // Misma llave que Ajustes → Editar negocio: comparten caché, y el invalidate de
   // AsistenciaSettings refresca las dos pantallas.
-  const { data: venueData } = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}`)).data,
-    enabled: !!venueId,
-  })
+  const { data: venueData } = useQuery(consultaDeLaSucursal(venueId))
   const { toast } = useToast()
   const { staffInfo } = useAuth()
   const { can, role: miRol } = useAccess()

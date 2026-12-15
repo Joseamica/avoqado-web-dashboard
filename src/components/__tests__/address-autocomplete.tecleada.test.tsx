@@ -151,6 +151,17 @@ describe('AddressAutocomplete con «Información Básica» (hz:25800c00:D1)', ()
     expect(campo().value).toBe('Reforma 12, CDMX, local 3')
   })
 
+  it('si se le agregó algo y Google falla, tampoco queda la calle nueva con el CP de antes', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<Campo />)
+    const google = await elegir()
+    await userEvent.type(campo(), ', local 3')
+    expect(seGuardaria()).toBe('Centrox')
+    await google.falla()
+    expect([campo().value, seGuardaria()]).toEqual(['Centrox', 'Centrox'])
+    expect(h.toast).toHaveBeenCalledTimes(1)
+  })
+
   it('escribir otra dirección mientras contesta la deja sin efecto', async () => {
     render(<Campo />)
     const google = await elegir()
@@ -174,6 +185,7 @@ describe('AddressAutocomplete con «Información Básica» (hz:25800c00:D1)', ()
   it('la respuesta de la primera sugerencia no pisa ni libera la segunda', async () => {
     render(<Campo />)
     const primera = await elegir()
+    await userEvent.clear(campo())
     const segunda = await elegir()
     await primera.contesta('Reforma 12, VIEJA')
     expect(elegida).not.toHaveBeenCalled()
