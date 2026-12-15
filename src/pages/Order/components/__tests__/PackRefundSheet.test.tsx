@@ -1311,6 +1311,12 @@ describe('textoDelRechazo · con el panel en inglés, los rechazos con datos', (
     expect(textoDelRechazo(rechazo(status, { code, message: mensaje }), t)).toBe(mensaje)
   })
 
+  it('PERMISSION_DENIED: en inglés su texto, en español el del servidor y su llave', () => {
+    const e = rechazo(403, { code: 'PERMISSION_DENIED', message: 'No tienes permiso para esto.' })
+    expect(textoDelRechazo(e, t)).toBe("You don't have permission to do this. Ask whoever manages the business.")
+    expect(ordersEs.pack.errors.codes.PERMISSION_DENIED).toBe('No tienes permiso para esto. Pídeselo a quien administra el negocio.')
+  })
+
   it('PACK_OTHER_PACK_SHORT en español (llave del panel), con $0.00 también', () => {
     expect(ordersEs.pack.errors.codes.PACK_OTHER_PACK_SHORT).toBe(
       'Esta devolución le quitaría su dinero a otro paquete de este folio. Ahora puedes devolver hasta ${{n}}; para devolver más, retira antes el otro paquete.',

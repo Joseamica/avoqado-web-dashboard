@@ -36,6 +36,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Link } from 'react-router-dom'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -49,7 +50,7 @@ import { describeBalance, faltasText } from './creditBalanceDisplay'
 import { PurchaseOrigin } from './PurchaseOrigin'
 
 export default function CreditPackPurchasesTab() {
-  const { venueId } = useCurrentVenue()
+  const { venueId, fullBasePath } = useCurrentVenue()
   const { toast } = useToast()
   const queryClient = useQueryClient()
   const { t, i18n } = useTranslation('creditPacks')
@@ -324,10 +325,20 @@ export default function CreditPackPurchasesTab() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" sideOffset={5} className="w-48">
-                    <DropdownMenuItem onClick={() => setRefundingPurchase(row.original)} className="text-red-600 cursor-pointer">
-                      <Undo2 className="h-4 w-4 mr-2" />
-                      {t('actions.refund')}
-                    </DropdownMenuItem>
+                    {row.original.origen ? (
+                      // Una compra que viene de un folio se devuelve en su venta («Devolver paquete»): aquí no hay «Reembolsar».
+                      <DropdownMenuItem asChild className="cursor-pointer">
+                        <Link to={`${fullBasePath}/orders/${row.original.origen.orderId}`}>
+                          <Undo2 className="h-4 w-4 mr-2" />
+                          {t('actions.refundFromOrder')}
+                        </Link>
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem onClick={() => setRefundingPurchase(row.original)} className="text-red-600 cursor-pointer">
+                        <Undo2 className="h-4 w-4 mr-2" />
+                        {t('actions.refund')}
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </PermissionGate>
@@ -336,7 +347,7 @@ export default function CreditPackPurchasesTab() {
         },
       },
     ],
-    [t, tCommon, formatDate, formatPrice, getStatusBadgeVariant, expandedRows, toggleRow],
+    [t, tCommon, formatDate, formatPrice, getStatusBadgeVariant, expandedRows, toggleRow, fullBasePath],
   )
 
   return (

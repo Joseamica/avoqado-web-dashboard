@@ -223,7 +223,7 @@
       "showAll": "Mostrar todo el menú",
       "hideAll": "Quitar todo de línea",
       "showAllConfirm": "Todos los productos quedarán visibles en tu tienda en línea.",
-      "showAllConfirmServices": "Se publicará todo lo que aparece en esta lista. Los paquetes y clases no se venden aquí porque no entregan créditos: revisa la lista y apaga los que estén dados de alta como producto.",
+      "showAllConfirmServices": "Se publicará todo lo que aparece en esta lista. Las clases y los paquetes dados de alta como producto no se venden aquí (tus paquetes de clases salen desde «Paquetes»): revisa la lista y apaga los que lo estén.",
       "hideAllConfirm": "Ningún producto se verá en tu tienda en línea. Los pedidos que ya llegaron no cambian.",
       "confirm": "Confirmar",
       "cancel": "Cancelar"

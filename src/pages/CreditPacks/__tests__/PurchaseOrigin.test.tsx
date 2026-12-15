@@ -4,7 +4,8 @@
  * real en es y en en (no con una `t` falsa). Nada del `refundDecision` crudo llega a la pantalla.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import type { ReactNode } from 'react'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
@@ -139,6 +140,57 @@ describe('La compra dice de dónde vino', () => {
     pintar('en')
     expect(await screen.findByText('Returned by Lupita Prueba on el-2026-12-14, 10 classes')).toBeInTheDocument()
     expect(screen.getByText('Returned on el-2026-12-14')).toBeInTheDocument()
+  })
+
+  it('H5 · un paquete que se retiró (origen RETIRAR) dice «Retirado por …», sin importe; si se devolvió, como siempre (es y en)', async () => {
+    const retirada = (over: Record<string, unknown>) => ({
+      ...DEVUELTA,
+      devolucion: { ...DEVUELTA.devolucion!, origen: 'RETIRAR', ...over },
+    })
+    paquetes.getPurchases.mockResolvedValue({
+      data: [
+        retirada({ devueltoCents: 0, clasesRetiradas: 5 }),
+        { ...retirada({ quien: '', clasesRetiradas: 5 }), id: 'b' },
+        { ...retirada({ clasesRetiradas: 0 }), id: 'c' },
+        { ...retirada({ quien: '', clasesRetiradas: 0 }), id: 'd' },
+        { ...DEVUELTA, id: 'e', devolucion: { ...DEVUELTA.devolucion!, origen: 'PUERTA' } },
+      ],
+      meta: { page: 1, limit: 20, total: 5, totalPages: 1 },
+    })
+    const { unmount } = pintar('es')
+    expect(await screen.findByText('Retirado por Lupita Prueba el el-2026-12-14: 5 clases')).toBeInTheDocument()
+    expect(screen.getByText('Retirado el el-2026-12-14: 5 clases')).toBeInTheDocument()
+    expect(screen.getByText('Retirado por Lupita Prueba el el-2026-12-14')).toBeInTheDocument()
+    expect(screen.getByText('Retirado el el-2026-12-14')).toBeInTheDocument()
+    expect(screen.getByText('Devuelto por Lupita Prueba el el-2026-12-14: $1,000.00, 10 clases')).toBeInTheDocument()
+    unmount()
+    pintar('en')
+    expect(await screen.findByText('Removed by Lupita Prueba on el-2026-12-14, 5 classes')).toBeInTheDocument()
+    expect(screen.getByText('Removed on el-2026-12-14')).toBeInTheDocument()
+  })
+
+  it('H6 · una compra que viene de un folio no ofrece «Reembolsar»: ofrece devolver desde la venta, con su liga', async () => {
+    paquetes.getPurchases.mockResolvedValue({
+      data: [
+        compra({ id: 'folio', origen: { folio: 'W7K3P', orderId: 'ord0' } }),
+        compra({ id: 'stripe', customer: { id: 'cu3', firstName: 'Caro' } }),
+      ],
+      meta: { page: 1, limit: 20, total: 2, totalPages: 1 },
+    })
+    const user = userEvent.setup()
+    pintar('es')
+    await screen.findByText('Caro')
+    const filas = screen.getAllByRole('row')
+    const filaFolio = filas.find(f => f.textContent?.includes('Ana'))!
+    const filaStripe = filas.find(f => f.textContent?.includes('Caro'))!
+    await user.click(within(filaFolio).getAllByRole('button').slice(-1)[0])
+    const liga = await screen.findByRole('menuitem', { name: 'Devolver desde la venta' })
+    expect(liga).toHaveAttribute('href', '/venues/tienda/orders/ord0')
+    expect(screen.queryByRole('menuitem', { name: 'Reembolsar' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(within(filaStripe).getAllByRole('button').slice(-1)[0])
+    expect(await screen.findByRole('menuitem', { name: 'Reembolsar' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Devolver desde la venta' })).not.toBeInTheDocument()
   })
 
   it('una devolución de mostrador (sin origen) se pinta, pero no dice «Tienda»', async () => {

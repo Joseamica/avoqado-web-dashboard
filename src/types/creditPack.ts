@@ -52,7 +52,7 @@ export interface CreditPackPurchase {
 	origen?: { folio: string; orderId: string }
 	/** Sólo si se devolvió desde el folio: lo devuelto de verdad (todas las devoluciones del renglón), en centavos. */
 	/** `devueltoCents` falta si quien lo ve no puede ver pagos. */
-	devolucion?: { estado: 'DEVUELTO'; devueltoCents?: number; quien: string; at: string; clasesRetiradas: number }
+	devolucion?: { estado: 'DEVUELTO'; origen?: 'PUERTA' | 'RETIRAR' | 'POR_FUERA'; devueltoCents?: number; quien: string; at: string; clasesRetiradas: number }
 	createdAt: string
 }
 
