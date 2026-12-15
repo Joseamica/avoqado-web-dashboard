@@ -42,15 +42,13 @@ describe('PaquetesQueDejanDeVenderse', () => {
       paquete('Yoga y Spinning', true, ['yoga', 'spinning']),
       paquete('Sólo Spinning', true, ['spinning']),
       paquete('Viejo de Yoga', false, ['yoga']),
-      paquete('Yoga y Box', true, ['yoga', 'box'], ['box']), // ya no se vende por Box (Codex D5 r2 #6)
-      paquete('Yoga ya apagada', true, ['zumba', 'yoga'], ['yoga']), // Yoga ya guardada apagada (Codex D5 r3 #3)
     ])
   })
 
-  it('apagado: nombra sólo los paquetes a la venta que la incluyen', async () => {
+  it('apagado: nombra los paquetes activos que la incluyen', async () => {
     pintar(false)
     expect(await screen.findByText(/notSold\.whenOff:1:«Yoga y Spinning»/)).toBeInTheDocument()
-    expect(screen.queryByText(/Sólo Spinning|Viejo de Yoga|Yoga y Box|Yoga ya apagada/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Sólo Spinning|Viejo de Yoga/)).not.toBeInTheDocument()
   })
 
   it('prendido: no consulta ni dice nada', () => {

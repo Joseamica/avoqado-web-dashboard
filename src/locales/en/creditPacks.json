@@ -191,10 +191,10 @@
   },
   "notSold": {
     "label": "Not on sale",
-    "detail": "{{clases}} can't be booked with packs, so this pack doesn't show at checkout or in bookings. In its settings, turn on \"Accepts credit packs\"; if you deleted it, remove it from the pack or, if it was the only one, deactivate the pack.",
-    "whenOff_one": "It's in {{count}} pack on sale ({{paquetes}}): it stops selling while this is off.",
-    "whenOff_other": "It's in {{count}} packs on sale ({{paquetes}}): they stop selling while this is off.",
+    "detail": "Blocked by {{clases}}: it doesn't accept credit packs or was deleted.",
+    "whenOff_one": "It's in {{count}} pack ({{paquetes}}): it won't sell while this is off.",
+    "whenOff_other": "It's in {{count}} packs ({{paquetes}}): they won't sell while this is off.",
     "onlyCounterLabel": "Counter only",
-    "onlyCounterDetail": "{{clases}} is not available, so this pack doesn't show in bookings or at the kiosk; it still sells at checkout. To sell it online, mark it \"Available\" again in the menu."
+    "onlyCounterDetail": "Not shown in bookings or at the kiosk: {{clases}} is not available. It still sells at checkout."
   }
 }

@@ -262,6 +262,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] })
+      queryClient.invalidateQueries({ queryKey: ['credit-packs', venueId] }) // hz:3a184f5b:D5: «No se vende» al día (Codex r6 #3)
       toast({
         title: t('services.toasts.saved'),
         description: t('services.toasts.createdDesc'),
@@ -591,12 +592,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                       <div className="space-y-0.5">
                         <p className="text-sm font-medium">{t('products.detail.allowCreditRedemption')}</p>
                         <p className="text-xs text-muted-foreground">{t('products.detail.allowCreditRedemptionDesc')}</p>
-                        {/* Ya guardada apagada: no hay nada que deje de venderse (Codex D5 r4 #3; la lista puede venir de la caché). */}
-                        <PaquetesQueDejanDeVenderse
-                          venueId={venueId}
-                          productId={productId}
-                          acepta={field.value || form.formState.defaultValues?.allowCreditRedemption === false}
-                        />
+                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
                       </div>
                       <Switch checked={field.value} onCheckedChange={field.onChange} />
                     </div>

@@ -262,39 +262,29 @@ export default function CreditPacks() {
                   : t('status.toggleOn', { defaultValue: 'Activar venta' })}
               </TooltipContent>
             </Tooltip>
-            {/* hz:3a184f5b:D5: prendido pero con una clase que no acepta paquetes: el SERVIDOR no lo vende. Se ve y se explica. */}
+            {/* hz:3a184f5b:D5: prendido pero el SERVIDOR no lo vende (o sólo en caja). La razón va escrita, no en un cuadro
+                flotante: se lee igual con mouse, táctil o teclado (Codex D5 r6 #4). */}
             {row.original.active && (row.original.clasesSinPaquetes?.length ?? 0) > 0 && (
-              <Tooltip>
-                {/* El span recibe la referencia que Badge no reenvía: sin él el cuadro sale fuera de la pantalla (Codex D5 r5 #2). */}
-                <TooltipTrigger asChild>
-                  <span className="inline-flex">
-                    <Badge variant="outline" className="mt-1 gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
-                      <AlertTriangle className="h-3 w-3" />
-                      {t('notSold.label')}
-                    </Badge>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-xs">
+              <div className="mt-1 space-y-0.5">
+                <Badge variant="outline" className="gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="h-3 w-3" />
+                  {t('notSold.label')}
+                </Badge>
+                <p className="max-w-[220px] text-xs text-muted-foreground">
                   {t('notSold.detail', { clases: row.original.clasesSinPaquetes!.map(n => `«${n}»`).join(', ') })}
-                </TooltipContent>
-              </Tooltip>
+                </p>
+              </div>
             )}
-            {/* Codex D5 r3 #2: si sólo frena una clase no «Disponible», en línea no se vende pero en la caja sí. */}
             {row.original.active && !(row.original.clasesSinPaquetes?.length ?? 0) && soloEnCaja(row.original).length > 0 && (
-              <Tooltip>
-                {/* El span recibe la referencia que Badge no reenvía: sin él el cuadro sale fuera de la pantalla (Codex D5 r5 #2). */}
-                <TooltipTrigger asChild>
-                  <span className="inline-flex">
-                    <Badge variant="outline" className="mt-1 gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
-                      <AlertTriangle className="h-3 w-3" />
-                      {t('notSold.onlyCounterLabel')}
-                    </Badge>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-xs">
+              <div className="mt-1 space-y-0.5">
+                <Badge variant="outline" className="gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="h-3 w-3" />
+                  {t('notSold.onlyCounterLabel')}
+                </Badge>
+                <p className="max-w-[220px] text-xs text-muted-foreground">
                   {t('notSold.onlyCounterDetail', { clases: soloEnCaja(row.original).map(n => `«${n}»`).join(', ') })}
-                </TooltipContent>
-              </Tooltip>
+                </p>
+              </div>
             )}
           </div>
         ),

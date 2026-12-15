@@ -231,8 +231,7 @@ export default function ProductId() {
         description: t('products.detail.toasts.savedDesc'),
       })
       queryClient.invalidateQueries({ queryKey: ['product', venueId, productId] }) // Refetch product data
-      // Lo guardado manda en el aviso de paquetes mientras llega la lectura nueva (Codex D5 r5 #3).
-      form.resetField('allowCreditRedemption', { defaultValue: formValues.allowCreditRedemption })
+      queryClient.invalidateQueries({ queryKey: ['credit-packs', venueId] }) // hz:3a184f5b:D5: «No se vende» al día (Codex r6 #3)
       queryClient.invalidateQueries({ queryKey: marcasKey(venueId) }) // una marca nueva sale en el selector de los demás productos
       setIva(undefined)
       setBloqueosIva(undefined)
@@ -1112,12 +1111,7 @@ export default function ProductId() {
                       <div className="space-y-0.5">
                         <FormLabel className="text-base">{t('products.detail.allowCreditRedemption')}</FormLabel>
                         <FormDescription>{t('products.detail.allowCreditRedemptionDesc')}</FormDescription>
-                        {/* Ya guardada apagada: no hay nada que deje de venderse (Codex D5 r4 #3; la lista puede venir de la caché). */}
-                        <PaquetesQueDejanDeVenderse
-                          venueId={venueId}
-                          productId={productId}
-                          acepta={field.value || form.formState.defaultValues?.allowCreditRedemption === false}
-                        />
+                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
                       </div>
                       <FormControl>
                         <Switch checked={field.value} onCheckedChange={field.onChange} />
