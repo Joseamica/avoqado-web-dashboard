@@ -129,24 +129,6 @@ export function TerminalPurchaseWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Only reset when dialog opens, forms are stable refs
   }, [open])
 
-  // Pre-fill Step 2 when wizard opens (backup - main pre-fill happens in handleNext)
-  useEffect(() => {
-    // Con `step2Data` ya pasó por aquí: al regresar a corregir se conserva lo que escribió (hz:25800c00:D2).
-    if (open && venue && currentStep === 2 && !step2Data) {
-      step2Form.reset({
-        contactName: venue.name || '',
-        contactEmail: venue.email || '',
-        contactPhone: venue.phone || '',
-        address: venue.address || '',
-        addressLine2: '',
-        city: venue.city || '',
-        state: venue.state || '',
-        postalCode: venue.zipCode || '',
-        country: venue.country || 'México',
-      })
-    }
-  }, [open, venue, currentStep, step2Form, step2Data])
-
   // Create order mutation — POSTs to /tpv-orders and (for Stripe Card) redirects to hosted checkout.
   const createOrderMutation = useMutation({
     mutationFn: async () => {
@@ -223,8 +205,8 @@ export function TerminalPurchaseWizard({
       setShowEmptyCartError(false)
       setCurrentStep(2)
 
-      // Pre-fill Step 2 form when user advances to it (la primera vez: después se conserva lo que escribió)
-      if (step2Data) return
+      // Pre-fill Step 2 form, sólo la primera vez que se llega: al regresar se conserva lo que escribió (hz:25800c00:D2).
+      if (wasPreFilled !== undefined) return
       if (venue) {
         // Check if venue has complete data
         const hasCompleteData = Boolean(

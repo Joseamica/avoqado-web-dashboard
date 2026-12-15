@@ -189,8 +189,7 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     expect(toast).not.toHaveBeenCalledWith(avisoDeRecarga)
   })
 
-  // hz:a3cf9914:D31 (parada tras Codex r14): «Información de la tienda» manda la ficha como en develop, pero sólo lo que la persona puede
-  // editar. Un GERENTE con «Editar datos de la sucursal» no manda la zona horaria (le daba 403 si otra persona la había cambiado).
+  // hz:a3cf9914:D31 (parada tras Codex r14): «Información de la tienda» manda sólo lo que la persona puede editar. Un GERENTE con «Editar datos de la sucursal» no manda la zona horaria (le daba 403 si otra persona la había cambiado).
   it('🔴 un GERENTE sin venues:manage guarda el nombre y no manda la zona horaria', async () => {
     acceso.denegados = ['venues:manage']
     putApi.mockClear()
@@ -203,15 +202,15 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     expect(putApi.mock.calls[0][1]).not.toHaveProperty('timezone')
   })
 
-  it('un ADMIN o DUEÑO manda la ficha como en develop (con la zona horaria)', async () => {
+  // hz:25800c00:D2: manda lo que la persona tocó. Con la ficha completa, un dato que nadie tocó podía escribirse con su valor de antes.
+  it('un ADMIN o DUEÑO que sólo cambia el nombre manda sólo el nombre', async () => {
     putApi.mockClear()
     abrir()
     const user = userEvent.setup()
     await user.type(await screen.findByPlaceholderText('Nombre de la tienda'), ' Norte')
     await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
     await waitFor(() => expect(putApi).toHaveBeenCalledTimes(1))
-    expect(putApi.mock.calls[0][1]).toMatchObject({ name: 'Tienda Norte' })
-    expect(putApi.mock.calls[0][1]).toHaveProperty('timezone')
+    expect(putApi.mock.calls[0][1]).toEqual({ name: 'Tienda Norte' })
   })
 
   // Codex r16 #3: si la zona no viajó (le quitaron venues:manage con la ficha abierta), no sale «Guardaste otra zona horaria».

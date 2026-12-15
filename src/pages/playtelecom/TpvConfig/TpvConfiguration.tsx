@@ -11,7 +11,7 @@
  * Access: ADMIN+ only
  */
 
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -86,6 +86,15 @@ function settingsToState(settings: VenueTpvSettings): ModuleToggleState {
     enableBarcodeScanner: settings.enableBarcodeScanner,
     enableSerializedInventory: settings.enableSerializedInventory,
   }
+}
+
+interface DatosDeLaTienda {
+  name: string
+  address: string
+  city: string
+  state: string
+  zipCode: string
+  timezone: string
 }
 
 export function TpvConfiguration() {
@@ -316,78 +325,60 @@ export function TpvConfiguration() {
   }, [modules, categoriesData, messagesData, venueGoals])
 
   // --- Venue info editing state ---
-  const [venueName, setVenueName] = useState('')
-  const [venueAddress, setVenueAddress] = useState('')
-  const [venueCity, setVenueCity] = useState('')
-  const [venueState, setVenueState] = useState('')
-  const [venueZipCode, setVenueZipCode] = useState('')
-  const [venueTimezone, setVenueTimezone] = useState('America/Mexico_City')
+  // hz:25800c00:D2 (`direccion.md`): se enseña la tienda más lo que la persona va escribiendo, y al guardar viaja sólo eso. Antes se copiaba la
+  // tienda y viajaba la copia entera: si estaba atrasada, guardar el nombre regresaba la dirección de antes.
+  const [cambios, setCambios] = useState<Partial<DatosDeLaTienda>>({})
+  const cambiar = useCallback((nuevos: Partial<DatosDeLaTienda>) => setCambios(previos => ({ ...previos, ...nuevos })), [])
+  const hayCambios = Object.keys(cambios).length > 0
   const [lugar, setLugar] = useState<PlaceDetails | null>(null)
-  const [venueInfoHasChanges, setVenueInfoHasChanges] = useState(false)
-  // hz:25800c00:D2: lo escrito a mano cuenta, y no se sigue mientras Google contesta la sugerencia elegida (ver `onBuscando`).
+  // Lo escrito a mano cuenta, y no se sigue mientras Google contesta la sugerencia elegida (ver `onBuscando`).
   const [buscandoDireccion, setBuscandoDireccion] = useState(false)
-
-  // hz:25800c00:D2: `activeVenue` se queda con los datos de cuando se entró. Tras guardar, la copia fresca llega en `allVenues`: sin ella, al
-  // volver a esta pantalla salía la dirección vieja y el siguiente guardado la volvía a escribir.
+  // `activeVenue` se queda con los datos de cuando se entró; la copia que se relee es `allVenues`.
   const tienda = allVenues?.find(v => v.id === activeVenue?.id) ?? activeVenue
-  const tiendaEnPantalla = useRef<string>()
-  useEffect(() => {
-    if (!tienda) return
-    if (venueInfoHasChanges && tiendaEnPantalla.current === tienda.id) return // una relectura no pisa lo que se está escribiendo
-    tiendaEnPantalla.current = tienda.id
-    setVenueName(tienda.name || '')
-    setVenueAddress(tienda.address || '')
-    setVenueCity(tienda.city || '')
-    setVenueState(tienda.state || '')
-    setVenueZipCode(tienda.zipCode || '')
-    setVenueTimezone(tienda.timezone || 'America/Mexico_City')
-    setLugar(null)
-    setVenueInfoHasChanges(false)
-    // Sólo cuando llega otra copia: con `venueInfoHasChanges` aquí, al guardar regresaría por un momento la de antes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tienda])
+  const ficha: DatosDeLaTienda = {
+    name: tienda?.name || '',
+    address: tienda?.address || '',
+    city: tienda?.city || '',
+    state: tienda?.state || '',
+    zipCode: tienda?.zipCode || '',
+    timezone: tienda?.timezone || 'America/Mexico_City',
+    ...cambios,
+  }
 
   const handleAddressSelect = useCallback(
     (place: PlaceDetails) => {
-      setVenueAddress(place.address)
-      if (place.city) setVenueCity(place.city)
-      if (place.state) setVenueState(place.state)
-      if (place.zipCode) setVenueZipCode(place.zipCode)
       setLugar(place)
-      // hz:a3cf9914:D31 (Codex r1 #3): elegir la dirección no cambia la zona horaria por quien no puede cambiarla.
-      if (place.timezone && canZonaHoraria) setVenueTimezone(place.timezone)
-      setVenueInfoHasChanges(true)
+      cambiar({
+        address: place.address,
+        ...(place.city && { city: place.city }),
+        ...(place.state && { state: place.state }),
+        ...(place.zipCode && { zipCode: place.zipCode }),
+        // hz:a3cf9914:D31 (Codex r1 #3): elegir la dirección no cambia la zona horaria por quien no puede cambiarla.
+        ...(place.timezone && canZonaHoraria && { timezone: place.timezone }),
+      })
     },
-    [canZonaHoraria],
+    [canZonaHoraria, cambiar],
   )
 
   const saveVenueInfoMutation = useMutation({
     mutationFn: async () => {
       if (!venueId) throw new Error('No venue ID')
-      // hz:a3cf9914:D31 (parada tras Codex r14, `direccion.md`): manda la ficha como en develop, pero sólo lo que la persona puede editar:
-      // los datos con «Editar datos de la sucursal» y la zona horaria con venues:manage. Así un GERENTE nunca manda una zona que no puede
-      // cambiar (r1 #3: le daba 403), y lo demás se comporta como hoy en producción.
+      // hz:a3cf9914:D31: de lo que cambió, sólo lo que la persona puede editar: los datos con «Editar datos de la sucursal» y la zona horaria
+      // con venues:manage (r1 #3: a un GERENTE le daba 403).
+      const { timezone, ...datos } = cambios
       const enviado = {
-        ...(canDatosDeLaTienda
-          ? {
-              name: venueName,
-              address: venueAddress,
-              city: venueCity,
-              state: venueState,
-              zipCode: venueZipCode,
-              // La sesión no trae las coordenadas de la tienda: sólo viajan las de la sugerencia que se quedó.
-              ...(lugar && venueAddress.startsWith(lugar.address) ? { latitude: lugar.latitude, longitude: lugar.longitude } : {}),
-            }
-          : {}),
-        ...(canZonaHoraria ? { timezone: venueTimezone } : {}),
+        ...(canDatosDeLaTienda && datos),
+        // Las coordenadas, sólo las de la sugerencia que se quedó.
+        ...(canDatosDeLaTienda && lugar && datos.address?.startsWith(lugar.address) && { latitude: lugar.latitude, longitude: lugar.longitude }),
+        ...(canZonaHoraria && timezone && { timezone }),
       }
       await api.put(`/api/v1/dashboard/venues/${venueId}`, enviado)
       return enviado
     },
     onSuccess: enviado => {
-      setVenueInfoHasChanges(false)
-      // hz:25800c00:D2 (Codex r3): la copia de la sesión toma ya lo guardado. Volver a esta pantalla antes de que llegue la relectura enseñaba lo
-      // de antes, y el siguiente guardado lo volvía a escribir.
+      setCambios({})
+      setLugar(null)
+      // La copia de la sesión toma ya lo guardado: hasta que llegara la relectura se enseñaba lo de antes.
       const conLoGuardado = <V extends { id: string }>(v: V): V => (v.id === venueId ? { ...v, ...enviado } : v)
       queryClient.setQueryData<AuthStatusResponse>(
         AUTH_STATUS_QUERY_KEY,
@@ -549,12 +540,12 @@ export function TpvConfiguration() {
                   </p>
                 </div>
               </div>
-              {venueInfoHasChanges && (
+              {hayCambios && (
                 <Button
                   size="sm"
                   onClick={() => saveVenueInfoMutation.mutate()}
                   disabled={
-                    saveVenueInfoMutation.isPending || buscandoDireccion || !venueName.trim() || (!canDatosDeLaTienda && !canZonaHoraria)
+                    saveVenueInfoMutation.isPending || buscandoDireccion || !ficha.name.trim() || (!canDatosDeLaTienda && !canZonaHoraria)
                   }
                 >
                   {saveVenueInfoMutation.isPending ? (
@@ -578,11 +569,8 @@ export function TpvConfiguration() {
                 <div className="space-y-1.5">
                   <Label className="text-sm font-medium">{t('playtelecom:tpvConfig.venueInfo.name', { defaultValue: 'Nombre' })}</Label>
                   <Input
-                    value={venueName}
-                    onChange={e => {
-                      setVenueName(e.target.value)
-                      setVenueInfoHasChanges(true)
-                    }}
+                    value={ficha.name}
+                    onChange={e => cambiar({ name: e.target.value })}
                     placeholder="Nombre de la tienda"
                   />
                 </div>
@@ -594,18 +582,15 @@ export function TpvConfiguration() {
                     {t('playtelecom:tpvConfig.venueInfo.address', { defaultValue: 'Direccion' })}
                   </Label>
                   <AddressAutocomplete
-                    value={venueAddress}
+                    value={ficha.address}
                     onAddressSelect={handleAddressSelect}
-                    onTextChange={texto => {
-                      setVenueAddress(texto)
-                      setVenueInfoHasChanges(true)
-                    }}
+                    onTextChange={address => cambiar({ address })}
                     onBuscando={setBuscandoDireccion}
                     placeholder="Buscar direccion..."
                     disabled={!canDatosDeLaTienda || saveVenueInfoMutation.isPending}
                   />
-                  {(venueCity || venueState || venueZipCode) && (
-                    <p className="text-xs text-muted-foreground pl-1">{[venueCity, venueState, venueZipCode].filter(Boolean).join(', ')}</p>
+                  {(ficha.city || ficha.state || ficha.zipCode) && (
+                    <p className="text-xs text-muted-foreground pl-1">{[ficha.city, ficha.state, ficha.zipCode].filter(Boolean).join(', ')}</p>
                   )}
                 </div>
               </fieldset>
@@ -617,12 +602,9 @@ export function TpvConfiguration() {
                   {t('playtelecom:tpvConfig.venueInfo.timezone', { defaultValue: 'Zona horaria' })}
                 </Label>
                 <TimezoneCombobox
-                  value={venueTimezone}
+                  value={ficha.timezone}
                   disabled={!canZonaHoraria || saveVenueInfoMutation.isPending}
-                  onValueChange={tz => {
-                    setVenueTimezone(tz)
-                    setVenueInfoHasChanges(true)
-                  }}
+                  onValueChange={timezone => cambiar({ timezone })}
                 />
               </div>
             </div>

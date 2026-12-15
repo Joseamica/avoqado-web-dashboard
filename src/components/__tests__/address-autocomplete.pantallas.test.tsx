@@ -1,6 +1,6 @@
 // hz:25800c00:D2: en las pantallas que piden una dirección, lo tecleado a mano cuenta como escrito, y mientras Google contesta la sugerencia
 // elegida no se puede seguir (viajaría el pedazo tecleado). Campo real; sólo se finge Google.
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -26,16 +26,24 @@ const h = vi.hoisted(() => ({
   auth: {
     user: { id: 'u1', role: 'OWNER', email: 'prueba@avoqado.io' },
     activeVenue: { id: 'v1', name: 'Tienda', slug: 'tienda', address: 'Centro 1', city: 'Puebla', state: 'Puebla', zipCode: '72000' },
-    /** La copia fresca: se relee al guardar. `activeVenue` se queda con la de cuando se entró. */
-    allVenues: [] as object[],
   },
-  sesion: vi.fn(async () => ({})),
+  /** `GET /auth/status`: la copia que se relee al guardar. `activeVenue` se queda con la de cuando se entró. */
+  sesion: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/hooks/use-google-maps', () => ({ useGoogleMaps: () => ({ isLoaded: true }) }))
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => h.auth }))
+vi.mock('@/context/AuthContext', async () => {
+  const { useQuery } = await import('@tanstack/react-query')
+  const { AUTH_STATUS_QUERY_KEY } = await import('@/services/auth.service')
+  return {
+    useAuth: () => {
+      const { data } = useQuery<any>({ queryKey: AUTH_STATUS_QUERY_KEY, queryFn: h.sesion })
+      return { ...h.auth, allVenues: data?.allVenues ?? [] }
+    },
+  }
+})
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'tienda', venue: h.auth.activeVenue }) }))
 vi.mock('@/firebase', () => ({ storage: {}, buildStoragePath: (p: string) => p }))
@@ -105,26 +113,23 @@ const lugarDeGoogle = [
   },
 ]
 
+const sesionCon = (tienda: object) => ({ authenticated: true, user: { venues: [tienda] }, allVenues: [tienda, { id: 'v2' }] })
+const nuncaContesta = () => new Promise(() => {})
+
 const onNext = vi.fn()
 beforeEach(() => {
   for (const f of [h.geocode, h.toast, onNext]) f.mockReset()
-  h.auth.allVenues = []
-  h.sesion.mockReset().mockResolvedValue({})
+  h.sesion.mockReset().mockResolvedValue(sesionCon(h.auth.activeVenue))
   h.post.mockClear()
   h.put.mockClear()
 })
 
-const Sesion = () => {
-  useQuery({ queryKey: AUTH_STATUS_QUERY_KEY, queryFn: h.sesion })
-  return null
-}
 let qc: QueryClient
 beforeEach(() => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
 })
 const Envuelto = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={qc}>
-    <Sesion />
     <MemoryRouter initialEntries={['/wl/venues/tienda/tpv-config']}>{children}</MemoryRouter>
   </QueryClientProvider>
 )
@@ -289,7 +294,7 @@ it('configuración de terminales: escribir «local 3» no borra la ciudad, el es
   await userEvent.type(screen.getByPlaceholderText('Buscar direccion...'), ', local 3')
   await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
   await waitFor(() => expect(h.put).toHaveBeenCalled())
-  expect(h.put.mock.lastCall![1]).toMatchObject({ address: 'Centro 1, local 3', city: 'Puebla', state: 'Puebla', zipCode: '72000' })
+  expect(h.put.mock.lastCall![1]).toEqual({ address: 'Centro 1, local 3' })
 })
 
 it('configuración de terminales: mientras guarda no se edita (se perdía lo corregido con «guardada» en pantalla)', async () => {
@@ -301,47 +306,56 @@ it('configuración de terminales: mientras guarda no se edita (se perdía lo cor
   await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
   await waitFor(() => expect(direccion).toBeDisabled())
   expect(screen.getByPlaceholderText('Nombre de la tienda')).toBeDisabled()
-  h.sesion.mockImplementation(() => new Promise(() => {})) // la relectura nunca contesta: no puede dejar la ficha apagada
+  h.sesion.mockImplementation(nuncaContesta) // la relectura no puede dejar la ficha apagada
   await act(async () => responder({ data: {} }))
   await waitFor(() => expect(direccion).toBeEnabled())
   expect(direccion).toHaveValue('Centro 1, local 3')
 })
 
-it('configuración de terminales: al volver enseña lo guardado, no la copia de cuando se entró', async () => {
-  h.auth.allVenues = [{ ...h.auth.activeVenue, address: 'Centro 1, local 3' }]
+it('configuración de terminales: enseña la copia fresca, no la de cuando se entró', async () => {
+  h.sesion.mockResolvedValue(sesionCon({ ...h.auth.activeVenue, address: 'Centro 1, local 3' }))
   await pantallas[3].abrir()
-  expect(screen.getByPlaceholderText('Buscar direccion...')).toHaveValue('Centro 1, local 3')
+  await waitFor(() => expect(screen.getByPlaceholderText('Buscar direccion...')).toHaveValue('Centro 1, local 3'))
 })
 
 it('configuración de terminales: al confirmar el guardado, la copia de la sesión ya trae lo nuevo aunque la relectura no llegue', async () => {
-  h.sesion.mockResolvedValueOnce({
-    authenticated: true,
-    user: { venues: [{ ...h.auth.activeVenue }] },
-    allVenues: [{ ...h.auth.activeVenue }, { id: 'v2' }],
-  })
   await pantallas[3].abrir()
   await waitFor(() => expect(qc.getQueryData(AUTH_STATUS_QUERY_KEY)).toBeTruthy())
-  h.sesion.mockImplementation(() => new Promise(() => {}))
+  h.sesion.mockImplementation(nuncaContesta)
   await userEvent.type(screen.getByPlaceholderText('Buscar direccion...'), ', local 3')
   await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
-  const copia = { id: 'v1', address: 'Centro 1, local 3', zipCode: '72000' }
   await waitFor(() =>
-    expect(qc.getQueryData(AUTH_STATUS_QUERY_KEY)).toMatchObject({
-      authenticated: true,
-      user: { venues: [copia] },
-      allVenues: [copia, { id: 'v2' }],
-    }),
+    expect(qc.getQueryData(AUTH_STATUS_QUERY_KEY)).toEqual(sesionCon({ ...h.auth.activeVenue, address: 'Centro 1, local 3' })),
   )
 })
 
 it('configuración de terminales: una relectura no pisa lo que se está escribiendo', async () => {
-  h.auth.allVenues = [{ ...h.auth.activeVenue }]
-  const { rerender } = render(<TpvConfiguration />, { wrapper: Envuelto })
+  await pantallas[3].abrir()
   await userEvent.type(screen.getByPlaceholderText('Buscar direccion...'), ', local 3')
-  h.auth.allVenues = [{ ...h.auth.activeVenue, phone: '5512345678' }]
-  rerender(<TpvConfiguration />)
+  act(() => void qc.setQueryData(AUTH_STATUS_QUERY_KEY, sesionCon({ ...h.auth.activeVenue, phone: '5512345678' })))
   expect(screen.getByPlaceholderText('Buscar direccion...')).toHaveValue('Centro 1, local 3')
   expect(screen.getByRole('button', { name: 'common:saveChanges' })).toBeEnabled()
+})
+
+it('configuración de terminales: sólo viaja lo que se tocó; salir y volver a medio guardado no regresa la dirección de antes', async () => {
+  let confirmar = (_: { data: object }) => {}
+  h.put.mockImplementationOnce(() => new Promise(ok => (confirmar = ok)))
+  const { unmount } = render(<TpvConfiguration />, { wrapper: Envuelto })
+  await userEvent.type(screen.getByPlaceholderText('Buscar direccion...'), ', local 3')
+  await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+  expect(h.put.mock.lastCall![1]).toEqual({ address: 'Centro 1, local 3' })
+
+  // Sale, vuelve y empieza a cambiar el nombre ANTES de que el SERVIDOR confirme la dirección.
+  h.sesion.mockImplementation(nuncaContesta)
+  unmount()
+  render(<TpvConfiguration />, { wrapper: Envuelto })
+  await userEvent.type(screen.getByPlaceholderText('Nombre de la tienda'), ' Norte')
+  await act(async () => confirmar({ data: {} }))
+  await waitFor(() => expect(screen.getByPlaceholderText('Buscar direccion...')).toHaveValue('Centro 1, local 3'))
+  expect(screen.getByPlaceholderText('Nombre de la tienda')).toHaveValue('Tienda Norte')
+  await userEvent.click(screen.getByRole('button', { name: 'common:saveChanges' }))
+  await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+  expect(h.put.mock.lastCall![1]).toEqual({ name: 'Tienda Norte' })
 })
 
 it('configuración de terminales: la ubicación sólo viaja con una sugerencia elegida (la sesión no la trae: iba null y la borraba)', async () => {
@@ -366,7 +380,8 @@ it('configuración de terminales: la ubicación sólo viaja con una sugerencia e
 
 describe('compra de terminal, «Dirección de envío»', () => {
   it('regresar a corregir no repone el domicilio precargado', async () => {
-    const { container } = render(<TerminalPurchaseWizard open onOpenChange={() => {}} onSuccess={() => {}} />, { wrapper: Envuelto })
+    render(<TerminalPurchaseWizard open onOpenChange={() => {}} onSuccess={() => {}} />, { wrapper: Envuelto })
+    const regresar = () => userEvent.click(screen.getByRole('button', { name: 'back' }))
     const seguir = () => userEvent.click(document.querySelector('[data-tour=tpv-wizard-next]')!)
     const campo = () => screen.getByPlaceholderText('purchaseWizard.step2.addressPlaceholder')
     await userEvent.click(document.querySelector('[data-tour^=tpv-cart-add-]')!)
@@ -376,12 +391,19 @@ describe('compra de terminal, «Dirección de envío»', () => {
     await userEvent.type(screen.getByPlaceholderText('purchaseWizard.step2.contactEmailPlaceholder'), 'prueba@avoqado.io')
     await userEvent.type(screen.getByPlaceholderText('purchaseWizard.step2.contactPhonePlaceholder'), '5512345678')
     await userEvent.type(campo(), ', local 3')
+
+    // Al carrito, antes de haber seguido…
+    await regresar()
     await seguir()
-    await waitFor(() => expect(screen.queryByPlaceholderText('purchaseWizard.step2.addressPlaceholder')).toBeNull())
-    await userEvent.click(screen.getByRole('button', { name: /back|previous|atr/i }))
     await act(() => new Promise(r => setTimeout(r, 30)))
     expect(campo()).toHaveValue('Centro 1, local 3')
-    expect(container).toBeTruthy()
+
+    // …y desde el pago.
+    await seguir()
+    await waitFor(() => expect(screen.queryByPlaceholderText('purchaseWizard.step2.addressPlaceholder')).toBeNull())
+    await regresar()
+    await act(() => new Promise(r => setTimeout(r, 30)))
+    expect(campo()).toHaveValue('Centro 1, local 3')
   })
 
   const buscando = vi.fn()
