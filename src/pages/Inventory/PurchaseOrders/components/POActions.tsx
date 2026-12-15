@@ -418,9 +418,16 @@ export function POActions({
                   {t('actions.delete')}
                 </DropdownMenuItem>
               ) : puedeCerrarLoQueFalta(purchaseOrder) ? (
-                // hz:5e629f81:D1 · Con mercancía ya recibida no se cancela (el SERVIDOR lo niega): se cierra lo que falta.
-                <DropdownMenuItem onClick={() => setShowCerrarDialog(true)} disabled={isLoading} data-tour="po-close-remaining">
+                // hz:5e629f81:D1 · Con mercancía ya recibida no se cancela (el SERVIDOR lo niega): se cierra lo que falta. Con una
+                // recepción capturada sin guardar, primero «Guardar»: la ventana cerraría lo que sí llegó (Codex r3 #3).
+                <DropdownMenuItem
+                  onClick={() => setShowCerrarDialog(true)}
+                  disabled={isLoading || hasUnsavedChanges}
+                  data-tour="po-close-remaining"
+                  className="flex-col items-start"
+                >
                   {t('actions.closeRemaining')}
+                  {hasUnsavedChanges && <span className="text-xs text-muted-foreground">{t('actions.closeRemainingSaveFirst')}</span>}
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem onClick={() => setShowCancelDialog(true)} disabled={isLoading} className="text-destructive">

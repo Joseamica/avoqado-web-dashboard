@@ -24,17 +24,18 @@ import {
 type Renglon = VistaPreviaDelCierre['renglones'][number]
 type Respuesta = { status?: number; data?: { code?: string; message?: string } }
 
-// Mismo criterio que `pendientesDe` del SERVIDOR (cerrarLoQueFalta.ts): si no coinciden, la vista previa da 409.
+// Mismo criterio que el SERVIDOR (cerrarLoQueFalta.ts): si no coinciden, la vista previa da 409. Lo pendiente se elige; lo ya
+// descartado («Dañado», «No se tramitará») se cierra siempre (Codex r3 #2): así la cabecera dice lo mismo que la ficha.
 const esDescartado = (i: PurchaseOrderItem) =>
   (i.receiveStatus === PurchaseOrderItemStatus.DAMAGED || i.receiveStatus === PurchaseOrderItemStatus.NOT_PROCESSED) &&
   Number(i.quantityOrdered) > Number(i.quantityReceived)
-const sePuedeCerrar = (i: PurchaseOrderItem) =>
-  esDescartado(i) ||
-  ((i.receiveStatus === PurchaseOrderItemStatus.PENDING || i.receiveStatus === PurchaseOrderItemStatus.RECEIVED) &&
-    Number(i.quantityReceived) < Number(i.quantityOrdered))
+const esPendiente = (i: PurchaseOrderItem) =>
+  (i.receiveStatus === PurchaseOrderItemStatus.PENDING || i.receiveStatus === PurchaseOrderItemStatus.RECEIVED) &&
+  Number(i.quantityReceived) < Number(i.quantityOrdered)
 
 const CAMBIO_LA_ORDEN = ['PURCHASE_ORDER_CHANGED', 'PURCHASE_ORDER_ITEM_NOT_PENDING', 'PURCHASE_ORDER_OPERATION_CONFLICT']
 const cambioLaOrden = (response?: Respuesta) => response?.status === 409 && CAMBIO_LA_ORDEN.includes(response.data?.code ?? '')
+const nadaQueCerrar = (response?: Respuesta) => response?.status === 400 && response.data?.code === 'PURCHASE_ORDER_NOTHING_TO_CLOSE'
 const mensajeDelServidor = (response?: Respuesta) =>
   response?.status && response.status >= 400 && response.status < 500 ? response.data?.message?.trim() || undefined : undefined
 
@@ -52,10 +53,11 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
   const candado = useCandado()
   const releerLaOrden = () => queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, order.id] })
 
-  const renglones = useMemo(() => order.items.filter(sePuedeCerrar), [order.items])
+  const pendientes = useMemo(() => order.items.filter(esPendiente), [order.items])
+  const descartados = useMemo(() => order.items.filter(esDescartado), [order.items])
   // Se guarda lo DESMARCADO: un renglón que deja de poderse cerrar (la orden se releyó) sale solo de lo elegido.
   const [desmarcados, setDesmarcados] = useState<Set<string>>(() => new Set())
-  const elegidos = renglones
+  const elegidos = pendientes
     .filter(i => !desmarcados.has(i.id))
     .map(i => i.id)
     .sort()
@@ -80,7 +82,9 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
         if (!vista?.version || !Array.isArray(vista.itemIds) || !Array.isArray(vista.renglones)) throw new Error('Vista previa inesperada')
         return vista
       } catch (error) {
-        if (cambioLaOrden((error as { response?: Respuesta }).response)) void releerLaOrden()
+        const response = (error as { response?: Respuesta }).response
+        if (nadaQueCerrar(response)) sinNadaQueCerrar(response)
+        else if (cambioLaOrden(response)) void releerLaOrden()
         throw error
       }
     },
@@ -107,9 +111,17 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
     onClose()
   }
 
+  // La orden ya no tiene nada que cerrar (otra persona terminó de recibirla, Codex r3 #5): repetir no serviría.
+  function sinNadaQueCerrar(response?: Respuesta) {
+    toast({ description: mensajeDelServidor(response) ?? t('closeRemaining.error'), variant: 'destructive' })
+    void releerLaOrden()
+    onClose()
+  }
+
   const alFallar = (error: unknown, body: CerrarLoQueFaltaBody, vistaVista: VistaPreviaDelCierre) => {
     if (guardadoSinConfirmar(error)) return setEnDuda({ body, vista: vistaVista })
     const response = (error as { response?: Respuesta }).response
+    if (nadaQueCerrar(response)) return sinNadaQueCerrar(response)
     toast({ description: mensajeDelServidor(response) ?? t('closeRemaining.error'), variant: 'destructive' })
     if (cambioLaOrden(response)) {
       // No se cerró: casillas libres, la orden al día, número nuevo (y con él, vista previa nueva).
@@ -162,9 +174,9 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
     return partes.join(' · ')
   }
 
+  // Con el cierre en camino o en duda no se sale: el número y el cuerpo para repetirlo viven en esta ventana (Codex r3 #4).
   const salir = () => {
-    if (enDuda) void releerLaOrden() // que la ficha diga si el cierre sí entró
-    onClose()
+    if (!bloqueado) onClose()
   }
 
   return (
@@ -180,7 +192,7 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
           </p>
         )}
         <div className="max-h-80 space-y-1 overflow-y-auto">
-          {renglones.map(item => (
+          {pendientes.map(item => (
             <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-md p-2 hover:bg-muted/50">
               <Checkbox
                 className="mt-0.5"
@@ -192,7 +204,16 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
               <span className="text-sm">{linea(item, marcado(item.id) ? vista?.renglones.find(r => r.id === item.id) : undefined)}</span>
             </label>
           ))}
+          {descartados.map(item => (
+            <p key={item.id} className="py-2 pl-9 pr-2 text-sm">
+              {linea(
+                item,
+                vista?.renglones.find(r => r.id === item.id),
+              )}
+            </p>
+          ))}
         </div>
+        {descartados.length > 0 && <p className="text-xs text-muted-foreground">{t('closeRemaining.discardedNote')}</p>}
         <div className="min-h-6 text-sm font-medium">
           {calculando ? (
             <span className="text-muted-foreground">{t('closeRemaining.calculating')}</span>
@@ -208,7 +229,7 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
           ) : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={salir}>
+          <Button variant="outline" onClick={salir} disabled={bloqueado}>
             {t('common:cancel')}
           </Button>
           <Button

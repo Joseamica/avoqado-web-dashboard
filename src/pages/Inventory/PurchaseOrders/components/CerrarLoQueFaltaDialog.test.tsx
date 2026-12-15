@@ -101,7 +101,8 @@ const vista = (itemIds: string[], totalDespues = 354.96, version = '2026-12-14T1
     vistaPrevia: {
       version,
       itemIds,
-      renglones: itemIds.map(id => filas[id]),
+      // El SERVIDOR cierra siempre lo ya descartado: viene en la vista previa aunque no vaya en itemIds (Codex r3 #2).
+      renglones: [...itemIds.map(id => filas[id]), filas['c-leche']],
       totalAntes: 510.4,
       totalDespues,
       subtotalDespues: 306,
@@ -128,6 +129,8 @@ function montar(responder: (cuerpo: Cuerpo) => Promise<unknown>) {
 }
 const casilla = (nombre: string) => screen.getByRole('checkbox', { name: nombre })
 const boton = () => screen.getByRole('button', { name: 'Cerrar lo que falta' })
+const NOTA_DESCARTADOS =
+  'Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total. Si lo vas a corregir, hazlo antes de cerrar.'
 
 it('pinta lo de la vista previa: cada renglón, lo que se cierra y el total de la orden', async () => {
   const { previas } = montar(async c => vista(c.itemIds))
@@ -139,7 +142,10 @@ it('pinta lo de la vista previa: cada renglón, lo que se cierra y el total de l
   expect(screen.getByText('Azúcar · no llegó nada · se cierran 5 kg · −$100.00')).toBeVisible()
   expect(screen.getByText('Leche · Dañado · no se paga · −$100.00')).toBeVisible()
   expect(screen.queryByText(/Huevo/)).toBeNull() // ya llegó todo: no hay nada que cerrar
-  expect(previas()).toEqual([{ itemIds: ['a-harina', 'b-azucar', 'c-leche'], version: orden.updatedAt, dryRun: true }])
+  // Lo ya descartado no se elige: va siempre, sin casilla, y la ventana lo dice (Codex r3 #2).
+  expect(screen.queryByRole('checkbox', { name: 'Leche' })).toBeNull()
+  expect(screen.getByText(NOTA_DESCARTADOS)).toBeVisible()
+  expect(previas()).toEqual([{ itemIds: ['a-harina', 'b-azucar'], version: orden.updatedAt, dryRun: true }])
   expect(boton()).toBeEnabled()
 })
 
@@ -148,7 +154,7 @@ it('mientras llega la vista previa dice «Calculando…» y el botón está apag
   montar(() => new Promise(resolve => (responder = resolve)))
   expect(screen.getByText('Calculando…')).toBeVisible()
   expect(boton()).toBeDisabled()
-  await act(async () => responder(vista(['a-harina', 'b-azucar', 'c-leche'])))
+  await act(async () => responder(vista(['a-harina', 'b-azucar'])))
   expect(await screen.findByText('Total de la orden: $510.40 → $354.96')).toBeVisible()
   expect(boton()).toBeEnabled()
 })
@@ -156,28 +162,29 @@ it('mientras llega la vista previa dice «Calculando…» y el botón está apag
 it('desmarcar espera 300 ms sin cambios, pide otra vista previa, y la respuesta vieja que llega tarde no pisa la nueva', async () => {
   let responderLaVieja: (v: unknown) => void = () => {}
   const { previas } = montar(c =>
-    c.itemIds.length === 3 ? new Promise(resolve => (responderLaVieja = resolve)) : Promise.resolve(vista(c.itemIds, 254.96)),
+    c.itemIds.length === 2 ? new Promise(resolve => (responderLaVieja = resolve)) : Promise.resolve(vista(c.itemIds, 254.96)),
   )
-  fireEvent.click(casilla('Leche'))
+  fireEvent.click(casilla('Azúcar'))
+  fireEvent.click(casilla('Azúcar'))
   fireEvent.click(casilla('Azúcar'))
   expect(previas()).toHaveLength(1) // todavía dentro de los 300 ms
   expect(boton()).toBeDisabled()
   expect(await screen.findByText('Total de la orden: $510.40 → $254.96')).toBeVisible()
-  expect(previas()).toHaveLength(2) // una sola por las dos casillas
+  expect(previas()).toHaveLength(2) // una sola por los tres toques
   expect(previas()[1].itemIds).toEqual(['a-harina'])
-  // Desmarcado: sin la línea de dinero.
-  expect(screen.getByText('Leche · Dañado · no se paga')).toBeVisible()
+  // Desmarcado: sin la línea de dinero. Lo descartado sigue con la suya.
   expect(screen.getByText('Azúcar · no llegó nada')).toBeVisible()
+  expect(screen.getByText('Leche · Dañado · no se paga · −$100.00')).toBeVisible()
 
-  await act(async () => responderLaVieja(vista(['a-harina', 'b-azucar', 'c-leche'], 999.99)))
+  await act(async () => responderLaVieja(vista(['a-harina', 'b-azucar'], 999.99)))
   expect(screen.getByText('Total de la orden: $510.40 → $254.96')).toBeVisible()
   expect(screen.queryByText(/\$999\.99/)).toBeNull()
 })
 
-it('sin ninguna casilla, el botón se apaga y no pide vista previa', async () => {
+it('sin ningún pendiente marcado, el botón se apaga y no pide vista previa (aunque haya algo descartado)', async () => {
   const { previas } = montar(async c => vista(c.itemIds))
   await screen.findByText('Total de la orden: $510.40 → $354.96')
-  ;['Harina', 'Azúcar', 'Leche'].forEach(n => fireEvent.click(casilla(n)))
+  ;['Harina', 'Azúcar'].forEach(n => fireEvent.click(casilla(n)))
   await new Promise(r => setTimeout(r, 400))
   expect(previas()).toHaveLength(1)
   expect(boton()).toBeDisabled()
@@ -194,12 +201,12 @@ it('red caída: avisa, apaga las casillas y el reintento manda el MISMO cuerpo (
   fireEvent.click(boton())
   expect(await screen.findByText('No se pudo confirmar el cierre. Vuelve a intentar.')).toBeVisible()
   expect(casilla('Harina')).toBeDisabled()
-  expect(casilla('Leche')).toBeDisabled()
+  expect(casilla('Azúcar')).toBeDisabled()
 
   fireEvent.click(screen.getByRole('button', { name: 'Volver a intentar' }))
   await waitFor(() => expect(cierres()).toHaveLength(2))
   const [primero, segundo] = cierres()
-  expect(primero).toMatchObject({ itemIds: ['a-harina', 'b-azucar', 'c-leche'], version: '2026-12-14T10:00:05.000Z' })
+  expect(primero).toMatchObject({ itemIds: ['a-harina', 'b-azucar'], version: '2026-12-14T10:00:05.000Z' })
   expect(primero.operationId).toMatch(/^[0-9a-f-]{36}$/)
   expect(segundo).toEqual(primero)
 })
@@ -244,3 +251,50 @@ it('éxito: avisa el total nuevo, pone al día la orden, la lista y sus facturas
     expect(invalidar).toHaveBeenCalledWith({ queryKey })
   }
 })
+
+// Codex r3 #4: salir con el cierre en camino o en duda perdía el número y el cuerpo con que se puede repetir.
+it.each(['en camino', 'en duda'])('con el cierre %s, la ventana no se cierra: «Cancelar» apagado y Escape no la cierra', async caso => {
+  const { onClose } = montar(c =>
+    c.dryRun
+      ? Promise.resolve(vista(c.itemIds))
+      : caso === 'en camino'
+        ? new Promise(() => {})
+        : Promise.reject(new AxiosError('Network Error')),
+  )
+  await screen.findByText('Total de la orden: $510.40 → $354.96')
+  fireEvent.click(boton())
+  if (caso === 'en duda') await screen.findByText('No se pudo confirmar el cierre. Vuelve a intentar.')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled())
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  expect(onClose).not.toHaveBeenCalled()
+  expect(screen.getByRole('dialog')).toBeVisible()
+})
+
+it('sin nada en camino, «Cancelar» y Escape sí la cierran', async () => {
+  const { onClose } = montar(async c => vista(c.itemIds))
+  await screen.findByText('Total de la orden: $510.40 → $354.96')
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+// Codex r3 #5: la orden ya no tiene nada que cerrar (otra persona terminó de recibirla): «Volver a intentar» no serviría.
+it.each(['la vista previa', 'el cierre'])(
+  '400 «nada que cerrar» en %s: avisa con el texto del SERVIDOR, relee la orden y cierra la ventana',
+  async donde => {
+    const nada = Object.assign(new AxiosError('Bad Request'), {
+      response: { status: 400, data: { code: 'PURCHASE_ORDER_NOTHING_TO_CLOSE', message: 'Esta orden ya no tiene nada que cerrar.' } },
+    })
+    const { onClose, invalidar } = montar(async c => {
+      if (c.dryRun && donde === 'la vista previa') throw nada
+      if (c.dryRun) return vista(c.itemIds)
+      throw nada
+    })
+    if (donde === 'el cierre') {
+      await screen.findByText('Total de la orden: $510.40 → $354.96')
+      fireEvent.click(boton())
+    }
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(toast).toHaveBeenCalledWith({ description: 'Esta orden ya no tiene nada que cerrar.', variant: 'destructive' })
+    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['purchase-order', 'venue', 'po'] })
+  },
+)

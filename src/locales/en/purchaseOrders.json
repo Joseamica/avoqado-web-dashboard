@@ -316,7 +316,8 @@
     "receiveUnknownTitle": "We couldn't confirm it was saved",
     "receiveUnknown": "Here's the order as it is now: check «Received». If what you entered isn't there, enter it again; it won't be counted twice.",
     "receiveUnknownNoReload": "We also couldn't load the order. When you're back online, reload the page and check «Received»; if what you entered isn't there, enter it again. It won't be counted twice.",
-    "closeRemaining": "Close what is missing"
+    "closeRemaining": "Close what is missing",
+    "closeRemainingSaveFirst": "Save what you entered first"
   },
   "items": {
     "count_one": "{{count}} item",
@@ -583,6 +584,7 @@
     "unconfirmed": "Couldn't confirm the closing. Try again.",
     "error": "Couldn't close what is missing.",
     "done": "Done: the order now totals {{total}}.",
-    "closedColumn": "Closed quantity"
+    "closedColumn": "Closed quantity",
+    "discardedNote": "Anything marked Damaged or Won't be processed is closed too and stops counting in the total. If you're going to correct it, do it before closing."
   }
 }

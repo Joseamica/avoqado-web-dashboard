@@ -31,3 +31,32 @@ it('la precarga se salta los renglones con lo pedido en 0', async () => {
   await waitFor(() => expect(generar).toHaveBeenCalled())
   expect(generar.mock.calls[0][2].items).toEqual([{ itemId: 'r2', quantity: 3 }])
 })
+
+// Codex r3 #7: el diálogo vive montado en la ficha; si la orden cambió (se cerró lo que falta) entre aperturas, la selección se
+// vuelve a armar con la orden vigente al abrir, no con la que había al montarse.
+it('al volver a abrirse, la selección sale de la orden vigente', async () => {
+  const generar = vi.spyOn(purchaseOrderService, 'generateLabels').mockResolvedValue({ blob: new Blob(), totalLabels: 9 })
+  URL.createObjectURL = vi.fn(() => 'blob:x')
+  URL.revokeObjectURL = vi.fn()
+  const orden = (harina: string, azucar: string) =>
+    ({
+      id: 'po',
+      orderNumber: 'OC-1',
+      items: [
+        { id: 'r1', quantityOrdered: harina, rawMaterial: { id: 'm1', name: 'Harina' } },
+        { id: 'r2', quantityOrdered: azucar, rawMaterial: { id: 'm2', name: 'Azúcar' } },
+      ],
+    }) as unknown as PurchaseOrder
+  const montar = (order: PurchaseOrder, open: boolean) => (
+    <QueryClientProvider client={client}>
+      <LabelPrintDialog open={open} onOpenChange={() => {}} purchaseOrder={order} venueId="venue" />
+    </QueryClientProvider>
+  )
+  const client = new QueryClient()
+  const { rerender } = render(montar(orden('10', '5'), false))
+  rerender(montar(orden('9', '0'), true))
+  expect(screen.getByText('labels.totalLabels', { exact: false }).textContent).toBe('labels.totalLabels: 9')
+  fireEvent.click(screen.getByRole('button', { name: 'labels.createLabels' }))
+  await waitFor(() => expect(generar).toHaveBeenCalled())
+  expect(generar.mock.calls[0][2].items).toEqual([{ itemId: 'r1', quantity: 9 }])
+})

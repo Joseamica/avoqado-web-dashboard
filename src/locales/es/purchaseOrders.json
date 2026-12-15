@@ -316,7 +316,8 @@
     "receiveUnknownTitle": "No supimos si se guardó",
     "receiveUnknown": "Así quedó la orden: revisa «Recibido». Si no aparece lo que capturaste, vuelve a capturarlo; no se suma dos veces.",
     "receiveUnknownNoReload": "Tampoco se pudo cargar cómo quedó la orden. Cuando vuelva la conexión, recarga la página y revisa «Recibido»; si no aparece lo que capturaste, vuelve a capturarlo. No se suma dos veces.",
-    "closeRemaining": "Cerrar lo que falta"
+    "closeRemaining": "Cerrar lo que falta",
+    "closeRemainingSaveFirst": "Guarda primero lo que capturaste"
   },
   "items": {
     "count_one": "{{count}} renglón",
@@ -583,6 +584,7 @@
     "unconfirmed": "No se pudo confirmar el cierre. Vuelve a intentar.",
     "error": "No se pudo cerrar lo que falta.",
     "done": "Listo: la orden quedó en {{total}}.",
-    "closedColumn": "Cantidad cerrada"
+    "closedColumn": "Cantidad cerrada",
+    "discardedNote": "Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total. Si lo vas a corregir, hazlo antes de cerrar."
   }
 }
