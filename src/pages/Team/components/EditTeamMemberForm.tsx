@@ -128,6 +128,8 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
         description: errorMessage,
         variant: 'destructive',
       })
+      // Plan lleno: no se prendió. El interruptor regresa a como está guardado, para no decir «puede acceder» (hz:4f44541a:D15).
+      if (error.response?.data?.code === 'SEAT_CAP_REACHED') setIsActive(teamMember.active)
     },
   })
 

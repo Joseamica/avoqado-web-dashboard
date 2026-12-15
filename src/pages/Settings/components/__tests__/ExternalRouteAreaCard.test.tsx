@@ -243,4 +243,14 @@ describe('ExternalRouteAreaCard — el switch maestro de la ruta de cobro extern
 
     expect(screen.queryByText(SKU_HINT)).not.toBeInTheDocument()
   })
+
+  it('dice que el inventario del área baja al emitir, sólo con la caja externa encendida (hz:090f52b0:D3)', () => {
+    const INVENTORY_HINT = /El inventario de esta área baja al emitir el vale/
+    const { unmount } = renderCard(AREA_EXTERNAL_MANUAL)
+    expect(screen.getByText(INVENTORY_HINT)).toBeInTheDocument()
+    unmount()
+
+    renderCard(AREA_AVOQADO)
+    expect(screen.queryByText(INVENTORY_HINT)).not.toBeInTheDocument()
+  })
 })

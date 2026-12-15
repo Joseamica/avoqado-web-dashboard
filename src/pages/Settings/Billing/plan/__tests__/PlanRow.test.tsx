@@ -35,6 +35,7 @@ const props = (over: Partial<PlanRowProps> = {}): PlanRowProps => ({
   interval: 'monthly',
   onIntervalChange: vi.fn(),
   canManage: true,
+  canCard: true,
   busy: false,
   onCancel: vi.fn(),
   onReactivate: vi.fn(),

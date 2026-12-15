@@ -65,6 +65,7 @@ const baseProps = (over: Partial<SelectionSummaryProps> = {}): SelectionSummaryP
   model: model(),
   seatRule: 'CHOOSE',
   canManage: true,
+  canCard: true,
   busy: false,
   error: null,
   onReview: vi.fn(),
@@ -77,6 +78,7 @@ const renderSummary = (over: Partial<SelectionSummaryProps> = {}) => {
     model: model(),
     seatRule: 'CHOOSE',
     canManage: true,
+    canCard: true,
     busy: false,
     error: null,
     onReview: vi.fn(),
@@ -161,6 +163,7 @@ describe('SelectionSummary', () => {
           model: model({ operation: { kind: 'NONE' }, lines: [], monthlyTotal: null, hint: null }),
           seatRule: 'CHOOSE',
           canManage: true,
+          canCard: true,
           busy: false,
           error: null,
           onReview: vi.fn(),
@@ -176,6 +179,7 @@ describe('SelectionSummary', () => {
           model: model({ tooMany: true }),
           seatRule: 'CHOOSE',
           canManage: true,
+          canCard: true,
           busy: false,
           error: null,
           onReview: vi.fn(),
@@ -191,6 +195,7 @@ describe('SelectionSummary', () => {
           model: model(),
           seatRule: 'CHOOSE',
           canManage: false,
+          canCard: false,
           busy: false,
           error: null,
           onReview: vi.fn(),
@@ -239,6 +244,7 @@ describe('SelectionSummary', () => {
         model={model()}
         seatRule="CHOOSE"
         canManage
+        canCard
         busy={false}
         error="x"
         onReview={vi.fn()}
@@ -254,6 +260,7 @@ describe('SelectionSummary', () => {
         model={model()}
         seatRule="CHOOSE"
         canManage
+        canCard
         busy={false}
         error="x"
         onReview={vi.fn()}
@@ -307,6 +314,7 @@ describe('SelectionSummary', () => {
         model={model()}
         seatRule="CHOOSE"
         canManage
+        canCard
         busy
         error="No se pudo reemplazar"
         onReview={vi.fn()}
@@ -322,6 +330,7 @@ describe('SelectionSummary', () => {
         model={model()}
         seatRule="CHOOSE"
         canManage={false}
+        canCard
         busy={false}
         error="No se pudo reemplazar"
         onReview={vi.fn()}
@@ -378,6 +387,7 @@ describe('a refusal comes into view', () => {
       model: model(),
       seatRule: 'CHOOSE',
       canManage: true,
+      canCard: true,
       busy: false,
       error: null,
       onReview: vi.fn(),
@@ -539,7 +549,9 @@ describe('SelectionSummary · la prueba de la versión del editor', () => {
         includedFeatureCodes: [],
       },
     }
-    render(<SelectionSummary {...baseProps({ model: model({ lines: [lineaPlan], monthlyTotal: 899 }), cotizacion: cotizacion as never })} />)
+    render(
+      <SelectionSummary {...baseProps({ model: model({ lines: [lineaPlan], monthlyTotal: 899 }), cotizacion: cotizacion as never })} />,
+    )
     expect(screen.getByText('plan.selection.plan|tier=Plus Nuevo')).toBeInTheDocument()
     expect(screen.queryByText('plan.selection.plan|tier=Plus')).toBeNull()
   })
