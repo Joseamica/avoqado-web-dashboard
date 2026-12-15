@@ -63,6 +63,7 @@ import { codigoDelError } from '@/features/product-variants/errors'
 import { useInvalidarCatalogo } from '@/features/product-variants/hooks'
 import { VenderEnCanales } from '@/pages/Delivery/components/VenderEnCanales'
 import { useVenderEnCanales } from '@/pages/Delivery/components/useVenderEnCanales'
+import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
 // Esquema de validación
 // const FormSchema = z.object({
@@ -1109,6 +1110,7 @@ export default function ProductId() {
                       <div className="space-y-0.5">
                         <FormLabel className="text-base">{t('products.detail.allowCreditRedemption')}</FormLabel>
                         <FormDescription>{t('products.detail.allowCreditRedemptionDesc')}</FormDescription>
+                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
                       </div>
                       <FormControl>
                         <Switch checked={field.value} onCheckedChange={field.onChange} />

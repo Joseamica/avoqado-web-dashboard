@@ -188,5 +188,11 @@
     "cancelTarde_one": "{{count}} late cancellation",
     "cancelTarde_other": "{{count}} late cancellations",
     "voided": "Unlimited voided"
+  },
+  "notSold": {
+    "label": "Not on sale",
+    "detail": "{{clases}} can't be booked with packs, so this pack doesn't show at checkout or in bookings. In its settings, keep it active with \"Accepts credit packs\" on, or remove it from the pack.",
+    "whenOff_one": "It's in {{count}} pack on sale ({{paquetes}}): it stops selling while this is off.",
+    "whenOff_other": "It's in {{count}} packs on sale ({{paquetes}}): they stop selling while this is off."
   }
 }

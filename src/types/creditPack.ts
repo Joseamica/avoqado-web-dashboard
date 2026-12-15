@@ -30,6 +30,8 @@ export interface CreditPack {
 	/** Etiqueta destacada que sale arriba del paquete en la página de reservas. */
 	badgeText?: string | null
 	badgeIcon?: CreditPackBadgeIcon | null
+	/** hz:3a184f5b:D5: clases que hoy impiden venderlo (inactivas, borradas o sin «Acepta paquetes»). Vacío o ausente = se vende. */
+	clasesSinPaquetes?: string[]
 	createdAt: string
 	updatedAt: string
 }

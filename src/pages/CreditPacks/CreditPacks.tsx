@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { ArrowUpDown, MoreHorizontal, Package, Pencil, Plus, Power, Search, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpDown, MoreHorizontal, Package, Pencil, Plus, Power, Search, X } from 'lucide-react'
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -261,6 +261,20 @@ export default function CreditPacks() {
                   : t('status.toggleOn', { defaultValue: 'Activar venta' })}
               </TooltipContent>
             </Tooltip>
+            {/* hz:3a184f5b:D5: prendido pero con una clase que no acepta paquetes: el SERVIDOR no lo vende. Se ve y se explica. */}
+            {row.original.active && (row.original.clasesSinPaquetes?.length ?? 0) > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Badge variant="outline" className="mt-1 gap-1 border-amber-500/50 text-amber-700 dark:text-amber-400">
+                    <AlertTriangle className="h-3 w-3" />
+                    {t('notSold.label')}
+                  </Badge>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">
+                  {t('notSold.detail', { clases: row.original.clasesSinPaquetes!.map(n => `«${n}»`).join(', ') })}
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
         ),
       },

@@ -22,6 +22,7 @@ import { productWizardApi, type ProductType } from '@/services/inventory.service
 import { Currency } from '@/utils/currency'
 import { ClassLayoutEditor, type LayoutConfig } from './ClassLayoutEditor'
 import { includesNormalized } from '@/lib/utils'
+import { PaquetesQueDejanDeVenderse } from '@/pages/CreditPacks/PaquetesQueDejanDeVenderse'
 
 interface ServiceFormData {
   name: string
@@ -590,6 +591,7 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                       <div className="space-y-0.5">
                         <p className="text-sm font-medium">{t('products.detail.allowCreditRedemption')}</p>
                         <p className="text-xs text-muted-foreground">{t('products.detail.allowCreditRedemptionDesc')}</p>
+                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
                       </div>
                       <Switch checked={field.value} onCheckedChange={field.onChange} />
                     </div>
