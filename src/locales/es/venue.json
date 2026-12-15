@@ -597,7 +597,23 @@
       }
     },
     "actions": {
-      "useUrl": "Usar esta liga"
+      "saveUrl": "Guardar esta liga",
+      "saveLogo": "Guardar logo",
+      "saveHero": "Guardar portada",
+      "saving": "Guardando…"
+    },
+    "helpers": {
+      "heroPending": "Así se verá. Todavía no se guarda."
+    },
+    "removeLogo": {
+      "title": "¿Quitar el logo?",
+      "desc": "Dejará de salir en tus tickets y en tu página de reservas. Para volver a ponerlo tendrás que subirlo otra vez.",
+      "confirm": "Quitar logo"
+    },
+    "removeHero": {
+      "title": "¿Quitar la portada?",
+      "desc": "Tu página de reservas dejará de mostrarla. Para volver a ponerla tendrás que subirla otra vez.",
+      "confirm": "Quitar portada"
     },
     "errors": {
       "heroUrlInvalid": "Debe ser una liga válida (https://…)"

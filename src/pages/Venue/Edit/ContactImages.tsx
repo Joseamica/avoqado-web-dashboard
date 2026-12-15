@@ -1,5 +1,15 @@
 import api from '@/api'
 import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { PhoneInput } from '@/components/phone-input'
@@ -213,6 +223,9 @@ export default function ContactImages() {
   // El logo y la portada que se ven son los de la sucursal: se guardan solos (parada tras Codex r19).
   const imageUrl: string | null = venue?.logo || null
   const portada: string = venue?.heroImageUrl || ''
+  const [portadaPendiente, setPortadaPendiente] = useState<{ archivo: File; vista: string } | null>(null)
+  // Quitar no se deshace (el SERVIDOR borra el archivo viejo): se confirma en una ventana que dice qué se quita.
+  const [porQuitar, setPorQuitar] = useState<'logo' | 'portada' | null>(null)
   const [ligaPegada, setLigaPegada] = useState('')
   const [ligaInvalida, setLigaInvalida] = useState(false)
   // Phase 11: separate uploading flag for the hero photo so its button reflects
@@ -232,6 +245,14 @@ export default function ContactImages() {
       toast({ title: 'Imagen muy grande', description: 'Máximo 8 MB. Comprime la imagen y vuelve a intentar.', variant: 'destructive' })
       return
     }
+    // Como Square, Shopify y Toast (`mercado-imagenes.md`): primero se ve y después se guarda con su botón; «Cancelar» la descarta.
+    const reader = new FileReader()
+    reader.onload = () => setPortadaPendiente({ archivo: file, vista: reader.result as string })
+    reader.readAsDataURL(file)
+  }
+  const handleGuardarPortada = () => {
+    if (!portadaPendiente || !venueId) return
+    const file = portadaPendiente.archivo
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
     const fileName = `hero_${Date.now()}.${ext}`
     const storageRef = ref(storage, buildStoragePath(`venues/${venueSlug}/hero/${fileName}`))
@@ -247,8 +268,14 @@ export default function ContactImages() {
       },
       () => {
         getDownloadURL(uploadTask.snapshot.ref)
-          .then(downloadURL => guardarPortada.guardar(downloadURL, () => setHeroUploading(false)))
-          // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Subiendo…» (ni «Guardar» apagado).
+          // Si no se guarda, la vista previa se queda para volver a intentar.
+          .then(downloadURL =>
+            guardarPortada.guardar(downloadURL, ok => {
+              setHeroUploading(false)
+              if (ok) setPortadaPendiente(null)
+            }),
+          )
+          // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Guardando…».
           .catch(error => {
             console.error('Error getting hero URL:', error)
             setHeroUploading(false)
@@ -257,7 +284,7 @@ export default function ContactImages() {
       },
     )
   }
-  const handleHeroRemove = () => guardarPortada.guardar(null)
+  const handleHeroRemove = () => setPorQuitar('portada')
   const handleUsarLiga = () => {
     const liga = ligaPegada.trim()
     if (!z.string().url().safeParse(liga).success) {
@@ -410,7 +437,12 @@ export default function ContactImages() {
     }
   }
 
-  const handleFileRemove = () => guardarLogo.guardar(null)
+  const handleFileRemove = () => setPorQuitar('logo')
+  const confirmarQuitar = () => {
+    if (porQuitar === 'logo') guardarLogo.guardar(null)
+    if (porQuitar === 'portada') guardarPortada.guardar(null)
+    setPorQuitar(null)
+  }
 
   const handleSave = useCallback(() => {
     const onSubmit = (formValues: ContactImagesFormValues) => {
@@ -554,7 +586,26 @@ export default function ContactImages() {
                 <FormItem>
                   <FormLabel>{t('edit.labels.heroImageUrl', { defaultValue: 'Foto de portada (booking)' })}</FormLabel>
 
-                  {portada ? (
+                  {portadaPendiente ? (
+                    <div className="mt-2 space-y-2">
+                      <div className="rounded-lg overflow-hidden bg-muted">
+                        <img src={portadaPendiente.vista} alt="" className="w-full max-h-56 object-cover" />
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {t('edit.helpers.heroPending', { defaultValue: 'Así se verá. Todavía no se guarda.' })}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setPortadaPendiente(null)} disabled={portadaOcupada}>
+                          {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
+                        </Button>
+                        <Button type="button" size="sm" onClick={handleGuardarPortada} disabled={portadaOcupada || !canEdit}>
+                          {portadaOcupada
+                            ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
+                            : t('edit.actions.saveHero', { defaultValue: 'Guardar portada' })}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : portada ? (
                     <div className="mt-2 space-y-2">
                       <div className="rounded-lg overflow-hidden bg-muted">
                         <img
@@ -569,7 +620,7 @@ export default function ContactImages() {
                       <div className="flex flex-wrap gap-2">
                         <Button type="button" variant="outline" size="sm" onClick={handleHeroPickFile} disabled={portadaOcupada || !canEdit}>
                           {portadaOcupada
-                            ? t('edit.actions.uploading', { defaultValue: 'Subiendo…' })
+                            ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
                             : t('edit.actions.replacePhoto', { defaultValue: 'Reemplazar foto' })}
                         </Button>
                         <Button type="button" variant="outline" size="sm" onClick={handleHeroRemove} disabled={portadaOcupada || !canEdit}>
@@ -581,7 +632,7 @@ export default function ContactImages() {
                     <div className="flex flex-wrap gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={handleHeroPickFile} disabled={portadaOcupada || !canEdit}>
                         {portadaOcupada
-                          ? t('edit.actions.uploading', { defaultValue: 'Subiendo…' })
+                          ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
                           : t('edit.actions.uploadPhoto', { defaultValue: 'Subir foto' })}
                       </Button>
                     </div>
@@ -617,7 +668,7 @@ export default function ContactImages() {
                         disabled={portadaOcupada}
                       />
                       <Button type="button" variant="outline" onClick={handleUsarLiga} disabled={portadaOcupada || !ligaPegada.trim()}>
-                        {t('edit.actions.useUrl', { defaultValue: 'Usar esta liga' })}
+                        {t('edit.actions.saveUrl', { defaultValue: 'Guardar esta liga' })}
                       </Button>
                     </div>
                     {ligaInvalida && (
@@ -849,7 +900,9 @@ export default function ContactImages() {
                                 {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
                               </Button>
                               <Button type="button" onClick={handleCropConfirm} disabled={logoOcupado}>
-                                {uploading ? 'Subiendo...' : t('addDialog.upload.confirm', { defaultValue: 'Confirmar' })}
+                                {uploading
+                                  ? t('edit.actions.saving', { defaultValue: 'Guardando…' })
+                                  : t('edit.actions.saveLogo', { defaultValue: 'Guardar logo' })}
                               </Button>
                             </div>
                           </div>
@@ -886,6 +939,34 @@ export default function ContactImages() {
             </fieldset>
           </form>
         </Form>
+        <AlertDialog open={porQuitar !== null} onOpenChange={abierta => !abierta && setPorQuitar(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {porQuitar === 'logo'
+                  ? t('edit.removeLogo.title', { defaultValue: '¿Quitar el logo?' })
+                  : t('edit.removeHero.title', { defaultValue: '¿Quitar la portada?' })}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {porQuitar === 'logo'
+                  ? t('edit.removeLogo.desc', {
+                      defaultValue: 'Dejará de salir en tus tickets y en tu página de reservas. Para volver a ponerlo tendrás que subirlo otra vez.',
+                    })
+                  : t('edit.removeHero.desc', {
+                      defaultValue: 'Tu página de reservas dejará de mostrarla. Para volver a ponerla tendrás que subirla otra vez.',
+                    })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmarQuitar}>
+                {porQuitar === 'logo'
+                  ? t('edit.removeLogo.confirm', { defaultValue: 'Quitar logo' })
+                  : t('edit.removeHero.confirm', { defaultValue: 'Quitar portada' })}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </div>
   )

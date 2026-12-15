@@ -316,7 +316,7 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await userEvent.clear(tel)
     await userEvent.type(tel, '5599998888')
     await userEvent.upload(container.querySelector('input[type="file"]:not([accept])') as HTMLInputElement, archivo('logo.png'))
-    await userEvent.click(await screen.findByRole('button', { name: 'addDialog.upload.confirm' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveLogo' }))
     await waitFor(() => expect(h.subidaLista).not.toBeNull())
     await act(async () => h.subidaLista!())
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
@@ -332,25 +332,30 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(cuerpo(1)).not.toHaveProperty('logo')
   })
 
-  it('🔴 «Quitar» el logo lo quita al momento: manda sólo `logo: null`', async () => {
+  it('🔴 «Quitar» el logo pide confirmar y, al confirmar, lo quita al momento: manda sólo `logo: null`', async () => {
     h.logo = 'https://x/logo.png'
     await abrir(['venues:read', 'venues:edit-info'])
     await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    expect(await screen.findByText('edit.removeLogo.title')).toBeInTheDocument()
+    expect(h.put).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'edit.removeLogo.confirm' }))
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
     expect(cuerpo(0)).toEqual({ logo: null })
     await waitFor(() => expect(screen.queryByAltText('edit.logoAlt')).toBeNull())
     expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'edit.toast.logoRemovedTitle' }))
   })
 
-  it('🔴 doble clic en «Quitar» el logo manda un solo guardado, y el botón va apagado mientras guarda', async () => {
+  it('🔴 doble clic al confirmar «Quitar logo» manda un solo guardado, y «Quitar» va apagado mientras guarda', async () => {
     h.logo = 'https://x/logo.png'
     await abrir(['venues:read', 'venues:edit-info'])
     let soltar: (v: { data: object }) => void = () => undefined
     h.put.mockImplementationOnce(() => new Promise(r => (soltar = r)))
     const quitar = screen.getByRole('button', { name: 'remove' })
+    await userEvent.click(quitar)
+    const confirmar = await screen.findByRole('button', { name: 'edit.removeLogo.confirm' })
     await act(async () => {
-      quitar.click()
-      quitar.click()
+      confirmar.click()
+      confirmar.click()
     })
     await waitFor(() => expect(quitar).toBeDisabled())
     expect(h.put).toHaveBeenCalledTimes(1)
@@ -366,6 +371,7 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     h.logo = 'https://x/logo.png'
     await abrir(['venues:read', 'venues:edit-info'])
     await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.removeLogo.confirm' }))
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByAltText('edit.logoAlt')).toBeNull())
     const tel = screen.getByLabelText('telefono') as HTMLInputElement
@@ -376,9 +382,12 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await waitFor(() => expect(tel.value).toBe('5512345678'))
   })
 
-  it('🔴 subir la portada la guarda sola: manda sólo la portada', async () => {
+  it('🔴 la portada se ve antes y se guarda sola con «Guardar portada»: manda sólo la portada', async () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
     await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
+    expect(await screen.findByText('edit.helpers.heroPending')).toBeInTheDocument()
+    expect(h.put).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.saveHero' }))
     await act(async () => h.subidaLista!())
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
     expect(cuerpo(0)).toEqual({ heroImageUrl: 'https://x/imagen-nueva.png' })
@@ -386,24 +395,45 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await waitFor(() => expect(container.querySelector('img[src="https://x/imagen-nueva.png"]')).not.toBeNull())
   })
 
-  it('🔴 «Quitar» la portada la quita al momento: manda sólo `heroImageUrl: null`', async () => {
+  it('🔴 cancelar la vista previa de la portada no manda nada', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
+    await userEvent.click(await screen.findByRole('button', { name: 'addDialog.upload.cancel' }))
+    expect(screen.queryByText('edit.helpers.heroPending')).toBeNull()
+    expect(screen.getByRole('button', { name: 'edit.actions.uploadPhoto' })).toBeEnabled()
+    expect(h.put).not.toHaveBeenCalled()
+  })
+
+  it('🔴 «Quitar» pide confirmar: con «Cancelar» no se manda nada y la portada sigue', async () => {
+    h.portada = 'https://x/h.png'
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    expect(await screen.findByText('edit.removeHero.title')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'addDialog.upload.cancel' }))
+    await waitFor(() => expect(screen.queryByText('edit.removeHero.title')).toBeNull())
+    expect(h.put).not.toHaveBeenCalled()
+    expect(container.querySelector('img[src="https://x/h.png"]')).not.toBeNull()
+  })
+
+  it('🔴 «Quitar» la portada, confirmado, la quita al momento: manda sólo `heroImageUrl: null`', async () => {
     h.portada = 'https://x/h.png'
     await abrir(['venues:read', 'venues:edit-info'])
     await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.removeHero.confirm' }))
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
     expect(cuerpo(0)).toEqual({ heroImageUrl: null })
   })
 
-  it('🔴 pegar una liga de portada y «Usar esta liga» la guarda sola; una liga inválida no manda nada', async () => {
+  it('🔴 pegar una liga de portada y «Guardar esta liga» la guarda sola; una liga inválida no manda nada', async () => {
     await abrir(['venues:read', 'venues:edit-info'])
     const liga = screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg')
     await userEvent.type(liga, 'no-es-liga')
-    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.useUrl' }))
+    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.saveUrl' }))
     expect(await screen.findByText('edit.errors.heroUrlInvalid')).toBeInTheDocument()
     expect(h.put).not.toHaveBeenCalled()
     await userEvent.clear(liga)
     await userEvent.type(liga, 'https://x/h.png')
-    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.useUrl' }))
+    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.saveUrl' }))
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
     expect(cuerpo(0)).toEqual({ heroImageUrl: 'https://x/h.png' })
   })
@@ -415,7 +445,7 @@ describe('Contacto e imágenes · permisos (D31)', () => {
       h.portada = 'https://x/b.png' // el SERVIDOR sí la guardó
       throw new Error('Network Error') // y la respuesta no llegó
     })
-    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.useUrl' }))
+    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.saveUrl' }))
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
     await waitFor(() => expect(container.querySelector('img[src="https://x/b.png"]')).not.toBeNull())
   })
@@ -424,9 +454,11 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
     h.urlFalla = true
     await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('p.png'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'edit.actions.uploading' })).toBeDisabled())
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'edit.actions.saving' })).toBeDisabled())
     await act(async () => h.subidaLista!())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'edit.actions.uploadPhoto' })).toBeEnabled())
+    // La vista previa se queda para volver a intentar.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'edit.actions.saveHero' })).toBeEnabled())
     expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
     expect(h.put).not.toHaveBeenCalled()
   })
