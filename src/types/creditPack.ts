@@ -48,6 +48,10 @@ export interface CreditPackPurchase {
 	itemBalances: CreditItemBalance[]
 	/** Sólo en compras con un Ilimitado (D679): faltas contadas por reserva; no castigan. */
 	faltas?: { noLlego: number; cancelTarde: number }
+	/** Sólo si la compra se pagó en el folio de la tienda (hz:433063d4:D18). */
+	origen?: { folio: string; orderId: string }
+	/** Sólo si se devolvió desde el folio: lo devuelto de verdad (todas las devoluciones del renglón), en centavos. */
+	devolucion?: { estado: 'DEVUELTO'; devueltoCents: number; quien: string; at: string; clasesRetiradas: number }
 	createdAt: string
 }
 

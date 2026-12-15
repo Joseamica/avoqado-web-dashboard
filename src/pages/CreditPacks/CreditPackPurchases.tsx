@@ -46,6 +46,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { includesNormalized } from '@/lib/utils'
 
 import { describeBalance, faltasText } from './creditBalanceDisplay'
+import { PurchaseOrigin } from './PurchaseOrigin'
 
 export default function CreditPackPurchasesTab() {
   const { venueId } = useCurrentVenue()
@@ -278,7 +279,12 @@ export default function CreditPackPurchasesTab() {
       {
         accessorKey: 'creditPack',
         header: t('purchases.columns.pack'),
-        cell: ({ row }) => <span className="font-medium">{row.original.creditPack.name}</span>,
+        cell: ({ row }) => (
+          <div>
+            <span className="font-medium">{row.original.creditPack.name}</span>
+            <PurchaseOrigin purchase={row.original} />
+          </div>
+        ),
       },
       {
         accessorKey: 'amountPaid',

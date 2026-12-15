@@ -188,5 +188,11 @@
     "cancelTarde_one": "{{count}} late cancellation",
     "cancelTarde_other": "{{count}} late cancellations",
     "voided": "Unlimited voided"
+  },
+  "origin": {
+    "store": "Store · order {{folio}}",
+    "returned_one": "Returned by {{who}} on {{date}}: {{amount}}, {{count}} class",
+    "returned_other": "Returned by {{who}} on {{date}}: {{amount}}, {{count}} classes",
+    "returnedNoClasses": "Returned by {{who}} on {{date}}: {{amount}}"
   }
 }

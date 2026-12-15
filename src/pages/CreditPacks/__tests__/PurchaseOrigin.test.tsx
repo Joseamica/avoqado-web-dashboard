@@ -1,0 +1,109 @@
+/**
+ * hz:433063d4:D18 · La compra dice de dónde vino. La lista de compras pinta «Tienda · folio W7K3P» (con liga a la cuenta) sólo si el SERVIDOR
+ * manda `origen`, y «Devuelto por … el …: $1,000, 10 clases» con lo devuelto de verdad ($600 y luego $400 de «Devolver más»). Con el texto
+ * real en es y en en (no con una `t` falsa). Nada del `refundDecision` crudo llega a la pantalla.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import i18next from 'i18next'
+import type { ReactNode } from 'react'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import enPacks from '@/locales/en/creditPacks.json'
+import esPacks from '@/locales/es/creditPacks.json'
+import type { CreditPackPurchase } from '@/types/creditPack'
+
+const paquetes = vi.hoisted(() => ({ getPurchases: vi.fn() }))
+vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/tienda' }) }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</> }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (d: string) => `el-${d.slice(0, 10)}` }) }))
+
+import CreditPackPurchasesTab from '../CreditPackPurchases'
+
+const compra = (over: Partial<CreditPackPurchase>): CreditPackPurchase => ({
+  id: 'c1',
+  venueId: 'v1',
+  customerId: 'cu1',
+  customer: { id: 'cu1', firstName: 'Ana', lastName: 'López' },
+  creditPackId: 'pk1',
+  creditPack: { name: '10 clases' },
+  purchasedAt: '2026-12-01T06:00:00.000Z',
+  status: 'ACTIVE',
+  amountPaid: 1000,
+  itemBalances: [],
+  createdAt: '2026-12-01T06:00:00.000Z',
+  ...over,
+})
+
+const DEVUELTA = compra({
+  id: 'devuelta',
+  customer: { id: 'cu2', firstName: 'Bea' },
+  status: 'REFUNDED',
+  origen: { folio: 'W7K3P', orderId: 'ord1' },
+  // $600 y luego $400 con «Devolver más»: el SERVIDOR ya manda la suma.
+  devolucion: { estado: 'DEVUELTO', devueltoCents: 100000, quien: 'Lupita Prueba', at: '2026-12-14T18:30:00.000Z', clasesRetiradas: 10 },
+})
+
+function pintar(lng: 'es' | 'en') {
+  const i18n = i18next.createInstance()
+  i18n.use(initReactI18next).init({
+    lng,
+    fallbackLng: 'es',
+    defaultNS: 'translation',
+    ns: ['translation', 'creditPacks'],
+    resources: { es: { creditPacks: esPacks, translation: {} }, en: { creditPacks: enPacks, translation: {} } },
+  })
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <CreditPackPurchasesTab />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  )
+}
+
+beforeEach(() => {
+  paquetes.getPurchases.mockResolvedValue({
+    data: [
+      compra({ id: 'folio', origen: { folio: 'W7K3P', orderId: 'ord0' } }),
+      compra({ id: 'stripe', customer: { id: 'cu3', firstName: 'Caro' } }),
+      DEVUELTA,
+    ],
+    meta: { page: 1, limit: 20, total: 3, totalPages: 1 },
+  })
+})
+
+describe('La compra dice de dónde vino', () => {
+  it('pinta «Tienda · folio» con su liga sólo en la compra de folio, no en la de Stripe', async () => {
+    pintar('es')
+    await screen.findByText('Caro')
+    const ligas = screen.getAllByRole('link', { name: 'Tienda · folio W7K3P' })
+    expect(ligas.map(l => l.getAttribute('href'))).toEqual(['/venues/tienda/orders/ord0', '/venues/tienda/orders/ord1'])
+    // La fila de Stripe no trae ninguna.
+    const filaStripe = screen.getByText('Caro').closest('tr')!
+    expect(filaStripe.textContent).not.toMatch(/Tienda|folio/)
+  })
+
+  it('$600 y luego $400 con «Devolver más» → «Devuelto por Lupita Prueba el …: $1,000, 10 clases»', async () => {
+    pintar('es')
+    expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: $1,000, 10 clases')).toBeInTheDocument()
+  })
+
+  it('en inglés dice «Returned by … on …: $1,000, 10 classes»', async () => {
+    pintar('en')
+    expect(await screen.findByText(/^Returned by Lupita Prueba on el-2026-12-14: .*1,000, 10 classes$/)).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Store · order W7K3P' })).toHaveLength(2)
+  })
+
+  it('no enseña nada interno del refundDecision', async () => {
+    const { container } = pintar('es')
+    await screen.findByText(/Devuelto por/)
+    expect(container.textContent).not.toMatch(/refundDecision|faltante|PUERTA|staffId|devolucionesAlRetirar/i)
+  })
+})

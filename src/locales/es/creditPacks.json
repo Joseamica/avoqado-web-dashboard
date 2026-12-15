@@ -188,5 +188,11 @@
     "cancelTarde_one": "{{count}} cancelación tardía",
     "cancelTarde_other": "{{count}} cancelaciones tardías",
     "voided": "Ilimitado anulado"
+  },
+  "origin": {
+    "store": "Tienda · folio {{folio}}",
+    "returned_one": "Devuelto por {{who}} el {{date}}: {{amount}}, {{count}} clase",
+    "returned_other": "Devuelto por {{who}} el {{date}}: {{amount}}, {{count}} clases",
+    "returnedNoClasses": "Devuelto por {{who}} el {{date}}: {{amount}}"
   }
 }
