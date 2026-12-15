@@ -105,14 +105,18 @@ function useGuardarImagen(
       queryClient.invalidateQueries({ queryKey: clave })
     },
   })
-  const guardar = (valor: string | null, alTerminar?: () => void) => {
+  /** `alTerminar(rechazado)`: `true` si el SERVIDOR contestó con un error (no se guardó y se puede reintentar con lo mismo). */
+  const guardar = (valor: string | null, alTerminar?: (rechazado: boolean) => void) => {
     if (enCamino.current) return // doble toque: el botón todavía no se apaga en el mismo instante
     enCamino.current = true
-    mutacion.mutate(valor, { onSettled: () => alTerminar?.() })
+    mutacion.mutate(valor, {
+      onSuccess: () => alTerminar?.(false),
+      onError: (error: any) => alTerminar?.(!!error?.response),
+    })
   }
   /** La que se ve: la recién guardada, hasta que llega una lectura del SERVIDOR posterior al guardado. */
   const visible = (delServidor: string | null, leidaEn: number) =>
-    guardada && leidaEn < guardada.desde ? guardada.valor : delServidor
+    guardada && leidaEn <= guardada.desde ? guardada.valor : delServidor // Codex r22 #3: el empate no cuenta como posterior
   return { guardar, visible, ocupado: mutacion.isPending }
 }
 
@@ -178,18 +182,24 @@ export default function ContactImages() {
     },
   })
 
-  // Lo último que la ficha tomó del SERVIDOR (sin imágenes).
+  // Lo último que la ficha tomó del SERVIDOR (sin imágenes), y desde cuándo toca ponerla como el SERVIDOR tras un «Guardar» que salió bien.
   const ultimaLectura = useRef<string | null>(null)
+  const reiniciarDespuesDe = useRef<number | null>(null)
+  const leidaEn = venueQuery.dataUpdatedAt
   useEffect(() => {
     if (!venue) return
     // Como en develop, la lectura pone la ficha al día. Una lectura que sólo trae otra imagen (se guardan aparte) no toca lo que la persona
-    // está escribiendo (Codex r20 #3: conservar lo escrito en cualquier otra lectura volvía a mandar un dato viejo).
+    // está escribiendo (Codex r20 #3). Tras «Guardar», la primera lectura posterior, cualquiera (también la de una imagen), pone la ficha
+    // como el SERVIDOR aunque traiga los mismos datos: un dato que no se guardó regresa (Codex r20 #3 y r22 #2).
     const leido = valoresLeidos(venue)
     const llave = JSON.stringify(leido)
-    if (llave === ultimaLectura.current) return
+    // Con empate cuenta: si fuera una lectura vieja, la de `invalidateQueries` (que trae otra llave) la corrige enseguida.
+    const tocaReiniciar = reiniciarDespuesDe.current !== null && leidaEn >= reiniciarDespuesDe.current
+    if (llave === ultimaLectura.current && !tocaReiniciar) return
+    if (tocaReiniciar) reiniciarDespuesDe.current = null
     ultimaLectura.current = llave
     form.reset(leido)
-  }, [venue, form])
+  }, [venue, leidaEn, form])
 
   const errorDeImagen = (error: any) =>
     toast({
@@ -214,12 +224,12 @@ export default function ContactImages() {
     guardada: () =>
       toast({
         title: t('edit.toast.heroSavedTitle', { defaultValue: 'Portada guardada' }),
-        description: t('edit.toast.heroSavedDesc', { defaultValue: 'Ya sale en tu página de reservas.' }),
+        description: t('edit.toast.heroSavedDesc', { defaultValue: 'La portada de tu sucursal ya quedó guardada.' }),
       }),
     quitada: () =>
       toast({
         title: t('edit.toast.heroRemovedTitle', { defaultValue: 'Portada quitada' }),
-        description: t('edit.toast.heroRemovedDesc', { defaultValue: 'Tu página de reservas ya no la muestra.' }),
+        description: t('edit.toast.heroRemovedDesc', { defaultValue: 'Se quitó la portada de tu sucursal.' }),
       }),
     error: errorDeImagen,
   })
@@ -274,11 +284,12 @@ export default function ContactImages() {
       },
       () => {
         getDownloadURL(uploadTask.snapshot.ref)
-          // Salga como salga, la vista previa se cierra y queda la que tiene el SERVIDOR al releer (Codex r20 #1 y r21 #1).
+          // Si el SERVIDOR la rechazó, la vista previa se queda para reintentar (Codex r22 #1); si salió bien o no hubo respuesta, se cierra y
+          // queda la que tiene el SERVIDOR al releer (Codex r20 #1 y r21 #1).
           .then(downloadURL =>
-            guardarPortada.guardar(downloadURL, () => {
+            guardarPortada.guardar(downloadURL, rechazado => {
               setHeroUploading(false)
-              setPortadaPendiente(null)
+              if (!rechazado) setPortadaPendiente(null)
             }),
           )
           // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Guardando…».
@@ -298,7 +309,7 @@ export default function ContactImages() {
       return
     }
     setLigaInvalida(false)
-    guardarPortada.guardar(liga, () => setLigaPegada(''))
+    guardarPortada.guardar(liga, rechazado => !rechazado && setLigaPegada(''))
   }
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
@@ -354,17 +365,9 @@ export default function ContactImages() {
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
       })
-      // Tras guardar, la ficha queda como en el SERVIDOR aunque la lectura sea idéntica (un dato que no se guarda regresa), y sólo si de verdad
-      // llegó una lectura nueva (Codex r20 #3).
-      const clave = ['get-venue-data', venueId]
-      const desde = Date.now()
-      queryClient.invalidateQueries({ queryKey: clave }).then(() => {
-        const estado = queryClient.getQueryState(clave)
-        if (!estado?.data || estado.dataUpdatedAt < desde) return
-        const leido = valoresLeidos(estado.data)
-        ultimaLectura.current = JSON.stringify(leido)
-        formRef.current.reset(leido)
-      })
+      // La siguiente lectura (sea ésta u otra) pone la ficha como el SERVIDOR (efecto de arriba).
+      reiniciarDespuesDe.current = Date.now()
+      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
@@ -425,9 +428,11 @@ export default function ContactImages() {
         () => {
           getDownloadURL(uploadTask.snapshot.ref)
             .then(downloadURL =>
-              // Se guarda en cuanto se confirma el recorte; salga como salga, se cierra y queda lo del SERVIDOR al releer.
-              guardarLogo.guardar(downloadURL, () => {
+              // Se guarda en cuanto se confirma el recorte. Si el SERVIDOR lo rechazó, el recorte se queda para reintentar; si no, se cierra y
+              // queda lo del SERVIDOR al releer.
+              guardarLogo.guardar(downloadURL, rechazado => {
                 setUploading(false)
+                if (rechazado) return
                 setImageForCrop(null)
                 setRotation(0)
                 setZoom(1)
@@ -969,7 +974,7 @@ export default function ContactImages() {
                       defaultValue: 'Se quitará el logo de tu sucursal. Para volver a ponerlo tendrás que subirlo otra vez.',
                     })
                   : t('edit.removeHero.desc', {
-                      defaultValue: 'Tu página de reservas dejará de mostrarla. Para volver a ponerla tendrás que subirla otra vez.',
+                      defaultValue: 'Se quitará la portada de tu sucursal. Para volver a ponerla tendrás que subirla otra vez.',
                     })}
               </AlertDialogDescription>
             </AlertDialogHeader>

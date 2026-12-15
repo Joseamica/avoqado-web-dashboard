@@ -612,7 +612,7 @@
     },
     "removeHero": {
       "title": "¿Eliminar la portada?",
-      "desc": "Tu página de reservas dejará de mostrarla. Para volver a ponerla tendrás que subirla otra vez.",
+      "desc": "Se quitará la portada de tu sucursal. Para volver a ponerla tendrás que subirla otra vez.",
       "confirm": "Eliminar portada"
     },
     "errors": {
@@ -622,9 +622,9 @@
       "logoSavedTitle": "Logo guardado",
       "logoSavedDesc": "El logo de tu sucursal ya quedó guardado.",
       "heroSavedTitle": "Portada guardada",
-      "heroSavedDesc": "Ya sale en tu página de reservas.",
+      "heroSavedDesc": "La portada de tu sucursal ya quedó guardada.",
       "heroRemovedTitle": "Portada quitada",
-      "heroRemovedDesc": "Tu página de reservas ya no la muestra.",
+      "heroRemovedDesc": "Se quitó la portada de tu sucursal.",
       "imageSaveErrorTitle": "No se pudo guardar la imagen",
       "imageSaveErrorDesc": "Revisa cómo quedó y vuelve a intentarlo.",
       "updateSuccess": "Sucursal actualizada exitosamente",

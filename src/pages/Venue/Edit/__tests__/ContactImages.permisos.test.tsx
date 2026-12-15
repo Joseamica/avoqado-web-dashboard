@@ -554,6 +554,45 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     expect(cuerpo(2)).toMatchObject({ phone: '5599998888', website: 'https://nuevo.mx' })
   })
 
+  // Codex r22 #1: si el SERVIDOR contesta con un error (no se guardó), la vista previa se queda para reintentar sin volver a elegir el archivo.
+  it('🔴 el SERVIDOR rechaza la portada (503): sale el error, la vista previa se queda y el reintento la guarda', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
+    h.put.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('Service Unavailable'), { response: { status: 503, data: {} } })
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
+    await act(async () => h.subidaLista!())
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    expect(screen.getByText('edit.helpers.heroPending')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
+    await act(async () => h.subidaLista!())
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).toEqual({ heroImageUrl: 'https://x/imagen-nueva.png' })
+    await waitFor(() => expect(screen.queryByText('edit.helpers.heroPending')).toBeNull())
+  })
+
+  // Codex r22 #2: si una imagen cancela la relectura de «Guardar», la siguiente lectura igual pone la ficha como el SERVIDOR.
+  it('🔴 borrar la latitud, guardar y eliminar el logo antes de releer: la latitud vuelve a la guardada y «Guardar» se apaga', async () => {
+    h.latitud = 19.4
+    h.logo = 'https://x/logo.png'
+    await abrir(['venues:read', 'venues:edit-info'])
+    const latitud = screen.getByRole('spinbutton', { name: 'edit.labels.latitude' }) as HTMLInputElement
+    await waitFor(() => expect(latitud.value).toBe('19.4'))
+    await userEvent.clear(latitud)
+    h.lecturaEnEspera = true // la relectura de «Guardar» no llega…
+    h.acciones!.onSave()
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(h.soltarLectura).not.toBeNull())
+    h.lecturaEnEspera = false // …y la de la imagen sí
+    await userEvent.click(screen.getByRole('button', { name: 'remove' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.removeLogo.confirm' }))
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByAltText('edit.logoAlt')).toBeNull())
+    await waitFor(() => expect(latitud.value).toBe('19.4'))
+    await waitFor(() => expect(h.acciones!.isDirty).toBe(false))
+  })
+
   // Codex r20 #4: si le quitan el permiso con la ventana abierta, el botón de confirmar se apaga.
   it('🔴 sin el permiso, con la ventana de «Quitar» abierta, confirmar va apagado y no manda nada', async () => {
     h.logo = 'https://x/logo.png'

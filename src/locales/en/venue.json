@@ -612,7 +612,7 @@
     },
     "removeHero": {
       "title": "Delete the cover photo?",
-      "desc": "Your booking page will stop showing it. To put it back you'll have to upload it again.",
+      "desc": "Your venue's cover photo will be removed. To put it back you'll have to upload it again.",
       "confirm": "Delete cover photo"
     },
     "errors": {
@@ -622,9 +622,9 @@
       "logoSavedTitle": "Logo saved",
       "logoSavedDesc": "Your venue's logo is saved.",
       "heroSavedTitle": "Cover photo saved",
-      "heroSavedDesc": "It now shows on your booking page.",
+      "heroSavedDesc": "Your venue's cover photo is saved.",
       "heroRemovedTitle": "Cover photo removed",
-      "heroRemovedDesc": "Your booking page no longer shows it.",
+      "heroRemovedDesc": "Your venue's cover photo was removed.",
       "imageSaveErrorTitle": "Couldn't save the image",
       "imageSaveErrorDesc": "Check how it looks and try again.",
       "updateSuccess": "Venue updated successfully",
