@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   soltarLectura: null as null | (() => void),
   urlFalla: false,
   lecturas: 0,
+  subidas: 0,
   toast: vi.fn(),
   // Un SERVIDOR de mentira: lo que se guarda es lo que la siguiente lectura trae.
   put: vi.fn(async (_url: string, body: unknown) => {
@@ -75,10 +76,13 @@ vi.mock('firebase/storage', () => ({
   },
   ref: () => ({}),
   // La subida termina cuando la prueba llama a `h.subidaLista`.
-  uploadBytesResumable: () => ({
+  uploadBytesResumable: () => {
+    h.subidas++
+    return {
     snapshot: { ref: {} },
     on: (_e: string, _p: unknown, _error: unknown, listo: () => void) => (h.subidaLista = listo),
-  }),
+    }
+  },
 }))
 // El recorte del logo: el recortador avisa el área en cuanto aparece y la imagen recortada sale al momento.
 vi.mock('react-easy-crop', async () => {
@@ -137,6 +141,7 @@ beforeEach(() => {
   h.toast.mockClear()
   h.subidaLista = null
   h.lecturas = 0
+  h.subidas = 0
   h.correo = 'sucursal@correo.mx'
   h.latitud = null
   onlineManager.setOnline(true)
@@ -565,11 +570,45 @@ describe('Contacto e imágenes · permisos (D31)', () => {
     await act(async () => h.subidaLista!())
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
     expect(screen.getByText('edit.helpers.heroPending')).toBeInTheDocument()
+    // Codex r23 #2: el reintento usa la liga que Firebase ya dio; no vuelve a subir el archivo.
     await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveHero' }))
-    await act(async () => h.subidaLista!())
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
     expect(cuerpo(1)).toEqual({ heroImageUrl: 'https://x/imagen-nueva.png' })
+    expect(h.subidas).toBe(1)
     await waitFor(() => expect(screen.queryByText('edit.helpers.heroPending')).toBeNull())
+  })
+
+  it('🔴 el SERVIDOR rechaza el logo: el recorte se queda y el reintento no vuelve a subir el archivo', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.upload(container.querySelector('input[type="file"]:not([accept])') as HTMLInputElement, archivo('logo.png'))
+    h.put.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('Service Unavailable'), { response: { status: 503, data: {} } })
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'edit.actions.saveLogo' }))
+    await waitFor(() => expect(h.subidaLista).not.toBeNull())
+    await act(async () => h.subidaLista!())
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    const guardarLogo = await screen.findByRole('button', { name: 'edit.actions.saveLogo' })
+    await waitFor(() => expect(guardarLogo).toBeEnabled())
+    await userEvent.click(guardarLogo)
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
+    expect(cuerpo(1)).toEqual({ logo: 'https://x/imagen-nueva.png' })
+    expect(h.subidas).toBe(1)
+    await waitFor(() => expect(screen.getByAltText('edit.logoAlt')).toHaveAttribute('src', 'https://x/imagen-nueva.png'))
+  })
+
+  // Codex r23 #1: guardar la portada por liga quita la vista previa del archivo que se había elegido antes.
+  it('🔴 con una foto en vista previa, guardar una liga pegada quita la vista previa y se ve la liga guardada', async () => {
+    const { container } = await abrirConContenedor(['venues:read', 'venues:edit-info'])
+    await userEvent.upload(container.querySelector('input[type="file"][accept]') as HTMLInputElement, archivo('portada.png'))
+    expect(await screen.findByText('edit.helpers.heroPending')).toBeInTheDocument()
+    await userEvent.type(screen.getByPlaceholderText('https://cdn.tu-marca.com/hero.jpg'), 'https://x/liga.png')
+    await userEvent.click(screen.getByRole('button', { name: 'edit.actions.saveUrl' }))
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
+    expect(cuerpo(0)).toEqual({ heroImageUrl: 'https://x/liga.png' })
+    await waitFor(() => expect(screen.queryByText('edit.helpers.heroPending')).toBeNull())
+    await waitFor(() => expect(container.querySelector('img[src="https://x/liga.png"]')).not.toBeNull())
+    expect(h.subidas).toBe(0)
   })
 
   // Codex r22 #2: si una imagen cancela la relectura de «Guardar», la siguiente lectura igual pone la ficha como el SERVIDOR.

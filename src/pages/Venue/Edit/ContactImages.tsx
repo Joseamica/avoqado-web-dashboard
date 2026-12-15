@@ -239,7 +239,8 @@ export default function ContactImages() {
   // El logo y la portada que se ven son los de la sucursal: se guardan solos (parada tras Codex r19).
   const imageUrl: string | null = guardarLogo.visible(venue?.logo || null, venueQuery.dataUpdatedAt) || null
   const portada: string = guardarPortada.visible(venue?.heroImageUrl || null, venueQuery.dataUpdatedAt) || ''
-  const [portadaPendiente, setPortadaPendiente] = useState<{ archivo: File; vista: string } | null>(null)
+  // `subida`: la liga que Firebase ya dio, para reintentar sin volver a subir el archivo (Codex r23 #2).
+  const [portadaPendiente, setPortadaPendiente] = useState<{ archivo: File; vista: string; subida?: string } | null>(null)
   // Quitar no se deshace (el SERVIDOR borra el archivo viejo): se confirma en una ventana que dice qué se quita.
   const [porQuitar, setPorQuitar] = useState<'logo' | 'portada' | null>(null)
   const [ligaPegada, setLigaPegada] = useState('')
@@ -266,8 +267,21 @@ export default function ContactImages() {
     reader.onload = () => setPortadaPendiente({ archivo: file, vista: reader.result as string })
     reader.readAsDataURL(file)
   }
+  // Al guardarse la portada (por archivo o por liga), se van la vista previa y la liga pegada (Codex r23 #1); si el SERVIDOR la rechazó, se
+  // quedan para reintentar (Codex r22 #1).
+  const terminarPortada = (rechazado: boolean) => {
+    setHeroUploading(false)
+    if (rechazado) return
+    setPortadaPendiente(null)
+    setLigaPegada('')
+  }
   const handleGuardarPortada = () => {
     if (!portadaPendiente || !venueId) return
+    if (portadaPendiente.subida) {
+      setHeroUploading(true)
+      guardarPortada.guardar(portadaPendiente.subida, terminarPortada)
+      return
+    }
     const file = portadaPendiente.archivo
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
     const fileName = `hero_${Date.now()}.${ext}`
@@ -284,14 +298,11 @@ export default function ContactImages() {
       },
       () => {
         getDownloadURL(uploadTask.snapshot.ref)
-          // Si el SERVIDOR la rechazó, la vista previa se queda para reintentar (Codex r22 #1); si salió bien o no hubo respuesta, se cierra y
-          // queda la que tiene el SERVIDOR al releer (Codex r20 #1 y r21 #1).
-          .then(downloadURL =>
-            guardarPortada.guardar(downloadURL, rechazado => {
-              setHeroUploading(false)
-              if (!rechazado) setPortadaPendiente(null)
-            }),
-          )
+          // Sin respuesta, se cierra y queda la que tiene el SERVIDOR al releer (Codex r20 #1 y r21 #1).
+          .then(downloadURL => {
+            setPortadaPendiente(p => p && { ...p, subida: downloadURL })
+            guardarPortada.guardar(downloadURL, terminarPortada)
+          })
           // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Guardando…».
           .catch(error => {
             console.error('Error getting hero URL:', error)
@@ -309,7 +320,7 @@ export default function ContactImages() {
       return
     }
     setLigaInvalida(false)
-    guardarPortada.guardar(liga, rechazado => !rechazado && setLigaPegada(''))
+    guardarPortada.guardar(liga, terminarPortada)
   }
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
@@ -390,9 +401,24 @@ export default function ContactImages() {
   formRef.current = form
   saveVenueRef.current = saveVenue
 
+  // El logo recortado que Firebase ya recibió, para reintentar sin volver a subirlo si el recorte no cambió (Codex r23 #2).
+  const logoSubido = useRef<{ url: string; clave: string } | null>(null)
+  const terminarLogo = (rechazado: boolean) => {
+    setUploading(false)
+    if (rechazado) return // el recorte se queda para reintentar
+    logoSubido.current = null
+    setImageForCrop(null)
+    setRotation(0)
+    setZoom(1)
+  }
   const handleCropConfirm = async () => {
     if (!imageForCrop || !croppedAreaPixels || !venueId) return
     setUploading(true) // Codex r9 #1: apagado desde el primer toque, no hasta que empieza la subida
+    const clave = `${imageForCrop.length}:${imageForCrop.slice(-64)}:${JSON.stringify(croppedAreaPixels)}:${rotation}`
+    if (logoSubido.current?.clave === clave) {
+      guardarLogo.guardar(logoSubido.current.url, terminarLogo)
+      return
+    }
     try {
       const croppedImage = await getCroppedImgWithRotation(imageForCrop, croppedAreaPixels, rotation)
 
@@ -427,17 +453,12 @@ export default function ContactImages() {
         },
         () => {
           getDownloadURL(uploadTask.snapshot.ref)
-            .then(downloadURL =>
+            .then(downloadURL => {
               // Se guarda en cuanto se confirma el recorte. Si el SERVIDOR lo rechazó, el recorte se queda para reintentar; si no, se cierra y
               // queda lo del SERVIDOR al releer.
-              guardarLogo.guardar(downloadURL, rechazado => {
-                setUploading(false)
-                if (rechazado) return
-                setImageForCrop(null)
-                setRotation(0)
-                setZoom(1)
-              }),
-            )
+              logoSubido.current = { url: downloadURL, clave }
+              guardarLogo.guardar(downloadURL, terminarLogo)
+            })
             // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Subiendo…» (ni «Guardar» apagado).
             .catch(error => {
               console.error('Error getting logo URL:', error)
