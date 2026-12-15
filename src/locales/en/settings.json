@@ -867,6 +867,7 @@
       "viewQueueLink": "View charges to confirm and incidents",
       "policiesDisabledNote": "These policies only apply when another checkout charges this area's tickets.",
       "skuHint": "Every product and every paid extra in this area needs its SKU set to the other cashier's code: that is what gets printed on the ticket.",
+      "inventoryHint": "This area's stock goes down when the ticket is issued, even if the location uses «Consumir al pagar»: Avoqado never sees the other cashier's charge.",
       "confirmDialog": {
         "title": "Change the settlement route?",
         "description": "This area's tickets will be charged at another checkout. Avoqado will not record those sales or issue an invoice for them.",
