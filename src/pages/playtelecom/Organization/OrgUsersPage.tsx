@@ -1284,8 +1284,9 @@ export default function OrgUsersPage() {
                   <h4 className="text-sm font-medium">{t('playtelecom:users.employeeCodeLabel', { defaultValue: 'ID Playtelecom' })}</h4>
                 </div>
                 <GlassCard className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="max-w-[260px] flex-1">
+                  {/* hz:c2c36bfb:D2: en el celular el texto se apila debajo (antes aplastaba el campo a ~26 px), igual que «Nuevo PIN». */}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    <div className="w-full sm:max-w-[260px] sm:flex-1">
                       <Input
                         type="text"
                         maxLength={64}
