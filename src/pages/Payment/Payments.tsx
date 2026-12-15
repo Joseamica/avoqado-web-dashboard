@@ -48,6 +48,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
 import { cn } from '@/lib/utils'
 import { commissionService } from '@/services/commission.service'
+import type { PaymentCommission } from '@/types/commission'
 import { PaymentMethod, PaymentRecordType, PaymentStatus, Payment as PaymentType, StaffRole } from '@/types'
 import { apiErrorDescription } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
@@ -604,13 +605,13 @@ export default function Payments() {
     gcTime: 30 * 60 * 1000,
   })
 
-  // Create lookup map from paymentId to commission amount
+  // Create lookup map from paymentId to its commission (the sum, when a payment earned several)
   const commissionByPaymentId = useMemo(() => {
-    const map = new Map<string, number>()
+    const map = new Map<string, PaymentCommission>()
     if (commissionsData) {
       for (const [paymentId, commission] of Object.entries(commissionsData)) {
         if (commission?.netCommission) {
-          map.set(paymentId, commission.netCommission)
+          map.set(paymentId, commission)
         }
       }
     }
@@ -848,7 +849,8 @@ export default function Payments() {
         header: t('columns.waiter'),
         cell: ({ getValue, row }) => {
           const waiterName = getValue() as string
-          const commissionAmount = commissionByPaymentId.get(row.original.id) || 0
+          const commission = commissionByPaymentId.get(row.original.id)
+          const commissionAmount = commission?.netCommission || 0
 
           return (
             <div className="flex flex-col items-start">
@@ -856,6 +858,8 @@ export default function Payments() {
               {commissionAmount > 0 && (
                 <Badge
                   variant="soft"
+                  // De quién es: puede ser de otra persona que la de la columna, o de varias.
+                  title={(commission?.breakdown ?? [commission]).map(c => `${c?.staffName} (${c?.configName}): ${Currency(c?.netCommission ?? 0)}`).join(' · ')}
                   className="bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 border-transparent text-xs px-2 py-0.5 mt-0.5"
                 >
                   {Currency(commissionAmount)}
