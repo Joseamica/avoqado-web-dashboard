@@ -1684,7 +1684,11 @@
     "errorNameRequired": "Enter the presentation name",
     "errorDuplicate": "\"{{name}}\" is duplicated",
     "errorNameChars": "\"{{name}}\" has invalid characters; use only letters, numbers and . , ' / ( ) -",
-    "errorFactor": "The equivalence of \"{{name}}\" must be greater than zero"
+    "errorFactor": "The equivalence of \"{{name}}\" must be greater than zero",
+    "tareLabel": "Empty package ({{unit}})",
+    "tarePlaceholder": "Optional",
+    "tareHint": "Empty package: what the packaging alone weighs (the box's cardboard). With it you receive by weighing on the scale.",
+    "errorTare": "The empty package of \"{{name}}\" must be 0 or more"
   },
   "stockCounts": {
     "countedOf": "{{counted}} of {{total}} counted",

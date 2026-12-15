@@ -18,10 +18,15 @@ import { motivoDelError } from '@/lib/motivoDelError'
 /** Espejo exacto del regex del backend (`SetRawMaterialPresentationsSchema`). */
 const NAME_PATTERN = /^[\p{L}\p{N} .,'/()-]+$/u
 
+/** Unidades de peso (espejo de `UNIT_METADATA` del SERVIDOR con tipo WEIGHT): sólo ahí aplica el empaque vacío. */
+const UNIDADES_DE_PESO = new Set(['MILLIGRAM', 'GRAM', 'KILOGRAM', 'TON', 'OUNCE', 'POUND'])
+
 interface PresentationRow {
   name: string
   /** Clearable: vacío mientras el usuario escribe (regla de inputs numéricos). */
   factorToBase: number | undefined
+  /** «Empaque vacío» (CEDIS): lo que pesa el empaque solo, en la unidad base. Vacío = sin empaque. */
+  tareWeight: number | undefined
 }
 
 interface Props {
@@ -40,6 +45,9 @@ interface Props {
  *
  * Guarda el conjunto COMPLETO (replace-all), igual que el endpoint.
  */
+/** El empaque vacío guardado (la base lo manda como texto decimal), o `undefined` si no tiene. */
+const taraGuardada = (v: string | number | null | undefined) => (v == null ? undefined : Number(v))
+
 export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUnit, canEdit }: Props) {
   const { t } = useTranslation('inventory')
   const queryClient = useQueryClient()
@@ -56,7 +64,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
   const lecturaLista = saved !== undefined
 
   useEffect(() => {
-    if (saved) setRows(saved.map(p => ({ name: p.name, factorToBase: Number(p.factorToBase) })))
+    if (saved) setRows(saved.map(p => ({ name: p.name, factorToBase: Number(p.factorToBase), tareWeight: taraGuardada(p.tareWeight) })))
   }, [saved])
 
   const mutation = useMutation({
@@ -75,10 +83,11 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
   })
 
   const unitLabel = useMemo(() => t(`units.${baseUnit}`, { defaultValue: baseUnit }), [baseUnit, t])
+  const porPeso = UNIDADES_DE_PESO.has(baseUnit)
 
   const isDirty = useMemo(() => {
-    const current = rows.map(r => `${r.name.trim()}:${r.factorToBase ?? ''}`).join('|')
-    const original = (saved ?? []).map(p => `${p.name}:${Number(p.factorToBase)}`).join('|')
+    const current = rows.map(r => `${r.name.trim()}:${r.factorToBase ?? ''}:${r.tareWeight ?? ''}`).join('|')
+    const original = (saved ?? []).map(p => `${p.name}:${Number(p.factorToBase)}:${taraGuardada(p.tareWeight) ?? ''}`).join('|')
     return current !== original
   }, [rows, saved])
 
@@ -95,6 +104,9 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       if (row.factorToBase === undefined || !Number.isFinite(row.factorToBase) || row.factorToBase <= 0) {
         return t('presentations.errorFactor', { name })
       }
+      if (row.tareWeight !== undefined && (!Number.isFinite(row.tareWeight) || row.tareWeight < 0)) {
+        return t('presentations.errorTare', { name })
+      }
     }
     return null
   }, [rows, t])
@@ -104,7 +116,14 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
 
   const handleSave = () => {
     if (invalidReason || !lecturaLista) return
-    mutation.mutate(rows.map(row => ({ name: row.name.trim(), factorToBase: row.factorToBase as number })))
+    mutation.mutate(
+      rows.map(row => ({
+        name: row.name.trim(),
+        factorToBase: row.factorToBase as number,
+        // Un insumo por pieza no lleva el campo (el SERVIDOR conserva lo que hubiera); por peso, vacío = sin empaque.
+        ...(porPeso ? { tareWeight: row.tareWeight ?? null } : {}),
+      })),
+    )
   }
 
   return (
@@ -112,13 +131,14 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       <div className="mb-1 flex items-center justify-between gap-4">
         <h3 className="text-base font-semibold">{t('presentations.title')}</h3>
         {canEdit && lecturaLista && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setRows(prev => [...prev, { name: '', factorToBase: undefined }])}>
+          <Button type="button" variant="outline" size="sm" onClick={() => setRows(prev => [...prev, { name: '', factorToBase: undefined, tareWeight: undefined }])}>
             <Plus className="mr-1 h-4 w-4" />
             {t('presentations.add')}
           </Button>
         )}
       </div>
       <p className="mb-4 text-sm text-muted-foreground">{t('presentations.description', { unit: unitLabel })}</p>
+      {porPeso && <p className="-mt-2 mb-4 text-xs text-muted-foreground">{t('presentations.tareHint')}</p>}
 
       <AvisoDeCarga query={savedQuery} hayDatos={lecturaLista} />
       {isLoading ? (
@@ -160,6 +180,29 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                   className="h-11"
                 />
               </div>
+              {porPeso && (
+                <div className="w-40">
+                  {index === 0 && (
+                    <Label className="mb-1 block text-xs text-muted-foreground">{t('presentations.tareLabel', { unit: unitLabel })}</Label>
+                  )}
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    value={row.tareWeight ?? ''}
+                    onChange={e => {
+                      const raw = e.target.value
+                      updateRow(index, { tareWeight: raw === '' ? undefined : parseFloat(raw) })
+                    }}
+                    placeholder={t('presentations.tarePlaceholder')}
+                    aria-label={t('presentations.tareLabel', { unit: unitLabel })}
+                    data-tour="raw-material-presentation-tare"
+                    disabled={!canEdit}
+                    className="h-11"
+                  />
+                </div>
+              )}
               {canEdit && (
                 <Button
                   type="button"
