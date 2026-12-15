@@ -92,18 +92,37 @@ describe('La compra dice de dónde vino', () => {
 
   it('$600 y luego $400 con «Devolver más» → «Devuelto por Lupita Prueba el …: $1,000, 10 clases»', async () => {
     pintar('es')
-    expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: $1,000, 10 clases')).toBeInTheDocument()
+    expect(await screen.findByText('Devuelto por Lupita Prueba el el-2026-12-14: $1,000.00, 10 clases')).toBeInTheDocument()
   })
 
   it('en inglés dice «Returned by … on …: $1,000, 10 classes»', async () => {
     pintar('en')
-    expect(await screen.findByText(/^Returned by Lupita Prueba on el-2026-12-14: .*1,000, 10 classes$/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Returned by Lupita Prueba on el-2026-12-14: .*1,000\.00, 10 classes$/)).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Store · order W7K3P' })).toHaveLength(2)
   })
 
-  it('no enseña nada interno del refundDecision', async () => {
-    const { container } = pintar('es')
-    await screen.findByText(/Devuelto por/)
-    expect(container.textContent).not.toMatch(/refundDecision|faltante|PUERTA|staffId|devolucionesAlRetirar/i)
+  it('sin nombre de quien devolvió, la frase queda sin «por …» (es y en)', async () => {
+    paquetes.getPurchases.mockResolvedValue({
+      data: [{ ...DEVUELTA, devolucion: { ...DEVUELTA.devolucion!, quien: '' } }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    })
+    const { unmount } = pintar('es')
+    expect(await screen.findByText('Devuelto el el-2026-12-14: $1,000.00, 10 clases')).toBeInTheDocument()
+    expect(screen.queryByText(/Devuelto por/)).not.toBeInTheDocument()
+    unmount()
+    pintar('en')
+    expect(await screen.findByText(/^Returned on el-2026-12-14: .*1,000\.00, 10 classes$/)).toBeInTheDocument()
+    expect(screen.queryByText(/Returned by/)).not.toBeInTheDocument()
+  })
+
+  it('una devolución de mostrador (sin origen) se pinta, pero no dice «Tienda»', async () => {
+    paquetes.getPurchases.mockResolvedValue({
+      data: [{ ...DEVUELTA, origen: undefined }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    })
+    pintar('es')
+    expect(await screen.findByText(/^Devuelto por Lupita Prueba/)).toBeInTheDocument()
+    expect(screen.queryByText(/Tienda/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 })

@@ -193,6 +193,9 @@
     "store": "Store · order {{folio}}",
     "returned_one": "Returned by {{who}} on {{date}}: {{amount}}, {{count}} class",
     "returned_other": "Returned by {{who}} on {{date}}: {{amount}}, {{count}} classes",
-    "returnedNoClasses": "Returned by {{who}} on {{date}}: {{amount}}"
+    "returnedNoClasses": "Returned by {{who}} on {{date}}: {{amount}}",
+    "returnedNoWho_one": "Returned on {{date}}: {{amount}}, {{count}} class",
+    "returnedNoWho_other": "Returned on {{date}}: {{amount}}, {{count}} classes",
+    "returnedNoWhoNoClasses": "Returned on {{date}}: {{amount}}"
   }
 }

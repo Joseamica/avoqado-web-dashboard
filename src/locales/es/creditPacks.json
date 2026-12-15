@@ -193,6 +193,9 @@
     "store": "Tienda · folio {{folio}}",
     "returned_one": "Devuelto por {{who}} el {{date}}: {{amount}}, {{count}} clase",
     "returned_other": "Devuelto por {{who}} el {{date}}: {{amount}}, {{count}} clases",
-    "returnedNoClasses": "Devuelto por {{who}} el {{date}}: {{amount}}"
+    "returnedNoClasses": "Devuelto por {{who}} el {{date}}: {{amount}}",
+    "returnedNoWho_one": "Devuelto el {{date}}: {{amount}}, {{count}} clase",
+    "returnedNoWho_other": "Devuelto el {{date}}: {{amount}}, {{count}} clases",
+    "returnedNoWhoNoClasses": "Devuelto el {{date}}: {{amount}}"
   }
 }
