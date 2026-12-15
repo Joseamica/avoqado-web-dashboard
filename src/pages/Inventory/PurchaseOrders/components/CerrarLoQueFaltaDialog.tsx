@@ -114,15 +114,19 @@ export function CerrarLoQueFaltaDialog({ venueId, order, onClose }: { venueId: s
   const alCerrar = (cerrada: PurchaseOrder) => {
     toast({ description: t('closeRemaining.done', { total: formatPrice(cerrada.total) }) })
     // La ficha y las etiquetas toman la orden cerrada YA: con red lenta la relectura tarda y «Imprimir etiquetas» precargaba lo pedido
-    // de antes (Codex r5 #2). Se conserva lo que sólo trae la lectura de la ficha (la revisión del reorden).
+    // de antes (Codex r5 #2). Se conserva lo que sólo trae la lectura de la ficha (la revisión del reorden). Un reintento devuelve la
+    // respuesta GUARDADA del primer cierre: si la ficha ya trae una versión más nueva, no se pisa (Codex r6 #1).
     if (cerrada?.id === order.id) {
       queryClient.setQueryData<{ data?: PurchaseOrder }>(['purchase-order', venueId, order.id], antes =>
-        antes?.data ? { ...antes, data: { ...antes.data, ...cerrada } } : antes,
+        antes?.data && !(Date.parse(antes.data.updatedAt) > Date.parse(cerrada.updatedAt))
+          ? { ...antes, data: { ...antes.data, ...cerrada } }
+          : antes,
       )
     }
     void queryClient.invalidateQueries({ queryKey: ['purchase-order', venueId, order.id] })
     void queryClient.invalidateQueries({ queryKey: ['purchase-orders', venueId] })
     void queryClient.invalidateQueries({ queryKey: ['purchase-order-invoices', venueId, order.id] })
+    void queryClient.invalidateQueries({ queryKey: ['supplier-invoice-inbox', venueId] })
     onClose()
   }
 

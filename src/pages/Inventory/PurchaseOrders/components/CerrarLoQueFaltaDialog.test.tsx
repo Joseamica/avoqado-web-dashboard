@@ -149,6 +149,8 @@ it('pinta lo de la vista previa: cada renglón, lo que se cierra y el total de l
   expect(screen.getByText(enUnRenglon('Harina · llegaron 9 de 10 kg · se cierra 1 kg · −$34.00'))).toBeVisible()
   expect(screen.getByText(enUnRenglon('Azúcar · no llegó nada · se cierran 5 kg · −$100.00'))).toBeVisible()
   expect(screen.getByText(enUnRenglon('Leche · Dañado · no se paga · −$100.00'))).toBeVisible()
+  // El importe va en su propio elemento, que no se parte entre renglones (Codex r6).
+  expect(screen.getByText('−$34.00')).toHaveClass('whitespace-nowrap')
   expect(screen.queryByText(/Huevo/)).toBeNull() // ya llegó todo: no hay nada que cerrar
   // Lo ya descartado no se elige: va siempre, sin casilla, y la ventana lo dice (Codex r3 #2).
   expect(screen.queryByRole('checkbox', { name: 'Leche' })).toBeNull()
@@ -255,6 +257,8 @@ it('éxito: avisa el total nuevo, pone al día la orden, la lista y sus facturas
     ['purchase-order', 'venue', 'po'],
     ['purchase-orders', 'venue'],
     ['purchase-order-invoices', 'venue', 'po'],
+    // La bandeja «Compras desde XML» también pinta si la línea casa (Codex r6 #2).
+    ['supplier-invoice-inbox', 'venue'],
   ]) {
     expect(invalidar).toHaveBeenCalledWith({ queryKey })
   }
@@ -272,6 +276,20 @@ it('éxito: la ficha toma la orden cerrada al momento, sin esperar la relectura 
   expect(client.getQueryData(llave)).toMatchObject({
     data: { status: PurchaseOrderStatus.RECEIVED, total: '354.96', autoReorderReview: { state: 'SENT' } },
   })
+})
+
+// Codex r6 #1: el reintento devuelve la respuesta GUARDADA del primer cierre. Si la ficha ya tiene una versión más nueva (otra persona
+// cambió la orden después), esa respuesta vieja no la pisa.
+it('éxito con una respuesta guardada más vieja que la ficha: la ficha se queda con la versión nueva', async () => {
+  const vieja = { success: true, data: { ...cerrada.data, status: PurchaseOrderStatus.PARTIAL, updatedAt: '2026-12-14T10:00:00.000Z' } }
+  const { client, onClose } = montar(async c => (c.dryRun ? vista(c.itemIds) : vieja))
+  const llave = ['purchase-order', 'venue', 'po']
+  const nueva = { success: true, data: { ...orden, status: PurchaseOrderStatus.RECEIVED, updatedAt: '2026-12-14T11:00:00.000Z' } }
+  client.setQueryData(llave, nueva)
+  await screen.findByText('Total de la orden: $510.40 → $354.96')
+  fireEvent.click(boton())
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(client.getQueryData(llave)).toEqual(nueva)
 })
 
 // Codex r3 #4: salir con el cierre en camino o en duda perdía el número y el cuerpo con que se puede repetir.
