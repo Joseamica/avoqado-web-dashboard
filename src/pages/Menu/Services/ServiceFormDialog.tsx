@@ -591,7 +591,12 @@ export function ServiceFormDialog({ open, onOpenChange, onSuccess, mode, product
                       <div className="space-y-0.5">
                         <p className="text-sm font-medium">{t('products.detail.allowCreditRedemption')}</p>
                         <p className="text-xs text-muted-foreground">{t('products.detail.allowCreditRedemptionDesc')}</p>
-                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
+                        {/* Ya guardada apagada: no hay nada que deje de venderse (Codex D5 r4 #3; la lista puede venir de la caché). */}
+                        <PaquetesQueDejanDeVenderse
+                          venueId={venueId}
+                          productId={productId}
+                          acepta={field.value || form.formState.defaultValues?.allowCreditRedemption === false}
+                        />
                       </div>
                       <Switch checked={field.value} onCheckedChange={field.onChange} />
                     </div>

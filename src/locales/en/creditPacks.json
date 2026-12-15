@@ -195,6 +195,6 @@
     "whenOff_one": "It's in {{count}} pack on sale ({{paquetes}}): it stops selling while this is off.",
     "whenOff_other": "It's in {{count}} packs on sale ({{paquetes}}): they stop selling while this is off.",
     "onlyCounterLabel": "Counter only",
-    "onlyCounterDetail": "{{clases}} is not available, so this pack doesn't show in bookings or at the kiosk; it still sells at checkout. To sell it online, turn on \"Available\" in its settings."
+    "onlyCounterDetail": "{{clases}} is not available, so this pack doesn't show in bookings or at the kiosk; it still sells at checkout. To sell it online, mark it \"Available\" again in the menu."
   }
 }

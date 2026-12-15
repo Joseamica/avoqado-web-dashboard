@@ -1110,7 +1110,12 @@ export default function ProductId() {
                       <div className="space-y-0.5">
                         <FormLabel className="text-base">{t('products.detail.allowCreditRedemption')}</FormLabel>
                         <FormDescription>{t('products.detail.allowCreditRedemptionDesc')}</FormDescription>
-                        <PaquetesQueDejanDeVenderse venueId={venueId} productId={productId} acepta={field.value} />
+                        {/* Ya guardada apagada: no hay nada que deje de venderse (Codex D5 r4 #3; la lista puede venir de la caché). */}
+                        <PaquetesQueDejanDeVenderse
+                          venueId={venueId}
+                          productId={productId}
+                          acepta={field.value || form.formState.defaultValues?.allowCreditRedemption === false}
+                        />
                       </div>
                       <FormControl>
                         <Switch checked={field.value} onCheckedChange={field.onChange} />

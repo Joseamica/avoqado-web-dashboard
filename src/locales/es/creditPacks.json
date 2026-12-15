@@ -195,6 +195,6 @@
     "whenOff_one": "Está en {{count}} paquete a la venta ({{paquetes}}): deja de venderse mientras esto siga apagado.",
     "whenOff_other": "Está en {{count}} paquetes a la venta ({{paquetes}}): dejan de venderse mientras esto siga apagado.",
     "onlyCounterLabel": "Sólo en caja",
-    "onlyCounterDetail": "{{clases}} no está disponible, así que este paquete no sale en las reservas ni en el kiosco; en la caja sí se vende. Para venderlo en línea, prende «Disponible» en su ficha."
+    "onlyCounterDetail": "{{clases}} no está disponible, así que este paquete no sale en las reservas ni en el kiosco; en la caja sí se vende. Para venderlo en línea, vuelve a marcarla como «Disponible» en el menú."
   }
 }
