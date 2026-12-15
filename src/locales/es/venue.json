@@ -596,9 +596,21 @@
         "errorDesc": "No se pudo actualizar la integración con POS"
       }
     },
+    "actions": {
+      "useUrl": "Usar esta liga"
+    },
+    "errors": {
+      "heroUrlInvalid": "Debe ser una liga válida (https://…)"
+    },
     "toast": {
-      "logoReadyTitle": "Logo listo",
-      "logoReadyDesc": "Recuerda guardar los cambios para que se aplique.",
+      "logoSavedTitle": "Logo guardado",
+      "logoSavedDesc": "Ya sale en tus tickets y en tu página de reservas.",
+      "heroSavedTitle": "Portada guardada",
+      "heroSavedDesc": "Ya sale en tu página de reservas.",
+      "heroRemovedTitle": "Portada quitada",
+      "heroRemovedDesc": "Tu página de reservas ya no la muestra.",
+      "imageSaveErrorTitle": "No se pudo guardar la imagen",
+      "imageSaveErrorDesc": "Revisa tu conexión e intenta de nuevo.",
       "updateSuccess": "Sucursal actualizada exitosamente",
       "updateSuccessDesc": "La información de la sucursal ha sido guardada",
       "updateError": "Error al actualizar",

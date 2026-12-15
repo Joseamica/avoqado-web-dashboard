@@ -27,7 +27,7 @@ import { storage, buildStoragePath } from '@/firebase'
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage'
 import { getCroppedImgWithRotation, analyzeImageContrast } from '@/utils/cropImage'
 
-const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: boolean, portadaGuardada = '', correoGuardado = '') =>
+const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, correoGuardado = '') =>
   z.object({
     // hz:a3cf9914:D31 (Codex r6 #3): opcional, como en el alta de la sucursal: una sucursal sin teléfono guarda su sitio o su portada.
     phone: z.string(),
@@ -37,15 +37,7 @@ const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: b
       ? z.string().refine(v => v === correoGuardado || z.string().email().safeParse(v).success, { message: 'Debe ser un email válido.' })
       : z.string(),
     website: z.string().nullable().optional(),
-    logo: z.string().nullable().optional(),
-    // Codex r4 #3 y r7 #2: una liga vieja inválida que nadie tocó no frena el guardado (ni apagada ni prendida); sólo se revisa una nueva.
-    heroImageUrl: z
-      .string()
-      .nullable()
-      .optional()
-      .refine(v => !puedeEditarDatos || !v || v === portadaGuardada || z.string().url().safeParse(v).success, {
-        message: 'Debe ser una URL válida (https://…)',
-      }),
+    // El logo y la portada no son del formulario: cada uno se guarda solo con su botón (parada tras Codex r19, `direccion.md`).
     primaryColor: z.string().nullable().optional(),
     secondaryColor: z.string().nullable().optional(),
     latitude: z.number().nullable().optional(),
@@ -54,13 +46,11 @@ const esquemaDelFormulario = (puedeCambiarElCorreo: boolean, puedeEditarDatos: b
 
 type ContactImagesFormValues = z.infer<ReturnType<typeof esquemaDelFormulario>>
 
-/** Lo que el formulario lee de la sucursal (y contra lo que se ve si el logo o la portada cambiaron, hz:a3cf9914:D31). */
+/** Lo que el formulario lee de la sucursal (hz:a3cf9914:D31). */
 const valoresLeidos = (venue: any): ContactImagesFormValues => ({
   phone: venue?.phone || '',
   email: venue?.email || '',
   website: venue?.website || '',
-  logo: venue?.logo || '',
-  heroImageUrl: venue?.heroImageUrl || '',
   primaryColor: venue?.primaryColor || '',
   secondaryColor: venue?.secondaryColor || '',
   // Codex r13 #2: una coordenada 0 es una coordenada, no «vacía».
@@ -70,6 +60,45 @@ const valoresLeidos = (venue: any): ContactImagesFormValues => ({
 
 /** Codex r19 #3: el SERVIDOR guarda 8 decimales (`Decimal(11,8)`); con más, la ficha se quedaba con un valor que nunca se guarda. */
 const redondearCoordenada = (texto: string) => Number(parseFloat(texto).toFixed(8))
+
+/**
+ * Parada tras Codex r19 (`direccion.md`, regla del mercado): cada imagen se guarda sola, con su propio botón, como la marca en Square
+ * (ventana y botón propios) y como el logo en develop; «Guardar» ya no la manda. Manda sólo su campo; mientras va, su botón está apagado
+ * y un segundo toque no sale. Al contestar, la pantalla la muestra y relee para quedar como el SERVIDOR, también si la respuesta se perdió.
+ */
+function useGuardarImagen(
+  venueId: string | undefined,
+  campo: 'logo' | 'heroImageUrl',
+  avisos: { guardada: () => void; quitada: () => void; error: (error: any) => void },
+) {
+  const queryClient = useQueryClient()
+  const enCamino = useRef(false)
+  const clave = ['get-venue-data', venueId]
+  const mutacion = useMutation({
+    mutationFn: async (valor: string | null) => {
+      // Una lectura vieja que siga en camino no regresa la imagen anterior después de guardar la nueva (onSettled relee).
+      await queryClient.cancelQueries({ queryKey: clave })
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, { [campo]: valor })
+      return valor
+    },
+    onSuccess: valor => {
+      queryClient.setQueryData(clave, (v: any) => (v ? { ...v, [campo]: valor } : v))
+      if (valor) avisos.guardada()
+      else avisos.quitada()
+    },
+    onError: error => avisos.error(error),
+    onSettled: () => {
+      enCamino.current = false
+      queryClient.invalidateQueries({ queryKey: clave })
+    },
+  })
+  const guardar = (valor: string | null, alTerminar?: (ok: boolean) => void) => {
+    if (enCamino.current) return // doble toque: el botón todavía no se apaga en el mismo instante
+    enCamino.current = true
+    mutacion.mutate(valor, { onSuccess: () => alTerminar?.(true), onError: () => alTerminar?.(false) })
+  }
+  return { guardar, ocupado: mutacion.isPending }
+}
 
 function ContactImagesSkeleton() {
   return (
@@ -121,13 +150,11 @@ export default function ContactImages() {
   const { data: venue, isLoading } = venueQuery
 
   const form = useForm<ContactImagesFormValues>({
-    resolver: zodResolver(esquemaDelFormulario(canManage, canEdit, venue?.heroImageUrl || '', venue?.email || '')),
+    resolver: zodResolver(esquemaDelFormulario(canManage, venue?.email || '')),
     defaultValues: {
       phone: '',
       email: '',
       website: '',
-      logo: '',
-      heroImageUrl: '',
       primaryColor: '',
       secondaryColor: '',
       latitude: null,
@@ -135,27 +162,59 @@ export default function ContactImages() {
     },
   })
 
-  // Parada de r18 (`direccion.md`): tras un guardado que sale bien, los controles de imagen esperan a la relectura y, al llegar, el logo y
-  // la portada quedan como los tiene el SERVIDOR. Nada que llevar en cuenta mientras la persona mueve imágenes.
-  const [imagenesEsperan, setImagenesEsperan] = useState(false)
-
   useEffect(() => {
     if (!venue) return
-    // Como en develop, la lectura pone la ficha al día. Codex r15 #3: un logo o una portada que se subió o quitó aquí y aún no se guarda no
-    // se pierde si la ficha se relee porque otra persona cambió otra cosa (subirla costó; antes el logo se guardaba solo al subirlo).
+    // Como en develop, la lectura pone la ficha al día. Lo que la persona escribió aquí y aún no guarda no se pierde si la ficha se relee
+    // (tras guardar una imagen, o porque otra persona cambió otra cosa): sólo lo que no tocó toma el valor leído.
     const leido = valoresLeidos(venue)
     const base = form.formState.defaultValues ?? {}
     const ahora = form.getValues()
     form.reset(leido)
-    for (const k of ['logo', 'heroImageUrl'] as const) {
-      if (ahora[k] !== base[k] && ahora[k] !== leido[k]) form.setValue(k, ahora[k], { shouldDirty: true })
+    for (const k of Object.keys(leido) as (keyof ContactImagesFormValues)[]) {
+      if (ahora[k] !== base[k] && ahora[k] !== leido[k]) form.setValue(k, ahora[k] as never, { shouldDirty: true })
     }
   }, [venue, form])
 
+  const errorDeImagen = (error: any) =>
+    toast({
+      title: t('edit.toast.imageSaveErrorTitle', { defaultValue: 'No se pudo guardar la imagen' }),
+      description: error?.response?.data?.message || t('edit.toast.imageSaveErrorDesc', { defaultValue: 'Revisa tu conexión e intenta de nuevo.' }),
+      variant: 'destructive',
+    })
+  const guardarLogo = useGuardarImagen(venueId, 'logo', {
+    guardada: () =>
+      toast({
+        title: t('edit.toast.logoSavedTitle', { defaultValue: 'Logo guardado' }),
+        description: t('edit.toast.logoSavedDesc', { defaultValue: 'Ya sale en tus tickets y en tu página de reservas.' }),
+      }),
+    quitada: () =>
+      toast({
+        title: t('edit.toast.logoRemovedTitle', { defaultValue: 'Logo eliminado' }),
+        description: t('edit.toast.logoRemovedDesc', { defaultValue: 'El logo se ha eliminado exitosamente' }),
+      }),
+    error: errorDeImagen,
+  })
+  const guardarPortada = useGuardarImagen(venueId, 'heroImageUrl', {
+    guardada: () =>
+      toast({
+        title: t('edit.toast.heroSavedTitle', { defaultValue: 'Portada guardada' }),
+        description: t('edit.toast.heroSavedDesc', { defaultValue: 'Ya sale en tu página de reservas.' }),
+      }),
+    quitada: () =>
+      toast({
+        title: t('edit.toast.heroRemovedTitle', { defaultValue: 'Portada quitada' }),
+        description: t('edit.toast.heroRemovedDesc', { defaultValue: 'Tu página de reservas ya no la muestra.' }),
+      }),
+    error: errorDeImagen,
+  })
+
   // Logo upload + crop with rotation
   const [uploading, setUploading] = useState(false)
-  // Rumbo C (founder, 14-dic): el logo que se ve es el del formulario; «Cancelar» lo regresa y «Guardar» lo guarda.
-  const imageUrl = useWatch({ control: form.control, name: 'logo' }) || null
+  // El logo y la portada que se ven son los de la sucursal: se guardan solos (parada tras Codex r19).
+  const imageUrl: string | null = venue?.logo || null
+  const portada: string = venue?.heroImageUrl || ''
+  const [ligaPegada, setLigaPegada] = useState('')
+  const [ligaInvalida, setLigaInvalida] = useState(false)
   // Phase 11: separate uploading flag for the hero photo so its button reflects
   // its own progress without colliding with the logo cropper's upload state.
   const [heroUploading, setHeroUploading] = useState(false)
@@ -188,14 +247,7 @@ export default function ContactImages() {
       },
       () => {
         getDownloadURL(uploadTask.snapshot.ref)
-          .then(downloadURL => {
-            setHeroUploading(false)
-            form.setValue('heroImageUrl', downloadURL, { shouldDirty: true })
-            toast({
-              title: 'Foto subida',
-              description: 'Recuerda guardar los cambios para que se aplique en book.avoqado.io.',
-            })
-          })
+          .then(downloadURL => guardarPortada.guardar(downloadURL, () => setHeroUploading(false)))
           // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Subiendo…» (ni «Guardar» apagado).
           .catch(error => {
             console.error('Error getting hero URL:', error)
@@ -205,8 +257,15 @@ export default function ContactImages() {
       },
     )
   }
-  const handleHeroRemove = () => {
-    form.setValue('heroImageUrl', '', { shouldDirty: true })
+  const handleHeroRemove = () => guardarPortada.guardar(null)
+  const handleUsarLiga = () => {
+    const liga = ligaPegada.trim()
+    if (!z.string().url().safeParse(liga).success) {
+      setLigaInvalida(true)
+      return
+    }
+    setLigaInvalida(false)
+    guardarPortada.guardar(liga, ok => ok && setLigaPegada(''))
   }
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
@@ -242,16 +301,11 @@ export default function ContactImages() {
       // hz:a3cf9914:D31 (parada tras Codex r14, `direccion.md`): «Guardar» manda la ficha como en develop, pero sólo lo que la persona
       // puede editar: los datos con «Editar datos de la sucursal» y el correo con venues:manage. Así un GERENTE nunca manda un dato que
       // no puede cambiar (r1 #3), y lo demás se comporta como hoy en producción.
-      // Lo que la ficha leyó del SERVIDOR (tras un guardado, los controles de imagen esperan a releer: parada de r18).
-      const base = form.formState.defaultValues ?? {}
+      // El logo y la portada no viajan: cada uno se guarda solo (parada tras Codex r19).
       const venueData: Record<string, unknown> = {}
       if (canEdit) {
         venueData.phone = data.phone
         if (data.website !== undefined && data.website !== null) venueData.website = data.website
-        // El logo y la portada con valor viajan siempre, como en develop (Codex r15 #2). Vacíos, sólo si se quitaron aquí: el SERVIDOR ya
-        // respeta el `null` (quita la imagen) y una ficha abierta hace rato no debe borrar la que otra persona acaba de subir.
-        if (data.logo || data.logo !== base.logo) venueData.logo = data.logo
-        if (data.heroImageUrl || data.heroImageUrl !== base.heroImageUrl) venueData.heroImageUrl = data.heroImageUrl || null
         if (data.primaryColor !== undefined && data.primaryColor !== null) venueData.primaryColor = data.primaryColor
         if (data.secondaryColor !== undefined && data.secondaryColor !== null) venueData.secondaryColor = data.secondaryColor
         if (data.latitude !== null && data.latitude !== undefined) venueData.latitude = data.latitude
@@ -267,21 +321,7 @@ export default function ContactImages() {
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
       })
-      // Parada de r18 (Codex r16-r18): los controles de imagen esperan a la relectura (15 s como máximo) y, si llegó, el logo y la portada se
-      // ponen como en el SERVIDOR aunque la lectura sea idéntica a la anterior (ahí el efecto de arriba no corre).
-      const clave = ['get-venue-data', venueId]
-      const desde = Date.now()
-      setImagenesEsperan(true)
-      Promise.race([queryClient.invalidateQueries({ queryKey: clave }), new Promise(r => setTimeout(r, 15_000))]).finally(() => {
-        const estado = queryClient.getQueryState(clave)
-        if (estado?.data && estado.dataUpdatedAt >= desde) {
-          const leido = valoresLeidos(estado.data)
-          for (const k of ['logo', 'heroImageUrl'] as const) {
-            if (formRef.current.getValues(k) !== leido[k]) formRef.current.setValue(k, leido[k], { shouldDirty: true })
-          }
-        }
-        setImagenesEsperan(false)
-      })
+      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
     },
     onError: (error: any) => {
       const errorMessage = error?.response?.data?.message || t('edit.toast.updateError')
@@ -294,9 +334,9 @@ export default function ContactImages() {
     },
   })
 
-
-  // Los controles de imagen esperan mientras guarda y, tras guardar, hasta la relectura (parada de r18).
-  const imagenesApagadas = saveVenue.isPending || imagenesEsperan
+  // Cada imagen espera sólo a su propio guardado (parada tras Codex r19).
+  const logoOcupado = uploading || guardarLogo.ocupado
+  const portadaOcupada = heroUploading || guardarPortada.ocupado
 
   // Use refs to avoid infinite loops
   const formRef = useRef(form)
@@ -341,18 +381,16 @@ export default function ContactImages() {
         },
         () => {
           getDownloadURL(uploadTask.snapshot.ref)
-            .then(downloadURL => {
-              setUploading(false)
-              setImageForCrop(null)
-              setRotation(0)
-              setZoom(1)
-              // Rumbo C: sólo cambia el formulario; se guarda con «Guardar», como la portada.
-              formRef.current.setValue('logo', downloadURL, { shouldDirty: true })
-              toast({
-                title: t('edit.toast.logoReadyTitle'),
-                description: t('edit.toast.logoReadyDesc'),
-              })
-            })
+            .then(downloadURL =>
+              // Se guarda en cuanto se confirma el recorte; si falla, el recorte sigue abierto para volver a intentar.
+              guardarLogo.guardar(downloadURL, ok => {
+                setUploading(false)
+                if (!ok) return
+                setImageForCrop(null)
+                setRotation(0)
+                setZoom(1)
+              }),
+            )
             // Codex r11 #2: si la liga no llega, la pantalla no se queda en «Subiendo…» (ni «Guardar» apagado).
             .catch(error => {
               console.error('Error getting logo URL:', error)
@@ -372,11 +410,7 @@ export default function ContactImages() {
     }
   }
 
-  // Rumbo C (founder, 14-dic, tras la parada de r9): quitar el logo sólo cambia el formulario; se guarda con «Guardar». «Quitar»,
-  // «Confirmar» y el selector siguen apagados mientras un guardado va en camino (Codex r8 #1).
-  const handleFileRemove = () => {
-    formRef.current.setValue('logo', '', { shouldDirty: true })
-  }
+  const handleFileRemove = () => guardarLogo.guardar(null)
 
   const handleSave = useCallback(() => {
     const onSubmit = (formValues: ContactImagesFormValues) => {
@@ -395,11 +429,9 @@ export default function ContactImages() {
       onCancel: handleCancel,
       isDirty: form.formState.isDirty,
       isLoading: saveVenue.isPending,
-      // Codex r10 #2: mientras sube una imagen no se guarda ni se cancela (lo que sube entra al formulario al terminar).
-      isBusy: uploading || heroUploading,
       canEdit: canEdit || canManage,
     })
-  }, [form.formState.isDirty, saveVenue.isPending, uploading, heroUploading, canEdit, canManage, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, saveVenue.isPending, canEdit, canManage, handleSave, handleCancel, setActions])
 
   if (isLoading) return <ContactImagesSkeleton />
 
@@ -519,97 +551,88 @@ export default function ContactImages() {
                     Upload button uses Firebase Storage (same path pattern as the
                     logo cropper); the URL field stays available so admins with
                     a CDN can still paste their own hosted asset. */}
-                <FormField
-                  control={form.control}
-                  name="heroImageUrl"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('edit.labels.heroImageUrl', { defaultValue: 'Foto de portada (booking)' })}</FormLabel>
+                <FormItem>
+                  <FormLabel>{t('edit.labels.heroImageUrl', { defaultValue: 'Foto de portada (booking)' })}</FormLabel>
 
-                      {field.value ? (
-                        <div className="mt-2 space-y-2">
-                          <div className="rounded-lg overflow-hidden bg-muted">
-                            <img
-                              src={field.value}
-                              alt=""
-                              className="w-full max-h-56 object-cover"
-                              onError={e => {
-                                ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                              }}
-                            />
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={handleHeroPickFile}
-                              disabled={heroUploading || !canEdit || imagenesApagadas}
-                            >
-                              {heroUploading
-                                ? t('edit.actions.uploading', { defaultValue: 'Subiendo…' })
-                                : t('edit.actions.replacePhoto', { defaultValue: 'Reemplazar foto' })}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={handleHeroRemove}
-                              disabled={heroUploading || !canEdit || imagenesApagadas}
-                            >
-                              {tCommon('remove', { defaultValue: 'Quitar' })}
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={handleHeroPickFile}
-                            disabled={heroUploading || !canEdit || imagenesApagadas}
-                          >
-                            {heroUploading
-                              ? t('edit.actions.uploading', { defaultValue: 'Subiendo…' })
-                              : t('edit.actions.uploadPhoto', { defaultValue: 'Subir foto' })}
-                          </Button>
-                        </div>
-                      )}
-
-                      <input
-                        ref={heroFileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={handleHeroFileChange}
-                      />
-
-                      <details className="mt-3">
-                        <summary className="text-xs text-muted-foreground cursor-pointer">
-                          {t('edit.helpers.heroImageUrlAdvanced', { defaultValue: 'Pegar URL en lugar de subir' })}
-                        </summary>
-                        <FormControl>
-                          <Input
-                            type="url"
-                            placeholder="https://cdn.tu-marca.com/hero.jpg"
-                            className="mt-2"
-                            {...field}
-                            value={field.value || ''}
-                            disabled={imagenesApagadas}
-                          />
-                        </FormControl>
-                      </details>
-
-                      <p className="text-xs text-muted-foreground mt-2">
-                        {t('edit.helpers.heroImageUrl', {
-                          defaultValue: '16:9 recomendado, mín. 1200px de ancho. Aparece como hero en book.avoqado.io.',
-                        })}
-                      </p>
-                      <FormMessage />
-                    </FormItem>
+                  {portada ? (
+                    <div className="mt-2 space-y-2">
+                      <div className="rounded-lg overflow-hidden bg-muted">
+                        <img
+                          src={portada}
+                          alt=""
+                          className="w-full max-h-56 object-cover"
+                          onError={e => {
+                            ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                          }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={handleHeroPickFile} disabled={portadaOcupada || !canEdit}>
+                          {portadaOcupada
+                            ? t('edit.actions.uploading', { defaultValue: 'Subiendo…' })
+                            : t('edit.actions.replacePhoto', { defaultValue: 'Reemplazar foto' })}
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={handleHeroRemove} disabled={portadaOcupada || !canEdit}>
+                          {tCommon('remove', { defaultValue: 'Quitar' })}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" size="sm" onClick={handleHeroPickFile} disabled={portadaOcupada || !canEdit}>
+                        {portadaOcupada
+                          ? t('edit.actions.uploading', { defaultValue: 'Subiendo…' })
+                          : t('edit.actions.uploadPhoto', { defaultValue: 'Subir foto' })}
+                      </Button>
+                    </div>
                   )}
-                />
+
+                  <input
+                    ref={heroFileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handleHeroFileChange}
+                  />
+
+                  <details className="mt-3">
+                    <summary className="text-xs text-muted-foreground cursor-pointer">
+                      {t('edit.helpers.heroImageUrlAdvanced', { defaultValue: 'Pegar URL en lugar de subir' })}
+                    </summary>
+                    <div className="mt-2 flex gap-2">
+                      <Input
+                        type="url"
+                        placeholder="https://cdn.tu-marca.com/hero.jpg"
+                        value={ligaPegada}
+                        onChange={e => {
+                          setLigaPegada(e.target.value)
+                          setLigaInvalida(false)
+                        }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault() // Enter no manda «Guardar» del formulario
+                            handleUsarLiga()
+                          }
+                        }}
+                        disabled={portadaOcupada}
+                      />
+                      <Button type="button" variant="outline" onClick={handleUsarLiga} disabled={portadaOcupada || !ligaPegada.trim()}>
+                        {t('edit.actions.useUrl', { defaultValue: 'Usar esta liga' })}
+                      </Button>
+                    </div>
+                    {ligaInvalida && (
+                      <p className="text-sm font-medium text-destructive mt-1">
+                        {t('edit.errors.heroUrlInvalid', { defaultValue: 'Debe ser una liga válida (https://…)' })}
+                      </p>
+                    )}
+                  </details>
+
+                  <p className="text-xs text-muted-foreground mt-2">
+                    {t('edit.helpers.heroImageUrl', {
+                      defaultValue: '16:9 recomendado, mín. 1200px de ancho. Aparece como hero en book.avoqado.io.',
+                    })}
+                  </p>
+                </FormItem>
 
                 <FormField
                   control={form.control}
@@ -624,7 +647,7 @@ export default function ContactImages() {
                           onChange={field.onChange}
                         />
                       </FormControl>
-                      <BookingBrandPreview control={form.control} venueName={venue?.name ?? 'Tu venue'} />
+                      <BookingBrandPreview control={form.control} heroImageUrl={portada} venueName={venue?.name ?? 'Tu venue'} />
                       <FormMessage />
                     </FormItem>
                   )}
@@ -704,7 +727,7 @@ export default function ContactImages() {
                               alt={t('edit.logoAlt', { defaultValue: 'Logo' })}
                               className="max-w-xs max-h-48 object-cover rounded-md"
                             />
-                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={uploading || imagenesApagadas}>
+                            <Button type="button" variant="outline" onClick={handleFileRemove} disabled={logoOcupado}>
                               {tCommon('remove', { defaultValue: 'Quitar' })}
                             </Button>
                           </div>
@@ -825,7 +848,7 @@ export default function ContactImages() {
                               >
                                 {t('addDialog.upload.cancel', { defaultValue: 'Cancelar' })}
                               </Button>
-                              <Button type="button" onClick={handleCropConfirm} disabled={uploading || imagenesApagadas}>
+                              <Button type="button" onClick={handleCropConfirm} disabled={logoOcupado}>
                                 {uploading ? 'Subiendo...' : t('addDialog.upload.confirm', { defaultValue: 'Confirmar' })}
                               </Button>
                             </div>
@@ -835,7 +858,7 @@ export default function ContactImages() {
                             type="file"
                             onChange={e => handleFileUpload(e.target.files?.[0])}
                             className="block w-full p-2 text-sm border rounded-md"
-                            disabled={uploading || imagenesApagadas}
+                            disabled={logoOcupado}
                           />
                         )}
                       </div>
@@ -878,9 +901,8 @@ export default function ContactImages() {
  * matches what the customer will actually see, without iframe-ing the live
  * widget (which would need data + venue to exist).
  */
-function BookingBrandPreview({ control, venueName }: { control: any; venueName: string }) {
+function BookingBrandPreview({ control, heroImageUrl, venueName }: { control: any; heroImageUrl: string; venueName: string }) {
   const primaryColor = useWatch({ control, name: 'primaryColor' }) as string | undefined
-  const heroImageUrl = useWatch({ control, name: 'heroImageUrl' }) as string | undefined
   const accent = (primaryColor && primaryColor.trim()) || '#6366F1'
   const isHexish = /^#?([0-9a-fA-F]{3,8})$/.test(accent)
 
