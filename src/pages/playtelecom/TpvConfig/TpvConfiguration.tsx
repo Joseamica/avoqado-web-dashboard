@@ -11,7 +11,7 @@
  * Access: ADMIN+ only
  */
 
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -325,13 +325,9 @@ export function TpvConfiguration() {
   const [venueLatitude, setVenueLatitude] = useState<number | null>(null)
   const [venueLongitude, setVenueLongitude] = useState<number | null>(null)
   const [venueInfoHasChanges, setVenueInfoHasChanges] = useState(false)
-  // hz:a3cf9914:D31 (Codex r4 #2): lo que esta pantalla ya guardó encima de `activeVenue` (que no se refresca solo): el segundo guardado
-  // compara contra lo último guardado, no contra lo de antes del primero.
-  const yaGuardado = useRef<Record<string, unknown>>({})
 
   useEffect(() => {
     if (activeVenue) {
-      yaGuardado.current = {}
       setVenueName(activeVenue.name || '')
       setVenueAddress(activeVenue.address || '')
       setVenueCity(activeVenue.city || '')
@@ -363,34 +359,23 @@ export function TpvConfiguration() {
     mutationFn: async () => {
       if (!venueId) throw new Error('No venue ID')
       const zonaEnviada = venueTimezone
-      // hz:a3cf9914:D31 (Codex r1 #3): sólo lo que cambió respecto de la sucursal que leyó esta pantalla. Antes mandaba la zona horaria
-      // siempre: con una pestaña vieja regresaba la que otra persona acababa de cambiar.
-      const quiere = {
-        name: venueName,
-        address: venueAddress,
-        city: venueCity,
-        state: venueState,
-        zipCode: venueZipCode,
-        timezone: zonaEnviada,
-        latitude: venueLatitude,
-        longitude: venueLongitude,
-      }
-      const leido: Record<keyof typeof quiere, unknown> = {
-        name: activeVenue?.name || '',
-        address: activeVenue?.address || '',
-        city: activeVenue?.city || '',
-        state: activeVenue?.state || '',
-        zipCode: activeVenue?.zipCode || '',
-        timezone: activeVenue?.timezone || 'America/Mexico_City',
-        latitude: activeVenue?.latitude ?? null,
-        longitude: activeVenue?.longitude ?? null,
-      }
-      const base: Record<string, unknown> = { ...leido, ...yaGuardado.current }
-      const cambios = Object.fromEntries(
-        (Object.keys(quiere) as (keyof typeof quiere)[]).filter(k => quiere[k] !== base[k]).map(k => [k, quiere[k]]),
-      )
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, cambios)
-      yaGuardado.current = { ...yaGuardado.current, ...cambios }
+      // hz:a3cf9914:D31 (parada tras Codex r14, `direccion.md`): manda la ficha como en develop, pero sólo lo que la persona puede editar:
+      // los datos con «Editar datos de la sucursal» y la zona horaria con venues:manage. Así un GERENTE nunca manda una zona que no puede
+      // cambiar (r1 #3: le daba 403), y lo demás se comporta como hoy en producción.
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, {
+        ...(canDatosDeLaTienda
+          ? {
+              name: venueName,
+              address: venueAddress,
+              city: venueCity,
+              state: venueState,
+              zipCode: venueZipCode,
+              latitude: venueLatitude,
+              longitude: venueLongitude,
+            }
+          : {}),
+        ...(canZonaHoraria ? { timezone: zonaEnviada } : {}),
+      })
       return zonaEnviada
     },
     onSuccess: zonaEnviada => {

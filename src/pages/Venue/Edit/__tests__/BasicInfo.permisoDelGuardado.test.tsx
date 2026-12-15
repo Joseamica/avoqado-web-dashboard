@@ -2,7 +2,7 @@
 // operativos en PUT /venues/:id/settings, que pide venues:update. Cada parte de la pantalla se habilita con el permiso de SU ruta:
 // antes todo pedía venues:update y un puesto con sólo ese permiso veía «Guardar» y recibía 403.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -15,9 +15,6 @@ const h = vi.hoisted(() => ({
   cp: '77500' as string,
   nombre: 'Smoke Shop' as string,
   kyc: null as null | string,
-  lecturaColgada: false,
-  lecturaEnEspera: false,
-  soltarLectura: null as null | (() => void),
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
   toast: vi.fn(),
 }))
@@ -25,39 +22,31 @@ const h = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
 vi.mock('@/api', () => ({
   default: {
-    get: async () =>
-      h.lecturaColgada
-        ? new Promise(() => undefined)
-        : h.lecturaEnEspera
-          ? new Promise(r => (h.soltarLectura = () => r(ficha())))
-          : ficha(),
+    get: async () => ({
+      data: {
+        id: 'v1',
+        name: h.nombre,
+        address: 'Centro',
+        city: 'Cancún',
+        state: 'Quintana Roo',
+        country: 'MX',
+        zipCode: h.cp,
+        type: 'RETAIL_STORE',
+        timezone: 'America/Cancun',
+        currency: 'MXN',
+        // Como las manda la ficha: texto (Codex r2 #5).
+        latitude: '21.16190000',
+        longitude: '-86.85150000',
+        kycStatus: h.kyc,
+        kycRejectionReason: h.kyc ? 'Falta el INE' : null,
+        settings: {},
+      },
+    }),
     put: h.put,
     post: async () => ({ data: {} }),
     patch: async () => ({ data: {} }),
   },
 }))
-function ficha() {
-  return {
-    data: {
-      id: 'v1',
-      name: h.nombre,
-      address: 'Centro',
-      city: 'Cancún',
-      state: 'Quintana Roo',
-      country: 'MX',
-      zipCode: h.cp,
-      type: 'RETAIL_STORE',
-      timezone: 'America/Cancun',
-      currency: 'MXN',
-      // Como las manda la ficha: texto (Codex r2 #5).
-      latitude: '21.16190000',
-      longitude: '-86.85150000',
-      kycStatus: h.kyc,
-      kycRejectionReason: h.kyc ? 'Falta el INE' : null,
-      settings: {},
-    },
-  }
-}
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venueSlug: 'cancun', fullBasePath: '/venues/cancun' }),
 }))
@@ -174,42 +163,6 @@ describe('Editar sucursal: cada parte pide el permiso de su ruta (D6)', () => {
     await waitFor(() => expect(h.put).toHaveBeenCalled())
     // Las coordenadas llegan como texto y no se reenvían: una pestaña vieja no regresa las de antes (Codex r2 #5).
     expect(h.put.mock.calls[0][1]).toEqual({ name: 'Sucursal Norte' })
-  })
-
-  // Codex r12 #4 y r13 #3: desde «Guardar» hasta que termina de releer, la ficha va apagada (no se escribe nada que el `200` o la
-  // relectura borren) y la comparación siguiente parte de lo que el SERVIDOR tiene. Antes, regresar el nombre al de antes mandaba un
-  // cuerpo vacío y decía «Local actualizado exitosamente» sin guardar nada; y una ciudad escrita mientras guardaba se borraba.
-  it('🔴 la ficha va apagada hasta releer y regresar el nombre al de antes sí se guarda (Codex r12 #4 y r13 #3)', async () => {
-    h.put.mockClear()
-    let soltar: (v: { data: object }) => void = () => undefined
-    h.put.mockImplementationOnce(() => new Promise(r => (soltar = r)))
-    try {
-      const nombre = (await abrir(['venues:read', 'venues:edit-info'])) as HTMLInputElement
-      await waitFor(() => expect(nombre.value).toBe('Smoke Shop'))
-      await userEvent.clear(nombre)
-      await userEvent.type(nombre, 'Sucursal Norte')
-      h.acciones!.onSave()
-      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1))
-      await waitFor(() => expect(nombre).toBeDisabled())
-      h.lecturaEnEspera = true
-      h.nombre = 'Sucursal Norte' // el SERVIDOR lo guardó
-      await act(async () => soltar({ data: {} }))
-      await waitFor(() => expect(h.soltarLectura).not.toBeNull())
-      expect(nombre).toBeDisabled()
-      h.lecturaEnEspera = false
-      await act(async () => h.soltarLectura!())
-      await waitFor(() => expect(nombre).toBeEnabled())
-      expect(nombre.value).toBe('Sucursal Norte')
-      await userEvent.clear(nombre)
-      await userEvent.type(nombre, 'Smoke Shop')
-      h.acciones!.onSave()
-      await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2))
-      expect(h.put.mock.calls[1][1]).toEqual({ name: 'Smoke Shop' })
-    } finally {
-      h.lecturaEnEspera = false
-      h.soltarLectura = null
-      h.nombre = 'Smoke Shop'
-    }
   })
 
   it('🔴 sin código postal guardado, el ADMIN sin la casilla igual cambia la zona horaria (Codex r3 #4)', async () => {

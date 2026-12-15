@@ -38,7 +38,6 @@ import { useAuth } from '@/context/AuthContext'
 import { useTranslation } from 'react-i18next'
 import { TimezoneCombobox } from '@/components/timezone-combobox'
 import { useVenueEditActions } from '../VenueEditLayout'
-import { useReleerLaSucursal } from './useReleerLaSucursal'
 import { BusinessType } from '@/types'
 import type { FieldErrors } from 'react-hook-form'
 import { CashReconciliationSetting } from './components/CashReconciliationSetting'
@@ -177,7 +176,6 @@ export default function BasicInfo() {
   const { toast } = useToast()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { releyendo, releer } = useReleerLaSucursal(venueId)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [showSuspendDialog, setShowSuspendDialog] = useState(false)
@@ -295,19 +293,14 @@ export default function BasicInfo() {
       }
 
       // Save venue basic info only - enableShifts is handled by separate mutation
-      // hz:a3cf9914:D31 (Codex r12 #3): un guardado sin respuesta no deja la ficha apagada para siempre.
-      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData, { timeout: 30_000 })
+      await api.put(`/api/v1/dashboard/venues/${venueId}`, venueData)
     },
-    // Codex r12 #3: sin red falla al momento en vez de quedarse en pausa con «Guardando…».
-    networkMode: 'always',
     onSuccess: (_, data) => {
       toast({
         title: t('edit.toast.updateSuccess'),
         description: t('edit.toast.updateSuccessDesc'),
       })
-      // hz:a3cf9914:D31 (Codex r12 #4 y r13 #3): la ficha sigue apagada hasta que llega la relectura; la siguiente comparación parte de
-      // lo que el SERVIDOR tiene (regresar un dato al de antes sí se manda) y nada escrito a medio guardar lo borra la relectura.
-      releer()
+      queryClient.invalidateQueries({ queryKey: ['get-venue-data', venueId] })
       // hz:ddfcd1d0:D5 (Codex r7 #6): la lista de sucursales de la organización trae el papel (almacén o tienda) y «Visión Global» lo
       // usa para no contar el almacén; sin esto se queda con la lista de antes hasta 5 min.
       queryClient.invalidateQueries({ queryKey: ['organization', 'venues'] })
@@ -348,12 +341,8 @@ export default function BasicInfo() {
         variant: 'destructive',
       })
       console.error('Error updating venue:', error)
-      // hz:a3cf9914:D31 (Codex r13 #4): sin respuesta no se sabe qué quedó guardado; se vuelve a leer antes de seguir editando.
-      releer()
     },
   })
-  // Desde «Guardar» hasta que llega la relectura no se edita (Codex r13).
-  const bloqueado = saveVenue.isPending || releyendo
 
   // Check for active shift before allowing toggle to disable
   const checkActiveShift = async (): Promise<{ hasActiveShift: boolean; staffName?: string }> => {
@@ -674,11 +663,10 @@ export default function BasicInfo() {
       onSave: handleSave,
       onCancel: handleCancel,
       isDirty: form.formState.isDirty,
-      isLoading: bloqueado, // «Guardando…» hasta que termina de releer (Codex r13)
-      isBusy: releyendo, // Codex r13: mientras relee tras guardar no se guarda ni se cancela
+      isLoading: saveVenue.isPending,
       canEdit: canSave, // el «Guardar» de arriba manda la sucursal — datos o ajustes, cada uno con su permiso (D31)
     })
-  }, [form.formState.isDirty, bloqueado, releyendo, canSave, handleSave, handleCancel, setActions])
+  }, [form.formState.isDirty, saveVenue.isPending, canSave, handleSave, handleCancel, setActions])
 
   if (isLoading) return <BasicInfoSkeleton />
 
@@ -837,7 +825,7 @@ export default function BasicInfo() {
               </div>
             )}
             <form onSubmit={form.handleSubmit(formValues => enviar.current(formValues))} className="space-y-8">
-              <fieldset disabled={!canSave || bloqueado} className={!canSave ? 'opacity-80' : undefined}>
+              <fieldset disabled={!canSave} className={!canSave ? 'opacity-80' : undefined}>
                 {/* Section Header */}
                 <div className="space-y-1 mb-6">
                   <h3 className="text-lg font-semibold">{t('edit.sections.basicInfo')}</h3>

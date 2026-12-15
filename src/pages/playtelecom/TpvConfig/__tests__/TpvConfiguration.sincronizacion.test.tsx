@@ -189,32 +189,29 @@ describe('TpvConfiguration — datos de la tienda (D5)', () => {
     expect(toast).not.toHaveBeenCalledWith(avisoDeRecarga)
   })
 
-  // hz:a3cf9914:D31 (Codex r1 #3): manda sólo lo que cambió. Antes la zona iba siempre y, con una pestaña vieja, regresaba la que otra
-  // persona acababa de cambiar (y a un GERENTE con «Editar datos de la sucursal» le daba 403 por la zona).
-  it('🔴 si sólo cambió el nombre, manda sólo el nombre (no la zona horaria)', async () => {
+  // hz:a3cf9914:D31 (parada tras Codex r14): «Información de la tienda» manda la ficha como en develop, pero sólo lo que la persona puede
+  // editar. Un GERENTE con «Editar datos de la sucursal» no manda la zona horaria (le daba 403 si otra persona la había cambiado).
+  it('🔴 un GERENTE sin venues:manage guarda el nombre y no manda la zona horaria', async () => {
+    acceso.denegados = ['venues:manage']
     putApi.mockClear()
     abrir()
     const user = userEvent.setup()
     await user.type(await screen.findByPlaceholderText('Nombre de la tienda'), ' Centro')
     await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
     await waitFor(() => expect(putApi).toHaveBeenCalled())
-    expect(putApi.mock.calls[0][1]).toEqual({ name: 'Tienda Centro' })
+    expect(putApi.mock.calls[0][1]).toMatchObject({ name: 'Tienda Centro' })
+    expect(putApi.mock.calls[0][1]).not.toHaveProperty('timezone')
   })
 
-  it('🔴 dos guardados seguidos: el segundo compara contra lo que guardó el primero, no contra lo de antes (Codex r4 #2)', async () => {
+  it('un ADMIN o DUEÑO manda la ficha como en develop (con la zona horaria)', async () => {
     putApi.mockClear()
     abrir()
     const user = userEvent.setup()
-    const nombre = await screen.findByPlaceholderText('Nombre de la tienda')
-    await user.type(nombre, ' Norte')
+    await user.type(await screen.findByPlaceholderText('Nombre de la tienda'), ' Norte')
     await user.click(screen.getByRole('button', { name: 'common:saveChanges' }))
     await waitFor(() => expect(putApi).toHaveBeenCalledTimes(1))
-    expect(putApi.mock.calls[0][1]).toEqual({ name: 'Tienda Norte' })
-    await user.clear(nombre)
-    await user.type(nombre, 'Tienda')
-    await user.click(await screen.findByRole('button', { name: 'common:saveChanges' }))
-    await waitFor(() => expect(putApi).toHaveBeenCalledTimes(2))
-    expect(putApi.mock.calls[1][1]).toEqual({ name: 'Tienda' })
+    expect(putApi.mock.calls[0][1]).toMatchObject({ name: 'Tienda Norte' })
+    expect(putApi.mock.calls[0][1]).toHaveProperty('timezone')
   })
 
   it('🔴 sin venues:manage (un GERENTE con la casilla): la zona horaria va apagada; el nombre sí se edita', async () => {
