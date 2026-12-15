@@ -1181,8 +1181,6 @@ export interface RawMaterialPresentation {
 
 export interface RawMaterialPresentationInput {
   name: string
-  /** El nombre con que estaba guardada, si se renombró: las facturas pendientes toman el nuevo (hz:2f62da98:D2). */
-  previousName?: string
   factorToBase: number
   /** `null` lo quita; sin el campo, el SERVIDOR conserva el guardado. */
   tareWeight?: number | null
