@@ -447,8 +447,8 @@
     "case": {
       "title": "Pack without backing · order {{folio}}",
       "summary": "Pack money went out: the order keeps {{kept}} and the pack still needs {{needs}}",
-      "evidence": "{{amount}} refunded on the terminal",
-      "evidenceExternal": "{{amount}} recorded elsewhere",
+      "evidence": "{{amount}} of the sale, refunded on the terminal",
+      "evidenceExternal": "{{amount}} of the sale, recorded elsewhere",
       "card": "card ···{{last4}}",
       "packLeft": "{{name}} · {{left}} of {{total}} left",
       "absorb": "The business absorbs {{amount}}",

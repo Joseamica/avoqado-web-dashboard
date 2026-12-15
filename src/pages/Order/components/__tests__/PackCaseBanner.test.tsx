@@ -97,15 +97,15 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
   const conEvidencia = (evidencia: NonNullable<Estado['caso']>['evidencia']) => estado({ caso: { ...caso(), evidencia } })
   const POR_FUERA = { refundPaymentId: 'r-out', amountCents: 40000, at: '2026-12-14T18:41:00Z', terminal: null, last4: null }
 
-  it('evidencia registrada por fuera: «registrados por fuera» con quién la anotó y la hora', async () => {
+  it('evidencia registrada por fuera: «de la venta, registrados por fuera» con quién la anotó y la hora', async () => {
     montar(conEvidencia([{ ...POR_FUERA, origen: 'POR_FUERA', quien: 'Lupita' }]))
-    expect(await screen.findByText('$400.00 registrados por fuera · Lupita · 12:41')).toBeInTheDocument()
-    expect(screen.queryByText(/devueltos en la terminal/)).not.toBeInTheDocument()
+    expect(await screen.findByText('$400.00 de la venta, registrados por fuera · Lupita · 12:41')).toBeInTheDocument()
+    expect(screen.queryByText(/de la venta, devueltos en la terminal/)).not.toBeInTheDocument()
   })
 
   it('evidencia registrada por fuera sin quién: sin el hueco', async () => {
     montar(conEvidencia([{ ...POR_FUERA, origen: 'POR_FUERA', quien: null }]))
-    expect(await screen.findByText('$400.00 registrados por fuera · 12:41')).toBeInTheDocument()
+    expect(await screen.findByText('$400.00 de la venta, registrados por fuera · 12:41')).toBeInTheDocument()
   })
 
   it('evidencia con origen TERMINAL, o sin origen (servidor anterior), se dice como siempre', async () => {
@@ -115,14 +115,22 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
         { ...POR_FUERA, refundPaymentId: 'r-b', amountCents: 25000 },
       ]),
     )
-    expect(await screen.findByText('$400.00 devueltos en la terminal · 12:41 · Terminal 2 · tarjeta ···4242')).toBeInTheDocument()
-    expect(screen.getByText('$250.00 devueltos en la terminal · 12:41')).toBeInTheDocument()
+    expect(
+      await screen.findByText('$400.00 de la venta, devueltos en la terminal · 12:41 · Terminal 2 · tarjeta ···4242'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('$250.00 de la venta, devueltos en la terminal · 12:41')).toBeInTheDocument()
   })
 
-  it('en inglés: «recorded elsewhere»', async () => {
+  it('en inglés: «of the sale, recorded elsewhere»', async () => {
     await i18next.changeLanguage('en')
     montar(conEvidencia([{ ...POR_FUERA, origen: 'POR_FUERA', quien: 'Lupita' }]))
-    expect(await screen.findByText('$400.00 recorded elsewhere · Lupita · 12:41')).toBeInTheDocument()
+    expect(await screen.findByText('$400.00 of the sale, recorded elsewhere · Lupita · 12:41')).toBeInTheDocument()
+  })
+
+  it('en inglés: «of the sale, refunded on the terminal»', async () => {
+    await i18next.changeLanguage('en')
+    montar(conEvidencia([{ ...POR_FUERA, origen: 'TERMINAL' }]))
+    expect(await screen.findByText('$400.00 of the sale, refunded on the terminal · 12:41')).toBeInTheDocument()
   })
 
   it('PACK_RULE_BROKEN ya no culpa a la terminal (es y en)', () => {
@@ -139,7 +147,7 @@ describe('PackCaseBanner · «Paquete sin respaldo»', () => {
     montar(estado({ paquetes: [paquete(), otro] }))
     expect(await screen.findByText('Paquete sin respaldo · folio W7K3P')).toBeInTheDocument()
     expect(screen.getByText('Salió dinero del paquete: la cuenta conserva $100.00 y al paquete le quedan $1,000.00')).toBeInTheDocument()
-    expect(screen.getByText('$1,000.00 devueltos en la terminal · 12:41 · Terminal 2 · tarjeta ···4242')).toBeInTheDocument()
+    expect(screen.getByText('$1,000.00 de la venta, devueltos en la terminal · 12:41 · Terminal 2 · tarjeta ···4242')).toBeInTheDocument()
     expect(screen.getByText('Paquete 10 clases · le quedan 7 de 10')).toBeInTheDocument()
     expect(screen.getByText('Paquete B · le quedan 5 de 5')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Retirar el paquete' })).toHaveLength(2)
