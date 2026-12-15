@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
-import { purchaseOrderService, PurchaseOrderStatus, nombreDelRenglon, objetivoDelRenglon } from '@/services/purchaseOrder.service'
+import { purchaseOrderService, PurchaseOrderStatus, puedeCerrarLoQueFalta } from '@/services/purchaseOrder.service'
 import type { PurchaseOrder } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,9 +23,11 @@ import { useToast } from '@/hooks/use-toast'
 import { useCandado } from '@/lib/llaveDeEnvio'
 import { Loader2, MoreHorizontal, Copy, FileText, FileSpreadsheet, Mail, Tag } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
+import { CerrarLoQueFaltaDialog } from './CerrarLoQueFaltaDialog'
 import { PurchaseOrderWizard } from './PurchaseOrderWizard'
 import { PurchaseOrderOpening } from './PurchaseOrderOpening'
 import { datosParaDuplicar, puedeEditarRenglones } from '../duplicarOrden'
+import { csvDeLaOrden } from '../csvDeLaOrden'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,6 +68,7 @@ export function POActions({
   // Dialog states
   const [generandoPdf, setGenerandoPdf] = useState(false)
   const [showCancelDialog, setShowCancelDialog] = useState(false)
+  const [showCerrarDialog, setShowCerrarDialog] = useState(false)
   const [showRejectDialog, setShowRejectDialog] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showUndoReceiveDialog, setShowUndoReceiveDialog] = useState(false)
@@ -301,25 +304,7 @@ export function POActions({
 
   // Save as CSV - generate and download
   const handleSaveAsCSV = () => {
-    const headers = ['Item', 'SKU', 'Quantity', 'Unit Price', 'Total']
-    const rows = purchaseOrder.items.map(item => [
-      // Sin protección, exportar una orden con mercancía de reventa tiraba
-      // TypeError y no se generaba ningún archivo.
-      nombreDelRenglon(item, 'N/A'),
-      objetivoDelRenglon(item)?.sku || 'N/A',
-      item.quantityOrdered,
-      item.unitPrice,
-      (Number(item.quantityOrdered) * Number(item.unitPrice)).toFixed(2),
-    ])
-
-    const csvContent = [
-      headers.join(','),
-      ...rows.map(row => row.join(',')),
-      '',
-      `Subtotal,,,${purchaseOrder.subtotal}`,
-      `Tax,,,${purchaseOrder.taxAmount}`,
-      `Total,,,${purchaseOrder.total}`,
-    ].join('\n')
+    const csvContent = csvDeLaOrden(purchaseOrder, purchaseOrder.items, t('closeRemaining.closedColumn'))
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
@@ -431,6 +416,11 @@ export function POActions({
               {purchaseOrder.status === PurchaseOrderStatus.DRAFT ? (
                 <DropdownMenuItem onClick={() => setShowDeleteDialog(true)} disabled={isLoading} className="text-destructive">
                   {t('actions.delete')}
+                </DropdownMenuItem>
+              ) : puedeCerrarLoQueFalta(purchaseOrder) ? (
+                // hz:5e629f81:D1 · Con mercancía ya recibida no se cancela (el SERVIDOR lo niega): se cierra lo que falta.
+                <DropdownMenuItem onClick={() => setShowCerrarDialog(true)} disabled={isLoading} data-tour="po-close-remaining">
+                  {t('actions.closeRemaining')}
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem onClick={() => setShowCancelDialog(true)} disabled={isLoading} className="text-destructive">
@@ -686,6 +676,10 @@ export function POActions({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {venueId && showCerrarDialog && (
+        <CerrarLoQueFaltaDialog venueId={venueId} order={purchaseOrder} onClose={() => setShowCerrarDialog(false)} />
+      )}
 
       <LabelPrintDialog purchaseOrder={purchaseOrder} venueId={venueId!} open={labelDialogOpen} onOpenChange={setLabelDialogOpen} />
 

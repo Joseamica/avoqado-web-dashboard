@@ -116,3 +116,26 @@ it('«Guardar como PDF» que falla: avisa el error y el botón vuelve a quedar l
   await waitFor(() => expect(toastMock).toHaveBeenCalledWith({ description: 'actions.pdfError', variant: 'destructive' }))
   await waitFor(() => expect(tresPuntos()).toBeEnabled())
 })
+
+// hz:5e629f81:D1 · Con mercancía ya recibida la orden no se cancela (el SERVIDOR contesta PURCHASE_ORDER_HAS_RECEIPTS): el menú
+// ofrece «Cerrar lo que falta». Sin mercancía, «Cancelar pedido» como siempre.
+it.each([
+  [PurchaseOrderStatus.PARTIAL, 3, 'actions.closeRemaining', 'actions.cancelOrder'],
+  [PurchaseOrderStatus.SENT, 0, 'actions.cancelOrder', 'actions.closeRemaining'],
+  [PurchaseOrderStatus.PARTIAL, 0, 'actions.cancelOrder', 'actions.closeRemaining'],
+])('%s con %d recibidos: el menú ofrece «%s» y no «%s»', async (status, recibido, sale, noSale) => {
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        <POActions
+          purchaseOrder={
+            { id: 'po', status, items: [{ id: 'i', quantityOrdered: 5, quantityReceived: recibido }] } as unknown as PurchaseOrder
+          }
+        />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  )
+  fireEvent.pointerDown(document.querySelector('button[aria-haspopup="menu"]')!, { button: 0, ctrlKey: false })
+  expect(await screen.findByRole('menuitem', { name: sale })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: noSale })).toBeNull()
+})

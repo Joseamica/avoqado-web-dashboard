@@ -20,6 +20,7 @@ import {
   PurchaseOrderStatus,
   nombreDelRenglon,
   waitingForPurchaseOrderDelivery,
+  cerradoDelRenglon,
 } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -838,6 +839,9 @@ export default function PurchaseOrderDetailPage() {
                 <TableBody>
                   {displayItems.map(item => {
                     const itemId = item.originalItemId || item.id
+                    // Lo cerrado se mide contra el renglón guardado: la fila partida trae sólo su parte de lo pedido.
+                    const guardado = purchaseOrder.items.find(i => i.id === itemId)
+                    const cerrado = guardado ? cerradoDelRenglon(guardado) : 0
                     const receivedQuantity = localQuantities[itemId] || 0
                     const isReceived = receivedQuantity > 0
                     const localStatus = localItemStatuses[itemId]
@@ -876,6 +880,12 @@ export default function PurchaseOrderDetailPage() {
                             — quien recibe cuenta cajas, y ver la unidad base lo haría
                             capturar 50 huevos en vez de 50 cajas. */}
                           {item.quantityOrdered} {item.presentationName || formatUnitWithQuantity(item.quantityOrdered, item.unit, true)}
+                          {/* «Cerrar lo que falta» bajó lo pedido a lo que llegó: se dice cuánto se pidió (hz:5e629f81:D1). */}
+                          {item.isSplitRemaining !== true && cerrado > 0 && (
+                            <span className="block text-xs text-muted-foreground">
+                              {t('details.closedNote', { original: Number(guardado?.quantityOrderedOriginal), cerrado })}
+                            </span>
+                          )}
                         </TableCell>
                         <TableCell className="text-right py-6">{formatPrice(item.unitPrice, 8)}</TableCell>
                         <TableCell className="text-right py-6 font-medium">{formatPrice(item.total)}</TableCell>

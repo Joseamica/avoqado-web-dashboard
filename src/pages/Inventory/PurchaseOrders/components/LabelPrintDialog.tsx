@@ -45,10 +45,11 @@ export function LabelPrintDialog({ open, onOpenChange, purchaseOrder, venueId }:
   // Selection state
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('order')
   const [selectedItems, setSelectedItems] = useState<Record<string, number>>(() => {
-    // Pre-select all items with their ordered quantities
+    // Pre-select all items with their ordered quantities. Lo pedido llega en texto (Decimal); un renglón en 0 (lo que falta se
+    // cerró sin que llegara nada) no lleva etiqueta (hz:5e629f81:D1).
     const initial: Record<string, number> = {}
     purchaseOrder.items.forEach(item => {
-      initial[item.id] = item.quantityOrdered
+      if (Number(item.quantityOrdered) > 0) initial[item.id] = Number(item.quantityOrdered)
     })
     return initial
   })

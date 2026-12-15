@@ -87,3 +87,34 @@ describe('Etiquetas: sugerencia «toda la familia»', () => {
     expect(sugerencias()).toEqual(['Agua', 'Agua mineralAM1'])
   })
 })
+
+// hz:5e629f81:D1 · Un renglón que no llegó y se cerró queda con lo pedido en 0: no lleva etiqueta (antes salía 1).
+describe('Etiquetas: importar desde una orden de compra', () => {
+  beforeEach(() => {
+    vi.mocked(getMenuCategories).mockResolvedValue([])
+    vi.mocked(purchaseOrderService.getPurchaseOrders).mockResolvedValue({
+      data: [
+        {
+          id: 'po1',
+          orderNumber: 'OC-1',
+          orderDate: '2026-12-14T10:00:00.000Z',
+          items: [
+            { id: 'r1', quantityOrdered: '0', rawMaterial: { id: 'm1', name: 'Azúcar', sku: 'AZ' } },
+            { id: 'r2', quantityOrdered: '3', rawMaterial: { id: 'm2', name: 'Harina', sku: 'HA' } },
+          ],
+        },
+      ],
+    } as never)
+  })
+
+  it('se salta los renglones con lo pedido en 0', async () => {
+    await abrir([
+      { id: 'p1', name: 'Azúcar 1 kg', sku: 'AZ' },
+      { id: 'p2', name: 'Harina 1 kg', sku: 'HA' },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: /Seleccionar desde el pedido/ }))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+    expect(renglones()).toEqual(['Harina 1 kg'])
+  })
+})

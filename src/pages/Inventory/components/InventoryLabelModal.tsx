@@ -196,7 +196,8 @@ export function InventoryLabelModal({ open, onClose, venueId }: InventoryLabelMo
       // `rawMaterial` descartaba en silencio justo la mercancía de tienda, que es
       // la que más necesita etiqueta de precio.
       const rm = poItem.rawMaterial ?? poItem.product
-      if (!rm) continue
+      // Lo que falta se cerró sin que llegara nada (hz:5e629f81:D1): no hay qué etiquetar.
+      if (!rm || !(Number(poItem.quantityOrdered) > 0)) continue
 
       // Try to find a matching product by SKU
       const matchedProduct = rm.sku
