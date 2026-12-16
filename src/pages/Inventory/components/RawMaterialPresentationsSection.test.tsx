@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/inventory.json'
@@ -137,6 +137,18 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
     guardar()
     await waitFor(() => expect(setPresentations).toHaveBeenCalledTimes(2))
     expect(setPresentations.mock.calls[1][2][0].transferPrice).toBeNull()
+  })
+
+  it('dos clics en el mismo instante guardan una sola vez', async () => {
+    getPresentations.mockResolvedValue([{ ...caja('2'), transferPrice: '600.00' }])
+    pinta('KILOGRAM', true)
+    fireEvent.change(await screen.findByDisplayValue('21.9'), { target: { value: '22' } })
+    act(() => {
+      guardar()
+      guardar()
+    })
+    await waitFor(() => expect(setPresentations).toHaveBeenCalled())
+    expect(setPresentations).toHaveBeenCalledTimes(1)
   })
 
   // Codex r3 F y r4 #2: otra persona puso el precio después de que esta ventana leyó.

@@ -14,6 +14,7 @@ import {
   setRawMaterialPresentations,
 } from '@/services/inventory.service'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { useUnaALaVez } from '@/pages/Organization/CelularesDePromotores/ayudantes'
 
 /** Espejo exacto del regex del backend (`SetRawMaterialPresentationsSchema`). */
 const NAME_PATTERN = /^[\p{L}\p{N} .,'/()-]+$/u
@@ -155,19 +156,19 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
   const updateRow = (index: number, patch: Partial<PresentationRow>) =>
     setRows(prev => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 
+  const unaALaVez = useUnaALaVez()
   const handleSave = () => {
     if (invalidReason || !lecturaLista) return
-    mutation.mutate(
-      rows.map(row => ({
-        name: row.name.trim(),
-        factorToBase: row.factorToBase as number,
-        // Vacío = quitarlo. Un insumo por pieza no lleva empaque vacío.
-        ...(porPeso ? { tareWeight: row.tareWeight ?? null } : {}),
-        ...(conPrecio ? { transferPrice: row.transferPrice ?? null } : {}),
-        isPurchase: row.isPurchase ?? false,
-        isDefaultOut: row.isDefaultOut ?? false,
-      })),
-    )
+    const presentations = rows.map(row => ({
+      name: row.name.trim(),
+      factorToBase: row.factorToBase as number,
+      // Vacío = quitarlo. Un insumo por pieza no lleva empaque vacío.
+      ...(porPeso ? { tareWeight: row.tareWeight ?? null } : {}),
+      ...(conPrecio ? { transferPrice: row.transferPrice ?? null } : {}),
+      isPurchase: row.isPurchase ?? false,
+      isDefaultOut: row.isDefaultOut ?? false,
+    }))
+    void unaALaVez(() => mutation.mutateAsync(presentations))
   }
 
   return (
