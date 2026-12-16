@@ -14,6 +14,7 @@ vi.mock('@/api', () => ({
 }))
 
 import rolePermissionService from '@/services/rolePermission.service'
+import { EDITOR_DE_PERMISOS } from '@/lib/permissions/editorDePermisos'
 import roleConfigService from '@/services/role-config.service'
 
 describe('rolePermissionService: guardar y restablecer sin reintento', () => {
@@ -26,7 +27,8 @@ describe('rolePermissionService: guardar y restablecer sin reintento', () => {
     await rolePermissionService.guardarCambios('v1', StaffRole.MANAGER, { marcar: ['a:b'], desmarcar: [] }, 'v-1')
     expect(mockPut).toHaveBeenCalledWith(
       '/api/v1/dashboard/venues/v1/role-permissions/MANAGER',
-      { cambios: { marcar: ['a:b'], desmarcar: [] }, version: 'v-1' },
+      // 4d-1: también con qué editor se guarda; un SERVIDOR que exige uno más nuevo contesta «recarga la página del navegador».
+      { cambios: { marcar: ['a:b'], desmarcar: [] }, version: 'v-1', editorDePermisos: EDITOR_DE_PERMISOS },
       { repetible: false, timeout: 30_000 },
     )
   })
@@ -49,7 +51,7 @@ describe('rolePermissionService: guardar y restablecer sin reintento', () => {
     await rolePermissionService.updateRolePermissions('v1', StaffRole.MANAGER, ['orders:read'], ['orders:create'])
     expect(mockPut).toHaveBeenCalledWith(
       '/api/v1/dashboard/venues/v1/role-permissions/MANAGER',
-      { permissions: ['orders:read'], deniedPermissions: ['orders:create'] },
+      { permissions: ['orders:read'], deniedPermissions: ['orders:create'], editorDePermisos: EDITOR_DE_PERMISOS },
       { timeout: 30_000 },
     )
   })

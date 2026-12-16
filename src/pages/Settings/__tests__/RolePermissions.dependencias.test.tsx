@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   borrar: vi.fn(),
   onClose: vi.fn(),
   toast: vi.fn(),
+  recargarPanel: vi.fn(),
   roleConfig: {
     getDisplayName: (r: string) => r,
     configs: [] as unknown[],
@@ -56,6 +57,10 @@ vi.mock('@/services/role-config.service', async importOriginal => ({
   },
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
+vi.mock('@/lib/permissions/editorDePermisos', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  recargarElPanel: () => h.recargarPanel(),
+}))
 vi.mock('@/services/rolePermission.service', () => ({
   default: {
     getAllRolePermissions: (...a: unknown[]) => h.getAll(...a),
@@ -389,6 +394,24 @@ describe('Roles y permisos — errores del SERVIDOR y compatibilidad', () => {
 })
 
 describe('Roles y permisos — ronda final (Codex f3 r1 #3 #4 #5 y revisión)', () => {
+  // 4d-1 (hz:a3cf9914:D28): una pestaña de antes de que las casillas cambien de significado. Releer el puesto no basta (las
+  // casillas viejas vienen dentro de esta página): «Recargar» carga el panel nuevo.
+  it('409 de un panel viejo: «Recargar» carga la página completa en vez de releer el puesto', async () => {
+    const PANEL = 'Hay una versión nueva del panel: recarga la página del navegador para guardar los permisos.'
+    h.recargarPanel.mockReset()
+    h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read']))
+    h.guardar.mockRejectedValue({ response: { status: 409, data: { message: PANEL, code: 'PANEL_DESACTUALIZADO' } } })
+    renderEditor()
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await guardar()
+    expect(await screen.findByText(PANEL, {}, ESPERA)).toBeInTheDocument()
+    const lecturas = h.getAll.mock.calls.length
+    await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
+    expect(h.recargarPanel).toHaveBeenCalledTimes(1)
+    expect(h.getAll).toHaveBeenCalledTimes(lecturas)
+  })
+
   it('un borrador abierto en el modo viejo sigue en el modo viejo aunque la lectura cambie al nuevo: el 409 enseña Recargar', async () => {
     const viejo = { admiteCambios: undefined, listaExacta: undefined, permisosAbiertos: undefined, version: undefined }
     h.getAll.mockResolvedValue(puesto(['orders:read', 'tables:read'], viejo))

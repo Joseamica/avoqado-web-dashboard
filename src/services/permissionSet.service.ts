@@ -1,4 +1,5 @@
 import api from '@/api'
+import { EDITOR_DE_PERMISOS } from '@/lib/permissions/editorDePermisos'
 import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 
 export interface PermissionSet {
@@ -53,12 +54,19 @@ export const permissionSetService = {
   },
 
   async create(venueId: string, data: CreatePermissionSetRequest): Promise<{ success: boolean; data: PermissionSet }> {
-    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/permission-sets`, data)
+    // 4d-1: con qué editor se guarda (una pestaña vieja recibe 409 PANEL_DESACTUALIZADO).
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/permission-sets`, {
+      ...data,
+      editorDePermisos: EDITOR_DE_PERMISOS,
+    })
     return response.data
   },
 
   async update(venueId: string, id: string, data: UpdatePermissionSetRequest): Promise<{ success: boolean; data: PermissionSet }> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/permission-sets/${id}`, data)
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/permission-sets/${id}`, {
+      ...data,
+      editorDePermisos: EDITOR_DE_PERMISOS,
+    })
     return response.data
   },
 

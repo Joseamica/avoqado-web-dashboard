@@ -328,7 +328,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   // Restablecer de Fábrica (CRÍTICO)
   'tpv-factory-reset:execute': 'completo',
   // Órdenes TPV (Avanzado)
-  'tpv-orders:comp': 'ampliado',
   'tpv-orders:void': 'ampliado',
   'tpv-orders:discount': 'ampliado',
   // Pagos TPV (Avanzado)
@@ -381,7 +380,6 @@ export const CASILLAS_DE_DINERO: readonly string[] = [
   'payments:refund-to-cash',
   'orders:comp',
   'orders:void',
-  'tpv-orders:comp',
   'tpv-orders:void',
   'tpv-orders:discount',
   'discounts:apply',

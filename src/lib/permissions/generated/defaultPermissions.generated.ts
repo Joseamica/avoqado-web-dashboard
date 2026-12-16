@@ -20,8 +20,8 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella 3292f82c8542d8b8.
- * ADMIN 123 · CASHIER 47 · HOST 19 · KITCHEN 10 · MANAGER 149 · OWNER 127 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
+ * 9 roles · huella b28d48d948fbf612.
+ * ADMIN 122 · CASHIER 47 · HOST 19 · KITCHEN 10 · MANAGER 149 · OWNER 126 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
@@ -115,7 +115,6 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv-terminal:settings',
     'tpv-devices:manage',
     'tpv-kiosk:enable',
-    'tpv-orders:comp',
     'tpv-orders:void',
     'tpv-orders:discount',
     'tpv-shifts:create',
@@ -351,7 +350,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'features:read',
     'features:write',
     'role-config:read',
-    'tpv-orders:comp',
+    'orders:comp',
     'tpv-orders:void',
     'tpv-orders:discount',
     'tpv-tables:assign',
@@ -464,7 +463,6 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv-terminal:settings',
     'tpv-devices:manage',
     'tpv-kiosk:enable',
-    'tpv-orders:comp',
     'tpv-orders:void',
     'tpv-orders:discount',
     'tpv-shifts:create',
@@ -586,4 +584,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = '3292f82c8542d8b8'
+export const DEFAULT_PERMISSIONS_DIGEST = 'b28d48d948fbf612'
