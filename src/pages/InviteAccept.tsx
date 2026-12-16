@@ -87,6 +87,7 @@ export default function InviteAccept() {
   const [invitationDetails, setInvitationDetails] = useState<InvitationDetails | null>(null)
   const [isLoadingInvitation, setIsLoadingInvitation] = useState(true)
   const [invitationError, setInvitationError] = useState<string | null>(null)
+  const [invitationExpired, setInvitationExpired] = useState(false)
   const [sessionStatus, setSessionStatus] = useState<{
     hasSession: boolean
     sessionEmail?: string
@@ -161,7 +162,9 @@ export default function InviteAccept() {
         if (error.response?.status === 404) {
           setInvitationError(t('errors.notFound'))
         } else if (error.response?.status === 410) {
-          setInvitationError(t('errors.alreadyUsed'))
+          // 410 = venció; usada, cancelada o inexistente llega como 404 (hz:f5c19a81:D2)
+          setInvitationExpired(true)
+          setInvitationError(t('errors.expired'))
         } else {
           setInvitationError(t('errors.loadError'))
         }
@@ -396,7 +399,7 @@ export default function InviteAccept() {
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
               <AlertCircle className="h-6 w-6 text-red-600" />
             </div>
-            <CardTitle>{t('invalidTitle')}</CardTitle>
+            <CardTitle>{t(invitationExpired ? 'expiredTitle' : 'invalidTitle')}</CardTitle>
             <CardDescription>{invitationError}</CardDescription>
           </CardHeader>
           <CardContent>
