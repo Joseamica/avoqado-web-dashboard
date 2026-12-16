@@ -254,6 +254,7 @@
     "toast": {
       "closed": "Period {{period}} closed",
       "reopened": "Period {{period}} reopened",
+      "needsFiscalSetup": "This location has no RFC set up yet. Set up invoicing and try again.",
       "error": "Could not update the period lock"
     }
   },

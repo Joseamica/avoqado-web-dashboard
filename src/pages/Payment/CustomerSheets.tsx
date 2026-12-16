@@ -18,7 +18,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 // ==========================================================================
@@ -164,7 +164,8 @@ interface CustomerFormSheetProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   customer?: Customer | null // null/undefined = create mode
-  onSaved: (customer: Customer) => void
+  /** Si devuelve una promesa, se espera: en el alta, es asociarlo a la venta. Si falla, quien llama ya dio el aviso. */
+  onSaved: (customer: Customer) => void | Promise<void>
   onRemoveFromTransaction?: () => void // only shown in edit mode
   /** D34: por qué no se puede quitar el cliente de la venta; va en lugar del botón (sólo en modo edición). */
   removeFromTransactionBlockedReason?: string | null
@@ -189,18 +190,30 @@ export function CustomerFormSheet({
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  // Alta en dos pasos (crear y asociar): el cliente que ya quedó creado cuando falló el segundo. El reintento sólo lo asocia, y sus
+  // datos ya no se editan aquí: la cajera puede crear clientes pero no cambiarlos (`customers:update`).
+  const [creado, setCreado] = useState<Customer | null>(null)
+  // Cada apertura o cierre es otra vuelta: un alta que termina tarde (la cajera ya canceló) no se asocia ni se le pega a la hoja siguiente.
+  const vuelta = useRef(0)
 
   useEffect(() => {
+    vuelta.current += 1
+    setCreado(null)
     if (open) {
       setFirstName(customer?.firstName ?? '')
       setLastName(customer?.lastName ?? '')
       setEmail(customer?.email ?? '')
       setPhone(customer?.phone ?? '')
     }
+    // Salir del pago (Atrás del navegador) también termina la vuelta.
+    return () => {
+      vuelta.current += 1
+    }
   }, [open, customer])
 
   const saveMutation = useMutation({
-    mutationFn: async (): Promise<Customer> => {
+    mutationFn: async (_vuelta: number): Promise<Customer> => {
+      if (creado) return creado
       const payload: Record<string, unknown> = {}
       if (firstName.trim()) payload.firstName = firstName.trim()
       if (lastName.trim()) payload.lastName = lastName.trim()
@@ -215,14 +228,22 @@ export function CustomerFormSheet({
       const res = await api.post(`/api/v1/dashboard/venues/${venueId}/customers`, payload)
       return (res.data?.customer ?? res.data) as Customer
     },
-    onSuccess: saved => {
+    // `isPending` dura hasta que `onSaved` termina: mientras se asocia, otro toque no da de alta otra ficha.
+    onSuccess: async (saved, suVuelta) => {
       queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
+      if (isEdit || suVuelta === vuelta.current) {
+        if (!isEdit) setCreado(saved)
+        try {
+          await onSaved(saved)
+        } catch {
+          return
+        }
+      }
       toast({
         title: isEdit
           ? t('customer.form.updated', { defaultValue: 'Cliente actualizado' })
           : t('customer.form.created', { defaultValue: 'Cliente creado' }),
       })
-      onSaved(saved)
     },
     onError: (err: any) => {
       toast({
@@ -251,7 +272,7 @@ export function CustomerFormSheet({
         </div>
 
         {/* Form */}
-        <div className="px-6 py-6 space-y-4 max-h-[60vh] overflow-y-auto">
+        <fieldset disabled={!!creado || saveMutation.isPending} className="min-w-0 px-6 py-6 space-y-4 max-h-[60vh] overflow-y-auto">
           <div className="grid grid-cols-2 gap-4">
             <Field
               label={t('customer.form.firstName', { defaultValue: 'Nombre' })}
@@ -275,7 +296,12 @@ export function CustomerFormSheet({
             placeholder="+52 55 1234 5678"
             hint={t('customer.form.phoneHint', { defaultValue: 'Incluye código de país (10 a 15 dígitos)' })}
           />
-        </div>
+          {creado && !saveMutation.isPending && (
+            <p role="status" className="text-sm text-foreground">
+              {t('customer.form.createdNotLinked')}
+            </p>
+          )}
+        </fieldset>
 
         {/* Footer */}
         <div className="flex items-center gap-3 px-6 py-4 border-t border-border/60">
@@ -294,11 +320,13 @@ export function CustomerFormSheet({
           <Button
             className="rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
             disabled={!canSave || saveMutation.isPending}
-            onClick={() => saveMutation.mutate()}
+            onClick={() => saveMutation.mutate(vuelta.current)}
           >
             {saveMutation.isPending
               ? tCommon('saving', { defaultValue: 'Guardando...' })
-              : tCommon('save', { defaultValue: 'Guardar' })}
+              : creado
+                ? t('customer.form.linkToPayment')
+                : tCommon('save', { defaultValue: 'Guardar' })}
           </Button>
         </div>
       </DialogContent>

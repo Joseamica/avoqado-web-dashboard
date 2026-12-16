@@ -856,6 +856,10 @@
     "alreadyIssued": "This window already issued a refund with different details (the one we couldn't confirm did go through). Check this payment's refunds; if you need another one, close and reopen this window."
   },
   "customer": {
+    "form": {
+      "createdNotLinked": "The customer is already saved. We still need to confirm it was linked to this payment.",
+      "linkToPayment": "Link to payment"
+    },
     "unlinkBlocked": {
       "paid": "This sale is already paid: its customer stays and can’t be removed.",
       "cancelled": "This sale is cancelled: its customer can no longer be changed.",
