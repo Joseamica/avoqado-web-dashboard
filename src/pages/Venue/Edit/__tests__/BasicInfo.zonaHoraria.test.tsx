@@ -46,7 +46,13 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: '
 vi.mock('../../VenueEditLayout', () => ({
   useVenueEditActions: () => ({ setActions: (a: { onSave: () => void }) => (h.acciones = a) }),
 }))
-vi.mock('@/components/address-autocomplete', () => ({ AddressAutocomplete: () => null }))
+vi.mock('@/components/address-autocomplete', () => ({
+  AddressAutocomplete: ({ onBuscando }: { onBuscando?: (buscando: boolean) => void }) => (
+    <button type="button" onClick={() => onBuscando?.(true)}>
+      google-busca
+    </button>
+  ),
+}))
 vi.mock('@/components/timezone-combobox', () => ({
   TimezoneCombobox: ({ onValueChange }: { onValueChange: (v: string) => void }) => (
     <button type="button" onClick={() => onValueChange('America/Tijuana')}>
@@ -279,5 +285,18 @@ describe('Guardar la información del local (D5)', () => {
 
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['organization', 'venues'] }))
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['organization', 'stats'] })
+  })
+
+  it('mientras Google contesta la sugerencia, ciudad, estado, país y CP no se corrigen (hz:25800c00:D3)', async () => {
+    await abrir()
+    const campos = () => [
+      screen.getByDisplayValue('Cancún'),
+      screen.getByDisplayValue('Quintana Roo'),
+      screen.getByDisplayValue('77500'),
+      screen.getByRole('button', { name: 'opcion-MX' }),
+    ]
+    for (const c of campos()) expect(c).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'google-busca' }))
+    for (const c of campos()) expect(c).toBeDisabled()
   })
 })

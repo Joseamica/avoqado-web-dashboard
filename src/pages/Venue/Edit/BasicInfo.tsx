@@ -1066,7 +1066,7 @@ export default function BasicInfo() {
                           <FormItem>
                             <FormLabel>{t('edit.labels.city')}</FormLabel>
                             <FormControl>
-                              <Input placeholder={t('edit.placeholders.city')} {...field} />
+                              <Input placeholder={t('edit.placeholders.city')} {...field} disabled={buscandoDireccion} />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
@@ -1080,7 +1080,7 @@ export default function BasicInfo() {
                           <FormItem>
                             <FormLabel>{t('edit.labels.state')}</FormLabel>
                             <FormControl>
-                              <Input placeholder={t('edit.placeholders.state')} {...field} />
+                              <Input placeholder={t('edit.placeholders.state')} {...field} disabled={buscandoDireccion} />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
@@ -1095,7 +1095,7 @@ export default function BasicInfo() {
                         render={({ field }) => (
                           <FormItem>
                             <FormLabel>{t('edit.labels.country')}</FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value || ''}>
+                            <Select onValueChange={field.onChange} value={field.value || ''} disabled={buscandoDireccion}>
                               <FormControl>
                                 <SelectTrigger>
                                   <SelectValue placeholder={t('edit.placeholders.country')} />
@@ -1121,7 +1121,7 @@ export default function BasicInfo() {
                           <FormItem>
                             <FormLabel>{t('edit.labels.zipCode')}</FormLabel>
                             <FormControl>
-                              <Input placeholder={t('edit.placeholders.zipCode')} {...field} />
+                              <Input placeholder={t('edit.placeholders.zipCode')} {...field} disabled={buscandoDireccion} />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
