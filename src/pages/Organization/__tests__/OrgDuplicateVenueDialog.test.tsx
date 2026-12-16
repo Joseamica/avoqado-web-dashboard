@@ -30,12 +30,20 @@ vi.mock('@/components/address-autocomplete', () => ({
     id,
     onAddressSelect,
     onTextChange,
+    onBuscando,
   }: {
     id?: string
     onAddressSelect: (p: unknown) => void
     onTextChange?: (s: string) => void
+    onBuscando?: (buscando: boolean) => void
   }) => (
     <div>
+      <button type="button" onClick={() => onBuscando?.(true)}>
+        google-busca
+      </button>
+      <button type="button" onClick={() => onBuscando?.(false)}>
+        google-contesta
+      </button>
       <input id={id} aria-label="direccion-texto" onChange={e => onTextChange?.(e.target.value)} />
       <button type="button" onClick={() => onAddressSelect(PLACE)}>
         elegir-direccion
@@ -404,4 +412,16 @@ describe('el diálogo «Duplicar tienda»', () => {
     await waitFor(() => expect(duplicar).toHaveBeenCalledTimes(3))
     expect((duplicar.mock.calls[2][1] as { idempotencyKey: string }).idempotencyKey).not.toBe(primera)
   })
+})
+
+// hz:25800c00:D3: el campo real, mientras Google contesta, ni se edita ni deja que la respuesta pise lo corregido, pero sólo si se le pide.
+it('mientras Google contesta otra sugerencia no se crea la tienda con la dirección de antes', async () => {
+  const user = userEvent.setup()
+  pintar('org')
+  const dialogo = await abrirYLlenar(user)
+  expect(crear()).toBeEnabled()
+  await user.click(within(dialogo).getByRole('button', { name: 'google-busca' }))
+  expect(crear()).toBeDisabled()
+  await user.click(within(dialogo).getByRole('button', { name: 'google-contesta' }))
+  expect(crear()).toBeEnabled()
 })

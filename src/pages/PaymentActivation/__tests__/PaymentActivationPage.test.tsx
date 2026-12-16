@@ -25,18 +25,34 @@ vi.mock('@/components/address-autocomplete', () => ({
   // Como el componente REAL con Google cargado: teclear NO pasa por `onAddressSelect` (eso sólo ocurre al
   // elegir una sugerencia); lo tecleado sale por `onTextChange`. Así fallaba en el navegador: la calle se
   // veía escrita y la pantalla decía «escribe la dirección completa».
-  AddressAutocomplete: ({ value, onTextChange }: { value: string; onTextChange?: (t: string) => void }) => {
+  AddressAutocomplete: ({
+    value,
+    onTextChange,
+    onBuscando,
+  }: {
+    value: string
+    onTextChange?: (t: string) => void
+    onBuscando?: (buscando: boolean) => void
+  }) => {
     const [texto, setTexto] = React.useState(value)
     React.useEffect(() => setTexto(value), [value])
     return (
-      <input
-        aria-label="calle"
-        value={texto}
-        onChange={e => {
-          setTexto(e.target.value)
-          onTextChange?.(e.target.value)
-        }}
-      />
+      <>
+        <input
+          aria-label="calle"
+          value={texto}
+          onChange={e => {
+            setTexto(e.target.value)
+            onTextChange?.(e.target.value)
+          }}
+        />
+        <button type="button" onClick={() => onBuscando?.(true)}>
+          google-busca
+        </button>
+        <button type="button" onClick={() => onBuscando?.(false)}>
+          google-contesta
+        </button>
+      </>
     )
   },
 }))
@@ -97,6 +113,22 @@ describe('«Activa tus cobros» sólo pide lo que no viene en los documentos', (
     expect(updateProfile).toHaveBeenCalledWith('venue_1', {
       venueAddress: { address: 'Av. Juárez 10', city: 'Querétaro', state: 'Querétaro', zipCode: '76000' },
     })
+  })
+
+  it('mientras Google contesta la sugerencia no se corrige ciudad, estado ni CP, ni se guarda (hz:25800c00:D3)', async () => {
+    const user = userEvent.setup()
+    pintar()
+    await screen.findByLabelText('calle')
+    const quietos = () => [
+      screen.getByLabelText('Ciudad'),
+      screen.getByLabelText('Estado'),
+      screen.getByLabelText('Código postal'),
+      screen.getByRole('button', { name: 'Guardar dirección' }),
+    ]
+    await user.click(screen.getByRole('button', { name: 'google-busca' }))
+    for (const c of quietos()) expect(c).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'google-contesta' }))
+    for (const c of quietos()) expect(c).toBeEnabled()
   })
 
   it('una dirección incompleta no se manda y dice qué falta', async () => {
