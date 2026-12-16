@@ -20,13 +20,14 @@ import { StaffRole } from '@/types'
  * Se guarda la lista LITERAL, comodines incluidos: un `scale:*` intacto sigue concediendo lo
  * que la plataforma agregue mañana bajo ese recurso. Expandirlo congelaría al dashboard.
  *
- * 9 roles · huella 5c449b765cd6c670.
- * ADMIN 122 · CASHIER 45 · HOST 19 · KITCHEN 10 · MANAGER 147 · OWNER 126 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
+ * 9 roles · huella b28d48d948fbf612.
+ * ADMIN 122 · CASHIER 47 · HOST 19 · KITCHEN 10 · MANAGER 149 · OWNER 126 · SUPERADMIN 5 · VIEWER 17 · WAITER 45
  */
 export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ADMIN: [
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
+    'cash-drawer:pos-section',
     'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
@@ -114,7 +115,6 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv-terminal:settings',
     'tpv-devices:manage',
     'tpv-kiosk:enable',
-    'tpv-orders:comp',
     'tpv-orders:void',
     'tpv-orders:discount',
     'tpv-shifts:create',
@@ -159,6 +159,8 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'payments:read',
     'payments:create',
     'payments:refund',
+    'payments:pos-section',
+    'cash-drawer:pos-section',
     'payments:reconcile-uncharged',
     'area-tickets:checkout',
     'estimates:create',
@@ -232,6 +234,9 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'inventory:log-waste',
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
+    'cash-drawer:pos-section',
+    'inventory:pos-section',
+    'payments:pos-section',
     'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
@@ -346,7 +351,6 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'features:write',
     'role-config:read',
     'orders:comp',
-    'tpv-orders:comp',
     'tpv-orders:void',
     'tpv-orders:discount',
     'tpv-tables:assign',
@@ -380,6 +384,7 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   OWNER: [
     'cash-drawer:view-expected',
     'cash-drawer:pay-out',
+    'cash-drawer:pos-section',
     'cash-registers:manage',
     'cash-machine:configure',
     'cash-machine:resolve',
@@ -458,7 +463,6 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
     'tpv-terminal:settings',
     'tpv-devices:manage',
     'tpv-kiosk:enable',
-    'tpv-orders:comp',
     'tpv-orders:void',
     'tpv-orders:discount',
     'tpv-shifts:create',
@@ -580,4 +584,4 @@ export const DEFAULT_PERMISSIONS: Record<StaffRole, string[]> = {
   ],
 } as Record<StaffRole, string[]>
 
-export const DEFAULT_PERMISSIONS_DIGEST = '5c449b765cd6c670'
+export const DEFAULT_PERMISSIONS_DIGEST = 'b28d48d948fbf612'

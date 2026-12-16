@@ -80,6 +80,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'payments:routing-manage': 'completo',
   'payments:resolve-no-instrument': 'ampliado',
   'payments:reconcile-uncharged': 'ampliado',
+  'payments:pos-section': 'ampliado', // hz:a3cf9914:D28 (4c): de fábrica cajero para arriba; Básico = lo que el mesero ya trae
   'payment:create-manual': 'completo',
   // Links de pago
   'payment-link:read': 'ampliado',
@@ -114,6 +115,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   // Cajón de efectivo
   'cash-drawer:view-expected': 'ampliado',
   'cash-drawer:pay-out': 'ampliado',
+  'cash-drawer:pos-section': 'ampliado', // hz:a3cf9914:D28 (4c): de fábrica cajero para arriba
   // Varias cajas (hz:de3ca3e4:D1): el gerente la trae de fábrica, como las dos de arriba.
   'cash-registers:manage': 'ampliado',
   // Máquina de efectivo
@@ -142,6 +144,7 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'inventory:adjust': 'ampliado',
   'inventory:log-waste': 'basico',
   'inventory:org-manage': 'completo',
+  'inventory:pos-section': 'ampliado', // hz:a3cf9914:D28 (4c): de fábrica, gerente para arriba
   // Traspasos entre sucursales
   'inventory-transfers:read': 'ampliado',
   'inventory-transfers:request': 'ampliado',
