@@ -53,8 +53,8 @@
   },
   "errors": {
     "invalidToken": "Token de invitación inválido",
-    "notFound": "Invitación no encontrada",
-    "alreadyUsed": "Esta invitación ya ha sido utilizada",
+    "notFound": "Esta invitación ya se usó o ya no está disponible. Si ya creaste tu cuenta, inicia sesión; si no, pide una nueva a quien te invitó.",
+    "expired": "Esta invitación ya venció. Pide una nueva a quien te invitó.",
     "loadError": "Error al cargar los detalles de la invitación",
     "acceptError": "Error al aceptar la invitación"
   },
