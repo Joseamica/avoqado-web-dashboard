@@ -259,3 +259,26 @@ describe('AddressAutocomplete con las demás pantallas: igual que antes', () => 
     expect(elegida).toHaveBeenCalledWith(expect.objectContaining({ address: 'Centro5', city: '' }))
   })
 })
+
+describe('AddressAutocomplete: lo que sale de él (hz:25800c00:D2)', () => {
+  it('si Google Maps termina de cargar a media escritura, no se pierde el cursor ni lo que sigue', async () => {
+    h.cargado = false
+    const { rerender } = render(<Campo />)
+    await userEvent.type(campo(), ', lo')
+    const antes = campo()
+    h.cargado = true
+    rerender(<Campo />)
+    expect(campo()).toBe(antes)
+    await userEvent.keyboard('cal 3')
+    expect(seGuardaria()).toBe('Centro, local 3')
+  })
+
+  it('si el campo se quita a media búsqueda, la respuesta ya no entra y quien lo usa deja de esperar', async () => {
+    const { unmount } = render(<Campo />)
+    const google = await elegir()
+    unmount()
+    expect(estaBuscando()).toBe(false)
+    await google.contesta('Reforma 12, 44100 Guadalajara')
+    expect(elegida).not.toHaveBeenCalled()
+  })
+})

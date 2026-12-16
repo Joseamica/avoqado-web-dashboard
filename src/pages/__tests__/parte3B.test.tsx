@@ -538,6 +538,17 @@ describe('Identificar un renglón de factura', () => {
     expect(confirmar()).toBeEnabled()
   })
 
+  it('si la renombraron, pide elegir otra vez: «Confirmar» apagado hasta escoger (hz:2f62da98:D2)', async () => {
+    const rutas: Ruta[] = [...conFila, [/presentations/, { data: [{ id: 'p1', name: 'Caja grande', factorToBase: '22', isPurchase: true, isDefaultOut: false }] }]]
+    const linea = { ...LINEA, purchaseUnit: 'KILOGRAM', presentationName: 'Caja', rawMaterial: { id: 'r1', name: 'Harina fina', unit: 'KILOGRAM' } }
+    pintar(<InvoiceLineEditor venueId="v1" invoiceId="f1" line={linea as never} onClose={() => {}} />, { rutas })
+    const opcion = await screen.findByRole('option', { name: /Caja grande = 22/ })
+    const confirmar = screen.getByRole('button', { name: 'invoices.lines.confirm' })
+    expect(confirmar).toBeDisabled()
+    fireEvent.change(opcion.closest('select')!, { target: { value: 'presentation:Caja grande' } })
+    expect(confirmar).toBeEnabled()
+  })
+
   it('presentaciones de un insumo: caídas o sin internet avisan y dejan reintentar', async () => {
     red.caida = /presentations/
     pintar(editor, { rutas: conFila })

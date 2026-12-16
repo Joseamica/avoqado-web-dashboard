@@ -916,7 +916,7 @@ export default function RawMaterials() {
 
       {/* Header */}
       <div className="flex flex-col gap-3 mb-3">
-        <div className="flex flex-row items-center justify-between">
+        <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">
           <div>
             <PageTitleWithInfo
               title={t('rawMaterials.title')}
@@ -927,7 +927,7 @@ export default function RawMaterials() {
             />
             <p className="text-sm text-muted-foreground">{t('rawMaterials.subtitle')}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap xl:flex-nowrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"

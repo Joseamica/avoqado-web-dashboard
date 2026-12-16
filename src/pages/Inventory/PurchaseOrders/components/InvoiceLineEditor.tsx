@@ -41,6 +41,8 @@ export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venue
   // El SERVIDOR no prepara la compra si lo convertido no cabe en 3 decimales: se dice aquí, antes de guardarlo y aprenderlo.
   const cabe = (p: { factorToBase: string | number }) => cabeEnMilesimas(line.cantidad, p.factorToBase)
   const elegida = presentations.data?.find(p => p.name === presentation)
+  // Guardada con un nombre que ya no está en el insumo (la renombraron o la borraron): hay que elegir otra vez.
+  const yaNoExiste = !!presentation && !!presentations.data && !elegida
   const save = useMutation({ mutationFn: () => purchaseOrderInvoiceService.identifyLine(venueId, invoiceId, line.id, {
     ...(kind === 'RAW' ? { rawMaterialId: target!.id } : { productId: target!.id }),
     purchaseUnit: unit || null, presentationName: presentation || null,
@@ -52,7 +54,7 @@ export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venue
     onClose()
   }, onError: (error: any) => toast({ title: t('invoices.toasts.errorTitle'), description: error?.response?.data?.message, variant: 'destructive' }) })
   return <FullScreenModal open onClose={onClose} title={t('invoices.receipt.identify')} contentClassName="bg-muted/30"
-    actions={<Button disabled={!target || (!unit && !presentation) || (!!elegida && !cabe(elegida)) || save.isPending} onClick={() => save.mutate()} data-tour="invoice-line-save">{t('invoices.lines.confirm')}</Button>}>
+    actions={<Button disabled={!target || (!unit && !presentation) || yaNoExiste || (!!elegida && !cabe(elegida)) || save.isPending} onClick={() => save.mutate()} data-tour="invoice-line-save">{t('invoices.lines.confirm')}</Button>}>
     <div className="mx-auto w-full max-w-3xl p-6 space-y-5">
       <section className="rounded-2xl border border-input bg-card p-6 space-y-4" data-tour="invoice-line-article">
         <p className="font-medium">{line.descripcion}</p>

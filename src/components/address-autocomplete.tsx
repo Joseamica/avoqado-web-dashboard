@@ -103,6 +103,10 @@ export function AddressAutocomplete({
     setEsperando(false)
     onBuscando?.(false)
   }
+  // Quitar el campo a media búsqueda (cerrar el diálogo, cambiar de pestaña) la cancela: su respuesta tardía pisaba la dirección siguiente.
+  const alQuitarse = useRef(dejarDeBuscar)
+  alQuitarse.current = dejarDeBuscar
+  useEffect(() => () => alQuitarse.current(), [])
   const valorDeAfuera = useRef(externalValue)
   valorDeAfuera.current = externalValue
 
@@ -189,34 +193,16 @@ export function AddressAutocomplete({
     }
   }
 
-  // Fallback: if Google Maps not loaded, render a plain input
-  if (!isLoaded || !ready) {
-    return (
-      <Input
-        id={id}
-        value={externalValue ?? ''}
-        onChange={e => {
-          // Can't autocomplete without Google Maps, but still allow manual input
-          // hz:25800c00:D1: lo de abajo vacía ciudad, estado, país y CP, y pone coordenadas 0,0.
-          if (onBuscando && onTextChange) return onTextChange(e.target.value)
-          onAddressSelect({
-            address: e.target.value,
-            city: '',
-            state: '',
-            country: '',
-            zipCode: '',
-            latitude: 0,
-            longitude: 0,
-          })
-        }}
-        placeholder={placeholder ?? t('addDialog.fields.addressPlaceholder')}
-        disabled={disabled}
-        className={className}
-      />
-    )
+  // Sin Google Maps (o mientras carga) es el MISMO campo, sin sugerencias: cambiarlo por otro al terminar de cargar quitaba el cursor a media
+  // escritura y lo que seguía se perdía (hz:25800c00:D2).
+  const conGoogle = isLoaded && ready
+  const escribirSinGoogle = (texto: string) => {
+    // hz:25800c00:D1: lo de abajo vacía ciudad, estado, país y CP, y pone coordenadas 0,0.
+    if (onBuscando && onTextChange) return onTextChange(texto)
+    onAddressSelect({ address: texto, city: '', state: '', country: '', zipCode: '', latitude: 0, longitude: 0 })
   }
 
-  const hasSuggestions = status === 'OK' && data.length > 0
+  const hasSuggestions = conGoogle && status === 'OK' && data.length > 0
 
   return (
     // `disabled` también cierra la lista: vive fuera del formulario y aceptaba un clic con el campo apagado.
@@ -227,8 +213,8 @@ export function AddressAutocomplete({
           <Input
             id={id}
             ref={inputRef}
-            value={value}
-            onChange={e => handleInputChange(e.target.value)}
+            value={conGoogle ? value : (externalValue ?? '')}
+            onChange={e => (conGoogle ? handleInputChange : escribirSinGoogle)(e.target.value)}
             onFocus={() => {
               if (value.length > 0 && hasSuggestions) setOpen(true)
             }}

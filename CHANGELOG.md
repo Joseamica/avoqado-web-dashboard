@@ -6,6 +6,10 @@ All notable changes to the web dashboard frontend will be documented in this fil
 
 ### Added
 
+- **Corte que cuadra con el banco (hz:80ad6cb1:D1)**: switch por sucursal en «Información» › ajustes de operación, apagado de fábrica y en
+  todos los planes. Prendido, el corte de las cajas de ANDROID y WINDOWS separa lo que deposita Avoqado de lo registrado a mano. Cambiarlo
+  ya no borra lo que se estaba escribiendo en la ficha, y si no llega la respuesta el aviso dice que no se sabe si se guardó.
+
 - Internal support can review the payment holding a terminal from its venue detail and request release with a reason and confirmation.
   The sale stays protected; rejected or uncertain results refresh the actual status, and navigation invalidates old confirmations.
   Restricted to SUPERADMIN devices supporting payment configuration, with Spanish/English copy.

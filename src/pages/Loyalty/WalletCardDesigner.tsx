@@ -20,7 +20,17 @@ import loyaltyService from '@/services/loyalty.service'
 import CounterPosterCard from './components/CounterPosterCard'
 import { SectionHeader } from './components/SectionHeader'
 import { WalletCardPreview } from './components/WalletCardPreview'
-import { CajasQueNoAplican, QueDaSello, QueSeRegala, type DestinoDelPremio } from './components/ReglasDeSellos'
+import type { CajaQueNoAplica, FichaDelPrograma, ParteDeConfig, ParteDelPremio } from '@/types/customer'
+import {
+  CajasQueNoAplican,
+  PARTES_MAXIMAS,
+  PARTES_MINIMAS,
+  QueDaSello,
+  nuevaParte,
+  QueSeRegala,
+  type DestinoDelPremio,
+  type ParteEnEdicion,
+} from './components/ReglasDeSellos'
 import { useCatalogoDeSellos } from './components/useCatalogoDeSellos'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useCandado } from '@/lib/llaveDeEnvio'
@@ -64,6 +74,40 @@ const TEMAS: { id: string; colores: Partial<WalletCardDesign> }[] = [
 const FORMAS: WalletStampShape[] = ['CIRCLE', 'STAR', 'HEART', 'SQUARE', 'CUP', 'SCISSORS', 'DUMBBELL', 'FLOWER', 'BAG']
 
 /** Selector de color: la muestra abre el selector del sistema, el campo acepta el hex. */
+
+const partesVacias = (): ParteEnEdicion[] => Array.from({ length: PARTES_MINIMAS }, () => nuevaParte('PRODUCTO'))
+
+interface RechazoDelCombo {
+  codigo: 'STAMP_COMBO_NOT_AVAILABLE' | 'STAMP_COMBO_OUTDATED_TERMINALS'
+  cajas: CajaQueNoAplica[]
+  minVersion?: string
+}
+
+/** Las fichas (id y nombre) de las partes del combo de un tipo, para que el selector las nombre sin pedirlas una por una. */
+function fichasDelCombo(partes: ParteDelPremio[] | null | undefined, tipo: 'PRODUCTO' | 'CATEGORIA'): FichaDelPrograma[] {
+  return (partes ?? []).flatMap(p => {
+    const id = tipo === 'PRODUCTO' ? p.productId : p.categoryId
+    return p.tipo === tipo && id ? [{ id, name: p.name ?? '', archived: !!p.archived }] : []
+  })
+}
+
+/** Los dos rechazos del SERVIDOR al guardar un combo, con la lista de cajas y la versión mínima que manda (`details`). */
+function rechazoDeCombo(error: unknown): RechazoDelCombo | null {
+  const data = (error as { response?: { data?: { code?: string; details?: { cajas?: CajaQueNoAplica[]; minVersion?: unknown } } } })
+    ?.response?.data
+  if (data?.code === 'STAMP_COMBO_NOT_AVAILABLE') return { codigo: data.code, cajas: [] }
+  if (data?.code !== 'STAMP_COMBO_OUTDATED_TERMINALS') return null
+  // La mínima llega como texto o por plataforma (ANDROID y WINDOWS comparten número): se lee de las dos formas.
+  const min = data.details?.minVersion
+  const minVersion =
+    typeof min === 'string'
+      ? min
+      : ((min as Record<string, string | null> | null | undefined)?.POS_ANDROID ??
+        (min as Record<string, string | null> | null | undefined)?.POS_DESKTOP ??
+        undefined)
+  return { codigo: data.code, cajas: Array.isArray(data.details?.cajas) ? data.details.cajas : [], minVersion: minVersion ?? undefined }
+}
+
 function ColorField({ label, value, onChange, tourKey }: { label: string; value: string; onChange: (v: string) => void; tourKey: string }) {
   // Estado local para que se pueda BORRAR el campo mientras se escribe. Sin él, el
   // primer caracter borrado dispara un valor inválido y el campo se pelea contigo.
@@ -183,6 +227,8 @@ export default function WalletCardDesigner() {
     premioDe: DestinoDelPremio
     stampRewardProductId: string | null
     stampRewardCategoryId: string | null
+    /** Premio combo: renglones en edición (siempre 2 a 5; los incompletos no se guardan). */
+    partesDelCombo: ParteEnEdicion[]
   }>({
     stampsEnabled: false,
     stampsRequired: 10,
@@ -195,14 +241,25 @@ export default function WalletCardDesigner() {
     premioDe: 'PRODUCT',
     stampRewardProductId: null,
     stampRewardCategoryId: null,
+    partesDelCombo: partesVacias(),
   })
+  // El rechazo del SERVIDOR al guardar un combo (cajas viejas, o combos aún no disponibles): se enseña junto al combo.
+  const [rechazoDelCombo, setRechazoDelCombo] = useState<RechazoDelCombo | null>(null)
   // Se intentó guardar «Un producto gratis» sin elegir qué se regala: entonces el aviso de siempre pasa a ser el error.
   const [intentoSinPremio, setIntentoSinPremio] = useState(false)
   // Los nombres de lo elegido vienen en la misma lectura de la configuración (un SERVIDOR anterior no los manda).
   const fichas = useMemo(
     () => ({
-      productos: [...(config?.stampEarnProducts ?? []), ...(config?.stampRewardProduct ? [config.stampRewardProduct] : [])],
-      categorias: [...(config?.stampEarnCategories ?? []), ...(config?.stampRewardCategory ? [config.stampRewardCategory] : [])],
+      productos: [
+        ...(config?.stampEarnProducts ?? []),
+        ...(config?.stampRewardProduct ? [config.stampRewardProduct] : []),
+        ...fichasDelCombo(config?.stampRewardParts, 'PRODUCTO'),
+      ],
+      categorias: [
+        ...(config?.stampEarnCategories ?? []),
+        ...(config?.stampRewardCategory ? [config.stampRewardCategory] : []),
+        ...fichasDelCombo(config?.stampRewardParts, 'CATEGORIA'),
+      ],
     }),
     [config],
   )
@@ -219,17 +276,28 @@ export default function WalletCardDesigner() {
       maxStampsPerDay: config.maxStampsPerDay ?? 1,
       stampEarnProductIds: config.stampEarnProductIds ?? [],
       stampEarnCategoryIds: config.stampEarnCategoryIds ?? [],
-      premioDe: config.stampRewardCategoryId ? 'CATEGORY' : 'PRODUCT',
+      premioDe: config.stampRewardParts?.length ? 'COMBO' : config.stampRewardCategoryId ? 'CATEGORY' : 'PRODUCT',
       stampRewardProductId: config.stampRewardProductId ?? null,
       stampRewardCategoryId: config.stampRewardCategoryId ?? null,
+      partesDelCombo: config.stampRewardParts?.length
+        ? config.stampRewardParts.map(p => nuevaParte(p.tipo, (p.tipo === 'PRODUCTO' ? p.productId : p.categoryId) ?? null))
+        : partesVacias(),
     })
   }, [config])
 
   // «Un producto gratis» hay que decir cuál (o de qué categoría): el servidor no deja prender el programa sin eso.
-  const premioElegido = programa.premioDe === 'PRODUCT' ? !!programa.stampRewardProductId : !!programa.stampRewardCategoryId
+  // Un combo se guarda con 2 a 5 partes COMPLETAS: un renglón sin elegir no cuenta (y un combo de una parte no existe).
+  const partesCompletas = programa.partesDelCombo.filter(p => !!p.id)
+  const premioElegido =
+    programa.premioDe === 'COMBO'
+      ? partesCompletas.length >= PARTES_MINIMAS && partesCompletas.length <= PARTES_MAXIMAS
+      : programa.premioDe === 'PRODUCT'
+        ? !!programa.stampRewardProductId
+        : !!programa.stampRewardCategoryId
   const sinPremio = programa.stampRewardType === 'FREE_PRODUCT' && !premioElegido
   const falta = intentoSinPremio && sinPremio && programa.stampsEnabled
   // D1b: «qué da sello» y el premio de un producto o una categoría son reglas que una caja anterior no aplica.
+  const cajasDelRechazoALaVista = programa.premioDe === 'COMBO' && rechazoDelCombo?.codigo === 'STAMP_COMBO_OUTDATED_TERMINALS'
   const usaReglasNuevas =
     programa.stampEarnProductIds.length > 0 ||
     programa.stampEarnCategoryIds.length > 0 ||
@@ -238,15 +306,18 @@ export default function WalletCardDesigner() {
   // el servidor deja reenviar sin cambios lo que se archivó después y apagar nunca se bloquea.
   const premioArchivado =
     programa.stampRewardType === 'FREE_PRODUCT' &&
-    (programa.premioDe === 'PRODUCT'
-      ? !!programa.stampRewardProductId && catalogo.productoArchivado(programa.stampRewardProductId)
-      : !!programa.stampRewardCategoryId && catalogo.categoriaArchivada(programa.stampRewardCategoryId))
+    (programa.premioDe === 'COMBO'
+      ? partesCompletas.some(p => (p.tipo === 'PRODUCTO' ? catalogo.productoArchivado(p.id!) : catalogo.categoriaArchivada(p.id!)))
+      : programa.premioDe === 'PRODUCT'
+        ? !!programa.stampRewardProductId && catalogo.productoArchivado(programa.stampRewardProductId)
+        : !!programa.stampRewardCategoryId && catalogo.categoriaArchivada(programa.stampRewardCategoryId))
 
   // `isPending` de TanStack Query llega un redibujo tarde: un doble clic mandaba dos veces el mismo guardado. Candado síncrono.
   const conCandado = useCandado()
   const guardarPrograma = useMutation({
-    mutationFn: () =>
-      loyaltyService.updateConfig(venueId!, {
+    mutationFn: () => {
+      setRechazoDelCombo(null)
+      return loyaltyService.updateConfig(venueId!, {
         stampsEnabled: programa.stampsEnabled,
         stampsRequired: programa.stampsRequired,
         stampRewardType: programa.stampRewardType,
@@ -256,6 +327,13 @@ export default function WalletCardDesigner() {
           ? {
               stampRewardProductId: programa.premioDe === 'PRODUCT' ? programa.stampRewardProductId : null,
               stampRewardCategoryId: programa.premioDe === 'CATEGORY' ? programa.stampRewardCategoryId : null,
+              // Con un combo, producto y categoría van en null; sin combo, `null` le dice al SERVIDOR que quite el que hubiera.
+              stampRewardParts:
+                programa.premioDe === 'COMBO'
+                  ? partesCompletas.map((p): ParteDeConfig =>
+                      p.tipo === 'PRODUCTO' ? { tipo: 'PRODUCTO', productId: p.id! } : { tipo: 'CATEGORIA', categoryId: p.id! },
+                    )
+                  : null,
             }
           : {}),
         // Vacías = todas las compras con cliente dan sello. La foto interna de las categorías la arma el servidor.
@@ -266,13 +344,19 @@ export default function WalletCardDesigner() {
         // guardaría un número que nadie lee y confunde al leer la configuración.
         ...(programa.stampRewardType === 'FREE_PRODUCT' ? {} : { stampRewardValue: programa.stampRewardValue }),
         ...(programa.stampRewardLabel.trim() ? { stampRewardLabel: programa.stampRewardLabel.trim() } : {}),
-      }),
+      })
+    },
     onSuccess: () => {
       setIntentoSinPremio(false)
       queryClient.invalidateQueries({ queryKey: ['loyalty-config', venueId] })
       toast({ title: t('card.program.saved') })
     },
     onError: (error: any) => {
+      const rechazo = rechazoDeCombo(error)
+      if (rechazo) {
+        setRechazoDelCombo(rechazo)
+        return
+      }
       // El servidor es quien decide si el premio es coherente; su mensaje es más
       // útil que uno genérico ("necesita un porcentaje mayor a 0").
       toast({
@@ -503,7 +587,25 @@ export default function WalletCardDesigner() {
                           sinElegir={sinPremio}
                           falta={falta}
                           archivado={premioArchivado}
+                          partes={programa.partesDelCombo}
+                          onPartesChange={partesDelCombo => setPrograma(p => ({ ...p, partesDelCombo }))}
                         />
+                        {rechazoDelCombo && programa.premioDe === 'COMBO' && (
+                          <div className="mt-3">
+                            {rechazoDelCombo.codigo === 'STAMP_COMBO_NOT_AVAILABLE' ? (
+                              <p role="alert" className="text-xs text-destructive">
+                                {t('card.program.combo.notAvailable')}
+                              </p>
+                            ) : (
+                              <>
+                                <p role="alert" className="mb-2 text-xs text-destructive">
+                                  {t('card.program.combo.outdatedTitle')}
+                                </p>
+                                <CajasQueNoAplican combo cajas={rechazoDelCombo.cajas} version={rechazoDelCombo.minVersion} />
+                              </>
+                            )}
+                          </div>
+                        )}
                       </>
                     ) : (
                       <div className="pt-1">
@@ -525,7 +627,8 @@ export default function WalletCardDesigner() {
                     )}
                   </div>
 
-                  {programa.stampsEnabled && usaReglasNuevas && (
+                  {/* Con el rechazo del combo a la vista sobra: su lista ya trae estas cajas (pide una versión más nueva). */}
+                  {programa.stampsEnabled && usaReglasNuevas && !cajasDelRechazoALaVista && (
                     <div className="mt-4">
                       <CajasQueNoAplican cajas={config?.stampRulesOutdatedDevices} />
                     </div>

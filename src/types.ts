@@ -668,6 +668,8 @@ export interface VenueSettings {
   exchangesEnabled?: boolean | null
   /** PIN de autorización de gerente. Core (sin candado de plan), nace OFF; el POS sólo lo lee. */
   managerPinOverrideEnabled?: boolean
+  /** hz:80ad6cb1:D1 corte de caja en tres partes. Core, nace OFF; el POS sólo lee el corte que le manda el servidor. */
+  corteQueCuadraEnabled?: boolean
   /** Motivo obligatorio en los descuentos del POS (encargo f998c8). Core, nace OFF; no se prende con la lista vacía. */
   discountReasonRequired?: boolean
   /** La lista de motivos del negocio (≤ 30, ≤ 60 letras). */

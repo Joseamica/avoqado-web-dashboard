@@ -211,5 +211,13 @@
     "returnedNoWhoNoAmount_one": "Returned on {{date}}, {{count}} class",
     "returnedNoWhoNoAmount_other": "Returned on {{date}}, {{count}} classes",
     "returnedNoWhoNoAmountNoClasses": "Returned on {{date}}"
+  },
+  "notSold": {
+    "label": "Not on sale",
+    "detail": "Blocked by {{clases}}: it doesn't accept credit packs or was deleted.",
+    "whenOff_one": "It's in {{count}} pack ({{paquetes}}): it won't sell while this is off.",
+    "whenOff_other": "It's in {{count}} packs ({{paquetes}}): they won't sell while this is off.",
+    "onlyCounterLabel": "Counter only",
+    "onlyCounterDetail": "Not shown in bookings or at the kiosk: {{clases}} is not available. It still sells at checkout."
   }
 }

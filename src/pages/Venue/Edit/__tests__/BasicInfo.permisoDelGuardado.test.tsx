@@ -89,6 +89,7 @@ vi.mock('@/components/ui/select', async () => {
 vi.mock('../components/CashReconciliationSetting', () => ({ CashReconciliationSetting: () => null }))
 vi.mock('../components/ExchangesSetting', () => ({ ExchangesSetting: () => null, StoreCreditSetting: () => null }))
 vi.mock('../components/ManagerPinOverrideSetting', () => ({ ManagerPinOverrideSetting: () => null }))
+vi.mock('../components/CorteQueCuadraSetting', () => ({ CorteQueCuadraSetting: () => null }))
 
 async function abrir(permisos: string[]) {
   h.permisos = permisos
