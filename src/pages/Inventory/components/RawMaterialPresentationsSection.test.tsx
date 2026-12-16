@@ -269,17 +269,39 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
       expect(campoDePrecio()).toHaveValue(820)
     })
 
-    it('sin internet el guardado falla en el momento y lo escrito se puede volver a mandar', async () => {
+    // Codex r7: con la respuesta perdida, regresar el precio a lo de antes apagaba «Guardar» y el SERVIDOR se quedaba con el otro.
+    it.each([
+      ['sin internet', new Error('Network Error')],
+      ['se acabó el plazo', Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })],
+      ['el SERVIDOR se estaba reiniciando', { response: { status: 502, data: '<html>' } }],
+    ])('%s: no deja cambiar nada, sólo volver a mandar lo mismo hasta confirmarlo', async (_caso, error) => {
       await abre()
-      setPresentations.mockRejectedValueOnce(new Error('Network Error'))
+      setPresentations.mockRejectedValueOnce(error)
       escribe('820')
-      act(() => onlineManager.setOnline(false))
+      act(() => onlineManager.setOnline(false)) // TanStack no se queda el envío para mandarlo solo al volver
       guardar()
-      await waitFor(() => expect(setPresentations).toHaveBeenCalledTimes(1))
+      expect(await screen.findByText(es.presentations.noResponse)).toBeInTheDocument()
+      expect(toast).toHaveBeenLastCalledWith({ description: es.presentations.noResponse, variant: 'destructive' })
+      expect(campoDePrecio()).toHaveValue(820)
+      expect(campoDePrecio()).toBeDisabled()
+      expect(screen.getByRole('button', { name: es.presentations.add })).toBeDisabled()
+      act(() => onlineManager.setOnline(true))
+      getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: '820.00' }])
+      guardar()
+      await waitFor(() => expect(campoDePrecio()).toBeEnabled())
+      expect(setPresentations).toHaveBeenCalledTimes(2)
+      expect(setPresentations.mock.calls[1]).toEqual(setPresentations.mock.calls[0])
+      expect(screen.queryByText(es.presentations.noResponse)).toBeNull()
+    })
+
+    it.each([400, 500])('un rechazo claro (%s) dice el motivo y deja corregir', async status => {
+      await abre()
+      setPresentations.mockRejectedValueOnce({ response: { status, data: { message: 'No cabe' } } })
+      escribe('820')
+      guardar()
+      await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: 'No cabe' })))
       await waitFor(() => expect(campoDePrecio()).toBeEnabled())
       expect(campoDePrecio()).toHaveValue(820)
-      expect(getPresentations).toHaveBeenCalledTimes(1)
-      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: es.presentations.noResponse }))
     })
   })
 

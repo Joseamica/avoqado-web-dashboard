@@ -1705,7 +1705,7 @@
     "save": "Save presentations",
     "saving": "Saving…",
     "saved": "Presentations saved",
-    "noResponse": "The server did not respond. What you typed is still here: save again.",
+    "noResponse": "The server did not respond. Click “Save presentations” again to confirm it; nothing is duplicated.",
     "saveError": "Presentations could not be saved",
     "unsaved": "You have unsaved changes",
     "errorNameRequired": "Enter the presentation name",
