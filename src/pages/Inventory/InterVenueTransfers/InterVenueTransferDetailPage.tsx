@@ -11,6 +11,7 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { esFolioDeOtraOperacion, llaveNueva } from '@/lib/llaveDeEnvio'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useUnaALaVez } from '@/pages/Organization/CelularesDePromotores/ayudantes'
@@ -94,17 +95,9 @@ function errorMessage(error: unknown, fallback: string): string {
   return candidate.response?.data?.message || fallback
 }
 
-/** Sin respuesta, 5xx, 408, 429 o el «en curso» del SERVIDOR: no se sabe si entró. Un 4xx es una respuesta clara. */
 function codigoDe(error: unknown): unknown {
   const respuesta = (error as { response?: { status?: number; data?: { code?: unknown } } }).response
   return respuesta?.status === 409 ? respuesta.data?.code : undefined
-}
-
-function sinRespuestaClara(error: unknown): boolean {
-  const respuesta = (error as { response?: { status?: number; data?: { error?: unknown } } }).response
-  const status = respuesta?.status
-  if (status === undefined) return true
-  return status >= 500 || status === 408 || status === 429 || respuesta?.data?.error === 'IDEMPOTENCY_IN_FLIGHT'
 }
 
 function DecisionDialog({

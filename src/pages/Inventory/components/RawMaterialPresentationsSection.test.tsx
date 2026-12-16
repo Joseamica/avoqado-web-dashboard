@@ -273,12 +273,15 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
       expect(campoDePrecio()).toHaveValue(820)
     })
 
-    // Codex r7: con la respuesta perdida, regresar el precio a lo de antes apagaba «Guardar» y el SERVIDOR se quedaba con el otro.
-    it.each([
+    const sinSaber: [string, unknown][] = [
       ['sin internet', new Error('Network Error')],
       ['se acabó el plazo', Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })],
       ['el SERVIDOR se estaba reiniciando', { response: { status: 502, data: '<html>' } }],
-    ])('%s: no deja cambiar nada, sólo volver a mandar lo mismo hasta confirmarlo', async (_caso, error) => {
+      ['el SERVIDOR tronó', { response: { status: 500, data: { message: 'Error interno' } } }],
+    ]
+    const boton = () => screen.getByRole('button', { name: es.presentations.save })
+
+    it.each(sinSaber)('%s: dice que no se sabe y al repetirlo se confirma', async (_caso, error) => {
       await abre()
       setPresentations.mockRejectedValueOnce(error)
       escribe('820')
@@ -287,20 +290,37 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
       expect(await screen.findByText(es.presentations.noResponse)).toBeInTheDocument()
       expect(toast).toHaveBeenLastCalledWith({ description: es.presentations.noResponse, variant: 'destructive' })
       expect(campoDePrecio()).toHaveValue(820)
-      expect(campoDePrecio()).toBeDisabled()
-      expect(screen.getByRole('button', { name: es.presentations.add })).toBeDisabled()
       act(() => onlineManager.setOnline(true))
       getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: '820.00' }])
       guardar()
-      await waitFor(() => expect(campoDePrecio()).toBeEnabled())
+      await waitFor(() => expect(boton()).toBeDisabled())
       expect(setPresentations).toHaveBeenCalledTimes(2)
       expect(setPresentations.mock.calls[1]).toEqual(setPresentations.mock.calls[0])
       expect(screen.queryByText(es.presentations.noResponse)).toBeNull()
     })
 
-    it.each([400, 500])('un rechazo claro (%s) dice el motivo y deja corregir', async status => {
+    // Codex r7 y r8: la base ya tenía $820; regresar a $600 apagaba «Guardar» y la pantalla daba $600 por guardado.
+    it('tras guardados sin confirmar, regresar el precio a lo de antes no apaga «Guardar»: el SERVIDOR contesta qué quedó', async () => {
       await abre()
-      setPresentations.mockRejectedValueOnce({ response: { status, data: { message: 'No cabe' } } })
+      for (const [, error] of sinSaber) setPresentations.mockRejectedValueOnce(error)
+      escribe('820')
+      for (let intento = 1; intento <= sinSaber.length; intento++) {
+        guardar()
+        await waitFor(() => expect(setPresentations).toHaveBeenCalledTimes(intento))
+        await waitFor(() => expect(boton()).toBeEnabled())
+      }
+      escribe('600')
+      expect(boton()).toBeEnabled()
+      getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: '820.00' }])
+      setPresentations.mockRejectedValueOnce(otroLaCambio)
+      guardar()
+      await waitFor(() => expect(campoDePrecio()).toHaveValue(820))
+      expect(boton()).toBeDisabled()
+    })
+
+    it('un rechazo claro dice el motivo y deja corregir', async () => {
+      await abre()
+      setPresentations.mockRejectedValueOnce({ response: { status: 400, data: { message: 'No cabe' } } })
       escribe('820')
       guardar()
       await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: 'No cabe' })))

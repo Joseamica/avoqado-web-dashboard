@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
 import { type RawMaterialPresentationInput, getRawMaterialPresentations, setRawMaterialPresentations } from '@/services/inventory.service'
 import { motivoDelError } from '@/lib/motivoDelError'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { useUnaALaVez } from '@/pages/Organization/CelularesDePromotores/ayudantes'
 
 /** Espejo exacto del regex del backend (`SetRawMaterialPresentationsSchema`). */
@@ -51,12 +52,6 @@ interface Props {
  */
 /** El empaque vacío o el precio guardado (la base los manda como texto decimal), o `undefined` si no tiene. */
 const numeroGuardado = (v: string | number | null | undefined) => (v == null ? undefined : Number(v))
-
-/** Sin respuesta (red, plazo) o el SERVIDOR reiniciándose: no se sabe si quedó. Su 4xx y su 500 sí contestan: no guardó. */
-const noSeSabeSiQuedo = (error: unknown) => {
-  const status = (error as { response?: { status?: number } } | null)?.response?.status
-  return status === undefined || [502, 503, 504].includes(status)
-}
 
 export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUnit, canEdit, conPrecio }: Props) {
   const { t } = useTranslation('inventory')
@@ -123,7 +118,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       // Alguien más las cambió: se enseñan como quedaron y el aviso pide hacer el cambio otra vez.
       if (error?.response?.data?.code === 'PRESENTATIONS_CHANGED') tirarLaCopia()
       toast(
-        noSeSabeSiQuedo(error)
+        sinRespuestaClara(error)
           ? { description: t('presentations.noResponse'), variant: 'destructive' }
           : { title: t('presentations.saveError'), description: motivoDelError(error), variant: 'destructive' },
       )
@@ -145,9 +140,10 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       .join('|')
     return current !== original
   }, [rows, saved])
-  // Sin saber si quedó no se cambia nada: sólo se vuelve a mandar lo mismo, y el SERVIDOR contesta que ya está o que otra persona la cambió.
-  const enDuda = isDirty && mutation.isError && noSeSabeSiQuedo(mutation.error)
-  const camposApagados = bloqueada || enDuda
+  // La pantalla no adivina si un guardado fallido quedó: «Guardar» sigue prendido, aunque se regrese a lo de antes, hasta que el SERVIDOR
+  // lo confirme o conteste que la lista es otra (compara con la que se vio).
+  const sinConfirmar = mutation.isError && (mutation.error as any)?.response?.data?.code !== 'PRESENTATIONS_CHANGED'
+  const hayQueGuardar = isDirty || sinConfirmar
 
   const invalidReason = useMemo(() => {
     const names = new Set<string>()
@@ -199,7 +195,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
             type="button"
             variant="outline"
             size="sm"
-            disabled={camposApagados}
+            disabled={bloqueada}
             onClick={() =>
               setRows(prev => [...prev, { name: '', factorToBase: undefined, tareWeight: undefined, transferPrice: undefined }])
             }
@@ -230,7 +226,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                   value={row.name}
                   onChange={e => updateRow(index, { name: e.target.value })}
                   placeholder={t('presentations.namePlaceholder')}
-                  disabled={camposApagados}
+                  disabled={bloqueada}
                   className="h-11"
                 />
               </div>
@@ -249,7 +245,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                     updateRow(index, { factorToBase: raw === '' ? undefined : parseFloat(raw) })
                   }}
                   placeholder="0"
-                  disabled={camposApagados}
+                  disabled={bloqueada}
                   className="h-11"
                 />
               </div>
@@ -271,7 +267,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                     placeholder={t('presentations.tarePlaceholder')}
                     aria-label={t('presentations.tareLabel', { unit: unitLabel })}
                     data-tour="raw-material-presentation-tare"
-                    disabled={camposApagados}
+                    disabled={bloqueada}
                     className="h-11"
                   />
                 </div>
@@ -292,7 +288,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                     placeholder={t('presentations.tarePlaceholder')}
                     aria-label={t('presentations.priceLabel')}
                     data-tour="raw-material-presentation-price"
-                    disabled={camposApagados}
+                    disabled={bloqueada}
                     className="h-11"
                   />
                 </div>
@@ -303,7 +299,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                   variant="ghost"
                   size="icon"
                   className="h-11 w-11 cursor-pointer text-muted-foreground hover:text-destructive"
-                  disabled={camposApagados}
+                  disabled={bloqueada}
                   onClick={() => setRows(prev => prev.filter((_, i) => i !== index))}
                   aria-label={t('presentations.remove')}
                 >
@@ -318,9 +314,14 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       {canEdit && (lecturaLista || rows.length > 0) && (
         <div className="mt-4 flex items-center justify-between gap-4">
           <p className="text-xs text-muted-foreground">
-            {invalidReason ?? (enDuda ? t('presentations.noResponse') : isDirty ? t('presentations.unsaved') : '')}
+            {invalidReason ??
+              (sinConfirmar && sinRespuestaClara(mutation.error)
+                ? t('presentations.noResponse')
+                : hayQueGuardar
+                  ? t('presentations.unsaved')
+                  : '')}
           </p>
-          <Button type="button" onClick={handleSave} disabled={!isDirty || Boolean(invalidReason) || bloqueada}>
+          <Button type="button" onClick={handleSave} disabled={!hayQueGuardar || Boolean(invalidReason) || bloqueada}>
             {guardando ? t('presentations.saving') : savedQuery.isFetching ? t('presentations.loading') : t('presentations.save')}
           </Button>
         </div>
