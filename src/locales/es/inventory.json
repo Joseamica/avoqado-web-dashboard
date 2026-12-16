@@ -1705,6 +1705,7 @@
     "save": "Guardar presentaciones",
     "saving": "Guardando…",
     "saved": "Presentaciones guardadas",
+    "noResponse": "No hubo respuesta del servidor. Lo que escribiste sigue aquí: vuelve a guardar.",
     "saveError": "No se pudieron guardar las presentaciones",
     "unsaved": "Tienes cambios sin guardar",
     "errorNameRequired": "Escribe el nombre de la presentación",

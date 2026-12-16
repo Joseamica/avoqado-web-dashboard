@@ -122,7 +122,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       if (error?.response?.data?.code === 'PRESENTATIONS_CHANGED') tirarLaCopia()
       toast({
         title: t('presentations.saveError'),
-        description: motivoDelError(error),
+        description: motivoDelError(error, t('presentations.noResponse')),
         variant: 'destructive',
       })
     },

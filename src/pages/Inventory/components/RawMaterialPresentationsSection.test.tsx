@@ -279,6 +279,7 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
       await waitFor(() => expect(campoDePrecio()).toBeEnabled())
       expect(campoDePrecio()).toHaveValue(820)
       expect(getPresentations).toHaveBeenCalledTimes(1)
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: es.presentations.noResponse }))
     })
   })
 
