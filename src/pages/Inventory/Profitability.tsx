@@ -113,7 +113,7 @@ export default function Profitability() {
             <h1 className="text-xl font-semibold tracking-tight">{t('profitability.title')}</h1>
             <p className="text-sm text-muted-foreground">{t('profitability.subtitle')}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching} className="gap-1.5">
               <RefreshCcw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
               {t('profitability.refresh')}
