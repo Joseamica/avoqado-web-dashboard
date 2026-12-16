@@ -60,7 +60,24 @@ export interface InterVenueTransferItem {
   quantityVarianceResolved: string
   dispatchShortfallReason: string | null
   notes: string | null
-  sourceRawMaterial: { id: string; name: string; sku: string; unit: string }
+  /**
+   * CEDIS fase 2 (hz:5e629f81:D4): «3 cajas» en lugar de kilos. Todo opcional: un SERVIDOR viejo no lo manda. El `name` del insumo ya
+   * trae la presentación y el área («Huevo · caja · Pastelería»): no se repiten.
+   */
+  presentationName?: string | null
+  /** Cuántas unidades base trae una. Congelada al crear el traslado. */
+  presentationFactor?: string | null
+  presentationQuantityRequested?: string | null
+  /** `null` si lo que salió no es un número exacto de presentaciones (entonces vale `quantityDispatched`). */
+  presentationQuantityDispatched?: string | null
+  presentationQuantityReceived?: string | null
+  /** Cuántas faltan por recibir, sólo si son un número exacto. */
+  presentationQuantityPending?: string | null
+  /** Precio de surtido por presentación e importe del renglón, en pesos con IVA. `null` = sin precio. Los calcula sólo el SERVIDOR. */
+  unitPrice?: string | null
+  amount?: string | null
+  destinationArea?: string | null
+  sourceRawMaterial: { id: string; name: string; sku: string; unit: string; storageLocation?: string | null }
   destinationRawMaterial: { id: string; name: string; sku: string; unit: string }
   allocations: TransferAllocation[]
 }
@@ -82,6 +99,8 @@ export interface InterVenueTransferDetail extends Omit<InterVenueTransferListIte
   completedAt: string | null
   fiscalUuid: string | null
   fiscalReference: string | null
+  /** Suma de los importes; `null` = ningún renglón con precio. Sin el campo, el SERVIDOR todavía no hace remisiones. */
+  totalAmount?: string | null
   items: InterVenueTransferItem[]
   receipts: Array<{
     id: string
@@ -106,18 +125,41 @@ export interface InterVenueTransferDetail extends Omit<InterVenueTransferListIte
   }>
 }
 
+/** En la unidad base o en la presentación del renglón, nunca las dos: el SERVIDOR hace la cuenta. */
+/** `amount` en pesos con IVA, a precio de surtido; null = sin precio. `missingPrice` = algo salió sin precio y el importe no lo cuenta. */
+export interface SuppliedByArea {
+  totalAmount: string | null
+  missingPrice: boolean
+  areas: Array<{
+    destinationVenueId: string
+    destinationVenueName: string
+    area: string | null
+    amount: string | null
+    missingPrice: boolean
+    items: Array<{ rawMaterialId: string; name: string; unit: string; quantity: string; amount: string | null; missingPrice: boolean }>
+  }>
+}
+
+export type CantidadCapturada = { quantity: number } | { presentationQuantity: number }
+
 export interface CreateInterVenueTransferInput {
   mode: InterVenueTransferMode
   sourceVenueId: string
   destinationVenueId: string
   externalReference?: string
   notes?: string
-  items: Array<{
-    sourceRawMaterialId: string
-    destinationRawMaterialId: string
-    quantity: number
-    notes?: string
-  }>
+  items: Array<
+    {
+      sourceRawMaterialId: string
+      destinationRawMaterialId: string
+      destinationArea?: string
+      notes?: string
+    } & (
+      | { quantity: number }
+      /** Equivalencia y precio que vio quien capturó (`null` = sin precio): si algo ya cambió, el SERVIDOR contesta 409 `PRESENTATION_CHANGED`. */
+      | { presentationName: string; presentationQuantity: number; presentationFactor?: number; presentationPrice?: number | null }
+    )
+  >
 }
 
 export interface ConsolidatedInventory {
@@ -166,6 +208,24 @@ export const interVenueTransferService = {
     return response.data.data
   },
 
+  /** Las áreas que ya usa esa tienda, para sugerirlas. Un SERVIDOR sin la ruta contesta 400 o 404. */
+  destinationAreas: async (venueId: string, destinationVenueId: string) => {
+    const response = await api.get<{ success: boolean; data: string[] }>(`${base(venueId)}/destination-areas`, { params: { destinationVenueId } })
+    return response.data.data
+  },
+
+  /** Lo que salió de esta sucursal en esos días (AAAA-MM-DD, incluidos), por tienda, área e insumo. */
+  suppliedByArea: async (venueId: string, from: string, to: string) => {
+    const response = await api.get<{ success: boolean; data: SuppliedByArea }>(`${base(venueId)}/supplied-by-area`, { params: { from, to } })
+    return response.data.data
+  },
+
+  /** La remisión en PDF, con lo que salió. Sólo existe después de despachar. */
+  remission: async (venueId: string, transferId: string): Promise<Blob> => {
+    const response = await api.get(`${base(venueId)}/${transferId}/remission`, { responseType: 'blob' })
+    return response.data
+  },
+
   create: async (venueId: string, input: CreateInterVenueTransferInput) => {
     const response = await api.post<{ success: boolean; data: InterVenueTransferDetail }>(base(venueId), input)
     return response.data.data
@@ -189,7 +249,7 @@ export const interVenueTransferService = {
   dispatch: async (
     venueId: string,
     transferId: string,
-    items: Array<{ itemId: string; quantity: number; shortfallReason?: string }>,
+    items: Array<{ itemId: string; shortfallReason?: string } & CantidadCapturada>,
     idempotencyKey: string,
     vio: LoQueVio,
   ) => {
@@ -204,7 +264,7 @@ export const interVenueTransferService = {
   receive: async (
     venueId: string,
     transferId: string,
-    input: { notes?: string; items: Array<{ itemId: string; quantity: number }> },
+    input: { notes?: string; items: Array<{ itemId: string } & CantidadCapturada> },
     idempotencyKey: string,
     vio: LoQueVio,
   ) => {

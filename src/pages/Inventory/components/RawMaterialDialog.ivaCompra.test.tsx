@@ -176,3 +176,46 @@ describe('Insumo · «IVA de compra» (D8)', () => {
     await waitFor(() => expect(qc.getQueryState(['raw-materials', 'v1', { active: true }])?.isInvalidated).toBe(true))
   })
 })
+
+/** CEDIS fase 2 (hz:5e629f81:D4): «Ubicación en almacén» sólo viaja si se tocó, igual que el IVA. */
+describe('Insumo · «Ubicación en almacén»', () => {
+  const campo = () => document.getElementById('storageLocation') as HTMLInputElement | null
+  const guardado = async (que: typeof m.create) => {
+    fireEvent.click(screen.getByText('save'))
+    await waitFor(() => expect(que).toHaveBeenCalledTimes(1))
+    return JSON.parse(JSON.stringify(que === m.create ? que.mock.calls[0][1] : que.mock.calls[0][2]))
+  }
+
+  it('en un alta se manda lo escrito, sin espacios de sobra', async () => {
+    montar('create')
+    llenarAlta()
+    fireEvent.change(campo()!, { target: { value: ' A1-P2 ' } })
+    expect((await guardado(m.create)).storageLocation).toBe('A1-P2')
+  })
+
+  it('un alta sin ubicación no la manda', async () => {
+    montar('create')
+    llenarAlta()
+    expect(await guardado(m.create)).not.toHaveProperty('storageLocation')
+  })
+
+  it('al editar enseña la guardada, y vaciarla la quita', async () => {
+    montar('edit', { storageLocation: 'A1-P2' })
+    await waitFor(() => expect(campo()).toHaveValue('A1-P2'))
+    fireEvent.change(campo()!, { target: { value: '' } })
+    expect((await guardado(m.update)).storageLocation).toBeNull()
+  })
+
+  it('al editar otra cosa no viaja', async () => {
+    montar('edit', { storageLocation: 'A1-P2' })
+    await waitFor(() => expect(campo()).toHaveValue('A1-P2'))
+    fireEvent.change(document.getElementById('name') as HTMLInputElement, { target: { value: 'Harina de trigo' } })
+    expect(await guardado(m.update)).not.toHaveProperty('storageLocation')
+  })
+
+  it('con un SERVIDOR que todavía no la guarda, el campo no sale', async () => {
+    montar('edit', {})
+    await waitFor(() => expect(m.getById).toHaveBeenCalled())
+    expect(campo()).toBeNull()
+  })
+})
