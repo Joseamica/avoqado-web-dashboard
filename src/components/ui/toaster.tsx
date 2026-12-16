@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { useLocation } from "react-router-dom"
 import { useToast } from "@/hooks/use-toast"
 import {
@@ -12,6 +13,7 @@ import {
 export function Toaster() {
   const { toasts } = useToast()
   const location = useLocation()
+  const { t } = useTranslation()
 
   // Show toast at top for onboarding pages
   const isOnboarding = location.pathname.startsWith('/onboarding')
@@ -24,7 +26,8 @@ export function Toaster() {
             <div className="grid gap-1">
               {title && <ToastTitle>{title}</ToastTitle>}
               {description && (
-                <ToastDescription>{description}</ToastDescription>
+                // Muchas pantallas enseñan `error.message`; sin respuesta, axios lo trae en inglés.
+                <ToastDescription>{description === "Network Error" ? t("errors.checkConnection") : description}</ToastDescription>
               )}
             </div>
             {action}

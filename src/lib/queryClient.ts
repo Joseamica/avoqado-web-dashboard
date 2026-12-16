@@ -1,4 +1,5 @@
-import { MutationCache, onlineManager, QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { isAxiosError, isCancel } from 'axios'
 import i18n from 'i18next'
 import { toast } from '@/hooks/use-toast'
 
@@ -13,11 +14,11 @@ export function crearQueryClient() {
   const qc = new QueryClient({
     defaultOptions: { mutations: { networkMode: 'always' } },
     mutationCache: new MutationCache({
-      // Para el guardado que no trae su propio aviso de error (p. ej. el orden del menú): sin esto fallaría callado.
-      // Sólo si de verdad no hubo respuesta: un rechazo del servidor no es falta de internet aunque la red se caiga justo después.
+      // Para el guardado que no trae su propio aviso de error: sin esto fallaría callado. Se mira que la petición se haya quedado
+      // SIN respuesta, no si el navegador se cree conectado: con el Wi-Fi prendido y sin internet también falla (Codex r2 #4).
       onError: (error, _variables, _context, mutation) => {
-        if (onlineManager.isOnline() || (error as { response?: unknown } | null)?.response || mutation.options.onError) return
-        toast({ title: i18n.t('errors.offline'), description: i18n.t('errors.offlineDescription'), variant: 'destructive' })
+        if (mutation.options.onError || !isAxiosError(error) || error.response || isCancel(error)) return
+        toast({ title: i18n.t('errors.connectionIssue'), description: i18n.t('errors.checkConnection'), variant: 'destructive' })
       },
     }),
   })

@@ -2,6 +2,7 @@
 // volver la red. Cliente REAL del panel y hooks reales; la red se apaga con `onlineManager`.
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClientProvider, onlineManager, useMutation } from '@tanstack/react-query'
+import { AxiosError, type AxiosResponse } from 'axios'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSetTips } from '@/hooks/useStaffPay'
@@ -16,14 +17,16 @@ vi.mock('@/services/rh.service', () => ({ rhService: { archivePosition: m.archiv
 
 const montar = <T,>(hook: () => T) => {
   const qc = crearQueryClient()
-  return renderHook(hook, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> })
+  return renderHook(hook, {
+    wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+  })
 }
 const volverLaRed = () =>
   act(async () => {
     onlineManager.setOnline(true)
     await new Promise(r => setTimeout(r, 50))
   })
-const sinRed = () => Promise.reject(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+const sinRed = () => Promise.reject(new AxiosError('Network Error', 'ERR_NETWORK'))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -45,7 +48,11 @@ describe('guardar sin internet', () => {
     expect(guardar).toHaveBeenCalledTimes(1)
   })
 
-  it('🔴 si la pantalla no dice nada al fallar (p. ej. el orden del menú), lo dice el panel', async () => {
+  it.each([
+    ['sin conexión', false],
+    ['con el Wi-Fi prendido pero sin internet', true],
+  ])('🔴 si la pantalla no dice nada al fallar, lo dice el panel: %s', async (_n, enLinea) => {
+    onlineManager.setOnline(enLinea)
     const { result } = montar(() => useMutation({ mutationFn: sinRed }))
     act(() => result.current.mutate())
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -53,13 +60,17 @@ describe('guardar sin internet', () => {
   })
 
   it('un rechazo del servidor no se anuncia como falta de internet aunque la red se caiga justo después', async () => {
-    const { result } = montar(() => useMutation({ mutationFn: () => Promise.reject({ response: { status: 409 } }) }))
+    const { result } = montar(() =>
+      useMutation({
+        mutationFn: () => Promise.reject(new AxiosError('409', 'ERR_BAD_REQUEST', undefined, undefined, { status: 409 } as AxiosResponse)),
+      }),
+    )
     act(() => result.current.mutate())
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(m.toast).not.toHaveBeenCalled()
   })
 
-  it('con internet, un error sin mensaje sigue como antes', async () => {
+  it('un error que no es de la red sigue como antes', async () => {
     onlineManager.setOnline(true)
     const { result } = montar(() => useMutation({ mutationFn: () => Promise.reject(new Error('500')) }))
     act(() => result.current.mutate())
