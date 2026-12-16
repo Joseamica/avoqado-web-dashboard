@@ -31,8 +31,8 @@ export function PolicyDrawer({ open, onOpenChange, rows, focusedProduct }: Props
   const { t } = useTranslation('inventory')
   const [tab, setTab] = useState<Tab>(focusedProduct ? 'category' : 'category')
 
-  // Initial per-category state derived from rows
-  const initialCategories = useMemo<CategoryPolicy[]>(() => {
+  // Derived from rows on every change: the drawer mounts before they load. Only typed targets are state.
+  const categories = useMemo<CategoryPolicy[]>(() => {
     const map = new Map<string, { count: number; below: number }>()
     rows.forEach(r => {
       const k = r.category ?? ''
@@ -46,7 +46,7 @@ export function PolicyDrawer({ open, onOpenChange, rows, focusedProduct }: Props
       .map(([category, v]) => ({ category, targetMarginPct: 0.5, productsBelow: v.below }))
   }, [rows])
 
-  const [categories, setCategories] = useState<CategoryPolicy[]>(initialCategories)
+  const [targets, setTargets] = useState<Record<string, number>>({})
   const [global, setGlobal] = useState<GlobalPolicy>({
     defaultTargetMarginPct: 0.5,
     rounding: 'PSYCHOLOGICAL_99',
@@ -54,8 +54,7 @@ export function PolicyDrawer({ open, onOpenChange, rows, focusedProduct }: Props
     costChangeAlertThresholdPct: 0.05,
   })
 
-  const updateCategory = (category: string, targetMarginPct: number) =>
-    setCategories(prev => prev.map(c => (c.category === category ? { ...c, targetMarginPct } : c)))
+  const updateCategory = (category: string, targetMarginPct: number) => setTargets(prev => ({ ...prev, [category]: targetMarginPct }))
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -97,7 +96,7 @@ export function PolicyDrawer({ open, onOpenChange, rows, focusedProduct }: Props
           {tab === 'category' && (
             <ul className="space-y-2">
               {categories.map(c => {
-                const tgtPct = Math.round(c.targetMarginPct * 100)
+                const tgtPct = Math.round((targets[c.category] ?? c.targetMarginPct) * 100)
                 return (
                   <li key={c.category} className="rounded-xl border border-border/60 bg-card p-4 hover:border-border transition-colors">
                     <div className="flex items-center justify-between gap-4">
