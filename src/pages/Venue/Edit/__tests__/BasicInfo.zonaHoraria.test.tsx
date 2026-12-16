@@ -295,6 +295,7 @@ describe('Guardar la información del local (D5)', () => {
 
   it('mientras Google contesta la sugerencia, ciudad, estado, país y CP no se corrigen (hz:25800c00:D3)', async () => {
     await abrir()
+    await screen.findByDisplayValue('Cancún') // el formulario se llena después de pintarse
     const campos = () => [
       screen.getByDisplayValue('Cancún'),
       screen.getByDisplayValue('Quintana Roo'),
