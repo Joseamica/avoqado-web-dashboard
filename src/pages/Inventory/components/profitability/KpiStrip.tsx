@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { TrendingUp, AlertTriangle, Sparkles, Flame } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -85,35 +86,36 @@ export function KpiStrip({
   onJumpWithoutPolicy,
   onJumpCostDrift,
 }: Props) {
+  const { t } = useTranslation('inventory')
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
       <Tile
-        label="Margen típico"
+        label={t('profitability.kpi.typical')}
         value={`${(medianMarginPct * 100).toFixed(1)}%`}
-        hint="mediana del catálogo activo"
+        hint={t('profitability.kpi.typicalHint')}
         tone={medianMarginPct >= 0.5 ? 'success' : medianMarginPct >= 0.35 ? 'warning' : 'danger'}
         icon={TrendingUp}
       />
       <Tile
-        label="En riesgo"
+        label={t('profitability.kpi.atRisk')}
         value={atRiskCount.toString()}
-        hint={atRiskCount === 0 ? 'todo en verde' : 'margen por debajo de aceptable'}
+        hint={atRiskCount === 0 ? t('profitability.kpi.allGood') : t('profitability.kpi.below')}
         tone={atRiskCount === 0 ? 'success' : 'danger'}
         icon={AlertTriangle}
         onClick={atRiskCount > 0 ? onJumpAtRisk : undefined}
       />
       <Tile
-        label="Sin política definida"
+        label={t('profitability.kpi.noPolicy')}
         value={withoutPolicyCount.toString()}
-        hint={withoutPolicyCount === 0 ? 'catálogo cubierto' : 'sin objetivo de margen'}
+        hint={withoutPolicyCount === 0 ? t('profitability.kpi.covered') : t('profitability.kpi.noTarget')}
         tone={withoutPolicyCount === 0 ? 'success' : 'warning'}
         icon={Sparkles}
         onClick={withoutPolicyCount > 0 ? onJumpWithoutPolicy : undefined}
       />
       <Tile
-        label="Costo subió recientemente"
+        label={t('profitability.kpi.costUp')}
         value={costDriftCount === 0 ? '—' : costDriftCount.toString()}
-        hint={costDriftCount === 0 ? 'detección próximamente' : 'precio no se ha ajustado'}
+        hint={costDriftCount === 0 ? t('profitability.kpi.soon') : t('profitability.kpi.stale')}
         tone={costDriftCount === 0 ? 'neutral' : 'warning'}
         icon={Flame}
         onClick={costDriftCount > 0 ? onJumpCostDrift : undefined}

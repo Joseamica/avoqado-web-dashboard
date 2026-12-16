@@ -18,50 +18,44 @@ interface Props {
   onRowClick?: (row: DerivedRow) => void
 }
 
-const STATUS_STYLES: Record<ProfitabilityStatus, { label: string; cls: string; dot: string }> = {
+const STATUS_STYLES: Record<ProfitabilityStatus, { cls: string; dot: string }> = {
   EXCELLENT: {
-    label: 'Excelente',
     cls: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-400',
     dot: 'bg-emerald-500',
   },
   HEALTHY: {
-    label: 'Saludable',
     cls: 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-400',
     dot: 'bg-teal-500',
   },
   ACCEPTABLE: {
-    label: 'Aceptable',
     cls: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-400',
     dot: 'bg-amber-500',
   },
   POOR: {
-    label: 'Pobre',
     cls: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400',
     dot: 'bg-rose-500',
   },
   UNDEFINED: {
-    label: 'Sin definir',
     cls: 'border-border bg-muted text-muted-foreground',
     dot: 'bg-muted-foreground',
   },
 }
 
 function StatusPill({ status }: { status: ProfitabilityStatus }) {
+  const { t } = useTranslation('inventory')
   const s = STATUS_STYLES[status]
   return (
     <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
-        s.cls,
-      )}
+      className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap', s.cls)}
     >
       <span className={cn('h-1.5 w-1.5 rounded-full', s.dot)} />
-      {s.label}
+      {t(`profitability.status.${status}`)}
     </span>
   )
 }
 
 function TypeBadge({ type }: { type: DerivedRow['type'] }) {
+  const { t } = useTranslation('inventory')
   const isRecipe = type === 'RECIPE'
   const Icon = isRecipe ? ChefHat : Package
   return (
@@ -74,7 +68,7 @@ function TypeBadge({ type }: { type: DerivedRow['type'] }) {
       )}
     >
       <Icon className="h-3 w-3" />
-      {isRecipe ? 'Receta' : 'Unitario'}
+      {t(isRecipe ? 'profitability.recipe' : 'profitability.unit')}
     </span>
   )
 }
@@ -92,7 +86,7 @@ function SortHeader({ label, onSort }: { label: string; onSort: () => void }) {
 
 export function UnifiedProfitabilityTable({ query, rows, isLoading, onConfigurePolicy, onRowClick }: Props) {
   const { venue } = useCurrentVenue()
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation('inventory')
 
   const currency = useMemo(() => {
     const code = venue?.currency || 'USD'
@@ -106,46 +100,44 @@ export function UnifiedProfitabilityTable({ query, rows, isLoading, onConfigureP
       {
         id: 'name',
         accessorKey: 'name',
-        meta: { label: 'Producto' },
-        header: ({ column }) => <SortHeader label="Producto" onSort={() => column.toggleSorting()} />,
+        meta: { label: t('profitability.col.product') },
+        header: ({ column }) => <SortHeader label={t('profitability.col.product')} onSort={() => column.toggleSorting()} />,
         cell: ({ row }) => (
           <div className="min-w-0">
             <div className="font-medium text-foreground truncate flex items-center gap-2">
               {row.original.name}
-              {row.original.costDrift && (
-                <Flame className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 flex-none" />
-              )}
+              {row.original.costDrift && <Flame className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 flex-none" />}
             </div>
-            <div className="text-xs text-muted-foreground truncate">{row.original.category ?? 'Sin categoría'}</div>
+            <div className="text-xs text-muted-foreground truncate">{row.original.category ?? t('profitability.uncategorized')}</div>
           </div>
         ),
       },
       {
         id: 'type',
         accessorKey: 'type',
-        meta: { label: 'Tipo' },
-        header: 'Tipo',
+        meta: { label: t('profitability.col.type') },
+        header: t('profitability.col.type'),
         cell: ({ row }) => <TypeBadge type={row.original.type} />,
       },
       {
         id: 'price',
         accessorKey: 'price',
-        meta: { label: 'Precio' },
-        header: ({ column }) => <SortHeader label="Precio" onSort={() => column.toggleSorting()} />,
+        meta: { label: t('profitability.col.price') },
+        header: ({ column }) => <SortHeader label={t('profitability.col.price')} onSort={() => column.toggleSorting()} />,
         cell: ({ row }) => <div className="text-right tabular-nums">{currency(row.original.price)}</div>,
       },
       {
         id: 'cost',
         accessorKey: 'cost',
-        meta: { label: 'Costo' },
-        header: ({ column }) => <SortHeader label="Costo" onSort={() => column.toggleSorting()} />,
+        meta: { label: t('profitability.col.cost') },
+        header: ({ column }) => <SortHeader label={t('profitability.col.cost')} onSort={() => column.toggleSorting()} />,
         cell: ({ row }) => <div className="text-right tabular-nums text-muted-foreground">{currency(row.original.cost)}</div>,
       },
       {
         id: 'costPct',
         accessorKey: 'costPct',
-        meta: { label: 'Costo %' },
-        header: ({ column }) => <SortHeader label="Costo %" onSort={() => column.toggleSorting()} />,
+        meta: { label: t('profitability.col.costPct') },
+        header: ({ column }) => <SortHeader label={t('profitability.col.costPct')} onSort={() => column.toggleSorting()} />,
         cell: ({ row }) => {
           const v = row.original.costPct
           if (v === null) return <div className="text-right tabular-nums text-muted-foreground">—</div>
@@ -154,7 +146,11 @@ export function UnifiedProfitabilityTable({ query, rows, isLoading, onConfigureP
             <div
               className={cn(
                 'text-right tabular-nums font-medium',
-                pctNum >= 65 ? 'text-rose-600 dark:text-rose-400' : pctNum >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground',
+                pctNum >= 65
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : pctNum >= 50
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-muted-foreground',
               )}
             >
               {pctNum.toFixed(1)}%
@@ -165,22 +161,22 @@ export function UnifiedProfitabilityTable({ query, rows, isLoading, onConfigureP
       {
         id: 'marginAmount',
         accessorKey: 'marginAmount',
-        meta: { label: 'Margen $' },
-        header: ({ column }) => <SortHeader label="Margen $" onSort={() => column.toggleSorting()} />,
+        meta: { label: t('profitability.col.marginAmount') },
+        header: ({ column }) => <SortHeader label={t('profitability.col.marginAmount')} onSort={() => column.toggleSorting()} />,
         cell: ({ row }) => <div className="text-right tabular-nums">{currency(row.original.marginAmount)}</div>,
       },
       {
         id: 'marginPct',
         accessorKey: 'marginPct',
-        meta: { label: 'Margen %' },
-        header: ({ column }) => <SortHeader label="Margen %" onSort={() => column.toggleSorting()} />,
+        meta: { label: t('profitability.col.marginPct') },
+        header: ({ column }) => <SortHeader label={t('profitability.col.marginPct')} onSort={() => column.toggleSorting()} />,
         cell: ({ row }) => <div className="text-right tabular-nums font-semibold">{pct(row.original.marginPct)}</div>,
       },
       {
         id: 'status',
         accessorKey: 'status',
-        meta: { label: 'Estatus' },
-        header: 'Estatus',
+        meta: { label: t('profitability.col.status') },
+        header: t('profitability.col.status'),
         cell: ({ row }) => <StatusPill status={row.original.status} />,
       },
       {
@@ -199,13 +195,13 @@ export function UnifiedProfitabilityTable({ query, rows, isLoading, onConfigureP
               className="h-8 gap-1.5 text-xs"
             >
               <Settings2 className="h-3.5 w-3.5" />
-              Política
+              {t('profitability.policy.button')}
             </Button>
           </div>
         ),
       },
     ],
-    [onConfigurePolicy, currency],
+    [onConfigurePolicy, currency, t],
   )
 
   return (

@@ -278,5 +278,16 @@
     "categories": "Categorías",
     "messages": "Mensajes",
     "staffAssignment": "Asignación de Personal"
+  },
+  "inventoryMenu": {
+    "stockOverview": "Resumen de existencias",
+    "history": "Historial",
+    "suppliers": "Proveedores",
+    "ingredients": "Ingredientes",
+    "profitability": "Rentabilidad",
+    "modifiers": "Modificadores",
+    "stockCounts": "Conteos de inventario",
+    "transfers": "Transferencias",
+    "pendingRestocks": "Reabastecimientos pendientes"
   }
 }

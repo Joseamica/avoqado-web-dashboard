@@ -391,12 +391,17 @@ export function AppSidebar({
     // INVENTORY_TRACKING, and the inventory page shows the <FeatureGate> paywall.
     const inventorySubItems = [
       {
-        title: 'Resumen de existencias',
+        title: t('sidebar:inventoryMenu.stockOverview'),
         url: 'inventory/stock-overview',
         permission: 'inventory:read',
         keywords: ['stock', 'materia prima', 'almacen'],
       },
-      { title: 'Historial', url: 'inventory/history', permission: 'inventory:read', keywords: ['movimientos', 'registro'] },
+      {
+        title: t('sidebar:inventoryMenu.history'),
+        url: 'inventory/history',
+        permission: 'inventory:read',
+        keywords: ['movimientos', 'registro'],
+      },
       {
         title: t('inventory:wasteReports.navTitle', { defaultValue: 'Mermas' }),
         url: 'inventory/waste',
@@ -410,7 +415,7 @@ export function AppSidebar({
         keywords: ['pedidos', 'ordenes de compra', 'abastecimiento'],
       },
       {
-        title: 'Proveedores',
+        title: t('sidebar:inventoryMenu.suppliers'),
         url: 'inventory/suppliers',
         permission: 'inventory:read',
         keywords: ['suppliers', 'compras', 'abastecimiento'],
@@ -422,7 +427,7 @@ export function AppSidebar({
         keywords: ['auto reorder', 'reabastecimiento automatico', 'punto de reorden', 'orden automatica'],
       },
       {
-        title: 'Ingredientes',
+        title: t('sidebar:inventoryMenu.ingredients'),
         url: 'inventory/ingredients',
         permission: 'inventory:read',
         keywords: ['materia prima', 'insumos', 'materiales'],
@@ -434,20 +439,20 @@ export function AppSidebar({
         keywords: ['preparaciones', 'formulas', 'costos'],
       },
       {
-        title: 'Rentabilidad',
+        title: t('sidebar:inventoryMenu.profitability'),
         url: 'inventory/profitability',
         permission: 'inventory:read',
         keywords: ['margen', 'precio', 'utilidad', 'rentabilidad', 'pricing', 'policy', 'política'],
       },
-      { title: 'Modificadores', url: 'inventory/modifier-analytics', permission: 'inventory:read' },
+      { title: t('sidebar:inventoryMenu.modifiers'), url: 'inventory/modifier-analytics', permission: 'inventory:read' },
       {
-        title: 'Conteos de inventario',
+        title: t('sidebar:inventoryMenu.stockCounts'),
         url: 'inventory/stock-counts',
         permission: 'inventory:read',
         keywords: ['recuentos', 'conteo fisico', 'auditoria'],
       },
       {
-        title: 'Transferencias',
+        title: t('sidebar:inventoryMenu.transfers'),
         url: 'inventory/transfers',
         permission: 'inventory:read',
         keywords: ['traslados', 'movimientos entre ubicaciones'],
@@ -458,7 +463,7 @@ export function AppSidebar({
         permission: 'inventory-transfers:read',
         keywords: ['cedis', 'traslados', 'transferencias entre sucursales', 'inventario en transito'],
       },
-      { title: 'Reabastecimientos pendientes', url: 'inventory/restocks', permission: 'inventory:read', comingSoon: true },
+      { title: t('sidebar:inventoryMenu.pendingRestocks'), url: 'inventory/restocks', permission: 'inventory:read', comingSoon: true },
     ].filter(item => !item.permission || can(item.permission)) as any[]
 
     // ── Ventas ──

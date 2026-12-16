@@ -280,5 +280,16 @@
     "categories": "Categories",
     "messages": "Messages",
     "staffAssignment": "Staff Assignment"
+  },
+  "inventoryMenu": {
+    "stockOverview": "Stock overview",
+    "history": "History",
+    "suppliers": "Suppliers",
+    "ingredients": "Ingredients",
+    "profitability": "Profitability",
+    "modifiers": "Modifiers",
+    "stockCounts": "Stock counts",
+    "transfers": "Transfers",
+    "pendingRestocks": "Pending restocks"
   }
 }
