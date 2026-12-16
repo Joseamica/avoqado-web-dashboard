@@ -1006,6 +1006,9 @@
       "SupportWhatsappLink": "Support WhatsApp"
     },
     "detailKeys": {
+      "quedoASuNombre": "Sale kept under their name",
+      "vendio": "Sold by, according to the device",
+      "vendioId": "Seller ID",
       "previousStatus": "Previous status",
       "newStatus": "New status",
       "replaced": "Replaced a photo",
@@ -1342,8 +1345,10 @@
       "CREDIT_PACK_DELIVERED_FROM_ORDER": "Class pack delivered from a sale",
       "CREDIT_PACK_NOTICE_DISMISSED": "Pack refund notice marked as seen",
       "CREDIT_PACK_PAID_BY_REJECTED_CUSTOMER": "Pack paid by rejected customer",
+      "CREDIT_PACK_PAID_DELIVERED_OVER_RULE": "Paid credit pack delivered outside its rules",
       "CREDIT_PACK_PURCHASED": "Credit pack purchased",
       "CREDIT_PACK_PURCHASE_REFUNDED": "Credit pack refunded",
+      "CREDIT_PACK_SALE_DELIVERED_BY_OTHER": "Credit pack recorded by someone else",
       "CREDIT_PACK_SHORTFALL_ABSORBED": "The business absorbed a pack shortfall",
       "CREDIT_PACK_SOLD": "Credit pack sold",
       "CREDIT_REDEEMED": "Credit redeemed",
