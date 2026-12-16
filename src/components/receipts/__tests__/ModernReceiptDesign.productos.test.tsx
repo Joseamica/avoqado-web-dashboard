@@ -47,6 +47,23 @@ describe('ModernReceiptDesign · productos', () => {
     expect(screen.getByText('+ 2× Extra')).toBeInTheDocument()
   })
 
+  it('hz:eee2741e:D2: el combo lleva su precio y sus piezas van debajo, sin precio', () => {
+    const recibo = JSON.parse(JSON.stringify(reciboDeLaTerminal)) as typeof reciboDeLaTerminal
+    ;(recibo.dataSnapshot as unknown as { items: unknown[] }).items = [
+      { productName: 'Combo Desayuno', quantity: 1, unitPrice: 80, total: 80, modifiers: [] },
+      { productName: 'Café', quantity: 1, unitPrice: 0, total: 0, pieza: true, modifiers: [{ name: 'Leche de avena', quantity: 1, price: 10 }] },
+      { productName: 'Pan', quantity: 2, unitPrice: 0, total: 0, pieza: true, modifiers: [{ name: 'Sin sal', quantity: 1, price: 0 }] },
+    ]
+    render(<ModernReceiptDesign receipt={recibo} showActions={false} />)
+    expect(screen.getByText('Combo Desayuno')).toBeInTheDocument()
+    expect(screen.getByText('1x Café')).toBeInTheDocument()
+    expect(screen.getByText('2x Pan')).toBeInTheDocument()
+    expect(screen.getByText('+ Leche de avena')).toBeInTheDocument()
+    expect(screen.queryByText('$10.00')).not.toBeInTheDocument() // el extra ya va en los $80 del combo…
+    expect(screen.getAllByText('receipt.labels.extraIncluded')).toHaveLength(1) // …y se dice; el gratis no lleva nada
+    expect(screen.getAllByText('receipt.labels.unitPrice')).toHaveLength(1) // sólo el combo dice «1 × $80.00»
+  })
+
   it('D1 fotocopia: con la copia del ticket enseña SUS renglones (con su peso y nota), no los de toda la venta', () => {
     const recibo = JSON.parse(JSON.stringify(reciboDeLaTerminal)) as typeof reciboDeLaTerminal
     ;(recibo.dataSnapshot as unknown as Record<string, unknown>).lineasDelTicket = {

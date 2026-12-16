@@ -94,6 +94,8 @@ export interface ReceiptTerminalItem {
   total: number
   weightKg?: number | null
   modifiers?: { name: string; quantity?: number; price: number }[]
+  /** hz:eee2741e:D2: pieza de un combo, en $0; el renglón de arriba es el combo con su precio. */
+  pieza?: boolean
 }
 
 export interface ReceiptTable {

@@ -173,6 +173,7 @@
       "itemsTitle": "Articles commandés",
       "quantity": "Quantité: {{count}}",
       "unitPrice": "{{count}}× {{price}}",
+      "extraIncluded": "+{{price}} inclus",
       "noItems": "Aucun article individuel enregistré",
       "orderTotal": "Total de la commande",
       "subtotal": "Sous-total",

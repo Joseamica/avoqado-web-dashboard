@@ -55,6 +55,7 @@ function productosGuardados(data: { order?: Pick<UnifiedReceiptData['order'], 'i
     price: item.unitPrice,
     totalPrice: item.total,
     weightKg: item.weightKg ?? null,
+    ...(item.pieza ? { pieza: true } : {}),
     modifiers: (item.modifiers ?? []).map(m => ({ name: m.name, price: m.price, quantity: m.quantity })),
   }))
 }
