@@ -453,7 +453,8 @@ export function SettingsTab() {
         setSaveError(null)
         setSinConfirmar({ patch: patch as Partial<FormValues>, salio, hasta: contesto ? Date.now() : salio + EN_CAMINO_MS, contesto })
         setReleyendo(true)
-        await qc.fetchQuery({ queryKey: key, queryFn: () => leerAjustes(), staleTime: 0 }).catch(() => null)
+        // Sin red no se espera a que vuelva (hz:f12ba928:D1): falla en el momento y el sondeo lo vuelve a leer.
+        await qc.fetchQuery({ queryKey: key, queryFn: () => leerAjustes(), staleTime: 0, networkMode: 'always' }).catch(() => null)
         setReleyendo(false)
         return
       }

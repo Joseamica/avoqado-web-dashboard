@@ -151,7 +151,13 @@ export function CopyDesignDialog({ onClose, venueId, source, tokenVigente, entit
   const releerDestino = async (terminalId: string): Promise<CustomerDisplayView> => {
     const clave = clavesDeLaPantalla.vista(venueId, terminalId)
     await queryClient.cancelQueries({ queryKey: clave, exact: true })
-    return queryClient.fetchQuery({ queryKey: clave, queryFn: () => getCustomerDisplay(venueId, terminalId), staleTime: 0 })
+    // Sin red no se espera a que vuelva (hz:f12ba928:D1): falla en el momento y ese aparato sale como «no se pudo revisar».
+    return queryClient.fetchQuery({
+      queryKey: clave,
+      queryFn: () => getCustomerDisplay(venueId, terminalId),
+      staleTime: 0,
+      networkMode: 'always',
+    })
   }
 
   /**
