@@ -281,7 +281,7 @@
           "steps": {
             "overview": {
               "title": "Inventario",
-              "description": "Controla materias primas, recetas, proveedores y órdenes de compra. Mantén el stock al día y conoce tus costos reales por producto."
+              "description": "Controla insumos, recetas, proveedores y órdenes de compra. Mantén el stock al día y conoce tus costos reales por producto."
             }
           }
         },
@@ -358,7 +358,7 @@
         },
         "inventory": {
           "title": "Configura tu inventario",
-          "description": "Registra materias primas, recetas y stock inicial para llevar control de costos."
+          "description": "Registra insumos, recetas y stock inicial para llevar control de costos."
         },
         "team": {
           "title": "Invita a tu equipo",
