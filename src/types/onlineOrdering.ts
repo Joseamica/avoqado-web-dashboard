@@ -140,7 +140,14 @@ export interface InboxOrder {
   remaining: number
   paymentStatus: string
   needsPrint: boolean
-  items: Array<{ name: string; quantity: number; note: string | null; modifiers: Array<{ name: string; quantity: number }> }>
+  /** `creditPackId` (opcional): el renglón es un paquete de clases. */
+  items: Array<{
+    name: string
+    quantity: number
+    note: string | null
+    modifiers: Array<{ name: string; quantity: number }>
+    creditPackId?: string | null
+  }>
   // Fase 2 (tarjeta). Opcionales: el servidor publicado puede no traerlos.
   /** `AUTHORIZED` = tarjeta apartada (falta aceptar) · `CONFIRMING` = cobrándose · `null` = al recoger, ya cobrado o sin cargo vivo. */
   cardStatus?: 'AUTHORIZED' | 'CONFIRMING' | null

@@ -57,7 +57,8 @@
       "chargeAmountMismatch": "La terminal cobró otro importe",
       "lateChargeAfterRelease": "El cobro llegó después de cancelar el cambio",
       "terminalRefundAfterExchange": "La terminal devolvió a la tarjeta lo que ya respaldaba este cambio",
-      "originalChangedWhilePending": "La venta original cambió mientras se cobraba"
+      "originalChangedWhilePending": "La venta original cambió mientras se cobraba",
+      "packMoneyReserved": "El paquete del folio no conserva su dinero: revísalo en el folio"
     },
     "staff": "Lo hizo: {{name}}",
     "expectedCharge": "Importe esperado: {{amount}}",
@@ -795,7 +796,13 @@
     "error": "No se pudo emitir el reembolso",
     "errors": {
       "unknown": "No supimos si se emitió el reembolso. Si lo intentas otra vez en esta misma ventana, no se duplica. Si la cierras, revisa los reembolsos de este pago antes de hacer otro.",
-      "forbidden": "No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio."
+      "forbidden": "No tienes permiso para emitir reembolsos. Pídeselo a quien administra el negocio.",
+      "packMoneyReserved": "Lo del paquete se devuelve en la venta, con «Devolver paquete»."
+    },
+    "packCap": {
+      "loading": "Leyendo cuánto se puede devolver sin tocar el paquete…",
+      "failed": "No se pudo leer cuánto se puede devolver sin tocar el paquete.",
+      "retry": "Reintentar"
     },
     "reasons": {
       "RETURNED_GOODS": "Productos devueltos",
@@ -834,7 +841,9 @@
       "includeTipOn": "Se reembolsa también la propina del cobro.",
       "includeTipOff": "Solo se reembolsan los productos; la propina del mesero queda intacta.",
       "partialRefunded": "{{refunded}} de {{total}} ya se reembolsó",
-      "tipIncluded": "Incluye {{amount}} de propina"
+      "tipIncluded": "Incluye {{amount}} de propina",
+      "packNote": "Lo del paquete se devuelve en la venta, con «Devolver paquete»",
+      "packNoteLink": "Ir a la venta"
     },
     "confirmHeading": "Selecciona el motivo del reembolso",
     "amount": {
@@ -847,6 +856,7 @@
       "asMax": "como máximo",
       "includeTip": "Incluir propina en el reembolso",
       "includeTipOn": "El reembolso se divide proporcionalmente entre la venta y la propina del pago original.",
+      "includeTipPack": "De la venta salen hasta {{amount}}; lo demás sale de la propina.",
       "includeTipOff": "Solo se reembolsa el producto; la propina del mesero queda intacta.",
       "exceeds": "El importe excede el máximo reembolsable"
     },

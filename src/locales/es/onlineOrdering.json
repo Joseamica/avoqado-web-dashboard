@@ -223,7 +223,7 @@
       "showAll": "Mostrar todo el menú",
       "hideAll": "Quitar todo de línea",
       "showAllConfirm": "Todos los productos quedarán visibles en tu tienda en línea.",
-      "showAllConfirmServices": "Se publicará todo lo que aparece en esta lista. Los paquetes y clases no se venden aquí porque no entregan créditos: revisa la lista y apaga los que estén dados de alta como producto.",
+      "showAllConfirmServices": "Se publicará todo lo que aparece en esta lista. Las clases y los paquetes dados de alta como producto no se venden aquí (los paquetes de clases se venden desde «Paquetes», si tu tienda los ofrece): revisa la lista y apaga los que lo estén.",
       "hideAllConfirm": "Ningún producto se verá en tu tienda en línea. Los pedidos que ya llegaron no cambian.",
       "confirm": "Confirmar",
       "cancel": "Cancelar"
@@ -442,7 +442,8 @@
     "loadMoreFailed": "No pudimos cargar más folios. Vuelve a intentar.",
     "paidAt": "Pagado a las {{time}}",
     "reloadInboxFirst": "Primero recarga la Bandeja",
-    "readyChip": "Listo"
+    "readyChip": "Listo",
+    "packBadge": "Paquete"
   },
   "alLlegar": {
     "title": "Se prepara al llegar",
