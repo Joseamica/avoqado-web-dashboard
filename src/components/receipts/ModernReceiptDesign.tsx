@@ -235,7 +235,7 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
     }
   }
 
-  const formatPaymentMethod = (method: string, cardBrand?: string, maskedPan?: string, processorData?: any) => {
+  const formatPaymentMethod = (method: string, cardBrand?: string, maskedPan?: string, processorData?: any, tenderLabel?: string) => {
     const methods = {
       CASH: { text: t('receipt.methods.CASH'), icon: '💵' },
       CREDIT_CARD: { text: t('receipt.methods.CREDIT_CARD'), icon: '💳' },
@@ -245,7 +245,11 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
       CRYPTOCURRENCY: { text: t('receipt.methods.CRYPTOCURRENCY'), icon: '₿' },
     }
 
-    const methodInfo = methods[method as keyof typeof methods] || { text: method, icon: '💳' }
+    const methodInfo = methods[method as keyof typeof methods] || {
+      // OTHER (tarjeta de regalo, vales…) o un método nuevo: su nombre, nunca el código en inglés (hz:86fd7984:D1).
+      text: tenderLabel || t('receipt.methods.OTHER'),
+      icon: '💳',
+    }
 
     if ((method === 'CREDIT_CARD' || method === 'DEBIT_CARD') && maskedPan) {
       return `${methodInfo.icon} ${methodInfo.text} •••• ${maskedPan.slice(-4)}`
@@ -626,7 +630,7 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                   </div>
                   <div className="flex-1">
                     <p className="font-medium text-lg">
-                      {formatPaymentMethod(payment?.method || '', payment?.cardBrand, payment?.maskedPan, payment?.processorData)}
+                      {formatPaymentMethod(payment?.method || '', payment?.cardBrand, payment?.maskedPan, payment?.processorData, payment?.tenderLabel)}
                     </p>
                     <div className="flex items-center gap-2 mt-1">
                       <div className={`w-2 h-2 rounded-full ${esDevolucion ? 'bg-red-500' : payment?.status === 'COMPLETED' ? 'bg-green-500' : 'bg-amber-500'}`} />
