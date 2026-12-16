@@ -1,17 +1,24 @@
 /**
  * hz:e25d6dd7:D2 · «Aplicar todos»: si los guardados fallan, el aviso no dice «listo» y el reintento manda sólo los que faltan.
+ * hz:e25d6dd7:D5 · los textos siguen el idioma del panel y dicen bien el singular.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createInstance } from 'i18next'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
 import es from '@/locales/es/inventory.json'
+import en from '@/locales/en/inventory.json'
 
-const traducir = (key: string, opts?: Record<string, unknown>) => {
-  const raw = key.split('.').reduce<any>((o, k) => o?.[k], es as any)
-  return typeof raw === 'string' ? raw.replace(/\{\{(\w+)\}\}/g, (_: string, k: string) => String(opts?.[k] ?? '')) : key
-}
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: traducir, i18n: { language: 'es' } }) }))
+// Traducciones reales: los singulares los elige i18next, un `t` de mentiras no los probaría.
+const idiomas = createInstance()
+await idiomas.use(initReactI18next).init({
+  lng: 'es',
+  ns: ['inventory'],
+  resources: { es: { inventory: es }, en: { inventory: en } },
+  interpolation: { escapeValue: false },
+})
 
 const m = vi.hoisted(() => ({
   guardados: [] as Array<[string, number]>,
@@ -61,19 +68,33 @@ vi.mock('@/services/inventory.service', () => ({
 
 import { BulkBenchmarkDialog } from '../BulkBenchmarkDialog'
 
-const filas = ['a', 'b', 'c'].map(id => ({ productId: id, name: `Producto ${id}`, category: null, type: 'QUANTITY', price: 5, cost: 1 })) as any[]
+const filas = ['a', 'b', 'c'].map(id => ({
+  productId: id,
+  name: `Producto ${id}`,
+  category: null,
+  type: 'QUANTITY',
+  price: 5,
+  cost: 1,
+})) as any[]
 
-/** Abre, analiza los tres y deja el diálogo en los resultados. */
-async function analizar() {
+function abrir() {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const releer = vi.spyOn(cliente, 'invalidateQueries')
   render(
-    <QueryClientProvider client={cliente}>
-      <MemoryRouter>
-        <BulkBenchmarkDialog open onOpenChange={() => {}} rows={filas} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <I18nextProvider i18n={idiomas}>
+      <QueryClientProvider client={cliente}>
+        <MemoryRouter>
+          <BulkBenchmarkDialog open onOpenChange={() => {}} rows={filas} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
   )
+  return releer
+}
+
+/** Abre, analiza los tres y deja el diálogo en los resultados. */
+async function analizar() {
+  const releer = abrir()
   fireEvent.click(screen.getByText('Seleccionar todos (3)'))
   fireEvent.click(screen.getByRole('button', { name: 'Analizar 3 productos' }))
   await screen.findByRole('button', { name: 'Aplicar todos (3)' })
@@ -85,10 +106,15 @@ const aplicarTodos = async (n: number) => {
   await waitFor(() => expect(m.avisos).toHaveLength(1))
 }
 
-const TODOS: Array<[string, number]> = [['a', 10], ['b', 20], ['c', 30]]
+const TODOS: Array<[string, number]> = [
+  ['a', 10],
+  ['b', 20],
+  ['c', 30],
+]
 const LISTO = { title: '3 precios actualizados', description: 'Catálogo sincronizado con el benchmark.' }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await idiomas.changeLanguage('es')
   m.guardados = []
   m.fallan = []
   m.avisos = []
@@ -125,7 +151,7 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
       {
         variant: 'destructive',
         title: '2 de 3 precios actualizados',
-        description: 'Sin confirmar: 1. Siguen en la lista para que los reintentes.',
+        description: 'Sin confirmar: 1. Sigue en la lista para que lo reintentes.',
       },
     ])
     expect(screen.getAllByText('Aplicado')).toHaveLength(2)
@@ -135,6 +161,7 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
     m.avisos = []
     await aplicarTodos(1)
     expect(m.guardados).toEqual([['b', 20]])
+    expect(m.avisos).toEqual([{ ...LISTO, title: '1 precio actualizado' }])
     await waitFor(() => expect(screen.getAllByText('Aplicado')).toHaveLength(3))
     expect(screen.queryByRole('button', { name: /Aplicar todos/ })).not.toBeInTheDocument()
   })
@@ -165,5 +192,45 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
     expect(m.guardados).toEqual(TODOS)
     expect(m.avisos).toEqual([LISTO])
     expect(screen.getAllByText('Aplicado')).toHaveLength(3)
+  })
+})
+
+describe('D5 · la ventana habla el idioma del panel', () => {
+  const ESPANOL =
+    /[áéíóúñ¿¡]|\b(producto|productos|precio|precios|aplicar|aplicad|cerrar|cancelar|mediana|seleccionad|resultados|costo|disponible|con error|restantes|solo|sin)/i
+  const sinNombres = () => (document.body.textContent ?? '').replace(/Producto [abc]/g, '')
+
+  it('🔴 en inglés no queda ningún texto en español: al elegir, en los resultados y en los avisos', async () => {
+    await idiomas.changeLanguage('en')
+    abrir()
+    expect(sinNombres()).not.toMatch(ESPANOL)
+    fireEvent.click(screen.getByText('Select all (3)'))
+    expect(sinNombres()).not.toMatch(ESPANOL)
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze 3 products' }))
+    await screen.findByRole('button', { name: 'Apply all (3)' })
+    expect(sinNombres()).not.toMatch(ESPANOL)
+
+    m.fallan = ['a']
+    fireEvent.click(screen.getAllByRole('button', { name: 'Apply' })[0])
+    await waitFor(() => expect(m.avisos).toHaveLength(2))
+    m.fallan = []
+    fireEvent.click(screen.getAllByRole('button', { name: 'Apply' })[0])
+    await screen.findByText('1 applied')
+    fireEvent.click(screen.getByRole('button', { name: 'Apply all (2)' }))
+    await screen.findByText('3 applied')
+    expect(sinNombres()).not.toMatch(ESPANOL)
+    expect(m.avisos.map(a => a.title)).toEqual(['Analysis complete', "The price couldn't be applied", '2 prices updated'])
+    expect(JSON.stringify(m.avisos)).not.toMatch(ESPANOL)
+  })
+
+  it('🔴 con uno solo dice el singular', async () => {
+    abrir()
+    fireEvent.click(screen.getByText('Producto a'))
+    expect(screen.getByRole('button', { name: 'Analizar 1 producto' })).toBeInTheDocument()
+    expect(screen.getByText('1 seleccionado')).toBeInTheDocument()
+  })
+
+  it('los dos idiomas traen las mismas llaves', () => {
+    expect(Object.keys(en.pricing.bulkApply).sort()).toEqual(Object.keys(es.pricing.bulkApply).sort())
   })
 })
