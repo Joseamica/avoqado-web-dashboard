@@ -116,9 +116,9 @@
     "savingOrder": "Guardando la orden…",
     "addItems": "Productos e insumos de la orden",
     "addItem": "Agregar producto o insumo",
-    "selectMaterial": "Seleccionar materia prima",
-    "searchMaterialPlaceholder": "Buscar materia prima...",
-    "noMaterialsFound": "No se encontraron materias primas",
+    "selectMaterial": "Seleccionar insumo",
+    "searchMaterialPlaceholder": "Buscar insumo...",
+    "noMaterialsFound": "No se encontraron insumos",
     "columns": {
       "material": "Material",
       "quantity": "Cantidad",
