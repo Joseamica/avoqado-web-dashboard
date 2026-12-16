@@ -1,0 +1,84 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18n from '@/i18n'
+import type { PermissionSet } from '@/services/permissionSet.service'
+
+/**
+ * Permisos 4d-1 (hz:a3cf9914:D28): una pestaña abierta antes de que las casillas cambien de significado guarda un conjunto y el
+ * SERVIDOR contesta 409 PANEL_DESACTUALIZADO sin escribir nada. El editor lo dice con el texto del SERVIDOR y «Recargar», que carga
+ * el panel nuevo (releer el conjunto no bastaría: las casillas viejas vienen dentro de esta página). Otro error sigue en el aviso.
+ */
+const ESPERA = { timeout: 15000 }
+vi.setConfig({ testTimeout: 60000 })
+const PANEL = 'Hay una versión nueva del panel: recarga la página del navegador para guardar los permisos.'
+
+const h = vi.hoisted(() => ({ update: vi.fn(), toast: vi.fn(), recargarPanel: vi.fn() }))
+
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkModuleAccess: () => false }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
+vi.mock('@/services/permissionSet.service', () => ({
+  default: { update: (...a: unknown[]) => h.update(...a), create: async () => ({}) },
+}))
+vi.mock('@/lib/permissions/editorDePermisos', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  recargarElPanel: () => h.recargarPanel(),
+}))
+
+import PermissionSetEditorModal from '../components/PermissionSetEditorModal'
+
+const conjunto: PermissionSet = {
+  id: 'ps-1',
+  venueId: 'v-1',
+  name: 'Caja',
+  description: null,
+  permissions: ['home:read', 'orders:read', 'orders:comp'],
+  color: null,
+  createdBy: null,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  updatedAt: '2026-11-01T00:00:00.000Z',
+  _count: { staffVenues: 0 },
+}
+
+async function guardar() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto} venueId="v-1" />
+    </QueryClientProvider>,
+  )
+  await screen.findAllByRole('checkbox', {}, ESPERA)
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+  await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
+}
+
+beforeAll(async () => {
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.releasePointerCapture = () => {}
+  await i18n.changeLanguage('es')
+})
+
+beforeEach(() => {
+  h.update.mockReset()
+  h.toast.mockReset()
+  h.recargarPanel.mockReset()
+})
+
+describe('conjunto guardado desde un panel viejo', () => {
+  it('dice el texto del SERVIDOR y «Recargar» carga la página completa', async () => {
+    h.update.mockRejectedValue({ response: { status: 409, data: { message: PANEL, code: 'PANEL_DESACTUALIZADO' } } })
+    await guardar()
+    expect(await screen.findByText(PANEL, {}, ESPERA)).toBeInTheDocument()
+    expect(h.toast).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
+    expect(h.recargarPanel).toHaveBeenCalledTimes(1)
+  })
+
+  it('otro error sigue con su aviso de siempre y sin «Recargar»', async () => {
+    h.update.mockRejectedValue({ response: { status: 500, data: { message: 'falló' } } })
+    await guardar()
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })), ESPERA)
+    expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
+  })
+})

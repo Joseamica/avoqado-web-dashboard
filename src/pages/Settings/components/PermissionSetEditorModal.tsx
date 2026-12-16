@@ -7,6 +7,8 @@ import { useToast } from '@/hooks/use-toast'
 
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { esPanelDesactualizado, recargarElPanel } from '@/lib/permissions/editorDePermisos'
 import { Input } from '@/components/ui/input'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
@@ -56,6 +58,14 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  // 4d-1 (hz:a3cf9914:D28): el SERVIDOR dice que esta página es de antes de que las casillas cambiaran de significado. No se
+  // escribió nada; su texto y «Recargar», que carga el panel nuevo.
+  const [panelViejo, setPanelViejo] = useState<string | null>(null)
+  const avisoDePanelViejo = (error: any) => {
+    if (!esPanelDesactualizado(error)) return false
+    setPanelViejo(error?.response?.data?.message || t('rolePermissions.dependencias.recargaLaPagina'))
+    return true
+  }
   const { checkModuleAccess } = useAuth()
 
   // Las categorías que esta tienda puede ver (las de un módulo sólo si lo tiene). Esconder no toca
@@ -201,7 +211,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       toast({ title: t('rolePermissions.permissionSets.createSuccess', 'Permission set created') })
       onClose()
     },
-    onError: () => {
+    onError: (error: unknown) => {
+      if (avisoDePanelViejo(error)) return
       toast({
         title: t('rolePermissions.permissionSets.createError', 'Failed to create permission set'),
         variant: 'destructive',
@@ -222,7 +233,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       toast({ title: t('rolePermissions.permissionSets.updateSuccess', 'Permission set updated') })
       onClose()
     },
-    onError: () => {
+    onError: (error: unknown) => {
+      if (avisoDePanelViejo(error)) return
       toast({
         title: t('rolePermissions.permissionSets.updateError', 'Failed to update permission set'),
         variant: 'destructive',
@@ -284,6 +296,17 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         </div>
       }
     >
+      {panelViejo && (
+        <div className="max-w-2xl mx-auto px-4 pt-4">
+          <Alert variant="destructive" className="flex items-center justify-between gap-4">
+            <AlertDescription>{panelViejo}</AlertDescription>
+            <Button size="sm" variant="outline" onClick={() => recargarElPanel()} className="shrink-0 cursor-pointer">
+              {t('rolePermissions.dependencias.recargar')}
+            </Button>
+          </Alert>
+        </div>
+      )}
+
       {/* ========== STEP 1: Preset Selection ========== */}
       {step === 'preset' && (
         <div className="max-w-2xl mx-auto px-4 py-8 space-y-8">

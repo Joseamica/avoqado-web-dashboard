@@ -1,5 +1,6 @@
 import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import api from '@/api'
+import { EDITOR_DE_PERMISOS } from '@/lib/permissions/editorDePermisos'
 import { StaffRole } from '@/types'
 
 // Role Permission interfaces
@@ -134,7 +135,7 @@ export const rolePermissionService = {
     // Con límite también en el formato viejo: «Guardando…» bloquea cerrar y no puede esperar para siempre (Codex r12 #7).
     const response = await api.put(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
-      { permissions, deniedPermissions },
+      { permissions, deniedPermissions, editorDePermisos: EDITOR_DE_PERMISOS },
       { timeout: 30_000 },
     )
     return response.data
@@ -156,7 +157,7 @@ export const rolePermissionService = {
   ): Promise<RolePermissionResponse> {
     const response = await api.put(
       `/api/v1/dashboard/venues/${venueId}/role-permissions/${role}`,
-      { cambios, version, ...(apariencia ?? {}) },
+      { cambios, version, ...(apariencia ?? {}), editorDePermisos: EDITOR_DE_PERMISOS },
       // Con tiempo límite: un SERVIDOR que no contesta no deja el editor en «Guardando…» para siempre (Codex r10 #5).
       { repetible: false, timeout: 30_000 },
     )

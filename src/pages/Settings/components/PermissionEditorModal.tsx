@@ -20,6 +20,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { SimpleConfirmDialog } from '@/pages/Inventory/components/SimpleConfirmDialog'
 import { RoleConfigInput, StaffRole, DEFAULT_ROLE_DISPLAY_NAMES } from '@/types'
+import { esPanelDesactualizado, recargarElPanel } from '@/lib/permissions/editorDePermisos'
 import rolePermissionService, {
   type AparienciaDelPuesto,
   type CambiosDeApariencia,
@@ -129,6 +130,8 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const [recargando, setRecargando] = useState(false)
   // 409 (otra persona cambió el puesto, o ya se guardó con la versión nueva): el texto del servidor con «Recargar».
   const [conflicto, setConflicto] = useState<string | null>(null)
+  // 4d-1: el 409 dice que ESTA página es de antes; «Recargar» carga el panel nuevo en vez de releer el puesto.
+  const [panelViejo, setPanelViejo] = useState(false)
   // Una escritura sin respuesta: no se sabe si quedó. El aviso y el diálogo de salir lo dicen así (Codex r11 #3).
   const [enDuda, setEnDuda] = useState(false)
   // 400 PERMISO_NECESARIO: el texto del servidor con «Apagar las dos», que manda también el permiso que obliga.
@@ -498,6 +501,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       }
       if (error?.response?.status === 409) {
         setConflicto(motivoDelError(error, t('rolePermissions.dependencias.recargaLaPagina')))
+        if (esPanelDesactualizado(error)) setPanelViejo(true)
         return true
       }
       if (error?.response?.status === 400 && data?.code === 'PUESTO_NO_EDITABLE') {
@@ -983,7 +987,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
           {avisoRecargar && (
             <Alert variant="destructive" className="flex items-center justify-between gap-4">
               <AlertDescription>{avisoRecargar}</AlertDescription>
-              <Button size="sm" variant="outline" onClick={() => void recargar()} className="shrink-0">
+              <Button size="sm" variant="outline" onClick={() => (panelViejo ? recargarElPanel() : void recargar())} className="shrink-0">
                 {t('rolePermissions.dependencias.recargar')}
               </Button>
             </Alert>
