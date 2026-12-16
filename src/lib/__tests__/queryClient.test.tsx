@@ -38,7 +38,7 @@ describe('guardar sin internet', () => {
   it('🔴 falla en el momento y al volver la red NO se manda solo', async () => {
     const guardar = vi.fn(sinRed)
     const onError = vi.fn()
-    const { result } = montar(() => useMutation({ mutationFn: guardar, onError }))
+    const { result } = montar(() => useMutation<unknown, Error, void>({ mutationFn: guardar, onError }))
     act(() => result.current.mutate())
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.isPending).toBe(false)
