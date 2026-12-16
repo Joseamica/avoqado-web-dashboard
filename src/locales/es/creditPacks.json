@@ -188,5 +188,13 @@
     "cancelTarde_one": "{{count}} cancelación tardía",
     "cancelTarde_other": "{{count}} cancelaciones tardías",
     "voided": "Ilimitado anulado"
+  },
+  "notSold": {
+    "label": "No se vende",
+    "detail": "Lo frena {{clases}}: no acepta paquetes de créditos o se borró.",
+    "whenOff_one": "Está en {{count}} paquete ({{paquetes}}): no se vende mientras esto siga apagado.",
+    "whenOff_other": "Está en {{count}} paquetes ({{paquetes}}): no se venden mientras esto siga apagado.",
+    "onlyCounterLabel": "Sólo en caja",
+    "onlyCounterDetail": "No sale en reservas ni en el kiosco: {{clases}} no está disponible. En la caja sí se vende."
   }
 }

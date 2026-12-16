@@ -1,13 +1,14 @@
-import api from '@/api'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { replaceEqualDeep, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Clock, MoreHorizontal, Pencil, UserMinus, UserPlus, Search, X, Lock, Sparkles } from 'lucide-react'
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import DataTable from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import {
   FilterPill,
@@ -31,6 +32,7 @@ import { getVenueSeatStatus } from '@/services/features.service'
 import { TeamMember, StaffRole } from '@/types'
 import { filterSuperadminFromTeam, getRoleBadgeColor, canViewSuperadminInfo } from '@/utils/role-permissions'
 import { Currency } from '@/utils/currency'
+import { consultaDeLaSucursal } from '@/lib/consultaDeLaSucursal'
 import { canModifyRole, canDeactivateTeamMember, puedeTocarAMiembro } from '@/lib/permissions/roleHierarchy'
 import { cn } from '@/lib/utils'
 
@@ -97,11 +99,14 @@ function TeamsContent() {
 
   // Misma llave que Ajustes → Editar negocio: comparten caché, y el invalidate de
   // AsistenciaSettings refresca las dos pantallas.
-  const { data: venueData } = useQuery({
-    queryKey: ['get-venue-data', venueId],
-    queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}`)).data,
-    enabled: !!venueId,
-  })
+  const sucursalQuery = useQuery(consultaDeLaSucursal(venueId))
+  // Un «Guardar» de Información Básica que termina después de llegar aquí tira la copia compartida. Ya leída, aquí se queda a la vista, y lo
+  // que no cambió conserva su referencia, como hace TanStack en una relectura normal: si no, los ajustes pisarían lo que se esté
+  // escribiendo en ellos (hz:025bca09:D3, Codex r9 y r10).
+  const ultimaLeida = useRef<{ venueId: string; datos: any } | null>(null)
+  const anterior = ultimaLeida.current?.venueId === venueId ? ultimaLeida.current.datos : undefined
+  const venueData = sucursalQuery.data ? replaceEqualDeep(anterior, sucursalQuery.data) : anterior
+  if (venueData) ultimaLeida.current = { venueId, datos: venueData }
   const { toast } = useToast()
   const { staffInfo } = useAuth()
   const { can, role: miRol } = useAccess()
@@ -913,7 +918,7 @@ function TeamsContent() {
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 mb-6">
         <div>
           <PageTitleWithInfo
             title={t('header.title')}
@@ -1170,7 +1175,15 @@ function TeamsContent() {
 
         <TabsContent value="asistencia" className="space-y-4">
           <p className="text-sm text-muted-foreground">{t('cards.attendanceDesc')}</p>
-          <AsistenciaSettings venueId={venueId} settings={venueData?.settings} canEdit={can('venues:update')} />
+          {/* Sin la lectura se veían (y se podían guardar) los valores de fábrica como si fueran los de la sucursal. */}
+          {venueData ? (
+            <AsistenciaSettings venueId={venueId} settings={venueData.settings} canEdit={can('venues:update')} />
+          ) : (
+            <>
+              <AvisoDeCarga query={sucursalQuery} hayDatos={false} deUnRegistro />
+              {sucursalQuery.isFetching && <Skeleton className="h-40 w-full rounded-xl" />}
+            </>
+          )}
         </TabsContent>
       </Tabs>
 

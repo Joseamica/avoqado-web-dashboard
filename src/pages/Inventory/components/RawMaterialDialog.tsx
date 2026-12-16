@@ -154,6 +154,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       shelfLifeDays: undefined,
       description: '',
       producedInHouse: false,
+      storageLocation: '',
       ivaCompra: IVA_COMPRA_DE_FABRICA,
     },
   })
@@ -304,6 +305,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         notifyOnLowStock: rawMaterial.notifyOnLowStock ?? true,
         description: rawMaterial.description || '',
         producedInHouse: rawMaterial.producedInHouse ?? false,
+        storageLocation: rawMaterial.storageLocation ?? '',
         ivaCompra: rawMaterial.ivaCompra ?? IVA_COMPRA_DE_FABRICA,
       })
     } else if (open && mode === 'create') {
@@ -323,6 +325,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
         shelfLifeDays: undefined,
         description: '',
         producedInHouse: false,
+        storageLocation: '',
         ivaCompra: IVA_COMPRA_DE_FABRICA,
       })
     }
@@ -612,7 +615,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
     // En edición la existencia no viaja (sólo cambia con «Ajustar Stock»): una existencia negativa, que deja una venta sin
     // existencia, tumbaba el guardado con 400 en un SERVIDOR que exige ≥ 0 (hz:fadcb147:D40).
+    // La ubicación (hz:5e629f81:D4), como el IVA: sólo viaja si se tocó. Vacía la quita.
+    const ubicacion = data.storageLocation?.trim() ?? ''
+    const tocoLaUbicacion = ubicacion !== ((mode === 'edit' && rawMaterial?.storageLocation) || '')
     const comun = {
+      storageLocation: tocoLaUbicacion ? ubicacion || null : undefined,
       gtin: data.gtin?.trim() || undefined, // Omit empty GTIN — backend Zod rejects null
       supplierIds: selectedSuppliers.map(s => s.value),
     }
@@ -813,6 +820,14 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
                 {t(mode === 'edit' ? 'rawMaterials.fieldHelp.unitLocked' : 'rawMaterials.fieldHelp.unitChooseCarefully')}
               </p>
             </div>
+
+            {/* Ubicación en almacén (CEDIS). Un SERVIDOR que todavía no la guarda no la manda: el campo no sale. */}
+            {(mode === 'create' || rawMaterial?.storageLocation !== undefined) && (
+              <div data-tour="ingredient-dialog-storage-location">
+                <FieldLabel htmlFor="storageLocation" label={t('rawMaterials.fields.storageLocation')} helpKey="rawMaterials.fieldHelp.storageLocation" />
+                <Input id="storageLocation" maxLength={40} {...register('storageLocation')} className="h-12 text-base" placeholder="A1-P2" />
+              </div>
+            )}
           </div>
         </section>
 
@@ -1256,10 +1271,12 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             creado, y se guardan por su cuenta (endpoint propio, replace-all). */}
         {mode === 'edit' && rawMaterial?.id && venueId && (
           <RawMaterialPresentationsSection
+            key={rawMaterial.id}
             venueId={venueId}
             rawMaterialId={rawMaterial.id}
             baseUnit={selectedUnit}
             canEdit={can('inventory:update')}
+            conPrecio={rawMaterial.storageLocation !== undefined}
           />
         )}
 

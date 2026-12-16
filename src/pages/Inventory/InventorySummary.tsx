@@ -719,9 +719,9 @@ export default function InventorySummary() {
     <Tabs value={activeTab} onValueChange={setActiveTab}>
       <div className="px-4 sm:px-6">
         {/* Title + Actions */}
-        <div className="flex items-start justify-between gap-4 pt-6 pb-5">
+        <div className="flex flex-wrap xl:flex-nowrap items-start justify-between gap-4 pt-6 pb-5">
           <h1 className="text-2xl font-bold text-foreground">Resumen de Existencias</h1>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
             <Button variant="outline" size="sm" onClick={startWelcomeTour} className="gap-1.5">
               <HelpCircle className="h-4 w-4" />
               <span className="hidden sm:inline">

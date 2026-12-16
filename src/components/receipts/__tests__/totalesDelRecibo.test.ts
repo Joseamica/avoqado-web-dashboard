@@ -54,6 +54,9 @@ describe('totalesDelRecibo', () => {
     const lineasDelTicket = { lineas: [{ nombre: 'Café', cantidad: 1, unitarioCents: 3000, totalCents: 3000, nota: 'sin azúcar' }], subtotalCents: 3000, descuentoCents: 300 }
     const ticketTotals = { kind: 'COBRO' as const, desglosado: false, subtotal: 27, serviceCharge: 0, addedTax: 0, tip: 2, total: 29, parcial: true as const }
     expect(totalesDelRecibo({ ticketTotals, lineasDelTicket })).toEqual({ ...ticketTotals, subtotal: 30, discount: 3 })
+    // D28: los nombres son de los totales del servidor, no de la copia: con ella no se pintan.
+    const conNombres = { ...ticketTotals, discount: 5, discounts: [{ name: 'Buen Fin', amount: 5 }] }
+    expect(totalesDelRecibo({ ticketTotals: conNombres, lineasDelTicket })).not.toHaveProperty('discounts')
     expect(totalesDelRecibo({ ticketTotals })).toEqual(ticketTotals)
   })
 })

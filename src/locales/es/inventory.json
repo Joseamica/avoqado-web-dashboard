@@ -7,7 +7,7 @@
     "label": "Tipo de producto"
   },
   "title": "Gestión de Inventario",
-  "subtitle": "Administra materias primas, recetas y niveles de stock",
+  "subtitle": "Administra insumos, recetas y niveles de stock",
   "save": "Guardar",
   "badge": {
     "status": {
@@ -100,7 +100,8 @@
       "supplierPricePerUnit": "por {{unit}}",
       "supplierPriceOtherUnit": "Este precio está en otra unidad: el reorden no lo usa. Escribe el precio por la unidad del insumo.",
       "supplierPricesHint": "Es lo que te cobra cada proveedor. Lo usa el reorden automático; cambiarlo aquí no cambia el costo del insumo.",
-      "supplierPriceNoPermission": "Tu puesto no puede cambiar el precio de los proveedores."
+      "supplierPriceNoPermission": "Tu puesto no puede cambiar el precio de los proveedores.",
+      "storageLocation": "Ubicación en almacén"
     },
     "validation": {
       "gtinDuplicate": "Ya existe un ingrediente con este código GTIN en esta sucursal",
@@ -189,7 +190,7 @@
       "supplierPriceUnknown": "El insumo se guardó, pero no supimos si quedó el precio de: {{suppliers}}",
       "supplierPriceUnknownHint": "No recibimos la confirmación. Ábrelo otra vez para ver qué precio quedó."
     },
-    "notFound": "No se encontraron materias primas",
+    "notFound": "No se encontraron insumos",
     "selectCategory": "Seleccionar categoría",
     "searchCategory": "Buscar categoría...",
     "noCategoryFound": "No se encontró ninguna categoría",
@@ -228,7 +229,8 @@
       "notifyOnLowStock": "Envía notificación por correo y en la app cuando el stock llegue al punto de reorden. La alerta se sigue registrando en el dashboard aunque esté desactivado.",
       "perishable": "Marca esto si el ingrediente tiene fecha de vencimiento o vida útil limitada (carne, lácteos, frutas/verduras). Activa el seguimiento de vencimiento y alertas.",
       "shelfLifeDays": "El número de días que este ingrediente se mantiene fresco después de recibirlo. Esto se usa para calcular automáticamente las fechas de vencimiento de cada lote que recibas. Por ejemplo, si la leche tiene una vida útil de 7 días, un lote recibido hoy vencerá en 7 días.",
-      "producedInHouse": "Pan, salsas o lo que preparan ustedes y va dentro de otra receta. Aparece en «Registrar producción». Su costo ya va en la receta del producto que lo vende: puedes dejarlo en $0."
+      "producedInHouse": "Pan, salsas o lo que preparan ustedes y va dentro de otra receta. Aparece en «Registrar producción». Su costo ya va en la receta del producto que lo vende: puedes dejarlo en $0.",
+      "storageLocation": "Dónde está guardado: estante, pasillo o tarima, como lo escriban ustedes. Sale al despachar un traslado y en su remisión."
     },
     "ivaCompra": {
       "label": "IVA de compra",
@@ -1221,12 +1223,12 @@
     },
     "step2": {
       "title": "Agregar Ingredientes",
-      "noIngredients": "Busca y agrega materias primas para esta receta",
+      "noIngredients": "Busca y agrega ingredientes para esta receta",
       "notesPlaceholder": "Instrucciones de preparación, notas de cocina, etc.",
       "costSummary": "Resumen de Costos",
       "advancedConfig": "Configuración avanzada",
-      "searchIngredientPlaceholder": "Buscar materia prima por nombre...",
-      "createRawMaterial": "Crear materia prima",
+      "searchIngredientPlaceholder": "Buscar ingrediente por nombre...",
+      "createRawMaterial": "Crear ingrediente",
       "alreadyAdded": "Ya agregado",
       "addToRecipe": "Agregar",
       "moreOptions": "Más opciones"
@@ -1252,7 +1254,7 @@
     "last30Days": "últimos 30 días",
     "last90Days": "últimos 90 días",
     "lowStockModifiers": "Modificadores con Stock Bajo",
-    "lowStockDescription": "Modificadores con materias primas por debajo del punto de reorden",
+    "lowStockDescription": "Modificadores con insumos por debajo del punto de reorden",
     "usesRemaining": "usos restantes",
     "topCostModifiers": "Modificadores de Mayor Costo",
     "topCostDescription": "Modificadores con mayor impacto en costos de inventario",
@@ -1515,12 +1517,13 @@
   },
   "interVenueTransfers": {
     "title": "Traslados entre sucursales",
-    "subtitle": "Solicita, despacha y recibe materias primas con trazabilidad FIFO.",
+    "subtitle": "Solicita, despacha y recibe insumos con trazabilidad FIFO.",
     "create": "Nuevo traslado",
     "empty": "No hay traslados que coincidan con los filtros.",
     "tabs": {
       "transfers": "Traslados",
-      "consolidated": "Inventario consolidado"
+      "consolidated": "Inventario consolidado",
+      "supplied": "Surtido por área"
     },
     "filters": {
       "search": "Buscar por folio o referencia",
@@ -1583,7 +1586,17 @@
       "zeroSkips": {
         "receive": "Si de un insumo no llegó nada, déjalo en 0: no se registra.",
         "variance": "Deja en 0 lo que no quieras cerrar ahora: no se registra."
-      }
+      },
+      "presentation": "Presentación",
+      "selectPresentation": "¿En qué se surte?",
+      "presentationRequired": "Elige en qué se surte.",
+      "presentationChanged": "«{{presentation}}» cambió mientras capturabas. Elige otra vez en qué se surte.",
+      "inBaseUnit": "Por {{unit}}",
+      "area": "Área (opcional)",
+      "areaPlaceholder": "Cocina, barra…",
+      "pricePer": "{{price}} por {{presentation}}",
+      "noPrice": "Sin precio",
+      "countIn": "Contar en {{unit}}"
     },
     "actions": {
       "approve": "Aprobar",
@@ -1596,7 +1609,8 @@
       "varianceReason": "Tipo de diferencia",
       "confirm": "Confirmar",
       "back": "Volver",
-      "available": "Disponible: {{quantity}}"
+      "available": "Pendiente: {{quantity}}",
+      "remission": "Descargar remisión"
     },
     "confirm": {
       "reject": "El traslado quedará cerrado como rechazado. Indica el motivo.",
@@ -1621,7 +1635,11 @@
       "destinationBatch": "Lote destino",
       "unitCost": "Costo unitario",
       "expiration": "Caducidad",
-      "timeline": "Cronología"
+      "timeline": "Cronología",
+      "storageLocation": "Ubicación: {{location}}",
+      "amount": "Importe",
+      "total": "Total",
+      "partialTotal": "Total de lo que tiene precio"
     },
     "timeline": {
       "requested": "Solicitud creada",
@@ -1655,7 +1673,8 @@
       "notFound": "No se encontró el traslado.",
       "actionSuccess": "El traslado se actualizó correctamente.",
       "actionError": "No se pudo actualizar el traslado.",
-      "actionUncertain": "No supimos si se guardó. Vuelve a tocar «Confirmar»: si ya había entrado, no se registra dos veces."
+      "actionUncertain": "No supimos si se guardó. Vuelve a tocar «Confirmar»: si ya había entrado, no se registra dos veces.",
+      "remissionError": "No se pudo descargar la remisión. Intenta de nuevo."
     },
     "repeated": {
       "title": "¿Son otras?",
@@ -1664,6 +1683,13 @@
       "hint": "Si son las mismas, toca «Volver» y pon esas cantidades en 0: ya están en «Recibido». Lo demás sí se registra al confirmar.",
       "back": "Volver",
       "confirm": "Sí, llegaron otras"
+    },
+    "supplied": {
+      "hint": "Lo que salió de esta sucursal en esos días.",
+      "areaAndMaterial": "Área e insumo",
+      "noArea": "Sin área",
+      "partOfIt": "Una parte salió sin precio",
+      "empty": "En esos días no salió ningún traslado de esta sucursal."
     }
   },
   "presentations": {
@@ -1679,6 +1705,7 @@
     "save": "Guardar presentaciones",
     "saving": "Guardando…",
     "saved": "Presentaciones guardadas",
+    "noResponse": "No sabemos si se guardaron. Toca «Guardar presentaciones» otra vez para confirmarlo; no se duplica.",
     "saveError": "No se pudieron guardar las presentaciones",
     "unsaved": "Tienes cambios sin guardar",
     "errorNameRequired": "Escribe el nombre de la presentación",
@@ -1688,7 +1715,10 @@
     "tareLabel": "Empaque vacío ({{unit}})",
     "tarePlaceholder": "Opcional",
     "tareHint": "Empaque vacío: lo que pesa el empaque solo (el cartón de la caja). Con él recibes pesando en la báscula.",
-    "errorTare": "El empaque vacío de \"{{name}}\" debe ser 0 o más"
+    "errorTare": "El empaque vacío de \"{{name}}\" debe ser 0 o más",
+    "priceLabel": "Precio de surtido",
+    "priceHint": "Precio de surtido: lo que dice la remisión por cada una cuando la mandas a otra sucursal, con IVA. No cambia el costo.",
+    "errorPrice": "El precio de surtido de \"{{name}}\" debe ser 0 o más, con hasta 2 decimales"
   },
   "stockCounts": {
     "countedOf": "{{counted}} de {{total}} contados",

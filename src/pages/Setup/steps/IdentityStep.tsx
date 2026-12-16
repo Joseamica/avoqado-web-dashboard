@@ -20,9 +20,13 @@ export function IdentityStep({ data, onNext }: StepProps) {
   const [legalState, setLegalState] = useState(data.legalState || '')
   const [legalCountry, setLegalCountry] = useState(data.legalCountry || '')
   const [legalZipCode, setLegalZipCode] = useState(data.legalZipCode || '')
+  // hz:25800c00:D2: lo escrito a mano cuenta, y no se sigue mientras Google contesta la sugerencia elegida (ver `onBuscando`).
+  const [buscandoDireccion, setBuscandoDireccion] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
+  const [elegida, setElegida] = useState(legalAddress)
   const handleAddressSelect = (place: PlaceDetails) => {
+    setElegida(place.address)
     setLegalAddress(place.address)
     setLegalCity(place.city)
     setLegalState(place.state)
@@ -39,6 +43,8 @@ export function IdentityStep({ data, onNext }: StepProps) {
       return
     }
     setErrors({})
+    // Si lo escrito ya no empieza con la dirección elegida, es otra: su ciudad, CP y coordenadas no son los suyos. Agregarle «, local 3» no la cambia.
+    const esLaElegida = legalAddress.startsWith(elegida)
     onNext({
       legalFirstName: legalFirstName.trim(),
       legalLastName: legalLastName.trim(),
@@ -47,10 +53,10 @@ export function IdentityStep({ data, onNext }: StepProps) {
       rfc: rfc.toUpperCase(),
       curp: curp.toUpperCase(),
       legalAddress,
-      legalCity,
-      legalState,
+      legalCity: esLaElegida ? legalCity : '',
+      legalState: esLaElegida ? legalState : '',
       legalCountry,
-      legalZipCode,
+      legalZipCode: esLaElegida ? legalZipCode : '',
     })
   }
 
@@ -157,6 +163,8 @@ export function IdentityStep({ data, onNext }: StepProps) {
           <AddressAutocomplete
             value={legalAddress}
             onAddressSelect={handleAddressSelect}
+            onTextChange={setLegalAddress}
+            onBuscando={setBuscandoDireccion}
             placeholder={t('step5.legalAddressPlaceholder')}
             countries={['mx']}
             className="h-12 text-base rounded-lg"
@@ -170,7 +178,7 @@ export function IdentityStep({ data, onNext }: StepProps) {
         <p className="text-xs text-muted-foreground">{t('step5.securityNotice')}</p>
       </div>
 
-      <Button onClick={handleNext} size="lg" className="w-full rounded-full h-12 text-base">
+      <Button onClick={handleNext} disabled={buscandoDireccion} size="lg" className="w-full rounded-full h-12 text-base">
         {t('wizard.next')}
       </Button>
     </div>

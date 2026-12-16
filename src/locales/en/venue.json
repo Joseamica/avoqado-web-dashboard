@@ -235,6 +235,20 @@
       "permissionError": "You do not have permission to change this setting.",
       "saveError": "An error occurred while saving the setting."
     },
+    "corteQueCuadra": {
+      "title": "Cash report that matches the bank",
+      "description": "The cash report comes in three parts: Cash, what Avoqado deposits to you (terminals and online, before fees) and other payment types, each with its name (card recorded by hand, Uber Eats…). A card recorded by hand is no longer added to the terminal's. Shown on updated Android and Windows registers; a signed report always prints as it was signed.",
+      "switchLabel": "Enable the cash report that matches the bank",
+      "enabledTitle": "Matching cash report enabled",
+      "disabledTitle": "Matching cash report disabled",
+      "saved": "The setting was saved successfully.",
+      "readOnly": "You need permission to update venue settings.",
+      "errorTitle": "The change was not saved",
+      "permissionError": "You do not have permission to change this setting.",
+      "saveError": "An error occurred while saving the setting.",
+      "unconfirmedTitle": "We couldn't confirm the change",
+      "unconfirmedDescription": "The connection was lost. Once it's back, reload the page and check the switch."
+    },
     "discountReasons": {
       "title": "Require a reason for discounts",
       "description": "When someone applies a discount or a «Price adjustment» at the point of sale, they will have to pick a reason from this list and may add a comment. Reasons show up in Reports → Discounts.",

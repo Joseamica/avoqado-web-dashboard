@@ -15,6 +15,7 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { Unit } from '@/services/purchaseOrder.service'
 import { useToast } from '@/hooks/use-toast'
+import { cabeEnMilesimas } from '../recepcionDelPanel'
 
 export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venueId: string; invoiceId: string; line: PurchaseOrderInvoiceLine; onClose: () => void }) {
   const fieldId = useId()
@@ -37,6 +38,11 @@ export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venue
   const presentations = useQuery({ queryKey: ['raw-material-presentations', venueId, target?.id],
     queryFn: () => getRawMaterialPresentations(venueId, target!.id), enabled: kind === 'RAW' && !!target,
     staleTime: 30000, retry: 1, refetchOnWindowFocus: false })
+  // El SERVIDOR no prepara la compra si lo convertido no cabe en 3 decimales: se dice aquí, antes de guardarlo y aprenderlo.
+  const cabe = (p: { factorToBase: string | number }) => cabeEnMilesimas(line.cantidad, p.factorToBase)
+  const elegida = presentations.data?.find(p => p.name === presentation)
+  // Guardada con un nombre que ya no está en el insumo (la renombraron o la borraron): hay que elegir otra vez.
+  const yaNoExiste = !!presentation && !!presentations.data && !elegida
   const save = useMutation({ mutationFn: () => purchaseOrderInvoiceService.identifyLine(venueId, invoiceId, line.id, {
     ...(kind === 'RAW' ? { rawMaterialId: target!.id } : { productId: target!.id }),
     purchaseUnit: unit || null, presentationName: presentation || null,
@@ -48,7 +54,7 @@ export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venue
     onClose()
   }, onError: (error: any) => toast({ title: t('invoices.toasts.errorTitle'), description: error?.response?.data?.message, variant: 'destructive' }) })
   return <FullScreenModal open onClose={onClose} title={t('invoices.receipt.identify')} contentClassName="bg-muted/30"
-    actions={<Button disabled={!target || (!unit && !presentation) || save.isPending} onClick={() => save.mutate()} data-tour="invoice-line-save">{t('invoices.lines.confirm')}</Button>}>
+    actions={<Button disabled={!target || (!unit && !presentation) || yaNoExiste || (!!elegida && !cabe(elegida)) || save.isPending} onClick={() => save.mutate()} data-tour="invoice-line-save">{t('invoices.lines.confirm')}</Button>}>
     <div className="mx-auto w-full max-w-3xl p-6 space-y-5">
       <section className="rounded-2xl border border-input bg-card p-6 space-y-4" data-tour="invoice-line-article">
         <p className="font-medium">{line.descripcion}</p>
@@ -82,7 +88,8 @@ export function InvoiceLineEditor({ venueId, invoiceId, line, onClose }: { venue
         }}>
           <option value="">{t('invoices.receipt.chooseUnit')}</option>
           {(xmlUnit ? [xmlUnit] : []).map(value => <option key={value} value={value}>{getShortLabel(value as Unit)}</option>)}
-          {presentations.data?.filter(p => p.isPurchase).map(p => <option key={p.id} value={`presentation:${p.name}`}>{p.name} = {Number(p.factorToBase)} {getShortLabel(target.unit as Unit)}</option>)}
+          {/* Todas, como en la orden a mano: las que se crean en el panel no llevan la marca «de compra» (hz:5e629f81:D2). */}
+          {presentations.data?.map(p => <option key={p.id} value={`presentation:${p.name}`} disabled={!cabe(p)}>{p.name} = {Number(p.factorToBase)} {getShortLabel(target.unit as Unit)}{cabe(p) ? '' : ` · ${t('invoices.receipt.tooManyDecimals')}`}</option>)}
         </select>
         <p className="text-sm text-muted-foreground">{t(xmlUnit ? 'invoices.receipt.presentationHint' : 'invoices.receipt.explicitPresentation')}</p>
         {presentations.isLoading && <Skeleton className="h-8 w-40" />}

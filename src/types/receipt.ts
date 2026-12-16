@@ -9,6 +9,8 @@ export interface ReceiptPayment {
   tipAmount: number
   totalAmount: number
   method: string
+  /** Nombre de la forma de pago cuando `method` es `OTHER` («Tarjeta de regalo»); ausente en los demás y en recibos viejos. */
+  tenderLabel?: string
   status: string
   createdAt: string
   cardBrand?: string
@@ -132,6 +134,8 @@ export interface ReceiptTicketTotals {
   subtotal: number
   /** Descuento en pesos; sólo existe si desglosa y es > 0 (plan 7, A7-R6). */
   discount?: number
+  /** hz:a029cb6b:D28: el nombre de cada descuento; sólo viene si suman exacto `discount`. */
+  discounts?: { name: string; amount: number }[]
   serviceCharge: number
   /** El IVA que la venta cobró APARTE. 0 = el precio ya lo traía (la norma) o no hay desglose. */
   addedTax: number

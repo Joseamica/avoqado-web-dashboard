@@ -4,12 +4,12 @@
  * reenvía nada: relee la vista y decide con lo que el servidor TIENE. Todas las respuestas se RETIENEN: así se mira el
  * editor mientras espera.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getCustomerDisplay,
   previewCustomerDisplay,
@@ -164,6 +164,25 @@ async function guardarConEsperas(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('CustomerDisplayEditor — guardar con resultado incierto', () => {
+  afterEach(() => onlineManager.setOnline(true))
+
+  // hz:f12ba928:D1 (Codex r1 #3): la relectura se quedaba EN PAUSA sin red y con ella «Guardando…», hasta que volviera.
+  it('🔴 la red se cae al guardar y sigue caída: no se queda en «Guardando…», dice que no se pudo confirmar', async () => {
+    vi.mocked(saveCustomerDisplay).mockImplementation(async () => {
+      onlineManager.setOnline(false)
+      throw perdida()
+    })
+    vi.mocked(getCustomerDisplay).mockRejectedValue(perdida())
+    const user = userEvent.setup()
+    const { onClose } = await pintar()
+    await user.type(bienvenida(), 'Hola')
+    await user.click(guardarBtn())
+    expect(await screen.findByText('editor.saveUncertain')).toBeInTheDocument()
+    expect(bienvenida()).toBeEnabled()
+    expect(bienvenida()).toHaveValue('Hola')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('🔴 respuesta PERDIDA y el servidor SÍ lo aplicó: mientras relee no afirma nada; después es «Guardado» y cierra, sin reenviar', async () => {
     const user = userEvent.setup()
     const { onClose, qc } = await pintar()

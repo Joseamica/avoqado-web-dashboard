@@ -18,6 +18,17 @@
       "aviso_one": "1 venta se sacó de tu factura global pero su factura del cliente no salió. Revísala y vuelve a facturarla.",
       "enProceso": "Además, {{count}} se están procesando.",
       "enProceso_one": "Además, 1 se está procesando."
+    },
+    "productosSinClave": {
+      "aviso": "{{count}} productos de tu menú salen con la clave genérica del SAT «01010101 · No existe en el catálogo» en la factura de un cliente. Si lo que vendes sí está en el catálogo del SAT, ponles su clave. La factura global siempre usa la genérica.",
+      "aviso_one": "1 producto de tu menú sale con la clave genérica del SAT «01010101 · No existe en el catálogo» en la factura de un cliente. Si lo que vendes sí está en el catálogo del SAT, ponle su clave. La factura global siempre usa la genérica.",
+      "categorias": "Con una sola clave en su categoría:",
+      "categoria": "{{nombre}} ({{count}})",
+      "sugerencia": "Para lo que se consume en tu negocio suele usarse {{clave}} «{{descripcion}}». Lo que vendes como mercancía (un vaso, café en grano) lleva su propia clave.",
+      "sinPermiso": "Pídele a quien administra el menú que la ponga.",
+      "enSuFicha": "{{count}} la tienen escrita en su propia ficha y ésa gana a la de la categoría; cámbiala en «Configurar Inventario» › «Datos fiscales (CFDI)» de cada uno o, si es una variante (una talla, un color), con «Abrir» y el nombre de su familia:",
+      "enSuFicha_one": "1 la tiene escrita en su propia ficha y ésa gana a la de la categoría; cámbiala en «Configurar Inventario» › «Datos fiscales (CFDI)» de su ficha o, si es una variante (una talla, un color), con «Abrir» y el nombre de su familia:",
+      "yOtros": "y otros."
     }
   },
   "columns": {
