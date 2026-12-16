@@ -1197,9 +1197,13 @@ export interface RawMaterialPresentationInput {
   isDefaultOut?: boolean
 }
 
+/** Sin plazo, una respuesta que nunca llega dejaba la ficha apagada para siempre. */
+const PLAZO_DE_LAS_PRESENTACIONES = { timeout: 15_000 }
+
 export async function getRawMaterialPresentations(venueId: string, rawMaterialId: string): Promise<RawMaterialPresentation[]> {
   const response = await api.get<{ success: boolean; data: RawMaterialPresentation[] }>(
     `/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/presentations`,
+    PLAZO_DE_LAS_PRESENTACIONES,
   )
   return response.data.data
 }
@@ -1215,6 +1219,7 @@ export async function setRawMaterialPresentations(
   const response = await api.put<{ success: boolean; data: RawMaterialPresentation[] }>(
     `/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/presentations`,
     { presentations, expectedPresentations },
+    PLAZO_DE_LAS_PRESENTACIONES,
   )
   return response.data.data
 }

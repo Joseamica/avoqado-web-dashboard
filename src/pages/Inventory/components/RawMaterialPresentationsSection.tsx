@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2 } from 'lucide-react'
 
@@ -62,10 +62,16 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
   const { toast } = useToast()
   const [rows, setRows] = useState<PresentationRow[]>([])
 
+  // Misma regla que «Información Básica» (hz:025bca09:D3): sólo se edita sobre la última lectura terminada. Al terminar «Guardar» se tira la
+  // copia (`resetQueries`) y la ficha queda a la vista, apagada, hasta la nueva; si no llega, «Reintentar». Mientras se edita nadie relee por
+  // fuera, que pisaría lo escrito: si otra persona la cambió, lo dice el SERVIDOR al guardar.
   const savedQuery = useQuery({
     queryKey: ['raw-material-presentations', venueId, rawMaterialId],
     queryFn: () => getRawMaterialPresentations(venueId, rawMaterialId),
     enabled: Boolean(venueId && rawMaterialId),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false, // `api.ts` ya repite una vez si se cae la red; después, «Reintentar»
   })
   const { data: saved, isLoading } = savedQuery
   // Se reemplaza el conjunto COMPLETO: sin leerlo, agregar una borraría las demás.
@@ -85,8 +91,11 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       )
   }, [saved])
 
-  const volverALeer = () => queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
+  const tirarLaCopia = () => void queryClient.resetQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
+  const claveDeGuardar = ['guardar-presentaciones', venueId, rawMaterialId]
   const mutation = useMutation({
+    mutationKey: claveDeGuardar,
+    networkMode: 'always', // sin red falla; no se queda en espera para mandarse al volver
     mutationFn: (presentations: RawMaterialPresentationInput[]) =>
       setRawMaterialPresentations(
         venueId,
@@ -104,31 +113,32 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
             }))
           : undefined,
       ),
-    // Las dos esperan la lectura: la mutación sigue pendiente (y nada se puede escribir) hasta enseñar cómo quedaron.
     onSuccess: () => {
+      tirarLaCopia()
       toast({ title: t('presentations.saved'), variant: 'default' })
-      return volverALeer()
     },
     onError: (error: any) => {
+      // Alguien más las cambió: se enseñan como quedaron y el aviso pide hacer el cambio otra vez.
+      if (error?.response?.data?.code === 'PRESENTATIONS_CHANGED') tirarLaCopia()
       toast({
         title: t('presentations.saveError'),
         description: motivoDelError(error),
         variant: 'destructive',
       })
-      // Alguien más las cambió: se enseñan como quedaron y el aviso pide hacer el cambio otra vez.
-      if (error?.response?.data?.code === 'PRESENTATIONS_CHANGED') return volverALeer()
     },
   })
 
-  // La lista que llega reemplaza lo escrito: mientras se guarda o se vuelve a leer (o si esa lectura falló) no se edita.
-  const bloqueada = !canEdit || mutation.isPending || savedQuery.isError
+  const guardando = useIsMutating({ mutationKey: claveDeGuardar }) > 0 // también si se cerró la ficha y se volvió a abrir
+  const leyendo = savedQuery.fetchStatus !== 'idle' // en camino, o en pausa por falta de red
+  const bloqueada = !canEdit || guardando || leyendo || !lecturaLista
 
   const unitLabel = useMemo(() => t(`units.${baseUnit}`, { defaultValue: baseUnit }), [baseUnit, t])
   const porPeso = UNIDADES_DE_PESO.has(baseUnit)
 
   const isDirty = useMemo(() => {
+    if (!saved) return false
     const current = rows.map(r => `${r.name.trim()}:${r.factorToBase ?? ''}:${r.tareWeight ?? ''}:${r.transferPrice ?? ''}`).join('|')
-    const original = (saved ?? [])
+    const original = saved
       .map(p => `${p.name}:${Number(p.factorToBase)}:${numeroGuardado(p.tareWeight) ?? ''}:${numeroGuardado(p.transferPrice) ?? ''}`)
       .join('|')
     return current !== original
@@ -179,7 +189,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
     <div className="rounded-2xl border border-input bg-card p-6" data-tour="raw-material-presentations">
       <div className="mb-1 flex items-center justify-between gap-4">
         <h3 className="text-base font-semibold">{t('presentations.title')}</h3>
-        {canEdit && lecturaLista && (
+        {canEdit && (lecturaLista || rows.length > 0) && (
           <Button
             type="button"
             variant="outline"
@@ -199,10 +209,12 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       {conPrecio && <p className="-mt-2 mb-4 text-xs text-muted-foreground">{t('presentations.priceHint')}</p>}
 
       <AvisoDeCarga query={savedQuery} hayDatos={lecturaLista} />
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">{t('presentations.loading')}</p>
-      ) : !lecturaLista ? null : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('presentations.empty', { unit: unitLabel })}</p>
+      {rows.length === 0 ? (
+        (isLoading || lecturaLista) && (
+          <p className="text-sm text-muted-foreground">
+            {isLoading ? t('presentations.loading') : t('presentations.empty', { unit: unitLabel })}
+          </p>
+        )
       ) : (
         <div className="space-y-3">
           {rows.map((row, index) => (
@@ -300,11 +312,11 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
         </div>
       )}
 
-      {canEdit && lecturaLista && (
+      {canEdit && (lecturaLista || rows.length > 0) && (
         <div className="mt-4 flex items-center justify-between gap-4">
           <p className="text-xs text-muted-foreground">{invalidReason ?? (isDirty ? t('presentations.unsaved') : '')}</p>
           <Button type="button" onClick={handleSave} disabled={!isDirty || Boolean(invalidReason) || bloqueada}>
-            {!mutation.isPending ? t('presentations.save') : savedQuery.isFetching ? t('presentations.loading') : t('presentations.saving')}
+            {guardando ? t('presentations.saving') : savedQuery.isFetching ? t('presentations.loading') : t('presentations.save')}
           </Button>
         </div>
       )}

@@ -1271,6 +1271,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
             creado, y se guardan por su cuenta (endpoint propio, replace-all). */}
         {mode === 'edit' && rawMaterial?.id && venueId && (
           <RawMaterialPresentationsSection
+            key={rawMaterial.id}
             venueId={venueId}
             rawMaterialId={rawMaterial.id}
             baseUnit={selectedUnit}

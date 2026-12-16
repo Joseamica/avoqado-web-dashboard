@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '@/locales/es/inventory.json'
 import { RawMaterialPresentationsSection } from './RawMaterialPresentationsSection'
 
@@ -206,6 +206,80 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
     fireEvent.click(reintentar)
     await waitFor(() => expect(campoDePrecio()).toHaveValue(840))
     expect(campoDePrecio()).toBeEnabled()
+  })
+
+  describe('sólo se edita sobre la última lectura terminada (Codex r6, misma regla que hz:025bca09:D3)', () => {
+    afterEach(() => {
+      focusManager.setFocused(undefined)
+      onlineManager.setOnline(true)
+    })
+    const otroLaCambio = { response: { status: 409, data: { code: 'PRESENTATIONS_CHANGED', message: 'x' } } }
+    const enSeiscientos = [{ ...caja(null), transferPrice: '600.00' }]
+    const enOchocientosCuarenta = [{ ...caja(null), transferPrice: '840.00' }]
+    const escribe = (valor: string) => fireEvent.change(campoDePrecio(), { target: { value: valor } })
+    const abre = async () => {
+      getPresentations.mockResolvedValueOnce(enSeiscientos)
+      pinta('PIECE', true)
+      await waitFor(() => expect(campoDePrecio()).toHaveValue(600))
+    }
+
+    it('si la red se cae justo al releer, sigue apagada hasta que vuelve y llega la lista', async () => {
+      await abre()
+      getPresentations.mockResolvedValue(enOchocientosCuarenta)
+      setPresentations.mockImplementation(async () => {
+        onlineManager.setOnline(false)
+        throw otroLaCambio
+      })
+      escribe('820')
+      guardar()
+      expect(await screen.findByRole('button', { name: /retry|Reintentar/ })).toBeInTheDocument()
+      expect(campoDePrecio()).toBeDisabled()
+      act(() => onlineManager.setOnline(true))
+      await waitFor(() => expect(campoDePrecio()).toHaveValue(840))
+      expect(campoDePrecio()).toBeEnabled()
+    })
+
+    it('volver a la pestaña no pisa ni apaga lo que se está escribiendo', async () => {
+      await abre()
+      getPresentations.mockResolvedValue(enOchocientosCuarenta)
+      escribe('820')
+      await act(async () => {
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+        onlineManager.setOnline(false)
+        onlineManager.setOnline(true)
+      })
+      expect(getPresentations).toHaveBeenCalledTimes(1)
+      expect(campoDePrecio()).toHaveValue(820)
+      expect(campoDePrecio()).toBeEnabled()
+    })
+
+    it('guardó, pero la lectura siguiente falla: lo dice, queda «Reintentar» y lo escrito sigue a la vista', async () => {
+      await abre()
+      getPresentations.mockRejectedValueOnce(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }))
+      escribe('820')
+      guardar()
+      const reintentar = await screen.findByRole('button', { name: /retry|Reintentar/ })
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: es.presentations.saved }))
+      expect(campoDePrecio()).toHaveValue(820)
+      expect(campoDePrecio()).toBeDisabled()
+      getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: '820.00' }])
+      fireEvent.click(reintentar)
+      await waitFor(() => expect(campoDePrecio()).toBeEnabled())
+      expect(campoDePrecio()).toHaveValue(820)
+    })
+
+    it('sin internet el guardado falla en el momento y lo escrito se puede volver a mandar', async () => {
+      await abre()
+      setPresentations.mockRejectedValueOnce(new Error('Network Error'))
+      escribe('820')
+      act(() => onlineManager.setOnline(false))
+      guardar()
+      await waitFor(() => expect(setPresentations).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(campoDePrecio()).toBeEnabled())
+      expect(campoDePrecio()).toHaveValue(820)
+      expect(getPresentations).toHaveBeenCalledTimes(1)
+    })
   })
 
   it.each(['-1', '600.555'])('%s no deja guardar y dice por qué', async malo => {
