@@ -56,7 +56,8 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
 
   const onConfirm = () => {
     const mut = isClosed ? reopenMutation : closeMutation
-    mut.mutate({ period, reason: reason.trim() || undefined }, { onSettled: () => setReason('') })
+    // Sólo al quedar guardado: si falla, el motivo sigue escrito para reintentar.
+    mut.mutate({ period, reason: reason.trim() || undefined }, { onSuccess: () => setReason('') })
   }
 
   return (

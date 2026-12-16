@@ -420,6 +420,11 @@
     "totalCost": "Total recipe cost"
   },
   "pricing": {
+    "bulkApply": {
+      "noneApplied": "No prices were updated",
+      "someApplied": "{{applied}} of {{total}} prices updated",
+      "pending": "Not updated: {{failed}}. They are still in the list so you can retry."
+    },
     "title": "Pricing Analysis",
     "subtitle": "Analyze product profitability and pricing",
     "viewPolicy": "View Pricing Policy",

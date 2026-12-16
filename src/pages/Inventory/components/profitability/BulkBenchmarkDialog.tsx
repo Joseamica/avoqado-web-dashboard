@@ -49,7 +49,7 @@ function CheckMark({ checked }: { checked: boolean }) {
 
 export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
   const { venueId, venue, fullBasePath } = useCurrentVenue()
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation('inventory')
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
@@ -240,12 +240,21 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
         applied.forEach(id => next.add(id))
         return next
       })
+      // Los que fallaron no entran a `appliedIds`: «Aplicar todos» reintenta sólo ésos.
+      if (failed.length > 0) {
+        toast({
+          variant: 'destructive',
+          title:
+            applied.length === 0
+              ? t('pricing.bulkApply.noneApplied')
+              : t('pricing.bulkApply.someApplied', { applied: applied.length, total: applied.length + failed.length }),
+          description: t('pricing.bulkApply.pending', { failed: failed.length }),
+        })
+        return
+      }
       toast({
         title: `${applied.length} precios actualizados`,
-        description:
-          failed.length > 0
-            ? `${failed.length} fallaron y deberás aplicarlos manualmente.`
-            : 'Catálogo sincronizado con el benchmark.',
+        description: 'Catálogo sincronizado con el benchmark.',
       })
     },
     onError: (err: any) => {

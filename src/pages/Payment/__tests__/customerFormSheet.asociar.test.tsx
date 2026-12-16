@@ -1,0 +1,238 @@
+/**
+ * hz:e25d6dd7:D2 · cliente nuevo desde un pago: son dos guardados (el alta y asociarlo a la venta). Si falla el segundo, la pantalla no
+ * dice «listo», el cliente ya creado se conserva y el reintento sólo lo asocia.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import es from '@/locales/es/payment.json'
+
+const traducir = (key: string, opts?: Record<string, unknown>) => {
+  const raw = key.split('.').reduce<any>((o, k) => o?.[k], es as any)
+  return typeof raw === 'string' ? raw : ((opts?.defaultValue as string) ?? key)
+}
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: traducir, i18n: { language: 'es' } }) }))
+
+const m = vi.hoisted(() => ({
+  customer: null as any,
+  altas: [] as any[],
+  ligas: [] as any[],
+  avisos: [] as any[],
+  fallaAlta: false,
+  fallaLiga: false,
+  /** Si están, la petición espera a que la prueba la suelte. */
+  esperaAlta: null as null | Promise<void>,
+  esperaLiga: null as null | Promise<void>,
+}))
+vi.mock('@/hooks/use-current-venue', () => ({
+  useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Café' }, fullBasePath: '/venues/cafe' }),
+}))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: any) => void m.avisos.push(a) }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
+vi.mock('../IssueRefundSheet', () => ({ IssueRefundSheet: () => null }))
+vi.mock('../RefundCreditNotePanel', () => ({ RefundCreditNotePanel: () => null }))
+vi.mock('@/api', () => ({
+  default: {
+    get: async (url: string) => {
+      if (url.endsWith('/refunds')) return { data: { data: [] } }
+      if (url.endsWith('/receipts')) return { data: [] }
+      if (url.endsWith('/customers')) return { data: { data: [] } }
+      return {
+        data: {
+          id: 'p1',
+          type: 'REGULAR',
+          amount: '100.00',
+          tipAmount: '0',
+          method: 'CASH',
+          source: 'POS',
+          createdAt: '2026-11-20T18:00:00Z',
+          order: { id: 'o1', items: [], customer: m.customer },
+        },
+      }
+    },
+    post: async (_url: string, body: any) => {
+      m.altas.push(body)
+      const customer = { id: `c${m.altas.length}`, ...body }
+      if (m.esperaAlta) await m.esperaAlta
+      if (m.fallaAlta) throw { response: { status: 500, data: { message: 'Error interno' } } }
+      return { data: { message: 'ok', customer } }
+    },
+    put: async (url: string, body: any) => {
+      if (url.includes('/customers/')) {
+        if (m.esperaAlta) await m.esperaAlta
+        m.customer = { ...m.customer, ...body }
+        return { data: { message: 'ok', customer: m.customer } }
+      }
+      m.ligas.push({ url, ...body })
+      if (m.esperaLiga) await m.esperaLiga
+      if (m.fallaLiga) throw { response: { status: 500, data: { message: 'Error interno' } } }
+      m.customer = { ...m.altas[Number(body.customerId.slice(1)) - 1], id: body.customerId }
+      return { data: {} }
+    },
+  },
+}))
+
+import { PaymentDrawerContent } from '../PaymentDrawerContent'
+
+const LIGA = '/api/v1/dashboard/venues/v1/orders/o1'
+const ANA = { firstName: 'Ana', phone: '5512345678' }
+const LUIS = { firstName: 'Luis', phone: '5587654321' }
+const CREADO = { title: 'Cliente creado' }
+const NO_ASOCIADO = { title: 'No se pudo asociar al cliente', description: 'Error interno', variant: 'destructive' }
+const AVISO = 'El cliente ya quedó guardado. Sólo falta asociarlo a este pago.'
+const ASOCIAR = 'Asociar al pago'
+
+const nombre = () => screen.getAllByRole('textbox')[0] as HTMLInputElement
+const telefono = () => screen.getByPlaceholderText('+52 55 1234 5678') as HTMLInputElement
+const tocar = (boton: string) => fireEvent.click(screen.getByRole('button', { name: boton }))
+const alta = () => screen.queryByRole('heading', { name: 'Crear cliente' })
+
+async function abrirAlta() {
+  const menu = (await screen.findAllByRole('button')).find(b => b.getAttribute('aria-haspopup') === 'menu')!
+  fireEvent.keyDown(menu, { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Añadir cliente' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Crear nuevo cliente' }))
+  await screen.findByRole('heading', { name: 'Crear cliente' })
+}
+const llenar = (c: typeof ANA) => {
+  fireEvent.change(nombre(), { target: { value: c.firstName } })
+  fireEvent.change(telefono(), { target: { value: c.phone } })
+}
+async function montar(conCliente = false) {
+  if (conCliente) m.customer = { id: 'c9', ...ANA }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PaymentDrawerContent paymentId="p1" onClose={() => {}} venueTimezone="America/Mexico_City" />
+    </QueryClientProvider>,
+  )
+  if (!conCliente) await abrirAlta()
+}
+
+beforeEach(() => {
+  Object.assign(m, { customer: null, altas: [], ligas: [], avisos: [], fallaAlta: false, fallaLiga: false, esperaAlta: null, esperaLiga: null })
+})
+
+describe('D2 · cliente nuevo desde un pago', () => {
+  it('camino bueno: un alta, una asociación, «Cliente creado» y la hoja se cierra', async () => {
+    await montar()
+    llenar(ANA)
+    tocar('Guardar')
+    expect(await screen.findByRole('button', { name: 'Ana' })).toBeInTheDocument()
+    expect(m.altas).toEqual([ANA])
+    expect(m.ligas).toEqual([{ url: LIGA, customerId: 'c1' }])
+    expect(m.avisos).toEqual([CREADO])
+    expect(alta()).not.toBeInTheDocument()
+  })
+
+  it('falla el alta: conserva lo escrito, no asocia nada y el reintento vuelve a darla de alta', async () => {
+    m.fallaAlta = true
+    await montar()
+    llenar(ANA)
+    tocar('Guardar')
+    await waitFor(() => expect(m.avisos).toEqual([{ title: 'No se pudo guardar el cliente', description: 'Error interno', variant: 'destructive' }]))
+    expect(m.ligas).toEqual([])
+    expect(nombre()).toHaveValue('Ana')
+    expect(nombre()).toBeEnabled()
+    m.fallaAlta = false
+    tocar('Guardar')
+    await waitFor(() => expect(alta()).not.toBeInTheDocument())
+    expect(m.ligas).toEqual([{ url: LIGA, customerId: 'c2' }])
+  })
+
+  it('🔴 falla la asociación: no dice «Cliente creado»; el reintento sólo asocia al mismo cliente, sin otra alta', async () => {
+    m.fallaLiga = true
+    await montar()
+    llenar(ANA)
+    tocar('Guardar')
+    expect(await screen.findByText(AVISO)).toBeInTheDocument()
+    expect(m.avisos).toEqual([NO_ASOCIADO])
+    // Sus datos siguen a la vista y ya no se editan: lo que se ve es lo que quedó guardado.
+    expect(nombre()).toHaveValue('Ana')
+    expect(nombre()).toBeDisabled()
+    expect(telefono()).toBeDisabled()
+
+    tocar(ASOCIAR) // vuelve a fallar: sigue igual
+    await waitFor(() => expect(m.avisos).toEqual([NO_ASOCIADO, NO_ASOCIADO]))
+    m.fallaLiga = false
+    await waitFor(() => expect(screen.getByRole('button', { name: ASOCIAR })).toBeEnabled())
+    tocar(ASOCIAR)
+    expect(await screen.findByRole('button', { name: 'Ana' })).toBeInTheDocument()
+    expect(m.altas).toEqual([ANA])
+    expect(m.ligas).toEqual(Array(3).fill({ url: LIGA, customerId: 'c1' }))
+    expect(m.avisos[2]).toEqual(CREADO)
+    expect(alta()).not.toBeInTheDocument()
+  })
+
+  it('🔴 mientras se asocia, el botón sigue ocupado: un segundo toque no da de alta otra ficha', async () => {
+    let soltar = () => {}
+    m.esperaLiga = new Promise(r => (soltar = r))
+    await montar()
+    llenar(ANA)
+    tocar('Guardar')
+    await waitFor(() => expect(m.ligas).toHaveLength(1))
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: 'Guardando...' })).toBeDisabled()
+    await act(async () => soltar())
+    await waitFor(() => expect(alta()).not.toBeInTheDocument())
+    expect(m.altas).toHaveLength(1)
+  })
+
+  it('🔴 falla la asociación, cierra y abre otra alta: empieza en blanco y asocia al cliente nuevo, no al anterior', async () => {
+    m.fallaLiga = true
+    await montar()
+    llenar(ANA)
+    tocar('Guardar')
+    await screen.findByText(AVISO)
+    tocar('Cancelar')
+    await waitFor(() => expect(alta()).not.toBeInTheDocument())
+    m.fallaLiga = false
+    await abrirAlta()
+    expect(nombre()).toHaveValue('')
+    expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+    llenar(LUIS)
+    tocar('Guardar')
+    expect(await screen.findByRole('button', { name: 'Luis' })).toBeInTheDocument()
+    expect(m.altas).toEqual([ANA, LUIS])
+    expect(m.ligas.map(l => l.customerId)).toEqual(['c1', 'c2'])
+  })
+
+  it('🔴 cancela mientras se da de alta y abre otra: el alta que llega tarde no se asocia ni toca la hoja nueva', async () => {
+    let soltar = () => {}
+    m.esperaAlta = new Promise(r => (soltar = r))
+    await montar()
+    llenar(ANA)
+    tocar('Guardar')
+    await waitFor(() => expect(m.altas).toHaveLength(1))
+    expect(nombre()).toBeDisabled() // lo que se ve es lo que se está guardando
+    tocar('Cancelar')
+    await waitFor(() => expect(alta()).not.toBeInTheDocument())
+    await abrirAlta()
+    await act(async () => soltar())
+    await waitFor(() => expect(m.avisos).toEqual([CREADO]))
+    expect(m.ligas).toEqual([])
+    expect(alta()).toBeInTheDocument()
+    expect(screen.queryByText(AVISO)).not.toBeInTheDocument()
+    expect(nombre()).toHaveValue('')
+    expect(nombre()).toBeEnabled()
+    llenar(LUIS)
+    tocar('Guardar')
+    expect(await screen.findByRole('button', { name: 'Luis' })).toBeInTheDocument()
+    expect(m.ligas).toEqual([{ url: LIGA, customerId: 'c2' }])
+  })
+
+  it('regresión: editar y cerrar antes de que termine de guardar sigue refrescando el pago', async () => {
+    let soltar = () => {}
+    m.esperaAlta = new Promise(r => (soltar = r))
+    await montar(true)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ana' }))
+    await screen.findByRole('heading', { name: 'Editar cliente' })
+    fireEvent.change(nombre(), { target: { value: 'Anita' } })
+    tocar('Guardar')
+    await screen.findByRole('button', { name: 'Guardando...' })
+    tocar('Cancelar')
+    await act(async () => soltar())
+    expect(await screen.findByRole('button', { name: 'Anita' })).toBeInTheDocument()
+    expect(m.avisos).toEqual([{ title: 'Cliente actualizado' }])
+    expect(m.ligas).toEqual([])
+  })
+})

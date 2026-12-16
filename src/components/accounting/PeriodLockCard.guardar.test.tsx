@@ -1,0 +1,99 @@
+/**
+ * hz:e25d6dd7:D2 · si cerrar (o reabrir) el mes falla, el motivo que escribió la persona sigue ahí para reintentar.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import es from '@/locales/es/reports.json'
+
+const traducir = (key: string, opts?: Record<string, unknown>) => {
+  const raw = key.split('.').reduce<any>((o, k) => o?.[k], es as any)
+  return typeof raw === 'string' ? raw.replace(/\{\{(\w+)\}\}/g, (_: string, k: string) => String(opts?.[k] ?? '')) : key
+}
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: traducir, i18n: { language: 'es' } }) }))
+
+const m = vi.hoisted(() => ({
+  locks: [] as any[],
+  posts: [] as Array<{ url: string; body: any }>,
+  avisos: [] as any[],
+  falla: false,
+}))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: any) => void m.avisos.push(a) }) }))
+vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ venueTimezone: 'America/Mexico_City' }) }))
+vi.mock('@/components/PermissionGate', () => ({ PermissionGate: ({ children }: any) => children }))
+vi.mock('@/api', () => ({
+  default: {
+    get: async () => ({ data: { needsFiscalSetup: false, rfc: 'XAXX010101000', locks: m.locks } }),
+    post: async (url: string, body: any) => {
+      m.posts.push({ url, body })
+      if (m.falla) throw { response: { status: 500, data: { message: 'Error interno' } } }
+      const status = url.endsWith('/close') ? 'CLOSED' : 'OPEN'
+      m.locks = [{ period: body.period, status, closedAt: '', reopenedAt: null, reason: body.reason ?? null }]
+      return { data: { needsFiscalSetup: false, period: body.period, status } }
+    },
+  },
+}))
+
+import { PeriodLockCard } from './PeriodLockCard'
+
+const PERIODO = '2026-10'
+const MOTIVO = 'Cierre mensual ya declarado'
+
+const montar = () => {
+  const { container } = render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PeriodLockCard />
+    </QueryClientProvider>,
+  )
+  fireEvent.change(container.querySelector('input[type="month"]')!, { target: { value: PERIODO } })
+}
+const abrir = async (boton: string) => {
+  await waitFor(() => expect(screen.getByRole('button', { name: boton })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: boton }))
+  return (await screen.findByPlaceholderText(es.periodLock.reasonPh)) as HTMLInputElement
+}
+const confirmar = async (boton: string) => {
+  const avisosAntes = m.avisos.length
+  fireEvent.click(screen.getByRole('button', { name: boton }))
+  await waitFor(() => expect(m.avisos).toHaveLength(avisosAntes + 1))
+}
+
+beforeEach(() => {
+  m.locks = []
+  m.posts = []
+  m.avisos = []
+  m.falla = false
+})
+
+describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', () => {
+  it.each([
+    ['cerrar', [] as any[], es.periodLock.close, '/close', `Periodo ${PERIODO} cerrado`],
+    ['reabrir', [{ period: PERIODO, status: 'CLOSED', reason: null }], es.periodLock.reopen, '/reopen', `Periodo ${PERIODO} reabierto`],
+  ])('🔴 %s falla: avisa el error, conserva el motivo y el reintento lo manda', async (_n, locks, boton, ruta, listo) => {
+    m.locks = locks
+    m.falla = true
+    montar()
+    fireEvent.change(await abrir(boton), { target: { value: MOTIVO } })
+    await confirmar(boton)
+    expect(m.avisos).toEqual([{ title: es.periodLock.toast.error, description: 'Error interno', variant: 'destructive' }])
+
+    expect(await abrir(boton)).toHaveValue(MOTIVO)
+
+    m.falla = false
+    await confirmar(boton)
+    expect(m.posts.map(p => [p.url.endsWith(ruta), p.body])).toEqual([
+      [true, { period: PERIODO, reason: MOTIVO }],
+      [true, { period: PERIODO, reason: MOTIVO }],
+    ])
+    expect(m.avisos[1]).toEqual({ title: listo })
+  })
+
+  it('camino bueno: cerrado el mes, el motivo se limpia y no pasa a la reapertura', async () => {
+    montar()
+    fireEvent.change(await abrir(es.periodLock.close), { target: { value: MOTIVO } })
+    await confirmar(es.periodLock.close)
+    expect(m.posts).toHaveLength(1)
+    expect(await abrir(es.periodLock.reopen)).toHaveValue('')
+  })
+})
