@@ -8,7 +8,7 @@ import { useToast } from '@/hooks/use-toast'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { esPanelDesactualizado, recargarElPanel } from '@/lib/permissions/editorDePermisos'
+import { esConjuntoDesactualizado, esPanelDesactualizado, recargarElPanel } from '@/lib/permissions/editorDePermisos'
 import { Input } from '@/components/ui/input'
 import { PERMISSION_CATEGORIES } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
@@ -58,11 +58,11 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  // 4d-1 (hz:a3cf9914:D28): el SERVIDOR dice que esta página es de antes de que las casillas cambiaran de significado. No se
-  // escribió nada; su texto y «Recargar», que carga el panel nuevo.
+  // 4d-1 (hz:a3cf9914:D28): el SERVIDOR dice que esta página es de antes de que las casillas cambiaran de significado, o que otra
+  // persona cambió el conjunto mientras estaba abierto. No se escribió nada; su texto y «Recargar», que carga lo de hoy.
   const [panelViejo, setPanelViejo] = useState<string | null>(null)
   const avisoDePanelViejo = (error: any) => {
-    if (!esPanelDesactualizado(error)) return false
+    if (!esPanelDesactualizado(error) && !esConjuntoDesactualizado(error)) return false
     setPanelViejo(error?.response?.data?.message || t('rolePermissions.dependencias.recargaLaPagina'))
     return true
   }

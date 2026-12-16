@@ -11,5 +11,12 @@ export const EDITOR_DE_PERMISOS = 2
 export const esPanelDesactualizado = (error: any): boolean =>
   error?.response?.status === 409 && error?.response?.data?.code === 'PANEL_DESACTUALIZADO'
 
+/**
+ * El 409 de un conjunto que otra persona cambió mientras éste estaba abierto (EDITOR_DESACTUALIZADO, Codex 4d código r4 #4): volver
+ * a guardar manda la misma lista vieja, así que la salida es la misma que la de un panel viejo: cargar la página.
+ */
+export const esConjuntoDesactualizado = (error: any): boolean =>
+  error?.response?.status === 409 && error?.response?.data?.code === 'EDITOR_DESACTUALIZADO'
+
 /** Aparte para poder probarlo (jsdom no deja cambiar `window.location`). */
 export const recargarElPanel = (): void => window.location.reload()

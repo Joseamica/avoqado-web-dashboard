@@ -75,6 +75,16 @@ describe('conjunto guardado desde un panel viejo', () => {
     expect(h.recargarPanel).toHaveBeenCalledTimes(1)
   })
 
+  it('otra persona cambió el conjunto mientras estaba abierto: su texto y «Recargar» (Codex 4d código r4 #4)', async () => {
+    const OTRA = 'Recarga la página: los permisos cambiaron desde que la abriste.'
+    h.update.mockRejectedValue({ response: { status: 409, data: { message: OTRA, code: 'EDITOR_DESACTUALIZADO' } } })
+    await guardar()
+    expect(await screen.findByText(OTRA, {}, ESPERA)).toBeInTheDocument()
+    expect(h.toast).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Recargar' }))
+    expect(h.recargarPanel).toHaveBeenCalledTimes(1)
+  })
+
   it('otro error sigue con su aviso de siempre y sin «Recargar»', async () => {
     h.update.mockRejectedValue({ response: { status: 500, data: { message: 'falló' } } })
     await guardar()
