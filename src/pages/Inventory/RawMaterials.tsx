@@ -922,7 +922,7 @@ export default function RawMaterials() {
               title={t('rawMaterials.title')}
               className="text-xl font-semibold"
               tooltip={t('info.rawMaterials', {
-                defaultValue: 'Gestiona materias primas, existencias, costos y alertas de stock bajo.',
+                defaultValue: 'Gestiona insumos, existencias, costos y alertas de stock bajo.',
               })}
             />
             <p className="text-sm text-muted-foreground">{t('rawMaterials.subtitle')}</p>

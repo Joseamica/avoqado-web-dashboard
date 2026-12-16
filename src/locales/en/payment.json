@@ -260,7 +260,8 @@
       "DEBIT_CARD": "Debit card",
       "DIGITAL_WALLET": "Digital wallet",
       "BANK_TRANSFER": "Bank transfer",
-      "CRYPTOCURRENCY": "Cryptocurrency"
+      "CRYPTOCURRENCY": "Cryptocurrency",
+      "OTHER": "Other method"
     },
     "labels": {
       "receipt": "Receipt",

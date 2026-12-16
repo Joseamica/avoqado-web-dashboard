@@ -422,7 +422,7 @@
     "inventory": {
       "title": "Seguimiento de Inventario",
       "trackInventory": "Rastrear Inventario",
-      "trackInventoryDesc": "Descontar automáticamente materias primas cuando se use este modificador",
+      "trackInventoryDesc": "Descontar automáticamente insumos cuando se use este modificador",
       "mode": "Modo de Inventario",
       "modeAddition": "Adición (Extra)",
       "modeAdditionDesc": "Agrega ingredientes extra al pedido (ej: \"Extra Tocino\")",

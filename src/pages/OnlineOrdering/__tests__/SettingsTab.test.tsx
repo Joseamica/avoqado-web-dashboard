@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, o?: Record<string, string>) => (o ? `${key}|${Object.values(o).join(',')}` : key) }),
@@ -1081,6 +1081,26 @@ describe('SettingsTab', () => {
   )
 
   // ── Ronda 1 de la revisión · D1: un refetch fallido tras guardar no tumba la pestaña ──
+  // hz:f12ba928:D1 (Codex r1 #3)
+  it('🔴 la red se cae al guardar y sigue caída: «Guardar» no se queda trabado y lo escrito sigue ahí', async () => {
+    getSettings.mockResolvedValueOnce(base()).mockRejectedValue(new Error('Network Error'))
+    updateSettings.mockImplementation(async () => {
+      onlineManager.setOnline(false)
+      throw new Error('Network Error')
+    })
+    try {
+      renderTab()
+      await formularioCargado()
+      fireEvent.change(await screen.findByLabelText('settings.minOrder'), { target: { value: '80' } })
+      await userEvent.click(screen.getByRole('button', { name: 'settings.save' }))
+      expect(await screen.findByText('settings.saveUnconfirmed')).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'settings.save' })).toBeEnabled())
+      expect(screen.getByLabelText('settings.minOrder')).toHaveValue(80)
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('🔴 si la recarga tras guardar falla, la pestaña sigue en pie con los datos guardados', async () => {
     getSettings.mockResolvedValueOnce(base()).mockRejectedValue(new Error('Network Error'))
     updateSettings.mockResolvedValue(putToday({ minOrderAmount: 80 }))

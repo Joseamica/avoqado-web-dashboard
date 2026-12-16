@@ -1,3 +1,4 @@
+import * as React from 'react'
 // D5 (30-oct): al guardar otra zona horaria en Configuración, el panel seguía con la anterior hasta recargar, sin decir
 // nada. Casi todas las pantallas arman su rango con la zona al abrirse: si la zona guardada no es la que usa el panel, se
 // ofrece recargar con un botón. No recarga sola: al terminar un guardado puede caer encima de algo a medio capturar.
@@ -9,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BasicInfo from '../BasicInfo'
 
 const h = vi.hoisted(() => ({
-  acciones: null as null | { onSave: () => void },
+  acciones: null as null | { onSave: () => void; onCancel: () => void },
   put: vi.fn(async (_url: string, _body: unknown) => ({ data: {} })),
   toast: vi.fn(),
 }))
@@ -44,12 +45,23 @@ vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) })
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { id: 'v1', timezone: 'America/Cancun' } }) }))
 vi.mock('../../VenueEditLayout', () => ({
-  useVenueEditActions: () => ({ setActions: (a: { onSave: () => void }) => (h.acciones = a) }),
+  useVenueEditActions: () => ({ setActions: (a: { onSave: () => void; onCancel: () => void }) => (h.acciones = a) }),
 }))
-vi.mock('@/components/address-autocomplete', () => ({ AddressAutocomplete: () => null }))
+vi.mock('@/components/address-autocomplete', () => ({
+  AddressAutocomplete: ({ onBuscando }: { onBuscando?: (buscando: boolean) => void }) => {
+    // Como el real: al quitarse el campo, su búsqueda se cancela.
+    const buscando = React.useRef(false)
+    React.useEffect(() => () => void (buscando.current && onBuscando?.(false)), [])
+    return (
+      <button type="button" onClick={() => onBuscando?.((buscando.current = true))}>
+        google-busca
+      </button>
+    )
+  },
+}))
 vi.mock('@/components/timezone-combobox', () => ({
-  TimezoneCombobox: ({ onValueChange }: { onValueChange: (v: string) => void }) => (
-    <button type="button" onClick={() => onValueChange('America/Tijuana')}>
+  TimezoneCombobox: ({ onValueChange, disabled }: { onValueChange: (v: string) => void; disabled?: boolean }) => (
+    <button type="button" disabled={disabled} onClick={() => onValueChange('America/Tijuana')}>
       zona-tijuana
     </button>
   ),
@@ -279,5 +291,23 @@ describe('Guardar la información del local (D5)', () => {
 
     await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['organization', 'venues'] }))
     expect(invalidar).toHaveBeenCalledWith({ queryKey: ['organization', 'stats'] })
+  })
+
+  it('mientras Google contesta la sugerencia, ciudad, estado, país y CP no se corrigen (hz:25800c00:D3)', async () => {
+    await abrir()
+    await screen.findByDisplayValue('Cancún') // el formulario se llena después de pintarse
+    const campos = () => [
+      screen.getByDisplayValue('Cancún'),
+      screen.getByDisplayValue('Quintana Roo'),
+      screen.getByDisplayValue('77500'),
+      screen.getByRole('button', { name: 'opcion-MX' }),
+      screen.getByRole('button', { name: 'zona-tijuana' }),
+    ]
+    for (const c of campos()) expect(c).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'google-busca' }))
+    for (const c of campos()) expect(c).toBeDisabled()
+    // «Cancelar» suelta la búsqueda: la respuesta tardía ya no revive la dirección descartada.
+    await act(async () => h.acciones!.onCancel())
+    for (const c of campos()) expect(c).toBeEnabled()
   })
 })
