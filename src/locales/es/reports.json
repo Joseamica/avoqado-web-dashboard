@@ -254,6 +254,7 @@
     "toast": {
       "closed": "Periodo {{period}} cerrado",
       "reopened": "Periodo {{period}} reabierto",
+      "needsFiscalSetup": "Esta sucursal aún no tiene RFC configurado. Configura la facturación y vuelve a intentarlo.",
       "error": "No se pudo actualizar el candado de periodo"
     }
   },

@@ -270,6 +270,11 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
         {order.items.map((item, i) => (
           <li key={i} className="break-words">
             {item.quantity}× {item.name}
+            {item.creditPackId && (
+              <Badge variant="secondary" className="ml-1.5">
+                {t('folio.packBadge')}
+              </Badge>
+            )}
           </li>
         ))}
       </ul>

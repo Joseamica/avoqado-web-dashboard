@@ -31,6 +31,7 @@ import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
+import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
@@ -155,6 +156,27 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
       })
     },
   })
+
+  // hz:433063d4:D18: en una venta con paquete, «por importe» topa en lo que se puede devolver sin «Devolver paquete» (lo dice el folio).
+  // Sin renglón de paquete la ruta no se pregunta (orden vacía = apagado).
+  const hayPaquete = (payment?.order?.items ?? []).some((i: any) => i.creditPackId)
+  const folioQuery = useEstadoDelPaquete(venueId, hayPaquete ? (payment?.order?.id ?? '') : '')
+  const folioDelPaquete = folioQuery.data
+  // Mientras el tope del paquete se lee (o si no se pudo), «por importe» no enseña un máximo que no es.
+  // Una relectura (tras un aviso) también cuenta como «leyendo», y si falla, «fallo»: nunca el tope viejo. Un 403 (sin orders:read) es «no hay
+  // tope conocido»: el máximo de siempre (el servidor lo guarda), sin error.
+  const folioSinPermiso = (folioQuery.error as { response?: { status?: number } } | null)?.response?.status === 403
+  // El máximo se arma con el folio Y con los saldos del pago y de sus reembolsos: los tres cuentan (sólo en una venta con paquete).
+  const lecturas = [paymentQuery, refundsQuery, ...(folioSinPermiso ? [] : [folioQuery])]
+  const topeSinLeer: 'cargando' | 'fallo' | undefined = !hayPaquete
+    ? undefined
+    : lecturas.some(q => q.isFetching)
+      ? 'cargando'
+      : lecturas.some(q => q.isError)
+        ? 'fallo'
+        : folioSinPermiso || folioDelPaquete
+          ? undefined
+          : 'cargando'
 
   if (!payment && !isLoading && falloDeCarga(paymentQuery)) {
     return (
@@ -333,9 +355,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
               {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
             </DropdownMenuItem>
             {linkedCustomer ? (
-              <DropdownMenuItem
-                onClick={() => abrirFichaDelCliente(linkedCustomer)}
-              >
+              <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}
               </DropdownMenuItem>
             ) : (
@@ -575,7 +595,17 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         open={refundOpen}
         onOpenChange={setRefundOpen}
         onRefunded={() => setRefundOpen(false)}
-        orderHref={orderIdForCustomer ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
+        // La liga lleva a una venta: sin orders:read no se ofrece (los textos se quedan).
+        orderHref={orderIdForCustomer && can('orders:read') ? `${fullBasePath}/orders/${orderIdForCustomer}` : undefined}
+        topeSinPaquete={
+          !folioSinPermiso && folioDelPaquete?.topeSinPaqueteCents != null ? folioDelPaquete.topeSinPaqueteCents / 100 : undefined
+        }
+        orderId={orderIdForCustomer}
+        topeSinLeer={topeSinLeer}
+        onReintentarTope={() => {
+          // Se vuelve a leer lo que falló.
+          for (const q of lecturas) if (q.isError) void q.refetch()
+        }}
       />
 
       {/* Customer create/edit form */}

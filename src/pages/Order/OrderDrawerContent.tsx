@@ -14,6 +14,7 @@ import { MoreHorizontal, Printer, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OrderActionsSheet } from './components/OrderActionsSheet'
+import { PackCaseBanner } from './components/PackCaseBanner'
 import { ActivitySection } from './components/sections/ActivitySection'
 import { DetailsSection } from './components/sections/DetailsSection'
 import { ItemsSection } from './components/sections/ItemsSection'
@@ -166,8 +167,12 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
           </div>
         </div>
 
+        {/* hz:433063d4:D18: el caso «Paquete sin respaldo» y el aviso de la terminal, sólo en un folio con renglón de paquete. */}
+        {order.items?.some(i => i.creditPackId) && (
+          <PackCaseBanner venueId={venueId} orderId={order.id} folio={formatOrderNumber(order.orderNumber)} />
+        )}
         <DetailsSection order={order} venueTimezone={venueTimezone} />
-        <ItemsSection order={order} />
+        <ItemsSection order={order} venueId={venueId} />
         {/*
           Va después de lo que se pidió y antes de lo que se pagó: es el momento en
           que el cajero decide qué cobrar. La sección se oculta sola cuando no hay

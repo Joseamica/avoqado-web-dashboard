@@ -56,6 +56,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import type { LoyaltyTransaction, CustomerGroup, LoyaltyTransactionType } from '@/types/customer'
 import type { CreditPackPurchase } from '@/types/creditPack'
 import { describeBalance, faltasText } from '@/pages/CreditPacks/creditBalanceDisplay'
+import { PurchaseOrigin } from '@/pages/CreditPacks/PurchaseOrigin'
 
 import CustomerForm from './components/CustomerForm'
 import ReferralCard from './components/ReferralCard'
@@ -652,6 +653,7 @@ export default function CustomerDetail() {
 																		? t('detail.credits.expires', { date: formatDate(purchase.expiresAt) })
 																		: t('detail.credits.noExpiry')}
 																</div>
+																<PurchaseOrigin purchase={purchase} />
 															</div>
 															<Badge variant="outline" className={getCreditStatusBadge(purchase.status)}>
 																{t(statusKey)}

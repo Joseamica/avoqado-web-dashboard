@@ -49,7 +49,7 @@ function CheckMark({ checked }: { checked: boolean }) {
 
 export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
   const { venueId, venue, fullBasePath } = useCurrentVenue()
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation('inventory')
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
@@ -240,12 +240,22 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
         applied.forEach(id => next.add(id))
         return next
       })
+      // Sin respuesta no se sabe si alguno quedó guardado: el aviso dice «sin confirmar», no «sin actualizar».
+      // Los que fallaron no entran a `appliedIds`: «Aplicar todos» reintenta sólo ésos.
+      if (failed.length > 0) {
+        toast({
+          variant: 'destructive',
+          title:
+            applied.length === 0
+              ? t('pricing.bulkApply.noneApplied')
+              : t('pricing.bulkApply.someApplied', { applied: applied.length, total: applied.length + failed.length }),
+          description: t('pricing.bulkApply.pending', { failed: failed.length }),
+        })
+        return
+      }
       toast({
         title: `${applied.length} precios actualizados`,
-        description:
-          failed.length > 0
-            ? `${failed.length} fallaron y deberás aplicarlos manualmente.`
-            : 'Catálogo sincronizado con el benchmark.',
+        description: 'Catálogo sincronizado con el benchmark.',
       })
     },
     onError: (err: any) => {
@@ -258,12 +268,10 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
   })
 
   // Refresh the underlying Rentabilidad query when the dialog closes
-  // (only if at least one apply happened during this session)
   const handleClose = () => {
-    if (appliedIds.size > 0) {
-      queryClient.invalidateQueries({ queryKey: ['inventory-profitability', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-    }
+    // Siempre: un precio «sin confirmar» pudo quedar guardado.
+    queryClient.invalidateQueries({ queryKey: ['inventory-profitability', venueId] })
+    queryClient.invalidateQueries({ queryKey: ['products', venueId] })
     reset()
   }
 
@@ -370,7 +378,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
                       size="sm"
                       variant={r.confidence === 'low' ? 'ghost' : 'outline'}
                       onClick={() => applyOne(r.productId, r.medianEstimate!)}
-                      disabled={isApplying || applyAllMutation.isPending}
+                      disabled={!!applyingId || applyAllMutation.isPending}
                       className="h-8 gap-1 text-xs flex-none"
                     >
                       {isApplying ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}

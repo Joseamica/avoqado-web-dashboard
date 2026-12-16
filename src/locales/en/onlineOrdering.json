@@ -223,7 +223,7 @@
       "showAll": "Show the whole menu",
       "hideAll": "Remove everything from online",
       "showAllConfirm": "Every product will be visible in your online store.",
-      "showAllConfirmServices": "Everything on this list will be published. Packages and classes aren't sold here because they don't deliver credits: review the list and turn off any that are set up as a product.",
+      "showAllConfirmServices": "Everything on this list will be published. Classes and packs set up as a product aren't sold here (class packs are sold from «Credit Packs», if your store offers them): review the list and turn off any that are.",
       "hideAllConfirm": "No product will show in your online store. Orders already placed are not affected.",
       "confirm": "Confirm",
       "cancel": "Cancel"
@@ -442,7 +442,8 @@
     "loadMoreFailed": "We couldn't load more folios. Try again.",
     "paidAt": "Paid at {{time}}",
     "reloadInboxFirst": "Reload the Inbox first",
-    "readyChip": "Ready"
+    "readyChip": "Ready",
+    "packBadge": "Pack"
   },
   "alLlegar": {
     "title": "Prepared on arrival",
