@@ -462,7 +462,7 @@
       "onlyConfident_one": "Only suggestions with medium or high confidence are applied ({{count}} available).",
       "onlyConfident_other": "Only suggestions with medium or high confidence are applied ({{count}} available).",
       "title": "Bulk AI benchmark",
-      "subtitle": "Compare several products against nearby restaurants. Uses tokens from the same budget as the assistant.",
+      "subtitle": "Compare several products against nearby businesses that sell something similar. Uses tokens from the same budget as the assistant.",
       "selectAll": "Select all",
       "deselectAll": "Deselect all",
       "onlyWithCost": "Only products with a cost set are included in the analysis.",
@@ -1940,5 +1940,150 @@
   "stockImport": {
     "button": "Import",
     "soon": "Coming soon"
+  },
+  "profitability": {
+    "status": {
+      "EXCELLENT": "Excellent",
+      "HEALTHY": "Healthy",
+      "ACCEPTABLE": "Fair",
+      "POOR": "Poor",
+      "UNDEFINED": "Not set"
+    },
+    "recipe": "Recipe",
+    "unit": "Per unit",
+    "uncategorized": "Uncategorized",
+    "tabs": {
+      "all": "All",
+      "recipe": "Recipes",
+      "quantity": "Unit inventory",
+      "review": "Need adjustment"
+    },
+    "title": "Profitability",
+    "subtitle": "Unified margin: recipes and unit inventory in a single view.",
+    "refresh": "Refresh",
+    "analyzeAi": "Analyze with AI",
+    "configurePolicies": "Configure policies",
+    "search": "Search product or category",
+    "statusChip": "Status",
+    "typeChip": "Type",
+    "shown": "{{shown}} of {{total}}",
+    "empty": {
+      "title": "No profitability data yet",
+      "body": "Add recipes or products with a unit cost to start seeing your margin here."
+    },
+    "drift": {
+      "title_one": "{{count}} product: cost went up and you haven’t adjusted the price",
+      "title_other": "{{count}} products: cost went up and you haven’t adjusted the price"
+    },
+    "more": "+{{count}} more",
+    "kpi": {
+      "typical": "Typical margin",
+      "atRisk": "At risk",
+      "noPolicy": "No policy set",
+      "costUp": "Cost went up recently",
+      "typicalHint": "median of the active catalog",
+      "allGood": "all good",
+      "below": "margin below acceptable",
+      "covered": "catalog covered",
+      "noTarget": "no margin target",
+      "soon": "detection coming soon",
+      "stale": "price not adjusted yet"
+    },
+    "curve": {
+      "title": "Catalog margin curve",
+      "summary": "Each bar is a product · {{total}} total · median {{median}}%",
+      "filter": "Filter {{status}}",
+      "median": "median",
+      "margin": "margin"
+    },
+    "policy": {
+      "tabs": {
+        "category": "By category",
+        "categoryDesc": "Target margin per menu section",
+        "global": "Global rules",
+        "globalDesc": "Calculation, rounding and default",
+        "alerts": "Alerts",
+        "alertsDesc": "When to notify you"
+      },
+      "title": "Pricing policies",
+      "descProduct": "Configuring {{name}}. Set the target margin and how to calculate the suggested price.",
+      "desc": "Set how suggested prices are calculated and when we notify you of changes.",
+      "below": "below target",
+      "allAbove": "all above target",
+      "computeBy": "Calculate by",
+      "vs": "Margin vs Markup",
+      "margin": "Margin",
+      "marginHelp": "you keep half of the price (price = cost × 2).",
+      "markupHelp": "you add half of the cost on top (price = cost × 1.5). Not the same thing.",
+      "defaultTarget": "Default target margin",
+      "defaultTargetHelp": "Applies to categories without a specific target.",
+      "rounding": "Suggested price rounding",
+      "round": {
+        "none": "No rounding",
+        "ends99": "End in .99",
+        "near50": "To the nearest .50",
+        "whole": "Whole number"
+      },
+      "costAlert": "Cost alert",
+      "costAlertHelp": "We notify you when a product’s cost goes up and you haven’t adjusted the price.",
+      "threshold": "Threshold",
+      "pctChange": "% change",
+      "noPolicy": "Products without a policy",
+      "noPolicyHelp": "Weekly notice with the products that have no margin target.",
+      "belowAlert": "Margin below target",
+      "belowAlertHelp": "When a product falls below its category’s target.",
+      "soon": "Coming soon:",
+      "soonBody": "saving policies. We are finishing saving targets per category and global rules. For now you can explore it in view mode.",
+      "close": "Close",
+      "button": "Policy"
+    },
+    "col": {
+      "product": "Product",
+      "type": "Type",
+      "price": "Price",
+      "cost": "Cost",
+      "costPct": "Cost %",
+      "marginAmount": "Margin $",
+      "marginPct": "Margin %",
+      "status": "Status"
+    },
+    "confidence": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Low confidence"
+    },
+    "edit": {
+      "benchmark": "Market benchmark",
+      "cached": "cached",
+      "nearby_one": "{{count}} nearby place",
+      "nearby_other": "{{count}} nearby places",
+      "min": "Est. min.",
+      "median": "Median",
+      "max": "Est. max.",
+      "noMedian": "Couldn’t estimate a median — no clear comparables for this product.",
+      "comparables": "Comparables: ",
+      "useSuggestion": "Use as suggestion",
+      "aiNote": "AI estimate · check before applying",
+      "saved": "Changes saved",
+      "saveFailed": "Couldn’t save the changes",
+      "unknownError": "Unknown error",
+      "subtitle": "Edit price and margin without leaving the profitability analysis.",
+      "current": "Current",
+      "new": "New",
+      "newPrice": "New price",
+      "unitCost": "Unit cost",
+      "recipeCostHelp": "A recipe’s cost is calculated from its ingredients. Edit them in",
+      "recipesPath": "Inventory → Recipes",
+      "readOnly": "read only",
+      "editable": "editable",
+      "suggestions": "Price suggestions by margin",
+      "seeBenchmark": "See market benchmark",
+      "compare": "Compare with nearby businesses that sell something similar (AI · ~5s · advisory)",
+      "benchmarkFailed": "Couldn’t generate the benchmark",
+      "tryAgain": "Try again in a moment.",
+      "analyzing": "Analyzing nearby places and comparables…",
+      "cancel": "Cancel",
+      "save": "Save changes"
+    }
   }
 }

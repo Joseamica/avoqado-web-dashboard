@@ -462,7 +462,7 @@
       "onlyConfident_one": "Solo se aplican sugerencias con confianza media o alta ({{count}} disponible).",
       "onlyConfident_other": "Solo se aplican sugerencias con confianza media o alta ({{count}} disponibles).",
       "title": "Benchmark masivo con IA",
-      "subtitle": "Analiza varios productos contra restaurantes cercanos. Consume tokens del mismo budget del asistente.",
+      "subtitle": "Analiza varios productos contra negocios cercanos que venden algo parecido. Consume tokens del mismo budget del asistente.",
       "selectAll": "Seleccionar todos",
       "deselectAll": "Deseleccionar todos",
       "onlyWithCost": "Solo productos con costo definido entran al análisis.",
@@ -1940,5 +1940,150 @@
   "stockImport": {
     "button": "Importar",
     "soon": "Muy pronto"
+  },
+  "profitability": {
+    "status": {
+      "EXCELLENT": "Excelente",
+      "HEALTHY": "Saludable",
+      "ACCEPTABLE": "Aceptable",
+      "POOR": "Pobre",
+      "UNDEFINED": "Sin definir"
+    },
+    "recipe": "Receta",
+    "unit": "Unitario",
+    "uncategorized": "Sin categoría",
+    "tabs": {
+      "all": "Todos",
+      "recipe": "Recetas",
+      "quantity": "Inventario unitario",
+      "review": "Necesitan ajuste"
+    },
+    "title": "Rentabilidad",
+    "subtitle": "Margen unificado: recetas e inventario unitario en una sola vista.",
+    "refresh": "Actualizar",
+    "analyzeAi": "Analizar con IA",
+    "configurePolicies": "Configurar políticas",
+    "search": "Buscar producto o categoría",
+    "statusChip": "Estatus",
+    "typeChip": "Tipo",
+    "shown": "{{shown}} de {{total}}",
+    "empty": {
+      "title": "Aún no hay datos de rentabilidad",
+      "body": "Agrega recetas o productos con costo unitario para empezar a ver tu margen aquí."
+    },
+    "drift": {
+      "title_one": "{{count}} producto: el costo subió y no ajustaste el precio",
+      "title_other": "{{count}} productos: el costo subió y no ajustaste el precio"
+    },
+    "more": "+{{count}} más",
+    "kpi": {
+      "typical": "Margen típico",
+      "atRisk": "En riesgo",
+      "noPolicy": "Sin política definida",
+      "costUp": "Costo subió recientemente",
+      "typicalHint": "mediana del catálogo activo",
+      "allGood": "todo en verde",
+      "below": "margen por debajo de aceptable",
+      "covered": "catálogo cubierto",
+      "noTarget": "sin objetivo de margen",
+      "soon": "detección próximamente",
+      "stale": "precio no se ha ajustado"
+    },
+    "curve": {
+      "title": "Curva de margen del catálogo",
+      "summary": "Cada barra es un producto · {{total}} en total · mediana {{median}}%",
+      "filter": "Filtrar {{status}}",
+      "median": "mediana",
+      "margin": "margen"
+    },
+    "policy": {
+      "tabs": {
+        "category": "Por categoría",
+        "categoryDesc": "Margen objetivo por sección de tu menú",
+        "global": "Reglas globales",
+        "globalDesc": "Cálculo, redondeo y default",
+        "alerts": "Alertas",
+        "alertsDesc": "Cuándo avisarte"
+      },
+      "title": "Políticas de precios",
+      "descProduct": "Configurando {{name}}. Define el margen objetivo y cómo calcular el precio sugerido.",
+      "desc": "Define cómo se calculan los precios sugeridos y cuándo te avisamos de cambios.",
+      "below": "bajo objetivo",
+      "allAbove": "todo arriba del objetivo",
+      "computeBy": "Calcular por",
+      "vs": "Margen vs Markup",
+      "margin": "Margen",
+      "marginHelp": "ganas la mitad del precio (precio = costo × 2).",
+      "markupHelp": "subes el costo a la mitad (precio = costo × 1.5). Diferente cosa.",
+      "defaultTarget": "Margen objetivo por defecto",
+      "defaultTargetHelp": "Se aplica a categorías sin objetivo específico.",
+      "rounding": "Redondeo del precio sugerido",
+      "round": {
+        "none": "Sin redondear",
+        "ends99": "Terminar en .99",
+        "near50": "A los .50 más cercanos",
+        "whole": "Entero"
+      },
+      "costAlert": "Alerta de costo",
+      "costAlertHelp": "Te avisamos cuando el costo de un producto suba sin que ajustes el precio.",
+      "threshold": "Umbral",
+      "pctChange": "% de cambio",
+      "noPolicy": "Productos sin política",
+      "noPolicyHelp": "Aviso semanal con los productos que no tienen objetivo de margen.",
+      "belowAlert": "Margen por debajo de objetivo",
+      "belowAlertHelp": "Cuando un producto cae por debajo del objetivo de su categoría.",
+      "soon": "Próximamente:",
+      "soonBody": "guardar políticas. Estamos terminando la persistencia de objetivos por categoría y reglas globales. Por ahora puedes explorarlo en modo vista.",
+      "close": "Cerrar",
+      "button": "Política"
+    },
+    "col": {
+      "product": "Producto",
+      "type": "Tipo",
+      "price": "Precio",
+      "cost": "Costo",
+      "costPct": "Costo %",
+      "marginAmount": "Margen $",
+      "marginPct": "Margen %",
+      "status": "Estatus"
+    },
+    "confidence": {
+      "high": "Confianza alta",
+      "medium": "Confianza media",
+      "low": "Confianza baja"
+    },
+    "edit": {
+      "benchmark": "Benchmark de mercado",
+      "cached": "cache",
+      "nearby_one": "{{count}} lugar cercano",
+      "nearby_other": "{{count}} lugares cercanos",
+      "min": "Mín. est.",
+      "median": "Mediana",
+      "max": "Máx. est.",
+      "noMedian": "No se pudo estimar una mediana — producto sin comparables claros.",
+      "comparables": "Comparables: ",
+      "useSuggestion": "Usar como sugerencia",
+      "aiNote": "Estimado por IA · verifica antes de aplicar",
+      "saved": "Cambios guardados",
+      "saveFailed": "No se pudieron guardar los cambios",
+      "unknownError": "Error desconocido",
+      "subtitle": "Edita precio y margen sin salir del análisis de rentabilidad.",
+      "current": "Actual",
+      "new": "Nuevo",
+      "newPrice": "Nuevo precio",
+      "unitCost": "Costo unitario",
+      "recipeCostHelp": "El costo de una receta se calcula desde sus ingredientes. Edítalos en",
+      "recipesPath": "Inventario → Recetas",
+      "readOnly": "solo lectura",
+      "editable": "editable",
+      "suggestions": "Sugerencias de precio por margen",
+      "seeBenchmark": "Ver benchmark de mercado",
+      "compare": "Compara con negocios cercanos que venden algo parecido (IA · ~5s · advisory)",
+      "benchmarkFailed": "No se pudo generar el benchmark",
+      "tryAgain": "Intenta de nuevo en un momento.",
+      "analyzing": "Analizando lugares cercanos y comparables…",
+      "cancel": "Cancelar",
+      "save": "Guardar cambios"
+    }
   }
 }
