@@ -59,6 +59,7 @@ describe('ModernReceiptDesign · productos', () => {
     expect(screen.getByText('1x Café')).toBeInTheDocument()
     expect(screen.getByText('2x Pan')).toBeInTheDocument()
     expect(screen.getByText('+ Leche de avena')).toBeInTheDocument()
+    expect(screen.queryByText('$10.00')).not.toBeInTheDocument() // el extra ya va en los $80 del combo
     expect(screen.getAllByText('receipt.labels.unitPrice')).toHaveLength(1) // sólo el combo dice «1 × $80.00»
   })
 
