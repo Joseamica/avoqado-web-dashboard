@@ -48,9 +48,11 @@ interface AddCustomerSheetProps {
   onOpenChange: (open: boolean) => void
   onConfirm: (customer: Customer) => void
   onCreateNew: () => void
+  /** Se está asociando: el botón no se vuelve a tocar. */
+  saving?: boolean
 }
 
-export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCreateNew }: AddCustomerSheetProps) {
+export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCreateNew, saving }: AddCustomerSheetProps) {
   const { t } = useTranslation('payment')
   const { t: tCommon } = useTranslation('common')
   const [search, setSearch] = useState('')
@@ -144,10 +146,10 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
           <div className="flex-1" />
           <Button
             className="rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
-            disabled={!selected}
+            disabled={!selected || saving}
             onClick={() => selected && onConfirm(selected)}
           >
-            {t('customer.add.confirm', { defaultValue: 'Añadir cliente' })}
+            {saving ? tCommon('saving', { defaultValue: 'Guardando...' }) : t('customer.add.confirm', { defaultValue: 'Añadir cliente' })}
           </Button>
         </div>
       </DialogContent>
@@ -212,13 +214,15 @@ export function CustomerFormSheet({
   }, [open, customer])
 
   const saveMutation = useMutation({
-    mutationFn: async (_vuelta: number): Promise<Customer> => {
+    // Alta o edición viaja con el envío: al llegar la respuesta, la hoja abierta ya puede ser otra.
+    mutationFn: async (_envio: { vuelta: number; editando: boolean }): Promise<Customer> => {
       if (creado) return creado
-      const payload: Record<string, unknown> = {}
-      if (firstName.trim()) payload.firstName = firstName.trim()
-      if (lastName.trim()) payload.lastName = lastName.trim()
-      if (email.trim()) payload.email = email.trim()
-      if (phone.trim()) payload.phone = phone.trim()
+      // Un dato vaciado se manda vacío para que el SERVIDOR diga por qué no se puede (omitirlo daba «Cliente actualizado» sin
+      // cambiar nada). Lo que el cliente nunca tuvo no se manda: el SERVIDOR rechaza un nombre vacío.
+      const payload: Record<string, string> = {}
+      for (const [campo, escrito] of Object.entries({ firstName, lastName, email, phone })) {
+        if (escrito.trim() || customer?.[campo as keyof Customer]) payload[campo] = escrito.trim()
+      }
 
       // Server responses are { message, customer } — unwrap to the Customer.
       if (isEdit && customer) {
@@ -229,10 +233,10 @@ export function CustomerFormSheet({
       return (res.data?.customer ?? res.data) as Customer
     },
     // `isPending` dura hasta que `onSaved` termina: mientras se asocia, otro toque no da de alta otra ficha.
-    onSuccess: async (saved, suVuelta) => {
+    onSuccess: async (saved, { vuelta: suVuelta, editando }) => {
       queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-      if (isEdit || suVuelta === vuelta.current) {
-        if (!isEdit) setCreado(saved)
+      if (editando || suVuelta === vuelta.current) {
+        if (!editando) setCreado(saved)
         try {
           await onSaved(saved)
         } catch {
@@ -240,7 +244,7 @@ export function CustomerFormSheet({
         }
       }
       toast({
-        title: isEdit
+        title: editando
           ? t('customer.form.updated', { defaultValue: 'Cliente actualizado' })
           : t('customer.form.created', { defaultValue: 'Cliente creado' }),
       })
@@ -320,7 +324,7 @@ export function CustomerFormSheet({
           <Button
             className="rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
             disabled={!canSave || saveMutation.isPending}
-            onClick={() => saveMutation.mutate(vuelta.current)}
+            onClick={() => saveMutation.mutate({ vuelta: vuelta.current, editando: isEdit })}
           >
             {saveMutation.isPending
               ? tCommon('saving', { defaultValue: 'Guardando...' })
