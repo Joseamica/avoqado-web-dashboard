@@ -291,5 +291,6 @@
     "stockCounts": "Stock counts",
     "transfers": "Transfers",
     "pendingRestocks": "Pending restocks"
-  }
+  },
+  "searchTrigger": "Search..."
 }

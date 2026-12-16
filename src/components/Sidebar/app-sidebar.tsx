@@ -1433,7 +1433,7 @@ export function AppSidebar({
           <Search className="h-4 w-4 shrink-0" />
           {!isSidebarCollapsed && (
             <>
-              <span className="flex-1 text-left">Buscar...</span>
+              <span className="flex-1 text-left">{t('sidebar:searchTrigger')}</span>
               <kbd className="pointer-events-none inline-flex h-5 select-none items-center gap-0.5 rounded border border-sidebar-border bg-sidebar px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
                 {isMac ? '⌘' : 'Ctrl+'} K
               </kbd>

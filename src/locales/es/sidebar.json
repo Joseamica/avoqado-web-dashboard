@@ -289,5 +289,6 @@
     "stockCounts": "Conteos de inventario",
     "transfers": "Transferencias",
     "pendingRestocks": "Reabastecimientos pendientes"
-  }
+  },
+  "searchTrigger": "Buscar..."
 }
