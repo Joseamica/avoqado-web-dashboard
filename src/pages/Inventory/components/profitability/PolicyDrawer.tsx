@@ -15,6 +15,9 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   rows: DerivedRow[]
+  /** Rows still loading / failed: «Por categoría» is derived from them */
+  isLoading?: boolean
+  isError?: boolean
   /** Optional: opening the drawer focused on a single product's policy */
   focusedProduct?: DerivedRow | null
 }
@@ -27,7 +30,7 @@ const TABS: Array<{ id: Tab; labelKey: string; icon: typeof Tag; descKey: string
   { id: 'alerts', labelKey: 'profitability.policy.tabs.alerts', icon: BellRing, descKey: 'profitability.policy.tabs.alertsDesc' },
 ]
 
-export function PolicyDrawer({ open, onOpenChange, rows, focusedProduct }: Props) {
+export function PolicyDrawer({ open, onOpenChange, rows, isLoading, isError, focusedProduct }: Props) {
   const { t } = useTranslation('inventory')
   const [tab, setTab] = useState<Tab>(focusedProduct ? 'category' : 'category')
 
@@ -93,7 +96,11 @@ export function PolicyDrawer({ open, onOpenChange, rows, focusedProduct }: Props
         <p className="mt-3 text-xs text-muted-foreground">{t(TABS.find(x => x.id === tab)!.descKey)}</p>
 
         <div className="mt-5 space-y-5">
-          {tab === 'category' && (
+          {tab === 'category' && isLoading && <p className="text-sm text-muted-foreground">{t('profitability.policy.loading')}</p>}
+          {tab === 'category' && !isLoading && isError && rows.length === 0 && (
+            <p className="text-sm text-destructive">{t('profitability.policy.loadError')}</p>
+          )}
+          {tab === 'category' && !isLoading && !(isError && rows.length === 0) && (
             <ul className="space-y-2">
               {categories.map(c => {
                 const tgtPct = Math.round((targets[c.category] ?? c.targetMarginPct) * 100)

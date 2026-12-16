@@ -40,7 +40,7 @@ export default function Profitability() {
     },
     enabled: !!venueId,
   })
-  const { data, isLoading, isFetching, refetch } = listQuery
+  const { data, isLoading, isError, isFetching, refetch } = listQuery
 
   const allRows = useMemo<DerivedRow[]>(() => (data ?? []).map(apiRowToDerived), [data])
 
@@ -245,7 +245,14 @@ export default function Profitability() {
         )}
 
         {/* Policy drawer */}
-        <PolicyDrawer open={drawerOpen} onOpenChange={setDrawerOpen} rows={allRows} focusedProduct={focusedProduct} />
+        <PolicyDrawer
+          open={drawerOpen}
+          onOpenChange={setDrawerOpen}
+          rows={allRows}
+          isLoading={isLoading}
+          isError={isError}
+          focusedProduct={focusedProduct}
+        />
 
         {/* Quick price/cost edit on row click */}
         <QuickPriceEditDialog open={quickEditOpen} onOpenChange={setQuickEditOpen} row={quickEditRow} />
