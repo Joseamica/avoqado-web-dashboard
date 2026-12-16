@@ -541,12 +541,14 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                 </div>
 
                 {/* A7-R6: en negativo, como el papel, el HTML y el correo */}
-                {(totales.discount ?? 0) > 0 && (
-                  <div className="flex justify-between text-base">
-                    <span className="text-muted-foreground">{t('receipt.labels.discount')}</span>
-                    <span className="font-medium">{formatCurrency(-(totales.discount ?? 0))}</span>
-                  </div>
-                )}
+                {/* hz:a029cb6b:D28: cada descuento con su nombre, si el servidor lo mandó (ya suman `discount`) */}
+                {(totales.discount ?? 0) > 0 &&
+                  (totales.discounts ?? [{ name: t('receipt.labels.discount'), amount: totales.discount ?? 0 }]).map(d => (
+                    <div key={d.name} className="flex justify-between gap-4 text-base">
+                      <span className="min-w-0 break-words text-muted-foreground">{d.name}</span>
+                      <span className="font-medium">{formatCurrency(-d.amount)}</span>
+                    </div>
+                  ))}
 
                 {totales.serviceCharge > 0 && (
                   <div className="flex justify-between text-base">
