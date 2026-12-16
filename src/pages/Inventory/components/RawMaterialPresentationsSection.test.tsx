@@ -60,7 +60,9 @@ describe('RawMaterialPresentationsSection · empaque vacío', () => {
     fireEvent.change(campoDeTara(), { target: { value: '2.5' } })
     guardar()
     await waitFor(() => expect(setPresentations).toHaveBeenCalled())
-    expect(setPresentations.mock.calls[0][2]).toEqual([{ name: 'caja', factorToBase: 21.9, tareWeight: 2.5, isPurchase: true, isDefaultOut: false }])
+    expect(setPresentations.mock.calls[0][2]).toEqual([
+      { name: 'caja', factorToBase: 21.9, tareWeight: 2.5, isPurchase: true, isDefaultOut: false },
+    ])
   })
 
   it('insumo en kilos: dejarlo vacío lo quita (manda null)', async () => {
@@ -70,7 +72,9 @@ describe('RawMaterialPresentationsSection · empaque vacío', () => {
     fireEvent.change(campoDeTara(), { target: { value: '' } })
     guardar()
     await waitFor(() => expect(setPresentations).toHaveBeenCalled())
-    expect(setPresentations.mock.calls[0][2]).toEqual([{ name: 'caja', factorToBase: 21.9, tareWeight: null, isPurchase: true, isDefaultOut: false }])
+    expect(setPresentations.mock.calls[0][2]).toEqual([
+      { name: 'caja', factorToBase: 21.9, tareWeight: null, isPurchase: true, isDefaultOut: false },
+    ])
   })
 
   it('un empaque vacío negativo no deja guardar y dice por qué', async () => {

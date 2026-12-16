@@ -8,11 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
-import {
-  type RawMaterialPresentationInput,
-  getRawMaterialPresentations,
-  setRawMaterialPresentations,
-} from '@/services/inventory.service'
+import { type RawMaterialPresentationInput, getRawMaterialPresentations, setRawMaterialPresentations } from '@/services/inventory.service'
 import { motivoDelError } from '@/lib/motivoDelError'
 import { useUnaALaVez } from '@/pages/Organization/CelularesDePromotores/ayudantes'
 
@@ -240,9 +236,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
               </div>
               <div className="w-44">
                 {index === 0 && (
-                  <Label className="mb-1 block text-xs text-muted-foreground">
-                    {t('presentations.factorLabel', { unit: unitLabel })}
-                  </Label>
+                  <Label className="mb-1 block text-xs text-muted-foreground">{t('presentations.factorLabel', { unit: unitLabel })}</Label>
                 )}
                 <Input
                   type="number"
@@ -323,7 +317,9 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
 
       {canEdit && (lecturaLista || rows.length > 0) && (
         <div className="mt-4 flex items-center justify-between gap-4">
-          <p className="text-xs text-muted-foreground">{invalidReason ?? (enDuda ? t('presentations.noResponse') : isDirty ? t('presentations.unsaved') : '')}</p>
+          <p className="text-xs text-muted-foreground">
+            {invalidReason ?? (enDuda ? t('presentations.noResponse') : isDirty ? t('presentations.unsaved') : '')}
+          </p>
           <Button type="button" onClick={handleSave} disabled={!isDirty || Boolean(invalidReason) || bloqueada}>
             {guardando ? t('presentations.saving') : savedQuery.isFetching ? t('presentations.loading') : t('presentations.save')}
           </Button>
