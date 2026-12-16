@@ -163,7 +163,7 @@ const CASOS: Caso[] = [
     pantalla: () => enRuta('/', '/', <Profitability />),
     lecturas: [[/inventory\/profitability/, { data: [] }]],
     caida: /inventory\/profitability/,
-    cero: /Margen típico/,
+    cero: /profitability\.kpi\.typical/,
   },
   {
     nombre: 'ligas de pago',
