@@ -462,7 +462,7 @@
       "onlyConfident_one": "Only suggestions with medium or high confidence are applied ({{count}} available).",
       "onlyConfident_other": "Only suggestions with medium or high confidence are applied ({{count}} available).",
       "title": "Bulk AI benchmark",
-      "subtitle": "Compare several products against nearby restaurants. Uses tokens from the same budget as the assistant.",
+      "subtitle": "Compare several products against nearby businesses that sell something similar. Uses tokens from the same budget as the assistant.",
       "selectAll": "Select all",
       "deselectAll": "Deselect all",
       "onlyWithCost": "Only products with a cost set are included in the analysis.",
