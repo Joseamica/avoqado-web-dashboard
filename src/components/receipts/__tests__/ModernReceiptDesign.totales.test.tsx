@@ -93,6 +93,27 @@ describe('ModernReceiptDesign · totales', () => {
     ).toBe(true)
   })
 
+  it('hz:a029cb6b:D28: cada descuento sale con su nombre en vez de «Descuento»', () => {
+    const discounts = [
+      { name: 'Buen Fin', amount: 4 },
+      { name: 'Premio: Bebida + Flan', amount: 6 },
+    ]
+    render(
+      <ModernReceiptDesign
+        receipt={recibo(
+          { amount: 90, tipAmount: 0 },
+          { kind: 'COBRO', desglosado: true, subtotal: 100, discount: 10, discounts, serviceCharge: 0, addedTax: 0, tip: 0, total: 90 },
+        )}
+        showActions={false}
+      />,
+    )
+    expect(screen.getByText('Buen Fin')).toBeInTheDocument()
+    expect(screen.getByText('-$4.00')).toBeInTheDocument()
+    expect(screen.getByText('Premio: Bebida + Flan')).toBeInTheDocument()
+    expect(screen.getByText('-$6.00')).toBeInTheDocument()
+    expect(screen.queryByText('receipt.labels.discount')).not.toBeInTheDocument()
+  })
+
   it('🔴 un recibo viejo (sin totales congelados) de un cobro PARCIAL: $50 de subtotal y de total, nunca los $100 de la orden', () => {
     render(<ModernReceiptDesign receipt={recibo({ amount: 50, tipAmount: 0 })} showActions={false} />)
     expect(screen.getAllByText('$50.00').length).toBeGreaterThanOrEqual(2)

@@ -259,7 +259,8 @@
       "DEBIT_CARD": "Tarjeta de débito",
       "DIGITAL_WALLET": "Cartera digital",
       "BANK_TRANSFER": "Transferencia bancaria",
-      "CRYPTOCURRENCY": "Criptomoneda"
+      "CRYPTOCURRENCY": "Criptomoneda",
+      "OTHER": "Otro método"
     },
     "labels": {
       "receipt": "Ticket",

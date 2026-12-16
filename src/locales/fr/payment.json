@@ -160,7 +160,8 @@
       "DEBIT_CARD": "Carte de débit",
       "DIGITAL_WALLET": "Portefeuille numérique",
       "BANK_TRANSFER": "Virement bancaire",
-      "CRYPTOCURRENCY": "Cryptomonnaie"
+      "CRYPTOCURRENCY": "Cryptomonnaie",
+      "OTHER": "Autre moyen de paiement"
     },
     "labels": {
       "receipt": "Reçu",
