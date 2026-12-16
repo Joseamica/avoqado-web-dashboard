@@ -125,6 +125,19 @@ describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', 
     expect(await abrir(es.periodLock.close)).toHaveValue(MOTIVO)
   })
 
+  it('🔴 falla, escribe otro motivo en otro mes y cancela: cada mes conserva el suyo', async () => {
+    m.falla = true
+    montar()
+    const mes = document.querySelector('input[type="month"]')!
+    fireEvent.change(await abrir(es.periodLock.close), { target: { value: MOTIVO } })
+    await confirmar(es.periodLock.close)
+    fireEvent.change(mes, { target: { value: '2026-11' } })
+    fireEvent.change(await abrir(es.periodLock.close), { target: { value: 'Otro motivo' } })
+    fireEvent.click(screen.getByRole('button', { name: es.periodLock.cancel }))
+    fireEvent.change(mes, { target: { value: PERIODO } })
+    expect(await abrir(es.periodLock.close)).toHaveValue(MOTIVO)
+  })
+
   it('🔴 se cerró pero se perdió la respuesta: el motivo del cierre no pasa a la reapertura', async () => {
     m.perdida = true
     const cliente = montar()
