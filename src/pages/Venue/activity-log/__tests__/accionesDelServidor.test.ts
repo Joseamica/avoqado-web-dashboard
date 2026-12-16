@@ -50,7 +50,12 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     // `creditPack.mobile.service.ts` (hz:1f4cd856:D1) guarda `data: { vendio, vendioId, quedoASuNombre }`.
     for (const b of [es, en]) {
       const { actions, detailKeys } = (b as unknown as Bitacora).activityLog
-      for (const texto of [actions.CREDIT_PACK_SALE_DELIVERED_BY_OTHER, detailKeys.vendio, detailKeys.vendioId, detailKeys.quedoASuNombre]) {
+      for (const texto of [
+        actions.CREDIT_PACK_SALE_DELIVERED_BY_OTHER,
+        detailKeys.vendio,
+        detailKeys.vendioId,
+        detailKeys.quedoASuNombre,
+      ]) {
         expect(texto).toEqual(expect.stringMatching(/\S/))
       }
     }
