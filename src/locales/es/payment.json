@@ -857,7 +857,7 @@
   },
   "customer": {
     "form": {
-      "createdNotLinked": "El cliente ya quedó guardado. Sólo falta asociarlo a este pago.",
+      "createdNotLinked": "El cliente ya quedó guardado. Falta confirmar que quedó asociado a este pago.",
       "linkToPayment": "Asociar al pago"
     },
     "unlinkBlocked": {

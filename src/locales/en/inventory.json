@@ -421,9 +421,9 @@
   },
   "pricing": {
     "bulkApply": {
-      "noneApplied": "No prices were updated",
+      "noneApplied": "No prices were confirmed",
       "someApplied": "{{applied}} of {{total}} prices updated",
-      "pending": "Not updated: {{failed}}. They are still in the list so you can retry."
+      "pending": "Not confirmed: {{failed}}. They are still in the list so you can retry."
     },
     "title": "Pricing Analysis",
     "subtitle": "Analyze product profitability and pricing",

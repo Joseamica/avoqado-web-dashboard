@@ -79,7 +79,7 @@ const ANA = { firstName: 'Ana', phone: '5512345678' }
 const LUIS = { firstName: 'Luis', phone: '5587654321' }
 const CREADO = { title: 'Cliente creado' }
 const NO_ASOCIADO = { title: 'No se pudo asociar al cliente', description: 'Error interno', variant: 'destructive' }
-const AVISO = 'El cliente ya quedó guardado. Sólo falta asociarlo a este pago.'
+const AVISO = 'El cliente ya quedó guardado. Falta confirmar que quedó asociado a este pago.'
 const ASOCIAR = 'Asociar al pago'
 
 const nombre = () => screen.getAllByRole('textbox')[0] as HTMLInputElement
@@ -100,12 +100,13 @@ const llenar = (c: typeof ANA) => {
 }
 async function montar(conCliente = false) {
   if (conCliente) m.customer = { id: 'c9', ...ANA }
-  render(
+  const vista = render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PaymentDrawerContent paymentId="p1" onClose={() => {}} venueTimezone="America/Mexico_City" />
     </QueryClientProvider>,
   )
   if (!conCliente) await abrirAlta()
+  return vista
 }
 
 beforeEach(() => {
@@ -218,6 +219,19 @@ describe('D2 · cliente nuevo desde un pago', () => {
     tocar('Guardar')
     expect(await screen.findByRole('button', { name: 'Luis' })).toBeInTheDocument()
     expect(m.ligas).toEqual([{ url: LIGA, customerId: 'c2' }])
+  })
+
+  it('🔴 sale del pago mientras se da de alta: el alta que llega tarde no se asocia a ese pago', async () => {
+    let soltar = () => {}
+    m.esperaAlta = new Promise(r => (soltar = r))
+    const { unmount } = await montar()
+    llenar(ANA)
+    tocar('Guardar')
+    await waitFor(() => expect(m.altas).toHaveLength(1))
+    unmount()
+    await act(async () => soltar())
+    await waitFor(() => expect(m.avisos).toEqual([CREADO]))
+    expect(m.ligas).toEqual([])
   })
 
   it('regresión: editar y cerrar antes de que termine de guardar sigue refrescando el pago', async () => {

@@ -857,7 +857,7 @@
   },
   "customer": {
     "form": {
-      "createdNotLinked": "The customer is already saved. It only needs to be linked to this payment.",
+      "createdNotLinked": "The customer is already saved. We still need to confirm it was linked to this payment.",
       "linkToPayment": "Link to payment"
     },
     "unlinkBlocked": {

@@ -240,6 +240,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
         applied.forEach(id => next.add(id))
         return next
       })
+      // Sin respuesta no se sabe si alguno quedó guardado: el aviso dice «sin confirmar», no «sin actualizar».
       // Los que fallaron no entran a `appliedIds`: «Aplicar todos» reintenta sólo ésos.
       if (failed.length > 0) {
         toast({
@@ -379,7 +380,7 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
                       size="sm"
                       variant={r.confidence === 'low' ? 'ghost' : 'outline'}
                       onClick={() => applyOne(r.productId, r.medianEstimate!)}
-                      disabled={isApplying || applyAllMutation.isPending}
+                      disabled={!!applyingId || applyAllMutation.isPending}
                       className="h-8 gap-1 text-xs flex-none"
                     >
                       {isApplying ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}

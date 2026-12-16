@@ -17,6 +17,7 @@ const m = vi.hoisted(() => ({
   posts: [] as Array<{ url: string; body: any }>,
   avisos: [] as any[],
   falla: false,
+  sinRfc: false,
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: any) => void m.avisos.push(a) }) }))
@@ -28,6 +29,7 @@ vi.mock('@/api', () => ({
     post: async (url: string, body: any) => {
       m.posts.push({ url, body })
       if (m.falla) throw { response: { status: 500, data: { message: 'Error interno' } } }
+      if (m.sinRfc) return { data: { needsFiscalSetup: true, period: body.period, status: null } }
       const status = url.endsWith('/close') ? 'CLOSED' : 'OPEN'
       m.locks = [{ period: body.period, status, closedAt: '', reopenedAt: null, reason: body.reason ?? null }]
       return { data: { needsFiscalSetup: false, period: body.period, status } }
@@ -64,6 +66,7 @@ beforeEach(() => {
   m.posts = []
   m.avisos = []
   m.falla = false
+  m.sinRfc = false
 })
 
 describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', () => {
@@ -87,6 +90,25 @@ describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', 
       [true, { period: PERIODO, reason: MOTIVO }],
     ])
     expect(m.avisos[1]).toEqual({ title: listo })
+  })
+
+  it('🔴 falla y cambia de mes: el motivo del mes anterior no pasa al nuevo', async () => {
+    m.falla = true
+    montar()
+    fireEvent.change(await abrir(es.periodLock.close), { target: { value: MOTIVO } })
+    await confirmar(es.periodLock.close)
+    fireEvent.change(document.querySelector('input[type="month"]')!, { target: { value: '2026-11' } })
+    expect(await abrir(es.periodLock.close)).toHaveValue('')
+  })
+
+  it('🔴 sin RFC el SERVIDOR contesta 200 sin cerrar nada: lo dice como error y conserva el motivo', async () => {
+    m.sinRfc = true
+    montar()
+    fireEvent.change(await abrir(es.periodLock.close), { target: { value: MOTIVO } })
+    await confirmar(es.periodLock.close)
+    expect(m.avisos).toEqual([{ title: es.periodLock.toast.error, description: es.periodLock.toast.needsFiscalSetup, variant: 'destructive' }])
+    expect(es.periodLock.toast.needsFiscalSetup).toBeTruthy()
+    expect(await abrir(es.periodLock.close)).toHaveValue(MOTIVO)
   })
 
   it('camino bueno: cerrado el mes, el motivo se limpia y no pasa a la reapertura', async () => {

@@ -54,6 +54,12 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
   const isClosed = closedSet.has(period)
   const pending = closeMutation.isPending || reopenMutation.isPending
 
+  // El motivo es de ESE mes: si el cierre falló y eligen otro, no se va con él.
+  const elegirMes = (mes: string) => {
+    if (mes !== period) setReason('')
+    setPeriod(mes)
+  }
+
   const onConfirm = () => {
     const mut = isClosed ? reopenMutation : closeMutation
     // Sólo al quedar guardado: si falla, el motivo sigue escrito para reintentar.
@@ -72,7 +78,7 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">{t('periodLock.month')}</label>
-            <Input type="month" value={period} onChange={e => setPeriod(e.target.value)} className="h-10 w-44" data-tour="period-lock-month" />
+            <Input type="month" value={period} onChange={e => elegirMes(e.target.value)} className="h-10 w-44" data-tour="period-lock-month" />
           </div>
           <div className="pb-1">
             {isClosed ? (
@@ -119,7 +125,7 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
                   key={l.period}
                   variant="outline"
                   className="cursor-pointer border-amber-500/40 text-amber-600 dark:text-amber-400"
-                  onClick={() => setPeriod(l.period)}
+                  onClick={() => elegirMes(l.period)}
                   title={l.reason ?? undefined}
                 >
                   <Lock className="mr-1 h-3 w-3" />

@@ -421,9 +421,9 @@
   },
   "pricing": {
     "bulkApply": {
-      "noneApplied": "No se actualizó ningún precio",
+      "noneApplied": "No se confirmó ningún precio",
       "someApplied": "{{applied}} de {{total}} precios actualizados",
-      "pending": "Sin actualizar: {{failed}}. Siguen en la lista para que los reintentes."
+      "pending": "Sin confirmar: {{failed}}. Siguen en la lista para que los reintentes."
     },
     "title": "Análisis de Precios",
     "subtitle": "Analiza rentabilidad y precios de productos",

@@ -205,6 +205,10 @@ export function CustomerFormSheet({
       setEmail(customer?.email ?? '')
       setPhone(customer?.phone ?? '')
     }
+    // Salir del pago (Atrás del navegador) también termina la vuelta.
+    return () => {
+      vuelta.current += 1
+    }
   }, [open, customer])
 
   const saveMutation = useMutation({

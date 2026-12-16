@@ -17,6 +17,7 @@ const m = vi.hoisted(() => ({
   guardados: [] as Array<[string, number]>,
   fallan: [] as string[],
   avisos: [] as any[],
+  espera: null as null | Promise<void>,
 }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { currency: 'MXN' }, fullBasePath: '/venues/cafe' }),
@@ -33,6 +34,7 @@ vi.mock('@/api', () => ({ default: { get: async () => ({ data: { data: [] } }) }
 vi.mock('@/services/menu.service', () => ({
   updateProduct: async (_v: string, id: string, body: { price: number }) => {
     m.guardados.push([id, body.price])
+    if (m.espera) await m.espera
     if (m.fallan.includes(id)) throw new Error('Network Error')
   },
 }))
@@ -87,6 +89,7 @@ beforeEach(() => {
   m.guardados = []
   m.fallan = []
   m.avisos = []
+  m.espera = null
 })
 
 describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () => {
@@ -97,8 +100,8 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
     expect(m.avisos).toEqual([
       {
         variant: 'destructive',
-        title: 'No se actualizó ningún precio',
-        description: 'Sin actualizar: 3. Siguen en la lista para que los reintentes.',
+        title: 'No se confirmó ningún precio',
+        description: 'Sin confirmar: 3. Siguen en la lista para que los reintentes.',
       },
     ])
     expect(screen.queryByText('Aplicado')).not.toBeInTheDocument()
@@ -119,7 +122,7 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
       {
         variant: 'destructive',
         title: '2 de 3 precios actualizados',
-        description: 'Sin actualizar: 1. Siguen en la lista para que los reintentes.',
+        description: 'Sin confirmar: 1. Siguen en la lista para que los reintentes.',
       },
     ])
     expect(screen.getAllByText('Aplicado')).toHaveLength(2)
@@ -131,6 +134,18 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
     expect(m.guardados).toEqual([['b', 20]])
     await waitFor(() => expect(screen.getAllByText('Aplicado')).toHaveLength(3))
     expect(screen.queryByRole('button', { name: /Aplicar todos/ })).not.toBeInTheDocument()
+  })
+
+  it('🔴 mientras se aplica un precio, los demás «Aplicar» esperan: no queda uno en camino con «Cerrar» libre', async () => {
+    let soltar = () => {}
+    m.espera = new Promise(r => (soltar = r))
+    await analizar()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Aplicar' })[0])
+    await waitFor(() => expect(m.guardados).toHaveLength(1))
+    screen.getAllByRole('button', { name: 'Aplicar' }).forEach(b => expect(b).toBeDisabled())
+    soltar()
+    expect(await screen.findByText('Aplicado')).toBeInTheDocument()
+    screen.getAllByRole('button', { name: 'Aplicar' }).forEach(b => expect(b).toBeEnabled())
   })
 
   it('camino bueno: los tres se guardan y el aviso es el de siempre', async () => {

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { journalKeys } from '@/services/fiscal/journalEntry.service'
-import { closePeriod, getPeriodLocks, periodLockKeys, reopenPeriod, type PeriodLocksResponse } from '@/services/fiscal/periodLock.service'
+import { closePeriod, getPeriodLocks, periodLockKeys, reopenPeriod, type PeriodLockResult, type PeriodLocksResponse } from '@/services/fiscal/periodLock.service'
 
 /** Candados de periodo del venue activo. `enabled:false` desde el teaser (paywall). */
 export function usePeriodLocks(options?: { enabled?: boolean }) {
@@ -19,6 +19,12 @@ export function usePeriodLocks(options?: { enabled?: boolean }) {
   })
 }
 
+/** Sin RFC el SERVIDOR contesta 200 sin cerrar ni reabrir nada: es un error, no un «listo». */
+function exigirRfc(r: PeriodLockResult, t: (key: string) => string): PeriodLockResult {
+  if (r.needsFiscalSetup) throw new Error(t('periodLock.toast.needsFiscalSetup'))
+  return r
+}
+
 /** Cierra un periodo. Permiso accounting:manage. Invalida candados + diario (las pólizas se bloquean dentro). */
 export function useClosePeriod() {
   const { venueId } = useCurrentVenue()
@@ -27,7 +33,8 @@ export function useClosePeriod() {
   const { t } = useTranslation('reports')
 
   return useMutation({
-    mutationFn: ({ period, reason }: { period: string; reason?: string }) => closePeriod(venueId!, period, reason),
+    mutationFn: ({ period, reason }: { period: string; reason?: string }) =>
+      closePeriod(venueId!, period, reason).then(r => exigirRfc(r, t)),
     onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: periodLockKeys.all })
       queryClient.invalidateQueries({ queryKey: journalKeys.all })
@@ -47,7 +54,8 @@ export function useReopenPeriod() {
   const { t } = useTranslation('reports')
 
   return useMutation({
-    mutationFn: ({ period, reason }: { period: string; reason?: string }) => reopenPeriod(venueId!, period, reason),
+    mutationFn: ({ period, reason }: { period: string; reason?: string }) =>
+      reopenPeriod(venueId!, period, reason).then(r => exigirRfc(r, t)),
     onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: periodLockKeys.all })
       queryClient.invalidateQueries({ queryKey: journalKeys.all })
