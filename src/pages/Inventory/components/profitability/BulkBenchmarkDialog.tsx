@@ -407,13 +407,13 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
             })}
           </div>
 
-          <DialogFooter className="p-4 border-t border-border/40 flex-none bg-card flex-row justify-between sm:justify-between gap-2">
+          <DialogFooter className="p-4 border-t border-border/40 flex-none bg-card flex-col sm:flex-row sm:justify-between gap-2">
             <div className="text-xs text-muted-foreground flex-1">
               {hayMedianas && (
                 <>{t('pricing.bulkApply.onlyConfident', { count: totalAppliable })}</>
               )}
             </div>
-            <div className="flex gap-2 flex-none">
+            <div className="flex justify-end gap-2 flex-none">
               <Button variant="outline" onClick={handleClose} disabled={applyAllMutation.isPending || !!applyingId}>
                 {t('pricing.bulkApply.close')}
               </Button>
