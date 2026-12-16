@@ -27,6 +27,9 @@ interface Props {
 // Approximate token cost per benchmark — calibrated from the prompt size
 const ESTIMATED_TOKENS_PER_PRODUCT = 1500
 
+// «Aplicar todos» no mueve un precio más que esto: la sugerencia es una estimación, y un cambio grande se revisa uno por uno
+const MAX_CHANGE_APPLY_ALL = 0.3
+
 function isResult(r: BulkBenchmarkResponse['results'][number]): r is MarketBenchmarkResult {
   return 'medianEstimate' in r
 }
@@ -216,13 +219,20 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
     }
   }
 
+  /** Entra a «Aplicar todos»: hay mediana, la confianza no es baja y no mueve el precio de más. */
+  const fitsApplyAll = (r: MarketBenchmarkResult) => {
+    const price = rows.find(row => row.productId === r.productId)?.price ?? 0
+    if (r.medianEstimate === null || r.confidence === 'low' || price <= 0) return false
+    return Math.abs(r.medianEstimate / price - 1) <= MAX_CHANGE_APPLY_ALL + 1e-9 // 30 % justo entra
+  }
+
   // ── Apply all eligible suggestions in batch ──────────────────────
   const applyAllMutation = useMutation({
     mutationFn: async () => {
       if (!venueId || !response) throw new Error('venueId or response missing')
       const eligibleApplies = response.results
         .filter(isResult)
-        .filter(r => r.medianEstimate !== null && r.confidence !== 'low' && !appliedIds.has(r.productId))
+        .filter(r => fitsApplyAll(r) && !appliedIds.has(r.productId))
 
       const applied: string[] = []
       const failed: string[] = []
@@ -281,14 +291,12 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
   // ── Render results state ─────────────────────────────────────────
   if (response) {
     const results = response.results
-    // Apply-all eligibility: has median + non-low confidence + not yet applied
     const applyableAll = results
       .filter(isResult)
-      .filter(r => r.medianEstimate !== null && r.confidence !== 'low' && !appliedIds.has(r.productId))
+      .filter(r => fitsApplyAll(r) && !appliedIds.has(r.productId))
     const applyAllCount = applyableAll.length
-    const totalAppliable = results
-      .filter(isResult)
-      .filter(r => r.medianEstimate !== null && r.confidence !== 'low').length
+    const totalAppliable = results.filter(isResult).filter(fitsApplyAll).length
+    const hayMedianas = results.some(r => isResult(r) && r.medianEstimate !== null)
 
     return (
       <Dialog open={open} onOpenChange={applyAllMutation.isPending || applyingId ? undefined : handleClose}>
@@ -399,13 +407,13 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
             })}
           </div>
 
-          <DialogFooter className="p-4 border-t border-border/40 flex-none bg-card flex-row justify-between sm:justify-between gap-2">
+          <DialogFooter className="p-4 border-t border-border/40 flex-none bg-card flex-col sm:flex-row sm:justify-between gap-2">
             <div className="text-xs text-muted-foreground flex-1">
-              {totalAppliable > 0 && (
+              {hayMedianas && (
                 <>{t('pricing.bulkApply.onlyConfident', { count: totalAppliable })}</>
               )}
             </div>
-            <div className="flex gap-2 flex-none">
+            <div className="flex justify-end gap-2 flex-none">
               <Button variant="outline" onClick={handleClose} disabled={applyAllMutation.isPending || !!applyingId}>
                 {t('pricing.bulkApply.close')}
               </Button>

@@ -1,5 +1,6 @@
 /**
  * hz:e25d6dd7:D2 · «Aplicar todos»: si los guardados fallan, el aviso no dice «listo» y el reintento manda sólo los que faltan.
+ * hz:21f7a41b:D1 · y no toma las que mueven el precio más de 30 %: ésas se aplican una por una.
  * hz:e25d6dd7:D5 · los textos siguen el idioma del panel y dicen bien el singular.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -25,6 +26,7 @@ const m = vi.hoisted(() => ({
   fallan: [] as string[],
   avisos: [] as any[],
   espera: null as null | Promise<void>,
+  confianza: 'medium',
 }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { currency: 'MXN' }, fullBasePath: '/venues/cafe' }),
@@ -54,7 +56,7 @@ vi.mock('@/services/inventory.service', () => ({
             productId: id,
             productName: `Producto ${id}`,
             medianEstimate: 10 * (i + 1),
-            confidence: 'high',
+            confidence: m.confianza,
             reasoning: '',
           })),
           tokensAvailableAfter: 100,
@@ -68,12 +70,13 @@ vi.mock('@/services/inventory.service', () => ({
 
 import { BulkBenchmarkDialog } from '../BulkBenchmarkDialog'
 
+const PRECIOS = { a: 9, b: 19, c: 28 }
 const filas = ['a', 'b', 'c'].map(id => ({
   productId: id,
   name: `Producto ${id}`,
   category: null,
   type: 'QUANTITY',
-  price: 5,
+  price: PRECIOS[id as keyof typeof PRECIOS],
   cost: 1,
 })) as any[]
 
@@ -119,6 +122,8 @@ beforeEach(async () => {
   m.fallan = []
   m.avisos = []
   m.espera = null
+  m.confianza = 'medium'
+  filas.forEach(f => (f.price = PRECIOS[f.productId as keyof typeof PRECIOS]))
 })
 
 describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () => {
@@ -192,6 +197,48 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
     expect(m.guardados).toEqual(TODOS)
     expect(m.avisos).toEqual([LISTO])
     expect(screen.getAllByText('Aplicado')).toHaveLength(3)
+  })
+})
+
+describe('hz:21f7a41b:D1 · «Aplicar todos» no mueve un precio más de 30 % sin que alguien lo vea', () => {
+  const resultados = async () => {
+    abrir()
+    fireEvent.click(screen.getByText('Seleccionar todos (3)'))
+    fireEvent.click(screen.getByRole('button', { name: 'Analizar 3 productos' }))
+    await screen.findByText('Resultados del benchmark')
+    m.avisos = []
+  }
+
+  it('🔴 deja fuera el que sube y el que baja de más; cada uno conserva su «Aplicar»', async () => {
+    filas[0].price = 7 // 7 → 10: +43 %
+    filas[1].price = 40 // 40 → 20: −50 %
+    await resultados()
+    expect(screen.getAllByRole('button', { name: 'Aplicar' })).toHaveLength(3)
+    expect(screen.getByText(/cambios de hasta 30 %.*\(1 disponible\)/)).toBeInTheDocument()
+    await aplicarTodos(1)
+    expect(m.guardados).toEqual([['c', 30]])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Aplicar' })[0])
+    await waitFor(() => expect(m.guardados).toEqual([['c', 30], ['a', 10]]))
+  })
+
+  it('30 % justo sí entra', async () => {
+    filas[1].price = 20 / 1.3
+    filas[2].price = 30 / 0.7
+    await resultados()
+    expect(screen.getByRole('button', { name: 'Aplicar todos (3)' })).toBeInTheDocument()
+  })
+
+  it('un producto en $0 no entra, y sin ninguno que entre no hay «Aplicar todos» pero sí se explica', async () => {
+    filas.forEach(f => (f.price = 0))
+    await resultados()
+    expect(screen.queryByRole('button', { name: /Aplicar todos/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/\(0 disponibles\)/)).toBeInTheDocument()
+  })
+
+  it('con confianza baja tampoco entra', async () => {
+    m.confianza = 'low'
+    await resultados()
+    expect(screen.queryByRole('button', { name: /Aplicar todos/ })).not.toBeInTheDocument()
   })
 })
 
