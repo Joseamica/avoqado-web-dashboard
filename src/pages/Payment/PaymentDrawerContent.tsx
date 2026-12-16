@@ -570,10 +570,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         venueId={venueId}
         open={addCustomerOpen}
         onOpenChange={setAddCustomerOpen}
-        onConfirm={async selected => {
-          await linkCustomerMutation.mutateAsync(selected.id)
-          setAddCustomerOpen(false)
-        }}
+        saving={linkCustomerMutation.isPending}
+        // Si falla, `onError` de la mutación ya da el aviso y la hoja se queda abierta.
+        onConfirm={selected => linkCustomerMutation.mutate(selected.id, { onSuccess: () => setAddCustomerOpen(false) })}
         onCreateNew={() => {
           setAddCustomerOpen(false)
           setCustomerFormInitial(null)
