@@ -522,8 +522,16 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                                       + {(modifier.quantity ?? 1) > 1 ? `${modifier.quantity}× ` : ''}
                                       {modifier.name}
                                     </span>
-                                    {/* El extra de una pieza ya va dentro del precio del combo. */}
-                                    {!item.pieza && modifier.price != null && <span className="font-medium">{formatCurrency(modifier.price)}</span>}
+                                    {/* El extra de una pieza ya va dentro del precio del combo: se dice cuánto, sin que parezca otro cobro. */}
+                                    {item.pieza
+                                      ? (modifier.price ?? 0) > 0 && (
+                                          <span className="text-muted-foreground">
+                                            {t('receipt.labels.extraIncluded', {
+                                              price: formatCurrency((modifier.price ?? 0) * (modifier.quantity ?? 1)),
+                                            })}
+                                          </span>
+                                        )
+                                      : modifier.price != null && <span className="font-medium">{formatCurrency(modifier.price)}</span>}
                                   </div>
                                 ))}
                               </div>

@@ -277,6 +277,7 @@
       "note": "Nota: {{note}}",
       "weight": "Peso: {{weight}} kg",
       "unitPrice": "{{count}}× {{price}}",
+      "extraIncluded": "+{{price}} incluido",
       "noItems": "No se registraron productos individuales",
       "orderTotal": "Total de la venta",
       "subtotal": "Subtotal",
