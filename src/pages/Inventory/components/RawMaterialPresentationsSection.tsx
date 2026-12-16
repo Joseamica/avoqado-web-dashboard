@@ -85,6 +85,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       )
   }, [saved])
 
+  const volverALeer = () => queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
   const mutation = useMutation({
     mutationFn: (presentations: RawMaterialPresentationInput[]) =>
       setRawMaterialPresentations(
@@ -103,21 +104,24 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
             }))
           : undefined,
       ),
+    // Las dos esperan la lectura: la mutación sigue pendiente (y nada se puede escribir) hasta enseñar cómo quedaron.
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
       toast({ title: t('presentations.saved'), variant: 'default' })
+      return volverALeer()
     },
     onError: (error: any) => {
-      // Alguien más las cambió: se enseñan como quedaron y el aviso pide hacer el cambio otra vez.
-      if (error?.response?.data?.code === 'PRESENTATIONS_CHANGED')
-        queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
       toast({
         title: t('presentations.saveError'),
         description: motivoDelError(error),
         variant: 'destructive',
       })
+      // Alguien más las cambió: se enseñan como quedaron y el aviso pide hacer el cambio otra vez.
+      if (error?.response?.data?.code === 'PRESENTATIONS_CHANGED') return volverALeer()
     },
   })
+
+  // La lista que llega reemplaza lo escrito: mientras se guarda o se vuelve a leer (o si esa lectura falló) no se edita.
+  const bloqueada = !canEdit || mutation.isPending || savedQuery.isError
 
   const unitLabel = useMemo(() => t(`units.${baseUnit}`, { defaultValue: baseUnit }), [baseUnit, t])
   const porPeso = UNIDADES_DE_PESO.has(baseUnit)
@@ -176,7 +180,15 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       <div className="mb-1 flex items-center justify-between gap-4">
         <h3 className="text-base font-semibold">{t('presentations.title')}</h3>
         {canEdit && lecturaLista && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setRows(prev => [...prev, { name: '', factorToBase: undefined, tareWeight: undefined, transferPrice: undefined }])}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={bloqueada}
+            onClick={() =>
+              setRows(prev => [...prev, { name: '', factorToBase: undefined, tareWeight: undefined, transferPrice: undefined }])
+            }
+          >
             <Plus className="mr-1 h-4 w-4" />
             {t('presentations.add')}
           </Button>
@@ -201,7 +213,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                   value={row.name}
                   onChange={e => updateRow(index, { name: e.target.value })}
                   placeholder={t('presentations.namePlaceholder')}
-                  disabled={!canEdit}
+                  disabled={bloqueada}
                   className="h-11"
                 />
               </div>
@@ -222,7 +234,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                     updateRow(index, { factorToBase: raw === '' ? undefined : parseFloat(raw) })
                   }}
                   placeholder="0"
-                  disabled={!canEdit}
+                  disabled={bloqueada}
                   className="h-11"
                 />
               </div>
@@ -244,7 +256,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                     placeholder={t('presentations.tarePlaceholder')}
                     aria-label={t('presentations.tareLabel', { unit: unitLabel })}
                     data-tour="raw-material-presentation-tare"
-                    disabled={!canEdit}
+                    disabled={bloqueada}
                     className="h-11"
                   />
                 </div>
@@ -265,7 +277,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                     placeholder={t('presentations.tarePlaceholder')}
                     aria-label={t('presentations.priceLabel')}
                     data-tour="raw-material-presentation-price"
-                    disabled={!canEdit}
+                    disabled={bloqueada}
                     className="h-11"
                   />
                 </div>
@@ -276,6 +288,7 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
                   variant="ghost"
                   size="icon"
                   className="h-11 w-11 cursor-pointer text-muted-foreground hover:text-destructive"
+                  disabled={bloqueada}
                   onClick={() => setRows(prev => prev.filter((_, i) => i !== index))}
                   aria-label={t('presentations.remove')}
                 >
@@ -290,8 +303,8 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
       {canEdit && lecturaLista && (
         <div className="mt-4 flex items-center justify-between gap-4">
           <p className="text-xs text-muted-foreground">{invalidReason ?? (isDirty ? t('presentations.unsaved') : '')}</p>
-          <Button type="button" onClick={handleSave} disabled={!isDirty || Boolean(invalidReason) || mutation.isPending}>
-            {mutation.isPending ? t('presentations.saving') : t('presentations.save')}
+          <Button type="button" onClick={handleSave} disabled={!isDirty || Boolean(invalidReason) || bloqueada}>
+            {!mutation.isPending ? t('presentations.save') : savedQuery.isFetching ? t('presentations.loading') : t('presentations.saving')}
           </Button>
         </div>
       )}

@@ -172,6 +172,42 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: message }))
   })
 
+  // Codex r5 #2: la recarga pisaba lo que el gerente volvía a teclear mientras llegaba.
+  it('tras el aviso no deja escribir hasta enseñar la lista vigente', async () => {
+    getPresentations.mockResolvedValueOnce([{ ...caja('2.000000'), transferPrice: null }])
+    let llega!: (v: unknown) => void
+    getPresentations.mockReturnValueOnce(new Promise(r => (llega = r)))
+    setPresentations.mockRejectedValue({ response: { status: 409, data: { code: 'PRESENTATIONS_CHANGED', message: 'x' } } })
+    pinta('KILOGRAM', true)
+    fireEvent.change(await screen.findByDisplayValue('caja'), { target: { value: 'caja grande' } })
+    guardar()
+    await waitFor(() => expect(getPresentations).toHaveBeenCalledTimes(2))
+    expect(screen.getByDisplayValue('caja grande')).toBeDisabled()
+    expect(campoDePrecio()).toBeDisabled()
+    expect(screen.getByRole('button', { name: es.presentations.add })).toBeDisabled()
+    expect(screen.getByRole('button', { name: es.presentations.remove })).toBeDisabled()
+    expect(screen.getByRole('button', { name: es.presentations.loading })).toBeDisabled()
+    await act(async () => llega([{ ...caja('2.500000'), transferPrice: '840.00' }]))
+    await waitFor(() => expect(campoDePrecio()).toBeEnabled())
+    expect(campoDePrecio()).toHaveValue(840)
+    expect(screen.getByDisplayValue('caja')).toBeEnabled()
+  })
+
+  it('si la lista vigente no carga, se queda sin editar y ofrece reintentar', async () => {
+    getPresentations.mockResolvedValueOnce([{ ...caja('2.000000'), transferPrice: null }])
+    getPresentations.mockRejectedValueOnce(new Error('Network Error'))
+    getPresentations.mockResolvedValue([{ ...caja('2.500000'), transferPrice: '840.00' }])
+    setPresentations.mockRejectedValue({ response: { status: 409, data: { code: 'PRESENTATIONS_CHANGED', message: 'x' } } })
+    pinta('KILOGRAM', true)
+    fireEvent.change(await screen.findByDisplayValue('caja'), { target: { value: 'caja grande' } })
+    guardar()
+    const reintentar = await screen.findByRole('button', { name: /retry|Reintentar/ })
+    expect(screen.getByDisplayValue('caja grande')).toBeDisabled()
+    fireEvent.click(reintentar)
+    await waitFor(() => expect(campoDePrecio()).toHaveValue(840))
+    expect(campoDePrecio()).toBeEnabled()
+  })
+
   it.each(['-1', '600.555'])('%s no deja guardar y dice por qué', async malo => {
     getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: null }])
     pinta('PIECE', true)
