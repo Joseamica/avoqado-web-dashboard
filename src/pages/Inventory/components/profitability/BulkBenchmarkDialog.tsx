@@ -268,12 +268,10 @@ export function BulkBenchmarkDialog({ open, onOpenChange, rows }: Props) {
   })
 
   // Refresh the underlying Rentabilidad query when the dialog closes
-  // (only if at least one apply happened during this session)
   const handleClose = () => {
-    if (appliedIds.size > 0) {
-      queryClient.invalidateQueries({ queryKey: ['inventory-profitability', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-    }
+    // Siempre: un precio «sin confirmar» pudo quedar guardado.
+    queryClient.invalidateQueries({ queryKey: ['inventory-profitability', venueId] })
+    queryClient.invalidateQueries({ queryKey: ['products', venueId] })
     reset()
   }
 

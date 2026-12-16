@@ -65,8 +65,10 @@ const filas = ['a', 'b', 'c'].map(id => ({ productId: id, name: `Producto ${id}`
 
 /** Abre, analiza los tres y deja el diálogo en los resultados. */
 async function analizar() {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const releer = vi.spyOn(cliente, 'invalidateQueries')
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={cliente}>
       <MemoryRouter>
         <BulkBenchmarkDialog open onOpenChange={() => {}} rows={filas} />
       </MemoryRouter>
@@ -76,6 +78,7 @@ async function analizar() {
   fireEvent.click(screen.getByRole('button', { name: 'Analizar 3 productos' }))
   await screen.findByRole('button', { name: 'Aplicar todos (3)' })
   m.avisos = []
+  return releer
 }
 const aplicarTodos = async (n: number) => {
   fireEvent.click(screen.getByRole('button', { name: `Aplicar todos (${n})` }))
@@ -146,6 +149,14 @@ describe('D2 · precios en lote: el aviso dice lo que de verdad se guardó', () 
     soltar()
     expect(await screen.findByText('Aplicado')).toBeInTheDocument()
     screen.getAllByRole('button', { name: 'Aplicar' }).forEach(b => expect(b).toBeEnabled())
+  })
+
+  it('🔴 ninguno se confirmó: al cerrar se releen los precios, por si alguno sí quedó guardado', async () => {
+    m.fallan = ['a', 'b', 'c']
+    const releer = await analizar()
+    await aplicarTodos(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(releer).toHaveBeenCalledWith({ queryKey: ['inventory-profitability', 'v1'] })
   })
 
   it('camino bueno: los tres se guardan y el aviso es el de siempre', async () => {

@@ -41,7 +41,8 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
   const reopenMutation = useReopenPeriod()
 
   const [period, setPeriod] = useState(() => currentMonthInTz(venueTimezone))
-  const [reason, setReason] = useState('')
+  // El motivo es de UN mes y UNA acción: con otro mes, o al pasar de cerrar a reabrir, el campo sale vacío.
+  const [motivo, setMotivo] = useState({ de: '', texto: '' })
 
   const closedSet = useMemo(() => new Set((locksQuery.data?.locks ?? []).filter(l => l.status === 'CLOSED').map(l => l.period)), [locksQuery.data])
   const closedList = useMemo(
@@ -52,18 +53,14 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
     [locksQuery.data],
   )
   const isClosed = closedSet.has(period)
+  const de = `${isClosed ? 'reabrir' : 'cerrar'} ${period}`
+  const reason = motivo.de === de ? motivo.texto : ''
   const pending = closeMutation.isPending || reopenMutation.isPending
-
-  // El motivo es de ESE mes: si el cierre falló y eligen otro, no se va con él.
-  const elegirMes = (mes: string) => {
-    if (mes !== period) setReason('')
-    setPeriod(mes)
-  }
 
   const onConfirm = () => {
     const mut = isClosed ? reopenMutation : closeMutation
     // Sólo al quedar guardado: si falla, el motivo sigue escrito para reintentar.
-    mut.mutate({ period, reason: reason.trim() || undefined }, { onSuccess: () => setReason('') })
+    mut.mutate({ period, reason: reason.trim() || undefined }, { onSuccess: () => setMotivo(m => (m.de === de ? { de: '', texto: '' } : m)) })
   }
 
   return (
@@ -78,7 +75,7 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">{t('periodLock.month')}</label>
-            <Input type="month" value={period} onChange={e => elegirMes(e.target.value)} className="h-10 w-44" data-tour="period-lock-month" />
+            <Input type="month" value={period} onChange={e => setPeriod(e.target.value)} className="h-10 w-44" data-tour="period-lock-month" />
           </div>
           <div className="pb-1">
             {isClosed ? (
@@ -105,7 +102,7 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
                 </AlertDialogHeader>
                 <div className="space-y-1">
                   <label className="text-xs text-muted-foreground">{t('periodLock.reasonLabel')}</label>
-                  <Input value={reason} onChange={e => setReason(e.target.value)} placeholder={t('periodLock.reasonPh')} className="h-10" maxLength={500} />
+                  <Input value={reason} onChange={e => setMotivo({ de, texto: e.target.value })} placeholder={t('periodLock.reasonPh')} className="h-10" maxLength={500} />
                 </div>
                 <AlertDialogFooter>
                   <AlertDialogCancel>{t('periodLock.cancel')}</AlertDialogCancel>
@@ -125,7 +122,7 @@ export function PeriodLockCard({ enabled = true }: PeriodLockCardProps) {
                   key={l.period}
                   variant="outline"
                   className="cursor-pointer border-amber-500/40 text-amber-600 dark:text-amber-400"
-                  onClick={() => elegirMes(l.period)}
+                  onClick={() => setPeriod(l.period)}
                   title={l.reason ?? undefined}
                 >
                   <Lock className="mr-1 h-3 w-3" />

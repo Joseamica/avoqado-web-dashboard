@@ -18,6 +18,8 @@ const m = vi.hoisted(() => ({
   avisos: [] as any[],
   falla: false,
   sinRfc: false,
+  perdida: false,
+  espera: null as null | Promise<void>,
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: (a: any) => void m.avisos.push(a) }) }))
@@ -28,10 +30,12 @@ vi.mock('@/api', () => ({
     get: async () => ({ data: { needsFiscalSetup: false, rfc: 'XAXX010101000', locks: m.locks } }),
     post: async (url: string, body: any) => {
       m.posts.push({ url, body })
+      if (m.espera) await m.espera
       if (m.falla) throw { response: { status: 500, data: { message: 'Error interno' } } }
       if (m.sinRfc) return { data: { needsFiscalSetup: true, period: body.period, status: null } }
       const status = url.endsWith('/close') ? 'CLOSED' : 'OPEN'
       m.locks = [{ period: body.period, status, closedAt: '', reopenedAt: null, reason: body.reason ?? null }]
+      if (m.perdida) throw new Error('Network Error')
       return { data: { needsFiscalSetup: false, period: body.period, status } }
     },
   },
@@ -43,12 +47,14 @@ const PERIODO = '2026-10'
 const MOTIVO = 'Cierre mensual ya declarado'
 
 const montar = () => {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const { container } = render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={cliente}>
       <PeriodLockCard />
     </QueryClientProvider>,
   )
   fireEvent.change(container.querySelector('input[type="month"]')!, { target: { value: PERIODO } })
+  return cliente
 }
 const abrir = async (boton: string) => {
   await waitFor(() => expect(screen.getByRole('button', { name: boton })).toBeEnabled())
@@ -67,6 +73,8 @@ beforeEach(() => {
   m.avisos = []
   m.falla = false
   m.sinRfc = false
+  m.perdida = false
+  m.espera = null
 })
 
 describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', () => {
@@ -99,6 +107,31 @@ describe('D2 · el motivo del cierre de mes no se pierde si el guardado falla', 
     await confirmar(es.periodLock.close)
     fireEvent.change(document.querySelector('input[type="month"]')!, { target: { value: '2026-11' } })
     expect(await abrir(es.periodLock.close)).toHaveValue('')
+  })
+
+  it('🔴 cambia de mes mientras se guarda y falla: al volver a su mes, el motivo sigue escrito', async () => {
+    let soltar = () => {}
+    m.espera = new Promise(r => (soltar = r))
+    m.falla = true
+    montar()
+    fireEvent.change(await abrir(es.periodLock.close), { target: { value: MOTIVO } })
+    fireEvent.click(screen.getByRole('button', { name: es.periodLock.close }))
+    await waitFor(() => expect(m.posts).toHaveLength(1))
+    const mes = document.querySelector('input[type="month"]')!
+    fireEvent.change(mes, { target: { value: '2026-11' } })
+    soltar()
+    await waitFor(() => expect(m.avisos).toHaveLength(1))
+    fireEvent.change(mes, { target: { value: PERIODO } })
+    expect(await abrir(es.periodLock.close)).toHaveValue(MOTIVO)
+  })
+
+  it('🔴 se cerró pero se perdió la respuesta: el motivo del cierre no pasa a la reapertura', async () => {
+    m.perdida = true
+    const cliente = montar()
+    fireEvent.change(await abrir(es.periodLock.close), { target: { value: MOTIVO } })
+    await confirmar(es.periodLock.close)
+    await cliente.invalidateQueries()
+    expect(await abrir(es.periodLock.reopen)).toHaveValue('')
   })
 
   it('🔴 sin RFC el SERVIDOR contesta 200 sin cerrar nada: lo dice como error y conserva el motivo', async () => {
