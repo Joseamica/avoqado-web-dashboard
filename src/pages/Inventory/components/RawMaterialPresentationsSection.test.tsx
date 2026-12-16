@@ -16,7 +16,8 @@ const t = (key: string | string[], opts?: Record<string, unknown>) => {
   return raw.replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ''))
 }
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'es' } }) }))
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+const toast = vi.fn()
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 const getPresentations = vi.fn()
 const setPresentations = vi.fn()
 vi.mock('@/services/inventory.service', () => ({
@@ -138,23 +139,25 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
     expect(setPresentations.mock.calls[1][2][0].transferPrice).toBeNull()
   })
 
-  // Codex r3 F: otra persona puso el precio después de que esta ventana leyó.
-  it('lo que no se tocó no se manda: cambiar cuánto trae no borra el precio ni el empaque que otro puso', async () => {
-    getPresentations.mockResolvedValue([{ ...caja(null), transferPrice: null }])
-    pinta('KILOGRAM', true)
-    fireEvent.change(await screen.findByDisplayValue('21.9'), { target: { value: '22' } })
-    guardar()
-    await waitFor(() => expect(setPresentations).toHaveBeenCalled())
-    expect(setPresentations.mock.calls[0][2]).toEqual([{ name: 'caja', factorToBase: 22, isPurchase: true, isDefaultOut: false }])
-  })
-
-  it('al cambiarle el nombre sí viajan su precio y su empaque: con el nombre nuevo el SERVIDOR no los conoce', async () => {
-    getPresentations.mockResolvedValue([{ ...caja('2'), transferPrice: '600.00' }])
+  // Codex r3 F y r4 #2: otra persona puso el precio después de que esta ventana leyó.
+  it('manda la lista que tenía a la vista y, si otro la cambió, enseña cómo quedó y lo dice', async () => {
+    getPresentations.mockResolvedValueOnce([{ ...caja('2.000000'), transferPrice: null }])
+    getPresentations.mockResolvedValue([{ ...caja('2.500000'), transferPrice: '840.00' }])
+    const message = 'Alguien cambió las presentaciones mientras las editabas.'
+    setPresentations.mockRejectedValue({ response: { status: 409, data: { code: 'PRESENTATIONS_CHANGED', message } } })
     pinta('KILOGRAM', true)
     fireEvent.change(await screen.findByDisplayValue('caja'), { target: { value: 'caja grande' } })
     guardar()
     await waitFor(() => expect(setPresentations).toHaveBeenCalled())
-    expect(setPresentations.mock.calls[0][2][0]).toMatchObject({ name: 'caja grande', tareWeight: 2, transferPrice: 600 })
+    expect(setPresentations.mock.calls[0][2]).toEqual([
+      { name: 'caja grande', factorToBase: 21.9, tareWeight: 2, transferPrice: null, isPurchase: true, isDefaultOut: false },
+    ])
+    expect(setPresentations.mock.calls[0][3]).toEqual([
+      { name: 'caja', factorToBase: 21.9, tareWeight: 2, transferPrice: null, isPurchase: true, isDefaultOut: false },
+    ])
+    await waitFor(() => expect(campoDePrecio()).toHaveValue(840))
+    expect(screen.getByDisplayValue('caja')).toBeInTheDocument()
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: message }))
   })
 
   it.each(['-1', '600.555'])('%s no deja guardar y dice por qué', async malo => {
@@ -182,5 +185,6 @@ describe('RawMaterialPresentationsSection · precio de surtido', () => {
     guardar()
     await waitFor(() => expect(setPresentations).toHaveBeenCalled())
     expect(setPresentations.mock.calls[0][2][0]).not.toHaveProperty('transferPrice')
+    expect(setPresentations.mock.calls[0][3]).toBeUndefined()
   })
 })

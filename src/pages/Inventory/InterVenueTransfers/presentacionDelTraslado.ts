@@ -43,7 +43,7 @@ export function alElegir(nombre: string, presentaciones: RawMaterialPresentation
 }
 
 /** La presentación elegida ya no es la que se vio (otra equivalencia, otro precio, o la quitaron): hay que volver a elegirla. */
-export function cambioLoElegido(item: RenglonDelAlta, presentaciones: RawMaterialPresentation[] | undefined): boolean {
+export function cambioLoElegido(item: Partial<RenglonDelAlta>, presentaciones: RawMaterialPresentation[] | undefined): boolean {
   if (!item.presentationName || item.presentationName === EN_LA_UNIDAD || !presentaciones) return false
   const hoy = presentaciones.find(p => p.name === item.presentationName)
   return !hoy || Number(hoy.factorToBase) !== item.presentationFactor || precioDe(hoy) !== item.presentationPrice
@@ -80,7 +80,7 @@ export function presentacionesDisponibles(kind: 'dispatch' | 'receive' | 'varian
   return cuantas == null ? null : Number(cuantas)
 }
 
-export const cantidadCapturada = (item: { quantity: number; enPresentacion?: boolean }): CantidadCapturada =>
+export const cantidadCapturada = (item: { quantity?: number; enPresentacion?: boolean }): CantidadCapturada =>
   item.enPresentacion ? { presentationQuantity: item.quantity } : { quantity: item.quantity }
 
 /**

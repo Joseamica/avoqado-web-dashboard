@@ -154,8 +154,8 @@ describe('Nuevo traslado en caja o cono', () => {
   }
   const enviar = () => fireEvent.submit(document.getElementById('inter-venue-transfer-form')!)
   const elegir = async (renglon: number, nombre: string) => {
-    await waitFor(() => expect(conOpcion('caja').length).toBeGreaterThan(renglon))
-    fireEvent.change(conOpcion('caja')[renglon], { target: { value: nombre } })
+    await waitFor(() => expect(conOpcion(nombre).length).toBeGreaterThan(renglon))
+    fireEvent.change(conOpcion(nombre)[renglon], { target: { value: nombre } })
   }
 
   it('el mismo huevo a dos áreas: viajan las cajas y los conos, con la equivalencia que se vio', async () => {
@@ -243,6 +243,25 @@ describe('Nuevo traslado en caja o cono', () => {
     enviar()
     await waitFor(() => expect(red.envios).toHaveLength(1))
     expect(red.envios[0].cuerpo.items[0]).toMatchObject({ presentationName: 'caja', presentationQuantity: 1, presentationFactor: 20 })
+  })
+
+  // Codex r4 #3: si la caja se renombró o se borró, el selector seguía ofreciendo la que ya no existe.
+  it('si la caja ya no existe, dice por qué y el selector enseña las que quedaron', async () => {
+    await abrir()
+    await elegir(0, 'caja')
+    const message = '«Huevo» ya no tiene la presentación «caja». Elige otra vez en qué se surte.'
+    red.fallo = { status: 409, data: { code: 'PRESENTATION_CHANGED', message } }
+    red.respuestas['/raw-materials/huevo-c/presentations'] = [presentacion('caja grande', '25', '650.00')]
+    enviar()
+    expect(await screen.findByText(f.presentationChanged.replace('{{presentation}}', 'caja'))).toBeInTheDocument()
+    expect(red.avisos).toHaveBeenCalledWith(expect.objectContaining({ description: message }))
+    expect(creado).not.toHaveBeenCalled()
+    red.fallo = null
+    red.envios = []
+    await elegir(0, 'caja grande')
+    enviar()
+    await waitFor(() => expect(red.envios).toHaveLength(1))
+    expect(red.envios[0].cuerpo.items[0]).toMatchObject({ presentationName: 'caja grande', presentationQuantity: 1, presentationFactor: 25 })
   })
 
   it('con un SERVIDOR que todavía no surte en presentación, la pantalla queda como estaba', async () => {
@@ -455,7 +474,7 @@ describe('Surtido por área', () => {
     expect(screen.getByText(es.interVenueTransfers.detail.partialTotal)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'fechas' }))
-    await waitFor(() => expect(red.lecturas.at(-1)).toMatch(/supplied-by-area\?from=2026-12-01&to=2026-12-10$/))
+    await waitFor(() => expect(red.lecturas.slice(-1)[0]).toMatch(/supplied-by-area\?from=2026-12-01&to=2026-12-10$/))
   })
 
   // Codex r2 #10: con esa zona los días salían nulos y el SERVIDOR contestaba los últimos 30.
@@ -464,7 +483,7 @@ describe('Surtido por área', () => {
     red.respuestas = { '/supplied-by-area': { totalAmount: null, missingPrice: false, areas: [] } }
     pintar(<SurtidoPorArea />)
     fireEvent.click(screen.getByRole('button', { name: 'fechas' }))
-    await waitFor(() => expect(red.lecturas.at(-1)).toMatch(/supplied-by-area\?from=2026-12-01&to=2026-12-10$/))
+    await waitFor(() => expect(red.lecturas.slice(-1)[0]).toMatch(/supplied-by-area\?from=2026-12-01&to=2026-12-10$/))
   })
 
   it('sin salidas lo dice; si no se pudo leer, no se ve como si no hubiera', async () => {

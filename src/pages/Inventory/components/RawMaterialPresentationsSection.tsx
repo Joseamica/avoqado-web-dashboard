@@ -85,12 +85,31 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
   }, [saved])
 
   const mutation = useMutation({
-    mutationFn: (presentations: RawMaterialPresentationInput[]) => setRawMaterialPresentations(venueId, rawMaterialId, presentations),
+    mutationFn: (presentations: RawMaterialPresentationInput[]) =>
+      setRawMaterialPresentations(
+        venueId,
+        rawMaterialId,
+        presentations,
+        // Se reemplaza el conjunto COMPLETO: con lo que se leyó, el SERVIDOR sabe si otra persona lo cambió mientras tanto (Codex r3 y r4).
+        conPrecio
+          ? (saved ?? []).map(p => ({
+              name: p.name,
+              factorToBase: Number(p.factorToBase),
+              tareWeight: numeroGuardado(p.tareWeight) ?? null,
+              transferPrice: numeroGuardado(p.transferPrice) ?? null,
+              isPurchase: p.isPurchase,
+              isDefaultOut: p.isDefaultOut,
+            }))
+          : undefined,
+      ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
       toast({ title: t('presentations.saved'), variant: 'default' })
     },
     onError: (error: any) => {
+      // Alguien más las cambió: se enseñan como quedaron y el aviso pide hacer el cambio otra vez.
+      if (error?.response?.data?.code === 'PRESENTATIONS_CHANGED')
+        queryClient.invalidateQueries({ queryKey: ['raw-material-presentations', venueId, rawMaterialId] })
       toast({
         title: t('presentations.saveError'),
         description: motivoDelError(error),
@@ -139,23 +158,15 @@ export function RawMaterialPresentationsSection({ venueId, rawMaterialId, baseUn
   const handleSave = () => {
     if (invalidReason || !lecturaLista) return
     mutation.mutate(
-      rows.map(row => {
-        const name = row.name.trim()
-        // El empaque vacío y el precio sólo viajan si se cambiaron aquí: el SERVIDOR conserva lo que no viene, y mandar lo que se leyó
-        // hace rato borraría el precio que otra persona acaba de poner (Codex r3). Vacío = quitarlo.
-        const leida = saved.find(p => p.name === name)
-        const siCambio = (campo: 'tareWeight' | 'transferPrice') =>
-          leida && numeroGuardado(leida[campo]) === row[campo] ? {} : { [campo]: row[campo] ?? null }
-        return {
-          name,
-          factorToBase: row.factorToBase as number,
-          // Un insumo por pieza no lleva empaque vacío.
-          ...(porPeso ? siCambio('tareWeight') : {}),
-          ...(conPrecio ? siCambio('transferPrice') : {}),
-          isPurchase: row.isPurchase ?? false,
-          isDefaultOut: row.isDefaultOut ?? false,
-        }
-      }),
+      rows.map(row => ({
+        name: row.name.trim(),
+        factorToBase: row.factorToBase as number,
+        // Vacío = quitarlo. Un insumo por pieza no lleva empaque vacío.
+        ...(porPeso ? { tareWeight: row.tareWeight ?? null } : {}),
+        ...(conPrecio ? { transferPrice: row.transferPrice ?? null } : {}),
+        isPurchase: row.isPurchase ?? false,
+        isDefaultOut: row.isDefaultOut ?? false,
+      })),
     )
   }
 

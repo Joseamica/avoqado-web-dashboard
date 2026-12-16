@@ -1209,10 +1209,12 @@ export async function setRawMaterialPresentations(
   venueId: string,
   rawMaterialId: string,
   presentations: RawMaterialPresentationInput[],
+  /** Las que se tenían a la vista: si ya cambiaron, el SERVIDOR contesta 409 `PRESENTATIONS_CHANGED` y no guarda nada. */
+  expectedPresentations?: Required<RawMaterialPresentationInput>[],
 ): Promise<RawMaterialPresentation[]> {
   const response = await api.put<{ success: boolean; data: RawMaterialPresentation[] }>(
     `/api/v1/dashboard/venues/${venueId}/inventory/raw-materials/${rawMaterialId}/presentations`,
-    { presentations },
+    { presentations, expectedPresentations },
   )
   return response.data.data
 }

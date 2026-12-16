@@ -309,7 +309,7 @@ export function CreateTransferDialog({ open, onClose, onCreated }: Props) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => append({ ...RENGLON_VACIO, destinationArea: watchedItems.at(-1)?.destinationArea ?? '' })}
+              onClick={() => append({ ...RENGLON_VACIO, destinationArea: watchedItems[watchedItems.length - 1]?.destinationArea ?? '' })}
               disabled={!counterpartVenueId}
               data-tour="inter-venue-transfer-add-item"
             >
