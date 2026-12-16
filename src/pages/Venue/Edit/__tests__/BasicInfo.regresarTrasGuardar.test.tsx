@@ -1,7 +1,7 @@
 // hz:025bca09:D3: «Información básica» manda sólo lo que cambió respecto de lo que leyó. Entre el 200 de «Guardar» y la relectura, lo
 // leído era lo de ANTES de guardar: regresar un dato a su valor anterior no viajaba y la pantalla decía «actualizada»; y lo que se
 // escribía en ese rato lo borraba la relectura. La regla: sólo se edita sobre lo que el SERVIDOR contestó después del último «Guardar».
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -9,6 +9,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BasicInfo from '../BasicInfo'
 
 configure({ asyncUtilTimeout: 5_000 }) // con la máquina cargada, 1 s no alcanza para abrir la ficha
+
+// hz:eb913fed:D3: TanStack avisa fuera de `act`, y React pinta la ficha en dos pasos (primero se prende, luego toma lo leído): con la máquina
+// cargada, una prueba leía en medio y salía roja sin error. Dentro de `act`, cada aviso deja la pantalla ya asentada.
+notifyManager.setNotifyFunction(avisar => void act(() => avisar()))
 
 type Acciones = { onSave: () => void; onCancel: () => void; isDirty: boolean; isLoading: boolean; canEdit: boolean }
 

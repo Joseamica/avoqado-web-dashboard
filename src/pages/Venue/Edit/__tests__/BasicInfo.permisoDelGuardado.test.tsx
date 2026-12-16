@@ -1,12 +1,15 @@
 // hz:f32fb920:D6: «Editar sucursal» guarda los datos de la sucursal en PUT /venues/:id, que pide venues:manage, y los ajustes
 // operativos en PUT /venues/:id/settings, que pide venues:update. Cada parte de la pantalla se habilita con el permiso de SU ruta:
 // antes todo pedía venues:update y un puesto con sólo ese permiso veía «Guardar» y recibía 403.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import BasicInfo from '../BasicInfo'
+
+// hz:eb913fed:D3: cada aviso de TanStack deja la pantalla ya asentada (el porqué, en BasicInfo.regresarTrasGuardar.test.tsx).
+notifyManager.setNotifyFunction(avisar => void act(() => avisar()))
 
 const h = vi.hoisted(() => ({
   acciones: null as null | { onSave: () => void; canEdit: boolean },
