@@ -856,6 +856,7 @@
       "asMax": "como máximo",
       "includeTip": "Incluir propina en el reembolso",
       "includeTipOn": "El reembolso se divide proporcionalmente entre la venta y la propina del pago original.",
+      "includeTipPack": "De la venta salen hasta {{amount}}; lo demás sale de la propina.",
       "includeTipOff": "Solo se reembolsa el producto; la propina del mesero queda intacta.",
       "exceeds": "El importe excede el máximo reembolsable"
     },

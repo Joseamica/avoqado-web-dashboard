@@ -214,6 +214,27 @@ describe('IssueRefundSheet · tope sin paquete', () => {
     expect(screen.getByText('$185.00 como máximo')).toBeInTheDocument()
   })
 
+  // Codex (apps viejas): lo que pasa de la venta reembolsable sale de la propina; decir «proporcionalmente» no era cierto.
+  it('con paquete dice hasta cuánto sale de la venta y que lo demás es propina; sin paquete, el texto de siempre', async () => {
+    const user = abrir({ topeSinPaquete: 85, venta: 1785, propina: 100, maxRefundable: 1885 })
+    await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
+    expect(screen.getByText('De la venta salen hasta $85.00; lo demás sale de la propina.')).toBeInTheDocument()
+    expect(screen.queryByText(/proporcionalmente/)).not.toBeInTheDocument()
+  })
+
+  it('y en inglés también (no el texto de respaldo en español)', async () => {
+    await i18next.changeLanguage('en')
+    const user = abrir({ topeSinPaquete: 85, venta: 1785, propina: 100, maxRefundable: 1885 })
+    await user.click(screen.getByRole('button', { name: 'Refund by amount' }))
+    expect(screen.getByText('Up to $85.00 comes from the sale; the rest comes from the tip.')).toBeInTheDocument()
+  })
+
+  it('una venta con propina y sin paquete conserva «se divide proporcionalmente»', async () => {
+    const user = abrir({ items: [SHAKE], venta: 1785, propina: 100, maxRefundable: 1885 })
+    await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
+    expect(screen.getByText(/se divide proporcionalmente/)).toBeInTheDocument()
+  })
+
   it('mientras el tope se lee: lo dice, no enseña máximo y «Reembolsar» queda apagado', async () => {
     const user = abrir({ topeSinLeer: 'cargando' })
     await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))

@@ -128,12 +128,11 @@ export function IssueRefundSheet({
   const [includeTip, setIncludeTip] = useState(true)
   // «Por importe» topa en lo que sale SIN tocar el dinero del paquete: la venta que queda (hasta el tope del paquete) más, con la casilla
   // marcada, la propina que queda (el servidor manda a la propina lo que pase de la venta). El tope del folio es sólo de venta.
-  const topeConPropina = (tope: number) =>
-    Math.min(
-      maxRefundable,
-      Math.min(remainingSaleAmount, Math.max(0, tope)) + (includeTip && paymentTipAmount > 0 ? remainingTipAmount : 0),
-    )
-  const maxPorImporte = conPaquete && topeSinPaquete != null ? topeConPropina(topeSinPaquete) : maxRefundable
+  const ventaSinPaquete = conPaquete && topeSinPaquete != null ? Math.min(remainingSaleAmount, Math.max(0, topeSinPaquete)) : undefined
+  const maxPorImporte =
+    ventaSinPaquete === undefined
+      ? maxRefundable
+      : Math.min(maxRefundable, ventaSinPaquete + (includeTip && paymentTipAmount > 0 ? remainingTipAmount : 0))
   const sinTope = conPaquete && topeSinLeer !== undefined
   // Casilla «Incluir propina» del reembolso POR ARTÍCULOS. null = el cajero aún no la tocó (manda el
   // valor por defecto); true/false = su elección, que se respeta hasta cerrar la hoja.
@@ -473,6 +472,7 @@ export function IssueRefundSheet({
               amountStr={amountStr}
               onAmountChange={setAmountStr}
               maxRefundable={maxPorImporte}
+              ventaSinPaquete={ventaSinPaquete}
               methodLabel={methodLabel}
               reason={reason}
               onReasonChange={setReason}
@@ -845,6 +845,7 @@ function ConfirmBody({
 
 function AmountBody({
   sinMaximo,
+  ventaSinPaquete,
   amountStr,
   onAmountChange,
   maxRefundable,
@@ -860,6 +861,8 @@ function AmountBody({
 }: {
   /** El tope del paquete aún no se sabe: no se enseña un máximo que no es. */
   sinMaximo?: boolean
+  /** Con paquete: lo más que sale de la venta. Lo que pase de ahí el servidor lo toma de la propina, y la casilla lo dice. */
+  ventaSinPaquete?: number
   amountStr: string
   onAmountChange: (s: string) => void
   maxRefundable: number
@@ -945,7 +948,12 @@ function AmountBody({
               {t('refund.amount.includeTip', { defaultValue: 'Incluir propina en el reembolso' })}
             </div>
             <div className="text-xs text-muted-foreground mt-0.5">
-              {includeTip
+              {includeTip && ventaSinPaquete !== undefined
+                ? t('refund.amount.includeTipPack', {
+                    amount: Currency(ventaSinPaquete),
+                    defaultValue: 'De la venta salen hasta {{amount}}; lo demás sale de la propina.',
+                  })
+                : includeTip
                 ? t('refund.amount.includeTipOn', {
                     defaultValue:
                       'El reembolso se divide proporcionalmente entre la venta y la propina del pago original.',

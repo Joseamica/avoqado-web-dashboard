@@ -857,6 +857,7 @@
       "selectReason": "Select a reason",
       "includeTip": "Include tip in the refund",
       "includeTipOn": "The refund is split proportionally between the sale and the original payment's tip.",
+      "includeTipPack": "Up to {{amount}} comes from the sale; the rest comes from the tip.",
       "includeTipOff": "Only the product is refunded; the server's tip stays untouched.",
       "exceeds": "The amount exceeds the maximum refundable"
     },
