@@ -713,7 +713,10 @@ export default function BasicInfo() {
     formRef.current.handleSubmit(enviar.current, onInvalid)()
   }, [toast])
 
+  // «Cancelar» vuelve a montar el campo de dirección: así suelta la sugerencia que Google todavía no contesta.
+  const [cancelaciones, setCancelaciones] = useState(0)
   const handleCancel = useCallback(() => {
+    setCancelaciones(n => n + 1)
     formRef.current.reset()
   }, [])
 
@@ -1033,6 +1036,7 @@ export default function BasicInfo() {
                           <FormLabel>{t('edit.labels.address')}</FormLabel>
                           <FormControl>
                             <AddressAutocomplete
+                              key={cancelaciones}
                               value={field.value}
                               // hz:25800c00:D1: lo tecleado sin elegir una sugerencia también es la dirección. La ciudad, el CP y las
                               // coordenadas se quedan como están, igual que al corregir la ciudad a mano.
@@ -1138,7 +1142,7 @@ export default function BasicInfo() {
                         <FormItem>
                           <FormLabel>{t('edit.labels.timezone', { defaultValue: 'Zona horaria' })}</FormLabel>
                           <FormControl>
-                            <TimezoneCombobox value={field.value} onValueChange={field.onChange} disabled={!canManage} />
+                            <TimezoneCombobox value={field.value} onValueChange={field.onChange} disabled={!canManage || buscandoDireccion} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
