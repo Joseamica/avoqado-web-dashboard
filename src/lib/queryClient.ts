@@ -14,8 +14,9 @@ export function crearQueryClient() {
     defaultOptions: { mutations: { networkMode: 'always' } },
     mutationCache: new MutationCache({
       // Para el guardado que no trae su propio aviso de error (p. ej. el orden del menú): sin esto fallaría callado.
-      onError: (_error, _variables, _context, mutation) => {
-        if (onlineManager.isOnline() || mutation.options.onError) return
+      // Sólo si de verdad no hubo respuesta: un rechazo del servidor no es falta de internet aunque la red se caiga justo después.
+      onError: (error, _variables, _context, mutation) => {
+        if (onlineManager.isOnline() || (error as { response?: unknown } | null)?.response || mutation.options.onError) return
         toast({ title: i18n.t('errors.offline'), description: i18n.t('errors.offlineDescription'), variant: 'destructive' })
       },
     }),

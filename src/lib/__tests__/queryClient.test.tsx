@@ -52,6 +52,13 @@ describe('guardar sin internet', () => {
     expect(m.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ variant: 'destructive' }))
   })
 
+  it('un rechazo del servidor no se anuncia como falta de internet aunque la red se caiga justo después', async () => {
+    const { result } = montar(() => useMutation({ mutationFn: () => Promise.reject({ response: { status: 409 } }) }))
+    act(() => result.current.mutate())
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(m.toast).not.toHaveBeenCalled()
+  })
+
   it('con internet, un error sin mensaje sigue como antes', async () => {
     onlineManager.setOnline(true)
     const { result } = montar(() => useMutation({ mutationFn: () => Promise.reject(new Error('500')) }))

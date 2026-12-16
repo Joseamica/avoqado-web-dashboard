@@ -404,6 +404,25 @@ describe('CopyDesignDialog', () => {
     )
   })
 
+  // hz:f12ba928:D1 (Codex r1 #3)
+  it('🔴 la red se cae al copiar y sigue caída: no se queda en «Revisando…», dice cuáles no se pudieron revisar', async () => {
+    servidorConMemoria()
+    vi.mocked(copyCustomerDisplay).mockImplementation(async () => {
+      onlineManager.setOnline(false)
+      throw new Error('Network Error')
+    })
+    vi.mocked(getCustomerDisplay).mockRejectedValue(new Error('Network Error'))
+    try {
+      const user = userEvent.setup()
+      pintar()
+      await elegirBarraYCaja2(user)
+      await confirmar(user, 2)
+      expect(await screen.findByText(/copy\.uncertainUnchecked/)).toBeInTheDocument()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('🔴 409 del REINTENTO automático (la 1ª copia pudo aplicarse): es incierto, no «alguien más cambió»; se reconcilia y se ve lo aplicado', async () => {
     const server = servidorConMemoria()
     vi.mocked(copyCustomerDisplay).mockImplementation(async (_v, _origen, destinos) => {
