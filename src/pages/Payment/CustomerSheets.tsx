@@ -136,16 +136,15 @@ export function AddCustomerSheet({ venueId, open, onOpenChange, onConfirm, onCre
         </div>
 
         {/* Footer */}
-        <div className="flex items-center gap-3 px-6 py-4 border-t border-border/60">
+        <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-t border-border/60">
           <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
           <Button variant="secondary" className="rounded-full" onClick={onCreateNew}>
             {t('customer.add.createNew', { defaultValue: 'Crear nuevo cliente' })}
           </Button>
-          <div className="flex-1" />
           <Button
-            className="rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
+            className="ml-auto rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
             disabled={!selected || saving}
             onClick={() => selected && onConfirm(selected)}
           >
@@ -308,7 +307,7 @@ export function CustomerFormSheet({
         </fieldset>
 
         {/* Footer */}
-        <div className="flex items-center gap-3 px-6 py-4 border-t border-border/60">
+        <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-t border-border/60">
           <Button variant="secondary" className="rounded-full" onClick={() => onOpenChange(false)}>
             {tCommon('cancel', { defaultValue: 'Cancelar' })}
           </Button>
@@ -320,9 +319,8 @@ export function CustomerFormSheet({
           {isEdit && !onRemoveFromTransaction && removeFromTransactionBlockedReason && (
             <p className="text-xs text-muted-foreground max-w-xs">{removeFromTransactionBlockedReason}</p>
           )}
-          <div className="flex-1" />
           <Button
-            className="rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
+            className="ml-auto rounded-full px-6 bg-foreground text-background hover:bg-foreground/90"
             disabled={!canSave || saveMutation.isPending}
             onClick={() => saveMutation.mutate({ vuelta: vuelta.current, editando: isEdit })}
           >
