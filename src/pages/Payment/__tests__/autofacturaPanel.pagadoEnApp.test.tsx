@@ -4,7 +4,7 @@
  * preguntar, para que el aviso diga la forma con la que de verdad va a salir.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const get = vi.hoisted(() => vi.fn())
@@ -43,5 +43,26 @@ describe('AutofacturaPanel — forma de pago de un pedido de app', () => {
     mount()
     fireEvent.click(await screen.findByText('autofactura.cta.button'))
     expect(await screen.findByText('autofactura.pagadoEnApp.intermediario')).toBeInTheDocument()
+  })
+
+  it('🔴 Codex código r2 #4 · mientras vuelve a preguntar no enseña la forma vieja ni deja generar la factura', async () => {
+    let contestar!: (v: unknown) => void
+    get.mockResolvedValueOnce(estado('31')).mockReturnValueOnce(new Promise(res => (contestar = res)))
+    mount()
+    fireEvent.click(await screen.findByText('autofactura.cta.button'))
+    expect(screen.queryByText('autofactura.pagadoEnApp.intermediario')).not.toBeInTheDocument()
+    expect(screen.getByText('autofactura.dialog.submit').closest('button')).toBeDisabled()
+    await act(async () => contestar(estado('28')))
+    expect(await screen.findByText('autofactura.pagadoEnApp.tarjeta')).toBeInTheDocument()
+    expect(screen.getByText('autofactura.dialog.submit').closest('button')).toBeEnabled()
+  })
+
+  it('🔴 Codex código r2 #5 · si falla esa segunda consulta, el formulario no desaparece', async () => {
+    get.mockResolvedValueOnce(estado('31')).mockRejectedValue(new Error('red'))
+    mount()
+    fireEvent.click(await screen.findByText('autofactura.cta.button'))
+    // La consulta reintenta una vez (retry: 1, ~1 s): se espera a que se rinda.
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3), { timeout: 3000 })
+    await waitFor(() => expect(screen.getByText('autofactura.dialog.submit').closest('button')).toBeEnabled())
   })
 })

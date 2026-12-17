@@ -122,6 +122,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     data: statusData,
     isLoading: isStatusLoading,
     isError: isStatusError,
+    isFetching: isStatusFetching,
     refetch: refetchStatus,
   } = useQuery({
     queryKey: ['public-cfdi-status', accessKey],
@@ -227,6 +228,8 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
   })
 
   const onSubmit = (values: AutofacturaReceptorFormValues) => {
+    // hz:9509ef76:D2 (Codex código r2 #4): mientras se vuelve a preguntar la forma de pago, el aviso de arriba puede ser el viejo.
+    if (isStatusFetching) return
     setResult(prev => (prev.kind === 'validation' ? { kind: 'idle' } : prev))
     // Clear any inline server errors from a previous attempt so stale hints don't linger.
     form.clearErrors(['rfc', 'razonSocial', 'codigoPostal', 'regimenFiscal', 'usoCfdi'])
@@ -424,8 +427,9 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     )
   }
 
-  // If the status GET itself failed, stay silent rather than block the receipt.
-  if (isStatusError) return null
+  // If the status GET itself failed, stay silent rather than block the receipt. A failed background refresh keeps what was
+  // already shown (hz:9509ef76:D2, Codex código r2 #5): the customer may be halfway through the form.
+  if (isStatusError && !statusData) return null
 
   // ── C2-pulido · G1: la factura de la venta quedó EN DUDA en el PAC (pudo haberla timbrado) → una ESPERA, no el formulario ──
   // Mismo texto que el 409 `TIMBRE_EN_DUDA` del POST. Cuando se confirma timbrada, el GET la enseña para descargar (arriba).
@@ -490,7 +494,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
             <DialogDescription>{t('autofactura.dialog.subtitle')}</DialogDescription>
           </DialogHeader>
 
-          {statusData?.pagadoEnApp && (
+          {statusData?.pagadoEnApp && !isStatusFetching && (
             <div className="rounded-2xl border border-input bg-muted/40 p-4 text-sm" data-tour="autofactura-pagado-en-app">
               {statusData.pagadoEnApp.clave === '31'
                 ? t('autofactura.pagadoEnApp.intermediario', { app: statusData.pagadoEnApp.app })
@@ -530,7 +534,13 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <ReceptorFields form={form} emailRequired />
-              <Button type="submit" size="lg" className="h-12 w-full" disabled={mutation.isPending} data-tour="autofactura-submit">
+              <Button
+                type="submit"
+                size="lg"
+                className="h-12 w-full"
+                disabled={mutation.isPending || isStatusFetching}
+                data-tour="autofactura-submit"
+              >
                 {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t('autofactura.dialog.submit')}
               </Button>

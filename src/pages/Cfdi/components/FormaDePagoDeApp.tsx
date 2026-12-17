@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { useAccess } from '@/hooks/use-access'
-import { useCambiarFormaDePago, useFormaDePagoDeApp } from '@/hooks/use-cfdi'
+import { useCambiarFormaDePago, useFormaDePagoDeApp, useGuardandoFormaDePago } from '@/hooks/use-cfdi'
 import { useToast } from '@/hooks/use-toast'
 import type { ClaveComprobable } from '@/services/cfdi.service'
 import { textoDelServidor } from '@/utils/apiError'
@@ -22,10 +22,13 @@ const CLAVES: ClaveComprobable[] = ['28', '04', '31']
 export function FormaDePagoDeApp({
   orderId,
   open,
+  bloqueado = false,
   onOcupado,
 }: {
   orderId: string | null | undefined
   open: boolean
+  /** Codex código r2 #1: mientras el diálogo emite o confirma el IVA, no se abre el cambio (la factura ya va con la forma de antes). */
+  bloqueado?: boolean
   /** Codex código r1 #1: mientras el cambio está abierto o guardándose, el diálogo no deja emitir (saldría con la forma de antes). */
   onOcupado?: (ocupado: boolean) => void
 }) {
@@ -34,12 +37,14 @@ export function FormaDePagoDeApp({
   const { toast } = useToast()
   const consulta = useFormaDePagoDeApp(orderId ?? undefined, { enabled: open })
   const cambiar = useCambiarFormaDePago(orderId ?? undefined)
+  // Codex código r2 #1: el guardado sigue aunque se cierre el diálogo; al volver a abrirlo, «Emitir» espera a que termine.
+  const guardando = useGuardandoFormaDePago(orderId ?? undefined)
   const [editando, setEditando] = useState(false)
   const [clave, setClave] = useState<ClaveComprobable>('28')
   const [nota, setNota] = useState('')
   const [error, setError] = useState<string | null>(null)
   // Codex código r1 #3: la forma que se VIO al tocar «Cambiar». Si otra pantalla la cambia y la consulta se refresca sola, el servidor
-  // debe comparar contra ésta (y contestar «alguien más la cambió»), no contra la nueva.
+  // debe comparar contra ésta (y contestar «alguien más la cambió»), no contra la nueva. Tras ese aviso (r2 #3) vale la que ya se ve.
   const [desde, setDesde] = useState<string | null>(null)
   // Doble clic: el segundo toque llega antes de que React pinte el botón apagado.
   const enviando = useRef(false)
@@ -50,31 +55,36 @@ export function FormaDePagoDeApp({
     setError(null)
   }, [open, orderId])
 
-  const ocupado = editando || cambiar.isPending
+  const ocupado = editando || guardando
   useEffect(() => {
     onOcupado?.(ocupado)
     return () => onOcupado?.(false)
   }, [ocupado, onOcupado])
 
-  const forma = consulta.isError ? null : consulta.data
+  // Codex código r2 #2: si falla un refresco se queda lo último que se vio (con «Cancelar»); sin nada, no se pinta.
+  const forma = consulta.data
   if (!forma) return null
 
   const nombre = (c: string) => (CLAVES.includes(c as ClaveComprobable) ? t(`formaDePagoApp.claves.${c}`) : c)
   const notaLista = nota.trim().length >= 5
 
   const guardar = () => {
-    if (enviando.current || !notaLista || clave === forma.clave || desde === null) return
+    if (enviando.current || !notaLista || clave === forma.clave) return
     enviando.current = true
     setError(null)
     cambiar.mutate(
-      { clave, anterior: desde, nota: nota.trim() },
+      { clave, anterior: desde ?? forma.clave, nota: nota.trim() },
       {
         onSuccess: () => {
           toast({ title: t('formaDePagoApp.saved', { forma: `${clave} · ${nombre(clave)}` }) })
           setEditando(false)
           setNota('')
         },
-        onError: (err: any) => setError(textoDelServidor(err) ?? t('formaDePagoApp.error')),
+        onError: (err: any) => {
+          setError(textoDelServidor(err) ?? t('formaDePagoApp.error'))
+          // Codex código r2 #3: ya se le dijo que otra pantalla la cambió y arriba sale la de ahora: el siguiente «Guardar» parte de ésa.
+          if (err?.response?.data?.code === 'CAMBIO_EN_OTRA_PANTALLA') setDesde(null)
+        },
         onSettled: () => {
           enviando.current = false
         },
@@ -93,15 +103,18 @@ export function FormaDePagoDeApp({
       </p>
       {forma.clave === '31' && <p className="text-muted-foreground">{t('formaDePagoApp.explain', { app: forma.app })}</p>}
 
+      {!editando && guardando && <p className="text-xs text-muted-foreground">{t('formaDePagoApp.saving')}</p>}
       {!editando &&
         (can('cfdi:configure') ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
+            disabled={bloqueado || guardando}
             onClick={() => {
               setClave(forma.clave === '28' ? '04' : '28')
               setDesde(forma.clave)
+              setError(null)
               setEditando(true)
             }}
             data-tour="cfdi-forma-de-pago-app-cambiar"
@@ -145,7 +158,7 @@ export function FormaDePagoDeApp({
             <Button
               type="button"
               variant="ghost"
-              disabled={cambiar.isPending}
+              disabled={guardando}
               onClick={() => {
                 setEditando(false)
                 setError(null)
@@ -156,10 +169,10 @@ export function FormaDePagoDeApp({
             <Button
               type="button"
               onClick={guardar}
-              disabled={cambiar.isPending || !notaLista || clave === forma.clave}
+              disabled={guardando || !notaLista || clave === forma.clave || (desde === null && consulta.isFetching)}
               data-tour="cfdi-forma-de-pago-app-guardar"
             >
-              {cambiar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {guardando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('formaDePagoApp.save')}
             </Button>
           </div>

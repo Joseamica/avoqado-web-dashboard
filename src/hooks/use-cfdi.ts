@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   hashKey,
   useInfiniteQuery,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -118,9 +119,16 @@ export function useCambiarFormaDePago(orderId: string | undefined) {
   const { venueId } = useCurrentVenue()
   const queryClient = useQueryClient()
   return useMutation<{ ok: true; clave: ClaveComprobable }, any, { clave: ClaveComprobable; anterior: string; nota: string }>({
+    mutationKey: ['cfdi-cambiar-forma', venueId, orderId],
     mutationFn: body => cfdiService.cambiarFormaDePago(venueId!, orderId!, body),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['cfdi-forma-de-pago-app', venueId, orderId] }),
   })
+}
+
+/** Codex código r2 #1: ¿se está guardando la forma de ESTA venta? Lo ve también un diálogo cerrado y vuelto a abrir a media petición. */
+export function useGuardandoFormaDePago(orderId: string | undefined) {
+  const { venueId } = useCurrentVenue()
+  return useIsMutating({ mutationKey: ['cfdi-cambiar-forma', venueId, orderId] }) > 0
 }
 
 /** Create or update an emisor. Pass `emisorId` to update, omit to create. */

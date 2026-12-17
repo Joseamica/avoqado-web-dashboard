@@ -14,12 +14,19 @@ const traducir = (key: string, opts?: Record<string, unknown>) => {
 }
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: traducir, i18n: { language: 'es' } }) }))
 
-const estado = { data: null as null | { app: string; clave: string }, permisos: new Set<string>() }
+const estado = {
+  data: null as null | { app: string; clave: string },
+  permisos: new Set<string>(),
+  isError: false,
+  isFetching: false,
+  guardando: false,
+}
 const mutate = vi.fn()
 const toast = vi.fn()
 vi.mock('@/hooks/use-cfdi', () => ({
-  useFormaDePagoDeApp: () => ({ data: estado.data, isError: false }),
+  useFormaDePagoDeApp: () => ({ data: estado.data, isError: estado.isError, isFetching: estado.isFetching }),
   useCambiarFormaDePago: () => ({ mutate, isPending: false }),
+  useGuardandoFormaDePago: () => estado.guardando,
 }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => estado.permisos.has(p) }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
@@ -34,6 +41,9 @@ describe('FormaDePagoDeApp', () => {
   beforeEach(() => {
     estado.data = { app: 'Uber Eats', clave: '31' }
     estado.permisos = new Set(['cfdi:configure'])
+    estado.isError = false
+    estado.isFetching = false
+    estado.guardando = false
     mutate.mockReset()
     toast.mockReset()
   })
@@ -126,5 +136,51 @@ describe('FormaDePagoDeApp', () => {
     expect(screen.getByText(es.formaDePagoApp.finishFirst)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: es.formaDePagoApp.cancel }))
     expect(onOcupado).toHaveBeenLastCalledWith(false)
+  })
+
+  it('🔴 Codex código r2 #1 · cerrado y vuelto a abrir a media petición: sigue ocupado, sin «Cambiar», y dice que guarda', () => {
+    estado.guardando = true // el guardado del diálogo anterior todavía no contesta
+    const onOcupado = vi.fn()
+    render(<FormaDePagoDeApp orderId="o1" open onOcupado={onOcupado} />)
+    expect(onOcupado).toHaveBeenLastCalledWith(true)
+    expect(screen.getByRole('button', { name: es.formaDePagoApp.change })).toBeDisabled()
+    expect(screen.getByText(es.formaDePagoApp.saving)).toBeInTheDocument()
+  })
+
+  it('🔴 Codex código r2 #1 · mientras el diálogo emite o confirma el IVA, «Cambiar» está apagado', () => {
+    render(<FormaDePagoDeApp orderId="o1" open bloqueado />)
+    expect(screen.getByRole('button', { name: es.formaDePagoApp.change })).toBeDisabled()
+  })
+
+  it('🔴 Codex código r2 #2 · si falla un refresco con el cambio abierto, el recuadro y «Cancelar» se quedan', () => {
+    const onOcupado = vi.fn()
+    const { rerender } = render(<FormaDePagoDeApp orderId="o1" open onOcupado={onOcupado} />)
+    abrirEditor()
+    estado.isError = true // TanStack conserva lo último que se leyó
+    rerender(<FormaDePagoDeApp orderId="o1" open onOcupado={onOcupado} />)
+    fireEvent.click(screen.getByRole('button', { name: es.formaDePagoApp.cancel }))
+    expect(onOcupado).toHaveBeenLastCalledWith(false)
+  })
+
+  it('🔴 Codex código r2 #3 · tras «alguien más la cambió», el siguiente «Guardar» parte de la que ya se ve', () => {
+    mutate.mockImplementationOnce((_v: unknown, opts: any) => {
+      opts.onError({ response: { status: 409, data: { code: 'CAMBIO_EN_OTRA_PANTALLA', error: 'Alguien más cambió la forma de pago.' } } })
+      opts.onSettled()
+    })
+    const { rerender } = render(<FormaDePagoDeApp orderId="o1" open />)
+    abrirEditor()
+    escribirNota('Recibo de la app, débito')
+    // Mientras llega la de ahora, no deja repetir el mismo 409.
+    estado.isFetching = true
+    fireEvent.click(guardar())
+    expect(screen.getByRole('alert')).toHaveTextContent('Alguien más cambió')
+    rerender(<FormaDePagoDeApp orderId="o1" open />)
+    expect(guardar()).toBeDisabled()
+    estado.isFetching = false
+    estado.data = { app: 'Uber Eats', clave: '04' }
+    rerender(<FormaDePagoDeApp orderId="o1" open />)
+    fireEvent.click(guardar())
+    expect(mutate).toHaveBeenCalledTimes(2)
+    expect(mutate.mock.calls[1][0]).toMatchObject({ clave: '28', anterior: '04' })
   })
 })

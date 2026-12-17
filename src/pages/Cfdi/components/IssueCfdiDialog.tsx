@@ -432,7 +432,12 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
         ) : (
           <>
             {/* hz:9509ef76:D2: si la cobró Rappi, Uber Eats o DiDi Food, con qué forma sale y «Cambiar» con el comprobante del cliente. */}
-            <FormaDePagoDeApp orderId={orderId} open={open} onOcupado={setFormaOcupada} />
+            <FormaDePagoDeApp
+              orderId={orderId}
+              open={open}
+              bloqueado={issueMutation.isPending || confirmMutation.isPending}
+              onOcupado={setFormaOcupada}
+            />
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <ReceptorFields form={form} />

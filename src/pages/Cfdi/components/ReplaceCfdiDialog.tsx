@@ -157,7 +157,9 @@ export function ReplaceCfdiDialog({ cfdi, onOpenChange }: ReplaceCfdiDialogProps
               </div>
 
               {/* hz:9509ef76:D2: la corregida sale con la forma de HOY de la venta; al terminar una ya timbrada no se ofrece cambiarla. */}
-              {!yaTimbrada && !cfdi?.isGlobal && <FormaDePagoDeApp orderId={cfdi?.orderId} open={!!cfdi} onOcupado={setFormaOcupada} />}
+              {!yaTimbrada && !cfdi?.isGlobal && (
+                <FormaDePagoDeApp orderId={cfdi?.orderId} open={!!cfdi} bloqueado={replaceMutation.isPending} onOcupado={setFormaOcupada} />
+              )}
 
               {!yaTimbrada && (
                 <div className="space-y-1">
