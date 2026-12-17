@@ -32,7 +32,7 @@ import {
  */
 
 /** SAT c_FormaPago options offered in the form. '' = not individually invoiceable. */
-const SAT_OPTIONS = ['04', '28', '05', '08', '03', '02', '06', '29', '31'] as const
+const SAT_OPTIONS = ['01', '04', '28', '05', '08', '03', '02', '06', '29', '31'] as const
 
 /**
  * hz:e1c9f36f:D4: la app le cobra al cliente por el negocio y no dice cómo ⇒ 31 «Intermediario de pagos» (RMF 2.7.1.37). Si el dinero entra al

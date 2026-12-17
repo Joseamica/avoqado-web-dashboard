@@ -133,8 +133,8 @@ describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
     await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledTimes(2))
   })
 
-  it('se puede elegir tarjeta de crédito y de débito (la terminal de un banco)', async () => {
+  it('se puede elegir tarjeta de crédito y de débito (la terminal de un banco) y efectivo («Rappi efectivo»)', async () => {
     const sat = await abrir('newButton')
-    expect([...sat.options].map(o => o.value)).toEqual(expect.arrayContaining(['04', '28', '31']))
+    expect([...sat.options].map(o => o.value)).toEqual(expect.arrayContaining(['01', '04', '28', '31']))
   })
 })
