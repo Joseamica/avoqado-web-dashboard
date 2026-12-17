@@ -114,6 +114,14 @@ describe('PaymentDrawerContent · cargos de un pedido de app', () => {
     expect(importeDe('Total')).toBe('$153.00')
   })
 
+  it('🔴 Codex r3 #1: cargos que la app agregó DESPUÉS del cobro (no estaban en el pedido): el pago no los pinta', async () => {
+    // Cobró $200 + $20 de propina. Un ajuste dejó la orden en $200 − $5 + $5 de cargos: suma igual, pero el cobro no llevaba cargos.
+    m.payment = pago({ subtotal: '200', discountAmount: '5', deliveryFeeAmount: '0', total: '200' }, { amount: '200', tipAmount: '20' })
+    pintar()
+    await screen.findByText('Total')
+    expect(screen.queryByText('detail.deliveryFee')).not.toBeInTheDocument()
+  })
+
   it('una devolución de un pedido de Uber no pinta los cargos de la orden', async () => {
     m.payment = pago({ deliveryFeeAmount: '5' }, { amount: '-199', type: 'REFUND' })
     pintar()

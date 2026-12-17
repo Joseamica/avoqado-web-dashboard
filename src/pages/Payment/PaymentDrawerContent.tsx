@@ -505,17 +505,18 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           const orderDiscount = Number(payment.order?.discountAmount) || 0
           const showDiscountRow = orderDiscount > 0
           // hz:fe3173c2:D2: los cargos de un pedido de app (bolsa, envío propio) y su promoción, como en el detalle de la venta.
-          const { isAppOrder, deliveryFee: cargosDeLaOrden } = payment.order
-            ? totalesDelPedido(payment.order)
-            : { isAppOrder: false, deliveryFee: 0 }
-          // Los cargos son de la orden de HOY; este cobro pudo ser antes de un retiro de la app, o ser una devolución. Sólo se pintan si
-          // con ellos los renglones suman el total de ESTE cobro (Codex r1 #2); si no, como antes.
+          const isAppOrder = payment.order ? totalesDelPedido(payment.order).isAppOrder : false
+          // Los cargos que cobró la app EN ESTE cobro son los que guardó al llegar el pedido (`deliveryFeeAmount`), el mismo dato que el
+          // recibo; nunca los de la orden de hoy, que un ajuste o un retiro posteriores cambian (Codex r1 #2, r2 #1, r3 #1). Sólo si con
+          // ellos los renglones suman ESTE cobro, sin retiros y nunca en una devolución; si no, como antes.
+          const cargosDelCobro = Number(payment.order?.deliveryFeeAmount ?? 0)
           const deliveryFee =
+            isAppOrder &&
             payment.type !== 'REFUND' &&
             !(payment.order?.items ?? []).some((i: { removedAt?: string | null }) => i.removedAt) &&
-            cargosDeLaOrden > 0 &&
-            Math.abs(grossSubtotal - orderDiscount + cargosDeLaOrden + tip - total) < 0.005
-              ? cargosDeLaOrden
+            cargosDelCobro > 0 &&
+            Math.abs(grossSubtotal - orderDiscount + cargosDelCobro + tip - total) < 0.005
+              ? cargosDelCobro
               : 0
           const isFullyComped = !isAppOrder && showDiscountRow && Number(payment.order?.total ?? 0) === 0
           const discountLabel = isAppOrder
