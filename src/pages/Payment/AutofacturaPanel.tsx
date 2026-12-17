@@ -122,6 +122,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     data: statusData,
     isLoading: isStatusLoading,
     isError: isStatusError,
+    refetch: refetchStatus,
   } = useQuery({
     queryKey: ['public-cfdi-status', accessKey],
     queryFn: async () => {
@@ -236,6 +237,9 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     form.reset(EMPTY_AUTOFACTURA_RECEPTOR)
     setResult({ kind: 'idle' })
     setOpen(true)
+    // hz:9509ef76:D2 (Codex código r1 #4): el cliente pudo enseñar su comprobante con la página ya abierta y el dueño cambiar la forma
+    // (31 → 28). Al abrir el formulario se vuelve a preguntar, para que el aviso diga la forma con la que de verdad va a salir.
+    void refetchStatus()
   }
 
   // While we don't yet know the status, don't flash a CTA.

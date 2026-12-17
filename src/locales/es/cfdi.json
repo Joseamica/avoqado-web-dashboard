@@ -758,6 +758,7 @@
     "save": "Guardar",
     "saved": "Listo: la factura sale con {{forma}}",
     "error": "No se pudo cambiar la forma de pago. Intenta de nuevo.",
+    "finishFirst": "Guarda o cancela este cambio para poder emitir la factura.",
     "claves": {
       "04": "Tarjeta de crédito",
       "28": "Tarjeta de débito",

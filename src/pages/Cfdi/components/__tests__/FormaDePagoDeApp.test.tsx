@@ -103,4 +103,28 @@ describe('FormaDePagoDeApp', () => {
     expect(toast).toHaveBeenCalledWith({ title: 'Listo: la factura sale con 28 · Tarjeta de débito' })
     expect(screen.queryByRole('button', { name: es.formaDePagoApp.save })).not.toBeInTheDocument()
   })
+
+  it('🔴 Codex código r1 #3 · si otra pantalla la cambia mientras edita, manda la forma que VIO al tocar «Cambiar» (el servidor dice 409)', () => {
+    const { rerender } = render(<FormaDePagoDeApp orderId="o1" open />)
+    abrirEditor()
+    // La consulta se refresca sola (otra pestaña guardó 04): el encabezado lo dice, pero la comparación sigue contra la 31 que vio.
+    estado.data = { app: 'Uber Eats', clave: '04' }
+    rerender(<FormaDePagoDeApp orderId="o1" open />)
+    expect(screen.getByText(es.formaDePagoApp.current).closest('p')).toHaveTextContent('04 · Tarjeta de crédito')
+    escribirNota('Recibo de la app, débito')
+    fireEvent.click(guardar())
+    expect(mutate).toHaveBeenCalledTimes(1)
+    expect(mutate.mock.calls[0][0]).toMatchObject({ clave: '28', anterior: '31' })
+  })
+
+  it('🔴 Codex código r1 #1 · avisa al diálogo mientras el cambio está abierto, para que no deje emitir con la forma de antes', () => {
+    const onOcupado = vi.fn()
+    render(<FormaDePagoDeApp orderId="o1" open onOcupado={onOcupado} />)
+    expect(onOcupado).toHaveBeenLastCalledWith(false)
+    abrirEditor()
+    expect(onOcupado).toHaveBeenLastCalledWith(true)
+    expect(screen.getByText(es.formaDePagoApp.finishFirst)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: es.formaDePagoApp.cancel }))
+    expect(onOcupado).toHaveBeenLastCalledWith(false)
+  })
 })

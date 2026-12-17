@@ -19,7 +19,16 @@ const CLAVES: ClaveComprobable[] = ['28', '04', '31']
  * «Intermediario de pagos». Si el cliente enseña su comprobante, el dueño la cambia aquí para ESTA venta (Facturar y Sustituir).
  * Sin cobro de una app no pinta nada.
  */
-export function FormaDePagoDeApp({ orderId, open }: { orderId: string | null | undefined; open: boolean }) {
+export function FormaDePagoDeApp({
+  orderId,
+  open,
+  onOcupado,
+}: {
+  orderId: string | null | undefined
+  open: boolean
+  /** Codex código r1 #1: mientras el cambio está abierto o guardándose, el diálogo no deja emitir (saldría con la forma de antes). */
+  onOcupado?: (ocupado: boolean) => void
+}) {
   const { t } = useTranslation('cfdi')
   const { can } = useAccess()
   const { toast } = useToast()
@@ -29,6 +38,9 @@ export function FormaDePagoDeApp({ orderId, open }: { orderId: string | null | u
   const [clave, setClave] = useState<ClaveComprobable>('28')
   const [nota, setNota] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Codex código r1 #3: la forma que se VIO al tocar «Cambiar». Si otra pantalla la cambia y la consulta se refresca sola, el servidor
+  // debe comparar contra ésta (y contestar «alguien más la cambió»), no contra la nueva.
+  const [desde, setDesde] = useState<string | null>(null)
   // Doble clic: el segundo toque llega antes de que React pinte el botón apagado.
   const enviando = useRef(false)
 
@@ -38,6 +50,12 @@ export function FormaDePagoDeApp({ orderId, open }: { orderId: string | null | u
     setError(null)
   }, [open, orderId])
 
+  const ocupado = editando || cambiar.isPending
+  useEffect(() => {
+    onOcupado?.(ocupado)
+    return () => onOcupado?.(false)
+  }, [ocupado, onOcupado])
+
   const forma = consulta.isError ? null : consulta.data
   if (!forma) return null
 
@@ -45,11 +63,11 @@ export function FormaDePagoDeApp({ orderId, open }: { orderId: string | null | u
   const notaLista = nota.trim().length >= 5
 
   const guardar = () => {
-    if (enviando.current || !notaLista || clave === forma.clave) return
+    if (enviando.current || !notaLista || clave === forma.clave || desde === null) return
     enviando.current = true
     setError(null)
     cambiar.mutate(
-      { clave, anterior: forma.clave, nota: nota.trim() },
+      { clave, anterior: desde, nota: nota.trim() },
       {
         onSuccess: () => {
           toast({ title: t('formaDePagoApp.saved', { forma: `${clave} · ${nombre(clave)}` }) })
@@ -83,6 +101,7 @@ export function FormaDePagoDeApp({ orderId, open }: { orderId: string | null | u
             size="sm"
             onClick={() => {
               setClave(forma.clave === '28' ? '04' : '28')
+              setDesde(forma.clave)
               setEditando(true)
             }}
             data-tour="cfdi-forma-de-pago-app-cambiar"
@@ -116,6 +135,7 @@ export function FormaDePagoDeApp({ orderId, open }: { orderId: string | null | u
             />
             <p className="text-xs text-muted-foreground">{t('formaDePagoApp.noteHelp')}</p>
           </div>
+          <p className="text-xs text-muted-foreground">{t('formaDePagoApp.finishFirst')}</p>
           {error && (
             <p role="alert" className="text-destructive">
               {error}

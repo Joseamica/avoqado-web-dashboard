@@ -758,6 +758,7 @@
     "save": "Save",
     "saved": "Done: the invoice uses {{forma}}",
     "error": "Couldn't change the payment method. Try again.",
+    "finishFirst": "Save or cancel this change to issue the invoice.",
     "claves": {
       "04": "Credit card",
       "28": "Debit card",
