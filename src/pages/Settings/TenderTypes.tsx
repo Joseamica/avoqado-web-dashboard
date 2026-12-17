@@ -32,7 +32,10 @@ import {
  */
 
 /** SAT c_FormaPago options offered in the form. '' = not individually invoiceable. */
-const SAT_OPTIONS = ['05', '08', '03', '02', '06', '29', '31'] as const
+const SAT_OPTIONS = ['04', '28', '05', '08', '03', '02', '06', '29', '31'] as const
+
+/** hz:e1c9f36f:D4: la app le cobra al cliente por el negocio y no dice cómo ⇒ 31 «Intermediario de pagos» (RMF 2.7.1.37). */
+const esAppDePedidos = (name: string) => /^\s*(uber|rappi|didi)/i.test(name)
 
 interface FormState {
   name: string
@@ -72,6 +75,8 @@ export default function TenderTypes() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<TenderType | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  // La 31 se propone al escribir el nombre de una app sólo en una forma NUEVA y mientras el dueño no haya elegido otra.
+  const [proponeSat, setProponeSat] = useState(true)
 
   const tenderTypesQuery = useQuery({
     queryKey: ['tender-types', venueId],
@@ -131,11 +136,13 @@ export default function TenderTypes() {
   const openCreate = () => {
     setEditing(null)
     setForm(EMPTY_FORM)
+    setProponeSat(true)
     setDialogOpen(true)
   }
 
   const openEdit = (tender: TenderType) => {
     setEditing(tender)
+    setProponeSat(false)
     setForm({
       name: tender.name,
       posSection: tender.posSection,
@@ -377,7 +384,10 @@ export default function TenderTypes() {
                 value={form.name}
                 maxLength={80}
                 placeholder={t('form.namePlaceholder')}
-                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                onChange={e => {
+                  const name = e.target.value
+                  setForm(f => ({ ...f, name, ...(proponeSat ? { satFormaPago: esAppDePedidos(name) ? '31' : '' } : {}) }))
+                }}
               />
             </div>
 
@@ -444,7 +454,13 @@ export default function TenderTypes() {
 
             <div className="flex flex-col gap-1.5">
               <Label>{t('form.sat')}</Label>
-              <Select value={form.satFormaPago || 'none'} onValueChange={value => setForm(f => ({ ...f, satFormaPago: value === 'none' ? '' : value }))}>
+              <Select
+                value={form.satFormaPago || 'none'}
+                onValueChange={value => {
+                  setProponeSat(false)
+                  setForm(f => ({ ...f, satFormaPago: value === 'none' ? '' : value }))
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>

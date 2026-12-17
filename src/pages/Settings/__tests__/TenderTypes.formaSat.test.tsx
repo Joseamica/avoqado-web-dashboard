@@ -1,0 +1,94 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const svc = vi.hoisted(() => ({
+  listTenderTypes: vi.fn(),
+  getTenderCommissions: vi.fn(),
+  createTenderType: vi.fn(),
+  updateTenderType: vi.fn(),
+}))
+vi.mock('@/services/tenderType.service', () => svc)
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
+// Radix Select no abre en jsdom: un <select> nativo con las mismas opciones.
+vi.mock('@/components/ui/select', async () => {
+  const React = await import('react')
+  return {
+    Select: ({ value, onValueChange, children }: any) =>
+      React.createElement('select', { value, onChange: (e: any) => onValueChange(e.target.value) }, children),
+    SelectTrigger: () => null,
+    SelectValue: () => null,
+    SelectContent: ({ children }: any) => children,
+    SelectItem: ({ value, children }: any) => React.createElement('option', { value }, children),
+  }
+})
+
+import TenderTypes from '../TenderTypes'
+
+const uberSinForma = {
+  id: 't-uber', venueId: 'v1', name: 'Uber Eats', normalizedName: 'uber eats', baseMethod: 'OTHER', isSystem: false, systemKind: null,
+  countsAsPhysicalCash: false, captureTip: true, showOnPos: true, posSection: 'MORE', displayOrder: 0, commissionPercent: null,
+  satFormaPago: null, linkedOrderSource: null, active: true, revision: 1, createdAt: '', updatedAt: '',
+}
+
+const abrir = async (boton: string) => {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <TenderTypes />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: boton }))
+  return (await screen.findByRole('option', { name: 'form.satNone' })).closest('select') as HTMLSelectElement
+}
+const escribir = (name: string) => fireEvent.change(screen.getByLabelText('form.name'), { target: { value: name } })
+const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'form.save' }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  svc.listTenderTypes.mockResolvedValue([uberSinForma])
+  svc.getTenderCommissions.mockResolvedValue({ rows: [], totalGross: 0, totalCommission: 0, totalNet: 0 })
+  svc.createTenderType.mockResolvedValue({})
+  svc.updateTenderType.mockResolvedValue({})
+})
+
+describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
+  it.each(['Uber Eats', 'rappi', ' DiDi Food'])('al escribir «%s» propone la 31, se ve, y es lo que se guarda', async name => {
+    const sat = await abrir('newButton')
+    escribir(name)
+    expect(sat).toHaveValue('31')
+    guardar()
+    await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledWith('v1', expect.objectContaining({ satFormaPago: '31' })))
+  })
+
+  it('con otro nombre no propone nada, y si el nombre deja de ser el de una app, la quita', async () => {
+    const sat = await abrir('newButton')
+    escribir('Uber')
+    expect(sat).toHaveValue('31')
+    escribir('Vale de despensa')
+    expect(sat).toHaveValue('none')
+  })
+
+  it('lo que elige el dueño manda, aunque siga escribiendo el nombre', async () => {
+    const sat = await abrir('newButton')
+    escribir('Uber')
+    fireEvent.change(sat, { target: { value: 'none' } })
+    escribir('Uber Eats')
+    expect(sat).toHaveValue('none')
+    guardar()
+    await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledWith('v1', expect.objectContaining({ satFormaPago: null })))
+  })
+
+  it('al editar una que ya existe no cambia nada solo', async () => {
+    const sat = await abrir('form.editTitle')
+    escribir('Uber Eats MX')
+    expect(sat).toHaveValue('none')
+  })
+
+  it('se puede elegir tarjeta de crédito y de débito (la terminal de un banco)', async () => {
+    const sat = await abrir('newButton')
+    expect([...sat.options].map(o => o.value)).toEqual(expect.arrayContaining(['04', '28', '31']))
+  })
+})
