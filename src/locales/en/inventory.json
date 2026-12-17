@@ -1997,6 +1997,8 @@
       "margin": "margin"
     },
     "policy": {
+      "loading": "Loading categories…",
+      "loadError": "Couldn't load the categories. Check your connection and try again.",
       "tabs": {
         "category": "By category",
         "categoryDesc": "Target margin per menu section",
