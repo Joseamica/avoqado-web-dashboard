@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -53,6 +54,13 @@ describe('InviteAccept — la liga ya no sirve', () => {
     expect(screen.queryByText(/venció/)).not.toBeInTheDocument()
   })
 
+  it('liga mal copiada (400 por formato): sigue siendo «Invitación Inválida», no un problema de conexión (Codex r1 #2)', async () => {
+    abrirCon(400)
+    expect(await screen.findByText('Invitación Inválida')).toBeInTheDocument()
+    expect(screen.queryByText('No pudimos abrir tu invitación')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
+  })
+
   it('los dos idiomas traen los mismos textos de error', () => {
     expect(Object.keys(en.errors)).toEqual(Object.keys(es.errors))
     expect(Object.keys(en)).toContain('loadFailedTitle')
@@ -99,5 +107,33 @@ describe('InviteAccept — no se pudo leer la invitación', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
     expect(await screen.findByText('Únete al Equipo')).toBeInTheDocument()
     expect(screen.queryByText('No pudimos abrir tu invitación')).not.toBeInTheDocument()
+  })
+
+  it('la lectura tiene tope de tiempo: una conexión que nunca contesta no deja «Cargando invitación...» para siempre (Codex r1 #1)', async () => {
+    abrirCon(500)
+    await screen.findByText('No pudimos abrir tu invitación')
+    expect(api.get).toHaveBeenCalledWith('/api/v1/invitations/tok-123', expect.objectContaining({ timeout: expect.any(Number) }))
+  })
+
+  it('una respuesta vieja no pisa a la última: vencida no se mezcla con «Reintentar» (Codex r1 #3)', async () => {
+    let fallaTarde: (e: unknown) => void = () => {}
+    vi.mocked(api.get)
+      .mockImplementationOnce(() => new Promise((_ok, falla) => (fallaTarde = falla)))
+      .mockRejectedValueOnce({ response: { status: 410 } })
+    render(
+      <StrictMode>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter initialEntries={['/invite/tok-123']}>
+            <Routes>
+              <Route path="/invite/:token" element={<InviteAccept />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>,
+    )
+    expect(await screen.findByText('Invitación Expirada')).toBeInTheDocument()
+    await act(async () => fallaTarde({ response: { status: 503 } }))
+    expect(screen.getByText('Esta invitación ya venció. Pide una nueva a quien te invitó.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument()
   })
 })

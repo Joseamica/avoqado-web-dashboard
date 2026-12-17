@@ -157,12 +157,18 @@ export default function InviteAccept() {
       return
     }
 
+    // Sólo la última lectura pinta: en desarrollo React la pide dos veces y una respuesta vieja pisaba a la nueva (Codex r1 #3)
+    let vigente = true
     const fetchInvitationDetails = async () => {
       try {
-        const response = await api.get(`/api/v1/invitations/${token}`)
+        // Con tope: una conexión que nunca contesta acaba en «No pudimos abrir» con «Reintentar» (Codex r1 #1)
+        const response = await api.get(`/api/v1/invitations/${token}`, { timeout: 20_000 })
+        if (!vigente) return
         setInvitationDetails(response.data)
       } catch (error: any) {
-        if (error.response?.status === 404) {
+        if (!vigente) return
+        // 400 = liga mal copiada (el código no tiene el formato): reintentar no la arregla (Codex r1 #2)
+        if (error.response?.status === 404 || error.response?.status === 400) {
           setInvitationError(t('errors.notFound'))
         } else if (error.response?.status === 410) {
           // 410 = venció; usada, cancelada o inexistente llega como 404 (hz:f5c19a81:D2)
@@ -173,15 +179,19 @@ export default function InviteAccept() {
           setInvitationError(t('errors.loadError'))
         }
       } finally {
-        setIsLoadingInvitation(false)
+        if (vigente) setIsLoadingInvitation(false)
       }
     }
 
     fetchInvitationDetails()
+    return () => {
+      vigente = false
+    }
   }, [token, t, loadAttempt])
 
   const retryLoadInvitation = () => {
     setLoadFailed(false)
+    setInvitationExpired(false)
     setInvitationError(null)
     setIsLoadingInvitation(true)
     setLoadAttempt(n => n + 1)
