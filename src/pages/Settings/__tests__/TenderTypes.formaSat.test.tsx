@@ -80,15 +80,18 @@ describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
   })
 
   // Codex r4 #1: «RappiCard» es una tarjeta que el negocio cobra en SU terminal; proponer 31 por el prefijo la facturaba mal.
-  it.each(['RappiCard', 'Uber', 'Didi', 'Rappi centro', 'Vale de despensa'])('🔴 «%s» no es exactamente la app: no propone nada', async name => {
-    const sat = await abrir('newButton')
-    escribir('Rappi')
-    expect(sat).toHaveValue('31')
-    escribir(name)
-    expect(sat).toHaveValue('none')
-    guardar()
-    await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledWith('v1', expect.objectContaining({ satFormaPago: null })))
-  })
+  it.each(['RappiCard', 'Uber', 'Didi', 'Rappi centro', 'Vale de despensa'])(
+    '🔴 «%s» no es exactamente la app: no propone nada',
+    async name => {
+      const sat = await abrir('newButton')
+      escribir('Rappi')
+      expect(sat).toHaveValue('31')
+      escribir(name)
+      expect(sat).toHaveValue('none')
+      guardar()
+      await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledWith('v1', expect.objectContaining({ satFormaPago: null })))
+    },
+  )
 
   // Codex r4 #4: el SERVIDOR quita acentos al reconocer el nombre; aquí no, y «No facturable» se guardaba sin quedarse.
   it('🔴 «Ráppi» se reconoce igual que en el SERVIDOR: no ofrece «No facturable»', async () => {
