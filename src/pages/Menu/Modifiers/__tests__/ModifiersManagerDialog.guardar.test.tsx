@@ -249,8 +249,10 @@ describe('ModifiersManagerDialog — Guardar el grupo', () => {
     await user.click(screen.getByRole('button', { name: 'Agregar Tortas' }))
     await user.click(guardar())
 
-    expect(await screen.findByText(/«Tortas»: Ese producto ya es una variante\./)).toBeInTheDocument()
-    expect(screen.getByText(/Sí quedaron: «Tacos»/)).toBeInTheDocument()
+    // Las dos frases se miran en el mismo aviso: Radix copia su texto 1 s en un <span> oculto para lectores de pantalla, y buscar la
+    // segunda en toda la pantalla encontraba dos a veces (hz:21f7a41b:D3).
+    const aviso = await screen.findByText(/«Tortas»: Ese producto ya es una variante\./)
+    expect(aviso).toHaveTextContent(/Sí quedaron: «Tacos»/)
     expect(que().filter(q => q === 'vincular')).toHaveLength(2)
   })
 
