@@ -32,7 +32,18 @@ function mismoIntento(a: IntentoDeFacturar, b: IntentoDeFacturar): boolean {
 }
 
 /** D11: los motivos (del servidor) que el dueño arregla en Facturación › Configuración; los demás no tienen a dónde ir. */
-const SE_ARREGLA_EN_CONFIGURACION = new Set(['COMERCIO_SIN_CONFIGURAR', 'FACTURACION_APAGADA', 'SIN_COMERCIO_ENCENDIDO', 'SIN_EMISOR'])
+const EN_FACTURACION = { permiso: 'cfdi:configure', ruta: 'cfdi/configuracion', boton: 'issueDialog.notReady.goToSettings' }
+const DONDE_SE_ARREGLA = new Map([
+  ['COMERCIO_SIN_CONFIGURAR', EN_FACTURACION],
+  ['FACTURACION_APAGADA', EN_FACTURACION],
+  ['SIN_COMERCIO_ENCENDIDO', EN_FACTURACION],
+  ['SIN_EMISOR', EN_FACTURACION],
+  // hz:e1c9f36f:D4: el gerente puede facturar y ver las formas de pago, pero cambiarlas es del dueño o un administrador.
+  [
+    'FORMA_DE_PAGO_SIN_SAT',
+    { permiso: 'tender-types:manage', ruta: 'settings/tender-types', boton: 'issueDialog.notReady.goToTenderTypes' },
+  ],
+])
 
 interface IssueCfdiDialogProps {
   open: boolean
@@ -74,6 +85,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
   // Codex r1 #4 y r3 #2: un «no» viejo no manda ni si la última pregunta falló ni mientras llega la nueva (TanStack conserva el dato anterior).
   const respuesta = quienFactura.isFetching || quienFactura.isError ? undefined : quienFactura.data
   const noSePuede = respuesta?.listo === false ? respuesta : null
+  const arreglo = noSePuede && DONDE_SE_ARREGLA.get(noSePuede.motivo)
   /** Validation reasons from a 422 — rendered inline, modal stays open. */
   const [reasons, setReasons] = useState<string[]>([])
   /**
@@ -402,10 +414,10 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
               {t('issueDialog.notReady.title')}
             </div>
             <p className="text-sm text-muted-foreground">{noSePuede.error}</p>
-            {SE_ARREGLA_EN_CONFIGURACION.has(noSePuede.motivo) &&
-              (can('cfdi:configure') ? (
+            {arreglo &&
+              (can(arreglo.permiso) ? (
                 <Button asChild variant="outline" size="sm">
-                  <Link to={`${fullBasePath}/cfdi/configuracion`}>{t('issueDialog.notReady.goToSettings')}</Link>
+                  <Link to={`${fullBasePath}/${arreglo.ruta}`}>{t(arreglo.boton)}</Link>
                 </Button>
               ) : (
                 <p className="text-sm text-muted-foreground">{t('issueDialog.notReady.askOwner')}</p>

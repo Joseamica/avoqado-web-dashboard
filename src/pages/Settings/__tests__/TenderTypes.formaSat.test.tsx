@@ -29,9 +29,25 @@ vi.mock('@/components/ui/select', async () => {
 import TenderTypes from '../TenderTypes'
 
 const uberSinForma = {
-  id: 't-uber', venueId: 'v1', name: 'Uber Eats', normalizedName: 'uber eats', baseMethod: 'OTHER', isSystem: false, systemKind: null,
-  countsAsPhysicalCash: false, captureTip: true, showOnPos: true, posSection: 'MORE', displayOrder: 0, commissionPercent: null,
-  satFormaPago: null, linkedOrderSource: null, active: true, revision: 1, createdAt: '', updatedAt: '',
+  id: 't-uber',
+  venueId: 'v1',
+  name: 'Uber Eats',
+  normalizedName: 'uber eats',
+  baseMethod: 'OTHER',
+  isSystem: false,
+  systemKind: null,
+  countsAsPhysicalCash: false,
+  captureTip: true,
+  showOnPos: true,
+  posSection: 'MORE',
+  displayOrder: 0,
+  commissionPercent: null,
+  satFormaPago: null,
+  linkedOrderSource: null,
+  active: true,
+  revision: 1,
+  createdAt: '',
+  updatedAt: '',
 }
 
 const abrir = async (boton: string) => {
@@ -69,6 +85,21 @@ describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
     expect(sat).toHaveValue('31')
     escribir('Vale de despensa')
     expect(sat).toHaveValue('none')
+  })
+
+  it('🔴 si entra al cajón de efectivo, o el nombre lo dice, NO propone la 31: son billetes que recibió el negocio', async () => {
+    const sat = await abrir('newButton')
+    escribir('Rappi efectivo')
+    expect(sat).toHaveValue('none')
+    escribir('Rappi')
+    expect(sat).toHaveValue('31')
+    const cajon = screen.getAllByRole('switch')[0] // «Entra al cajón de efectivo» es el primero de los tres
+    fireEvent.click(cajon)
+    expect(sat).toHaveValue('none')
+    escribir('Rappi centro')
+    expect(sat).toHaveValue('none')
+    fireEvent.click(cajon)
+    expect(sat).toHaveValue('31')
   })
 
   it('lo que elige el dueño manda, aunque siga escribiendo el nombre', async () => {

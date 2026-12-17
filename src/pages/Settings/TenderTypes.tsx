@@ -34,8 +34,12 @@ import {
 /** SAT c_FormaPago options offered in the form. '' = not individually invoiceable. */
 const SAT_OPTIONS = ['04', '28', '05', '08', '03', '02', '06', '29', '31'] as const
 
-/** hz:e1c9f36f:D4: la app le cobra al cliente por el negocio y no dice cómo ⇒ 31 «Intermediario de pagos» (RMF 2.7.1.37). */
-const esAppDePedidos = (name: string) => /^\s*(uber|rappi|didi)/i.test(name)
+/**
+ * hz:e1c9f36f:D4: la app le cobra al cliente por el negocio y no dice cómo ⇒ 31 «Intermediario de pagos» (RMF 2.7.1.37). Si el dinero entra al
+ * cajón («Rappi efectivo»), lo cobró el negocio en billetes: no se propone nada.
+ */
+const satPropuesta = ({ name, countsAsPhysicalCash }: Pick<FormState, 'name' | 'countsAsPhysicalCash'>) =>
+  !countsAsPhysicalCash && /^\s*(uber|rappi|didi)(?!.*(efectivo|cash))/i.test(name) ? '31' : ''
 
 interface FormState {
   name: string
@@ -77,6 +81,11 @@ export default function TenderTypes() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   // La 31 se propone al escribir el nombre de una app sólo en una forma NUEVA y mientras el dueño no haya elegido otra.
   const [proponeSat, setProponeSat] = useState(true)
+  const cambiaConSat = (cambio: Partial<FormState>) =>
+    setForm(f => {
+      const nuevo = { ...f, ...cambio }
+      return proponeSat ? { ...nuevo, satFormaPago: satPropuesta(nuevo) } : nuevo
+    })
 
   const tenderTypesQuery = useQuery({
     queryKey: ['tender-types', venueId],
@@ -393,10 +402,7 @@ export default function TenderTypes() {
                 value={form.name}
                 maxLength={80}
                 placeholder={t('form.namePlaceholder')}
-                onChange={e => {
-                  const name = e.target.value
-                  setForm(f => ({ ...f, name, ...(proponeSat ? { satFormaPago: esAppDePedidos(name) ? '31' : '' } : {}) }))
-                }}
+                onChange={e => cambiaConSat({ name: e.target.value })}
               />
             </div>
 
@@ -420,7 +426,7 @@ export default function TenderTypes() {
               </div>
               <Switch
                 checked={form.countsAsPhysicalCash}
-                onCheckedChange={checked => setForm(f => ({ ...f, countsAsPhysicalCash: checked }))}
+                onCheckedChange={checked => cambiaConSat({ countsAsPhysicalCash: checked })}
               />
             </div>
 
