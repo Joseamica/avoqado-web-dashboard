@@ -59,4 +59,36 @@ describe('useCambiarFormaDePago', () => {
     await waitFor(() => expect(result.current.forma.isFetching).toBe(false))
     expect(result.current.forma.data).toEqual({ app: 'Rappi', clave: '04' })
   })
+
+  it('🔴 r4 #2 · consulta vieja en curso, ventana cerrada mientras guarda y reabierta: no regresa a la forma vieja', async () => {
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const envolver = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    let contestarVieja!: (v: unknown) => void
+    m.leer
+      .mockResolvedValueOnce({ app: 'Rappi', clave: '31' })
+      .mockReturnValueOnce(new Promise(res => (contestarVieja = res)))
+      .mockReturnValue(new Promise(() => {}))
+    m.cambiar.mockResolvedValue({ ok: true, clave: '28' })
+    // La ventana abierta lee 31 y sale otra consulta que se queda en camino.
+    const ventana = renderHook(() => useFormaDePagoDeApp('o1', { enabled: true }), { wrapper: envolver })
+    await waitFor(() => expect(ventana.result.current.data?.clave).toBe('31'))
+    act(() => {
+      void ventana.result.current.refetch()
+    })
+    await waitFor(() => expect(m.leer).toHaveBeenCalledTimes(2))
+    // Guarda 28 y cierra la ventana mientras guarda.
+    const guardar = renderHook(() => useCambiarFormaDePago('o1'), { wrapper: envolver })
+    ventana.unmount()
+    await act(async () => {
+      await guardar.result.current.mutateAsync({ clave: '28', anterior: '31', nota: 'recibo de Rappi' })
+    })
+    // La reabre: dice 28, y la consulta vieja que llega después no la regresa a 31.
+    const otraVez = renderHook(() => useFormaDePagoDeApp('o1', { enabled: true }), { wrapper: envolver })
+    await waitFor(() => expect(otraVez.result.current.data?.clave).toBe('28'))
+    await act(async () => {
+      contestarVieja({ app: 'Rappi', clave: '31' })
+      await new Promise(res => setTimeout(res, 50)) // TanStack avisa a la pantalla en un setTimeout
+    })
+    expect(otraVez.result.current.data).toEqual({ app: 'Rappi', clave: '28' })
+  })
 })

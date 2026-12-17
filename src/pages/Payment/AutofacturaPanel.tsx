@@ -496,16 +496,19 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
             <DialogDescription>{t('autofactura.dialog.subtitle')}</DialogDescription>
           </DialogHeader>
 
-          {statusData?.pagadoEnApp && statusLeidoEn >= abiertoEn && (
+          {statusData?.pagadoEnApp && (
             <div className="rounded-2xl border border-input bg-muted/40 p-4 text-sm" data-tour="autofactura-pagado-en-app">
-              {statusData.pagadoEnApp.clave === '31'
-                ? t('autofactura.pagadoEnApp.intermediario', { app: statusData.pagadoEnApp.app })
-                : t('autofactura.pagadoEnApp.tarjeta', {
-                    app: statusData.pagadoEnApp.app,
-                    forma: ['04', '28'].includes(statusData.pagadoEnApp.clave)
-                      ? `${statusData.pagadoEnApp.clave} · ${t(`formaDePagoApp.claves.${statusData.pagadoEnApp.clave}`)}`
-                      : statusData.pagadoEnApp.clave,
-                  })}
+              {/* Codex código r4 #4: mientras llega la respuesta de después de abrir, el consejo sin la clave (nunca una vieja). */}
+              {statusLeidoEn < abiertoEn
+                ? t('autofactura.pagadoEnApp.consultando', { app: statusData.pagadoEnApp.app })
+                : statusData.pagadoEnApp.clave === '31'
+                  ? t('autofactura.pagadoEnApp.intermediario', { app: statusData.pagadoEnApp.app })
+                  : t('autofactura.pagadoEnApp.tarjeta', {
+                      app: statusData.pagadoEnApp.app,
+                      forma: ['04', '28'].includes(statusData.pagadoEnApp.clave)
+                        ? `${statusData.pagadoEnApp.clave} · ${t(`formaDePagoApp.claves.${statusData.pagadoEnApp.clave}`)}`
+                        : statusData.pagadoEnApp.clave,
+                    })}
             </div>
           )}
 

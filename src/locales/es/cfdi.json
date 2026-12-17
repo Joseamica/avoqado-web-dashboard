@@ -267,7 +267,8 @@
     "cancelPending": "La cancelación de esta factura está en trámite ante el SAT; mientras tanto sigue vigente.",
     "pagadoEnApp": {
       "intermediario": "Pagaste en {{app}}: tu factura sale con forma de pago 31 «Intermediario de pagos», porque {{app}} no dice si fue con crédito o débito. Si quieres que diga tu tarjeta, antes de facturar pídeselo al negocio enseñándole tu comprobante de {{app}}.",
-      "tarjeta": "Pagaste en {{app}}: tu factura sale con forma de pago {{forma}}."
+      "tarjeta": "Pagaste en {{app}}: tu factura sale con forma de pago {{forma}}.",
+      "consultando": "Pagaste en {{app}}. Si quieres que tu factura diga tu tarjeta de crédito o débito, antes de facturar pídeselo al negocio enseñándole tu comprobante de {{app}}."
     }
   },
   "config": {

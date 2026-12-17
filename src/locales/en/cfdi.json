@@ -267,7 +267,8 @@
     "cancelPending": "The cancellation of this invoice is pending with the SAT; meanwhile it remains valid.",
     "pagadoEnApp": {
       "intermediario": "You paid in {{app}}: your invoice uses payment method 31 \"Payment intermediary\", because {{app}} doesn't say whether it was credit or debit. If you want it to show your card, ask the business before invoicing and show them your {{app}} receipt.",
-      "tarjeta": "You paid in {{app}}: your invoice uses payment method {{forma}}."
+      "tarjeta": "You paid in {{app}}: your invoice uses payment method {{forma}}.",
+      "consultando": "You paid in {{app}}. If you want your invoice to show your credit or debit card, ask the business before invoicing by showing them your {{app}} receipt."
     }
   },
   "config": {

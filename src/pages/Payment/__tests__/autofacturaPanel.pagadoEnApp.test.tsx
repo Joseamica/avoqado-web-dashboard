@@ -51,6 +51,8 @@ describe('AutofacturaPanel — forma de pago de un pedido de app', () => {
     mount()
     fireEvent.click(await screen.findByText('autofactura.cta.button'))
     expect(screen.queryByText('autofactura.pagadoEnApp.intermediario')).not.toBeInTheDocument()
+    // r4 #4: mientras pregunta, el consejo de enseñar el comprobante sí sale, sin la clave.
+    expect(screen.getByText('autofactura.pagadoEnApp.consultando')).toBeInTheDocument()
     expect(screen.getByText('autofactura.dialog.submit').closest('button')).toBeEnabled()
     await act(async () => contestar(estado('28')))
     expect(await screen.findByText('autofactura.pagadoEnApp.tarjeta')).toBeInTheDocument()
@@ -65,5 +67,6 @@ describe('AutofacturaPanel — forma de pago de un pedido de app', () => {
     await act(async () => {})
     expect(screen.getByText('autofactura.dialog.submit').closest('button')).toBeEnabled()
     expect(screen.queryByText('autofactura.pagadoEnApp.intermediario')).not.toBeInTheDocument()
+    expect(screen.getByText('autofactura.pagadoEnApp.consultando')).toBeInTheDocument()
   })
 })

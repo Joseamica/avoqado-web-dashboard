@@ -128,6 +128,8 @@ export function useCambiarFormaDePago(orderId: string | undefined) {
   return useMutation<{ ok: true; clave: ClaveComprobable }, any, { clave: ClaveComprobable; anterior: string; nota: string }>({
     mutationKey: ['cfdi-cambiar-forma', venueId, orderId],
     mutationFn: body => cfdiService.cambiarFormaDePago(venueId!, orderId!, body),
+    // Codex código r4 #2: una consulta que salió ANTES de guardar no debe llegar después y regresar el recuadro a la forma vieja.
+    onMutate: () => queryClient.cancelQueries({ queryKey }),
     onSuccess: res => ponerClave(res.clave),
     onError: (err: any) => {
       const actual = err?.response?.data?.actual
