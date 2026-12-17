@@ -88,6 +88,9 @@ export default function InviteAccept() {
   const [isLoadingInvitation, setIsLoadingInvitation] = useState(true)
   const [invitationError, setInvitationError] = useState<string | null>(null)
   const [invitationExpired, setInvitationExpired] = useState(false)
+  // Sin red o con el servidor fallando no sabemos si la liga sirve: se dice así y se ofrece «Reintentar» (hz:84cb2a92:D1)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [sessionStatus, setSessionStatus] = useState<{
     hasSession: boolean
     sessionEmail?: string
@@ -154,27 +157,45 @@ export default function InviteAccept() {
       return
     }
 
+    // Sólo la última lectura pinta: en desarrollo React la pide dos veces y una respuesta vieja pisaba a la nueva (Codex r1 #3)
+    let vigente = true
     const fetchInvitationDetails = async () => {
       try {
-        const response = await api.get(`/api/v1/invitations/${token}`)
+        // Con tope: una conexión que nunca contesta acaba en «No pudimos abrir» con «Reintentar» (Codex r1 #1)
+        const response = await api.get(`/api/v1/invitations/${token}`, { timeout: 20_000 })
+        if (!vigente) return
         setInvitationDetails(response.data)
       } catch (error: any) {
-        if (error.response?.status === 404) {
+        if (!vigente) return
+        // 400 = liga mal copiada (el código no tiene el formato): reintentar no la arregla (Codex r1 #2)
+        if (error.response?.status === 404 || error.response?.status === 400) {
           setInvitationError(t('errors.notFound'))
         } else if (error.response?.status === 410) {
           // 410 = venció; usada, cancelada o inexistente llega como 404 (hz:f5c19a81:D2)
           setInvitationExpired(true)
           setInvitationError(t('errors.expired'))
         } else {
+          setLoadFailed(true)
           setInvitationError(t('errors.loadError'))
         }
       } finally {
-        setIsLoadingInvitation(false)
+        if (vigente) setIsLoadingInvitation(false)
       }
     }
 
     fetchInvitationDetails()
-  }, [token, t])
+    return () => {
+      vigente = false
+    }
+  }, [token, t, loadAttempt])
+
+  const retryLoadInvitation = () => {
+    setLoadFailed(false)
+    setInvitationExpired(false)
+    setInvitationError(null)
+    setIsLoadingInvitation(true)
+    setLoadAttempt(n => n + 1)
+  }
 
   // Pre-fill firstName and lastName if available from invitation
   useEffect(() => {
@@ -399,11 +420,16 @@ export default function InviteAccept() {
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
               <AlertCircle className="h-6 w-6 text-red-600" />
             </div>
-            <CardTitle>{t(invitationExpired ? 'expiredTitle' : 'invalidTitle')}</CardTitle>
+            <CardTitle>{t(invitationExpired ? 'expiredTitle' : loadFailed ? 'loadFailedTitle' : 'invalidTitle')}</CardTitle>
             <CardDescription>{invitationError}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button onClick={() => navigate('/login')} className="w-full">
+          <CardContent className="space-y-2">
+            {loadFailed && (
+              <Button onClick={retryLoadInvitation} className="w-full">
+                {t('retry')}
+              </Button>
+            )}
+            <Button onClick={() => navigate('/login')} variant={loadFailed ? 'outline' : 'default'} className="w-full">
               {t('goToLogin')}
             </Button>
           </CardContent>

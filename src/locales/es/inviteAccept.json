@@ -9,6 +9,8 @@
   "loading": "Cargando invitación...",
   "invalidTitle": "Invitación Inválida",
   "expiredTitle": "Invitación Expirada",
+  "loadFailedTitle": "No pudimos abrir tu invitación",
+  "retry": "Reintentar",
   "expiredDescription": "Esta invitación expiró el {{date}}. Por favor contacta al administrador del equipo para una nueva invitación.",
   "goToLogin": "Ir al Inicio de Sesión",
   "labels": {
@@ -55,7 +57,7 @@
     "invalidToken": "Token de invitación inválido",
     "notFound": "Esta invitación ya se usó o ya no está disponible. Si ya creaste tu cuenta, inicia sesión; si no, pide una nueva a quien te invitó.",
     "expired": "Esta invitación ya venció. Pide una nueva a quien te invitó.",
-    "loadError": "Error al cargar los detalles de la invitación",
+    "loadError": "Revisa tu conexión a internet e intenta de nuevo.",
     "acceptError": "Error al aceptar la invitación"
   },
   "success": {
