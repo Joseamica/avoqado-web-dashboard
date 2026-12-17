@@ -88,6 +88,9 @@ export default function InviteAccept() {
   const [isLoadingInvitation, setIsLoadingInvitation] = useState(true)
   const [invitationError, setInvitationError] = useState<string | null>(null)
   const [invitationExpired, setInvitationExpired] = useState(false)
+  // Sin red o con el servidor fallando no sabemos si la liga sirve: se dice así y se ofrece «Reintentar» (hz:84cb2a92:D1)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [sessionStatus, setSessionStatus] = useState<{
     hasSession: boolean
     sessionEmail?: string
@@ -166,6 +169,7 @@ export default function InviteAccept() {
           setInvitationExpired(true)
           setInvitationError(t('errors.expired'))
         } else {
+          setLoadFailed(true)
           setInvitationError(t('errors.loadError'))
         }
       } finally {
@@ -174,7 +178,14 @@ export default function InviteAccept() {
     }
 
     fetchInvitationDetails()
-  }, [token, t])
+  }, [token, t, loadAttempt])
+
+  const retryLoadInvitation = () => {
+    setLoadFailed(false)
+    setInvitationError(null)
+    setIsLoadingInvitation(true)
+    setLoadAttempt(n => n + 1)
+  }
 
   // Pre-fill firstName and lastName if available from invitation
   useEffect(() => {
@@ -399,11 +410,16 @@ export default function InviteAccept() {
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
               <AlertCircle className="h-6 w-6 text-red-600" />
             </div>
-            <CardTitle>{t(invitationExpired ? 'expiredTitle' : 'invalidTitle')}</CardTitle>
+            <CardTitle>{t(invitationExpired ? 'expiredTitle' : loadFailed ? 'loadFailedTitle' : 'invalidTitle')}</CardTitle>
             <CardDescription>{invitationError}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button onClick={() => navigate('/login')} className="w-full">
+          <CardContent className="space-y-2">
+            {loadFailed && (
+              <Button onClick={retryLoadInvitation} className="w-full">
+                {t('retry')}
+              </Button>
+            )}
+            <Button onClick={() => navigate('/login')} variant={loadFailed ? 'outline' : 'default'} className="w-full">
               {t('goToLogin')}
             </Button>
           </CardContent>
