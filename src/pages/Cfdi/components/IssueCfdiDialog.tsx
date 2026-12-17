@@ -19,6 +19,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { EMPTY_RECEPTOR, receptorSchema, type ReceptorFormValues } from './receptor-catalog'
 import { ReceptorFields } from './receptor-fields'
 import { avisoDeErrorAlFacturar, DURACION_AVISO_LARGO_MS } from './issueCfdiErrors'
+import { FormaDePagoDeApp } from './FormaDePagoDeApp'
 
 /** Lo que se le manda a «Facturar»: la venta y el receptor tal como se capturó en ese intento. */
 interface IntentoDeFacturar {
@@ -424,11 +425,15 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
               ))}
           </section>
         ) : (
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              <ReceptorFields form={form} />
-            </form>
-          </Form>
+          <>
+            {/* hz:9509ef76:D2: si la cobró Rappi, Uber Eats o DiDi Food, con qué forma sale y «Cambiar» con el comprobante del cliente. */}
+            <FormaDePagoDeApp orderId={orderId} open={open} />
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                <ReceptorFields form={form} />
+              </form>
+            </Form>
+          </>
         )}
       </div>
     </FullScreenModal>

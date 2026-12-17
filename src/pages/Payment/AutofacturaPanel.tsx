@@ -73,6 +73,8 @@ interface AutofacturaStatus {
   autofacturaUnavailable?: { kind: 'DISABLED' | 'FISCAL_BLOCK' | 'TIMBRE_EN_DUDA' }
   /** C2 · T10 (opcional; sólo viene cuando es verdad): se pidió cancelar la factura y el SAT todavía no lo resuelve. Sigue vigente. */
   cancelacionEnTramite?: boolean
+  /** hz:9509ef76:D2 (opcional; sólo si la cobró una app): con qué forma de pago saldrá la factura. */
+  pagadoEnApp?: { app: string; clave: string }
 }
 
 type ResultState =
@@ -483,6 +485,19 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
             <DialogTitle>{t('autofactura.dialog.title')}</DialogTitle>
             <DialogDescription>{t('autofactura.dialog.subtitle')}</DialogDescription>
           </DialogHeader>
+
+          {statusData?.pagadoEnApp && (
+            <div className="rounded-2xl border border-input bg-muted/40 p-4 text-sm" data-tour="autofactura-pagado-en-app">
+              {statusData.pagadoEnApp.clave === '31'
+                ? t('autofactura.pagadoEnApp.intermediario', { app: statusData.pagadoEnApp.app })
+                : t('autofactura.pagadoEnApp.tarjeta', {
+                    app: statusData.pagadoEnApp.app,
+                    forma: ['04', '28'].includes(statusData.pagadoEnApp.clave)
+                      ? `${statusData.pagadoEnApp.clave} · ${t(`formaDePagoApp.claves.${statusData.pagadoEnApp.clave}`)}`
+                      : statusData.pagadoEnApp.clave,
+                  })}
+            </div>
+          )}
 
           {result.kind === 'validation' && (
             <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-destructive">

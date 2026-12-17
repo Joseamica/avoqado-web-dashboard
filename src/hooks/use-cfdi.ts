@@ -42,6 +42,7 @@ import cfdiService, {
   type UpsertEmisorRequest,
   type UpsertMerchantConfigRequest,
   type UploadCsdRequest,
+  type ClaveComprobable,
 } from '@/services/cfdi.service'
 
 export const fiscalConfigQueryKey = (venueId: string | null) => ['fiscal-config', venueId]
@@ -98,6 +99,27 @@ export function useQuienFactura(orderId: string, options: { enabled: boolean }) 
     queryFn: () => cfdiService.quienFactura(venueId!, orderId),
     enabled: !!venueId && !!orderId && options.enabled,
     retry: false,
+  })
+}
+
+/** hz:9509ef76:D2: con qué forma sale la factura de lo que cobró una app en esta venta (Facturar y Sustituir). */
+export function useFormaDePagoDeApp(orderId: string | undefined, options: { enabled: boolean }) {
+  const { venueId } = useCurrentVenue()
+  return useQuery({
+    queryKey: ['cfdi-forma-de-pago-app', venueId, orderId],
+    queryFn: () => cfdiService.formaDePagoDeLaVenta(venueId!, orderId!),
+    enabled: !!venueId && !!orderId && options.enabled,
+    retry: false,
+  })
+}
+
+/** hz:9509ef76:D2: cambiar la forma con el comprobante del cliente. Al terminar (bien o con 409) se vuelve a leer la de ahora. */
+export function useCambiarFormaDePago(orderId: string | undefined) {
+  const { venueId } = useCurrentVenue()
+  const queryClient = useQueryClient()
+  return useMutation<{ ok: true; clave: ClaveComprobable }, any, { clave: ClaveComprobable; anterior: string; nota: string }>({
+    mutationFn: body => cfdiService.cambiarFormaDePago(venueId!, orderId!, body),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['cfdi-forma-de-pago-app', venueId, orderId] }),
   })
 }
 

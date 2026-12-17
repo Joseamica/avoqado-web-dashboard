@@ -24,6 +24,9 @@ vi.mock('@/hooks/use-cfdi', () => ({
   useReplaceCfdi: () => ({ mutate, isPending: false }),
 }))
 
+// hz:9509ef76:D2: el recuadro de la forma de pago de una app tiene su propia prueba (FormaDePagoDeApp.test.tsx).
+vi.mock('../FormaDePagoDeApp', () => ({ FormaDePagoDeApp: () => null }))
+
 import { ReplaceCfdiDialog } from '../ReplaceCfdiDialog'
 
 const factura = {

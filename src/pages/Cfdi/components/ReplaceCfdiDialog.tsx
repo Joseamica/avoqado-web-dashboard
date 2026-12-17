@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { useReplaceCfdi } from '@/hooks/use-cfdi'
 import { textoDelServidor } from '@/utils/apiError'
 import type { Cfdi, ReplaceCfdiResponse } from '@/services/cfdi.service'
+import { FormaDePagoDeApp } from './FormaDePagoDeApp'
 
 interface ReplaceCfdiDialogProps {
   /** Cuando trae valor, el diálogo se abre para ESTA factura. null = cerrado. */
@@ -152,6 +153,9 @@ export function ReplaceCfdiDialog({ cfdi, onOpenChange }: ReplaceCfdiDialogProps
                 </p>
                 <p className="text-xs text-muted-foreground">{cfdi?.receptorNombre}</p>
               </div>
+
+              {/* hz:9509ef76:D2: la corregida sale con la forma de HOY de la venta; al terminar una ya timbrada no se ofrece cambiarla. */}
+              {!yaTimbrada && !cfdi?.isGlobal && <FormaDePagoDeApp orderId={cfdi?.orderId} open={!!cfdi} />}
 
               {!yaTimbrada && (
                 <div className="space-y-1">
