@@ -122,7 +122,8 @@
       "skuLabel": "SKU",
       "noItems": "Sin productos",
       "refunded": "Reembolsado",
-      "promotionNeedsReview": "Esta promoción se registró fuera de vigencia: los productos entraron a precio de lista."
+      "promotionNeedsReview": "Esta promoción se registró fuera de vigencia: los productos entraron a precio de lista.",
+      "removedByApp": "Retirado por la app"
     },
     "refund": {
       "full": "Reembolsado",
