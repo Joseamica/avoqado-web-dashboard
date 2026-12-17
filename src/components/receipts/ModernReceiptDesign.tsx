@@ -331,7 +331,9 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
       <div className="receipt-container container mx-auto p-3 sm:p-6 max-w-2xl">
         <div ref={receiptRef} className="space-y-4">
           {/* Header Card */}
-          <Card className={`overflow-hidden border-0 shadow-lg ${esDevolucion ? 'bg-linear-to-br from-red-50 dark:from-red-950/30 to-card/50 border-red-200 dark:border-red-800' : 'bg-linear-to-br from-card to-card/50'}`}>
+          <Card
+            className={`overflow-hidden border-0 shadow-lg ${esDevolucion ? 'bg-linear-to-br from-red-50 dark:from-red-950/30 to-card/50 border-red-200 dark:border-red-800' : 'bg-linear-to-br from-card to-card/50'}`}
+          >
             <div className="relative">
               {/* Decorative background pattern */}
               <div className={`absolute inset-0 ${esDevolucion ? 'opacity-10' : 'opacity-5'}`}>
@@ -360,9 +362,7 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                     />
                   ) : (
                     <div className="flex items-center justify-center w-full h-full bg-primary/10">
-                      <span className="text-2xl font-bold text-primary">
-                        {(venue?.name || '??').slice(0, 2).toUpperCase()}
-                      </span>
+                      <span className="text-2xl font-bold text-primary">{(venue?.name || '??').slice(0, 2).toUpperCase()}</span>
                     </div>
                   )}
                 </div>
@@ -451,9 +451,7 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                   <Star className="w-5 h-5 text-green-600" />
                   <div>
                     <p className="text-xs text-muted-foreground">{t('receipt.labels.customer')}</p>
-                    <p className="font-medium text-sm">
-                      {customer.name || nombreCompleto(customer as any) || customer.email || 'N/A'}
-                    </p>
+                    <p className="font-medium text-sm">{customer.name || nombreCompleto(customer as any) || customer.email || 'N/A'}</p>
                   </div>
                 </div>
               )}
@@ -498,11 +496,13 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                             </div>
 
                             {/* D1: lo que también imprimió el papel del cobro (de la copia del ticket) */}
-                            {[item.peso, item.area, item.nota && t('receipt.labels.note', { note: item.nota })].filter(Boolean).map((linea, i) => (
-                              <p key={i} className="text-xs text-muted-foreground">
-                                {linea}
-                              </p>
-                            ))}
+                            {[item.peso, item.area, item.nota && t('receipt.labels.note', { note: item.nota })]
+                              .filter(Boolean)
+                              .map((linea, i) => (
+                                <p key={i} className="text-xs text-muted-foreground">
+                                  {linea}
+                                </p>
+                              ))}
 
                             {/* Quantity Badge */}
                             {!item.pieza && (
@@ -563,6 +563,13 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                     </div>
                   ))}
 
+                {(totales.deliveryFee ?? 0) > 0 && (
+                  <div className="flex justify-between text-base">
+                    <span className="text-muted-foreground">{t('receipt.labels.deliveryFee')}</span>
+                    <span className="font-medium">{formatCurrency(totales.deliveryFee ?? 0)}</span>
+                  </div>
+                )}
+
                 {totales.serviceCharge > 0 && (
                   <div className="flex justify-between text-base">
                     <span className="text-muted-foreground">{t('receipt.labels.serviceCharge')}</span>
@@ -601,11 +608,13 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                   </>
                 )}
 
-                <div className={`flex justify-between items-center text-xl font-bold p-4 rounded-xl ${
-                  esDevolucion
-                    ? 'bg-linear-to-r from-red-100 dark:from-red-950/50 to-red-50 dark:to-red-950/30'
-                    : 'bg-linear-to-r from-primary/10 to-primary/5'
-                }`}>
+                <div
+                  className={`flex justify-between items-center text-xl font-bold p-4 rounded-xl ${
+                    esDevolucion
+                      ? 'bg-linear-to-r from-red-100 dark:from-red-950/50 to-red-50 dark:to-red-950/30'
+                      : 'bg-linear-to-r from-primary/10 to-primary/5'
+                  }`}
+                >
                   <div className="flex flex-col items-start">
                     <span>
                       {esDevolucion
@@ -622,15 +631,20 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                     )}
                   </div>
                   {/* Sin «−» (Codex r2, #2): la devolución la dicen la etiqueta, el ícono y el color */}
-                  <span className={esDevolucion ? 'text-red-600 dark:text-red-400' : 'text-primary'}>{Currency(conRedondeo ? totales.total + redondeo : totales.total)}</span>
+                  <span className={esDevolucion ? 'text-red-600 dark:text-red-400' : 'text-primary'}>
+                    {Currency(conRedondeo ? totales.total + redondeo : totales.total)}
+                  </span>
                 </div>
-
               </div>
 
               {/* Payment Method */}
-              <div className={`p-4 rounded-xl ${esDevolucion ? 'bg-linear-to-r from-red-50 dark:from-red-950/30 to-red-50/50 dark:to-red-950/20' : payment?.method === 'CRYPTOCURRENCY' ? 'bg-linear-to-r from-orange-50 dark:from-orange-950/30 to-orange-50/50 dark:to-orange-950/20' : 'bg-linear-to-r from-muted/50 to-muted/30'}`}>
+              <div
+                className={`p-4 rounded-xl ${esDevolucion ? 'bg-linear-to-r from-red-50 dark:from-red-950/30 to-red-50/50 dark:to-red-950/20' : payment?.method === 'CRYPTOCURRENCY' ? 'bg-linear-to-r from-orange-50 dark:from-orange-950/30 to-orange-50/50 dark:to-orange-950/20' : 'bg-linear-to-r from-muted/50 to-muted/30'}`}
+              >
                 <div className="flex items-center gap-4">
-                  <div className={`w-12 h-12 rounded-full shadow-sm flex items-center justify-center ${esDevolucion ? 'bg-red-100 dark:bg-red-900/50' : payment?.method === 'CRYPTOCURRENCY' ? 'bg-orange-100 dark:bg-orange-900/50' : 'bg-background'}`}>
+                  <div
+                    className={`w-12 h-12 rounded-full shadow-sm flex items-center justify-center ${esDevolucion ? 'bg-red-100 dark:bg-red-900/50' : payment?.method === 'CRYPTOCURRENCY' ? 'bg-orange-100 dark:bg-orange-900/50' : 'bg-background'}`}
+                  >
                     {esDevolucion ? (
                       <RotateCcw className="w-6 h-6 text-red-600 dark:text-red-400" />
                     ) : payment?.method === 'CRYPTOCURRENCY' ? (
@@ -641,18 +655,26 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                   </div>
                   <div className="flex-1">
                     <p className="font-medium text-lg">
-                      {formatPaymentMethod(payment?.method || '', payment?.cardBrand, payment?.maskedPan, payment?.processorData, payment?.tenderLabel)}
+                      {formatPaymentMethod(
+                        payment?.method || '',
+                        payment?.cardBrand,
+                        payment?.maskedPan,
+                        payment?.processorData,
+                        payment?.tenderLabel,
+                      )}
                     </p>
                     <div className="flex items-center gap-2 mt-1">
-                      <div className={`w-2 h-2 rounded-full ${esDevolucion ? 'bg-red-500' : payment?.status === 'COMPLETED' ? 'bg-green-500' : 'bg-amber-500'}`} />
+                      <div
+                        className={`w-2 h-2 rounded-full ${esDevolucion ? 'bg-red-500' : payment?.status === 'COMPLETED' ? 'bg-green-500' : 'bg-amber-500'}`}
+                      />
                       <span className={`text-sm ${esDevolucion ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
                         {esDevolucion
                           ? t('receipt.paymentStatus.REFUND_COMPLETED', { defaultValue: 'Refund completed' })
                           : payment?.status === 'COMPLETED'
-                          ? t('receipt.paymentStatus.COMPLETED')
-                          : t(`payments.receipt.paymentStatus.${payment?.status}`, {
-                              defaultValue: t('receipt.paymentStatus.UNKNOWN'),
-                            })}
+                            ? t('receipt.paymentStatus.COMPLETED')
+                            : t(`payments.receipt.paymentStatus.${payment?.status}`, {
+                                defaultValue: t('receipt.paymentStatus.UNKNOWN'),
+                              })}
                       </span>
                     </div>
                   </div>
@@ -722,17 +744,24 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
           {!esDevolucion && reviewSlot}
 
           {/* Footer */}
-          <Card className={`border-0 shadow-lg ${esDevolucion ? 'bg-linear-to-r from-red-50 dark:from-red-950/20 to-transparent' : 'bg-linear-to-r from-primary/5 to-transparent'}`}>
+          <Card
+            className={`border-0 shadow-lg ${esDevolucion ? 'bg-linear-to-r from-red-50 dark:from-red-950/20 to-transparent' : 'bg-linear-to-r from-primary/5 to-transparent'}`}
+          >
             <CardContent className="p-6 text-center">
               <div className="space-y-3">
                 {esDevolucion ? (
                   <>
                     <div className="flex items-center justify-center gap-2 text-red-600 dark:text-red-400">
                       <RotateCcw className="w-5 h-5" />
-                      <span className="font-semibold text-lg">{t('receipt.footer.refundProcessed', { defaultValue: 'Refund Processed' })}</span>
+                      <span className="font-semibold text-lg">
+                        {t('receipt.footer.refundProcessed', { defaultValue: 'Refund Processed' })}
+                      </span>
                     </div>
                     <p className="text-muted-foreground">
-                      {t('receipt.footer.refundMessage', { defaultValue: 'Your refund has been processed successfully. The amount will be credited to your original payment method.' })}
+                      {t('receipt.footer.refundMessage', {
+                        defaultValue:
+                          'Your refund has been processed successfully. The amount will be credited to your original payment method.',
+                      })}
                     </p>
                   </>
                 ) : (
@@ -742,7 +771,9 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                       <span className="font-semibold text-lg">{t('receipt.footer.thanks')}</span>
                       <Sparkles className="w-5 h-5" />
                     </div>
-                    <p className="text-muted-foreground">{t('receipt.footer.seeYou', { venue: venue?.name || t('receipt.unknownVenue') })}</p>
+                    <p className="text-muted-foreground">
+                      {t('receipt.footer.seeYou', { venue: venue?.name || t('receipt.unknownVenue') })}
+                    </p>
                   </>
                 )}
 

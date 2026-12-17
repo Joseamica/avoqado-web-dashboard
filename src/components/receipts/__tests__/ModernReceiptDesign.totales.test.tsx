@@ -93,6 +93,21 @@ describe('ModernReceiptDesign · totales', () => {
     ).toBe(true)
   })
 
+  it('🔴 hz:fe3173c2:D2: pedido de Uber $194 + $5 de bolsa: «Cargos del pedido a domicilio» entre el Subtotal y el Total', () => {
+    render(
+      <ModernReceiptDesign
+        receipt={recibo(
+          { amount: 199, tipAmount: 0 },
+          { kind: 'COBRO', desglosado: true, subtotal: 194, deliveryFee: 5, serviceCharge: 0, addedTax: 0, tip: 0, total: 199 },
+        )}
+        showActions={false}
+      />,
+    )
+    const cargos = screen.getByText('receipt.labels.deliveryFee')
+    expect(cargos.nextElementSibling?.textContent).toBe('$5.00')
+    expect(enOrden(screen.getByText('receipt.labels.subtotal'), cargos)).toBe(true)
+  })
+
   it('hz:a029cb6b:D28: cada descuento sale con su nombre en vez de «Descuento»', () => {
     const discounts = [
       { name: 'Buen Fin', amount: 4 },

@@ -127,7 +127,7 @@ export interface ReceiptCustomer {
 
 /**
  * Totales del comprobante de UN cobro, congelados por el servidor al crear el recibo (IVA por producto, plan 7, D3). Pesos,
- * magnitudes. Siempre: subtotal − discount + serviceCharge + addedTax + tip = total.
+ * magnitudes. Siempre: subtotal − discount + deliveryFee + serviceCharge + addedTax + tip = total.
  */
 export interface ReceiptTicketTotals {
   kind: 'COBRO' | 'DEVOLUCION'
@@ -138,6 +138,8 @@ export interface ReceiptTicketTotals {
   discount?: number
   /** hz:a029cb6b:D28: el nombre de cada descuento; sólo viene si suman exacto `discount`. */
   discounts?: { name: string; amount: number }[]
+  /** hz:fe3173c2:D2: los cargos de un pedido de app (bolsa, envío propio); sólo existe si desglosa y es > 0. */
+  deliveryFee?: number
   serviceCharge: number
   /** El IVA que la venta cobró APARTE. 0 = el precio ya lo traía (la norma) o no hay desglose. */
   addedTax: number
