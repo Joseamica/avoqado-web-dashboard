@@ -135,7 +135,9 @@
       "discount": "Discount",
       "tax": "Tax",
       "tip": "Tip",
-      "total": "Total"
+      "total": "Total",
+      "deliveryFee": "Delivery order charges",
+      "appPromotion": "App promotion"
     },
     "payments": {
       "showMore": "Show more",
