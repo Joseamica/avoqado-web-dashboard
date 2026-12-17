@@ -23,7 +23,9 @@ import {
   listTenderTypes,
   updateTenderType,
   type CreateTenderTypeInput,
-  type TenderType, getTenderCommissions } from '@/services/tenderType.service'
+  type TenderType,
+  getTenderCommissions,
+} from '@/services/tenderType.service'
 
 /**
  * Ajustes → Tipos de pago (VenueTenderType, slice A1) — catálogo core/FREE.
@@ -93,8 +95,8 @@ export default function TenderTypes() {
   })
   const { data: tenderTypes, isLoading } = tenderTypesQuery
 
-  // Comisiones pagadas. Es una lectura aparte del catálogo a propósito: el catálogo se
-  // invalida en cada edición y este reporte no tiene por qué recargarse con ella.
+  // Comisiones pagadas. Los importes no cambian al editar una forma, pero su nombre sí: cada renglón lleva el de hoy, así que se
+  // recarga con el catálogo (hz:9509ef76:D5).
   const commissionsQuery = useQuery({
     queryKey: ['tender-commissions', venueId],
     queryFn: () => getTenderCommissions(venueId!),
@@ -111,7 +113,10 @@ export default function TenderTypes() {
     }
   }, [tenderTypes])
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['tender-types', venueId] })
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ['tender-types', venueId] })
+    queryClient.invalidateQueries({ queryKey: ['tender-commissions', venueId] })
+  }
 
   const onError = (error: unknown) => {
     const message = (error as { response?: { data?: { message?: string; error?: string } } })?.response?.data
@@ -252,20 +257,22 @@ export default function TenderTypes() {
           <span className="text-xs text-muted-foreground">{t('giftCardTender.alwaysOnLabel')}</span>
           <Switch checked disabled aria-label={t('giftCardTender.alwaysOn')} />
         </div>
-      ) : canManage && (
-        <div className="flex shrink-0 items-center gap-2">
-          {!tender.isSystem && (
-            <Button variant="ghost" size="icon" aria-label={t('form.editTitle')} onClick={() => openEdit(tender)}>
-              <Pencil className="h-4 w-4" />
-            </Button>
-          )}
-          <Switch
-            checked={tender.active}
-            disabled={updateMutation.isPending}
-            onCheckedChange={checked => toggleActive(tender, checked)}
-            aria-label={tender.name}
-          />
-        </div>
+      ) : (
+        canManage && (
+          <div className="flex shrink-0 items-center gap-2">
+            {!tender.isSystem && (
+              <Button variant="ghost" size="icon" aria-label={t('form.editTitle')} onClick={() => openEdit(tender)}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+            )}
+            <Switch
+              checked={tender.active}
+              disabled={updateMutation.isPending}
+              onCheckedChange={checked => toggleActive(tender, checked)}
+              aria-label={tender.name}
+            />
+          </div>
+        )
       )}
     </div>
   )

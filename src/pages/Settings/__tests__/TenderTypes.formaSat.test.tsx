@@ -162,3 +162,11 @@ describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
     expect([...sat.options].map(o => o.value)).toEqual(expect.arrayContaining(['01', '04', '28', '31']))
   })
 })
+
+it('🔴 al cambiar el nombre, la tabla de comisiones se vuelve a pedir: cada renglón lleva el nombre de hoy (hz:9509ef76:D5)', async () => {
+  await abrir('form.editTitle')
+  await waitFor(() => expect(svc.getTenderCommissions).toHaveBeenCalledTimes(1))
+  escribir('Uber')
+  guardar()
+  await waitFor(() => expect(svc.getTenderCommissions).toHaveBeenCalledTimes(2))
+})
