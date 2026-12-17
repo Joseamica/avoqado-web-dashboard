@@ -215,6 +215,7 @@
     "notReady": {
       "title": "Esta venta todavía no se puede facturar",
       "goToSettings": "Ir a Configuración",
+      "goToTenderTypes": "Ir a Formas de pago",
       "askOwner": "Pídele al dueño del negocio que lo revise."
     }
   },

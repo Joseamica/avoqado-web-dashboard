@@ -43,8 +43,11 @@
     "commissionInvalid": "La comisión debe estar entre 0 y 100",
     "sat": "Forma de pago SAT (facturación)",
     "satNone": "No facturable individualmente",
-    "satHint": "Si un cliente pide factura de una venta pagada así, se usará esta forma de pago del SAT. Sin ella, la factura individual queda bloqueada.",
+    "satHint": "Si un cliente pide factura de una venta pagada así, se usará esta forma de pago del SAT. Sin ella, la factura individual queda bloqueada. Para lo que tu cliente paga dentro de Rappi, Uber Eats o DiDi usa «31 — Intermediario de pagos».",
     "satCodes": {
+      "01": "Efectivo",
+      "04": "Tarjeta de crédito",
+      "28": "Tarjeta de débito",
       "05": "Monedero electrónico (vale en tarjeta)",
       "08": "Vales de despensa (papel)",
       "03": "Transferencia electrónica",

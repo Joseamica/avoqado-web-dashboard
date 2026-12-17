@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banknote, Loader2, Lock, Pencil, Plus, Wallet, WalletCards } from 'lucide-react'
@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { normalizeSearch } from '@/lib/utils'
 import { Currency } from '@/utils/currency'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,7 +33,18 @@ import {
  */
 
 /** SAT c_FormaPago options offered in the form. '' = not individually invoiceable. */
-const SAT_OPTIONS = ['05', '08', '03', '02', '06', '29', '31'] as const
+const SAT_OPTIONS = ['01', '04', '28', '05', '08', '03', '02', '06', '29', '31'] as const
+
+const APPS_QUE_COBRAN = ['rappi', 'uber eats', 'didi food']
+
+/**
+ * hz:e1c9f36f:D4: Rappi, Uber Eats y DiDi Food le cobran al cliente por el negocio y no dicen cómo ⇒ 31 «Intermediario de pagos» (RMF 2.7.1.37).
+ * Si nadie les ha puesto clave, el SERVIDOR las lee así (`claveSatDelTipo`, con el nombre normalizado igual que aquí) en la factura y en esta
+ * lista: «No facturable» no se quedaría, así que no se ofrece. Un nombre parecido («RappiCard», «Uber») no se adivina, y lo que entra al cajón
+ * lo cobró el negocio en billetes.
+ */
+const sinClaveEs31 = ({ name, countsAsPhysicalCash }: Pick<FormState, 'name' | 'countsAsPhysicalCash'>) =>
+  !countsAsPhysicalCash && APPS_QUE_COBRAN.includes(normalizeSearch(name).trim().replace(/\s+/g, ' '))
 
 interface FormState {
   name: string
@@ -72,6 +84,7 @@ export default function TenderTypes() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<TenderType | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const satDelFormulario = form.satFormaPago || (sinClaveEs31(form) ? '31' : '')
 
   const tenderTypesQuery = useQuery({
     queryKey: ['tender-types', venueId],
@@ -107,6 +120,11 @@ export default function TenderTypes() {
     invalidate()
   }
 
+  // Dos toques en el mismo instante llegan antes de que `isPending` apague el botón: el segundo salía como «Ya existe…» aunque sí se guardó.
+  // Se suelta en la mutación, no en cada `mutate`: ahí un switch tocado a medio guardado se comería el aviso y «Guardar» quedaría muerto.
+  const guardando = useRef(false)
+  const onSettled = () => void (guardando.current = false)
+
   const createMutation = useMutation({
     mutationFn: (input: CreateTenderTypeInput) => createTenderType(venueId!, input),
     onSuccess: () => {
@@ -115,6 +133,7 @@ export default function TenderTypes() {
       invalidate()
     },
     onError,
+    onSettled,
   })
 
   const updateMutation = useMutation({
@@ -126,6 +145,7 @@ export default function TenderTypes() {
       invalidate()
     },
     onError,
+    onSettled,
   })
 
   const openCreate = () => {
@@ -149,6 +169,7 @@ export default function TenderTypes() {
   }
 
   const submitForm = () => {
+    if (guardando.current) return
     if (!form.name.trim()) {
       toast({ variant: 'destructive', title: t('form.nameRequired') })
       return
@@ -165,8 +186,9 @@ export default function TenderTypes() {
       captureTip: form.captureTip,
       showOnPos: form.showOnPos,
       commissionPercent: commission,
-      satFormaPago: form.satFormaPago === '' ? null : form.satFormaPago,
+      satFormaPago: satDelFormulario || null,
     }
+    guardando.current = true
     if (editing) {
       updateMutation.mutate({ id: editing.id, input: { expectedRevision: editing.revision, ...shared } })
     } else {
@@ -444,12 +466,17 @@ export default function TenderTypes() {
 
             <div className="flex flex-col gap-1.5">
               <Label>{t('form.sat')}</Label>
-              <Select value={form.satFormaPago || 'none'} onValueChange={value => setForm(f => ({ ...f, satFormaPago: value === 'none' ? '' : value }))}>
+              <Select
+                value={satDelFormulario || 'none'}
+                onValueChange={value => {
+                  setForm(f => ({ ...f, satFormaPago: value === 'none' ? '' : value }))
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">{t('form.satNone')}</SelectItem>
+                  {!sinClaveEs31(form) && <SelectItem value="none">{t('form.satNone')}</SelectItem>}
                   {SAT_OPTIONS.map(code => (
                     <SelectItem key={code} value={code}>
                       {code} — {t(`form.satCodes.${code}`)}
