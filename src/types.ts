@@ -489,6 +489,8 @@ export interface OrderItem {
   discountAmount?: number
   /** Renglón de un paquete de clases vendido en la tienda (`productId` null); su dinero sólo sale con «Devolver paquete». */
   creditPackId?: string | null
+  /** La app de reparto lo retiró de un pedido ya pagado: ya no cuenta en el subtotal ni en el total de la orden. */
+  removedAt?: string | null
 }
 
 /**

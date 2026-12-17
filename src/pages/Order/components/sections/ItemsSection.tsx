@@ -34,6 +34,8 @@ const ItemRow = ({ item, extra }: { item: OrderItem; extra?: ReactNode }) => {
   const total = Number(item.total ?? 0)
   const unitPrice = Number(item.unitPrice ?? 0)
   const qty = Number((item as any).quantity ?? 1)
+  // hz:fe3173c2:D4: la app de reparto lo retiró de un pedido ya pagado; el SERVIDOR ya lo sacó del subtotal y del total.
+  const retirado = !!item.removedAt
 
   return (
     <div className="flex items-start gap-3 py-3 border-b border-border last:border-b-0">
@@ -55,8 +57,11 @@ const ItemRow = ({ item, extra }: { item: OrderItem; extra?: ReactNode }) => {
               </Badge>
             )}
           </div>
-          <p className="text-sm font-medium text-foreground whitespace-nowrap">{Currency(total)}</p>
+          <p className={`text-sm font-medium whitespace-nowrap ${retirado ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
+            {Currency(total)}
+          </p>
         </div>
+        {retirado && <p className="text-xs text-muted-foreground mt-0.5">{t('drawer.items.removedByApp')}</p>}
         {(sku || qty > 1) && (
           <div className="flex justify-between text-xs text-muted-foreground mt-0.5">
             <span>{sku ? `SKU: ${sku}` : ''}</span>
