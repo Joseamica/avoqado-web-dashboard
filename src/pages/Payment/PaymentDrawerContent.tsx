@@ -36,6 +36,7 @@ import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
+import { totalesDelPedido } from '@/lib/pedidoDeApp'
 
 interface PaymentDrawerContentProps {
   paymentId: string
@@ -503,10 +504,25 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           const grossSubtotal = Number(payment.order?.subtotal) || amount
           const orderDiscount = Number(payment.order?.discountAmount) || 0
           const showDiscountRow = orderDiscount > 0
-          const isFullyComped = showDiscountRow && Number(payment.order?.total ?? 0) === 0
-          const discountLabel = isFullyComped
-            ? t('detail.courtesy', { defaultValue: 'Cortesía' })
-            : t('detail.discount', { defaultValue: 'Descuento' })
+          // hz:fe3173c2:D2: los cargos de un pedido de app (bolsa, envío propio) y su promoción, como en el detalle de la venta.
+          const { isAppOrder, deliveryFee: cargosDeLaOrden } = payment.order
+            ? totalesDelPedido(payment.order)
+            : { isAppOrder: false, deliveryFee: 0 }
+          // Los cargos son de la orden de HOY; este cobro pudo ser antes de un retiro de la app, o ser una devolución. Sólo se pintan si
+          // con ellos los renglones suman el total de ESTE cobro (Codex r1 #2); si no, como antes.
+          const deliveryFee =
+            payment.type !== 'REFUND' &&
+            !(payment.order?.items ?? []).some((i: { removedAt?: string | null }) => i.removedAt) &&
+            cargosDeLaOrden > 0 &&
+            Math.abs(grossSubtotal - orderDiscount + cargosDeLaOrden + tip - total) < 0.005
+              ? cargosDeLaOrden
+              : 0
+          const isFullyComped = !isAppOrder && showDiscountRow && Number(payment.order?.total ?? 0) === 0
+          const discountLabel = isAppOrder
+            ? t('detail.appPromotion')
+            : isFullyComped
+              ? t('detail.courtesy', { defaultValue: 'Cortesía' })
+              : t('detail.discount', { defaultValue: 'Descuento' })
           return (
             <div className="rounded-xl border border-border/60 bg-card p-6 space-y-3 text-sm">
               <div className="flex items-center justify-between text-muted-foreground">
@@ -521,6 +537,12 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 >
                   <span>{discountLabel}</span>
                   <span>−{Currency(orderDiscount)}</span>
+                </div>
+              )}
+              {deliveryFee > 0 && (
+                <div className="flex items-center justify-between text-muted-foreground">
+                  <span>{t('detail.deliveryFee')}</span>
+                  <span>{Currency(deliveryFee)}</span>
                 </div>
               )}
               <div className="flex items-center justify-between text-muted-foreground">

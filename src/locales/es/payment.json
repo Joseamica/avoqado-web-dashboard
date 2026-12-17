@@ -292,7 +292,8 @@
       "paidInCash": "Pagado en efectivo",
       "totalRefunded": "Total reembolsado",
       "shareThisReceipt": "Compartir este ticket",
-      "cashRounding": "Redondeo"
+      "cashRounding": "Redondeo",
+      "deliveryFee": "Cargos del pedido a domicilio"
     },
     "actions": {
       "copied": "¡Copiado!",
@@ -641,7 +642,9 @@
       "source": "Fuente"
     },
     "cashRounding": "Redondeo de efectivo",
-    "cashReceived": "Efectivo"
+    "cashReceived": "Efectivo",
+    "deliveryFee": "Cargos del pedido a domicilio",
+    "appPromotion": "Promoción de la app"
   },
   "paymentProviders": {
     "title": "Proveedores de Pago",

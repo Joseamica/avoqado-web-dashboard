@@ -292,7 +292,8 @@
       "paidInCash": "Paid in cash",
       "totalRefunded": "Total Refunded",
       "shareThisReceipt": "Share this receipt",
-      "cashRounding": "Rounding"
+      "cashRounding": "Rounding",
+      "deliveryFee": "Delivery order fees"
     },
     "actions": {
       "copied": "Copied!",
@@ -641,7 +642,9 @@
       "source": "Source"
     },
     "cashRounding": "Cash rounding",
-    "cashReceived": "Cash"
+    "cashReceived": "Cash",
+    "deliveryFee": "Delivery order fees",
+    "appPromotion": "App promotion"
   },
   "paymentProviders": {
     "title": "Payment Providers",
