@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { normalizeSearch } from '@/lib/utils'
 import { Currency } from '@/utils/currency'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -34,19 +35,16 @@ import {
 /** SAT c_FormaPago options offered in the form. '' = not individually invoiceable. */
 const SAT_OPTIONS = ['01', '04', '28', '05', '08', '03', '02', '06', '29', '31'] as const
 
-/**
- * hz:e1c9f36f:D4: la app le cobra al cliente por el negocio y no dice cómo ⇒ 31 «Intermediario de pagos» (RMF 2.7.1.37). Si el dinero entra al
- * cajón («Rappi efectivo»), lo cobró el negocio en billetes: no se propone nada.
- */
-const satPropuesta = ({ name, countsAsPhysicalCash }: Pick<FormState, 'name' | 'countsAsPhysicalCash'>) =>
-  !countsAsPhysicalCash && /^\s*(uber|rappi|didi)(?!.*(efectivo|cash))/i.test(name) ? '31' : ''
+const APPS_QUE_COBRAN = ['rappi', 'uber eats', 'didi food']
 
 /**
- * Las apps conectadas, con su nombre exacto: si nadie les ha puesto clave, el SERVIDOR las lee como 31 (`claveSatDelTipo`) en la factura y en
- * esta lista. «No facturable» no se quedaría, así que no se ofrece.
+ * hz:e1c9f36f:D4: Rappi, Uber Eats y DiDi Food le cobran al cliente por el negocio y no dicen cómo ⇒ 31 «Intermediario de pagos» (RMF 2.7.1.37).
+ * Si nadie les ha puesto clave, el SERVIDOR las lee así (`claveSatDelTipo`, con el nombre normalizado igual que aquí) en la factura y en esta
+ * lista: «No facturable» no se quedaría, así que no se ofrece. Un nombre parecido («RappiCard», «Uber») no se adivina, y lo que entra al cajón
+ * lo cobró el negocio en billetes.
  */
 const sinClaveEs31 = ({ name, countsAsPhysicalCash }: Pick<FormState, 'name' | 'countsAsPhysicalCash'>) =>
-  !countsAsPhysicalCash && /^\s*(rappi|uber\s+eats|didi\s+food)\s*$/i.test(name)
+  !countsAsPhysicalCash && APPS_QUE_COBRAN.includes(normalizeSearch(name).trim().replace(/\s+/g, ' '))
 
 interface FormState {
   name: string
@@ -86,14 +84,6 @@ export default function TenderTypes() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<TenderType | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
-  // La 31 se propone al escribir el nombre de una app sólo en una forma NUEVA y mientras el dueño no haya elegido otra.
-  const [proponeSat, setProponeSat] = useState(true)
-  const cambiaConSat = (cambio: Partial<FormState>) =>
-    setForm(f => {
-      const nuevo = { ...f, ...cambio }
-      return proponeSat ? { ...nuevo, satFormaPago: satPropuesta(nuevo) } : nuevo
-    })
-
   const satDelFormulario = form.satFormaPago || (sinClaveEs31(form) ? '31' : '')
 
   const tenderTypesQuery = useQuery({
@@ -161,13 +151,11 @@ export default function TenderTypes() {
   const openCreate = () => {
     setEditing(null)
     setForm(EMPTY_FORM)
-    setProponeSat(true)
     setDialogOpen(true)
   }
 
   const openEdit = (tender: TenderType) => {
     setEditing(tender)
-    setProponeSat(false)
     setForm({
       name: tender.name,
       posSection: tender.posSection,
@@ -411,7 +399,7 @@ export default function TenderTypes() {
                 value={form.name}
                 maxLength={80}
                 placeholder={t('form.namePlaceholder')}
-                onChange={e => cambiaConSat({ name: e.target.value })}
+                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
               />
             </div>
 
@@ -435,7 +423,7 @@ export default function TenderTypes() {
               </div>
               <Switch
                 checked={form.countsAsPhysicalCash}
-                onCheckedChange={checked => cambiaConSat({ countsAsPhysicalCash: checked })}
+                onCheckedChange={checked => setForm(f => ({ ...f, countsAsPhysicalCash: checked }))}
               />
             </div>
 
@@ -481,7 +469,6 @@ export default function TenderTypes() {
               <Select
                 value={satDelFormulario || 'none'}
                 onValueChange={value => {
-                  setProponeSat(false)
                   setForm(f => ({ ...f, satFormaPago: value === 'none' ? '' : value }))
                 }}
               >

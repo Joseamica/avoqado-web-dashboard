@@ -71,7 +71,7 @@ beforeEach(() => {
 })
 
 describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
-  it.each(['Uber Eats', 'rappi', ' DiDi Food'])('al escribir «%s» propone la 31, se ve, y es lo que se guarda', async name => {
+  it.each(['Uber Eats', 'rappi', ' DiDi  Food', 'Ráppi'])('al escribir «%s» propone la 31, se ve, y es lo que se guarda', async name => {
     const sat = await abrir('newButton')
     escribir(name)
     expect(sat).toHaveValue('31')
@@ -79,12 +79,22 @@ describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
     await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledWith('v1', expect.objectContaining({ satFormaPago: '31' })))
   })
 
-  it('con otro nombre no propone nada, y si el nombre deja de ser el de una app, la quita', async () => {
+  // Codex r4 #1: «RappiCard» es una tarjeta que el negocio cobra en SU terminal; proponer 31 por el prefijo la facturaba mal.
+  it.each(['RappiCard', 'Uber', 'Didi', 'Rappi centro', 'Vale de despensa'])('🔴 «%s» no es exactamente la app: no propone nada', async name => {
     const sat = await abrir('newButton')
-    escribir('Uber')
+    escribir('Rappi')
     expect(sat).toHaveValue('31')
-    escribir('Vale de despensa')
+    escribir(name)
     expect(sat).toHaveValue('none')
+    guardar()
+    await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledWith('v1', expect.objectContaining({ satFormaPago: null })))
+  })
+
+  // Codex r4 #4: el SERVIDOR quita acentos al reconocer el nombre; aquí no, y «No facturable» se guardaba sin quedarse.
+  it('🔴 «Ráppi» se reconoce igual que en el SERVIDOR: no ofrece «No facturable»', async () => {
+    svc.listTenderTypes.mockResolvedValue([{ ...uberSinForma, name: 'Ráppi', satFormaPago: '31' }])
+    await abrir('form.editTitle')
+    expect(screen.queryByRole('option', { name: 'form.satNone' })).toBeNull()
   })
 
   it('🔴 si entra al cajón de efectivo, o el nombre lo dice, NO propone la 31: son billetes que recibió el negocio', async () => {
@@ -96,15 +106,13 @@ describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
     const cajon = screen.getAllByRole('switch')[0] // «Entra al cajón de efectivo» es el primero de los tres
     fireEvent.click(cajon)
     expect(sat).toHaveValue('none')
-    escribir('Rappi centro')
-    expect(sat).toHaveValue('none')
     fireEvent.click(cajon)
     expect(sat).toHaveValue('31')
   })
 
   it('lo que elige el dueño manda, aunque siga escribiendo el nombre', async () => {
     const sat = await abrir('newButton')
-    escribir('Uber')
+    escribir('Rappi')
     fireEvent.change(sat, { target: { value: '04' } })
     escribir('Uber Eats')
     expect(sat).toHaveValue('04')
