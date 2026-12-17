@@ -136,7 +136,9 @@
       "discount": "Descuento",
       "tax": "Impuestos",
       "tip": "Propina",
-      "total": "Total"
+      "total": "Total",
+      "deliveryFee": "Cargos del pedido a domicilio",
+      "appPromotion": "Promoción de la app"
     },
     "payments": {
       "showMore": "Mostrar más",

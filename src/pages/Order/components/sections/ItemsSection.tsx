@@ -256,6 +256,8 @@ const PromotionBlock = ({
   )
 }
 
+const PEDIDOS_DE_APP = new Set<string>(['UBER_EATS', 'RAPPI', 'DIDI_FOOD', 'DELIVERY_PLATFORM'])
+
 export function ItemsSection({ order, venueId }: Props) {
   const { t } = useTranslation('orders')
   const extraDe = (item: OrderItem) =>
@@ -268,8 +270,17 @@ export function ItemsSection({ order, venueId }: Props) {
   const tax = Number(order.taxAmount ?? 0)
   const tip = Number(order.tipAmount ?? 0)
   const total = Number(order.total ?? 0)
+  // hz:a0119304:D2: los cargos del comercio de un pedido de app (bolsa, envío propio), con el mismo nombre que en la factura.
+  const deliveryFee = Number(order.deliveryFeeAmount ?? 0)
+  // El descuento de un pedido de app es una promoción del canal, nunca una cortesía del negocio.
+  const isAppOrder = PEDIDOS_DE_APP.has(order.source)
   // 100% off (discount covers full subtotal) = cortesía; anything less = descuento parcial.
-  const isFullyComped = discount > 0 && subtotal > 0 && discount >= subtotal
+  const isFullyComped = !isAppOrder && discount > 0 && subtotal > 0 && discount >= subtotal
+  const discountLabel = isAppOrder
+    ? t('drawer.totals.appPromotion')
+    : isFullyComped
+      ? t('drawer.totals.courtesy', { defaultValue: 'Cortesía' })
+      : t('drawer.totals.discount')
 
   // Agrupación por promoción. Aditiva: si el server no manda `promotions` (o la
   // orden no trae combos), `promotionBlocks` queda vacío y la lista se pinta
@@ -310,12 +321,16 @@ export function ItemsSection({ order, venueId }: Props) {
           </div>
           {discount > 0 && (
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">
-                {isFullyComped ? t('drawer.totals.courtesy', { defaultValue: 'Cortesía' }) : t('drawer.totals.discount')}
-              </span>
+              <span className="text-muted-foreground">{discountLabel}</span>
               <span className={isFullyComped ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-foreground'}>
                 -{Currency(discount)}
               </span>
+            </div>
+          )}
+          {deliveryFee > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">{t('drawer.totals.deliveryFee')}</span>
+              <span className="text-foreground">{Currency(deliveryFee)}</span>
             </div>
           )}
           {tax > 0 && (

@@ -1157,6 +1157,8 @@ export interface Order {
   facturada?: boolean
   /** La cancelación de su factura está pedida: sólo el servidor (preguntándole al PAC) sabe si ya se puede volver a facturar. */
   facturaEnCancelacion?: boolean
+  /** Cargos del comercio de un pedido de app (bolsa, envío propio), en pesos; la factura los timbra aparte. Llega como texto. */
+  deliveryFeeAmount?: number | string
 }
 
 // Junction table for many-to-many Order <-> Customer relationship
