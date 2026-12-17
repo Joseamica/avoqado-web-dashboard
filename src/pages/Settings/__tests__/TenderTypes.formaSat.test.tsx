@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const svc = vi.hoisted(() => ({
@@ -85,6 +85,21 @@ describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
     const sat = await abrir('form.editTitle')
     escribir('Uber Eats MX')
     expect(sat).toHaveValue('none')
+  })
+
+  it('dos toques a «Guardar» en el mismo instante mandan una sola, y tras un rechazo se puede volver a guardar', async () => {
+    svc.createTenderType.mockRejectedValueOnce(new Error('sin red'))
+    await abrir('newButton')
+    escribir('Uber Eats')
+    const boton = screen.getByRole('button', { name: 'form.save' })
+    act(() => {
+      boton.click()
+      boton.click()
+    })
+    await waitFor(() => expect(boton).toBeEnabled())
+    expect(svc.createTenderType).toHaveBeenCalledTimes(1)
+    guardar()
+    await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledTimes(2))
   })
 
   it('se puede elegir tarjeta de crédito y de débito (la terminal de un banco)', async () => {

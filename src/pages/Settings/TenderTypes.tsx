@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banknote, Loader2, Lock, Pencil, Plus, Wallet, WalletCards } from 'lucide-react'
@@ -112,6 +112,11 @@ export default function TenderTypes() {
     invalidate()
   }
 
+  // Dos toques en el mismo instante llegan antes de que `isPending` apague el botón: el segundo salía como «Ya existe…» aunque sí se guardó.
+  // Se suelta en la mutación, no en cada `mutate`: ahí un switch tocado a medio guardado se comería el aviso y «Guardar» quedaría muerto.
+  const guardando = useRef(false)
+  const onSettled = () => void (guardando.current = false)
+
   const createMutation = useMutation({
     mutationFn: (input: CreateTenderTypeInput) => createTenderType(venueId!, input),
     onSuccess: () => {
@@ -120,6 +125,7 @@ export default function TenderTypes() {
       invalidate()
     },
     onError,
+    onSettled,
   })
 
   const updateMutation = useMutation({
@@ -131,6 +137,7 @@ export default function TenderTypes() {
       invalidate()
     },
     onError,
+    onSettled,
   })
 
   const openCreate = () => {
@@ -156,6 +163,7 @@ export default function TenderTypes() {
   }
 
   const submitForm = () => {
+    if (guardando.current) return
     if (!form.name.trim()) {
       toast({ variant: 'destructive', title: t('form.nameRequired') })
       return
@@ -174,6 +182,7 @@ export default function TenderTypes() {
       commissionPercent: commission,
       satFormaPago: form.satFormaPago === '' ? null : form.satFormaPago,
     }
+    guardando.current = true
     if (editing) {
       updateMutation.mutate({ id: editing.id, input: { expectedRevision: editing.revision, ...shared } })
     } else {
