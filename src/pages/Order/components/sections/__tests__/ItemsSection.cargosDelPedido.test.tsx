@@ -27,6 +27,13 @@ describe('ItemsSection · cargos de un pedido a domicilio', () => {
     expect(screen.queryByText('drawer.totals.courtesy')).not.toBeInTheDocument()
   })
 
+  it('tras un retiro de la app enseña el cargo vigente ($3), no el del cobro original ($5) que guarda la factura', () => {
+    // El SERVIDOR reescribe subtotal y total ($150 + $3) y deja deliveryFeeAmount en los $5 del cobro original (Codex r1 #3).
+    render(<ItemsSection order={orden({ subtotal: 150, deliveryFeeAmount: '5', total: 153 })} />)
+    expect(screen.getByText('$3.00')).toBeInTheDocument()
+    expect(screen.queryByText('$5.00')).not.toBeInTheDocument()
+  })
+
   // Regresión: una venta del POS sigue igual.
   it('una venta del POS sin cargos no enseña el renglón y su 100 % sigue siendo «Cortesía»', () => {
     render(<ItemsSection order={orden({ source: 'AVOQADO_ANDROID', discountAmount: '194', total: 0 })} />)

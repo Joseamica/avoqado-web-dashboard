@@ -270,10 +270,13 @@ export function ItemsSection({ order, venueId }: Props) {
   const tax = Number(order.taxAmount ?? 0)
   const tip = Number(order.tipAmount ?? 0)
   const total = Number(order.total ?? 0)
-  // hz:a0119304:D2: los cargos del comercio de un pedido de app (bolsa, envío propio), con el mismo nombre que en la factura.
-  const deliveryFee = Number(order.deliveryFeeAmount ?? 0)
   // El descuento de un pedido de app es una promoción del canal, nunca una cortesía del negocio.
   const isAppOrder = PEDIDOS_DE_APP.has(order.source)
+  // hz:a0119304:D2: los cargos del comercio de un pedido de app (bolsa, envío propio), con el mismo nombre que en la factura.
+  // `deliveryFeeAmount` guarda los del COBRO ORIGINAL (la factura los timbra así); si la app luego devolvió una parte, el SERVIDOR
+  // reescribe subtotal, descuento y total, pero no ese campo. Lo vigente es lo que el total trae encima de la comida (Codex r1 #3).
+  const deliveryFee =
+    isAppOrder && Number(order.deliveryFeeAmount ?? 0) > 0 ? Math.max(0, Math.round((total - subtotal + discount - tax) * 100) / 100) : 0
   // 100% off (discount covers full subtotal) = cortesía; anything less = descuento parcial.
   const isFullyComped = !isAppOrder && discount > 0 && subtotal > 0 && discount >= subtotal
   const discountLabel = isAppOrder
