@@ -264,7 +264,12 @@
       "title": "Your invoice is being processed",
       "subtitle": "Open this receipt again in a few minutes to download it."
     },
-    "cancelPending": "The cancellation of this invoice is pending with the SAT; meanwhile it remains valid."
+    "cancelPending": "The cancellation of this invoice is pending with the SAT; meanwhile it remains valid.",
+    "pagadoEnApp": {
+      "intermediario": "You paid in {{app}}: your invoice uses payment method 31 \"Payment intermediary\", because {{app}} doesn't say whether it was credit or debit. If you want it to show your card, ask the business before invoicing and show them your {{app}} receipt.",
+      "tarjeta": "You paid in {{app}}: your invoice uses payment method {{forma}}.",
+      "consultando": "You paid in {{app}}. If you want your invoice to show your credit or debit card, ask the business before invoicing by showing them your {{app}} receipt."
+    }
   },
   "config": {
     "title": "Invoicing settings",
@@ -740,5 +745,26 @@
     "emailPlaceholder": "customer@email.com",
     "submit": "Send",
     "cancel": "Cancel"
+  },
+  "formaDePagoApp": {
+    "title": "Paid in {{app}}",
+    "current": "The invoice uses:",
+    "explain": "{{app}} doesn't say whether the customer paid with credit or debit. If they show you their receipt, change it.",
+    "change": "Change payment method",
+    "askOwner": "If the customer paid by card, ask the owner to change it.",
+    "noteLabel": "How did you verify it?",
+    "notePlaceholder": "E.g.: the customer showed me the {{app}} receipt, debit card",
+    "noteHelp": "It's kept in the activity log. It only changes this sale's invoice.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "Done: the invoice uses {{forma}}",
+    "error": "Couldn't change the payment method. Try again.",
+    "finishFirst": "Save or cancel this change to issue the invoice.",
+    "saving": "Saving the payment method change…",
+    "claves": {
+      "04": "Credit card",
+      "28": "Debit card",
+      "31": "Payment intermediary"
+    }
   }
 }

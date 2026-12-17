@@ -264,7 +264,12 @@
       "title": "Tu factura se está procesando",
       "subtitle": "Vuelve a abrir este ticket en unos minutos para descargarla."
     },
-    "cancelPending": "La cancelación de esta factura está en trámite ante el SAT; mientras tanto sigue vigente."
+    "cancelPending": "La cancelación de esta factura está en trámite ante el SAT; mientras tanto sigue vigente.",
+    "pagadoEnApp": {
+      "intermediario": "Pagaste en {{app}}: tu factura sale con forma de pago 31 «Intermediario de pagos», porque {{app}} no dice si fue con crédito o débito. Si quieres que diga tu tarjeta, antes de facturar pídeselo al negocio enseñándole tu comprobante de {{app}}.",
+      "tarjeta": "Pagaste en {{app}}: tu factura sale con forma de pago {{forma}}.",
+      "consultando": "Pagaste en {{app}}. Si quieres que tu factura diga tu tarjeta de crédito o débito, antes de facturar pídeselo al negocio enseñándole tu comprobante de {{app}}."
+    }
   },
   "config": {
     "title": "Configuración de facturación",
@@ -740,5 +745,26 @@
     "emailPlaceholder": "cliente@correo.com",
     "submit": "Enviar",
     "cancel": "Cancelar"
+  },
+  "formaDePagoApp": {
+    "title": "Pagado en {{app}}",
+    "current": "La factura sale con:",
+    "explain": "{{app}} no dice si el cliente pagó con crédito o débito. Si te enseña su comprobante, cámbiala.",
+    "change": "Cambiar forma de pago",
+    "askOwner": "Si el cliente pagó con tarjeta, pídele al dueño que la cambie.",
+    "noteLabel": "¿Cómo lo comprobaste?",
+    "notePlaceholder": "Ej.: el cliente me enseñó el recibo de {{app}}, tarjeta de débito",
+    "noteHelp": "Queda en la bitácora. Sólo cambia la factura de esta venta.",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "saved": "Listo: la factura sale con {{forma}}",
+    "error": "No se pudo cambiar la forma de pago. Intenta de nuevo.",
+    "finishFirst": "Guarda o cancela este cambio para poder emitir la factura.",
+    "saving": "Guardando el cambio de forma de pago…",
+    "claves": {
+      "04": "Tarjeta de crédito",
+      "28": "Tarjeta de débito",
+      "31": "Intermediario de pagos"
+    }
   }
 }

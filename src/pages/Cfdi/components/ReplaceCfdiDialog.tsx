@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { useReplaceCfdi } from '@/hooks/use-cfdi'
 import { textoDelServidor } from '@/utils/apiError'
 import type { Cfdi, ReplaceCfdiResponse } from '@/services/cfdi.service'
+import { FormaDePagoDeApp } from './FormaDePagoDeApp'
 
 interface ReplaceCfdiDialogProps {
   /** Cuando trae valor, el diálogo se abre para ESTA factura. null = cerrado. */
@@ -85,6 +86,8 @@ export function ReplaceCfdiDialog({ cfdi, onOpenChange }: ReplaceCfdiDialogProps
   const [errorTexto, setErrorTexto] = useState<string | null>(null)
   // Micro-ronda final: la corregida quedó EN DUDA (502 con `timbreEnDuda`): no se ofrece emitirla otra vez.
   const [corregidaEnDuda, setCorregidaEnDuda] = useState(false)
+  /** hz:9509ef76:D2 (Codex código r1 #1): con el cambio de forma abierto o guardándose, sustituir saldría con la de antes. */
+  const [formaOcupada, setFormaOcupada] = useState(false)
 
   useEffect(() => {
     if (cfdi) {
@@ -96,7 +99,7 @@ export function ReplaceCfdiDialog({ cfdi, onOpenChange }: ReplaceCfdiDialogProps
   }, [cfdi])
 
   const handleConfirm = () => {
-    if (!cfdi) return
+    if (!cfdi || formaOcupada) return
     replaceMutation.mutate(
       { cfdiId: cfdi.id },
       {
@@ -153,6 +156,11 @@ export function ReplaceCfdiDialog({ cfdi, onOpenChange }: ReplaceCfdiDialogProps
                 <p className="text-xs text-muted-foreground">{cfdi?.receptorNombre}</p>
               </div>
 
+              {/* hz:9509ef76:D2: la corregida sale con la forma de HOY de la venta; al terminar una ya timbrada no se ofrece cambiarla. */}
+              {!yaTimbrada && !cfdi?.isGlobal && (
+                <FormaDePagoDeApp orderId={cfdi?.orderId} open={!!cfdi} bloqueado={replaceMutation.isPending} onOcupado={setFormaOcupada} />
+              )}
+
               {!yaTimbrada && (
                 <div className="space-y-1">
                   <p className="flex items-center gap-2 font-medium">
@@ -181,7 +189,7 @@ export function ReplaceCfdiDialog({ cfdi, onOpenChange }: ReplaceCfdiDialogProps
 
             <AlertDialogFooter>
               <AlertDialogCancel disabled={replaceMutation.isPending}>{t('replaceDialog.cancel')}</AlertDialogCancel>
-              <Button onClick={handleConfirm} disabled={replaceMutation.isPending || corregidaEnDuda}>
+              <Button onClick={handleConfirm} disabled={replaceMutation.isPending || corregidaEnDuda || formaOcupada}>
                 {replaceMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {yaTimbrada ? t('replaceDialog.finishConfirm') : t('replaceDialog.confirm')}
               </Button>

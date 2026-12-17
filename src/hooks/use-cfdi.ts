@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   hashKey,
   useInfiniteQuery,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -42,6 +43,8 @@ import cfdiService, {
   type UpsertEmisorRequest,
   type UpsertMerchantConfigRequest,
   type UploadCsdRequest,
+  type ClaveComprobable,
+  type FormaDePagoDeApp,
 } from '@/services/cfdi.service'
 
 export const fiscalConfigQueryKey = (venueId: string | null) => ['fiscal-config', venueId]
@@ -99,6 +102,49 @@ export function useQuienFactura(orderId: string, options: { enabled: boolean }) 
     enabled: !!venueId && !!orderId && options.enabled,
     retry: false,
   })
+}
+
+/** hz:9509ef76:D2: con qué forma sale la factura de lo que cobró una app en esta venta (Facturar y Sustituir). */
+export function useFormaDePagoDeApp(orderId: string | undefined, options: { enabled: boolean }) {
+  const { venueId } = useCurrentVenue()
+  return useQuery({
+    queryKey: ['cfdi-forma-de-pago-app', venueId, orderId],
+    queryFn: () => cfdiService.formaDePagoDeLaVenta(venueId!, orderId!),
+    enabled: !!venueId && !!orderId && options.enabled,
+    retry: false,
+  })
+}
+
+/**
+ * hz:9509ef76:D2: cambiar la forma con el comprobante del cliente. Codex código r3 #1 y #3: el recuadro se pone al día con lo que
+ * CONTESTA el servidor (la guardada, o la de ahora en el 409 «alguien más la cambió»), no con otra consulta que puede fallar o
+ * colgarse; esa consulta se repite después sin esperarla, para que el guardado termine en cuanto el servidor contesta.
+ */
+export function useCambiarFormaDePago(orderId: string | undefined) {
+  const { venueId } = useCurrentVenue()
+  const queryClient = useQueryClient()
+  const queryKey = ['cfdi-forma-de-pago-app', venueId, orderId]
+  const ponerClave = (clave: string) => queryClient.setQueryData<FormaDePagoDeApp | null>(queryKey, old => (old ? { ...old, clave } : old))
+  return useMutation<{ ok: true; clave: ClaveComprobable }, any, { clave: ClaveComprobable; anterior: string; nota: string }>({
+    mutationKey: ['cfdi-cambiar-forma', venueId, orderId],
+    mutationFn: body => cfdiService.cambiarFormaDePago(venueId!, orderId!, body),
+    // Codex código r4 #2: una consulta que salió ANTES de guardar no debe llegar después y regresar el recuadro a la forma vieja.
+    onMutate: () => queryClient.cancelQueries({ queryKey }),
+    onSuccess: res => ponerClave(res.clave),
+    onError: (err: any) => {
+      const actual = err?.response?.data?.actual
+      if (typeof actual === 'string') ponerClave(actual)
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey })
+    },
+  })
+}
+
+/** Codex código r2 #1: ¿se está guardando la forma de ESTA venta? Lo ve también un diálogo cerrado y vuelto a abrir a media petición. */
+export function useGuardandoFormaDePago(orderId: string | undefined) {
+  const { venueId } = useCurrentVenue()
+  return useIsMutating({ mutationKey: ['cfdi-cambiar-forma', venueId, orderId] }) > 0
 }
 
 /** Create or update an emisor. Pass `emisorId` to update, omit to create. */

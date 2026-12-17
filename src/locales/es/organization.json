@@ -1006,6 +1006,11 @@
       "SupportWhatsappLink": "WhatsApp del soporte"
     },
     "detailKeys": {
+      "anterior": "Antes",
+      "nueva": "Ahora",
+      "nota": "Nota",
+      "app": "App",
+      "pagos": "Cobros",
       "quedoASuNombre": "La venta quedó a su nombre",
       "vendio": "Vendió, según la caja",
       "vendioId": "Id de quien vendió",
@@ -1814,6 +1819,7 @@
       "PAYMENT_LINK_UPDATED": "Liga de pago actualizada",
       "PAYMENT_PROVIDER_DELETED": "Proveedor de pagos eliminado",
       "PAYMENT_REASSIGNED": "Cobro movido a otra cuenta",
+      "PAYMENT_SAT_FORMA_CONFIRMED": "Forma de pago de un pedido de app comprobada",
       "PAYMENT_UPDATED": "Pago actualizado",
       "PAYMENT_WITHOUT_SHIFT": "Cobro sin corte de caja — requiere conciliación",
       "PAYROLL_RECEIPTS_STAMPED": "Recibos de nómina timbrados",

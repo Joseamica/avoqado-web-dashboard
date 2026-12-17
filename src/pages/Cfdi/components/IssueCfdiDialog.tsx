@@ -19,6 +19,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 import { EMPTY_RECEPTOR, receptorSchema, type ReceptorFormValues } from './receptor-catalog'
 import { ReceptorFields } from './receptor-fields'
 import { avisoDeErrorAlFacturar, DURACION_AVISO_LARGO_MS } from './issueCfdiErrors'
+import { FormaDePagoDeApp } from './FormaDePagoDeApp'
 
 /** Lo que se le manda a «Facturar»: la venta y el receptor tal como se capturó en ese intento. */
 interface IntentoDeFacturar {
@@ -99,6 +100,8 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
   const [confirmError, setConfirmError] = useState<string | null>(null)
   /** Ya quedó confirmado pero NO se facturó sola (el receptor se editó): aviso persistente de que falta «Emitir». */
   const [confirmadoSinEmitir, setConfirmadoSinEmitir] = useState(false)
+  /** hz:9509ef76:D2 (Codex código r1 #1): el cambio de forma de pago está abierto o guardándose: emitir ahora saldría con la de antes. */
+  const [formaOcupada, setFormaOcupada] = useState(false)
   // La misma regla que el servidor: confirmar exige `cfdi:configure` (de fábrica OWNER y ADMIN).
   const canConfirmPriceContract = can('cfdi:configure')
   /**
@@ -238,10 +241,13 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
     })
   }
 
-  const onSubmit = (values: ReceptorFormValues) => facturar(intentoDesde(values))
+  const onSubmit = (values: ReceptorFormValues) => {
+    if (formaOcupada) return
+    facturar(intentoDesde(values))
+  }
 
   const confirmPriceContract = () => {
-    if (!priceContract) return
+    if (!priceContract || formaOcupada) return
     const sesion = sesionRef.current
     const pendiente = intentoRef.current
     setConfirmError(null)
@@ -306,7 +312,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
       actions={
         <Button
           onClick={form.handleSubmit(onSubmit)}
-          disabled={issueMutation.isPending || confirmMutation.isPending || !!noSePuede}
+          disabled={issueMutation.isPending || confirmMutation.isPending || !!noSePuede || formaOcupada}
           data-tour="cfdi-issue-submit"
         >
           {issueMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -382,7 +388,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
                   <Button
                     type="button"
                     onClick={confirmPriceContract}
-                    disabled={confirmMutation.isPending}
+                    disabled={confirmMutation.isPending || formaOcupada}
                     data-tour="cfdi-price-contract-confirm-yes"
                   >
                     {confirmMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -424,11 +430,20 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
               ))}
           </section>
         ) : (
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              <ReceptorFields form={form} />
-            </form>
-          </Form>
+          <>
+            {/* hz:9509ef76:D2: si la cobró Rappi, Uber Eats o DiDi Food, con qué forma sale y «Cambiar» con el comprobante del cliente. */}
+            <FormaDePagoDeApp
+              orderId={orderId}
+              open={open}
+              bloqueado={issueMutation.isPending || confirmMutation.isPending}
+              onOcupado={setFormaOcupada}
+            />
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                <ReceptorFields form={form} />
+              </form>
+            </Form>
+          </>
         )}
       </div>
     </FullScreenModal>

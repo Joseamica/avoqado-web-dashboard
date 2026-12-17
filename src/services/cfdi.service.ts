@@ -493,6 +493,13 @@ export interface PriceContractPreview {
 }
 
 /** Cuerpo del 422 de «Facturar»: no se timbró nada; `reasons` dice por qué. */
+/** hz:9509ef76:D2: con qué forma del SAT sale la factura de lo que cobró una app (`null` si no la cobró una app). */
+export interface FormaDePagoDeApp {
+  app: string
+  clave: string
+}
+export type ClaveComprobable = '04' | '28' | '31'
+
 /** D11: respuesta de `quienFactura` (`motivo` es el código del servidor; `error`, el texto para el dueño). */
 export type QuienFactura = { listo: true } | { listo: false; motivo: string; error: string }
 
@@ -1024,6 +1031,25 @@ export const cfdiService = {
    * el servidor responde 409 `CAMBIO_DESDE_LA_VISTA` sin tocar nada. Otros errores: 409 `NO_CONFIRMABLE`,
    * 404 `NO_ENCONTRADA`, 403 sin `cfdi:configure`. El texto para mostrar viene en `error`.
    */
+  /** hz:9509ef76:D2: la forma de pago de lo que cobró Rappi, Uber Eats o DiDi Food en esta venta (`null` si no la cobró una app). */
+  async formaDePagoDeLaVenta(venueId: string, orderId: string): Promise<FormaDePagoDeApp | null> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}/forma-de-pago-comprobada`)
+    return (response.data?.data ?? response.data)?.formaDePago ?? null
+  },
+
+  /**
+   * hz:9509ef76:D2: el dueño cambia la forma con el comprobante del cliente. `anterior` es la que vio: si otra pantalla la cambió, 409
+   * `CAMBIO_EN_OTRA_PANTALLA`; con una factura de la venta timbrándose, 409 `FACTURA_EN_CURSO`. El texto para mostrar viene en `error`.
+   */
+  async cambiarFormaDePago(
+    venueId: string,
+    orderId: string,
+    body: { clave: ClaveComprobable; anterior: string; nota: string },
+  ): Promise<{ ok: true; clave: ClaveComprobable }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}/forma-de-pago-comprobada`, body)
+    return response.data?.data ?? response.data
+  },
+
   async confirmPriceContract(venueId: string, orderId: string, version: number, huella: string): Promise<{ ok: true }> {
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}/price-contract/confirm`, { version, huella })
     return response.data?.data ?? response.data
