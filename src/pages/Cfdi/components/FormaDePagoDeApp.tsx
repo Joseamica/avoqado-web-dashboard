@@ -44,7 +44,7 @@ export function FormaDePagoDeApp({
   const [nota, setNota] = useState('')
   const [error, setError] = useState<string | null>(null)
   // Codex código r1 #3: la forma que se VIO al tocar «Cambiar». Si otra pantalla la cambia y la consulta se refresca sola, el servidor
-  // debe comparar contra ésta (y contestar «alguien más la cambió»), no contra la nueva. Tras ese aviso (r2 #3) vale la que ya se ve.
+  // debe comparar contra ésta (y contestar «alguien más la cambió»), no contra la nueva. Tras ese aviso, la que el servidor dijo (r3 #5).
   const [desde, setDesde] = useState<string | null>(null)
   // Doble clic: el segundo toque llega antes de que React pinte el botón apagado.
   const enviando = useRef(false)
@@ -69,11 +69,11 @@ export function FormaDePagoDeApp({
   const notaLista = nota.trim().length >= 5
 
   const guardar = () => {
-    if (enviando.current || !notaLista || clave === forma.clave) return
+    if (enviando.current || !notaLista || clave === forma.clave || desde === null) return
     enviando.current = true
     setError(null)
     cambiar.mutate(
-      { clave, anterior: desde ?? forma.clave, nota: nota.trim() },
+      { clave, anterior: desde, nota: nota.trim() },
       {
         onSuccess: () => {
           toast({ title: t('formaDePagoApp.saved', { forma: `${clave} · ${nombre(clave)}` }) })
@@ -82,8 +82,9 @@ export function FormaDePagoDeApp({
         },
         onError: (err: any) => {
           setError(textoDelServidor(err) ?? t('formaDePagoApp.error'))
-          // Codex código r2 #3: ya se le dijo que otra pantalla la cambió y arriba sale la de ahora: el siguiente «Guardar» parte de ésa.
-          if (err?.response?.data?.code === 'CAMBIO_EN_OTRA_PANTALLA') setDesde(null)
+          // Codex código r2 #3 y r3 #5: el 409 trae la de ahora y el encabezado ya la enseña: el siguiente «Guardar» compara contra ésa.
+          const actual = err?.response?.data?.actual
+          if (err?.response?.data?.code === 'CAMBIO_EN_OTRA_PANTALLA' && typeof actual === 'string') setDesde(actual)
         },
         onSettled: () => {
           enviando.current = false
@@ -169,7 +170,7 @@ export function FormaDePagoDeApp({
             <Button
               type="button"
               onClick={guardar}
-              disabled={guardando || !notaLista || clave === forma.clave || (desde === null && consulta.isFetching)}
+              disabled={guardando || !notaLista || clave === forma.clave}
               data-tour="cfdi-forma-de-pago-app-guardar"
             >
               {guardando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

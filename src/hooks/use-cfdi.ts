@@ -44,6 +44,7 @@ import cfdiService, {
   type UpsertMerchantConfigRequest,
   type UploadCsdRequest,
   type ClaveComprobable,
+  type FormaDePagoDeApp,
 } from '@/services/cfdi.service'
 
 export const fiscalConfigQueryKey = (venueId: string | null) => ['fiscal-config', venueId]
@@ -114,14 +115,27 @@ export function useFormaDePagoDeApp(orderId: string | undefined, options: { enab
   })
 }
 
-/** hz:9509ef76:D2: cambiar la forma con el comprobante del cliente. Al terminar (bien o con 409) se vuelve a leer la de ahora. */
+/**
+ * hz:9509ef76:D2: cambiar la forma con el comprobante del cliente. Codex código r3 #1 y #3: el recuadro se pone al día con lo que
+ * CONTESTA el servidor (la guardada, o la de ahora en el 409 «alguien más la cambió»), no con otra consulta que puede fallar o
+ * colgarse; esa consulta se repite después sin esperarla, para que el guardado termine en cuanto el servidor contesta.
+ */
 export function useCambiarFormaDePago(orderId: string | undefined) {
   const { venueId } = useCurrentVenue()
   const queryClient = useQueryClient()
+  const queryKey = ['cfdi-forma-de-pago-app', venueId, orderId]
+  const ponerClave = (clave: string) => queryClient.setQueryData<FormaDePagoDeApp | null>(queryKey, old => (old ? { ...old, clave } : old))
   return useMutation<{ ok: true; clave: ClaveComprobable }, any, { clave: ClaveComprobable; anterior: string; nota: string }>({
     mutationKey: ['cfdi-cambiar-forma', venueId, orderId],
     mutationFn: body => cfdiService.cambiarFormaDePago(venueId!, orderId!, body),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['cfdi-forma-de-pago-app', venueId, orderId] }),
+    onSuccess: res => ponerClave(res.clave),
+    onError: (err: any) => {
+      const actual = err?.response?.data?.actual
+      if (typeof actual === 'string') ponerClave(actual)
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey })
+    },
   })
 }
 

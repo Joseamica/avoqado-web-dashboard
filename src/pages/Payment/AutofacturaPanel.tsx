@@ -114,6 +114,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
   const { t } = useTranslation('cfdi')
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const [abiertoEn, setAbiertoEn] = useState(0)
   const [result, setResult] = useState<ResultState>({ kind: 'idle' })
 
   // ── GET status on load: is this ticket already invoiced? Is self-invoicing
@@ -122,7 +123,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     data: statusData,
     isLoading: isStatusLoading,
     isError: isStatusError,
-    isFetching: isStatusFetching,
+    dataUpdatedAt: statusLeidoEn,
     refetch: refetchStatus,
   } = useQuery({
     queryKey: ['public-cfdi-status', accessKey],
@@ -228,8 +229,6 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
   })
 
   const onSubmit = (values: AutofacturaReceptorFormValues) => {
-    // hz:9509ef76:D2 (Codex código r2 #4): mientras se vuelve a preguntar la forma de pago, el aviso de arriba puede ser el viejo.
-    if (isStatusFetching) return
     setResult(prev => (prev.kind === 'validation' ? { kind: 'idle' } : prev))
     // Clear any inline server errors from a previous attempt so stale hints don't linger.
     form.clearErrors(['rfc', 'razonSocial', 'codigoPostal', 'regimenFiscal', 'usoCfdi'])
@@ -241,7 +240,10 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
     setResult({ kind: 'idle' })
     setOpen(true)
     // hz:9509ef76:D2 (Codex código r1 #4): el cliente pudo enseñar su comprobante con la página ya abierta y el dueño cambiar la forma
-    // (31 → 28). Al abrir el formulario se vuelve a preguntar, para que el aviso diga la forma con la que de verdad va a salir.
+    // (31 → 28). Al abrir el formulario se vuelve a preguntar, y el aviso de la forma sale SÓLO con una respuesta posterior a abrirlo
+    // (r3 #2): si esa consulta tarda, falla o espera la red, no hay aviso, nunca uno viejo. La factura sale siempre con la del
+    // servidor, así que «Generar factura» no espera a nadie (r3 #4).
+    setAbiertoEn(Date.now())
     void refetchStatus()
   }
 
@@ -494,7 +496,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
             <DialogDescription>{t('autofactura.dialog.subtitle')}</DialogDescription>
           </DialogHeader>
 
-          {statusData?.pagadoEnApp && !isStatusFetching && (
+          {statusData?.pagadoEnApp && statusLeidoEn >= abiertoEn && (
             <div className="rounded-2xl border border-input bg-muted/40 p-4 text-sm" data-tour="autofactura-pagado-en-app">
               {statusData.pagadoEnApp.clave === '31'
                 ? t('autofactura.pagadoEnApp.intermediario', { app: statusData.pagadoEnApp.app })
@@ -534,13 +536,7 @@ export function AutofacturaPanel({ accessKey }: { accessKey: string }) {
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <ReceptorFields form={form} emailRequired />
-              <Button
-                type="submit"
-                size="lg"
-                className="h-12 w-full"
-                disabled={mutation.isPending || isStatusFetching}
-                data-tour="autofactura-submit"
-              >
+              <Button type="submit" size="lg" className="h-12 w-full" disabled={mutation.isPending} data-tour="autofactura-submit">
                 {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {t('autofactura.dialog.submit')}
               </Button>

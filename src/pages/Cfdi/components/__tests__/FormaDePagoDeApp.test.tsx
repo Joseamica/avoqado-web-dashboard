@@ -162,22 +162,20 @@ describe('FormaDePagoDeApp', () => {
     expect(onOcupado).toHaveBeenLastCalledWith(false)
   })
 
-  it('🔴 Codex código r2 #3 · tras «alguien más la cambió», el siguiente «Guardar» parte de la que ya se ve', () => {
+  it('🔴 Codex código r2 #3 y r3 #5 · tras «alguien más la cambió», el siguiente «Guardar» compara contra la que dijo el servidor', () => {
     mutate.mockImplementationOnce((_v: unknown, opts: any) => {
-      opts.onError({ response: { status: 409, data: { code: 'CAMBIO_EN_OTRA_PANTALLA', error: 'Alguien más cambió la forma de pago.' } } })
+      opts.onError({
+        response: { status: 409, data: { code: 'CAMBIO_EN_OTRA_PANTALLA', actual: '04', error: 'Alguien más cambió la forma de pago.' } },
+      })
       opts.onSettled()
     })
     const { rerender } = render(<FormaDePagoDeApp orderId="o1" open />)
     abrirEditor()
     escribirNota('Recibo de la app, débito')
-    // Mientras llega la de ahora, no deja repetir el mismo 409.
-    estado.isFetching = true
     fireEvent.click(guardar())
     expect(screen.getByRole('alert')).toHaveTextContent('Alguien más cambió')
-    rerender(<FormaDePagoDeApp orderId="o1" open />)
-    expect(guardar()).toBeDisabled()
-    estado.isFetching = false
-    estado.data = { app: 'Uber Eats', clave: '04' }
+    // Una tercera persona la vuelve a cambiar y la consulta se refresca antes de guardar: no se toma en silencio.
+    estado.data = { app: 'Uber Eats', clave: '31' }
     rerender(<FormaDePagoDeApp orderId="o1" open />)
     fireEvent.click(guardar())
     expect(mutate).toHaveBeenCalledTimes(2)
