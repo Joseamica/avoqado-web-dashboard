@@ -41,6 +41,13 @@ const SAT_OPTIONS = ['01', '04', '28', '05', '08', '03', '02', '06', '29', '31']
 const satPropuesta = ({ name, countsAsPhysicalCash }: Pick<FormState, 'name' | 'countsAsPhysicalCash'>) =>
   !countsAsPhysicalCash && /^\s*(uber|rappi|didi)(?!.*(efectivo|cash))/i.test(name) ? '31' : ''
 
+/**
+ * Las apps conectadas, con su nombre exacto: si nadie les ha puesto clave, el SERVIDOR las lee como 31 (`claveSatDelTipo`) en la factura y en
+ * esta lista. «No facturable» no se quedaría, así que no se ofrece.
+ */
+const sinClaveEs31 = ({ name, countsAsPhysicalCash }: Pick<FormState, 'name' | 'countsAsPhysicalCash'>) =>
+  !countsAsPhysicalCash && /^\s*(rappi|uber\s+eats|didi\s+food)\s*$/i.test(name)
+
 interface FormState {
   name: string
   posSection: 'PRIMARY' | 'MORE'
@@ -86,6 +93,8 @@ export default function TenderTypes() {
       const nuevo = { ...f, ...cambio }
       return proponeSat ? { ...nuevo, satFormaPago: satPropuesta(nuevo) } : nuevo
     })
+
+  const satDelFormulario = form.satFormaPago || (sinClaveEs31(form) ? '31' : '')
 
   const tenderTypesQuery = useQuery({
     queryKey: ['tender-types', venueId],
@@ -189,7 +198,7 @@ export default function TenderTypes() {
       captureTip: form.captureTip,
       showOnPos: form.showOnPos,
       commissionPercent: commission,
-      satFormaPago: form.satFormaPago === '' ? null : form.satFormaPago,
+      satFormaPago: satDelFormulario || null,
     }
     guardando.current = true
     if (editing) {
@@ -470,7 +479,7 @@ export default function TenderTypes() {
             <div className="flex flex-col gap-1.5">
               <Label>{t('form.sat')}</Label>
               <Select
-                value={form.satFormaPago || 'none'}
+                value={satDelFormulario || 'none'}
                 onValueChange={value => {
                   setProponeSat(false)
                   setForm(f => ({ ...f, satFormaPago: value === 'none' ? '' : value }))
@@ -480,7 +489,7 @@ export default function TenderTypes() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">{t('form.satNone')}</SelectItem>
+                  {!sinClaveEs31(form) && <SelectItem value="none">{t('form.satNone')}</SelectItem>}
                   {SAT_OPTIONS.map(code => (
                     <SelectItem key={code} value={code}>
                       {code} — {t(`form.satCodes.${code}`)}

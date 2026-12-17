@@ -57,7 +57,7 @@ const abrir = async (boton: string) => {
     </QueryClientProvider>,
   )
   fireEvent.click(await screen.findByRole('button', { name: boton }))
-  return (await screen.findByRole('option', { name: 'form.satNone' })).closest('select') as HTMLSelectElement
+  return (await screen.findByRole('option', { name: /^31/ })).closest('select') as HTMLSelectElement
 }
 const escribir = (name: string) => fireEvent.change(screen.getByLabelText('form.name'), { target: { value: name } })
 const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'form.save' }))
@@ -105,15 +105,28 @@ describe('Forma de pago del SAT de una app de pedidos (hz:e1c9f36f:D4)', () => {
   it('lo que elige el dueño manda, aunque siga escribiendo el nombre', async () => {
     const sat = await abrir('newButton')
     escribir('Uber')
-    fireEvent.change(sat, { target: { value: 'none' } })
+    fireEvent.change(sat, { target: { value: '04' } })
     escribir('Uber Eats')
-    expect(sat).toHaveValue('none')
+    expect(sat).toHaveValue('04')
     guardar()
-    await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledWith('v1', expect.objectContaining({ satFormaPago: null })))
+    await waitFor(() => expect(svc.createTenderType).toHaveBeenCalledWith('v1', expect.objectContaining({ satFormaPago: '04' })))
   })
 
-  it('al editar una que ya existe no cambia nada solo', async () => {
+  // El SERVIDOR lee esos tres nombres sin clave como 31: ofrecer «No facturable» sería ofrecer algo que no se queda.
+  it('🔴 «Uber Eats» sin clave se ve con 31, no ofrece «No facturable» y guardar otra cosa la manda escrita', async () => {
     const sat = await abrir('form.editTitle')
+    expect(sat).toHaveValue('31')
+    expect(screen.queryByRole('option', { name: 'form.satNone' })).toBeNull()
+    guardar()
+    await waitFor(() => expect(svc.updateTenderType).toHaveBeenCalledWith('v1', 't-uber', expect.objectContaining({ satFormaPago: '31' })))
+  })
+
+  it('si entra al cajón o tiene otro nombre, «No facturable» sí se ofrece y se queda', async () => {
+    svc.listTenderTypes.mockResolvedValue([{ ...uberSinForma, countsAsPhysicalCash: true }])
+    const sat = await abrir('form.editTitle')
+    expect(sat).toHaveValue('none')
+    fireEvent.click(screen.getAllByRole('switch')[0])
+    expect(sat).toHaveValue('31')
     escribir('Uber Eats MX')
     expect(sat).toHaveValue('none')
   })
