@@ -89,6 +89,17 @@ describe('conjunto guardado desde un panel viejo', () => {
     expect(h.recargarPanel).toHaveBeenCalledTimes(1)
   })
 
+  it('🔴 hz:58b9ff48:D4: el nombre ya lo usa otro conjunto: el aviso dice el motivo del SERVIDOR y no pide recargar', async () => {
+    const REPETIDO = 'Ya existe un conjunto de permisos con ese nombre. Elige otro.'
+    h.update.mockRejectedValue({ response: { status: 409, data: { message: REPETIDO, code: 'NOMBRE_REPETIDO' } } })
+    await guardar()
+    await waitFor(
+      () => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive', description: REPETIDO })),
+      ESPERA,
+    )
+    expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
+  })
+
   it('otro error sigue con su aviso de siempre y sin «Recargar»', async () => {
     h.update.mockRejectedValue({ response: { status: 500, data: { message: 'falló' } } })
     await guardar()

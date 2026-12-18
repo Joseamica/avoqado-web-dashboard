@@ -18,5 +18,12 @@ export const esPanelDesactualizado = (error: any): boolean =>
 export const esConjuntoDesactualizado = (error: any): boolean =>
   error?.response?.status === 409 && error?.response?.data?.code === 'EDITOR_DESACTUALIZADO'
 
+/**
+ * El 409 de un nombre que otro conjunto de la sucursal ya usa (NOMBRE_REPETIDO, hz:58b9ff48:D4): devuelve el texto del SERVIDOR para
+ * ponerlo en el aviso junto al título («Error al crear…»), que solo no dice qué corregir. Cualquier otro error: undefined.
+ */
+export const textoDeNombreRepetido = (error: any): string | undefined =>
+  error?.response?.status === 409 && error?.response?.data?.code === 'NOMBRE_REPETIDO' ? error.response.data.message : undefined
+
 /** Aparte para poder probarlo (jsdom no deja cambiar `window.location`). */
 export const recargarElPanel = (): void => window.location.reload()
