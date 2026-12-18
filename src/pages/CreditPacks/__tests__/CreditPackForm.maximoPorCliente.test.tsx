@@ -260,6 +260,30 @@ describe('CreditPackForm · máximo por cliente', () => {
     }
   })
 
+  it('mientras lee, el aviso de carga queda dentro de la ventana y la ✕ se puede tocar (Codex r5 #1)', async () => {
+    paquetes.getCreditPack.mockReturnValue(diferida().promesa)
+    pintar('pk1')
+    await waitFor(() => expect(paquetes.getCreditPack).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('status')).toHaveTextContent('loading')
+    // La pantalla de carga de toda la app (fija, encima de todo) taparía la ✕ si el SERVIDOR no contesta.
+    expect(document.querySelector('.loading-screen')).toBeNull()
+    expect(screen.getByRole('button', { name: 'common:close' })).toBeEnabled()
+  })
+
+  it('si falla la lectura de otro paquete, el título no se queda con el nombre del anterior (Codex r5 #2)', async () => {
+    paquetes.getCreditPack.mockResolvedValueOnce(paqueteConMaximo(1)).mockRejectedValueOnce(new Error('sin red'))
+    pintarLista()
+    await screen.findByText('Lagree')
+    expect(screen.getAllByText('Paquete 10').length).toBeGreaterThan(0)
+    cerrar()
+    await waitFor(() => expect(sinFormulario()).toBe(true))
+    editar('pk2')
+    await waitFor(() => expect(paquetes.getCreditPack).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+    expect(screen.queryByText('Paquete 10')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'edit.title' })).toBeInTheDocument()
+  })
+
   it('al crear con el máximo vacío no manda el campo', async () => {
     pintar()
     fireEvent.click(await screen.findByRole('button', { name: 'elegir Lagree' }))

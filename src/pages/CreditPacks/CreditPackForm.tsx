@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { LoadingButton } from '@/components/loading-button'
-import { LoadingScreen } from '@/components/spinner'
+import { Spinner } from '@/components/spinner'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -310,7 +310,8 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
     <FullScreenModal
       open={open}
       onClose={onClose}
-      title={form.watch('name') || (isEditing ? t('edit.title') : t('create.title'))}
+      // Sin la lectura de esta apertura, el nombre del formulario puede ser el del paquete anterior (Codex r5).
+      title={(!lecturaPendiente && form.watch('name')) || (isEditing ? t('edit.title') : t('create.title'))}
       contentClassName="bg-muted/30"
       actions={
         <LoadingButton loading={mutation.isPending} disabled={lecturaPendiente} onClick={form.handleSubmit(onSubmit)} variant="default">
@@ -319,7 +320,10 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       }
     >
       {lecturaPendiente && packQuery.isFetching ? (
-        <LoadingScreen message={tCommon('loading')} />
+        // Dentro de la ventana, no la pantalla de carga de toda la app: si el SERVIDOR no contesta, la ✕ sigue a la mano.
+        <Spinner size="large" className="mx-auto my-24">
+          {tCommon('loading')}
+        </Spinner>
       ) : lecturaPendiente ? (
         <div className="max-w-2xl mx-auto px-6 py-8">
           <AvisoDeCarga query={packQuery} hayDatos={false} deUnRegistro />
