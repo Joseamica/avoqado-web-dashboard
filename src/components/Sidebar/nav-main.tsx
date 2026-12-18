@@ -544,7 +544,7 @@ export function NavMain({
                           <span className="flex flex-col items-start gap-0.5 leading-tight">
                             <span>{subItem.title}</span>
                             <span className="rounded-full bg-muted-foreground/10 px-1.5 py-px text-[9px] font-medium text-muted-foreground">
-                              Muy pronto
+                              {t('common:common.comingSoon', { defaultValue: 'Muy pronto' })}
                             </span>
                           </span>
                         </SidebarMenuSubButton>
@@ -595,7 +595,7 @@ export function NavMain({
             <span className="flex items-center gap-2">
               {item.title}
               <span className="rounded-full bg-muted-foreground/10 px-1.5 py-px text-[9px] font-medium text-muted-foreground">
-                Muy pronto
+                {t('common:common.comingSoon', { defaultValue: 'Muy pronto' })}
               </span>
             </span>
           </SidebarMenuButton>
