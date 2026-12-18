@@ -314,7 +314,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       }
     >
       {lecturaPendiente && packQuery.isFetching ? (
-        <LoadingScreen message="Cargando paquete..." />
+        <LoadingScreen message={tCommon('loading')} />
       ) : lecturaPendiente ? (
         <div className="max-w-2xl mx-auto px-6 py-8">
           <AvisoDeCarga query={packQuery} hayDatos={false} deUnRegistro />
