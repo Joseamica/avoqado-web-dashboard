@@ -60,6 +60,9 @@ interface PermissionSetEditorModalProps {
   venueId: string
 }
 
+/** Sólo los tres niveles de fábrica que el SERVIDOR acepta como punto de partida (hz:1c2e2347:D3). */
+const nivelDePartida = (rol?: string) => (rol === 'CASHIER' || rol === 'MANAGER' || rol === 'ADMIN' ? rol : undefined)
+
 export default function PermissionSetEditorModal({ open, onClose, permissionSet, venueId }: PermissionSetEditorModalProps) {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
@@ -183,7 +186,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   const mapaDelServidor = jerarquiaQuery.data?.data?.dependenciasDelEditor
   const dependencias = useMemo(() => {
     if (!mapaDelServidor) return undefined
-    const casillas = new Set(catalogo)
+    const casillas = new Set<string>(catalogo)
     return Object.fromEntries(Object.entries(mapaDelServidor).map(([p, ds]) => [p, ds.filter(d => casillas.has(d))]))
   }, [mapaDelServidor, catalogo])
   // Sin el mapa no se edita ni se guarda (Codex r1 #5): una casilla marcada sin él no preguntaría por lo que necesita y el SERVIDOR
@@ -282,7 +285,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         permissions: perms,
         withoutTeamSalesHistory: sinHistorialDelEquipo(perms, catalogo),
         // hz:1c2e2347:D3: el nivel de fábrica del que partió; el SERVIDOR pone su lista (lo que ya venía así no bloquea).
-        nivel: PERMISSION_PRESETS.find(p => p.id === selectedPreset)?.role,
+        nivel: nivelDePartida(PERMISSION_PRESETS.find(p => p.id === selectedPreset)?.role),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
