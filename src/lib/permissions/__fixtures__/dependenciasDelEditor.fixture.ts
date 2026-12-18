@@ -83,8 +83,6 @@ export const DEPENDENCIAS_DEL_EDITOR: Readonly<Record<string, readonly string[]>
   'tpv:command:config': ['tpv:read'],
   'tpv:command:wipe': ['tpv-factory-reset:execute'],
   'tpv:command:bulk': ['tpv:read', 'tpv-commands:bulk'],
-  'tpv:command:schedule': ['tpv:read', 'tpv-commands:schedule'],
-  'tpv:command:geofence': ['tpv:read', 'tpv-commands:geofence'],
   'tpv-factory-reset:execute': ['tpv:read'],
   'tpv-settings:read': ['tpv:read'],
   'tpv-settings:update': ['tpv-settings:read'],
