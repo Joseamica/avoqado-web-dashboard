@@ -105,11 +105,11 @@ beforeEach(() => {
     return { purchaseId: id, status: 'PAYMENT_PENDING', paymentUrl: 'https://invoice.stripe.com/i/test' }
   })
 })
-function mount(onCompleted = vi.fn(), initialSlug?: string) {
+function mount(onCompleted = vi.fn(), initialSlug?: string, onClose?: () => void) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <HybridCheckout venueId="venue" onCompleted={onCompleted} initialSlug={initialSlug} />
+      <HybridCheckout venueId="venue" onCompleted={onCompleted} initialSlug={initialSlug} onClose={onClose} />
     </QueryClientProvider>,
   )
 }
@@ -358,4 +358,20 @@ it('a double click on «Accept and pay with my card» sends one accept, not a 40
   await act(async () => release())
   expect(hybridBilling.accept).toHaveBeenCalledTimes(1)
   expect(await screen.findByRole('link', { name: 'Open secure payment' })).toBeInTheDocument()
+})
+
+it('with no published offers the window is never a dead end: the notice carries a way back to the plans', async () => {
+  const user = userEvent.setup()
+  const close = vi.fn()
+  vi.mocked(hybridBilling.offers).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 6 } as any)
+  mount(vi.fn(), undefined, close)
+  expect(await screen.findByText(/No published offers are available/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Back to plans' }))
+  expect(close).toHaveBeenCalledTimes(1)
+})
+it('the way back only shows when the host can close the window (the billing panel renders it inline)', async () => {
+  vi.mocked(hybridBilling.offers).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 6 } as any)
+  mount()
+  expect(await screen.findByText(/No published offers are available/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Back to plans' })).not.toBeInTheDocument()
 })

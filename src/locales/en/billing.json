@@ -774,6 +774,7 @@
     "open": "Explore offers and features",
     "search": "Search offers",
     "empty": "No published offers are available. You can continue with the standard plans.",
+    "backToPlans": "Back to plans",
     "unavailable": "This campaign has ended or is unavailable. Your selection remains available to review.",
     "error": "We could not complete the request. Check your connection and resume the same attempt.",
     "select": "Add offer",
