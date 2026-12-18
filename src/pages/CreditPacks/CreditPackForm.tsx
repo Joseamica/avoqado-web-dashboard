@@ -133,6 +133,9 @@ const renglonesParaGuardar = (items: FormValues['items']) =>
       : { productId: item.productId, quantity: item.quantity, unlimited: false },
   )
 
+// Contador de aperturas de toda la página: una llave nunca se repite, ni al salir de la página y volver.
+let aperturasDelFormulario = 0
+
 export default function CreditPackFormModal({ open, onClose, packId, onSuccess }: CreditPackFormModalProps) {
   const { t } = useTranslation('creditPacks')
   const { t: tCommon } = useTranslation()
@@ -142,21 +145,23 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
 
   const isEditing = !!packId
 
-  // Fetch existing pack if editing
-  const packQuery = useQuery({
-    queryKey: ['credit-pack', venueId, packId],
-    queryFn: () => creditPackService.getCreditPack(venueId, packId!),
-    enabled: isEditing && open,
-  })
-  // Sólo cuenta una lectura hecha después de abrir: una copia de antes (un guardado propio, «A la venta» desde la lista, otra
-  // visita a la página) nunca se pinta ni se guarda, y vaciar un campo no la regresa (hz:bfb358f8:D1).
-  const [abiertoDesde, setAbiertoDesde] = useState(0)
-  const [estabaAbierto, setEstabaAbierto] = useState(false)
+  // Cada apertura lee el paquete con su propia llave: una copia de antes (un guardado propio, «A la venta» desde la lista, otra
+  // visita a la página) o una lectura que ya venía en camino nunca se pinta ni se guarda, vaciar un campo no la regresa y no
+  // depende del reloj de la computadora (hz:bfb358f8:D1, Codex r4).
+  // Abierto desde el inicio, la llave ya nace bien: cambiarla en la primera pintura haría dos lecturas.
+  const [apertura, setApertura] = useState(() => (open ? ++aperturasDelFormulario : 0))
+  const [estabaAbierto, setEstabaAbierto] = useState(open)
   if (open !== estabaAbierto) {
     setEstabaAbierto(open)
-    if (open) setAbiertoDesde(Date.now())
+    if (open) setApertura(++aperturasDelFormulario)
   }
-  const existingPack = packQuery.dataUpdatedAt >= abiertoDesde ? packQuery.data : undefined
+  const packQuery = useQuery({
+    queryKey: ['credit-pack', venueId, packId, apertura],
+    queryFn: () => creditPackService.getCreditPack(venueId, packId!),
+    enabled: isEditing && open,
+    gcTime: 0,
+  })
+  const existingPack = packQuery.data
   // Editando, sin el paquete no hay formulario: guardar cambiaría su precio, también en Stripe.
   const lecturaPendiente = isEditing && existingPack === undefined
 

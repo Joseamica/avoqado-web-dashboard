@@ -228,6 +228,38 @@ describe('CreditPackForm · máximo por cliente', () => {
     expect(campoMaximo()).toHaveValue(null)
   })
 
+  it('al reabrir con una lectura de antes todavía en camino, lee otra vez y no usa la vieja (Codex r4 #1)', async () => {
+    const vieja = diferida()
+    const nueva = diferida()
+    paquetes.getCreditPack.mockReturnValueOnce(vieja.promesa).mockReturnValueOnce(nueva.promesa)
+    pintarLista()
+    await waitFor(() => expect(paquetes.getCreditPack).toHaveBeenCalledTimes(1))
+    cerrar()
+    await waitFor(() => expect(sinFormulario()).toBe(true))
+    editar('pk1')
+    await waitFor(() => expect(paquetes.getCreditPack).toHaveBeenCalledTimes(2))
+    nueva.entregar(paqueteConMaximo(2))
+    await waitFor(() => expect(campoMaximo()).toHaveValue(2))
+    vieja.entregar(paqueteConMaximo(1))
+    await act(async () => {})
+    expect(campoMaximo()).toHaveValue(2)
+  })
+
+  it('si el reloj de la computadora se atrasa mientras lee, el formulario no se queda trabado (Codex r4 #2)', async () => {
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(2_000_000_000_000)
+    try {
+      const lectura = diferida()
+      paquetes.getCreditPack.mockReturnValue(lectura.promesa)
+      pintar('pk1')
+      await waitFor(() => expect(paquetes.getCreditPack).toHaveBeenCalledTimes(1))
+      reloj.mockReturnValue(1_999_999_000_000)
+      lectura.entregar(paqueteConMaximo(1))
+      await waitFor(() => expect(campoMaximo()).toHaveValue(1))
+    } finally {
+      reloj.mockRestore()
+    }
+  })
+
   it('al crear con el máximo vacío no manda el campo', async () => {
     pintar()
     fireEvent.click(await screen.findByRole('button', { name: 'elegir Lagree' }))
