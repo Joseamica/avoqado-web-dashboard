@@ -3,7 +3,7 @@
  * (`undefined` no viaja en el PATCH y conservaba el de antes). Al crear, vacío no manda el campo (el SERVIDOR no acepta null ahí).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -36,6 +36,34 @@ function pintar(packId?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const envoltura = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   return render(<CreditPackFormModal open onClose={() => {}} packId={packId} onSuccess={() => {}} />, { wrapper: envoltura })
+}
+
+// Como la lista: «Editar» abre el modal con un paquete, guardar o la ✕ lo cierran.
+let abrirDesdeLista: (id: string) => void = () => {}
+function pintarLista() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  function Lista() {
+    const [abierto, setAbierto] = useState(true)
+    const [packId, setPackId] = useState('pk1')
+    abrirDesdeLista = id => {
+      setPackId(id)
+      setAbierto(true)
+    }
+    return (
+      <QueryClientProvider client={qc}>
+        <CreditPackFormModal open={abierto} onClose={() => setAbierto(false)} packId={packId} onSuccess={() => setAbierto(false)} />
+      </QueryClientProvider>
+    )
+  }
+  return render(<Lista />)
+}
+const editar = (id: string) => act(() => abrirDesdeLista(id))
+const cerrar = () => fireEvent.click(screen.getByRole('button', { name: 'common:close' }))
+const sinFormulario = () => screen.queryByPlaceholderText('form.placeholders.maxPerCustomer') === null
+function diferida() {
+  let entregar: (v: unknown) => void = () => {}
+  const promesa = new Promise(r => (entregar = r))
+  return { promesa, entregar: (v: unknown) => act(() => entregar(v)) }
 }
 
 const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
@@ -108,33 +136,77 @@ describe('CreditPackForm · máximo por cliente', () => {
 
   it('al reabrir el paquete recién guardado no enseña el máximo viejo mientras carga', async () => {
     paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(null))
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    // Como la lista: guardar cierra el modal y «Editar» lo vuelve a abrir con el mismo paquete.
-    function Lista() {
-      const [abierto, setAbierto] = useState(true)
-      return (
-        <QueryClientProvider client={qc}>
-          <button type="button" onClick={() => setAbierto(true)}>
-            reabrir
-          </button>
-          <CreditPackFormModal open={abierto} onClose={() => setAbierto(false)} packId="pk1" onSuccess={() => setAbierto(false)} />
-        </QueryClientProvider>
-      )
-    }
-    render(<Lista />)
+    pintarLista()
     await screen.findByText('Lagree')
     fireEvent.change(campoMaximo(), { target: { value: '2' } })
     guardar()
-    await waitFor(() => expect(screen.queryByPlaceholderText('form.placeholders.maxPerCustomer')).toBeNull())
+    await waitFor(() => expect(sinFormulario()).toBe(true))
     expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1)
 
-    let entregar: (p: unknown) => void = () => {}
-    paquetes.getCreditPack.mockReturnValue(new Promise(r => (entregar = r)))
-    fireEvent.click(screen.getByRole('button', { name: 'reabrir', hidden: true }))
+    const lectura = diferida()
+    paquetes.getCreditPack.mockReturnValue(lectura.promesa)
+    editar('pk1')
     // Mientras llega la lectura nueva no hay formulario (ni «Guardar» habilitado) con el máximo vacío de antes.
     await waitFor(() => expect(paquetes.getCreditPack).toHaveBeenCalledTimes(2))
-    expect(screen.queryByPlaceholderText('form.placeholders.maxPerCustomer')).toBeNull()
-    entregar(paqueteConMaximo(2))
+    expect(sinFormulario()).toBe(true)
+    lectura.entregar(paqueteConMaximo(2))
+    await waitFor(() => expect(campoMaximo()).toHaveValue(2))
+  })
+
+  it('vaciar, guardar y reabrir enseña el campo vacío, como quedó en el SERVIDOR (no el 1 de antes)', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(1))
+    pintarLista()
+    await screen.findByText('Lagree')
+    fireEvent.change(campoMaximo(), { target: { value: '' } })
+    guardar()
+    await waitFor(() => expect(sinFormulario()).toBe(true))
+
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(null))
+    editar('pk1')
+    await screen.findByText('Lagree')
+    expect(campoMaximo()).toHaveValue(null)
+  })
+
+  it('en la segunda apertura, vaciar el campo lo deja vacío (no regresa el 1)', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(1))
+    pintarLista()
+    await screen.findByText('Lagree')
+    cerrar()
+    await waitFor(() => expect(sinFormulario()).toBe(true))
+    editar('pk1')
+    await screen.findByText('Lagree')
+    expect(campoMaximo()).toHaveValue(1)
+    fireEvent.change(campoMaximo(), { target: { value: '' } })
+    expect(campoMaximo()).toHaveValue(null)
+    guardar()
+    await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.updateCreditPack.mock.calls[0][2]).toHaveProperty('maxPerCustomer', null)
+  })
+
+  it('si cierra mientras guarda y abre otro paquete, al volver al primero lo lee otra vez (Codex r2 #1)', async () => {
+    paquetes.getCreditPack.mockImplementation((_v: string, id: string) => Promise.resolve({ ...paqueteConMaximo(1), id }))
+    const guardado = diferida()
+    paquetes.updateCreditPack.mockReturnValue(guardado.promesa)
+    pintarLista()
+    await screen.findByText('Lagree')
+    fireEvent.change(campoMaximo(), { target: { value: '2' } })
+    guardar()
+    await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
+    cerrar()
+    await waitFor(() => expect(sinFormulario()).toBe(true))
+    editar('pk2')
+    await screen.findByText('Lagree')
+    guardado.entregar({ id: 'pk1' })
+    await waitFor(() => expect(sinFormulario()).toBe(true))
+
+    const lectura = diferida()
+    paquetes.getCreditPack.mockReturnValue(lectura.promesa)
+    const lecturasAntes = paquetes.getCreditPack.mock.calls.length
+    editar('pk1')
+    await waitFor(() => expect(paquetes.getCreditPack.mock.calls.length).toBe(lecturasAntes + 1))
+    expect(paquetes.getCreditPack.mock.lastCall?.[1]).toBe('pk1')
+    expect(sinFormulario()).toBe(true)
+    lectura.entregar(paqueteConMaximo(2))
     await waitFor(() => expect(campoMaximo()).toHaveValue(2))
   })
 

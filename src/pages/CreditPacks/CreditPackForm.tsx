@@ -117,8 +117,10 @@ const BADGE_TEXT_MAX = 40
 const componenteDeIcono = (icono: string | null): LucideIcon | null =>
   icono && Object.prototype.hasOwnProperty.call(BADGE_ICON_COMPONENTS, icono) ? BADGE_ICON_COMPONENTS[icono as CreditPackBadgeIcon] : null
 
-interface FormValues extends Omit<CreateCreditPackRequest, 'price'> {
+interface FormValues extends Omit<CreateCreditPackRequest, 'price' | 'maxPerCustomer'> {
   price: number | undefined
+  /** Vacío es `null`, no `undefined`: con `undefined` el campo regresa al número de antes (hz:bfb358f8:D1). */
+  maxPerCustomer: number | null
   active: boolean
 }
 
@@ -148,7 +150,12 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
   })
   const { data: existingPack, isLoading: isLoadingPack } = packQuery
   // Editando, sin el paquete no hay formulario: guardar cambiaría su precio, también en Stripe.
-  const lecturaPendiente = isEditing && existingPack === undefined
+  const lecturaPendiente = open && isEditing && existingPack === undefined
+  // Al cerrar se olvida la copia del paquete: al volver a abrirlo se lee otra vez y nunca se pinta ni se guarda una versión vieja
+  // (un guardado propio, o «A la venta» cambiado desde la lista) (hz:bfb358f8:D1).
+  useEffect(() => {
+    if (!open && packId) queryClient.removeQueries({ queryKey: ['credit-pack', venueId, packId] })
+  }, [open, packId, venueId, queryClient])
 
   // Fetch venue products for selector
   const { data: productsData } = useQuery({
@@ -169,7 +176,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       price: undefined,
       currency: 'MXN',
       validityDays: undefined,
-      maxPerCustomer: undefined,
+      maxPerCustomer: null,
       displayOrder: 0,
       items: [{ productId: '', quantity: 1, unlimited: false }],
       badgeText: '',
@@ -211,7 +218,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         price: existingPack.price,
         currency: existingPack.currency,
         validityDays: existingPack.validityDays || undefined,
-        maxPerCustomer: existingPack.maxPerCustomer || undefined,
+        maxPerCustomer: existingPack.maxPerCustomer ?? null,
         displayOrder: existingPack.displayOrder,
         items,
         badgeText: existingPack.badgeText ?? '',
@@ -226,7 +233,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         price: undefined,
         currency: 'MXN',
         validityDays: undefined,
-        maxPerCustomer: undefined,
+        maxPerCustomer: null,
         displayOrder: 0,
         items: [{ productId: '', quantity: 1, unlimited: false }],
         badgeText: '',
@@ -272,8 +279,6 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       })
     },
     onSuccess: () => {
-      // La copia de este paquete quedó vieja: al reabrirlo se vuelve a leer, no se pinta la de antes (hz:bfb358f8:D1).
-      if (isEditing) queryClient.removeQueries({ queryKey: ['credit-pack', venueId, packId] })
       toast({
         title: isEditing ? t('toasts.updateSuccess') : t('toasts.createSuccess'),
       })
@@ -452,7 +457,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                             className="h-12 text-base"
                             {...field}
                             value={field.value ?? ''}
-                            onChange={e => field.onChange(e.target.value ? parseInt(e.target.value) : undefined)}
+                            onChange={e => field.onChange(e.target.value ? parseInt(e.target.value) : null)}
                           />
                         </FormControl>
                         <FormMessage />
