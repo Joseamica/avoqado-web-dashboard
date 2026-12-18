@@ -326,7 +326,7 @@ export function PermissionDetailPanel({
   isOwnRole = false,
   searchTerm = '',
 }: PermissionDetailPanelProps) {
-  const { t } = useTranslation('settings')
+  const { t, i18n } = useTranslation('settings')
 
   const category = PERMISSION_CATEGORIES[categoryKey as keyof typeof PERMISSION_CATEGORIES]
   const categoryPermissions = useMemo(() => category?.permissions ?? [], [category])
@@ -426,7 +426,7 @@ export function PermissionDetailPanel({
 
   const marcadasDeLaCategoria = categoryPermissions.filter(p => selectedPermissions.has(p))
   const nombresQueQuedan = marcadasDeLaCategoria.slice(0, 3).map(p => formatPermissionLabel(p, t))
-  const lista = new Intl.ListFormat(undefined, { type: 'conjunction' }).format(nombresQueQuedan)
+  const lista = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(nombresQueQuedan)
   const leQueda =
     marcadasDeLaCategoria.length === 0
       ? t('rolePermissions.niveles.categoria.leQuedaNada')

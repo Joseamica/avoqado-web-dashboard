@@ -14,9 +14,9 @@ export interface DatosDeNota {
  * guardar «Guardar»: eso es lo que se ve en pantalla.
  */
 export function NotaDeNivel({ nota }: { nota: DatosDeNota }) {
-  const { t } = useTranslation('settings')
+  const { t, i18n } = useTranslation('settings')
   const lista = (ps: readonly string[]) =>
-    new Intl.ListFormat(undefined, { type: 'conjunction' }).format(ps.map(p => formatPermissionLabel(p, t)))
+    new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(ps.map(p => formatPermissionLabel(p, t)))
   const base = 'rolePermissions.niveles.nota'
   const lineas = [
     nota.yaTiene ? t(`${base}.yaTiene`) : t(`${base}.aplicado`, { nivel: t(`rolePermissions.niveles.${nota.nivel}.nombre`) }),
