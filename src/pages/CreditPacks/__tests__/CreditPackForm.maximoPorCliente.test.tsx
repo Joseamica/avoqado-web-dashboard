@@ -284,6 +284,39 @@ describe('CreditPackForm · máximo por cliente', () => {
     expect(screen.getByRole('heading', { name: 'edit.title' })).toBeInTheDocument()
   })
 
+  it('al abrir otro paquete nunca se pinta, ni un instante, el nombre del anterior (Codex r6 #1)', async () => {
+    paquetes.getCreditPack.mockImplementation((_v: string, id: string) =>
+      Promise.resolve({ ...paqueteConMaximo(1), id, name: id === 'pk1' ? 'Paquete A' : 'Paquete B' }),
+    )
+    pintarLista()
+    await screen.findByRole('heading', { name: 'Paquete A' })
+    cerrar()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Paquete A' })).toBeNull())
+
+    // Cada texto que llega a la pantalla, aunque dure un solo cuadro.
+    const pintados: string[] = []
+    const observador = new MutationObserver(registros =>
+      registros.forEach(r => {
+        if (r.oldValue) pintados.push(r.oldValue)
+        r.addedNodes.forEach(n => pintados.push(n.textContent ?? ''))
+        r.removedNodes.forEach(n => pintados.push(n.textContent ?? ''))
+      }),
+    )
+    observador.observe(document.body, { subtree: true, childList: true, characterData: true, characterDataOldValue: true })
+    editar('pk2')
+    await screen.findByRole('heading', { name: 'Paquete B' })
+    cerrar()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Paquete B' })).toBeNull())
+    // «Crear» después de editar tampoco enseña el paquete anterior.
+    editar(undefined as unknown as string)
+    await screen.findAllByRole('heading', { name: 'create.title' })
+    await act(async () => {})
+    observador.disconnect()
+    expect(pintados.filter(t => t.includes('Paquete A'))).toEqual([])
+    expect(pintados.filter(t => t.includes('Paquete B') && !t.includes('Paquete A')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Paquete B')).toBeNull()
+  })
+
   it('al crear con el máximo vacío no manda el campo', async () => {
     pintar()
     fireEvent.click(await screen.findByRole('button', { name: 'elegir Lagree' }))

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Flame, Heart, Package, Plus, Sparkles, Star, Tag, Trash2, Trophy, X, type LucideIcon } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFieldArray, useForm, type ControllerRenderProps } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
@@ -164,6 +164,11 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
   const existingPack = packQuery.data
   // Editando, sin el paquete no hay formulario: guardar cambiaría su precio, también en Stripe.
   const lecturaPendiente = isEditing && existingPack === undefined
+  // El formulario sólo se enseña (y se guarda) cuando ya tiene lo de ESTA apertura: el paquete leído o, al crear, los
+  // valores vacíos. Antes, al abrir otro paquete (o «Crear» después de editar) salía un cuadro con el anterior (Codex r6).
+  const fuenteDelFormulario = isEditing ? existingPack : apertura
+  const [formularioDe, setFormularioDe] = useState<unknown>()
+  const formularioListo = fuenteDelFormulario !== undefined && formularioDe === fuenteDelFormulario
 
   // Fetch venue products for selector
   const { data: productsData } = useQuery({
@@ -208,8 +213,9 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
   const sinTextoDestacado = !badgeText.trim()
   const IconoDeVistaPrevia = componenteDeIcono(badgeIcon)
 
-  // Reset form when modal opens/closes or pack changes
-  useEffect(() => {
+  // Reset form when modal opens/closes or pack changes. Antes de pintar, para no enseñar un cuadro vacío entre la carga y el
+  // formulario (hz:bfb358f8:D1).
+  useLayoutEffect(() => {
     if (!open) return
     if (existingPack) {
       // Un renglón Ilimitado guarda 99,999 por dentro: el formulario no lo enseña ni lo devuelve (D679).
@@ -233,6 +239,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         badgeIcon: existingPack.badgeIcon ?? null,
         active: existingPack.active,
       })
+      setFormularioDe(existingPack)
     } else if (!isEditing) {
       destacadoCargado.current = JSON.stringify(['', null])
       form.reset({
@@ -248,8 +255,9 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         badgeIcon: null,
         active: true,
       })
+      setFormularioDe(apertura)
     }
-  }, [existingPack, form, open, isEditing])
+  }, [existingPack, form, open, isEditing, apertura])
 
   const mutation = useMutation({
     mutationFn: async (data: FormValues) => {
@@ -311,23 +319,23 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       open={open}
       onClose={onClose}
       // Sin la lectura de esta apertura, el nombre del formulario puede ser el del paquete anterior (Codex r5).
-      title={(!lecturaPendiente && form.watch('name')) || (isEditing ? t('edit.title') : t('create.title'))}
+      title={(formularioListo && form.watch('name')) || (isEditing ? t('edit.title') : t('create.title'))}
       contentClassName="bg-muted/30"
       actions={
-        <LoadingButton loading={mutation.isPending} disabled={lecturaPendiente} onClick={form.handleSubmit(onSubmit)} variant="default">
+        <LoadingButton loading={mutation.isPending} disabled={!formularioListo} onClick={form.handleSubmit(onSubmit)} variant="default">
           {mutation.isPending ? tCommon('saving') : t('actions.save')}
         </LoadingButton>
       }
     >
-      {lecturaPendiente && packQuery.isFetching ? (
+      {lecturaPendiente && !packQuery.isFetching ? (
+        <div className="max-w-2xl mx-auto px-6 py-8">
+          <AvisoDeCarga query={packQuery} hayDatos={false} deUnRegistro />
+        </div>
+      ) : !formularioListo ? (
         // Dentro de la ventana, no la pantalla de carga de toda la app: si el SERVIDOR no contesta, la ✕ sigue a la mano.
         <Spinner size="large" className="mx-auto my-24">
           {tCommon('loading')}
         </Spinner>
-      ) : lecturaPendiente ? (
-        <div className="max-w-2xl mx-auto px-6 py-8">
-          <AvisoDeCarga query={packQuery} hayDatos={false} deUnRegistro />
-        </div>
       ) : (
         <div className="max-w-2xl mx-auto px-6 py-8">
           <AvisoDeCarga query={packQuery} hayDatos deUnRegistro />
