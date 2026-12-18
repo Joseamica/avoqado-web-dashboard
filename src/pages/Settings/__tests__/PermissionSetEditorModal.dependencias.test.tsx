@@ -107,13 +107,20 @@ describe('Conjuntos de permisos — dependencias a la vista (hz:1c2e2347:D3)', (
     expect(guardado).not.toContain('payments:refund')
   })
 
-  it('sin el mapa del SERVIDOR las casillas van como antes (una sola)', async () => {
-    h.hierarchy.mockRejectedValue(new Error('sin red'))
+  // Codex r2 #3: antes, tras el error las casillas iban solas y el guardado podía recibir 409 sin haber avisado.
+  it('🔴 si la lectura del mapa falla no se edita ni se guarda: sale el aviso con «Reintentar», y al reintentar pregunta como siempre', async () => {
+    // La lectura con plazo hace hasta 3 intentos antes de rendirse; los tres fallan.
+    for (let i = 0; i < 3; i++) h.hierarchy.mockRejectedValueOnce(new Error('sin red'))
     renderEditor(conjunto(['home:read', 'orders:read']))
+    const reintentar = await screen.findByRole('button', { name: 'Reintentar' }, ESPERA)
+    expect(screen.getByText('No pudimos cargar esta información. Inténtalo de nuevo.')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Buscar permisos...')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+
+    await userEvent.click(reintentar)
     await buscar('Fusionar')
     await userEvent.click(await casilla(/Fusionar cuentas/))
-    await waitFor(async () => expect(await casilla(/Fusionar cuentas/)).toBeChecked(), ESPERA)
-    expect(screen.queryByText('También se activará Ver mesas')).not.toBeInTheDocument()
+    expect((await screen.findAllByText('También se activará Ver mesas', {}, ESPERA)).length).toBeGreaterThan(0)
   })
 
   it('al crear, el guardado dice de qué nivel de fábrica partió (el SERVIDOR pone su lista)', async () => {

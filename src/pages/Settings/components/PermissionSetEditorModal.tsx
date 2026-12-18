@@ -24,6 +24,8 @@ import { useAuth } from '@/context/AuthContext'
 import { StaffRole } from '@/types'
 import permissionSetService, { type PermissionSet } from '@/services/permissionSet.service'
 import rolePermissionService from '@/services/rolePermission.service'
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { loQueNecesita, losQueLoNecesitan } from '@/lib/permissions/cambiosDelRol'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
@@ -170,7 +172,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   // SERVIDOR contesta «Recarga la página» si el guardado deja una casilla sin lo que necesita.
   const jerarquiaQuery = useQuery({
     queryKey: ['roleHierarchyInfo'],
-    queryFn: () => rolePermissionService.getRoleHierarchyInfo(),
+    // Con plazo, como el editor de puestos: una lectura colgada termina en «Reintentar» y no en «Cargando…» para siempre.
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getRoleHierarchyInfo(config)),
     enabled: open,
     retry: false,
   })
@@ -182,8 +185,9 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     const casillas = new Set(catalogo)
     return Object.fromEntries(Object.entries(mapaDelServidor).map(([p, ds]) => [p, ds.filter(d => casillas.has(d))]))
   }, [mapaDelServidor, catalogo])
-  // Mientras se lee el mapa no se edita (Codex r1 #5): una casilla marcada antes de tenerlo no preguntaría por lo que necesita.
-  const leyendoMapa = jerarquiaQuery.isLoading
+  // Sin el mapa no se edita ni se guarda (Codex r1 #5): una casilla marcada sin él no preguntaría por lo que necesita y el SERVIDOR
+  // contestaría 409. Mientras se lee (o sin red, en pausa): «Cargando…»; si la lectura falla: el aviso con «Reintentar» (Codex r2 #3).
+  const sinMapa = !dependencias
   const aplicar = useCallback(
     (permisos: string[], prender: boolean, extra: string[]) => {
       const todos = new Set([...permisos, ...extra].filter(p => !concedidos.has(p)))
@@ -359,7 +363,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
             </>
           )}
           {step === 'customize' && (
-            <Button onClick={handleSave} disabled={!canSave || isSaving || leyendoMapa} size="sm" className="gap-1.5">
+            <Button onClick={handleSave} disabled={!canSave || isSaving || sinMapa} size="sm" className="gap-1.5">
               <Save className="h-4 w-4" />
               {isSaving
                 ? t('rolePermissions.permissionSets.saving', 'Saving...')
@@ -432,12 +436,17 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       )}
 
       {/* ========== STEP 2: Customize (same UI as role editor) ========== */}
-      {step === 'customize' && leyendoMapa && (
+      {step === 'customize' && sinMapa && jerarquiaQuery.isError && (
+        <div className="p-6">
+          <AvisoDeCarga query={jerarquiaQuery} hayDatos={false} />
+        </div>
+      )}
+      {step === 'customize' && sinMapa && !jerarquiaQuery.isError && (
         <div className="flex h-full items-center justify-center" role="status">
           <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label={t('common:loading')} />
         </div>
       )}
-      {step === 'customize' && !leyendoMapa && (
+      {step === 'customize' && !sinMapa && (
         <DependenciasDelEditorContext.Provider
           // Conjuntos: el interruptor de una categoría «a medias» la completa, como antes (Codex r1 #4); el de puestos la apaga.
           value={editorDeDependencias && { ...editorDeDependencias, ocupado: isSaving, aMediasCompleta: true }}
