@@ -223,4 +223,34 @@ describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay al
       vi.useRealTimers()
     }
   })
+
+  it('cerrar la ventana renueva los reintentos: tras agotarlos, una lectura nueva que falla vuelve a reintentar', async () => {
+    vi.useFakeTimers()
+    try {
+      offers.mockRejectedValue(new Error('503'))
+      // con un carrito guardado el enlace se ve aunque la lectura falle, y la ventana se puede abrir y cerrar
+      vi.mocked(localStorage.getItem).mockImplementation(key =>
+        key === 'avq_hybrid_draft_v1:v1'
+          ? JSON.stringify({ lines: [{ id: 'o1', slug: 'oferta-1', codes: ['CFDI'] }], replace: [], drop: [], savedAt: Date.now() })
+          : null,
+      )
+      render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+      for (let i = 0; i < 5; i++) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10000)
+        })
+      }
+      expect(offers).toHaveBeenCalledTimes(3) // lectura inicial + 2 reintentos: agotados
+      fireEvent.click(abrir()!)
+      fireEvent.click(screen.getByTestId('checkout')) // la cierra
+      for (let i = 0; i < 5; i++) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10000)
+        })
+      }
+      expect(offers).toHaveBeenCalledTimes(6) // otra lectura + sus 2 reintentos
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

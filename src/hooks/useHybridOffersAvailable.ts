@@ -22,7 +22,10 @@ export function useHybridOffersAvailable(venueId: string, abierta: boolean): boo
     return () => window.removeEventListener('online', volvio)
   }, [])
   useEffect(() => {
-    if (abierta) return
+    if (abierta) {
+      intentos.current = 0 // al cerrarse la ventana cuenta como lectura nueva: vuelve a tener sus 2 reintentos
+      return
+    }
     const ctrl = new AbortController()
     let reintentar: ReturnType<typeof setTimeout> | undefined
     // `true`/`false` = el servidor contestó; `null` = no se pudo leer (distinto de «no hay»: ése se reintenta).
