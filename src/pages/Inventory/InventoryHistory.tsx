@@ -28,61 +28,10 @@ import { isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWast
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import { filtrosQueNoLleganAlArchivo, rangoInicialDelExporte } from './historyExport'
-
-// Textos de motivo que guarda el servidor o una persona → llave corta del historial. Lo que no está aquí se muestra tal cual.
-const REASON_KEYS: Record<string, string> = {
-  'Stock inicial - Seed data': 'initialStock',
-  'Stock inicial - Demo venue': 'initialStock',
-  'Stock inicial': 'initialStock',
-  'Initial stock': 'initialStock',
-  'Stock Received': 'received',
-  'Damaged Goods': 'damaged',
-  'Lost Inventory': 'loss',
-  'Theft / Stolen': 'theft',
-  'Manual adjustment from Inventory Summary': 'manualAdjustment',
-  'Physical Count': 'recount',
-  adjustment: 'adjustment',
-  PURCHASE: 'received',
-  RECEIVED: 'received',
-  COUNT: 'recount',
-  LOSS: 'loss',
-  USAGE: 'usage',
-  SALE: 'sale',
-  RETURN: 'return',
-  TRANSFER: 'transfer',
-  TRANSFER_IN: 'transfer',
-  TRANSFER_OUT: 'transfer',
-  WASTE: 'waste',
-  SPOILAGE: 'spoilage',
-  'Customer Return': 'return',
-  'Supplier Return': 'return',
-  'Returned to supplier': 'return',
-  'Return to supplier': 'return',
-  theft: 'theft',
-  expired: 'expired',
-  damaged: 'damaged',
-  lost: 'lost',
-  returned: 'return',
-}
+import { translateReason } from './movementReason'
 
 /** Valor del filtro para un movimiento sin proveedor: no cambia con el idioma. */
 const NO_SUPPLIER = '__none__'
-
-/** Los regresos del servidor: «<origen>: regresa al inventario», a veces con el producto en medio. */
-const RETURN_REASON = /^(Devolución|Cambio de producto): (?:(.+) )?regresa al inventario$/
-
-function translateReason(t: TFunction, reason: string, quantity: number): string {
-  // Las ventas llegan como «Sold 2x …»: se resumen en una palabra.
-  if (/^sold\s+\d+x\s+/i.test(reason)) return t('history.reasons.sold', { count: quantity })
-  const [, origin, product] = reason.match(RETURN_REASON) ?? []
-  if (origin) {
-    const key = origin === 'Devolución' ? 'refundRestock' : 'exchangeRestock'
-    return t(`history.reasons.${key}${product ? 'Of' : ''}`, { product })
-  }
-  const lower = reason.toLowerCase()
-  const key = REASON_KEYS[reason] ?? Object.entries(REASON_KEYS).find(([text]) => text.toLowerCase() === lower)?.[1]
-  return key ? t(`history.reasons.${key}`) : reason
-}
 
 const movementTypeLabel = (t: TFunction, type: string): string => t(`history.types.${type}`, { defaultValue: type })
 
