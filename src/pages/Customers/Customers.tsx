@@ -3,19 +3,10 @@ import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Clock, MoreHorizontal, Pencil, Plus, Search, Shield, Trash2, X } from 'lucide-react'
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DeleteCustomerDialog } from './components/DeleteCustomerDialog'
 
 import DataTable from '@/components/data-table'
 import { PermissionGate } from '@/components/PermissionGate'
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -121,25 +112,6 @@ export default function Customers() {
 				hasPendingBalance: true,
 			}),
 		refetchOnWindowFocus: true,
-	})
-
-	// Delete customer mutation
-	const deleteCustomerMutation = useMutation({
-		mutationFn: (customerId: string) => customerService.deleteCustomer(venueId, customerId),
-		onSuccess: () => {
-			toast({
-				title: t('toasts.deleteSuccess'),
-			})
-			queryClient.invalidateQueries({ queryKey: ['customers', venueId] })
-			setDeletingCustomer(null)
-		},
-		onError: (error: any) => {
-			toast({
-				title: tCommon('error'),
-				description: error.response?.data?.message || t('toasts.error'),
-				variant: 'destructive',
-			})
-		},
 	})
 
 	// Settle balance mutation
@@ -559,28 +531,14 @@ export default function Customers() {
 
 			{/* Delete Customer Alert */}
 			{deletingCustomer && (
-				<AlertDialog open={!!deletingCustomer} onOpenChange={() => setDeletingCustomer(null)}>
-					<AlertDialogContent>
-						<AlertDialogHeader>
-							<AlertDialogTitle>{t('delete.title')}</AlertDialogTitle>
-							<AlertDialogDescription>
-								{t('delete.description', {
-									name: nombreCompleto(deletingCustomer) || deletingCustomer.email || deletingCustomer.phone,
-								})}
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel>{t('delete.cancel')}</AlertDialogCancel>
-							<AlertDialogAction
-								onClick={() => deleteCustomerMutation.mutate(deletingCustomer.id)}
-								disabled={deleteCustomerMutation.isPending}
-								className="bg-red-600 hover:bg-red-700"
-							>
-								{deleteCustomerMutation.isPending ? tCommon('deleting') : t('delete.confirm')}
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
+				<DeleteCustomerDialog
+					venueId={venueId}
+					customerId={deletingCustomer.id}
+					name={nombreCompleto(deletingCustomer) || deletingCustomer.email || deletingCustomer.phone || ''}
+					open={!!deletingCustomer}
+					onOpenChange={o => !o && setDeletingCustomer(null)}
+					onDeleted={() => setDeletingCustomer(null)}
+				/>
 			)}
 
 			{/* Settle Balance Dialog */}

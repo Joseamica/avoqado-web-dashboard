@@ -87,7 +87,8 @@
         "EXPIRE": "Expirados",
         "ADJUST": "Ajustados"
       }
-    }
+    },
+    "deleted": "Este cliente fue eliminado"
   },
   "form": {
     "createTitle": "Nuevo Cliente",
@@ -134,9 +135,28 @@
     "consentNoticeFailed": "No pudimos comprobar si tu negocio tiene un aviso de privacidad."
   },
   "delete": {
-    "title": "Eliminar Cliente",
+    "title": "Eliminar cliente",
     "description": "¿Estás seguro de que deseas eliminar a {{name}}? Esta acción no se puede deshacer.",
-    "confirm": "Eliminar Cliente",
+    "question": "¿Eliminar a {{name}}? No se puede deshacer.",
+    "consequenceList": "Deja de aparecer en tu lista de clientes, en la búsqueda y en la caja.",
+    "consequenceContact": "Su teléfono y su correo quedan libres: si regresa, se registra como cliente nuevo.",
+    "consequenceLoyalty": "Pierde {{list}}.",
+    "consequenceHistory": "Sus ventas y pagos se conservan en tus reportes.",
+    "losesPoints_one": "{{count}} punto",
+    "losesPoints_other": "{{count}} puntos",
+    "losesStamps_one": "{{count}} sello",
+    "losesStamps_other": "{{count}} sellos",
+    "losesRewards_one": "{{count}} premio por canjear",
+    "losesRewards_other": "{{count}} premios por canjear",
+    "understand": "He leído y entiendo lo que pasa al eliminar a este cliente.",
+    "checking": "Revisando si tiene algo pendiente…",
+    "previewError": "No pudimos revisar a este cliente. Cierra y vuelve a intentar.",
+    "blockedTitle": "Todavía no puedes eliminar a {{name}}",
+    "blockedIntro": "Primero resuelve esto:",
+    "close": "Entendido",
+    "confirm": "Eliminar cliente",
+    "deleting": "Eliminando…",
+    "error": "No se pudo eliminar",
     "cancel": "Cancelar"
   },
   "stamps": {
