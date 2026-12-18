@@ -134,8 +134,6 @@ export const CLASIFICACION: Readonly<Record<string, Clase>> = {
   'tpv:command:config': 'ampliado',
   'tpv:command:wipe': 'completo',
   'tpv:command:bulk': 'completo',
-  'tpv:command:schedule': 'completo',
-  'tpv:command:geofence': 'completo',
   // Inventario
   'inventory:read': 'basico',
   'inventory:create': 'ampliado',
