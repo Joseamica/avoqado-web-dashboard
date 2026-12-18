@@ -97,9 +97,11 @@ describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay al
       key === 'avq_hybrid_attempt_v1:v1' ? JSON.stringify({ id: 'p1', clientKey: 'k1' }) : null,
     )
     render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
-    await waitFor(() => expect(current).toHaveBeenCalled()) // la lectura vacía ya terminó…
+    expect(screen.getByTestId('modal')).toBeInTheDocument() // con un intento sin cerrar la ventana nace abierta
+    fireEvent.click(screen.getByTestId('checkout')) // la cierra: ahora sí se lee la lista (vacía) y la compra en curso (ninguna)…
+    await waitFor(() => expect(current).toHaveBeenCalled())
     await new Promise(r => setTimeout(r, 20))
-    expect(abrir()).toBeInTheDocument() // …y el enlace sigue
+    expect(abrir()).toBeInTheDocument() // …y el enlace sigue, por el intento
   })
 
   it('lista vacía pero con un carrito guardado: el enlace sigue para retomarlo', async () => {
@@ -120,7 +122,8 @@ describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay al
     current.mockResolvedValue({ id: 'p1' })
     render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
     expect(await screen.findByRole('button', { name: 'hybrid.open' })).toBeInTheDocument()
-    expect(current).toHaveBeenCalledWith('v1')
+    // lectura de fondo: un 401 o un corte de esta pregunta opcional no saca del alta
+    expect(current).toHaveBeenCalledWith('v1', expect.objectContaining({ deFondo: true }))
   })
 
   it('con ofertas no pregunta por la compra en curso (una sola lectura)', async () => {
@@ -147,5 +150,25 @@ describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay al
     expect(screen.getByTestId('modal')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('checkout'))
     expect(screen.queryByTestId('modal')).not.toBeInTheDocument()
+  })
+
+  it('al cerrarse la ventana vuelve a leer: si ya no hay ofertas, el enlace se va', async () => {
+    offers.mockResolvedValueOnce({ items: [{ id: 'o1' }], total: 1 }).mockResolvedValue({ items: [], total: 0 })
+    render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'hybrid.open' }))
+    fireEvent.click(screen.getByTestId('checkout')) // «Volver a los planes»
+    await waitFor(() => expect(abrir()).not.toBeInTheDocument())
+  })
+
+  it('una lectura cancelada (se desmonta el paso) no cuenta como lista vacía ni pregunta por la compra en curso', async () => {
+    offers.mockImplementation(
+      (_params: unknown, signal: AbortSignal) =>
+        new Promise((_, rechazar) => signal.addEventListener('abort', () => rechazar(new Error('cancelada')))),
+    )
+    const { unmount } = render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+    await waitFor(() => expect(offers).toHaveBeenCalled())
+    unmount()
+    await new Promise(r => setTimeout(r, 20))
+    expect(current).not.toHaveBeenCalled()
   })
 })
