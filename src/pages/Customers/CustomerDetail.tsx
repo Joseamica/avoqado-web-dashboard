@@ -22,6 +22,7 @@ import {
 	TrendingUp,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { DeleteCustomerDialog } from './components/DeleteCustomerDialog'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -33,16 +34,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PermissionGate } from '@/components/PermissionGate'
@@ -131,22 +122,6 @@ export default function CustomerDetail() {
 		enabled: !!customerId,
 	})
 	const { data: creditPurchases } = creditsQuery
-
-	// Delete mutation
-	const deleteMutation = useMutation({
-		mutationFn: () => customerService.deleteCustomer(venueId, customerId!),
-		onSuccess: () => {
-			toast({ title: t('toasts.deleteSuccess') })
-			navigate(-1)
-		},
-		onError: (error: any) => {
-			toast({
-				title: tCommon('common.error'),
-				description: error.response?.data?.message || t('toasts.error'),
-				variant: 'destructive',
-			})
-		},
-	})
 
 	// Adjust points mutation
 	const adjustPointsMutation = useMutation({
@@ -297,6 +272,9 @@ export default function CustomerDetail() {
 		)
 	}
 
+	// Una liga vieja a un cliente eliminado: se ve, pero ya no se edita ni se le ajustan puntos (hz:575c6f3a:D1).
+	const eliminado = customer.active === false
+
 	return (
 		<div className="p-6 bg-background text-foreground">
 			<AvisoDeCarga query={customerQuery} hayDatos />
@@ -316,6 +294,11 @@ export default function CustomerDetail() {
 					</div>
 				</div>
 
+				{eliminado ? (
+					<Badge variant="outline" className="border-destructive text-destructive">
+						{t('detail.deleted')}
+					</Badge>
+				) : (
 				<div className="flex flex-wrap items-center gap-2">
 					<PermissionGate permission="loyalty:adjust">
 						<Button variant="outline" onClick={handleOpenAdjustDialog}>
@@ -340,6 +323,7 @@ export default function CustomerDetail() {
 						</Button>
 					</PermissionGate>
 				</div>
+				)}
 			</div>
 
 			<div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -465,12 +449,13 @@ export default function CustomerDetail() {
 						</Card>
 					</div>
 
-					{/* Referral program card */}
-					<ReferralCard customer={customer} venueId={venueId} />
+					{/* Referral program card. Una ficha eliminada ya no recibe código, tarjeta digital ni sellos (hz:575c6f3a:D1). */}
+					{!eliminado && <ReferralCard customer={customer} venueId={venueId} />}
 
 					{/* Tarjeta digital — la liga que el cliente abre para guardarla en su
 					    Wallet. Vive AQUI, en la ficha, porque es donde el negocio ya tiene
 					    enfrente a la persona a la que se la va a mandar. */}
+					{!eliminado && (
 					<WalletPassCard
 						customer={customer}
 						venueSlug={venue?.slug || ''}
@@ -478,12 +463,13 @@ export default function CustomerDetail() {
 						fullBasePath={fullBasePath}
 						stampsEnabled={loyaltyConfig?.stampsEnabled}
 					/>
+					)}
 
 					{/* Saldo a favor: sin `storeCredit` (server viejo o sin sobre) no pinta nada. */}
 					<StoreCreditSection venueId={venueId} customerId={customerId!} storeCredit={customer.storeCredit} />
 
 					{/* Montada siempre que haya config: apagar los sellos no desmonta un ajuste abierto (lo explica y lo frena). */}
-					{loyaltyConfig && (
+					{loyaltyConfig && !eliminado && (
 						<StampCardSection key={customerId} venueId={venueId} customerId={customerId!} enabled={!!loyaltyConfig.stampsEnabled} />
 					)}
 
@@ -737,26 +723,14 @@ export default function CustomerDetail() {
 
 			{/* Delete Confirmation Dialog */}
 			{showDeleteDialog && (
-				<AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-					<AlertDialogContent>
-						<AlertDialogHeader>
-							<AlertDialogTitle>{t('delete.title')}</AlertDialogTitle>
-							<AlertDialogDescription>
-								{t('delete.description', { name: nombreCompleto(customer) || customer.email || customer.phone })}
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel>{t('delete.cancel')}</AlertDialogCancel>
-							<AlertDialogAction
-								onClick={() => deleteMutation.mutate()}
-								disabled={deleteMutation.isPending}
-								className="bg-destructive hover:bg-destructive/90"
-							>
-								{deleteMutation.isPending ? tCommon('common.deleting') : t('delete.confirm')}
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
+				<DeleteCustomerDialog
+					venueId={venueId}
+					customerId={customerId!}
+					name={nombreCompleto(customer) || customer.email || customer.phone || ''}
+					open={showDeleteDialog}
+					onOpenChange={setShowDeleteDialog}
+					onDeleted={() => navigate(-1)}
+				/>
 			)}
 
 			{/* Adjust Points Dialog */}
