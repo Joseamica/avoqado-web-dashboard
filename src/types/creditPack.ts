@@ -99,7 +99,11 @@ export interface CreateCreditPackRequest {
 	items: { productId: string; quantity?: number; unlimited: boolean }[]
 }
 
-export type UpdateCreditPackRequest = Partial<CreateCreditPackRequest> & { active?: boolean }
+export type UpdateCreditPackRequest = Omit<Partial<CreateCreditPackRequest>, 'maxPerCustomer'> & {
+	active?: boolean
+	/** `null` quita el máximo por cliente (hz:bfb358f8:D1); al crear no se manda. */
+	maxPerCustomer?: number | null
+}
 
 export interface PurchaseQueryParams {
 	customerId?: string

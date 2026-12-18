@@ -59,6 +59,7 @@
       "productRequired": "El producto es requerido",
       "quantityRequired": "La cantidad es requerida",
       "quantityPositive": "La cantidad debe ser mayor a 0",
+      "maxPerCustomerPositive": "El máximo por cliente debe ser mayor a 0; déjalo vacío para no poner límite",
       "unlimitedNeedsValidity": "Un paquete Ilimitado necesita días de vigencia"
     },
     "unlimitedHelp": "Personal: sólo a nombre de quien lo compra, un lugar por clase",
