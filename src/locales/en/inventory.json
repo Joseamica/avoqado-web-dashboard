@@ -1844,6 +1844,76 @@
         "severalTypes": "Several types",
         "notApplied": "Not applied to the file"
       }
+    },
+    "date": "Date",
+    "name": "Name",
+    "sku": "SKU",
+    "provider": "Supplier",
+    "totalCost": "Total cost",
+    "adjustment": "Adjustment",
+    "type": "Type",
+    "title": "History",
+    "noName": "Unnamed",
+    "noSupplier": "No supplier",
+    "selected": "{{count}} selected",
+    "searchPlaceholder": "Filter by product, ingredient, SKU or GTIN",
+    "skuSearchPlaceholder": "Search SKU...",
+    "dateFilter": {
+      "last": "Last {{value}} {{unit}}",
+      "before": "Before {{value}}",
+      "after": "After {{value}}",
+      "on": "On {{value}}",
+      "units": {
+        "hours": "hours",
+        "days": "days",
+        "weeks": "weeks",
+        "months": "months"
+      }
+    },
+    "types": {
+      "PURCHASE": "Received",
+      "RECEIVED": "Received",
+      "COUNT": "Recount",
+      "LOSS": "Loss",
+      "USAGE": "Usage",
+      "ADJUSTMENT": "Adjustment",
+      "RETURN": "Return",
+      "SALE": "Sale",
+      "TRANSFER": "Transfer",
+      "TRANSFER_IN": "Transfer",
+      "TRANSFER_OUT": "Transfer",
+      "WASTE": "Waste",
+      "SPOILAGE": "Spoilage"
+    },
+    "reasons": {
+      "initialStock": "initial stock",
+      "received": "received",
+      "damaged": "damaged",
+      "loss": "loss",
+      "theft": "theft",
+      "manualAdjustment": "manual adjustment",
+      "recount": "recount",
+      "adjustment": "adjustment",
+      "sold_one": "sold",
+      "sold_other": "sold",
+      "usage": "used",
+      "sale": "sale",
+      "return": "return",
+      "transfer": "transfer",
+      "waste": "waste",
+      "spoilage": "spoilage",
+      "expired": "expired",
+      "lost": "lost"
+    },
+    "detail": {
+      "title": "Details: {{type}}",
+      "fallbackTitle": "Details",
+      "pointOfSale": "Point of sale",
+      "unchanged": "{{label}} (still {{value}})",
+      "moreThan": "{{quantity}} {{label}} (more than {{value}})",
+      "lessThan": "{{quantity}} {{label}} (less than {{value}})",
+      "countNotice": "Stock counts can only be edited if there are adjustments that increase inventory. This action decreases inventory.",
+      "done": "Done"
     }
   },
   "wasteReports": {
@@ -2087,5 +2157,83 @@
       "cancel": "Cancel",
       "save": "Save changes"
     }
+  },
+  "stockOverview": {
+    "title": "Stock overview",
+    "printLabels": "Print labels",
+    "lowStock": "Low stock",
+    "tabs": {
+      "physical": "Products and ingredients",
+      "recipes": "Recipe-based"
+    },
+    "kinds": {
+      "ingredient": "Ingredient",
+      "product": "Product"
+    },
+    "columns": {
+      "item": "Product or ingredient",
+      "product": "Product",
+      "available": "Available",
+      "minimum": "Minimum",
+      "confirmed": "Confirmed",
+      "confirmedHint": "Quantity confirmed on purchase orders in transit. Applies to ingredients only — finished products are not purchased directly.",
+      "physicalStock": "Physical stock",
+      "price": "Price",
+      "theoretical": "Available (theoretical)",
+      "theoreticalHint": "Calculated automatically from the ingredient with the least stock available."
+    },
+    "menu": {
+      "open": "Open menu",
+      "createPurchaseOrder": "Create purchase order",
+      "editLowStockAlert": "Edit low stock alert",
+      "soon": "(Coming soon)"
+    },
+    "search": {
+      "placeholder": "Search by name or SKU...",
+      "active": "Search active"
+    },
+    "filters": {
+      "status": "Status",
+      "statusTitle": "Filter by: stock status",
+      "lowStockOption": "⚠️ Low stock",
+      "available": "Available",
+      "availableTitle": "Filter by: available quantity",
+      "outOfStock": "Out of stock (0)",
+      "price": "Price",
+      "priceTitle": "Filter by: price",
+      "selected": "{{count}} selected"
+    },
+    "toast": {
+      "updated": "Stock updated",
+      "updateFailed": "Could not update stock",
+      "tryAgain": "Please try again"
+    },
+    "adjust": {
+      "action": "Stock action",
+      "receive": "Stock received",
+      "count": "Inventory recount",
+      "damage": "Damage",
+      "theft": "Theft",
+      "loss": "Loss",
+      "return": "Stock return",
+      "onHand": "Available stock",
+      "newTotal": "New total",
+      "toAdd": "Quantity to add",
+      "toSubtract": "Quantity to subtract",
+      "difference": "Difference",
+      "unitCost": "Unit cost",
+      "supplier": "Supplier",
+      "select": "Select...",
+      "searchSupplier": "Search supplier...",
+      "noSuppliers": "No suppliers",
+      "totalCost": "Total cost",
+      "costRequiredReturn": "Unit cost is required for returns",
+      "costRequiredReceive": "Unit cost is required when receiving stock",
+      "cancel": "Cancel",
+      "save": "Save"
+    }
+  },
+  "filters": {
+    "reset": "Clear filters"
   }
 }

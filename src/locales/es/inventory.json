@@ -1844,6 +1844,76 @@
         "severalTypes": "Varios tipos",
         "notApplied": "No se aplican al archivo"
       }
+    },
+    "date": "Fecha",
+    "name": "Nombre",
+    "sku": "SKU",
+    "provider": "Proveedor",
+    "totalCost": "Costo total",
+    "adjustment": "Ajuste",
+    "type": "Tipo",
+    "title": "Historial",
+    "noName": "Sin nombre",
+    "noSupplier": "Sin proveedor",
+    "selected": "{{count}} seleccionados",
+    "searchPlaceholder": "Filtrar por producto, insumo, SKU o GTIN",
+    "skuSearchPlaceholder": "Buscar SKU...",
+    "dateFilter": {
+      "last": "Últimos {{value}} {{unit}}",
+      "before": "Antes de {{value}}",
+      "after": "Después de {{value}}",
+      "on": "En {{value}}",
+      "units": {
+        "hours": "horas",
+        "days": "días",
+        "weeks": "semanas",
+        "months": "meses"
+      }
+    },
+    "types": {
+      "PURCHASE": "Recibido",
+      "RECEIVED": "Recibido",
+      "COUNT": "Reconteo",
+      "LOSS": "Pérdida",
+      "USAGE": "Uso",
+      "ADJUSTMENT": "Ajuste",
+      "RETURN": "Devolución",
+      "SALE": "Venta",
+      "TRANSFER": "Transferencia",
+      "TRANSFER_IN": "Transferencia",
+      "TRANSFER_OUT": "Transferencia",
+      "WASTE": "Merma",
+      "SPOILAGE": "Desperdicio"
+    },
+    "reasons": {
+      "initialStock": "stock inicial",
+      "received": "recibido",
+      "damaged": "dañado",
+      "loss": "pérdida",
+      "theft": "robo",
+      "manualAdjustment": "ajuste manual",
+      "recount": "reconteo",
+      "adjustment": "ajuste",
+      "sold_one": "vendido",
+      "sold_other": "vendidos",
+      "usage": "uso",
+      "sale": "venta",
+      "return": "devolución",
+      "transfer": "transferencia",
+      "waste": "merma",
+      "spoilage": "desperdicio",
+      "expired": "expirado",
+      "lost": "perdido"
+    },
+    "detail": {
+      "title": "Información de {{type}}",
+      "fallbackTitle": "Detalles",
+      "pointOfSale": "Punto de venta",
+      "unchanged": "{{label}} (sigue en {{value}})",
+      "moreThan": "{{quantity}} {{label}} (más que {{value}})",
+      "lessThan": "{{quantity}} {{label}} (menos que {{value}})",
+      "countNotice": "Los recuentos de existencias solo se pueden modificar si hay ajustes que aumenten el inventario. Esta acción disminuye el inventario.",
+      "done": "Listo"
     }
   },
   "wasteReports": {
@@ -2087,5 +2157,83 @@
       "cancel": "Cancelar",
       "save": "Guardar cambios"
     }
+  },
+  "stockOverview": {
+    "title": "Resumen de Existencias",
+    "printLabels": "Imprimir etiquetas",
+    "lowStock": "Stock Bajo",
+    "tabs": {
+      "physical": "Productos e insumos",
+      "recipes": "Basados en Receta"
+    },
+    "kinds": {
+      "ingredient": "Ingrediente",
+      "product": "Producto"
+    },
+    "columns": {
+      "item": "Producto o insumo",
+      "product": "Producto",
+      "available": "Disponible",
+      "minimum": "Mínimo",
+      "confirmed": "Confirmado",
+      "confirmedHint": "Cantidad confirmada en órdenes de compra en tránsito. Solo aplica a ingredientes — los productos terminados no se compran directamente.",
+      "physicalStock": "Existencias físicas",
+      "price": "Precio",
+      "theoretical": "Disponible (Teórico)",
+      "theoreticalHint": "Calculado automáticamente basado en el ingrediente con menor inventario disponible."
+    },
+    "menu": {
+      "open": "Abrir menú",
+      "createPurchaseOrder": "Crear orden de compra",
+      "editLowStockAlert": "Editar aviso de existencias bajas",
+      "soon": "(Próximamente)"
+    },
+    "search": {
+      "placeholder": "Buscar por nombre o SKU...",
+      "active": "Búsqueda activa"
+    },
+    "filters": {
+      "status": "Estado",
+      "statusTitle": "Filtrar por: estado de stock",
+      "lowStockOption": "⚠️ Stock Bajo",
+      "available": "Disponible",
+      "availableTitle": "Filtrar por: cantidad disponible",
+      "outOfStock": "Sin stock (0)",
+      "price": "Precio",
+      "priceTitle": "Filtrar por: precio",
+      "selected": "{{count}} seleccionados"
+    },
+    "toast": {
+      "updated": "Stock actualizado correctamente",
+      "updateFailed": "Error al actualizar stock",
+      "tryAgain": "Inténtalo de nuevo"
+    },
+    "adjust": {
+      "action": "Acción de existencias",
+      "receive": "Existencias recibidas",
+      "count": "Recuento de inventario",
+      "damage": "Daño",
+      "theft": "Robo",
+      "loss": "Pérdida",
+      "return": "Devolución de existencias",
+      "onHand": "Existencias disponibles",
+      "newTotal": "Nuevo total",
+      "toAdd": "Cantidad a sumar",
+      "toSubtract": "Cantidad a restar",
+      "difference": "Diferencia",
+      "unitCost": "Costo unitario",
+      "supplier": "Proveedor",
+      "select": "Seleccionar...",
+      "searchSupplier": "Buscar proveedor...",
+      "noSuppliers": "No hay proveedores",
+      "totalCost": "Costo total",
+      "costRequiredReturn": "El costo unitario es requerido para devoluciones",
+      "costRequiredReceive": "El costo unitario es requerido para recepciones",
+      "cancel": "Cancelar",
+      "save": "Guardar"
+    }
+  },
+  "filters": {
+    "reset": "Borrar filtros"
   }
 }
