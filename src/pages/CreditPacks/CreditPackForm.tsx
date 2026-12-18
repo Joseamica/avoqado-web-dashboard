@@ -148,14 +148,17 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
     queryFn: () => creditPackService.getCreditPack(venueId, packId!),
     enabled: isEditing && open,
   })
-  const { data: existingPack, isLoading: isLoadingPack } = packQuery
+  // Sólo cuenta una lectura hecha después de abrir: una copia de antes (un guardado propio, «A la venta» desde la lista, otra
+  // visita a la página) nunca se pinta ni se guarda, y vaciar un campo no la regresa (hz:bfb358f8:D1).
+  const [abiertoDesde, setAbiertoDesde] = useState(0)
+  const [estabaAbierto, setEstabaAbierto] = useState(false)
+  if (open !== estabaAbierto) {
+    setEstabaAbierto(open)
+    if (open) setAbiertoDesde(Date.now())
+  }
+  const existingPack = packQuery.dataUpdatedAt >= abiertoDesde ? packQuery.data : undefined
   // Editando, sin el paquete no hay formulario: guardar cambiaría su precio, también en Stripe.
-  const lecturaPendiente = open && isEditing && existingPack === undefined
-  // Al cerrar se olvida la copia del paquete: al volver a abrirlo se lee otra vez y nunca se pinta ni se guarda una versión vieja
-  // (un guardado propio, o «A la venta» cambiado desde la lista) (hz:bfb358f8:D1).
-  useEffect(() => {
-    if (!open && packId) queryClient.removeQueries({ queryKey: ['credit-pack', venueId, packId] })
-  }, [open, packId, venueId, queryClient])
+  const lecturaPendiente = isEditing && existingPack === undefined
 
   // Fetch venue products for selector
   const { data: productsData } = useQuery({
@@ -310,7 +313,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         </LoadingButton>
       }
     >
-      {isLoadingPack ? (
+      {lecturaPendiente && packQuery.isFetching ? (
         <LoadingScreen message="Cargando paquete..." />
       ) : lecturaPendiente ? (
         <div className="max-w-2xl mx-auto px-6 py-8">

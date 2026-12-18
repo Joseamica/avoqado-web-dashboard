@@ -40,11 +40,11 @@ function pintar(packId?: string) {
 
 // Como la lista: «Editar» abre el modal con un paquete, guardar o la ✕ lo cierran.
 let abrirDesdeLista: (id: string) => void = () => {}
-function pintarLista() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function pintarLista(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }), abiertoAlEntrar = true) {
   function Lista() {
-    const [abierto, setAbierto] = useState(true)
-    const [packId, setPackId] = useState('pk1')
+    const [abierto, setAbierto] = useState(abiertoAlEntrar)
+    // Como la página: abierto al entrar es «Editar pk1»; cerrado, todavía no hay paquete elegido.
+    const [packId, setPackId] = useState<string | undefined>(abiertoAlEntrar ? 'pk1' : undefined)
     abrirDesdeLista = id => {
       setPackId(id)
       setAbierto(true)
@@ -208,6 +208,24 @@ describe('CreditPackForm · máximo por cliente', () => {
     expect(sinFormulario()).toBe(true)
     lectura.entregar(paqueteConMaximo(2))
     await waitFor(() => expect(campoMaximo()).toHaveValue(2))
+  })
+
+  it('al salir de la página y volver, la copia de la visita anterior no se pinta (Codex r3 #2)', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(1))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const primera = pintarLista(qc)
+    await screen.findByText('Lagree')
+    primera.unmount() // «Atrás» con el modal abierto: la página se va y la caché se queda.
+
+    const lectura = diferida()
+    paquetes.getCreditPack.mockReturnValue(lectura.promesa)
+    pintarLista(qc, false)
+    editar('pk1')
+    await waitFor(() => expect(paquetes.getCreditPack).toHaveBeenCalledTimes(2))
+    expect(sinFormulario()).toBe(true)
+    lectura.entregar(paqueteConMaximo(null))
+    await screen.findByText('Lagree')
+    expect(campoMaximo()).toHaveValue(null)
   })
 
   it('al crear con el máximo vacío no manda el campo', async () => {
