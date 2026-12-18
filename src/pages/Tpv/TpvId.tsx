@@ -98,6 +98,7 @@ import { CommandHistoryTable } from './components/CommandHistoryTable'
 import { getDisplayModeRefetchInterval } from './components/DisplayModeRequestControl'
 import { MessagesTab } from './components/MessagesTab'
 import { RemoteCommandPanel } from './components/RemoteCommandPanel'
+import { PERMISOS_DEL_PANEL_DE_COMANDOS } from './components/permisosDelPanelDeComandos'
 import { CustomerDisplaySection } from './customer-display/CustomerDisplaySection'
 import { DeviceSetupBlock, type DeviceMenusDeLaFicha } from './components/DeviceSetupBlock'
 import { useIrALaSeccion } from './components/useIrALaSeccion'
@@ -881,10 +882,10 @@ function TpvIdContent() {
     isSuperAdmin && (actionPolicy.canConfigurePayments || actionPolicy.canDeactivate || actionPolicy.activationPending)
 
   // Lo que el menú «Acciones» ofrece: mismos permisos y capacidades que los botones y switches de antes.
-  const canCommand = can('tpv:command')
-  const menuCanRestart = canCommand && canRestart
-  const menuCanMaintenance = canCommand && canSendCommand(tpv.capabilities, maintenanceTransition)
-  const menuCanLock = canCommand && canSendCommand(tpv.capabilities, lockTransition)
+  // Cada acción pide sólo su casilla, igual que su ruta en el SERVIDOR (hz:30cef9bc:D2).
+  const menuCanRestart = can('tpv:command:restart') && canRestart
+  const menuCanMaintenance = can('tpv:command:maintenance') && canSendCommand(tpv.capabilities, maintenanceTransition)
+  const menuCanLock = can('tpv:command:lock') && canSendCommand(tpv.capabilities, lockTransition)
   const menuCanGenerateCode = canUpdate && actionPolicy.activationPending
   const hasMenuActions = menuCanRestart || menuCanMaintenance || menuCanLock || menuCanGenerateCode || canUpdate
 
@@ -1688,7 +1689,7 @@ function TpvIdContent() {
             {actionPolicy.showRemoteCommands && (
               <TabsContent value="commands" className="space-y-6">
                 {actionPolicy.supportedRemoteCommands.length > 0 ? (
-                <PermissionGate permission="tpv:command">
+                <PermissionGate permissions={PERMISOS_DEL_PANEL_DE_COMANDOS}>
                   <RemoteCommandPanel
                     key={`${venueId}:${tpvId}`}
                     terminalId={tpvId!}
@@ -1703,7 +1704,10 @@ function TpvIdContent() {
                     currentVersionCode={tpv?.systemInfo?.versionCode as number | undefined}
                     supportedRemoteCommands={actionPolicy.supportedRemoteCommands}
                   />
-                  <CommandHistoryTable terminalId={tpvId!} venueId={venueId!} />
+                  {/* Su ruta (GET /tpv-commands) pide «Enviar comandos remotos»: con sólo una casilla no se monta (hz:30cef9bc:D2). */}
+                  <PermissionGate permission="tpv:command">
+                    <CommandHistoryTable terminalId={tpvId!} venueId={venueId!} />
+                  </PermissionGate>
                 </PermissionGate>
                 ) : (
                 <Alert>
@@ -1777,7 +1781,7 @@ function TpvIdContent() {
                     >
                       {t('tpvSettings.restartBanner.dismiss')}
                     </Button>
-                    {canRestart && <Button
+                    {menuCanRestart && <Button
                       size="sm"
                       className="bg-amber-600 hover:bg-amber-700 text-primary-foreground"
                       disabled={!terminalOnline || commandMutation.isPending}
