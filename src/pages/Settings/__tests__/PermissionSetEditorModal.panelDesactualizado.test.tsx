@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
@@ -105,5 +105,25 @@ describe('conjunto guardado desde un panel viejo', () => {
     await guardar()
     await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })), ESPERA)
     expect(screen.queryByRole('button', { name: 'Recargar' })).not.toBeInTheDocument()
+  })
+})
+
+describe('doble clic en «Guardar» (hz:7930a176:D1)', () => {
+  it('sólo sale UNA petición aunque el segundo clic llegue antes de que el botón se apague', async () => {
+    h.update.mockReturnValue(new Promise(() => {})) // sigue en vuelo
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto} venueId="v-1" />
+      </QueryClientProvider>,
+    )
+    await screen.findAllByRole('checkbox', {}, ESPERA)
+    const boton = screen.getByRole('button', { name: 'Guardar Cambios' })
+    // Los dos clics caen en el mismo instante: el estado «guardando» de la mutación todavía no llega al botón.
+    await act(async () => {
+      boton.click()
+      boton.click()
+    })
+    expect(h.update).toHaveBeenCalledTimes(1)
   })
 })
