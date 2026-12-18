@@ -47,7 +47,7 @@ import { getIntlLocale } from '@/utils/i18n-locale'
 import { useVenueDateTime } from '@/utils/datetime'
 import { includesNormalized } from '@/lib/utils'
 
-import { describeBalance, faltasText } from './creditBalanceDisplay'
+import { describeBalance, diasSinEstrenar, faltasText } from './creditBalanceDisplay'
 import { PurchaseOrigin } from './PurchaseOrigin'
 
 export default function CreditPackPurchasesTab() {
@@ -70,7 +70,7 @@ export default function CreditPackPurchasesTab() {
   const [refundReason, setRefundReason] = useState('')
   const [redeemingBalance, setRedeemingBalance] = useState<CreditItemBalance | null>(null)
   // Vencimiento de la compra del saldo que se canjea: un Ilimitado lo enseña en lugar del restante (D679).
-  const [redeemingExpiresAt, setRedeemingExpiresAt] = useState<string | undefined>()
+  const [redeemingPurchase, setRedeemingPurchase] = useState<CreditPackPurchase | null>(null)
   const [redeemQuantity, setRedeemQuantity] = useState(1)
   const [adjustingBalance, setAdjustingBalance] = useState<CreditItemBalance | null>(null)
   const [adjustQuantity, setAdjustQuantity] = useState(0)
@@ -205,6 +205,7 @@ export default function CreditPackPurchasesTab() {
             {purchase.itemBalances.map((balance: CreditItemBalance) => {
               // Un Ilimitado es 99,999 por dentro: se enseña «Ilimitado · vence el … · usó N», nunca el número (D679).
               const saldo = describeBalance(balance, purchase.status)
+              const sinEstrenar = diasSinEstrenar(purchase)
               return (
                 <div key={balance.id} className="flex items-center justify-between p-3 rounded-xl border border-border/50 bg-muted/30">
                   <div>
@@ -213,7 +214,9 @@ export default function CreditPackPurchasesTab() {
                       {saldo.kind === 'unlimited'
                         ? saldo.used === null
                           ? t('unlimited.refunded')
-                          : t('unlimited.active', { date: formatDate(purchase.expiresAt), used: saldo.used })
+                          : sinEstrenar !== null
+                            ? t('unlimited.notStarted', { count: sinEstrenar })
+                            : t('unlimited.active', { date: formatDate(purchase.expiresAt), used: saldo.used })
                         : t('purchases.remaining', { remaining: saldo.remaining, original: saldo.total })}
                     </span>
                   </div>
@@ -224,7 +227,7 @@ export default function CreditPackPurchasesTab() {
                           ajustar un saldo a mano sigue siendo ADMINISTRAR (`creditPacks:update`).
                           Con un solo gate el boton se le escondia a quien el server SI autoriza. */}
                       <PermissionGate permission="creditPacks:redeem">
-                        <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setRedeemingBalance(balance); setRedeemingExpiresAt(purchase.expiresAt); setRedeemQuantity(1) }}>
+                        <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => { setRedeemingBalance(balance); setRedeemingPurchase(purchase); setRedeemQuantity(1) }}>
                           <RefreshCcw className="h-3 w-3 mr-1" />
                           {t('actions.redeem')}
                         </Button>
@@ -306,11 +309,18 @@ export default function CreditPackPurchasesTab() {
       {
         accessorKey: 'expiresAt',
         header: t('purchases.columns.expiresAt'),
-        cell: ({ row }) => (
-          <span className="text-sm text-muted-foreground">
-            {row.original.expiresAt ? formatDate(row.original.expiresAt) : t('validity.noExpiry')}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const sinEstrenar = diasSinEstrenar(row.original)
+          return (
+            <span className="text-sm text-muted-foreground">
+              {row.original.expiresAt
+                ? formatDate(row.original.expiresAt)
+                : sinEstrenar !== null
+                  ? t('validity.notStarted', { count: sinEstrenar })
+                  : t('validity.noExpiry')}
+            </span>
+          )
+        },
       },
       {
         id: 'actions',
@@ -475,7 +485,11 @@ export default function CreditPackPurchasesTab() {
             <div className="py-2">
               {redeemingBalance.unlimited ? (
                 // Ilimitado: se registra 1 uso, sin máximo ni restante (D679).
-                <p className="text-sm text-muted-foreground">{t('unlimited.expiresOn', { date: formatDate(redeemingExpiresAt) })}</p>
+                <p className="text-sm text-muted-foreground">
+                  {redeemingPurchase && diasSinEstrenar(redeemingPurchase) !== null
+                    ? t('unlimited.notStarted', { count: diasSinEstrenar(redeemingPurchase) })
+                    : t('unlimited.expiresOn', { date: formatDate(redeemingPurchase?.expiresAt) })}
+                </p>
               ) : (
                 <>
                   <Label>{t('redeem.quantityLabel')}</Label>

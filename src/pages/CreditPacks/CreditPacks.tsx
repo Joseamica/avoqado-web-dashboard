@@ -236,7 +236,9 @@ export default function CreditPacks() {
         cell: ({ row }) => (
           <span className="text-sm text-muted-foreground">
             {row.original.validityDays
-              ? t('validity.days', { days: row.original.validityDays })
+              ? row.original.validityStartsOnFirstClass
+                ? t('validity.fromFirstClass', { count: row.original.validityDays })
+                : t('validity.days', { days: row.original.validityDays })
               : t('validity.noExpiry')}
           </span>
         ),

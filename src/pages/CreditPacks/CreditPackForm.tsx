@@ -18,6 +18,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { SERVICE_PRODUCT_TYPES } from '@/lib/product-types'
 import { includesNormalized } from '@/lib/utils'
 import creditPackService from '@/services/creditPack.service'
 import { CREDIT_PACK_BADGE_ICONS, type CreateCreditPackRequest, type CreditPackBadgeIcon } from '@/types/creditPack'
@@ -27,6 +28,7 @@ interface ProductOption {
   id: string
   name: string
   price?: number | string | null
+  type?: string
 }
 
 interface ProductPickerProps {
@@ -117,8 +119,11 @@ const BADGE_TEXT_MAX = 40
 const componenteDeIcono = (icono: string | null): LucideIcon | null =>
   icono && Object.prototype.hasOwnProperty.call(BADGE_ICON_COMPONENTS, icono) ? BADGE_ICON_COMPONENTS[icono as CreditPackBadgeIcon] : null
 
-interface FormValues extends Omit<CreateCreditPackRequest, 'price' | 'maxPerCustomer'> {
+interface FormValues extends Omit<CreateCreditPackRequest, 'price' | 'maxPerCustomer' | 'validityDays' | 'validityStartsOnFirstClass'> {
   price: number | undefined
+  /** Vacío es `null`, no `undefined`, por lo mismo que `maxPerCustomer` (hz:79185340:D6). */
+  validityDays: number | null
+  validityStartsOnFirstClass: boolean
   /** Vacío es `null`, no `undefined`: con `undefined` el campo regresa al número de antes (hz:bfb358f8:D1). */
   maxPerCustomer: number | null
   active: boolean
@@ -188,7 +193,8 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       description: '',
       price: undefined,
       currency: 'MXN',
-      validityDays: undefined,
+      validityDays: null,
+      validityStartsOnFirstClass: false,
       maxPerCustomer: null,
       displayOrder: 0,
       items: [{ productId: '', quantity: 1, unlimited: false }],
@@ -212,6 +218,15 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
   // Sin texto no hay destacado: los íconos esperan a que se escriba la etiqueta.
   const sinTextoDestacado = !badgeText.trim()
   const IconoDeVistaPrevia = componenteDeIcono(badgeIcon)
+  // «Contar desde la primera clase» necesita días: sin ellos el interruptor sale apagado y bloqueado (hz:79185340:D6).
+  const diasDeValidez = form.watch('validityDays')
+  const sinDiasDeValidez = !(diasDeValidez != null && diasDeValidez > 0)
+  // Un renglón que no es clase ni cita (un shake) lo canjea el estudio a mano, y eso también estrena el paquete. Si el producto
+  // no está en la lista todavía, no se afirma nada.
+  const hayCreditoQueNoEsClase = (renglones ?? []).some(renglon => {
+    const tipo = (products as ProductOption[]).find(p => p.id === renglon.productId)?.type
+    return tipo !== undefined && !(SERVICE_PRODUCT_TYPES as string[]).includes(tipo)
+  })
 
   // Reset form when modal opens/closes or pack changes. Antes de pintar, para no enseñar un cuadro vacío entre la carga y el
   // formulario (hz:bfb358f8:D1).
@@ -231,7 +246,9 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         description: existingPack.description || '',
         price: existingPack.price,
         currency: existingPack.currency,
-        validityDays: existingPack.validityDays || undefined,
+        validityDays: existingPack.validityDays || null,
+        // Un SERVIDOR viejo no manda el campo: sale apagado. Sin días no puede estar prendido.
+        validityStartsOnFirstClass: !!existingPack.validityDays && existingPack.validityStartsOnFirstClass === true,
         maxPerCustomer: existingPack.maxPerCustomer ?? null,
         displayOrder: existingPack.displayOrder,
         items,
@@ -247,7 +264,8 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         description: '',
         price: undefined,
         currency: 'MXN',
-        validityDays: undefined,
+        validityDays: null,
+        validityStartsOnFirstClass: false,
         maxPerCustomer: null,
         displayOrder: 0,
         items: [{ productId: '', quantity: 1, unlimited: false }],
@@ -261,11 +279,21 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
 
   const mutation = useMutation({
     mutationFn: async (data: FormValues) => {
-      const { active, items: renglonesDelFormulario, badgeText: textoDestacado, badgeIcon: iconoDestacado, ...packData } = data
+      const {
+        active,
+        items: renglonesDelFormulario,
+        badgeText: textoDestacado,
+        badgeIcon: iconoDestacado,
+        validityDays: diasDelFormulario,
+        validityStartsOnFirstClass: interruptor,
+        ...packData
+      } = data
+      const dias = diasDelFormulario || null
+      // Sin días no hay «desde la primera clase» (el SERVIDOR también lo guarda apagado).
+      const desdeLaPrimeraClase = dias !== null && interruptor
       const cleaned = {
         ...packData,
         description: packData.description || undefined,
-        validityDays: packData.validityDays || undefined,
         maxPerCustomer: packData.maxPerCustomer || undefined,
       }
       const items = renglonesParaGuardar(renglonesDelFormulario)
@@ -282,6 +310,9 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         const tocoDestacado = JSON.stringify([texto, icono]) !== destacadoCargado.current
         return creditPackService.updateCreditPack(venueId, packId!, {
           ...cleaned,
+          // Vacíos quitan los días y el máximo: `undefined` no viaja en el PATCH y el SERVIDOR conservaba el de antes (hz:79185340:D6).
+          validityDays: dias,
+          validityStartsOnFirstClass: desdeLaPrimeraClase,
           // Vacío quita el máximo: `undefined` no viaja en el PATCH y el SERVIDOR conservaba el de antes (hz:bfb358f8:D1).
           maxPerCustomer: cleaned.maxPerCustomer ?? null,
           ...(tocoRenglones ? { items } : {}),
@@ -290,6 +321,9 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       }
       return creditPackService.createCreditPack(venueId, {
         ...cleaned,
+        // Al crear, vacío y apagado no se mandan (el SERVIDOR no acepta null ahí y apagado es lo de siempre).
+        ...(dias !== null ? { validityDays: dias } : {}),
+        ...(desdeLaPrimeraClase ? { validityStartsOnFirstClass: true } : {}),
         items,
         ...(texto ? { badgeText: texto, ...(icono ? { badgeIcon: icono } : {}) } : {}),
       })
@@ -454,7 +488,12 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                             className="h-12 text-base"
                             {...field}
                             value={field.value ?? ''}
-                            onChange={e => field.onChange(e.target.value ? parseInt(e.target.value) : undefined)}
+                            onChange={e => {
+                              const dias = e.target.value ? parseInt(e.target.value) : null
+                              field.onChange(dias)
+                              // Sin días no hay «desde la primera clase»: se apaga junto con ellos.
+                              if (!dias) form.setValue('validityStartsOnFirstClass', false)
+                            }}
                           />
                         </FormControl>
                         <FormMessage />
@@ -485,6 +524,34 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                     )}
                   />
                 </div>
+
+                <FormField
+                  control={form.control}
+                  name="validityStartsOnFirstClass"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-4 rounded-lg border border-input px-3 py-2">
+                      <div className="space-y-0.5">
+                        <FormLabel>{t('form.fields.validityStartsOnFirstClass')}</FormLabel>
+                        <FormDescription>{t('form.validityStartsOnFirstClassHelp')}</FormDescription>
+                        {hayCreditoQueNoEsClase && (
+                          <p className="text-[0.8rem] text-muted-foreground">{t('form.validityStartsOnFirstClassOtherCredit')}</p>
+                        )}
+                        {sinDiasDeValidez && (
+                          <p className="text-[0.8rem] font-medium text-muted-foreground">{t('form.validityStartsOnFirstClassNeedsDays')}</p>
+                        )}
+                      </div>
+                      <FormControl>
+                        <Switch
+                          data-tour="credit-pack-validity-first-class"
+                          checked={field.value === true && !sinDiasDeValidez}
+                          onCheckedChange={field.onChange}
+                          disabled={sinDiasDeValidez}
+                          className="cursor-pointer"
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
               </div>
 
               {/* Destacar este paquete */}

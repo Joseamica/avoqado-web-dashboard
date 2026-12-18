@@ -33,6 +33,7 @@
       "price": "Price",
       "currency": "Currency",
       "validityDays": "Validity Days",
+      "validityStartsOnFirstClass": "Count the days from the first booked class",
       "maxPerCustomer": "Max Per Customer",
       "displayOrder": "Display Order",
       "items": "Pack Items",
@@ -63,6 +64,9 @@
       "unlimitedNeedsValidity": "An unlimited pack needs validity days"
     },
     "unlimitedHelp": "Personal: only in the buyer's name, one spot per class",
+    "validityStartsOnFirstClassHelp": "If they buy today and their first class is on January 15, their 30 days start on January 15. If they never book, it never expires. Only applies to new purchases.",
+    "validityStartsOnFirstClassOtherCredit": "Using any other credit in the pack also starts the days",
+    "validityStartsOnFirstClassNeedsDays": "Set the validity days first",
     "badgeTitle": "Highlight this pack (optional)",
     "badgeHelp": "Shown above the pack on your booking page, for example \"Most popular\"",
     "badgeIconsNeedText": "Type the label first",
@@ -173,6 +177,10 @@
   },
   "validity": {
     "days": "{{days}} days",
+    "fromFirstClass_one": "{{count}} day from the first class",
+    "fromFirstClass_other": "{{count}} days from the first class",
+    "notStarted_one": "Starts on their first class · {{count}} day",
+    "notStarted_other": "Starts on their first class · {{count}} days",
     "noExpiry": "No expiry"
   },
   "itemsSummary": "{{count}} item(s)",
@@ -184,6 +192,8 @@
     "active": "Unlimited · expires {{date}} · used {{used}}",
     "refunded": "Unlimited · refunded",
     "expiresOn": "Unlimited · expires {{date}}",
+    "notStarted_one": "Unlimited · starts on their first class · {{count}} day",
+    "notStarted_other": "Unlimited · starts on their first class · {{count}} days",
     "faltas": "Missed: {{noLlego}} · {{cancelTarde}}",
     "noLlego_one": "{{count}} no-show",
     "noLlego_other": "{{count}} no-shows",
