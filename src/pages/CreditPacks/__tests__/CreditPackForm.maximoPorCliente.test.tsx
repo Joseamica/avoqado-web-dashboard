@@ -1,0 +1,118 @@
+/**
+ * Máximo por cliente (hz:bfb358f8:D1): al editar, vaciar el campo manda `maxPerCustomer: null` y el SERVIDOR quita el límite
+ * (`undefined` no viaja en el PATCH y conservaba el de antes). Al crear, vacío no manda el campo (el SERVIDOR no acepta null ahí).
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const estables = vi.hoisted(() => ({
+  i18n: { t: (k: string) => k, i18n: { language: 'es' } },
+}))
+const paquetes = vi.hoisted(() => ({ getCreditPack: vi.fn(), createCreditPack: vi.fn(), updateCreditPack: vi.fn() }))
+const red = vi.hoisted(() => ({ get: vi.fn() }))
+
+vi.mock('react-i18next', () => ({ useTranslation: () => estables.i18n }))
+vi.mock('@/services/creditPack.service', () => ({ default: paquetes }))
+vi.mock('@/api', () => ({ default: red }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/components/search-combobox', () => ({
+  SearchCombobox: ({ items, onSelect }: { items: { id: string; label: string }[]; onSelect: (i: { id: string }) => void }) => (
+    <div>
+      {items.map(i => (
+        <button key={i.id} type="button" onClick={() => onSelect(i)}>
+          elegir {i.label}
+        </button>
+      ))}
+    </div>
+  ),
+}))
+
+import CreditPackFormModal from '../CreditPackForm'
+
+function pintar(packId?: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const envoltura = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  return render(<CreditPackFormModal open onClose={() => {}} packId={packId} onSuccess={() => {}} />, { wrapper: envoltura })
+}
+
+const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'actions.save' }))
+const campoMaximo = () => screen.getByPlaceholderText('form.placeholders.maxPerCustomer')
+
+const paqueteConMaximo = (maxPerCustomer: number | null) => ({
+  id: 'pk1',
+  venueId: 'v1',
+  name: 'Paquete 10',
+  price: 1000,
+  currency: 'MXN',
+  maxPerCustomer,
+  active: true,
+  displayOrder: 0,
+  items: [{ id: 'i1', productId: 'p1', quantity: 10, unlimited: false, product: { id: 'p1', name: 'Lagree', type: 'CLASS', price: 0 } }],
+  createdAt: '',
+  updatedAt: '',
+})
+
+beforeEach(() => {
+  red.get.mockResolvedValue({ data: { data: [{ id: 'p1', name: 'Lagree', price: 0 }] } })
+  paquetes.createCreditPack.mockReset()
+  paquetes.updateCreditPack.mockReset()
+  paquetes.createCreditPack.mockResolvedValue({ id: 'nuevo' })
+  paquetes.updateCreditPack.mockResolvedValue({ id: 'pk1' })
+})
+
+describe('CreditPackForm · máximo por cliente', () => {
+  it('al editar, vaciar el máximo manda maxPerCustomer: null', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(1))
+    pintar('pk1')
+    await screen.findByText('Lagree')
+    expect(campoMaximo()).toHaveValue(1)
+    fireEvent.change(campoMaximo(), { target: { value: '' } })
+    guardar()
+    await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.updateCreditPack.mock.calls[0][2]).toHaveProperty('maxPerCustomer', null)
+  })
+
+  it('al editar, cambiar el máximo a 2 manda 2', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(1))
+    pintar('pk1')
+    await screen.findByText('Lagree')
+    fireEvent.change(campoMaximo(), { target: { value: '2' } })
+    guardar()
+    await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.updateCreditPack.mock.calls[0][2]).toHaveProperty('maxPerCustomer', 2)
+  })
+
+  it('al editar sin tocar el máximo, lo manda como estaba', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(1))
+    pintar('pk1')
+    await screen.findByText('Lagree')
+    fireEvent.change(screen.getByPlaceholderText('form.placeholders.name'), { target: { value: 'Paquete 10 nuevo' } })
+    guardar()
+    await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.updateCreditPack.mock.calls[0][2]).toHaveProperty('maxPerCustomer', 1)
+  })
+
+  it('al crear con el máximo vacío no manda el campo', async () => {
+    pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'elegir Lagree' }))
+    fireEvent.change(screen.getByPlaceholderText('form.placeholders.name'), { target: { value: 'Paquete 5' } })
+    fireEvent.change(screen.getByPlaceholderText('form.placeholders.price'), { target: { value: '500' } })
+    guardar()
+    await waitFor(() => expect(paquetes.createCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.createCreditPack.mock.calls[0][1].maxPerCustomer).toBeUndefined()
+  })
+
+  it('al crear con máximo 3 lo manda', async () => {
+    pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'elegir Lagree' }))
+    fireEvent.change(screen.getByPlaceholderText('form.placeholders.name'), { target: { value: 'Paquete 5' } })
+    fireEvent.change(screen.getByPlaceholderText('form.placeholders.price'), { target: { value: '500' } })
+    fireEvent.change(campoMaximo(), { target: { value: '3' } })
+    guardar()
+    await waitFor(() => expect(paquetes.createCreditPack).toHaveBeenCalledTimes(1))
+    expect(paquetes.createCreditPack.mock.calls[0][1]).toHaveProperty('maxPerCustomer', 3)
+  })
+})

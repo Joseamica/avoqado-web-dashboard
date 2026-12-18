@@ -259,6 +259,8 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
         const tocoDestacado = JSON.stringify([texto, icono]) !== destacadoCargado.current
         return creditPackService.updateCreditPack(venueId, packId!, {
           ...cleaned,
+          // Vacío quita el máximo: `undefined` no viaja en el PATCH y el SERVIDOR conservaba el de antes (hz:bfb358f8:D1).
+          maxPerCustomer: cleaned.maxPerCustomer ?? null,
           ...(tocoRenglones ? { items } : {}),
           ...(tocoDestacado ? { badgeText: texto || null, badgeIcon: icono } : {}),
         })
