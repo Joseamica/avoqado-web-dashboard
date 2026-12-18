@@ -272,6 +272,8 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
       })
     },
     onSuccess: () => {
+      // La copia de este paquete quedó vieja: al reabrirlo se vuelve a leer, no se pinta la de antes (hz:bfb358f8:D1).
+      if (isEditing) queryClient.removeQueries({ queryKey: ['credit-pack', venueId, packId] })
       toast({
         title: isEditing ? t('toasts.updateSuccess') : t('toasts.createSuccess'),
       })
@@ -438,13 +440,14 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                   <FormField
                     control={form.control}
                     name="maxPerCustomer"
+                    rules={{ validate: v => v == null || v > 0 || t('form.validation.maxPerCustomerPositive') }}
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>{t('form.fields.maxPerCustomer')}</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
-                            min={0}
+                            min={1}
                             placeholder={t('form.placeholders.maxPerCustomer')}
                             className="h-12 text-base"
                             {...field}

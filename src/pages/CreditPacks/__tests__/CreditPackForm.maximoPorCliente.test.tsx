@@ -4,7 +4,7 @@
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const estables = vi.hoisted(() => ({
@@ -57,6 +57,7 @@ const paqueteConMaximo = (maxPerCustomer: number | null) => ({
 
 beforeEach(() => {
   red.get.mockResolvedValue({ data: { data: [{ id: 'p1', name: 'Lagree', price: 0 }] } })
+  paquetes.getCreditPack.mockReset()
   paquetes.createCreditPack.mockReset()
   paquetes.updateCreditPack.mockReset()
   paquetes.createCreditPack.mockResolvedValue({ id: 'nuevo' })
@@ -93,6 +94,48 @@ describe('CreditPackForm · máximo por cliente', () => {
     guardar()
     await waitFor(() => expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1))
     expect(paquetes.updateCreditPack.mock.calls[0][2]).toHaveProperty('maxPerCustomer', 1)
+  })
+
+  it('escribir 0 no guarda y avisa junto al campo (antes quitaba el máximo en silencio)', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(1))
+    pintar('pk1')
+    await screen.findByText('Lagree')
+    fireEvent.change(campoMaximo(), { target: { value: '0' } })
+    guardar()
+    expect(await screen.findByText('form.validation.maxPerCustomerPositive')).toBeInTheDocument()
+    expect(paquetes.updateCreditPack).not.toHaveBeenCalled()
+  })
+
+  it('al reabrir el paquete recién guardado no enseña el máximo viejo mientras carga', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paqueteConMaximo(null))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // Como la lista: guardar cierra el modal y «Editar» lo vuelve a abrir con el mismo paquete.
+    function Lista() {
+      const [abierto, setAbierto] = useState(true)
+      return (
+        <QueryClientProvider client={qc}>
+          <button type="button" onClick={() => setAbierto(true)}>
+            reabrir
+          </button>
+          <CreditPackFormModal open={abierto} onClose={() => setAbierto(false)} packId="pk1" onSuccess={() => setAbierto(false)} />
+        </QueryClientProvider>
+      )
+    }
+    render(<Lista />)
+    await screen.findByText('Lagree')
+    fireEvent.change(campoMaximo(), { target: { value: '2' } })
+    guardar()
+    await waitFor(() => expect(screen.queryByPlaceholderText('form.placeholders.maxPerCustomer')).toBeNull())
+    expect(paquetes.updateCreditPack).toHaveBeenCalledTimes(1)
+
+    let entregar: (p: unknown) => void = () => {}
+    paquetes.getCreditPack.mockReturnValue(new Promise(r => (entregar = r)))
+    fireEvent.click(screen.getByRole('button', { name: 'reabrir', hidden: true }))
+    // Mientras llega la lectura nueva no hay formulario (ni «Guardar» habilitado) con el máximo vacío de antes.
+    await waitFor(() => expect(paquetes.getCreditPack).toHaveBeenCalledTimes(2))
+    expect(screen.queryByPlaceholderText('form.placeholders.maxPerCustomer')).toBeNull()
+    entregar(paqueteConMaximo(2))
+    await waitFor(() => expect(campoMaximo()).toHaveValue(2))
   })
 
   it('al crear con el máximo vacío no manda el campo', async () => {
