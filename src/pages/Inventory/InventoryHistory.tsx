@@ -291,7 +291,7 @@ export default function InventoryHistory() {
         }
       }
 
-      // Filtro «Coste total»: compras/recepciones/conteos como siempre. Una MERMA con folio compara la
+      // Filtro «Costo total»: compras/recepciones/conteos como siempre. Una MERMA con folio compara la
       // magnitud de su costo real (del lote); sin costo conocido no entra: no se le inventa uno.
       if (totalCostFilter) {
         let totalCost: number
@@ -450,7 +450,7 @@ export default function InventoryHistory() {
       {
         id: 'totalCost',
         accessorKey: 'totalCost',
-        header: t('history.totalCost', { defaultValue: 'Coste total' }),
+        header: t('history.totalCost', { defaultValue: 'Costo total' }),
         cell: ({ row }) => {
           const movement = row.original as any
           // Merma con folio: costo real del lote o «Sin valorar» (nunca el costo actual inventado).
@@ -567,7 +567,7 @@ export default function InventoryHistory() {
       { id: 'name', label: t('history.name', { defaultValue: 'Nombre' }), visible: visibleColumns.includes('name') },
       { id: 'sku', label: t('history.sku', { defaultValue: 'SKU' }), visible: visibleColumns.includes('sku') },
       { id: 'provider', label: t('history.provider', { defaultValue: 'Proveedor' }), visible: visibleColumns.includes('provider') },
-      { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Coste total' }), visible: visibleColumns.includes('totalCost') },
+      { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Costo total' }), visible: visibleColumns.includes('totalCost') },
       { id: 'adjustment', label: t('history.adjustment', { defaultValue: 'Ajuste' }), visible: visibleColumns.includes('adjustment') },
     ],
     [t, visibleColumns],
@@ -586,8 +586,8 @@ export default function InventoryHistory() {
       { id: 'unit', label: t('history.export.columns.unit', { defaultValue: 'Unidad' }) },
       { id: 'previousStock', label: t('history.export.columns.previousStock', { defaultValue: 'Existencia anterior' }) },
       { id: 'newStock', label: t('history.export.columns.newStock', { defaultValue: 'Existencia nueva' }) },
-      { id: 'cost', label: t('history.export.columns.unitCost', { defaultValue: 'Coste unitario' }) },
-      { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Coste total' }) },
+      { id: 'cost', label: t('history.export.columns.unitCost', { defaultValue: 'Costo unitario' }) },
+      { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Costo total' }) },
       { id: 'supplierName', label: t('history.provider', { defaultValue: 'Proveedor' }) },
       { id: 'reason', label: t('history.export.columns.reason', { defaultValue: 'Motivo' }) },
       { id: 'reference', label: t('history.export.columns.reference', { defaultValue: 'Referencia' }) },
@@ -643,7 +643,7 @@ export default function InventoryHistory() {
       const nombres: Record<(typeof fuera)[number], string> = {
         sku: t('history.sku', { defaultValue: 'SKU' }),
         provider: t('history.provider', { defaultValue: 'Proveedor' }),
-        totalCost: t('history.totalCost', { defaultValue: 'Coste total' }),
+        totalCost: t('history.totalCost', { defaultValue: 'Costo total' }),
         type: t('history.export.filters.severalTypes', { defaultValue: 'Varios tipos' }),
       }
       resumen.push({
@@ -794,7 +794,7 @@ export default function InventoryHistory() {
 
           {/* 4. Total Cost (Column 5) */}
           <FilterPill
-            label={t('history.totalCost', { defaultValue: 'Coste total' })}
+            label={t('history.totalCost', { defaultValue: 'Costo total' })}
             activeValue={getAmountFilterLabel(totalCostFilter)}
             isActive={totalCostFilter !== null}
             onClear={() => setTotalCostFilter(null)}
@@ -937,10 +937,10 @@ export default function InventoryHistory() {
                   </span>
                 </div>
 
-                {/* Coste total - Only for PURCHASE/RECEIVED/COUNT */}
+                {/* Costo total - Only for PURCHASE/RECEIVED/COUNT */}
                 {['PURCHASE', 'RECEIVED', 'COUNT'].includes(selectedMovement.type.toUpperCase()) && (
                   <div className="flex justify-between">
-                    <span className="text-sm font-medium text-muted-foreground">Coste total</span>
+                    <span className="text-sm font-medium text-muted-foreground">Costo total</span>
                     <span className="text-sm text-foreground">
                       {(() => {
                         const movement = selectedMovement as any
@@ -969,7 +969,7 @@ export default function InventoryHistory() {
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost', { defaultValue: 'Coste total' })}</span>
+                      <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost', { defaultValue: 'Costo total' })}</span>
                       <span className="text-sm text-foreground">
                         {(() => {
                           const cost = wasteCostDisplay(selectedMovement)

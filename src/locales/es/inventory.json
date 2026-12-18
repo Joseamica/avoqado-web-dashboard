@@ -1352,11 +1352,11 @@
     },
     "step1": {
       "title": "La tabla",
-      "description": "Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué producto o insumo<br/>• <b>Proveedor</b> · si hubo uno involucrado<br/>• <b>Coste total</b> · impacto económico del movimiento<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo."
+      "description": "Cada fila es un movimiento. Las columnas más importantes:<br/><br/>• <b>Fecha</b> · cuándo ocurrió<br/>• <b>Nombre</b> · qué producto o insumo<br/>• <b>Proveedor</b> · si hubo uno involucrado<br/>• <b>Costo total</b> · impacto económico del movimiento<br/>• <b>Ajuste</b> · cuántas unidades se sumaron o restaron<br/><br/>Haz clic en cualquier fila para ver el detalle completo."
     },
     "step2": {
       "title": "Filtros para investigar",
-      "description": "Cuando algo no cuadra, filtra para encontrarlo:<br/><br/>• <b>Fecha</b> · \"¿Qué pasó el martes pasado?\"<br/>• <b>SKU</b> · \"¿Qué le pasó a este producto?\"<br/>• <b>Proveedor</b> · \"¿Qué entró de Lácteos del Valle?\"<br/>• <b>Coste total</b> · movimientos grandes<br/>• <b>Tipo</b> · filtra por clase de movimiento"
+      "description": "Cuando algo no cuadra, filtra para encontrarlo:<br/><br/>• <b>Fecha</b> · \"¿Qué pasó el martes pasado?\"<br/>• <b>SKU</b> · \"¿Qué le pasó a este producto?\"<br/>• <b>Proveedor</b> · \"¿Qué entró de Lácteos del Valle?\"<br/>• <b>Costo total</b> · movimientos grandes<br/>• <b>Tipo</b> · filtra por clase de movimiento"
     },
     "step3": {
       "title": "Filtro por Tipo — el más útil",
@@ -1831,7 +1831,7 @@
         "unit": "Unidad",
         "previousStock": "Existencia anterior",
         "newStock": "Existencia nueva",
-        "unitCost": "Coste unitario",
+        "unitCost": "Costo unitario",
         "reason": "Motivo",
         "reference": "Referencia",
         "staff": "Responsable",

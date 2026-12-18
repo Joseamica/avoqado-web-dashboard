@@ -1040,7 +1040,7 @@ function StockEditPopover({
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-2">
                   <Label className="flex items-center gap-1">
-                    Coste unitario <span className="text-destructive">*</span>
+                    Costo unitario <span className="text-destructive">*</span>
                   </Label>
                   <Input
                     type="number"
@@ -1069,13 +1069,13 @@ function StockEditPopover({
               {/* Show total cost when unit cost is provided */}
               {parsedUnitCost && numAmount > 0 && (
                 <div className="flex justify-between text-sm pt-2 border-t">
-                  <span className="text-muted-foreground">Coste total</span>
+                  <span className="text-muted-foreground">Costo total</span>
                   <span className="font-medium">${(numAmount * parsedUnitCost).toFixed(2)}</span>
                 </div>
               )}
 
               {!unitCost && (
-                <p className="text-xs text-destructive">El coste unitario es requerido para {action === 'RETURN' ? 'devoluciones' : 'recepciones'}</p>
+                <p className="text-xs text-destructive">El costo unitario es requerido para {action === 'RETURN' ? 'devoluciones' : 'recepciones'}</p>
               )}
             </>
           )}
