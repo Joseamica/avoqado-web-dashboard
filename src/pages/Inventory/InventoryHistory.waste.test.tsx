@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import en from '@/locales/en/inventory.json'
 import es from '@/locales/es/inventory.json'
 import type { GlobalInventoryMovement } from '@/services/inventory.service'
 import InventoryHistory from './InventoryHistory'
@@ -13,9 +14,10 @@ import InventoryHistory from './InventoryHistory'
  *  - el «sin existencia» del folio sale en su primer renglón;
  *  - una merma VIEJA (sin folio) se ve como siempre.
  */
+let idioma: unknown = es
 const t = (key: string | string[], opts?: Record<string, unknown>) => {
   if (typeof key !== 'string') return String(key)
-  const raw = key.split('.').reduce<any>((o, k) => o?.[k], es)
+  const raw = key.split('.').reduce<any>((o, k) => o?.[k], idioma)
   if (typeof raw !== 'string') return (opts?.defaultValue as string | undefined) ?? key
   return raw.replace(/\{\{(\w+)\}\}/g, (_, k) => String(opts?.[k] ?? ''))
 }
@@ -48,8 +50,8 @@ const filas = [
   { ...base, id: 'm3', itemName: 'Harina', type: 'SPOILAGE', quantity: -3, previousStock: 10, newStock: 7, reason: 'Expired', totalCost: -15, wasteReportId: null, wasteReasonCode: null, wasteUnrecorded: null },
 ] as unknown as GlobalInventoryMovement[]
 
-function renderPage() {
-  getGlobalMovements.mockResolvedValue({ data: { data: filas, meta: { total: 3, page: 1, limit: 50 } } })
+function renderPage(data: GlobalInventoryMovement[] = filas) {
+  getGlobalMovements.mockResolvedValue({ data: { data, meta: { total: data.length, page: 1, limit: 50 } } })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
@@ -82,5 +84,29 @@ describe('InventoryHistory — mermas con folio', () => {
     const r = await fila('Harina')
     expect(r.queryByText('Sin valorar')).toBeNull()
     expect(r.queryByText(/\$15\.00/)).toBeNull()
+  })
+})
+
+describe('InventoryHistory — regresos al inventario en inglés', () => {
+  it('traduce el motivo del servidor, con y sin el producto en medio', async () => {
+    idioma = en
+    const regreso = (itemName: string, reason: string) =>
+      ({ ...base, id: itemName, itemName, type: 'ADJUSTMENT', quantity: 1, previousStock: 0, newStock: 1, reason, totalCost: null }) as unknown as GlobalInventoryMovement
+    renderPage([
+      regreso('Pan', 'Devolución: regresa al inventario'),
+      regreso('Queso', 'Devolución: Torta de jamón regresa al inventario'),
+      regreso('Playera', 'Cambio de producto: regresa al inventario'),
+      regreso('Jamón', 'Cambio de producto: Torta de jamón regresa al inventario'),
+    ])
+    for (const [fila_, motivo] of [
+      ['Pan', 'Refund: returned to stock'],
+      ['Queso', 'Refund: Torta de jamón returned to stock'],
+      ['Playera', 'Product exchange: returned to stock'],
+      ['Jamón', 'Product exchange: Torta de jamón returned to stock'],
+    ]) {
+      // La celda dice «<cantidad> <motivo>», por eso se compara por contenido.
+      expect((await screen.findByText(fila_)).closest('tr')).toHaveTextContent(motivo)
+    }
+    idioma = es
   })
 })

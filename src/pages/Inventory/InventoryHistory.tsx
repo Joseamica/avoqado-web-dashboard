@@ -68,9 +68,17 @@ const REASON_KEYS: Record<string, string> = {
 /** Valor del filtro para un movimiento sin proveedor: no cambia con el idioma. */
 const NO_SUPPLIER = '__none__'
 
+/** Los regresos del servidor: «<origen>: regresa al inventario», a veces con el producto en medio. */
+const RETURN_REASON = /^(Devolución|Cambio de producto): (?:(.+) )?regresa al inventario$/
+
 function translateReason(t: TFunction, reason: string, quantity: number): string {
   // Las ventas llegan como «Sold 2x …»: se resumen en una palabra.
   if (/^sold\s+\d+x\s+/i.test(reason)) return t('history.reasons.sold', { count: quantity })
+  const [, origin, product] = reason.match(RETURN_REASON) ?? []
+  if (origin) {
+    const key = origin === 'Devolución' ? 'refundRestock' : 'exchangeRestock'
+    return t(`history.reasons.${key}${product ? 'Of' : ''}`, { product })
+  }
   const lower = reason.toLowerCase()
   const key = REASON_KEYS[reason] ?? Object.entries(REASON_KEYS).find(([text]) => text.toLowerCase() === lower)?.[1]
   return key ? t(`history.reasons.${key}`) : reason

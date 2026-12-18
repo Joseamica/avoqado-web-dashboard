@@ -1903,7 +1903,11 @@
       "waste": "merma",
       "spoilage": "desperdicio",
       "expired": "expirado",
-      "lost": "perdido"
+      "lost": "perdido",
+      "refundRestock": "Devolución: regresa al inventario",
+      "refundRestockOf": "Devolución: {{product}} regresa al inventario",
+      "exchangeRestock": "Cambio de producto: regresa al inventario",
+      "exchangeRestockOf": "Cambio de producto: {{product}} regresa al inventario"
     },
     "detail": {
       "title": "Información de {{type}}",

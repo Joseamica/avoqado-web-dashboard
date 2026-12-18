@@ -1903,7 +1903,11 @@
       "waste": "waste",
       "spoilage": "spoilage",
       "expired": "expired",
-      "lost": "lost"
+      "lost": "lost",
+      "refundRestock": "Refund: returned to stock",
+      "refundRestockOf": "Refund: {{product}} returned to stock",
+      "exchangeRestock": "Product exchange: returned to stock",
+      "exchangeRestockOf": "Product exchange: {{product}} returned to stock"
     },
     "detail": {
       "title": "Details: {{type}}",
