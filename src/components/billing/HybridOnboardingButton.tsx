@@ -2,8 +2,9 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
-import { readHybridOffer, readHybridAttempt } from '@/lib/hybridIntent'
+import { readHybridOffer, readHybridAttempt, readHybridDraft } from '@/lib/hybridIntent'
 import { usePublicBasicPlan } from '@/hooks/usePublicBasicPlan'
+import { useHybridOffersAvailable } from '@/hooks/useHybridOffersAvailable'
 import type { SetupData } from '@/pages/Setup/types'
 const Checkout = lazy(() => import('./HybridCheckout').then(module => ({ default: module.HybridCheckout })))
 export function HybridOnboardingButton({
@@ -29,11 +30,18 @@ export function HybridOnboardingButton({
     autoAbierto.current = true
     if (slug !== basico?.slug) setOpen(true)
   }, [slug, loaded, basico?.slug])
+  const hayOfertas = useHybridOffersAvailable(venueId, open)
+  // «Ver ofertas y funciones» sólo si hay algo que ver. Cargando, vacía o caída = sin enlace (antes abría una ventana que sólo decía
+  // «No hay ofertas publicadas»). Se queda si ya hay una recomendación, un intento de compra sin cerrar o un carrito guardado: eso se
+  // retoma aunque la lista esté vacía (la compra en curso del servidor la cuenta el propio hook).
+  const hayQueVer = hayOfertas || !!slug || !!readHybridAttempt(venueId) || !!readHybridDraft(venueId)?.lines.length
   return (
     <>
-      <Button variant="outline" disabled={disabled || !venueId} onClick={() => setOpen(true)} data-tour="setup-hybrid-offers">
-        {t('hybrid.open')}
-      </Button>
+      {hayQueVer && (
+        <Button variant="outline" disabled={disabled || !venueId} onClick={() => setOpen(true)} data-tour="setup-hybrid-offers">
+          {t('hybrid.open')}
+        </Button>
+      )}
       <FullScreenModal
         open={open && !!venueId && !disabled}
         onClose={() => setOpen(false)}
@@ -46,6 +54,7 @@ export function HybridOnboardingButton({
               key={venueId}
               venueId={venueId}
               initialSlug={initialSlug}
+              onClose={() => setOpen(false)}
               onCompleted={async hybridPurchaseId => {
                 // Hybrid contracts own access. FREE here means no second legacy base-plan charge.
                 const result = await onNext({ plan: { tier: 'FREE', hybridPurchaseId, acceptedAt: new Date().toISOString() } })

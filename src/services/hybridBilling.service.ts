@@ -320,9 +320,9 @@ export const hybridBilling = {
       .post<{ data: HybridPurchase }>(`${base(venueId)}/quotes`, body)
       .then(data)
       .then(parseHybridPurchase),
-  current: (venueId: string) =>
+  current: (venueId: string, opts?: { signal?: AbortSignal; deFondo?: boolean }) =>
     api
-      .get<{ data: HybridPurchase | null }>(`${base(venueId)}/purchases/current`)
+      .get<{ data: HybridPurchase | null }>(`${base(venueId)}/purchases/current`, opts)
       .then(data)
       .then(value => (value === null ? null : parseHybridPurchase(value))),
   purchase: (venueId: string, id: string) =>

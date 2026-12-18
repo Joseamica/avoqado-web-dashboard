@@ -61,11 +61,14 @@ const safePaymentUrl = (value?: string | null) => {
 export function HybridCheckout({
   venueId,
   onCompleted,
+  onClose,
   initialSlug,
   timezone = 'America/Mexico_City',
 }: {
   venueId: string
   onCompleted?: (purchaseId: string) => void | Promise<void>
+  /** Quien lo abre en una ventana pasa cómo cerrarla: con la lista vacía, el aviso trae su salida a los planes. */
+  onClose?: () => void
   initialSlug?: string
   timezone?: string
 }) {
@@ -528,7 +531,16 @@ export function HybridCheckout({
               {/* La pausa ya la dice el aviso de sin conexión de arriba. */}
               {offers.isError && <AvisoDeCarga query={offers} hayDatos />}
               <p className="text-sm text-muted-foreground">{t('hybrid.offersCount', { count: offers.data.total })}</p>
-              {!visible.length && <p>{t('hybrid.empty')}</p>}
+              {!visible.length && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p>{t('hybrid.empty')}</p>
+                  {onClose && (
+                    <Button variant="outline" onClick={onClose}>
+                      {t('hybrid.backToPlans')}
+                    </Button>
+                  )}
+                </div>
+              )}
               <div className="grid gap-4 md:grid-cols-2">
                 {visible.map(offer => {
                   const selected = cart.some(row => row.offer.id === offer.id)
