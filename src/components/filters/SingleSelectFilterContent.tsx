@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { EstadoDeOpciones, type FuenteDeOpciones } from './EstadoDeOpciones'
 import { Input } from '@/components/ui/input'
 import { cn, includesNormalized } from '@/lib/utils'
@@ -41,10 +42,11 @@ export function SingleSelectFilterContent({
   onSelect,
   onClose,
   searchable = false,
-  searchPlaceholder = 'Buscar...',
+  searchPlaceholder,
   emptyLabel,
   fuente,
 }: SingleSelectFilterContentProps) {
+  const { t } = useTranslation('common')
   const [searchTerm, setSearchTerm] = useState('')
 
   const filteredOptions = useMemo(() => {
@@ -66,7 +68,7 @@ export function SingleSelectFilterContent({
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder={searchPlaceholder}
+              placeholder={searchPlaceholder ?? t('search', { defaultValue: 'Buscar...' })}
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               className="h-8 pl-8 text-sm"
@@ -78,7 +80,7 @@ export function SingleSelectFilterContent({
       <div className="max-h-[280px] overflow-y-auto p-2">
         <EstadoDeOpciones fuente={fuente} hayOpciones={options.length > 0} emptyLabel={emptyLabel} />
         {options.length === 0 ? null : filteredOptions.length === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">{emptyLabel ?? 'Sin resultados'}</p>
+          <p className="py-4 text-center text-sm text-muted-foreground">{emptyLabel ?? t('filters.noResults', { defaultValue: 'Sin resultados' })}</p>
         ) : (
           <div className="space-y-1">
             {filteredOptions.map(option => {

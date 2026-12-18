@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -31,11 +32,12 @@ interface ColumnCustomizerProps {
 export function ColumnCustomizer({
   columns,
   onApply,
-  label = 'Columnas',
-  title = 'Editar columnas',
+  label,
+  title,
   triggerVariant = 'outline',
   triggerClassName,
 }: ColumnCustomizerProps) {
+  const { t } = useTranslation('common')
   const [open, setOpen] = useState(false)
   const [localColumns, setLocalColumns] = useState<ColumnOption[]>(columns)
 
@@ -71,7 +73,7 @@ export function ColumnCustomizer({
       <PopoverTrigger asChild>
         <Button variant={triggerVariant} size="sm" className={cn('h-8 gap-1.5 font-normal', triggerClassName)}>
           <Settings2 className="h-3.5 w-3.5" />
-          <span>{label}</span>
+          <span>{label ?? t('filters.columns', { defaultValue: 'Columnas' })}</span>
           {visibleCount < totalCount && (
             <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
               {visibleCount}/{totalCount}
@@ -80,7 +82,7 @@ export function ColumnCustomizer({
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[240px] p-0" sideOffset={8}>
-        <FilterPopoverHeader title={title} />
+        <FilterPopoverHeader title={title ?? t('filters.editColumns', { defaultValue: 'Editar columnas' })} />
 
         <div className="max-h-[300px] overflow-y-auto p-2">
           <div className="space-y-1">
@@ -106,7 +108,7 @@ export function ColumnCustomizer({
           </div>
         </div>
 
-        <FilterPopoverFooter onApply={handleApply} onClear={handleReset} applyLabel="Aplicar" clearLabel="Mostrar todas" />
+        <FilterPopoverFooter onApply={handleApply} onClear={handleReset} clearLabel={t('filters.showAll', { defaultValue: 'Mostrar todas' })} />
       </PopoverContent>
     </Popover>
   )

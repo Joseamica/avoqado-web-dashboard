@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
@@ -53,10 +54,13 @@ const getPillChildren = (item: ReactElement): ReactNode => {
 export function FilterPillBar({
   children,
   onReset,
-  resetLabel = 'Borrar filtros',
-  moreLabel = 'Más filtros',
+  resetLabel: resetLabelProp,
+  moreLabel: moreLabelProp,
   className,
 }: FilterPillBarProps) {
+  const { t } = useTranslation('common')
+  const resetLabel = resetLabelProp ?? t('clearFilters', { defaultValue: 'Borrar filtros' })
+  const moreLabel = moreLabelProp ?? t('filters.more', { defaultValue: 'Más filtros' })
   const containerRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const [visibleCount, setVisibleCount] = useState<number | null>(null)
@@ -236,7 +240,7 @@ export function FilterPillBar({
                       type="button"
                       onClick={() => setSubFilterIdx(null)}
                       className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                      aria-label="Volver"
+                      aria-label={t('filters.back', { defaultValue: 'Volver' })}
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </button>
