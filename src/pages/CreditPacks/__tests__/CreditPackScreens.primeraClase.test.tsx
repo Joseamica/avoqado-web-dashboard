@@ -108,6 +108,8 @@ describe('diasSinEstrenar', () => {
     [{ expiresAt: null, daysFromFirstClass: 30 }, 30],
     [{ expiresAt: undefined, daysFromFirstClass: 30 }, 30],
     [{ expiresAt: VENCE, daysFromFirstClass: 30 }, null],
+    [{ expiresAt: null, daysFromFirstClass: 30, status: 'REFUNDED' as const }, null],
+    [{ expiresAt: null, daysFromFirstClass: 30, status: 'ACTIVE' as const }, 30],
     [{ expiresAt: null, daysFromFirstClass: null }, null],
     [{ expiresAt: null }, null],
     [{ expiresAt: VENCE }, null],
@@ -168,6 +170,14 @@ describe('Compras · vigencia', () => {
     expect(within(fila('Bea Ruiz')).getByText(`F(${VENCE})`)).toBeInTheDocument()
     expect(within(fila('Cata Gil')).getByText('validity.noExpiry')).toBeInTheDocument()
     expect(within(fila('Dora Paz')).getByText(`F(${VENCE})`)).toBeInTheDocument()
+  })
+
+  it('una compra reembolsada que nunca se estrenó no dice «Empieza en su primera clase»', async () => {
+    await abrir([
+      compra({ customer: { id: 'a', firstName: 'Ana', lastName: 'López' }, daysFromFirstClass: 30, expiresAt: null, status: 'REFUNDED' }),
+    ])
+    expect(screen.queryByText(/notStarted/)).not.toBeInTheDocument()
+    expect(within(screen.getByText('Ana López').closest('tr') as HTMLElement).getByText('validity.noExpiry')).toBeInTheDocument()
   })
 
   it('un Ilimitado sin estrenar dice «Ilimitado · empieza en su primera clase · 30 días» y no «vence el undefined»', async () => {

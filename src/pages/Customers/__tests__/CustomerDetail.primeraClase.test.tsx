@@ -112,6 +112,12 @@ describe('Ficha de la clienta · vigencia de un paquete', () => {
     expect(screen.queryByText('detail.credits.noExpiry')).not.toBeInTheDocument()
   })
 
+  it('una compra reembolsada que nunca se estrenó no dice «Empieza en su primera clase»', async () => {
+    await abrirCreditos([compra({ daysFromFirstClass: 30, expiresAt: null, status: 'REFUNDED' })])
+    expect(screen.queryByText(/notStarted/)).not.toBeInTheDocument()
+    expect(screen.getByText('detail.credits.noExpiry')).toBeInTheDocument()
+  })
+
   it('con una reserva dice la fecha de siempre', async () => {
     await abrirCreditos([compra({ daysFromFirstClass: 30, expiresAt: VENCE })])
     expect(screen.getByText(`detail.credits.expires:F(${VENCE})`)).toBeInTheDocument()

@@ -10,10 +10,11 @@ export type BalanceDisplay =
 
 /**
  * hz:79185340:D6 · Una compra «sin estrenar»: sus días corren desde la primera clase y todavía no hay ninguna (`expiresAt` vacío).
- * Devuelve esos días, o `null` si es una compra normal o ya empezó (ahí se pinta la fecha de siempre).
+ * Devuelve esos días, o `null` si es una compra normal, ya empezó (ahí se pinta la fecha de siempre) o fue reembolsada.
  */
-export const diasSinEstrenar = (p: Pick<CreditPackPurchase, 'expiresAt' | 'daysFromFirstClass'>): number | null =>
-  typeof p.daysFromFirstClass === 'number' && !p.expiresAt ? p.daysFromFirstClass : null
+export const diasSinEstrenar = (
+  p: Pick<CreditPackPurchase, 'expiresAt' | 'daysFromFirstClass'> & Partial<Pick<CreditPackPurchase, 'status'>>,
+): number | null => (typeof p.daysFromFirstClass === 'number' && !p.expiresAt && p.status !== 'REFUNDED' ? p.daysFromFirstClass : null)
 
 /** `used` es `null` en una compra reembolsada: el saldo quedó en 0 y «usó 99,999» sería mentira. */
 export function describeBalance(b: CreditItemBalance, purchaseStatus: CreditPurchaseStatus): BalanceDisplay {

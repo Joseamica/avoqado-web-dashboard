@@ -36,6 +36,7 @@ import CreditPackFormModal from '../CreditPackForm'
 const PRODUCTOS = [
   { id: 'p1', name: 'Lagree', price: 0, type: 'CLASS' },
   { id: 'p2', name: 'Shake', price: 80, type: 'FOOD_AND_BEV' },
+  { id: 'p3', name: 'Corte', price: 200, type: 'APPOINTMENTS_SERVICE' },
 ]
 
 function pintar(packId?: string) {
@@ -90,6 +91,14 @@ const renglonShake = {
   quantity: 2,
   unlimited: false,
   product: { id: 'p2', name: 'Shake', type: 'FOOD_AND_BEV', price: 80 },
+}
+
+const renglonCita = {
+  id: 'i3',
+  productId: 'p3',
+  quantity: 1,
+  unlimited: false,
+  product: { id: 'p3', name: 'Corte', type: 'APPOINTMENTS_SERVICE', price: 200 },
 }
 
 const paquete = (over: Record<string, unknown> = {}) => ({
@@ -265,6 +274,27 @@ describe('CreditPackForm · vigencia desde la primera clase', () => {
     pintar('pk1')
     await screen.findByText('Shake')
     expect(screen.getByText('form.validityStartsOnFirstClassOtherCredit')).toBeInTheDocument()
+  })
+
+  it('una cita también cuenta como algo que no es clase: agrega la línea', async () => {
+    paquetes.getCreditPack.mockResolvedValue(paquete({ validityDays: 30, items: [renglonClase, renglonCita] }))
+    pintar('pk1')
+    await screen.findByText('Corte')
+    expect(screen.getByText('form.validityStartsOnFirstClassOtherCredit')).toBeInTheDocument()
+  })
+
+  it('con días negativos el interruptor se apaga también en el estado: al volver a 30 sigue apagado', async () => {
+    pintar()
+    await llenarAlta()
+    fireEvent.change(campoDias(), { target: { value: '30' } })
+    fireEvent.click(interruptor())
+    expect(interruptor()).toBeChecked()
+    fireEvent.change(campoDias(), { target: { value: '-5' } })
+    expect(interruptor()).not.toBeChecked()
+    expect(interruptor()).toBeDisabled()
+    fireEvent.change(campoDias(), { target: { value: '30' } })
+    expect(interruptor()).toBeEnabled()
+    expect(interruptor()).not.toBeChecked()
   })
 
   it('un paquete sólo de clases no agrega esa línea', async () => {

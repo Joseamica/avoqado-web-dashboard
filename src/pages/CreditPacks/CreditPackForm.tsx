@@ -18,7 +18,6 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { SERVICE_PRODUCT_TYPES } from '@/lib/product-types'
 import { includesNormalized } from '@/lib/utils'
 import creditPackService from '@/services/creditPack.service'
 import { CREDIT_PACK_BADGE_ICONS, type CreateCreditPackRequest, type CreditPackBadgeIcon } from '@/types/creditPack'
@@ -225,7 +224,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
   // no está en la lista todavía, no se afirma nada.
   const hayCreditoQueNoEsClase = (renglones ?? []).some(renglon => {
     const tipo = (products as ProductOption[]).find(p => p.id === renglon.productId)?.type
-    return tipo !== undefined && !(SERVICE_PRODUCT_TYPES as string[]).includes(tipo)
+    return tipo !== undefined && tipo !== 'CLASS'
   })
 
   // Reset form when modal opens/closes or pack changes. Antes de pintar, para no enseñar un cuadro vacío entre la carga y el
@@ -492,7 +491,7 @@ export default function CreditPackFormModal({ open, onClose, packId, onSuccess }
                               const dias = e.target.value ? parseInt(e.target.value) : null
                               field.onChange(dias)
                               // Sin días no hay «desde la primera clase»: se apaga junto con ellos.
-                              if (!dias) form.setValue('validityStartsOnFirstClass', false)
+                              if (!(dias && dias > 0)) form.setValue('validityStartsOnFirstClass', false)
                             }}
                           />
                         </FormControl>
