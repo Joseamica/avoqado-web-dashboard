@@ -105,6 +105,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
 
   // La lista con la que se abrió: el SERVIDOR la compara para saber si quien guarda la tocó (hz:4f44541a:D3, Codex r4 #1).
   const listaAlAbrir = useRef<string[]>([])
+  // hz:7930a176:D1: el doble clic llega antes de que isPending apague el botón; este candado corta el segundo envío.
+  const enVuelo = useRef(false)
   // hz:1c2e2347:D3: la casilla que espera «También se activará…» (ver `editorDeDependencias`).
   const [pendiente, setPendiente] = useState<PeticionPendiente | null>(null)
 
@@ -287,6 +289,9 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         // hz:1c2e2347:D3: el nivel de fábrica del que partió; el SERVIDOR pone su lista (lo que ya venía así no bloquea).
         nivel: nivelDePartida(PERMISSION_PRESETS.find(p => p.id === selectedPreset)?.role),
       }),
+    onSettled: () => {
+      enVuelo.current = false
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
       toast({ title: t('rolePermissions.permissionSets.createSuccess', 'Permission set created') })
@@ -310,6 +315,9 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         withoutTeamSalesHistory: sinHistorialDelEquipo(selectedPermissions, catalogo),
         basePermissions: listaAlAbrir.current,
       }),
+    onSettled: () => {
+      enVuelo.current = false
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
       toast({ title: t('rolePermissions.permissionSets.updateSuccess', 'Permission set updated') })
@@ -328,6 +336,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   const handleSave = () => {
     if (!name.trim()) return
     if (selectedPermissions.length === 0) return
+    if (enVuelo.current) return
+    enVuelo.current = true
 
     if (isEditing) {
       updateMutation.mutate()
