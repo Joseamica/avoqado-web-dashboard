@@ -133,6 +133,13 @@ describe('Conjuntos de permisos — dependencias a la vista (hz:1c2e2347:D3)', (
     expect(datos).not.toHaveProperty('basePermissions')
   })
 
+  // Codex r3 #1: sin la sucursal, el SERVIDOR evaluaba el permiso en la de la sesión (otra pestaña en otra sucursal) y daba 403.
+  it('🔴 lee el mapa en la sucursal que se está editando, no en la de la sesión', async () => {
+    renderEditor(conjunto(['home:read', 'orders:read']))
+    await waitFor(() => expect(h.hierarchy).toHaveBeenCalled(), ESPERA)
+    expect(h.hierarchy.mock.calls[0][1]).toBe('v-1')
+  })
+
   it('🔴 mientras se lee el mapa no se puede editar ni guardar (Codex r1 #5)', async () => {
     h.hierarchy.mockReturnValue(new Promise(() => {}))
     renderEditor(conjunto(['home:read', 'orders:read']))

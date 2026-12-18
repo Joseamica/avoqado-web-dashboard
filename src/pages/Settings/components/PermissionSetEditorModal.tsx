@@ -168,12 +168,13 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
   )
 
   // hz:1c2e2347:D3: las casillas que se necesitan se prenden y se apagan juntas, como en el editor de puestos: «También se activará
-  // X», pegado a la casilla, con sus dos botones. El mapa es el del SERVIDOR; sin él (no se pudo leer) las casillas van como antes y el
-  // SERVIDOR contesta «Recarga la página» si el guardado deja una casilla sin lo que necesita.
+  // X», pegado a la casilla, con sus dos botones. El mapa es el del SERVIDOR; sin él no se edita (abajo) y el SERVIDOR contesta
+  // «Recarga la página» si el guardado deja una casilla sin lo que necesita.
   const jerarquiaQuery = useQuery({
-    queryKey: ['roleHierarchyInfo'],
+    // En la sucursal que se edita (Codex r3 #1): en la de la sesión, otra pestaña en otra sucursal daba 403 y el editor no abría.
+    queryKey: ['roleHierarchyInfo', venueId],
     // Con plazo, como el editor de puestos: una lectura colgada termina en «Reintentar» y no en «Cargando…» para siempre.
-    queryFn: leerConPlazoTotal(config => rolePermissionService.getRoleHierarchyInfo(config)),
+    queryFn: leerConPlazoTotal(config => rolePermissionService.getRoleHierarchyInfo(config, venueId)),
     enabled: open,
     retry: false,
   })
