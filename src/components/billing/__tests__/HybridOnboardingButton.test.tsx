@@ -1,13 +1,21 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getPublicBasicPlan = vi.fn()
 const offers = vi.fn()
+const current = vi.fn()
 vi.mock('@/services/hybridBilling.service', () => ({
   getPublicBasicPlan: (...a: unknown[]) => getPublicBasicPlan(...a),
-  hybridBilling: { offers: (...a: unknown[]) => offers(...a) },
+  hybridBilling: { offers: (...a: unknown[]) => offers(...a), current: (...a: unknown[]) => current(...a) },
 }))
-vi.mock('../HybridCheckout', () => ({ HybridCheckout: () => <div data-testid="checkout" /> }))
+// El mock expone el `onClose` que le pasa el padre: así se prueba que «Volver a los planes» cierra la ventana de verdad.
+vi.mock('../HybridCheckout', () => ({
+  HybridCheckout: ({ onClose }: { onClose?: () => void }) => (
+    <button data-testid="checkout" onClick={onClose}>
+      cerrar-checkout
+    </button>
+  ),
+}))
 vi.mock('@/components/ui/full-screen-modal', () => ({
   FullScreenModal: ({ open, children }: any) => (open ? <div data-testid="modal">{children}</div> : null),
 }))
@@ -19,7 +27,9 @@ beforeEach(() => {
   localStorage.clear()
   getPublicBasicPlan.mockReset()
   offers.mockReset()
+  current.mockReset()
   offers.mockResolvedValue({ items: [{ id: 'o1' }], total: 1 })
+  current.mockResolvedValue(null)
 })
 
 describe('HybridOnboardingButton — recomendación hybridOffer', () => {
@@ -87,6 +97,55 @@ describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay al
       key === 'avq_hybrid_attempt_v1:v1' ? JSON.stringify({ id: 'p1', clientKey: 'k1' }) : null,
     )
     render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+    await waitFor(() => expect(current).toHaveBeenCalled()) // la lectura vacía ya terminó…
+    await new Promise(r => setTimeout(r, 20))
+    expect(abrir()).toBeInTheDocument() // …y el enlace sigue
+  })
+
+  it('lista vacía pero con un carrito guardado: el enlace sigue para retomarlo', async () => {
+    offers.mockResolvedValue({ items: [], total: 0 })
+    vi.mocked(localStorage.getItem).mockImplementation(key =>
+      key === 'avq_hybrid_draft_v1:v1'
+        ? JSON.stringify({ lines: [{ id: 'o1', slug: 'oferta-1', codes: ['CFDI'] }], replace: [], drop: [], savedAt: Date.now() })
+        : null,
+    )
+    render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+    await waitFor(() => expect(current).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 20))
+    expect(abrir()).toBeInTheDocument()
+  })
+
+  it('lista vacía pero con una compra en curso en el servidor (otro navegador): el enlace aparece', async () => {
+    offers.mockResolvedValue({ items: [], total: 0 })
+    current.mockResolvedValue({ id: 'p1' })
+    render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
     expect(await screen.findByRole('button', { name: 'hybrid.open' })).toBeInTheDocument()
+    expect(current).toHaveBeenCalledWith('v1')
+  })
+
+  it('con ofertas no pregunta por la compra en curso (una sola lectura)', async () => {
+    render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+    await screen.findByRole('button', { name: 'hybrid.open' })
+    expect(current).not.toHaveBeenCalled()
+  })
+
+  it('la lista falló y luego vuelve la conexión: el enlace aparece sin recargar', async () => {
+    offers.mockRejectedValueOnce(new Error('sin red'))
+    render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+    await waitFor(() => expect(current).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 20))
+    expect(abrir()).not.toBeInTheDocument()
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(await screen.findByRole('button', { name: 'hybrid.open' })).toBeInTheDocument()
+  })
+
+  it('el padre le pasa a la ventana cómo cerrarse: el botón de salida la cierra', async () => {
+    render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'hybrid.open' }))
+    expect(screen.getByTestId('modal')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('checkout'))
+    expect(screen.queryByTestId('modal')).not.toBeInTheDocument()
   })
 })

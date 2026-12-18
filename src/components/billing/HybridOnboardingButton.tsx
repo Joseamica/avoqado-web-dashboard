@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
-import { readHybridOffer, readHybridAttempt } from '@/lib/hybridIntent'
+import { readHybridOffer, readHybridAttempt, readHybridDraft } from '@/lib/hybridIntent'
 import { usePublicBasicPlan } from '@/hooks/usePublicBasicPlan'
 import { useHybridOffersAvailable } from '@/hooks/useHybridOffersAvailable'
 import type { SetupData } from '@/pages/Setup/types'
@@ -30,10 +30,11 @@ export function HybridOnboardingButton({
     autoAbierto.current = true
     if (slug !== basico?.slug) setOpen(true)
   }, [slug, loaded, basico?.slug])
-  const hayOfertas = useHybridOffersAvailable()
+  const hayOfertas = useHybridOffersAvailable(venueId)
   // «Ver ofertas y funciones» sólo si hay algo que ver. Cargando, vacía o caída = sin enlace (antes abría una ventana que sólo decía
-  // «No hay ofertas publicadas»). Se queda si ya hay una recomendación o un intento de compra sin cerrar: eso se retoma aunque la lista esté vacía.
-  const hayQueVer = hayOfertas || !!slug || !!readHybridAttempt(venueId)
+  // «No hay ofertas publicadas»). Se queda si ya hay una recomendación, un intento de compra sin cerrar o un carrito guardado: eso se
+  // retoma aunque la lista esté vacía (la compra en curso del servidor la cuenta el propio hook).
+  const hayQueVer = hayOfertas || !!slug || !!readHybridAttempt(venueId) || !!readHybridDraft(venueId)?.lines.length
   return (
     <>
       {hayQueVer && (
