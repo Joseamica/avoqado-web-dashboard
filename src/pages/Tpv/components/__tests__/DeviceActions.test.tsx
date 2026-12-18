@@ -54,8 +54,14 @@ vi.mock('@/components/PermissionGate', () => ({
 // (cajón). Estas pruebas son de CAPACIDADES del aparato: el panel sin ese permiso (como antes, sin `isOwnerPlus`)
 // y el cajón con el dueño de la org (como antes, sin candado de rol). Las reglas en sí se prueban en
 // RemoteCommandPanel.factoryReset.test.tsx y OrgTerminalDrawer.ownerOnly.test.tsx.
+// Las casillas de cada comando (Bloquear, Reiniciar…, hz:30cef9bc:D2) se prenden todas: aquí se prueban las capacidades.
+const puede = (permiso: string) => permiso !== 'tpv-factory-reset:execute'
 vi.mock('@/hooks/use-access', () => ({
-  useAccess: () => ({ can: () => false, canAny: () => false, canAll: () => false }),
+  useAccess: () => ({
+    can: puede,
+    canAny: (lista: string[]) => lista.some(puede),
+    canAll: (lista: string[]) => lista.every(puede),
+  }),
 }))
 
 vi.mock('@/context/AuthContext', () => ({

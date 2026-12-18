@@ -719,7 +719,7 @@
     "permissionDescriptions": {
       "venues_edit-info": "Name, address, contact, logo, cover and colors of the location, in «Settings › Venue information». Business type, time zone, currency and whether it sells stay with the owner and the admin.",
       "orders_read-all": "Without this permission, on the POS and the terminal the person sees everyone's pending checks, but only the paid ones in their name or that they charged. Whoever refunds or reprints other people's checks needs it. Reports and the web dashboard have their own permissions.",
-      "tpv_command": "Enables the specific remote command options below.",
+      "tpv_command": "Clear cache, sync, refresh the menu, export logs, check for updates and factory reset. Lock, maintenance, restart, shut down and configure have their own checkbox and don't need this one.",
       "tpv_command_wipe": "Permanently deletes all data on the device. This action cannot be undone.",
       "tpv_command_shutdown": "The device will need to be physically powered on to use again.",
       "tpv-factory-reset_execute": "Resets the device to its original factory settings. All local data will be lost.",

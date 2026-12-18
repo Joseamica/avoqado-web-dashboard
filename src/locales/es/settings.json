@@ -724,7 +724,7 @@
     "permissionDescriptions": {
       "venues_edit-info": "Nombre, dirección, contacto, logo, portada y colores de la sucursal, en «Configuración › Información de la sucursal». El giro, la zona horaria, la moneda y si vende siguen siendo del dueño y del administrador.",
       "orders_read-all": "Sin este permiso, en el POS y en la terminal la persona ve las cuentas pendientes de todos, pero de las ya pagadas sólo las que están a su nombre o que ella cobró. Quien reembolsa o reimprime cuentas de otros lo necesita. Los reportes y el panel web tienen sus propios permisos.",
-      "tpv_command": "Habilita las opciones de comandos remotos específicos a continuación.",
+      "tpv_command": "Limpiar caché, sincronizar, refrescar el menú, exportar registros, buscar actualizaciones y el borrado de fábrica. Bloquear, mantenimiento, reiniciar, apagar y configurar tienen su propia casilla y no necesitan ésta.",
       "tpv_command_wipe": "Borra permanentemente todos los datos del dispositivo. Esta acción no se puede deshacer.",
       "tpv_command_shutdown": "Será necesario encender el dispositivo físicamente para volver a usarlo.",
       "tpv-factory-reset_execute": "Restablece el dispositivo a su configuración original. Se perderán todos los datos locales.",

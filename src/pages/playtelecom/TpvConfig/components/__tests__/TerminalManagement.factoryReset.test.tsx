@@ -75,7 +75,8 @@ async function pintar() {
       <TerminalManagement />
     </QueryClientProvider>,
   )
-  await screen.findByText('playtelecom:tpvConfig.terminals.restart')
+  // «Limpiar caché» no pide casilla: siempre sale cuando la lista ya cargó.
+  await screen.findByText('playtelecom:tpvConfig.terminals.clearCache')
 }
 
 describe('TerminalManagement · borrar de fábrica sólo con `tpv-factory-reset:execute`', () => {
@@ -107,9 +108,49 @@ describe('TerminalManagement · borrar de fábrica sólo con `tpv-factory-reset:
   })
 
   it('REGRESIÓN: los demás comandos del menú no dependen de ese permiso', async () => {
+    permisos.add('tpv:command:restart')
     await pintar()
 
     expect(screen.getByText('playtelecom:tpvConfig.terminals.restart')).toBeInTheDocument()
     expect(screen.getByText('playtelecom:tpvConfig.terminals.clearCache')).toBeInTheDocument()
+  })
+})
+
+/** Cada botón pide la misma casilla que su ruta en el SERVIDOR (hz:30cef9bc:D2). */
+describe('TerminalManagement · cada botón pide su casilla', () => {
+  beforeEach(() => {
+    rol = 'MANAGER'
+    permisos = new Set(['tpv:command'])
+  })
+
+  it('🔴 sin «Bloquear», «Modo Mantenimiento» ni «Reiniciar» no salen esos botones', async () => {
+    await pintar()
+
+    expect(screen.queryByText('playtelecom:tpvConfig.terminals.lock')).not.toBeInTheDocument()
+    expect(screen.queryByText('playtelecom:tpvConfig.terminals.enterMaintenance')).not.toBeInTheDocument()
+    expect(screen.queryByText('playtelecom:tpvConfig.terminals.restart')).not.toBeInTheDocument()
+  })
+
+  it('🔴 la casilla basta sola, como en el SERVIDOR: sin «Enviar comandos remotos» no salen Limpiar ni Exportar', async () => {
+    permisos = new Set(['tpv:command:lock'])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <TerminalManagement />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('playtelecom:tpvConfig.terminals.lock')).toBeInTheDocument()
+    expect(screen.queryByText('playtelecom:tpvConfig.terminals.clearCache')).not.toBeInTheDocument()
+    expect(screen.queryByText('playtelecom:tpvConfig.terminals.exportLogs')).not.toBeInTheDocument()
+  })
+
+  it('con cada casilla sale su botón', async () => {
+    permisos = new Set(['tpv:command', 'tpv:command:lock', 'tpv:command:maintenance', 'tpv:command:restart'])
+    await pintar()
+
+    expect(screen.getByText('playtelecom:tpvConfig.terminals.lock')).toBeInTheDocument()
+    expect(screen.getByText('playtelecom:tpvConfig.terminals.enterMaintenance')).toBeInTheDocument()
+    expect(screen.getByText('playtelecom:tpvConfig.terminals.restart')).toBeInTheDocument()
   })
 })

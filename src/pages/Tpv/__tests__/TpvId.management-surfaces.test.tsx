@@ -7,13 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TpvId from '../TpvId'
 
-const { apiGet, apiPatch, apiPost, toast, sesion, contexto } = vi.hoisted(() => ({
+const { apiGet, apiPatch, apiPost, toast, sesion, contexto, acceso } = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPatch: vi.fn(),
   apiPost: vi.fn(),
   toast: vi.fn(),
   sesion: { role: 'OWNER' },
   contexto: { venueId: 'venue-1' },
+  // `null` = todos los permisos (lo de siempre en este archivo); una lista = sólo ésos.
+  acceso: { permisos: null as Set<string> | null },
 }))
 
 vi.mock('@/api', () => ({
@@ -39,7 +41,10 @@ vi.mock('@/context/SocketContext', () => ({
 }))
 
 vi.mock('@/hooks/use-access', () => ({
-  useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }),
+  useAccess: () => {
+    const can = (p: string) => acceso.permisos?.has(p) ?? true
+    return { can, canAny: (l: string[]) => l.some(can), canAll: (l: string[]) => l.every(can) }
+  },
 }))
 
 vi.mock('@/hooks/use-current-venue', () => ({
@@ -65,14 +70,21 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
-vi.mock('../components/CommandHistoryTable', () => ({ CommandHistoryTable: () => <div /> }))
+vi.mock('../components/CommandHistoryTable', () => ({ CommandHistoryTable: () => <div data-testid="historial-de-comandos" /> }))
 vi.mock('../components/DisplayModeRequestControl', () => ({
   DisplayModeRequestControl: () => <div />,
   getDisplayModeRefetchInterval: () => false,
 }))
 vi.mock('../components/MessagesTab', () => ({ MessagesTab: () => <div /> }))
-vi.mock('../components/RemoteCommandPanel', () => ({ RemoteCommandPanel: () => <div /> }))
-vi.mock('@/pages/Settings/components/TpvSettingsForm', () => ({ TpvSettingsForm: () => <div /> }))
+vi.mock('../components/RemoteCommandPanel', () => ({ RemoteCommandPanel: () => <div data-testid="panel-de-comandos" /> }))
+vi.mock('@/pages/Settings/components/TpvSettingsForm', () => ({
+  // Un botón para simular «cambié un ajuste», que es lo que hace aparecer el aviso «Reiniciar».
+  TpvSettingsForm: (props: { onSettingChanged?: () => void }) => (
+    <button type="button" onClick={() => props.onSettingChanged?.()}>
+      simular-cambio-de-ajuste
+    </button>
+  ),
+}))
 // La sección guarda un «borrador» en su estado: si la página la desmonta, el texto se pierde (como el del editor real).
 vi.mock('../customer-display/CustomerDisplaySection', async () => {
   const { useState } = await import('react')
@@ -462,6 +474,119 @@ function renderDetail() {
     refreshContext: () => pintado.rerender(view()),
   }
 }
+
+/** Cada casilla de comandos abre lo que su ruta del SERVIDOR deja hacer (hz:30cef9bc:D2). */
+describe('pestaña «Comandos remotos»: lo que abre cada casilla', () => {
+  beforeEach(() => {
+    sesion.role = 'MANAGER'
+    contexto.venueId = 'venue-1'
+    apiGet.mockResolvedValue({
+      data: {
+        id: 'device-1',
+        name: 'Caja 1',
+        serialNumber: 'AVQD-1',
+        type: 'TPV_ANDROID',
+        status: 'ACTIVE',
+        venueId: 'venue-1',
+        activatedAt: '2026-12-01T00:00:00.000Z',
+        isLocked: false,
+        capabilities: {
+          requiresActivation: false,
+          canManagePaymentConfiguration: false,
+          canAcceptTerminalPaymentRequests: false,
+          customerDisplay: {
+            presence: 'UNSUPPORTED',
+            invertibility: 'UNSUPPORTED',
+            canRequestInversion: false,
+            observedAt: null,
+            stale: false,
+          },
+          supportedRemoteCommands: ['LOCK', 'UNLOCK', 'RESTART', 'SYNC_DATA'],
+        },
+      },
+    })
+  })
+
+  afterEach(() => {
+    acceso.permisos = null
+  })
+
+  async function abrirComandos() {
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'commands.remoteCommands' }))
+  }
+
+  it('🔴 con sólo «Bloquear» ve el panel, pero no el historial (su ruta pide «Enviar comandos remotos»)', async () => {
+    acceso.permisos = new Set(['tpv:read', 'tpv:command:lock'])
+    await abrirComandos()
+
+    expect(await screen.findByTestId('panel-de-comandos')).toBeInTheDocument()
+    expect(screen.queryByTestId('historial-de-comandos')).not.toBeInTheDocument()
+  })
+
+  it('con «Enviar comandos remotos» ve el panel y el historial', async () => {
+    acceso.permisos = new Set(['tpv:read', 'tpv:command'])
+    await abrirComandos()
+
+    expect(await screen.findByTestId('panel-de-comandos')).toBeInTheDocument()
+    expect(screen.getByTestId('historial-de-comandos')).toBeInTheDocument()
+  })
+
+  it('🔴 sin ninguna casilla de comandos no ve ni el panel ni el historial', async () => {
+    acceso.permisos = new Set(['tpv:read'])
+    await abrirComandos()
+
+    await waitFor(() => expect(screen.queryByTestId('panel-de-comandos')).not.toBeInTheDocument())
+    expect(screen.queryByTestId('historial-de-comandos')).not.toBeInTheDocument()
+  })
+
+  async function abrirAcciones() {
+    renderDetail()
+    await userEvent.click(await screen.findByRole('button', { name: /device\.actions/ }))
+  }
+
+  it('🔴 menú «Acciones» con sólo «Bloquear»: ofrece Bloquear y no Reiniciar', async () => {
+    acceso.permisos = new Set(['tpv:read', 'tpv:command:lock'])
+    await abrirAcciones()
+
+    expect(await screen.findByText('device.menu.lock')).toBeInTheDocument()
+    expect(screen.queryByText(/list\.menu\.restart/)).not.toBeInTheDocument()
+  })
+
+  it('🔴 menú «Acciones» con sólo «Reiniciar»: ofrece Reiniciar y no Bloquear', async () => {
+    acceso.permisos = new Set(['tpv:read', 'tpv:command:restart'])
+    await abrirAcciones()
+
+    expect(await screen.findByText(/list\.menu\.restart/)).toBeInTheDocument()
+    expect(screen.queryByText('device.menu.lock')).not.toBeInTheDocument()
+  })
+
+  it('🔴 con sólo «Enviar comandos remotos» no hay menú «Acciones» (Reiniciar y Bloquear piden su casilla)', async () => {
+    acceso.permisos = new Set(['tpv:read', 'tpv:command'])
+    renderDetail()
+
+    expect(await screen.findByRole('button', { name: 'commands.remoteCommands' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /device\.actions/ })).not.toBeInTheDocument()
+  })
+
+  async function avisoDeReinicio(permisos: string[]) {
+    acceso.permisos = new Set(['tpv:read', 'tpv:update', 'tpv-settings:read', ...permisos])
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'tpvSettings.title' }))
+    fireEvent.click(await screen.findByText('simular-cambio-de-ajuste'))
+    expect(await screen.findByText('tpvSettings.restartBanner.dismiss')).toBeInTheDocument()
+  }
+
+  it('🔴 el aviso tras cambiar un ajuste sólo ofrece «Reiniciar» con su casilla', async () => {
+    await avisoDeReinicio(['tpv:command'])
+    expect(screen.queryByText('tpvSettings.restartBanner.restart')).not.toBeInTheDocument()
+  })
+
+  it('con «Reiniciar», el aviso ofrece «Reiniciar»', async () => {
+    await avisoDeReinicio(['tpv:command:restart'])
+    expect(screen.getByText('tpvSettings.restartBanner.restart')).toBeInTheDocument()
+  })
+})
 
 describe('device detail management surfaces', () => {
   beforeEach(() => {
