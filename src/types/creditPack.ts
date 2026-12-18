@@ -21,7 +21,9 @@ export interface CreditPack {
 	description?: string
 	price: number
 	currency: string
-	validityDays?: number
+	validityDays?: number | null
+	/** hz:79185340:D6: los días corren desde la primera clase reservada, no desde la compra. Ausente (SERVIDOR viejo) = apagado. */
+	validityStartsOnFirstClass?: boolean
 	maxPerCustomer?: number
 	active: boolean
 	displayOrder: number
@@ -45,7 +47,10 @@ export interface CreditPackPurchase {
 	creditPackId: string
 	creditPack: { name: string }
 	purchasedAt: string
-	expiresAt?: string
+	expiresAt?: string | null
+	/** hz:79185340:D6: días de vigencia que corren desde la primera clase. `null` o ausente = compra normal; con número y `expiresAt`
+	 * vacío, todavía no se estrena (no hay primera clase). */
+	daysFromFirstClass?: number | null
 	status: CreditPurchaseStatus
 	amountPaid: number
 	itemBalances: CreditItemBalance[]
@@ -90,6 +95,8 @@ export interface CreateCreditPackRequest {
 	price: number
 	currency?: string
 	validityDays?: number
+	/** Sólo se manda prendido: apagado no se manda (hz:79185340:D6). */
+	validityStartsOnFirstClass?: boolean
 	maxPerCustomer?: number
 	displayOrder?: number
 	badgeText?: string | null
@@ -99,8 +106,10 @@ export interface CreateCreditPackRequest {
 	items: { productId: string; quantity?: number; unlimited: boolean }[]
 }
 
-export type UpdateCreditPackRequest = Omit<Partial<CreateCreditPackRequest>, 'maxPerCustomer'> & {
+export type UpdateCreditPackRequest = Omit<Partial<CreateCreditPackRequest>, 'maxPerCustomer' | 'validityDays'> & {
 	active?: boolean
+	/** `null` quita los días de validez; con ellos se apaga «desde la primera clase» (hz:79185340:D6). Al crear no se manda. */
+	validityDays?: number | null
 	/** `null` quita el máximo por cliente (hz:bfb358f8:D1); al crear no se manda. */
 	maxPerCustomer?: number | null
 }

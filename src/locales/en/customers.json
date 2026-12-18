@@ -57,6 +57,8 @@
       "remainingAdjusted": "{{remaining}} available",
       "expires": "Expires {{date}}",
       "noExpiry": "No expiry",
+      "notStarted_one": "Starts on their first class · {{count}} day",
+      "notStarted_other": "Starts on their first class · {{count}} days",
       "purchasedAt": "Purchased {{date}}",
       "amountPaid": "Paid",
       "status": {
