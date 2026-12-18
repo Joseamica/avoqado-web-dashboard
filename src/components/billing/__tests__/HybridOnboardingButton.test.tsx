@@ -171,4 +171,56 @@ describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay al
     await new Promise(r => setTimeout(r, 20))
     expect(current).not.toHaveBeenCalled()
   })
+
+  it('si la lectura falló reintenta sola: el servidor se recupera sin evento `online` y el enlace aparece', async () => {
+    vi.useFakeTimers()
+    try {
+      offers.mockRejectedValueOnce(new Error('503'))
+      render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(abrir()).not.toBeInTheDocument()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4100)
+      })
+      expect(abrir()).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('la compra en curso no se pudo leer (503): también reintenta, y con 2 reintentos se detiene', async () => {
+    vi.useFakeTimers()
+    try {
+      offers.mockResolvedValue({ items: [], total: 0 })
+      current.mockRejectedValue(new Error('503'))
+      render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+      for (let i = 0; i < 5; i++) {
+        // cada pasada deja que React corra el efecto del reintento antes de adelantar el reloj otra vez
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10000)
+        })
+      }
+      expect(current).toHaveBeenCalledTimes(3) // la lectura inicial + 2 reintentos, sin bucle
+      expect(abrir()).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('una lista vacía limpia no se reintenta (es «no hay», no un fallo)', async () => {
+    vi.useFakeTimers()
+    try {
+      offers.mockResolvedValue({ items: [], total: 0 })
+      render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60000)
+      })
+      expect(offers).toHaveBeenCalledTimes(1)
+      expect(abrir()).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
