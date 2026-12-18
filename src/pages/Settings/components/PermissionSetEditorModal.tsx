@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Save, Settings2, FolderOpen } from 'lucide-react'
+import { Save, Settings2, FolderOpen, Loader2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
@@ -174,7 +174,16 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     enabled: open,
     retry: false,
   })
-  const dependencias = jerarquiaQuery.data?.data?.dependenciasDelEditor
+  // Sólo lo que un conjunto puede guardar (las casillas del catálogo): una dependencia que no es casilla (p. ej. «tpv-commands:bulk») no
+  // se ofrece ni se pide; el SERVIDOR tampoco la exige (Codex r1 #2 y #6).
+  const mapaDelServidor = jerarquiaQuery.data?.data?.dependenciasDelEditor
+  const dependencias = useMemo(() => {
+    if (!mapaDelServidor) return undefined
+    const casillas = new Set(catalogo)
+    return Object.fromEntries(Object.entries(mapaDelServidor).map(([p, ds]) => [p, ds.filter(d => casillas.has(d))]))
+  }, [mapaDelServidor, catalogo])
+  // Mientras se lee el mapa no se edita (Codex r1 #5): una casilla marcada antes de tenerlo no preguntaría por lo que necesita.
+  const leyendoMapa = jerarquiaQuery.isLoading
   const aplicar = useCallback(
     (permisos: string[], prender: boolean, extra: string[]) => {
       const todos = new Set([...permisos, ...extra].filter(p => !concedidos.has(p)))
@@ -267,8 +276,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         name: name.trim(),
         permissions: perms,
         withoutTeamSalesHistory: sinHistorialDelEquipo(perms, catalogo),
-        // hz:1c2e2347:D3: el nivel del que partió: lo que ya venía sin su dependencia no bloquea.
-        basePermissions: listaAlAbrir.current,
+        // hz:1c2e2347:D3: el nivel de fábrica del que partió; el SERVIDOR pone su lista (lo que ya venía así no bloquea).
+        nivel: PERMISSION_PRESETS.find(p => p.id === selectedPreset)?.role,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
@@ -350,7 +359,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
             </>
           )}
           {step === 'customize' && (
-            <Button onClick={handleSave} disabled={!canSave || isSaving} size="sm" className="gap-1.5">
+            <Button onClick={handleSave} disabled={!canSave || isSaving || leyendoMapa} size="sm" className="gap-1.5">
               <Save className="h-4 w-4" />
               {isSaving
                 ? t('rolePermissions.permissionSets.saving', 'Saving...')
@@ -423,8 +432,16 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
       )}
 
       {/* ========== STEP 2: Customize (same UI as role editor) ========== */}
-      {step === 'customize' && (
-        <DependenciasDelEditorContext.Provider value={editorDeDependencias && { ...editorDeDependencias, ocupado: isSaving }}>
+      {step === 'customize' && leyendoMapa && (
+        <div className="flex h-full items-center justify-center" role="status">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label={t('common:loading')} />
+        </div>
+      )}
+      {step === 'customize' && !leyendoMapa && (
+        <DependenciasDelEditorContext.Provider
+          // Conjuntos: el interruptor de una categoría «a medias» la completa, como antes (Codex r1 #4); el de puestos la apaga.
+          value={editorDeDependencias && { ...editorDeDependencias, ocupado: isSaving, aMediasCompleta: true }}
+        >
           <div className="flex flex-col h-full">
             {/* Name + Search */}
             <div className="px-4 pt-4 pb-2 flex flex-col sm:flex-row gap-2">

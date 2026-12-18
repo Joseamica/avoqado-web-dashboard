@@ -396,11 +396,13 @@ export function PermissionDetailPanel({
   const toggleAll = useCallback(() => {
     if (disabled) return
     if (dep) {
-      // Prendida «a medias» (algunas casillas) el interruptor APAGA, como en Square: nunca completa la categoría de un golpe.
+      // Puestos: prendida «a medias» (algunas casillas) el interruptor APAGA, como en Square: nunca completa la categoría de un
+      // golpe. Conjuntos (`aMediasCompleta`): la completa, como antes; lo que arrastra se pregunta igual.
+      const apaga = dep.aMediasCompleta ? isFullyEnabled : hasAnyEnabled
       const candidatos = categoryPermissions.filter(p =>
-        hasAnyEnabled ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
+        apaga ? selectedPermissions.has(p) && !(isOwnRole && CRITICAL_PERMISSIONS.includes(p)) : !selectedPermissions.has(p),
       )
-      dep.pedir(`categoria:${categoryKey}`, candidatos, !hasAnyEnabled)
+      dep.pedir(`categoria:${categoryKey}`, candidatos, !apaga)
       return
     }
     // Sin el contexto de dependencias (conjuntos de permisos) el toque en «a medias» completa, como en develop.

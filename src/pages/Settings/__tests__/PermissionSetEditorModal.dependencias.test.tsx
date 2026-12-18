@@ -116,12 +116,34 @@ describe('Conjuntos de permisos — dependencias a la vista (hz:1c2e2347:D3)', (
     expect(screen.queryByText('También se activará Ver mesas')).not.toBeInTheDocument()
   })
 
-  it('al crear, el guardado lleva el nivel del que partió', async () => {
+  it('al crear, el guardado dice de qué nivel de fábrica partió (el SERVIDOR pone su lista)', async () => {
     renderEditor()
     await userEvent.type(await screen.findByPlaceholderText('Ej: Líder de Barra', {}, ESPERA), 'Caja nueva')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(h.create).toHaveBeenCalled(), ESPERA)
     const datos = h.create.mock.calls[0][1]
-    expect(datos.basePermissions).toEqual(datos.permissions)
+    expect(datos.nivel).toBe('CASHIER')
+    expect(datos).not.toHaveProperty('basePermissions')
+  })
+
+  it('🔴 mientras se lee el mapa no se puede editar ni guardar (Codex r1 #5)', async () => {
+    h.hierarchy.mockReturnValue(new Promise(() => {}))
+    renderEditor(conjunto(['home:read', 'orders:read']))
+    expect(await screen.findByRole('status', {}, ESPERA)).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Buscar permisos...')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Guardar Cambios' })).toBeDisabled()
+  })
+
+  it('una dependencia que no es casilla (no se puede guardar en un conjunto) no se pide (Codex r1 #2)', async () => {
+    h.hierarchy.mockResolvedValue({
+      success: true,
+      data: { dependenciasDelEditor: { ...DEPS, 'payments:refund': ['payments:read', 'tpv-commands:bulk'] } },
+    })
+    renderEditor(conjunto(['home:read', 'payments:read']))
+    await buscar('reembolsos')
+    await userEvent.click(await casilla(/Realizar reembolsos/))
+    await waitFor(async () => expect(await casilla(/Realizar reembolsos/)).toBeChecked(), ESPERA)
+    expect(screen.queryByText(/También se activará/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Necesita/)).not.toBeInTheDocument()
   })
 })

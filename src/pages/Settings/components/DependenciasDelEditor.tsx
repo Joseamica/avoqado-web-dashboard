@@ -30,6 +30,8 @@ export interface EditorDeDependencias {
   cancelar: () => void
   /** Hay un guardado o una lectura en vuelo: la confirmación no se puede aceptar (Codex r6 #1). */
   ocupado?: boolean
+  /** El interruptor de una categoría «a medias» la COMPLETA (conjuntos de permisos, como antes); sin esto la apaga (puestos). */
+  aMediasCompleta?: boolean
   /** El mapa del SERVIDOR (para acomodar lo avanzado debajo de lo básico). */
   dependencias?: Readonly<Record<string, readonly string[]>>
 }
