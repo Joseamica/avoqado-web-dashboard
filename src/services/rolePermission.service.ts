@@ -188,8 +188,10 @@ export const rolePermissionService = {
    * Get role hierarchy information
    * Returns which roles can modify which other roles, critical permissions, etc.
    */
-  async getRoleHierarchyInfo(config?: ConfigDeLectura): Promise<RoleHierarchyResponse> {
-    const response = await api.get('/api/v1/dashboard/role-permissions/hierarchy', config)
+  async getRoleHierarchyInfo(config?: ConfigDeLectura, venueId?: string): Promise<RoleHierarchyResponse> {
+    // Con la sucursal que se edita: sin ella el SERVIDOR revisa el permiso en la de la sesión, que puede ser otra (otra pestaña).
+    const headers = venueId ? { 'x-venue-id': venueId } : undefined
+    const response = await api.get('/api/v1/dashboard/role-permissions/hierarchy', { ...config, headers })
     return response.data
   },
 }

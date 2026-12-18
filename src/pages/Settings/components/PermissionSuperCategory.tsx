@@ -131,8 +131,8 @@ function PermissionCategoryGroup({
 
   const dep = useDependenciasDelEditor()
   // En el editor de PUESTOS (con dependencias a la vista) «a medias» el botón APAGA, como Square: nunca completa la categoría
-  // de un golpe y concede dinero sin que se vea. El editor de conjuntos no trae ese contexto y queda como en develop.
-  const apagaAlTocar = dep ? !noneSelected : allSelected
+  // de un golpe y concede dinero sin que se vea. El de conjuntos (`aMediasCompleta`) completa, como antes.
+  const apagaAlTocar = dep && !dep.aMediasCompleta ? !noneSelected : allSelected
 
   // Toggle all permissions in this category
   const toggleAll = () => {

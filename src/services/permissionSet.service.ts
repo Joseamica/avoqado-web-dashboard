@@ -25,6 +25,8 @@ export interface CreatePermissionSetRequest {
    * conserva a todo conjunto que abre cuentas o cobros (un panel que no conoce el permiso lo guardaría sin él).
    */
   withoutTeamSalesHistory?: boolean
+  /** hz:1c2e2347:D3: el nivel de fábrica del que partió el editor; el SERVIDOR sólo rechaza lo que el guardado deja sin su dependencia. */
+  nivel?: 'CASHIER' | 'MANAGER' | 'ADMIN'
 }
 
 export interface UpdatePermissionSetRequest {

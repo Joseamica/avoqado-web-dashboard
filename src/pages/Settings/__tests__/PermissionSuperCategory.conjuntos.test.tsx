@@ -5,6 +5,7 @@ import i18n from '@/i18n'
 import { DASHBOARD_SUPER_CATEGORIES, TPV_SUPER_CATEGORIES } from '@/lib/permissions/permissionGroups'
 import PermissionSuperCategory from '../components/PermissionSuperCategory'
 import PermissionDetailPanel from '../components/PermissionDetailPanel'
+import { DependenciasDelEditorContext, type EditorDeDependencias } from '../components/DependenciasDelEditor'
 
 /**
  * El editor de CONJUNTOS de permisos usa este mismo componente sin las dependencias a la vista: su «Seleccionar Todo» de
@@ -51,5 +52,60 @@ describe('PermissionSuperCategory sin dependencias a la vista (conjuntos)', () =
     await userEvent.click((await screen.findAllByRole('switch'))[0])
     expect(onChange).toHaveBeenCalledWith('payments:refund', true)
     expect(onChange).not.toHaveBeenCalledWith('payments:read', false)
+  })
+})
+
+// hz:1c2e2347:D3 (Codex r1 #4): el editor de conjuntos ya trae las dependencias a la vista, pero su interruptor «a medias» sigue
+// COMPLETANDO la categoría (como antes); lo que arrastra lo pregunta `pedir`.
+describe('PermissionSuperCategory y PermissionDetailPanel con dependencias de un conjunto (aMediasCompleta)', () => {
+  const editor = (): EditorDeDependencias => ({
+    faltan: () => [],
+    pedir: vi.fn(),
+    pendiente: null,
+    confirmar: () => {},
+    cancelar: () => {},
+    aMediasCompleta: true,
+  })
+
+  it('«Seleccionar Todo» a medias pide PRENDER lo que falta de la categoría', async () => {
+    const dep = editor()
+    render(
+      <DependenciasDelEditorContext.Provider value={dep}>
+        <PermissionSuperCategory
+          superCategory={superCategoria}
+          selectedPermissions={new Set(['payments:read'])}
+          defaultPermissions={[]}
+          onChange={vi.fn()}
+          searchTerm="pagos y transacciones"
+          isExpanded
+          onToggleExpand={() => {}}
+        />
+      </DependenciasDelEditorContext.Provider>,
+    )
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Seleccionar Todo' }))[0])
+    const [, permisos, prender] = (dep.pedir as any).mock.calls[0]
+    expect(prender).toBe(true)
+    expect(permisos).toContain('payments:refund')
+    expect(permisos).not.toContain('payments:read')
+  })
+
+  it('el interruptor de la categoría en computadora, a medias, pide PRENDER lo que falta', async () => {
+    const dep = editor()
+    render(
+      <DependenciasDelEditorContext.Provider value={dep}>
+        <PermissionDetailPanel
+          categoryKey="PAYMENTS"
+          selectedPermissions={new Set(['payments:read'])}
+          defaultPermissions={[]}
+          impliedMap={new Map()}
+          onChange={vi.fn()}
+        />
+      </DependenciasDelEditorContext.Provider>,
+    )
+    await userEvent.click((await screen.findAllByRole('switch'))[0])
+    const [, permisos, prender] = (dep.pedir as any).mock.calls[0]
+    expect(prender).toBe(true)
+    expect(permisos).toContain('payments:refund')
+    expect(permisos).not.toContain('payments:read')
   })
 })
