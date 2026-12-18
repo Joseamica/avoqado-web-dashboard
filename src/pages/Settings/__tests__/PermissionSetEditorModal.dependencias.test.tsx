@@ -1,0 +1,127 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import i18n from '@/i18n'
+import type { PermissionSet } from '@/services/permissionSet.service'
+
+/**
+ * Ajustes → Roles y permisos → conjuntos de permisos (hz:1c2e2347:D3): las casillas que se necesitan se prenden y se apagan
+ * juntas, como en el editor de puestos («También se activará X» con sus dos botones). El mapa es el del SERVIDOR. Al crear,
+ * el guardado lleva el nivel del que partió para que el SERVIDOR sólo rechace lo que el editor deja sin su dependencia.
+ */
+const ESPERA = { timeout: 15000 }
+vi.setConfig({ testTimeout: 60000 })
+
+const DEPS = {
+  'orders:merge': ['orders:read', 'tables:read'],
+  'payments:refund': ['payments:read'],
+}
+
+const h = vi.hoisted(() => ({ update: vi.fn(), create: vi.fn(), hierarchy: vi.fn(), toast: vi.fn() }))
+
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ checkModuleAccess: () => false }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
+vi.mock('@/services/permissionSet.service', () => ({
+  default: { update: (...a: unknown[]) => h.update(...a), create: (...a: unknown[]) => h.create(...a) },
+}))
+vi.mock('@/services/rolePermission.service', () => ({
+  default: { getRoleHierarchyInfo: (...a: unknown[]) => h.hierarchy(...a) },
+}))
+
+import PermissionSetEditorModal from '../components/PermissionSetEditorModal'
+
+const conjunto = (permissions: string[]): PermissionSet => ({
+  id: 'ps-1',
+  venueId: 'v-1',
+  name: 'Caja',
+  description: null,
+  permissions,
+  color: null,
+  createdBy: null,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  updatedAt: '2026-11-01T00:00:00.000Z',
+  _count: { staffVenues: 0 },
+})
+
+function renderEditor(permissionSet?: PermissionSet) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <PermissionSetEditorModal open onClose={() => {}} permissionSet={permissionSet} venueId="v-1" />
+    </QueryClientProvider>,
+  )
+}
+
+async function buscar(texto: string) {
+  await userEvent.type(await screen.findByPlaceholderText('Buscar permisos...', {}, ESPERA), texto)
+}
+const casilla = async (nombre: RegExp) => (await screen.findAllByRole('checkbox', { name: nombre }, ESPERA))[0]
+
+beforeAll(async () => {
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.releasePointerCapture = () => {}
+  await i18n.changeLanguage('es')
+})
+
+beforeEach(() => {
+  for (const f of [h.update, h.create, h.hierarchy, h.toast]) f.mockReset()
+  h.hierarchy.mockResolvedValue({ success: true, data: { dependenciasDelEditor: DEPS } })
+  h.update.mockResolvedValue({ success: true, data: conjunto([]) })
+  h.create.mockResolvedValue({ success: true, data: conjunto([]) })
+})
+
+describe('Conjuntos de permisos — dependencias a la vista (hz:1c2e2347:D3)', () => {
+  it('marcar una casilla pregunta por lo que necesita y «Activar las dos» guarda las dos', async () => {
+    renderEditor(conjunto(['home:read', 'orders:read']))
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    expect(screen.getAllByText('También se activará Ver mesas').length).toBeGreaterThan(0)
+    expect(await casilla(/Fusionar cuentas/)).not.toBeChecked()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Activar las dos' })[0])
+    await waitFor(async () => expect(await casilla(/Fusionar cuentas/)).toBeChecked(), ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
+    expect(h.update.mock.calls[0][2].permissions).toEqual(expect.arrayContaining(['orders:merge', 'tables:read']))
+  })
+
+  it('«Cancelar» deja todo como estaba', async () => {
+    renderEditor(conjunto(['home:read', 'orders:read']))
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cancelar' })[0])
+    expect(screen.queryByText('También se activará Ver mesas')).not.toBeInTheDocument()
+    expect(await casilla(/Fusionar cuentas/)).not.toBeChecked()
+  })
+
+  it('apagar una dependencia avisa y apaga también lo que la necesita', async () => {
+    renderEditor(conjunto(['home:read', 'payments:read', 'payments:refund']))
+    await buscar('pagos y transacciones')
+    await userEvent.click(await casilla(/Ver pagos y transacciones/))
+    expect(screen.getAllByText('También se apagará Realizar reembolsos (la necesita)').length).toBeGreaterThan(0)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Apagar las dos' })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
+    const guardado = h.update.mock.calls[0][2].permissions as string[]
+    expect(guardado).not.toContain('payments:read')
+    expect(guardado).not.toContain('payments:refund')
+  })
+
+  it('sin el mapa del SERVIDOR las casillas van como antes (una sola)', async () => {
+    h.hierarchy.mockRejectedValue(new Error('sin red'))
+    renderEditor(conjunto(['home:read', 'orders:read']))
+    await buscar('Fusionar')
+    await userEvent.click(await casilla(/Fusionar cuentas/))
+    await waitFor(async () => expect(await casilla(/Fusionar cuentas/)).toBeChecked(), ESPERA)
+    expect(screen.queryByText('También se activará Ver mesas')).not.toBeInTheDocument()
+  })
+
+  it('al crear, el guardado lleva el nivel del que partió', async () => {
+    renderEditor()
+    await userEvent.type(await screen.findByPlaceholderText('Ej: Líder de Barra', {}, ESPERA), 'Caja nueva')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.create).toHaveBeenCalled(), ESPERA)
+    const datos = h.create.mock.calls[0][1]
+    expect(datos.basePermissions).toEqual(datos.permissions)
+  })
+})

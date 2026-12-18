@@ -4,9 +4,9 @@ import { Button } from '@/components/ui/button'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 /**
- * Las dependencias a la vista en «Roles y permisos» («Permisos como Square», hz:e255fb63:D3, fase 3). Sólo el editor de
- * ROLES con un SERVIDOR que acepta `cambios` da este contexto; sin él (servidor viejo, editor de Conjuntos) las casillas
- * funcionan como siempre.
+ * Las dependencias a la vista en «Roles y permisos» («Permisos como Square», hz:e255fb63:D3, fase 3). Lo dan el editor de
+ * ROLES con un SERVIDOR que acepta `cambios` y el de Conjuntos (hz:1c2e2347:D3) cuando lee el mapa del SERVIDOR; sin él
+ * (servidor viejo, mapa sin leer) las casillas funcionan como siempre.
  *
  * Nada se prende ni se apaga sin que el dueño lo vea: tocar una casilla que arrastra otras deja la petición pendiente y
  * enseña, pegado a la casilla, «También se activará X» / «También se apagará Y (la necesita)».

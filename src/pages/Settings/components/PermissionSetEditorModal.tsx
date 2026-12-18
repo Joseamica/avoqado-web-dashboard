@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Save, Settings2, FolderOpen } from 'lucide-react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 
@@ -23,11 +23,15 @@ import {
 import { useAuth } from '@/context/AuthContext'
 import { StaffRole } from '@/types'
 import permissionSetService, { type PermissionSet } from '@/services/permissionSet.service'
+import rolePermissionService from '@/services/rolePermission.service'
+import { loQueNecesita, losQueLoNecesitan } from '@/lib/permissions/cambiosDelRol'
+import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
 
 import PermissionSearch from './PermissionSearch'
 import PermissionCategoryNav from './PermissionCategoryNav'
 import PermissionDetailPanel from './PermissionDetailPanel'
 import PermissionSuperCategory from './PermissionSuperCategory'
+import { DependenciasDelEditorContext, type EditorDeDependencias, type PeticionPendiente } from './DependenciasDelEditor'
 
 type EditorStep = 'preset' | 'customize'
 
@@ -96,6 +100,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
 
   // La lista con la que se abrió: el SERVIDOR la compara para saber si quien guarda la tocó (hz:4f44541a:D3, Codex r4 #1).
   const listaAlAbrir = useRef<string[]>([])
+  // hz:1c2e2347:D3: la casilla que espera «También se activará…» (ver `editorDeDependencias`).
+  const [pendiente, setPendiente] = useState<PeticionPendiente | null>(null)
 
   // Load existing data when editing, or reset for creation
   useEffect(() => {
@@ -111,10 +117,12 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         setName('')
         setSelectedPreset('standard')
         setSelectedPermissions([...(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || [])])
+        listaAlAbrir.current = [...(DEFAULT_PERMISSIONS[StaffRole.CASHIER] || [])]
         setStep('preset')
       }
       setSearchTerm('')
       setExpandedCategories(new Set())
+      setPendiente(null)
       // Auto-select first category for customize step
       const allSuperCats = [...visibleSuperCategories.dashboard, ...visibleSuperCategories.tpv]
       if (allSuperCats.length > 0 && allSuperCats[0].categoryKeys.length > 0) {
@@ -157,6 +165,59 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     [concedidos],
   )
 
+  // hz:1c2e2347:D3: las casillas que se necesitan se prenden y se apagan juntas, como en el editor de puestos: «También se activará
+  // X», pegado a la casilla, con sus dos botones. El mapa es el del SERVIDOR; sin él (no se pudo leer) las casillas van como antes y el
+  // SERVIDOR contesta «Recarga la página» si el guardado deja una casilla sin lo que necesita.
+  const jerarquiaQuery = useQuery({
+    queryKey: ['roleHierarchyInfo'],
+    queryFn: () => rolePermissionService.getRoleHierarchyInfo(),
+    enabled: open,
+    retry: false,
+  })
+  const dependencias = jerarquiaQuery.data?.data?.dependenciasDelEditor
+  const aplicar = useCallback(
+    (permisos: string[], prender: boolean, extra: string[]) => {
+      const todos = new Set([...permisos, ...extra].filter(p => !concedidos.has(p)))
+      setSelectedPermissions(prev => (prender ? [...new Set([...prev, ...todos])] : prev.filter(p => !todos.has(p))))
+      setPendiente(null)
+    },
+    [concedidos],
+  )
+  const editorDeDependencias = useMemo<EditorDeDependencias | null>(() => {
+    if (!dependencias) return null
+    return {
+      faltan: p => loQueNecesita(p, dependencias).filter(d => !selectedPermissionsSet.has(d)),
+      pedir: (ancla, permisos, prender) => {
+        // Lo que concede un comodín no se toca (su casilla está bloqueada con «incluido en…»).
+        const propios = permisos.filter(p => !concedidos.has(p))
+        if (propios.length === 0) return
+        const extra = prender
+          ? [...new Set(propios.flatMap(p => loQueNecesita(p, dependencias)))].filter(
+              d => !selectedPermissionsSet.has(d) && !propios.includes(d),
+            )
+          : losQueLoNecesitan(propios, selectedPermissionsSet, dependencias)
+        // Apagar algo que necesita una casilla que da un comodín: habría que quitar el comodín primero.
+        const porComodin = prender ? undefined : extra.find(p => concedidos.has(p))
+        if (porComodin) {
+          toast({
+            title: t('rolePermissions.dependencias.noSePuedeQuitar', {
+              permiso: formatPermissionLabel(propios[0], t),
+              loNecesita: formatPermissionLabel(porComodin, t),
+            }),
+            variant: 'destructive',
+          })
+          return
+        }
+        if (extra.length === 0) aplicar(propios, prender, [])
+        else setPendiente({ ancla, permisos: propios, prender, extra })
+      },
+      pendiente,
+      confirmar: () => pendiente && aplicar(pendiente.permisos, pendiente.prender, pendiente.extra),
+      cancelar: () => setPendiente(null),
+      dependencias,
+    }
+  }, [dependencias, selectedPermissionsSet, concedidos, pendiente, aplicar, toast, t])
+
   const getCategoryStatus = useCallback(
     (categoryKey: keyof typeof PERMISSION_CATEGORIES) => {
       const category = PERMISSION_CATEGORIES[categoryKey]
@@ -190,6 +251,7 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
     const preset = PERMISSION_PRESETS.find(p => p.id === presetId)
     if (preset) {
       setSelectedPermissions([...(DEFAULT_PERMISSIONS[preset.role] || [])])
+      listaAlAbrir.current = [...(DEFAULT_PERMISSIONS[preset.role] || [])]
     }
   }, [])
 
@@ -205,6 +267,8 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
         name: name.trim(),
         permissions: perms,
         withoutTeamSalesHistory: sinHistorialDelEquipo(perms, catalogo),
+        // hz:1c2e2347:D3: el nivel del que partió: lo que ya venía sin su dependencia no bloquea.
+        basePermissions: listaAlAbrir.current,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['permission-sets', venueId] })
@@ -360,74 +424,76 @@ export default function PermissionSetEditorModal({ open, onClose, permissionSet,
 
       {/* ========== STEP 2: Customize (same UI as role editor) ========== */}
       {step === 'customize' && (
-        <div className="flex flex-col h-full">
-          {/* Name + Search */}
-          <div className="px-4 pt-4 pb-2 flex flex-col sm:flex-row gap-2">
-            <Input
-              value={name}
-              onChange={e => setName(e.target.value)}
-              placeholder={t('rolePermissions.permissionSets.namePlaceholder', 'Nombre del conjunto de permisos')}
-              className="h-10 sm:w-64"
-            />
-            <PermissionSearch value={searchTerm} onChange={setSearchTerm} className="flex-1 max-w-lg" />
-          </div>
-
-          {/* Two-column layout: Category Nav | Detail Panel */}
-          <div className="flex-1 grid gap-5 md:grid-cols-[260px_1fr] px-4 pb-4 min-h-0">
-            {/* Left: Category navigation (desktop) */}
-            <div className="hidden md:block rounded-xl border border-border overflow-hidden self-start h-[calc(100vh-200px)] sticky top-0">
-              <PermissionCategoryNav
-                superCategories={filteredAllCategories}
-                selectedCategoryKey={selectedCategoryKey}
-                onSelectCategory={setSelectedCategoryKey}
-                getCategoryStatus={getCategoryStatus}
-                className="h-full"
+        <DependenciasDelEditorContext.Provider value={editorDeDependencias && { ...editorDeDependencias, ocupado: isSaving }}>
+          <div className="flex flex-col h-full">
+            {/* Name + Search */}
+            <div className="px-4 pt-4 pb-2 flex flex-col sm:flex-row gap-2">
+              <Input
+                value={name}
+                onChange={e => setName(e.target.value)}
+                placeholder={t('rolePermissions.permissionSets.namePlaceholder', 'Nombre del conjunto de permisos')}
+                className="h-10 sm:w-64"
               />
+              <PermissionSearch value={searchTerm} onChange={setSearchTerm} className="flex-1 max-w-lg" />
             </div>
 
-            {/* Right: Detail panel */}
-            <div className="min-w-0 overflow-y-auto">
-              {/* Mobile: collapsible list */}
-              <div className="md:hidden space-y-3">
-                {filteredAllCategories.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground text-sm">{t('rolePermissions.noResultsFound')}</div>
-                ) : (
-                  filteredAllCategories.map(superCat => (
-                    <PermissionSuperCategory
-                      key={superCat.id}
-                      superCategory={superCat}
+            {/* Two-column layout: Category Nav | Detail Panel */}
+            <div className="flex-1 grid gap-5 md:grid-cols-[260px_1fr] px-4 pb-4 min-h-0">
+              {/* Left: Category navigation (desktop) */}
+              <div className="hidden md:block rounded-xl border border-border overflow-hidden self-start h-[calc(100vh-200px)] sticky top-0">
+                <PermissionCategoryNav
+                  superCategories={filteredAllCategories}
+                  selectedCategoryKey={selectedCategoryKey}
+                  onSelectCategory={setSelectedCategoryKey}
+                  getCategoryStatus={getCategoryStatus}
+                  className="h-full"
+                />
+              </div>
+
+              {/* Right: Detail panel */}
+              <div className="min-w-0 overflow-y-auto">
+                {/* Mobile: collapsible list */}
+                <div className="md:hidden space-y-3">
+                  {filteredAllCategories.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground text-sm">{t('rolePermissions.noResultsFound')}</div>
+                  ) : (
+                    filteredAllCategories.map(superCat => (
+                      <PermissionSuperCategory
+                        key={superCat.id}
+                        superCategory={superCat}
+                        selectedPermissions={selectedPermissionsSet}
+                        impliedMap={concedidos}
+                        defaultPermissions={[]}
+                        onChange={handlePermissionChange}
+                        searchTerm={debouncedSearchTerm}
+                        isExpanded={expandedCategories.has(superCat.id)}
+                        onToggleExpand={() => toggleCategoryExpansion(superCat.id)}
+                      />
+                    ))
+                  )}
+                </div>
+
+                {/* Desktop: selected category detail */}
+                <div className="hidden md:block">
+                  {selectedCategoryKey ? (
+                    <PermissionDetailPanel
+                      categoryKey={selectedCategoryKey}
                       selectedPermissions={selectedPermissionsSet}
                       impliedMap={concedidos}
                       defaultPermissions={[]}
                       onChange={handlePermissionChange}
                       searchTerm={debouncedSearchTerm}
-                      isExpanded={expandedCategories.has(superCat.id)}
-                      onToggleExpand={() => toggleCategoryExpansion(superCat.id)}
                     />
-                  ))
-                )}
-              </div>
-
-              {/* Desktop: selected category detail */}
-              <div className="hidden md:block">
-                {selectedCategoryKey ? (
-                  <PermissionDetailPanel
-                    categoryKey={selectedCategoryKey}
-                    selectedPermissions={selectedPermissionsSet}
-                    impliedMap={concedidos}
-                    defaultPermissions={[]}
-                    onChange={handlePermissionChange}
-                    searchTerm={debouncedSearchTerm}
-                  />
-                ) : (
-                  <div className="flex items-center justify-center h-48 text-muted-foreground text-sm">
-                    {t('rolePermissions.permissionSets.selectCategory', 'Selecciona una categoría')}
-                  </div>
-                )}
+                  ) : (
+                    <div className="flex items-center justify-center h-48 text-muted-foreground text-sm">
+                      {t('rolePermissions.permissionSets.selectCategory', 'Selecciona una categoría')}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </DependenciasDelEditorContext.Provider>
       )}
     </FullScreenModal>
   )
