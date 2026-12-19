@@ -75,14 +75,15 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const [showPin, setShowPin] = useState(false)
   const [selectedRole, setSelectedRole] = useState<StaffRole>(teamMember.role)
   const [isActive, setIsActive] = useState(teamMember.active)
-  // El conjunto (hz:30cef9bc:D5, Codex r1–r6): lo GUARDADO es la ficha y el BORRADOR lo que la persona eligió en este formulario
-  // (undefined = no lo tocó). Sólo el borrador se manda y se ve encima de la ficha: una ficha que cambia (recarga, otra pestaña)
-  // nunca devuelve lo de antes. El borrador vive hasta que el formulario se cierra; reenviarlo es inofensivo (el servidor sólo
-  // anota un cambio real).
+  // El conjunto (hz:30cef9bc:D5, Codex r1–r7): lo GUARDADO es la ficha y el BORRADOR lo que la persona eligió en este formulario
+  // (undefined = no lo tocó). Se ve el borrador encima de la ficha y, si lo tocó, se manda tal cual, sin compararlo con una ficha
+  // que puede ir atrasada: así una ficha que cambia nunca devuelve lo de antes. Vive hasta cerrar el formulario; reenviarlo es
+  // inofensivo (el servidor sólo anota en la Bitácora un cambio real).
   const [borrador, setBorrador] = useState<string | null | undefined>(undefined)
   const guardado = teamMember.permissionSetId ?? null
   const selectedPermissionSetId = borrador !== undefined ? borrador : guardado
-  const conjuntoCambio = borrador !== undefined && borrador !== guardado
+  const conjuntoTocado = borrador !== undefined
+  const conjuntoCambio = conjuntoTocado && borrador !== guardado // sólo para el aviso de que cambia los permisos
 
   // Fetch permission sets for the venue
   const { data: permissionSetsData } = usePermissionSets(venueId)
@@ -160,7 +161,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
   const onSubmit = async (data: EditTeamMemberFormData) => {
     const updateData: UpdateTeamMemberRequest = {}
-    const permissionSetChanged = conjuntoCambio
+    const permissionSetChanged = conjuntoTocado
 
     if (data.role !== teamMember.role) {
       updateData.role = data.role
@@ -278,7 +279,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
             onValueChange={value => {
               if (!value) return // el selector manda '' solo cuando su valor no está en la lista: no es una elección (Codex D5 r3 #1)
               const elegido = value === '_none' ? null : value
-              setBorrador(elegido === guardado ? undefined : elegido) // volver a lo guardado deja de ser un cambio (r3 #2)
+              setBorrador(elegido)
             }}
           >
             <SelectTrigger>
@@ -362,7 +363,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       <div className="flex justify-end space-x-3">
         <Button
           type="submit"
-          disabled={(!isDirty && !conjuntoCambio) || updateMutation.isPending || assignPermissionSetMutation.isPending}
+          disabled={(!isDirty && !conjuntoTocado) || updateMutation.isPending || assignPermissionSetMutation.isPending}
           className="min-w-[120px]"
         >
           {updateMutation.isPending || assignPermissionSetMutation.isPending ? (

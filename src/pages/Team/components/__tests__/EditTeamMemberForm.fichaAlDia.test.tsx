@@ -113,13 +113,29 @@ describe('Editar miembro: el conjunto sólo se manda si se tocó (D5)', () => {
     expect(guardar()).toBeDisabled()
   })
 
-  it('si la persona cambia y luego vuelve a lo guardado, una recarga sí se ve y «Guardar» sigue apagado (r3 #2)', async () => {
-    const { recargar } = montar()
+  it('si la persona cambia y vuelve a lo guardado, se queda con su elección aunque la ficha cambie y «Guardar» manda eso (r3 #2)', async () => {
+    const { recargar, onSuccess } = montar()
     await userEvent.selectOptions(selectorDeConjunto(), 'ps2')
     await userEvent.selectOptions(selectorDeConjunto(), 'ps1')
     recargar({ ...miembro, permissionSetId: null, permissionSetName: null })
-    await waitFor(() => expect(selectorDeConjunto().value).toBe('_none'))
-    expect(guardar()).toBeDisabled()
+    await waitFor(() => expect(selectorDeConjunto().value).toBe('ps1'))
+    await userEvent.click(guardar())
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    expect(m.asignar).toHaveBeenLastCalledWith('v1', 's1', 'ps1')
+  })
+
+  it('tras un guardado parcial, volver a elegir lo que dice la ficha atrasada sí se manda (r7)', async () => {
+    m.actualizar.mockRejectedValueOnce({ response: { data: { message: 'no' } } })
+    const { onSuccess } = montar() // la ficha sigue diciendo «Caja» (no se recarga en esta prueba)
+    await userEvent.selectOptions(selectorDeConjunto(), '_none')
+    await userEvent.type(document.querySelector('#pin') as HTMLInputElement, '1234')
+    await userEvent.click(guardar())
+    await waitFor(() => expect(m.actualizar).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(selectorDeConjunto()).toBeEnabled())
+    await userEvent.selectOptions(selectorDeConjunto(), 'ps1')
+    await userEvent.click(guardar())
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    expect(m.asignar).toHaveBeenLastCalledWith('v1', 's1', 'ps1')
   })
 
   it('si el conjunto se guardó y el PIN falla, la ficha y la lista se recargan igual (r3 #3)', async () => {
