@@ -26,6 +26,7 @@ import { nivelDeLaLista, type NivelDeLaLista } from '@/lib/permissions/nivelesDe
 
 import PermissionEditorModal from './components/PermissionEditorModal'
 import PermissionSetEditorModal from './components/PermissionSetEditorModal'
+import { textoDelCercano } from '@/lib/permissions/nivelesDePermisos'
 import { includesNormalized } from '@/lib/utils'
 
 /** El nivel de un puesto, con las MISMAS casillas que ve el editor (`permisosAbiertos`); sin ellas (servidor viejo) no se dice. */
@@ -40,11 +41,7 @@ function etiquetaDelNivel(
   if (n.nivel !== 'personalizado') return { texto: t(`rolePermissions.niveles.${n.nivel}.nombre`) }
   return {
     texto: t('rolePermissions.niveles.personalizado').replace(/\.$/, ''),
-    cercano: t('rolePermissions.niveles.cercano', {
-      nivel: t(`rolePermissions.niveles.${n.cercano}.nombre`),
-      sobran: n.sobran,
-      faltan: n.faltan,
-    }),
+    cercano: textoDelCercano(t, n),
   }
 }
 

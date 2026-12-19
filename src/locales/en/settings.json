@@ -68,7 +68,12 @@
         "ejemplos": "Examples: owners, partners, administrators"
       },
       "personalizado": "Custom.",
-      "cercano": "Close to {{nivel}}: {{sobran}} extra and {{faltan}} missing.",
+      "cercano": "Close to {{nivel}}: {{diferencia}}.",
+      "cercanoAmbos": "Close to {{nivel}}: {{sobran}} and {{faltan}}.",
+      "sobran_one": "{{count}} extra permission",
+      "sobran_other": "{{count}} extra permissions",
+      "faltan_one": "{{count}} missing permission",
+      "faltan_other": "{{count}} missing permissions",
       "motivoPropio": "You can't change the level of your own role: some permissions are protected. Adjust individual checkboxes.",
       "motivoSoloLectura": "This role isn't edited by checkboxes.",
       "motivoAviso": "Resolve the notice above first.",
