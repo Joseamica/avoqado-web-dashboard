@@ -148,9 +148,7 @@ describe('Roles y permisos — niveles', () => {
   it('lo que no es ningún nivel sale «Personalizado» y dice a cuál se parece', async () => {
     h.getAll.mockResolvedValue(puesto([...nivelesDeFabrica('basico'), 'payments:refund', 'payments:read']))
     renderEditor()
-    expect(await screen.findByTestId('nivel-personalizado', {}, ESPERA)).toHaveTextContent(
-      /Personalizado\..*Básico: le sobran 1 casillas y le faltan 0/,
-    )
+    expect(await screen.findByTestId('nivel-personalizado', {}, ESPERA)).toHaveTextContent(/Personalizado\..*Básico: le sobra 1 casilla\.$/)
   })
 
   it('subir a Ampliado marca las casillas al momento, dice el dinero que se prendió y guarda lo que se ve', async () => {

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
-import { NIVELES, type NivelDeLaLista, type NivelDePermisos } from '@/lib/permissions/nivelesDePermisos'
+import { NIVELES, textoDelCercano, type NivelDeLaLista, type NivelDePermisos } from '@/lib/permissions/nivelesDePermisos'
 
 /**
  * Elegir un nivel (Básico · Ampliado · Completo) para un puesto, como el «Nivel de permiso» de Square. Un nivel sólo marca una
@@ -78,12 +78,7 @@ export function NivelDelPuesto({
       )}
       {actual.nivel === 'personalizado' && (
         <p className="text-xs text-foreground" data-testid="nivel-personalizado">
-          <span className="font-semibold">{t('rolePermissions.niveles.personalizado')}</span>{' '}
-          {t('rolePermissions.niveles.cercano', {
-            nivel: t(`rolePermissions.niveles.${actual.cercano}.nombre`),
-            sobran: actual.sobran,
-            faltan: actual.faltan,
-          })}
+          <span className="font-semibold">{t('rolePermissions.niveles.personalizado')}</span> {textoDelCercano(t, actual)}
         </p>
       )}
       {motivoApagado && <p className="text-xs text-muted-foreground">{motivoApagado}</p>}
