@@ -358,11 +358,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       <div className="flex justify-end space-x-3">
         <Button
           type="submit"
-          disabled={
-            (!isDirty && !conjuntoCambio) ||
-            updateMutation.isPending ||
-            assignPermissionSetMutation.isPending
-          }
+          disabled={(!isDirty && !conjuntoCambio) || updateMutation.isPending || assignPermissionSetMutation.isPending}
           className="min-w-[120px]"
         >
           {updateMutation.isPending || assignPermissionSetMutation.isPending ? (
