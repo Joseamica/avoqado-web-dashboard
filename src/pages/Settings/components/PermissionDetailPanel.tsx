@@ -205,6 +205,7 @@ function PermissionGroupSection({
   onChange,
   isExpanded,
   onToggleExpand,
+  onTocarDentro,
   t,
 }: {
   group: PermissionGroup
@@ -216,6 +217,8 @@ function PermissionGroupSection({
   onChange: (permission: string, enabled: boolean) => void
   isExpanded: boolean
   onToggleExpand: () => void
+  /** Se tocó una casilla del grupo: se queda abierto aunque se apague la última (si no, el teclado pierde su lugar; Codex r2 #2). */
+  onTocarDentro: () => void
   t: (key: string, options?: { defaultValue?: string; group?: string }) => string
 }) {
   const dep = useDependenciasDelEditor()
@@ -301,7 +304,7 @@ function PermissionGroupSection({
 
       {/* Expanded children */}
       {isExpanded && (
-        <div className="ml-6 border-l border-border/50 pl-1">
+        <div className="ml-6 border-l border-border/50 pl-1" onClickCapture={onTocarDentro}>
           {groupDescription && <p className="text-xs text-muted-foreground/70 py-1.5 px-1 leading-relaxed">{groupDescription}</p>}
           {(madre ? [madre, ...group.children] : group.children).map(permission => {
             const isEnabled = selectedPermissions.has(permission)
@@ -389,6 +392,11 @@ export function PermissionDetailPanel({
       return all.some(p => selectedPermissions.has(p))
     },
     [expandOverrides, selectedPermissions],
+  )
+
+  const dejarAbierto = useCallback(
+    (group: PermissionGroup) => setExpandOverrides(prev => (group.id in prev ? prev : { ...prev, [group.id]: true })),
+    [],
   )
 
   const toggleGroupExpand = useCallback(
@@ -521,6 +529,7 @@ export function PermissionDetailPanel({
                   onChange={onChange}
                   isExpanded={isGroupExpanded(group)}
                   onToggleExpand={() => toggleGroupExpand(group)}
+                  onTocarDentro={() => dejarAbierto(group)}
                   t={t}
                 />
               ))}

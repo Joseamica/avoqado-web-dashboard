@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from '@/i18n'
@@ -98,6 +99,34 @@ describe('Casilla «Enviar comandos remotos» propia (hz:ca1aa9d3:D2)', () => {
     abrir.focus()
     await userEvent.keyboard('{Enter}')
     expect(screen.getByRole('checkbox', { name: /^Enviar comandos remotos/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Comandos remotos/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('apagar la última casilla prendida del grupo no lo cierra: el teclado no pierde su lugar (Codex r2 #2)', async () => {
+    function ConEstado() {
+      const [seleccion, setSeleccion] = useState(new Set(['tpv:read', 'tpv:command']))
+      return (
+        <PermissionDetailPanel
+          categoryKey="TPV"
+          selectedPermissions={seleccion}
+          defaultPermissions={[]}
+          onChange={(p, prender) =>
+            setSeleccion(prev => {
+              const s = new Set(prev)
+              if (prender) s.add(p)
+              else s.delete(p)
+              return s
+            })
+          }
+        />
+      )
+    }
+    render(<ConEstado />)
+    const casilla = screen.getByRole('checkbox', { name: /^Enviar comandos remotos/ })
+    casilla.focus()
+    await userEvent.keyboard(' ')
+    expect(screen.getByRole('checkbox', { name: /^Enviar comandos remotos/ })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /^Enviar comandos remotos/ })).toHaveFocus()
     expect(screen.getByRole('button', { name: /Comandos remotos/ })).toHaveAttribute('aria-expanded', 'true')
   })
 })
