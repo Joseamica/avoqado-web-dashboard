@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { getOrganizationVenues } from '@/services/organization.service'
 import {
   assignOrgTerminalMerchants,
@@ -409,7 +410,7 @@ export default function OrganizationTerminals() {
     confirmAction(
       'Actualizar TPV',
       `Se le pedirá a "${terminal.name}" actualizar a la versión ${versionName}. El operador deberá autorizar la instalación en la terminal.`,
-      () => commandMutation.mutate({ terminalId: terminal.id, command: 'REQUEST_UPDATE', versionCode }),
+      () => enviarComando({ terminalId: terminal.id, command: 'REQUEST_UPDATE', versionCode }),
     )
   }
 
@@ -441,6 +442,12 @@ export default function OrganizationTerminals() {
     }
   }
 
+  // hz:cf054374:D1: un doble clic en el botón de la ventana de confirmar mandaba la orden DOS veces (la ventana se desvanece con
+  // el botón vivo y `isPending` llega tarde). El candado síncrono deja pasar sólo el primero; el error lo avisa `onError`.
+  const unaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
+  const enviarComando = (variables: { terminalId: string; command: OrgTerminalCommand; versionCode?: number }) =>
+    void unaVez(() => commandMutation.mutateAsync(variables)).catch(() => undefined)
+
   const confirmAction = (title: string, description: string, action: () => void, variant?: 'destructive' | 'default') => {
     setConfirmDialog({ open: true, title, description, action, variant })
   }
@@ -463,11 +470,11 @@ export default function OrganizationTerminals() {
           defaultValue: `¿Enviar ${command} a ${terminal.name}?`,
           name: terminal.name,
         }),
-        () => commandMutation.mutate({ terminalId: terminal.id, command }),
+        () => enviarComando({ terminalId: terminal.id, command }),
         dangerous.includes(command) ? 'destructive' : 'default',
       )
     } else {
-      commandMutation.mutate({ terminalId: terminal.id, command })
+      enviarComando({ terminalId: terminal.id, command })
     }
   }
 
