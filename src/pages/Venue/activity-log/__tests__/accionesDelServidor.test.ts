@@ -69,4 +69,19 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     expect(b.detailKeys.covers).toBe('Comensales')
     expect((en as unknown as Bitacora).activityLog.detailKeys.covers).toEqual(expect.stringMatching(/\S/))
   })
+
+  it('hz:ca1aa9d3:D1: las órdenes a terminales se leen en llano (orden, programado, geovalla)', () => {
+    type ConValores = {
+      activityLog: Bitacora['activityLog'] & { detailValues: Record<string, Record<string, string>>; entities: Record<string, string> }
+    }
+    for (const bundle of [es, en]) {
+      const b = (bundle as unknown as ConValores).activityLog
+      // `COMMAND_SENT` guarda `data: { command }` (y `bulk` en un lote); el alta de una geovalla, `triggerType`.
+      for (const k of ['command', 'bulk', 'radiusMeters', 'triggerType']) expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
+      for (const e of ['ScheduledCommand', 'GeofenceRule']) expect(b.entities[e]).toEqual(expect.stringMatching(/\S/))
+      for (const c of ['LOCK', 'UNLOCK', 'RESTART', 'FACTORY_RESET']) expect(b.detailValues.command[c]).toEqual(expect.stringMatching(/\S/))
+      expect(b.detailValues.triggerType.EXIT).toEqual(expect.stringMatching(/\S/))
+    }
+    expect((es as unknown as ConValores).activityLog.detailValues.command.LOCK).toBe('Bloquear')
+  })
 })
