@@ -10,7 +10,8 @@ describe('Editor de puestos: nombres y textos', () => {
     await i18n.changeLanguage('es')
   })
 
-  it('la casilla madre «Enviar comandos remotos» tiene nombre para el lector de pantalla', () => {
+  // Desde hz:ca1aa9d3:D2 la cabecera es el título «Comandos remotos» y el permiso madre tiene su propia casilla: las dos se anuncian.
+  it('la cabecera «Comandos remotos» y la casilla «Enviar comandos remotos» tienen nombre para el lector de pantalla', () => {
     render(
       <PermissionDetailPanel
         categoryKey="TPV"
@@ -19,7 +20,8 @@ describe('Editor de puestos: nombres y textos', () => {
         onChange={() => {}}
       />,
     )
-    expect(screen.getByRole('checkbox', { name: 'Enviar comandos remotos' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Comandos remotos' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /^Enviar comandos remotos/ })).toBeInTheDocument()
   })
 
   it('dice «le sobra 1 casilla» en singular y calla lo que está en cero', () => {
