@@ -77,8 +77,9 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     for (const bundle of [es, en]) {
       const b = (bundle as unknown as ConValores).activityLog
       // `COMMAND_SENT` guarda `data: { command }` (y `bulk` en un lote); el alta de una geovalla, `triggerType`.
-      for (const k of ['command', 'bulk', 'radiusMeters', 'triggerType']) expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
-      for (const e of ['ScheduledCommand', 'GeofenceRule']) expect(b.entities[e]).toEqual(expect.stringMatching(/\S/))
+      for (const k of ['command', 'bulk', 'radiusMeters', 'triggerType', 'reason', 'name']) expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
+      // hz:cf054374:D3: cancelar un lote queda sobre la operación; cancelar guarda `reason` y editar/borrar, `name`.
+      for (const e of ['ScheduledCommand', 'GeofenceRule', 'BulkCommandOperation']) expect(b.entities[e]).toEqual(expect.stringMatching(/\S/))
       for (const c of ['LOCK', 'UNLOCK', 'RESTART', 'FACTORY_RESET']) expect(b.detailValues.command[c]).toEqual(expect.stringMatching(/\S/))
       // Todos los valores que acepta el SERVIDOR (TpvCommandType y GeofenceTriggerType).
       for (const c of [
