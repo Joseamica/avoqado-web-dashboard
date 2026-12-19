@@ -205,6 +205,7 @@ function PermissionGroupSection({
   onChange,
   isExpanded,
   onToggleExpand,
+  onTocarDentro,
   t,
 }: {
   group: PermissionGroup
@@ -216,7 +217,9 @@ function PermissionGroupSection({
   onChange: (permission: string, enabled: boolean) => void
   isExpanded: boolean
   onToggleExpand: () => void
-  t: (key: string, options?: { defaultValue?: string }) => string
+  /** Se tocó una casilla del grupo: se queda abierto aunque se apague la última (si no, el teclado pierde su lugar; Codex r2 #2). */
+  onTocarDentro: () => void
+  t: (key: string, options?: { defaultValue?: string; group?: string }) => string
 }) {
   const dep = useDependenciasDelEditor()
   const allGroupPermissions = group.parentPermission ? [group.parentPermission, ...group.children] : group.children
@@ -226,8 +229,13 @@ function PermissionGroupSection({
   const allEnabled = enabledCount === totalCount
   const someEnabled = enabledCount > 0 && !allEnabled
 
-  const groupLabel = formatPermissionLabel(group.id, t)
-  const groupDescription = getPermissionDescription(group.id, t)
+  // Si el grupo lleva su permiso madre (`tpv:command`), ése va como casilla propia y la cabecera es sólo el título del grupo:
+  // cada comando basta solo desde hz:30cef9bc:D2, y la cabecera-permiso no dejaba prender o apagar sólo la madre (hz:ca1aa9d3:D2).
+  // El título va aunque una búsqueda esconda la madre: si no, la cabecera volvía a decir «Enviar comandos remotos» (Codex r1 #1).
+  const madre = group.parentPermission
+  const tituloPropio = t(`rolePermissions.groupTitles.${group.id.replace(/:/g, '_')}`, { defaultValue: '' })
+  const groupLabel = tituloPropio || formatPermissionLabel(group.id, t)
+  const groupDescription = tituloPropio ? '' : getPermissionDescription(group.id, t)
 
   const checkedState: boolean | 'indeterminate' = allEnabled ? true : someEnabled ? 'indeterminate' : false
 
@@ -260,9 +268,18 @@ function PermissionGroupSection({
         className={cn('flex items-start gap-2 py-2.5 px-1 rounded-lg transition-colors cursor-pointer', 'hover:bg-accent/40')}
         onClick={onToggleExpand}
       >
-        <ChevronDown
-          className={cn('h-4 w-4 mt-1 flex-shrink-0 text-muted-foreground transition-transform duration-200', !isExpanded && '-rotate-90')}
-        />
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          aria-label={t(isExpanded ? 'rolePermissions.collapseGroup' : 'rolePermissions.expandGroup', { group: groupLabel })}
+          onClick={e => {
+            e.stopPropagation()
+            onToggleExpand()
+          }}
+          className="flex-shrink-0 mt-1 cursor-pointer rounded"
+        >
+          <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition-transform duration-200', !isExpanded && '-rotate-90')} />
+        </button>
         <div onClick={handleToggleAll} className="flex-shrink-0 mt-0.5">
           <Checkbox
             checked={checkedState}
@@ -287,9 +304,9 @@ function PermissionGroupSection({
 
       {/* Expanded children */}
       {isExpanded && (
-        <div className="ml-6 border-l border-border/50 pl-1">
+        <div className="ml-6 border-l border-border/50 pl-1" onClickCapture={onTocarDentro}>
           {groupDescription && <p className="text-xs text-muted-foreground/70 py-1.5 px-1 leading-relaxed">{groupDescription}</p>}
-          {group.children.map(permission => {
+          {(madre ? [madre, ...group.children] : group.children).map(permission => {
             const isEnabled = selectedPermissions.has(permission)
             const isCritical = isOwnRole && CRITICAL_PERMISSIONS.includes(permission)
             return (
@@ -375,6 +392,11 @@ export function PermissionDetailPanel({
       return all.some(p => selectedPermissions.has(p))
     },
     [expandOverrides, selectedPermissions],
+  )
+
+  const dejarAbierto = useCallback(
+    (group: PermissionGroup) => setExpandOverrides(prev => (group.id in prev ? prev : { ...prev, [group.id]: true })),
+    [],
   )
 
   const toggleGroupExpand = useCallback(
@@ -507,6 +529,7 @@ export function PermissionDetailPanel({
                   onChange={onChange}
                   isExpanded={isGroupExpanded(group)}
                   onToggleExpand={() => toggleGroupExpand(group)}
+                  onTocarDentro={() => dejarAbierto(group)}
                   t={t}
                 />
               ))}

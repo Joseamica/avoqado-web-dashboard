@@ -454,6 +454,11 @@
       "pay-later": "Pagar Después",
       "pay-later-aging": "Antigüedad Pagar Después"
     },
+    "expandGroup": "Mostrar los permisos de «{{group}}»",
+    "collapseGroup": "Ocultar los permisos de «{{group}}»",
+    "groupTitles": {
+      "tpv_command": "Comandos remotos"
+    },
     "permissionLabels": {
       "home_read": "Ver panel de inicio",
       "staffpay_read": "Ver pago al personal",
