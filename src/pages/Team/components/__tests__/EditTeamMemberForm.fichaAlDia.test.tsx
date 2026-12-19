@@ -150,6 +150,29 @@ describe('Editar miembro: el conjunto sólo se manda si se tocó (D5)', () => {
     expect(m.asignar).toHaveBeenCalledTimes(1)
   })
 
+  it('tras un guardado parcial, el selector enseña lo que se guardó aunque la ficha no se haya recargado (r5)', async () => {
+    m.actualizar.mockRejectedValue({ response: { data: { message: 'no' } } })
+    montar()
+    await userEvent.selectOptions(selectorDeConjunto(), '_none')
+    await userEvent.type(document.querySelector('#pin') as HTMLInputElement, '1234')
+    await userEvent.click(guardar())
+    await waitFor(() => expect(m.actualizar).toHaveBeenCalled())
+    expect(selectorDeConjunto().value).toBe('_none') // la ficha sigue diciendo «Caja»: lo guardado gana
+  })
+
+  it('lo que la persona elige mientras dice «Guardando…» no se pierde (r5)', async () => {
+    let terminar: (v: unknown) => void = () => {}
+    m.asignar.mockReturnValueOnce(new Promise(res => (terminar = res)))
+    montar()
+    await userEvent.selectOptions(selectorDeConjunto(), '_none')
+    await userEvent.click(guardar())
+    await waitFor(() => expect(m.asignar).toHaveBeenCalledTimes(1))
+    await userEvent.selectOptions(selectorDeConjunto(), 'ps2')
+    terminar({ success: true, data: { permissionSetId: null, permissionSetName: null } })
+    await waitFor(() => expect(guardar()).toBeEnabled())
+    expect(selectorDeConjunto().value).toBe('ps2')
+  })
+
   it('si guardar el conjunto falla, no sigue con el resto ni deja un error sin atender', async () => {
     m.asignar.mockRejectedValue({ response: { data: { message: 'no' } } })
     const { onSuccess } = montar()

@@ -75,15 +75,15 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const [showPin, setShowPin] = useState(false)
   const [selectedRole, setSelectedRole] = useState<StaffRole>(teamMember.role)
   const [isActive, setIsActive] = useState(teamMember.active)
-  const [selectedPermissionSetId, setSelectedPermissionSetId] = useState<string | null>(teamMember.permissionSetId ?? null)
-  // El conjunto sólo se manda si la persona lo tocó. Mientras no lo toque, sigue a lo guardado: si la ficha se recarga (justo
-  // después de guardar, o porque otra pestaña lo cambió), el selector enseña lo nuevo y no se devuelve lo de antes (hz:30cef9bc:D5,
-  // Codex r1 #1 y r2 #1).
-  const [conjuntoTocado, setConjuntoTocado] = useState(false)
-  useEffect(() => {
-    if (!conjuntoTocado) setSelectedPermissionSetId(teamMember.permissionSetId ?? null)
-  }, [teamMember.permissionSetId, conjuntoTocado])
-  const conjuntoCambio = conjuntoTocado && selectedPermissionSetId !== (teamMember.permissionSetId ?? null)
+  // El conjunto, en dos piezas (hz:30cef9bc:D5, Codex r1–r5): lo GUARDADO (lo último que dijo el servidor: lo que este formulario
+  // acaba de guardar o, si no, la ficha) y el BORRADOR (lo que la persona eligió y no se ha guardado; undefined = no lo tocó).
+  // Sólo el borrador se manda, así una ficha que cambia (recarga, otra pestaña) nunca devuelve lo de antes.
+  const [borrador, setBorrador] = useState<string | null | undefined>(undefined)
+  const [confirmado, setConfirmado] = useState<string | null | undefined>(undefined)
+  useEffect(() => setConfirmado(undefined), [teamMember.permissionSetId]) // la ficha trae algo más nuevo
+  const guardado = confirmado !== undefined ? confirmado : (teamMember.permissionSetId ?? null)
+  const selectedPermissionSetId = borrador !== undefined ? borrador : guardado
+  const conjuntoCambio = borrador !== undefined && borrador !== guardado
 
   // Fetch permission sets for the venue
   const { data: permissionSetsData } = usePermissionSets(venueId)
@@ -144,9 +144,11 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const queryClient = useQueryClient()
   const assignPermissionSetMutation = useMutation({
     mutationFn: (permissionSetId: string | null) => permissionSetService.assignToStaff(venueId, teamMember.id, permissionSetId),
-    onSuccess: () => {
-      // Ya quedó guardado: la ficha y la lista se recargan aunque lo que sigue (rol, PIN) falle (Codex D5 r3 #3)
-      setConjuntoTocado(false) // y deja de ser un cambio pendiente: el selector vuelve a seguir a lo guardado (r4)
+    onSuccess: (_res, enviado) => {
+      // Ya quedó guardado, aunque lo que sigue (rol, PIN) falle: es lo guardado y deja de ser borrador, salvo que la persona haya
+      // elegido otro mientras guardaba (r4, r5). La ficha y la lista se recargan (r3 #3).
+      setConfirmado(enviado)
+      setBorrador(b => (b === enviado ? undefined : b))
       queryClient.invalidateQueries({ queryKey: ['team-member', venueId, teamMember.id] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
@@ -279,8 +281,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
             onValueChange={value => {
               if (!value) return // el selector manda '' solo cuando su valor no está en la lista: no es una elección (Codex D5 r3 #1)
               const elegido = value === '_none' ? null : value
-              setConjuntoTocado(elegido !== (teamMember.permissionSetId ?? null)) // volver a lo guardado deja de ser un cambio (r3 #2)
-              setSelectedPermissionSetId(elegido)
+              setBorrador(elegido === guardado ? undefined : elegido) // volver a lo guardado deja de ser un cambio (r3 #2)
             }}
           >
             <SelectTrigger>
