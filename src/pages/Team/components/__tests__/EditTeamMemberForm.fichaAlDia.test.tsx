@@ -135,19 +135,18 @@ describe('Editar miembro: el conjunto sólo se manda si se tocó (D5)', () => {
     expect(onSuccess).not.toHaveBeenCalled()
   })
 
-  it('tras un guardado parcial, el conjunto ya guardado deja de estar pendiente y sigue a la ficha (r4)', async () => {
+  it('tras un guardado parcial, el selector sigue con lo que eligió la persona aunque la ficha cambie; reintentar lo vuelve a mandar (r4, r6)', async () => {
     m.actualizar.mockRejectedValueOnce({ response: { data: { message: 'no' } } })
     const { recargar, onSuccess } = montar()
     await userEvent.selectOptions(selectorDeConjunto(), '_none')
     await userEvent.type(document.querySelector('#pin') as HTMLInputElement, '1234')
     await userEvent.click(guardar())
     await waitFor(() => expect(m.actualizar).toHaveBeenCalledTimes(1))
-    recargar({ ...miembro, permissionSetId: null, permissionSetName: null })
     recargar({ ...miembro, permissionSetId: 'ps2', permissionSetName: 'Masivos' }) // otra pestaña le da otro
-    await waitFor(() => expect(selectorDeConjunto().value).toBe('ps2'))
-    await userEvent.click(guardar()) // reintenta sólo el PIN
+    await waitFor(() => expect(selectorDeConjunto().value).toBe('_none')) // lo que ve es lo que se manda
+    await userEvent.click(guardar())
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
-    expect(m.asignar).toHaveBeenCalledTimes(1)
+    expect(m.asignar).toHaveBeenLastCalledWith('v1', 's1', null)
   })
 
   it('tras un guardado parcial, el selector enseña lo que se guardó aunque la ficha no se haya recargado (r5)', async () => {
@@ -160,17 +159,15 @@ describe('Editar miembro: el conjunto sólo se manda si se tocó (D5)', () => {
     expect(selectorDeConjunto().value).toBe('_none') // la ficha sigue diciendo «Caja»: lo guardado gana
   })
 
-  it('lo que la persona elige mientras dice «Guardando…» no se pierde (r5)', async () => {
+  it('mientras dice «Guardando…» el selector no deja elegir otro (r5, r6)', async () => {
     let terminar: (v: unknown) => void = () => {}
     m.asignar.mockReturnValueOnce(new Promise(res => (terminar = res)))
     montar()
     await userEvent.selectOptions(selectorDeConjunto(), '_none')
     await userEvent.click(guardar())
-    await waitFor(() => expect(m.asignar).toHaveBeenCalledTimes(1))
-    await userEvent.selectOptions(selectorDeConjunto(), 'ps2')
+    await waitFor(() => expect(selectorDeConjunto()).toBeDisabled())
     terminar({ success: true, data: { permissionSetId: null, permissionSetName: null } })
-    await waitFor(() => expect(guardar()).toBeEnabled())
-    expect(selectorDeConjunto().value).toBe('ps2')
+    await waitFor(() => expect(selectorDeConjunto()).toBeEnabled())
   })
 
   it('si guardar el conjunto falla, no sigue con el resto ni deja un error sin atender', async () => {

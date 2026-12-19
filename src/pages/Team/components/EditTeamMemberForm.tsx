@@ -75,13 +75,12 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const [showPin, setShowPin] = useState(false)
   const [selectedRole, setSelectedRole] = useState<StaffRole>(teamMember.role)
   const [isActive, setIsActive] = useState(teamMember.active)
-  // El conjunto, en dos piezas (hz:30cef9bc:D5, Codex r1–r5): lo GUARDADO (lo último que dijo el servidor: lo que este formulario
-  // acaba de guardar o, si no, la ficha) y el BORRADOR (lo que la persona eligió y no se ha guardado; undefined = no lo tocó).
-  // Sólo el borrador se manda, así una ficha que cambia (recarga, otra pestaña) nunca devuelve lo de antes.
+  // El conjunto (hz:30cef9bc:D5, Codex r1–r6): lo GUARDADO es la ficha y el BORRADOR lo que la persona eligió en este formulario
+  // (undefined = no lo tocó). Sólo el borrador se manda y se ve encima de la ficha: una ficha que cambia (recarga, otra pestaña)
+  // nunca devuelve lo de antes. El borrador vive hasta que el formulario se cierra; reenviarlo es inofensivo (el servidor sólo
+  // anota un cambio real).
   const [borrador, setBorrador] = useState<string | null | undefined>(undefined)
-  const [confirmado, setConfirmado] = useState<string | null | undefined>(undefined)
-  useEffect(() => setConfirmado(undefined), [teamMember.permissionSetId]) // la ficha trae algo más nuevo
-  const guardado = confirmado !== undefined ? confirmado : (teamMember.permissionSetId ?? null)
+  const guardado = teamMember.permissionSetId ?? null
   const selectedPermissionSetId = borrador !== undefined ? borrador : guardado
   const conjuntoCambio = borrador !== undefined && borrador !== guardado
 
@@ -144,11 +143,8 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const queryClient = useQueryClient()
   const assignPermissionSetMutation = useMutation({
     mutationFn: (permissionSetId: string | null) => permissionSetService.assignToStaff(venueId, teamMember.id, permissionSetId),
-    onSuccess: (_res, enviado) => {
-      // Ya quedó guardado, aunque lo que sigue (rol, PIN) falle: es lo guardado y deja de ser borrador, salvo que la persona haya
-      // elegido otro mientras guardaba (r4, r5). La ficha y la lista se recargan (r3 #3).
-      setConfirmado(enviado)
-      setBorrador(b => (b === enviado ? undefined : b))
+    onSuccess: () => {
+      // Ya quedó guardado: la ficha y la lista se recargan aunque lo que sigue (rol, PIN) falle (r3 #3)
       queryClient.invalidateQueries({ queryKey: ['team-member', venueId, teamMember.id] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
@@ -277,6 +273,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
             {t('edit.permissionSet')}
           </Label>
           <Select
+            disabled={updateMutation.isPending || assignPermissionSetMutation.isPending} // nada se elige a media guardada (r5, r6)
             value={selectedPermissionSetId ?? '_none'}
             onValueChange={value => {
               if (!value) return // el selector manda '' solo cuando su valor no está en la lista: no es una elección (Codex D5 r3 #1)
