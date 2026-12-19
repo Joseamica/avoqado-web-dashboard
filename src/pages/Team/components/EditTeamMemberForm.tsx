@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -75,7 +75,15 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const [showPin, setShowPin] = useState(false)
   const [selectedRole, setSelectedRole] = useState<StaffRole>(teamMember.role)
   const [isActive, setIsActive] = useState(teamMember.active)
-  const [selectedPermissionSetId, setSelectedPermissionSetId] = useState<string | null>(teamMember.permissionSetId)
+  // El conjunto (hz:30cef9bc:D5, Codex r1–r7): lo GUARDADO es la ficha y el BORRADOR lo que la persona eligió en este formulario
+  // (undefined = no lo tocó). Se ve el borrador encima de la ficha y, si lo tocó, se manda tal cual, sin compararlo con una ficha
+  // que puede ir atrasada: así una ficha que cambia nunca devuelve lo de antes. Vive hasta cerrar el formulario; reenviarlo es
+  // inofensivo (el servidor sólo anota en la Bitácora un cambio real).
+  const [borrador, setBorrador] = useState<string | null | undefined>(undefined)
+  const guardado = teamMember.permissionSetId ?? null
+  const selectedPermissionSetId = borrador !== undefined ? borrador : guardado
+  const conjuntoTocado = borrador !== undefined
+  const conjuntoCambio = conjuntoTocado && borrador !== guardado // sólo para el aviso de que cambia los permisos
 
   // Fetch permission sets for the venue
   const { data: permissionSetsData } = usePermissionSets(venueId)
@@ -133,10 +141,13 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
     },
   })
 
+  const queryClient = useQueryClient()
   const assignPermissionSetMutation = useMutation({
     mutationFn: (permissionSetId: string | null) => permissionSetService.assignToStaff(venueId, teamMember.id, permissionSetId),
     onSuccess: () => {
-      // Handled in onSubmit combined flow
+      // Ya quedó guardado: la ficha y la lista se recargan aunque lo que sigue (rol, PIN) falle (r3 #3)
+      queryClient.invalidateQueries({ queryKey: ['team-member', venueId, teamMember.id] })
+      queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || tCommon('common.error')
@@ -150,7 +161,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
   const onSubmit = async (data: EditTeamMemberFormData) => {
     const updateData: UpdateTeamMemberRequest = {}
-    const permissionSetChanged = selectedPermissionSetId !== teamMember.permissionSetId
+    const permissionSetChanged = conjuntoTocado
 
     if (data.role !== teamMember.role) {
       updateData.role = data.role
@@ -177,7 +188,11 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
     // Assign permission set if changed
     if (permissionSetChanged) {
-      await assignPermissionSetMutation.mutateAsync(selectedPermissionSetId)
+      try {
+        await assignPermissionSetMutation.mutateAsync(selectedPermissionSetId)
+      } catch {
+        return // el aviso lo da su onError; no se sigue con el resto (Codex D5 r2 #4)
+      }
     }
 
     // Update role/active/pin if changed
@@ -259,8 +274,13 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
             {t('edit.permissionSet')}
           </Label>
           <Select
+            disabled={updateMutation.isPending || assignPermissionSetMutation.isPending} // nada se elige a media guardada (r5, r6)
             value={selectedPermissionSetId ?? '_none'}
-            onValueChange={value => setSelectedPermissionSetId(value === '_none' ? null : value)}
+            onValueChange={value => {
+              if (!value) return // el selector manda '' solo cuando su valor no está en la lista: no es una elección (Codex D5 r3 #1)
+              const elegido = value === '_none' ? null : value
+              setBorrador(elegido)
+            }}
           >
             <SelectTrigger>
               <SelectValue />
@@ -279,7 +299,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
               ))}
             </SelectContent>
           </Select>
-          {selectedPermissionSetId && selectedPermissionSetId !== teamMember.permissionSetId && (
+          {selectedPermissionSetId && conjuntoCambio && (
             <div className="w-full p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-md">
               <p className="text-sm text-amber-800 dark:text-amber-200">{t('edit.permissionSetOverride')}</p>
             </div>
@@ -343,11 +363,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
       <div className="flex justify-end space-x-3">
         <Button
           type="submit"
-          disabled={
-            (!isDirty && selectedPermissionSetId === teamMember.permissionSetId) ||
-            updateMutation.isPending ||
-            assignPermissionSetMutation.isPending
-          }
+          disabled={(!isDirty && !conjuntoTocado) || updateMutation.isPending || assignPermissionSetMutation.isPending}
           className="min-w-[120px]"
         >
           {updateMutation.isPending || assignPermissionSetMutation.isPending ? (
