@@ -1003,7 +1003,9 @@
       "OrganizationPricingStructure": "Tarifa del negocio",
       "SupportDataAcceptance": "Aviso de datos del soporte",
       "SupportDataUnlock": "Datos abiertos al soporte",
-      "SupportWhatsappLink": "WhatsApp del soporte"
+      "SupportWhatsappLink": "WhatsApp del soporte",
+      "ScheduledCommand": "Orden programada",
+      "GeofenceRule": "Geovalla"
     },
     "detailKeys": {
       "anterior": "Antes",
@@ -1186,7 +1188,11 @@
       "eventId": "Movimiento",
       "localId": "Llave del movimiento",
       "insertedCount": "Movimientos registrados",
-      "localIds": "Llaves de los movimientos"
+      "localIds": "Llaves de los movimientos",
+      "command": "Orden",
+      "bulk": "En lote",
+      "radiusMeters": "Radio (metros)",
+      "triggerType": "Cuándo se dispara"
     },
     "actions": {
       "ACCOUNTING_MAPPING_SEEDED": "Mapeo contable generado",
@@ -2327,7 +2333,9 @@
       "SUPPORT_DATA_UNLOCKED": "Datos del negocio abiertos al soporte por WhatsApp",
       "SUPPORT_WHATSAPP_LINKED": "WhatsApp ligado al soporte",
       "SUPPORT_WHATSAPP_UNLINKED": "WhatsApp desligado del soporte",
-      "VENUE_PRICING_SAVED": "Tarifa de la sucursal guardada"
+      "VENUE_PRICING_SAVED": "Tarifa de la sucursal guardada",
+      "TPV_SCHEDULED_COMMAND_CREATED": "Orden programada para las terminales",
+      "TPV_GEOFENCE_RULE_CREATED": "Geovalla creada"
     },
     "detailValues": {
       "previousStatus": {
@@ -2376,6 +2384,35 @@
       },
       "reason": {
         "No reason provided": "Sin razón"
+      },
+      "command": {
+        "LOCK": "Bloquear",
+        "UNLOCK": "Desbloquear",
+        "MAINTENANCE_MODE": "Modo mantenimiento",
+        "EXIT_MAINTENANCE": "Salir de mantenimiento",
+        "REACTIVATE": "Reactivar",
+        "REMOTE_ACTIVATE": "Activar a distancia",
+        "RESTART": "Reiniciar",
+        "SHUTDOWN": "Apagar",
+        "CLEAR_CACHE": "Limpiar caché",
+        "FORCE_UPDATE": "Actualizar sin preguntar",
+        "REQUEST_UPDATE": "Pedir actualizar",
+        "INSTALL_VERSION": "Instalar una versión",
+        "SYNC_DATA": "Sincronizar datos",
+        "FACTORY_RESET": "Borrar de fábrica",
+        "EXPORT_LOGS": "Exportar registros",
+        "UPDATE_CONFIG": "Actualizar configuración",
+        "REFRESH_MENU": "Actualizar menú",
+        "UPDATE_MERCHANT": "Cambiar comercio",
+        "FETCH_ANGELPAY_MERCHANTS": "Buscar comercios de AngelPay",
+        "SCHEDULE": "Orden programada",
+        "GEOFENCE_TRIGGER": "Geovalla",
+        "TIME_RULE": "Regla de horario"
+      },
+      "triggerType": {
+        "ENTER": "Al entrar a la zona",
+        "EXIT": "Al salir de la zona",
+        "DWELL": "Al permanecer en la zona"
       }
     }
   },
