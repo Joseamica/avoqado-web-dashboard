@@ -226,8 +226,13 @@ function PermissionGroupSection({
   const allEnabled = enabledCount === totalCount
   const someEnabled = enabledCount > 0 && !allEnabled
 
-  const groupLabel = formatPermissionLabel(group.id, t)
-  const groupDescription = getPermissionDescription(group.id, t)
+  // Si el grupo lleva su permiso madre (`tpv:command`), ése va como casilla propia y la cabecera es sólo el título del grupo:
+  // cada comando basta solo desde hz:30cef9bc:D2, y la cabecera-permiso no dejaba prender o apagar sólo la madre (hz:ca1aa9d3:D2).
+  const madre = group.parentPermission
+  const groupLabel = madre
+    ? t(`rolePermissions.groupTitles.${group.id.replace(/:/g, '_')}`, { defaultValue: formatPermissionLabel(group.id, t) })
+    : formatPermissionLabel(group.id, t)
+  const groupDescription = madre ? '' : getPermissionDescription(group.id, t)
 
   const checkedState: boolean | 'indeterminate' = allEnabled ? true : someEnabled ? 'indeterminate' : false
 
@@ -267,6 +272,7 @@ function PermissionGroupSection({
           <Checkbox
             checked={checkedState}
             disabled={disabled}
+            aria-label={groupLabel}
             className={cn(
               'h-5 w-5 rounded',
               (allEnabled || someEnabled) &&
@@ -288,7 +294,7 @@ function PermissionGroupSection({
       {isExpanded && (
         <div className="ml-6 border-l border-border/50 pl-1">
           {groupDescription && <p className="text-xs text-muted-foreground/70 py-1.5 px-1 leading-relaxed">{groupDescription}</p>}
-          {group.children.map(permission => {
+          {(madre ? [madre, ...group.children] : group.children).map(permission => {
             const isEnabled = selectedPermissions.has(permission)
             const isCritical = isOwnRole && CRITICAL_PERMISSIONS.includes(permission)
             return (

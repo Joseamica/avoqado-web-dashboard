@@ -444,6 +444,9 @@
       "pay-later": "Pay Later",
       "pay-later-aging": "Pay Later Aging"
     },
+    "groupTitles": {
+      "tpv_command": "Remote commands"
+    },
     "permissionLabels": {
       "home_read": "View home dashboard",
       "staffpay_read": "View staff pay",
