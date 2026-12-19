@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -141,10 +141,13 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
     },
   })
 
+  const queryClient = useQueryClient()
   const assignPermissionSetMutation = useMutation({
     mutationFn: (permissionSetId: string | null) => permissionSetService.assignToStaff(venueId, teamMember.id, permissionSetId),
     onSuccess: () => {
-      // Handled in onSubmit combined flow
+      // Ya quedó guardado: la ficha y la lista se recargan aunque lo que sigue (rol, PIN) falle (Codex D5 r3 #3)
+      queryClient.invalidateQueries({ queryKey: ['team-member', venueId, teamMember.id] })
+      queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || tCommon('common.error')
@@ -273,8 +276,10 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
           <Select
             value={selectedPermissionSetId ?? '_none'}
             onValueChange={value => {
-              setConjuntoTocado(true)
-              setSelectedPermissionSetId(value === '_none' ? null : value)
+              if (!value) return // el selector manda '' solo cuando su valor no está en la lista: no es una elección (Codex D5 r3 #1)
+              const elegido = value === '_none' ? null : value
+              setConjuntoTocado(elegido !== (teamMember.permissionSetId ?? null)) // volver a lo guardado deja de ser un cambio (r3 #2)
+              setSelectedPermissionSetId(elegido)
             }}
           >
             <SelectTrigger>

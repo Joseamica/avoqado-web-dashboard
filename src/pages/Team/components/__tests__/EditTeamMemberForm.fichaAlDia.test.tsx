@@ -59,7 +59,7 @@ function montar(inicial = miembro) {
     </QueryClientProvider>
   )
   const r = render(arbol(inicial))
-  return { onSuccess, recargar: (tm: any) => r.rerender(arbol(tm)) }
+  return { qc, onSuccess, recargar: (tm: any) => r.rerender(arbol(tm)) }
 }
 const guardar = () => screen.getByRole('button', { name: /edit.saveChanges/ })
 const selectorDeConjunto = () => screen.getAllByRole('combobox')[1] as HTMLSelectElement
@@ -104,6 +104,35 @@ describe('Editar miembro: el conjunto sólo se manda si se tocó (D5)', () => {
     recargar({ ...miembro, permissionSetId: null, permissionSetName: null })
     await waitFor(() => expect(selectorDeConjunto().value).toBe('ps2'))
     expect(guardar()).toBeEnabled()
+  })
+
+  it('un aviso vacío del selector (su valor no está en la lista) no cuenta como elección (r3 #1)', async () => {
+    montar()
+    await userEvent.selectOptions(selectorDeConjunto(), '')
+    expect(selectorDeConjunto().value).toBe('ps1')
+    expect(guardar()).toBeDisabled()
+  })
+
+  it('si la persona cambia y luego vuelve a lo guardado, una recarga sí se ve y «Guardar» sigue apagado (r3 #2)', async () => {
+    const { recargar } = montar()
+    await userEvent.selectOptions(selectorDeConjunto(), 'ps2')
+    await userEvent.selectOptions(selectorDeConjunto(), 'ps1')
+    recargar({ ...miembro, permissionSetId: null, permissionSetName: null })
+    await waitFor(() => expect(selectorDeConjunto().value).toBe('_none'))
+    expect(guardar()).toBeDisabled()
+  })
+
+  it('si el conjunto se guardó y el PIN falla, la ficha y la lista se recargan igual (r3 #3)', async () => {
+    m.actualizar.mockRejectedValue({ response: { data: { message: 'no' } } })
+    const { qc, onSuccess } = montar()
+    const recarga = vi.spyOn(qc, 'invalidateQueries')
+    await userEvent.selectOptions(selectorDeConjunto(), '_none')
+    await userEvent.type(document.querySelector('#pin') as HTMLInputElement, '1234')
+    await userEvent.click(guardar())
+    await waitFor(() => expect(m.actualizar).toHaveBeenCalled())
+    expect(recarga).toHaveBeenCalledWith({ queryKey: ['team-member', 'v1', 's1'] })
+    expect(recarga).toHaveBeenCalledWith({ queryKey: ['team-members', 'v1'] })
+    expect(onSuccess).not.toHaveBeenCalled()
   })
 
   it('si guardar el conjunto falla, no sigue con el resto ni deja un error sin atender', async () => {
