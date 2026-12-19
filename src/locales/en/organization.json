@@ -2401,11 +2401,15 @@
         "UPDATE_CONFIG": "Update configuration",
         "REFRESH_MENU": "Refresh menu",
         "UPDATE_MERCHANT": "Change merchant",
-        "FETCH_ANGELPAY_MERCHANTS": "Fetch AngelPay merchants"
+        "FETCH_ANGELPAY_MERCHANTS": "Fetch AngelPay merchants",
+        "SCHEDULE": "Scheduled command",
+        "GEOFENCE_TRIGGER": "Geofence",
+        "TIME_RULE": "Time rule"
       },
       "triggerType": {
         "ENTER": "On entering the zone",
-        "EXIT": "On leaving the zone"
+        "EXIT": "On leaving the zone",
+        "DWELL": "While staying in the zone"
       }
     }
   },

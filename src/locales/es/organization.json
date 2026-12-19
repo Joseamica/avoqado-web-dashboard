@@ -2401,11 +2401,15 @@
         "UPDATE_CONFIG": "Actualizar configuración",
         "REFRESH_MENU": "Actualizar menú",
         "UPDATE_MERCHANT": "Cambiar comercio",
-        "FETCH_ANGELPAY_MERCHANTS": "Buscar comercios de AngelPay"
+        "FETCH_ANGELPAY_MERCHANTS": "Buscar comercios de AngelPay",
+        "SCHEDULE": "Orden programada",
+        "GEOFENCE_TRIGGER": "Geovalla",
+        "TIME_RULE": "Regla de horario"
       },
       "triggerType": {
         "ENTER": "Al entrar a la zona",
-        "EXIT": "Al salir de la zona"
+        "EXIT": "Al salir de la zona",
+        "DWELL": "Al permanecer en la zona"
       }
     }
   },

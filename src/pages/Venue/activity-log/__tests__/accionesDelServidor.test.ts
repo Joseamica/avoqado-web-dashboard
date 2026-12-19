@@ -80,7 +80,29 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
       for (const k of ['command', 'bulk', 'radiusMeters', 'triggerType']) expect(b.detailKeys[k]).toEqual(expect.stringMatching(/\S/))
       for (const e of ['ScheduledCommand', 'GeofenceRule']) expect(b.entities[e]).toEqual(expect.stringMatching(/\S/))
       for (const c of ['LOCK', 'UNLOCK', 'RESTART', 'FACTORY_RESET']) expect(b.detailValues.command[c]).toEqual(expect.stringMatching(/\S/))
-      expect(b.detailValues.triggerType.EXIT).toEqual(expect.stringMatching(/\S/))
+      // Todos los valores que acepta el SERVIDOR (TpvCommandType y GeofenceTriggerType).
+      for (const c of [
+        'MAINTENANCE_MODE',
+        'EXIT_MAINTENANCE',
+        'REACTIVATE',
+        'REMOTE_ACTIVATE',
+        'SHUTDOWN',
+        'CLEAR_CACHE',
+        'FORCE_UPDATE',
+        'REQUEST_UPDATE',
+        'INSTALL_VERSION',
+        'SYNC_DATA',
+        'EXPORT_LOGS',
+        'UPDATE_CONFIG',
+        'REFRESH_MENU',
+        'UPDATE_MERCHANT',
+        'FETCH_ANGELPAY_MERCHANTS',
+        'SCHEDULE',
+        'GEOFENCE_TRIGGER',
+        'TIME_RULE',
+      ])
+        expect(b.detailValues.command[c]).toEqual(expect.stringMatching(/\S/))
+      for (const t of ['ENTER', 'EXIT', 'DWELL']) expect(b.detailValues.triggerType[t]).toEqual(expect.stringMatching(/\S/))
     }
     expect((es as unknown as ConValores).activityLog.detailValues.command.LOCK).toBe('Bloquear')
   })
