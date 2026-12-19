@@ -47,7 +47,6 @@ import { useToast } from '@/hooks/use-toast'
 import { PermissionGate } from '@/components/PermissionGate'
 import { PERMISOS_DEL_PANEL_DE_COMANDOS } from './permisosDelPanelDeComandos'
 import { useAccess } from '@/hooks/use-access'
-import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { sendTpvCommand } from '@/services/tpv.service'
 import { terminalAPI, AppUpdate } from '@/services/superadmin-terminals.service'
 import {
@@ -343,16 +342,6 @@ function RemoteCommandPanelContent({
     },
   })
 
-  // hz:cf054374:D1: toda orden sale por aquí. Un doble clic en «Ejecutar» mandaba DOS a la terminal: la ventana se desvanece
-  // con el botón todavía vivo y `isPending` llega tarde. El candado síncrono deja pasar sólo el primero (y se queda cerrado
-  // un momento tras el éxito); si la orden falla, se abre al instante para reintentar. El aviso de error ya lo da `onError`.
-  const unaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
-  const { mutateAsync } = commandMutation
-  const enviarComando = useCallback(
-    (variables: RemoteCommandMutationVariables) => void unaVez(() => mutateAsync(variables)).catch(() => undefined),
-    [unaVez, mutateAsync],
-  )
-
   // Cada botón pide la misma casilla que su ruta en el SERVIDOR (hz:30cef9bc:D2): los que no tienen casilla propia,
   // «Enviar comandos remotos»; Reiniciar, Bloquear y Mantenimiento, sólo la suya.
   const canMando = can('tpv:command')
@@ -404,7 +393,7 @@ function RemoteCommandPanelContent({
           setMaintenanceDialog({ open: true, reason: '' })
         } else {
           // Exit maintenance - mutation will handle clearing pendingCommands in onSettled
-          enviarComando({
+          commandMutation.mutate({
             terminalId,
             venueId,
             command: TpvCommandType.EXIT_MAINTENANCE,
@@ -413,7 +402,7 @@ function RemoteCommandPanelContent({
         }
       }, TOGGLE_DEBOUNCE_DELAY)
     },
-    [enviarComando, supportedCommandSet, terminalId, venueId],
+    [commandMutation, supportedCommandSet, terminalId, venueId],
   )
 
   // Handle toggle for lock (debounced to prevent rapid clicking issues)
@@ -442,7 +431,7 @@ function RemoteCommandPanelContent({
           setLockDialog({ open: true, reason: '', message: '' })
         } else {
           // Unlock - mutation will handle clearing pendingCommands in onSettled
-          enviarComando({
+          commandMutation.mutate({
             terminalId,
             venueId,
             command: TpvCommandType.UNLOCK,
@@ -451,7 +440,7 @@ function RemoteCommandPanelContent({
         }
       }, TOGGLE_DEBOUNCE_DELAY)
     },
-    [enviarComando, supportedCommandSet, terminalId, venueId],
+    [commandMutation, supportedCommandSet, terminalId, venueId],
   )
 
   // Handle command execution
@@ -476,14 +465,14 @@ function RemoteCommandPanelContent({
     }
 
     // Execute immediately
-    enviarComando({ terminalId, venueId, command, payload, priority: def.defaultPriority })
+    commandMutation.mutate({ terminalId, venueId, command, payload, priority: def.defaultPriority })
   }
 
   // Confirm and execute command
   const confirmCommand = () => {
     if (confirmDialog.command && supportedCommandSet.has(confirmDialog.command)) {
       const def = COMMAND_DEFINITIONS[confirmDialog.command]
-      enviarComando({
+      commandMutation.mutate({
         terminalId,
         venueId,
         command: confirmDialog.command,
@@ -499,7 +488,7 @@ function RemoteCommandPanelContent({
     if (!supportedCommandSet.has(TpvCommandType.LOCK)) return
     // Mark as submitted to prevent onOpenChange from clearing pendingCommands
     lockSubmittedRef.current = true
-    enviarComando({
+    commandMutation.mutate({
       terminalId,
       venueId,
       command: TpvCommandType.LOCK,
@@ -517,7 +506,7 @@ function RemoteCommandPanelContent({
     if (!supportedCommandSet.has(TpvCommandType.MAINTENANCE_MODE)) return
     // Mark as submitted to prevent onOpenChange from clearing pendingCommands
     maintenanceSubmittedRef.current = true
-    enviarComando({
+    commandMutation.mutate({
       terminalId,
       venueId,
       command: TpvCommandType.MAINTENANCE_MODE,
@@ -1192,7 +1181,7 @@ function RemoteCommandPanelContent({
             <AlertDialogAction
               onClick={() => {
                 if (installVersionDialog.selectedVersionCode) {
-                  enviarComando({
+                  commandMutation.mutate({
                     terminalId,
                     venueId,
                     command: TpvCommandType.INSTALL_VERSION,

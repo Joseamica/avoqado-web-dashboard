@@ -43,7 +43,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
-import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { canMoveMoney } from '@/lib/kyc-utils'
 import { isTerminalOnline } from '@/lib/terminal-status'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -466,9 +465,6 @@ export default function Tpvs() {
     },
   })
 
-  // hz:cf054374:D1: un doble clic en el botón de la ventana de confirmar mandaba la orden DOS veces (la ventana se desvanece con
-  // el botón vivo y `isPending` llega tarde). El candado síncrono deja pasar sólo el primero; el error lo avisa `onError`.
-  const unaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendTpvCommand = useCallback(
     (terminal: TpvListDevice, command: TpvCommandType) => {
       if (!canSendCommand(terminal.capabilities, command)) return
@@ -477,9 +473,9 @@ export default function Tpvs() {
           ? { message: tTpv('commands.maintenancePayload', { defaultValue: 'Activado desde dashboard' }), duration: 0 }
           : undefined
 
-      void unaVez(() => commandMutation.mutateAsync({ terminalId: terminal.id, command, payload })).catch(() => undefined)
+      commandMutation.mutate({ terminalId: terminal.id, command, payload })
     },
-    [commandMutation, tTpv, unaVez],
+    [commandMutation, tTpv],
   )
 
   // Delete mutation

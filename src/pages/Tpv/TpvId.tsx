@@ -33,7 +33,6 @@ import { useAuth } from '@/context/AuthContext'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useSocket } from '@/context/SocketContext'
 import { useAccess } from '@/hooks/use-access'
-import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
@@ -666,18 +665,19 @@ function TpvIdContent() {
     },
   })
 
-  // hz:cf054374:D1: un doble clic en el botón de la ventana de confirmar mandaba la orden DOS veces (la ventana se desvanece con
-  // el botón vivo y `isPending` llega tarde). El candado síncrono deja pasar sólo el primero; el error lo avisa `onError`.
-  const unaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
-
   const sendTpvCommand = (command: TpvCommandType) => {
     if (!tpvId || !venueId || !canSendCommand(tpv?.capabilities, command)) return
+    setPendingCommand(command)
     const payload = command === TpvCommandType.MAINTENANCE_MODE ? { message: t('commands.maintenancePayload'), duration: 0 } : undefined
 
-    void unaVez(() => {
-      setPendingCommand(command)
-      return commandMutation.mutateAsync({ terminalId: tpvId, venueId, command, payload }, { onSettled: () => setPendingCommand(null) })
-    }).catch(() => undefined)
+    commandMutation.mutate(
+      { terminalId: tpvId, venueId, command, payload },
+      {
+        onSettled: () => {
+          setPendingCommand(null)
+        },
+      },
+    )
   }
 
   // Mutation for generating activation code
@@ -1786,12 +1786,14 @@ function TpvIdContent() {
                       className="bg-amber-600 hover:bg-amber-700 text-primary-foreground"
                       disabled={!terminalOnline || commandMutation.isPending}
                       onClick={() => {
-                        void unaVez(() =>
-                          commandMutation.mutateAsync(
-                            { terminalId: tpvId!, venueId: venueId!, command: TpvCommandType.RESTART },
-                            { onSuccess: () => setHasUnsyncedChanges(false) },
-                          ),
-                        ).catch(() => undefined)
+                        commandMutation.mutate(
+                          { terminalId: tpvId!, venueId: venueId!, command: TpvCommandType.RESTART },
+                          {
+                            onSuccess: () => {
+                              setHasUnsyncedChanges(false)
+                            },
+                          },
+                        )
                       }}
                     >
                       {commandMutation.isPending ? (
