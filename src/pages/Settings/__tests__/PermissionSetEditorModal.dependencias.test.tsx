@@ -133,6 +133,22 @@ describe('Conjuntos de permisos — dependencias a la vista (hz:1c2e2347:D3)', (
     expect(datos).not.toHaveProperty('basePermissions')
   })
 
+  // hz:58b9ff48:D2: un conjunto es lista exacta (concede sólo lo marcado), así que cada nivel abre con lo que necesita para
+  // funcionar YA marcado y a la vista: «Inicio» llega con «Analítica», «Cobrar después» con «Crear cuentas».
+  it.each([
+    ['Estándar', 'CASHIER', ['home:read', 'analytics:read', 'tpv-payments:pay-later', 'orders:create']],
+    ['Completo', 'ADMIN', ['settings:manage', 'settings:read']],
+  ] as const)('🔴 crear con el nivel %s guarda su plantilla con las dependencias marcadas', async (nombre, nivel, deben) => {
+    renderEditor()
+    await userEvent.type(await screen.findByPlaceholderText('Ej: Líder de Barra', {}, ESPERA), 'Conjunto nuevo')
+    await userEvent.click(screen.getByText(nombre))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(h.create).toHaveBeenCalled(), ESPERA)
+    const datos = h.create.mock.calls[0][1]
+    expect(datos.nivel).toBe(nivel)
+    expect(datos.permissions).toEqual(expect.arrayContaining([...deben]))
+  })
+
   // Codex r3 #1: sin la sucursal, el SERVIDOR evaluaba el permiso en la de la sesión (otra pestaña en otra sucursal) y daba 403.
   it('🔴 lee el mapa en la sucursal que se está editando, no en la de la sesión', async () => {
     renderEditor(conjunto(['home:read', 'orders:read']))
