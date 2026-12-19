@@ -4,8 +4,9 @@
  * `avoqado-server/src/middlewares/editorDePermisosAlDia.middleware.ts`) o uno más nuevo. Una pestaña de antes recibe 409
  * PANEL_DESACTUALIZADO y no se escribe nada.
  * 🔴 Sube SÓLO junto con el del SERVIDOR, cuando una casilla cambia de significado. Agregar una casilla no lo sube.
+ * 3 (hz:58b9ff48:D2): en un conjunto cada casilla concede sólo lo suyo (lista exacta) y los niveles abren con sus dependencias.
  */
-export const EDITOR_DE_PERMISOS = 2
+export const EDITOR_DE_PERMISOS = 3
 
 /** El 409 de un panel viejo: releer el puesto o el conjunto no basta, hay que cargar el panel nuevo. */
 export const esPanelDesactualizado = (error: any): boolean =>
