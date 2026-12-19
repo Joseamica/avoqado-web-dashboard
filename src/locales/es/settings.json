@@ -68,7 +68,12 @@
         "ejemplos": "Ejemplos: dueños, socios, administradores"
       },
       "personalizado": "Personalizado.",
-      "cercano": "Se parece a {{nivel}}: le sobran {{sobran}} casillas y le faltan {{faltan}}.",
+      "cercano": "Se parece a {{nivel}}: {{diferencia}}.",
+      "cercanoAmbos": "Se parece a {{nivel}}: {{sobran}} y {{faltan}}.",
+      "sobran_one": "le sobra {{count}} casilla",
+      "sobran_other": "le sobran {{count}} casillas",
+      "faltan_one": "le falta {{count}} casilla",
+      "faltan_other": "le faltan {{count}} casillas",
       "motivoPropio": "No puedes cambiar el nivel de tu propio puesto: hay permisos que se protegen. Ajusta las casillas sueltas.",
       "motivoSoloLectura": "Este puesto no se edita por casillas.",
       "motivoAviso": "Resuelve primero el aviso de arriba.",

@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next'
+
 /**
  * Niveles de «Roles y permisos» (Básico · Ampliado · Completo), «Permisos como Square» fase 5 (hz:1d10e3f9:D12).
  *
@@ -542,4 +544,13 @@ export function casillasDeCategorias(claves: readonly string[]): Set<string> {
   const s = new Set<string>()
   for (const k of claves) for (const p of PERMISSION_CATEGORIES[k as keyof typeof PERMISSION_CATEGORIES]?.permissions ?? []) s.add(p)
   return s
+}
+
+/** «Se parece a Ampliado: le sobra 1 casilla.» En singular o plural, y sin la parte que está en cero (hz:30cef9bc:D4). */
+export function textoDelCercano(t: TFunction, n: { cercano: string; sobran: number; faltan: number }): string {
+  const nivel = t(`rolePermissions.niveles.${n.cercano}.nombre`)
+  const sobran = t('rolePermissions.niveles.sobran', { count: n.sobran })
+  const faltan = t('rolePermissions.niveles.faltan', { count: n.faltan })
+  if (n.sobran > 0 && n.faltan > 0) return t('rolePermissions.niveles.cercanoAmbos', { nivel, sobran, faltan })
+  return t('rolePermissions.niveles.cercano', { nivel, diferencia: n.sobran > 0 ? sobran : faltan })
 }
