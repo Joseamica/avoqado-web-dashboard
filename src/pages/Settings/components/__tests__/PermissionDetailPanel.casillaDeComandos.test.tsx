@@ -75,4 +75,29 @@ describe('Casilla «Enviar comandos remotos» propia (hz:ca1aa9d3:D2)', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('tpv:command', true)
   })
+
+  it('con una búsqueda que esconde el permiso madre, la cabecera sigue llamándose «Comandos remotos» (Codex r1 #1)', () => {
+    render(
+      <PermissionDetailPanel
+        categoryKey="TPV"
+        selectedPermissions={new Set(['tpv:read'])}
+        defaultPermissions={[]}
+        onChange={vi.fn()}
+        searchTerm="remotamente"
+      />,
+    )
+    expect(screen.getByRole('checkbox', { name: 'Comandos remotos' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /^Enviar comandos remotos/ })).not.toBeInTheDocument()
+  })
+
+  it('el grupo se abre con el teclado y deja ver la casilla «Enviar comandos remotos» (Codex r1 #2)', async () => {
+    render(panel(['tpv:read']))
+    expect(screen.queryByRole('checkbox', { name: /^Enviar comandos remotos/ })).not.toBeInTheDocument()
+    const abrir = screen.getByRole('button', { name: /Comandos remotos/ })
+    expect(abrir).toHaveAttribute('aria-expanded', 'false')
+    abrir.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('checkbox', { name: /^Enviar comandos remotos/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Comandos remotos/ })).toHaveAttribute('aria-expanded', 'true')
+  })
 })

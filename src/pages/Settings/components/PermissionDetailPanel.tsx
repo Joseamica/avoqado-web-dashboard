@@ -216,7 +216,7 @@ function PermissionGroupSection({
   onChange: (permission: string, enabled: boolean) => void
   isExpanded: boolean
   onToggleExpand: () => void
-  t: (key: string, options?: { defaultValue?: string }) => string
+  t: (key: string, options?: { defaultValue?: string; group?: string }) => string
 }) {
   const dep = useDependenciasDelEditor()
   const allGroupPermissions = group.parentPermission ? [group.parentPermission, ...group.children] : group.children
@@ -228,11 +228,11 @@ function PermissionGroupSection({
 
   // Si el grupo lleva su permiso madre (`tpv:command`), ése va como casilla propia y la cabecera es sólo el título del grupo:
   // cada comando basta solo desde hz:30cef9bc:D2, y la cabecera-permiso no dejaba prender o apagar sólo la madre (hz:ca1aa9d3:D2).
+  // El título va aunque una búsqueda esconda la madre: si no, la cabecera volvía a decir «Enviar comandos remotos» (Codex r1 #1).
   const madre = group.parentPermission
-  const groupLabel = madre
-    ? t(`rolePermissions.groupTitles.${group.id.replace(/:/g, '_')}`, { defaultValue: formatPermissionLabel(group.id, t) })
-    : formatPermissionLabel(group.id, t)
-  const groupDescription = madre ? '' : getPermissionDescription(group.id, t)
+  const tituloPropio = t(`rolePermissions.groupTitles.${group.id.replace(/:/g, '_')}`, { defaultValue: '' })
+  const groupLabel = tituloPropio || formatPermissionLabel(group.id, t)
+  const groupDescription = tituloPropio ? '' : getPermissionDescription(group.id, t)
 
   const checkedState: boolean | 'indeterminate' = allEnabled ? true : someEnabled ? 'indeterminate' : false
 
@@ -265,9 +265,18 @@ function PermissionGroupSection({
         className={cn('flex items-start gap-2 py-2.5 px-1 rounded-lg transition-colors cursor-pointer', 'hover:bg-accent/40')}
         onClick={onToggleExpand}
       >
-        <ChevronDown
-          className={cn('h-4 w-4 mt-1 flex-shrink-0 text-muted-foreground transition-transform duration-200', !isExpanded && '-rotate-90')}
-        />
+        <button
+          type="button"
+          aria-expanded={isExpanded}
+          aria-label={t(isExpanded ? 'rolePermissions.collapseGroup' : 'rolePermissions.expandGroup', { group: groupLabel })}
+          onClick={e => {
+            e.stopPropagation()
+            onToggleExpand()
+          }}
+          className="flex-shrink-0 mt-1 cursor-pointer rounded"
+        >
+          <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition-transform duration-200', !isExpanded && '-rotate-90')} />
+        </button>
         <div onClick={handleToggleAll} className="flex-shrink-0 mt-0.5">
           <Checkbox
             checked={checkedState}

@@ -444,6 +444,8 @@
       "pay-later": "Pay Later",
       "pay-later-aging": "Pay Later Aging"
     },
+    "expandGroup": "Show “{{group}}” permissions",
+    "collapseGroup": "Hide “{{group}}” permissions",
     "groupTitles": {
       "tpv_command": "Remote commands"
     },
