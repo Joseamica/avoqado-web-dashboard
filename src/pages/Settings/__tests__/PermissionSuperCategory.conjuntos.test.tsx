@@ -109,3 +109,28 @@ describe('PermissionSuperCategory y PermissionDetailPanel con dependencias de un
     expect(permisos).not.toContain('payments:read')
   })
 })
+
+describe('lista «A la persona le queda: X y Z» (hz:58b9ff48:D3)', () => {
+  it('arma la lista en el idioma de la app, no en el del navegador', async () => {
+    const Original = Intl.ListFormat
+    const idiomas: unknown[] = []
+    const intl = Intl as any
+    intl.ListFormat = function (locale?: unknown, opts?: Intl.ListFormatOptions) {
+      idiomas.push(locale)
+      return new Original(locale as string, opts)
+    }
+    render(
+      <PermissionDetailPanel
+        categoryKey="PAYMENTS"
+        selectedPermissions={new Set(['payments:read'])}
+        defaultPermissions={[]}
+        impliedMap={new Map()}
+        onChange={vi.fn()}
+      />,
+    )
+    await screen.findAllByRole('switch')
+    intl.ListFormat = Original
+    expect(idiomas.length).toBeGreaterThan(0)
+    expect(idiomas.every(l => l === 'es')).toBe(true)
+  })
+})
