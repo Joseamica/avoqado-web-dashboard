@@ -205,6 +205,9 @@
     "requiresOnline": "Esta acción requiere que el terminal esté conectado",
     "offlineQueued": "Terminal offline — se ejecutará al reconectarse",
     "dangerousAction": "Esta es una acción peligrosa que puede afectar las operaciones del terminal",
+    "confirmTitle": "Confirmar comando",
+    "confirmDesc": "¿Seguro que quieres enviar el comando «{{command}}» a la terminal {{terminal}}?",
+    "execute": "Ejecutar",
     "groups": {
       "deviceState": "Estado del Dispositivo",
       "appLifecycle": "Ciclo de Vida de la App",
