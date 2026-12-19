@@ -135,6 +135,21 @@ describe('Editar miembro: el conjunto sólo se manda si se tocó (D5)', () => {
     expect(onSuccess).not.toHaveBeenCalled()
   })
 
+  it('tras un guardado parcial, el conjunto ya guardado deja de estar pendiente y sigue a la ficha (r4)', async () => {
+    m.actualizar.mockRejectedValueOnce({ response: { data: { message: 'no' } } })
+    const { recargar, onSuccess } = montar()
+    await userEvent.selectOptions(selectorDeConjunto(), '_none')
+    await userEvent.type(document.querySelector('#pin') as HTMLInputElement, '1234')
+    await userEvent.click(guardar())
+    await waitFor(() => expect(m.actualizar).toHaveBeenCalledTimes(1))
+    recargar({ ...miembro, permissionSetId: null, permissionSetName: null })
+    recargar({ ...miembro, permissionSetId: 'ps2', permissionSetName: 'Masivos' }) // otra pestaña le da otro
+    await waitFor(() => expect(selectorDeConjunto().value).toBe('ps2'))
+    await userEvent.click(guardar()) // reintenta sólo el PIN
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled())
+    expect(m.asignar).toHaveBeenCalledTimes(1)
+  })
+
   it('si guardar el conjunto falla, no sigue con el resto ni deja un error sin atender', async () => {
     m.asignar.mockRejectedValue({ response: { data: { message: 'no' } } })
     const { onSuccess } = montar()

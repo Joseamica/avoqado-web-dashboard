@@ -146,6 +146,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
     mutationFn: (permissionSetId: string | null) => permissionSetService.assignToStaff(venueId, teamMember.id, permissionSetId),
     onSuccess: () => {
       // Ya quedó guardado: la ficha y la lista se recargan aunque lo que sigue (rol, PIN) falle (Codex D5 r3 #3)
+      setConjuntoTocado(false) // y deja de ser un cambio pendiente: el selector vuelve a seguir a lo guardado (r4)
       queryClient.invalidateQueries({ queryKey: ['team-member', venueId, teamMember.id] })
       queryClient.invalidateQueries({ queryKey: ['team-members', venueId] })
     },
