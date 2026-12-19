@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -77,6 +77,12 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const [isActive, setIsActive] = useState(teamMember.active)
   const [selectedPermissionSetId, setSelectedPermissionSetId] = useState<string | null>(teamMember.permissionSetId)
 
+  // La ficha (TeamId) queda con lo guardado al momento: si se vuelve a abrir «Editar» antes de la recarga, no arranca con lo de
+  // antes, que con «Guardar Cambios» devolvería lo que se acaba de quitar (hz:30cef9bc:D5, Codex r1 #1).
+  const queryClient = useQueryClient()
+  const fichaAlDia = (guardado: Partial<TeamMember>) =>
+    queryClient.setQueryData<TeamMember>(['team-member', venueId, teamMember.id], ficha => (ficha ? { ...ficha, ...guardado } : ficha))
+
   // Fetch permission sets for the venue
   const { data: permissionSetsData } = usePermissionSets(venueId)
   const permissionSets = permissionSetsData?.data ?? []
@@ -110,6 +116,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const updateMutation = useMutation({
     mutationFn: (data: UpdateTeamMemberRequest) => teamService.updateTeamMember(venueId, teamMember.id, data),
     onSuccess: data => {
+      fichaAlDia({ role: data.data.role, active: data.data.active })
       toast({
         title: t('edit.memberUpdated'),
         description: t('edit.memberUpdatedDesc', { firstName: teamMember.firstName, lastName: teamMember.lastName }),
@@ -135,8 +142,12 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
   const assignPermissionSetMutation = useMutation({
     mutationFn: (permissionSetId: string | null) => permissionSetService.assignToStaff(venueId, teamMember.id, permissionSetId),
-    onSuccess: () => {
-      // Handled in onSubmit combined flow
+    onSuccess: (res, permissionSetId) => {
+      // El resto (aviso y cerrar) va en onSubmit.
+      fichaAlDia({
+        permissionSetId: res?.data?.permissionSetId ?? permissionSetId,
+        permissionSetName: res?.data?.permissionSetName ?? null,
+      })
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || tCommon('common.error')
