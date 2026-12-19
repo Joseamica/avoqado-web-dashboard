@@ -61,6 +61,14 @@ describe('HybridOnboardingButton — recomendación hybridOffer', () => {
 })
 
 describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay algo que ver', () => {
+  // Se arma UNA vez. Con `savedAt: Date.now()` dentro del mock, si el reloj avanzaba un milisegundo entre que `readHybridDraft`
+  // tomaba su `now` y leía el carrito, éste quedaba «del futuro», se descartaba y el enlace no salía (CI lento, hz:fee4d2f0:D2).
+  const carritoGuardado = JSON.stringify({
+    lines: [{ id: 'o1', slug: 'oferta-1', codes: ['CFDI'] }],
+    replace: [],
+    drop: [],
+    savedAt: Date.now() - 1000,
+  })
   const abrir = () => screen.queryByRole('button', { name: 'hybrid.open' })
 
   it('con ofertas publicadas el enlace se ve', async () => {
@@ -106,11 +114,7 @@ describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay al
 
   it('lista vacía pero con un carrito guardado: el enlace sigue para retomarlo', async () => {
     offers.mockResolvedValue({ items: [], total: 0 })
-    vi.mocked(localStorage.getItem).mockImplementation(key =>
-      key === 'avq_hybrid_draft_v1:v1'
-        ? JSON.stringify({ lines: [{ id: 'o1', slug: 'oferta-1', codes: ['CFDI'] }], replace: [], drop: [], savedAt: Date.now() })
-        : null,
-    )
+    vi.mocked(localStorage.getItem).mockImplementation(key => (key === 'avq_hybrid_draft_v1:v1' ? carritoGuardado : null))
     render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
     await waitFor(() => expect(current).toHaveBeenCalled())
     await new Promise(r => setTimeout(r, 20))
@@ -229,11 +233,7 @@ describe('HybridOnboardingButton — «Ver ofertas y funciones» sólo si hay al
     try {
       offers.mockRejectedValue(new Error('503'))
       // con un carrito guardado el enlace se ve aunque la lectura falle, y la ventana se puede abrir y cerrar
-      vi.mocked(localStorage.getItem).mockImplementation(key =>
-        key === 'avq_hybrid_draft_v1:v1'
-          ? JSON.stringify({ lines: [{ id: 'o1', slug: 'oferta-1', codes: ['CFDI'] }], replace: [], drop: [], savedAt: Date.now() })
-          : null,
-      )
+      vi.mocked(localStorage.getItem).mockImplementation(key => (key === 'avq_hybrid_draft_v1:v1' ? carritoGuardado : null))
       render(<HybridOnboardingButton venueId="v1" onNext={() => {}} />)
       for (let i = 0; i < 5; i++) {
         await act(async () => {
