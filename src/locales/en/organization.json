@@ -1005,7 +1005,8 @@
       "SupportDataUnlock": "Support data access",
       "SupportWhatsappLink": "Support WhatsApp",
       "ScheduledCommand": "Scheduled command",
-      "GeofenceRule": "Geofence"
+      "GeofenceRule": "Geofence",
+      "BulkCommandOperation": "Bulk command"
     },
     "detailKeys": {
       "anterior": "Before",
@@ -2335,7 +2336,14 @@
       "SUPPORT_WHATSAPP_UNLINKED": "WhatsApp unlinked from support",
       "VENUE_PRICING_SAVED": "Business rates saved",
       "TPV_SCHEDULED_COMMAND_CREATED": "Terminal command scheduled",
-      "TPV_GEOFENCE_RULE_CREATED": "Geofence created"
+      "TPV_GEOFENCE_RULE_CREATED": "Geofence created",
+      "TPV_COMMAND_CANCELLED": "Terminal command cancelled",
+      "TPV_COMMAND_RETRIED": "Terminal command retried",
+      "TPV_BULK_OPERATION_CANCELLED": "Bulk command cancelled",
+      "TPV_SCHEDULED_COMMAND_UPDATED": "Scheduled command edited",
+      "TPV_SCHEDULED_COMMAND_DELETED": "Scheduled command deleted",
+      "TPV_GEOFENCE_RULE_UPDATED": "Geofence edited",
+      "TPV_GEOFENCE_RULE_DELETED": "Geofence deleted"
     },
     "detailValues": {
       "previousStatus": {
