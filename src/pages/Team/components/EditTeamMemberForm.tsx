@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -75,13 +75,15 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const [showPin, setShowPin] = useState(false)
   const [selectedRole, setSelectedRole] = useState<StaffRole>(teamMember.role)
   const [isActive, setIsActive] = useState(teamMember.active)
-  const [selectedPermissionSetId, setSelectedPermissionSetId] = useState<string | null>(teamMember.permissionSetId)
-
-  // La ficha (TeamId) queda con lo guardado al momento: si se vuelve a abrir «Editar» antes de la recarga, no arranca con lo de
-  // antes, que con «Guardar Cambios» devolvería lo que se acaba de quitar (hz:30cef9bc:D5, Codex r1 #1).
-  const queryClient = useQueryClient()
-  const fichaAlDia = (guardado: Partial<TeamMember>) =>
-    queryClient.setQueryData<TeamMember>(['team-member', venueId, teamMember.id], ficha => (ficha ? { ...ficha, ...guardado } : ficha))
+  const [selectedPermissionSetId, setSelectedPermissionSetId] = useState<string | null>(teamMember.permissionSetId ?? null)
+  // El conjunto sólo se manda si la persona lo tocó. Mientras no lo toque, sigue a lo guardado: si la ficha se recarga (justo
+  // después de guardar, o porque otra pestaña lo cambió), el selector enseña lo nuevo y no se devuelve lo de antes (hz:30cef9bc:D5,
+  // Codex r1 #1 y r2 #1).
+  const [conjuntoTocado, setConjuntoTocado] = useState(false)
+  useEffect(() => {
+    if (!conjuntoTocado) setSelectedPermissionSetId(teamMember.permissionSetId ?? null)
+  }, [teamMember.permissionSetId, conjuntoTocado])
+  const conjuntoCambio = conjuntoTocado && selectedPermissionSetId !== (teamMember.permissionSetId ?? null)
 
   // Fetch permission sets for the venue
   const { data: permissionSetsData } = usePermissionSets(venueId)
@@ -116,7 +118,6 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const updateMutation = useMutation({
     mutationFn: (data: UpdateTeamMemberRequest) => teamService.updateTeamMember(venueId, teamMember.id, data),
     onSuccess: data => {
-      fichaAlDia({ role: data.data.role, active: data.data.active })
       toast({
         title: t('edit.memberUpdated'),
         description: t('edit.memberUpdatedDesc', { firstName: teamMember.firstName, lastName: teamMember.lastName }),
@@ -142,12 +143,8 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
   const assignPermissionSetMutation = useMutation({
     mutationFn: (permissionSetId: string | null) => permissionSetService.assignToStaff(venueId, teamMember.id, permissionSetId),
-    onSuccess: (res, permissionSetId) => {
-      // El resto (aviso y cerrar) va en onSubmit.
-      fichaAlDia({
-        permissionSetId: res?.data?.permissionSetId ?? permissionSetId,
-        permissionSetName: res?.data?.permissionSetName ?? null,
-      })
+    onSuccess: () => {
+      // Handled in onSubmit combined flow
     },
     onError: (error: any) => {
       const errorMessage = error.response?.data?.message || tCommon('common.error')
@@ -161,7 +158,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
   const onSubmit = async (data: EditTeamMemberFormData) => {
     const updateData: UpdateTeamMemberRequest = {}
-    const permissionSetChanged = selectedPermissionSetId !== teamMember.permissionSetId
+    const permissionSetChanged = conjuntoCambio
 
     if (data.role !== teamMember.role) {
       updateData.role = data.role
@@ -188,7 +185,11 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
     // Assign permission set if changed
     if (permissionSetChanged) {
-      await assignPermissionSetMutation.mutateAsync(selectedPermissionSetId)
+      try {
+        await assignPermissionSetMutation.mutateAsync(selectedPermissionSetId)
+      } catch {
+        return // el aviso lo da su onError; no se sigue con el resto (Codex D5 r2 #4)
+      }
     }
 
     // Update role/active/pin if changed
@@ -271,7 +272,10 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
           </Label>
           <Select
             value={selectedPermissionSetId ?? '_none'}
-            onValueChange={value => setSelectedPermissionSetId(value === '_none' ? null : value)}
+            onValueChange={value => {
+              setConjuntoTocado(true)
+              setSelectedPermissionSetId(value === '_none' ? null : value)
+            }}
           >
             <SelectTrigger>
               <SelectValue />
@@ -290,7 +294,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
               ))}
             </SelectContent>
           </Select>
-          {selectedPermissionSetId && selectedPermissionSetId !== teamMember.permissionSetId && (
+          {selectedPermissionSetId && conjuntoCambio && (
             <div className="w-full p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-md">
               <p className="text-sm text-amber-800 dark:text-amber-200">{t('edit.permissionSetOverride')}</p>
             </div>
@@ -355,7 +359,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
         <Button
           type="submit"
           disabled={
-            (!isDirty && selectedPermissionSetId === teamMember.permissionSetId) ||
+            (!isDirty && !conjuntoCambio) ||
             updateMutation.isPending ||
             assignPermissionSetMutation.isPending
           }
