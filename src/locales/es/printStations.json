@@ -214,7 +214,6 @@
   "kitchenDisplay": {
     "title": "Pantalla de cocina",
     "description": "Las comandas de esta estación aparecen en la tablet de cocina.",
-    "proBadge": "PRO",
     "switchLabel": "Pantalla de cocina de {{name}}",
     "readOnly": "Sólo quien configura impresoras puede cambiarla.",
     "soloAvoqado": "Sólo Avoqado la ve: la pantalla todavía no está abierta a clientes.",

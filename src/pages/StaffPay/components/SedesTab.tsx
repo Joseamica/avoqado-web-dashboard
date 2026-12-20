@@ -114,7 +114,8 @@ function AntesDeActivar({ data, precio, irA }: { data: EstadoSedesDto; precio: P
 function SinPlan({ precio }: { precio: PrecioAviso }) {
   const { t } = useTranslation('staffPay')
   // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
-  const pagoEn = usePlanQueTrae()('SERVICE_PAY')
+  // Codex D1 código r2 #3: el renglón habla de OTRA sucursal: el plan que ELLA puede comprar (la oferta pública).
+  const pagoEn = usePlanQueTrae({ deOtraSucursal: true })('SERVICE_PAY')
   const plan = pagoEn?.plan
   const texto =
     precio == null

@@ -1,7 +1,7 @@
 import api from '@/api'
-import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
+import { InsigniaDelPlan } from '@/components/billing/InsigniaDelPlan'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -91,9 +91,7 @@ export function CashReconciliationSetting({ venueId, storedSetting }: CashReconc
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-foreground">{t('edit.cashReconciliation.title')}</p>
-              <Badge variant="outline" className="border-primary/30 bg-primary/5 px-2 py-0 text-[10px] text-primary">
-                {t('edit.cashReconciliation.proBadge')}
-              </Badge>
+              <InsigniaDelPlan code="CASH_RECONCILIATION" className="border-primary/30 bg-primary/5 px-2 py-0 text-[10px] text-primary uppercase" />
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {t('edit.cashReconciliation.description')}

@@ -39,7 +39,8 @@ type Periodicidad = 'MONTHLY' | 'SEMIMONTHLY'
 export function ActivarPagoAlPersonal() {
   const { t } = useTranslation('staffPay')
   // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
-  const pagoEn = usePlanQueTrae()('SERVICE_PAY')
+  // Codex D1 código r2 #3: el aviso es de las OTRAS sucursales sin el plan: el que ellas pueden comprar (la oferta pública).
+  const pagoEn = usePlanQueTrae({ deOtraSucursal: true })('SERVICE_PAY')
   const { can } = useAccess()
   const { toast } = useToast()
   const { venueTimezone, formatCalendarDate } = useVenueDateTime()

@@ -22,6 +22,8 @@ const h = vi.hoisted(() => ({
   /** La hora del corte que recibió el selector de fechas (hz:117e7d39:D6). */
   horaDelSelector: undefined as number | undefined,
 }))
+// Planes libres (Codex D1 código r1 #1 y r2 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     // «llave(a=1,b=2)»: se lee qué llave se usó y con qué valores.

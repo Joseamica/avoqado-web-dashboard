@@ -118,9 +118,16 @@ describe('planes libres: contratos y compras de un plan por su id', () => {
   })
   it('acepta una compra de un plan por año', () => {
     const leida = parseHybridPurchase(
-      compra({ publicationId: 'pub_y', name: 'Básico', kind: 'PLAN', featureCodes: ['CFDI'], terms: anual }),
+      compra({ publicationId: 'pub_y', name: 'Básico', kind: 'PLAN', planId: 'BASICO_2', featureCodes: ['CFDI'], terms: anual }),
     )
     expect(leida.quote.lines[0].terms.interval).toBe('YEARLY')
+  })
+  it('🔴 Codex D1 código r2 #5: la cotización por año, como el contrato, sólo de un plan por su id', () => {
+    const renglon = { publicationId: 'pub_y', name: 'X', featureCodes: ['CFDI'], terms: anual }
+    expect(() => parseHybridPurchase(compra({ ...renglon, kind: 'FEATURES' }))).toThrow()
+    expect(() => parseHybridPurchase(compra({ ...renglon, kind: 'PLAN' }))).toThrow()
+    // Por mes, las funciones sueltas y el plan clásico siguen leyéndose.
+    expect(parseHybridPurchase(compra({ ...renglon, kind: 'FEATURES', terms })).quote.lines[0].kind).toBe('FEATURES')
   })
   it('🔴 Codex D1 código r1 #6: como el SERVIDOR, por año sólo un plan por su id y siempre al mismo precio', () => {
     const funciones = { schemaVersion: 1, kind: 'FEATURES', featureCodes: ['CFDI'] }

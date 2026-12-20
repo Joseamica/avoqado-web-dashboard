@@ -345,7 +345,6 @@
       "askAdmin": "Sólo el dueño o un administrador pueden prenderlas o apagarlas.",
       "title": "Vender tarjetas de regalo",
       "label": "Vender tarjetas de regalo",
-      "proBadge": "Pro",
       "offDescription": "Apagado: el punto de venta no vende tarjetas. Para prenderlo hay que aceptar las reglas.",
       "onDescription": "Prendido: el punto de venta de Android y Windows vende tarjetas y cobra con su saldo. En iPad y iPhone todavía no.",
       "downgraded": "Tu plan ya no incluye vender tarjetas de regalo. Puedes apagarlas; las que ya vendiste se siguen cobrando.",

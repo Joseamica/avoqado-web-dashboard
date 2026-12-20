@@ -26,6 +26,7 @@ import { Currency } from '@/utils/currency'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { getLast7Days, getToday, zonaValida } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { planTierQueryKey, useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AntesDelPeriodo, CambioDelPeriodo } from './components/CambioDelPeriodo'
@@ -835,6 +836,8 @@ export default function SalesSummary() {
   // sales-summary API is NOT feature-gated server-side (only `reports:read`), so a
   // Free venue's request still returns data — this is a pure FRONTEND gate.
   const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
+  // Codex D1 código r2 #1: el plan que trae los reportes completos, no «Pro» escrito a mano; `null` = ya ningún plan los trae.
+  const reportesEn = usePlanQueTrae()('ADVANCED_REPORTS')
 
   // «Hoy» sigue al reloj del negocio (D15.1): el plan Gratis con el panel abierto al pasar la medianoche seguía pidiendo el día
   // anterior y el SERVIDOR lo rechazaba («El histórico requiere Pro») hasta recargar. Se revisa cada minuto y al volver a la pestaña.
@@ -2041,13 +2044,16 @@ export default function SalesSummary() {
           </Button>
           <LeyendaDelCorte />
           <span className="text-xs text-muted-foreground">
-            {t('salesSummary.basic.historyLocked')}{' '}
+            {reportesEn ? t('salesSummary.basic.historyLocked', { plan: reportesEn.plan }) : t('salesSummary.basic.historyLockedFuera')}
+            {reportesEn && ' '}
+            {reportesEn && (
             <Link
               to={`${fullBasePath}/settings/billing/subscriptions`}
               className="font-medium text-foreground underline underline-offset-2 hover:text-foreground/80"
             >
               {t('salesSummary.basic.historyCta')}
             </Link>
+            )}
           </span>
         </div>
       )}
@@ -2841,7 +2847,9 @@ export default function SalesSummary() {
       {!hasAccess && (
         <div className="space-y-3" data-testid="sales-summary-upsell">
           <div className="rounded-2xl border border-input bg-card p-6 space-y-4">
-            <h3 className="text-lg font-semibold">{t('salesSummary.basic.upsell.title')}</h3>
+            <h3 className="text-lg font-semibold">
+              {reportesEn ? t('salesSummary.basic.upsell.title', { plan: reportesEn.plan }) : t('salesSummary.basic.upsell.titleFuera')}
+            </h3>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li>• {t('salesSummary.basic.upsell.history')}</li>
               <li>• {t('salesSummary.basic.upsell.periods')}</li>

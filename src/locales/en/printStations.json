@@ -214,7 +214,6 @@
   "kitchenDisplay": {
     "title": "Kitchen display",
     "description": "This station's tickets show on the kitchen tablet.",
-    "proBadge": "PRO",
     "switchLabel": "Kitchen display for {{name}}",
     "readOnly": "Only people who set up printers can change it.",
     "soloAvoqado": "Only Avoqado sees this: the kitchen display is not open to customers yet.",

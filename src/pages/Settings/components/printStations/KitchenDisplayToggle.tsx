@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Crown, Loader2, Monitor } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -23,6 +22,7 @@ import { useToast } from '@/hooks/use-toast'
 import { setPrintStationKitchenDisplay, type PrintStation, type PrintStationsConfig } from '@/services/printStations.service'
 import { StaffRole } from '@/types'
 import { codigoDeRechazo, estadoDeCasilla, RECHAZO_NO_LANZADA, RECHAZO_REQUIERE_PRO } from './kitchenDisplay'
+import { InsigniaDelPlan } from '@/components/billing/InsigniaDelPlan'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 /**
@@ -128,9 +128,10 @@ export function KitchenDisplayToggle({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-foreground">{t('kitchenDisplay.title')}</p>
-              <Badge variant="outline" className="border-primary/30 bg-primary/5 px-2 py-0 text-[10px] text-primary">
-                {t('kitchenDisplay.proBadge')}
-              </Badge>
+              <InsigniaDelPlan
+                code="KITCHEN_DISPLAY"
+                className="border-primary/30 bg-primary/5 px-2 py-0 text-[10px] text-primary uppercase"
+              />
             </div>
             <p className="text-xs text-muted-foreground">{t('kitchenDisplay.description')}</p>
           </div>

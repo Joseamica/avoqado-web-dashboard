@@ -101,6 +101,37 @@ describe('usePlanQueTrae con planes libres', () => {
     expect(leer('INVENTORY_TRACKING')).toEqual({ plan: 'Básico', planes: 'Básico, Starter, Pro y Premium' })
   })
 
+  it('🔴 Codex D1 código r2 #3: para OTRA sucursal manda la oferta pública, no el plan que esta sucursal puede comprar', () => {
+    // Esta sucursal compra «Starter» (su contrato viejo) y por eso su mapa lo nombra; la otra sólo puede comprar lo que está a la venta.
+    venue.tier = { escalera, planDeLaFuncion: () => ({ id: 'STARTER_3', nombre: 'Starter', rango: 1 }), planDelNegocio: 'STARTER_3' }
+    const precio = { netCents: 49900, grossCents: 57884 }
+    const publico = (id: string, displayName: string, rango: number, features: string[]) => ({
+      id,
+      displayName,
+      rango,
+      features,
+      usuarios: null,
+      monthly: rango ? precio : null,
+      annual: rango ? precio : null,
+      requiresCard: true,
+      trialDays: 30,
+    })
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      planes: [
+        publico('FREE', 'Gratis', 0, []),
+        publico('BASICO_2', 'Básico', 1, ['SERVICE_PAY']),
+        publico('PRO', 'Pro', 2, ['SERVICE_PAY']),
+        publico('PREMIUM', 'Premium', 3, ['SERVICE_PAY', 'CFDI']),
+      ],
+    } as never
+    const deOtra = (code: string) => renderHook(() => usePlanQueTrae({ deOtraSucursal: true })(code)).result.current
+    expect(leer('SERVICE_PAY')?.plan).toBe('Starter')
+    expect(deOtra('SERVICE_PAY')).toEqual({ plan: 'Básico', planes: 'Básico, Pro y Premium' })
+    expect(deOtra('CFDI')).toEqual({ plan: 'Premium', planes: 'Premium' })
+    expect(deOtra('RESERVATIONS')).toBeNull()
+  })
+
   it('regresión: si /plan-tier no lo dice (o el gancho viene a medias), el mapa de hoy', () => {
     ofertaActual.valor = OFERTA_V1_CON_LISTAS
     venue.tier = { hasFeatureAccess: () => true }

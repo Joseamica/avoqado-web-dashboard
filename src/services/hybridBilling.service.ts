@@ -33,7 +33,14 @@ export type HybridPage<T> = { items: T[]; total: number; page: number; pageSize:
 export type HybridLineInput = { publicationId: string; selectedFeatureCodes: string[] }
 export type HybridQuote = {
   schemaVersion: 1
-  lines: { publicationId: string; name: string; kind: HybridDefinition['kind']; featureCodes: string[]; terms: HybridTerms }[]
+  lines: {
+    publicationId: string
+    name: string
+    kind: HybridDefinition['kind']
+    planId?: string
+    featureCodes: string[]
+    terms: HybridTerms
+  }[]
   total: string
   credit: string
   dueNow: string
@@ -228,7 +235,12 @@ const hybridPurchaseSchema = z.object({
   quote: z.object({
     schemaVersion: z.literal(1),
     lines: z
-      .array(z.object({ publicationId: identifier, name: z.string().min(1), kind, featureCodes: codes, terms }))
+      .array(
+        z
+          .object({ publicationId: identifier, name: z.string().min(1), kind, planId: identifier.optional(), featureCodes: codes, terms })
+          // Codex D1 código r2 #5: como el contrato (y `hybridQuote.ts` del SERVIDOR), por año sólo un plan por su id.
+          .refine(line => line.terms.interval === 'MONTHLY' || (line.kind === 'PLAN' && line.planId !== undefined)),
+      )
       .min(1)
       .max(8),
     total: money,

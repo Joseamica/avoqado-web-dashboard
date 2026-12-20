@@ -14,6 +14,8 @@ import {
 } from '@/services/serviceCourses.service'
 import type { User } from '@/types'
 
+// Planes libres (Codex D1 código r1 #1 y r2 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('@/services/serviceCourses.service', async original => ({
   ...(await original<typeof import('@/services/serviceCourses.service')>()),
   getServiceCourses: vi.fn(),

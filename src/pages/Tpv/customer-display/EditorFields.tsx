@@ -196,7 +196,8 @@ export function PromosTeaser({ incluidas }: { incluidas: boolean }) {
       tour="customer-display-editor-promos"
       extra={
         <>
-          <VenueTierBadge tier={plan} nombre={promosEn?.plan} />
+          {/* Codex D1 código r2 #2: si ya ningún plan las trae, sin insignia (decía «PRO» junto a «no se incluyen en ningún plan»). */}
+          <VenueTierBadge tier={promosEn ? plan : null} nombre={promosEn?.plan} />
           <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
             {t('common:comingSoon')}
           </Badge>

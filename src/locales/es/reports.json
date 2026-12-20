@@ -482,10 +482,12 @@
     "basic": {
       "today": "Hoy",
       "todayBadge": "Solo hoy",
-      "historyLocked": "El histórico está disponible en Pro.",
+      "historyLocked": "El histórico está disponible en {{plan}}.",
+      "historyLockedFuera": "El histórico ya no se incluye en los planes.",
       "historyCta": "Mejorar plan",
       "upsell": {
-        "title": "Desbloquea los reportes completos con Pro",
+        "title": "Desbloquea los reportes completos con {{plan}}",
+        "titleFuera": "Los reportes completos ya no se incluyen en los planes",
         "history": "Consulta las ventas de cualquier día o rango de fechas",
         "periods": "Consulta tus ventas por hora, día, semana y mes",
         "breakdowns": "Desgloses detallados por comercio y forma de pago",
