@@ -79,18 +79,17 @@ describe('Codex d3a r2 #4: la escalera y los precios son de la misma oferta', ()
     expect(modoDeTuPlan({ ...COMPLETO, grid: conPro, escalera: [...ESCALERA, PRO] })).toBe('LIBRES')
   })
 
-  it.each([
-    ['los precios traen un plan que la escalera no', { grid: conPro }],
-    ['la escalera trae un plan que los precios no', { escalera: [...ESCALERA, PRO] }],
-  ])('distintos (%s) y la escalera se vuelve a leer ⇒ cargando', (_, cambio) => {
-    expect(modoDeTuPlan({ ...COMPLETO, ...cambio, escaleraReleyendo: true })).toBe('CARGANDO')
+  it('los precios traen un plan que la escalera no, y la escalera se vuelve a leer ⇒ cargando', () => {
+    expect(modoDeTuPlan({ ...COMPLETO, grid: conPro, escaleraReleyendo: true })).toBe('CARGANDO')
   })
 
-  it.each([
-    ['los precios traen un plan que la escalera no', { grid: conPro }],
-    ['la escalera trae un plan que los precios no', { escalera: [...ESCALERA, PRO] }],
-  ])('distintos (%s) con la escalera ya leída ⇒ el aviso', (_, cambio) => {
-    expect(modoDeTuPlan({ ...COMPLETO, ...cambio, escaleraReleyendo: false })).toBe('SIN_DATOS')
+  it('los precios traen un plan que la escalera no, con la escalera ya leída ⇒ el aviso', () => {
+    expect(modoDeTuPlan({ ...COMPLETO, grid: conPro, escaleraReleyendo: false })).toBe('SIN_DATOS')
+  })
+
+  // Un plan retirado (o sin lista a la venta) sigue en la escalera sin precio: su columna dice «No está a la venta». No es una mezcla.
+  it.each([true, false])('la escalera trae un plan sin precio (el suyo, retirado), releyendo=%s ⇒ la nueva', escaleraReleyendo => {
+    expect(modoDeTuPlan({ ...COMPLETO, escalera: [...ESCALERA, PRO], escaleraReleyendo })).toBe('LIBRES')
   })
 })
 

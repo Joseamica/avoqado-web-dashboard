@@ -33,9 +33,10 @@ export function modoDeTuPlan(e: {
   // Gratis sale de la oferta pública: si la escalera lo trae y la oferta no, falta una pieza.
   const publicos = e.planesPublicos
   if (e.escalera.some(p => p.rango <= 0 && !publicos.some(q => q.id === p.id))) return 'SIN_DATOS'
-  // Codex d3a r2 #4: la escalera y los precios se leen aparte y pueden ser de versiones distintas: sus planes de pago deben ser los mismos.
-  const dePago = new Set(e.escalera.filter(p => p.rango > 0).map(p => p.id))
-  const conPrecio = new Set(Object.keys(e.grid.planesDeLaOferta).map(llave => llave.replace(/:YEARLY$/, '')))
-  if (dePago.size !== conPrecio.size || [...dePago].some(id => !conPrecio.has(id))) return e.escaleraReleyendo ? 'CARGANDO' : 'SIN_DATOS'
+  // Codex d3a r2 #4: la escalera y los precios se leen aparte y pueden ser de versiones distintas: todo plan con precio debe estar en la
+  // escalera (si no, la tabla lo omitiría). Al revés sí vale: un plan retirado sigue en la escalera sin precio («No está a la venta»).
+  const enLaEscalera = new Set(e.escalera.filter(p => p.rango > 0).map(p => p.id))
+  const conPrecio = Object.keys(e.grid.planesDeLaOferta).map(llave => llave.replace(/:YEARLY$/, ''))
+  if (conPrecio.some(id => !enLaEscalera.has(id))) return e.escaleraReleyendo ? 'CARGANDO' : 'SIN_DATOS'
   return 'LIBRES'
 }
