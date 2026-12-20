@@ -132,6 +132,38 @@ describe('usePlanQueTrae con planes libres', () => {
     expect(deOtra('RESERVATIONS')).toBeNull()
   })
 
+  it('🔴 Codex D1 código r3 #4: «y los de arriba» son sólo los que de verdad la traen (la oferta pública dice qué trae cada plan)', () => {
+    // Su Starter retirado (por renovar, sin variantes) está en su escalera, y Premium ya no trae variantes en la v2.
+    const conSuStarter = [
+      ...escalera.slice(0, 2),
+      { id: 'STARTER_3', nombre: 'Starter', rango: 2 },
+      ...escalera.slice(2).map(p => ({ ...p, rango: p.rango + 1 })),
+    ]
+    venue.tier = { escalera: conSuStarter, planDeLaFuncion: () => conSuStarter[1], planDelNegocio: 'BASICO_2' }
+    const precio = { netCents: 49900, grossCents: 57884 }
+    const publico = (id: string, displayName: string, rango: number, features: string[]) => ({
+      id,
+      displayName,
+      rango,
+      features,
+      usuarios: null,
+      monthly: rango ? precio : null,
+      annual: rango ? precio : null,
+      requiresCard: true,
+      trialDays: 30,
+    })
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      planes: [
+        publico('FREE', 'Gratis', 0, []),
+        publico('BASICO_2', 'Básico', 1, ['PRODUCT_VARIANTS']),
+        publico('PRO', 'Pro', 3, ['PRODUCT_VARIANTS']),
+        publico('PREMIUM', 'Premium', 4, ['CFDI']),
+      ],
+    } as never
+    expect(leer('PRODUCT_VARIANTS')).toEqual({ plan: 'Básico', planes: 'Básico y Pro' })
+  })
+
   it('regresión: si /plan-tier no lo dice (o el gancho viene a medias), el mapa de hoy', () => {
     ofertaActual.valor = OFERTA_V1_CON_LISTAS
     venue.tier = { hasFeatureAccess: () => true }

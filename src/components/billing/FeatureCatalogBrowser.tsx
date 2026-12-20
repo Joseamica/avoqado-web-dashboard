@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { useDebounce } from '@/hooks/useDebounce'
 import { FEATURE_CATEGORIES, getFeatureCatalog, type FeatureCategory } from '@/services/featureCatalog.service'
 import { useNombresDelPlan } from '@/hooks/usePlanOffer'
+import { useVenueTier } from '@/hooks/use-tier-feature-access'
 
 /** A shared, lazy catalog for onboarding and Billing. Purchasing is owned by the published offer. */
 interface CatalogSelection {
@@ -21,6 +22,9 @@ interface CatalogSelection {
 export function FeatureCatalogBrowser({ selection }: { selection?: CatalogSelection } = {}) {
   const { t, i18n } = useTranslation('billing')
   const tierName = useNombresDelPlan()
+  // Codex D1 código r3 #1: con planes libres, /plan-tier dice qué plan trae cada función (`null` = ninguno); si no lo dice, el tier
+  // del catálogo, como hoy. `?.`: hay pantallas (el alta) sin sucursal.
+  const { planDeLaFuncion } = useVenueTier()
   // While choosing, the offer's own features go first; the full paged catalog is only for exploring.
   const [open, setOpen] = useState(false)
   const available = selection ? selection.eligibleCodes.filter(code => !selection.includedCodes.includes(code)).length : 0
@@ -174,9 +178,13 @@ export function FeatureCatalogBrowser({ selection }: { selection?: CatalogSelect
                           ? t('catalog.assisted')
                           : feature.minimumTier === 'FREE'
                             ? t('catalog.base')
-                            : t('catalog.fromTier', {
-                                tier: feature.minimumTier ? tierName(feature.minimumTier) : '—',
-                              })}
+                            : (() => {
+                                const nuevo = feature.featureCode ? planDeLaFuncion?.(feature.featureCode) : undefined
+                                if (nuevo === null) return t('catalog.notInPlans')
+                                return t('catalog.fromTier', {
+                                  tier: nuevo?.nombre ?? (feature.minimumTier ? tierName(feature.minimumTier) : '—'),
+                                })
+                              })()}
                       </p>
                     </li>
                   ))}

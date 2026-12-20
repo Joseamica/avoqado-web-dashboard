@@ -758,6 +758,7 @@
     "assisted": "Con asesoría de Avoqado",
     "base": "Incluida en la base gratis",
     "fromTier": "Desde el plan {{tier}}",
+    "notInPlans": "Ya no se incluye en los planes",
     "empty": "No encontramos funciones con estos filtros.",
     "pagination": "Páginas del catálogo",
     "previous": "Anterior",

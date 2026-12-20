@@ -11,6 +11,13 @@ vi.mock('@/hooks/usePlanOffer', async () => {
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
 })
 
+// Planes libres: lo que /plan-tier dice de cada función (por defecto, nada: se decide como hoy).
+const venueTier = vi.hoisted(() => ({ valor: {} as Record<string, unknown> }))
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => venueTier.valor,
+}))
+
 vi.mock('@/services/featureCatalog.service', async importOriginal => ({
   ...(await importOriginal<typeof import('@/services/featureCatalog.service')>()),
   getFeatureCatalog: vi.fn(),
@@ -133,6 +140,24 @@ describe('FeatureCatalogBrowser', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('Feature page 1')).toBeInTheDocument()
   })
+  it('🔴 Codex D1 código r3 #1: con planes libres, «Desde el plan» nombra el plan que de verdad la trae, o dice que ya no viene', async () => {
+    const basico = { id: 'BASICO_2', nombre: 'Básico', rango: 1 }
+    venueTier.valor = {
+      planDeLaFuncion: (code: string) => (code === 'Feature page 1' ? basico : code === 'Feature page 2' ? null : undefined),
+    }
+    try {
+      const user = userEvent.setup()
+      mount()
+      await user.click(screen.getByRole('button', { name: /Explore all features/ }))
+      expect(await screen.findByText('From the Básico plan')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      expect(await screen.findByText('Feature page 2')).toBeInTheDocument()
+      expect(screen.getByText('No longer included in the plans')).toBeInTheDocument()
+    } finally {
+      venueTier.valor = {}
+    }
+  })
+
   it('M4: con la v2 «Plus», «Desde el plan» nombra Plus', async () => {
     ofertaActual.valor = OFERTA_V2_PLUS
     mount()

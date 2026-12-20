@@ -21,13 +21,13 @@ export function usePlanQueTrae(opciones?: { deOtraSucursal?: boolean }): (code: 
   // Planes libres: con una v2, /plan-tier dice qué plan trae la función y su escalera. `?.`: varias pruebas simulan el gancho a medias.
   const { planDeLaFuncion, escalera, planDelNegocio } = useVenueTier()
   const oferta = usePlanOffer()
-  const publicos = opciones?.deOtraSucursal && oferta.estado === 'servidor' ? oferta.planes : undefined
+  // La lista pública: cada plan a la venta con lo que trae (sólo con una v2 vigente).
+  const aLaVenta = (oferta.estado === 'servidor' ? oferta.planes : undefined)?.filter(p => p.rango > 0 && p.monthly !== null)
+  const publicos = opciones?.deOtraSucursal ? aLaVenta : undefined
   const lista = (nombres: string[]) => new Intl.ListFormat(i18n?.language, { style: 'long', type: 'conjunction' }).format(nombres)
   return code => {
     if (publicos) {
-      const conLaFuncion = publicos
-        .filter(p => p.rango > 0 && p.monthly !== null && p.features.includes(code))
-        .sort((a, b) => a.rango - b.rango)
+      const conLaFuncion = publicos.filter(p => p.features.includes(code)).sort((a, b) => a.rango - b.rango)
       return conLaFuncion.length ? { plan: conLaFuncion[0].displayName, planes: lista(conLaFuncion.map(p => p.displayName)) } : null
     }
     const nuevo = planDeLaFuncion?.(code)
@@ -37,11 +37,18 @@ export function usePlanQueTrae(opciones?: { deOtraSucursal?: boolean }): (code: 
         plan: nuevo.nombre,
         // Codex D1 código r1 #2: el plan del negocio entra a la escalera aunque ya no se venda, en la versión de SU contrato; si no es
         // el que abre la función, no la trae (si la trajera, no habría candado) y anunciarlo mandaría a comprar lo que ya tiene.
-        planes: lista(
-          escalera
-            .filter(p => p.rango >= nuevo.rango && p.id !== 'FREE' && (p.id === nuevo.id || p.id !== planDelNegocio))
+        // r3 #4: «y los de arriba» sólo si de verdad la traen. Con la lista pública se sabe (un plan por renovar que no se vende no
+        // sale, y uno de arriba que ya no la trae, tampoco); sin ella, la escalera por rango, como antes.
+        planes: lista([
+          nuevo.nombre,
+          ...(aLaVenta
+            ? aLaVenta.filter(p => p.features.includes(code)).map(p => ({ id: p.id, nombre: p.displayName, rango: p.rango }))
+            : escalera
+          )
+            .filter(p => p.rango >= nuevo.rango && p.id !== 'FREE' && p.id !== nuevo.id && p.id !== planDelNegocio)
+            .sort((a, b) => a.rango - b.rango)
             .map(p => p.nombre),
-        ),
+        ]),
       }
     const tier = planQueAbre(code)
     if (tier === null) return null
