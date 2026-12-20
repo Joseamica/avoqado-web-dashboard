@@ -33,14 +33,16 @@ export function HybridTermsSummary({ terms, showRenewal = true }: { terms: Hybri
   const price = (value: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(value)
   return (
     <div className="space-y-1">
-      <p className="font-semibold tabular-nums">{t('hybrid.monthly', { price: price(terms.price) })}</p>
+      <p className="font-semibold tabular-nums">
+        {t(terms.interval === 'YEARLY' ? 'hybrid.yearly' : 'hybrid.monthly', { price: price(terms.price) })}
+      </p>
       {showRenewal && (
         <p className="text-sm text-muted-foreground">
           {terms.renewal.kind === 'REPRICE'
             ? t('hybrid.reprice', { count: terms.promotionCycles, price: price(terms.renewal.price) })
             : terms.renewal.kind === 'END'
               ? t('hybrid.end', { count: terms.promotionCycles })
-              : t('hybrid.same')}
+              : t(terms.interval === 'YEARLY' ? 'hybrid.sameYearly' : 'hybrid.same')}
         </p>
       )}
     </div>
