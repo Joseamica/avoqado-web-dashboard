@@ -158,6 +158,41 @@ describe('FeatureCatalogBrowser', () => {
     }
   })
 
+  it('🔴 Codex D1 código r4 #1: en el alta (sin sucursal), el catálogo lee la oferta pública', async () => {
+    const precio = { netCents: 49900, grossCents: 57884 }
+    const publico = (id: string, displayName: string, rango: number, features: string[]) => ({
+      id,
+      displayName,
+      rango,
+      features,
+      usuarios: null,
+      monthly: rango ? precio : null,
+      annual: rango ? precio : null,
+      requiresCard: true,
+      trialDays: 30,
+    })
+    const editable = { es: 'x', en: 'x', fr: 'x' }
+    ofertaActual.valor = {
+      ...OFERTA_V2_PLUS,
+      featureNames: { 'Feature page 1': editable, 'Feature page 2': editable, 'Feature page 3': editable },
+      planes: [publico('FREE', 'Gratis', 0, ['Feature page 2']), publico('BASICO_2', 'Básico', 1, ['Feature page 1'])],
+    } as never
+    const user = userEvent.setup()
+    mount()
+    await user.click(screen.getByRole('button', { name: /Explore all features/ }))
+    expect(await screen.findByText('From the Básico plan')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Feature page 2')).toBeInTheDocument()
+    expect(screen.getByText('Included in the free base')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Feature page 3')).toBeInTheDocument()
+    expect(screen.getByText('No longer included in the plans')).toBeInTheDocument()
+    // Una función que el editor no maneja (no está en `featureNames`) sigue con el tier del catálogo.
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Feature page 4')).toBeInTheDocument()
+    expect(screen.getByText('From the Plus plan')).toBeInTheDocument()
+  })
+
   it('M4: con la v2 «Plus», «Desde el plan» nombra Plus', async () => {
     ofertaActual.valor = OFERTA_V2_PLUS
     mount()

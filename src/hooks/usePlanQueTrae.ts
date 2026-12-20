@@ -7,6 +7,16 @@ import { useVenueTier } from '@/hooks/use-tier-feature-access'
 export type PlanQueTrae = { plan: string; planes: string } | null
 
 /**
+ * La oferta pública (sólo con una v2 vigente): Gratis y cada plan a la venta, con lo que trae; y los códigos que maneja el editor
+ * (`editables`: sólo de ésos la lista dice si un plan la trae o no).
+ */
+export function useOfertaPublica() {
+  const oferta = usePlanOffer()
+  const s = oferta.estado === 'servidor' ? oferta : null
+  return { planes: s?.planes?.filter(p => p.rango <= 0 || p.monthly !== null), editables: s?.featureNames }
+}
+
+/**
  * El plan que trae cada función según la versión vigente de la oferta (`usePlanQueAbre`) y su nombre (`useNombresDelPlan`).
  * `null` = ningún plan la trae: el texto lo dice, nunca recomienda un plan. Cargando o con error, el mapa de hoy.
  *
@@ -20,15 +30,25 @@ export function usePlanQueTrae(opciones?: { deOtraSucursal?: boolean }): (code: 
   const { i18n } = useTranslation()
   // Planes libres: con una v2, /plan-tier dice qué plan trae la función y su escalera. `?.`: varias pruebas simulan el gancho a medias.
   const { planDeLaFuncion, escalera, planDelNegocio } = useVenueTier()
-  const oferta = usePlanOffer()
-  // La lista pública: cada plan a la venta con lo que trae (sólo con una v2 vigente).
-  const aLaVenta = (oferta.estado === 'servidor' ? oferta.planes : undefined)?.filter(p => p.rango > 0 && p.monthly !== null)
-  const publicos = opciones?.deOtraSucursal ? aLaVenta : undefined
+  const aLaVenta = useOfertaPublica().planes
   const lista = (nombres: string[]) => new Intl.ListFormat(i18n?.language, { style: 'long', type: 'conjunction' }).format(nombres)
+  // El mapa de hoy (las listas clásicas), para cuando no hay nada de planes libres.
+  const deHoy = (code: string): PlanQueTrae => {
+    const tier = planQueAbre(code)
+    if (tier === null) return null
+    const desde = TIER_ORDER.indexOf(tier)
+    const arriba = (['PRO', 'PREMIUM'] as const).filter(x => TIER_ORDER.indexOf(x) >= desde).map(nombreDelPlan)
+    return { plan: nombreDelPlan(tier), planes: lista(arriba) }
+  }
   return code => {
-    if (publicos) {
-      const conLaFuncion = publicos.filter(p => p.features.includes(code)).sort((a, b) => a.rango - b.rango)
-      return conLaFuncion.length ? { plan: conLaFuncion[0].displayName, planes: lista(conLaFuncion.map(p => p.displayName)) } : null
+    if (opciones?.deOtraSucursal) {
+      // r4 #3: sin la oferta pública (cargando, con error o la v1), el mapa de hoy; nunca el plan que sólo compra ESTA sucursal.
+      if (!aLaVenta) return deHoy(code)
+      const [primero, ...resto] = aLaVenta.filter(p => p.features.includes(code)).sort((a, b) => a.rango - b.rango)
+      // r4 #2: si Gratis la trae, el primero es Gratis (como /plan-tier); los demás, sólo los de pago.
+      return primero
+        ? { plan: primero.displayName, planes: lista([primero.displayName, ...resto.filter(p => p.rango > 0).map(p => p.displayName)]) }
+        : null
     }
     const nuevo = planDeLaFuncion?.(code)
     if (nuevo === null) return null
@@ -50,10 +70,6 @@ export function usePlanQueTrae(opciones?: { deOtraSucursal?: boolean }): (code: 
             .map(p => p.nombre),
         ]),
       }
-    const tier = planQueAbre(code)
-    if (tier === null) return null
-    const desde = TIER_ORDER.indexOf(tier)
-    const arriba = (['PRO', 'PREMIUM'] as const).filter(x => TIER_ORDER.indexOf(x) >= desde).map(nombreDelPlan)
-    return { plan: nombreDelPlan(tier), planes: lista(arriba) }
+    return deHoy(code)
   }
 }

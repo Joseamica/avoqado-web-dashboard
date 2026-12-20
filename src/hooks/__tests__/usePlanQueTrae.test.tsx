@@ -164,6 +164,33 @@ describe('usePlanQueTrae con planes libres', () => {
     expect(leer('PRODUCT_VARIANTS')).toEqual({ plan: 'Básico', planes: 'Básico y Pro' })
   })
 
+  it('🔴 Codex D1 código r4 #2 y #3: para otra sucursal, una función de Gratis dice Gratis; sin la oferta pública, nunca el plan de ESTA', () => {
+    const precio = { netCents: 49900, grossCents: 57884 }
+    const publico = (id: string, displayName: string, rango: number, features: string[]) => ({
+      id,
+      displayName,
+      rango,
+      features,
+      usuarios: null,
+      monthly: rango ? precio : null,
+      annual: rango ? precio : null,
+      requiresCard: true,
+      trialDays: 30,
+    })
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      planes: [publico('FREE', 'Gratis', 0, ['TABLE_SERVICE']), publico('BASICO_2', 'Básico', 1, ['TABLE_SERVICE'])],
+    } as never
+    const deOtra = (code: string) => renderHook(() => usePlanQueTrae({ deOtraSucursal: true })(code)).result.current
+    expect(deOtra('TABLE_SERVICE')).toEqual({ plan: 'Gratis', planes: 'Gratis y Básico' })
+    // Cargando o con error: el mapa de hoy, no el plan que sólo compra esta sucursal (su Starter).
+    venue.tier = { escalera, planDeLaFuncion: () => ({ id: 'STARTER_3', nombre: 'Starter', rango: 1 }), planDelNegocio: 'STARTER_3' }
+    for (const o of [OFERTA_CARGANDO, OFERTA_SIN_DATO]) {
+      ofertaActual.valor = o
+      expect(deOtra('PRODUCT_VARIANTS')).toEqual({ plan: 'Pro', planes: 'Pro y Premium' })
+    }
+  })
+
   it('regresión: si /plan-tier no lo dice (o el gancho viene a medias), el mapa de hoy', () => {
     ofertaActual.valor = OFERTA_V1_CON_LISTAS
     venue.tier = { hasFeatureAccess: () => true }
