@@ -930,7 +930,7 @@
       "yaNoSeVende": "Ya no se vende",
       "seRenuevaIgual": "Se renueva igual",
       "elegir": "Elegir",
-      "pasarAGratis": "Tu plan sigue hasta el {{date}}; después pasas a {{plan}}"
+      "pasarAGratis": "Pasas a {{plan}} el {{date}} si no lo renuevas"
     }
   }
 }

@@ -205,7 +205,8 @@ export function TuPlanLibre({
             const oferta = peldano.rango > 0 ? ofertaDe(peldano.id) : undefined
             // Codex d3a r1 H7: «Tu versión» sólo si es otra; la de un plan que ya no se vende es la misma publicación (un renglón).
             const suVersion = oferta?.suVersion && oferta.suVersion.publicationId !== oferta.publicationId ? oferta.suVersion : undefined
-            const hasta = bajaAGratis ? fecha(plan.pagadoHasta) : null
+            // Codex d3a r2 H6: el SERVIDOR quita el plan al terminar TODA la cobertura más la gracia (`finDeGracia`), no en `pagadoHasta`.
+            const hasta = bajaAGratis ? fecha(plan.finDeGracia ?? plan.pagadoHasta) : null
             return (
               <article
                 key={peldano.id}
@@ -225,7 +226,7 @@ export function TuPlanLibre({
                     <p className="text-sm font-medium">{t('tuPlan.tabla.sinCosto')}</p>
                     {usuariosTexto(gratis?.usuarios) && <p className="text-sm">{usuariosTexto(gratis?.usuarios)}</p>}
                     {gratis && funciones(gratis.features)}
-                    {/* Gratis no es una compra (r2 H7): sólo dice hasta cuándo sigue el suyo. Quitar la renovación llega con D3b. */}
+                    {/* Gratis no es una compra (r2 H7): sólo dice cuándo pasa a Gratis. Quitar la renovación llega con D3b. */}
                     {!esSuyo && suPlan !== null && hasta && (
                       <p className="text-sm text-muted-foreground">
                         {t('tuPlan.tabla.pasarAGratis', { date: hasta, plan: peldano.nombre })}

@@ -10,24 +10,32 @@ import type { PlanPublico } from '@/services/planOffer.service'
 export type ModoDeTuPlan = 'CLASICO' | 'LIBRES' | 'CARGANDO' | 'SIN_DATOS'
 
 export function modoDeTuPlan(e: {
-  plan: { modoDelPlan?: unknown; botones?: unknown }
+  plan: { modoDelPlan?: unknown; botones?: unknown; planId?: unknown }
   grid: FeatureGrid | undefined
   escalera: PlanQueAbreLaFuncion[] | undefined
   /** `planes` de la oferta pública (de ahí sale Gratis). */
   planesPublicos: PlanPublico[] | undefined
   /** La cuadrícula, la escalera o la oferta todavía se están leyendo. */
   cargando: boolean
+  /** La escalera que hay (quizá de la caché) se está volviendo a leer. */
+  escaleraReleyendo?: boolean
 }): ModoDeTuPlan {
   const { modoDelPlan, botones } = e.plan
   // Un SERVIDOR viejo (o con el interruptor apagado) no manda ninguno de los dos: la página de hoy.
   if (modoDelPlan === 'CLASICO' || (modoDelPlan === undefined && botones === undefined)) return 'CLASICO'
   // DESCONOCIDO (la oferta no se pudo leer), un modo nuevo, o LIBRES sin sus botones: nunca la página de hoy.
   if (modoDelPlan !== 'LIBRES' || !Array.isArray(botones)) return 'SIN_DATOS'
+  // Codex d3a r2 #5: sin la llave `planId` la respuesta llegó a medias (`planId: null` sí vale: el Básico híbrido de antes).
+  if (!('planId' in e.plan)) return 'SIN_DATOS'
   if (e.cargando) return 'CARGANDO'
   if (!e.grid?.planesDeLaOferta || e.grid.versionesCompletas === false) return 'SIN_DATOS'
   if (!e.escalera?.length || !e.planesPublicos) return 'SIN_DATOS'
   // Gratis sale de la oferta pública: si la escalera lo trae y la oferta no, falta una pieza.
   const publicos = e.planesPublicos
   if (e.escalera.some(p => p.rango <= 0 && !publicos.some(q => q.id === p.id))) return 'SIN_DATOS'
+  // Codex d3a r2 #4: la escalera y los precios se leen aparte y pueden ser de versiones distintas: sus planes de pago deben ser los mismos.
+  const dePago = new Set(e.escalera.filter(p => p.rango > 0).map(p => p.id))
+  const conPrecio = new Set(Object.keys(e.grid.planesDeLaOferta).map(llave => llave.replace(/:YEARLY$/, '')))
+  if (dePago.size !== conPrecio.size || [...dePago].some(id => !conPrecio.has(id))) return e.escaleraReleyendo ? 'CARGANDO' : 'SIN_DATOS'
   return 'LIBRES'
 }

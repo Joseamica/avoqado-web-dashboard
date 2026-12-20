@@ -112,21 +112,27 @@ export default function Subscriptions() {
   // Planes libres D3a: la escalera sólo se lee si el SERVIDOR dice LIBRES (la página de hoy no hace una lectura de más), y también para
   // SUPERADMIN, demos y white-label (Codex d3 plan r1 #8).
   const libres = plan.data?.modoDelPlan === 'LIBRES'
-  const planTier = useVenuePlanTier(venueId, canRead && libres)
-  const modo: ModoDeTuPlan | null = plan.data
-    ? modoDeTuPlan({
-        plan: plan.data,
-        grid: grid.data,
-        escalera: planTier.escalera,
-        planesPublicos: oferta.estado === 'servidor' ? oferta.planes : undefined,
-        cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
-      })
-    : null
-  // Codex d3a r1 H4: una respuesta que llega después de un cambio de modo no vuelve a abrir nada de la página de antes.
+  // Codex d3a r2 #4: la escalera se relee al entrar; la de la caché puede ser de otra versión que los precios.
+  const planTier = useVenuePlanTier(venueId, canRead && libres, { fresca: true })
+  // Codex d3a r1 H1: «Tu plan» (o, con datos de antes, sus precios) no se pudo releer: ni la página ni ninguna compra. r2 H1: tampoco
+  // mientras «Reintentar» vuelve a leer (`falloDeCarga` lo da por bueno al reintentar, y TanStack conserva los datos de antes).
+  const noLeida = (query: { isError: boolean; isPaused: boolean }) => query.isError || query.isPaused
+  const sinLeer = noLeida(plan) ? plan : grid.data !== undefined && noLeida(grid) ? grid : null
+  // r2 H4: sin leer, no hay modo (los datos de antes no deciden nada).
+  const modo: ModoDeTuPlan | null =
+    plan.data && !sinLeer
+      ? modoDeTuPlan({
+          plan: plan.data,
+          grid: grid.data,
+          escalera: planTier.escalera,
+          planesPublicos: oferta.estado === 'servidor' ? oferta.planes : undefined,
+          cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
+          escaleraReleyendo: libres && planTier.isFetching,
+        })
+      : null
+  // Codex d3a r1 H4: una respuesta que llega después de un cambio de modo (o de una lectura fallida) no vuelve a abrir nada.
   const modoRef = useRef(modo)
   modoRef.current = modo
-  // Codex d3a r1 H1: «Tu plan» (o, con datos de antes, sus precios) no se pudo releer: ni la página ni ninguna compra.
-  const sinLeer = falloDeCarga(plan) ? plan : grid.data !== undefined && falloDeCarga(grid) ? grid : null
   const nombreDelPlan = useNombresDelPlan(plan.data?.cotizacion)
   const nombreRef = useRef(nombreDelPlan)
   nombreRef.current = nombreDelPlan
@@ -308,10 +314,11 @@ export default function Subscriptions() {
     }
   }, [socket, venueId, queryClient])
 
-  // Planes libres D3a: si el modo cambia con un diálogo abierto, el diálogo se cierra y «Tu plan» se vuelve a leer (r2 H6).
+  // Planes libres D3a: si el modo cambia con un diálogo abierto, el diálogo se cierra y «Tu plan» se vuelve a leer (r2 H6). Una lectura
+  // fallida (modo `null`) también los cierra (Codex d3a r2 H4); ésa no se relee sola: tiene su «Reintentar».
   const modoAnterior = useRef<ModoDeTuPlan | null>(null)
   useEffect(() => {
-    if (modo === null || modo === 'CARGANDO') return
+    if (modo === 'CARGANDO') return
     const antes = modoAnterior.current
     modoAnterior.current = modo
     if (antes === null || antes === modo) return
@@ -324,7 +331,7 @@ export default function Subscriptions() {
     setMarked([])
     setPreferList([])
     setError(null)
-    void queryClient.invalidateQueries({ queryKey: ['venuePlan', venueId] })
+    if (modo !== null) void queryClient.invalidateQueries({ queryKey: ['venuePlan', venueId] })
   }, [modo, queryClient, venueId])
   const reintentarTuPlan = () => {
     for (const queryKey of [['venuePlan', venueId], ['featureGrid', venueId], planTierQueryKey(venueId), ['plan-offer']])
@@ -529,7 +536,10 @@ export default function Subscriptions() {
             className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
           >
             <p>{t('plan.page.planError')}</p>
-            <BotonReintentar query={sinLeer} />
+            {/* r2 H1: el aviso se queda mientras reintenta; su botón, ocupado. */}
+            <fieldset disabled={sinLeer.isFetching} aria-busy={sinLeer.isFetching}>
+              <BotonReintentar query={sinLeer} />
+            </fieldset>
           </div>
         ) : modo === 'SIN_DATOS' ? (
           // Sin todas sus piezas, ningún botón de compra, ni el de hoy (r1 #6): un plan a medias podría comprar lo que no se vende.
@@ -653,9 +663,10 @@ export default function Subscriptions() {
         {isSuperadmin && <SuperadminBillingSection venueId={venueId} venueName={venue?.name} planState={plan.data} />}
       </div>
 
-      <PlanUpgradeDialog tier={assistedTier} title={t('plan.selection.assisted')} onClose={() => setAssistedTier(null)} />
+      {/* r2 H4: con «Tu plan» sin leer, ningún diálogo de la página clásica (el efecto de arriba además los cierra). */}
+      <PlanUpgradeDialog tier={sinLeer ? null : assistedTier} title={t('plan.selection.assisted')} onClose={() => setAssistedTier(null)} />
       <CancelPlanDialog
-        open={cancelOpen}
+        open={cancelOpen && !sinLeer}
         onOpenChange={setCancelOpen}
         target={{
           kind: 'PLAN',
@@ -671,7 +682,7 @@ export default function Subscriptions() {
         onAcceptOffer={offer => ops.offer.mutate(offer, { onSuccess: () => setCancelOpen(false) })}
         offerPending={ops.offer.isPending}
       />
-      {reconcile && (
+      {reconcile && !sinLeer && (
         <DowngradeReconcileDialog
           open
           onClose={() => setReconcile(null)}

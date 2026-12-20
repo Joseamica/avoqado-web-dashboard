@@ -188,10 +188,13 @@ export function useVenueTier(): {
  * cache, so the active venue's badge reuses the gate's fetch.
  *
  * @param enabled gate the network call (e.g. only fetch list rows while the switcher popover is open).
+ * @param opciones `fresca`: se vuelve a leer al montar o al prenderse, aunque la caché siga fresca («Tu plan», Codex d3a r2 #4). Los
+ * demás, como hoy.
  */
 export function useVenuePlanTier(
   venueId: string | undefined,
   enabled = true,
+  opciones?: { fresca?: boolean },
 ): {
   tier: TierId | null
   commercialTier: TierId | null
@@ -203,12 +206,15 @@ export function useVenuePlanTier(
    */
   escalera: PlanQueAbreLaFuncion[] | undefined
   isLoading: boolean
+  isFetching: boolean
 } {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching } = useQuery({
     queryKey: planTierQueryKey(venueId),
     queryFn: () => getVenuePlanTierInfo(venueId!),
     enabled: enabled && !!venueId,
-    staleTime: 5 * 60 * 1000,
+    // `fresca` con staleTime 0 y no `refetchOnMount: 'always'`: «Tu plan» la prende DESPUÉS de montar (al saber que es LIBRES), y al
+    // prenderse TanStack sólo lee si lo guardado está viejo; el candado global (`useVenueTier`) la tiene casi siempre fresca.
+    staleTime: opciones?.fresca ? 0 : 5 * 60 * 1000,
   })
   // Plan Básico: no es un tier (el tier sigue en FREE); el chip lo dice con su nombre.
   return {
@@ -219,6 +225,7 @@ export function useVenuePlanTier(
     nombre: data?.planName ?? null,
     escalera: data?.planLadder,
     isLoading,
+    isFetching,
   }
 }
 

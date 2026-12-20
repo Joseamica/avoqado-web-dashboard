@@ -20,7 +20,7 @@ const GRATIS = {
   annual: null,
 } as unknown as PlanPublico
 const COMPLETO = {
-  plan: { modoDelPlan: 'LIBRES', botones: ['HABLAR'] },
+  plan: { modoDelPlan: 'LIBRES', botones: ['HABLAR'], planId: 'basico' },
   grid: GRID,
   escalera: ESCALERA,
   planesPublicos: [GRATIS],
@@ -68,6 +68,39 @@ describe('modoDeTuPlan: tres modos, no dos', () => {
 
   it('LIBRES con una pieza todavía leyéndose ⇒ cargando, ni el aviso ni la página de hoy', () => {
     expect(modoDeTuPlan({ ...COMPLETO, escalera: undefined, cargando: true })).toBe('CARGANDO')
+  })
+})
+
+describe('Codex d3a r2 #4: la escalera y los precios son de la misma oferta', () => {
+  const PRO = { id: 'pro', nombre: 'Pro', rango: 2 }
+  const conPro = { planesDeLaOferta: { basico: {}, 'basico:YEARLY': {}, pro: {} } } as unknown as FeatureGrid
+
+  it('los mismos planes de pago (la llave :YEARLY es el mismo plan) ⇒ la nueva', () => {
+    expect(modoDeTuPlan({ ...COMPLETO, grid: conPro, escalera: [...ESCALERA, PRO] })).toBe('LIBRES')
+  })
+
+  it.each([
+    ['los precios traen un plan que la escalera no', { grid: conPro }],
+    ['la escalera trae un plan que los precios no', { escalera: [...ESCALERA, PRO] }],
+  ])('distintos (%s) y la escalera se vuelve a leer ⇒ cargando', (_, cambio) => {
+    expect(modoDeTuPlan({ ...COMPLETO, ...cambio, escaleraReleyendo: true })).toBe('CARGANDO')
+  })
+
+  it.each([
+    ['los precios traen un plan que la escalera no', { grid: conPro }],
+    ['la escalera trae un plan que los precios no', { escalera: [...ESCALERA, PRO] }],
+  ])('distintos (%s) con la escalera ya leída ⇒ el aviso', (_, cambio) => {
+    expect(modoDeTuPlan({ ...COMPLETO, ...cambio, escaleraReleyendo: false })).toBe('SIN_DATOS')
+  })
+})
+
+describe('Codex d3a r2 #5: una respuesta de «Tu plan» a medias', () => {
+  it('LIBRES con sus botones pero sin la llave planId ⇒ el aviso', () => {
+    expect(modoDeTuPlan({ ...COMPLETO, plan: { modoDelPlan: 'LIBRES', botones: ['HABLAR'] } })).toBe('SIN_DATOS')
+  })
+
+  it('planId: null (el Básico híbrido de antes) sigue siendo la nueva', () => {
+    expect(modoDeTuPlan({ ...COMPLETO, plan: { modoDelPlan: 'LIBRES', botones: ['HABLAR'], planId: null } })).toBe('LIBRES')
   })
 })
 

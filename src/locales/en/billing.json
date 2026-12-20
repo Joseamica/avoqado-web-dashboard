@@ -930,7 +930,7 @@
       "yaNoSeVende": "No longer sold",
       "seRenuevaIgual": "Renews the same",
       "elegir": "Choose",
-      "pasarAGratis": "Your plan continues until {{date}}; then you move to {{plan}}"
+      "pasarAGratis": "You move to {{plan}} on {{date}} unless you renew"
     }
   }
 }
