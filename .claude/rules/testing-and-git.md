@@ -6,11 +6,19 @@ When you fix or implement something, you MUST NOT break something else. Before c
 
 ## Pre-Deploy Checklist
 
-Before pushing any changes:
+Before opening the PR («una sola verificación», since 2026-12-20; the recipe and its exceptions live in the workspace root `AGENTS.md`,
+«Verificar»):
 
-- [ ] `npm run build` passes (TypeScript + Vite)
-- [ ] `npm run lint` passes
-- [ ] `npm run test:e2e` passes (Playwright E2E tests)
+- [ ] Your vitest files + `src/pages/__tests__/` (cross-page tests that break when someone else's change touches a page), via `avq-verify`
+- [ ] `npm run typecheck` via `avq-verify`, and eslint of the files you touched
+- [ ] If you touched permissions: `npm run check:permissions` (the CI does not run it; from a worktree, with
+      `AVQ_SERVER_DIR=<an avoqado-server checkout with node_modules>`)
+- [ ] If the PR changes how things are tested (workflows, `vitest.config`, test scripts): everything the CI runs, including `lint:i18n`
+      and Playwright
+
+Before merging:
+
+- [ ] The full vitest suite, the build and Playwright: the PR's CI, green on the exact commit you merge
 - [ ] All user-facing text uses `t('...')` with en + es translations
 - [ ] Arrays/objects passed to DataTable are memoized
 - [ ] Theme-aware colors used (no hardcoded grays)
