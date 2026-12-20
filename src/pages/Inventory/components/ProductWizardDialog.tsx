@@ -263,9 +263,14 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   // exactly like the Recipes page. Free venues without an explicit grant cannot build recipe products.
   // na1d52b5: la receta (y editar las piezas de un producto que ya existe) siguen COMO HOY: las decide el plan del panel y, al guardar,
   // el candado del SERVIDOR. Decidirlas con la recomendación del SERVIDOR abría una familia de casos con respuestas viejas (Codex r4-r8).
-  const { hasAccess: hasInventoryTracking, requiredTier: planDeLaReceta } = useTierFeatureAccess('INVENTORY_TRACKING')
-  // El plan que trae la receta, de las listas del SERVIDOR; `null` = ya ningún plan la trae.
-  const nombreDelPlanDeLaReceta = useNombreDelPlan(planDeLaReceta ?? 'PREMIUM')
+  const {
+    hasAccess: hasInventoryTracking,
+    requiredTier: planDeLaReceta,
+    requiredPlan: planNuevoDeLaReceta,
+  } = useTierFeatureAccess('INVENTORY_TRACKING')
+  // El plan que trae la receta, de las listas del SERVIDOR; `null` = ya ningún plan la trae. Con planes libres, su nombre (Básico).
+  const nombreDelTierDeLaReceta = useNombreDelPlan(planDeLaReceta ?? 'PREMIUM')
+  const nombreDelPlanDeLaReceta = planNuevoDeLaReceta?.nombre ?? nombreDelTierDeLaReceta
   const recetaBloqueadaPorPlan =
     planDeLaReceta === null ? t('billing:featureGate.notInPlans') : t('wizard.step2.recipePremiumLocked', { plan: nombreDelPlanDeLaReceta })
   const { venue, venueId, venueSlug, fullBasePath } = useCurrentVenue()
@@ -1823,9 +1828,9 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         : opener === 'recipe' && !recetaDisponible
           ? recetaSinPermiso ? t('wizard.step2.recommendationNoAccess') : recetaBloqueadaPorPlan
           : undefined
-    const tierBadge = id === 'variants' && accesoVariantes.isResolved && !accesoVariantes.hasAccess ? <VenueTierBadge tier={accesoVariantes.requiredTier} />
+    const tierBadge = id === 'variants' && accesoVariantes.isResolved && !accesoVariantes.hasAccess ? <VenueTierBadge tier={accesoVariantes.requiredTier} nombre={accesoVariantes.requiredPlan?.nombre} />
       : copyId === 'recipe' && !recetaDisponible && !recetaSinPermiso
-        ? <VenueTierBadge tier={planDeLaReceta} /> // con el plan y sin permiso no es el plan (encargo 27fd34)
+        ? <VenueTierBadge tier={planDeLaReceta} nombre={planNuevoDeLaReceta?.nombre} /> // con el plan y sin permiso no es el plan (encargo 27fd34)
         : undefined
     return <div key={opener} data-tour={id === 'inventory' && opener === preferredInventory ? 'product-wizard-track-inventory' : undefined} className="min-w-0">
       <ProductOptionalSection id={isOpen ? id : opener} title={t(`wizard.optional.${copyId}.title`)} description={t(`wizard.optional.${copyId}.description`)}
@@ -2149,7 +2154,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                           <div className="space-y-1">
                             <Label htmlFor="producto-con-variantes" className="flex items-center gap-2 text-base">
                               {tv('alta.casilla')}
-                              {accesoVariantes.isResolved && !accesoVariantes.hasAccess && <VenueTierBadge tier={accesoVariantes.requiredTier} />}
+                              {accesoVariantes.isResolved && !accesoVariantes.hasAccess && <VenueTierBadge tier={accesoVariantes.requiredTier} nombre={accesoVariantes.requiredPlan?.nombre} />}
                             </Label>
                             <p className="text-sm text-muted-foreground">
                               {accesoVariantes.isResolved && !accesoVariantes.hasAccess
@@ -2279,7 +2284,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                   <div className="flex items-center gap-1.5">
                                     <p className="text-sm font-medium">{t('wizard.step2.recipeBased')}</p>
                                     {!recetaDisponible && !recetaSinPermiso && (mode === 'edit' || !!recommendations) && (
-                                      <VenueTierBadge tier={planDeLaReceta} className="shrink-0" />
+                                      <VenueTierBadge tier={planDeLaReceta} nombre={planNuevoDeLaReceta?.nombre} className="shrink-0" />
                                     )}
                                   </div>
                                   <p className="text-xs text-muted-foreground">{t('wizard.step2.recipeBasedDesc')}</p>

@@ -18,6 +18,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import avoqadoIsotipo from '@/assets/Isotipo.png'
 import { useNombresDelPlan, usePlanDeFuncion, usePlanQueAbre } from '@/hooks/usePlanOffer'
+import { useVenueTier } from '@/hooks/use-tier-feature-access'
 import { enlaceActivo } from './enlace-activo'
 
 export type NavSubItem = {
@@ -105,6 +106,8 @@ export function NavMain({
   const planDe = usePlanDeFuncion()
   const planQueAbre = usePlanQueAbre()
   const nombreDelPlan = useNombresDelPlan()
+  // Planes libres: con una v2, /plan-tier dice qué plan trae cada función (`?.`: varias pruebas simulan el gancho a medias).
+  const { planDeLaFuncion } = useVenueTier()
   const isCollapsed = sidebarState === 'collapsed' && !isMobile
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const [activeSubSidebar, setActiveSubSidebar] = useState<string | null>(null)
@@ -210,11 +213,23 @@ export function NavMain({
   // PRO → ⭐ emerald Star; PREMIUM → 👑 amber Crown; fallback → Star.
   // The item still navigates normally to its url — the page shows the FeatureGate.
   const TierBadge = ({ feature, className }: { feature?: string; className?: string }) => {
+    const nuevo = feature ? planDeLaFuncion?.(feature) : undefined
     // Quitada de todos los planes por el SERVIDOR: el candado, sin ofrecer un plan que no la trae.
-    if (feature && planQueAbre(feature) === null) {
+    if (feature && (nuevo === null || (nuevo === undefined && planQueAbre(feature) === null))) {
       return (
         <span title={t('notInPlans')} className={cn('ml-auto inline-flex shrink-0 items-center', className)}>
           <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-label={t('notInPlans')} />
+        </span>
+      )
+    }
+    // Planes libres: el plan que la trae por su nombre (Básico, por ejemplo); la corona sólo para Premium.
+    if (nuevo) {
+      if (nuevo.id === 'FREE') return null
+      const etiqueta = t('includedInPlan', { plan: nuevo.nombre })
+      const Icono = nuevo.id === 'PREMIUM' ? Crown : Star
+      return (
+        <span title={etiqueta} className={cn('ml-auto inline-flex shrink-0 items-center', className)}>
+          <Icono className={cn('h-3.5 w-3.5', nuevo.id === 'PREMIUM' ? 'text-amber-400' : 'text-emerald-400')} aria-label={etiqueta} />
         </span>
       )
     }

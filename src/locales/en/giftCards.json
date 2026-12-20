@@ -345,7 +345,6 @@
       "askAdmin": "Only the owner or an admin can turn them on or off.",
       "title": "Sell gift cards",
       "label": "Sell gift cards",
-      "proBadge": "Pro",
       "offDescription": "Off: the point of sale doesn't sell cards. To turn it on you need to accept the rules.",
       "onDescription": "On: the Android and Windows point of sale sells cards and takes payments with their balance. Not yet on iPad and iPhone.",
       "downgraded": "Your plan no longer includes selling gift cards. You can turn them off; the ones you already sold can still be used to pay.",

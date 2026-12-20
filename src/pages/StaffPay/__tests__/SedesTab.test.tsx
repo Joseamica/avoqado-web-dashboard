@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SedesTab } from '../components/SedesTab'
 
 const m = vi.hoisted(() => ({ sedes: vi.fn(), dialogo: vi.fn(), precio: vi.fn(), can: vi.fn(), ivaAparte: { v: true, price: 299 } }))
+// Planes libres (Codex D1 código r1 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: m.can }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: any) => (o ? `${k}:${JSON.stringify(o)}` : k), i18n: { language: 'es' } }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatCalendarDate: (d: string) => `dia(${d})` }) }))

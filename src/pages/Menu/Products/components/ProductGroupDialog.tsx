@@ -16,6 +16,7 @@ import { ConfirmarDescartar } from './GroupExistingDialog'
 import { GroupGrowSection, GroupOptionValues } from './GroupGrowSection'
 import { GroupParentForm } from './GroupParentForm'
 import { GroupVariantsTable } from './GroupVariantsTable'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 interface Props {
   open: boolean
@@ -39,6 +40,8 @@ export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
   const mensaje = useMensajeDeVariantes()
   const q = useProductGroup(venueId, open ? groupId : null)
   const acceso = useTierFeatureAccess('PRODUCT_VARIANTS')
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  const variantesEn = usePlanQueTrae()('PRODUCT_VARIANTS')
   const { can } = useAccess()
   const familia = q.data
   const archivada = !!familia?.archived
@@ -112,13 +115,19 @@ export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
         ) : familia ? (
           <>
             <AvisoDeCarga query={q} hayDatos />
-{/* Codex C1: si falla una recarga (p. ej. tras guardar otra sección) los editores siguen montados con lo tecleado. */}
+            {/* Codex C1: si falla una recarga (p. ej. tras guardar otra sección) los editores siguen montados con lo tecleado. */}
             {q.isError && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-input bg-card p-4 text-sm">
                 <p className="flex-1">
                   {t('familia.errorAlReleer')} <span className="text-destructive">{textoDelError}</span>
                 </p>
-                <Button variant="outline" size="sm" disabled={q.isFetching} onClick={() => void q.refetch()} data-tour="product-group-refetch">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={q.isFetching}
+                  onClick={() => void q.refetch()}
+                  data-tour="product-group-refetch"
+                >
                   {t('familia.reintentar')}
                 </Button>
               </div>
@@ -126,8 +135,8 @@ export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
             {archivada && <p className="rounded-xl border border-input bg-muted p-4 text-sm">{t('familia.archivada')}</p>}
             {!archivada && !conPlan && (
               <p className="flex items-center gap-2 rounded-xl border border-input bg-muted p-4 text-sm">
-                <VenueTierBadge tier={acceso.requiredTier} />
-                <span>{t('familia.avisoPlan')}</span>
+                <VenueTierBadge tier={acceso.requiredTier} nombre={acceso.requiredPlan?.nombre} />
+                <span>{variantesEn ? t('familia.avisoPlan', { plan: variantesEn.plan }) : t('familia.avisoPlanFuera')}</span>
               </p>
             )}
             {/* key: cambiar de familia con el diálogo abierto empieza de cero (nunca lleva lo tecleado de una familia a otra). */}

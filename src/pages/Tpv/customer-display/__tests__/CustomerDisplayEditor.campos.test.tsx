@@ -19,6 +19,12 @@ import { enderezarLogo } from '../enderezarLogo'
 import { medirImagen } from '../medirImagen'
 import { DISENO_DE_FABRICA } from '../model'
 
+// Planes libres: sin v2 (como hoy); el plan de las promos sale de la oferta simulada abajo.
+const venueTier = vi.hoisted(() => ({ valor: {} as Record<string, unknown> }))
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => venueTier.valor,
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k),
@@ -291,6 +297,22 @@ describe('CustomerDisplayEditor — campos y vista previa', () => {
     ofertaActual.valor = { ...OFERTA_CON_LISTAS, featureNames: nombres } as never
     await pintar()
     expect(screen.getByText('editor.promosNoPlan')).toBeInTheDocument()
+  })
+
+  it('🔴 Codex D1 código r2 #2: si la v2 ya no las trae en ningún plan, ni el texto ni la insignia recomiendan uno', async () => {
+    // Las listas clásicas todavía ponen las promos en Pro («Plus»), pero /plan-tier dice que ningún plan de la v2 las trae.
+    ofertaActual.valor = {
+      ...OFERTA_CON_LISTAS,
+      PRO: { ...OFERTA_CON_LISTAS.PRO, features: [...OFERTA_CON_LISTAS.PRO.features, 'CUSTOMER_DISPLAY_PROMOS'] },
+    } as never
+    venueTier.valor = { escalera: [{ id: 'FREE', nombre: 'Gratis', rango: 0 }], planDeLaFuncion: () => null }
+    try {
+      await pintar()
+      expect(screen.getByText('editor.promosNoPlan')).toBeInTheDocument()
+      expect(screen.queryByText('Plus')).not.toBeInTheDocument()
+    } finally {
+      venueTier.valor = {}
+    }
   })
 
   it('si el negocio ya tiene el código, el candado dice que viene incluido', async () => {

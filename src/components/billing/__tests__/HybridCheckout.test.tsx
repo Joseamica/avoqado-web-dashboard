@@ -375,3 +375,25 @@ it('the way back only shows when the host can close the window (the billing pane
   expect(await screen.findByText(/No published offers are available/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Back to plans' })).not.toBeInTheDocument()
 })
+// Planes libres (Codex D1 plan r1 #3): una cotización de un plan por año no dice «precio mensual».
+it('a yearly plan quote reads the initial yearly price and the yearly renewal, never monthly', async () => {
+  const anual = { ...terms, interval: 'YEARLY', price: 4990, promotionCycles: null, renewal: { kind: 'SAME_PRICE' } }
+  const yearly = {
+    ...purchase,
+    quote: {
+      ...purchase.quote,
+      lines: [{ ...purchase.quote.lines[0], name: 'Básico', kind: 'PLAN', terms: anual }],
+      total: '4990.00',
+      dueNow: '4990.00',
+    },
+  }
+  vi.mocked(hybridBilling.quote).mockResolvedValue(yearly as any)
+  vi.mocked(hybridBilling.purchase).mockResolvedValue(yearly as any)
+  const user = userEvent.setup()
+  mount()
+  await user.click(await screen.findByRole('button', { name: 'Add offer' }))
+  await user.click(screen.getByRole('button', { name: 'Review quote' }))
+  expect(await screen.findByText('Initial yearly price')).toBeInTheDocument()
+  expect(screen.queryByText('Initial monthly price')).not.toBeInTheDocument()
+  expect(screen.getByText('Renews yearly at the same price until you cancel.')).toBeInTheDocument()
+})

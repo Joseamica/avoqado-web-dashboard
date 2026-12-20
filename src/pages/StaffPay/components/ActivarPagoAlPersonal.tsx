@@ -25,6 +25,7 @@ import { useFocoDeVuelta } from '../foco'
 import { hoyEnSede } from '../hoyEnSede'
 import { inicioDelPeriodo, mensajeLegible } from '../rangos'
 import { AvisoSinConexion } from './AvisoSinConexion'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 type Periodicidad = 'MONTHLY' | 'SEMIMONTHLY'
 
@@ -37,6 +38,9 @@ type Periodicidad = 'MONTHLY' | 'SEMIMONTHLY'
  */
 export function ActivarPagoAlPersonal() {
   const { t } = useTranslation('staffPay')
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  // Codex D1 código r2 #3: el aviso es de las OTRAS sucursales sin el plan: el que ellas pueden comprar (la oferta pública).
+  const pagoEn = usePlanQueTrae({ deOtraSucursal: true })('SERVICE_PAY')
   const { can } = useAccess()
   const { toast } = useToast()
   const { venueTimezone, formatCalendarDate } = useVenueDateTime()
@@ -61,9 +65,7 @@ export function ActivarPagoAlPersonal() {
   // Si el periodo de hoy ya se cerró (otra sede más al oeste), el servidor empieza al día siguiente de su fin: cuando lo sabe y
   // la periodicidad es la guardada, su fecha manda; si no, el cálculo de siempre.
   const desde =
-    periodicidad === guardada && acceso?.inicioAlActivar
-      ? acceso.inicioAlActivar
-      : inicioDelPeriodo(hoyEnSede(venueTimezone), periodicidad)
+    periodicidad === guardada && acceso?.inicioAlActivar ? acceso.inicioAlActivar : inicioDelPeriodo(hoyEnSede(venueTimezone), periodicidad)
   const sedes = sedesQ.data?.sedes ?? []
   const marcadas = sedes.filter(s => s.tienePlan && !desmarcadas.has(s.venueId)).map(s => s.venueId)
   const sedesCargadas = !!sedesQ.data
@@ -166,7 +168,7 @@ export function ActivarPagoAlPersonal() {
                       </Label>
                       {!s.tienePlan && (
                         <p id={`${id}-sin-plan`} className="text-xs text-muted-foreground">
-                          {t('activation.venueNoPlan')}
+                          {pagoEn ? t('activation.venueNoPlan', { plan: pagoEn.plan }) : t('activation.venueNoPlanFuera')}
                         </p>
                       )}
                     </div>

@@ -184,7 +184,6 @@
     "cashReconciliation": {
       "title": "Contar efectivo al cerrar caja",
       "description": "Pide contar el efectivo físico antes de cerrar y lo compara contra la caja esperada.",
-      "proBadge": "PRO",
       "switchLabel": "Activar conteo de efectivo",
       "enabledTitle": "Conteo de efectivo activado",
       "disabledTitle": "Conteo de efectivo desactivado",

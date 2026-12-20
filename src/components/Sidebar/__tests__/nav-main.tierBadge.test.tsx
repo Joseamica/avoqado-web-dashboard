@@ -10,6 +10,10 @@ vi.mock('@/hooks/usePlanOffer', async () => {
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
 })
 
+// Planes libres: el plan que abre cada función según /plan-tier; por defecto, sin v2 (como hoy).
+const venue = vi.hoisted(() => ({ tier: {} as Record<string, unknown> }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => venue.tier }))
+
 import { NavMain } from '../nav-main'
 
 const pintar = (gatedFeature = 'PROMOTIONS') =>
@@ -24,6 +28,7 @@ const pintar = (gatedFeature = 'PROMOTIONS') =>
 describe('NavMain — ícono del plan de cada renglón', () => {
   afterEach(() => {
     ofertaActual.valor = OFERTA_V1
+    venue.tier = {}
   })
 
   it('sin listas del servidor, Promociones lleva la estrella de Pro (como hoy)', () => {
@@ -54,5 +59,19 @@ describe('NavMain — ícono del plan de cada renglón', () => {
     ofertaActual.valor = OFERTA_V2_PLUS
     pintar()
     expect(screen.getByLabelText('includedInPlan:Plus')).toBeInTheDocument()
+  })
+
+  it('planes libres: el renglón nombra el plan que la trae (Básico) y, si ninguno la trae, el candado', () => {
+    const basico = { id: 'BASICO_2', nombre: 'Básico', rango: 1 }
+    venue.tier = { planDeLaFuncion: (c: string) => (c === 'PROMOTIONS' ? basico : c === 'CFDI' ? null : undefined) }
+    pintar()
+    expect(screen.getByLabelText('includedInPlan:Básico')).toBeInTheDocument()
+  })
+
+  it("planes libres: 'NONE' pone el candado aunque las listas de hoy digan Pro", () => {
+    venue.tier = { planDeLaFuncion: () => null }
+    pintar()
+    expect(screen.getByLabelText('notInPlans')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^includedInPlan/)).not.toBeInTheDocument()
   })
 })

@@ -90,6 +90,11 @@ vi.mock('@/components/billing/FeatureGate', () => ({
 }))
 
 import EditModifier from '../EditModifier'
+// Planes libres: sin v2 (como hoy); `usePlanQueTrae` pregunta por el plan del negocio, que pide el enrutador.
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => ({}),
+}))
 
 const BASE = { name: 'Papas', price: 25, active: true, sku: null }
 const LIGADO = {

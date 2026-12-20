@@ -220,8 +220,10 @@ function RenglonDelMenu({
   // 🔴 Hasta que el plan se resuelve, el acceso es provisional (fail-open): sin botón, ni para el teclado (Codex r2 #2).
   const puedeCambiar = can('tpv:update') && plan.isResolved && plan.hasAccess
   // `null` = ya ningún plan trae el menú del aparato y 'FREE' = no hay a qué mejorar: sin invitación a un plan.
-  const conInvitacion = plan.requiredTier !== null && plan.requiredTier !== 'FREE'
-  const tier = useNombreDelPlan(plan.requiredTier ?? 'PRO')
+  // Planes libres: el plan que lo abre (Básico, por ejemplo) manda sobre el tier.
+  const conInvitacion = plan.requiredPlan ? plan.requiredPlan.id !== 'FREE' : plan.requiredTier !== null && plan.requiredTier !== 'FREE'
+  const nombreDelTier = useNombreDelPlan(plan.requiredTier ?? 'PRO')
+  const tier = plan.requiredPlan?.nombre ?? nombreDelTier
 
   return (
     <Renglon

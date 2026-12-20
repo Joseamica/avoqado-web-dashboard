@@ -75,13 +75,27 @@ export function FeatureGate({ feature, requiredTier, children }: FeatureGateProp
   const { fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   // Tier-aware access (gates normal venues by plan tier — unlike canFeature which is white-label-only).
-  const { hasAccess, requiredTier: tierId } = useTierFeatureAccess(feature, requiredTier)
+  const { hasAccess, requiredTier: tierDelCatalogo, requiredPlan } = useTierFeatureAccess(feature, requiredTier)
+  // Planes libres: el plan que abre la función (Básico, por ejemplo) manda sobre el tier, que sólo pone el ícono y el color.
+  const tierId: TierId | null = !requiredPlan
+    ? tierDelCatalogo
+    : requiredPlan.id === 'FREE'
+      ? 'FREE'
+      : tierDelCatalogo && tierDelCatalogo !== 'FREE'
+        ? tierDelCatalogo
+        : 'PRO'
   // Sólo se pide el precio cuando el cartel se va a dibujar (`!hasAccess`).
   const { price: precioSuelto, ivaAparte, canSeePrices, canPurchase } = useFeaturePrice(feature, { enabled: !hasAccess })
   // B4: el nombre y el precio del plan salen de la oferta vigente del SERVIDOR; sin ella (cargando / sin dato) no hay línea de precio.
   const oferta = usePlanOffer({ enabled: !hasAccess })
   // Sin plan que la traiga (`null`), el nombre no se pinta: el hook sólo necesita un nivel válido.
-  const tierName = useNombreDelPlan(tierId ?? 'PRO', { enabled: !hasAccess })
+  const nombreDelTier = useNombreDelPlan(tierId ?? 'PRO', { enabled: !hasAccess })
+  // Planes libres: el precio sale de la lista `planes` de la oferta pública. Sólo una lista válida que ya no lo trae dice «fuera de
+  // venta»; cargando, sin dato o sin la lista (SERVIDOR anterior), ni precio ni «fuera de venta» (Codex D1 plan r1 #5).
+  const listaDePlanes = requiredPlan && oferta.estado === 'servidor' ? oferta.planes : undefined
+  const planEnLaLista = listaDePlanes?.find(p => p.id === requiredPlan?.id)
+  // Codex D1 código r1 #3: el nombre sale de la MISMA lista que el precio; `/plan-tier` sólo si la lista no lo trae.
+  const tierName = planEnLaLista?.displayName ?? requiredPlan?.nombre ?? nombreDelTier
 
   if (hasAccess) return <>{children}</>
   // Sin plan que la traiga, o con Gratis (no hay a qué «mejorar»: la foto del acceso aún no la trae), sin invitar a un plan.
@@ -100,8 +114,16 @@ export function FeatureGate({ feature, requiredTier, children }: FeatureGateProp
   const planDePago = tierId === 'PRO' || tierId === 'PREMIUM' ? tierId : null
   const ofertaDelPlan = planDePago && oferta.estado === 'servidor' ? oferta[planDePago] : null
   // Sólo un 200 puede decir que el plan no se vende hoy: ni precio ni botón para contratarlo (r2 #8).
-  const planFueraDeVenta = ofertaDelPlan?.onSale === false
-  const precioDelPlan = ofertaDelPlan && ofertaDelPlan.onSale ? ofertaDelPlan.monthly.netCents / 100 : null
+  const planFueraDeVenta = requiredPlan
+    ? listaDePlanes !== undefined && (planEnLaLista === undefined || planEnLaLista.monthly === null)
+    : ofertaDelPlan?.onSale === false
+  const precioDelPlan = requiredPlan
+    ? planEnLaLista?.monthly
+      ? planEnLaLista.monthly.netCents / 100
+      : null
+    : ofertaDelPlan && ofertaDelPlan.onSale
+      ? ofertaDelPlan.monthly.netCents / 100
+      : null
 
   return (
     // 🔴 El cartel va EN el flujo, en la misma celda que el contenido borroso (E6a-fix F7, QA H2): el contenedor mide lo que

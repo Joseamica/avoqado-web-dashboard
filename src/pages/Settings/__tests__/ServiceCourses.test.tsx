@@ -14,6 +14,12 @@ import {
 } from '@/services/serviceCourses.service'
 import type { User } from '@/types'
 
+// Planes libres (Codex D1 código r1 #1 y r2 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+// Codex D1 código r3 #3: la pantalla de la organización lee la oferta pública («Público» aquí); la de la sucursal, su plan («Pro»).
+vi.mock('@/hooks/usePlanQueTrae', () => ({
+  usePlanQueTrae: (o?: { deOtraSucursal?: boolean }) => () =>
+    o?.deOtraSucursal ? { plan: 'Público', planes: 'Público' } : { plan: 'Pro', planes: 'Pro y Premium' },
+}))
 vi.mock('@/services/serviceCourses.service', async original => ({
   ...(await original<typeof import('@/services/serviceCourses.service')>()),
   getServiceCourses: vi.fn(),
@@ -125,6 +131,19 @@ it('normalizes names while rejecting duplicates, empty labels and moving immedia
   ).toBe('validation.duplicate')
   expect(courseValidation([{ ...catalog.courses[0], label: ' ' }], catalog.limits)).toBe('validation.name')
   expect(courseValidation([...catalog.courses].reverse(), catalog.limits)).toBe('validation.immediate')
+})
+it('🔴 Codex D1 código r3 #3: la pantalla de toda la organización nombra el plan de la oferta pública, no el de la sucursal abierta', async () => {
+  get.mockResolvedValue({ ...catalog, venueId: null, venueName: null, enabled: false })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <ServiceCoursesContent scope={{ kind: 'organization', id: 'o1' }} canManage />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Público')).toBeInTheDocument()
+  expect(screen.queryByText('Pro')).not.toBeInTheDocument()
 })
 it('organization ownership is tenant-specific and never granted by venue OWNER alone', () => {
   const user = { role: 'OWNER', organizationMemberships: [{ organizationId: 'o1', role: 'OWNER' }] } as unknown as User

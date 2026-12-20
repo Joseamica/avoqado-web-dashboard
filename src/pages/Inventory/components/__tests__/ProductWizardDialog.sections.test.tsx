@@ -55,6 +55,7 @@ const access = vi.hoisted(() => ({
   inventoryTier: 'PREMIUM' as 'PRO' | 'PREMIUM' | null,
 }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => ({}),
   useTierFeatureAccess: (code: string) => ({
     hasAccess: code === 'CFDI' ? access.cfdi : code === 'PRODUCT_VARIANTS' ? access.variants : access.inventory,
     isResolved: access.resolved,

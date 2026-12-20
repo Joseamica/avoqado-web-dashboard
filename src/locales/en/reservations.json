@@ -346,7 +346,8 @@
       "invalid": "Enter a whole number from 0 to 500, or leave it empty.",
       "readOnly": "To change it, ask a business administrator.",
       "planUnresolved": "We couldn't verify your plan. Reload the page to change it.",
-      "planRequired": "Changing it is part of the Pro plan (Passes).",
+      "planRequired": "Changing it is part of the {{plan}} plan (Passes).",
+      "planRequiredFuera": "Changing it is no longer included in the plans (Passes): contact us.",
       "unsaved": "Not saved",
       "save": "Save spots",
       "saved": "Spots for passes saved"

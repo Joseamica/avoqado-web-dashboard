@@ -51,7 +51,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 }))
 const toastMock = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: false }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => ({}), useTierFeatureAccess: () => ({ hasAccess: false }) }))
 // El hook real devuelve SIEMPRE las mismas funciones (son de `useState`). Un objeto nuevo en cada llamada hace que `resetWizard`
 // (depende de `setImageForCrop`) cambie en cada pintado y el efecto de «cerrar» corra sin fin: la prueba se colgaba al 105 % de CPU.
 vi.mock('@/hooks/use-image-uploader', () => {

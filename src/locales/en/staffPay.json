@@ -3,7 +3,8 @@
   "subtitle": "Classes, commissions and tips for each person, in one statement per period.",
   "disabled": {
     "title": "Staff pay is not active in your business",
-    "description": "It is included in the Pro plan, or can be added on its own per location. Ask Avoqado."
+    "description": "It is included in the {{plan}} plan, or can be added on its own per location. Ask Avoqado.",
+    "descriptionFuera": "It can be added on its own per location. Ask Avoqado."
   },
   "activation": {
     "title": "Turn on staff pay",
@@ -11,7 +12,8 @@
     "noMoney": "Avoqado doesn't move money: it records what you pay outside of it.",
     "since": "From {{fecha}}, the classes and commissions of the locations you check are included. Tips are included only if you turn on “Pay tips in the statement”, and from that moment. Anything earlier is not; if you owe something, add it as an adjustment.",
     "venues": "Locations included when you turn it on",
-    "venueNoPlan": "Included in the Pro plan, or can be added on its own per location.",
+    "venueNoPlan": "Included in the {{plan}} plan, or can be added on its own per location.",
+    "venueNoPlanFuera": "Can be added on its own per location.",
     "noVenues": "Check at least one location to turn it on.",
     "venuesError": "The list of locations could not be loaded.",
     "periodicityFixed": "There are saved periods already: the frequency can no longer be changed.",
@@ -603,9 +605,12 @@
       "sinActivar": "What is left out since {{desde}}: {{cuenta}}. Turn it on so it counts.",
       "antesDe": "What is left out, from before {{desde}}: {{cuenta}}."
     },
-    "sinPlan": "Staff pay is included in the Pro plan, or can be added on its own per location.",
-    "sinPlanPrecio": "Staff pay is included in the Pro plan, or can be added on its own for {{precio}} + VAT a month at this location.",
-    "sinPlanPrecioIvaIncluido": "Staff pay is included in the Pro plan, or can be added on its own for {{precio}} a month, VAT included, at this location.",
+    "sinPlan": "Staff pay is included in the {{plan}} plan, or can be added on its own per location.",
+    "sinPlanFuera": "Staff pay can be added on its own per location.",
+    "sinPlanPrecio": "Staff pay is included in the {{plan}} plan, or can be added on its own for {{precio}} + VAT a month at this location.",
+    "sinPlanPrecioFuera": "Staff pay can be added on its own for {{precio}} + VAT a month at this location.",
+    "sinPlanPrecioIvaIncluido": "Staff pay is included in the {{plan}} plan, or can be added on its own for {{precio}} a month, VAT included, at this location.",
+    "sinPlanPrecioIvaIncluidoFuera": "Staff pay can be added on its own for {{precio}} a month, VAT included, at this location.",
     "sinPermiso": "To turn a location on or off you need the “Close periods and record payments” permission there. Ask the business owner.",
     "cambiaDeSede": "To turn locations on or off, open this page from a location where you have the “Close periods and record payments” permission.",
     "sinDiasHoy": "Today's period is already closed at this location: you can turn it on when the next one starts.",

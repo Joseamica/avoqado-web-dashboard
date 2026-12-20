@@ -184,7 +184,6 @@
     "cashReconciliation": {
       "title": "Cash reconciliation at shift close",
       "description": "Asks staff to count physical cash before closing and compares it with the expected drawer.",
-      "proBadge": "PRO",
       "switchLabel": "Enable cash reconciliation",
       "enabledTitle": "Cash reconciliation enabled",
       "disabledTitle": "Cash reconciliation disabled",

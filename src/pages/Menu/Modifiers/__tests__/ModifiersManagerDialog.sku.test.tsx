@@ -78,6 +78,11 @@ vi.mock('@/components/ui/full-screen-modal', async () => {
 })
 
 import { ModifiersManagerDialog } from '../components/ModifiersManagerDialog'
+// Planes libres: sin v2 (como hoy); `usePlanQueTrae` pregunta por el plan del negocio, que pide el enrutador.
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => ({}),
+}))
 
 const VENUE_ID = 'venue-1'
 const GROUP_ID = 'group-1'

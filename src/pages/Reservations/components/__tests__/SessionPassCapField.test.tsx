@@ -197,7 +197,7 @@ describe('SessionPassCapField', () => {
     tier.current = { hasFeatureAccess: () => false, isLoading: false, isResolved: true }
     renderField(2)
     expect(screen.queryByLabelText(LABEL)).not.toBeInTheDocument()
-    expect(screen.getByText('classSession.sessionPassCap.planRequired')).toBeInTheDocument()
+    expect(screen.getByText(/^classSession\.sessionPassCap\.planRequired/)).toBeInTheDocument()
   })
 
   // mientras el plan carga no se acusa «no tienes el plan»: sólo el dato
@@ -206,7 +206,7 @@ describe('SessionPassCapField', () => {
     renderField(2)
     expect(screen.queryByLabelText(LABEL)).not.toBeInTheDocument()
     expect(screen.getByText('classSession.passes:{"taken":1,"cap":3}')).toBeInTheDocument()
-    expect(screen.queryByText('classSession.sessionPassCap.planRequired')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^classSession\.sessionPassCap\.planRequired/)).not.toBeInTheDocument()
     expect(screen.queryByText('classSession.sessionPassCap.planUnresolved')).not.toBeInTheDocument()
   })
 })

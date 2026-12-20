@@ -482,10 +482,12 @@
     "basic": {
       "today": "Today",
       "todayBadge": "Today only",
-      "historyLocked": "History is available on Pro.",
+      "historyLocked": "History is available on {{plan}}.",
+      "historyLockedFuera": "History is no longer included in the plans.",
       "historyCta": "Upgrade plan",
       "upsell": {
-        "title": "Unlock full reporting with Pro",
+        "title": "Unlock full reports with {{plan}}",
+        "titleFuera": "Full reports are no longer included in the plans",
         "history": "View sales from any day or date range",
         "periods": "See your sales by hour, day, week and month",
         "breakdowns": "Detailed breakdowns by merchant and payment type",

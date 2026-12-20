@@ -16,7 +16,7 @@ vi.mock('react-i18next', () => ({
       o && typeof o === 'object' ? `${k}(${Object.entries(o).filter(([a]) => a !== 'ns').map(([a, b]) => `${a}=${String(b)}`).join(',')})` : k,
   }),
 }))
-vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: h.detallado }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => ({}), useTierFeatureAccess: () => ({ hasAccess: h.detallado }) }))
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)

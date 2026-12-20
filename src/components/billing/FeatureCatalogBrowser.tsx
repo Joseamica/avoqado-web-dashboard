@@ -7,8 +7,10 @@ import { ChevronDown, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useDebounce } from '@/hooks/useDebounce'
-import { FEATURE_CATEGORIES, getFeatureCatalog, type FeatureCategory } from '@/services/featureCatalog.service'
+import { FEATURE_CATEGORIES, getFeatureCatalog, type FeatureCatalogPage, type FeatureCategory } from '@/services/featureCatalog.service'
 import { useNombresDelPlan } from '@/hooks/usePlanOffer'
+import { useVenueTier } from '@/hooks/use-tier-feature-access'
+import { useOfertaPublica } from '@/hooks/usePlanQueTrae'
 
 /** A shared, lazy catalog for onboarding and Billing. Purchasing is owned by the published offer. */
 interface CatalogSelection {
@@ -21,6 +23,26 @@ interface CatalogSelection {
 export function FeatureCatalogBrowser({ selection }: { selection?: CatalogSelection } = {}) {
   const { t, i18n } = useTranslation('billing')
   const tierName = useNombresDelPlan()
+  // Codex D1 código r3 #1: con planes libres, /plan-tier dice qué plan trae cada función (`null` = ninguno); si no lo dice, el tier
+  // del catálogo, como hoy. `?.`: hay pantallas (el alta) sin sucursal.
+  const { planDeLaFuncion } = useVenueTier()
+  const publica = useOfertaPublica()
+  const dondeViene = (feature: FeatureCatalogPage['items'][number]) => {
+    if (feature.offering === 'CONTACT') return t('catalog.assisted')
+    const code = feature.featureCode
+    const desde = (p: { nombre: string; rango: number }) => (p.rango <= 0 ? t('catalog.base') : t('catalog.fromTier', { tier: p.nombre }))
+    const nuevo = code ? planDeLaFuncion?.(code) : undefined
+    if (nuevo === null) return t('catalog.notInPlans')
+    if (nuevo) return desde(nuevo)
+    // r4 #1: sin sucursal (el alta), la oferta pública, si la función es de las que maneja el editor.
+    if (code && publica.planes && publica.editables?.[code]) {
+      const primero = publica.planes.filter(p => p.features.includes(code)).sort((a, b) => a.rango - b.rango)[0]
+      return primero ? desde({ nombre: primero.displayName, rango: primero.rango }) : t('catalog.notInPlans')
+    }
+    return feature.minimumTier === 'FREE'
+      ? t('catalog.base')
+      : t('catalog.fromTier', { tier: feature.minimumTier ? tierName(feature.minimumTier) : '—' })
+  }
   // While choosing, the offer's own features go first; the full paged catalog is only for exploring.
   const [open, setOpen] = useState(false)
   const available = selection ? selection.eligibleCodes.filter(code => !selection.includedCodes.includes(code)).length : 0
@@ -169,15 +191,7 @@ export function FeatureCatalogBrowser({ selection }: { selection?: CatalogSelect
                               : t('hybrid.eligible')}
                         </p>
                       )}
-                      <p className="text-xs text-muted-foreground">
-                        {feature.offering === 'CONTACT'
-                          ? t('catalog.assisted')
-                          : feature.minimumTier === 'FREE'
-                            ? t('catalog.base')
-                            : t('catalog.fromTier', {
-                                tier: feature.minimumTier ? tierName(feature.minimumTier) : '—',
-                              })}
-                      </p>
+                      <p className="text-xs text-muted-foreground">{dondeViene(feature)}</p>
                     </li>
                   ))}
                 </ul>

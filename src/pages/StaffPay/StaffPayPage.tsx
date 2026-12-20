@@ -12,12 +12,15 @@ import { TablaDePagosTab } from './components/TablaDePagosTab'
 import { PeriodosTab } from './components/PeriodosTab'
 import { SedesTab } from './components/SedesTab'
 import { mensajeLegible } from './rangos'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 const TABS = ['tabla', 'periodos', 'sedes'] as const
 type Tab = (typeof TABS)[number]
 
 export default function StaffPayPage() {
   const { t } = useTranslation('staffPay')
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  const pagoEn = usePlanQueTrae()('SERVICE_PAY')
   const location = useLocation()
   const navigate = useNavigate()
   const desdeHash = (): Tab => {
@@ -25,8 +28,13 @@ export default function StaffPayPage() {
     return (TABS as readonly string[]).includes(h) ? (h as Tab) : 'tabla'
   }
   const [tab, setTab] = useState<Tab>(desdeHash)
-  useEffect(() => { setTab(desdeHash()) }, [location.hash]) // eslint-disable-line react-hooks/exhaustive-deps
-  const cambiar = (v: string) => { setTab(v as Tab); navigate(`${location.pathname}${location.search}#${v}`, { replace: true }) }
+  useEffect(() => {
+    setTab(desdeHash())
+  }, [location.hash]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cambiar = (v: string) => {
+    setTab(v as Tab)
+    navigate(`${location.pathname}${location.search}#${v}`, { replace: true })
+  }
   const { data, isLoading, isError, error, refetch } = useStaffPayAccess()
 
   return (
@@ -54,7 +62,9 @@ export default function StaffPayPage() {
               <PowerOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <div className="space-y-0.5">
                 <p className="text-sm font-medium">{t('disabled.title')}</p>
-                <p className="text-sm text-muted-foreground">{t('disabled.description')}</p>
+                <p className="text-sm text-muted-foreground">
+                  {pagoEn ? t('disabled.description', { plan: pagoEn.plan }) : t('disabled.descriptionFuera')}
+                </p>
               </div>
             </CardContent>
           </Card>
@@ -70,13 +80,37 @@ export default function StaffPayPage() {
       {data?.enabled && (
         <Tabs value={tab} onValueChange={cambiar} className="space-y-6">
           <TabsList className="rounded-full bg-muted/60 px-1 py-1 border border-border">
-            <TabsTrigger value="tabla" data-tour="staffpay-tab-tabla" className="rounded-full data-[state=active]:bg-foreground data-[state=active]:text-background">{t('tabs.table')}</TabsTrigger>
-            <TabsTrigger value="periodos" data-tour="staffpay-tab-periodos" className="rounded-full data-[state=active]:bg-foreground data-[state=active]:text-background">{t('tabs.periods')}</TabsTrigger>
-            <TabsTrigger value="sedes" data-tour="staffpay-tab-sedes" className="rounded-full data-[state=active]:bg-foreground data-[state=active]:text-background">{t('tabs.venues')}</TabsTrigger>
+            <TabsTrigger
+              value="tabla"
+              data-tour="staffpay-tab-tabla"
+              className="rounded-full data-[state=active]:bg-foreground data-[state=active]:text-background"
+            >
+              {t('tabs.table')}
+            </TabsTrigger>
+            <TabsTrigger
+              value="periodos"
+              data-tour="staffpay-tab-periodos"
+              className="rounded-full data-[state=active]:bg-foreground data-[state=active]:text-background"
+            >
+              {t('tabs.periods')}
+            </TabsTrigger>
+            <TabsTrigger
+              value="sedes"
+              data-tour="staffpay-tab-sedes"
+              className="rounded-full data-[state=active]:bg-foreground data-[state=active]:text-background"
+            >
+              {t('tabs.venues')}
+            </TabsTrigger>
           </TabsList>
-          <TabsContent value="tabla"><TablaDePagosTab /></TabsContent>
-          <TabsContent value="periodos"><PeriodosTab activa={tab === 'periodos'} /></TabsContent>
-          <TabsContent value="sedes"><SedesTab activa={tab === 'sedes'} /></TabsContent>
+          <TabsContent value="tabla">
+            <TablaDePagosTab />
+          </TabsContent>
+          <TabsContent value="periodos">
+            <PeriodosTab activa={tab === 'periodos'} />
+          </TabsContent>
+          <TabsContent value="sedes">
+            <SedesTab activa={tab === 'sedes'} />
+          </TabsContent>
         </Tabs>
       )}
     </div>

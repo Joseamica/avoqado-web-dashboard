@@ -98,7 +98,6 @@ describe('useNombreDelPlan', () => {
   })
 })
 
-
 describe('listas de funciones y «¿desde qué plan?»', () => {
   beforeEach(() => get.mockReset())
   const conListas = (features: Record<'FREE' | 'PRO' | 'PREMIUM', string[]>, nombres: string[]) => {
@@ -123,7 +122,9 @@ describe('listas de funciones y «¿desde qué plan?»', () => {
   })
 
   it('expone features, featureNames y destacadasPorGiro cuando el servidor los manda', async () => {
-    get.mockResolvedValue({ data: conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS']) })
+    get.mockResolvedValue({
+      data: conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS']),
+    })
     const { result } = renderHook(() => usePlanOffer(), { wrapper })
     await waitFor(() => expect(result.current.estado).toBe('servidor'))
     expect(result.current).toMatchObject({
@@ -162,7 +163,9 @@ describe('listas de funciones y «¿desde qué plan?»', () => {
   })
 
   it('usePlanDeFuncion: la misma función entre renders mientras la oferta no cambie', async () => {
-    get.mockResolvedValue({ data: conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS']) })
+    get.mockResolvedValue({
+      data: conListas({ FREE: ['RESERVATIONS'], PRO: ['RESERVATIONS'], PREMIUM: ['RESERVATIONS'] }, ['RESERVATIONS']),
+    })
     const qc = new QueryClient()
     const w = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     const { result, rerender } = renderHook(() => usePlanDeFuncion(), { wrapper: w })
@@ -182,5 +185,32 @@ describe('listas de funciones y «¿desde qué plan?»', () => {
     expect(opts.refetchInterval).toBe(5 * 60_000)
     expect(opts.refetchIntervalInBackground).toBe(false)
     expect(opts.refetchOnWindowFocus).toBe(true)
+  })
+})
+
+// Planes libres (B2-D1): la oferta abierta con la liga de un plan oculto vive en su propia llave; la global (la que leen los candados
+// de todas las pantallas) nunca trae ese plan.
+describe('usePlanOffer con liga', () => {
+  beforeEach(() => get.mockReset())
+
+  it('con liga consulta en ["plan-offer", liga] y no toca la llave global', async () => {
+    get.mockResolvedValue({ data: oferta(2) })
+    const qc = new QueryClient()
+    const conCliente = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => usePlanOffer({ liga: 'tok_abc' }), { wrapper: conCliente })
+    await waitFor(() => expect(result.current.estado).toBe('servidor'))
+    expect(get).toHaveBeenCalledWith('/api/v1/public/plan-offer', { params: { liga: 'tok_abc' } })
+    expect(qc.getQueryData(['plan-offer', 'tok_abc'])).toBeTruthy()
+    expect(qc.getQueryData(['plan-offer'])).toBeUndefined()
+  })
+
+  it('liga null o ausente: la llave global de siempre', async () => {
+    get.mockResolvedValue({ data: oferta(2) })
+    const qc = new QueryClient()
+    const conCliente = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => usePlanOffer({ liga: null }), { wrapper: conCliente })
+    await waitFor(() => expect(result.current.estado).toBe('servidor'))
+    expect(get).toHaveBeenCalledWith('/api/v1/public/plan-offer')
+    expect(qc.getQueryData(['plan-offer'])).toBeTruthy()
   })
 })
