@@ -132,7 +132,8 @@ export default function Subscriptions() {
         : modoDeTuPlan({
             plan: plan.data,
             grid: grid.data,
-            escalera: deAntes(planTier) ? undefined : planTier.escalera,
+            // r5 #2: una escalera cuya última lectura falló tampoco decide: TanStack conserva la de antes (sale el aviso con «Reintentar»).
+            escalera: deAntes(planTier) || planTier.isError ? undefined : planTier.escalera,
             planesPublicos: oferta.estado === 'servidor' ? oferta.planes : undefined,
             cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
             escaleraReleyendo: libres && planTier.isFetching,

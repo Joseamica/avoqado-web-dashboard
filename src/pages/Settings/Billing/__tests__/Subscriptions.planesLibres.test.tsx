@@ -368,6 +368,31 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(screen.queryByRole('heading', { name: 'Tu plan: Plan Básico' })).toBeNull()
   })
 
+  // Codex d3a r5 #1: tras una prueba de Pro, el SERVIDOR conserva el nombre de ese Pro en `planName`; con el Básico híbrido de antes
+  // (`planId: null`) manda el Básico, o Gratis si ya no da acceso.
+  it.each([
+    ['activo', true, 'Tu plan: Plan Básico'],
+    ['sin acceso', false, 'Tu plan: Gratis'],
+  ])('el Básico híbrido de antes %s después de una prueba de Pro: nunca «Tu plan: Plan Avoqado Pro»', async (_, active, titulo) => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(
+        {},
+        {
+          ...LIBRES,
+          planId: null,
+          planName: 'Plan Avoqado Pro',
+          planLocal: null,
+          obligacion: null,
+          mensajeDelCobro: null,
+          basicPlan: { active, name: 'Plan Básico', price: null },
+        },
+      ) as never,
+    )
+    renderPage()
+    expect(await screen.findByRole('heading', { name: titulo })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Tu plan: Plan Avoqado Pro' })).toBeNull()
+  })
+
   it('SUPERADMIN también ve la escalera (y la tabla)', async () => {
     access.role = 'SUPERADMIN'
     renderPage()
@@ -780,6 +805,23 @@ describe('Codex d3a r2: «Tu plan» sin datos viejos', () => {
     await act(async () => responder({ tier: 'FREE', exempt: false, planLadder: ESCALERA }))
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     expect(columna('pro')).not.toBeNull()
+  })
+})
+
+// Codex d3a r5 #2: ya en la página, la escalera se relee (al volver a la pestaña) y falla: TanStack conserva la de antes y su nombre
+// viejo se mezclaría con el «Tu plan» nuevo. Sale el aviso con «Reintentar», sin compras, como dice la promesa.
+describe('Codex d3a r5: una escalera que no se pudo releer no decide', () => {
+  it('la escalera releída falla ya en la página: «No pudimos cargar tus planes» y ningún botón de compra', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    expect(columna('pro')).not.toBeNull()
+    vi.mocked(getVenuePlanTierInfo).mockRejectedValue(new Error('red'))
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['venueFeatures', 'venue', 'planTier'] })
+    })
+    expect(await screen.findByText(aviso)).toBeInTheDocument()
+    expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
+    expect(screen.queryByRole('radio')).toBeNull()
   })
 })
 

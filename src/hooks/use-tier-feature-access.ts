@@ -209,8 +209,10 @@ export function useVenuePlanTier(
   isFetching: boolean
   /** Cuándo llegó la escalera que hay (0 sin ninguna): «Tu plan» sólo usa la que llegó después de entrar (Codex d3a r3 #3). */
   dataUpdatedAt: number
+  /** La última lectura falló (TanStack conserva la escalera de antes): «Tu plan» no la usa (Codex d3a r5 #2). */
+  isError: boolean
 } {
-  const { data, isLoading, isFetching, dataUpdatedAt } = useQuery({
+  const { data, isLoading, isFetching, dataUpdatedAt, isError } = useQuery({
     queryKey: planTierQueryKey(venueId),
     queryFn: () => getVenuePlanTierInfo(venueId!),
     enabled: enabled && !!venueId,
@@ -229,6 +231,7 @@ export function useVenuePlanTier(
     isLoading,
     isFetching,
     dataUpdatedAt,
+    isError,
   }
 }
 

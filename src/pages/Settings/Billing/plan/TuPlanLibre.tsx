@@ -47,13 +47,14 @@ export function TuPlanLibre({
   const money = (value: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(value)
   const fecha = (value: unknown) => (texto(value) ? formatDate(value as string) : null)
 
-  // Nunca vacío: el de la v2, el del Básico híbrido de hoy (r1 #10) o el del tier. Codex d3a r4 #4: un Básico que no da acceso hoy no es
-  // su plan; se avisa como en la página de hoy (PlanRow).
-  const basicoSinAcceso = plan.basicPlan && !plan.basicPlan.active ? texto(plan.basicPlan.name) : null
-  const nombre =
-    texto(plan.planName) ??
-    (plan.basicPlan?.active ? texto(plan.basicPlan.name) : null) ??
-    nombreDelTier(!plan.planTier || plan.planTier === 'GRATIS' ? 'FREE' : plan.planTier)
+  // Nunca vacío: el de la v2, el del Básico híbrido de hoy (r1 #10) o el del tier. Con el Básico híbrido de antes (`planId: null`) manda
+  // el Básico: `planName` puede ser el de una prueba de Pro ya terminada (Codex d3a r5 #1). Si ya no da acceso, no es su plan (está en
+  // Gratis) y se avisa como en la página de hoy (PlanRow) (r4 #4).
+  const basico = plan.planId == null ? plan.basicPlan : null
+  const basicoSinAcceso = basico && !basico.active ? texto(basico.name) : null
+  const nombre = basico
+    ? ((basico.active ? texto(basico.name) : null) ?? nombreDelTier('FREE'))
+    : (texto(plan.planName) ?? nombreDelTier(!plan.planTier || plan.planTier === 'GRATIS' ? 'FREE' : plan.planTier))
   const suPlan = texto(plan.planId)
 
   const local = plan.planLocal
