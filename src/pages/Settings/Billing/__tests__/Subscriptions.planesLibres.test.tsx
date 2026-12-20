@@ -347,6 +347,27 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(within(document.querySelector('[data-tour="tu-plan-tabla"]') as HTMLElement).queryByText('Tu plan')).toBeNull()
   })
 
+  // Codex d3a r4 #4: como la página de hoy (PlanRow), un Básico híbrido que no da acceso no se presenta como su plan.
+  it('el Básico híbrido de antes SIN acceso (renovación fallida): no dice «Tu plan: Plan Básico» y avisa que no da acceso hoy', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(
+        {},
+        {
+          ...LIBRES,
+          planId: null,
+          planName: null,
+          planLocal: null,
+          obligacion: null,
+          mensajeDelCobro: null,
+          basicPlan: { active: false, name: 'Plan Básico', price: null },
+        },
+      ) as never,
+    )
+    renderPage()
+    expect(await screen.findByText('Tu Plan Básico no da acceso hoy: revisa tus contrataciones más abajo.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Tu plan: Plan Básico' })).toBeNull()
+  })
+
   it('SUPERADMIN también ve la escalera (y la tabla)', async () => {
     access.role = 'SUPERADMIN'
     renderPage()

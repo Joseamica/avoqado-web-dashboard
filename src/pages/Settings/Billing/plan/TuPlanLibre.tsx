@@ -47,10 +47,12 @@ export function TuPlanLibre({
   const money = (value: number) => new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(value)
   const fecha = (value: unknown) => (texto(value) ? formatDate(value as string) : null)
 
-  // Nunca vacío: el de la v2, el del Básico híbrido de hoy (r1 #10) o el del tier.
+  // Nunca vacío: el de la v2, el del Básico híbrido de hoy (r1 #10) o el del tier. Codex d3a r4 #4: un Básico que no da acceso hoy no es
+  // su plan; se avisa como en la página de hoy (PlanRow).
+  const basicoSinAcceso = plan.basicPlan && !plan.basicPlan.active ? texto(plan.basicPlan.name) : null
   const nombre =
     texto(plan.planName) ??
-    texto(plan.basicPlan?.name) ??
+    (plan.basicPlan?.active ? texto(plan.basicPlan.name) : null) ??
     nombreDelTier(!plan.planTier || plan.planTier === 'GRATIS' ? 'FREE' : plan.planTier)
   const suPlan = texto(plan.planId)
 
@@ -146,6 +148,7 @@ export function TuPlanLibre({
     <div className="space-y-6">
       <section className="space-y-2 rounded-2xl border border-input p-5 sm:p-6" data-tour="tu-plan-encabezado">
         <h2 className="text-xl font-semibold">{t('tuPlan.titulo', { plan: nombre })}</h2>
+        {basicoSinAcceso && <p className="text-sm text-muted-foreground">{t('plan.basic.inactive', { name: basicoSinAcceso })}</p>}
         {acceso && <p className="text-sm">{acceso}</p>}
         {suscripcion && <p className="text-sm">{suscripcion}</p>}
         {fallo ? (
