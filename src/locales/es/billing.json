@@ -891,7 +891,9 @@
     "managePlan": "Gestiona la renovación de tu plan en Tus compras.",
     "fundingIssue": "Una devolución o disputa afectó el pago de esta compra. Estamos revisando su acceso. Las funciones pagadas por otras compras se conservan.",
     "cancelWithFundingIssue": "La renovación terminará el {{date}}. Cancelarla no resuelve la revisión del pago de {{name}}.",
-    "planEnTuPlan": "Los planes se eligen en «Tu plan», arriba."
+    "planEnTuPlan": "Los planes se eligen en «Tu plan», arriba.",
+    "planHablar": "Para cambiar de plan, habla con nosotros.",
+    "planHablarMensaje": "Hola, quiero cambiar mi plan de Avoqado."
   },
   "tuPlan": {
     "titulo": "Tu plan: {{plan}}",

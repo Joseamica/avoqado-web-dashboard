@@ -15,6 +15,7 @@ import type { PlanPublico } from '@/services/planOffer.service'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { botonesQueSePintan, destinoDeElegir } from './botonesDeTuPlan'
+import { originOf } from './planActions'
 
 type Intervalo = 'MONTHLY' | 'YEARLY'
 const TIPOS_DE_ACCESO = ['CORTESIA', 'PRUEBA', 'PREPAGO', 'PRORROGA']
@@ -60,6 +61,14 @@ export function TuPlanLibre({
       : null
   const ob = plan.obligacion
   const cobraEl = fecha(ob?.seCobraEl)
+  // Codex d3a r1 H8: con un plan local (cortesía, prueba) encima de una suscripción clásica o un contrato de antes, el SERVIDOR no manda
+  // obligación, pero esa suscripción sigue cobrando por fuera. La clásica se dice aquí con lo que ya trae su origen; el contrato de
+  // antes sale en «Tus compras».
+  const origen = originOf(plan)
+  const porFuera = !!local && (origen.kind === 'CLASSIC' || origen.kind === 'CONTRACT')
+  const clasica = !ob && porFuera && origen.kind === 'CLASSIC' && origen.tier ? origen : null
+  const renuevaEl =
+    clasica && !clasica.cancelAt && !clasica.faltaTarjeta && plan.state === 'active' ? fecha(clasica.currentPeriodEnd) : null
   const suscripcion =
     ob && texto(ob.planName)
       ? cobraEl && typeof ob.importeCents === 'number'
@@ -67,7 +76,13 @@ export function TuPlanLibre({
         : cobraEl
           ? t('tuPlan.suscripcion.conFecha', { plan: ob.planName, date: cobraEl })
           : t('tuPlan.suscripcion.sola', { plan: ob.planName })
-      : null
+      : clasica?.tier
+        ? renuevaEl
+          ? t('tuPlan.suscripcion.conFecha', { plan: nombreDelTier(clasica.tier), date: renuevaEl })
+          : t('tuPlan.suscripcion.sola', { plan: nombreDelTier(clasica.tier) })
+        : null
+  // Codex d3a r1 H6: Gratis sólo anuncia la bajada que de verdad viene: nada se renueva (ni su obligación ni una suscripción de antes).
+  const bajaAGratis = !ob && !porFuera
   const fallo = plan.cobroFallido && fecha(plan.cobroFallido.el) && fecha(plan.cobroFallido.hasta) ? plan.cobroFallido : null
   const mensaje = texto(plan.mensajeDelCobro)
 
@@ -188,8 +203,9 @@ export function TuPlanLibre({
             const esSuyo = suPlan === peldano.id
             const gratis = peldano.rango <= 0 ? planesPublicos.find(p => p.id === peldano.id) : undefined
             const oferta = peldano.rango > 0 ? ofertaDe(peldano.id) : undefined
-            const suVersion = oferta?.suVersion
-            const hasta = fecha(plan.pagadoHasta)
+            // Codex d3a r1 H7: «Tu versión» sólo si es otra; la de un plan que ya no se vende es la misma publicación (un renglón).
+            const suVersion = oferta?.suVersion && oferta.suVersion.publicationId !== oferta.publicationId ? oferta.suVersion : undefined
+            const hasta = bajaAGratis ? fecha(plan.pagadoHasta) : null
             return (
               <article
                 key={peldano.id}

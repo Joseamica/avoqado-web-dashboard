@@ -891,7 +891,9 @@
     "managePlan": "Manage your plan renewal in Your purchases.",
     "fundingIssue": "A refund or dispute affected this purchase’s funding. We are reviewing its access. Features funded by other purchases remain available.",
     "cancelWithFundingIssue": "Renewal will stop on {{date}}. Cancelling does not resolve the funding review for {{name}}.",
-    "planEnTuPlan": "Plans are chosen in «Your plan», above."
+    "planEnTuPlan": "Plans are chosen in «Your plan», above.",
+    "planHablar": "To change your plan, talk to us.",
+    "planHablarMensaje": "Hi, I want to change my Avoqado plan."
   },
   "tuPlan": {
     "titulo": "Your plan: {{plan}}",

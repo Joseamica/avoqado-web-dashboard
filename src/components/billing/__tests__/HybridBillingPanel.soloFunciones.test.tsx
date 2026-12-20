@@ -1,5 +1,6 @@
 // Planes libres D3a: con planes libres el plan se elige en «Tu plan»; el panel sólo maneja funciones sueltas (Codex d3 plan r1 #7).
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import { HybridBillingPanel } from '../HybridBillingPanel'
@@ -62,4 +63,42 @@ it('sin soloFunciones (la página de hoy): todo igual que antes', async () => {
   await screen.findByRole('heading', { name: 'Plan', hidden: true })
   expect(within(articulo('Plan')).getByRole('button', { name: 'Cancel renewal', hidden: true })).toBeInTheDocument()
   expect(await screen.findByText('compra con planes')).toBeInTheDocument()
+})
+
+it('soloFunciones (Codex d3a r1 H5): el Básico híbrido de antes es el plan aunque se guarde como funciones: tampoco se cancela aquí', async () => {
+  const basico = contrato('Básico', 'FEATURES')
+  vi.mocked(hybridBilling.contracts).mockResolvedValue({
+    items: [{ ...basico, definition: { ...basico.definition, basicPlan: true } }, contrato('Funciones', 'FEATURES')],
+    total: 2,
+    page: 1,
+    pageSize: 10,
+  } as never)
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <HybridBillingPanel venueId="venue" canRead canManage timezone="America/Mexico_City" soloFunciones />
+    </QueryClientProvider>,
+  )
+  await screen.findByRole('heading', { name: 'Básico' })
+  expect(within(articulo('Básico')).queryByRole('button', { name: 'Cancel renewal' })).toBeNull()
+  expect(within(articulo('Funciones')).getByRole('button', { name: 'Cancel renewal' })).toBeInTheDocument()
+})
+
+it('al pasar a soloFunciones (Codex d3a r1 H4), la cancelación que estaba abierta se cierra', async () => {
+  vi.mocked(hybridBilling.contracts).mockResolvedValue({
+    items: [contrato('Plan', 'PLAN')],
+    total: 1,
+    page: 1,
+    pageSize: 10,
+  } as never)
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  const panel = (soloFunciones: boolean) => (
+    <QueryClientProvider client={cliente}>
+      <HybridBillingPanel venueId="venue" canRead canManage timezone="America/Mexico_City" soloFunciones={soloFunciones} />
+    </QueryClientProvider>
+  )
+  const { rerender } = render(panel(false))
+  await userEvent.click(await screen.findByRole('button', { name: 'Cancel renewal' }))
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  rerender(panel(true))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })

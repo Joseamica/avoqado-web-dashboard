@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePlanOffer, useNombresDelPlan } from '@/hooks/usePlanOffer'
 import type { CotizacionDeTuPlan } from '@/services/features.service'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { BotonReintentar } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -122,6 +122,11 @@ export default function Subscriptions() {
         cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
       })
     : null
+  // Codex d3a r1 H4: una respuesta que llega después de un cambio de modo no vuelve a abrir nada de la página de antes.
+  const modoRef = useRef(modo)
+  modoRef.current = modo
+  // Codex d3a r1 H1: «Tu plan» (o, con datos de antes, sus precios) no se pudo releer: ni la página ni ninguna compra.
+  const sinLeer = falloDeCarga(plan) ? plan : grid.data !== undefined && falloDeCarga(grid) ? grid : null
   const nombreDelPlan = useNombresDelPlan(plan.data?.cotizacion)
   const nombreRef = useRef(nombreDelPlan)
   nombreRef.current = nombreDelPlan
@@ -147,7 +152,9 @@ export default function Subscriptions() {
   // Plan Básico: «Contratar Básico» abre la compra híbrida con el Básico arriba; el botón genérico la abre sin nada.
   const [checkoutSlug, setCheckoutSlug] = useState<string | undefined>(undefined)
   const [error, setError] = useState<{ message: string; issue?: DependencyIssue } | null>(null)
-  const ops = usePlanOperations(venueId, () => setCheckoutOpen(true))
+  const ops = usePlanOperations(venueId, () => {
+    if (modoRef.current === 'CLASICO') setCheckoutOpen(true)
+  })
 
   const selection = {
     origin,
@@ -415,8 +422,9 @@ export default function Subscriptions() {
     if (op.kind === 'HYBRID_REPLACE')
       return quote({ lines: op.lines, replaceSubscriptionIds: op.replaceSubscriptionIds, dropFeatureCodes: op.dropFeatureCodes })
     if (op.kind === 'HYBRID_DROP') {
+      const antes = modoRef.current
       const preview = await ops.preview.mutateAsync().catch(value => void fail(value))
-      if (!preview) return
+      if (!preview || modoRef.current !== antes) return
       if (preview.required) return setReconcile({ preview, purpose: 'HYBRID', op })
       return quote({ lines: op.lines, replaceSubscriptionIds: op.replaceSubscriptionIds, dropFeatureCodes: op.dropFeatureCodes })
     }
@@ -448,10 +456,12 @@ export default function Subscriptions() {
           },
         )
         .catch(() => undefined)
+    const antes = modoRef.current
     const preview = await ops.preview
       .mutateAsync()
       .catch(value => void toast({ title: serverMessage(value, t('plan.downgrade.errorToast')), variant: 'destructive' }))
-    if (!preview) return
+    // El modo cambió mientras llegaba: la baja que se confirmó era de la página de antes, y no se manda.
+    if (!preview || modoRef.current !== antes) return
     if (preview.required) {
       setCancelOpen(false)
       return setReconcile({ preview, purpose: 'CANCEL', input })
@@ -513,13 +523,13 @@ export default function Subscriptions() {
   return (
     <>
       <div className="space-y-6 p-4 pb-28 sm:p-8 sm:pb-28 xl:pb-8" data-tour="plan-page">
-        {plan.data === undefined && falloDeCarga(plan) ? (
+        {sinLeer ? (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
           >
             <p>{t('plan.page.planError')}</p>
-            <BotonReintentar query={plan} />
+            <BotonReintentar query={sinLeer} />
           </div>
         ) : modo === 'SIN_DATOS' ? (
           // Sin todas sus piezas, ningún botón de compra, ni el de hoy (r1 #6): un plan a medias podría comprar lo que no se vende.
@@ -535,7 +545,6 @@ export default function Subscriptions() {
           </div>
         ) : modo === 'LIBRES' && plan.data && grid.data && planTier.escalera && oferta.estado === 'servidor' && oferta.planes ? (
           <>
-            <AvisoDeCarga query={plan} hayDatos />
             <TuPlanLibre
               plan={plan.data}
               grid={grid.data}
@@ -547,7 +556,6 @@ export default function Subscriptions() {
           </>
         ) : (
           <>
-            <AvisoDeCarga query={plan} hayDatos />
             <PlanRow
               origin={origin}
               planState={plan.data}
@@ -624,7 +632,8 @@ export default function Subscriptions() {
             </div>
           </>
         )}
-        {modo !== 'SIN_DATOS' && (
+        {/* Codex d3a r1 H1: sólo con el modo decidido y «Tu plan» leído; cargando o con error, ninguna compra. */}
+        {!sinLeer && (modo === 'CLASICO' || modo === 'LIBRES') && (
           <HybridBillingPanel
             key={venueId}
             venueId={venueId}
