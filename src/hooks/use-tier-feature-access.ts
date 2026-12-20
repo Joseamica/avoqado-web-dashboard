@@ -207,8 +207,10 @@ export function useVenuePlanTier(
   escalera: PlanQueAbreLaFuncion[] | undefined
   isLoading: boolean
   isFetching: boolean
+  /** Cuándo llegó la escalera que hay (0 sin ninguna): «Tu plan» sólo usa la que llegó después de entrar (Codex d3a r3 #3). */
+  dataUpdatedAt: number
 } {
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, dataUpdatedAt } = useQuery({
     queryKey: planTierQueryKey(venueId),
     queryFn: () => getVenuePlanTierInfo(venueId!),
     enabled: enabled && !!venueId,
@@ -226,6 +228,7 @@ export function useVenuePlanTier(
     escalera: data?.planLadder,
     isLoading,
     isFetching,
+    dataUpdatedAt,
   }
 }
 

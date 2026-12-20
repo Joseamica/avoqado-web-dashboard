@@ -118,21 +118,33 @@ export default function Subscriptions() {
   // mientras «Reintentar» vuelve a leer (`falloDeCarga` lo da por bueno al reintentar, y TanStack conserva los datos de antes).
   const noLeida = (query: { isError: boolean; isPaused: boolean }) => query.isError || query.isPaused
   const sinLeer = noLeida(plan) ? plan : grid.data !== undefined && noLeida(grid) ? grid : null
+  // Codex d3a r3 #3/#4: lo guardado de antes de entrar no decide nada: «Tu plan», la cuadrícula y la escalera se releen al entrar
+  // (staleTime 0) y se espera lo que llegue DESPUÉS. Si esa lectura falla, `sinLeer` (o, la escalera, el aviso) lo dice.
+  const [montadoEn] = useState(() => Date.now())
+  const deAntes = (query: { dataUpdatedAt: number }) => query.dataUpdatedAt < montadoEn
+  const releyendo = (query: { dataUpdatedAt: number; isFetching: boolean }) => deAntes(query) && query.isFetching
+  const esperando = releyendo(plan) || releyendo(grid) || (libres && releyendo(planTier))
   // r2 H4: sin leer, no hay modo (los datos de antes no deciden nada).
   const modo: ModoDeTuPlan | null =
     plan.data && !sinLeer
-      ? modoDeTuPlan({
-          plan: plan.data,
-          grid: grid.data,
-          escalera: planTier.escalera,
-          planesPublicos: oferta.estado === 'servidor' ? oferta.planes : undefined,
-          cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
-          escaleraReleyendo: libres && planTier.isFetching,
-        })
+      ? esperando
+        ? 'CARGANDO'
+        : modoDeTuPlan({
+            plan: plan.data,
+            grid: grid.data,
+            escalera: deAntes(planTier) ? undefined : planTier.escalera,
+            planesPublicos: oferta.estado === 'servidor' ? oferta.planes : undefined,
+            cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
+            escaleraReleyendo: libres && planTier.isFetching,
+          })
       : null
-  // Codex d3a r1 H4: una respuesta que llega después de un cambio de modo (o de una lectura fallida) no vuelve a abrir nada.
+  // Codex d3a r1 H4: una respuesta que llega después de un cambio de modo (o de una lectura fallida) no vuelve a abrir nada. r3 #1: la
+  // generación sube cada vez que se cierran los diálogos, así que tampoco sigue si después vuelve la misma página.
   const modoRef = useRef(modo)
   modoRef.current = modo
+  const generacion = useRef(0)
+  const foto = () => `${generacion.current}:${modoRef.current}`
+  const cotizadaEn = useRef('')
   const nombreDelPlan = useNombresDelPlan(plan.data?.cotizacion)
   const nombreRef = useRef(nombreDelPlan)
   nombreRef.current = nombreDelPlan
@@ -159,7 +171,7 @@ export default function Subscriptions() {
   const [checkoutSlug, setCheckoutSlug] = useState<string | undefined>(undefined)
   const [error, setError] = useState<{ message: string; issue?: DependencyIssue } | null>(null)
   const ops = usePlanOperations(venueId, () => {
-    if (modoRef.current === 'CLASICO') setCheckoutOpen(true)
+    if (modoRef.current === 'CLASICO' && cotizadaEn.current === foto()) setCheckoutOpen(true)
   })
 
   const selection = {
@@ -322,6 +334,7 @@ export default function Subscriptions() {
     const antes = modoAnterior.current
     modoAnterior.current = modo
     if (antes === null || antes === modo) return
+    generacion.current += 1
     setCancelOpen(false)
     setReconcile(null)
     setAssistedTier(null)
@@ -398,7 +411,10 @@ export default function Subscriptions() {
     }
   }
   // onError shows the failure; the promise only tells `review` when the operation settled.
-  const quote = (body: HybridQuoteBody) => ops.hybridQuote.mutateAsync(body, { onSuccess: reset, onError: fail }).catch(() => undefined)
+  const quote = (body: HybridQuoteBody) => {
+    cotizadaEn.current = foto()
+    return ops.hybridQuote.mutateAsync(body, { onSuccess: reset, onError: fail }).catch(() => undefined)
+  }
 
   // Two clicks in the same instant both got here before `busy` re-rendered and disabled the button (D4, 5-nov).
   const reviewing = useRef(false)
@@ -429,9 +445,9 @@ export default function Subscriptions() {
     if (op.kind === 'HYBRID_REPLACE')
       return quote({ lines: op.lines, replaceSubscriptionIds: op.replaceSubscriptionIds, dropFeatureCodes: op.dropFeatureCodes })
     if (op.kind === 'HYBRID_DROP') {
-      const antes = modoRef.current
+      const antes = foto()
       const preview = await ops.preview.mutateAsync().catch(value => void fail(value))
-      if (!preview || modoRef.current !== antes) return
+      if (!preview || foto() !== antes) return
       if (preview.required) return setReconcile({ preview, purpose: 'HYBRID', op })
       return quote({ lines: op.lines, replaceSubscriptionIds: op.replaceSubscriptionIds, dropFeatureCodes: op.dropFeatureCodes })
     }
@@ -463,12 +479,12 @@ export default function Subscriptions() {
           },
         )
         .catch(() => undefined)
-    const antes = modoRef.current
+    const antes = foto()
     const preview = await ops.preview
       .mutateAsync()
       .catch(value => void toast({ title: serverMessage(value, t('plan.downgrade.errorToast')), variant: 'destructive' }))
-    // El modo cambió mientras llegaba: la baja que se confirmó era de la página de antes, y no se manda.
-    if (!preview || modoRef.current !== antes) return
+    // El modo cambió (o se cerró el diálogo por una lectura fallida) mientras llegaba: esa baja ya no se manda.
+    if (!preview || foto() !== antes) return
     if (preview.required) {
       setCancelOpen(false)
       return setReconcile({ preview, purpose: 'CANCEL', input })

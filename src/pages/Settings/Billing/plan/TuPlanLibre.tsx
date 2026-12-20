@@ -81,8 +81,8 @@ export function TuPlanLibre({
           ? t('tuPlan.suscripcion.conFecha', { plan: nombreDelTier(clasica.tier), date: renuevaEl })
           : t('tuPlan.suscripcion.sola', { plan: nombreDelTier(clasica.tier) })
         : null
-  // Codex d3a r1 H6: Gratis sólo anuncia la bajada que de verdad viene: nada se renueva (ni su obligación ni una suscripción de antes).
-  const bajaAGratis = !ob && !porFuera
+  // Codex d3a r3 #2: el día en que pasa a Gratis lo dice el SERVIDOR (toda la cadena de periodos con su gracia; null si algo lo renueva).
+  const pasaAGratisEl = fecha(plan.pasaAGratisEl)
   const fallo = plan.cobroFallido && fecha(plan.cobroFallido.el) && fecha(plan.cobroFallido.hasta) ? plan.cobroFallido : null
   const mensaje = texto(plan.mensajeDelCobro)
 
@@ -205,8 +205,6 @@ export function TuPlanLibre({
             const oferta = peldano.rango > 0 ? ofertaDe(peldano.id) : undefined
             // Codex d3a r1 H7: «Tu versión» sólo si es otra; la de un plan que ya no se vende es la misma publicación (un renglón).
             const suVersion = oferta?.suVersion && oferta.suVersion.publicationId !== oferta.publicationId ? oferta.suVersion : undefined
-            // Codex d3a r2 H6: el SERVIDOR quita el plan al terminar TODA la cobertura más la gracia (`finDeGracia`), no en `pagadoHasta`.
-            const hasta = bajaAGratis ? fecha(plan.finDeGracia ?? plan.pagadoHasta) : null
             return (
               <article
                 key={peldano.id}
@@ -227,9 +225,9 @@ export function TuPlanLibre({
                     {usuariosTexto(gratis?.usuarios) && <p className="text-sm">{usuariosTexto(gratis?.usuarios)}</p>}
                     {gratis && funciones(gratis.features)}
                     {/* Gratis no es una compra (r2 H7): sólo dice cuándo pasa a Gratis. Quitar la renovación llega con D3b. */}
-                    {!esSuyo && suPlan !== null && hasta && (
+                    {!esSuyo && suPlan !== null && pasaAGratisEl && (
                       <p className="text-sm text-muted-foreground">
-                        {t('tuPlan.tabla.pasarAGratis', { date: hasta, plan: peldano.nombre })}
+                        {t('tuPlan.tabla.pasarAGratis', { date: pasaAGratisEl, plan: peldano.nombre })}
                       </p>
                     )}
                   </>

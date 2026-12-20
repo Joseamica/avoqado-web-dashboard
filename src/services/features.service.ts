@@ -285,6 +285,8 @@ export interface PlanState {
   /** Hasta cuándo está cubierto (ISO), con lo que ya pagó o le dieron. */
   pagadoHasta?: string | null
   finDeGracia?: string | null
+  /** El día en que pasa a Gratis si nada lo renueva (ISO, toda la cadena de periodos con su gracia); null si algo lo renueva o no aplica. */
+  pasaAGratisEl?: string | null
   /** La cortesía, prueba, prepago o prórroga que da el acceso de hoy. */
   planLocal?: { tipo: string; planId: string; planName: string; hasta: string; finDeGracia?: string } | null
   /** Lo que el SERVIDOR deja hacer en «Tu plan» (ver `plan/botonesDeTuPlan.ts`). */
