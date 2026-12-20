@@ -224,8 +224,9 @@ export function TuPlanLibre({
                     <p className="text-sm font-medium">{t('tuPlan.tabla.sinCosto')}</p>
                     {usuariosTexto(gratis?.usuarios) && <p className="text-sm">{usuariosTexto(gratis?.usuarios)}</p>}
                     {gratis && funciones(gratis.features)}
-                    {/* Gratis no es una compra (r2 H7): sólo dice cuándo pasa a Gratis. Quitar la renovación llega con D3b. */}
-                    {!esSuyo && suPlan !== null && pasaAGratisEl && (
+                    {/* Gratis no es una compra (r2 H7): sólo dice cuándo pasa a Gratis, el día que manda el SERVIDOR (también al Básico
+                        híbrido de antes). Quitar la renovación llega con D3b. */}
+                    {!esSuyo && pasaAGratisEl && (
                       <p className="text-sm text-muted-foreground">
                         {t('tuPlan.tabla.pasarAGratis', { date: pasaAGratisEl, plan: peldano.nombre })}
                       </p>

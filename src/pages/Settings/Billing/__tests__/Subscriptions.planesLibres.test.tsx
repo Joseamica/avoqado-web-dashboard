@@ -577,6 +577,27 @@ describe('Codex d3a r1: lo que no se ve ni se compra con planes libres', () => {
     expect(within(columna('gratis')).queryByText(/Pasas a Gratis/)).toBeNull()
   })
 
+  it('H6 (r3): el Básico híbrido de antes (planId null) también ve el día que manda el SERVIDOR', async () => {
+    vi.mocked(getVenuePlan).mockResolvedValue(
+      plan(
+        {},
+        {
+          ...LIBRES,
+          planId: null,
+          planName: null,
+          planLocal: null,
+          obligacion: null,
+          mensajeDelCobro: null,
+          basicPlan: { active: true, name: 'Plan Básico', price: null },
+          pasaAGratisEl: '2027-01-17T06:00:00.000Z',
+        },
+      ) as never,
+    )
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Plan Básico' })
+    expect(within(columna('gratis')).getByText('Pasas a Gratis el 2027-01-17 si no lo renuevas')).toBeInTheDocument()
+  })
+
   it('H6 (r3): cortesía hasta el 14 y prepago desde el 16: dice el fin del prepago que manda el SERVIDOR, no el fin de la gracia', async () => {
     vi.mocked(getVenuePlan).mockResolvedValue(
       plan(
