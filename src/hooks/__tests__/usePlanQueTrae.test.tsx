@@ -10,7 +10,11 @@ import {
   ofertaActual,
 } from '@/hooks/__tests__/planOfferFixtures'
 
-const NOMBRES: Record<string, string> = { 'plan.tiers.free.name': 'Gratis', 'plan.tiers.pro.name': 'Pro', 'plan.tiers.premium.name': 'Premium' }
+const NOMBRES: Record<string, string> = {
+  'plan.tiers.free.name': 'Gratis',
+  'plan.tiers.pro.name': 'Pro',
+  'plan.tiers.premium.name': 'Premium',
+}
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => NOMBRES[k] ?? k, i18n: { language: 'es-MX' } }) }))
 vi.mock('@/hooks/usePlanOffer', async () => {
   const f = await import('@/hooks/__tests__/planOfferFixtures')
@@ -81,6 +85,20 @@ describe('usePlanQueTrae con planes libres', () => {
     expect(leer('INVENTORY_TRACKING')).toEqual({ plan: 'Básico', planes: 'Básico, Pro y Premium' })
     expect(leer('CFDI')).toEqual({ plan: 'Premium', planes: 'Premium' })
     expect(leer('RESERVATIONS')).toBeNull()
+  })
+
+  it('🔴 Codex D1 código r1 #2: el plan del negocio (retirado, en la versión de su contrato) no se anuncia si no es el que la abre', () => {
+    const conElSuyo = [
+      ...escalera.slice(0, 2),
+      { id: 'STARTER_3', nombre: 'Starter', rango: 2 },
+      ...escalera.slice(2).map(p => ({ ...p, rango: p.rango + 1 })),
+    ]
+    const planDeLaFuncion = (c: string) => conElSuyo.find(p => p.id === mapa[c])
+    venue.tier = { escalera: conElSuyo, planDeLaFuncion, planDelNegocio: 'STARTER_3' }
+    expect(leer('INVENTORY_TRACKING')).toEqual({ plan: 'Básico', planes: 'Básico, Pro y Premium' })
+    // Si el suyo es el que la abre (p. ej. su cobro está pendiente), sí se nombra.
+    venue.tier = { escalera: conElSuyo, planDeLaFuncion, planDelNegocio: 'BASICO_2' }
+    expect(leer('INVENTORY_TRACKING')).toEqual({ plan: 'Básico', planes: 'Básico, Starter, Pro y Premium' })
   })
 
   it('regresión: si /plan-tier no lo dice (o el gancho viene a medias), el mapa de hoy', () => {

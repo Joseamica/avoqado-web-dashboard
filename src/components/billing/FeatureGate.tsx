@@ -90,7 +90,12 @@ export function FeatureGate({ feature, requiredTier, children }: FeatureGateProp
   const oferta = usePlanOffer({ enabled: !hasAccess })
   // Sin plan que la traiga (`null`), el nombre no se pinta: el hook sólo necesita un nivel válido.
   const nombreDelTier = useNombreDelPlan(tierId ?? 'PRO', { enabled: !hasAccess })
-  const tierName = requiredPlan?.nombre ?? nombreDelTier
+  // Planes libres: el precio sale de la lista `planes` de la oferta pública. Sólo una lista válida que ya no lo trae dice «fuera de
+  // venta»; cargando, sin dato o sin la lista (SERVIDOR anterior), ni precio ni «fuera de venta» (Codex D1 plan r1 #5).
+  const listaDePlanes = requiredPlan && oferta.estado === 'servidor' ? oferta.planes : undefined
+  const planEnLaLista = listaDePlanes?.find(p => p.id === requiredPlan?.id)
+  // Codex D1 código r1 #3: el nombre sale de la MISMA lista que el precio; `/plan-tier` sólo si la lista no lo trae.
+  const tierName = planEnLaLista?.displayName ?? requiredPlan?.nombre ?? nombreDelTier
 
   if (hasAccess) return <>{children}</>
   // Sin plan que la traiga, o con Gratis (no hay a qué «mejorar»: la foto del acceso aún no la trae), sin invitar a un plan.
@@ -108,10 +113,6 @@ export function FeatureGate({ feature, requiredTier, children }: FeatureGateProp
   const Icon = def.icon
   const planDePago = tierId === 'PRO' || tierId === 'PREMIUM' ? tierId : null
   const ofertaDelPlan = planDePago && oferta.estado === 'servidor' ? oferta[planDePago] : null
-  // Planes libres: el precio sale de la lista `planes` de la oferta pública. Sólo una lista válida que ya no lo trae dice «fuera de
-  // venta»; cargando, sin dato o sin la lista (SERVIDOR anterior), ni precio ni «fuera de venta» (Codex D1 plan r1 #5).
-  const listaDePlanes = requiredPlan && oferta.estado === 'servidor' ? oferta.planes : undefined
-  const planEnLaLista = listaDePlanes?.find(p => p.id === requiredPlan?.id)
   // Sólo un 200 puede decir que el plan no se vende hoy: ni precio ni botón para contratarlo (r2 #8).
   const planFueraDeVenta = requiredPlan
     ? listaDePlanes !== undefined && (planEnLaLista === undefined || planEnLaLista.monthly === null)

@@ -61,6 +61,8 @@ export function useVenueTier(): {
   planDeLaFuncion: (feature: string) => PlanQueAbreLaFuncion | null | undefined
   /** Planes libres: la escalera del SERVIDOR (los planes a la venta y el del negocio), o `undefined` sin una v2. */
   escalera: PlanQueAbreLaFuncion[] | undefined
+  /** Planes libres: el plan del negocio en la v2 vigente, o `undefined` sin ella. */
+  planDelNegocio: string | undefined
   isLoading: boolean
   isResolved: boolean
 } {
@@ -173,7 +175,7 @@ export function useVenueTier(): {
     [planTierInfo, escalera],
   )
 
-  return { venueTier, hasFeatureAccess, planDeLaFuncion, escalera, isLoading, isResolved }
+  return { venueTier, hasFeatureAccess, planDeLaFuncion, escalera, planDelNegocio: planTierInfo?.planId, isLoading, isResolved }
 }
 
 /**

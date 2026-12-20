@@ -3,7 +3,8 @@
   "subtitle": "Clases, comisiones y propinas de cada persona, en un solo recibo por periodo.",
   "disabled": {
     "title": "Pago al personal no está activo en tu negocio",
-    "description": "Viene incluido en el plan Pro, o se contrata suelto por sucursal. Pídeselo a Avoqado."
+    "description": "Viene incluido en el plan {{plan}}, o se contrata suelto por sucursal. Pídeselo a Avoqado.",
+    "descriptionFuera": "Se contrata suelto por sucursal. Pídeselo a Avoqado."
   },
   "activation": {
     "title": "Activa pago al personal",
@@ -11,7 +12,8 @@
     "noMoney": "Avoqado no mueve dinero: registra lo que tú pagas por fuera.",
     "since": "Desde el {{fecha}} entran las clases y las comisiones de las sedes que marques. Las propinas entran sólo si prendes «Pagar las propinas en el recibo», y desde ese momento. Lo anterior no entra; si debes algo, agrégalo como ajuste.",
     "venues": "Sedes que entran al activar",
-    "venueNoPlan": "Viene en el plan Pro o se contrata suelto por sucursal.",
+    "venueNoPlan": "Viene en el plan {{plan}} o se contrata suelto por sucursal.",
+    "venueNoPlanFuera": "Se contrata suelto por sucursal.",
     "noVenues": "Marca al menos una sede para activar.",
     "venuesError": "No se pudo cargar la lista de sedes.",
     "periodicityFixed": "Ya hay periodos guardados: la frecuencia ya no se puede cambiar.",
@@ -603,9 +605,12 @@
       "sinActivar": "Lo que queda fuera desde el {{desde}}: {{cuenta}}. Actívala para que entre.",
       "antesDe": "Lo que queda fuera, de antes del {{desde}}: {{cuenta}}."
     },
-    "sinPlan": "Pago al personal viene en el plan Pro o se contrata suelto por sucursal.",
-    "sinPlanPrecio": "Pago al personal viene en el plan Pro o se contrata suelto por {{precio}} + IVA al mes en esta sucursal.",
-    "sinPlanPrecioIvaIncluido": "Pago al personal viene en el plan Pro o se contrata suelto por {{precio}} al mes, IVA incluido, en esta sucursal.",
+    "sinPlan": "Pago al personal viene en el plan {{plan}} o se contrata suelto por sucursal.",
+    "sinPlanFuera": "Pago al personal se contrata suelto por sucursal.",
+    "sinPlanPrecio": "Pago al personal viene en el plan {{plan}} o se contrata suelto por {{precio}} + IVA al mes en esta sucursal.",
+    "sinPlanPrecioFuera": "Pago al personal se contrata suelto por {{precio}} + IVA al mes en esta sucursal.",
+    "sinPlanPrecioIvaIncluido": "Pago al personal viene en el plan {{plan}} o se contrata suelto por {{precio}} al mes, IVA incluido, en esta sucursal.",
+    "sinPlanPrecioIvaIncluidoFuera": "Pago al personal se contrata suelto por {{precio}} al mes, IVA incluido, en esta sucursal.",
     "sinPermiso": "Para activar o desactivar una sede necesitas el permiso «Cerrar periodos y registrar pagos» en ella. Pídeselo al dueño del negocio.",
     "cambiaDeSede": "Para activar o desactivar sedes, entra desde una sede donde tengas el permiso «Cerrar periodos y registrar pagos».",
     "sinDiasHoy": "El periodo de hoy ya está cerrado en esta sede: podrás activarla cuando empiece el siguiente.",

@@ -154,6 +154,8 @@ const terms = z
     ]),
   })
   .refine(value => value.promotionCycles !== null || value.renewal.kind === 'SAME_PRICE')
+  // Como el SERVIDOR (`hybridOffer.schema.ts`): por año se vende siempre al mismo precio, sin ciclos de promoción (Codex D1 código r1 #6).
+  .refine(value => value.interval !== 'YEARLY' || (value.promotionCycles === null && value.renewal.kind === 'SAME_PRICE'))
 const definition = z
   .discriminatedUnion('kind', [
     z.object({
@@ -187,6 +189,8 @@ const definition = z
   .refine(value => value.kind !== 'CHOICE_BUNDLE' || value.choiceCount <= value.eligibleFeatureCodes.length)
   // Un plan se nombra por su tier o por su id, uno de los dos, como el SERVIDOR: con los dos, se leería como el clásico.
   .refine(value => value.kind !== 'PLAN' || (value.planTier === undefined) !== (value.planId === undefined))
+  // Por año sólo se vende un plan por su id: los paquetes, las elecciones y el plan por su tier se cobran por mes (Codex D1 código r1 #6).
+  .refine(value => value.terms.interval === 'MONTHLY' || (value.kind === 'PLAN' && value.planId !== undefined))
 const hybridOfferSchema = z.object({
   id: z.string().min(1).max(100),
   name: z.string().trim().min(1).max(120),

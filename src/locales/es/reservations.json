@@ -346,7 +346,8 @@
       "invalid": "Escribe un número entero de 0 a 500, o déjalo vacío.",
       "readOnly": "Para cambiarlo, pídele a un administrador del negocio.",
       "planUnresolved": "No pudimos comprobar tu plan. Recarga la página para cambiarlo.",
-      "planRequired": "Cambiarlo es parte del plan Pro (Pases).",
+      "planRequired": "Cambiarlo es parte del plan {{plan}} (Pases).",
+      "planRequiredFuera": "Cambiarlo ya no se incluye en los planes (Pases): escríbenos.",
       "unsaved": "Sin guardar",
       "save": "Guardar lugares",
       "saved": "Lugares para pases guardados"

@@ -103,6 +103,9 @@ describe('planes libres: la lista de planes y la liga', () => {
     ['un plan de pago con un solo precio', planLibre({ annual: null })],
     ['un id que no es de plan', planLibre({ id: 'básico' })],
     ['usuarios en cero', planLibre({ usuarios: 0 })],
+    // Codex D1 código r1 #5: el SERVIDOR nunca manda un plan de pago sin precios; leerlo diría «fuera de venta» por un dato roto.
+    ['un plan de pago sin ningún precio', planLibre({ monthly: null, annual: null })],
+    ['Gratis con precio', { ...gratis, monthly: planLibre().monthly, annual: planLibre().annual }],
   ])('con un plan mal formado (%s) quita `planes` ENTERO y la oferta se lee como hoy', async (_n, malo) => {
     get.mockResolvedValue({ data: cuerpo({ planes: [gratis, malo] }) })
     const leida = await planOfferService.get()

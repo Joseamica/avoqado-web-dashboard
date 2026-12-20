@@ -23,6 +23,7 @@ import { useToast } from '@/hooks/use-toast'
 import { setPrintStationKitchenDisplay, type PrintStation, type PrintStationsConfig } from '@/services/printStations.service'
 import { StaffRole } from '@/types'
 import { codigoDeRechazo, estadoDeCasilla, RECHAZO_NO_LANZADA, RECHAZO_REQUIERE_PRO } from './kitchenDisplay'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 /**
  * Casilla «Pantalla de cocina» de UNA estación (etapa 3, diseño A del 26-sep). Prender y apagar piden confirmación
@@ -41,6 +42,8 @@ export function KitchenDisplayToggle({
   const { t } = useTranslation('printStations')
   const { can, role } = useAccess()
   const { hasAccess } = useTierFeatureAccess('KITCHEN_DISPLAY')
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  const pantallaEn = usePlanQueTrae()('KITCHEN_DISPLAY')
   const { fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -150,7 +153,11 @@ export function KitchenDisplayToggle({
       )}
       {estado.tipo === 'SOLO_APAGAR' && (
         <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
-          {t(estado.motivo === 'PLAN' ? 'kitchenDisplay.planLapsed' : 'kitchenDisplay.pilotOn')}
+          {estado.motivo !== 'PLAN'
+            ? t('kitchenDisplay.pilotOn')
+            : pantallaEn
+              ? t('kitchenDisplay.planLapsed', { plan: pantallaEn.plan })
+              : t('kitchenDisplay.planLapsedFuera')}
         </p>
       )}
       {estado.tipo === 'SOLO_LECTURA' && (
@@ -161,7 +168,9 @@ export function KitchenDisplayToggle({
         <div className="mt-3 flex items-start gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3">
           <Crown className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">{t('kitchenDisplay.requiresPro')}</p>
+            <p className="text-sm font-medium text-foreground">
+              {pantallaEn ? t('kitchenDisplay.requiresPro', { plan: pantallaEn.plan }) : t('kitchenDisplay.requiresProFuera')}
+            </p>
             {can('billing:read') ? (
               <Button
                 type="button"

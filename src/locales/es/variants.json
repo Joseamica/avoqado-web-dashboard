@@ -131,7 +131,8 @@
     "noExiste": "Ese producto con variantes ya no existe.",
     "cerrar": "Cerrar",
     "archivada": "Este producto con variantes está archivado: puedes verlo, pero ya no editarlo.",
-    "avisoPlan": "Para cambiar los datos compartidos o agregar variantes necesitas el plan Pro. Puedes seguir cambiando precios y códigos de cada variante."
+    "avisoPlan": "Para cambiar los datos compartidos o agregar variantes necesitas el plan {{plan}}. Puedes seguir cambiando precios y códigos de cada variante.",
+    "avisoPlanFuera": "Cambiar los datos compartidos o agregar variantes ya no se incluye en los planes: escríbenos. Puedes seguir cambiando precios y códigos de cada variante."
   },
   "padre": {
     "titulo": "Datos compartidos",

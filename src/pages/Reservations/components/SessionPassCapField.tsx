@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAccess } from '@/hooks/use-access'
-import { useInvalidatePasses, usePassesAccess } from '@/hooks/use-passes'
+import { PASSES_FEATURE, useInvalidatePasses, usePassesAccess } from '@/hooks/use-passes'
 import { useToast } from '@/hooks/use-toast'
 import { SPOTS_INPUT_PROPS, isValidSpots, readSpots } from '@/pages/Settings/components/passes/passesFormat'
 import { setSessionPassCap } from '@/services/passes.service'
 import { apiErrorDescription } from '@/utils/apiError'
 import type { SessionPasses } from '@/types/passes'
+import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 
 interface SessionPassCapFieldProps {
   venueId: string
@@ -34,6 +35,8 @@ export function SessionPassCapField({ venueId, sessionId, passes }: SessionPassC
   const { toast } = useToast()
   const { can } = useAccess()
   const { hasFeature, resolved, unresolved } = usePassesAccess(venueId)
+  // Codex D1 código r1 #1: el plan que de verdad trae la función (con planes libres, p. ej. Básico), nunca «Pro» escrito a mano.
+  const pasesEn = usePlanQueTrae()(PASSES_FEATURE)
   const invalidate = useInvalidatePasses()
   // Borrador atado al valor del server sobre el que se tecleó (mismo patrón que el tope general, R2b-20): si el server
   // trae OTRO valor (el guardado, u otro administrador), gana el nuevo; si no, lo tecleado se queda.
@@ -63,7 +66,10 @@ export function SessionPassCapField({ venueId, sessionId, passes }: SessionPassC
   if (!can('reservations:manage-passes')) return readOnly(t('classSession.sessionPassCap.readOnly'))
   // Mientras el plan carga no se acusa «no tienes el plan»: sólo el dato.
   if (!resolved) return readOnly(unresolved ? t('classSession.sessionPassCap.planUnresolved') : undefined)
-  if (!hasFeature) return readOnly(t('classSession.sessionPassCap.planRequired'))
+  if (!hasFeature)
+    return readOnly(
+      pasesEn ? t('classSession.sessionPassCap.planRequired', { plan: pasesEn.plan }) : t('classSession.sessionPassCap.planRequiredFuera'),
+    )
 
   const valid = value === null || isValidSpots(value)
   const dirty = value !== passes.sessionCap

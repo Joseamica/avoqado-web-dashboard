@@ -11,6 +11,8 @@ const m = vi.hoisted(() => ({
   sedes: vi.fn(),
   releerSedes: vi.fn(),
 }))
+// Planes libres (Codex D1 código r1 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: any) => (o ? `${k}:${JSON.stringify(o)}` : k) }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: m.can }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
@@ -154,7 +156,7 @@ describe('ActivarPagoAlPersonal (spec §7.1, §11)', () => {
     const sur = screen.getByRole('checkbox', { name: 'Sur' })
     expect(sur).not.toBeChecked()
     expect(sur).toBeDisabled()
-    expect(sur).toHaveAccessibleDescription('activation.venueNoPlan')
+    expect(sur).toHaveAccessibleDescription('activation.venueNoPlan:{"plan":"Pro"}')
     fireEvent.click(screen.getByRole('checkbox', { name: 'Norte' }))
     expect(screen.getByRole('checkbox', { name: 'Norte' })).not.toBeChecked()
     fireEvent.click(boton())

@@ -21,6 +21,8 @@ import {
 import { CopyDesignDialog, type CopyDesignDialogProps } from '../CopyDesignDialog'
 import { DISENO_DE_FABRICA } from '../model'
 
+// Planes libres (Codex D1 código r1 #1): el texto nombra el plan que trae la función; aquí, el de hoy.
+vi.mock('@/hooks/usePlanQueTrae', () => ({ usePlanQueTrae: () => () => ({ plan: 'Pro', planes: 'Pro y Premium' }) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k), i18n: { language: 'es' } }),
 }))
@@ -697,7 +699,7 @@ describe('CopyDesignDialog', () => {
     vi.mocked(listCustomerDisplayDevices).mockResolvedValue({ total: 1, nextCursor: null, devices: [fila('caja-1')] })
     pintar()
     expect(await screen.findByText('copy.empty')).toBeInTheDocument()
-    expect(screen.getByText('copy.noProNote')).toBeInTheDocument()
+    expect(screen.getByText('copy.noProNote {"plan":"Pro"}')).toBeInTheDocument()
   })
 
   it('si la lista falla, se dice y se puede reintentar (no se ve como «vacía»)', async () => {
@@ -705,7 +707,7 @@ describe('CopyDesignDialog', () => {
     pintar({ slides: true, promotionCards: true })
     expect(await screen.findByText('copy.loadError', {}, { timeout: 4000 })).toBeInTheDocument()
     expect(screen.queryByText('copy.empty')).not.toBeInTheDocument()
-    expect(screen.queryByText('copy.noProNote')).not.toBeInTheDocument()
+    expect(screen.queryByText('copy.noProNote {"plan":"Pro"}')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'copy.retry' })).toBeInTheDocument()
   })
 })

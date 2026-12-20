@@ -601,7 +601,10 @@ describe('FeatureGate', () => {
     it('si el plan que la abre es Gratis y aun así no hay acceso, no ofrece «Mejora a Gratis»: escríbenos', () => {
       ofertaActual.valor = OFERTA_CON_LISTAS
       // v1: el acceso es la foto exacta del SERVIDOR; RESERVATIONS todavía no viene en ella.
-      mockUseQuery.mockReturnValue({ data: makePlanState('GRATIS', { accessSchemaVersion: 1, grantedFeatureCodes: [] } as never), isLoading: false })
+      mockUseQuery.mockReturnValue({
+        data: makePlanState('GRATIS', { accessSchemaVersion: 1, grantedFeatureCodes: [] } as never),
+        isLoading: false,
+      })
       gate('RESERVATIONS')
       expect(screen.queryByText(/featureGate\.upgrade/)).not.toBeInTheDocument()
       expect(screen.queryByText(/featureGate\.planPrice/)).not.toBeInTheDocument()
@@ -663,6 +666,15 @@ describe('FeatureGate', () => {
       expect(screen.getByText('featureGate.tierTag:Básico')).toBeInTheDocument()
       expect(screen.getByText(/^featureGate\.planPrice:Básico:\$499\.5/)).toBeInTheDocument()
       expect(screen.getByText('featureGate.upgrade:Básico')).toBeInTheDocument()
+    })
+
+    it('🔴 Codex D1 código r1 #3: renombrado en la oferta y /plan-tier todavía viejo: nombre y precio de la MISMA lista', () => {
+      conPlanNuevo({ CFDI: 'BASICO_2' })
+      ofertaActual.valor = { ...OFERTA_V2_PLUS, planes: [gratis, { ...basico, displayName: 'Esencial' }] } as never
+      renderGate()
+      expect(screen.getByText(/^featureGate\.planPrice:Esencial:\$499\.5/)).toBeInTheDocument()
+      expect(screen.getByText('featureGate.upgrade:Esencial')).toBeInTheDocument()
+      expect(screen.queryByText(/Básico/)).not.toBeInTheDocument()
     })
 
     it('con una lista válida que ya no lo trae (oculto o retirado): fuera de venta, sin precio ni botón', () => {

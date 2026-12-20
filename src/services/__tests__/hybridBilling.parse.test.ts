@@ -122,6 +122,20 @@ describe('planes libres: contratos y compras de un plan por su id', () => {
     )
     expect(leida.quote.lines[0].terms.interval).toBe('YEARLY')
   })
+  it('🔴 Codex D1 código r1 #6: como el SERVIDOR, por año sólo un plan por su id y siempre al mismo precio', () => {
+    const funciones = { schemaVersion: 1, kind: 'FEATURES', featureCodes: ['CFDI'] }
+    expect(() => parseHybridContract({ ...contrato({ ...funciones, terms: anual }), kind: 'FEATURES' })).toThrow()
+    expect(() => parseHybridContract(contrato({ schemaVersion: 1, kind: 'PLAN', planTier: 'PRO', terms: anual }))).toThrow()
+    const conPromo = { ...anual, promotionCycles: 2, renewal: { kind: 'REPRICE', price: 5990 } }
+    expect(() =>
+      parseHybridContract(contrato({ schemaVersion: 1, kind: 'PLAN', planId: 'BASICO_2', usuarios: 3, terms: conPromo })),
+    ).toThrow()
+    // Por mes, la promoción de siempre sigue leyéndose.
+    const mensual = { ...terms, promotionCycles: 2, renewal: { kind: 'REPRICE', price: 599 } }
+    expect(parseHybridContract({ ...contrato({ ...funciones, terms: mensual }), kind: 'FEATURES' }).definition).toMatchObject({
+      kind: 'FEATURES',
+    })
+  })
   it('un intervalo que nadie conoce sigue sin leerse', () => {
     expect(() =>
       parseHybridPurchase(

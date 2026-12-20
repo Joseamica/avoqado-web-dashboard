@@ -131,7 +131,8 @@
     "noExiste": "That product with variants no longer exists.",
     "cerrar": "Close",
     "archivada": "This product with variants is archived: you can view it, but not edit it.",
-    "avisoPlan": "Changing the shared details or adding variants requires the Pro plan. You can still change each variant's prices and codes."
+    "avisoPlan": "Changing the shared details or adding variants requires the {{plan}} plan. You can still change each variant's prices and codes.",
+    "avisoPlanFuera": "Changing the shared details or adding variants is no longer included in the plans: contact us. You can still change each variant's prices and codes."
   },
   "padre": {
     "titulo": "Shared details",

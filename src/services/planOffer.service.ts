@@ -86,8 +86,8 @@ const planPublicoValido = (p: any): boolean =>
   esEntero(p.rango, 0) &&
   listaDeCodigos(p.features) !== undefined &&
   (p.usuarios === null || esEntero(p.usuarios, 1)) &&
-  // Gratis no lleva precios; un plan de pago lleva los dos.
-  ((p.monthly === null && p.annual === null) || (precioValido(p.monthly) && precioValido(p.annual))) &&
+  // Gratis no lleva precios; un plan de pago lleva los dos (como el SERVIDOR: Codex D1 código r1 #5).
+  (p.id === 'FREE' ? p.monthly === null && p.annual === null : precioValido(p.monthly) && precioValido(p.annual)) &&
   typeof p.requiresCard === 'boolean' &&
   (p.trialDays === null || esEntero(p.trialDays, 0))
 

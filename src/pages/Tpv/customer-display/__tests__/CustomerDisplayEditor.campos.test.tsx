@@ -19,6 +19,11 @@ import { enderezarLogo } from '../enderezarLogo'
 import { medirImagen } from '../medirImagen'
 import { DISENO_DE_FABRICA } from '../model'
 
+// Planes libres: sin v2 (como hoy); el plan de las promos sale de la oferta simulada abajo.
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => ({}),
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k),
