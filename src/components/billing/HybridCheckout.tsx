@@ -66,6 +66,7 @@ export function HybridCheckout({
   onClose,
   initialSlug,
   timezone = 'America/Mexico_City',
+  sinPlanes = false,
 }: {
   venueId: string
   onCompleted?: (purchaseId: string) => void | Promise<void>
@@ -73,6 +74,11 @@ export function HybridCheckout({
   onClose?: () => void
   initialSlug?: string
   timezone?: string
+  /**
+   * Planes libres D3a: el plan se elige en «Tu plan». Una oferta de plan se ve con su aviso y su botón apagado (la lista no se filtra:
+   * su total sigue siendo el del SERVIDOR), y una selección guardada vuelve sin el plan. Sin él, la compra de hoy.
+   */
+  sinPlanes?: boolean
 }) {
   const { t, i18n } = useTranslation('billing')
   const client = useQueryClient()
@@ -128,12 +134,12 @@ export function HybridCheckout({
   useEffect(() => {
     // Only the FRESH read restores the cart: an old cached success would put back an offer that is no longer for sale.
     if (!restored && restore.data && restore.isSuccess && restore.isFetchedAfterMount) {
-      setCart(restore.data)
+      setCart(sinPlanes ? restore.data.filter(row => row.offer.definition.kind !== 'PLAN') : restore.data)
       setReplace(draft?.replace ?? [])
       setDrop(draft?.drop ?? [])
       setRestored(true)
     }
-  }, [restore.data, restore.isSuccess, restore.isFetchedAfterMount, restored, draft])
+  }, [restore.data, restore.isSuccess, restore.isFetchedAfterMount, restored, draft, sinPlanes])
   useEffect(() => {
     if (!restored || purchase) return
     try {
@@ -238,6 +244,7 @@ export function HybridCheckout({
     row.offer.definition.kind === 'CHOICE_BUNDLE' ? row.codes : row.offer.includedFeatureCodes
   // The server refuses to charge a feature twice; say it on the card, before «Revisar cotización».
   const conflict = (offer: HybridOffer) => {
+    if (sinPlanes && offer.definition.kind === 'PLAN') return t('hybrid.planEnTuPlan')
     if (offer.definition.kind === 'CHOICE_BUNDLE' || cart.some(row => row.offer.id === offer.id)) return null
     const clash = cart.find(row => rowCodes(row).some(code => offer.includedFeatureCodes.includes(code)))
     if (clash) return t('hybrid.inCart', { offer: clash.offer.name })

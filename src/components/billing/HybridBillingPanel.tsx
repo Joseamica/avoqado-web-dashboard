@@ -19,6 +19,7 @@ export function HybridBillingPanel({
   checkoutOpen,
   onCheckoutOpenChange,
   initialSlug,
+  soloFunciones = false,
 }: {
   venueId: string
   canRead: boolean
@@ -28,6 +29,11 @@ export function HybridBillingPanel({
   onCheckoutOpenChange?: (open: boolean) => void
   /** La oferta que la compra pone primero al abrirse (p. ej. el Plan Básico desde «Tu plan»). */
   initialSlug?: string
+  /**
+   * Planes libres D3a: el plan se elige y se deja en «Tu plan». Aquí no se compra un plan ni se cancela su contrato; las funciones
+   * sueltas siguen igual. Sin él, el panel de hoy.
+   */
+  soloFunciones?: boolean
 }) {
   const { t, i18n } = useTranslation('billing')
   const client = useQueryClient()
@@ -153,14 +159,16 @@ export function HybridBillingPanel({
                           {t('hybrid.changeSelection')}
                         </Button>
                       )}
-                      <Button
-                        variant="outline"
-                        disabled={!canManage || update.isPending}
-                        onClick={() => setCancelling(contract)}
-                        data-tour="billing-hybrid-cancel"
-                      >
-                        {t('hybrid.cancelContract')}
-                      </Button>
+                      {!(soloFunciones && contract.kind === 'PLAN') && (
+                        <Button
+                          variant="outline"
+                          disabled={!canManage || update.isPending}
+                          onClick={() => setCancelling(contract)}
+                          data-tour="billing-hybrid-cancel"
+                        >
+                          {t('hybrid.cancelContract')}
+                        </Button>
+                      )}
                     </div>
                   )}
                 </article>
@@ -192,6 +200,7 @@ export function HybridBillingPanel({
               venueId={venueId}
               timezone={timezone}
               initialSlug={initialSlug}
+              sinPlanes={soloFunciones}
               onCompleted={async () => {
                 await invalidate()
                 setOpen(false)

@@ -890,6 +890,45 @@
     "draftSaveFailed": "No pudimos guardar tu selección en este navegador. Mantén esta página abierta para conservarla.",
     "managePlan": "Gestiona la renovación de tu plan en Tus compras.",
     "fundingIssue": "Una devolución o disputa afectó el pago de esta compra. Estamos revisando su acceso. Las funciones pagadas por otras compras se conservan.",
-    "cancelWithFundingIssue": "La renovación terminará el {{date}}. Cancelarla no resuelve la revisión del pago de {{name}}."
+    "cancelWithFundingIssue": "La renovación terminará el {{date}}. Cancelarla no resuelve la revisión del pago de {{name}}.",
+    "planEnTuPlan": "Los planes se eligen en «Tu plan», arriba."
+  },
+  "tuPlan": {
+    "titulo": "Tu plan: {{plan}}",
+    "acceso": {
+      "CORTESIA": "Tu acceso actual: {{plan}} de cortesía hasta el {{date}}",
+      "PRUEBA": "Tu acceso actual: {{plan}} de prueba hasta el {{date}}",
+      "PREPAGO": "Tu acceso actual: {{plan}}, pagado hasta el {{date}}",
+      "PRORROGA": "Tu acceso actual: {{plan}}, con prórroga hasta el {{date}}",
+      "otro": "Tu acceso actual: {{plan}} hasta el {{date}}"
+    },
+    "suscripcion": {
+      "conImporte": "Tu suscripción: {{plan}}, se cobra el {{date}} · {{amount}}",
+      "conFecha": "Tu suscripción: {{plan}}, se cobra el {{date}}",
+      "sola": "Tu suscripción: {{plan}}"
+    },
+    "cobroFallido": "No pudimos cobrar tu tarjeta el {{el}}. Tienes hasta el {{hasta}}",
+    "subeA": "Te conviene {{plan}}: míralo en la tabla",
+    "subeASinNombre": "Mira los planes en la tabla",
+    "hablar": "Habla con nosotros",
+    "hablarMensaje": "Hola, tengo una pregunta sobre mi plan {{plan}} de Avoqado.",
+    "elegirMensaje": "Hola, quiero cambiarme al plan {{plan}} de Avoqado.",
+    "sinDatos": "No pudimos cargar tus planes.",
+    "reintentar": "Reintentar",
+    "tabla": {
+      "titulo": "Planes",
+      "tuPlan": "Tu plan",
+      "sinCosto": "Sin costo",
+      "usuarios_one": "{{count}} usuario",
+      "usuarios_other": "{{count}} usuarios",
+      "sinTope": "Usuarios sin tope",
+      "tuVersion": "Tu versión: {{precio}}",
+      "hoy": "Hoy: {{precio}}",
+      "cambia": "cambia",
+      "yaNoSeVende": "Ya no se vende",
+      "seRenuevaIgual": "Se renueva igual",
+      "elegir": "Elegir",
+      "pasarAGratis": "Tu plan sigue hasta el {{date}}; después pasas a {{plan}}"
+    }
   }
 }

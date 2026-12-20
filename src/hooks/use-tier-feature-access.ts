@@ -192,7 +192,18 @@ export function useVenueTier(): {
 export function useVenuePlanTier(
   venueId: string | undefined,
   enabled = true,
-): { tier: TierId | null; commercialTier: TierId | null; basic: boolean; nombre: string | null; isLoading: boolean } {
+): {
+  tier: TierId | null
+  commercialTier: TierId | null
+  basic: boolean
+  nombre: string | null
+  /**
+   * Planes libres: la escalera del SERVIDOR (`undefined` sin una v2). A diferencia de `useVenueTier().escalera`, se lee también para
+   * SUPERADMIN, demos y white-label (Codex d3 plan r1 #8, r3 H5): «Tu plan» la necesita aunque su candado no aplique.
+   */
+  escalera: PlanQueAbreLaFuncion[] | undefined
+  isLoading: boolean
+} {
   const { data, isLoading } = useQuery({
     queryKey: planTierQueryKey(venueId),
     queryFn: () => getVenuePlanTierInfo(venueId!),
@@ -206,6 +217,7 @@ export function useVenuePlanTier(
     basic: data?.basicPlanActive === true,
     // Planes libres: el nombre del plan del negocio en la v2 vigente (`null` sin ella).
     nombre: data?.planName ?? null,
+    escalera: data?.planLadder,
     isLoading,
   }
 }

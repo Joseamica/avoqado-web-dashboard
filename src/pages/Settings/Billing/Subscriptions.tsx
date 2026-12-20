@@ -19,6 +19,8 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import { usePublicBasicPlan } from '@/hooks/usePublicBasicPlan'
+import { planTierQueryKey, useVenuePlanTier } from '@/hooks/use-tier-feature-access'
+import { Button } from '@/components/ui/button'
 import { getVenuePlan, type CancellationInput, type DowngradePreview } from '@/services/features.service'
 import { hybridBilling, type HybridQuoteBody } from '@/services/hybridBilling.service'
 import { StaffRole } from '@/types'
@@ -32,6 +34,8 @@ import { SuperadminBillingSection } from './components/SuperadminBillingSection'
 import { FeatureGrid } from './plan/FeatureGrid'
 import { PlanRow } from './plan/PlanRow'
 import { SelectionSummary } from './plan/SelectionSummary'
+import { TuPlanLibre } from './plan/TuPlanLibre'
+import { modoDeTuPlan, type ModoDeTuPlan } from './plan/modoDeTuPlan'
 import { dependencyIssue, serverCode, serverMessage, usePlanOperations } from './plan/usePlanOperations'
 import {
   MAX_OFFERS,
@@ -105,6 +109,19 @@ export default function Subscriptions() {
   })
 
   const oferta = usePlanOffer()
+  // Planes libres D3a: la escalera sólo se lee si el SERVIDOR dice LIBRES (la página de hoy no hace una lectura de más), y también para
+  // SUPERADMIN, demos y white-label (Codex d3 plan r1 #8).
+  const libres = plan.data?.modoDelPlan === 'LIBRES'
+  const planTier = useVenuePlanTier(venueId, canRead && libres)
+  const modo: ModoDeTuPlan | null = plan.data
+    ? modoDeTuPlan({
+        plan: plan.data,
+        grid: grid.data,
+        escalera: planTier.escalera,
+        planesPublicos: oferta.estado === 'servidor' ? oferta.planes : undefined,
+        cargando: (libres && planTier.isLoading) || oferta.estado === 'cargando',
+      })
+    : null
   const nombreDelPlan = useNombresDelPlan(plan.data?.cotizacion)
   const nombreRef = useRef(nombreDelPlan)
   nombreRef.current = nombreDelPlan
@@ -283,6 +300,29 @@ export default function Subscriptions() {
       socket.off('subscription.deactivated', refresh)
     }
   }, [socket, venueId, queryClient])
+
+  // Planes libres D3a: si el modo cambia con un diálogo abierto, el diálogo se cierra y «Tu plan» se vuelve a leer (r2 H6).
+  const modoAnterior = useRef<ModoDeTuPlan | null>(null)
+  useEffect(() => {
+    if (modo === null || modo === 'CARGANDO') return
+    const antes = modoAnterior.current
+    modoAnterior.current = modo
+    if (antes === null || antes === modo) return
+    setCancelOpen(false)
+    setReconcile(null)
+    setAssistedTier(null)
+    setCheckoutOpen(false)
+    setCheckoutSlug(undefined)
+    setPicked(null)
+    setMarked([])
+    setPreferList([])
+    setError(null)
+    void queryClient.invalidateQueries({ queryKey: ['venuePlan', venueId] })
+  }, [modo, queryClient, venueId])
+  const reintentarTuPlan = () => {
+    for (const queryKey of [['venuePlan', venueId], ['featureGrid', venueId], planTierQueryKey(venueId), ['plan-offer']])
+      void queryClient.invalidateQueries({ queryKey })
+  }
 
   const reset = () => {
     setPicked(null)
@@ -463,7 +503,7 @@ export default function Subscriptions() {
   // Every write in flight blocks every write control: quote and downgrade carry no idempotency key.
   const busy = Object.values(ops).some(op => op.isPending)
 
-  if (plan.isLoading || grid.isLoading)
+  if (plan.isLoading || grid.isLoading || modo === 'CARGANDO')
     return (
       <div className="p-8">
         <p>{t('loading')}</p>
@@ -481,6 +521,30 @@ export default function Subscriptions() {
             <p>{t('plan.page.planError')}</p>
             <BotonReintentar query={plan} />
           </div>
+        ) : modo === 'SIN_DATOS' ? (
+          // Sin todas sus piezas, ningún botón de compra, ni el de hoy (r1 #6): un plan a medias podría comprar lo que no se vende.
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+            data-tour="tu-plan-sin-datos"
+          >
+            <p>{t('tuPlan.sinDatos')}</p>
+            <Button variant="outline" size="sm" onClick={reintentarTuPlan} data-tour="tu-plan-reintentar">
+              {t('tuPlan.reintentar')}
+            </Button>
+          </div>
+        ) : modo === 'LIBRES' && plan.data && grid.data && planTier.escalera && oferta.estado === 'servidor' && oferta.planes ? (
+          <>
+            <AvisoDeCarga query={plan} hayDatos />
+            <TuPlanLibre
+              plan={plan.data}
+              grid={grid.data}
+              escalera={planTier.escalera}
+              planesPublicos={oferta.planes}
+              nombresDeFunciones={oferta.featureNames}
+              can={can}
+            />
+          </>
         ) : (
           <>
             <AvisoDeCarga query={plan} hayDatos />
@@ -560,19 +624,23 @@ export default function Subscriptions() {
             </div>
           </>
         )}
-        <HybridBillingPanel
-          key={venueId}
-          venueId={venueId}
-          checkoutOpen={checkoutOpen}
-          onCheckoutOpenChange={open => {
-            setCheckoutOpen(open)
-            if (!open) setCheckoutSlug(undefined)
-          }}
-          initialSlug={checkoutSlug}
-          canRead={canRead}
-          canManage={canManage}
-          timezone={venue?.timezone ?? 'America/Mexico_City'}
-        />
+        {modo !== 'SIN_DATOS' && (
+          <HybridBillingPanel
+            key={venueId}
+            venueId={venueId}
+            checkoutOpen={checkoutOpen}
+            onCheckoutOpenChange={open => {
+              setCheckoutOpen(open)
+              if (!open) setCheckoutSlug(undefined)
+            }}
+            initialSlug={checkoutSlug}
+            canRead={canRead}
+            canManage={canManage}
+            timezone={venue?.timezone ?? 'America/Mexico_City'}
+            // Con planes libres el plan se elige en «Tu plan»: aquí sólo las funciones sueltas.
+            soloFunciones={modo === 'LIBRES'}
+          />
+        )}
         {isSuperadmin && <SuperadminBillingSection venueId={venueId} venueName={venue?.name} planState={plan.data} />}
       </div>
 
