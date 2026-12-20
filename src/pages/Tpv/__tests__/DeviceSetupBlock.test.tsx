@@ -11,7 +11,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   permisos: [] as string[],
-  plan: { hasAccess: true, isResolved: true, requiredTier: 'PRO' as string | null, isLoading: false },
+  plan: { hasAccess: true, isResolved: true, requiredTier: 'PRO' as string | null, isLoading: false } as {
+    hasAccess: boolean
+    isResolved: boolean
+    requiredTier: string | null
+    isLoading: boolean
+    requiredPlan?: { id: string; nombre: string; rango: number } | null
+  },
   overview: vi.fn(),
   pasos: { data: undefined as Record<string, boolean> | undefined, isLoading: false, isError: false },
   pantalla: { data: undefined as { design: unknown } | undefined, isLoading: false, isError: false },
@@ -204,6 +210,19 @@ describe('DeviceSetupBlock (Paso 2: cambiar en sitio)', () => {
     const menu = renglon('device-setup-menu')
     expect(within(menu).getByText('device.role.allMenus')).toBeInTheDocument()
     expect(within(menu).queryByRole('link')).toBeNull()
+  })
+
+  it('planes libres: la invitación nombra el plan que abre el menú del aparato (Básico), no el tier', () => {
+    h.plan = {
+      hasAccess: false,
+      isResolved: true,
+      requiredTier: 'PRO',
+      isLoading: false,
+      requiredPlan: { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+    }
+    pintar(pc({ areaTicketsEnabled: false, deviceMenus: { menus: [], needsAppUpdate: false } }))
+    const menu = renglon('device-setup-menu')
+    expect(within(menu).getByRole('link', { name: 'device.setup.menuPlanInvite(Básico)' })).toBeInTheDocument()
   })
 
   it('sin Pro el menú dice Todos los menús y no hay botón Cambiar ni con teclado', async () => {

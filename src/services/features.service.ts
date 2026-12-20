@@ -313,6 +313,14 @@ export interface VenuePlanTierInfo {
   grantedFeatureCodes?: string[]
   /** Plan Básico: el Básico del negocio da acceso hoy (no es un tier). Sólo llega en `true`; un servidor anterior no lo manda. */
   basicPlanActive?: boolean
+  /**
+   * Planes libres, sólo con una v2 vigente (SERVIDOR `vistaDelPlanV2`): el plan del negocio, su nombre, el plan que trae cada función
+   * (`'NONE'` = ninguno) y la escalera de planes. Van juntos: si uno llega mal formado, no llega ninguno.
+   */
+  planId?: string
+  planName?: string
+  planFeaturePlans?: Record<string, string>
+  planLadder?: { id: string; nombre: string; rango: number }[]
 }
 
 /** Get the venue's plan-tier gating signal (readable by every role). */
@@ -331,8 +339,20 @@ const accessInfo = z
     basicPlanActive: z.boolean().optional(),
   })
   .refine(value => value.accessSchemaVersion !== 1 || (value.accessObservedAt !== undefined && value.grantedFeatureCodes !== undefined))
+// Planes libres: los cuatro campos se leen juntos y aparte. Un mapa sin su escalera mentiría el plan; y si fallaran dentro de
+// `accessInfo` tumbarían la lectura entera, que quita a propósito todos los carteles de plan (fail-open del candado).
+const planesLibres = z.object({
+  planId: z.string().min(1),
+  planName: z.string().min(1),
+  planFeaturePlans: z.record(z.string(), z.string().min(1)),
+  planLadder: z.array(z.object({ id: z.string().min(1), nombre: z.string().min(1), rango: z.number().int() })).max(50),
+})
 // Required fields are runtime-validated; this project's non-strict TS mode makes Zod infer optional keys.
-export const parseVenuePlanTierInfo = (value: unknown): VenuePlanTierInfo => accessInfo.parse(value) as VenuePlanTierInfo
+export const parseVenuePlanTierInfo = (value: unknown): VenuePlanTierInfo => {
+  const info = accessInfo.parse(value) as VenuePlanTierInfo
+  const v2 = planesLibres.safeParse(value)
+  return v2.success ? { ...info, ...(v2.data as Required<Pick<VenuePlanTierInfo, keyof z.infer<typeof planesLibres>>>) } : info
+}
 export const getVenuePlanTierInfo = async (venueId: string): Promise<VenuePlanTierInfo> => {
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan-tier`)
   return parseVenuePlanTierInfo(response.data.data)

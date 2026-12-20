@@ -126,7 +126,7 @@ export function ProductGroupDialog({ open, onClose, venueId, groupId }: Props) {
             {archivada && <p className="rounded-xl border border-input bg-muted p-4 text-sm">{t('familia.archivada')}</p>}
             {!archivada && !conPlan && (
               <p className="flex items-center gap-2 rounded-xl border border-input bg-muted p-4 text-sm">
-                <VenueTierBadge tier={acceso.requiredTier} />
+                <VenueTierBadge tier={acceso.requiredTier} nombre={acceso.requiredPlan?.nombre} />
                 <span>{t('familia.avisoPlan')}</span>
               </p>
             )}

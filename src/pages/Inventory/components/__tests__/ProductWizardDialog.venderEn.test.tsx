@@ -53,6 +53,7 @@ const toastMock = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 // Sólo delivery está en el plan: variantes, CFDI e inventario avanzado siguen como en el arnés original.
 vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => ({}),
   useTierFeatureAccess: (f: string) => ({ hasAccess: f === 'DELIVERY_CHANNELS', isLoading: false, isResolved: true }),
 }))
 vi.mock('@/firebase', () => ({ storage: {} }))

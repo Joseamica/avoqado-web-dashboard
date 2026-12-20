@@ -187,3 +187,61 @@ describe('con las listas de funciones del servidor (planes editables, fase 2)', 
     expect(renderHook(() => useTierFeatureAccess('VARIABLE_WEIGHT_BARCODE')).result.current.hasAccess).toBe(true)
   })
 })
+
+// Planes libres (B2-D1): con una v2 vigente, /plan-tier dice qué plan trae cada función y su escalera; el cartel nombra ESE plan.
+describe('planes libres: el plan que abre la función', () => {
+  const escalera = [
+    { id: 'FREE', nombre: 'Gratis', rango: 0 },
+    { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+    { id: 'PRO', nombre: 'Pro', rango: 2 },
+  ]
+  const conPlanTier = (planTier: Record<string, unknown>) =>
+    mockUseQuery.mockImplementation((options: { queryKey: string[] }) =>
+      options.queryKey[2] === 'planTier'
+        ? { data: planTier, isLoading: false, isSuccess: true }
+        : { data: undefined, isLoading: false, isSuccess: false, isPending: false, isError: false },
+    )
+  const v2 = { planId: 'FREE', planName: 'Gratis', planLadder: escalera }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUseAccess.mockReturnValue({ canFeature: vi.fn(() => false), role: 'OWNER', isWhiteLabelEnabled: false })
+    mockUseCurrentVenue.mockReturnValue({ venueId: 'venue-1', venue: { id: 'venue-1', status: 'ACTIVE' } })
+  })
+
+  it('un negocio Gratis: el plan que abre Inventario es Básico, y el acceso lo sigue decidiendo el SERVIDOR', () => {
+    conPlanTier({
+      tier: 'FREE',
+      exempt: false,
+      accessSchemaVersion: 1,
+      grantedFeatureCodes: ['CFDI'],
+      ...v2,
+      planFeaturePlans: { INVENTORY_TRACKING: 'BASICO_2', CFDI: 'PRO' },
+    })
+    const inventario = renderHook(() => useTierFeatureAccess('INVENTORY_TRACKING')).result.current
+    expect(inventario.requiredPlan).toEqual({ id: 'BASICO_2', nombre: 'Básico', rango: 1 })
+    expect(inventario.hasAccess).toBe(false)
+    // Concedida por el SERVIDOR: abierta aunque el mapa diga Pro.
+    expect(renderHook(() => useTierFeatureAccess('CFDI')).result.current.hasAccess).toBe(true)
+  })
+
+  it("'NONE': ningún plan la trae → requiredPlan null y requiredTier null (aunque un plan viejo la tenga)", () => {
+    conPlanTier({ tier: 'FREE', exempt: false, grantedFeatureCodes: [], ...v2, planFeaturePlans: { INVENTORY_TRACKING: 'NONE' } })
+    const r = renderHook(() => useTierFeatureAccess('INVENTORY_TRACKING')).result.current
+    expect(r.requiredPlan).toBeNull()
+    expect(r.requiredTier).toBeNull()
+  })
+
+  it('regresión: sin campos v2, requiredPlan undefined y requiredTier el de hoy', () => {
+    conPlanTier({ tier: 'FREE', exempt: false, grantedFeatureCodes: [] })
+    const r = renderHook(() => useTierFeatureAccess('CASH_RECONCILIATION')).result.current
+    expect(r.requiredPlan).toBeUndefined()
+    expect(r.requiredTier).toBe('PRO')
+  })
+
+  it('un código que el mapa no trae, o un plan fuera de la escalera → undefined (se decide como hoy)', () => {
+    conPlanTier({ tier: 'FREE', exempt: false, grantedFeatureCodes: [], ...v2, planFeaturePlans: { CFDI: 'PLUS_9' } })
+    expect(renderHook(() => useTierFeatureAccess('CASH_RECONCILIATION')).result.current.requiredPlan).toBeUndefined()
+    expect(renderHook(() => useTierFeatureAccess('CFDI')).result.current.requiredPlan).toBeUndefined()
+  })
+})

@@ -54,6 +54,7 @@ const avisos = vi.hoisted(() => ({ toast: vi.fn() }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisos.toast }) }))
 const access = vi.hoisted(() => ({ cfdi: false, variants: true, inventory: true, resolved: true, stations: true }))
 vi.mock('@/hooks/use-tier-feature-access', () => ({
+  useVenueTier: () => ({}),
   useTierFeatureAccess: (code: string) => ({
     hasAccess: code === 'CFDI' ? access.cfdi : code === 'PRODUCT_VARIANTS' ? access.variants : access.inventory,
     isResolved: access.resolved,

@@ -16,7 +16,15 @@ export interface TierFeatureAccess {
   isLoading: boolean
   /** True only when entitlement was positively resolved or an explicit bypass applies. */
   isResolved: boolean
+  /**
+   * Planes libres: el plan que abre la función según /plan-tier (con una v2 vigente). `undefined` = el SERVIDOR no lo dice (se decide
+   * como hoy, con `requiredTier`); `null` = ningún plan la trae. Manda sobre `requiredTier` para el nombre del cartel.
+   */
+  requiredPlan?: PlanQueAbreLaFuncion | null
 }
+
+/** Un peldaño de la escalera de planes del SERVIDOR (planes libres). */
+export type PlanQueAbreLaFuncion = { id: string; nombre: string; rango: number }
 
 /**
  * Tier + grant aware feature access for the CURRENT venue. Fetches the plan tier AND the venue's
@@ -49,6 +57,10 @@ export const planTierQueryKey = (venueId: string | undefined) => ['venueFeatures
 export function useVenueTier(): {
   venueTier: TierId
   hasFeatureAccess: (feature: string) => boolean
+  /** Planes libres: el plan que abre la función (ver `TierFeatureAccess.requiredPlan`). */
+  planDeLaFuncion: (feature: string) => PlanQueAbreLaFuncion | null | undefined
+  /** Planes libres: la escalera del SERVIDOR (los planes a la venta y el del negocio), o `undefined` sin una v2. */
+  escalera: PlanQueAbreLaFuncion[] | undefined
   isLoading: boolean
   isResolved: boolean
 } {
@@ -150,7 +162,18 @@ export function useVenueTier(): {
     [isSuperadmin, isDemoVenue, isWhiteLabelEnabled, canFeature, planTierInfo, grantedCodes, venueTier, planQueAbre],
   )
 
-  return { venueTier, hasFeatureAccess, isLoading, isResolved }
+  const escalera = planTierInfo?.planLadder
+  const planDeLaFuncion = useCallback(
+    (feature: string): PlanQueAbreLaFuncion | null | undefined => {
+      const id = planTierInfo?.planFeaturePlans?.[feature]
+      if (id === undefined || !escalera) return undefined
+      if (id === 'NONE') return null
+      return escalera.find(p => p.id === id)
+    },
+    [planTierInfo, escalera],
+  )
+
+  return { venueTier, hasFeatureAccess, planDeLaFuncion, escalera, isLoading, isResolved }
 }
 
 /**
@@ -167,7 +190,7 @@ export function useVenueTier(): {
 export function useVenuePlanTier(
   venueId: string | undefined,
   enabled = true,
-): { tier: TierId | null; commercialTier: TierId | null; basic: boolean; isLoading: boolean } {
+): { tier: TierId | null; commercialTier: TierId | null; basic: boolean; nombre: string | null; isLoading: boolean } {
   const { data, isLoading } = useQuery({
     queryKey: planTierQueryKey(venueId),
     queryFn: () => getVenuePlanTierInfo(venueId!),
@@ -179,14 +202,21 @@ export function useVenuePlanTier(
     tier: data ? data.tier : null,
     commercialTier: data?.commercialPlanTier ?? null,
     basic: data?.basicPlanActive === true,
+    // Planes libres: el nombre del plan del negocio en la v2 vigente (`null` sin ella).
+    nombre: data?.planName ?? null,
     isLoading,
   }
 }
 
 /** Single-feature convenience wrapper around {@link useVenueTier}. */
 export function useTierFeatureAccess(feature: string, requiredTierOverride?: TierId): TierFeatureAccess {
-  const { hasFeatureAccess, isLoading, isResolved } = useVenueTier()
+  const { hasFeatureAccess, planDeLaFuncion, isLoading, isResolved } = useVenueTier()
   const planQueAbre = usePlanQueAbre()
-  const requiredTier = useMemo(() => requiredTierOverride ?? planQueAbre(feature), [requiredTierOverride, feature, planQueAbre])
-  return { hasAccess: hasFeatureAccess(feature), requiredTier, isLoading, isResolved }
+  // Con un tier forzado por quien llama, el cartel es el de ese tier (como hoy).
+  const requiredPlan = requiredTierOverride ? undefined : planDeLaFuncion(feature)
+  const requiredTier = useMemo(
+    () => (requiredPlan === null ? null : (requiredTierOverride ?? planQueAbre(feature))),
+    [requiredPlan, requiredTierOverride, feature, planQueAbre],
+  )
+  return { hasAccess: hasFeatureAccess(feature), requiredTier, requiredPlan, isLoading, isResolved }
 }

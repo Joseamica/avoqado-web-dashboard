@@ -75,6 +75,11 @@ import { getModifierGroup, getModifierGroups } from '@/services/menu.service'
 import { ModifiersManagerDialog } from '../components/ModifiersManagerDialog'
 import { Toaster } from '@/components/ui/toaster'
 import { MemoryRouter } from 'react-router-dom'
+// Planes libres: sin v2 (como hoy); `usePlanQueTrae` pregunta por el plan del negocio, que pide el enrutador.
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()),
+  useVenueTier: () => ({}),
+}))
 
 const extra = (id: string, name: string, active: boolean) => ({
   id,

@@ -459,7 +459,14 @@ export function HybridCheckout({
                   ] as const
                 ).map(([label, key]) => (
                   <div key={key} className={`flex justify-between gap-4 ${key === 'dueNow' ? 'text-xl font-semibold' : 'text-sm'}`}>
-                    <dt>{t(`hybrid.${label}`)}</dt>
+                    {/* Planes libres: una cotización sólo de planes por año dice «precio anual inicial» (Codex D1 plan r1 #3). */}
+                    <dt>
+                      {t(
+                        label === 'total' && purchase.quote.lines.every(l => l.terms.interval === 'YEARLY')
+                          ? 'hybrid.totalYearly'
+                          : `hybrid.${label}`,
+                      )}
+                    </dt>
                     <dd className="tabular-nums">{money(purchase.quote[key])}</dd>
                   </div>
                 ))}

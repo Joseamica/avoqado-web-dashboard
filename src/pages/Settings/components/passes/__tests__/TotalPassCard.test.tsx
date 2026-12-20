@@ -40,6 +40,13 @@ vi.mock('react-router-dom', async importOriginal => ({
   useNavigate: () => navigateSpy,
 }))
 
+// Planes libres: una prueba fija el plan que abre los pases (por /plan-tier); las demás usan el gancho real.
+const venue = vi.hoisted(() => ({ tier: undefined as Record<string, unknown> | undefined }))
+vi.mock('@/hooks/use-tier-feature-access', async importOriginal => {
+  const real = await importOriginal<typeof import('@/hooks/use-tier-feature-access')>()
+  return { ...real, useVenueTier: () => venue.tier ?? real.useVenueTier() }
+})
+
 import { TotalPassCard } from '../TotalPassCard'
 import { OFERTA_CON_LISTAS, OFERTA_V1, OFERTA_V2_PLUS, ofertaActual } from '@/hooks/__tests__/planOfferFixtures'
 
@@ -437,6 +444,16 @@ describe('TotalPassCard', () => {
     renderCard({ ...CONNECTED, status: 'PAUSED' }, false)
     expect(screen.getByLabelText('totalpass.keyLabel')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'totalpass.disconnect' })).toBeDisabled()
+  })
+
+  it('planes libres: pausada por el plan, «Mejora a» nombra el plan que trae los pases (Básico)', () => {
+    venue.tier = { planDeLaFuncion: () => ({ id: 'BASICO_2', nombre: 'Básico', rango: 1 }) }
+    try {
+      renderCard(CONNECTED, true, true)
+      expect(screen.getByRole('button', { name: 'billing:featureGate.upgrade:{"tier":"Básico"}' })).toBeInTheDocument()
+    } finally {
+      venue.tier = undefined
+    }
   })
 
   // R62 (pausa suave): sin plan y conectada ⇒ aviso, el CTA del paywall y Desconectar; nada de llave, modo ni clases.

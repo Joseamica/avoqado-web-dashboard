@@ -32,6 +32,7 @@ import type { PassConfirmMode, PassConnectionView, PassIntegrationsOverview } fr
 import { passConnectionIsLive } from './passConnection'
 import { ProductLinksEditor } from './ProductLinksEditor'
 import { useNombreDelPlan, usePlanQueAbre } from '@/hooks/usePlanOffer'
+import { useVenueTier } from '@/hooks/use-tier-feature-access'
 
 interface TotalPassCardProps {
   venueId: string
@@ -62,11 +63,24 @@ function PlanPausedNotice({ confirmMode }: { confirmMode: PassConfirmMode }) {
   const { canPurchase } = useFeaturePrice(FEATURE, { enabled: false })
   // El plan que hoy trae los pases, de las listas del SERVIDOR; `null` = ya ningún plan los trae y 'FREE' = no hay a qué mejorar:
   // en los dos casos no se invita a mejorar.
-  const plan = usePlanQueAbre()(FEATURE)
+  // Planes libres: con una v2, /plan-tier dice qué plan los trae (Básico, por ejemplo); manda sobre el de las listas.
+  const nuevo = useVenueTier().planDeLaFuncion?.(FEATURE)
+  const planDeLasListas = usePlanQueAbre()(FEATURE)
+  const plan =
+    nuevo === null
+      ? null
+      : nuevo?.id === 'FREE'
+        ? 'FREE'
+        : nuevo
+          ? planDeLasListas && planDeLasListas !== 'FREE'
+            ? planDeLasListas
+            : 'PRO'
+          : planDeLasListas
   const def = getTierDef(plan ?? 'PRO')
   const TierIcon = def.icon
   // Igual que FeatureGate: «pro» → «Pro» para la interpolación.
-  const tierName = useNombreDelPlan(def.id)
+  const nombreDelTier = useNombreDelPlan(def.id)
+  const tierName = nuevo?.nombre ?? nombreDelTier
   return (
     <Alert className="border-warning-border bg-warning-muted text-warning-foreground" data-tour="passes-totalpass-plan-paused">
       <PauseCircle className="h-4 w-4" />

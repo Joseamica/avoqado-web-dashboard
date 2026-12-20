@@ -806,6 +806,7 @@
     "drop": "Dejar esta función al reemplazar",
     "quoteTitle": "Confirma lo que vas a contratar",
     "total": "Precio mensual inicial",
+    "totalYearly": "Precio anual inicial",
     "credit": "Crédito por cobertura pagada sin usar",
     "balance": "Saldo anterior (negativo = a favor)",
     "due": "Total a pagar hoy",

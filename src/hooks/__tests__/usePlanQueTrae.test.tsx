@@ -17,6 +17,10 @@ vi.mock('@/hooks/usePlanOffer', async () => {
   return f.moduloDelHookConOferta(() => f.ofertaActual.valor)
 })
 
+// Planes libres: el plan que abre la función según /plan-tier (por defecto, sin v2: se decide como hoy).
+const venue = vi.hoisted(() => ({ tier: {} as Record<string, unknown> }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useVenueTier: () => venue.tier }))
+
 import { usePlanQueTrae } from '../usePlanQueTrae'
 
 const leer = (code: string) => renderHook(() => usePlanQueTrae()(code)).result.current
@@ -56,5 +60,32 @@ describe('usePlanQueTrae · el plan que trae una función, para los textos', () 
   it('un plan renombrado sin listas (v2): el nombre del servidor', () => {
     ofertaActual.valor = OFERTA_V2_PLUS
     expect(leer('PRODUCT_VARIANTS')).toEqual({ plan: 'Plus', planes: 'Plus y Premium' })
+  })
+})
+
+describe('usePlanQueTrae con planes libres', () => {
+  const escalera = [
+    { id: 'FREE', nombre: 'Gratis', rango: 0 },
+    { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+    { id: 'PRO', nombre: 'Pro', rango: 2 },
+    { id: 'PREMIUM', nombre: 'Premium', rango: 3 },
+  ]
+  const mapa: Record<string, string> = { INVENTORY_TRACKING: 'BASICO_2', CFDI: 'PREMIUM', RESERVATIONS: 'NONE' }
+  afterEach(() => {
+    venue.tier = {}
+    ofertaActual.valor = OFERTA_V1
+  })
+
+  it('el plan y los de arriba salen de la escalera del SERVIDOR', () => {
+    venue.tier = { escalera, planDeLaFuncion: (c: string) => (mapa[c] === 'NONE' ? null : escalera.find(p => p.id === mapa[c])) }
+    expect(leer('INVENTORY_TRACKING')).toEqual({ plan: 'Básico', planes: 'Básico, Pro y Premium' })
+    expect(leer('CFDI')).toEqual({ plan: 'Premium', planes: 'Premium' })
+    expect(leer('RESERVATIONS')).toBeNull()
+  })
+
+  it('regresión: si /plan-tier no lo dice (o el gancho viene a medias), el mapa de hoy', () => {
+    ofertaActual.valor = OFERTA_V1_CON_LISTAS
+    venue.tier = { hasFeatureAccess: () => true }
+    expect(leer('INVENTORY_TRACKING')).toEqual({ plan: 'Premium', planes: 'Premium' })
   })
 })

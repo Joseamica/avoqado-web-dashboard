@@ -806,6 +806,7 @@
     "drop": "Give up this feature on replacement",
     "quoteTitle": "Confirm your purchase",
     "total": "Initial monthly price",
+    "totalYearly": "Initial yearly price",
     "credit": "Credit for unused paid coverage",
     "balance": "Previous balance (negative = credit)",
     "due": "Total due today",
