@@ -17,6 +17,19 @@ export interface PlanDeLaOferta {
   monthly: PrecioPublico
   annual: PrecioPublico
 }
+/** Planes libres: un plan de la v2 como lo ve cualquiera (copia de `PlanPublico` del SERVIDOR). Gratis va sin precios. */
+export interface PlanPublico {
+  id: string
+  displayName: string
+  rango: number
+  features: string[]
+  /** Tope de usuarios; `null` = sin tope. */
+  usuarios: number | null
+  monthly: PrecioPublico | null
+  annual: PrecioPublico | null
+  requiresCard: boolean
+  trialDays: number | null
+}
 export interface PlanesPublicos {
   /** Número de la vigente SÓLO si la publicó el editor (≥ 2); `null` con la v1, el respaldo o sin versiones. */
   offerVersion: number | null
@@ -27,6 +40,8 @@ export interface PlanesPublicos {
   featureNames?: Record<string, { es?: string; en?: string; fr?: string }>
   /** Funciones destacadas por giro, en el orden de las viñetas. Opcional (servidor anterior). */
   destacadasPorGiro?: Record<string, string[]>
+  /** Planes libres, sólo con una v2 vigente: los planes a la venta por rango, más el oculto de la liga de quien abre la página. */
+  planes?: PlanPublico[]
 }
 
 const esEntero = (n: unknown, minimo: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= minimo
@@ -61,6 +76,21 @@ function validar(body: any): PlanesPublicos {
 const listaDeCodigos = (x: unknown): string[] | undefined =>
   Array.isArray(x) && x.every(c => typeof c === 'string') ? (x as string[]) : undefined
 
+const ID_DE_PLAN = /^[A-Z][A-Z0-9_]{1,23}$/
+const planPublicoValido = (p: any): boolean =>
+  !!p &&
+  typeof p.id === 'string' &&
+  ID_DE_PLAN.test(p.id) &&
+  typeof p.displayName === 'string' &&
+  p.displayName.trim().length > 0 &&
+  esEntero(p.rango, 0) &&
+  listaDeCodigos(p.features) !== undefined &&
+  (p.usuarios === null || esEntero(p.usuarios, 1)) &&
+  // Gratis no lleva precios; un plan de pago lleva los dos.
+  ((p.monthly === null && p.annual === null) || (precioValido(p.monthly) && precioValido(p.annual))) &&
+  typeof p.requiresCard === 'boolean' &&
+  (p.trialDays === null || esEntero(p.trialDays, 0))
+
 /** Los campos de funciones son aditivos: si faltan o vienen mal formados se quitan (se decide como hoy), nunca tumban la oferta. */
 function sanear(data: PlanesPublicos): PlanesPublicos {
   const out: any = { ...data }
@@ -76,13 +106,21 @@ function sanear(data: PlanesPublicos): PlanesPublicos {
   if (dest && typeof dest === 'object' && !Array.isArray(dest)) {
     out.destacadasPorGiro = Object.fromEntries(Object.entries(dest).flatMap(([g, l]) => (listaDeCodigos(l) ? [[g, l]] : [])))
   } else delete out.destacadasPorGiro
+  // Planes libres: la escalera entera o nada. Un plan mal formado quita la lista y todo se decide como hoy (una escalera a medias
+  // mentiría el orden y los precios).
+  const planes = (data as any).planes
+  if (Array.isArray(planes) && planes.every(planPublicoValido)) out.planes = planes
+  else delete out.planes
   return out
 }
 
 export const planOfferService = {
   /** Lanza ante cualquier respuesta que no sea 200 válido (503 = oferta dañada, 404 incluido): quien lo usa decide «sin dato». */
-  async get(): Promise<PlanesPublicos> {
-    const response = await publicApi.get('/api/v1/public/plan-offer')
+  async get(liga?: string): Promise<PlanesPublicos> {
+    // Con la liga de un plan oculto, el SERVIDOR agrega ese plan a `planes` (y contesta `no-store`).
+    const response = liga
+      ? await publicApi.get('/api/v1/public/plan-offer', { params: { liga } })
+      : await publicApi.get('/api/v1/public/plan-offer')
     return sanear(validar(response.data))
   },
 }

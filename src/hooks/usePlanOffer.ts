@@ -12,10 +12,12 @@ export type OfertaDePlanes =
   /** Cargando, o cualquier respuesta que no es 200 (404 incluido): no hay montos que enseñar, nunca los de hoy en su lugar (r3 #1). */
   | { estado: 'cargando' | 'sinDato' }
 
-export function usePlanOffer(opciones?: { enabled?: boolean }): OfertaDePlanes {
+/** `liga` (planes libres): la de un plan oculto, en su propia llave; la global la leen los candados de todas las pantallas. */
+export function usePlanOffer(opciones?: { enabled?: boolean; liga?: string | null }): OfertaDePlanes {
+  const liga = opciones?.liga || undefined
   const { data, isPending, isError } = useQuery({
-    queryKey: ['plan-offer'],
-    queryFn: () => planOfferService.get(),
+    queryKey: liga ? ['plan-offer', liga] : ['plan-offer'],
+    queryFn: () => planOfferService.get(liga),
     staleTime: 60_000,
     retry: 1,
     // Un candado cambia en minutos sin recargar (Codex r7 #6): se refresca solo con la pestaña visible y al volver a ella.
