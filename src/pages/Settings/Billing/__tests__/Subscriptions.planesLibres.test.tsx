@@ -1,7 +1,7 @@
 // Planes libres D3a: «Tu plan» que se ve, sin mover dinero (plan B2-B4, «D3a»; Codex d3 plan r1 #6–#10, r2 H5–H7, r3 H5 y H7).
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Subscriptions from '../Subscriptions'
@@ -391,6 +391,8 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     renderPage()
     expect(await screen.findByRole('heading', { name: titulo })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Tu plan: Plan Avoqado Pro' })).toBeNull()
+    // Codex d3a r6 #2: sin acceso está en Gratis, y la columna de Gratis lo dice; con el Básico activo, ninguna columna.
+    expect(!!within(columna('gratis')).queryByText('Tu plan')).toBe(!active)
   })
 
   it('SUPERADMIN también ve la escalera (y la tabla)', async () => {
@@ -822,6 +824,22 @@ describe('Codex d3a r5: una escalera que no se pudo releer no decide', () => {
     expect(await screen.findByText(aviso)).toBeInTheDocument()
     expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
     expect(screen.queryByRole('radio')).toBeNull()
+  })
+
+  // Codex d3a r6 #1: sin conexión TanStack no marca error: deja la lectura en pausa con la escalera de antes.
+  it('la escalera releída se queda en pausa sin conexión: tampoco decide', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Tu plan: Básico' })
+    onlineManager.setOnline(false)
+    try {
+      await act(async () => {
+        void client.refetchQueries({ queryKey: ['venueFeatures', 'venue', 'planTier'] })
+      })
+      expect(await screen.findByText(aviso)).toBeInTheDocument()
+      expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toBeNull()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 })
 

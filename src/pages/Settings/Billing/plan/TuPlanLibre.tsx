@@ -55,7 +55,8 @@ export function TuPlanLibre({
   const nombre = basico
     ? ((basico.active ? texto(basico.name) : null) ?? nombreDelTier('FREE'))
     : (texto(plan.planName) ?? nombreDelTier(!plan.planTier || plan.planTier === 'GRATIS' ? 'FREE' : plan.planTier))
-  const suPlan = texto(plan.planId)
+  // r6 #2: el Básico de antes sin acceso está en Gratis: su columna dice «Tu plan».
+  const suPlan = texto(plan.planId) ?? (basicoSinAcceso ? (escalera.find(p => p.rango <= 0)?.id ?? null) : null)
 
   const local = plan.planLocal
   const acceso =
