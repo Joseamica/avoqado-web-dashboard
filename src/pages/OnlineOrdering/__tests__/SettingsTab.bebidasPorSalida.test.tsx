@@ -172,6 +172,28 @@ describe('SettingsTab · Bebidas por salida', () => {
     await waitFor(() => expect(updateSettings).toHaveBeenCalledWith('venue-1', { prepareOnArrival: false }))
   })
 
+  it('con «Mi equipo» y prepareOnArrival guardado en true: el campo no sale y guardar no manda bebidasPorSalida', async () => {
+    getSettings.mockResolvedValue(base({ requiresAcceptance: true, prepareOnArrival: true, bebidasPorSalida: 6 }))
+    updateSettings.mockResolvedValue(
+      putToday({ requiresAcceptance: true, prepareOnArrival: true, bebidasPorSalida: 6, minOrderAmount: 80 }),
+    )
+    renderTab()
+    await cargado()
+    sinCampo()
+    fireEvent.change(screen.getByLabelText('settings.minOrder'), { target: { value: '80' } })
+    await guardar()
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith('venue-1', { minOrderAmount: 80 }))
+  })
+
+  it('al cambiar de «Mi equipo» a «Nadie» con el interruptor prendido: aparece con su valor guardado', async () => {
+    getSettings.mockResolvedValue(base({ requiresAcceptance: true, prepareOnArrival: true, bebidasPorSalida: 6 }))
+    renderTab()
+    await cargado()
+    sinCampo()
+    await userEvent.click(screen.getByRole('radio', { name: 'settings.confirm.noOne.label' }))
+    expect(campo()).toHaveValue(6)
+  })
+
   it('el texto en español y la paridad es/en', () => {
     expect(esOnline.settings.bebidasPorSalida.help).toBe(
       'Cuántas bebidas o alimentos aceptas para clases que terminan en los mismos 15 minutos.',
