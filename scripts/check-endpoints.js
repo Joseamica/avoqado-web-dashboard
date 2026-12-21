@@ -84,9 +84,12 @@ function extractFrontendEndpoints() {
       }
 
       // Match api.get(...), api.post(...), etc.
+      // También `return api` + `.get<…>(…)` en la línea siguiente (hz:5dce81cd:D1, Codex r2)
+      const previa = i > 0 ? lines[i - 1].trim() : ''
       const regex = /api\.(get|post|put|patch|delete)\s*[<(]/gi
+      const encadenada = /api$/i.test(previa) ? /^\s*\.(get|post|put|patch|delete)\s*[<(]/gi : null
       let match
-      while ((match = regex.exec(line)) !== null) {
+      while ((match = regex.exec(line) || (encadenada && encadenada.exec(line))) !== null) {
         const method = match[1].toUpperCase()
         // Extract the URL from the rest of the line (and possibly next lines)
         const urlPath = extractUrl(lines, i, match.index + match[0].length)
@@ -109,12 +112,21 @@ function extractFrontendEndpoints() {
 function extractUrl(lines, lineIndex, startCol) {
   // Gather enough text from current + next lines
   let text = lines[lineIndex].slice(startCol)
-  for (let j = 1; j <= 3 && lineIndex + j < lines.length; j++) {
+  for (let j = 1; j <= 8 && lineIndex + j < lines.length; j++) {
     text += ' ' + lines[lineIndex + j]
   }
+  // `.get<{ … }>(url)`: la URL va después del tipo, que puede ocupar varias líneas
+  if (lines[lineIndex][startCol - 1] === '<') {
+    const cierre = text.indexOf('>(')
+    if (cierre !== -1) text = text.slice(cierre + 2)
+  }
+  // La URL es el primer argumento: si no empieza con comillas es una variable (límite: no se revisa)
+  // y no se busca más adelante, donde las comillas ya son de otra llamada.
+  text = text.trimStart()
+  if (!/^[`'"]/.test(text)) return null
 
   // Try backtick template literal — handle nested backticks by counting depth
-  const btStart = text.indexOf('`')
+  const btStart = text[0] === '`' ? 0 : -1
   if (btStart !== -1) {
     let depth = 0
     let end = -1
