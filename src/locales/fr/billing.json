@@ -93,7 +93,7 @@
       "payCta": "Continuer vers le paiement",
       "title": "Choisissez qui reste",
       "explainTitle": "Le forfait Gratuit permet {{cap}} utilisateurs",
-      "explainBody": "Le forfait Gratuit permet {{cap}} utilisateurs et vous en avez {{currentActive}} actifs. Choisissez qui reste ; les autres sont désactivés à la fin de votre période payée (ils ne sont pas supprimés : ils reviennent si vous repassez à Pro).",
+      "explainBody": "Le forfait Gratuit permet {{cap}} utilisateurs et vous en avez {{currentActive}} actifs. Choisissez qui reste ; les autres sont désactivés à la fin de votre forfait (ils ne sont pas supprimés : ils reviennent si vous repassez à Pro).",
       "counter": "{{selected}}/{{keepMax}} sélectionnés",
       "scheduledOn": "Votre forfait passe à Gratuit le {{date}}",
       "rosterLabel": "Votre équipe",

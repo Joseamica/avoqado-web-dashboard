@@ -53,7 +53,7 @@
     "downgrade": {
       "title": "Choose who stays",
       "explainTitle": "The Free plan allows {{cap}} users",
-      "explainBody": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated when your paid period ends (they aren't deleted: if you return to a paid plan, you turn them back on in Team with one tap).",
+      "explainBody": "The Free plan allows {{cap}} users and you have {{currentActive}} active. Choose who stays; the rest are deactivated when your plan ends (they aren't deleted: if you return to a paid plan, you turn them back on in Team with one tap).",
       "counter": "{{selected}}/{{keepMax}} selected",
       "scheduledOn": "Your plan switches to Free on {{date}}",
       "rosterLabel": "Your team",
