@@ -75,7 +75,8 @@ export function EnlaceDePago({ url, dataTour, nota = 'tuPlan.d3b.compra.seActual
  * Codex d3b r1 #4: al volver a «Tu plan», una compra que espera su pago (se cerró la página de Stripe) o que ya se pagó y se activa se
  * ve aquí. «Retomar el pago» pide la página de ESA compra; nunca empieza otra.
  */
-export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
+/** `alTerminar` (planes libres D2, el alta): también cuando la compra retomada termina, para que el alta relea su progreso. */
+export function CompraAbiertaDeTuPlan({ venueId, alTerminar }: { venueId: string; alTerminar?: () => void }) {
   const { t } = useTranslation('billing')
   const client = useQueryClient()
   const actual = useQuery({ queryKey: ['hybrid-current', venueId], queryFn: () => hybridBilling.current(venueId), retry: false })
@@ -94,7 +95,10 @@ export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
   // Codex d3b r2 #2: lo retomado vale sólo para ESA compra; si termina y aparece otra, el recuadro es de la otra.
   const pagoDeEsta = pago && pago.purchaseId === abierta?.id ? pago : null
   // Codex d3b r4 #2: al terminar sólo se relee; `pagoDeEsta` deja de valer solo cuando la abierta cambia o desaparece.
-  const seguimiento = useSeguimientoDeCompra(venueId, pagoDeEsta, () => void actual.refetch())
+  const seguimiento = useSeguimientoDeCompra(venueId, pagoDeEsta, () => {
+    void actual.refetch()
+    alTerminar?.()
+  })
   const texto = useTextoDelSeguimiento()
   // Codex d3b r2 #4: la compra guardada en el navegador que ya no es la abierta (se pagó o se canceló estando fuera) se revisa una vez y,
   // si terminó, se borra.

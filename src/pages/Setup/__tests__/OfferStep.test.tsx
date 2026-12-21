@@ -14,6 +14,7 @@
  * Las cadenas son las REALES de `setup.json` (ver `traduccionesDePrueba`). Para pagar, primero se abre
  * la ventana con «Elegir Pro por $22.00», como el cliente.
  */
+import { ConQueryClient } from '@/test/conQueryClient'
 import { useEffect, useState } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -159,6 +160,7 @@ function pintar(props: Partial<React.ComponentProps<typeof OfferStep>> = {}) {
       onRefreshProgress={onRefreshProgress}
       {...props}
     />,
+    { wrapper: ConQueryClient },
   )
 }
 

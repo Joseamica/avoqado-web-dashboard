@@ -508,14 +508,14 @@
     "moreFeatures_one": "and {{count}} more feature",
     "localTrialTitle": "Start your {{plan}} trial",
     "localTrialSubtitle_one": "{{count}} day free, no card",
-    "localTrialSubtitle_other": "{{count}} days free, no card",
     "localTrialLegal": "You won't be charged anything. When your trial ends you have 3 days to pay; if you don't, your business moves to Free.",
     "localTrialStart": "Start my free trial",
     "localTrialError": "We couldn't start your trial. Please try again.",
     "localTrialOfferChanged": "That plan changed. These are the plans you can choose.",
     "ligaMuerta": "This plan is no longer available. These are the plans you can choose.",
     "loadingPlans": "Loading plans…",
-    "plansLoadError": "We couldn't load the plans."
+    "plansLoadError": "We couldn't load the plans.",
+    "localTrialSubtitle": "{{count}} days free, no card"
   },
   "done": {
     "title": "All set",

@@ -303,6 +303,9 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             }}
             activacionEnCurso={estadoDelCobro === 'IN_PROGRESS' && !altaTerminada}
             onFreePlan={plan => guardarYAvanzar(() => setupService.saveStep(organizationId, BACKEND_STEP_BY_ID.offer, { plan }), 'done')}
+            // Planes libres D2: lo que dice el SERVIDOR (el interruptor y la compra del alta, Codex D2 plan r1 #6 y r2 #1).
+            planesLibresListos={progress?.planesLibresListos === true}
+            compraDelAlta={(progress?.compraDelAlta as { id: string; status: string } | undefined) ?? null}
           />
         )}
 
@@ -319,6 +322,8 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             tarjetaQueCobrara={modalidadDirecta?.tarjeta ? modalidadDirecta.tarjeta.valor : planActivation?.tarjetaQueCobrara}
             noHabraCobro={modalidadDirecta?.noHabraCobro ?? planActivation?.noHabraCobro ?? undefined}
             planName={nombreDelPlan(modalidadDirecta?.tier ?? planGuardado?.tier)}
+            // Planes libres D2 (r2 #2): la prueba local que concedió el SERVIDOR, también tras recargar.
+            pruebaLocal={(progress?.pruebaLocal as { planName: string; endsAt: string } | undefined) ?? null}
             pruebaTerminada={
               pruebaTerminada ??
               (planGuardado?.pruebaSinTarjetaTerminada === true

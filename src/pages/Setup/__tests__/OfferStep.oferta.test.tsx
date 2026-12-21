@@ -10,6 +10,7 @@
  *  - «Confirmar mi pago» retoma el reto del banco sin depender de una opción cotizada;
  *  - la prueba que terminó sin tarjeta (con cualquiera de sus dos 409) saca del asistente con el alta en Gratis.
  */
+import { ConQueryClient } from '@/test/conQueryClient'
 import { useEffect, useState } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -187,6 +188,7 @@ function pintar(planQuote: PlanQuote, props: Partial<React.ComponentProps<typeof
       onFreePlan={onFreePlan}
       {...props}
     />,
+    { wrapper: ConQueryClient },
   )
 }
 
@@ -392,11 +394,21 @@ describe('con la versión del editor: sin tarjeta', () => {
 
   it('con una campaña a la vista, el otro plan sin tarjeta se anuncia y se activa mensual', async () => {
     const campana = {
-      code: 'ANUNCIO', slug: 'anuncio', offerVersion: 1, vertical: 'ALL', planTier: 'PREMIUM', planName: 'Premium',
-      available: true, currency: 'MXN', ivaIncluded: true, requiresCard: true,
+      code: 'ANUNCIO',
+      slug: 'anuncio',
+      offerVersion: 1,
+      vertical: 'ALL',
+      planTier: 'PREMIUM',
+      planName: 'Premium',
+      available: true,
+      currency: 'MXN',
+      ivaIncluded: true,
+      requiresCard: true,
       promo: { monthlyCents: 1000, months: 3, subtotalCents: 862, ivaCents: 138, periodTotalCents: 3000 },
       renewal: { monthlyCents: 197084, subtotalCents: 169900, ivaCents: 27184 },
-      firstChargeCents: 1000, validUntil: '2027-12-31T00:00:00.000Z', limited: true,
+      firstChargeCents: 1000,
+      validUntil: '2027-12-31T00:00:00.000Z',
+      limited: true,
       copy: { headline: null, subheadline: null, bullets: [] },
     } as const
     pintar(quoteCon(ofertaCon()), { launchOffer: campana as never })

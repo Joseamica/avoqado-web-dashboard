@@ -508,14 +508,14 @@
     "moreFeatures_one": "y {{count}} función más",
     "localTrialTitle": "Empieza tu prueba de {{plan}}",
     "localTrialSubtitle_one": "{{count}} día gratis, sin tarjeta",
-    "localTrialSubtitle_other": "{{count}} días gratis, sin tarjeta",
     "localTrialLegal": "No se te cobra nada. Al terminar tu prueba tienes 3 días para pagar; si no, tu negocio pasa a Gratis.",
     "localTrialStart": "Empezar mi prueba gratis",
     "localTrialError": "No pudimos empezar tu prueba. Vuelve a intentarlo.",
     "localTrialOfferChanged": "Ese plan cambió. Estos son los planes que puedes elegir.",
     "ligaMuerta": "Este plan ya no está disponible. Estos son los planes que puedes elegir.",
     "loadingPlans": "Cargando planes…",
-    "plansLoadError": "No pudimos cargar los planes."
+    "plansLoadError": "No pudimos cargar los planes.",
+    "localTrialSubtitle": "{{count}} días gratis, sin tarjeta"
   },
   "done": {
     "title": "Todo listo",
