@@ -532,9 +532,16 @@ export const getVenueSeatStatus = async (venueId: string): Promise<SeatStatus> =
   return response.data.data
 }
 
-/** Get the Pro→Free downgrade preview (who stays / who gets deactivated). */
-export const getDowngradePreview = async (venueId: string): Promise<DowngradePreview> => {
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/downgrade-preview`)
+/**
+ * Who stays / who gets deactivated: going to Gratis, or (planes libres D3b) buying `planId`, with the cap of the publication being quoted.
+ */
+export const getDowngradePreview = async (
+  venueId: string,
+  plan?: { planId: string; intervalo: 'MONTHLY' | 'YEARLY' },
+): Promise<DowngradePreview> => {
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/plan/downgrade-preview`, {
+    params: plan ? { planId: plan.planId, intervalo: plan.intervalo } : {},
+  })
   return response.data.data
 }
 
