@@ -499,7 +499,13 @@
     "payTodayTitle": "Contrata {{plan}}",
     "payTodayLegal": "Al pagar autorizas a Avoqado a cobrar {{monto}} al {{periodo}} a esta tarjeta hasta que canceles. Cancela cuando quieras desde Facturación.",
     "payToday": "Pagar {{price}} y entrar",
-    "periodMonthly": "mes"
+    "periodMonthly": "mes",
+    "forYou": "Para ti",
+    "newPlanUsers": "Hasta {{count}} usuarios",
+    "newPlanUsers_one": "Hasta {{count}} usuario",
+    "newPlanUnlimitedUsers": "Usuarios ilimitados",
+    "moreFeatures": "y {{count}} funciones más",
+    "moreFeatures_one": "y {{count}} función más"
   },
   "done": {
     "title": "Todo listo",

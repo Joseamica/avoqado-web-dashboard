@@ -499,7 +499,13 @@
     "payTodayTitle": "Get {{plan}}",
     "payTodayLegal": "By paying you authorize Avoqado to charge {{monto}} per {{periodo}} to this card until you cancel. Cancel anytime from Billing.",
     "payToday": "Pay {{price}} and enter",
-    "periodMonthly": "month"
+    "periodMonthly": "month",
+    "forYou": "For you",
+    "newPlanUsers": "Up to {{count}} users",
+    "newPlanUsers_one": "Up to {{count}} user",
+    "newPlanUnlimitedUsers": "Unlimited users",
+    "moreFeatures": "and {{count}} more features",
+    "moreFeatures_one": "and {{count}} more feature"
   },
   "done": {
     "title": "All set",
