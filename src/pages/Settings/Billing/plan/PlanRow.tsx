@@ -255,8 +255,9 @@ export function PlanRow(props: PlanRowProps) {
               )}
             </>
           )}
+          {/* Debiendo no hay «Reanudar»: lo que regresa el plan es pagar. Cancelar sí: Stripe deja de intentar el cobro. */}
           {origin.kind === 'CLASSIC' &&
-            !suspended &&
+            !((suspended || pagoPendiente) && origin.cancelAt) &&
             (origin.cancelAt ? (
               <Button size="sm" disabled={!canManage || busy} onClick={props.onReactivate} data-tour="plan-reactivate">
                 {basic?.kind === 'TRIAL_ENDS_FREE' ? t('plan.basic.stayPro', { pro }) : t('plan.row.resume')}

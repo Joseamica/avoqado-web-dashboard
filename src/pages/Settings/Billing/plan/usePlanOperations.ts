@@ -102,9 +102,11 @@ export function usePlanOperations(venueId: string, openCheckout: () => void) {
   const preview = useMutation({ mutationFn: () => getDowngradePreview(venueId) })
   const downgrade = useMutation({
     mutationFn: ({ keep, input }: { keep: string[]; input: CancellationInput }) => downgradeVenueToFree(venueId, keep, input),
-    onSuccess: async () => {
+    onSuccess: async state => {
       await refresh()
-      toast({ title: t('plan.downgrade.scheduledToast') })
+      // Debiendo no hay periodo pagado que terminar: lo que cambia es que Stripe deja de intentar el cobro.
+      const debe = state?.state === 'past_due' || state?.state === 'suspended'
+      toast({ title: t(debe ? 'plan.downgrade.owesToast' : 'plan.downgrade.scheduledToast') })
     },
     onError: failToast('plan.downgrade.errorToast'),
   })

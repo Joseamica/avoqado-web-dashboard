@@ -557,6 +557,10 @@ export default function Subscriptions() {
 
   const tierName = origin.tier ? nombreDelPlan(origin.tier) : ''
   const until = origin.currentPeriodEnd ? formatDate(origin.currentPeriodEnd) : null
+  const suspendido = origin.kind === 'CLASSIC' && plan.data?.state === 'suspended'
+  const debe = suspendido || (origin.kind === 'CLASSIC' && plan.data?.state === 'past_due')
+  const fin = plan.data?.gracePeriodEndsAt
+  const graciaHasta = !suspendido && fin && new Date(fin) > new Date() ? formatDate(fin) : null
   // Every write in flight blocks every write control: quote and downgrade carry no idempotency key.
   const busy = Object.values(ops).some(op => op.isPending)
 
@@ -663,7 +667,7 @@ export default function Subscriptions() {
                   onPickTier={pick}
                   // Nothing in the selection changes while a write is in flight (D6, 5-nov).
                   // Suspendido: primero se paga; elegir otro plan aquí dejaba la selección sin manera de deshacerla (PlanRow la apaga).
-                  canManage={canManage && !grandfathered && !busy && !(origin.kind === 'CLASSIC' && plan.data?.state === 'suspended')}
+                  canManage={canManage && !grandfathered && !busy && !suspendido}
                   target={target}
                   preferList={preferList}
                 />
@@ -727,7 +731,8 @@ export default function Subscriptions() {
         target={{
           kind: 'PLAN',
           tierName,
-          until,
+          until: debe ? graciaHasta : until,
+          owes: debe,
           classic: origin.kind === 'CLASSIC',
           retentionOfferEligible: plan.data?.retentionOfferEligible ?? false,
           pauseOfferEligible: plan.data?.pauseOfferEligible ?? false,
@@ -743,7 +748,7 @@ export default function Subscriptions() {
           open
           onClose={() => setReconcile(null)}
           preview={reconcile.preview}
-          currentPeriodEnd={reconcile.purpose === 'CANCEL' ? origin.currentPeriodEnd : null}
+          currentPeriodEnd={reconcile.purpose === 'CANCEL' && !debe ? origin.currentPeriodEnd : null}
           onConfirm={confirmKeep}
           pending={ops.downgrade.isPending || ops.hybridQuote.isPending}
           confirmLabel={reconcile.purpose === 'HYBRID' ? t('plan.downgrade.payCta') : undefined}

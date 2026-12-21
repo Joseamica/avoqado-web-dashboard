@@ -26,7 +26,17 @@ export const CANCEL_REASONS = [
 ] as const satisfies ReadonlyArray<readonly [string, CancellationReason]>
 
 export type CancelTarget =
-  | { kind: 'PLAN'; tierName: string; until: string | null; classic: boolean; retentionOfferEligible: boolean; pauseOfferEligible: boolean }
+  | {
+      kind: 'PLAN'
+      tierName: string
+      /** Hasta cuándo conserva el plan. Debiendo, el fin de su gracia; `null` si ya está suspendido. */
+      until: string | null
+      classic: boolean
+      retentionOfferEligible: boolean
+      pauseOfferEligible: boolean
+      /** Tiene un cobro sin pagar: su periodo no está pagado y Stripe deja de intentarlo. */
+      owes?: boolean
+    }
   | { kind: 'CONTRACT'; name: string; until: string | null }
 
 export interface CancelPlanDialogProps {
@@ -71,9 +81,10 @@ export function CancelPlanDialog({
   const isPlan = target.kind === 'PLAN'
   const subtitle =
     target.kind === 'PLAN'
-      ? target.until
-        ? t('plan.cancel.reason.subtitlePlan', { tier: target.tierName, date: target.until })
-        : t('plan.cancel.reason.subtitlePlanNoDate', { tier: target.tierName })
+      ? t(`plan.cancel.reason.${target.owes ? 'subtitlePlanOwes' : 'subtitlePlan'}${target.until ? '' : 'NoDate'}`, {
+          tier: target.tierName,
+          ...(target.until ? { date: target.until } : {}),
+        })
       : target.until
         ? t('plan.cancel.reason.subtitleContract', { name: target.name, date: target.until })
         : t('plan.cancel.reason.subtitleContractNoDate', { name: target.name })

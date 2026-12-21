@@ -40,6 +40,15 @@ describe('CancelPlanDialog', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(7)
   })
 
+  // hz:nube0000:nafc2676: «sigue activo hasta el final de tu periodo pagado» era falso para quien debe ese periodo.
+  it.each([
+    ['en su gracia', '8 dic 2026', 'plan.cancel.reason.subtitlePlanOwes|tier=Pro|date=8 dic 2026'],
+    ['ya suspendido', null, 'plan.cancel.reason.subtitlePlanOwesNoDate|tier=Pro'],
+  ])('🔴 debe un cobro, %s: dice que ya no se intenta cobrar, nunca un periodo pagado', (_caso, until, esperado) => {
+    renderDialog({ target: { ...PLAN, until, owes: true, retentionOfferEligible: false, pauseOfferEligible: false } })
+    expect(screen.getByText(esperado)).toBeInTheDocument()
+  })
+
   it('can cancel without choosing a reason', async () => {
     renderDialog()
     await userEvent.click(screen.getByRole('button', { name: 'plan.cancel.confirm.cancelCta' }))
