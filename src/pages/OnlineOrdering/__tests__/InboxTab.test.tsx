@@ -834,6 +834,7 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     expect(within(card).getByText('Ana')).toBeInTheDocument()
     expect(within(card).getByText('folio.expiresIn|22')).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'folio.cancel' })).toBeInTheDocument()
+    expect(within(card).queryByText(/^salida\./)).toBeNull()
     expect(within(card).queryByRole('button', { name: 'inbox.actions.accept' })).toBeNull()
     expect(within(card).queryByRole('button', { name: /collect|cobrar/i })).toBeNull()
     expect(screen.getByText('folio.note')).toBeInTheDocument()
@@ -859,14 +860,37 @@ describe('InboxTab · folios de «Nadie» (Por pagar / Por entregar)', () => {
     expect(within(card).queryByText(/folio\.expiresIn/)).toBeNull()
   })
 
-  it('hz:a5bfc2b4:D1 · con 30 min o menos por delante sale el aviso de hoy, aunque traiga salida', async () => {
+  it('hz:a5bfc2b4:D1 · con 30 min o menos por delante sale la salida Y «Vence en N min»', async () => {
     getToPay.mockResolvedValue(
       toPayRes([folio({ acceptDeadlineAt: '2026-10-17T18:25:00.000Z', salida: { hora: '2026-10-17T18:40:00.000Z', clase: 'Pilates' } })]),
     )
     renderTab()
     const card = await screen.findByTestId('folio-f1')
     expect(within(card).getByText('folio.expiresIn|25')).toBeInTheDocument()
-    expect(within(card).queryByText(/^salida\./)).toBeNull()
+    expect(within(card).getByText('salida.conClase|salida.hoy|T(2026-10-17T18:40:00.000Z),Pilates')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['más de 30 min', '2026-10-18T18:22:00.000Z'],
+    ['30 min o menos', '2026-10-17T18:25:00.000Z'],
+  ])('hz:a5bfc2b4:D1 · con abono y %s por delante la salida se sigue diciendo, sin «Vence en»', async (_caso, acceptDeadlineAt) => {
+    getToPay.mockResolvedValue(
+      toPayRes([
+        folio({
+          total: 185,
+          remaining: 85,
+          paymentStatus: 'PARTIAL',
+          acceptDeadlineAt,
+          salida: { hora: '2026-10-18T15:00:00.000Z', clase: 'Pilates' },
+        }),
+      ]),
+    )
+    renderTab()
+    const card = await screen.findByTestId('folio-f1')
+    expect(within(card).getByText('salida.conClase|salida.manana|T(2026-10-18T15:00:00.000Z),Pilates')).toBeInTheDocument()
+    expect(within(card).getByText(/^folio\.missing\|/)).toBeInTheDocument()
+    expect(within(card).getByText('folio.collectAtRegister')).toBeInTheDocument()
+    expect(within(card).queryByText(/folio\.expiresIn|folio\.expiring|folio\.expiresAt/)).toBeNull()
   })
 
   it('con 5 min o menos el tiempo va en ámbar, nunca rojo', async () => {

@@ -237,8 +237,7 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
   const units = order.items.reduce((n, i) => n + i.quantity, 0)
   const left = order.acceptDeadlineAt ? Date.parse(order.acceptDeadlineAt) - nowServer : null
   const minutes = left === null ? null : Math.ceil(left / 60_000)
-  const salidaTexto =
-    section === 'toPay' && order.salida && (minutes === null || minutes > 30) ? textoDeSalida(order.salida, nowServer) : null
+  const salidaTexto = section === 'toPay' && order.salida ? textoDeSalida(order.salida, nowServer) : null
 
   return (
     <div data-testid={`folio-${order.orderId}`} className="space-y-3 rounded-xl border border-input bg-card p-4">
@@ -293,10 +292,10 @@ function FolioCard({ venueId, order, section, nowServer, stale, canAnswer, canCa
               <p className="text-muted-foreground">{t('folio.alreadyPaid', { paid: Currency(order.total - order.remaining) })}</p>
             </>
           )}
-          {/* hz:a5bfc2b4:D1: pedido de una salida con más de 30 min por delante: se dice la salida, no «vence en N min» (de otro día confunde). */}
-          {salidaTexto && !partial && <p className="break-words text-muted-foreground">{salidaTexto}</p>}
-          {!salidaTexto &&
-            minutes !== null &&
+          {/* hz:a5bfc2b4:D1: la caja siempre sabe de qué salida es. Con más de 30 min no se dice «vence en N min» (de otro día confunde). */}
+          {salidaTexto && <p className="break-words text-muted-foreground">{salidaTexto}</p>}
+          {minutes !== null &&
+            !(salidaTexto && minutes > 30) &&
             !partial &&
             (stale ? (
               <p className="text-muted-foreground">{t('folio.expiresAt', { time: formatTime(order.acceptDeadlineAt!) })}</p>
