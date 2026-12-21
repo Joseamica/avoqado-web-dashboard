@@ -120,6 +120,18 @@ describe('PlanRow', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('plan.row.paymentPending')
   })
 
+  // hz:nube0000:nafc2676: lo que le toca es pagar. «Cancelar plan» le decía que su plan sigue activo y «Reanudar», que se reactivó sin haber pagado.
+  it.each([null, CLASSIC.currentPeriodEnd])('🔴 suspendido (cancelAt %s): sólo «Actualizar método de pago»', cancelAt => {
+    render(
+      <PlanRow
+        {...props({ origin: { ...CLASSIC, cancelAt }, planState: { state: 'suspended' } as never, current: 'PRO', selected: 'PRO' })}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'currentPlan.actions.updatePayment' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'currentPlan.actions.cancel' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'plan.row.resume' })).toBeNull()
+  })
+
   // D4 + D6 (5-nov-2026): `past_due` CONSERVA el acceso (el servidor lo concede durante la gracia y hasta el 4.º intento).
   // Decir «el acceso está en pausa» ahí era falso: el negocio seguía usando su plan.
   it('🔴 pago pendiente CON acceso: no dice «en pausa»; dice hasta cuándo conserva el plan', () => {

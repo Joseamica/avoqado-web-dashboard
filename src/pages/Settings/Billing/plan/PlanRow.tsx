@@ -256,6 +256,7 @@ export function PlanRow(props: PlanRowProps) {
             </>
           )}
           {origin.kind === 'CLASSIC' &&
+            !suspended &&
             (origin.cancelAt ? (
               <Button size="sm" disabled={!canManage || busy} onClick={props.onReactivate} data-tour="plan-reactivate">
                 {basic?.kind === 'TRIAL_ENDS_FREE' ? t('plan.basic.stayPro', { pro }) : t('plan.row.resume')}
