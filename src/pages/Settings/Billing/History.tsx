@@ -54,7 +54,8 @@ export default function History() {
   // GERENTE con «Ver historial» no las pide, y el DUEÑO las sigue viendo aunque no tenga la casilla «Ver Tokens IA» (Codex código r1 #1).
   const { can } = useAccess()
   const puedeReintentar = can('billing:subscriptions:manage')
-  const veTokens = usePestanasDeFacturacion().esAdmin
+  // Mientras cargan los permisos no se sabe el puesto: la lista espera, para no decir «Aún no hay facturas» y luego sumar tokens (Codex r2 #1).
+  const { esAdmin: veTokens, isLoading: cargandoPermisos } = usePestanasDeFacturacion()
 
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null)
   const [retryingInvoiceId, setRetryingInvoiceId] = useState<string | null>(null)
@@ -81,7 +82,7 @@ export default function History() {
   const tokensQuery = useQuery({
     queryKey: ['tokenHistory', venueId],
     queryFn: () => getTokenHistory({ limit: 100 }),
-    enabled: !!venueId && veTokens,
+    enabled: !!venueId && veTokens && !cargandoPermisos,
   })
   const { data: tokenHistory, isLoading: loadingTokens } = tokensQuery
 
@@ -261,11 +262,11 @@ export default function History() {
   }
 
   // Check if data is loading
-  const isLoading = loadingInvoices || loadingTokens
+  const isLoading = loadingInvoices || loadingTokens || cargandoPermisos
   // La tabla junta facturas y tokens: si falta uno, la lista está incompleta. Un rol sin permiso de tokens no tiene un fallo: ve lo suyo.
   const tokensFailed = veTokens && falloDeCarga(tokensQuery) && !esSinPermiso(tokensQuery.error)
   // Primero el fallo que se puede reintentar: un 403 de facturas no puede dejar sin salida a los tokens.
-  const todoLeido = invoicesQuery.data !== undefined && (!veTokens || tokensQuery.data !== undefined)
+  const todoLeido = !cargandoPermisos && invoicesQuery.data !== undefined && (!veTokens || tokensQuery.data !== undefined)
   const failedQuery = isLoading
     ? null
     : tokensFailed && esSinPermiso(invoicesQuery.error)

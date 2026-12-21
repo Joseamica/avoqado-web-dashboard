@@ -5,13 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => {
   const t = (k: string) => k
-  return { facturas: vi.fn(), tokens: vi.fn(), i18n: { t, i18n: { language: 'es' } }, permisos: [] as string[], role: 'MANAGER' }
+  return {
+    facturas: vi.fn(),
+    tokens: vi.fn(),
+    i18n: { t, i18n: { language: 'es' } },
+    permisos: [] as string[],
+    role: 'MANAGER',
+    cargando: false,
+  }
 })
 vi.mock('react-i18next', () => ({ useTranslation: () => h.i18n }))
 vi.mock('@/api', () => ({ default: { post: vi.fn(), get: vi.fn() } }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'IQ' } }) }))
 vi.mock('@/hooks/use-access', () => ({
-  useAccess: () => ({ can: (p: string) => h.permisos.includes(p), role: h.role, isLoading: false }),
+  useAccess: () => ({ can: (p: string) => h.permisos.includes(p), role: h.role, isLoading: h.cargando }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-token-budget', () => ({ formatTokenCount: (n: number) => String(n) }))
@@ -48,6 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.facturas.mockResolvedValue([vencida])
   h.tokens.mockResolvedValue({ purchases: { records: [] } })
+  h.cargando = false
 })
 afterEach(() => client?.clear())
 
@@ -93,5 +101,17 @@ describe('Historial · gerente con «Ver historial» (hz:11b514ad:D1)', () => {
 
     expect(await screen.findByText('billingHistory.noInvoices')).toBeInTheDocument()
     expect(screen.queryByText('billingHistory.conceptType.tokens')).not.toBeInTheDocument()
+  })
+
+  it('mientras cargan los permisos no dice «Aún no hay facturas» ni pide tokens (Codex código r2 #1)', async () => {
+    h.role = undefined as unknown as string
+    h.cargando = true
+    h.facturas.mockResolvedValue([])
+    montar()
+
+    await screen.findAllByText(/./)
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByText('billingHistory.noInvoices')).not.toBeInTheDocument()
+    expect(h.tokens).not.toHaveBeenCalled()
   })
 })

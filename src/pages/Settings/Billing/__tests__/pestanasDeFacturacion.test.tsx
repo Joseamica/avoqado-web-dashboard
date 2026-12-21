@@ -54,6 +54,14 @@ beforeEach(() => {
 })
 
 describe('Plan y facturación por permiso (hz:11b514ad:D1)', () => {
+  it('mientras cargan los permisos, la ruta índice no salta a ninguna pestaña (Codex código r2 #2)', () => {
+    h.role = 'OWNER'
+    h.permisos = []
+    h.isLoading = true
+    pestanas()
+    expect(screen.queryByTestId('donde')).not.toBeInTheDocument()
+  })
+
   it('🔴 GERENTE con «Ver suscripciones»: ve el menú y sólo la pestaña del plan', () => {
     h.role = 'MANAGER'
     h.permisos = ['billing:read', 'billing:subscriptions:read', 'venues:read', 'features:read']
