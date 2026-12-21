@@ -1073,17 +1073,21 @@ export function SettingsTab() {
                       type="number"
                       inputMode="numeric"
                       step="1"
+                      aria-invalid={!!formState.errors.bebidasPorSalida}
+                      aria-describedby={formState.errors.bebidasPorSalida ? 'oo-bebidas-error' : 'oo-bebidas-help'}
                       value={field.value ?? ''}
                       onChange={e => field.onChange(e.target.value === '' ? null : parseFloat(e.target.value))}
                     />
                   )}
                 />
                 {formState.errors.bebidasPorSalida ? (
-                  <p role="alert" className="text-xs text-destructive">
+                  <p id="oo-bebidas-error" role="alert" className="text-xs text-destructive">
                     {t('settings.bebidasPorSalida.error')}
                   </p>
                 ) : (
-                  <p className="text-xs text-muted-foreground">{t('settings.bebidasPorSalida.help')}</p>
+                  <p id="oo-bebidas-help" className="text-xs text-muted-foreground">
+                    {t('settings.bebidasPorSalida.help')}
+                  </p>
                 )}
                 {avisoOtraPersona('bebidasPorSalida')}
               </div>

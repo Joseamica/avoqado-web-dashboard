@@ -163,7 +163,7 @@ export function FolioSections({
 
   return (
     <div className="space-y-4" data-testid="folio-sections">
-      <AlLlegarSection venueId={venueId} data={data} pollToken={dataUpdatedAt} canCancel={canCancel} />
+      <AlLlegarSection venueId={venueId} data={data} pollToken={dataUpdatedAt} nowServer={nowServer} canCancel={canCancel} />
       {foliosLive && !data.requiresAcceptance && <p className="text-sm text-muted-foreground">{t('folio.note')}</p>}
       {foliosLive && actionsLocked && <p className="text-sm font-medium">{t('folio.reloadInboxFirst')}</p>}
       {(foliosLive ? (['toPay', 'toDeliver'] as const) : []).map(section => {

@@ -27,6 +27,8 @@ interface Props {
   data: ToPayResponse
   /** Cambia con cada sondeo de `to-pay` (dataUpdatedAt): las páginas de «Cargar más» se releen con él. */
   pollToken?: number
+  /** La hora del servidor «ahora» (la lectura más lo que pasó desde ella). Sin ella, la de la última lectura. */
+  nowServer?: number
   /** `orders:cancel-unpaid` (lo trae la Bandeja del mismo hook). */
   canCancel?: boolean
 }
@@ -40,7 +42,7 @@ const DESENLACE: Record<GuardadoCancelOutcome, NonNullable<GuardadoParaCaja['des
 }
 
 /** «Se prepara al llegar»: pedidos guardados sin caja prendida. Sólo se pintan si la respuesta trae al menos uno (vivo o cerrado en 2 h). */
-export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = false }: Props) {
+export function AlLlegarSection({ venueId, data, pollToken = 0, nowServer, canCancel = false }: Props) {
   const { t } = useTranslation('onlineOrdering')
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -166,7 +168,7 @@ export function AlLlegarSection({ venueId, data, pollToken = 0, canCancel = fals
               ) : (
                 // hz:a5bfc2b4:D1: un pedido para la salida de una clase dice su salida; «vale hasta» de otro día confunde.
                 <p className="break-words text-sm text-muted-foreground">
-                  {(g.salida && textoDeSalida(g.salida, Date.parse(data.serverTime))) ||
+                  {(g.salida && textoDeSalida(g.salida, nowServer ?? Date.parse(data.serverTime))) ||
                     t('alLlegar.valeHasta', { time: formatTime(g.valeHasta) })}
                 </p>
               )}

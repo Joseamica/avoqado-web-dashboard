@@ -194,6 +194,19 @@ describe('SettingsTab · Bebidas por salida', () => {
     expect(campo()).toHaveValue(6)
   })
 
+  it('la ayuda y el error van ligados al campo (aria-describedby) y aria-invalid sólo con error', async () => {
+    getSettings.mockResolvedValue(activo())
+    renderTab()
+    await cargado()
+    expect(campo()).toHaveAttribute('aria-invalid', 'false')
+    expect(campo()).toHaveAccessibleDescription('settings.bebidasPorSalida.help')
+    fireEvent.change(campo(), { target: { value: '0' } })
+    await guardar()
+    await screen.findByText('settings.bebidasPorSalida.error')
+    expect(campo()).toHaveAttribute('aria-invalid', 'true')
+    expect(campo()).toHaveAccessibleDescription('settings.bebidasPorSalida.error')
+  })
+
   it('el texto en español y la paridad es/en', () => {
     expect(esOnline.settings.bebidasPorSalida.help).toBe(
       'Cuántas bebidas o alimentos aceptas para clases que terminan en los mismos 15 minutos.',
