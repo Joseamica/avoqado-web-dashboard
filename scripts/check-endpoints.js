@@ -147,13 +147,9 @@ function extractUrl(lines, lineIndex, startCol) {
   }
 
   // Try single or double quoted string
-  const sqMatch = text.match(/'([^']+)'/)
-  if (sqMatch) return cleanUrl(sqMatch[1])
-
-  const dqMatch = text.match(/"([^"]+)"/)
-  if (dqMatch) return cleanUrl(dqMatch[1])
-
-  return null
+  // Comillas simples o dobles: las del primer argumento, cerradas con las mismas
+  const fin = text.indexOf(text[0], 1)
+  return text[0] !== '`' && fin > 1 ? cleanUrl(text.slice(1, fin)) : null
 }
 
 function cleanUrl(url) {
