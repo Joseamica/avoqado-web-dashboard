@@ -28,7 +28,16 @@ const cargando = { estado: 'cargando' } as OfertaDePlanes
 
 describe('planesDelAlta (planes libres D2-3)', () => {
   it('sin planes o con la v1, el alta de hoy, sin aviso aunque haya liga', () => {
-    const vacio = { nuevos: [], orden: [], deLaLiga: null, ligaMuerta: false, comparar: [], desfase: false }
+    const vacio = {
+      nuevos: [],
+      orden: [],
+      deLaLiga: null,
+      ligaMuerta: false,
+      comparar: [],
+      desfase: false,
+      activa: false,
+      sinLectura: false,
+    }
     expect(planesDelAlta({ global: oferta(undefined), conLiga: null, versionQueCobra: 2, liga: null, listos: true })).toEqual(vacio)
     expect(
       planesDelAlta({ global: oferta([FREE, BASICO, PRO], null), conLiga: null, versionQueCobra: null, liga: null, listos: true }),
@@ -46,7 +55,7 @@ describe('planesDelAlta (planes libres D2-3)', () => {
         liga: 'tok',
         listos: false,
       }),
-    ).toEqual({ nuevos: [], orden: [], deLaLiga: null, ligaMuerta: false, comparar: [], desfase: false })
+    ).toEqual({ nuevos: [], orden: [], deLaLiga: null, ligaMuerta: false, comparar: [], desfase: false, activa: false, sinLectura: false })
   })
 
   it('🔴 r1 #7 / r2 #4: el progreso y la oferta de versiones distintas → desfase (se releen las tres) y nada nuevo mientras', () => {
@@ -152,5 +161,27 @@ describe('planesDelAlta (planes libres D2-3)', () => {
     expect(esperando.ligaMuerta).toBe(false)
     expect(esperando.deLaLiga).toBeNull()
     expect(esperando.orden).toEqual(['BASICO_2', 'PRO'])
+  })
+
+  // Codex D2 código r1 #5: una lectura fallida no es «no hay planes nuevos»: el alta lo dice y ofrece «Reintentar».
+  it('🔴 la oferta (o la de la liga) que no se pudo leer → sinLectura, y nada nuevo mientras', () => {
+    const sinDato = { estado: 'sinDato' } as OfertaDePlanes
+    const global = planesDelAlta({ global: sinDato, conLiga: null, versionQueCobra: 2, liga: null, listos: true })
+    expect(global).toMatchObject({ sinLectura: true, activa: false, nuevos: [] })
+    const conLiga = planesDelAlta({ global: oferta([FREE, BASICO, PRO]), conLiga: sinDato, versionQueCobra: 2, liga: 'tok', listos: true })
+    expect(conLiga).toMatchObject({ sinLectura: true, activa: false, nuevos: [], deLaLiga: null })
+    // Sin la liga, la de la liga no cuenta; cargando no es fallo.
+    expect(
+      planesDelAlta({ global: oferta([FREE, BASICO, PRO]), conLiga: sinDato, versionQueCobra: 2, liga: null, listos: true }).sinLectura,
+    ).toBe(false)
+    expect(planesDelAlta({ global: cargando, conLiga: null, versionQueCobra: 2, liga: null, listos: true }).sinLectura).toBe(false)
+    // Apagado, el alta de hoy: ni aviso.
+    expect(planesDelAlta({ global: sinDato, conLiga: null, versionQueCobra: 2, liga: null, listos: false }).sinLectura).toBe(false)
+  })
+
+  // Codex D2 código r1 #6: con la v2 leída, sus columnas mandan aunque no quede ningún plan de pago (no vuelven Pro y Premium).
+  it('🔴 con la v2 leída, activa aunque no queden planes de pago; comparar vacía', () => {
+    const r = planesDelAlta({ global: oferta([FREE]), conLiga: null, versionQueCobra: 2, liga: null, listos: true })
+    expect(r).toMatchObject({ activa: true, comparar: [], orden: [] })
   })
 })

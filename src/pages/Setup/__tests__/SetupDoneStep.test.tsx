@@ -187,4 +187,17 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
     ).toBeInTheDocument()
     expect(screen.queryByTestId('done-trial')).not.toBeInTheDocument()
   })
+
+  // Codex D2 código r1 #7: si ya dejó una tarjeta para cobrar al terminar (otro aparato, «Tu plan»), no dice «no se te cobra nada».
+  it('🔴 la prueba local con una tarjeta guardada para cobrar al terminar lo dice', () => {
+    render(
+      <SetupDoneStep onFinish={() => {}} pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraAlTerminar: true }} />,
+    )
+    expect(
+      screen.getByText(
+        'Tu prueba de Básico termina el 19 de enero; ese día se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/No se te cobra nada solo/)).not.toBeInTheDocument()
+  })
 })

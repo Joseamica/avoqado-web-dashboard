@@ -257,6 +257,8 @@ export function OfferStep({
   const destacadas = (categoria && servidorGlobal?.destacadasPorGiro?.[GIRO_DESTACADO[categoria] ?? '']) || []
   const [pruebaElegida, setPruebaElegida] = useState<PlanNuevo | null>(null)
   const [compraElegida, setCompraElegida] = useState<PlanAComprar | null>(null)
+  // Codex D2 código r1 #5: la liga se fija al ELEGIR el plan; una lectura que falla después no se la quita a la ventana abierta.
+  const [ligaDeLaEleccion, setLigaDeLaEleccion] = useState<string | undefined>(undefined)
 
   // r1 #7 / r2 #4: el progreso y una oferta de versiones distintas → se releen las tres una vez; si sigue, «Reintentar».
   const [releyendo, setReleyendo] = useState(false)
@@ -297,6 +299,8 @@ export function OfferStep({
     )
   }, [compraDelAlta?.id, compraDelAlta?.status, onFreePlan])
   const compraAbierta = !!compraDelAlta && compraDelAlta.status !== 'COMPLETED'
+  // Codex D2 código r1 #6: con la v2 leída, «Comparar» enseña SUS columnas; sin planes de pago, o sin poder leerlos, no se ofrece.
+  const hayQueComparar = !alta.desfase && !alta.sinLectura && (!alta.activa || alta.comparar.length > 0)
 
   // A22: con una versión del editor, el subtítulo dice las pruebas de ESA versión (y de los planes nuevos); sin ella, el texto de hoy.
   const subtituloDePlanes = ofertaDelAlta ? subtituloDeLaVersion(ofertaDelAlta, t, alta.nuevos, alta.orden) : t('plans.subtitle')
@@ -1248,31 +1252,30 @@ export function OfferStep({
         )}
         {compraAbierta && venueId && <CompraAbiertaDeTuPlan venueId={venueId} alTerminar={() => void onRefreshProgress()} />}
 
-        {alta.desfase ? (
-          desfaseSinArreglo ? (
-            <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-input p-4 text-sm">
-              <span>{t('plans.plansLoadError')}</span>
-              <Button
-                variant="outline"
-                className="gap-2 rounded-full"
-                disabled={releyendo}
-                onClick={() => {
-                  // El toque ES la relectura: si al volver sigue el desfase, vuelve «Reintentar» sin otra lectura sola.
-                  relecturasPorDesfase.current = 1
-                  setDesfaseSinArreglo(false)
-                  void releerTodo()
-                }}
-                data-tour="setup-plans-retry"
-              >
-                <RotateCw className="h-4 w-4" aria-hidden="true" />
-                {t('plan.retry', { defaultValue: 'Reintentar' })}
-              </Button>
-            </div>
-          ) : (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t('plans.loadingPlans')}
-            </p>
-          )
+        {(alta.desfase && desfaseSinArreglo) || alta.sinLectura ? (
+          // r1 #7 (desfase que no se arregló) y Codex D2 código r1 #5 (la oferta no se pudo leer): lo dice, con «Reintentar».
+          <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-input p-4 text-sm">
+            <span>{t('plans.plansLoadError')}</span>
+            <Button
+              variant="outline"
+              className="gap-2 rounded-full"
+              disabled={releyendo}
+              onClick={() => {
+                // El toque ES la relectura: si al volver sigue el desfase, vuelve «Reintentar» sin otra lectura sola.
+                relecturasPorDesfase.current = 1
+                setDesfaseSinArreglo(false)
+                void releerTodo()
+              }}
+              data-tour="setup-plans-retry"
+            >
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+              {t('plan.retry', { defaultValue: 'Reintentar' })}
+            </Button>
+          </div>
+        ) : alta.desfase ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('plans.loadingPlans')}
+          </p>
         ) : (
           <TarjetasDePlanes
             oferta={mostrarOferta ? oferta : null}
@@ -1290,6 +1293,7 @@ export function OfferStep({
             deLaLiga={alta.deLaLiga}
             onElegirNuevo={plan => {
               setAviso(null)
+              setLigaDeLaEleccion(plan.id === alta.deLaLiga && liga ? liga : undefined)
               if (plan.camino === 'PRUEBA_LOCAL') setPruebaElegida(plan)
               else if (venueId) setCompraElegida({ planId: plan.id, planName: plan.displayName, intervalo: 'MONTHLY' })
               else setAviso(t('offer.noQuote', { defaultValue: 'No pudimos cargar los precios. Recarga la página e intenta de nuevo.' }))
@@ -1300,13 +1304,15 @@ export function OfferStep({
         )}
 
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm">
-          <button
-            type="button"
-            className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
-            onClick={() => setComparando(true)}
-          >
-            {t('plans.compare')}
-          </button>
+          {hayQueComparar && (
+            <button
+              type="button"
+              className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              onClick={() => setComparando(true)}
+            >
+              {t('plans.compare')}
+            </button>
+          )}
           {algunPlanPideTarjeta && (
             <button
               type="button"
@@ -1330,14 +1336,14 @@ export function OfferStep({
         <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto">
           <DialogTitle>{t('plans.compareTitle')}</DialogTitle>
           <DialogDescription className="sr-only">{t('plans.compare')}</DialogDescription>
-          <PlanComparison ocultarGratis siempreAbierta planes={alta.comparar.length ? alta.comparar : undefined} />
+          <PlanComparison ocultarGratis siempreAbierta planes={alta.activa ? alta.comparar : undefined} />
         </DialogContent>
       </Dialog>
 
       <EmpezarPruebaLocal
         organizationId={organizationId}
         plan={pruebaElegida}
-        ligaToken={pruebaElegida && pruebaElegida.id === alta.deLaLiga && liga ? liga : undefined}
+        ligaToken={pruebaElegida ? ligaDeLaEleccion : undefined}
         focoDeRespaldo={tituloRef}
         onCerrar={() => setPruebaElegida(null)}
         // El SERVIDOR ya terminó el alta: el progreso trae `completedAt` y el asistente pasa a «Todo listo».
@@ -1353,7 +1359,7 @@ export function OfferStep({
         <ComprarPlan
           venueId={venueId}
           plan={compraElegida}
-          ligaToken={compraElegida && compraElegida.planId === alta.deLaLiga && liga ? liga : undefined}
+          ligaToken={compraElegida ? ligaDeLaEleccion : undefined}
           // Al cerrar se releen el progreso y las ofertas: un plan que cambió en medio ya no se ofrece (Codex D2 plan r1 #9).
           onClose={() => {
             setCompraElegida(null)

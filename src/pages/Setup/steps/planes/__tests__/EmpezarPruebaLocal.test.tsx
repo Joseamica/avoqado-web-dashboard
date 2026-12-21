@@ -134,6 +134,19 @@ describe('EmpezarPruebaLocal (planes libres D2-4)', () => {
     },
   )
 
+  // Codex D2 código r1 #3: una compra de «Tu plan» sin terminar (otro aparato) frena la prueba; se relee el progreso para que el alta
+  // enseñe esa compra con «Retomar el pago», y la llave se conserva.
+  it('🔴 HYBRID_ACTIVATION_PENDING → su mensaje, el asistente relee el progreso y se conserva la llave', async () => {
+    vi.mocked(setupService.startLocalTrial).mockRejectedValue(
+      errorHttp(409, 'HYBRID_ACTIVATION_PENDING', 'Tienes una compra sin confirmar. Retoma el mismo intento antes de terminar.'),
+    )
+    const props = abrir()
+    fireEvent.click(boton())
+    await waitFor(() => expect(props.onAltaCambio).toHaveBeenCalledTimes(1))
+    expect(screen.getByText('Tienes una compra sin confirmar. Retoma el mismo intento antes de terminar.')).toBeInTheDocument()
+    expect(data.has('avq_prueba_local_v1:org_1')).toBe(true)
+  })
+
   it('un 409 que se resuelve solo (cobro en curso): su mensaje, el botón vuelve y se conserva la llave', async () => {
     vi.mocked(setupService.startLocalTrial).mockRejectedValue(errorHttp(409, 'COBRO_EN_CURSO', 'Hay un cobro en curso.'))
     abrir()

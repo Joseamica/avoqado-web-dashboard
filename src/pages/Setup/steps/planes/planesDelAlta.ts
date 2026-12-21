@@ -31,6 +31,10 @@ export type ResultadoDelAlta = {
   comparar: PlanDeComparacion[]
   /** El progreso y una oferta ya leída son de versiones distintas: se releen las tres y, mientras, nada nuevo (r1 #7, r2 #4). */
   desfase: boolean
+  /** La v2 que cobra se leyó: sus tarjetas y sus columnas mandan, aunque no quede ningún plan de pago (Codex D2 código r1 #6). */
+  activa: boolean
+  /** La oferta (o la de la liga) no se pudo leer: el alta lo dice con «Reintentar», nunca como «no hay planes nuevos» (r1 #5). */
+  sinLectura: boolean
 }
 
 /**
@@ -44,13 +48,23 @@ export function planesDelAlta(args: {
   liga: string | null
   listos: boolean
 }): ResultadoDelAlta {
-  const vacio: ResultadoDelAlta = { nuevos: [], orden: [], deLaLiga: null, ligaMuerta: false, comparar: [], desfase: false }
+  const vacio: ResultadoDelAlta = {
+    nuevos: [],
+    orden: [],
+    deLaLiga: null,
+    ligaMuerta: false,
+    comparar: [],
+    desfase: false,
+    activa: false,
+    sinLectura: false,
+  }
   if (!args.listos || args.versionQueCobra == null) return vacio
   const otraVersion = (o: OfertaDePlanes | null) => {
     const leida = servidor(o)
     return !!leida && leida.offerVersion != null && leida.offerVersion !== args.versionQueCobra
   }
   if (otraVersion(args.global) || (args.liga && otraVersion(args.conLiga))) return { ...vacio, desfase: true }
+  if (args.global.estado === 'sinDato' || (args.liga && args.conLiga?.estado === 'sinDato')) return { ...vacio, sinLectura: true }
   const global = planesQueCobran(args.global, args.versionQueCobra)
   if (!global) return vacio
   // Con liga, la lista con ella manda en cuanto llega (de la misma versión); mientras, la global, sin aviso ni «Para ti».
@@ -72,5 +86,7 @@ export function planesDelAlta(args: {
     ligaMuerta: !!conLiga && !deLaLiga,
     comparar: tarjetas.map(p => ({ id: p.id, nombre: p.displayName, features: p.features, usuarios: p.usuarios })),
     desfase: false,
+    activa: true,
+    sinLectura: false,
   }
 }

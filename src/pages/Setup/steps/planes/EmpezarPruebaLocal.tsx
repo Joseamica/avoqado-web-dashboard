@@ -46,7 +46,14 @@ function olvidarIntento(organizationId: string) {
 /** La oferta cambió mientras la pantalla estaba abierta (Codex D2 plan r1 #9): se releen el progreso y las ofertas. */
 const OFERTA_CAMBIADA = ['PLAN_FUERA_DE_VENTA', 'PLAN_SIN_PRUEBA_LOCAL', 'PLANES_LIBRES_APAGADO']
 /** El alta cambió (otra pestaña la terminó o la cobró): el asistente decide la pantalla con lo que diga el SERVIDOR (r2 #6). */
-const ALTA_CAMBIADA = ['ONBOARDING_ALREADY_COMPLETED', 'PLAN_YA_ACTIVO', 'ONBOARDING_YA_PAGADA', 'PLAN_ACTIVATION_IN_PROGRESS']
+// Codex D2 código r1 #3: con una compra de «Tu plan» sin terminar (`HYBRID_ACTIVATION_PENDING`), releer enseña esa compra para retomarla.
+const ALTA_CAMBIADA = [
+  'ONBOARDING_ALREADY_COMPLETED',
+  'PLAN_YA_ACTIVO',
+  'ONBOARDING_YA_PAGADA',
+  'PLAN_ACTIVATION_IN_PROGRESS',
+  'HYBRID_ACTIVATION_PENDING',
+]
 
 function leerError(error: unknown): { code?: string; message?: string } {
   const data = (error as { response?: { data?: { code?: string; message?: string } } })?.response?.data

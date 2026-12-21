@@ -67,6 +67,15 @@ vi.mock('@/pages/Settings/Billing/plan/seguimientoDeCompra', () => ({
   CompraAbiertaDeTuPlan: ({ venueId }: { venueId: string }) => <div data-testid="compra-abierta">{venueId}</div>,
 }))
 
+// La comparación tiene sus propias pruebas: aquí sólo qué columnas le llegan.
+const comparacion = vi.hoisted(() => ({ planes: 'sin-pintar' as unknown }))
+vi.mock('@/components/billing/PlanComparison', () => ({
+  PlanComparison: (props: { planes?: unknown }) => {
+    comparacion.planes = props.planes
+    return null
+  },
+}))
+
 import { OfferStep } from '../steps/OfferStep'
 import type { PlanQuote } from '../launchOffer.types'
 
@@ -142,6 +151,7 @@ beforeEach(() => {
   ofertas.global = ofertaV(2, [BASICO, PRO, PREMIUM, DIARIO])
   ofertas.conLiga = { estado: 'cargando' }
   compra.props = null
+  comparacion.planes = 'sin-pintar'
   startLocalTrial.mockReset().mockResolvedValue({ yaExistia: false, prueba: {} })
   onRefreshProgress.mockReset().mockResolvedValue(undefined)
   onFreePlan.mockReset().mockResolvedValue(true)
@@ -243,5 +253,56 @@ describe('planes libres D2: «Elige tu plan» con los planes nuevos', () => {
     expect(onRefreshProgress).toHaveBeenCalledTimes(1)
     await userEvent.click(reintentar)
     await waitFor(() => expect(onRefreshProgress).toHaveBeenCalledTimes(2))
+  })
+
+  // Codex D2 código r1 #5: la liga se queda con el plan elegido aunque después falle una lectura de la oferta.
+  it('🔴 elegido el plan de la liga, una lectura fallida no le quita la liga a la ventana abierta', async () => {
+    const user = userEvent.setup()
+    liga.valor = 'liga_123456'
+    ofertas.conLiga = ofertaV(2, [BASICO, OCULTO, PRO, PREMIUM])
+    const { rerender } = pintar()
+    await user.click(within(tarjeta('OCULTO')!).getByRole('button', { name: 'Elegir Socio' }))
+    const ventana = await screen.findByRole('dialog')
+    ofertas.conLiga = { estado: 'sinDato' }
+    ofertas.global = { estado: 'sinDato' }
+    rerender(
+      <OfferStep
+        organizationId="org_1"
+        venueId="venue_1"
+        launchOffer={null}
+        planQuote={QUOTE}
+        onActivated={vi.fn()}
+        onFinish={vi.fn()}
+        onRefreshProgress={onRefreshProgress}
+        onFreePlan={onFreePlan}
+        planesLibresListos
+      />,
+    )
+    await user.click(within(ventana).getByRole('button', { name: 'Empezar mi prueba gratis' }))
+    await waitFor(() => expect(startLocalTrial).toHaveBeenCalledTimes(1))
+    expect(startLocalTrial.mock.calls[0][1]).toMatchObject({ planId: 'OCULTO', ligaToken: 'liga_123456' })
+  })
+
+  it('🔴 la oferta que no se pudo leer lo dice con «Reintentar» (no enseña Pro y Premium como si fueran todos)', async () => {
+    ofertas.global = { estado: 'sinDato' }
+    pintar()
+    expect(screen.getByText('No pudimos cargar los planes.')).toBeInTheDocument()
+    expect(tarjeta('PRO')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Comparar todo lo que incluye cada plan' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(onRefreshProgress).toHaveBeenCalledTimes(1))
+  })
+
+  // Codex D2 código r1 #6: con la v2 leída mandan sus columnas; sin ningún plan de pago no hay nada que comparar.
+  it('🔴 «Comparar» lleva las columnas de la v2 y, sin planes de pago, no se ofrece', async () => {
+    pintar()
+    await userEvent.click(screen.getByRole('button', { name: 'Comparar todo lo que incluye cada plan' }))
+    expect((comparacion.planes as { id: string }[]).map(p => p.id)).toEqual(['BASICO_2', 'PRO', 'PREMIUM', 'DIARIO'])
+  })
+
+  it('sin ningún plan de pago en la v2, «Comparar» no se ofrece', () => {
+    ofertas.global = ofertaV(2, [])
+    pintar()
+    expect(screen.queryByRole('button', { name: 'Comparar todo lo que incluye cada plan' })).toBeNull()
   })
 })

@@ -530,6 +530,7 @@
     "trialNoCharge": "Tu prueba de {{plan}} termina el {{date}}; no se cobrará nada.",
     "trialNoCard": "Tu prueba de {{plan}} termina el {{date}}. Para seguir con {{plan}}, pon tu tarjeta en «Tu plan»; si no, sigues en Gratis.",
     "trialCardUnknown": "Tu prueba de {{plan}} termina el {{date}}. Revisa en «Tu plan» qué tarjeta se cobrará ese día; si no hay ninguna, tu negocio sigue en Gratis.",
-    "localTrial": "Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada solo."
+    "localTrial": "Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada solo.",
+    "localTrialWithCard": "Tu prueba de {{plan}} termina el {{date}}; ese día se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan»."
   }
 }

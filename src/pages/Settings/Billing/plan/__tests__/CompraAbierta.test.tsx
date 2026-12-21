@@ -35,6 +35,15 @@ function pinta() {
   )
 }
 
+function pintaEnElAlta(alTerminar: () => void) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <CompraAbiertaDeTuPlan venueId="venue" alTerminar={alTerminar} />
+    </QueryClientProvider>,
+  )
+}
+
 describe('CompraAbiertaDeTuPlan (D3b)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -183,5 +192,39 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
     expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toBeInTheDocument()
     expect(screen.getByText('Tienes una compra de Básico esperando el pago.')).toBeInTheDocument()
+  })
+
+  // Codex D2 código r1 #2: en el alta, una compra pagada en otro aparato que se está activando se vuelve a leer sola; al terminar, el alta
+  // relee su progreso UNA vez y pasa a «Todo listo» sin que la dueña recargue.
+  it('🔴 en el alta, la compra que se activa se vuelve a leer sola y al terminar avisa UNA vez', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(hybridBilling.current)
+        .mockResolvedValueOnce(compra('PAID') as never)
+        .mockResolvedValue(compra('COMPLETED') as never)
+      const alTerminar = vi.fn()
+      pintaEnElAlta(alTerminar)
+      expect(await screen.findByText('Tu compra de Básico ya se pagó; se está activando.')).toBeInTheDocument()
+      expect(alTerminar).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(5_000)
+      await waitFor(() => expect(alTerminar).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(alTerminar).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('en «Tu plan» (sin el alta) no se vuelve a leer sola', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAID') as never)
+      pinta()
+      expect(await screen.findByText('Tu compra de Básico ya se pagó; se está activando.')).toBeInTheDocument()
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(hybridBilling.current).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

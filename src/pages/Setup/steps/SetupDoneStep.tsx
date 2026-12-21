@@ -35,7 +35,8 @@ interface SetupDoneStepProps {
    * Planes libres D2-4 (Codex D2 plan r2 #2 y #8): la prueba sin tarjeta de un plan nuevo, como la dice el SERVIDOR en el progreso (el plan
    * que de verdad concedió, también tras recargar). Termina sin cobro y deja 3 días para pagar.
    */
-  pruebaLocal?: { planName: string; endsAt: string } | null
+  /** `cobraAlTerminar`: ya dejó una tarjeta para cobrar al terminar (Codex D2 código r1 #7); el texto no dice «no se cobra». */
+  pruebaLocal?: { planName: string; endsAt: string; cobraAlTerminar?: boolean } | null
 }
 
 export function SetupDoneStep({
@@ -84,12 +85,19 @@ export function SetupDoneStep({
         </p>
       ) : pruebaLocal && fechaLocal ? (
         <p className="text-sm" data-testid="done-local-trial">
-          {t('done.localTrial', {
-            defaultValue:
-              'Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada solo.',
-            plan: pruebaLocal.planName,
-            date: fechaLocal,
-          })}
+          {pruebaLocal.cobraAlTerminar
+            ? t('done.localTrialWithCard', {
+                defaultValue:
+                  'Tu prueba de {{plan}} termina el {{date}}; ese día se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».',
+                plan: pruebaLocal.planName,
+                date: fechaLocal,
+              })
+            : t('done.localTrial', {
+                defaultValue:
+                  'Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada solo.',
+                plan: pruebaLocal.planName,
+                date: fechaLocal,
+              })}
         </p>
       ) : sinTarjeta && fecha ? (
         // 🔴 b2-r9 #7: el orden es el de «Tu plan» y los recordatorios. Primero «no habrá cobro» (una cancelación programada

@@ -323,7 +323,7 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             noHabraCobro={modalidadDirecta?.noHabraCobro ?? planActivation?.noHabraCobro ?? undefined}
             planName={nombreDelPlan(modalidadDirecta?.tier ?? planGuardado?.tier)}
             // Planes libres D2 (r2 #2): la prueba local que concedió el SERVIDOR, también tras recargar.
-            pruebaLocal={(progress?.pruebaLocal as { planName: string; endsAt: string } | undefined) ?? null}
+            pruebaLocal={(progress?.pruebaLocal as { planName: string; endsAt: string; cobraAlTerminar?: boolean } | undefined) ?? null}
             pruebaTerminada={
               pruebaTerminada ??
               (planGuardado?.pruebaSinTarjetaTerminada === true
