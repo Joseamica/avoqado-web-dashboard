@@ -115,7 +115,8 @@ export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
   const pagada = esPagada(abierta.status)
   return (
     <div className="space-y-2 rounded-2xl border border-input p-4 text-sm" data-tour="tu-plan-compra-abierta">
-      <p>{pagada ? t('tuPlan.d3b.abierta.activando', { lista }) : t('tuPlan.d3b.abierta.espera', { lista })}</p>
+      {/* Codex d3b r3 #2: retomada, lo dice su seguimiento (que sabe si ya se pagó); el encabezado no lo contradice. */}
+      {!pagoDeEsta && <p>{pagada ? t('tuPlan.d3b.abierta.activando', { lista }) : t('tuPlan.d3b.abierta.espera', { lista })}</p>}
       {!pagada && !pagoDeEsta && (
         <Button
           size="sm"
@@ -131,7 +132,7 @@ export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
           {t('tuPlan.d3b.enCurso.retomar')}
         </Button>
       )}
-      {retomar.isError && (
+      {retomar.isError && retomar.variables === abierta.id && (
         <p role="alert" className="text-destructive">
           {serverMessage(retomar.error, t('tuPlan.d3b.errorGeneral'))}
         </p>

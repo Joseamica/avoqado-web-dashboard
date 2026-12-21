@@ -1,8 +1,8 @@
 // Planes libres D3b (T3, plan B2–B4 «D3b · plan fino»): quitar la tarjeta y «Paga 12 meses» con la tarjeta ya guardada (vía APUNTE).
 // Las dos mandan la identidad y la revisión que vio la DUEÑA: si algo cambió (otra pestaña, el cobro empezó), el SERVIDOR contesta 409
 // con su texto, se dice aquí y se relee. No se repiten solas (una repetición contestaría 409 sobre un cambio que sí se hizo).
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertDialog,
@@ -13,8 +13,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { DowngradeReconcileDialog } from '@/components/billing/DowngradeReconcileDialog'
 import { LoadingButton } from '@/components/ui/loading-button'
 import { useToast } from '@/hooks/use-toast'
+import { getDowngradePreview } from '@/services/features.service'
 import { planesLibres } from '@/services/planesLibres.service'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -51,10 +53,27 @@ export function CambioDeLaTarjetaDialog({
   const client = useQueryClient()
   const enVuelo = useRef(false)
   const refrescar = () => Promise.all([...REFRESH, 'hybrid-current'].map(key => client.invalidateQueries({ queryKey: [key, venueId] })))
+  const quitar = cambio?.tipo === 'QUITAR'
+  // Codex d3b r3 #1 (plan D3, «Pasar a Gratis»): sin la tarjeta el plan termina y pasa a Gratis; si sobran personas, la dueña elige
+  // quién se queda (el mismo `downgrade-preview` sin plan). La elección vale sólo para ESTA apertura del diálogo.
+  const quienSeQueda = useQuery({
+    queryKey: ['plan-quien-se-queda', venueId, 'GRATIS'],
+    queryFn: () => getDowngradePreview(venueId),
+    enabled: quitar,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  })
+  const [elegidos, setElegidos] = useState<{ para: CambioDeLaTarjeta; keep?: string[] } | null>(null)
+  const eleccion = elegidos && elegidos.para === cambio ? elegidos : null
   const enviar = useMutation({
-    mutationFn: async (c: CambioDeLaTarjeta) =>
+    mutationFn: async ({ c, keep }: { c: CambioDeLaTarjeta; keep?: string[] }) =>
       c.tipo === 'QUITAR'
-        ? planesLibres.quitarTarjeta(venueId, { obligacionId: c.obligacionId, revision: c.revision })
+        ? planesLibres.quitarTarjeta(venueId, {
+            obligacionId: c.obligacionId,
+            revision: c.revision,
+            ...(keep?.length ? { keepStaffVenueIds: keep } : {}),
+          })
         : planesLibres.cambiarIntervalo(venueId, { intervalo: 'YEARLY', apunteId: c.apunteId, revision: c.revision }),
     onSettled: () => {
       enVuelo.current = false
@@ -69,20 +88,34 @@ export function CambioDeLaTarjetaDialog({
     // Candado síncrono: el segundo toque no llega al SERVIDOR.
     if (!cambio || enVuelo.current) return
     enVuelo.current = true
-    enviar.mutate(cambio, {
-      onSuccess: resultado => {
-        // `quitada: false` (ya se había cobrado): no es un error, pero no pasó lo que pidió; se dice y no se cierra.
-        if ('quitada' in resultado && resultado.quitada === false) return
-        toast({ title: resultado.mensaje ?? t('tuPlan.d3b.listo') })
-        cerrar()
+    enviar.mutate(
+      { c: cambio, keep: eleccion?.keep },
+      {
+        onSuccess: resultado => {
+          // `quitada: false` (ya se había cobrado): no es un error, pero no pasó lo que pidió; se dice y no se cierra.
+          if ('quitada' in resultado && resultado.quitada === false) return
+          toast({ title: resultado.mensaje ?? t('tuPlan.d3b.listo') })
+          cerrar()
+        },
       },
-    })
+    )
   }
   const money = (cents: number) =>
     new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(cents / 100)
   const fecha = (value: string | null) => (value ? formatDate(value) : null)
 
   if (!cambio) return null
+  if (quitar && quienSeQueda.data?.required && !eleccion)
+    return (
+      <DowngradeReconcileDialog
+        open
+        onClose={cerrar}
+        preview={quienSeQueda.data}
+        confirmLabel={t('tuPlan.d3b.compra.seguir')}
+        onConfirm={keep => setElegidos({ para: cambio, keep })}
+        onSkip={() => setElegidos({ para: cambio })}
+      />
+    )
   const titulo =
     cambio.tipo === 'QUITAR'
       ? cambio.ultimos4
@@ -118,13 +151,19 @@ export function CambioDeLaTarjetaDialog({
             {aviso}
           </p>
         )}
+        {quitar && quienSeQueda.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {serverMessage(quienSeQueda.error, t('tuPlan.d3b.errorGeneral'))}
+          </p>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={enviar.isPending}>{t(aviso ? 'tuPlan.d3b.cerrar' : 'tuPlan.d3b.cancelar')}</AlertDialogCancel>
           {!aviso && (
             <LoadingButton
               variant={cambio.tipo === 'QUITAR' ? 'destructive' : 'default'}
               isLoading={enviar.isPending}
-              disabled={enviar.isPending}
+              // Hasta saber si hay que elegir quién se queda, no se quita.
+              disabled={enviar.isPending || (quitar && quienSeQueda.isPending)}
               onClick={confirmar}
             >
               {cambio.tipo === 'QUITAR' ? t('tuPlan.d3b.quitar.confirmar') : t('tuPlan.d3b.anual.confirmar')}

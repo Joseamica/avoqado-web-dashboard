@@ -186,6 +186,26 @@ describe('TarjetaDelPlan (D3b)', () => {
     expect(screen.queryByText('No pudimos revisar si tu tarjeta quedó guardada.')).not.toBeInTheDocument()
   })
 
+  it('Codex d3b r3 #3: si la tarjeta queda a medias y se cierra el formulario, «Tu plan» la revisa sin recargar', async () => {
+    vi.mocked(planesLibres.confirmarTarjeta).mockRejectedValue({ message: 'Network Error' })
+    let r!: ReturnType<typeof useTarjetaPendiente>
+    function Pagina() {
+      r = useTarjetaPendiente('venue', true)
+      return <TarjetaEnDuda {...r} />
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Pagina />
+      </QueryClientProvider>,
+    )
+    expect(planesLibres.confirmarTarjeta).not.toHaveBeenCalled()
+    // El formulario guardó su SetupIntent y no supo si quedó; la dueña lo cierra.
+    saveTarjetaPendiente('venue', { setupIntentId: 'seti_777' })
+    await act(async () => r.buscar())
+    expect(await screen.findByText('No pudimos revisar si tu tarjeta quedó guardada.')).toBeInTheDocument()
+    expect(planesLibres.confirmarTarjeta).toHaveBeenCalledWith('venue', 'seti_777')
+  })
+
   it('🔴 al volver con una tarjeta a medias le pregunta al SERVIDOR una vez y borra el intento', async () => {
     saveTarjetaPendiente('venue', { setupIntentId: 'seti_999' })
     const client = new QueryClient()

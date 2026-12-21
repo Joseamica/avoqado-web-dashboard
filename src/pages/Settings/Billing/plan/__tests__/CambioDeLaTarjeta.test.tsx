@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDowngradePreview } from '@/services/features.service'
 import { planesLibres } from '@/services/planesLibres.service'
 import { type CambioDeLaTarjeta, CambioDeLaTarjetaDialog } from '../CambioDeLaTarjeta'
 
@@ -22,6 +23,17 @@ const toast = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }))
 vi.mock('@/services/planesLibres.service', () => ({ planesLibres: { quitarTarjeta: vi.fn(), cambiarIntervalo: vi.fn() } }))
+vi.mock('@/services/features.service', () => ({ getDowngradePreview: vi.fn() }))
+vi.mock('@/components/billing/DowngradeReconcileDialog', () => ({
+  DowngradeReconcileDialog: ({ onConfirm, onSkip }: { onConfirm: (keep: string[]) => void; onSkip?: () => void }) => (
+    <div>
+      <p>quién se queda</p>
+      <button onClick={() => onConfirm(['sv-owner', 'sv-1'])}>quedarse con dos</button>
+      <button onClick={onSkip}>sin elegir</button>
+    </div>
+  ),
+}))
+const LIBRE = { required: false, cap: 2, currentActive: 2, keepMax: 2, staff: [] }
 
 const QUITAR: CambioDeLaTarjeta = {
   tipo: 'QUITAR',
@@ -56,6 +68,27 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     vi.clearAllMocks()
     vi.mocked(planesLibres.quitarTarjeta).mockResolvedValue({ mensaje: 'Quitamos tu tarjeta', quitada: true })
     vi.mocked(planesLibres.cambiarIntervalo).mockResolvedValue({ mensaje: 'Pasaste a 12 meses' })
+    vi.mocked(getDowngradePreview).mockResolvedValue(LIBRE as never)
+  })
+
+  it('🔴 Codex d3b r3 #1: con más personas de las que caben en Gratis, primero «quién se queda» y la baja manda esa elección', async () => {
+    vi.mocked(getDowngradePreview).mockResolvedValue({ ...LIBRE, required: true, currentActive: 5 } as never)
+    abrir(QUITAR)
+    await userEvent.click(await screen.findByRole('button', { name: 'quedarse con dos' }))
+    expect(getDowngradePreview).toHaveBeenCalledWith('venue')
+    const boton = await screen.findByRole('button', { name: 'Quitar tarjeta' })
+    await userEvent.click(boton)
+    expect(planesLibres.quitarTarjeta).toHaveBeenCalledWith('venue', {
+      obligacionId: 'ap1',
+      revision: 3,
+      keepStaffVenueIds: ['sv-owner', 'sv-1'],
+    })
+  })
+
+  it('«Paga 12 meses» no pregunta quién se queda', async () => {
+    abrir(ANUAL)
+    await screen.findByRole('button', { name: 'Cambiar a 12 meses' })
+    expect(getDowngradePreview).not.toHaveBeenCalled()
   })
 
   it('quitar dice qué pasa, manda la obligación y la revisión, y un doble toque es una sola baja', async () => {
@@ -65,6 +98,8 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     expect(screen.getByText('Quitar la tarjeta ••4242')).toBeInTheDocument()
     expect(screen.getByText('Ya no se cobrará Básico el 2027-01-15. Sigues con Básico hasta ese día.')).toBeInTheDocument()
     const boton = screen.getByRole('button', { name: 'Quitar tarjeta' })
+    // Hasta saber si hay que elegir quién se queda, no se puede quitar.
+    await waitFor(() => expect(boton).toBeEnabled())
     await userEvent.click(boton)
     await userEvent.click(boton)
     expect(planesLibres.quitarTarjeta).toHaveBeenCalledTimes(1)

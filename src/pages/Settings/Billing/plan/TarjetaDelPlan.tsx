@@ -73,24 +73,33 @@ export function useTarjetaPendiente(venueId: string, activo: boolean) {
         setRevisando(false)
       })
   }
-  useEffect(() => {
+  const buscar = () => {
     const pendiente = activo ? readTarjetaPendiente(venueId) : null
     if (!pendiente || revisada.current === pendiente.setupIntentId) return
     revisada.current = pendiente.setupIntentId
     revisar(pendiente.setupIntentId)
-    // revisar cambia de identidad en cada render; la revisión automática es una por SetupIntent.
+  }
+  useEffect(() => {
+    buscar()
+    // buscar cambia de identidad en cada render; la revisión automática es una por SetupIntent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueId, activo])
   return {
     enDuda: enDuda !== null,
     revisando,
+    /** Codex d3b r3 #3: al cerrar el formulario con su tarjeta a medias, «Tu plan» la revisa sin esperar a recargar. */
+    buscar,
     revisar: () => {
       if (enDuda) revisar(enDuda)
     },
   }
 }
 
-export function TarjetaEnDuda({ enDuda, revisando, revisar }: ReturnType<typeof useTarjetaPendiente>) {
+export function TarjetaEnDuda({
+  enDuda,
+  revisando,
+  revisar,
+}: Pick<ReturnType<typeof useTarjetaPendiente>, 'enDuda' | 'revisando' | 'revisar'>) {
   const { t } = useTranslation('billing')
   if (!enDuda) return null
   return (

@@ -139,4 +139,18 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     await screen.findByText('Tienes una compra de Básico esperando el pago.')
     expect(readHybridAttempt('venue')).toEqual({ id: 'q1', clientKey: 'llave-12345' })
   })
+
+  it('Codex d3b r3 #2: retomada y ya pagada, el recuadro no sigue diciendo «esperando el pago»', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('PAID') as never)
+    pinta()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    await waitFor(() => expect(screen.queryByText('Tienes una compra de Básico esperando el pago.')).not.toBeInTheDocument())
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
 })

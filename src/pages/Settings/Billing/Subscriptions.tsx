@@ -596,7 +596,7 @@ export default function Subscriptions() {
         ) : modo === 'LIBRES' && plan.data && grid.data && planTier.escalera && oferta.estado === 'servidor' && oferta.planes ? (
           <>
             {canManage && <CompraAbiertaDeTuPlan venueId={venueId} />}
-            <TarjetaEnDuda {...tarjetaPendiente} />
+            {canManage && <TarjetaEnDuda {...tarjetaPendiente} />}
             <TuPlanLibre
               plan={plan.data}
               grid={grid.data}
@@ -607,7 +607,14 @@ export default function Subscriptions() {
               onAccion={abrirAccion}
             />
             <ComprarPlan venueId={venueId} plan={comprar} onClose={() => setComprar(null)} />
-            <TarjetaDelPlan venueId={venueId} plan={tarjeta} onClose={() => setTarjeta(null)} />
+            <TarjetaDelPlan
+              venueId={venueId}
+              plan={tarjeta}
+              onClose={() => {
+                setTarjeta(null)
+                tarjetaPendiente.buscar()
+              }}
+            />
             <CambioDeLaTarjetaDialog venueId={venueId} cambio={cambio} onClose={() => setCambio(null)} />
             <PagarAhora venueId={venueId} deuda={deuda} onClose={() => setDeuda(null)} />
           </>
