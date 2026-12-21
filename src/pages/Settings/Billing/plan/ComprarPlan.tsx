@@ -221,7 +221,7 @@ function VentanaDeCompra({
       <Dialog open onOpenChange={open => !open && cerrar()}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{t('tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
+            <DialogTitle>{t(onPagada ? 'tuPlan.d3b.compra.tituloAlta' : 'tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
           </DialogHeader>
           <p role="alert" className="text-sm text-destructive">
             {serverMessage(actual.error, t('tuPlan.d3b.errorGeneral'))}
@@ -241,7 +241,7 @@ function VentanaDeCompra({
       <Dialog open onOpenChange={open => !open && cerrar()}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{t('tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
+            <DialogTitle>{t(onPagada ? 'tuPlan.d3b.compra.tituloAlta' : 'tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
             <DialogDescription>
               {t('tuPlan.d3b.abierta.activando', { lista: abierta.quote.lines.map(l => l.name).join(', ') })}
             </DialogDescription>
@@ -334,7 +334,7 @@ function VentanaDeCompra({
     <Dialog open onOpenChange={open => !open && cerrar()}>
       <DialogContent className="sm:max-w-lg" data-tour="tu-plan-comprar">
         <DialogHeader>
-          <DialogTitle>{t('tuPlan.d3b.compra.titulo', { plan: nombre })}</DialogTitle>
+          <DialogTitle>{t(onPagada ? 'tuPlan.d3b.compra.tituloAlta' : 'tuPlan.d3b.compra.titulo', { plan: nombre })}</DialogTitle>
           <DialogDescription>
             {pago
               ? textoDelSeguimiento(seguimiento, nombre)

@@ -110,7 +110,7 @@ export function SetupDoneStep({
                   })
                 : t('done.localTrial', {
                     defaultValue:
-                      'Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada solo.',
+                      'Tu prueba de {{plan}} termina el {{date}}. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada en automático.',
                     plan: pruebaLocal.planName,
                     date: fechaLocal,
                   })}

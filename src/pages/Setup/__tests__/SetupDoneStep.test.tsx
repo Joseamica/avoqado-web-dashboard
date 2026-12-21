@@ -182,7 +182,7 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
     )
     expect(
       screen.getByText(
-        'Tu prueba de Básico termina el 19 de enero. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada solo.',
+        'Tu prueba de Básico termina el 19 de enero. Después tienes 3 días para pagar; si no, tu negocio pasa a Gratis. No se te cobra nada en automático.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByTestId('done-trial')).not.toBeInTheDocument()
@@ -202,7 +202,7 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
         'Tu prueba de Básico termina el 19 de enero; ese día se cobrará la tarjeta que guardaste. Puedes quitarla en «Tu plan».',
       ),
     ).toBeInTheDocument()
-    expect(screen.queryByText(/No se te cobra nada solo/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No se te cobra nada en automático/)).not.toBeInTheDocument()
   })
 
   it('🔴 con el cobro otro día, dice los dos días', () => {
@@ -221,7 +221,7 @@ describe('SetupDoneStep — modalidad REAL de la prueba', () => {
 
   it('sin un cobro en pie (null), el texto de siempre', () => {
     render(<SetupDoneStep onFinish={() => {}} pruebaLocal={{ planName: 'Básico', endsAt: '2027-01-20T03:00:00.000Z', cobraEl: null }} />)
-    expect(screen.getByText(/No se te cobra nada solo/)).toBeInTheDocument()
+    expect(screen.getByText(/No se te cobra nada en automático/)).toBeInTheDocument()
   })
 
   // Codex D2 código r3 #2: con la tarjeta que dejó y su cobro en curso, fallido o en revisión, no se dice «no se te cobra nada solo».

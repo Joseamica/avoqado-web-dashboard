@@ -372,6 +372,12 @@ describe('ComprarPlan (D3b)', () => {
       expect(planesLibres.cotizar).toHaveBeenCalledWith('venue', { planId: 'BASICO_2', intervalo: 'MONTHLY', ligaToken: 'tok_liga_123' })
     })
 
+    it('en el alta, la ventana dice «Contratar», no «Cambiar a» (todavía no tiene plan; full-testing D2, 21-dic)', async () => {
+      abrirEnElAlta({ onPagada: vi.fn(async () => true) })
+      expect(await screen.findByRole('heading', { name: `Contratar ${PLAN.planName}` })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /^Cambiar a/ })).not.toBeInTheDocument()
+    })
+
     it('🔴 r1 #2: cuando quedó pagada llama onPagada UNA vez', async () => {
       const onPagada = vi.fn(async () => true)
       abrirEnElAlta({ onPagada })

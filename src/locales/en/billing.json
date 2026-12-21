@@ -970,6 +970,7 @@
       },
       "compra": {
         "titulo": "Switch to {{plan}}",
+        "tituloAlta": "Subscribe to {{plan}}",
         "seguir": "Continue",
         "dejarTitulo": "Some of your features aren't included in {{plan}}",
         "dejaras": "You'll lose: {{lista}}",

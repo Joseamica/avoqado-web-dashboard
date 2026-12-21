@@ -970,6 +970,7 @@
       },
       "compra": {
         "titulo": "Cambiar a {{plan}}",
+        "tituloAlta": "Contratar {{plan}}",
         "seguir": "Seguir",
         "dejarTitulo": "Algunas de tus funciones no vienen en {{plan}}",
         "dejaras": "Dejarás: {{lista}}",
