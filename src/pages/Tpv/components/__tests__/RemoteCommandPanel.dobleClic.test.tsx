@@ -14,6 +14,7 @@ import { TpvCommandType } from '@/types/tpv-commands'
 import { RemoteCommandPanel } from '../RemoteCommandPanel'
 
 let envios: string[] = []
+let cliente: QueryClient
 
 vi.mock('@/hooks/use-access', () => ({
   useAccess: () => ({ can: () => true, canAny: () => true, canAll: () => true }),
@@ -35,9 +36,9 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }) }))
 
 function renderPanel() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={cliente}>
       <RemoteCommandPanel
         terminalId="device-1"
         terminalName="Caja"
@@ -64,7 +65,12 @@ describe('Ventana de confirmar · el segundo clic mientras se desvanece no repit
       return new Proxy(estilo, { get: (o, k) => (k === 'animationName' ? animacion() : Reflect.get(o, k)) })
     })
   })
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(async () => {
+    // Ninguna prueba termina con una orden en vuelo: si su respuesta llegaba ya sin página, React tronaba con
+    // «window is not defined» y tumbaba el CI al azar (hz:a221c0c8:D2).
+    await waitFor(() => expect(cliente.isMutating()).toBe(0))
+    vi.restoreAllMocks()
+  })
 
   it('🔴 «Ejecutar»: dos clics, una orden', async () => {
     renderPanel()
