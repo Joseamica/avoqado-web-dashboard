@@ -298,10 +298,11 @@ export default function ShortSetupWizard({ organizationId }: ShortSetupWizardPro
             onPruebaTerminada={setPruebaTerminada}
             onFinish={() => void terminar()}
             // Devuelve la PROMESA: «Volver a comprobar» se queda apagado hasta que el progreso llega (Codex R12).
-            // `cancelRefetch: false`: releer mientras otra relectura va en camino se espera a ESA respuesta; con el valor de fábrica la
-            // cancelaba y una respuesta lenta (más que la vuelta de 5 s del recuadro de la compra) nunca llegaba (Codex D2 código r5 #3, r7 #3).
-            onRefreshProgress={async () => {
-              await refetch({ cancelRefetch: false })
+            // Por defecto, una lectura NUEVA: se llama después de escribir (la prueba, el cobro), y una que salió antes no decide (Codex
+            // D2 código r8 #2). Sólo el sondeo del recuadro de la compra (`esperarLaQueVa`) se espera a la que va en camino: cancelarla
+            // cada 5 s dejaba sin llegar una respuesta lenta (Codex D2 código r5 #3, r7 #3).
+            onRefreshProgress={async opciones => {
+              await refetch({ cancelRefetch: !opciones?.esperarLaQueVa })
             }}
             activacionEnCurso={estadoDelCobro === 'IN_PROGRESS' && !altaTerminada}
             onFreePlan={plan => guardarYAvanzar(() => setupService.saveStep(organizationId, BACKEND_STEP_BY_ID.offer, { plan }), 'done')}

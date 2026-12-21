@@ -149,8 +149,11 @@ export interface OfferStepProps {
   onActivated: (result: ActivatePlanResult, plan: NonNullable<SetupData['plan']>) => void
   /** «Entrar a Avoqado» cuando ya había plan activo: termina el alta sin cobrar de nuevo. */
   onFinish: () => void
-  /** Vuelve a pedir el progreso (la oferta pudo agotarse o cambiar mientras se capturaba). */
-  onRefreshProgress: () => void | Promise<void>
+  /**
+   * Vuelve a pedir el progreso (la oferta pudo agotarse o cambiar mientras se capturaba). Lectura nueva, salvo `esperarLaQueVa`: un
+   * sondeo que no escribió nada se espera a la lectura que ya va en camino.
+   */
+  onRefreshProgress: (opciones?: { esperarLaQueVa?: boolean }) => void | Promise<void>
   /**
    * Cierra el paso con un plan que NO se cobra aquí: la compra híbrida («Ver ofertas y funciones»), cuyos
    * contratos dan el acceso. Gratis ya no se ofrece en el alta.
@@ -1252,7 +1255,11 @@ export function OfferStep({
           </div>
         )}
         {compraAbierta && venueId && (
-          <CompraAbiertaDeTuPlan venueId={venueId} alTerminar={() => void onRefreshProgress()} compraDelAlta={compraDelAlta?.id} />
+          <CompraAbiertaDeTuPlan
+            venueId={venueId}
+            alTerminar={() => void onRefreshProgress({ esperarLaQueVa: true })}
+            compraDelAlta={compraDelAlta?.id}
+          />
         )}
 
         {(alta.desfase && desfaseSinArreglo) || alta.sinLectura ? (
