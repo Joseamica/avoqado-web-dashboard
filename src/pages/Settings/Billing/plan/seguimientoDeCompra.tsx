@@ -1,7 +1,7 @@
 // Planes libres D3b: lo que pasa con una compra ya aceptada (T4 «Comprar» y T5 «Pagar ahora»): cobrada, activándose o esperando el
 // pago en la página de Stripe. Se relee cada 10 s hasta que termina; al terminar se borra la compra guardada (`hybridIntent`).
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { safePaymentUrl } from '@/components/billing/HybridCheckout'
 import { Button } from '@/components/ui/button'
@@ -76,7 +76,12 @@ export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
   const { t } = useTranslation('billing')
   const actual = useQuery({ queryKey: ['hybrid-current', venueId], queryFn: () => hybridBilling.current(venueId), retry: false })
   const [pago, setPago] = useState<HybridPayment | null>(null)
-  const retomar = useMutation({ mutationFn: (id: string) => hybridBilling.resume(venueId, id), onSuccess: setPago })
+  const enVuelo = useRef(false)
+  const retomar = useMutation({
+    mutationFn: (id: string) => hybridBilling.resume(venueId, id),
+    onSuccess: setPago,
+    onSettled: () => (enVuelo.current = false),
+  })
   const seguimiento = useSeguimientoDeCompra(venueId, pago, () => void actual.refetch())
   const texto = useTextoDelSeguimiento()
   const abierta = actual.data && !NO_ABIERTA.includes(actual.data.status) ? actual.data : null
@@ -90,7 +95,12 @@ export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
         <Button
           size="sm"
           disabled={retomar.isPending}
-          onClick={() => retomar.mutate(abierta.id)}
+          onClick={() => {
+            // Candado síncrono: el segundo toque no llega al SERVIDOR.
+            if (enVuelo.current) return
+            enVuelo.current = true
+            retomar.mutate(abierta.id)
+          }}
           data-tour="tu-plan-compra-abierta-retomar"
         >
           {t('tuPlan.d3b.enCurso.retomar')}

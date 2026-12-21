@@ -1,6 +1,6 @@
 // Planes libres D3b (T4): comprar un plan desde «Tu plan». Quién se queda, lo que se deja, la cotización, y «Pagar» que guarda la compra
 // ANTES de aceptarla: un doble toque o una recarga dan la misma compra; un precio que cambió pide confirmar otra vez.
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -278,6 +278,21 @@ describe('ComprarPlan (D3b)', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
       expect(await screen.findByText('Listo: ya tienes Pro.')).toBeInTheDocument()
       expect(screen.queryByText(/Básico/)).not.toBeInTheDocument()
+    })
+
+    it('🔴 dos toques en el mismo instante en «Retomar el pago» o «Cancelarla» mandan UNA petición', async () => {
+      vi.mocked(hybridBilling.current).mockResolvedValue(ABIERTA as never)
+      vi.mocked(hybridBilling.resume).mockReturnValue(new Promise(() => {}))
+      abrir()
+      const retomar = await screen.findByRole('button', { name: 'Retomar el pago' })
+      const cancelar = screen.getByRole('button', { name: 'Cancelarla' })
+      fireEvent.click(retomar)
+      fireEvent.click(retomar)
+      fireEvent.click(cancelar)
+      await waitFor(() => expect(hybridBilling.resume).toHaveBeenCalled())
+      await new Promise(r => setTimeout(r, 30))
+      expect(hybridBilling.resume).toHaveBeenCalledTimes(1)
+      expect(hybridBilling.cancel).not.toHaveBeenCalled()
     })
 
     it('si no se pudo leer la compra abierta: lo dice con «Reintentar» y no cotiza a ciegas', async () => {

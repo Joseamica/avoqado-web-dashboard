@@ -1,6 +1,6 @@
 // Planes libres D3b (Codex d3b r1 #4): una compra que espera su pago se ve en «Tu plan» al volver, con «Retomar el pago» (la página de
 // Stripe de ESA compra); una ya pagada dice que se está activando; lo que no espera nada no pinta nada.
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -60,6 +60,18 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retomar el pago' }))
     expect(hybridBilling.resume).toHaveBeenCalledWith('venue', 'q1')
     expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toHaveAttribute('href', 'https://invoice.stripe.com/i/q1')
+  })
+
+  it('🔴 dos toques en el mismo instante en «Retomar el pago» mandan UNA petición', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockReturnValue(new Promise(() => {}))
+    pinta()
+    const boton = await screen.findByRole('button', { name: 'Retomar el pago' })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    await waitFor(() => expect(hybridBilling.resume).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 30))
+    expect(hybridBilling.resume).toHaveBeenCalledTimes(1)
   })
 
   it('una ya pagada dice que se está activando, sin botón de pago', async () => {

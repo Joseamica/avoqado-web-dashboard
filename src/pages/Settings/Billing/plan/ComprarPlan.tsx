@@ -227,8 +227,11 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
               isLoading={cancelarAbierta.isPending}
               disabled={cancelarAbierta.isPending || retomar.isPending}
               onClick={() => {
+                // Candado síncrono, compartido con «Retomar»: el segundo toque no llega al SERVIDOR.
+                if (enVuelo.current) return
+                enVuelo.current = true
                 setError(null)
-                cancelarAbierta.mutate(abierta.id)
+                cancelarAbierta.mutate(abierta.id, { onSettled: () => (enVuelo.current = false) })
               }}
               data-tour="tu-plan-comprar-cancelar-abierta"
             >
@@ -238,8 +241,13 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
               isLoading={retomar.isPending}
               disabled={retomar.isPending || cancelarAbierta.isPending}
               onClick={() => {
+                if (enVuelo.current) return
+                enVuelo.current = true
                 setError(null)
-                retomar.mutate({ id: abierta.id, nombre: abierta.quote.lines.map(l => l.name).join(', ') })
+                retomar.mutate(
+                  { id: abierta.id, nombre: abierta.quote.lines.map(l => l.name).join(', ') },
+                  { onSettled: () => (enVuelo.current = false) },
+                )
               }}
               data-tour="tu-plan-comprar-retomar"
             >
