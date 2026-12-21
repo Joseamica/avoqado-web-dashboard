@@ -38,7 +38,7 @@ import { CambioDeLaTarjetaDialog, type CambioDeLaTarjeta } from './plan/CambioDe
 import { ComprarPlan, type PlanAComprar } from './plan/ComprarPlan'
 import { PagarAhora, type DeudaDelPlan } from './plan/PagarAhora'
 import { CompraAbiertaDeTuPlan } from './plan/seguimientoDeCompra'
-import { TarjetaDelPlan, useTarjetaPendiente, type PlanDeLaTarjeta } from './plan/TarjetaDelPlan'
+import { TarjetaDelPlan, TarjetaEnDuda, useTarjetaPendiente, type PlanDeLaTarjeta } from './plan/TarjetaDelPlan'
 import { TuPlanLibre, type AccionDeTuPlan } from './plan/TuPlanLibre'
 import { modoDeTuPlan, type ModoDeTuPlan } from './plan/modoDeTuPlan'
 import { dependencyIssue, serverCode, serverMessage, usePlanOperations } from './plan/usePlanOperations'
@@ -149,7 +149,7 @@ export default function Subscriptions() {
   // generación sube cada vez que se cierran los diálogos, así que tampoco sigue si después vuelve la misma página.
   const modoRef = useRef(modo)
   // D3b: una tarjeta que quedó a medias (la página se cerró entre Stripe y el SERVIDOR) se revisa al entrar.
-  useTarjetaPendiente(venueId, modo === 'LIBRES' && canManage)
+  const tarjetaPendiente = useTarjetaPendiente(venueId, modo === 'LIBRES' && canManage)
   modoRef.current = modo
   const generacion = useRef(0)
   const foto = () => `${generacion.current}:${modoRef.current}`
@@ -596,6 +596,7 @@ export default function Subscriptions() {
         ) : modo === 'LIBRES' && plan.data && grid.data && planTier.escalera && oferta.estado === 'servidor' && oferta.planes ? (
           <>
             {canManage && <CompraAbiertaDeTuPlan venueId={venueId} />}
+            <TarjetaEnDuda {...tarjetaPendiente} />
             <TuPlanLibre
               plan={plan.data}
               grid={grid.data}

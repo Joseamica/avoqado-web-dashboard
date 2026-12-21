@@ -1,17 +1,19 @@
 // Planes libres D3b: lo que pasa con una compra ya aceptada (T4 «Comprar» y T5 «Pagar ahora»): cobrada, activándose o esperando el
 // pago en la página de Stripe. Se relee cada 10 s hasta que termina; al terminar se borra la compra guardada (`hybridIntent`).
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { safePaymentUrl } from '@/components/billing/HybridCheckout'
 import { Button } from '@/components/ui/button'
-import { clearHybridAttempt } from '@/lib/hybridIntent'
+import { clearHybridAttempt, readHybridAttempt } from '@/lib/hybridIntent'
 import { hybridBilling, type HybridPayment } from '@/services/hybridBilling.service'
-import { serverMessage } from './usePlanOperations'
+import { esConflicto, REFRESH, serverMessage } from './usePlanOperations'
 
 const TERMINADA = ['COMPLETED', 'CANCELLED', 'EXPIRED']
 const SIN_COBRO = ['CANCELLED', 'EXPIRED']
 const PAGADA = ['PAID', 'DELIVERING']
+/** Ya se cobró y se está activando: no se retoma ni se cancela (el SERVIDOR lo rechazaría). */
+export const esPagada = (status: string) => PAGADA.includes(status) || status === 'ACTIVATION_PENDING'
 /** Lo que ya no espera nada de la dueña: una cotización suelta o una compra terminada. */
 export const NO_ABIERTA = ['QUOTED', ...TERMINADA]
 
@@ -54,7 +56,8 @@ export function useTextoDelSeguimiento() {
             : t('tuPlan.d3b.compra.registrada')
 }
 
-export function EnlaceDePago({ url, dataTour }: { url: string; dataTour: string }) {
+/** `nota`: qué pasa después de pagar. Por default, el seguimiento de una compra; una factura no se sigue sola (Codex d3b r2 #5). */
+export function EnlaceDePago({ url, dataTour, nota = 'tuPlan.d3b.compra.seActualiza' }: { url: string; dataTour: string; nota?: string }) {
   const { t } = useTranslation('billing')
   return (
     <div className="space-y-2 text-sm">
@@ -63,7 +66,7 @@ export function EnlaceDePago({ url, dataTour }: { url: string; dataTour: string 
           {t('tuPlan.d3b.compra.abrirPago')}
         </a>
       </Button>
-      <p className="text-muted-foreground">{t('tuPlan.d3b.compra.seActualiza')}</p>
+      <p className="text-muted-foreground">{t(nota)}</p>
     </div>
   )
 }
@@ -74,24 +77,46 @@ export function EnlaceDePago({ url, dataTour }: { url: string; dataTour: string 
  */
 export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
   const { t } = useTranslation('billing')
+  const client = useQueryClient()
   const actual = useQuery({ queryKey: ['hybrid-current', venueId], queryFn: () => hybridBilling.current(venueId), retry: false })
   const [pago, setPago] = useState<HybridPayment | null>(null)
   const enVuelo = useRef(false)
   const retomar = useMutation({
     mutationFn: (id: string) => hybridBilling.resume(venueId, id),
     onSuccess: setPago,
+    onError: failure => {
+      if (esConflicto(failure))
+        void Promise.all([...REFRESH, 'hybrid-current'].map(key => client.invalidateQueries({ queryKey: [key, venueId] })))
+    },
     onSettled: () => (enVuelo.current = false),
   })
-  const seguimiento = useSeguimientoDeCompra(venueId, pago, () => void actual.refetch())
-  const texto = useTextoDelSeguimiento()
   const abierta = actual.data && !NO_ABIERTA.includes(actual.data.status) ? actual.data : null
+  // Codex d3b r2 #2: lo retomado vale sólo para ESA compra; si termina y aparece otra, el recuadro es de la otra.
+  const pagoDeEsta = pago && pago.purchaseId === abierta?.id ? pago : null
+  const seguimiento = useSeguimientoDeCompra(venueId, pagoDeEsta, () => {
+    setPago(null)
+    void actual.refetch()
+  })
+  const texto = useTextoDelSeguimiento()
+  // Codex d3b r2 #4: la compra guardada en el navegador que ya no es la abierta (se pagó o se canceló estando fuera) se revisa una vez y,
+  // si terminó, se borra.
+  const guardada = readHybridAttempt(venueId)
+  const vieja = useQuery({
+    queryKey: ['hybrid-purchase', venueId, guardada?.id],
+    queryFn: () => hybridBilling.purchase(venueId, guardada!.id),
+    enabled: !!guardada && actual.isSuccess && actual.data?.id !== guardada.id,
+    retry: false,
+  })
+  useEffect(() => {
+    if (vieja.data && TERMINADA.includes(vieja.data.status)) clearHybridAttempt(venueId, vieja.data.id)
+  }, [vieja.data, venueId])
   if (!abierta) return null
   const lista = abierta.quote.lines.map(l => l.name).join(', ')
-  const pagada = PAGADA.includes(abierta.status) || abierta.status === 'ACTIVATION_PENDING'
+  const pagada = esPagada(abierta.status)
   return (
     <div className="space-y-2 rounded-2xl border border-input p-4 text-sm" data-tour="tu-plan-compra-abierta">
       <p>{pagada ? t('tuPlan.d3b.abierta.activando', { lista }) : t('tuPlan.d3b.abierta.espera', { lista })}</p>
-      {!pagada && !pago && (
+      {!pagada && !pagoDeEsta && (
         <Button
           size="sm"
           disabled={retomar.isPending}
@@ -111,8 +136,8 @@ export function CompraAbiertaDeTuPlan({ venueId }: { venueId: string }) {
           {serverMessage(retomar.error, t('tuPlan.d3b.errorGeneral'))}
         </p>
       )}
-      {pago && !seguimiento.urlDePago && <p className="text-muted-foreground">{texto(seguimiento, lista)}</p>}
-      {pago && seguimiento.urlDePago && <EnlaceDePago url={seguimiento.urlDePago} dataTour="tu-plan-compra-abierta-pagar" />}
+      {pagoDeEsta && !seguimiento.urlDePago && <p className="text-muted-foreground">{texto(seguimiento, lista)}</p>}
+      {pagoDeEsta && seguimiento.urlDePago && <EnlaceDePago url={seguimiento.urlDePago} dataTour="tu-plan-compra-abierta-pagar" />}
     </div>
   )
 }

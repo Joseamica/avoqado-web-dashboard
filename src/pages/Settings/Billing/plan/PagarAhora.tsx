@@ -11,11 +11,10 @@ import { LoadingButton } from '@/components/ui/loading-button'
 import { clearPagoAhora, readPagoAhora, saveHybridAttempt, savePagoAhora } from '@/lib/hybridIntent'
 import type { HybridPayment } from '@/services/hybridBilling.service'
 import { planesLibres } from '@/services/planesLibres.service'
-import { getIntlLocale } from '@/utils/i18n-locale'
 import { EnlaceDePago, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
 import { esConflicto, REFRESH, serverCode, serverMessage } from './usePlanOperations'
 
-export type DeudaDelPlan = { planName: string; importeCents: number | null }
+export type DeudaDelPlan = { planName: string }
 
 /** Lo que el SERVIDOR ya cerró: la llave guardada no sirve para otro intento. */
 const TERMINADO = ['SIN_COBRO_PENDIENTE', 'INTENTO_TERMINADO', 'HYBRID_KEY_REUSED', 'PURCHASE_ALREADY_COMPLETED', 'FUERA_DE_PLAZO']
@@ -23,7 +22,7 @@ const TERMINADO = ['SIN_COBRO_PENDIENTE', 'INTENTO_TERMINADO', 'HYBRID_KEY_REUSE
 class SinAlmacenamiento extends Error {}
 
 export function PagarAhora({ venueId, deuda, onClose }: { venueId: string; deuda: DeudaDelPlan | null; onClose: () => void }) {
-  const { t, i18n } = useTranslation('billing')
+  const { t } = useTranslation('billing')
   const client = useQueryClient()
   const enVuelo = useRef(false)
   const [factura, setFactura] = useState<string | null>(null)
@@ -90,8 +89,6 @@ export function PagarAhora({ venueId, deuda, onClose }: { venueId: string; deuda
   }
 
   if (!deuda) return null
-  const money = (cents: number) =>
-    new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' }).format(cents / 100)
   const error =
     errorLocal ??
     (pagar.isError
@@ -111,12 +108,10 @@ export function PagarAhora({ venueId, deuda, onClose }: { venueId: string; deuda
               ? textoDelSeguimiento(seguimiento, deuda.planName)
               : factura !== null
                 ? t('tuPlan.d3b.pagarAhora.factura')
-                : typeof deuda.importeCents === 'number'
-                  ? t('tuPlan.d3b.pagarAhora.conImporte', { amount: money(deuda.importeCents), plan: deuda.planName })
-                  : t('tuPlan.d3b.pagarAhora.sinImporte', { plan: deuda.planName })}
+                : t('tuPlan.d3b.pagarAhora.sinImporte', { plan: deuda.planName })}
           </DialogDescription>
         </DialogHeader>
-        {factura && <EnlaceDePago url={factura} dataTour="tu-plan-pagar-ahora-factura" />}
+        {factura && <EnlaceDePago url={factura} dataTour="tu-plan-pagar-ahora-factura" nota="tuPlan.d3b.pagarAhora.facturaNota" />}
         {pago && seguimiento.urlDePago && <EnlaceDePago url={seguimiento.urlDePago} dataTour="tu-plan-pagar-ahora-abrir-pago" />}
         {error && (
           <p role="alert" className="text-sm text-destructive">

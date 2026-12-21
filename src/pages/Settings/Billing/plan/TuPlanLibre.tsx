@@ -158,7 +158,7 @@ export function TuPlanLibre({
         return doce.via === 'GUARDAR' ? { tipo: 'TARJETA', plan: anual } : { tipo: 'COMPRAR', plan: anual }
       }
       case 'PAGAR_AHORA':
-        return { tipo: 'PAGAR_AHORA', deuda: { planName: ob?.planName ?? nombre, importeCents: ob?.importeCents ?? null } }
+        return { tipo: 'PAGAR_AHORA', deuda: { planName: ob?.planName ?? nombre } }
       case 'SUBE_A':
         return subeA ? { tipo: 'COMPRAR', plan: { planId: subeA.planId, planName: subeA.planName, intervalo } } : null
       default:

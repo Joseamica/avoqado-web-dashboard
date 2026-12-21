@@ -1,12 +1,12 @@
 // Planes libres D3b (T2): la tarjeta del plan. Antes de pedirla dice cuánto y cuándo; el SetupIntent se guarda ANTES de Stripe; un
 // toque es una sola tarjeta; una recarga a media tarjeta le pregunta al SERVIDOR; Stripe que no carga deja un error legible.
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readTarjetaPendiente, saveTarjetaPendiente } from '@/lib/hybridIntent'
 import { planesLibres } from '@/services/planesLibres.service'
-import { TarjetaDelPlan, useTarjetaPendiente } from '../TarjetaDelPlan'
+import { TarjetaDelPlan, TarjetaEnDuda, useTarjetaPendiente } from '../TarjetaDelPlan'
 
 vi.mock('react-i18next', async () => {
   const { default: es } = await import('@/locales/es/billing.json')
@@ -162,6 +162,28 @@ describe('TarjetaDelPlan (D3b)', () => {
     stripe.carga.falla = false
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('button', { name: 'Guardar tarjeta' })).toBeInTheDocument()
+  })
+
+  it('🔴 si al volver no se pudo revisar la tarjeta a medias, «Tu plan» lo dice con «Volver a revisar» (el MISMO SetupIntent)', async () => {
+    saveTarjetaPendiente('venue', { setupIntentId: 'seti_999' })
+    vi.mocked(planesLibres.confirmarTarjeta).mockRejectedValueOnce({ message: 'Network Error' }).mockResolvedValueOnce({ aplicada: true })
+    function Pagina() {
+      return <TarjetaEnDuda {...useTarjetaPendiente('venue', true)} />
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Pagina />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('No pudimos revisar si tu tarjeta quedó guardada.')).toBeInTheDocument()
+    expect(readTarjetaPendiente('venue')).toEqual({ setupIntentId: 'seti_999' })
+    const boton = screen.getByRole('button', { name: 'Volver a revisar' })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    await waitFor(() => expect(readTarjetaPendiente('venue')).toBeNull())
+    expect(planesLibres.confirmarTarjeta).toHaveBeenCalledTimes(2)
+    expect(planesLibres.confirmarTarjeta).toHaveBeenNthCalledWith(2, 'venue', 'seti_999')
+    expect(screen.queryByText('No pudimos revisar si tu tarjeta quedó guardada.')).not.toBeInTheDocument()
   })
 
   it('🔴 al volver con una tarjeta a medias le pregunta al SERVIDOR una vez y borra el intento', async () => {

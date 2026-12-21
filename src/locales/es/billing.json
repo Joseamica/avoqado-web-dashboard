@@ -948,7 +948,8 @@
         "lista": "Tu tarjeta quedó guardada",
         "stripeNoCarga": "No pudimos cargar el formulario de la tarjeta. Revisa tu conexión y vuelve a intentarlo.",
         "enDuda": "No supimos si tu tarjeta quedó guardada. Toca «Volver a revisar»; si tampoco responde, lo revisamos solos cuando vuelvas a entrar.",
-        "revisar": "Volver a revisar"
+        "revisar": "Volver a revisar",
+        "sinRevisar": "No pudimos revisar si tu tarjeta quedó guardada."
       },
       "listo": "Listo",
       "cancelar": "Cancelar",
@@ -989,10 +990,10 @@
       },
       "pagarAhora": {
         "titulo": "Pagar ahora",
-        "conImporte": "Pagarás lo pendiente de {{plan}}: hasta {{amount}}.",
-        "sinImporte": "Pagarás lo que quedó pendiente de {{plan}}.",
+        "sinImporte": "Pagarás lo que quedó pendiente de {{plan}}. Stripe te enseña el importe exacto antes de pagar.",
         "factura": "Tu factura está lista en la página segura de Stripe.",
-        "confirmar": "Pagar ahora"
+        "confirmar": "Pagar ahora",
+        "facturaNota": "Cuando la pagues, cierra esta ventana: «Tu plan» se vuelve a leer."
       },
       "botones": {
         "PAGAR_CON_TARJETA": "Pagar con tarjeta",

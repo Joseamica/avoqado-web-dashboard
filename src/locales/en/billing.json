@@ -948,7 +948,8 @@
         "lista": "Your card was saved",
         "stripeNoCarga": "We couldn't load the card form. Check your connection and try again.",
         "enDuda": "We couldn't confirm whether your card was saved. Tap «Check again»; if it still doesn't answer, we'll check on our own next time you come in.",
-        "revisar": "Check again"
+        "revisar": "Check again",
+        "sinRevisar": "We couldn't check whether your card was saved."
       },
       "listo": "Done",
       "cancelar": "Cancel",
@@ -989,10 +990,10 @@
       },
       "pagarAhora": {
         "titulo": "Pay now",
-        "conImporte": "You'll pay what's pending for {{plan}}: up to {{amount}}.",
-        "sinImporte": "You'll pay what's pending for {{plan}}.",
+        "sinImporte": "You'll pay what's pending for {{plan}}. Stripe shows you the exact amount before you pay.",
         "factura": "Your invoice is ready on Stripe's secure page.",
-        "confirmar": "Pay now"
+        "confirmar": "Pay now",
+        "facturaNota": "Once you've paid it, close this window: «Your plan» reloads."
       },
       "botones": {
         "PAGAR_CON_TARJETA": "Pay by card",

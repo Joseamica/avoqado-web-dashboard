@@ -26,7 +26,7 @@ vi.mock('@/components/billing/HybridCheckout', () => ({
   safePaymentUrl: (value?: string | null) => (value?.startsWith('https://invoice.stripe.com/') ? value : null),
 }))
 
-const DEUDA = { planName: 'Básico', importeCents: 57884 }
+const DEUDA = { planName: 'Básico' }
 
 function abrir() {
   render(
@@ -58,9 +58,16 @@ describe('PagarAhora (D3b)', () => {
       return { tipo: 'FACTURA', url: 'https://invoice.stripe.com/i/abc' }
     })
     abrir()
-    expect(screen.getByText('Pagarás lo pendiente de Básico: hasta $578.84.')).toBeInTheDocument()
+    // Codex d3b r2 #3: ningún importe antes del toque (el exacto lo enseña Stripe antes de pagar).
+    expect(
+      screen.getByText('Pagarás lo que quedó pendiente de Básico. Stripe te enseña el importe exacto antes de pagar.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
     expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toHaveAttribute('href', 'https://invoice.stripe.com/i/abc')
+    // Codex d3b r2 #5: la factura no se sigue sola; no promete lo que no hace.
+    expect(screen.queryByText('Cuando pagues, esta pantalla se actualiza sola.')).not.toBeInTheDocument()
+    expect(screen.getByText('Cuando la pagues, cierra esta ventana: «Tu plan» se vuelve a leer.')).toBeInTheDocument()
     expect(guardadaAlPedir).toEqual({ clientKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,120}$/) })
     expect(readPagoAhora('venue')).toBeNull()
   })

@@ -3,6 +3,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { readHybridAttempt, saveHybridAttempt } from '@/lib/hybridIntent'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hybridBilling } from '@/services/hybridBilling.service'
 import { CompraAbiertaDeTuPlan } from '../seguimientoDeCompra'
@@ -23,17 +24,30 @@ vi.mock('@/components/billing/HybridCheckout', () => ({
   safePaymentUrl: (value?: string | null) => (value?.startsWith('https://invoice.stripe.com/') ? value : null),
 }))
 
-const compra = (status: string) => ({ id: 'q1', status, quote: { lines: [{ name: 'Básico' }] } })
+const compra = (status: string, id = 'q1', name = 'Básico') => ({ id, status, quote: { lines: [{ name }] } })
+let client: QueryClient
 function pinta() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <CompraAbiertaDeTuPlan venueId="venue" />
     </QueryClientProvider>,
   )
 }
 
 describe('CompraAbiertaDeTuPlan (D3b)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    const data = new Map<string, string>()
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => data.set(key, value),
+        removeItem: (key: string) => data.delete(key),
+      },
+    })
+  })
 
   it('sin compra abierta, o con una cotización suelta, no pinta nada', async () => {
     vi.mocked(hybridBilling.current).mockResolvedValue(null)
@@ -79,5 +93,50 @@ describe('CompraAbiertaDeTuPlan (D3b)', () => {
     pinta()
     expect(await screen.findByText('Tu compra de Básico ya se pagó; se está activando.')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('🔴 si la compra retomada termina y aparece OTRA esperando su pago, el recuadro es de la nueva (no arrastra la anterior)', async () => {
+    vi.mocked(hybridBilling.current)
+      .mockResolvedValueOnce(compra('PAYMENT_PENDING') as never)
+      .mockResolvedValue(compra('PAYMENT_PENDING', 'q2', 'Pro') as never)
+    vi.mocked(hybridBilling.resume).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('CANCELLED') as never)
+    pinta()
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    expect(await screen.findByText('Tienes una compra de Pro esperando el pago.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retomar el pago' })).toBeInTheDocument()
+    expect(screen.queryByText(/se canceló o venció/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('un 409 al retomar vuelve a leer «Tu plan»', async () => {
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    vi.mocked(hybridBilling.resume).mockRejectedValue({ response: { status: 409, data: { code: 'X', message: 'Esa compra ya cambió' } } })
+    pinta()
+    const releer = vi.spyOn(client, 'invalidateQueries')
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esa compra ya cambió')
+    expect(releer).toHaveBeenCalledWith({ queryKey: ['venuePlan', 'venue'] })
+  })
+
+  it('🔴 lo guardado de una compra que ya terminó (se pagó estando fuera) se borra al volver', async () => {
+    saveHybridAttempt('venue', { id: 'q-vieja', clientKey: 'llave-12345' })
+    vi.mocked(hybridBilling.current).mockResolvedValue(null)
+    vi.mocked(hybridBilling.purchase).mockResolvedValue(compra('COMPLETED', 'q-vieja') as never)
+    pinta()
+    await waitFor(() => expect(readHybridAttempt('venue')).toBeNull())
+    expect(hybridBilling.purchase).toHaveBeenCalledWith('venue', 'q-vieja')
+  })
+
+  it('lo guardado de la compra que sigue esperando su pago NO se borra', async () => {
+    saveHybridAttempt('venue', { id: 'q1', clientKey: 'llave-12345' })
+    vi.mocked(hybridBilling.current).mockResolvedValue(compra('PAYMENT_PENDING') as never)
+    pinta()
+    await screen.findByText('Tienes una compra de Básico esperando el pago.')
+    expect(readHybridAttempt('venue')).toEqual({ id: 'q1', clientKey: 'llave-12345' })
   })
 })

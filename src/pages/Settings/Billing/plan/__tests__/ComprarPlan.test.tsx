@@ -185,6 +185,27 @@ describe('ComprarPlan (D3b)', () => {
     expect(planesLibres.aceptar).toHaveBeenCalledTimes(1)
   })
 
+  it('🔴 cerrar mientras carga y abrir otro plan: la cotización vieja que llega tarde no se pinta bajo el plan nuevo', async () => {
+    let soltarBasico!: (v: unknown) => void
+    vi.mocked(planesLibres.cotizar)
+      .mockReturnValueOnce(new Promise(r => (soltarBasico = r)) as never)
+      .mockResolvedValueOnce(cotizacion({ id: 'compra-pro', dueNow: '999.00' }) as never)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const pinta = (plan: typeof PLAN | null) => (
+      <QueryClientProvider client={client}>
+        <ComprarPlan venueId="venue" plan={plan} onClose={vi.fn()} />
+      </QueryClientProvider>
+    )
+    const vista = render(pinta(PLAN))
+    await waitFor(() => expect(planesLibres.cotizar).toHaveBeenCalledTimes(1))
+    vista.rerender(pinta(null))
+    vista.rerender(pinta({ planId: 'PRO', planName: 'Pro', intervalo: 'MONTHLY' }))
+    expect(await screen.findByText('Hoy se cobra $999.00')).toBeInTheDocument()
+    await act(async () => soltarBasico(cotizacion({ id: 'compra-basico', dueNow: '578.84' })))
+    expect(screen.getByText('Hoy se cobra $999.00')).toBeInTheDocument()
+    expect(screen.queryByText('Hoy se cobra $578.84')).not.toBeInTheDocument()
+  })
+
   it('un 409 de la cotización dice su texto', async () => {
     vi.mocked(planesLibres.cotizar).mockRejectedValue({
       response: { status: 409, data: { code: 'PLAN_PAGADO_VIGENTE', message: 'Ya tienes pagado Pro hasta el 15 de enero' } },
@@ -293,6 +314,15 @@ describe('ComprarPlan (D3b)', () => {
       await new Promise(r => setTimeout(r, 30))
       expect(hybridBilling.resume).toHaveBeenCalledTimes(1)
       expect(hybridBilling.cancel).not.toHaveBeenCalled()
+    })
+
+    it('🔴 una compra ya pagada que se está activando no ofrece «Cancelarla» ni «Retomar», y no cotiza otra', async () => {
+      vi.mocked(hybridBilling.current).mockResolvedValue({ ...ABIERTA, status: 'PAID' } as never)
+      abrir()
+      expect(await screen.findByText('Tu compra de Pro ya se pagó; se está activando.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Cancelarla' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Retomar el pago' })).not.toBeInTheDocument()
+      expect(planesLibres.cotizar).not.toHaveBeenCalled()
     })
 
     it('si no se pudo leer la compra abierta: lo dice con «Reintentar» y no cotiza a ciegas', async () => {

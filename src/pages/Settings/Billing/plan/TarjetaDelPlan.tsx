@@ -37,29 +37,70 @@ function useRefrescarElPlan(venueId: string) {
   return () => Promise.all([...REFRESH, 'hybrid-current'].map(key => client.invalidateQueries({ queryKey: [key, venueId] })))
 }
 
-/** Al entrar con una tarjeta a medias (la página se cerró entre Stripe y el SERVIDOR), le pregunta al SERVIDOR una sola vez. */
+/**
+ * Al entrar con una tarjeta a medias (la página se cerró entre Stripe y el SERVIDOR), le pregunta al SERVIDOR una sola vez. Si esa
+ * pregunta falla, `enDuda` lo dice en «Tu plan» con «Volver a revisar» (Codex d3b r2 #7); el aviso de Stripe la aplica igual.
+ */
 export function useTarjetaPendiente(venueId: string, activo: boolean) {
   const { t } = useTranslation('billing')
   const { toast } = useToast()
   const refrescar = useRefrescarElPlan(venueId)
   const revisada = useRef<string | null>(null)
-  useEffect(() => {
-    const pendiente = activo ? readTarjetaPendiente(venueId) : null
-    if (!pendiente || revisada.current === pendiente.setupIntentId) return
-    revisada.current = pendiente.setupIntentId
+  const [enDuda, setEnDuda] = useState<string | null>(null)
+  const [revisando, setRevisando] = useState(false)
+  const enVuelo = useRef(false)
+  const revisar = (setupIntentId: string) => {
+    // Candado síncrono: el segundo toque no llega al SERVIDOR.
+    if (enVuelo.current) return
+    enVuelo.current = true
+    setRevisando(true)
     planesLibres
-      .confirmarTarjeta(venueId, pendiente.setupIntentId)
+      .confirmarTarjeta(venueId, setupIntentId)
       .then(r => {
-        clearTarjetaPendiente(venueId, pendiente.setupIntentId)
+        clearTarjetaPendiente(venueId, setupIntentId)
+        setEnDuda(null)
         if (r.aplicada) toast({ title: t('tuPlan.d3b.tarjeta.lista') })
         void refrescar()
       })
       .catch(error => {
-        if (serverCode(error) === 'TARJETA_NO_ENCONTRADA') clearTarjetaPendiente(venueId, pendiente.setupIntentId)
+        if (serverCode(error) === 'TARJETA_NO_ENCONTRADA') {
+          clearTarjetaPendiente(venueId, setupIntentId)
+          setEnDuda(null)
+        } else setEnDuda(setupIntentId)
       })
-    // refrescar, t y toast cambian de identidad en cada render; la revisión es una por SetupIntent.
+      .finally(() => {
+        enVuelo.current = false
+        setRevisando(false)
+      })
+  }
+  useEffect(() => {
+    const pendiente = activo ? readTarjetaPendiente(venueId) : null
+    if (!pendiente || revisada.current === pendiente.setupIntentId) return
+    revisada.current = pendiente.setupIntentId
+    revisar(pendiente.setupIntentId)
+    // revisar cambia de identidad en cada render; la revisión automática es una por SetupIntent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venueId, activo])
+  return {
+    enDuda: enDuda !== null,
+    revisando,
+    revisar: () => {
+      if (enDuda) revisar(enDuda)
+    },
+  }
+}
+
+export function TarjetaEnDuda({ enDuda, revisando, revisar }: ReturnType<typeof useTarjetaPendiente>) {
+  const { t } = useTranslation('billing')
+  if (!enDuda) return null
+  return (
+    <div className="space-y-2 rounded-2xl border border-input p-4 text-sm" data-tour="tu-plan-tarjeta-en-duda">
+      <p>{t('tuPlan.d3b.tarjeta.sinRevisar')}</p>
+      <LoadingButton size="sm" isLoading={revisando} disabled={revisando} onClick={revisar} data-tour="tu-plan-tarjeta-en-duda-revisar">
+        {t('tuPlan.d3b.tarjeta.revisar')}
+      </LoadingButton>
+    </div>
+  )
 }
 
 export type PlanDeLaTarjeta = { planId: string; planName: string; intervalo: Intervalo }

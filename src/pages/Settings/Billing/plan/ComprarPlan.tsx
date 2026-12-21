@@ -17,7 +17,7 @@ import { getDowngradePreview } from '@/services/features.service'
 import { hybridBilling, type HybridPayment } from '@/services/hybridBilling.service'
 import { type CotizacionDePlan, type Intervalo, planesLibres } from '@/services/planesLibres.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { EnlaceDePago, NO_ABIERTA, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
+import { EnlaceDePago, esPagada, NO_ABIERTA, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
 import { esConflicto, REFRESH, serverCode, serverMessage } from './usePlanOperations'
 
 export type PlanAComprar = { planId: string; planName: string; intervalo: Intervalo }
@@ -29,10 +29,20 @@ function detallesDe(error: unknown): string[] {
   return Array.isArray(details?.featureCodes) ? details.featureCodes.filter((c): c is string => typeof c === 'string') : []
 }
 
-export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan: PlanAComprar | null; onClose: () => void }) {
+type Props = { venueId: string; plan: PlanAComprar | null; onClose: () => void }
+
+/**
+ * Codex d3b r2 #1: cada vez que se abre un plan es una ventana nueva (`key`). Lo que pidió la anterior (una cotización que llega tarde, una
+ * compra aceptada) muere con ella y nunca se pinta bajo otro plan.
+ */
+export function ComprarPlan({ plan, ...props }: Props) {
+  // Al cerrar (plan null) la ventana se desmonta; de un plan a otro, la `key` la monta de nuevo.
+  return plan ? <VentanaDeCompra key={`${plan.planId}:${plan.intervalo}`} plan={plan} {...props} /> : null
+}
+
+function VentanaDeCompra({ venueId, plan, onClose }: { venueId: string; plan: PlanAComprar; onClose: () => void }) {
   const { t, i18n } = useTranslation('billing')
   const client = useQueryClient()
-  const clave = plan ? `${plan.planId}:${plan.intervalo}` : null
   const [seleccion, setSeleccion] = useState<Seleccion>({})
   const [personasListas, setPersonasListas] = useState(false)
   const [porDejar, setPorDejar] = useState<string[] | null>(null)
@@ -44,18 +54,6 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   const [error, setError] = useState<string | null>(null)
   const enVuelo = useRef(false)
 
-  // Cada plan abierto empieza de cero.
-  useEffect(() => {
-    setSeleccion({})
-    setPersonasListas(false)
-    setPorDejar(null)
-    setCotizacion(null)
-    setPago(null)
-    setNombreRetomada(null)
-    setAviso(null)
-    setError(null)
-  }, [clave])
-
   const refrescar = () => Promise.all([...REFRESH, 'hybrid-current'].map(key => client.invalidateQueries({ queryKey: [key, venueId] })))
   const cerrar = () => {
     void refrescar()
@@ -66,8 +64,7 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
 
   const quienSeQueda = useQuery({
     queryKey: ['plan-quien-se-queda', venueId, plan?.planId, plan?.intervalo],
-    queryFn: () => getDowngradePreview(venueId, { planId: plan!.planId, intervalo: plan!.intervalo }),
-    enabled: !!plan,
+    queryFn: () => getDowngradePreview(venueId, { planId: plan.planId, intervalo: plan.intervalo }),
     retry: false,
     staleTime: 0,
     gcTime: 0,
@@ -76,7 +73,6 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   const actual = useQuery({
     queryKey: ['hybrid-current', venueId],
     queryFn: () => hybridBilling.current(venueId),
-    enabled: !!plan,
     retry: false,
     staleTime: 0,
   })
@@ -107,8 +103,8 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   const cotizar = useMutation({
     mutationFn: (s: Seleccion) =>
       planesLibres.cotizar(venueId, {
-        planId: plan!.planId,
-        intervalo: plan!.intervalo,
+        planId: plan.planId,
+        intervalo: plan.intervalo,
         ...(s.keep ? { keepStaffVenueIds: s.keep } : {}),
         ...(s.drop?.length ? { dropFeatureCodes: s.drop } : {}),
       }),
@@ -134,7 +130,7 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   const sinAbierta = actual.isSuccess && !abierta && !pago
   const requiereElegir = !!preview?.required && !personasListas && sinAbierta
   useEffect(() => {
-    if (plan && sinAbierta && preview && !preview.required && !cotizacion && !cotizar.isPending && !porDejar && !error) cotizarCon({})
+    if (sinAbierta && preview && !preview.required && !cotizacion && !cotizar.isPending && !porDejar && !error) cotizarCon({})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview, plan, sinAbierta])
 
@@ -183,7 +179,6 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   const seguimiento = useSeguimientoDeCompra(venueId, pago, () => void refrescar())
   const textoDelSeguimiento = useTextoDelSeguimiento()
 
-  if (!plan) return null
   const nombre = nombreRetomada ?? plan.planName
 
   // Codex d3b r1 #5: sin saber si hay una compra abierta no se cotiza; si la lectura falló, se dice con «Reintentar».
@@ -201,6 +196,24 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
             <Button variant="outline" onClick={() => void actual.refetch()} data-tour="tu-plan-comprar-reintentar">
               {t('tuPlan.reintentar')}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+
+  // Codex d3b r2 #6: una compra ya pagada sólo se está activando; no se retoma ni se cancela.
+  if (abierta && esPagada(abierta.status))
+    return (
+      <Dialog open onOpenChange={open => !open && cerrar()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t('tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
+            <DialogDescription>
+              {t('tuPlan.d3b.abierta.activando', { lista: abierta.quote.lines.map(l => l.name).join(', ') })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={cerrar}>{t('tuPlan.d3b.cerrar')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

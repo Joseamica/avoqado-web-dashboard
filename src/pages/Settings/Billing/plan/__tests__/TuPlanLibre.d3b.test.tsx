@@ -129,7 +129,7 @@ describe('TuPlanLibre · botones de D3b', () => {
   it('«Pagar ahora» lleva lo que se debe; en la gracia, quitar dice que ya no se intenta', async () => {
     const onAccion = pinta(base({ botones: ['PAGAR_AHORA', 'QUITAR_TARJETA'], obligacion: { ...OB, estado: 'FALLO' } }))
     await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
-    expect(onAccion).toHaveBeenLastCalledWith({ tipo: 'PAGAR_AHORA', deuda: { planName: 'Básico', importeCents: 57884 } })
+    expect(onAccion).toHaveBeenLastCalledWith({ tipo: 'PAGAR_AHORA', deuda: { planName: 'Básico' } })
     await userEvent.click(screen.getByRole('button', { name: 'Quitar tarjeta' }))
     expect(onAccion.mock.lastCall?.[0].cambio.enLaGracia).toBe(true)
   })
