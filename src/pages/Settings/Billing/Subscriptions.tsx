@@ -86,7 +86,7 @@ function aceptacionDelRechazo(value: unknown): Pick<CheckoutVars, 'tier' | 'inte
 export default function Subscriptions() {
   const { t, i18n } = useTranslation('billing')
   const { venueId, venue } = useCurrentVenue()
-  const { can } = useAccess()
+  const { can, isLoading: cargandoPermisos } = useAccess()
   const { staffInfo } = useAuth()
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -560,7 +560,8 @@ export default function Subscriptions() {
   // Every write in flight blocks every write control: quote and downgrade carry no idempotency key.
   const busy = Object.values(ops).some(op => op.isPending)
 
-  if (plan.isLoading || grid.isLoading || modo === 'CARGANDO')
+  // Sin permisos todavía, la consulta del plan está apagada y no «carga»: se pintaba «Gratis» a quien paga (hz:8c238e5b:D2).
+  if (cargandoPermisos || plan.isLoading || grid.isLoading || modo === 'CARGANDO')
     return (
       <div className="p-8">
         <p>{t('loading')}</p>
@@ -661,7 +662,8 @@ export default function Subscriptions() {
                   onToggle={toggle}
                   onPickTier={pick}
                   // Nothing in the selection changes while a write is in flight (D6, 5-nov).
-                  canManage={canManage && !grandfathered && !busy}
+                  // Suspendido: primero se paga; elegir otro plan aquí dejaba la selección sin manera de deshacerla (PlanRow la apaga).
+                  canManage={canManage && !grandfathered && !busy && !(origin.kind === 'CLASSIC' && plan.data?.state === 'suspended')}
                   target={target}
                   preferList={preferList}
                 />
