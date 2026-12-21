@@ -94,13 +94,22 @@ type TraductorDeSubtitulo = (clave: string, opciones?: Record<string, unknown>) 
  * El subtítulo del paso de planes con la versión del editor (A22): sólo cuentan los planes a la venta. Si todos dan los mismos
  * días y piden lo mismo, una sola frase; si todos cobran hoy, «Pagas hoy y entras»; si no, una línea por plan.
  */
-function subtituloDeLaVersion(oferta: NonNullable<PlanQuote['oferta']>, t: TraductorDeSubtitulo, nuevos: PlanNuevo[] = []): string {
-  type Visible = { displayName: string; trialDays: number; requiresCard: boolean }
-  // Planes libres D2 (Codex D2 plan r1 #11): los planes nuevos del alta cuentan igual que Pro y Premium.
+function subtituloDeLaVersion(
+  oferta: NonNullable<PlanQuote['oferta']>,
+  t: TraductorDeSubtitulo,
+  nuevos: PlanNuevo[] = [],
+  orden: string[] = [],
+): string {
+  type Visible = { id: string; displayName: string; trialDays: number; requiresCard: boolean }
+  // Planes libres D2 (Codex D2 plan r1 #11): los planes nuevos del alta cuentan igual que Pro y Premium, en el orden de las tarjetas.
+  const lugar = (id: string) => (orden.includes(id) ? orden.indexOf(id) : orden.length)
   const aLaVenta: Visible[] = [
-    ...(['PRO', 'PREMIUM'] as const).map(tier => oferta.planes[tier]).filter((p): p is NonNullable<typeof p> => !!p && p.onSale),
-    ...nuevos.map(n => ({ displayName: n.displayName, trialDays: n.trialDays ?? 0, requiresCard: n.requiresCard })),
-  ]
+    ...(['PRO', 'PREMIUM'] as const).flatMap(tier => {
+      const p = oferta.planes[tier]
+      return p?.onSale ? [{ ...p, id: tier }] : []
+    }),
+    ...nuevos.map(n => ({ id: n.id, displayName: n.displayName, trialDays: n.trialDays ?? 0, requiresCard: n.requiresCard })),
+  ].sort((a, b) => lugar(a.id) - lugar(b.id))
   if (aLaVenta.length === 0) return ''
   const detalle = (p: Visible, conPlan: boolean) => {
     const clave = p.trialDays <= 0 ? 'PayToday' : p.requiresCard ? 'Trial' : 'TrialNoCard'
@@ -290,7 +299,7 @@ export function OfferStep({
   const compraAbierta = !!compraDelAlta && compraDelAlta.status !== 'COMPLETED'
 
   // A22: con una versión del editor, el subtítulo dice las pruebas de ESA versión (y de los planes nuevos); sin ella, el texto de hoy.
-  const subtituloDePlanes = ofertaDelAlta ? subtituloDeLaVersion(ofertaDelAlta, t, alta.nuevos) : t('plans.subtitle')
+  const subtituloDePlanes = ofertaDelAlta ? subtituloDeLaVersion(ofertaDelAlta, t, alta.nuevos, alta.orden) : t('plans.subtitle')
 
   // «Ignorar la oferta»: lo pone la caída tras un 409 (`caerAEstandar`). Las tarjetas pasan a la prueba
   // de 30 días y el precio normal hay que volver a tocarlo.

@@ -159,6 +159,10 @@ describe('planes libres D2: «Elige tu plan» con los planes nuevos', () => {
     pintar()
     const orden = [...document.querySelectorAll<HTMLElement>('article[data-plan]')].map(a => a.dataset.plan)
     expect(orden).toEqual(['BASICO_2', 'PRO', 'PREMIUM', 'DIARIO'])
+    // El subtítulo, en el mismo orden que las tarjetas (recorrido temprano de D2).
+    expect(
+      screen.getByText('Básico: 30 días gratis, sin tarjeta · Pro: 14 días gratis · Premium: pagas hoy · Diario: pagas hoy'),
+    ).toBeInTheDocument()
   })
 
   it('🔴 un plan con prueba sin tarjeta abre «Empezar mi prueba gratis»; al quedar, relee el progreso (el SERVIDOR ya cerró el alta)', async () => {
