@@ -27,6 +27,17 @@ const auth = {
   isLoading: false,
 }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
+// El dueño trae `role-config:read`: sin él el hook ya no pide los nombres (hz:a221c0c8:D1). Lo demás, como lo da el hook real.
+vi.mock('@/hooks/use-access', async importOriginal => {
+  const real = await importOriginal<typeof import('@/hooks/use-access')>()
+  return {
+    ...real,
+    useAccess: () => {
+      const acceso = real.useAccess()
+      return { ...acceso, can: (p: string) => p === 'role-config:read' || acceso.can(p) }
+    },
+  }
+})
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venue: { type: 'RESTAURANT' }, venueId: 'v-1' }) }))
 vi.mock('@/services/team.service', () => ({ default: { updateTeamMember: vi.fn() } }))

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { useAuth } from '@/context/AuthContext'
+import { useAccess } from './use-access'
 import roleConfigService, {
   getRoleDisplayNameFromConfig,
   getRoleColorFromConfig,
@@ -46,6 +47,10 @@ export function useRoleConfig() {
   // use the first venue the user has access to. This ensures role display
   // names load correctly on /organizations/:orgId/* pages.
   const effectiveVenueId = venueId || user?.venues?.[0]?.id || null
+  // En una sucursal, sólo quien tiene `role-config:read` pide los nombres: los demás se quedan con los de su giro sin un 403 por
+  // pantalla (hz:a221c0c8:D1). En páginas de la organización no hay permisos cargados de sucursal: se piden como antes.
+  const { can } = useAccess()
+  const puedeLeer = !venueId || can('role-config:read')
 
   // Fetch role configs
   const configQuery = useQuery({
@@ -53,11 +58,11 @@ export function useRoleConfig() {
     // Con límite: una lectura que no contesta no deja «Apariencia» en gris para siempre; falla y sale «Reintentar» (Codex r13 #4).
     // 30 s en total, reintentos incluidos (Codex r17 #7).
     queryFn: leerConPlazoTotal(config => roleConfigService.getRoleConfigs(effectiveVenueId!, config)),
-    enabled: !!effectiveVenueId,
+    enabled: !!effectiveVenueId && puedeLeer,
     // Sin `staleTime`: con el default de TanStack los nombres se releen al volver a la pestaña o al abrir otra pantalla. Con 5 min,
     // «Equipo» en otra pestaña seguía diciendo el nombre anterior tras renombrar el puesto (Codex r20 #4, hz:a3cf9914:D25).
     gcTime: 30 * 60 * 1000, // 30 minutes cache
-    // Roles sin `role-config:read` reciben 403 y se quedan con los nombres por defecto: reintentar no cambia eso.
+    // Un 403 (p. ej. en la organización, sin el permiso en la primera sucursal) no se arregla reintentando.
     retry: false,
   })
   const { data: configData, isLoading, error } = configQuery
