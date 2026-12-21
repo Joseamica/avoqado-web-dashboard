@@ -133,7 +133,7 @@ export function PlanRow(props: PlanRowProps) {
                 role="radio"
                 aria-checked={isSelected}
                 // A purchase on its way keeps the plan it was reviewed with (D6, 5-nov).
-                disabled={grandfathered || !canManage || busy}
+                disabled={grandfathered || !canManage || busy || suspended}
                 onClick={() => props.onSelect(tier)}
                 data-tour={`plan-option-${tier.toLowerCase()}`}
                 className={cn(
@@ -255,7 +255,9 @@ export function PlanRow(props: PlanRowProps) {
               )}
             </>
           )}
+          {/* Debiendo no hay «Reanudar»: lo que regresa el plan es pagar. Cancelar sí: Stripe deja de intentar el cobro. */}
           {origin.kind === 'CLASSIC' &&
+            !((suspended || pagoPendiente) && origin.cancelAt) &&
             (origin.cancelAt ? (
               <Button size="sm" disabled={!canManage || busy} onClick={props.onReactivate} data-tour="plan-reactivate">
                 {basic?.kind === 'TRIAL_ENDS_FREE' ? t('plan.basic.stayPro', { pro }) : t('plan.row.resume')}
