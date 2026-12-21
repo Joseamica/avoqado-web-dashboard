@@ -85,7 +85,7 @@ describe('bitácora: tarjeta en línea de pedidos en línea', () => {
 describe('bitácora: pedido para la salida cerrado por el sistema (hz:a5bfc2b4:D1)', () => {
   it('ONLINE_ORDER_CANCELLED_CLASS tiene su texto en español y en inglés', () => {
     const [b, e] = [es, en].map(x => (x as unknown as Bitacora).activityLog.actions)
-    expect(b.ONLINE_ORDER_CANCELLED_CLASS).toBe('Pedido para la salida cancelado: la clase se canceló o la barra no abre a esa hora')
+    expect(b.ONLINE_ORDER_CANCELLED_CLASS).toBe('Pedido para la salida cancelado: ya no tiene esa clase, o la barra no abre a esa hora')
     expect(e.ONLINE_ORDER_CANCELLED_CLASS).toEqual(expect.stringMatching(/\S/))
   })
 })
