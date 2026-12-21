@@ -106,6 +106,16 @@ describe('CambioDeLaTarjetaDialog (D3b)', () => {
     ).toBeInTheDocument()
   })
 
+  it('Codex d3b r5 #1: en la gracia, «quién se queda» no da la fecha del cobro que falló', async () => {
+    vi.mocked(getDowngradePreview).mockResolvedValue({ ...LIBRE, required: true, currentActive: 5 } as never)
+    abrir({ ...QUITAR, enLaGracia: true })
+    expect(
+      await screen.findByText(
+        'Tienes 5 activos. Elige quién se queda; los demás se desactivarán cuando termine tu plan (no se borran: las activas de nuevo en Equipo si vuelves a un plan con más usuarios).',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('🔴 Codex d3b r4 #1: si no se pudo saber quién se queda, no se quita: lo dice con «Reintentar»', async () => {
     vi.mocked(getDowngradePreview)
       .mockRejectedValueOnce({ message: 'Network Error' })

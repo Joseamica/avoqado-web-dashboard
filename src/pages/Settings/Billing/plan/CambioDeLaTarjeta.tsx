@@ -114,9 +114,11 @@ export function CambioDeLaTarjetaDialog({
         confirmLabel={t('tuPlan.d3b.compra.seguir')}
         textos={{
           titulo: t('tuPlan.d3b.quien.titulo', { plan: cambio.gratis, cap: quienSeQueda.data.cap }),
-          cuerpo: fecha(cambio.seCobraEl)
-            ? t('tuPlan.d3b.quien.alQuitarConFecha', { currentActive: quienSeQueda.data.currentActive, date: fecha(cambio.seCobraEl) })
-            : t('tuPlan.d3b.quien.alQuitarSinFecha', { currentActive: quienSeQueda.data.currentActive }),
+          // Codex d3b r5 #1: en la gracia la fecha del cobro que falló no es cuándo termina (igual que la confirmación de abajo).
+          cuerpo:
+            !cambio.enLaGracia && fecha(cambio.seCobraEl)
+              ? t('tuPlan.d3b.quien.alQuitarConFecha', { currentActive: quienSeQueda.data.currentActive, date: fecha(cambio.seCobraEl) })
+              : t('tuPlan.d3b.quien.alQuitarSinFecha', { currentActive: quienSeQueda.data.currentActive }),
         }}
         onConfirm={keep => setElegidos({ para: cambio, keep })}
         onSkip={() => setElegidos({ para: cambio })}
