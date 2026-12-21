@@ -254,9 +254,6 @@ function processRouteFile(filePath, prefix, routes, depth, objeto = 'router|app'
   const dir = path.dirname(filePath)
   const relativePath = path.relative(BACKEND_DIR, filePath)
 
-  // Build import map: varName → resolved file path
-  const importMap = buildImportMap(content, dir)
-
   // Strip comments but preserve line structure (replace with spaces to keep offsets)
   // Un solo paso que salta las cadenas: «// …: /venues/:venueSlug/ordering/*» abría un comentario
   // de bloque falso que se comía las rutas de reservas públicas hasta el siguiente «*/».
@@ -264,6 +261,9 @@ function processRouteFile(filePath, prefix, routes, depth, objeto = 'router|app'
     /('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
     (m, cadena) => (cadena ? m : m.replace(/[^\n]/g, ' ')),
   )
+
+  // Build import map: varName → resolved file path (sin los imports comentados)
+  const importMap = buildImportMap(stripped, dir)
 
   function lineAt(offset) {
     let line = 1
@@ -302,11 +302,13 @@ function processRouteFile(filePath, prefix, routes, depth, objeto = 'router|app'
     }
   }
 
-  // router.use(subRouter) sin ruta: el sub-router trae sus rutas completas
-  const useSinRuta = new RegExp(`\\b(?:${objeto})\\.use\\s*\\(\\s*([a-zA-Z_]\\w*)\\s*\\)`, 'g')
+  // router.use(subRouter) o router.use(mw, subRouter) sin ruta: el sub-router (el último) trae sus rutas completas
+  const useSinRuta = new RegExp(`\\b(?:${objeto})\\.use\\s*\\(\\s*([a-zA-Z_][\\w\\s,]*?)\\s*\\)`, 'g')
   let sinRuta
   while ((sinRuta = useSinRuta.exec(stripped)) !== null) {
-    const imp = importMap[sinRuta[1]]
+    const args = sinRuta[1].split(',').map(a => a.trim())
+    if (/^[A-Z_]+$/.test(args[0])) continue // `app.use(API_PREFIX, router)`: la ruta va en una constante; index.ts ya lo cubre
+    const imp = importMap[args.pop()]
     if (imp) processRouteFile(imp.file, prefix, routes, depth + 1, imp.objeto)
   }
 
@@ -369,7 +371,7 @@ function resolveImport(dir, importPath) {
   // Try exact, .ts, /index.ts
   const candidates = [base, base + '.ts', path.join(base, 'index.ts')]
   for (const c of candidates) {
-    if (fs.existsSync(c)) return c
+    if (fs.existsSync(c) && fs.statSync(c).isFile()) return c
   }
   return null
 }
@@ -397,7 +399,8 @@ function casaConParametro(method, ruta, backendRoutes) {
   return backendRoutes.some(r => {
     if (r.method !== method) return false
     const b = r.path.split('/')
-    return a.length === b.length && a.every((t, i) => t === b[i] || (b[i].startsWith(':') && (t.startsWith(':') || !t.includes(':'))))
+    // Sólo un parámetro entero (`:metricType`, `:id?`) es comodín; `:revision.png` exige su sufijo.
+    return a.length === b.length && a.every((t, i) => t === b[i] || (/^:\w+\??$/.test(b[i]) && (t.startsWith(':') || !t.includes(':'))))
   })
 }
 
