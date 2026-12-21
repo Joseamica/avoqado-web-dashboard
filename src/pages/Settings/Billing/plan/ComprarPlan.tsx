@@ -17,14 +17,12 @@ import { getDowngradePreview } from '@/services/features.service'
 import { hybridBilling, type HybridPayment } from '@/services/hybridBilling.service'
 import { type CotizacionDePlan, type Intervalo, planesLibres } from '@/services/planesLibres.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { EnlaceDePago, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
-import { REFRESH, serverCode, serverMessage } from './usePlanOperations'
+import { EnlaceDePago, NO_ABIERTA, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
+import { esConflicto, REFRESH, serverCode, serverMessage } from './usePlanOperations'
 
 export type PlanAComprar = { planId: string; planName: string; intervalo: Intervalo }
 
 type Seleccion = { keep?: string[]; drop?: string[] }
-/** Lo que ya no espera nada de la dueña: una cotización suelta o una compra terminada. */
-const NO_ABIERTA = ['QUOTED', 'COMPLETED', 'CANCELLED', 'EXPIRED']
 
 function detallesDe(error: unknown): string[] {
   const details = (error as { response?: { data?: { details?: { featureCodes?: unknown } } } })?.response?.data?.details
@@ -40,6 +38,8 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   const [porDejar, setPorDejar] = useState<string[] | null>(null)
   const [cotizacion, setCotizacion] = useState<CotizacionDePlan | null>(null)
   const [pago, setPago] = useState<HybridPayment | null>(null)
+  // Codex d3b r1 #1: la compra retomada se nombra por SU plan, no por la columna que se tocó.
+  const [nombreRetomada, setNombreRetomada] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const enVuelo = useRef(false)
@@ -51,6 +51,7 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
     setPorDejar(null)
     setCotizacion(null)
     setPago(null)
+    setNombreRetomada(null)
     setAviso(null)
     setError(null)
   }, [clave])
@@ -81,9 +82,15 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   })
   const abierta = !pago && actual.data && !NO_ABIERTA.includes(actual.data.status) ? actual.data : null
   const retomar = useMutation({
-    mutationFn: (id: string) => hybridBilling.resume(venueId, id),
-    onSuccess: setPago,
-    onError: failure => setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral'))),
+    mutationFn: (c: { id: string; nombre: string }) => hybridBilling.resume(venueId, c.id),
+    onSuccess: (p, c) => {
+      setNombreRetomada(c.nombre)
+      setPago(p)
+    },
+    onError: failure => {
+      setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral')))
+      if (esConflicto(failure)) void refrescar()
+    },
   })
   const cancelarAbierta = useMutation({
     mutationFn: (id: string) => hybridBilling.cancel(venueId, id),
@@ -91,7 +98,10 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
       clearHybridAttempt(venueId, id)
       void actual.refetch()
     },
-    onError: failure => setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral'))),
+    onError: failure => {
+      setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral')))
+      if (esConflicto(failure)) void refrescar()
+    },
   })
 
   const cotizar = useMutation({
@@ -109,6 +119,7 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
     onError: failure => {
       if (serverCode(failure) === 'HYBRID_PARTIAL_ABSORPTION' && detallesDe(failure).length) setPorDejar(detallesDe(failure))
       else setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral')))
+      if (esConflicto(failure)) void refrescar()
     },
   })
   const cotizarCon = (s: Seleccion) => {
@@ -141,7 +152,10 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
         setCotizacion(null)
         setAviso(t('tuPlan.d3b.compra.cambioElPrecio'))
         cotizarCon(seleccion)
-      } else setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral')))
+      } else {
+        setError(serverMessage(failure, t('tuPlan.d3b.errorGeneral')))
+        if (esConflicto(failure)) void refrescar()
+      }
     },
     onSettled: () => {
       enVuelo.current = false
@@ -170,6 +184,27 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
   const textoDelSeguimiento = useTextoDelSeguimiento()
 
   if (!plan) return null
+  const nombre = nombreRetomada ?? plan.planName
+
+  // Codex d3b r1 #5: sin saber si hay una compra abierta no se cotiza; si la lectura falló, se dice con «Reintentar».
+  if (actual.isError && !pago)
+    return (
+      <Dialog open onOpenChange={open => !open && cerrar()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t('tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
+          </DialogHeader>
+          <p role="alert" className="text-sm text-destructive">
+            {serverMessage(actual.error, t('tuPlan.d3b.errorGeneral'))}
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => void actual.refetch()} data-tour="tu-plan-comprar-reintentar">
+              {t('tuPlan.reintentar')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
 
   if (abierta)
     return (
@@ -204,7 +239,7 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
               disabled={retomar.isPending || cancelarAbierta.isPending}
               onClick={() => {
                 setError(null)
-                retomar.mutate(abierta.id)
+                retomar.mutate({ id: abierta.id, nombre: abierta.quote.lines.map(l => l.name).join(', ') })
               }}
               data-tour="tu-plan-comprar-retomar"
             >
@@ -240,10 +275,10 @@ export function ComprarPlan({ venueId, plan, onClose }: { venueId: string; plan:
     <Dialog open onOpenChange={open => !open && cerrar()}>
       <DialogContent className="sm:max-w-lg" data-tour="tu-plan-comprar">
         <DialogHeader>
-          <DialogTitle>{t('tuPlan.d3b.compra.titulo', { plan: plan.planName })}</DialogTitle>
+          <DialogTitle>{t('tuPlan.d3b.compra.titulo', { plan: nombre })}</DialogTitle>
           <DialogDescription>
             {pago
-              ? textoDelSeguimiento(seguimiento, plan.planName)
+              ? textoDelSeguimiento(seguimiento, nombre)
               : porDejar
                 ? t('tuPlan.d3b.compra.dejarTitulo', { plan: plan.planName })
                 : cotizacion

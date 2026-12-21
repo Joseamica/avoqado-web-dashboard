@@ -37,6 +37,7 @@ import { SelectionSummary } from './plan/SelectionSummary'
 import { CambioDeLaTarjetaDialog, type CambioDeLaTarjeta } from './plan/CambioDeLaTarjeta'
 import { ComprarPlan, type PlanAComprar } from './plan/ComprarPlan'
 import { PagarAhora, type DeudaDelPlan } from './plan/PagarAhora'
+import { CompraAbiertaDeTuPlan } from './plan/seguimientoDeCompra'
 import { TarjetaDelPlan, useTarjetaPendiente, type PlanDeLaTarjeta } from './plan/TarjetaDelPlan'
 import { TuPlanLibre, type AccionDeTuPlan } from './plan/TuPlanLibre'
 import { modoDeTuPlan, type ModoDeTuPlan } from './plan/modoDeTuPlan'
@@ -594,6 +595,7 @@ export default function Subscriptions() {
           </div>
         ) : modo === 'LIBRES' && plan.data && grid.data && planTier.escalera && oferta.estado === 'servidor' && oferta.planes ? (
           <>
+            {canManage && <CompraAbiertaDeTuPlan venueId={venueId} />}
             <TuPlanLibre
               plan={plan.data}
               grid={grid.data}

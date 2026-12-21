@@ -189,9 +189,13 @@ describe('ComprarPlan (D3b)', () => {
     vi.mocked(planesLibres.cotizar).mockRejectedValue({
       response: { status: 409, data: { code: 'PLAN_PAGADO_VIGENTE', message: 'Ya tienes pagado Pro hasta el 15 de enero' } },
     })
+    const releer = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     abrir()
     expect(await screen.findByRole('alert')).toHaveTextContent('Ya tienes pagado Pro hasta el 15 de enero')
     expect(screen.queryByRole('button', { name: /Pagar/ })).not.toBeInTheDocument()
+    // Algo cambió mientras tanto: «Tu plan» se vuelve a leer.
+    expect(releer).toHaveBeenCalledWith({ queryKey: ['venuePlan', 'venue'] })
+    releer.mockRestore()
   })
 
   it('sin tarjeta guardada: la página de pago de Stripe, sólo si es de Stripe', async () => {
@@ -265,6 +269,24 @@ describe('ComprarPlan (D3b)', () => {
       expect(hybridBilling.cancel).toHaveBeenCalledWith('venue', 'compra-vieja')
       expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
       expect(planesLibres.cotizar).toHaveBeenCalledTimes(1)
+    })
+
+    it('🔴 la retomada se nombra por SU plan: «Listo: ya tienes Pro», aunque se haya tocado «Elegir» en Básico', async () => {
+      vi.mocked(hybridBilling.current).mockResolvedValue(ABIERTA as never)
+      vi.mocked(hybridBilling.resume).mockResolvedValue({ purchaseId: 'compra-vieja', status: 'ACTIVE' })
+      abrir()
+      await userEvent.click(await screen.findByRole('button', { name: 'Retomar el pago' }))
+      expect(await screen.findByText('Listo: ya tienes Pro.')).toBeInTheDocument()
+      expect(screen.queryByText(/Básico/)).not.toBeInTheDocument()
+    })
+
+    it('si no se pudo leer la compra abierta: lo dice con «Reintentar» y no cotiza a ciegas', async () => {
+      vi.mocked(hybridBilling.current).mockRejectedValueOnce({ message: 'Network Error' }).mockResolvedValue(null)
+      abrir()
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+      expect(planesLibres.cotizar).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+      expect(await screen.findByText('Hoy se cobra $578.84')).toBeInTheDocument()
     })
 
     it('mientras no se sabe si hay una abierta, no cotiza', async () => {

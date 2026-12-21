@@ -13,7 +13,7 @@ import type { HybridPayment } from '@/services/hybridBilling.service'
 import { planesLibres } from '@/services/planesLibres.service'
 import { getIntlLocale } from '@/utils/i18n-locale'
 import { EnlaceDePago, useSeguimientoDeCompra, useTextoDelSeguimiento } from './seguimientoDeCompra'
-import { REFRESH, serverCode, serverMessage } from './usePlanOperations'
+import { esConflicto, REFRESH, serverCode, serverMessage } from './usePlanOperations'
 
 export type DeudaDelPlan = { planName: string; importeCents: number | null }
 
@@ -56,10 +56,8 @@ export function PagarAhora({ venueId, deuda, onClose }: { venueId: string; deuda
       void refrescar()
     },
     onError: (failure, clientKey) => {
-      if (TERMINADO.includes(serverCode(failure) ?? '')) {
-        clearPagoAhora(venueId, clientKey)
-        void refrescar()
-      }
+      if (TERMINADO.includes(serverCode(failure) ?? '')) clearPagoAhora(venueId, clientKey)
+      if (esConflicto(failure)) void refrescar()
     },
     onSettled: () => {
       enVuelo.current = false

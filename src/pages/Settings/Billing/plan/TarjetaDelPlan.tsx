@@ -14,7 +14,7 @@ import { clearTarjetaPendiente, readTarjetaPendiente, saveTarjetaPendiente } fro
 import { type Intervalo, planesLibres, setupIntentIdDe, type TarjetaPreparada } from '@/services/planesLibres.service'
 import { useVenueDateTime } from '@/utils/datetime'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { REFRESH, serverCode, serverMessage } from './usePlanOperations'
+import { esConflicto, REFRESH, serverCode, serverMessage } from './usePlanOperations'
 
 let stripeCargando: Promise<Stripe | null> | null = null
 /** Stripe se carga una vez; si falla (sin red, un bloqueador), la siguiente vez se intenta de nuevo. */
@@ -77,8 +77,12 @@ export function TarjetaDelPlan({
   const { t, i18n } = useTranslation('billing')
   const { formatDate } = useVenueDateTime()
   const [stripe, setStripe] = useState<Stripe | 'FALLA' | null>(null)
+  const refrescar = useRefrescarElPlan(venueId)
   const preparar = useMutation({
     mutationFn: (p: PlanDeLaTarjeta) => planesLibres.prepararTarjeta(venueId, { planId: p.planId, intervalo: p.intervalo }),
+    onError: failure => {
+      if (esConflicto(failure)) void refrescar()
+    },
   })
   // `preparar` sube la revisión de la tarjeta (una ventana vieja deja de valer): una vez por plan abierto, no en cada render.
   const pedido = useRef<string | null>(null)
@@ -162,6 +166,9 @@ function FormaDeTarjeta({ venueId, preparada, onListo }: { venueId: string; prep
   const [enviando, setEnviando] = useState(false)
   const [completa, setCompleta] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Codex d3b r1 #7: Stripe ya guardó la tarjeta y el SERVIDOR no contestó. «Volver a revisar» pregunta por ESE SetupIntent (repetirlo
+  // es seguro: el SERVIDOR devuelve el mismo apunte), nunca pide otra tarjeta.
+  const [enDuda, setEnDuda] = useState<string | null>(null)
   const [oscuro, setOscuro] = useState(false)
   useEffect(() => {
     const revisar = () => setOscuro(document.documentElement.classList.contains('dark'))
@@ -204,19 +211,39 @@ function FormaDeTarjeta({ venueId, preparada, onListo }: { venueId: string; prep
         setError(resultado.error.message ?? t('paymentMethods.errors.confirmFailed'))
         return
       }
-      try {
-        const r = await planesLibres.confirmarTarjeta(venueId, setupIntentId)
+      await confirmarConElServidor(setupIntentId)
+    } finally {
+      enVuelo.current = false
+      setEnviando(false)
+    }
+  }
+
+  const confirmarConElServidor = async (setupIntentId: string) => {
+    try {
+      const r = await planesLibres.confirmarTarjeta(venueId, setupIntentId)
+      clearTarjetaPendiente(venueId, setupIntentId)
+      setEnDuda(null)
+      void refrescar()
+      if (r.aplicada) {
+        toast({ title: t('tuPlan.d3b.tarjeta.lista') })
+        onListo()
+      } else setError(r.mensaje ?? t('tuPlan.d3b.errorGeneral'))
+    } catch (failure) {
+      if (serverCode(failure) === 'TARJETA_NO_ENCONTRADA') {
         clearTarjetaPendiente(venueId, setupIntentId)
-        void refrescar()
-        if (r.aplicada) {
-          toast({ title: t('tuPlan.d3b.tarjeta.lista') })
-          onListo()
-        } else setError(r.mensaje ?? t('tuPlan.d3b.errorGeneral'))
-      } catch (failure) {
-        if (serverCode(failure) === 'TARJETA_NO_ENCONTRADA') clearTarjetaPendiente(venueId, setupIntentId)
-        setError(t('tuPlan.d3b.tarjeta.enDuda'))
-        void refrescar()
-      }
+        setEnDuda(null)
+      } else setEnDuda(setupIntentId)
+      setError(t('tuPlan.d3b.tarjeta.enDuda'))
+      void refrescar()
+    }
+  }
+  const volverARevisar = async () => {
+    if (!enDuda || enVuelo.current) return
+    enVuelo.current = true
+    setEnviando(true)
+    setError(null)
+    try {
+      await confirmarConElServidor(enDuda)
     } finally {
       enVuelo.current = false
       setEnviando(false)
@@ -250,15 +277,28 @@ function FormaDeTarjeta({ venueId, preparada, onListo }: { venueId: string; prep
           {error}
         </p>
       )}
-      <LoadingButton
-        type="submit"
-        className="w-full"
-        isLoading={enviando}
-        disabled={!stripe || enviando}
-        data-tour="tu-plan-tarjeta-guardar"
-      >
-        {enviando ? t('tuPlan.d3b.tarjeta.guardando') : t('tuPlan.d3b.tarjeta.guardar')}
-      </LoadingButton>
+      {enDuda ? (
+        <LoadingButton
+          type="button"
+          className="w-full"
+          isLoading={enviando}
+          disabled={enviando}
+          onClick={() => void volverARevisar()}
+          data-tour="tu-plan-tarjeta-revisar"
+        >
+          {t('tuPlan.d3b.tarjeta.revisar')}
+        </LoadingButton>
+      ) : (
+        <LoadingButton
+          type="submit"
+          className="w-full"
+          isLoading={enviando}
+          disabled={!stripe || enviando}
+          data-tour="tu-plan-tarjeta-guardar"
+        >
+          {enviando ? t('tuPlan.d3b.tarjeta.guardando') : t('tuPlan.d3b.tarjeta.guardar')}
+        </LoadingButton>
+      )}
     </form>
   )
 }

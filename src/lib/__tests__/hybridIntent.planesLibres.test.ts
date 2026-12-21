@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearPagoAhora,
   clearTarjetaPendiente,
@@ -34,6 +34,20 @@ describe('intentos de «Tu plan» (D3b)', () => {
     expect(readPagoAhora('a')).not.toBeNull()
     clearPagoAhora('a', 'llave-12345')
     expect(readPagoAhora('a')).toBeNull()
+  })
+
+  it('🔴 la llave de «Pagar ahora» vale 24 h: una de otro día no se reusa para otra deuda', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2027-01-20T10:00:00Z'))
+      savePagoAhora('a', { clientKey: 'llave-12345' })
+      vi.setSystemTime(new Date('2027-01-21T09:59:00Z'))
+      expect(readPagoAhora('a')).toEqual({ clientKey: 'llave-12345' })
+      vi.setSystemTime(new Date('2027-01-21T10:01:00Z'))
+      expect(readPagoAhora('a')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('la tarjeta: el SetupIntent guardado, y sólo se borra el mismo', () => {

@@ -125,6 +125,20 @@ describe('TarjetaDelPlan (D3b)', () => {
     expect(planesLibres.confirmarTarjeta).not.toHaveBeenCalled()
   })
 
+  it('🔴 sin respuesta del SERVIDOR al confirmar: «Volver a revisar» pregunta otra vez por el MISMO SetupIntent (no otra tarjeta)', async () => {
+    vi.mocked(planesLibres.confirmarTarjeta).mockRejectedValueOnce({ message: 'Network Error' }).mockResolvedValueOnce({ aplicada: true })
+    const onClose = renderTarjeta()
+    await userEvent.click(await screen.findByRole('button', { name: 'tarjeta completa' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar tarjeta' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No supimos si tu tarjeta quedó guardada')
+    expect(readTarjetaPendiente('venue')).toEqual({ setupIntentId: 'seti_123' })
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a revisar' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(planesLibres.confirmarTarjeta).toHaveBeenNthCalledWith(2, 'venue', 'seti_123')
+    expect(stripe.confirmCardSetup).toHaveBeenCalledTimes(1)
+    expect(readTarjetaPendiente('venue')).toBeNull()
+  })
+
   it('un 409 al preparar dice su texto', async () => {
     vi.mocked(planesLibres.prepararTarjeta).mockRejectedValue({
       response: { status: 409, data: { code: 'CAMBIO_SE_COBRA_HOY', message: 'Este cambio se cobra hoy: usa «Pagar con tarjeta»' } },

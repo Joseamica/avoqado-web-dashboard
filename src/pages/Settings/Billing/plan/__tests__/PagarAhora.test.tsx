@@ -58,7 +58,7 @@ describe('PagarAhora (D3b)', () => {
       return { tipo: 'FACTURA', url: 'https://invoice.stripe.com/i/abc' }
     })
     abrir()
-    expect(screen.getByText('Pagarás $578.84 de Básico, lo que quedó pendiente.')).toBeInTheDocument()
+    expect(screen.getByText('Pagarás lo pendiente de Básico: hasta $578.84.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
     expect(await screen.findByRole('link', { name: 'Abrir la página de pago' })).toHaveAttribute('href', 'https://invoice.stripe.com/i/abc')
     expect(guardadaAlPedir).toEqual({ clientKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,120}$/) })
@@ -115,5 +115,31 @@ describe('PagarAhora (D3b)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Ya no hay nada pendiente'))
     expect(readPagoAhora('venue')).toBeNull()
+  })
+
+  it('🔴 una compra que se canceló o venció no dice «Falta pagar» ni deja el enlace', async () => {
+    vi.mocked(planesLibres.pagarAhora).mockResolvedValue({ tipo: 'COMPRA', quoteId: 'q1', quoteHash: 'b'.repeat(64) })
+    vi.mocked(planesLibres.aceptar).mockResolvedValue({
+      purchaseId: 'q1',
+      status: 'PAYMENT_PENDING',
+      paymentUrl: 'https://invoice.stripe.com/i/q1',
+    })
+    vi.mocked(hybridBilling.purchase).mockResolvedValue({ id: 'q1', status: 'EXPIRED' } as never)
+    abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
+    expect(await screen.findByText('Esta compra se canceló o venció sin cobrarse. Puedes empezar otra.')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('un 409 vuelve a leer «Tu plan»', async () => {
+    const releer = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(planesLibres.pagarAhora).mockRejectedValue({
+      response: { status: 409, data: { code: 'COBRO_EN_CURSO', message: 'Ya estamos cobrando tu tarjeta' } },
+    })
+    abrir()
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar ahora' }))
+    await screen.findByRole('alert')
+    expect(releer).toHaveBeenCalledWith({ queryKey: ['venuePlan', 'venue'] })
+    releer.mockRestore()
   })
 })

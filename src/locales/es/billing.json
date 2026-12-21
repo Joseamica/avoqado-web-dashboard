@@ -947,7 +947,8 @@
         "guardando": "Guardando…",
         "lista": "Tu tarjeta quedó guardada",
         "stripeNoCarga": "No pudimos cargar el formulario de la tarjeta. Revisa tu conexión y vuelve a intentarlo.",
-        "enDuda": "No supimos si tu tarjeta quedó guardada. Lo revisamos solos al volver a entrar; si ves la tarjeta en «Tu plan», ya quedó."
+        "enDuda": "No supimos si tu tarjeta quedó guardada. Toca «Volver a revisar»; si tampoco responde, lo revisamos solos cuando vuelvas a entrar.",
+        "revisar": "Volver a revisar"
       },
       "listo": "Listo",
       "cancelar": "Cancelar",
@@ -983,11 +984,12 @@
         "faltaPagar": "Falta pagar en la página de Stripe.",
         "abrirPago": "Abrir la página de pago",
         "seActualiza": "Cuando pagues, esta pantalla se actualiza sola.",
-        "registrada": "Tu compra quedó registrada; la ves en «Tus compras»."
+        "registrada": "Tu compra quedó registrada; la ves en «Tus compras».",
+        "sinCobro": "Esta compra se canceló o venció sin cobrarse. Puedes empezar otra."
       },
       "pagarAhora": {
         "titulo": "Pagar ahora",
-        "conImporte": "Pagarás {{amount}} de {{plan}}, lo que quedó pendiente.",
+        "conImporte": "Pagarás lo pendiente de {{plan}}: hasta {{amount}}.",
         "sinImporte": "Pagarás lo que quedó pendiente de {{plan}}.",
         "factura": "Tu factura está lista en la página segura de Stripe.",
         "confirmar": "Pagar ahora"
@@ -1007,6 +1009,10 @@
         "texto": "{{lista}}: la empezaste y falta pagarla. Retómala para pagarla, o cancélala para comprar {{plan}}.",
         "retomar": "Retomar el pago",
         "cancelar": "Cancelarla"
+      },
+      "abierta": {
+        "espera": "Tienes una compra de {{lista}} esperando el pago.",
+        "activando": "Tu compra de {{lista}} ya se pagó; se está activando."
       }
     }
   }
