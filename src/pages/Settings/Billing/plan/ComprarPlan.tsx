@@ -31,12 +31,11 @@ function detallesDe(error: unknown): string[] {
 
 /**
  * Planes libres D2-5 (el alta): `ligaToken` viaja a la consulta de quién se queda y a la cotización (un plan oculto la exige en las dos,
- * Codex D2 plan r1 #3). `onAntesDePagar` recibe la compra justo antes de aceptarla, para que el alta la recuerde aunque se recargue;
- * `onPagada`, cuando el SERVIDOR dice que quedó pagada, para cerrar el alta: si falla o contesta `false`, «Reintentar» (r1 #2).
+ * Codex D2 plan r1 #3). `onPagada`, cuando el SERVIDOR dice que quedó pagada, para cerrar el alta: si falla o contesta `false`,
+ * «Reintentar» (r1 #2). Si la dueña se va antes, el alta la encuentra al volver en su progreso (`compraDelAlta`, r2 #1).
  */
 type DelAlta = {
   ligaToken?: string
-  onAntesDePagar?: (purchaseId: string) => void
   onPagada?: (purchaseId: string) => Promise<boolean | void>
 }
 type Props = { venueId: string; plan: PlanAComprar | null; onClose: () => void } & DelAlta
@@ -55,7 +54,6 @@ function VentanaDeCompra({
   plan,
   onClose,
   ligaToken,
-  onAntesDePagar,
   onPagada,
 }: { venueId: string; plan: PlanAComprar; onClose: () => void } & DelAlta) {
   const { t, i18n } = useTranslation('billing')
@@ -81,7 +79,8 @@ function VentanaDeCompra({
 
   const quienSeQueda = useQuery({
     queryKey: ['plan-quien-se-queda', venueId, plan?.planId, plan?.intervalo, ligaToken ?? null],
-    queryFn: () => getDowngradePreview(venueId, { planId: plan.planId, intervalo: plan.intervalo, ...(ligaToken ? { liga: ligaToken } : {}) }),
+    queryFn: () =>
+      getDowngradePreview(venueId, { planId: plan.planId, intervalo: plan.intervalo, ...(ligaToken ? { liga: ligaToken } : {}) }),
     retry: false,
     staleTime: 0,
     gcTime: 0,
@@ -186,7 +185,6 @@ function VentanaDeCompra({
     // Antes de la red: sin la compra guardada no se cobra (una recarga no sabría que ya se pidió).
     try {
       saveHybridAttempt(venueId, { id: cotizacion.id, clientKey })
-      onAntesDePagar?.(cotizacion.id)
     } catch {
       enVuelo.current = false
       setError(t('tuPlan.d3b.sinAlmacenamiento'))

@@ -23,8 +23,7 @@ export const planesLibres = {
   cotizar: (
     venueId: string,
     body: { planId: string; intervalo: Intervalo; ligaToken?: string; keepStaffVenueIds?: string[]; dropFeatureCodes?: string[] },
-  ) =>
-    api.post(`${base(venueId)}/compra/cotizar`, body).then(data<CotizacionDePlan>),
+  ) => api.post(`${base(venueId)}/compra/cotizar`, body).then(data<CotizacionDePlan>),
   aceptar: (venueId: string, id: string, body: { quoteHash: string; clientKey: string }) =>
     api.post(`${base(venueId)}/compra/${encodeURIComponent(id)}/aceptar`, body).then(data<HybridPayment>),
   prepararTarjeta: (venueId: string, body: { planId: string; intervalo: Intervalo }) =>

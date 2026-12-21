@@ -357,11 +357,7 @@ describe('ComprarPlan (D3b)', () => {
 
   // Planes libres D2-5 (el alta): la misma ventana compra el plan nuevo de la liga y avisa cuando quedó pagado, para cerrar el alta.
   describe('en el alta (D2-5)', () => {
-    function abrirEnElAlta(props: {
-      ligaToken?: string
-      onAntesDePagar?: (id: string) => void
-      onPagada?: (id: string) => Promise<boolean | void>
-    }) {
+    function abrirEnElAlta(props: { ligaToken?: string; onPagada?: (id: string) => Promise<boolean | void> }) {
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
           <ComprarPlan venueId="venue" plan={PLAN} onClose={vi.fn()} {...props} />
@@ -376,19 +372,11 @@ describe('ComprarPlan (D3b)', () => {
       expect(planesLibres.cotizar).toHaveBeenCalledWith('venue', { planId: 'BASICO_2', intervalo: 'MONTHLY', ligaToken: 'tok_liga_123' })
     })
 
-    it('🔴 r1 #2: avisa la compra ANTES de aceptarla, y cuando quedó pagada llama onPagada UNA vez', async () => {
-      const orden: string[] = []
-      const onAntesDePagar = vi.fn(() => orden.push('antes'))
-      vi.mocked(planesLibres.aceptar).mockImplementation(async () => {
-        orden.push('aceptar')
-        return { purchaseId: 'compra1', status: 'ACTIVE' }
-      })
+    it('🔴 r1 #2: cuando quedó pagada llama onPagada UNA vez', async () => {
       const onPagada = vi.fn(async () => true)
-      abrirEnElAlta({ onAntesDePagar, onPagada })
+      abrirEnElAlta({ onPagada })
       await userEvent.click(await screen.findByRole('button', { name: 'Pagar $578.84' }))
       await waitFor(() => expect(onPagada).toHaveBeenCalledWith('compra1'))
-      expect(orden).toEqual(['antes', 'aceptar'])
-      expect(onAntesDePagar).toHaveBeenCalledWith('compra1')
       await act(() => new Promise(r => setTimeout(r, 30)))
       expect(onPagada).toHaveBeenCalledTimes(1)
     })

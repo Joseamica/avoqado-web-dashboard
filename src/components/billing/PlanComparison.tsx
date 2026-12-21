@@ -62,10 +62,16 @@ export function PlanComparison({
   const abierta = siempreAbierta || desplegada
   const panelId = useId()
   const tiers = ocultarGratis ? TIERS_COMPARADOS.filter(tier => tier !== 'FREE') : TIERS_COMPARADOS
-  const cols: Columna[] = planes?.length
-    ? planes.slice(0, 6).map(p => ({ key: p.id, nombre: p.nombre, valor: f => valorEnElPlan(f, p), usuarios: p.usuarios }))
+  // Codex D2 plan r2 #7: con `planes` (aunque venga vacía) mandan ellos; el SERVIDOR vende hasta 20, así que no se cortan.
+  const cols: Columna[] = planes
+    ? planes.map(p => ({ key: p.id, nombre: p.nombre, valor: f => valorEnElPlan(f, p), usuarios: p.usuarios }))
     : tiers.map(tier => ({ key: tier, nombre: tierName(tier), valor: f => valorDeCelda(f, tier, tierDe) }))
-  const columnas = REJILLA[cols.length] ?? REJILLA[3]
+  // Hasta 6, las clases de siempre; más, la rejilla en línea con su ancho mínimo y la tabla se desplaza a lo ancho.
+  const columnas = REJILLA[cols.length] ?? 'grid'
+  const rejillaAncha =
+    cols.length > 6
+      ? { gridTemplateColumns: `minmax(12rem,1fr) repeat(${cols.length}, 5.5rem)`, minWidth: `${12 + cols.length * 5.5}rem` }
+      : undefined
   const esComun = (f: FilaDeComparacion) => cols.every(c => c.valor(f) === true)
   const nadieLaTrae = (f: FilaDeComparacion) => cols.every(c => c.valor(f) === false)
 
@@ -82,6 +88,8 @@ export function PlanComparison({
     ) : (
       <span className="text-xs font-medium">{t(`plan.compare.values.${valor}`, { count: usuarios ?? undefined })}</span>
     )
+
+  if (cols.length === 0) return null
 
   return (
     <section className="mx-auto w-full max-w-[880px]">
@@ -115,9 +123,9 @@ export function PlanComparison({
           id={panelId}
           role="table"
           aria-label={t('plan.compare.title', { defaultValue: 'Comparación de planes' })}
-          className="mt-4 overflow-hidden rounded-2xl border border-input"
+          className="mt-4 overflow-x-auto rounded-2xl border border-input"
         >
-          <div role="row" className={cn(columnas, 'border-b border-input bg-background')}>
+          <div role="row" style={rejillaAncha} className={cn(columnas, 'border-b border-input bg-background')}>
             <div role="columnheader" className="px-4 py-3" />
             {cols.map(col => (
               <div
@@ -135,13 +143,17 @@ export function PlanComparison({
 
           {categorias.map(categoria => (
             <div key={categoria.key} role="rowgroup">
-              <div role="row" className="border-b border-input bg-muted/30 px-4 py-2">
+              <div
+                role="row"
+                style={rejillaAncha && { minWidth: rejillaAncha.minWidth }}
+                className="border-b border-input bg-muted/30 px-4 py-2"
+              >
                 <span role="rowheader" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {t(`plan.compare.categories.${categoria.key}`)}
                 </span>
               </div>
               {categoria.rows.map(fila => (
-                <div key={fila.key} role="row" className={cn(columnas, 'border-b border-input/60 last:border-b-0')}>
+                <div key={fila.key} role="row" style={rejillaAncha} className={cn(columnas, 'border-b border-input/60 last:border-b-0')}>
                   <div role="rowheader" className="px-4 py-2 text-sm">
                     {nombre(fila)}
                   </div>

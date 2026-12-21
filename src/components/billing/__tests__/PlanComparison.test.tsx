@@ -163,5 +163,21 @@ describe('PlanComparison', () => {
       expect(screen.getByTestId('compare-seats-BASICO_2').textContent).toBe('plan.compare.values.upToN')
       expect(screen.getByTestId('compare-seats-PRO').textContent).toBe('plan.compare.values.unlimited')
     })
+
+    it('🔴 Codex D2 plan r2 #7: más de 6 planes → una columna por cada uno (el SERVIDOR vende hasta 20)', () => {
+      const ocho = Array.from({ length: 8 }, (_, i) => ({
+        id: `P${i}`,
+        nombre: `Plan ${i}`,
+        features: i % 2 ? ['PROMOTIONS'] : [],
+        usuarios: i,
+      }))
+      render(<PlanComparison planes={ocho} siempreAbierta />)
+      expect(screen.getAllByRole('columnheader').map(c => c.textContent)).toEqual(['', ...ocho.map(p => p.nombre)])
+    })
+
+    it('🔴 r2 #7: una lista vacía no vuelve a Gratis/Pro/Premium: no hay tabla', () => {
+      render(<PlanComparison planes={[]} siempreAbierta />)
+      expect(screen.queryByRole('table')).toBeNull()
+    })
   })
 })
